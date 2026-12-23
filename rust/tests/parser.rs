@@ -210,6 +210,30 @@ fn a_broken_config_yields_a_located_problem_and_no_panic() {
 }
 
 #[test]
+fn a_file_that_ends_inside_a_tag_is_one_mistake() {
+    // That the tag is also never closed is the same mistake said twice.
+    let result = parser::parse("<tdc><env");
+    assert_eq!(result.problems.len(), 1, "{:?}", result.problems);
+}
+
+#[test]
+fn an_empty_container_reads_the_same_in_either_spelling() {
+    // `<line/>` used to be nobody's: the grammar has a production of its own for it, and
+    // everything after the parser asks for the one with a body.
+    let source = "<tdc><block><line/></block></tdc>";
+    let tree = parser::parse(source).tree;
+    let line = tree
+        .child("tdc")
+        .and_then(|t| t.child("block"))
+        .and_then(|b| b.child("line"))
+        .expect("the line");
+    assert_eq!(line.kind, Kind::OpenClose);
+    assert!(line.children.is_empty());
+    // The formatter still prints the spelling the author chose.
+    assert!(line.self_closed);
+}
+
+#[test]
 fn positions_survive_newlines() {
     // The bug this was written to catch: stamping a token's position where the
     // SCAN started rather than where the token did put every indented tag at the

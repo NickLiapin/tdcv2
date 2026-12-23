@@ -99,20 +99,29 @@ fn fixed_width(kind: &str, value: &str) -> Option<usize> {
     }
 }
 
-/// The value of `name="…"` inside a tag's attribute text.
-fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
-    let needle = format!("{name}=\"");
+/// The value of `name="…"` or `name='…'` inside a tag's attribute text.
+pub(super) fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
     let mut rest = tag;
     loop {
-        let at = rest.find(&needle)?;
+        let at = rest.find(name)?;
         // A whole attribute name, not the tail of a longer one (`missing_as` vs `missing`).
-        let before = rest[..at].chars().next_back();
-        if before.is_none_or(|c| c.is_whitespace()) {
-            let after = &rest[at + needle.len()..];
-            let close = after.find('"')?;
-            return Some(&after[..close]);
+        let whole = rest[..at].chars().next_back();
+        let after = &rest[at + name.len()..];
+        if whole.is_none_or(char::is_whitespace) {
+            let value = after
+                .trim_start()
+                .strip_prefix('=')
+                .map(str::trim_start)
+                .and_then(|value| {
+                    let quote = value.chars().next().filter(|c| matches!(c, '"' | '\''))?;
+                    let body = &value[1..];
+                    Some(&body[..body.find(quote)?])
+                });
+            if value.is_some() {
+                return value;
+            }
         }
-        rest = &rest[at + needle.len()..];
+        rest = after;
     }
 }
 

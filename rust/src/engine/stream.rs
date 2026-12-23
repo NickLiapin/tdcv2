@@ -874,6 +874,15 @@ impl RowSource for StreamRows {
     }
 }
 
+/// Every sequence of the run by its name.
+fn specs_by_name(config: &Config) -> BTreeMap<&str, &SequenceSpec> {
+    config
+        .sequences
+        .iter()
+        .map(|s| (s.name.as_str(), s))
+        .collect()
+}
+
 impl<'a> StreamEngine<'a> {
     pub fn build(
         config: &'a Config,
@@ -894,7 +903,67 @@ impl<'a> StreamEngine<'a> {
         exact_uniq: bool,
         on_progress: crate::engine::Watch<'a>,
     ) -> EngineResult<StreamEngine<'a>> {
-        let mut engine = StreamEngine {
+        let mut engine = Self::start(config, packs, now_millis, base_dir, exact_uniq, on_progress)?;
+        engine.build_columns()?;
+        // Env-level <uniq> comes last, for the same reason <distinct> comes
+        // second-to-last: the constraint is about a tuple, so every member has
+        // to exist before it can be looked at.
+        for group in &config.env_uniq_groups {
+            engine.apply_env_uniq(group, &specs_by_name(config))?;
+        }
+        for name in super::http_uniq::sequences(config) {
+            if engine.columns.contains_key(&name) {
+                super::http_uniq::check(
+                    &name,
+                    &|row| Ok(engine.value_at(&name, row as i32)?.unwrap_or_default()),
+                    config.count.max(0) as usize,
+                )?;
+            }
+        }
+        // The same check the in-memory engine makes, on the same finished run:
+        // an assertion that only held on one engine would be a check that
+        // depends on how the file was produced.
+        crate::sequence::assertions::check(
+            &config.asserts,
+            &config.sequences,
+            &|name, row| engine.value_at(name, row as i32),
+            &|name, row| engine.elements_at(name, row as i32),
+            &|name| engine.columns.contains_key(name),
+            config.count.max(0) as usize,
+        )?;
+        engine.sequence_names = engine
+            .order
+            .iter()
+            .filter(|n| !n.starts_with('_'))
+            .cloned()
+            .collect();
+        Ok(engine)
+    }
+
+    /// Build the columns and stop there: no row is read, and no service is asked.
+    ///
+    /// What `check` asks of a config that names this engine. A column this engine cannot build is
+    /// refused here, in the words the run would have used. Finding the tuples of a `<uniq>` group
+    /// that repeat is a pass over every row, which is the run's to make.
+    pub fn build_only(
+        config: &'a Config,
+        packs: &'a DataPacks,
+        now_millis: i64,
+        base_dir: Option<&'a str>,
+    ) -> EngineResult<()> {
+        Self::start(config, packs, now_millis, base_dir, false, None)?.build_columns()
+    }
+
+    /// The engine with its pools and none of its columns.
+    fn start(
+        config: &'a Config,
+        packs: &'a DataPacks,
+        now_millis: i64,
+        base_dir: Option<&'a str>,
+        exact_uniq: bool,
+        on_progress: crate::engine::Watch<'a>,
+    ) -> EngineResult<StreamEngine<'a>> {
+        Ok(StreamEngine {
             env: Env::new(config, packs, now_millis, base_dir),
             on_progress,
             seed: std::rc::Rc::from(config.seed.as_str()),
@@ -926,35 +995,7 @@ impl<'a> StreamEngine<'a> {
             .collect(),
             instant_sources: instant_sources(config),
             failure: RefCell::new(None),
-        };
-        engine.build_columns()?;
-        for name in super::http_uniq::sequences(config) {
-            if engine.columns.contains_key(&name) {
-                super::http_uniq::check(
-                    &name,
-                    &|row| Ok(engine.value_at(&name, row as i32)?.unwrap_or_default()),
-                    config.count.max(0) as usize,
-                )?;
-            }
-        }
-        // The same check the in-memory engine makes, on the same finished run:
-        // an assertion that only held on one engine would be a check that
-        // depends on how the file was produced.
-        crate::sequence::assertions::check(
-            &config.asserts,
-            &config.sequences,
-            &|name, row| engine.value_at(name, row as i32),
-            &|name, row| engine.elements_at(name, row as i32),
-            &|name| engine.columns.contains_key(name),
-            config.count.max(0) as usize,
-        )?;
-        engine.sequence_names = engine
-            .order
-            .iter()
-            .filter(|n| !n.starts_with('_'))
-            .cloned()
-            .collect();
-        Ok(engine)
+        })
     }
 
     fn put(&mut self, name: &str, column: Column) {
@@ -984,11 +1025,7 @@ impl<'a> StreamEngine<'a> {
         self.put("_total", Column::Total);
 
         let config = self.env.config;
-        let by_name: BTreeMap<&str, &SequenceSpec> = config
-            .sequences
-            .iter()
-            .map(|s| (s.name.as_str(), s))
-            .collect();
+        let by_name = specs_by_name(config);
 
         for (index, spec) in config.sequences.iter().enumerate() {
             // A column declared below a `<distinct>` or `<uniq>` group reads the values the
@@ -1243,12 +1280,6 @@ impl<'a> StreamEngine<'a> {
             self.apply_env_distinct(group, &by_name)?;
         }
 
-        // Env-level <uniq> comes last, for the same reason <distinct> comes
-        // second-to-last: the constraint is about a tuple, so every member has
-        // to exist before it can be looked at.
-        for group in &config.env_uniq_groups {
-            self.apply_env_uniq(group, &by_name)?;
-        }
         Ok(())
     }
 
@@ -1676,11 +1707,10 @@ impl StreamEngine<'_> {
                     Some(_) => {}
                     None => {
                         return unsupported(&format!(
-                            "a pack generator (\"{stream_id}\") whose value is apportioned across \
-                             the whole column — by its own percent=, or by the weighted list its \
-                             body draws from — cannot be resolved one row at a time: every row \
-                             would take the largest share; the in-memory engine handles it (run \
-                             without a forced streaming engine)"
+                            "pack generator \"{address}\" has a value apportioned across the \
+                             whole column — either a share its body declares or a weighted list \
+                             its body draws from — which the streaming engines cannot do row by \
+                             row. Use mode=\"memory\" or omit the engine override."
                         ));
                     }
                 }

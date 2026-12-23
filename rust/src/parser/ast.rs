@@ -84,8 +84,9 @@ pub struct Element {
     /// The two mean the same thing to every generator, and only the
     /// pretty-printer cares — but it has to write back the one the author wrote,
     /// or running the formatter would produce a diff in a file nobody edited.
-    /// `OpenClose` and `SelfClosing` already say this for a tag element; a raw
-    /// body has one kind covering both, so it says it here.
+    /// A raw body has one kind covering both, so it says it here; and so does an
+    /// empty container written `<line/>`, which the parser opens (see
+    /// `empty_tags`).
     pub self_closed: bool,
     /// Where the `<` is.
     pub pos: Pos,

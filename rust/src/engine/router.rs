@@ -76,6 +76,12 @@ impl EngineChoice {
     }
 }
 
+/// Whether `<env>` names an engine, by number or by `mode="stream"`.
+pub fn is_forced(config: &Config) -> bool {
+    trim_to_none(config.engine.as_deref()).is_some()
+        || trim_to_none(config.mode.as_deref()) == Some("stream")
+}
+
 /// The engine a config runs on, and the reason in words.
 ///
 /// Engine 3 asked for by name runs a config the disk route sends to engine 1 on

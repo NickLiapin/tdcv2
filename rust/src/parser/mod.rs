@@ -12,6 +12,7 @@
 
 pub mod ast;
 pub mod config_builder;
+mod empty_tags;
 pub mod lexer;
 pub mod paired_data;
 
@@ -89,6 +90,7 @@ pub fn parse(source: &str) -> ParseResult {
         p.flush(usize::MAX);
     }
     tree.comments = lexed.comments;
+    empty_tags::open_empty_tags(&mut tree.elements);
 
     // Ahead of the lexer's own, because they were found ahead of it: a config
     // whose paired tags do not line up is misread from that point on, and the
@@ -428,6 +430,9 @@ impl Parser<'_> {
         } else {
             let what = self.describe(self.peek());
             self.error(format!("expected '>' or '/>' in <{name}>, found {what}"));
+            // The input ran out inside the tag. That it is also never closed is the same mistake
+            // said again, and the other four implementations say it once.
+            self.gave_up |= matches!(self.peek(), Tok::Eof);
         }
 
         // `content : element* ;` — up to the closing tag.
@@ -541,6 +546,9 @@ impl Parser<'_> {
         } else {
             let what = self.describe(self.peek());
             self.error(format!("expected '>' or '/>' in <{name}>, found {what}"));
+            // The input ran out inside the tag. That it is also never closed is the same mistake
+            // said again, and the other four implementations say it once.
+            self.gave_up |= matches!(self.peek(), Tok::Eof);
         }
 
         // The body is one token per character; put it back together.

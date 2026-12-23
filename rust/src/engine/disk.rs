@@ -117,11 +117,22 @@ pub fn rows_in_noted(
     match stream::rows_exact_watched(config, packs, now_millis, base_dir, on_progress) {
         Ok(rows) => Ok(Box::new(rows)),
         Err(e) => {
-            // Read before `fallback_after` takes the error: only the repair cap is
-            // worth a sentence. A shape the lazy path cannot express at all is
-            // engine 3 doing its job by another road, as it always has.
-            let repair_needed = exact_uniq::is_repair_needed(&e);
-            let said = without_tail(e.message()).to_string();
+            // Read before `fallback_after` takes the error. A shape the router did
+            // not know is said as well as the repair cap: the router names every one
+            // it knows before the run, so this is the shape nobody has listed yet,
+            // and a memory reading taken with `--engine 3` on it would be a reading
+            // of engine 1.
+            let said = if exact_uniq::is_repair_needed(&e) {
+                format!(
+                    "{}, so engine 1 (in memory) runs it and its memory grows with the row count",
+                    without_tail(e.message())
+                )
+            } else {
+                format!(
+                    "engine 3 cannot build this config, so engine 1 (in memory) runs it: {}",
+                    e.message()
+                )
+            };
             fallback_after(config, e, named)?;
             // Said, not done in silence: `check` named engine 3 for this config,
             // and the in-memory engine's memory grows with the row count — about
@@ -130,13 +141,8 @@ pub fn rows_in_noted(
             // moment it can be said. Here, where the fallback is TAKEN, and not
             // where a streaming write first discovers it: that write hands the run
             // to this build, and saying it there as well would say it twice.
-            if repair_needed {
-                if let Some(note) = on_note {
-                    note(&format!(
-                        "{said}, so engine 1 (in memory) runs it and its memory grows with \
-                         the row count"
-                    ));
-                }
+            if let Some(note) = on_note {
+                note(&said);
             }
             Ok(Box::new(memory::run_in_watched(
                 config,

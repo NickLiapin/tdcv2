@@ -851,6 +851,33 @@ impl Plan {
         &self.engine_choice
     }
 
+    /// TDC342: the config names the streaming engine, and that engine cannot build
+    /// one of its columns. `None` when the run will not stop there.
+    ///
+    /// `check` named engine 2 for such a config and called it valid, and the run
+    /// then stopped with the builder's refusal. The columns are BUILT here to
+    /// answer, not looked up in a list: a list would have to be kept in step with
+    /// every refusal of the builder, and each one missing from it is a config
+    /// called valid that does not run. Building costs what it costs the run, which
+    /// for this engine is nothing that grows with the rows.
+    pub fn engine_refusal(&self) -> Option<Diagnostic> {
+        if !engine::router::is_forced(&self.config) || self.engine != 2 {
+            return None;
+        }
+        match StreamEngine::build_only(
+            &self.config,
+            &self.packs,
+            self.now_millis,
+            self.base_dir.as_deref(),
+        ) {
+            Err(EngineError::Unsupported(refusal)) => Some(validator::named_engine_refuses(
+                &parser::parse(&self.source).tree,
+                &refusal,
+            )),
+            _ => None,
+        }
+    }
+
     /// What this run is likely to cost in memory, or nothing when the answer is
     /// "not much".
     ///
@@ -1293,7 +1320,7 @@ fn fresh_seed() -> String {
 }
 
 /// Milliseconds since the epoch.
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|since| since.as_millis() as i64)

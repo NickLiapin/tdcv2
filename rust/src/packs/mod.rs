@@ -581,13 +581,9 @@ impl DataPacks {
             rest = &rest[at + "<sequence".len()..];
             let Some(end) = rest.find('>') else { break };
             let tag = &rest[..end];
-            if let Some(name_at) = tag.find("name=\"") {
-                let after = &tag[name_at + 6..];
-                if let Some(close) = after.find('"') {
-                    let name = after[..close].to_string();
-                    if !names.contains(&name) {
-                        names.push(name);
-                    }
+            if let Some(name) = param_width::attr(tag, "name") {
+                if !name.is_empty() && !names.iter().any(|n| n == name) {
+                    names.push(name.to_string());
                 }
             }
             rest = &rest[end..];

@@ -86,8 +86,15 @@ pub fn global_config_path() -> Option<PathBuf> {
 
 /// The nearest `tdcv2.config.json` at or above this directory.
 pub fn find_project_config(from: Option<&str>) -> Option<PathBuf> {
+    // Made whole and `..` cancelled first: the folder above `/work/shop/../other` is `/work`,
+    // not the `/work/shop` the path was spelled through, and above a bare `../other` there is
+    // only the shell's own. Either way a run started in `shop` with `../other/f.tdc` took that
+    // folder's packs and language for the config's own.
     let start = match from {
-        Some(dir) => PathBuf::from(dir),
+        Some(dir) => {
+            let here = std::env::current_dir().unwrap_or_default();
+            PathBuf::from(normalize(&here.join(dir)))
+        }
         None => std::env::current_dir().ok()?,
     };
     let mut dir: Option<&Path> = Some(&start);

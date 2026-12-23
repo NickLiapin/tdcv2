@@ -187,7 +187,11 @@ fn positive(value: &str, flag: &str) -> Result<i32, UsageError> {
 }
 
 fn integer(value: &str, flag: &str, expected: &str) -> Result<i32, UsageError> {
+    // Digits and nothing else: the same words are refused by every command line.
+    let digits = value.bytes().all(|b| b.is_ascii_digit());
     value
         .parse::<i32>()
-        .map_err(|_| UsageError(format!("invalid {flag} \"{value}\" — expected {expected}")))
+        .ok()
+        .filter(|_| digits)
+        .ok_or_else(|| UsageError(format!("invalid {flag} \"{value}\" — expected {expected}")))
 }

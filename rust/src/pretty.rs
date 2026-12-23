@@ -113,13 +113,13 @@ impl Printer<'_> {
         match element.kind {
             Kind::Map => self.map(element, depth),
             Kind::Data => self.lines.push(indent(depth) + &data_string(element)),
-            Kind::SelfClosing => self.lines.push(format!(
+            _ if element.self_closed => self.lines.push(format!(
                 "{}<{}{}/>",
                 indent(depth),
                 element.name,
                 attrs(element)
             )),
-            Kind::OpenClose => self.open_close(element, depth),
+            _ => self.open_close(element, depth),
         }
     }
 
@@ -206,8 +206,8 @@ fn try_inline(element: &Element) -> Option<String> {
     match element.kind {
         Kind::Map => Some(inline_map(element, &map_rows(element))),
         Kind::Data => Some(data_string(element)),
-        Kind::SelfClosing => Some(format!("<{}{}/>", element.name, attrs(element))),
-        Kind::OpenClose => try_inline_open(element),
+        _ if element.self_closed => Some(format!("<{}{}/>", element.name, attrs(element))),
+        _ => try_inline_open(element),
     }
 }
 

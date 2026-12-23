@@ -15,7 +15,7 @@ use crate::model::{
 use crate::parser::ast::{constant_field_name, is_gen, Document, Element, Kind};
 use crate::sequence::row_pool;
 
-const DEFAULT_COUNT: i32 = 10;
+pub const DEFAULT_COUNT: i32 = 10;
 const DEFAULT_LOCALE: &str = "en";
 const DEFAULT_INJECT: &str = "${{%}}";
 
@@ -100,17 +100,15 @@ pub fn build(document: &Document, default_locale: Option<&str>) -> Result<Config
     let mut asserts: Vec<AssertSpec> = Vec::new();
 
     if let Some(env) = env {
-        // `<assert/>` is the one env child written self-closing, so it is read
-        // before the open/close walk rather than lost by it.
-        for child in env.children.iter().filter(|c| c.kind == Kind::SelfClosing) {
-            if child.name == "assert" {
-                let attrs = child.attr_map();
-                asserts.push(AssertSpec {
-                    that: attrs.get("that").cloned().unwrap_or_default(),
-                    says: attrs.get("says").cloned().unwrap_or_default(),
-                    each: attrs.get("each").cloned().unwrap_or_default(),
-                });
-            }
+        // Written `<assert …/>`, or `<assert …></assert>`, which used to be skipped
+        // in silence: the run printed rows its own assertion refused.
+        for child in env.children_named("assert") {
+            let attrs = child.attr_map();
+            asserts.push(AssertSpec {
+                that: attrs.get("that").cloned().unwrap_or_default(),
+                says: attrs.get("says").cloned().unwrap_or_default(),
+                each: attrs.get("each").cloned().unwrap_or_default(),
+            });
         }
         for child in env.children.iter().filter(|c| c.kind == Kind::OpenClose) {
             match child.name.as_str() {

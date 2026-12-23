@@ -2636,48 +2636,40 @@ fn static_capacity(spec: &SequenceSpec) -> Option<u128> {
 /// turned away.
 pub fn check_env_uniq_capacity(config: &Config, count: usize) -> EngineResult<()> {
     for group in &config.env_uniq_groups {
-        let members: Vec<&SequenceSpec> = group
-            .iter()
-            .filter_map(|name| config.sequences.iter().find(|s| &s.name == name))
-            .filter(|s| is_scalar(s))
-            .collect();
-        if members.len() < 2 {
-            continue;
-        }
-        // A parent filter means fewer rows carry the tuple than `count`, and the
-        // exact number is not known until the parent is built.
-        if members.iter().any(|s| s.parent.is_some()) {
-            continue;
-        }
-
-        let mut ceiling: Option<u128> = Some(1);
-        for spec in &members {
-            match static_capacity(spec) {
-                None => {
-                    ceiling = None;
-                    break;
-                }
-                Some(capacity) => {
-                    let so_far = ceiling.unwrap_or(1).saturating_mul(capacity);
-                    ceiling = Some(so_far);
-                    if so_far >= count as u128 {
-                        break;
-                    }
-                }
-            }
-        }
-
-        if let Some(bound) = ceiling {
-            if (count as u128) > bound {
-                return invalid(&uniq_group_message(
-                    &group.join(" × "),
-                    count,
-                    bound as usize,
-                ));
-            }
+        if let Some(message) = uniq_group_shortfall(config, group, count) {
+            return invalid(&message);
         }
     }
     Ok(())
+}
+
+/// Why this `<uniq>` group cannot possibly cover `count` rows, or `None` when it
+/// may. `check` asks the same question (TDC341), so a run started from a config
+/// reaches it only with a count it was given later.
+pub fn uniq_group_shortfall(config: &Config, group: &[String], count: usize) -> Option<String> {
+    let members: Vec<&SequenceSpec> = group
+        .iter()
+        .filter_map(|name| config.sequences.iter().find(|s| &s.name == name))
+        .filter(|s| is_scalar(s))
+        .collect();
+    // A parent filter means fewer rows carry the tuple than `count`, and the
+    // exact number is not known until the parent is built.
+    if members.len() < 2 || members.iter().any(|s| s.parent.is_some()) {
+        return None;
+    }
+
+    let mut ceiling: u128 = 1;
+    for spec in members {
+        ceiling = ceiling.saturating_mul(static_capacity(spec)?);
+        if ceiling >= count as u128 {
+            return None;
+        }
+    }
+    Some(uniq_group_message(
+        &group.join(" × "),
+        count,
+        ceiling as usize,
+    ))
 }
 
 fn uniq_group_message(label: &str, need: usize, available: usize) -> String {

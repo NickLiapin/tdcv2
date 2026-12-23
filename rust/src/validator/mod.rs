@@ -16,7 +16,11 @@
 
 mod compute_check;
 mod list_names;
+mod run_agrees;
 mod tables;
+
+pub use run_agrees::named_engine_refuses;
+use run_agrees::{laid_out_on_disk, position_names, quoted_text, why_held};
 
 use crate::expr::match_key::match_key;
 use crate::model::RowPoolCount;
@@ -43,6 +47,7 @@ use crate::unicode;
 /// A tag's attributes, unquoted and by name.
 type Attrs = std::collections::BTreeMap<String, String>;
 use crate::parser::ast::{constant_field_name, is_gen, Document, Element, Kind};
+use crate::parser::config_builder::DEFAULT_COUNT;
 use crate::parser::lexer::Pos;
 
 /// The document versions this runtime understands.
@@ -90,6 +95,7 @@ pub fn validate_counted(
         base_dir: base_dir.map(str::to_string),
         document_max_length: regex::DEFAULT_MAX_LENGTH,
         count_override: count,
+        rows: i64::from(DEFAULT_COUNT),
         ..Validator::default()
     };
     v.run(document);
@@ -121,6 +127,13 @@ struct Validator {
     /// depends on SIZE rather than shape — a `uniq` column costs nothing at a
     /// hundred rows and gigabytes at ten million.
     env_count: i64,
+    /// How many rows the run makes, whoever says so: `--count`, `<env count=>` or
+    /// neither.
+    rows: i64,
+    /// `<env mode="sequential">`, the one mode `prev()` works in.
+    sequential: bool,
+    /// Whether `<env>` names the in-memory engine, by mode or by number.
+    in_memory: bool,
     /// `--count`, when the caller has one. See `validate_counted`.
     count_override: Option<i64>,
     /// The packs a template address is looked up in, when the caller has them.
@@ -165,6 +178,9 @@ struct Validator {
     /// it. Both are whole paths whose root need not be a sequence: `Doctors.dept.id`.
     line_names: BTreeSet<String>,
     expression_extra: BTreeSet<String>,
+    /// The positions the condition being checked may not read — see
+    /// [`Validator::withheld_positions`].
+    expression_withheld: BTreeSet<String>,
     /// While a deferred condition written inside a `<pool>` is checked: it reads the pool's
     /// own fields, whose values the run's list of produced values says nothing about.
     expression_scoped: bool,
@@ -204,10 +220,18 @@ struct Validator {
         Option<&'static str>,
         Option<DeclaredAbove>,
         BTreeSet<String>,
+        BTreeSet<String>,
     )>,
     /// Every `<data>` written inside a `<case>`, held back for the same reason:
     /// a case body may name a column declared BELOW it.
-    pending_case_data: Vec<(usize, String, Pos)>,
+    ///
+    /// Inside a pool only what a member may read, declared above the case, counts: a
+    /// pool is filled in declaration order by every engine, so a name below reached
+    /// the output as the text `${{Name}}`.
+    pending_case_data: Vec<(usize, String, Pos, Option<Vec<String>>)>,
+    /// While a put-aside `<data>` of a pool's `<case>` is checked: the names it may read, in the
+    /// order they were declared — what a near name is looked for in.
+    case_scope: Option<Vec<String>>,
     /// The names the expression being walked right now may see, where they are
     /// NOT the run's. A `<pool>` member reads its own pool and nothing else: the
     /// table is built before any row exists, so a condition naming an env column
@@ -241,9 +265,19 @@ struct Validator {
     /// Held back for the same reason an `if=` is: the column a filter compares
     /// against may be declared BELOW the reference, and the run resolves that
     /// happily. `(at, expression, pool, field, other, pos)`.
-    /// The filters put aside for TDC225; the last item is the pool the filter is written
-    /// inside, whose fields are the only names it reads there.
-    pending_pool_filters: Vec<(usize, String, String, String, String, Pos, Option<String>)>,
+    /// The filters put aside for TDC225: after the position, the pool the filter is written
+    /// inside, whose fields are the only names it reads there, and whether `other` stood in
+    /// quotes, which makes it a word whatever the columns are called.
+    pending_pool_filters: Vec<(
+        usize,
+        String,
+        String,
+        String,
+        String,
+        Pos,
+        Option<String>,
+        bool,
+    )>,
     /// Those of them that produce a list, which is what `each=` may walk.
     repeating_names: BTreeSet<String>,
     /// Every `<gen>` carrying a `row=`, as `(key, src, pos)`. A link is checked
@@ -284,9 +318,9 @@ struct DeclaredAbove {
 struct PoolWalk {
     pool: String,
     names: BTreeSet<String>,
-    fields: usize,
-    order: usize,
-    declared: usize,
+    fields: Vec<String>,
+    order: Vec<String>,
+    declared: Vec<String>,
     /// The members' names so far: a second one under a name is TDC032.
     members: BTreeSet<String>,
 }
@@ -627,7 +661,11 @@ impl Validator {
     }
 
     fn run(&mut self, document: &Document) {
-        let Some(tdc) = document.child("tdc") else {
+        let Some(tdc) = document
+            .elements
+            .iter()
+            .find(|el| el.kind == Kind::OpenClose && el.name == "tdc")
+        else {
             self.error(
                 "TDC001",
                 "document has no <tdc> root element".to_string(),
@@ -642,6 +680,7 @@ impl Validator {
         self.document_max_length = regex::parse_max_length(tdc.attr_value("regex_max_length"))
             .unwrap_or(regex::DEFAULT_MAX_LENGTH);
 
+        self.check_one_tdc(document, tdc);
         self.check_one_env_one_block(tdc);
         // The first of each written with a body: a self-closing one in front of it is TDC014.
         let first_open = |name: &str| {
@@ -667,6 +706,9 @@ impl Validator {
         // wrong data. The reference reports these first, wherever the tag stands.
         self.check_all_unknown_attrs(&tdc.children, false);
         self.check_closed_tag_attrs("tdc", tdc);
+        if let Some(env) = env {
+            self.check_env_engine(env);
+        }
         // Printed anywhere in the output: a lookup table printed once in <before> is read too.
         self.each_pools = each_pools(block);
         for fixture in env.map(|e| e.children.as_slice()).unwrap_or_default() {
@@ -696,7 +738,7 @@ impl Validator {
         // in source order.
         let pending = std::mem::take(&mut self.pending_expressions);
         let mut shift = 0usize;
-        for (at_index, condition, pos, each, scope, extra, above, published) in pending {
+        for (at_index, condition, pos, each, scope, extra, above, published, withheld) in pending {
             let before = self.diagnostics.len();
             // `extra` is provided by the language rather than declared, so it is never "below".
             // A pool has its own name space AND its own order: the scope already refuses what a
@@ -737,10 +779,12 @@ impl Validator {
                 .cloned()
                 .collect();
             self.expression_extra = published;
+            self.expression_withheld = withheld;
             self.expression_scoped = outer.is_some();
             self.check_expression_names(&condition, pos, each);
             self.expression_scoped = false;
             self.expression_extra = BTreeSet::new();
+            self.expression_withheld = BTreeSet::new();
             self.expression_candidates = Vec::new();
             for name in published_added {
                 self.declared_names.remove(&name);
@@ -768,9 +812,17 @@ impl Validator {
         // top to bottom.
         let pending_data = std::mem::take(&mut self.pending_case_data);
         let mut data_shift = 0usize;
-        for (at_index, text, pos) in pending_data {
+        for (at_index, text, pos, scope) in pending_data {
             let before = self.diagnostics.len();
+            let outer = scope.as_ref().map(|names| {
+                std::mem::replace(&mut self.declared_names, names.iter().cloned().collect())
+            });
+            self.case_scope = scope;
             self.check_interpolation_refs(&text, pos);
+            self.case_scope = None;
+            if let Some(names) = outer {
+                self.declared_names = names;
+            }
             let found: Vec<Diagnostic> = self.diagnostics.split_off(before);
             let count = found.len();
             for (offset, diagnostic) in found.into_iter().enumerate() {
@@ -783,6 +835,12 @@ impl Validator {
         // Last, over the whole document in order: an entity prints the same
         // wherever a <data> stands, so the pass does not care where that is.
         self.check_data_entities(tdc);
+
+        // Asked of a config that is right in every other way: it reads the columns as the run
+        // does.
+        if let Some(env) = env.filter(|_| !crate::errors::has_errors(&self.diagnostics)) {
+            self.check_uniq_groups_fit(document, env);
+        }
     }
 
     /// An XML entity inside `<data>`: printed as written, because TDC expands none.
@@ -979,7 +1037,10 @@ impl Validator {
         {
             return;
         }
-        if count < WARN_ROWS {
+        // A compound of text lists is laid out on disk and holds no column, so it is worth a word
+        // only when <env> asks for the in-memory engine by name.
+        let on_disk = !in_pool && laid_out_on_disk(open);
+        if count < WARN_ROWS || (on_disk && !self.in_memory) {
             return;
         }
         let bytes = count * BYTES_PER_VALUE;
@@ -1002,12 +1063,7 @@ impl Validator {
                     "rows — memory that follows the row count"
                 }
             ),
-            "Keeping a promise about the finished column costs memory that follows count, on \
-             every engine — the cost belongs to the promise, not to one of them. About 250 bytes \
-             a value, measured; a compound uniq measures higher still. A single drawn column pays \
-             twice: drawing without replacement cannot be done a row at a time, so that shape \
-             also runs in memory whatever mode= asks for. It works — it is worth being deliberate \
-             about at this size.",
+            &why_held(in_pool, on_disk),
             open.pos,
         );
     }
@@ -1193,25 +1249,12 @@ impl Validator {
     fn check_env(&mut self, env: &Element) {
         self.locale = env.attr_value("local").unwrap_or("en").to_string();
 
-        if let Some(count) = env.attr_value("count").map(str::to_string) {
-            if let Ok(n) = count.trim().parse::<i64>() {
-                if n >= 0 {
-                    self.env_count = n;
-                }
-            }
-            if !count.trim().parse::<i32>().is_ok_and(|n| n >= 0) {
-                self.error(
-                    "TDC020",
-                    format!("invalid count \"{count}\" — expected a non-negative integer"),
-                    "",
-                    env.at("count"),
-                );
-            }
-        }
-        // Applied after the declared value is read, because the declared one still
-        // has to parse — an override does not excuse `count="x"`.
-        if let Some(n) = self.count_override {
+        // The override is applied after the declared value is read, because the declared
+        // one still has to parse — an override does not excuse `count="x"`.
+        let declared_count = self.read_env_count(env);
+        if let Some(n) = self.count_override.or(declared_count) {
             self.env_count = n;
+            self.rows = n;
         }
 
         if let Some(inject) = env.attr_value("inject").map(str::to_string) {
@@ -1332,12 +1375,26 @@ impl Validator {
                 &declaration.run_pool,
                 &pool_walk,
             ) {
+                // What a member may not read is put away for the walk rather than left in sight.
+                // A formula, a <switch on=>, an of=, a parent= and a <compute> all ask these
+                // lists what is declared, so expr="Price + 1" naming a column no member can see
+                // was a valid config — and the run read the name as a word and printed `Price1`.
+                // Only if= was ever told the difference.
+                let visible = self.row_columns.clone().unwrap_or_default();
+                let fields = visible
+                    .iter()
+                    .filter(|name| self.declared_fields.contains(name))
+                    .cloned()
+                    .collect();
                 pool_walk = Some(PoolWalk {
                     pool: pool.clone(),
-                    names: self.declared_names.clone(),
-                    fields: self.declared_fields.len(),
-                    order: self.declared_order.len(),
-                    declared: declared.len(),
+                    names: std::mem::replace(
+                        &mut self.declared_names,
+                        visible.iter().cloned().collect(),
+                    ),
+                    fields: std::mem::replace(&mut self.declared_fields, fields),
+                    order: std::mem::replace(&mut self.declared_order, visible.clone()),
+                    declared: std::mem::replace(&mut declared, visible),
                     members: BTreeSet::new(),
                 });
             }
@@ -1468,7 +1525,10 @@ impl Validator {
                     Some(dot) => &parent[..dot],
                     None => parent.as_str(),
                 };
-                if parent_name.is_empty() {
+                // `parent="Gender."` asks for a row whose Gender is nothing at all, which no row
+                // is: the column came out blank from top to bottom. A dot promises a value.
+                let no_value = parent.find('.') == Some(parent.len().wrapping_sub(1));
+                if parent_name.is_empty() || no_value {
                     self.error(
                         "TDC034",
                         format!("invalid parent reference \"{parent}\""),
@@ -1522,6 +1582,7 @@ impl Validator {
                     self.check_parent_on_whole_column(open, &parent);
                 }
                 if !parent_name.is_empty()
+                    && !no_value
                     && declared.iter().any(|d| d == parent_name)
                     && self.valueless_names.contains(parent_name)
                 {
@@ -1551,6 +1612,7 @@ impl Validator {
                 "switch" => self.check_switch(open, &declared),
                 "mix" => self.check_mix(open, true),
                 "sequence" => {
+                    self.check_boolean_attr(open, "uniq", any_case_boolean);
                     // Size, not shape: what this column will COST at this run length.
                     // Inside a <pool> the column is the pool's, built once before the run:
                     // it holds the pool's count of values, whatever the run's count is.
@@ -1594,6 +1656,13 @@ impl Validator {
             }
             self.sequence_fields = None;
             self.current_sequence = outer_sequence;
+            if tag == "sequence" {
+                let size = match declaration.pool.as_deref() {
+                    Some(pool) => pool_size(env, pool).unwrap_or(0),
+                    None => self.rows,
+                };
+                self.check_walk_is_long_enough(open, size, in_pool);
+            }
             if shape == Some("conditional") {
                 self.uniq_on_branches(open, named);
             }
@@ -1672,9 +1741,9 @@ impl Validator {
     /// The run's names as they were before a pool's members were walked — see `PoolWalk`.
     fn end_pool_walk(&mut self, walk: PoolWalk, declared: &mut Vec<String>) {
         self.declared_names = walk.names;
-        self.declared_fields.truncate(walk.fields);
-        self.declared_order.truncate(walk.order);
-        declared.truncate(walk.declared);
+        self.declared_fields = walk.fields;
+        self.declared_order = walk.order;
+        *declared = walk.declared;
     }
 
     /// `1000000` → `1,000,000`. The message names a size a person has to read.
@@ -2056,7 +2125,7 @@ impl Validator {
     fn run_pending_pool_filters(&mut self) {
         let pending = std::mem::take(&mut self.pending_pool_filters);
         let mut shift = 0usize;
-        for (at_index, expression, pool, field, other, pos, enclosing) in pending {
+        for (at_index, expression, pool, field, other, pos, enclosing, quoted) in pending {
             let Some(field_values) = self
                 .pool_field_values
                 .get(&pool)
@@ -2093,6 +2162,8 @@ impl Validator {
                     )
                 }
             };
+            // In quotes it is a word whatever the columns are called.
+            let is_column = is_column && !quoted;
             let other_values = if is_column {
                 column_values
             } else {
@@ -2549,6 +2620,25 @@ impl Validator {
         }
         let left = sides[0].trim();
         let right = sides[1].trim();
+        // `dept == 'North'` is `dept == North` with the word marked as one. Only the bare
+        // spelling was read here, so a filter that could never match passed the check and stopped
+        // the run.
+        for (field, literal) in [(left, quoted_text(right)), (right, quoted_text(left))] {
+            let Some(literal) = literal.filter(|_| fields.iter().any(|f| f == field)) else {
+                continue;
+            };
+            self.pending_pool_filters.push((
+                self.diagnostics.len(),
+                expression.trim().to_string(),
+                pool_name.to_string(),
+                field.to_string(),
+                literal.to_string(),
+                gen.pos,
+                enclosing.map(str::to_string),
+                true,
+            ));
+            return;
+        }
         if !is_plain_name(left) || !is_plain_name(right) {
             return;
         }
@@ -2572,6 +2662,7 @@ impl Validator {
             other.to_string(),
             gen.pos,
             enclosing.map(str::to_string),
+            false,
         ));
     }
 
@@ -2672,7 +2763,8 @@ impl Validator {
             self.self_closing_sequence(child);
             return;
         }
-        if child.kind == Kind::SelfClosing && child.name == "assert" {
+        if child.name == "assert" {
+            self.check_assert_body(child);
             self.check_assert(child);
             return;
         }
@@ -3041,7 +3133,14 @@ impl Validator {
         gen_type: Option<&str>,
         place: &'static str,
     ) {
-        if place == "sequence" || !is_derived(gen_type, attrs) {
+        if place == "sequence" {
+            return;
+        }
+        if gen_type == Some("template") && attrs.get("value").is_some_and(|v| v.contains("${{")) {
+            self.check_row_address_place(gen, place);
+            return;
+        }
+        if !is_derived(gen_type, attrs) {
             return;
         }
         let whole_run = matches!(gen_type, Some("running" | "stat"))
@@ -4226,17 +4325,18 @@ impl Validator {
         // `if=` on a `<gen>` inside a `<case>` — accepted by the grammar, read by nothing. A case
         // body is several parts JOINED into one value, so a condition on one part has no answer
         // to give: if it were false, the part would have to become something, and there is no
-        // honest candidate. The branch already carries its own condition. It used to be
-        // accepted and ignored, so the value appeared on EVERY row.
+        // honest candidate. Nor can the branch carry it: a `<mix>` picks its case by share and a
+        // `<switch>` by key (TDC128). It used to be accepted and ignored, so the value appeared
+        // on EVERY row.
         if place == "case" && gen.attr_value("if").is_some() {
             self.error(
                 "TDC269",
                 "if= is not read on a <gen> inside a <case>: a case body is several parts \
                  joined, so a condition on one part has no value to fall back to"
                     .to_string(),
-                "Put the condition on the branch \u{2014} <case if=\"\u{2026}\"> \u{2014} or \
-                 move the <gen> into a <sequence> of its own, where a false condition falls \
-                 through to the next <gen>.",
+                "Move the <gen> into a <sequence> of its own, above this one, where a false \
+                 condition falls through to the next <gen>, and name it in the case: \
+                 <data>${{Name}}</data>.",
                 gen.at("if"),
             );
         }
@@ -4275,6 +4375,7 @@ impl Validator {
         self.check_running(gen, &attrs, gen_type);
         self.check_stat(gen, &attrs, gen_type);
         self.check_formula(gen, &attrs, gen_type);
+        self.check_prev_in_pool(gen, &attrs, gen_type, place);
         self.check_counter(gen, &attrs, gen_type);
         self.check_date_templates(gen, &attrs, gen_type);
 
@@ -4695,8 +4796,8 @@ impl Validator {
             self.error(
                 "TDC263",
                 format!("${{{{…}}}} in {name}= is not expanded — the braces are literal text here"),
-                "Interpolation reaches the text inside the <data> of a <line> and <gen \
-                 type=\"template\" value=>, and nowhere else. To make one column depend on \
+                "Interpolation reaches the text inside the <data> of a <line>, a <case> or a \
+                 <default>, and <gen type=\"template\" value=>. To make one column depend on \
                  another, read it in an if= condition, or build the value in a <compute> \
                  sequence.",
                 gen.at(&name),
@@ -4992,6 +5093,15 @@ impl Validator {
             return;
         };
         let factor = raw.trim();
+        if !factor.is_empty() && !all_numbers(&[factor.to_string()]) {
+            self.error(
+                "TDC090",
+                format!("invalid anomaly_factor \"{raw}\" — expected a number"),
+                "",
+                gen.at("anomaly_factor"),
+            );
+            return;
+        }
         if !imperfections::is_spikeable(factor) || factor.parse::<f64>() != Ok(1.0) {
             return;
         }
@@ -5774,10 +5884,10 @@ impl Validator {
                     return;
                 }
                 // An address that names a field is not known until the row is, so
-                // there is nothing to look up here. The engine resolves it per row
-                // and reports what it cannot find.
+                // there is nothing to look up here but the columns it is made of.
                 let value = value.expect("checked above");
                 if value.contains("${{") {
+                    self.check_address_names(gen, value);
                     self.template_unresolved = true;
                     return;
                 }
@@ -6610,6 +6720,7 @@ impl Validator {
         let amplitudes = wave_entries(attrs.get("amplitude"));
         let peaks = wave_entries(attrs.get("peak_at"));
 
+        self.check_levels(gen, attrs);
         self.check_decimals_attr(gen, attrs);
         self.check_noise_correlation(gen, attrs);
         self.check_wave_lists(gen, &periods, &amplitudes, &peaks);
@@ -6955,7 +7066,7 @@ impl Validator {
                     "the range ends before it starts — \"{end_raw}\" is earlier than \"{start_raw}\""
                 ),
                 &format!(
-                    "Write the smaller bound first: \"{end_raw}\"..\"{start_raw}\". A reversed range used to be swapped silently, which meant drawing from a range nobody wrote."
+                    "Write the earlier bound first: \"{end_raw}\"..\"{start_raw}\"."
                 ),
                 gen.at(where_),
             );
@@ -7239,18 +7350,8 @@ impl Validator {
         let Some(raw) = attrs.get("distinct") else {
             return;
         };
-        let word = raw.trim();
-        if word != "true" && word != "false" {
-            self.error(
-                "TDC289",
-                format!("\"distinct\" takes true or false, not \"{word}\""),
-                "distinct=\"true\" draws a repeat list without replacement. Omit it, or write \
-                 distinct=\"false\".",
-                gen.at("distinct"),
-            );
-            return;
-        }
-        if word == "false" {
+        let known = |word: &str| matches!(word.trim(), "true" | "false");
+        if !self.check_boolean_attr(gen, "distinct", known) || raw.trim() == "false" {
             return;
         }
 
@@ -7415,6 +7516,9 @@ impl Validator {
                     gen.at("order"),
                 );
             }
+            if order == "sequential" {
+                self.check_boolean_attr(gen, "cycle", |word| matches!(word, "true" | "false"));
+            }
         }
     }
 
@@ -7525,6 +7629,11 @@ impl Validator {
     /// `flag=` on a `<mix>` and `anomaly="true"` on its branches: the two halves of one
     /// ground-truth column, each useless without the other.
     fn check_mix_flag(&mut self, open: &Element, cases: &[&Element], named: bool) {
+        // A word that is neither says nothing about which branch was meant, so the wiring waits
+        // for it.
+        if !self.anomalies_are_words(cases) {
+            return;
+        }
         let marked: Vec<&&Element> = cases
             .iter()
             .filter(|c| {
@@ -7585,10 +7694,15 @@ impl Validator {
                 // BELOW it, and mid-walk that column does not exist yet.
                 Kind::Data => {
                     self.check_interpolation_filters(&child.text, child.pos);
+                    let scope = self
+                        .expr_scope
+                        .is_some()
+                        .then(|| self.declared_above_listing());
                     self.pending_case_data.push((
                         self.diagnostics.len(),
                         child.text.clone(),
                         child.pos,
+                        scope,
                     ));
                 }
                 Kind::Map => {
@@ -8009,11 +8123,13 @@ impl Validator {
             self.check_if_expression(&condition, group.at("if"));
             let mut published = scope.names.clone();
             published.extend(self.each_names(&each_name, true));
+            let withheld = Self::withheld_positions(&each_name, &scope.names);
             self.defer_line_expression(
                 condition,
                 group.at("if"),
                 scope.each || each.is_some(),
                 published,
+                withheld,
             );
         }
         if let Some(column) = first_named_data(group) {
@@ -8073,7 +8189,14 @@ impl Validator {
             self.check_if_expression(&condition, line.at("if"));
             let mut published = scope.names.clone();
             published.extend(self.each_names(&each_name, true));
-            self.defer_line_expression(condition.clone(), line.at("if"), walks_a_list, published);
+            let withheld = Self::withheld_positions(&each_name, &scope.names);
+            self.defer_line_expression(
+                condition.clone(),
+                line.at("if"),
+                walks_a_list,
+                published,
+                withheld,
+            );
             // The same rule one level up: a conditional <line> holding a typed column. The
             // column is collected once per card either way, so the condition is dropped. Said
             // once, for the first such column, before anything inside the line.
@@ -8173,6 +8296,7 @@ impl Validator {
                     child.at("if"),
                     walks_a_list,
                     line_names.clone(),
+                    BTreeSet::new(),
                 );
             }
             for (message, hint) in json_lists(&text, &self.list_separators, &walked) {
@@ -8285,9 +8409,7 @@ impl Validator {
             return names;
         }
         if !for_if {
-            for position in ["_item", "_first", "_last"] {
-                names.insert(format!("{each_name}.{position}"));
-            }
+            names.extend(position_names(each_name));
         }
         if !self.declared_names.contains(each_name) {
             for field in self.pool_fields.get(each_name).into_iter().flatten() {
@@ -8401,7 +8523,10 @@ impl Validator {
                 } else {
                     // The near name among everything a reference here may read, in the order
                     // it was declared — ties go to the name written first, as in the reference.
-                    let mut known = self.declared_above_listing();
+                    let mut known = self
+                        .case_scope
+                        .clone()
+                        .unwrap_or_else(|| self.declared_above_listing());
                     known.extend(ROW_BUILTINS.iter().map(|b| (*b).to_string()));
                     known.extend(self.line_names.iter().cloned());
                     let near = crate::errors::closest_match(&root, &known);
@@ -8709,6 +8834,7 @@ impl Validator {
         if !matches!(op, "==" | "!=" | "===" | "!==") || self.expression_scoped {
             return;
         }
+        self.check_quoted_value(op, left, right, at);
         let (expr::Expr::Name(column), expr::Expr::Name(word)) = (left, right) else {
             return;
         };
@@ -8749,6 +8875,10 @@ impl Validator {
         // A whole path the line itself publishes — a pool record's field or a position on an
         // `each` line (`Doctors.dept.id`, `Doctors._last`) — whose root is a pool, not a sequence.
         if tail.is_some() && self.expression_extra.contains(path) {
+            return;
+        }
+        if self.expression_withheld.contains(path) {
+            self.withheld_position(path, root, at);
             return;
         }
 
@@ -8987,6 +9117,7 @@ impl Validator {
         at: Pos,
         each: bool,
         published: BTreeSet<String>,
+        withheld: BTreeSet<String>,
     ) {
         self.pending_expressions.push((
             self.diagnostics.len(),
@@ -8997,6 +9128,7 @@ impl Validator {
             None,
             None,
             published,
+            withheld,
         ));
     }
 
@@ -9004,10 +9136,15 @@ impl Validator {
     /// the members of the pool being walked, if any. The ONE list every "Declared above" hint
     /// prints and every declaration-order rule reads — TDC240 for `expr=`, `of=`, `reset=` and
     /// `plus=`, TDC308 for a condition — so the note never offers a name the rule refuses.
+    ///
+    /// Inside a pool the run's own are the row's columns its members may read, and no others.
     fn declared_above_listing(&self) -> Vec<String> {
+        let row = self.row_columns.as_deref().unwrap_or_default();
         self.declared_listing
             .iter()
-            .filter(|(_, pool)| pool.is_none() || *pool == self.current_pool)
+            .filter(|(name, pool)| {
+                *pool == self.current_pool || (pool.is_none() && row.contains(name))
+            })
             .map(|(name, _)| name.clone())
             .collect()
     }
@@ -9045,6 +9182,7 @@ impl Validator {
             extra,
             Some(above),
             BTreeSet::new(),
+            BTreeSet::new(),
         ));
     }
 
@@ -9068,6 +9206,7 @@ impl Validator {
             self.expr_scope.clone(),
             extra,
             None,
+            BTreeSet::new(),
             BTreeSet::new(),
         ));
     }
@@ -9869,6 +10008,13 @@ pub const ROW_BUILTINS: [&str; 4] = ["_count", "_first", "_last", "_total"];
 
 pub fn is_row_builtin(name: &str) -> bool {
     ROW_BUILTINS.contains(&name)
+}
+
+/// `true` or `false` in any case, with spaces around it: how `uniq=` and a case's `anomaly=`
+/// are read.
+fn any_case_boolean(word: &str) -> bool {
+    let word = word.trim();
+    word.eq_ignore_ascii_case("true") || word.eq_ignore_ascii_case("false")
 }
 
 /// The end of a placement sentence, by where the `<gen>` stands.

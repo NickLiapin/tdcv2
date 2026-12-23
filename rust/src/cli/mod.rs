@@ -32,8 +32,9 @@ const HELP: &str = r#"tdcv2 — The Data Constructor
 Usage:
   tdcv2 <input.tdc> [options]       Generate data from a config
   tdcv2 init [--global]             Set up a config (asks where; --yes for defaults)
-  tdcv2 pack [list|add|remove <id>] Install / remove data packs (list with no args)
-  tdcv2 check <input.tdc>           Validate a config without generating anything
+  tdcv2 pack [list|add|remove <id>] Install / remove data packs (menu with no args)
+  tdcv2 check [--brief] <input.tdc> Validate a config without generating anything
+                                   (--brief: one line per diagnostic, no excerpt)
   tdcv2 format [-w] <file.tdc>      Pretty-print a config (-w writes it in place)
 
 Options:
@@ -63,8 +64,8 @@ Options:
   -h, --help               Show this message
   -v, --version            Show version and exit
 
-Data paths also come from tdcv2.config.json (nearest one up from the current
-directory) and the global config — { "dataPaths": [...], "locale": ".." }.
+Data paths also come from tdcv2.config.json (nearest one up from the .tdc file)
+and ~/.config/tdcv2/config.json — { "dataPaths": [...], "locale": ".." }.
 Order of priority: --data-path > project config > global config > bundled packs.
 
 See https://github.com/NickLiapin/tdcv2 for the DSL reference.
@@ -490,6 +491,10 @@ fn check(argv: &[String], stderr: &mut dyn Write) -> std::io::Result<i32> {
         return Ok(2);
     }
     let file = files[0];
+    if !std::path::Path::new(file).exists() {
+        write!(stderr, "{}", missing_config_message(file))?;
+        return Ok(1);
+    }
 
     // A PLAN, not a built run. `Tdc::from_file` here IS the finished run in this
     // implementation — every column materialised — so checking a config with a
@@ -509,6 +514,14 @@ fn check(argv: &[String], stderr: &mut dyn Write) -> std::io::Result<i32> {
     };
 
     let problems = data.diagnostics();
+    // The one refusal that needs the engine to answer: a config that names an
+    // engine which cannot build it is not one the run accepts.
+    if let Some(refusal) = data.engine_refusal() {
+        let mut all = problems.to_vec();
+        all.push(refusal);
+        report(stderr, &all, file, Some(data.source()), brief)?;
+        return Ok(1);
+    }
     report(stderr, problems, file, Some(data.source()), brief)?;
     if problems.is_empty() {
         writeln!(stderr, "tdcv2: {file} is valid")?;
@@ -540,6 +553,14 @@ fn format(argv: &[String], stdout: &mut dyn Write, stderr: &mut dyn Write) -> st
                 fail(stderr, &format!("format: unknown option: {other}"), false)?;
                 return Ok(2);
             }
+            other if !files.is_empty() => {
+                fail(
+                    stderr,
+                    &format!("format: unexpected argument: {other}"),
+                    false,
+                )?;
+                return Ok(2);
+            }
             _ => files.push(arg),
         }
     }
@@ -549,6 +570,10 @@ fn format(argv: &[String], stdout: &mut dyn Write, stderr: &mut dyn Write) -> st
         return Ok(2);
     }
     let file = files[0];
+    if !std::path::Path::new(file).exists() {
+        write!(stderr, "{}", missing_config_message(file))?;
+        return Ok(1);
+    }
 
     let source = match std::fs::read_to_string(file) {
         Ok(source) => source,

@@ -72,6 +72,18 @@ fn the_nearest_config_at_or_above_a_directory_is_the_one_that_counts() {
 }
 
 #[test]
+fn a_folder_the_path_only_passes_through_is_not_above_the_config() {
+    // `shop/../other` is `other`. Read as spelled, its parents include `shop`, so a run
+    // started there with `../other/f.tdc` took the shop's packs and language.
+    let sandbox = Sandbox::new("through");
+    let passed = sandbox.write("shop/tdcv2.config.json", "{}");
+    sandbox.dir("other");
+
+    let found = project::find_project_config(Some(&sandbox.at("shop/../other")));
+    assert_ne!(found, Some(passed));
+}
+
+#[test]
 fn a_relative_path_is_relative_to_the_file_that_wrote_it() {
     // Not to whoever read it: the same config has to mean the same folder from
     // any directory, or a run would find its packs from one shell and not from
