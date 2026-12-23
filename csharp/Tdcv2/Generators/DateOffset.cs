@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Numerics;
 using Tdcv2.Date;
 using Tdcv2.Prng;
 
@@ -265,7 +266,8 @@ public static class DateOffset
     /// <summary>How many steps this row moves.</summary>
     /// <remarks>
     /// A fixed offset takes no draw, which is what lets <c>plus="7d"</c> be added to a config
-    /// without shifting any other column. A range takes exactly one.
+    /// without shifting any other column. A range takes one, or two when it holds more steps than
+    /// one draw can name (see <see cref="Offsets"/>).
     /// </remarks>
     internal static long DrawSteps(DateStep.OffsetSpec offset, Sfc32 prng)
     {
@@ -274,8 +276,10 @@ public static class DateOffset
             return offset.Lo;
         }
 
-        long span = offset.Hi - offset.Lo + 1;
-        return offset.Lo + Math.Min(span - 1, (long)(prng.Next() * span));
+        // Wide enough for any two bounds `plus=` parses: `-9e18..9e18` spans more than a long
+        // holds, and the step drawn from it is still one.
+        BigInteger size = (BigInteger)offset.Hi - offset.Lo + 1;
+        return (long)(offset.Lo + Offsets.Draw(prng, size));
     }
 }
 

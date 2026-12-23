@@ -1,6 +1,8 @@
 using System.Globalization;
+using System.Numerics;
 using System.Text.Json;
 using Tdcv2.Generators;
+using Tdcv2.Prng;
 using Tdcv2.Stats;
 
 namespace Tdcv2.Tests;
@@ -44,6 +46,30 @@ public class NumbersTest
         }
 
         Assert.True(count > 80);
+    }
+
+    [Fact]
+    public void ARangeWiderThanOneDrawReadsItsDrawsAsOneInteger()
+    {
+        string path = Path.Combine(PrngVectorsTest.FixturesDir(), "range-vectors.json");
+        using JsonDocument document = JsonDocument.Parse(File.ReadAllText(path));
+        int count = 0;
+        foreach (JsonElement v in document.RootElement.GetProperty("vectors").EnumerateArray())
+        {
+            BigInteger size = BigInteger.Parse(v.GetProperty("size").GetString()!, CultureInfo.InvariantCulture);
+            uint[] draws = v.GetProperty("draws").EnumerateArray().Select(d => d.GetUInt32()).ToArray();
+            string offset = v.GetProperty("offset").GetString()!;
+            Assert.Equal($"{size}: {draws.Length}", $"{size}: {Offsets.DrawsNeeded(size)}");
+            Assert.Equal($"{size}: {offset}", $"{size}: {Offsets.Of(size, draws)}");
+            if (size <= long.MaxValue)
+            {
+                Assert.Equal($"{size}: {offset}", $"{size}: {Offsets.Of((long)size, draws[0], draws[1])}");
+            }
+
+            count++;
+        }
+
+        Assert.True(count > 100);
     }
 
     [Theory]

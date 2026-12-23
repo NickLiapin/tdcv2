@@ -11,16 +11,10 @@ namespace Tdcv2.Generators;
 /// <para>Drawing with doubles, <c>floor(u * (max + 1 - min) + min)</c>, skips integers above 2^53
 /// and rounds the sum below it: a narrow range high up (<c>10000000000..10000000099</c>) could
 /// round up onto the number after its last.</para>
-/// <para>So the offset is drawn on its own and added to an integer. While the range holds no more
-/// than 2^53 numbers the offset is <c>floor(u * size)</c>, which every implementation computes in
-/// one multiplication. Beyond it the draw is taken as the integer it is — <c>u</c> is always
-/// <c>k / 2^32</c> — and <c>k * size / 2^32</c> is done in integers.</para>
+/// <para>So the offset is drawn on its own (<see cref="Offsets"/>) and added to an integer.</para>
 /// </remarks>
 internal sealed class IntRange
 {
-    private const double Two32 = 4294967296.0;
-    private const long Two53 = 9007199254740992;
-
     /// <summary>The numbers from <c>Min</c> to <c>Max</c>, both included.</summary>
     internal readonly record struct Span(BigInteger Min, BigInteger Max)
     {
@@ -39,7 +33,7 @@ internal sealed class IntRange
     {
         _spans = spans.ToArray();
         _total = _spans.Aggregate(BigInteger.Zero, (sum, s) => sum + s.Size);
-        if (_total <= Two53 && _spans.All(s => s.Min >= long.MinValue && s.Max <= long.MaxValue))
+        if (_total <= long.MaxValue && _spans.All(s => s.Min >= long.MinValue && s.Max <= long.MaxValue))
         {
             _mins = _spans.Select(s => (long)s.Min).ToArray();
             _sizes = _spans.Select(s => (long)s.Size).ToArray();
@@ -48,13 +42,12 @@ internal sealed class IntRange
 
     internal static IntRange Of(long min, long max) => new(new[] { new Span(min, max) });
 
-    /// <summary>One number of the set, from one draw, as text.</summary>
+    /// <summary>One number of the set, as text.</summary>
     internal string Draw(Sfc32 prng)
     {
-        double u = prng.Next();
         if (_mins is not null && _sizes is not null)
         {
-            long at = (long)Math.Floor(u * (long)_total);
+            long at = Offsets.Draw(prng, (long)_total);
             for (int i = 0; i < _mins.Length; i++)
             {
                 if (at < _sizes[i])
@@ -64,11 +57,11 @@ internal sealed class IntRange
 
                 at -= _sizes[i];
             }
+
+            return "0"; // an empty set is refused before anything is drawn from it
         }
 
-        BigInteger k = _total <= Two53
-            ? new BigInteger(Math.Floor(u * (double)_total))
-            : (new BigInteger(Math.Floor(u * Two32)) * _total) >> 32;
+        BigInteger k = Offsets.Draw(prng, _total);
         foreach (Span span in _spans)
         {
             if (k < span.Size)

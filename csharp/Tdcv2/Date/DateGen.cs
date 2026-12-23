@@ -441,9 +441,9 @@ public static class DateGen
             Inclusive(prng, Math.Min(lo, hi), Math.Max(lo, hi)) * divisor);
     }
 
-    /// <summary>One draw, inclusive of both ends.</summary>
+    /// <summary>Inclusive of both ends.</summary>
     private static long Inclusive(Sfc32 prng, long min, long max) =>
-        (long)Math.Floor((prng.Next() * (double)(max - min + 1)) + min);
+        min + Offsets.Draw(prng, max - min + 1);
 
     public static Precision ParsePrecision(string? raw, Precision fallback) => raw switch
     {

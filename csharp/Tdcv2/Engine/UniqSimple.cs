@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text.RegularExpressions;
 using Tdcv2.Generators;
 using Tdcv2.Model;
@@ -132,7 +133,7 @@ internal static class UniqSimple
         }
 
         (long lo, long hi) = bounds.Value;
-        long size = hi - lo + 1;
+        BigInteger size = (BigInteger)hi - lo + 1;
         if (size < count)
         {
             throw new InvalidOperationException(
@@ -144,7 +145,7 @@ internal static class UniqSimple
         var outValues = new List<string>(count);
         while (outValues.Count < count)
         {
-            long n = lo + (long)Math.Floor(prng.Next() * size);
+            long n = (long)(lo + Prng.Offsets.Draw(prng, size));
             if (!seen.Add(n))
             {
                 continue;
@@ -371,9 +372,17 @@ internal static class UniqSimple
             return null;
         }
 
-        long lo = long.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
-        long hi = long.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
-        return lo <= hi ? (lo, hi) : null;
+        // A bound outside 64 bits is the validator's to report.
+        return Whole(m.Groups[1].Value) is long lo && Whole(m.Groups[2].Value) is long hi && lo <= hi
+            ? (lo, hi)
+            : null;
+
+        static long? Whole(string text) =>
+            long.TryParse(
+                text, System.Globalization.NumberStyles.AllowLeadingSign,
+                System.Globalization.CultureInfo.InvariantCulture, out long value)
+                ? value
+                : null;
     }
 
     /// <summary>The distinct values a gen can produce, with weights; duplicate strings merge.</summary>
@@ -382,8 +391,7 @@ internal static class UniqSimple
     {
         if (gen.Type == "text" && string.IsNullOrWhiteSpace(gen.Attr("percent")))
         {
-            var values = (gen.Attr("value") ?? "").Split(',').Select(s => s.Trim()).ToList();
-            return MergeDuplicates(values, null);
+            return MergeDuplicates(MemoryEngine.SplitText(gen.Attr("value") ?? ""), null);
         }
 
         if (gen.Type == "template")

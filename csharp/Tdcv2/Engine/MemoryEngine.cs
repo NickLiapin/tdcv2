@@ -3029,13 +3029,7 @@ public static class MemoryEngine
                 return null;
             }
 
-            var items = new HashSet<string>(StringComparer.Ordinal);
-            foreach (string part in raw.Split(','))
-            {
-                items.Add(part.Trim());
-            }
-
-            return items.Count;
+            return SplitText(raw).Distinct(StringComparer.Ordinal).Count();
         }
 
         if (gen.Type == "number")
@@ -5404,7 +5398,7 @@ public static class MemoryEngine
     }
 
     internal static IReadOnlyList<string> SplitText(string value) =>
-        value.Split(',').Select(p => p.Trim()).ToArray();
+        value.Split(',').Select(Whitespace.Trim).ToArray();
 
     private static void Emit(
         StringBuilder to, EachSources eachInfo,
