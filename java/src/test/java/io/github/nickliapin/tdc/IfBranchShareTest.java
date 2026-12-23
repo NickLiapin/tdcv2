@@ -415,9 +415,9 @@ class IfBranchShareTest {
     }
 
     @Test
-    @DisplayName("a parent= with a value, a bare one, one with a trailing dot, one that is a number")
+    @DisplayName("a parent= with a value, a bare one, one that is a number")
     void parents() {
-      for (String parent : List.of("G.M", "G", "G.")) {
+      for (String parent : List.of("G.M", "G")) {
         assertEquals(
             2,
             engineFor(

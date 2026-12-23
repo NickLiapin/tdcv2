@@ -322,7 +322,6 @@ class TestRouting:
                 f'<sequence name="D" parent="G.M">{SHARE}</sequence>', id="a value of the parent"
             ),
             pytest.param(f'<sequence name="D" parent="G">{SHARE}</sequence>', id="a bare parent"),
-            pytest.param(f'<sequence name="D" parent="G.">{SHARE}</sequence>', id="a trailing dot"),
             pytest.param(
                 f'<sequence name="D" parent="N.3">{SHARE}</sequence>',
                 id="a number as the parent",

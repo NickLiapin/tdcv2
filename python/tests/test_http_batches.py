@@ -126,7 +126,7 @@ def test_a_shared_http_case(case: dict, engine_id: str | None) -> None:
         assert not refusals, [d.signature() for d in refusals]
         config = config_builder.build(parsed.tree)
         if engine_id is not None:
-            config = config.with_engine(engine_id)
+            config = config.with_engine_selection(engine_id, None)
         if "error" in case:
             with pytest.raises(Exception) as caught:
                 engine.render(config, _PACKS, 0, None)
