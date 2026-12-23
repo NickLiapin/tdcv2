@@ -391,7 +391,7 @@ internal static class UniqSimple
     {
         if (gen.Type == "text" && string.IsNullOrWhiteSpace(gen.Attr("percent")))
         {
-            return MergeDuplicates(MemoryEngine.SplitText(gen.Attr("value") ?? ""), null);
+            return MergeDuplicates(MemoryEngine.SplitText(gen.Attr("value") ?? "").ToList(), null);
         }
 
         if (gen.Type == "template")
