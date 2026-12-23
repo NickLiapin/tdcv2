@@ -322,7 +322,7 @@ Give a walked range both ends and it loops when it runs out, the way a short lis
 `cycle="false"` turns running out into a refusal instead:
 
 <Terminal title="tdcv2 axis.tdc (range of 2 days, count=4, cycle=false)">
-{`tdcv2: order="sequential" cycle="false": the source has only 2 values, so row 3 has none — shorten count= or lengthen the source`}
+{`error[TDC340]: cycle="false" ends the walk after 2 values, so row 3 of 4 has none`}
 </Terminal>
 
 An **open** axis has no end to wrap at, so `cycle` means nothing there.

@@ -329,7 +329,7 @@ una lista corta:
 `cycle="false"` convierte el agotarse en un rechazo:
 
 <Terminal title="tdcv2 axis.tdc (rango de 2 días, count=4, cycle=false)">
-{`tdcv2: order="sequential" cycle="false": the source has only 2 values, so row 3 has none — shorten count= or lengthen the source`}
+{`error[TDC340]: cycle="false" ends the walk after 2 values, so row 3 of 4 has none`}
 </Terminal>
 
 Un eje **abierto** no tiene final donde dar la vuelta, así que allí `cycle` no significa

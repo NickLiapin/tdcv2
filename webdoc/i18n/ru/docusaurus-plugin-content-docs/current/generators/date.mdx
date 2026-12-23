@@ -324,7 +324,7 @@ _не_ фиксирует день недели. Пятнадцатое числ
 `cycle="false"` превращает исчерпание в отказ:
 
 <Terminal title="tdcv2 axis.tdc (диапазон из 2 дней, count=4, cycle=false)">
-{`tdcv2: order="sequential" cycle="false": the source has only 2 values, so row 3 has none — shorten count= or lengthen the source`}
+{`error[TDC340]: cycle="false" ends the walk after 2 values, so row 3 of 4 has none`}
 </Terminal>
 
 У **открытой** оси заворачиваться не на чем, поэтому `cycle` там ничего не значит.

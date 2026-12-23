@@ -32,7 +32,7 @@ y los datos — vea [Instalar packs](../data-packs/installing-packs.mdx) — má
 | :---------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `-o, --output <path>`   | Escribe en un archivo. Sin ella, imprime en stdout. Una ruta terminada en `.parquet` selecciona el escritor [Parquet](../guides/typed-output-parquet.mdx) — es la única forma de obtenerlo. El archivo aparece solo cuando la corrida termina: se escribe como `<path>.partial` y se renombra, así que una corrida que falla deja intacto el archivo existente y no crea ninguno |
 | `--seed <seed>`         | Sobrescribe el `seed` de `<env>`                                                                                                                                                                                                                                                                                                                                                 |
-| `--count <n>`           | Sobrescribe el `count` de `<env>` — un entero no negativo                                                                                                                                                                                                                                                                                                                        |
+| `--count <n>`           | Sobrescribe el `count` de `<env>` — un entero no negativo, solo dígitos                                                                                                                                                                                                                                                                                                          |
 | `--locale <loc>`        | Sobrescribe el locale (por omisión `en`)                                                                                                                                                                                                                                                                                                                                         |
 | `--now <date>`          | Fija el reloj que leen `today`, `now` y `b_day`                                                                                                                                                                                                                                                                                                                                  |
 | `--data-path <dir>`     | Agrega una carpeta de datos para `@data/…` (repetible)                                                                                                                                                                                                                                                                                                                           |
@@ -281,10 +281,11 @@ Lee una configuración, la valida y no genera nada. Es lo que quiere en un hook 
 pre-commit o en un paso de CI: encuentra los errores de una configuración sin gastar el tiempo
 de correrla.
 
-`check` no sortea valores, así que no puede ver lo que solo aparece al sortear: un grupo
-`<uniq>` que pide más combinaciones de las que dan sus valores, o una lista con
-`order="sequential"` y `cycle="false"` más corta que la ejecución. Esos casos detienen la
-ejecución misma, con código de salida 1.
+`check` no sortea valores, pero cuenta lo que la configuración deja escrito. Un grupo `<uniq>` de
+listas y rangos que no puede dar bastantes filas distintas es `TDC341`, y una lista o un rango de
+fechas con `cycle="false"` más corto que la ejecución es `TDC340`. Lo que no puede contar aparece
+solo en la ejecución, con código de salida 1: los mismos dos casos sobre un paquete o un archivo, o
+con `parent=` o `if=` en un miembro, y `uniq="true"` en una sola secuencia.
 
 ```bash
 tdcv2 check demo.tdc
@@ -300,7 +301,9 @@ tdcv2: runs on engine 2 (streaming): every column can be built one row at a time
 La segunda línea dice qué motor ejecutará la configuración — 1 en memoria, 2 streaming,
 3 exacto en disco — y por qué fue a parar ahí: `uniq="true" on "Code"`, por ejemplo, manda
 la ejecución al motor 1. De eso depende cuánta memoria gasta, así que conviene saberlo antes
-de una ejecución grande. `--brief` omite esa línea.
+de una ejecución grande. `--brief` omite esa línea. Una configuración que nombra `engine="2"` o
+`mode="stream"` y no se puede construir allí recibe en su lugar `TDC342`, con la misma frase con la
+que se detendría la ejecución, y código de salida 1.
 
 Las advertencias no hacen fallar la comprobación — se imprimen y el código de salida sigue
 siendo `0`, porque una advertencia describe algo que funciona pero probablemente no es lo
@@ -331,7 +334,7 @@ tdcv2 format -w demo.tdc     # reescribe el archivo en su lugar (-w / --write)
 ```
 
 Formatear **nunca cambia** lo que genera un config. Un error de sintaxis se muestra y el
-archivo queda intacto (código de salida 1).
+archivo queda intacto (código de salida 1). Toma un archivo por vez.
 
 ## Códigos de salida
 
