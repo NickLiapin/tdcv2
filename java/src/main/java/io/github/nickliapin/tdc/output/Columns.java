@@ -54,7 +54,9 @@ public final class Columns {
     if (kind == null) {
       kind = "string";
     }
-    boolean repeats = separatorOf(source.name(), source.specs()) != null;
+    boolean repeats =
+        separatorOf(source.name(), source.specs()) != null
+            || holdsFlagList(source.name(), source.specs());
     if (source.list()) {
       // A member that holds a list of its own is one element here, its values joined.
       return listOf(repeats ? "string" : kind, blanks.value(source));
@@ -113,7 +115,7 @@ public final class Columns {
     if (spec == null) {
       // A ground-truth flag column is minted by a gen's anomaly_flag or a <mix flag=>, and is never
       // declared as a <sequence> of its own.
-      return ColumnSource.flagOwner(name, specs) == null ? null : "bool";
+      return flagKind(name, specs);
     }
     if (spec.isMix()) {
       return mixKind(spec.mix(), specs, keepZeros);
@@ -248,7 +250,7 @@ public final class Columns {
     Set<String> kinds = new LinkedHashSet<>();
     // A branch that repeats puts a list in the cell, and `3,1` is no number.
     gens.forEach(
-        gen -> kinds.add(gen.attr("repeat", "").isBlank() ? genKind(gen, specs, keepZeros) : null));
+        gen -> kinds.add(repeats(gen) ? null : genKind(gen, specs, keepZeros)));
     return kinds.size() == 1 ? kinds.iterator().next() : null;
   }
 
@@ -261,14 +263,36 @@ public final class Columns {
   static String separatorOf(String name, List<Config.SequenceSpec> specs) {
     Config.SequenceSpec spec = ColumnSource.specNamed(name, specs);
     Config.Gen gen = spec == null ? null : spec.gen();
-    if (gen == null) {
+    return repeats(gen) ? gen.attrs().getOrDefault("separator", ",") : null;
+  }
+
+  /**
+   * Is {@code name} the {@code anomaly_flag} of a generator that repeats? Its cell holds a flag per
+   * element of the value beside it.
+   */
+  static boolean holdsFlagList(String name, List<Config.SequenceSpec> specs) {
+    if (ColumnSource.specNamed(name, specs) != null) {
+      return false;
+    }
+    Config.SequenceSpec owner = ColumnSource.flagOwner(name, specs);
+    return owner != null && repeats(owner.gen());
+  }
+
+  /** A flag is true or false; one a branch writes per element is a list on some rows, so text. */
+  private static String flagKind(String name, List<Config.SequenceSpec> specs) {
+    Config.SequenceSpec owner = ColumnSource.flagOwner(name, specs);
+    if (owner == null) {
       return null;
     }
-    String repeat = gen.attrs().get("repeat");
-    if (repeat == null || repeat.trim().isEmpty()) {
-      return null;
-    }
-    return gen.attrs().getOrDefault("separator", ",");
+    boolean lists =
+        owner.branches() != null
+            && owner.branches().stream()
+                .anyMatch(b -> ColumnSource.writesFlag(b.gen(), name) && repeats(b.gen()));
+    return lists ? null : "bool";
+  }
+
+  private static boolean repeats(Config.Gen gen) {
+    return gen != null && !gen.attr("repeat", "").isBlank();
   }
 
   /** Refuse a duplicate name before anything is written — two columns cannot share one. */

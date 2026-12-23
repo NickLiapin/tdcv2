@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 use crate::generators::{accumulate, counter, imperfections, number};
 use crate::model::{Gen, Mix, Source};
 use crate::output::blank_cells::BlankCells;
-use crate::output::column_source::{flag_owner, named, resolve, MadeBy, Scope};
+use crate::output::column_source::{flag_owner, named, resolve, writes_flag, MadeBy, Scope};
 use crate::output::column_type::{ColumnType, TypeError};
 
 /// One declared column: its name, the text it renders from, and its type if it
@@ -52,7 +52,8 @@ pub fn infer<'a>(
         .made
         .or_else(|| kind_of(&source.name, &source.scope, true))
         .unwrap_or("string");
-    let repeats = separator_of(&source.name, &source.scope).is_some();
+    let repeats = separator_of(&source.name, &source.scope).is_some()
+        || holds_flag_list(&source.name, &source.scope);
     if source.list {
         // A member that holds a list of its own is one element here, its values joined.
         return list_of(if repeats { "string" } else { kind }, blanks.value(&source));
@@ -109,7 +110,7 @@ fn kind_of(name: &str, scope: &Scope<'_>, keep_zeros: bool) -> Option<&'static s
     let Some(one) = named(name, scope) else {
         // A ground-truth flag column is minted by a gen's anomaly_flag or a <mix flag=>, and is
         // never declared as a <sequence> of its own.
-        return flag_owner(name, scope).map(|_| "bool");
+        return flag_kind(name, scope);
     };
     match one.made_by {
         MadeBy::Field(gen) => gen_kind(gen, scope, keep_zeros),
@@ -245,9 +246,12 @@ fn agreed<'g>(
     keep_zeros: bool,
 ) -> Option<&'static str> {
     // A branch that repeats puts a list in the cell, and `3,1` is no number.
-    let kind = |gen: &Gen| match gen.attr_or("repeat", "").trim() {
-        "" => gen_kind(gen, scope, keep_zeros),
-        _ => None,
+    let kind = |gen: &Gen| {
+        if repeats(gen) {
+            None
+        } else {
+            gen_kind(gen, scope, keep_zeros)
+        }
     };
     let first = kind(gens.next()?)?;
     gens.all(|gen| kind(gen) == Some(first)).then_some(first)
@@ -260,11 +264,32 @@ fn agreed<'g>(
 /// the typed view can never disagree about where one value ends and the next
 /// begins.
 pub fn separator_of(name: &str, scope: &Scope<'_>) -> Option<String> {
-    let gen = named(name, scope)?.gen()?;
-    if gen.attr_or("repeat", "").trim().is_empty() {
-        return None;
-    }
+    let gen = named(name, scope)?.gen().filter(|gen| repeats(gen))?;
     Some(gen.attr_or("separator", ",").to_string())
+}
+
+/// Is `name` the `anomaly_flag` of a generator that repeats? Its cell holds a flag per element of
+/// the value beside it.
+pub fn holds_flag_list(name: &str, scope: &Scope<'_>) -> bool {
+    named(name, scope).is_none()
+        && flag_owner(name, scope)
+            .and_then(|owner| owner.gen())
+            .is_some_and(repeats)
+}
+
+/// A flag is true or false; one a branch writes per element is a list on some rows, so text.
+fn flag_kind(name: &str, scope: &Scope<'_>) -> Option<&'static str> {
+    let owner = flag_owner(name, scope)?;
+    let lists = owner.branches().is_some_and(|branches| {
+        branches
+            .iter()
+            .any(|branch| writes_flag(&branch.gen, name) && repeats(&branch.gen))
+    });
+    (!lists).then_some("bool")
+}
+
+fn repeats(gen: &Gen) -> bool {
+    !gen.attr_or("repeat", "").trim().is_empty()
 }
 
 /// Refuse a duplicate name before anything is written — two columns cannot share

@@ -54,7 +54,8 @@ public static class Columns
         }
 
         string kind = source.Made ?? KindOf(source.Name, source.Specs) ?? "string";
-        bool repeats = SeparatorOf(source.Name, source.Specs) is not null;
+        bool repeats = SeparatorOf(source.Name, source.Specs) is not null
+            || HoldsFlagList(source.Name, source.Specs);
         if (source.List)
         {
             // A member that holds a list of its own is one element here, its values joined.
@@ -125,7 +126,7 @@ public static class Columns
         {
             // A ground-truth flag column is minted by a gen's anomaly_flag or a <mix flag=>, and is
             // never declared as a <sequence> of its own.
-            return ColumnSource.FlagOwner(name, specs) is null ? null : "bool";
+            return FlagKind(name, specs);
         }
 
         if (spec.IsMix)
@@ -279,9 +280,7 @@ public static class Columns
     {
         // A branch that repeats puts a list in the cell, and `3,1` is no number.
         List<string?> kinds = gens
-            .Select(gen => string.IsNullOrWhiteSpace(gen.Attr("repeat"))
-                ? GenKind(gen, specs, keepZeros)
-                : null)
+            .Select(gen => Repeats(gen) ? null : GenKind(gen, specs, keepZeros))
             .Distinct()
             .ToList();
         return kinds.Count == 1 ? kinds[0] : null;
@@ -298,15 +297,29 @@ public static class Columns
     internal static string? SeparatorOf(string name, IReadOnlyList<SequenceSpec> specs)
     {
         Gen? gen = ColumnSource.SpecNamed(name, specs)?.Gen;
-        if (gen is null)
-        {
-            return null;
-        }
-
-        return string.IsNullOrWhiteSpace(gen.Attrs.GetValueOrDefault("repeat"))
-            ? null
-            : gen.Attrs.GetValueOrDefault("separator", ",");
+        return Repeats(gen) ? gen!.Attrs.GetValueOrDefault("separator", ",") : null;
     }
+
+    /// <summary>
+    /// Is <paramref name="name"/> the <c>anomaly_flag</c> of a generator that repeats? Its cell
+    /// holds a flag per element of the value beside it.
+    /// </summary>
+    internal static bool HoldsFlagList(string name, IReadOnlyList<SequenceSpec> specs) =>
+        ColumnSource.SpecNamed(name, specs) is null
+        && Repeats(ColumnSource.FlagOwner(name, specs)?.Gen);
+
+    /// <summary>
+    /// A flag is true or false; one a branch writes per element is a list on some rows, so text.
+    /// </summary>
+    private static string? FlagKind(string name, IReadOnlyList<SequenceSpec> specs)
+    {
+        SequenceSpec? owner = ColumnSource.FlagOwner(name, specs);
+        bool lists = owner?.Branches?.Any(branch =>
+            ColumnSource.WritesFlag(branch.Gen, name) && Repeats(branch.Gen)) == true;
+        return owner is null || lists ? null : "bool";
+    }
+
+    private static bool Repeats(Gen? gen) => !string.IsNullOrWhiteSpace(gen?.Attr("repeat"));
 
     /// <summary>Refuse a duplicate name before anything is written — two columns cannot share one.</summary>
     public static void CheckUnique(IReadOnlyList<Declared> columns)

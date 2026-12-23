@@ -18,7 +18,7 @@ from ..generators import accumulate, counter, imperfections, number
 from ..model.config import Gen, Mix, SequenceSpec
 from . import column_type
 from .blank_cells import BlankCells
-from .column_source import flag_owner, resolve, spec_named
+from .column_source import flag_owner, resolve, spec_named, writes_flag
 from .column_type import ColumnType
 
 
@@ -49,7 +49,9 @@ def infer(template: str, inject: str, specs: list[SequenceSpec], blanks: BlankCe
     if source is None:
         return _scalar("string", blanks.template(template, specs))
     kind = source.made or _kind_of(source.name, source.specs) or "string"
-    repeats = separator_of(source.name, source.specs) is not None
+    repeats = separator_of(source.name, source.specs) is not None or holds_flag_list(
+        source.name, source.specs
+    )
     if source.list:
         # A member that holds a list of its own is one element here, its values joined.
         return _list_of("string" if repeats else kind, blanks.value(source))
@@ -101,7 +103,7 @@ def _kind_of(name: str, specs: list[SequenceSpec], keep_zeros: bool = True) -> s
     if spec is None:
         # A ground-truth flag column is minted by a gen's anomaly_flag or a <mix flag=>, and is
         # never declared as a <sequence> of its own.
-        return None if flag_owner(name, specs) is None else "bool"
+        return _flag_kind(name, specs)
     if spec.mix is not None:
         return _mix_kind(spec.mix, specs, keep_zeros)
     if spec.branches is not None:
@@ -207,7 +209,7 @@ def _agreed(gens: list[Gen], specs: list[SequenceSpec], keep_zeros: bool) -> str
     so both are typed by this rule. That one branch can be blank and another cannot is no
     disagreement: the column is nullable.
     """
-    if any(gen.attrs.get("repeat", "").strip() for gen in gens):
+    if any(_repeats(gen) for gen in gens):
         # A branch that repeats puts a list in the cell, and `3,1` is no number.
         return None
     kinds = {_gen_kind(gen, specs, keep_zeros) for gen in gens}
@@ -222,12 +224,29 @@ def separator_of(name: str, specs: list[SequenceSpec]) -> str | None:
     """
     spec = spec_named(name, specs)
     gen = None if spec is None else spec.gen
-    if gen is None:
+    return gen.attrs.get("separator", ",") if gen is not None and _repeats(gen) else None
+
+
+def holds_flag_list(name: str, specs: list[SequenceSpec]) -> bool:
+    """Is ``name`` the ``anomaly_flag`` of a generator that repeats?
+
+    Its cell holds a flag per element of the value beside it.
+    """
+    owner = None if spec_named(name, specs) is not None else flag_owner(name, specs)
+    return owner is not None and owner.gen is not None and _repeats(owner.gen)
+
+
+def _flag_kind(name: str, specs: list[SequenceSpec]) -> str | None:
+    """A flag is true or false; one a branch writes per element is a list on some rows, so text."""
+    owner = flag_owner(name, specs)
+    if owner is None:
         return None
-    repeat = gen.attrs.get("repeat")
-    if repeat is None or not repeat.strip():
-        return None
-    return gen.attrs.get("separator", ",")
+    branches = [branch.gen for branch in owner.branches or []]
+    return None if any(writes_flag(gen, name) and _repeats(gen) for gen in branches) else "bool"
+
+
+def _repeats(gen: Gen) -> bool:
+    return bool(gen.attrs.get("repeat", "").strip())
 
 
 def check_unique(columns: list[Declared]) -> None:

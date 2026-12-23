@@ -10,6 +10,7 @@ stays bounded however large the run is.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
@@ -100,7 +101,10 @@ def _plan(config: Config) -> _Plan:
             separator = (
                 None if source is None else columns_lib.separator_of(source.name, source.specs)
             )
-            separators.append("," if separator is None else separator)
+            if type_.is_list and source and columns_lib.holds_flag_list(source.name, source.specs):
+                separators.append(None)
+            else:
+                separators.append("," if separator is None else separator)
         else:
             separators.append(None)
         built.append(writer.Column(column.name, type_))
@@ -143,15 +147,14 @@ def _batches(
                 type_ = plan.types[i]
                 try:
                     if type_.is_list:
-                        # An empty cell is an EMPTY LIST, not a list holding one blank — splitting
-                        # "" on a comma would otherwise conjure a phantom element. A column that
-                        # knows its elements hands them over whole, a comma inside one included.
+                        # A column that knows its elements hands them over whole, a comma inside
+                        # one included.
                         sole = plan.soles[i]
                         held = None if sole is None else items(sole, row)
                         if held is not None:
                             elements = list(held)
                         else:
-                            elements = repeat_gen.split(text, plan.separators[i])
+                            elements = _cut(text, plan.separators[i])
                         batch[i].append(writer.Cell(texts=elements))
                     elif type_.is_map:
                         value_type = type_.element
@@ -164,6 +167,17 @@ def _batches(
                     raise ValueError(f'column "{column.name}", row {row + 1}: {e}') from None
         start = end
         yield batch
+
+
+def _cut(text: str, separator: str | None) -> list[str]:
+    """The elements of a printed list; an empty cell is an EMPTY LIST, not one holding a blank.
+
+    A list of flags comes without a separator: it is joined by its value's, which may be nothing at
+    all or a letter of ``true``, so it is cut into its own words.
+    """
+    return (
+        re.findall("true|false", text) if separator is None else repeat_gen.split(text, separator)
+    )
 
 
 def _lookup(rows, row: int):

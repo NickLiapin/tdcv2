@@ -20,7 +20,14 @@ from ..generators import advanced_regex, imperfections, number, regex, repeat
 from ..model.config import Case, Gen, Mix, PoolSpec, RowPoolSpec, SequenceSpec, Switch
 from ..sequence.list_items import spec_holds_list
 from ..stats.dist_params import expression_params
-from .column_source import ColumnSource, SourceStep, flag_owner, resolve, spec_named
+from .column_source import (
+    ColumnSource,
+    SourceStep,
+    flag_owner,
+    resolve,
+    spec_named,
+    writes_flag,
+)
 
 Specs = list[SequenceSpec]
 
@@ -51,9 +58,8 @@ class BlankCells:
         spec = source.spec
         if spec is not None:
             return self._sequence(spec, source.specs)
-        # A flag is written for every row its column has, a row whose value went missing included.
         owner = flag_owner(source.name, source.specs)
-        return owner is not None and owner.parent is not None
+        return owner is not None and _flag(source.name, owner)
 
     def element(self, source: ColumnSource) -> bool:
         """Can one element of the list a ``repeat=`` makes be empty?"""
@@ -215,3 +221,17 @@ def _answers_everything(switch: Switch, specs: Specs) -> bool:
         return False
     keys = {key for entry in switch.entries for key in entry.keys}
     return all(item.strip() in keys for item in gen.attrs.get("value", "").split(","))
+
+
+def _flag(name: str, owner: SequenceSpec) -> bool:
+    """A flag is written for every row its column has, one whose value went missing included."""
+    if owner.parent is not None:
+        return True
+    gens = [owner.gen]
+    if owner.branches is not None:
+        if all(branch.if_expr is not None for branch in owner.branches):
+            return True
+        gens = [branch.gen for branch in owner.branches]
+    # `repeat="0..2"` may make no element at all, and then there is nothing to label.
+    spans = [repeat.parse(gen.attrs) for gen in gens if gen is not None and writes_flag(gen, name)]
+    return any(span is not None and span.min == 0 for span in spans)

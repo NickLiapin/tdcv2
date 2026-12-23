@@ -142,15 +142,19 @@ record ColumnSource(
   static SequenceSpec flagOwner(String name, List<SequenceSpec> specs) {
     for (SequenceSpec spec : specs) {
       if (spec.mix() != null && name.equals(trimmed(spec.mix().flag()))
-          || flags(spec.gen(), name)
-          || spec.fields() != null && spec.fields().stream().anyMatch(f -> flags(f.gen(), name))) {
+          || writesFlag(spec.gen(), name)
+          || spec.branches() != null
+              && spec.branches().stream().anyMatch(b -> writesFlag(b.gen(), name))
+          || spec.fields() != null
+              && spec.fields().stream().anyMatch(f -> writesFlag(f.gen(), name))) {
         return spec;
       }
     }
     return null;
   }
 
-  private static boolean flags(Config.Gen gen, String name) {
+  /** Does this generator label its anomalies in the column {@code name}? */
+  static boolean writesFlag(Config.Gen gen, String name) {
     return gen != null && name.equals(trimmed(gen.attrs().get("anomaly_flag")));
   }
 

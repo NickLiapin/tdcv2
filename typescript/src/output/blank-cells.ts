@@ -31,6 +31,7 @@ import {
   resolveColumnSource,
   type ColumnSource,
   type SourceStep,
+  writesFlag,
 } from './column-source.js';
 
 type Specs = readonly SequenceSpec[];
@@ -61,8 +62,19 @@ export class BlankCells {
     if (source.made) return false;
     const spec = source.specs.find((s) => s.name === source.name);
     if (spec) return this.sequence(spec, source.specs);
-    // A flag is written for every row its column has, a row whose value went missing included.
-    return flagOwner(source.name, source.specs)?.parent !== undefined;
+    const owner = flagOwner(source.name, source.specs);
+    return owner !== undefined && this.flag(source.name, owner);
+  }
+
+  /** A flag is written for every row its column has, a row whose value went missing included. */
+  private flag(name: string, { parent, gen, conditional }: SequenceSpec): boolean {
+    const gens = gen ? [gen] : (conditional ?? []).map((branch) => branch.gen);
+    return (
+      parent !== undefined ||
+      conditional?.every((branch) => branch.cond !== undefined) === true ||
+      // `repeat="0..2"` may make no element at all, and then there is nothing to label.
+      gens.some((one) => writesFlag(one, name) && parseRepeat(one.attrs)?.min === 0)
+    );
   }
 
   /** Can one element of the list a `repeat=` makes be empty? */

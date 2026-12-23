@@ -22,7 +22,9 @@ use crate::model::{
     Case, CasePart, Gen, GroupLifetime, Item, Mix, PoolSpec, RowPoolCount, RowPoolSpec,
     SequenceSpec, Source, Switch,
 };
-use crate::output::column_source::{flag_owner, named, resolve, ColumnSource, MadeBy, Scope, Step};
+use crate::output::column_source::{
+    flag_owner, named, resolve, writes_flag, ColumnSource, MadeBy, Named, Scope, Step,
+};
 use crate::sequence::list_items::{list_separator, spec_holds_list};
 use crate::stats::dist_params::expression_params;
 
@@ -61,9 +63,8 @@ impl<'a> BlankCells<'a> {
             return false;
         }
         let Some(one) = source.named() else {
-            // A flag is written for every row its column has, a row whose value went missing
-            // included.
-            return flag_owner(&source.name, &source.scope).is_some_and(|owner| owner.filtered());
+            return flag_owner(&source.name, &source.scope)
+                .is_some_and(|owner| flag_can_be_blank(&source.name, &owner));
         };
         let key: *const u8 = match one.made_by {
             MadeBy::Spec(spec) => (spec as *const SequenceSpec).cast(),
@@ -255,4 +256,19 @@ fn answers_everything(switch: &Switch, scope: &Scope<'_>) -> bool {
     gen.attr_or("value", "")
         .split(',')
         .all(|item| keys.contains(item.trim()))
+}
+
+/// A flag is written for every row its column has, a row whose value went missing included.
+fn flag_can_be_blank(name: &str, owner: &Named<'_>) -> bool {
+    // `repeat="0..2"` may make no element at all, and then there is nothing to label.
+    let labels_nothing = |gen: &Gen| {
+        writes_flag(gen, name)
+            && matches!(repeat::parse(&gen.attrs), Ok(Some(spec)) if spec.min == 0)
+    };
+    owner.filtered()
+        || owner.gen().is_some_and(labels_nothing)
+        || owner.branches().is_some_and(|branches| {
+            branches.iter().all(|branch| branch.if_expr.is_some())
+                || branches.iter().any(|branch| labels_nothing(&branch.gen))
+        })
 }

@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use crate::model::{Gen, Item, PoolSpec, RowPoolSpec, SequenceSpec, Source};
+use crate::model::{Branch, Gen, Item, PoolSpec, RowPoolSpec, SequenceSpec, Source};
 
 /// What makes the value of a [`Named`].
 #[derive(Clone, Copy)]
@@ -54,6 +54,17 @@ impl<'a> Named<'a> {
             MadeBy::Spec(spec) => spec.gen(),
             MadeBy::Field(gen) => Some(gen),
             MadeBy::Text(_) => None,
+        }
+    }
+
+    /// The generators an `if=` chooses between, row by row.
+    pub fn branches(&self) -> Option<&'a [Branch]> {
+        match self.made_by {
+            MadeBy::Spec(SequenceSpec {
+                source: Source::Branches(branches, _),
+                ..
+            }) => Some(branches),
+            _ => None,
         }
     }
 
@@ -164,20 +175,27 @@ pub fn resolve<'a>(
 /// The sequence whose generator mints the ground-truth column `name`: an `anomaly_flag` or a
 /// `<mix flag="…">`, declared nowhere as a sequence of its own.
 pub fn flag_owner<'a>(name: &str, scope: &Scope<'a>) -> Option<Named<'a>> {
-    let flags = |gen: &Gen| gen.attr("anomaly_flag").map(str::trim) == Some(name);
     scope
         .iter()
         .find(|one| match one.made_by {
             MadeBy::Spec(spec) => match &spec.source {
                 Source::Mix(mix) => mix.flag.as_deref().map(str::trim) == Some(name),
-                Source::Gen(gen) => flags(gen),
-                Source::Fields(fields) => fields.iter().any(|field| flags(&field.gen)),
+                Source::Gen(gen) => writes_flag(gen, name),
+                Source::Branches(branches, _) => {
+                    branches.iter().any(|branch| writes_flag(&branch.gen, name))
+                }
+                Source::Fields(fields) => fields.iter().any(|field| writes_flag(&field.gen, name)),
                 _ => false,
             },
-            MadeBy::Field(gen) => flags(gen),
+            MadeBy::Field(gen) => writes_flag(gen, name),
             MadeBy::Text(_) => false,
         })
         .copied()
+}
+
+/// Does this generator label its anomalies in the column `name`?
+pub fn writes_flag(gen: &Gen, name: &str) -> bool {
+    gen.attr("anomaly_flag").map(str::trim) == Some(name)
 }
 
 fn of_spec(spec: &SequenceSpec) -> Named<'_> {

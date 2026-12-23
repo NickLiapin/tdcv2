@@ -8,6 +8,8 @@ import io.github.nickliapin.tdc.output.parquet.Writer;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
 
 /**
  * A run written as a typed binary file instead of as text.
@@ -57,6 +59,8 @@ public final class ParquetOutput {
   public static List<Writer.Column> schemaOf(Config config) {
     return plan(config).columns;
   }
+
+  private static final Pattern FLAG = Pattern.compile("true|false");
 
   /** Everything decided before a single row is rendered. */
   private record Plan(
@@ -118,7 +122,11 @@ public final class ParquetOutput {
             sole == null ? null : ColumnSource.resolve(sole, specs, config.pools());
         String separator =
             source == null ? null : Columns.separatorOf(source.name(), source.specs());
-        separators.add(separator == null ? "," : separator);
+        boolean flags =
+            type.isList()
+                && source != null
+                && Columns.holdsFlagList(source.name(), source.specs());
+        separators.add(flags ? null : separator == null ? "," : separator);
       } else {
         separators.add(null);
       }
@@ -170,8 +178,6 @@ public final class ParquetOutput {
             ColumnType type = plan.types.get(i);
             try {
               if (type.isList()) {
-                // An empty cell is an EMPTY LIST, not a list holding one blank — splitting ""
-                // on a comma would otherwise conjure a phantom element.
                 String sole = plan.soles.get(i);
                 List<String> items = sole == null ? null : rows.items(sole, row);
                 batch
@@ -180,7 +186,7 @@ public final class ParquetOutput {
                         new Writer.Elements(
                             items != null
                                 ? List.copyOf(items)
-                                : text.isEmpty() ? List.of() : split(text, plan.separators.get(i))));
+                                : cut(text, plan.separators.get(i))));
               } else if (type.isMap()) {
                 batch
                     .get(i)
@@ -216,6 +222,21 @@ public final class ParquetOutput {
         return v == null ? "" : v;
       }
     };
+  }
+
+  /**
+   * The elements of a printed list.
+   *
+   * <p>A list of flags comes without a separator: it is joined by its value's, which may be nothing
+   * at all or a letter of {@code true}, so it is cut into its own words. An empty cell is an EMPTY
+   * LIST, not a list holding one blank — splitting "" on a comma would otherwise conjure a phantom
+   * element.
+   */
+  private static List<String> cut(String text, String separator) {
+    if (separator == null) {
+      return FLAG.matcher(text).results().map(MatchResult::group).toList();
+    }
+    return text.isEmpty() ? List.of() : split(text, separator);
   }
 
   /** A literal split, not a regular expression — the separator is a piece of data. */

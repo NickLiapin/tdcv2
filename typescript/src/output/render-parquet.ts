@@ -30,7 +30,7 @@ import { parseMapCell } from './parquet/map.js';
 import { extractDeclaredColumns, type DeclaredColumn } from './columns.js';
 import { BlankCells } from './blank-cells.js';
 import { resolveColumnSource } from './column-source.js';
-import { inferColumnType, repeatSeparatorOf, soleReference } from './derive-type.js';
+import { holdsFlagList, inferColumnType, repeatSeparatorOf, soleReference } from './derive-type.js';
 import { convertValue } from './parquet/convert.js';
 import {
   rowGroupBlocks,
@@ -55,7 +55,7 @@ interface Plan {
   readonly declared: readonly DeclaredColumn[];
   readonly schema: readonly ParquetSchemaColumn[];
   readonly types: readonly OutputColumnType[];
-  /** For a list column, what to split the rendered cell on. */
+  /** For a list column, what to split the rendered cell on; a list of flags has none (`cutList`). */
   readonly separators: readonly (string | undefined)[];
   /**
    * The one name a column's template consists of, when it is one — so a list column whose source
@@ -113,6 +113,7 @@ function planFrom(
   const separators = types.map((type, i) => {
     if (!isListType(type) && !isMapType(type)) return undefined;
     const source = sources[i];
+    if (isListType(type) && source && holdsFlagList(source.name, source.specs)) return undefined;
     return (source === undefined ? undefined : repeatSeparatorOf(source.name, source.specs)) ?? ',';
   });
   const schema = declared.map((column, i) => ({
@@ -167,12 +168,9 @@ function* batches(
         const type = p.types[index] ?? DEFAULT_TYPE;
         try {
           if (isListType(type)) {
-            // An empty cell is an EMPTY LIST, not a list holding one blank —
-            // "" split on "," would otherwise yield a phantom element.
-            const sep = p.separators[index] ?? ',';
             const sole = p.soles[index];
             const items = sole === undefined ? undefined : p.registry[sole]?.items?.(row);
-            batch[index]?.push(items ? [...items] : text === '' ? [] : text.split(sep));
+            batch[index]?.push([...(items ?? cutList(text, p.separators[index]))]);
           } else if (isMapType(type)) {
             const sep = p.separators[index] ?? ',';
             batch[index]?.push(parseMapCell(text, sep, type.value.nullable));
@@ -187,6 +185,17 @@ function* batches(
     }
     yield batch;
   }
+}
+
+/**
+ * The elements of a printed list. A list of flags comes without a separator: it is joined by its
+ * value's, which may be nothing at all or a letter of `true`, so it is cut into its own words.
+ */
+function cutList(text: string, separator: string | undefined): readonly string[] {
+  if (separator === undefined) return text.match(/true|false/g) ?? [];
+  // An empty cell is an EMPTY LIST, not a list holding one blank — "" split on "," would
+  // otherwise yield a phantom element.
+  return text === '' ? [] : text.split(separator);
 }
 
 /** Stream the file as chunks — peak memory is one row group. */

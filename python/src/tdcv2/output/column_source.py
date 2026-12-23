@@ -94,18 +94,20 @@ def flag_owner(name: str, specs: list[SequenceSpec]) -> SequenceSpec | None:
 
     That is an ``anomaly_flag`` or a ``<mix flag="…">``, declared nowhere as a sequence of its own.
     """
-
-    def flags(gen: Gen | None) -> bool:
-        return gen is not None and (gen.attrs.get("anomaly_flag") or "").strip() == name
-
     for spec in specs:
         if (
             (spec.mix is not None and (spec.mix.flag or "").strip() == name)
-            or flags(spec.gen)
-            or any(flags(field.gen) for field in spec.fields or [])
+            or writes_flag(spec.gen, name)
+            or any(writes_flag(branch.gen, name) for branch in spec.branches or [])
+            or any(writes_flag(field.gen, name) for field in spec.fields or [])
         ):
             return spec
     return None
+
+
+def writes_flag(gen: Gen | None, name: str) -> bool:
+    """Does this generator label its anomalies in the column ``name``?"""
+    return gen is not None and (gen.attrs.get("anomaly_flag") or "").strip() == name
 
 
 def _members_of(pool: RowPoolSpec, specs: list[SequenceSpec]) -> list[SequenceSpec]:

@@ -60,10 +60,25 @@ internal sealed class BlankCells
             return false;
         }
 
-        // A flag is written for every row its column has, a row whose value went missing included.
         return source.Spec is { } spec
             ? Sequence(spec, source.Specs)
-            : ColumnSource.FlagOwner(source.Name, source.Specs)?.Parent is not null;
+            : ColumnSource.FlagOwner(source.Name, source.Specs) is { } owner
+                && Flag(source.Name, owner);
+    }
+
+    /// <summary>
+    /// A flag is written for every row its column has, a row whose value went missing included.
+    /// </summary>
+    private static bool Flag(string name, SequenceSpec owner)
+    {
+        IEnumerable<Gen> gens = owner.Gen is { } gen
+            ? new[] { gen }
+            : owner.Branches?.Select(branch => branch.Gen) ?? Enumerable.Empty<Gen>();
+        return owner.Parent is not null
+            || owner.Branches?.All(branch => branch.IfExpr is not null) == true
+            // `repeat="0..2"` may make no element at all, and then there is nothing to label.
+            || gens.Any(one =>
+                ColumnSource.WritesFlag(one, name) && Repeat.Parse(one.Attrs)?.Min == 0);
     }
 
     /// <summary>Can one element of the list a <c>repeat=</c> makes be empty?</summary>

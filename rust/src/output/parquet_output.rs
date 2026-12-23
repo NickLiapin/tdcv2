@@ -356,13 +356,16 @@ fn build_plan(config: &Config) -> EngineResult<Plan> {
         };
         // A declared []T needs a separator too; a comma when the column was
         // typed by hand rather than derived from a repeating generator.
-        separators.push(if ty.is_repeated() {
-            Some(
-                sole.as_deref()
-                    .and_then(|name| resolve(name, &scope, &config.pools))
-                    .and_then(|source| columns::separator_of(&source.name, &source.scope))
-                    .unwrap_or_else(|| ",".to_string()),
-            )
+        let source = sole
+            .as_deref()
+            .filter(|_| ty.is_repeated())
+            .and_then(|name| resolve(name, &scope, &config.pools));
+        let flags = source
+            .as_ref()
+            .is_some_and(|source| columns::holds_flag_list(&source.name, &source.scope));
+        separators.push(if ty.is_map() || (ty.is_list() && !flags) {
+            let own = source.and_then(|source| columns::separator_of(&source.name, &source.scope));
+            Some(own.unwrap_or_else(|| ",".to_string()))
         } else {
             None
         });
@@ -405,6 +408,21 @@ fn build_batch(
     Ok(batch)
 }
 
+/// The flags of a printed list of them. It is joined by its value's separator, which may be nothing
+/// at all or a letter of `true`, so it is cut into its own words.
+fn flags_in(text: &str) -> Vec<String> {
+    let mut flags = Vec::new();
+    let mut rest = text;
+    while let Some(first) = rest.chars().next() {
+        let word = ["true", "false"]
+            .into_iter()
+            .find(|word| rest.starts_with(word));
+        flags.extend(word.map(str::to_string));
+        rest = &rest[word.map_or(first.len_utf8(), str::len)..];
+    }
+    flags
+}
+
 /// One cell, named by column and row when it cannot be represented.
 fn cell_of(
     plan: &Plan,
@@ -427,7 +445,10 @@ fn cell_of(
             .and_then(|sole| rows.items(sole, row));
         let elements = match kept {
             Some(members) => members,
-            None => repeat::split(Some(&text), plan.separators[i].as_deref().unwrap_or(",")),
+            None => match &plan.separators[i] {
+                Some(separator) => repeat::split(Some(&text), separator),
+                None => flags_in(&text),
+            },
         };
         return Ok(Cell::Elements(elements));
     }

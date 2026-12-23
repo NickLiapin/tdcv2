@@ -94,11 +94,16 @@ function fieldSpec(spec: SequenceSpec, name: string): SequenceSpec | undefined {
  * `<mix flag="…">` — which is declared nowhere as a sequence of its own.
  */
 export function flagOwner(name: string, specs: readonly SequenceSpec[]): SequenceSpec | undefined {
-  const flags = (gen: GenSpec | undefined): boolean => gen?.attrs['anomaly_flag']?.trim() === name;
   return specs.find(
     (spec) =>
       spec.mixSpec?.attrs['flag']?.trim() === name ||
-      flags(spec.gen) ||
-      spec.gens?.some((field) => flags(field.gen)) === true,
+      writesFlag(spec.gen, name) ||
+      spec.conditional?.some((branch) => writesFlag(branch.gen, name)) === true ||
+      spec.gens?.some((field) => writesFlag(field.gen, name)) === true,
   );
+}
+
+/** Does this generator label its anomalies in the column `name`? */
+export function writesFlag(gen: GenSpec | undefined, name: string): boolean {
+  return gen?.attrs['anomaly_flag']?.trim() === name;
 }

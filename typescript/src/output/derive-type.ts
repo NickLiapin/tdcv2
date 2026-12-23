@@ -17,7 +17,7 @@ import { readAccumulate } from '../sequence/accumulate.js';
 import type { GenSpec, SequenceSpec } from '../sequence/types.js';
 
 import type { BlankCells } from './blank-cells.js';
-import { flagOwner, resolveColumnSource } from './column-source.js';
+import { flagOwner, resolveColumnSource, writesFlag } from './column-source.js';
 import { parseColumnType, type ColumnType, type OutputColumnType } from './column-type.js';
 
 /** The types this file can tell from a config. */
@@ -74,7 +74,7 @@ function agreedKind(
   keepZeros: boolean,
 ): Kind | undefined {
   // A branch that repeats puts a list in the cell, and `3,1` is no number.
-  if (gens.some((gen) => (gen.attrs['repeat'] ?? '').trim() !== '')) return undefined;
+  if (gens.some(repeats)) return undefined;
   // Reuse the single-gen rules by asking about a throwaway spec of that gen.
   const kinds = new Set(
     gens.map((gen) => columnKind('\u0000mix', [{ name: '\u0000mix', gen }, ...specs], keepZeros)),
@@ -97,7 +97,7 @@ export function columnKind(
   const spec = specs.find((s) => s.name === name);
   // A ground-truth flag column is minted by a gen's `anomaly_flag` or a
   // `<mix flag="…">`, not declared as its own <sequence>.
-  if (!spec) return flagOwner(name, specs) && 'bool';
+  if (!spec) return flagKind(name, specs);
   if (spec.mixSpec) return mixKind(spec.mixSpec, specs, keepZeros);
   if (spec.conditional) {
     return agreedKind(
@@ -213,6 +213,13 @@ export function columnKind(
   }
 }
 
+/** A flag is true or false; one a branch writes per element is a list on some rows, so text. */
+function flagKind(name: string, specs: readonly SequenceSpec[]): Kind | undefined {
+  const owner = flagOwner(name, specs);
+  const lists = owner?.conditional?.some(({ gen }) => writesFlag(gen, name) && repeats(gen));
+  return owner && lists !== true ? 'bool' : undefined;
+}
+
 /** The type of a total or a statistic that keeps its source's own: a number, or not told. */
 function numericKind(
   source: string,
@@ -246,12 +253,14 @@ export function inferColumnType(
   const source = sole === undefined ? undefined : resolveColumnSource(sole, specs, blanks.pools);
   if (!source) return scalarType('string', blanks.template(template, specs));
   const kind = source.made ?? columnKind(source.name, source.specs) ?? 'string';
-  const repeats = repeatSeparatorOf(source.name, source.specs) !== undefined;
+  const many =
+    repeatSeparatorOf(source.name, source.specs) !== undefined ||
+    holdsFlagList(source.name, source.specs);
   if (source.list === true) {
     // A member that holds a list of its own is one element here, its values joined.
-    return { kind: 'list', element: scalarType(repeats ? 'string' : kind, blanks.value(source)) };
+    return { kind: 'list', element: scalarType(many ? 'string' : kind, blanks.value(source)) };
   }
-  if (repeats) return { kind: 'list', element: scalarType(kind, blanks.element(source)) };
+  if (many) return { kind: 'list', element: scalarType(kind, blanks.element(source)) };
   return scalarType(kind, blanks.template(template, specs));
 }
 
@@ -269,7 +278,19 @@ export function repeatSeparatorOf(
   specs: readonly SequenceSpec[],
 ): string | undefined {
   const gen = specs.find((s) => s.name === name)?.gen;
-  const repeat = gen?.attrs['repeat'];
-  if (gen === undefined || repeat === undefined || repeat.trim() === '') return undefined;
-  return gen.attrs['separator'] ?? ',';
+  return gen && repeats(gen) ? (gen.attrs['separator'] ?? ',') : undefined;
+}
+
+/**
+ * Is `name` the `anomaly_flag` of a generator that repeats? Its cell holds a flag per element of
+ * the value beside it.
+ */
+export function holdsFlagList(name: string, specs: readonly SequenceSpec[]): boolean {
+  if (specs.some((s) => s.name === name)) return false;
+  const gen = flagOwner(name, specs)?.gen;
+  return gen !== undefined && repeats(gen);
+}
+
+function repeats(gen: GenSpec): boolean {
+  return (gen.attrs['repeat'] ?? '').trim() !== '';
 }

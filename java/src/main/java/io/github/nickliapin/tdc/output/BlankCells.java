@@ -72,9 +72,29 @@ final class BlankCells {
     if (spec != null) {
       return sequence(spec, source.specs());
     }
-    // A flag is written for every row its column has, a row whose value went missing included.
     SequenceSpec owner = ColumnSource.flagOwner(source.name(), source.specs());
-    return owner != null && owner.parent() != null;
+    return owner != null && flag(source.name(), owner);
+  }
+
+  /** A flag is written for every row its column has, a row whose value went missing included. */
+  private static boolean flag(String name, SequenceSpec owner) {
+    if (owner.parent() != null) {
+      return true;
+    }
+    if (owner.branches() == null) {
+      return labelsNothing(owner.gen(), name);
+    }
+    return owner.branches().stream().allMatch(branch -> branch.ifExpr() != null)
+        || owner.branches().stream().anyMatch(branch -> labelsNothing(branch.gen(), name));
+  }
+
+  /** {@code repeat="0..2"} may make no element at all, and then there is nothing to label. */
+  private static boolean labelsNothing(Config.Gen gen, String name) {
+    if (!ColumnSource.writesFlag(gen, name)) {
+      return false;
+    }
+    Repeat.Spec repeat = Repeat.parse(gen.attrs());
+    return repeat != null && repeat.min() == 0;
   }
 
   /** Can one element of the list a {@code repeat=} makes be empty? */

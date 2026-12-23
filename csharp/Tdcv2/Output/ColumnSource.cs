@@ -125,10 +125,14 @@ internal sealed record ColumnSource(
     /// </summary>
     internal static SequenceSpec? FlagOwner(string name, IReadOnlyList<SequenceSpec> specs)
     {
-        bool Flags(Gen? gen) => gen?.Attr("anomaly_flag")?.Trim() == name;
         return specs.FirstOrDefault(spec =>
             spec.Mix?.Flag?.Trim() == name
-            || Flags(spec.Gen)
-            || spec.Fields?.Any(field => Flags(field.Gen)) == true);
+            || WritesFlag(spec.Gen, name)
+            || spec.Branches?.Any(branch => WritesFlag(branch.Gen, name)) == true
+            || spec.Fields?.Any(field => WritesFlag(field.Gen, name)) == true);
     }
+
+    /// <summary>Does this generator label its anomalies in the column <paramref name="name"/>?</summary>
+    internal static bool WritesFlag(Gen? gen, string name) =>
+        gen?.Attr("anomaly_flag")?.Trim() == name;
 }

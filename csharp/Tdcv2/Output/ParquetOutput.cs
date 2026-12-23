@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Tdcv2.Engine;
 using Tdcv2.Format;
 using Tdcv2.Model;
@@ -122,7 +123,9 @@ public static class ParquetOutput
                     sole is null ? null : ColumnSource.Resolve(sole, specs, config.Pools);
                 string? separator =
                     source is null ? null : Columns.SeparatorOf(source.Name, source.Specs);
-                separators.Add(separator ?? ",");
+                bool flags = type.IsList && source is not null
+                    && Columns.HoldsFlagList(source.Name, source.Specs);
+                separators.Add(flags ? null : separator ?? ",");
             }
             else
             {
@@ -186,18 +189,12 @@ public static class ParquetOutput
                     {
                         if (type.IsList)
                         {
-                            // An empty cell is an EMPTY LIST, not a list holding one blank —
-                            // splitting "" on a comma would otherwise conjure a phantom element.
                             // A source that keeps its elements hands them over whole: a member
                             // value holding a comma stays one element.
                             string? sole = plan.Soles[i];
                             IReadOnlyList<string>? items = sole is null ? null : rows.Items(sole, row);
                             batch[i].Add(new Writer.Cell.Elements(
-                                items is not null
-                                    ? items.ToList()
-                                    : text.Length == 0
-                                        ? Array.Empty<string>()
-                                        : Split(text, plan.Separators[i]!)));
+                                items is not null ? items.ToList() : Cut(text, plan.Separators[i])));
                         }
                         else if (type.IsMap)
                         {
@@ -238,6 +235,23 @@ public static class ParquetOutput
             _rows.Value(name, _row) is not null || _rows.SequenceNames.Contains(name);
 
         public string Value(string name) => _rows.Value(name, _row) ?? "";
+    }
+
+    /// <summary>The elements of a printed list.</summary>
+    /// <remarks>
+    /// A list of flags comes without a separator: it is joined by its value's, which may be nothing
+    /// at all or a letter of <c>true</c>, so it is cut into its own words. An empty cell is an EMPTY
+    /// LIST, not a list holding one blank — splitting "" on a comma would otherwise conjure a phantom
+    /// element.
+    /// </remarks>
+    private static IReadOnlyList<string> Cut(string text, string? separator)
+    {
+        if (separator is null)
+        {
+            return Regex.Matches(text, "true|false").Select(flag => flag.Value).ToList();
+        }
+
+        return text.Length == 0 ? Array.Empty<string>() : Split(text, separator);
     }
 
     /// <summary>A literal split, not a regular expression — the separator is a piece of data.</summary>
