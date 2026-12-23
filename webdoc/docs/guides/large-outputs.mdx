@@ -182,7 +182,7 @@ rows asked, an automatic run of up to 20,000,000 rows hands it to the in-memory 
 memory then grows with the row count, and says so on stderr:
 
 <Terminal title="tdcv2 tight.tdc">
-{`tdcv2: note: uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the row count`}
+{`tdcv2: note: uniq \"G × F × L\" is too tight to repair without holding the whole table (1 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the row count`}
 </Terminal>
 
 The promise is kept either way: no combination repeats. To keep such a run on disk, give the

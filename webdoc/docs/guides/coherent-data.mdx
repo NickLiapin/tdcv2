@@ -126,7 +126,7 @@ sets ship for car makes, `food.cuisine`, `medical.specialtyCoherent`,
 - **Declare the parent before the child** — TDC materializes
   [sequences](../core-concepts/sequences.mdx) top to bottom, so `${{Brand}}` reads a
   value that has already been computed. A child that interpolates a field defined
-  _below_ it has nothing to read.
+  _below_ it is refused (`TDC240`).
 - **`parent="Brand"`** links the child to the parent and fixes the order. For a plain
   lookup that's enough; stricter filtering on a _specific_ value (`parent="Brand.Fiat"`)
   is covered in [Hierarchical dependencies](hierarchical-dependencies.mdx).

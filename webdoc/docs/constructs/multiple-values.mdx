@@ -319,7 +319,9 @@ article 6: [sport]`}
 Here's the subtle part. [`text`](../generators/text.mdx) lays its values out to
 **exact** proportions via a [`percent`](../generators/text.mdx) list, not
 approximate ones — and that guarantee **survives** `repeat`, for both a fixed
-count and a range.
+count and a range. The same holds for a weighted choice in
+[`advanced_regex`](../generators/advanced-regex.mdx) and for a pack that keeps a share: exact on
+every hundred elements, counted down the file.
 
 It works because the **lengths are dealt too**, window by window, and the values fill
 the slots those lengths leave. Every row knows where its slots start from its own row
