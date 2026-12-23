@@ -86,6 +86,18 @@ internal sealed class RunColumns : Dictionary<string, string[]>
 /// </remarks>
 internal static class RowPoolColumns
 {
+    /// <summary>
+    /// The dates a pool and its rows measure from in each other: <paramref name="Read"/> names the
+    /// row's columns a member reads, <paramref name="Kept"/> the fields a row reads through a
+    /// reference. Worked out once for the pool, not once for each table.
+    /// </summary>
+    internal sealed record Dates(IReadOnlySet<string> Read, IReadOnlySet<string> Kept)
+    {
+        internal static Dates Of(RowPoolSpec spec, Config config) => new(
+            Instants.Measured(spec.Body.Sequences),
+            Instants.MeasuredFields(spec.Name, config.Sequences, Instants.Measured(config.Sequences)));
+    }
+
     /// <summary>An empty table: a row with no members, or one never built.</summary>
     internal static PoolTable Empty(string name) =>
         new(name, 0, Array.Empty<string>(),
@@ -98,7 +110,7 @@ internal static class RowPoolColumns
     /// <paramref name="cell"/> reads the row's own columns — the ones declared above the pool —
     /// and <paramref name="above"/> names them; each becomes a column of the pool holding the
     /// row's one value on every member, with the instant <paramref name="instantsOf"/> reads for it
-    /// where the column keeps them, so a member measuring from the row's date measures from the value
+    /// where some member measures from the column, so that member measures from the value
     /// and not from whatever format the row printed it in, and with the elements
     /// <paramref name="itemsOf"/> reads for it where it holds a list, so a member that counts the
     /// row's list counts elements and not one piece of text. A uniq= that asks for more members than
@@ -109,6 +121,7 @@ internal static class RowPoolColumns
         int row,
         string seed,
         IReadOnlyList<string> above,
+        Dates dates,
         Func<string, string?> cell,
         Func<string, Func<int, long?>?> instantsOf,
         Func<string, int, IReadOnlyList<string>?> itemsOf,
@@ -117,8 +130,8 @@ internal static class RowPoolColumns
     {
         int size = RowPool.Size(spec, seed, row, cell);
         return Members(
-            spec, row, size, RowPool.Seed(seed, spec.Name, row), above, cell, instantsOf, itemsOf, ctx,
-            pools);
+            spec, row, size, RowPool.Seed(seed, spec.Name, row), above, dates, cell, instantsOf, itemsOf,
+            ctx, pools);
     }
 
     /// <summary>
@@ -135,6 +148,7 @@ internal static class RowPoolColumns
         int size,
         string tableSeed,
         IReadOnlyList<string> above,
+        Dates dates,
         Func<string, string?> cell,
         Func<string, Func<int, long?>?> instantsOf,
         Func<string, int, IReadOnlyList<string>?> itemsOf,
@@ -156,7 +170,7 @@ internal static class RowPoolColumns
             var spread = new string[size];
             Array.Fill(spread, value);
             outer[name] = spread;
-            if (instantsOf(name) is { } instantAt)
+            if (dates.Read.Contains(name) && instantsOf(name) is { } instantAt)
             {
                 var moments = new long?[size];
                 Array.Fill(moments, instantAt(row));
@@ -172,7 +186,8 @@ internal static class RowPoolColumns
         try
         {
             return MemoryEngine.BuildPoolTable(
-                spec.Body, size, tableSeed, ctx, pools, outer, outerInstants, outerLists);
+                spec.Body, size, tableSeed, ctx, pools, dates.Kept, outer, outerInstants,
+                outerLists);
         }
         catch (PoolUniqException e)
         {
@@ -195,6 +210,7 @@ internal static class RowPoolColumns
         GroupLifetime lifetime,
         string seed,
         IReadOnlyList<string> rowAbove,
+        Dates dates,
         Func<string, int, string?> cell,
         Func<int, bool> holds,
         Func<string, Func<int, long?>?> instantsOf,
@@ -212,7 +228,7 @@ internal static class RowPoolColumns
             cell,
             holds,
             (readRow, size, tableSeed) => Members(
-                spec, readRow, size, tableSeed, above, name => cell(name, readRow), instantsOf,
+                spec, readRow, size, tableSeed, above, dates, name => cell(name, readRow), instantsOf,
                 itemsOf, ctx, pools),
             Empty(spec.Name));
     }
@@ -236,10 +252,11 @@ internal static class RowPoolColumns
         string? Cell(string name, int row) =>
             columns.TryGetValue(name, out string[]? column) && row < column.Length ? column[row] : null;
         Func<int, long?>? InstantsOf(string name) => DateOffset.ReaderOf(instants.GetValueOrDefault(name));
+        Dates dates = Dates.Of(spec, ctx.Config);
         if (spec.Lifetime is { } lifetime)
         {
             GroupTables group = Group(
-                spec, lifetime, seed, above, Cell, holds, InstantsOf, columns.ListAt, ctx, pools);
+                spec, lifetime, seed, above, dates, Cell, holds, InstantsOf, columns.ListAt, ctx, pools);
             // Rows of one group share their table object, so this holds one table per group run.
             var grouped = new PoolTable[count];
             var renewed = new bool[count];
@@ -249,7 +266,7 @@ internal static class RowPoolColumns
                 renewed[row] = group.RenewedAt(row);
             }
 
-            Publish(spec, columns, ctx, pools, grouped, row => row >= 0 && row < count && renewed[row]);
+            Publish(spec, columns, ctx, pools, dates, grouped, row => row >= 0 && row < count && renewed[row]);
             columns[$"{spec.Name}._renewed"] = renewed.Select(r => r ? "true" : "false").ToArray();
             return;
         }
@@ -263,6 +280,7 @@ internal static class RowPoolColumns
                 row,
                 seed,
                 above,
+                dates,
                 name => columns.TryGetValue(name, out string[]? column) && at < column.Length
                     ? column[at]
                     : null,
@@ -272,7 +290,7 @@ internal static class RowPoolColumns
                 pools);
         }
 
-        Publish(spec, columns, ctx, pools, tables, null);
+        Publish(spec, columns, ctx, pools, dates, tables, null);
     }
 
     /// <summary>The pool's own entry, for an <c>each</c>, and the columns the row reads it by.</summary>
@@ -281,6 +299,7 @@ internal static class RowPoolColumns
         RunColumns columns,
         MemoryEngine.Ctx ctx,
         IReadOnlyDictionary<string, PoolTable> pools,
+        Dates dates,
         PoolTable[] tables,
         Func<int, bool>? renewedAt)
     {
@@ -288,7 +307,7 @@ internal static class RowPoolColumns
         List<string> fields = RowPool.Fields(spec, pools);
         columns.RowPools[spec.Name] = new RowPoolAccess(
             TableAt, RowPool.MaxMembers(spec, ctx.Config.Sequences), fields, ListFields(spec, pools),
-            renewedAt);
+            dates.Kept, renewedAt);
         foreach (string field in fields)
         {
             string path = $"{spec.Name}.{field}";

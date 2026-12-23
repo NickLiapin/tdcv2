@@ -56,13 +56,44 @@ internal static class ListNames
             }
         }
 
-        foreach (TDCParser.OpenCloseElementContext column in Validator.PoolMemberNodes(env))
+        foreach (string name in OfRows(env, byPool))
         {
-            foreach (string name in NamesOf(column, byPool))
-            {
-                yield return name;
-            }
+            yield return name;
         }
+    }
+
+    /// <summary>The lists among the columns of the rows, under the names the rows read them by.</summary>
+    private static IEnumerable<string> OfRows(
+        TDCParser.OpenCloseElementContext env,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> byPool) =>
+        Validator.PoolMemberNodes(env).SelectMany(column => NamesOf(column, byPool));
+
+    /// <summary>
+    /// The lists a gen can name from where it stands: in the rows, or among the members of
+    /// <paramref name="pool"/> — which see the row's own only when <paramref name="seesRow"/>.
+    /// </summary>
+    /// <remarks>
+    /// Exact, where <see cref="OfEnv"/> only lets a name through: outside its pool, the bare name of
+    /// a member that repeats is another column's.
+    /// </remarks>
+    internal static IReadOnlySet<string> InReach(
+        TDCParser.OpenCloseElementContext env,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> byPool,
+        string? pool,
+        bool seesRow)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        if (pool is not null)
+        {
+            names.UnionWith(byPool.GetValueOrDefault(pool) ?? Array.Empty<string>());
+        }
+
+        if (pool is null || seesRow)
+        {
+            names.UnionWith(OfRows(env, byPool));
+        }
+
+        return names;
     }
 
     /// <summary>The names of one column that are lists, the record of a pool it draws included.</summary>

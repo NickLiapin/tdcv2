@@ -91,10 +91,7 @@ internal static class BranchDerived
 
             // Its own `local=` first, as the whole-column offset reads it.
             string? printIn = gen.Attrs.GetValueOrDefault("local") ?? ctx.Locale;
-            Func<int, long?>? kept = DateOffset.ReaderOf(
-                ctx.Instants is not null && ctx.Instants.TryGetValue(of, out long?[]? found)
-                    ? found
-                    : null);
+            Func<int, long?>? kept = ctx.InstantsOf?.Invoke(of);
             // A one-row build carries the column's stream under its own name (see StreamEngine).
             string column = (stream?.Id ?? ctx.ColumnStreamId ?? string.Empty).Split('#')[0];
             for (int i = 0; i < count; i++)
@@ -144,91 +141,5 @@ internal static class BranchDerived
 
         instants?.AddRange(stamps);
         return output;
-    }
-
-    /// <summary>
-    /// Every column some date offset measures from, wherever the offset stands — a whole column, a
-    /// <c>&lt;case&gt;</c> at any depth, an <c>if=</c> branch.
-    /// </summary>
-    /// <remarks>
-    /// Those columns keep the instant they generated, so the offset works from the value whatever
-    /// <c>format=</c> spelled it as.
-    /// </remarks>
-    internal static HashSet<string> OffsetSources(Config config) => OffsetSources(config.Sequences);
-
-    /// <summary>The same over a list of sequences: a pack's body, a pool's members.</summary>
-    internal static HashSet<string> OffsetSources(IReadOnlyList<SequenceSpec> sequences)
-    {
-        var sources = new HashSet<string>(StringComparer.Ordinal);
-        void Visit(Gen? gen)
-        {
-            if (gen is not null && DateOffset.IsOffset(gen.Type, gen.Attrs))
-            {
-                sources.Add(DateOffset.SourceOf(gen.Attrs));
-            }
-        }
-
-        void VisitCase(Case c)
-        {
-            foreach (CasePart part in c.Parts)
-            {
-                if (part.Gen is not null)
-                {
-                    Visit(part.Gen);
-                }
-                else if (part.Mix is not null)
-                {
-                    foreach (Case inner in part.Mix.Cases)
-                    {
-                        VisitCase(inner);
-                    }
-                }
-                else if (part.SwitchSpec is not null)
-                {
-                    VisitSwitch(part.SwitchSpec);
-                }
-            }
-        }
-
-        void VisitSwitch(Switch sw)
-        {
-            foreach (SwitchEntry entry in sw.Entries)
-            {
-                VisitCase(entry.Value);
-            }
-
-            if (sw.Fallback is not null)
-            {
-                VisitCase(sw.Fallback);
-            }
-        }
-
-        foreach (SequenceSpec spec in sequences)
-        {
-            Visit(spec.Gen);
-            foreach (Branch branch in spec.Branches ?? Array.Empty<Branch>())
-            {
-                Visit(branch.Gen);
-            }
-
-            foreach (Case c in spec.Mix?.Cases ?? Array.Empty<Case>())
-            {
-                VisitCase(c);
-            }
-
-            if (spec.SwitchSpec is not null)
-            {
-                VisitSwitch(spec.SwitchSpec);
-            }
-
-            // A member of a per-row pool may measure from a column of its row — the visit after
-            // the patient's own admission — so that column has to keep its instants too.
-            if (spec.RowPool is not null)
-            {
-                sources.UnionWith(OffsetSources(spec.RowPool.Body.Sequences));
-            }
-        }
-
-        return sources;
     }
 }

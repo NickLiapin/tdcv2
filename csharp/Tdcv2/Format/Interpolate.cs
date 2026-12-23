@@ -153,6 +153,18 @@ public static class Interpolate
     /// <summary>A <c>replace:from,to</c> with nothing after the comma, or no comma at all.</summary>
     private static bool Erases(string arg) => !arg.Contains(',') || arg.EndsWith(',');
 
+    /// <summary>
+    /// The one column <paramref name="text"/> prints and nothing else — <c>${{Name}}</c>, filters and
+    /// all — or <c>null</c> when it holds anything more.
+    /// </summary>
+    internal static string? SoleReference(string text, string? inject)
+    {
+        Match? only = PatternFor(inject)?.Match(text);
+        return only is { Success: true, Index: 0 } && only.Length == text.Length
+            ? ParseReference(only.Groups[1].Value).Name
+            : null;
+    }
+
     private sealed record Filter(string Kind, string? Arg);
 
     private sealed record Reference(string Name, IReadOnlyList<Filter> Filters);

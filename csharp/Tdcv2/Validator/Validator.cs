@@ -788,6 +788,12 @@ public sealed partial class Validator
     private sealed record RowPoolInfo(
         IReadOnlyList<string> Fields, IReadOnlySet<string> ListFields, bool Group);
 
+    /// <summary>
+    /// The lists a gen of the rows, or of the pool the walk is inside, can name: a date is measured
+    /// from one cell, so <c>of=</c> on any of these is refused.
+    /// </summary>
+    private IReadOnlySet<string> _listsInReach = new HashSet<string>(StringComparer.Ordinal);
+
     /// <summary>Those of them that produce a list, which is what <c>each=</c> may walk.</summary>
     private readonly HashSet<string> _repeatingNames = new(StringComparer.Ordinal);
 
@@ -1903,7 +1909,10 @@ public sealed partial class Validator
             _declaredNames.Clear();
             _declaredNames.UnionWith(outside.Names);
             walkedPool = null;
+            _listsInReach = ListNames.InReach(env, poolLists, null, true);
         }
+
+        _listsInReach = ListNames.InReach(env, poolLists, null, true);
 
         // What a member may not read is put away for the walk rather than left in sight. A formula,
         // a <switch on=>, an of=, a parent= and a <compute> all ask these lists what is declared,
@@ -1922,6 +1931,10 @@ public sealed partial class Validator
             _declaredFields.RemoveAll(name => !visible.Contains(name));
             _declaredNames.IntersectWith(visible);
             walkedPool = pool;
+            IReadOnlyDictionary<string, string> poolAttrs = Attributes(pool.attr());
+            _listsInReach = ListNames.InReach(
+                env, poolLists, (poolAttrs.GetValueOrDefault("name") ?? "").Trim(),
+                Model.RowPoolCount.DeclaresLifetime(poolAttrs));
         }
 
         static void Put(List<string> list, List<string> names)
@@ -6565,7 +6578,88 @@ public sealed partial class Validator
                 "Write the smaller number first. Turning the drawing upside down is a different "
                 + "request, and it is not what this attribute does.",
                 line, column);
+            return;
         }
+
+        string yRange = (attrs.GetValueOrDefault("y_range") ?? "").Trim();
+        string[] axis = yRange.Split("..");
+        double c = axis.Length == 2 ? AsNumber(axis[0].Trim()) : double.NaN;
+        double d = axis.Length == 2 ? AsNumber(axis[1].Trim()) : double.NaN;
+        if (!double.IsFinite(c) || !double.IsFinite(d) // y_range's own fault
+            || (low >= Math.Min(c, d) && high <= Math.Max(c, d)))
+        {
+            return;
+        }
+
+        Error(
+            "TDC300",
+            $"fit=\"{raw}\" goes outside y_range=\"{yRange}\"",
+            "fit= places the drawing on the value axis, and y_range= is that axis: nothing leaves "
+            + "it. Keep both ends of fit= inside y_range, or widen y_range.",
+            line, column);
+    }
+
+    /// <summary>
+    /// Two drawings on one gen.
+    /// </summary>
+    /// <remarks>
+    /// <c>upper=</c>/<c>lower=</c> was read before <c>points=</c>, and <c>points=</c> before
+    /// <c>src=</c>, so the second one was drawn, exported, typed in — and left out without a word.
+    /// </remarks>
+    private void CheckOneDrawing(
+        TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs)
+    {
+        bool Given(string name) => !string.IsNullOrWhiteSpace(attrs.GetValueOrDefault(name));
+        var drawings = new List<string>();
+        if (Given("points"))
+        {
+            drawings.Add("points=");
+        }
+
+        if (Given("upper") || Given("lower"))
+        {
+            drawings.Add(
+                string.Join("/", new[] { "upper", "lower" }.Where(Given).Select(name => name + "=")));
+        }
+
+        if (Given("src"))
+        {
+            drawings.Add("src=");
+        }
+
+        if (drawings.Count < 2)
+        {
+            return;
+        }
+
+        string listed = string.Join(", ", drawings.Take(drawings.Count - 1)) + " and " + drawings[^1];
+        Error(
+            "TDC244",
+            $"<gen type=\"pattern\"> carries {listed} — a pattern reads one drawing",
+            "Keep one: points= for a line, upper= with an optional lower= for a band, or src= for a "
+            + "drawing in a file.",
+            Line(gen), Column(gen));
+    }
+
+    /// <summary><c>spread=</c> as the run reads it, refused beside a drawing read as a distribution.</summary>
+    private static void CheckSpreadForMode(IReadOnlyDictionary<string, string> attrs)
+    {
+        double spread = Pattern.PatternGen.Spread(attrs);
+        if ((attrs.GetValueOrDefault("mode") ?? "").Trim().ToLowerInvariant() == "density")
+        {
+            Pattern.PatternGen.RefuseSpreadInDensity(spread);
+        }
+    }
+
+    /// <summary>What the generator said about one drawing attribute, said by <c>check</c> in the same words.</summary>
+    private void RefusedDrawing(
+        TDCParser.SelfClosingElementContext gen, string attribute, Exception refusal)
+    {
+        (int line, int column) = At(gen, attribute);
+        Error(
+            "TDC285", refusal.Message,
+            "Every drawing attribute is checked before the run, so `check` and the run agree.",
+            line, column);
     }
 
     /// <summary>
@@ -6584,9 +6678,11 @@ public sealed partial class Validator
             return;
         }
 
+        int before = _diagnostics.Count;
         if (type == "pattern")
         {
             CheckFit(gen, attrs);
+            CheckOneDrawing(gen, attrs);
         }
 
         // `y_range=` is the value axis a drawing is brought into, and a drawing has no scale of
@@ -6621,17 +6717,22 @@ public sealed partial class Validator
             return;
         }
 
-        // `mode=`, `interp=`, `spread=` and `decimals=` — the four drawing attributes whose
-        // value is a fixed word or a number. They used to be read only by the generator, so
-        // `check` called mode="banana" valid and the run then refused it with a bare sentence
-        // and no code. The GENERATOR's own readers are called here rather than their rules
-        // repeated: a second copy is a second thing to keep in step, and drifting apart is
-        // exactly the failure being closed.
+        // The drawing attributes whose value is a fixed word, a number or a list of points. They
+        // used to be read only by the generator, so `check` called mode="banana" valid and the run
+        // then refused it with a bare sentence and no code. The GENERATOR's own readers are called
+        // here rather than their rules repeated: a second copy is a second thing to keep in step,
+        // and drifting apart is exactly the failure being closed.
         if (type == "pattern")
         {
-            foreach (string name in new[] { "points", "upper", "lower", "mode", "interp", "spread", "decimals" })
+            foreach (string name in new[]
+                     {
+                         "points", "upper", "lower", "mode", "interp", "spread", "ink_threshold",
+                         "decimals", "y_range",
+                     })
             {
-                if (!attrs.ContainsKey(name))
+                // A blank y_range= is TDC293: the axis is missing, not misspelt.
+                if (!attrs.TryGetValue(name, out string? written)
+                    || (name == "y_range" && string.IsNullOrWhiteSpace(written)))
                 {
                     continue;
                 }
@@ -6649,17 +6750,15 @@ public sealed partial class Validator
                             break;
                         case "mode": Pattern.PatternGen.Mode(attrs[name]); break;
                         case "interp": Pattern.PatternGen.InterpOf(attrs[name]); break;
-                        case "spread": Pattern.PatternGen.Spread(attrs); break;
+                        case "spread": CheckSpreadForMode(attrs); break;
+                        case "ink_threshold": Pattern.PatternGen.InkThreshold(attrs); break;
+                        case "y_range": Pattern.PatternGen.YRange(attrs[name]); break;
                         default: Pattern.PatternGen.DecimalsOf(attrs); break;
                     }
                 }
                 catch (Exception e) when (e is ArgumentException or FormatException)
                 {
-                    (int line, int column) = At(gen, name);
-                    Error(
-                        "TDC285", e.Message,
-                        "Every drawing attribute is checked before the run, so `check` and the "
-                        + "run agree.", line, column);
+                    RefusedDrawing(gen, name, e);
                 }
             }
         }
@@ -6696,6 +6795,25 @@ public sealed partial class Validator
             Error(
                 "TDC061", $"cannot read file \"{src}\"",
                 FileGen.FormatAttempts(FileGen.Attempts(src, _baseDir, DataRoots)), line, column);
+            return;
+        }
+
+        if (type == "pattern")
+        {
+            // Read as the run will read it, once nothing else is wrong with the gen: a picture with
+            // no ink and an interlaced PNG are refused only by looking inside.
+            if (_diagnostics.Count == before)
+            {
+                try
+                {
+                    Pattern.PatternGen.Of(attrs, _baseDir, DataRoots);
+                }
+                catch (Exception e)
+                {
+                    RefusedDrawing(gen, "src", e);
+                }
+            }
+
             return;
         }
 
@@ -7300,8 +7418,7 @@ public sealed partial class Validator
                 (int line, int column) = At(gen, "distribution");
                 Error(
                     "TDC089", e.Message,
-                    "Distributions: normal (mean, sd), lognormal (meanlog, sdlog), exponential "
-                    + "(rate), pareto (alpha, xmin). Optional: decimals, min, max.",
+                    Stats.Distribution.Hint(attrs.GetValueOrDefault("distribution") ?? ""),
                     line, column);
             }
 
@@ -7818,6 +7935,39 @@ public sealed partial class Validator
                         + "rows survive the filter follows the calendar rather than anything "
                         + "written here. Use a step measured in days or hours, or drop weekdays=.",
                 line, column);
+            return;
+        }
+
+        if (WalksNoSuchDay(attrs))
+        {
+            Error("TDC250", DateGen.NoDayKept(raw), DateGen.NoDayKeptHint, line, column);
+        }
+    }
+
+    /// <summary>
+    /// Does the walk, as written, hold none of the days <c>weekdays=</c> keeps?
+    /// </summary>
+    /// <remarks>
+    /// Asked only of dates written out in the config. <c>today</c>, <c>birth</c> and a date with no
+    /// range at all depend on the clock, so the run answers for them; a range that does not read or
+    /// runs backwards has its own diagnostic.
+    /// </remarks>
+    private static bool WalksNoSuchDay(IReadOnlyDictionary<string, string> attrs)
+    {
+        string value = (attrs.GetValueOrDefault("value") ?? "").Trim();
+        if (value is "today" or "now" or "birth"
+            || (value.Length == 0 && !attrs.ContainsKey("from") && !attrs.ContainsKey("range")))
+        {
+            return false;
+        }
+
+        try
+        {
+            return DateGen.DateAxis(attrs, "en", 0).Size == 0;
+        }
+        catch (Exception)
+        {
+            return false;
         }
     }
 
@@ -8302,13 +8452,23 @@ public sealed partial class Validator
                 continue;
             }
 
-            (int line, int column) = At(gen, where);
-            Error(
-                "TDC281",
-                $"the range ends before it starts — \"{endRaw}\" is earlier than \"{startRaw}\"",
-                $"Write the earlier bound first: \"{endRaw}\"..\"{startRaw}\".",
-                line, column);
+            ReversedRange(gen, where, startRaw, endRaw, $"\"{endRaw}\"..\"{startRaw}\"");
         }
+    }
+
+    /// <summary>
+    /// The one complaint about a range written backwards; <paramref name="turned"/> is the range the
+    /// right way round.
+    /// </summary>
+    private void ReversedRange(
+        TDCParser.SelfClosingElementContext gen, string where, string start, string end, string turned)
+    {
+        (int line, int column) = At(gen, where);
+        Error(
+            "TDC281",
+            $"the range ends before it starts — \"{end}\" is earlier than \"{start}\"",
+            $"Write the earlier bound first: {turned}.",
+            line, column);
     }
 
     /// <summary>
@@ -8545,8 +8705,14 @@ public sealed partial class Validator
 
             try
             {
-                DateParse.LegacyRange(range);
+                DateParse.Range parsed = DateParse.LegacyRange(range);
                 CheckDateCommonAttrs(gen, attrs);
+                if (Tdcv2.Date.Calendar.ToEpochMillis(parsed.Start.Value)
+                    > Tdcv2.Date.Calendar.ToEpochMillis(parsed.End.Value))
+                {
+                    string[] ends = range.Split('-').Select(end => end.Trim()).ToArray();
+                    ReversedRange(gen, "range", ends[0], ends[1], $"\"{ends[1]} - {ends[0]}\"");
+                }
             }
             catch (ArgumentException e)
             {
@@ -8938,7 +9104,7 @@ public sealed partial class Validator
     private void CheckDistanceColumn(TDCParser.SelfClosingElementContext gen, string column, string plus)
     {
         (int line, int at) = At(gen, "plus");
-        if (_repeatingNames.Contains(column))
+        if (_listsInReach.Contains(column))
         {
             Error(
                 "TDC240",
@@ -9018,7 +9184,10 @@ public sealed partial class Validator
         // placed it relative to another column. Listed by name because ignoring them is exactly
         // the failure this exists to prevent.
         foreach (string name in new[]
-                 { "value", "from", "to", "range", "oldest", "youngest", "order", "step" })
+                 {
+                     "value", "from", "to", "range", "oldest", "youngest", "precision", "order", "step",
+                     "weekdays",
+                 })
         {
             if (!attrs.ContainsKey(name))
             {
@@ -9039,7 +9208,7 @@ public sealed partial class Validator
         // so in the worst possible words — it quoted the joined text and blamed the format, sending
         // the reader to look for a format= mistake that was never there. The cause is the
         // repetition, so name it.
-        if (of.Length != 0 && _repeatingNames.Contains(of))
+        if (of.Length != 0 && _listsInReach.Contains(of))
         {
             (int line, int column) = At(gen, "of");
             Error(

@@ -82,9 +82,15 @@ public static class MemoryEngine
         // group of them, and its builtins speak for the run, as the streaming engine's body does.
         // Null means the build's own count, as for a one-row build that names no run.
         int? Total = null,
-        // The instants behind the date columns some offset measures from — what a date offset
-        // inside a `<case>` or an `if=` branch reads. Filled as the run goes, like Columns.
+        // The instants behind the date columns some offset measures from. Filled as the run goes,
+        // like Columns.
         Dictionary<string, long?[]>? Instants = null,
+        // What a date offset inside a `<case>` or an `if=` branch reads of a column beside it: the
+        // same seam as the three above, over the instants.
+        Func<string, Func<int, long?>?>? InstantsOf = null,
+        // Columns of this build that somebody OUTSIDE it measures a date from: a pool's fields, the
+        // column a pack prints. They keep their instants, as the ones measured from inside do.
+        IReadOnlySet<string>? Measured = null,
         // The run's http columns. A `type="http"` generator asks it for its column and waits for
         // the batches it needs, right where the column is built — so a column declared below
         // reads the real answer.
@@ -455,6 +461,8 @@ public static class MemoryEngine
     internal static IReadOnlyDictionary<string, PoolTable> BuildPoolTables(Ctx ctx)
     {
         var tables = new Dictionary<string, PoolTable>(StringComparer.Ordinal);
+        IReadOnlyDictionary<string, HashSet<string>> measured =
+            Instants.MeasuredPoolFields(ctx.Config.Pools, ctx.Config.Sequences);
         foreach (PoolSpec spec in ctx.Config.Pools)
         {
             if (string.IsNullOrEmpty(spec.Name) || spec.Count < 1)
@@ -465,8 +473,8 @@ public static class MemoryEngine
             // The pools already built — so a MEMBER can reference one, exactly as a row does.
             // Declaration order is the whole cycle check: a pool sees only the pools above it.
             tables[spec.Name] = BuildPoolTable(
-                spec, spec.Count, Pool.PoolSeed(ctx.Config.Seed, spec.Name), ctx, tables, null, null,
-                null);
+                spec, spec.Count, Pool.PoolSeed(ctx.Config.Seed, spec.Name), ctx, tables,
+                measured[spec.Name], null, null, null);
         }
 
         return tables;
@@ -479,7 +487,7 @@ public static class MemoryEngine
     /// Shared by the run-wide pools above and by a per-row pool, which calls it once per row with
     /// that row's size, a seed keyed by the row and the row's own columns as
     /// <paramref name="outer"/> — so the two kinds of pool cannot drift apart in what a member
-    /// may hold.
+    /// may hold. <paramref name="measured"/> names the fields somebody outside measures a date from.
     /// </remarks>
     internal static PoolTable BuildPoolTable(
         PoolSpec spec,
@@ -487,6 +495,7 @@ public static class MemoryEngine
         string seed,
         Ctx ctx,
         IReadOnlyDictionary<string, PoolTable> pools,
+        IReadOnlySet<string> measured,
         IReadOnlyDictionary<string, string[]>? outer,
         IReadOnlyDictionary<string, long?[]>? outerInstants,
         IReadOnlyDictionary<string, Func<int, IReadOnlyList<string>>>? outerLists)
@@ -511,6 +520,7 @@ public static class MemoryEngine
             ctx.Config.Engine,
             spec.UniqGroups,
             spec.DistinctGroups);
+        var instants = new Dictionary<string, long?[]>(StringComparer.Ordinal);
         RunColumns built = BuildColumns(
             new Ctx(
                 inner,
@@ -518,6 +528,8 @@ public static class MemoryEngine
                 ctx.NowMillis,
                 ctx.BaseDir,
                 new Dictionary<string, RowLinkPlan>(StringComparer.Ordinal),
+                Instants: instants,
+                Measured: measured,
                 Outer: outer,
                 OuterInstants: outerInstants,
                 OuterLists: outerLists),
@@ -547,7 +559,10 @@ public static class MemoryEngine
             }
         }
 
-        return new PoolTable(spec.Name, count, fields, columns, lists);
+        return new PoolTable(
+            spec.Name, count, fields, columns, lists,
+            instants.Where(pair => measured.Contains(pair.Key))
+                .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal));
     }
 
     /// <summary>
@@ -860,6 +875,8 @@ public static class MemoryEngine
         string poolName,
         RowPoolAccess access,
         RunColumns columns,
+        IReadOnlySet<string> measured,
+        Dictionary<string, long?[]> instants,
         bool[] mask,
         int count,
         string seed)
@@ -876,6 +893,9 @@ public static class MemoryEngine
 
         // Which member each row took, kept only for a field that can hold a list on one member.
         int[]? members = access.ListFields.Count == 0 ? null : new int[count];
+        long?[]?[] dates = access.Fields
+            .Select(field => measured.Contains(spec.Name + "." + field) ? new long?[count] : null)
+            .ToArray();
         if (members is not null)
         {
             Array.Fill(members, -1);
@@ -916,6 +936,10 @@ public static class MemoryEngine
                 values[f][row] = table.Columns.TryGetValue(access.Fields[f], out IReadOnlyList<string>? c)
                     ? (m < c.Count ? c[m] : "")
                     : "";
+                if (dates[f] is { } moments && table.Instants.TryGetValue(access.Fields[f], out long?[]? of))
+                {
+                    moments[row] = of[m];
+                }
             }
         }
 
@@ -923,6 +947,11 @@ public static class MemoryEngine
         {
             string field = access.Fields[f];
             columns[spec.Name + "." + field] = values[f];
+            if (dates[f] is { } moments)
+            {
+                instants[spec.Name + "." + field] = moments;
+            }
+
             if (members is not null && access.ListFields.Contains(field))
             {
                 columns.ListOf(spec.Name + "." + field, row => ElementsOf(
@@ -938,6 +967,8 @@ public static class MemoryEngine
     private static void PoolReference(
         SequenceSpec spec,
         RunColumns columns,
+        IReadOnlySet<string> measured,
+        Dictionary<string, long?[]> instants,
         bool[] mask,
         int count,
         IReadOnlyDictionary<string, PoolTable> tables,
@@ -948,7 +979,8 @@ public static class MemoryEngine
         string poolName = (spec.Gen!.Attr("value") ?? "").Trim();
         if (columns.RowPools.TryGetValue(poolName, out RowPoolAccess? lived) && lived.IsGroup)
         {
-            GroupPoolReference(spec, poolName, lived, columns, mask, count, seed);
+            GroupPoolReference(
+                spec, poolName, lived, columns, measured, instants, mask, count, seed);
             return;
         }
 
@@ -1042,6 +1074,14 @@ public static class MemoryEngine
                 columns.ListOf(
                     spec.Name + "." + field,
                     row => ElementsOf(members[row] < 0 ? null : items(members[row])));
+            }
+
+            // And the member's own date, whatever the pool printed it as.
+            if (measured.Contains(spec.Name + "." + field)
+                && table.Instants.TryGetValue(field, out long?[]? dates))
+            {
+                instants[spec.Name + "." + field] =
+                    members.Select(m => m < 0 ? null : dates[m]).ToArray();
             }
         }
     }
@@ -1157,17 +1197,19 @@ public static class MemoryEngine
         // the first time any of them is reached: a later member needs the picks of the ones
         // before it, and a pick is not a column to read back.
         var poolGroupPicks = new Dictionary<string, int[]>(StringComparer.Ordinal);
-        // The REAL value behind a date column's text, for the columns some offset measures from.
+        // The REAL value behind a date's text, for the columns some offset measures from.
         //
         // A date cell holds a PRESENTATION: `02/03/2026` in an en locale, `03.02.2026` in a ru
         // one, `March 2` under format="MMMM D". Reading a date back out of that is guesswork at
         // best and impossible at worst — the last form has thrown the year away. So the column
         // that produced it keeps what it actually generated, and an offset measures from THAT.
         // Only the columns named by some `of=` are kept, so a config with no offset pays nothing.
+        // The caller hands the dictionary in when it wants to read what is left in it.
         Dictionary<string, long?[]> instants =
-            body?.Instants ?? new Dictionary<string, long?[]>(StringComparer.Ordinal);
-        // An offset inside a `<case>` or an `if=` branch counts too.
-        HashSet<string> wantsInstant = BranchDerived.OffsetSources(siblings);
+            body?.Instants ?? ctx.Instants ?? new Dictionary<string, long?[]>(StringComparer.Ordinal);
+        // An offset inside a `<case>` or an `if=` branch counts too, and so does one outside.
+        HashSet<string> measured = Instants.Measured(siblings);
+        measured.UnionWith(ctx.Measured ?? new HashSet<string>());
 
         // Handed to every builder below, so a nested <switch> can look its subject up. The
         // dictionary is filled as the loop runs and read only when a row is resolved, by which
@@ -1185,6 +1227,9 @@ public static class MemoryEngine
                     : null,
             ItemsOf = columns.ListAt,
             Instants = instants,
+            InstantsOf = name => DateOffset.ReaderOf(instants.GetValueOrDefault(name)),
+            // Said of this build's columns, not of a pack body built inside one of them.
+            Measured = null,
             Http = ctx.Http ?? new HttpColumn.Session(ctx.Config.Seed, ctx.BaseDir ?? "."),
         };
 
@@ -1292,7 +1337,8 @@ public static class MemoryEngine
             if (spec.Gen is not null && spec.Gen.Type == "pool")
             {
                 PoolReference(
-                    spec, columns, mask, count, tables, config.Seed, config, poolGroupPicks);
+                    spec, columns, measured, instants, mask, count, tables, config.Seed, config,
+                    poolGroupPicks);
                 continue;
             }
 
@@ -1338,7 +1384,7 @@ public static class MemoryEngine
                         count,
                         config.Seed,
                         ctx.Locale,
-                        wantsInstant.Contains(spec.Name),
+                        measured.Contains(spec.Name),
                         columns,
                         mask);
                     // `parent=` blanks the rows its parent did not pick — AFTER the build. Each
@@ -1389,9 +1435,15 @@ public static class MemoryEngine
 
             if (spec.IsConditional)
             {
+                long?[]? dates = measured.Contains(spec.Name) ? new long?[count] : null;
                 columns[spec.Name] = Conditional(
-                    spec, count, prng, columns, ctx, mask,
+                    spec, count, prng, columns, ctx, mask, dates,
                     out Dictionary<string, string[]> flagCols, out int[] winners);
+                if (dates is not null)
+                {
+                    instants[spec.Name] = dates;
+                }
+
                 if (ListItems.BranchesHoldList(spec.Branches!))
                 {
                     string?[] joins =
@@ -1424,20 +1476,25 @@ public static class MemoryEngine
             if (spec.IsMix)
             {
                 var flags = new bool[applicable];
-                string?[]? separators =
-                    ListItems.MixHoldsList(spec.Mix!) ? new string?[applicable] : null;
+                CellNotes? notes = CellNotes.Of(
+                    applicable, ListItems.MixHoldsList(spec.Mix!), measured.Contains(spec.Name));
                 // The '#switch' suffix is a stable historical key: the streaming engine spells
                 // it that way so a <mix> keeps the values of the <switch> it replaced.
                 columns[spec.Name] = Spread(
                     rows,
                     MixValues(
                         spec.Mix!, applicable, prng, flags, ctx, Named(spec.Name + "#switch"),
-                        separators),
+                        notes),
                     count);
-                if (separators is not null)
+                if (notes?.Separators is { } separators)
                 {
                     string?[] byRow = OverRows(rows, separators, count);
                     columns.ListOf(spec.Name, row => byRow[row]);
+                }
+
+                if (notes?.Instants is { } dates)
+                {
+                    instants[spec.Name] = Instants.Over(rows, dates, count);
                 }
 
                 string? flagName = spec.Mix!.Flag;
@@ -1454,13 +1511,18 @@ public static class MemoryEngine
 
             if (spec.IsSwitch)
             {
-                string?[]? separators =
-                    ListItems.SwitchHoldsList(spec.SwitchSpec!) ? new string?[count] : null;
+                CellNotes? notes = CellNotes.Of(
+                    count, ListItems.SwitchHoldsList(spec.SwitchSpec!), measured.Contains(spec.Name));
                 columns[spec.Name] = SwitchValues(
-                    spec.SwitchSpec!, count, rows, prng, columns, ctx, spec.Name, separators);
-                if (separators is not null)
+                    spec.SwitchSpec!, count, rows, prng, columns, ctx, spec.Name, notes);
+                if (notes?.Separators is { } separators)
                 {
                     columns.ListOf(spec.Name, row => separators[row]);
+                }
+
+                if (notes?.Instants is { } dates)
+                {
+                    instants[spec.Name] = dates;
                 }
 
                 continue;
@@ -1488,6 +1550,8 @@ public static class MemoryEngine
                 // Unnamed parts are numbered among ALL parts, literals included, because that is
                 // how the streaming engine numbers them.
                 int unnamed = 0;
+                var dates = new DateKeeper(measured, spec.Name);
+                Gen? sole = ListItems.SoleItem(spec.Items);
 
                 foreach (Item item in spec.Items!)
                 {
@@ -1516,7 +1580,8 @@ public static class MemoryEngine
                             ? new List<string>()
                             : ColumnValues(
                                 item.Field.Gen, applicable, prng, ctx,
-                                Named($"{spec.Name}.{item.Field.Name}")).ToList();
+                                Named($"{spec.Name}.{item.Field.Name}"), null,
+                                dates.OfField(item.Field.Name)).ToList();
                         continue;
                     }
 
@@ -1537,8 +1602,11 @@ public static class MemoryEngine
                     }
                     else
                     {
-                        drawn = ColumnValues(item.Gen!, applicable, prng, ctx, part);
+                        drawn = ColumnValues(
+                            item.Gen!, applicable, prng, ctx, part, null,
+                            ReferenceEquals(item.Gen, sole) ? dates.OfValue() : null);
                     }
+
                     for (int i = 0; i < applicable; i++)
                     {
                         composed[i] += drawn[i];
@@ -1551,7 +1619,7 @@ public static class MemoryEngine
                     // so the constraint is checked against a spec that spells them out.
                     EnforceDistinct(
                         spec with { Fields = FieldsOf(spec.Items!) }, built, applicable, prng,
-                        ctx, rows);
+                        ctx, rows, dates.Fields);
                 }
 
                 // Nothing but named fields, with constants or literals beside them: the attribute
@@ -1559,7 +1627,7 @@ public static class MemoryEngine
                 if (uniqFields.Count > 0 && applicable > 0)
                 {
                     EnforceUniqRedrawing(
-                        spec with { Fields = uniqFields }, built, applicable, prng, ctx);
+                        spec with { Fields = uniqFields }, built, applicable, prng, ctx, dates.Fields);
                 }
 
                 // Only when something unnamed actually composed it. A body of nothing but named
@@ -1581,6 +1649,7 @@ public static class MemoryEngine
                     columns.ListOf(spec.Name + "." + field.Name, field.Gen);
                 }
 
+                dates.Publish(instants, rows, count);
                 continue;
             }
 
@@ -1591,23 +1660,25 @@ public static class MemoryEngine
                 // belong to the same row, not to two independent ones. Interleaving them
                 // differently would still produce plausible values and pair the wrong ones.
                 var produced = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+                var dates = new DateKeeper(measured, spec.Name);
                 foreach (Field field in spec.Fields!)
                 {
                     produced[field.Name] = applicable == 0
                         ? new List<string>()
                         : ColumnValues(
                             field.Gen, applicable, prng, ctx,
-                            Named($"{spec.Name}.{field.Name}")).ToList();
+                            Named($"{spec.Name}.{field.Name}"), null,
+                            dates.OfField(field.Name)).ToList();
                 }
 
                 if (spec.DistinctGroups is not null)
                 {
-                    EnforceDistinct(spec, produced, applicable, prng, ctx, rows);
+                    EnforceDistinct(spec, produced, applicable, prng, ctx, rows, dates.Fields);
                 }
 
                 if (spec.Uniq)
                 {
-                    EnforceUniqRedrawing(spec, produced, applicable, prng, ctx);
+                    EnforceUniqRedrawing(spec, produced, applicable, prng, ctx, dates.Fields);
                 }
 
                 foreach (Field field in spec.Fields!)
@@ -1617,6 +1688,7 @@ public static class MemoryEngine
                     columns.ListOf(spec.Name + "." + field.Name, field.Gen);
                 }
 
+                dates.Publish(instants, rows, count);
                 continue;
             }
 
@@ -1624,22 +1696,26 @@ public static class MemoryEngine
             // it. Keyed by the column's own name, a second build draws what the first one drew.
             if (DrawnValues.KeptBeside(spec, siblings) is { } drawnGen)
             {
-                IReadOnlyList<string> kept =
+                IReadOnlyList<string> asDrawn =
                     applicable == 0 ? Array.Empty<string>()
                     : IsDynamicTemplate(drawnGen) ? DynamicTemplate(drawnGen, spec.Name, mask, columns, ctx)
                     : DrawsWithoutReplacement(spec) ? UniqueValues(spec.Name, drawnGen)
                     : ColumnValues(drawnGen, applicable, prng, ctx, Named(spec.Name));
-                columns[DrawnValues.Name(spec.Name)] = Spread(rows, kept, count);
+                columns[DrawnValues.Name(spec.Name)] = Spread(rows, asDrawn, count);
             }
 
             // `common.vehicle.model.${{Brand}}` — the pack to draw from is decided by another
             // column, so the address is not known until the row is. Built here rather than in the
             // generator, because this is the only place the sibling columns exist.
+            var kept = new DateKeeper(measured, spec.Name);
             if (IsDynamicTemplate(spec.Gen!))
             {
-                columns[spec.Name] =
-                    Spread(rows, DynamicTemplate(spec.Gen!, spec.Name, mask, columns, ctx), count);
+                columns[spec.Name] = Spread(
+                    rows,
+                    DynamicTemplate(spec.Gen!, spec.Name, mask, columns, ctx, kept.OfValue()),
+                    count);
                 columns.ListOf(spec.Name, spec.Gen);
+                kept.Publish(instants, rows, count);
                 continue;
             }
 
@@ -1731,35 +1807,11 @@ public static class MemoryEngine
             }
             else
             {
-                // A column some `<gen type="date" of="…">` measures from keeps the instant it
-                // generated beside the text it renders. Nothing else asks, so nothing else
-                // allocates.
-                List<long?>? collected =
-                    spec.Gen!.Type == "date" && wantsInstant.Contains(spec.Name)
-                        ? new List<long?>(applicable)
-                        : null;
                 values = ColumnValues(
-                    spec.Gen!, applicable, prng, ctx, stream, anomalyFlags, collected);
-                // Attach the instants only if the build actually filled them for every row. A
-                // sink that was asked for and left empty is NOT "this column has no date on any
-                // row" — it is "this build never wrote one", and the two answers are opposite.
-                // Refusing to attach gives the text reading, which either works or names the
-                // problem out loud.
-                if (collected is not null && collected.Count == applicable)
-                {
-                    // Laid over the real rows exactly as the values are: a filtered column builds
-                    // compacted and is spread afterwards, so the two must be spread the same way
-                    // or an offset would measure row 3 from row 1's date.
-                    var over = new long?[count];
-                    for (int at = 0; at < rows.Count; at++)
-                    {
-                        over[rows[at]] = at < collected.Count ? collected[at] : null;
-                    }
-
-                    instants[spec.Name] = over;
-                }
+                    spec.Gen!, applicable, prng, ctx, stream, anomalyFlags, kept.OfValue());
             }
 
+            kept.Publish(instants, rows, count);
             columns[spec.Name] = Spread(rows, values, count);
             // The list functions read a repeating column's elements rather than its text.
             columns.ListOf(spec.Name, spec.Gen);
@@ -1979,7 +2031,7 @@ public static class MemoryEngine
             }
 
             case "template":
-                return Template(gen, count, prng, ctx, stream);
+                return Template(gen, count, prng, ctx, stream, instants);
             case "date":
             {
                 // The same rule over a date range: row i is the i-th step from the start. The
@@ -2116,7 +2168,7 @@ public static class MemoryEngine
     /// values, because nobody can list every UUID.
     /// </remarks>
     private static IReadOnlyList<string> Template(
-        Gen gen, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream)
+        Gen gen, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream, List<long?>? instants)
     {
         string path = gen.Attr("value") ?? "";
 
@@ -2127,7 +2179,7 @@ public static class MemoryEngine
             var born = new List<string>(count);
             for (int i = 0; i < count; i++)
             {
-                born.Add(DateGen.BirthDay(gen.Attrs, ctx.Locale, ctx.NowMillis, prng));
+                born.Add(DateGen.BirthDay(gen.Attrs, ctx.Locale, ctx.NowMillis, prng, instants));
             }
 
             return born;
@@ -2135,14 +2187,15 @@ public static class MemoryEngine
 
         if (path == DateRangePath)
         {
-            return DateGen.LegacyRange(gen.Attrs, ctx.Locale, ctx.NowMillis, count, prng);
+            return DateGen.LegacyRange(
+                gen.Attrs, ctx.Locale, ctx.NowMillis, count, prng, instants);
         }
 
         DataPacks.Entry entry = ctx.Packs.Load(path, PackLocale(gen, ctx));
 
         if (entry.IsGenerator)
         {
-            return PackGenerator.Values(entry, count, prng, ctx, gen.Attrs, gen);
+            return PackGenerator.Values(entry, count, prng, ctx, gen.Attrs, gen, instants);
         }
 
         // A weighted pack is dealt from a deck of its own line counts — the same road percent=
@@ -2354,7 +2407,8 @@ public static class MemoryEngine
     /// </para>
     /// </remarks>
     private static List<string> DynamicTemplate(
-        Gen gen, string column, bool[] mask, IReadOnlyDictionary<string, string[]> columns, Ctx ctx)
+        Gen gen, string column, bool[] mask, IReadOnlyDictionary<string, string[]> columns, Ctx ctx,
+        List<long?>? instants = null)
     {
         var result = new List<string>();
         for (int row = 0; row < mask.Length; row++)
@@ -2364,7 +2418,10 @@ public static class MemoryEngine
                 continue;
             }
 
-            result.Add(DynamicTemplateAt(gen, column, row, new RowLookup(columns, row), ctx));
+            result.Add(
+                DynamicTemplateAt(gen, column, row, new RowLookup(columns, row), ctx, instants));
+            // A row whose address named a list has a text and no date.
+            Instants.Fill(instants, result.Count);
         }
 
         return result;
@@ -2380,7 +2437,8 @@ public static class MemoryEngine
     /// here, the lazy registry there.
     /// </remarks>
     internal static string DynamicTemplateAt(
-        Gen gen, string column, int row, Interpolate.ILookup lookup, Ctx ctx)
+        Gen gen, string column, int row, Interpolate.ILookup lookup, Ctx ctx,
+        List<long?>? instants = null)
     {
         string template = gen.Attr("value") ?? "";
         string? locale = gen.Attrs.GetValueOrDefault("local");
@@ -2427,7 +2485,8 @@ public static class MemoryEngine
         // built for one row. Without them every row that named the same pack got the same value.
         IReadOnlyList<string> built = Template(
             new Gen("template", attrs), 1, prng,
-            ctx with { Total = null, ColumnStreamId = column, ColumnRow = row, OneRow = true }, null);
+            ctx with { Total = null, ColumnStreamId = column, ColumnRow = row, OneRow = true }, null,
+            instants);
         return built.Count == 0 ? "" : built[0];
     }
 
@@ -2517,10 +2576,15 @@ public static class MemoryEngine
     /// Portuguese full name — two given names and two surnames, each pair <c>&lt;distinct&gt;</c>
     /// — is where it shows.
     /// </para>
+    /// <para>
+    /// <paramref name="instants"/> holds the dates behind the fields measured from; a field drawn
+    /// again takes the new draw's.
+    /// </para>
     /// </remarks>
     private static void EnforceDistinct(
         SequenceSpec spec, Dictionary<string, List<string>> produced, int count,
-        Sfc32 prng, Ctx ctx, IReadOnlyList<int> rows, bool sharedPrng = false)
+        Sfc32 prng, Ctx ctx, IReadOnlyList<int> rows,
+        IReadOnlyDictionary<string, List<long?>> instants, bool sharedPrng = false)
     {
         var genByField = spec.Fields!.ToDictionary(f => f.Name, f => f.Gen, StringComparer.Ordinal);
 
@@ -2561,11 +2625,17 @@ public static class MemoryEngine
                         // so both engines land on the same replacement.
                         string stream = $"{spec.Name}.{fieldName}#d{attempts}";
                         int row = i < rows.Count ? rows[i] : i;
+                        List<long?>? dates = instants.GetValueOrDefault(fieldName);
+                        List<long?>? one = dates is null ? null : new List<long?>(1);
                         value = sharedPrng
-                            ? OneRowValues(gen, row, prng, ctx)[0]
+                            ? OneRowValues(gen, row, prng, ctx, null, one)[0]
                             : OneRowValues(
                                 gen, row, Seekable.Generator(ctx.Config.Seed, stream, row),
-                                RedrawCtx(ctx, row, stream))[0];
+                                RedrawCtx(ctx, row, stream), null, one)[0];
+                        if (dates is not null)
+                        {
+                            dates[i] = one is { Count: > 0 } ? one[0] : null;
+                        }
                     }
 
                     values[i] = value;
@@ -2593,7 +2663,8 @@ public static class MemoryEngine
     /// any output: a cheap upper bound first, then the builder's own answer.
     /// </remarks>
     private static void ArrangeUnique(
-        SequenceSpec spec, Dictionary<string, List<string>> produced, int count)
+        SequenceSpec spec, Dictionary<string, List<string>> produced, int count,
+        Dictionary<string, List<long?>> instants)
     {
         var columns = new List<IReadOnlyList<string>>();
         foreach (Field field in spec.Fields!)
@@ -2640,7 +2711,19 @@ public static class MemoryEngine
 
         for (int i = 0; i < spec.Fields.Count; i++)
         {
-            produced[spec.Fields[i].Name] = arranged.Columns[i];
+            string name = spec.Fields[i].Name;
+            List<string> before = produced[name];
+            List<string> after = arranged.Columns[i];
+            produced[name] = after;
+            if (instants.TryGetValue(name, out List<long?>? dates))
+            {
+                // A date moves with the cell printed from it.
+                IReadOnlyDictionary<int, int> from = SettledCells.SourceRows(
+                    row => before[row], row => after[row], Enumerable.Range(0, count).ToList());
+                instants[name] = Enumerable.Range(0, count)
+                    .Select(row => dates[from.TryGetValue(row, out int source) ? source : row])
+                    .ToList();
+            }
         }
     }
 
@@ -2667,11 +2750,11 @@ public static class MemoryEngine
     /// </remarks>
     private static void EnforceUniqRedrawing(
         SequenceSpec spec, Dictionary<string, List<string>> produced, int count, Sfc32 prng,
-        Ctx ctx)
+        Ctx ctx, Dictionary<string, List<long?>> instants)
     {
         try
         {
-            ArrangeUnique(spec, produced, count);
+            ArrangeUnique(spec, produced, count, instants);
             return;
         }
         catch (UniqInfeasible)
@@ -2685,8 +2768,15 @@ public static class MemoryEngine
         {
             foreach (Field field in spec.Fields!)
             {
+                List<long?>? dates = instants.ContainsKey(field.Name) ? new List<long?>(count) : null;
                 produced[field.Name] = Finish(
-                    Generate(field.Gen, count, prng, ctx), field.Gen.Attrs, prng).ToList();
+                    Generate(field.Gen, count, prng, ctx, dates), field.Gen.Attrs, prng, null,
+                    dates).ToList();
+                if (dates is not null)
+                {
+                    Instants.Fill(dates, count);
+                    instants[field.Name] = dates;
+                }
             }
 
             // The same value frequencies mean the draw is quota-fixed: every further attempt would
@@ -2694,7 +2784,7 @@ public static class MemoryEngine
             bool quotaFixed = attempt == 0 && UniqSignature(spec, produced) == firstSignature;
             try
             {
-                ArrangeUnique(spec, produced, count);
+                ArrangeUnique(spec, produced, count, instants);
                 return;
             }
             catch (UniqInfeasible e)
@@ -2764,10 +2854,11 @@ public static class MemoryEngine
 
             Dictionary<string, string[]> repaired = members.ToDictionary(
                 name => name, name => (string[])columns[name].Clone(), StringComparer.Ordinal);
-            // For a member that can hold a list: what joins it on each row drawn again.
+            // For a member that keeps something beside its text: each row drawn again.
             var redrawn = members
-                .Where(name => columns.ListOf(name) is not null)
-                .ToDictionary(name => name, _ => new Dictionary<int, string?>(), StringComparer.Ordinal);
+                .Where(name => columns.ListOf(name) is not null || ctx.Instants?.ContainsKey(name) == true)
+                .ToDictionary(
+                    name => name, _ => new Dictionary<int, DrawnCell>(), StringComparer.Ordinal);
             for (int i = 0; i < count; i++)
             {
                 var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -2796,12 +2887,13 @@ public static class MemoryEngine
                         // Named for the sequence and the attempt, exactly as the streaming
                         // engine names it, so the replacement is the same on both engines.
                         string stream = $"{name}#ed{attempts}";
-                        (value, string? separator) = OneScalar(
+                        DrawnCell cell = OneScalar(
                             byName[name], Seekable.Generator(ctx.Config.Seed, stream, i),
                             RedrawCtx(ctx, i, stream), i);
-                        if (redrawn.TryGetValue(name, out Dictionary<int, string?>? again))
+                        value = cell.Value;
+                        if (redrawn.TryGetValue(name, out Dictionary<int, DrawnCell>? again))
                         {
-                            again[i] = separator;
+                            again[i] = cell;
                         }
                     }
 
@@ -2816,17 +2908,26 @@ public static class MemoryEngine
 
                 // A row the group left alone keeps its elements; one it drew again has those of the
                 // new draw, cut at the separator of the branch or case that made it.
-                if (redrawn.TryGetValue(name, out Dictionary<int, string?>? again)
-                    && columns.ListOf(name) is { } before)
+                Dictionary<int, DrawnCell>? again = redrawn.GetValueOrDefault(name);
+                if (again is not null && columns.ListOf(name) is { } before)
                 {
                     string[] after = repaired[name];
-                    columns.ListOf(name, row => again.TryGetValue(row, out string? separator)
-                        ? ListItems.OfCell(after[row], separator)
+                    columns.ListOf(name, row => again.TryGetValue(row, out DrawnCell cell)
+                        ? ListItems.OfCell(after[row], cell.Separator)
                         : before(row));
                 }
 
-                // The dates the member DREW; an offset below measures from the cell the row prints.
-                ctx.Instants?.Remove(name);
+                // The date goes the same way: the row's own, or the new draw's.
+                if (again is not null && ctx.Instants?.GetValueOrDefault(name) is { } drawn)
+                {
+                    var dates = (long?[])drawn.Clone();
+                    foreach ((int row, DrawnCell cell) in again)
+                    {
+                        dates[row] = cell.Instant;
+                    }
+
+                    ctx.Instants[name] = dates;
+                }
             }
         }
     }
@@ -3011,14 +3112,20 @@ public static class MemoryEngine
                 }
 
                 columns[name] = values;
-                if (ListItems.Moved(
-                        columns.ListOf(name), row => before[row], row => values[row], () => rows)
-                    is { } moved)
+
+                // What stands beside a cell moves with it.
+                Func<int, int> sourceOf = SettledCells.SourceOf(
+                    row => before[row], row => values[row], () => rows);
+                if (columns.ListOf(name) is { } items)
                 {
-                    columns.ListOf(name, moved);
+                    columns.ListOf(name, row => items(sourceOf(row)));
                 }
 
-                ctx.Instants?.Remove(name);
+                if (ctx.Instants?.GetValueOrDefault(name) is { } dates)
+                {
+                    ctx.Instants[name] =
+                        Enumerable.Range(0, count).Select(row => dates[sourceOf(row)]).ToArray();
+                }
             }
         }
     }
@@ -3393,12 +3500,13 @@ public static class MemoryEngine
     /// order the whole-column build takes them in.
     /// </remarks>
     internal static IReadOnlyList<string> OneRowValues(
-        Gen gen, int row, Sfc32 prng, Ctx ctx, bool[]? flags = null)
+        Gen gen, int row, Sfc32 prng, Ctx ctx, bool[]? flags = null, List<long?>? instants = null)
     {
         // A formula or a date offset reads the row's own columns and lays nothing out.
         if (BranchDerived.IsRowLocal(gen))
         {
-            return BranchDerived.Values(gen, 1, prng, ctx with { ColumnRow = row, OneRow = true }, null, null);
+            return BranchDerived.Values(
+                gen, 1, prng, ctx with { ColumnRow = row, OneRow = true }, null, instants);
         }
 
         // A repeating gen built for one row deals its lengths under a key drawn from this generator.
@@ -3408,14 +3516,15 @@ public static class MemoryEngine
         }
 
         return Finish(
-            Generate(gen, 1, prng, ctx, null, _ => row), gen.Attrs, prng, flags ?? new bool[1], null,
+            Generate(gen, 1, prng, ctx, instants, _ => row), gen.Attrs, prng, flags ?? new bool[1],
+            instants,
             // One value, on THIS row — what `missing_when=` needs to read a sibling.
             ctx, _ => row);
     }
 
     /// <summary>
-    /// One fresh value from a member of a <c>&lt;distinct&gt;</c> group, whatever its shape, and what
-    /// joins it when it is a list.
+    /// One fresh value from a member of a <c>&lt;distinct&gt;</c> group, whatever its shape, with what
+    /// is known of it beside the text.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -3431,26 +3540,29 @@ public static class MemoryEngine
     /// the docs describe as supported.
     /// </para>
     /// </remarks>
-    internal static (string Value, string? Separator) OneScalar(
-        SequenceSpec spec, Sfc32 prng, Ctx ctx, int row)
+    internal static DrawnCell OneScalar(SequenceSpec spec, Sfc32 prng, Ctx ctx, int row)
     {
-        string FromGen(Gen gen)
+        DrawnCell FromGen(Gen gen)
         {
-            IReadOnlyList<string> built = OneRowValues(gen, row, prng, ctx);
-            return built.Count == 0 ? "" : built[0];
+            var instants = new List<long?>(1);
+            IReadOnlyList<string> built = OneRowValues(gen, row, prng, ctx, null, instants);
+            return new DrawnCell(
+                built.Count == 0 ? "" : built[0],
+                ListItems.SeparatorOf(gen),
+                instants.Count == 0 ? null : instants[0]);
         }
 
         if (spec.Gen is not null)
         {
-            return (FromGen(spec.Gen), ListItems.SeparatorOf(spec.Gen));
+            return FromGen(spec.Gen);
         }
 
-        var separators = new string?[1];
+        CellNotes notes = CellNotes.Of(1, true, true)!;
+        DrawnCell Noted(IReadOnlyList<string> built) =>
+            new(built.Count == 0 ? "" : built[0], notes.Separators![0], notes.Instants![0]);
         if (spec.IsMix)
         {
-            IReadOnlyList<string> built =
-                MixValues(spec.Mix!, 1, prng, new bool[1], ctx, null, separators);
-            return (built.Count == 0 ? "" : built[0], separators[0]);
+            return Noted(MixValues(spec.Mix!, 1, prng, new bool[1], ctx, null, notes));
         }
 
         if (spec.SwitchSpec is not null)
@@ -3463,29 +3575,33 @@ public static class MemoryEngine
                 ?? spec.SwitchSpec.Fallback;
             if (chosen is null)
             {
-                return ("", null);
+                return new DrawnCell("", null, null);
             }
 
-            IReadOnlyList<string> built = CaseValues(chosen, 1, prng, ctx, null, separators);
-            return (built.Count == 0 ? "" : built[0], separators[0]);
+            return Noted(CaseValues(chosen, 1, prng, ctx, null, notes));
         }
 
         // A group takes one generator per member (TDC129), so there is one branch, and a row that
         // holds a value to redraw is a row it took.
         if (spec.Branches is { Count: > 0 } branches)
         {
-            return (FromGen(branches[0].Gen), ListItems.SeparatorOf(branches[0].Gen));
+            return FromGen(branches[0].Gen);
+        }
+
+        if (ListItems.SoleItem(spec.Items) is { } sole)
+        {
+            return FromGen(sole);
         }
 
         string text = "";
         foreach (Item item in spec.Items ?? Array.Empty<Item>())
         {
             text += item.ConstantName is not null || item.Field is not null ? ""
-                : item.Gen is not null ? FromGen(item.Gen)
+                : item.Gen is not null ? FromGen(item.Gen).Value
                 : item.Text;
         }
 
-        return (text, ListItems.SeparatorOf(ListItems.SoleItem(spec.Items)));
+        return new DrawnCell(text, null, null);
     }
 
     /// <summary>
@@ -3494,11 +3610,11 @@ public static class MemoryEngine
     /// <remarks>
     /// Which branch takes each row is settled first; then each branch is built over the rows it
     /// took, numbered in the order of the file: a share inside it is a share of them, and a counter
-    /// counts them.
+    /// counts them. <paramref name="dates"/>, when given, receives the date behind each row's value.
     /// </remarks>
     private static string[] Conditional(
         SequenceSpec spec, int count, Sfc32 prng, IReadOnlyDictionary<string, string[]> columns,
-        Ctx ctx, bool[] parentMask,
+        Ctx ctx, bool[] parentMask, long?[]? dates,
         out Dictionary<string, string[]> extraColumns, out int[] winners)
     {
         extraColumns = new Dictionary<string, string[]>();
@@ -3566,10 +3682,16 @@ public static class MemoryEngine
             var spiked = new bool[rows.Count];
             // With `repeat=` the label is a list parallel to the values, one answer per element.
             List<string>? perElement = declared.Length == 0 ? null : new List<string>();
+            List<long?>? made = dates is null ? null : new List<long?>(rows.Count);
             IReadOnlyList<string> produced = ColumnValues(
                 gen, rows.Count, prng, ctx,
                 new PerRow.Stream(ctx.Config.Seed, $"{spec.Name}#if{b}", rows), spiked,
-                repeatFlags: perElement);
+                made, perElement);
+            for (int p = 0; made is not null && p < made.Count; p++)
+            {
+                dates![rows[p]] = made[p];
+            }
+
             for (int p = 0; p < rows.Count; p++)
             {
                 values[rows[p]] = (p < produced.Count ? produced[p] : null) ?? "";
@@ -3718,7 +3840,7 @@ public static class MemoryEngine
     /// </remarks>
     private static IReadOnlyList<string> MixValues(
         Mix mix, int count, Sfc32 prng, bool[]? flags, Ctx ctx, PerRow.Stream? stream,
-        string?[]? separators = null)
+        CellNotes? notes)
     {
         if (count == 0)
         {
@@ -3745,7 +3867,7 @@ public static class MemoryEngine
                 rows[i] = stream!.RowAt(i);
             }
 
-            return KeyedMixValues(mix, rows, seed, id, prng, ctx, flags, separators);
+            return KeyedMixValues(mix, rows, seed, id, prng, ctx, flags, notes);
         }
 
         var result = new string[count];
@@ -3759,16 +3881,13 @@ public static class MemoryEngine
                 continue;
             }
 
-            string?[]? joins = separators is null ? null : new string?[taken.Count];
+            CellNotes? ofCase = notes?.Fresh(taken.Count);
             IReadOnlyList<string> drawn =
-                CaseValues(cases[c], taken.Count, prng, ctx, stream, joins);
+                CaseValues(cases[c], taken.Count, prng, ctx, stream, ofCase);
             for (int i = 0; i < taken.Count; i++)
             {
                 result[taken[i]] = drawn[i];
-                if (joins is not null)
-                {
-                    separators![taken[i]] = joins[i];
-                }
+                notes?.Take(taken[i], ofCase, i);
             }
         }
 
@@ -3812,7 +3931,7 @@ public static class MemoryEngine
         Sfc32 prng,
         Ctx ctx,
         bool[]? flags,
-        string?[]? separators)
+        CellNotes? notes)
     {
         var result = new string[rows.Count];
         Array.Fill(result, "");
@@ -3826,19 +3945,16 @@ public static class MemoryEngine
             }
 
             int[] caseRows = positions.Select(i => rows[i]).ToArray();
-            string?[]? joins = separators is null ? null : new string?[positions.Count];
+            CellNotes? ofCase = notes?.Fresh(positions.Count);
             IReadOnlyList<string> drawn = CaseValues(
                 mix.Cases[c], positions.Count, prng, ctx,
                 new PerRow.Stream(seed, $"{id}#c{c}", caseRows),
-                joins,
+                ofCase,
                 keyedMix: true);
             for (int local = 0; local < positions.Count; local++)
             {
                 result[positions[local]] = drawn[local];
-                if (joins is not null)
-                {
-                    separators![positions[local]] = joins[local];
-                }
+                notes?.Take(positions[local], ofCase, local);
             }
         }
 
@@ -3849,12 +3965,12 @@ public static class MemoryEngine
     /// <remarks>
     /// <paramref name="keyedMix"/> marks a case dealt by a KEYED mix: a mix nested in it is dealt
     /// over the very same rows, keyed, without a draw of its own — whatever the size of the
-    /// case. <paramref name="separators"/>, when given, receives what joins the list each row got,
-    /// and <c>null</c> where the row got a single value (<see cref="ListItems"/>).
+    /// case. <paramref name="notes"/>, when given, receives what is known of each cell beside its
+    /// text.
     /// </remarks>
     private static IReadOnlyList<string> CaseValues(
         Case caseSpec, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream,
-        string?[]? separators, bool keyedMix = false)
+        CellNotes? notes, bool keyedMix = false)
     {
         var parts = new System.Text.StringBuilder[count];
         for (int i = 0; i < count; i++)
@@ -3869,9 +3985,8 @@ public static class MemoryEngine
         {
             CasePart part = caseSpec.Parts[p];
             PerRow.Stream? sub = stream?.Named($"{stream.Id}#p{p}");
-            // Only a part that is the whole value can make it a list.
-            string?[]? joins =
-                separators is not null && ListItems.IsSolePart(caseSpec, part) ? separators : null;
+            // Only a part that is the whole value can make it a list, or a date.
+            CellNotes? ofPart = ListItems.IsSolePart(caseSpec, part) ? notes : null;
             IReadOnlyList<string> values;
             if (part.Text is not null)
             {
@@ -3889,22 +4004,20 @@ public static class MemoryEngine
             }
             else if (part.Gen is not null)
             {
-                values = ColumnValues(part.Gen, count, prng, ctx, sub);
-                if (joins is not null)
-                {
-                    Array.Fill(joins, ListItems.SeparatorOf(part.Gen));
-                }
+                List<long?>? dates = ofPart?.Instants is null ? null : new List<long?>(count);
+                values = ColumnValues(part.Gen, count, prng, ctx, sub, null, dates);
+                ofPart?.Made(part.Gen, dates);
             }
             else if (part.Mix is not null)
             {
                 values = keyedMix
                     ? KeyedMixValues(
-                        part.Mix, stream!.Rows!, stream.Seed, sub!.Id, prng, ctx, null, joins)
-                    : MixValues(part.Mix, count, prng, null, ctx, sub, joins);
+                        part.Mix, stream!.Rows!, stream.Seed, sub!.Id, prng, ctx, null, ofPart)
+                    : MixValues(part.Mix, count, prng, null, ctx, sub, ofPart);
             }
             else
             {
-                values = NestedSwitchValues(part.SwitchSpec!, count, prng, ctx, sub, joins);
+                values = NestedSwitchValues(part.SwitchSpec!, count, prng, ctx, sub, ofPart);
             }
 
             for (int i = 0; i < count; i++)
@@ -3932,20 +4045,17 @@ public static class MemoryEngine
     /// </remarks>
     private static string[] SwitchValues(
         Switch spec, int count, IReadOnlyList<int> rows, Sfc32 prng,
-        IReadOnlyDictionary<string, string[]> columns, Ctx ctx, string name, string?[]? separators)
+        IReadOnlyDictionary<string, string[]> columns, Ctx ctx, string name, CellNotes? notes)
     {
         // The subject's whole column is already here.
         columns.TryGetValue(spec.On, out string[]? subject);
         var result = new string[count];
         FillBranches(
-            spec, name, rows, row => subject?[row], prng, ctx, separators is not null,
-            (at, value, separator) =>
+            spec, name, rows, row => subject?[row], prng, ctx, notes,
+            (at, value, ofBranch, local) =>
             {
                 result[rows[at]] = value;
-                if (separators is not null)
-                {
-                    separators[rows[at]] = separator;
-                }
+                notes?.Take(rows[at], ofBranch, local);
             });
         return result;
     }
@@ -3960,7 +4070,7 @@ public static class MemoryEngine
     /// absolute row.
     /// </remarks>
     private static IReadOnlyList<string> NestedSwitchValues(
-        Switch spec, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream, string?[]? separators)
+        Switch spec, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream, CellNotes? notes)
     {
         var rows = new int[count];
         for (int i = 0; i < count; i++)
@@ -3973,26 +4083,23 @@ public static class MemoryEngine
         FillBranches(
             spec, stream?.Id ?? "", rows,
             row => ctx.SiblingAt?.Invoke(spec.On, row),
-            prng, ctx, separators is not null,
-            (at, value, separator) =>
+            prng, ctx, notes,
+            (at, value, ofBranch, local) =>
             {
                 result[at] = value;
-                if (separators is not null)
-                {
-                    separators[at] = separator;
-                }
+                notes?.Take(at, ofBranch, local);
             });
         return result;
     }
 
     /// <summary>
     /// Split <paramref name="rows"/> by branch, build each branch over its own, and hand every row
-    /// its value by its place in <paramref name="rows"/> — with what joins it when it is a list, if
-    /// <paramref name="lists"/> asks for that.
+    /// its value by its place in <paramref name="rows"/> — with the branch's notes and the cell's
+    /// place in them, of the kinds <paramref name="like"/> asks for.
     /// </summary>
     private static void FillBranches(
         Switch spec, string streamId, IReadOnlyList<int> rows, Func<int, string?> subjectAt,
-        Sfc32 prng, Ctx ctx, bool lists, Action<int, string, string?> place)
+        Sfc32 prng, Ctx ctx, CellNotes? like, Action<int, string, CellNotes?, int> place)
     {
         Func<string, int> branchOf = SwitchBranches.Of(spec);
         List<int>[] taken = Enumerable.Range(0, SwitchBranches.Count(spec))
@@ -4017,16 +4124,16 @@ public static class MemoryEngine
                 continue;
             }
 
-            string?[]? joins = lists ? new string?[positions.Count] : null;
+            CellNotes? ofBranch = like?.Fresh(positions.Count);
             IReadOnlyList<string> values = CaseValues(
                 SwitchBranches.Body(spec, k), positions.Count, prng, ctx,
                 new PerRow.Stream(
                     ctx.Config.Seed, SwitchBranches.StreamId(spec, streamId, k),
                     positions.Select(at => rows[at]).ToArray()),
-                joins);
+                ofBranch);
             for (int local = 0; local < positions.Count; local++)
             {
-                place(positions[local], values[local], joins?[local]);
+                place(positions[local], values[local], ofBranch, local);
             }
         }
     }
@@ -4503,9 +4610,9 @@ public static class MemoryEngine
                     }
 
                     // Nor a date for a column measuring from this one to start at.
-                    if (instants is not null && i < instants.Count)
+                    if (instants is not null && i < instants.Count && instants[i] is not null)
                     {
-                        instants[i] = null;
+                        instants[i] = Instants.NoDate;
                     }
                 }
             }
@@ -4814,9 +4921,9 @@ public static class MemoryEngine
             {
                 for (int i = 0; i < Math.Min(result.Count, instants.Count); i++)
                 {
-                    if (result[i] != before[i])
+                    if (result[i] != before[i] && instants[i] is not null)
                     {
-                        instants[i] = null;
+                        instants[i] = Instants.NoDate;
                     }
                 }
             }

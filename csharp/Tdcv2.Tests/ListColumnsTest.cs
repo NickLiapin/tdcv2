@@ -157,8 +157,8 @@ public class ListColumnsTest
     }
 
     /// <summary>
-    /// Two rows that held the same text are interchangeable; a row whose text came from elsewhere
-    /// reads the elements of the row it came from.
+    /// A row whose text did not change keeps its own cell; a row whose text came from elsewhere
+    /// reads the elements of the row that lost it.
     /// </summary>
     [Fact]
     public void AMovedCellTakesTheRowItCameFrom()
@@ -166,10 +166,11 @@ public class ListColumnsTest
         string[] before = { "1,2", "3", "1,2", "4" };
         string[] after = { "4", "3", "1,2", "1,2" };
         IReadOnlyDictionary<int, int> from =
-            ListItems.SourceRows(row => before[row], row => after[row], new[] { 0, 2, 3 });
+            SettledCells.SourceRows(row => before[row], row => after[row], new[] { 0, 2, 3 });
 
         Assert.Equal(3, from[0]);
-        Assert.Equal(new[] { 0, 2 }, new[] { from[2], from[3] }.OrderBy(row => row));
+        Assert.Equal(0, from[3]);
         Assert.False(from.ContainsKey(1));
+        Assert.False(from.ContainsKey(2));
     }
 }

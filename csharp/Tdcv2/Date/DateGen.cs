@@ -74,8 +74,9 @@ public static class DateGen
 
     /// <summary>One value for <c>person.b_day</c>, which is a date generator wearing a template's name.</summary>
     public static string BirthDay(
-        IReadOnlyDictionary<string, string> attrs, string? locale, long nowMillis, Sfc32 prng) =>
-        Generate(BirthAttrs(attrs), locale, nowMillis, 1, prng)[0];
+        IReadOnlyDictionary<string, string> attrs, string? locale, long nowMillis, Sfc32 prng,
+        List<long?>? instants = null) =>
+        Generate(BirthAttrs(attrs), locale, nowMillis, 1, prng, instants)[0];
 
     /// <summary>
     /// <c>date.range</c> — a date generator addressed as a pack path, taking the older
@@ -87,7 +88,7 @@ public static class DateGen
     /// </remarks>
     public static IReadOnlyList<string> LegacyRange(
         IReadOnlyDictionary<string, string> attrs, string? locale, long nowMillis, int count,
-        Sfc32 prng)
+        Sfc32 prng, List<long?>? instants = null)
     {
         string raw = attrs.GetValueOrDefault("range", "");
         DateParse.Range range;
@@ -108,7 +109,7 @@ public static class DateGen
         };
         Copy(attrs, rewritten, "format");
         Copy(attrs, rewritten, "local");
-        return Generate(rewritten, locale, nowMillis, count, prng);
+        return Generate(rewritten, locale, nowMillis, count, prng, instants);
     }
 
     private static string Serialize(PlainDateTime v) => string.Format(
@@ -310,7 +311,10 @@ public static class DateGen
             _attrs = attrs;
         }
 
-        /// <summary>How many positions the axis holds, or null when it is open.</summary>
+        /// <summary>
+        /// How many positions the axis holds, null when it is open, and 0 when <c>weekdays=</c>
+        /// keeps no date at all.
+        /// </summary>
         public long? Size { get; }
 
         /// <summary>The k-th value of the axis, rendered.</summary>
@@ -327,6 +331,13 @@ public static class DateGen
         /// </remarks>
         public PlainDateTime ValueAt(long k)
         {
+            if (Size == 0)
+            {
+                throw new InvalidOperationException(
+                    $"date walk: {NoDayKept((_attrs.GetValueOrDefault("weekdays") ?? "").Trim())}. "
+                    + NoDayKeptHint);
+            }
+
             PlainDateTime value = Stepped(k);
             if (Calendar.InPrintableYears(value))
             {
@@ -355,6 +366,15 @@ public static class DateGen
         }
     }
 
+    /// <summary>
+    /// Said by <c>check</c> when the range is written out, and by the run when only it knows the dates.
+    /// </summary>
+    public static string NoDayKept(string weekdays) =>
+        $"weekdays=\"{weekdays}\" keeps no date of this walk — it never lands on such a day";
+
+    public const string NoDayKeptHint =
+        "Widen the range until it holds one of these days, name a day it does hold, or change step=.";
+
     private const long MsPerWeek = 7 * Calendar.MsPerDay;
 
     private static long Gcd(long a, long b) => b == 0 ? a : Gcd(b, a % b);
@@ -371,8 +391,8 @@ public static class DateGen
         if (plan.Fixed is PlainDateTime only)
         {
             return new Axis(
-                1, only, DateStep.DefaultStep, Array.Empty<long>(), 1, plan.Format, plan.Locale,
-                attrs);
+                keep is not null && !keep[Calendar.Weekday(only)] ? 0 : 1,
+                only, DateStep.DefaultStep, Array.Empty<long>(), 1, plan.Format, plan.Locale, attrs);
         }
 
         // `weekdays=` keeps only some of the candidates, so the k-th KEPT one is wanted rather than
@@ -397,7 +417,12 @@ public static class DateGen
         }
 
         long? size = null;
-        if (!plan.OpenEnd)
+        if (keep is not null && offsets.Count == 0)
+        {
+            // Days the steps never land on: step="84h" from a Monday walks Mondays and Thursdays.
+            size = 0;
+        }
+        else if (!plan.OpenEnd)
         {
             long candidates = DateStep.StepsBetween(plan.Start, plan.End, step);
             if (offsets.Count == 0)
@@ -417,7 +442,7 @@ public static class DateGen
                     }
                 }
 
-                size = Math.Max(1, whole + partial);
+                size = whole + partial;
             }
         }
 

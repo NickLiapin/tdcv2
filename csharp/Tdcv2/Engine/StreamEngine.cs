@@ -44,12 +44,13 @@ public sealed partial class StreamEngine
     public delegate string? Column(int row);
 
     /// <summary>
-    /// One generator's contribution: its column, whether a child may filter on it, its flag, and what
-    /// reads the elements of a row when a row of it can hold a list.
+    /// One generator's contribution: its column, whether a child may filter on it, its flag, what
+    /// reads the elements of a row when a row of it can hold a list, and what answers the date a row
+    /// was printed from when a row of it can be one (<see cref="Instants"/>).
     /// </summary>
     private sealed record Built(
         Column Column, ParentCapable? Parent = null, string? FlagName = null, Column? Flag = null,
-        Func<int, IReadOnlyList<string>>? Items = null);
+        Func<int, IReadOnlyList<string>>? Items = null, Func<int, long?>? Dates = null);
 
     /// <summary>The elements of a row that holds no value.</summary>
     private static readonly IReadOnlyList<string> NoElements = Array.Empty<string>();
@@ -382,13 +383,23 @@ public sealed partial class StreamEngine
         _lists.Remove(name);
     }
 
-    /// <summary>The same for a column that can hold a list: <paramref name="items"/> reads a row's elements.</summary>
-    private void Put(string name, Column column, Func<int, IReadOnlyList<string>>? items)
+    /// <summary>
+    /// The same for a column that can hold a list or a date: <paramref name="items"/> reads a row's
+    /// elements, <paramref name="dates"/> the date it was printed from.
+    /// </summary>
+    private void Put(
+        string name, Column column, Func<int, IReadOnlyList<string>>? items,
+        Func<int, long?>? dates = null)
     {
         Put(name, column);
         if (items is not null)
         {
             _lists[name] = items;
+        }
+
+        if (dates is not null)
+        {
+            _instants[name] = dates;
         }
     }
 
@@ -645,6 +656,10 @@ public sealed partial class StreamEngine
                 // The member's own elements: the row took the whole member, lists and all.
                 table.Lists.TryGetValue(field, out Func<int, IReadOnlyList<string>>? items)
                     ? row => keep is not null && !keep(row) ? NoElements : items(MemberAt(row))
+                    : null,
+                // And the member's own date, whatever the pool printed it as.
+                table.Instants.TryGetValue(field, out long?[]? dates)
+                    ? row => keep is not null && !keep(row) ? null : dates[MemberAt(row)]
                     : null);
         }
     }
@@ -725,6 +740,16 @@ public sealed partial class StreamEngine
                         return picked.Member < 0
                             ? NoElements
                             : picked.Table.ListAt(field, picked.Member) ?? NoElements;
+                    }
+                    : null,
+                access.Measured.Contains(field)
+                    ? row =>
+                    {
+                        PickedMember picked = MemberAt(row);
+                        return picked.Member >= 0
+                            && picked.Table.Instants.TryGetValue(field, out long?[]? dates)
+                                ? dates[picked.Member]
+                                : null;
                     }
                     : null);
         }
@@ -831,6 +856,7 @@ public sealed partial class StreamEngine
         // never read it back. Builtins stay out — a member has its own.
         List<string> above = _columns.Keys.Where(name => !name.StartsWith('_')).ToList();
         IReadOnlyDictionary<string, PoolTable> pools = _poolTables;
+        RowPoolColumns.Dates dates = RowPoolColumns.Dates.Of(spec, _config);
         var ctx = new MemoryEngine.Ctx(
             _config,
             _packs,
@@ -850,7 +876,8 @@ public sealed partial class StreamEngine
             }
 
             PoolTable table = RowPoolColumns.Table(
-                spec, row, _seed, above, name => ValueAt(name, row), InstantsOf, ListAt, ctx, pools);
+                spec, row, _seed, above, dates, name => ValueAt(name, row), InstantsOf, ListAt, ctx,
+                pools);
             Volatile.Write(ref cached, new CachedTable(row, table));
             return table;
         }
@@ -862,8 +889,8 @@ public sealed partial class StreamEngine
             // One table for a group of rows: the same build, a different answer to "which table".
             string renew = lifetime is GroupLifetime.Renew r ? r.Expression : "";
             GroupTables group = RowPoolColumns.Group(
-                spec, lifetime, _seed, above, ValueAt, row => Condition(renew, row), InstantsOf, ListAt,
-                ctx, pools);
+                spec, lifetime, _seed, above, dates, ValueAt, row => Condition(renew, row), InstantsOf,
+                ListAt, ctx, pools);
             tableAt = group.TableAt;
             renewedAt = group.RenewedAt;
         }
@@ -871,7 +898,7 @@ public sealed partial class StreamEngine
         List<string> fields = RowPool.Fields(spec, pools);
         _rowPools[spec.Name] = new RowPoolAccess(
             tableAt, RowPool.MaxMembers(spec, _config.Sequences), fields,
-            RowPoolColumns.ListFields(spec, pools), renewedAt);
+            RowPoolColumns.ListFields(spec, pools), dates.Kept, renewedAt);
         foreach (string field in fields)
         {
             string path = $"{spec.Name}.{field}";
@@ -904,9 +931,6 @@ public sealed partial class StreamEngine
                 _nowMillis,
                 _baseDir,
                 new Dictionary<string, MemoryEngine.RowLinkPlan>(StringComparer.Ordinal)));
-
-        // Columns some date offset measures from, which answer their instants row by row.
-        _offsetSources = BranchDerived.OffsetSources(_config);
 
         Put("_count", row => (row + 1).ToString(CultureInfo.InvariantCulture));
         Put("_first", row => row == 0 ? "true" : "false");
@@ -1087,7 +1111,6 @@ public sealed partial class StreamEngine
             }
 
             Register(spec.Name, BuildGen(spec.Name, spec.Gen!, domain));
-            LazyInstants(spec, domain);
             if (DrawnValues.KeptBeside(spec, _config.Sequences) is { } drawn)
             {
                 Put(DrawnValues.Name(spec.Name), BuildGen(spec.Name, drawn, domain).Column);
@@ -1267,23 +1290,34 @@ public sealed partial class StreamEngine
             ExactUniq.Resolver resolver = repaired[name];
             Column original = _columns[name];
             Func<int, IReadOnlyList<string>>? items = _lists.GetValueOrDefault(name);
+            Func<int, long?>? dates = _instants.GetValueOrDefault(name);
+            void Settle(Column arranged)
+            {
+                // What stands beside a cell moves with it.
+                Func<int, int> sourceOf =
+                    SettledCells.SourceOf(original.Invoke, arranged.Invoke, MovedRows);
+                Put(
+                    name,
+                    arranged,
+                    items is null ? null : row => items(sourceOf(row)),
+                    dates is null ? null : row => dates(sourceOf(row)));
+            }
+
             if (outside is null || !CanBeEmpty(name))
             {
-                Column arranged = row => resolver(row);
-                Put(name, arranged, ListItems.Moved(items, original.Invoke, arranged.Invoke, MovedRows));
+                Settle(row => resolver(row));
                 continue;
             }
 
             // An outside row is handed its own value back: the carrier holds a private tuple there,
             // and every other member that can be empty holds "" — which is a value, where the row
             // has none. Such a row is never moved, so what the member drew is still what it holds.
-            Column settled = row =>
+            Settle(row =>
             {
                 string value = resolver(row);
                 bool own = value.Length == 0 ? outside(row) : value[0] == Private;
                 return own ? original(row) : value;
-            };
-            Put(name, settled, ListItems.Moved(items, original.Invoke, settled.Invoke, MovedRows));
+            });
         }
     }
 
@@ -1319,8 +1353,8 @@ public sealed partial class StreamEngine
         {
             var values = members.ToDictionary(
                 n => n, n => baseColumns[n](row), StringComparer.Ordinal);
-            // What each member drawn again on this row is joined with, when it is a list.
-            var redrawn = new Dictionary<string, string?>(StringComparer.Ordinal);
+            // Each member drawn again on this row.
+            var redrawn = new Dictionary<string, DrawnCell>(StringComparer.Ordinal);
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (string name in members)
             {
@@ -1344,9 +1378,11 @@ public sealed partial class StreamEngine
                     }
 
                     string key = name + "#ed" + attempt;
-                    (value, redrawn[name]) = MemoryEngine.OneScalar(
+                    DrawnCell cell = MemoryEngine.OneScalar(
                         byName[name], Seekable.Generator(_seed, key, row), OneRowCtx(reads, row, key),
                         row);
+                    redrawn[name] = cell;
+                    value = cell.Value;
                 }
 
                 values[name] = value;
@@ -1370,16 +1406,17 @@ public sealed partial class StreamEngine
                     : row =>
                     {
                         RepairedRow repaired = repair.At(row);
-                        return repaired.Redrawn.TryGetValue(captured, out string? separator)
-                            ? ListItems.OfCell(repaired.Values.GetValueOrDefault(captured), separator)
+                        return repaired.Redrawn.TryGetValue(captured, out DrawnCell again)
+                            ? ListItems.OfCell(repaired.Values.GetValueOrDefault(captured), again.Separator)
                             : before(row);
-                    });
+                    },
+                RedrawnDates(repair, name, _instants.GetValueOrDefault(name)));
         }
     }
 
     private void Register(string name, Built built)
     {
-        Put(name, built.Column, built.Items);
+        Put(name, built.Column, built.Items, built.Dates);
         if (built.Parent is not null)
         {
             _parents[name] = built.Parent;
@@ -1410,6 +1447,10 @@ public sealed partial class StreamEngine
         // ordinary path costs nothing.
         Column? witness = null;
 
+        // The one part that makes the whole of the value, when there is just one, and its dates.
+        Gen? sole = ListItems.SoleItem(spec.Items);
+        Func<int, long?>? dates = null;
+
         var fields = new Dictionary<string, Column>(StringComparer.Ordinal);
 
         // A named field that can be a parent, for a <switch on="P.g"> or an if="P.g == 'M'".
@@ -1437,7 +1478,7 @@ public sealed partial class StreamEngine
                 string fieldId = spec.Name + "." + item.Field.Name;
                 Built built = BuildGen(fieldId, item.Field.Gen, domain);
                 Column field = built.Column;
-                Put(fieldId, field, built.Items);
+                Put(fieldId, field, built.Items, built.Dates);
                 fields[item.Field.Name] = field;
                 if (built.Parent is not null)
                 {
@@ -1448,7 +1489,12 @@ public sealed partial class StreamEngine
                 continue;
             }
 
-            parts.Add(BuildGen($"{spec.Name}#p{unnamed++}", item.Gen!, domain).Column);
+            Built part = BuildGen($"{spec.Name}#p{unnamed++}", item.Gen!, domain);
+            parts.Add(part.Column);
+            if (ReferenceEquals(item.Gen, sole))
+            {
+                dates = part.Dates;
+            }
         }
 
         ApplyDistinct(spec, fields);
@@ -1493,7 +1539,7 @@ public sealed partial class StreamEngine
             // those rows and is asked instead.
             return applicable is not null && applicable(row) is null ? null : text.ToString();
         };
-        Register(spec.Name, WithItems(ListItems.SoleItem(spec.Items), new Built(own)));
+        Register(spec.Name, WithItems(sole, new Built(own, Dates: dates)));
     }
 
     private void BuildCompound(SequenceSpec spec)
@@ -1508,7 +1554,7 @@ public sealed partial class StreamEngine
             // a field is not something the reference offers.
             string fieldId = spec.Name + "." + field.Name;
             Built built = BuildGen(fieldId, field.Gen, domain);
-            Put(fieldId, built.Column, built.Items);
+            Put(fieldId, built.Column, built.Items, built.Dates);
             fields[field.Name] = built.Column;
             if (built.Parent is not null)
             {
@@ -1603,7 +1649,7 @@ public sealed partial class StreamEngine
         // whole-column form: see BranchDateOffset.
         if (DateOffset.IsOffset(type, attrs))
         {
-            return new Built(BranchDateOffset(streamId, attrs, domain));
+            return BranchDateOffset(streamId, attrs, domain);
         }
 
         // A formula in a branch reads only its own row: the same lazy column a whole-column
@@ -1699,19 +1745,14 @@ public sealed partial class StreamEngine
         {
             DateGen.Axis axis = DateGen.DateAxis(attrs, LocaleOf(attrs), _nowMillis);
             bool walkCycle = attrs.GetValueOrDefault("cycle") != "false";
-            return InlineBuilt(mod, row =>
-            {
-                int r = domain.PopIndexAt(row);
-                if (r < 0)
-                {
-                    return null;
-                }
-
-                // An OPEN axis has no size and never wraps: row r is simply the r-th step.
-                return axis.Size is long size
-                    ? axis.At(MemoryEngine.SequentialIndex(size, r, walkCycle))
-                    : axis.At(r);
-            }, streamId, gen, domain);
+            // An OPEN axis has no size and never wraps: row r is simply the r-th step.
+            long StepAt(int r) =>
+                axis.Size is long size ? MemoryEngine.SequentialIndex(size, r, walkCycle) : r;
+            return DatedBuilt(
+                mod,
+                r => axis.At(StepAt(r)),
+                r => Tdcv2.Date.Calendar.ToEpochMillis(axis.ValueAt(StepAt(r))),
+                streamId, gen, domain);
         }
 
         if (type is "increment" or "decrement")
@@ -1973,7 +2014,9 @@ public sealed partial class StreamEngine
         Column plain = row => domain.Has(row)
             ? First(GenValues(reads, gen, Seekable.Generator(_seed, streamId, row), null, row, streamId))
             : null;
-        return new Built(plain, null, AnomalyFlagName(attrs), AnomalyFlagColumn(streamId, gen, domain));
+        return new Built(
+            plain, null, AnomalyFlagName(attrs), AnomalyFlagColumn(streamId, gen, domain),
+            Dates: DrawnDates(reads, gen, streamId, domain));
     }
 
     /// <summary>The companion column named by <c>anomaly_flag=</c>, or <c>null</c> when there is none.</summary>
@@ -2005,12 +2048,8 @@ public sealed partial class StreamEngine
         // which is not the draw that spiked the value: a pack body, a file or a length group
         // flagged rows its value never moved on, and left real spikes unflagged.
         bool inline = InlineTypes.Contains(gen.Type) || raw is not null;
-        double p = anomaly.Value.Probability;
-        // `missing_when=` narrows WHICH rows can be blanked, so the flag has to read the same
-        // condition or it goes back to disagreeing with the value on every row the condition
-        // excludes.
-        Imperfections.Missing? parsed = Imperfections.ParseMissing(gen.Attrs);
-        Imperfections.Missing? missing = parsed is { Probability: > 0 } ? parsed : null;
+        Func<int, string, string?> spike = SpikedRow(streamId, gen);
+        Func<int, string, bool>? blanked = BlankedRow(streamId, gen);
         Reads reads = _reads;
         return row =>
         {
@@ -2025,26 +2064,10 @@ public sealed partial class StreamEngine
                 // left exactly as it was. `raw` is the value BEFORE the modifiers ran, because
                 // once `missing=` has blanked a cell a word and a spiked number look alike.
                 string before = raw?.Invoke(row) ?? "";
-                // The one helper every road spikes by, so the label agrees with the spike `mod`
-                // made: a host parser here read `1e3` and ` 5` as numbers, and a selected `0`
-                // that printed `0` again was labelled an outlier.
-                string? outlier = Seekable.Uniforms(_seed, streamId + "#anom", row, 1)[0] < p
-                    ? Imperfections.SpikeOf(before, anomaly.Value.Factor)
-                    : null;
-                if (missing is { } m)
-                {
-                    // The condition reads the value the blanking pass would see — after the
-                    // spike, exactly as the in-memory pass does. A cell `missing=` blanked has
-                    // no spike left to label.
-                    string value = outlier ?? before;
-                    if (MissingEligible(reads, m, row, value)
-                        && Seekable.Uniforms(_seed, streamId + "#miss", row, 1)[0] < m.Probability)
-                    {
-                        return "false";
-                    }
-                }
-
-                return outlier is not null ? "true" : "false";
+                // A cell `missing=` blanked has no spike left to label.
+                return spike(row, before) is not null && blanked?.Invoke(row, before) != true
+                    ? "true"
+                    : "false";
             }
 
             var spiked = new bool[1];
@@ -2084,9 +2107,11 @@ public sealed partial class StreamEngine
     /// lookup.
     /// </param>
     /// <param name="streamId">The stream the draws are keyed by.</param>
+    /// <param name="dates">Receives the date the value was printed from, when asked for.</param>
     private IReadOnlyList<string> GenValues(
-        Reads reads, Gen gen, Sfc32 prng, bool[]? flagsOut, int row, string streamId) =>
-        MemoryEngine.OneRowValues(gen, row, prng, OneRowCtx(reads, row, streamId), flagsOut);
+        Reads reads, Gen gen, Sfc32 prng, bool[]? flagsOut, int row, string streamId,
+        List<long?>? dates = null) =>
+        MemoryEngine.OneRowValues(gen, row, prng, OneRowCtx(reads, row, streamId), flagsOut, dates);
 
     /// <summary>The context of a one-row build: row <paramref name="row"/> of the column <paramref name="streamId"/>.</summary>
     private MemoryEngine.Ctx OneRowCtx(Reads reads, int row, string streamId) =>
@@ -2102,14 +2127,17 @@ public sealed partial class StreamEngine
             reads.Has,
             reads.ValueAt,
             reads.ItemsAt,
+            InstantsOf: reads.InstantsOf,
             // The COLUMN's name and row travel with the one-row build under their own names,
             // because the in-memory engine's one-row path has them and anything derived from
             // them has to come out the same on both engines. A pack generator is the case that
             // showed it: its body is seeded from the column's identity.
-            streamId,
-            row,
+            ColumnStreamId: streamId,
+            ColumnRow: row,
             // One row of the run, which is what lets a pack body's seed carry the row.
-            true,
+            OneRow: true,
+            // The run's length, for a pack body that prints `_total` or asks for `_last`.
+            Total: _count,
             Http: _http);
 
     /// <summary>A <c>&lt;gen type="template"&gt;</c> pointing at a pack that carries its own shares.</summary>
@@ -2231,11 +2259,13 @@ public sealed partial class StreamEngine
             false,
             null);
         inner.BuildColumns();
-        return InlineBuilt(mod, row =>
-        {
-            int r = domain.PopIndexAt(row);
-            return r < 0 ? null : Interpolate.Apply(output, body.Inject, new BodyLookup(inner, r));
-        }, streamId, gen, domain);
+        // A body that prints one column and nothing else prints that column's date.
+        string? printed = Interpolate.SoleReference(output, body.Inject);
+        return DatedBuilt(
+            mod,
+            r => Interpolate.Apply(output, body.Inject, new BodyLookup(inner, r)),
+            printed is null ? null : inner._instants.GetValueOrDefault(printed),
+            streamId, gen, domain);
     }
 
     /// <summary>One row of a pack body's nested columns, as the interpolator reads them.</summary>
@@ -2509,10 +2539,11 @@ public sealed partial class StreamEngine
         };
         Func<int, IReadOnlyList<string>>? items =
             ListItems.MixHoldsList(mix) ? ItemsOfPart(dealt, resolvers) : null;
+        Func<int, long?>? dates = DatesOfPart(dealt, resolvers);
 
         if (flagName is null)
         {
-            return new Built(column, Items: items);
+            return new Built(column, Items: items, Dates: dates);
         }
 
         // The label reads the SAME deal the value does, so the two cannot disagree on any row —
@@ -2521,12 +2552,15 @@ public sealed partial class StreamEngine
         {
             int c = dealt.PartAt(row);
             return c < 0 ? null : cases[c].Anomaly ? "true" : "false";
-        }, items);
+        }, items, dates);
     }
 
-    /// <summary>One <c>&lt;case&gt;</c> over its rows: the value it gives a row, and the elements in it.</summary>
+    /// <summary>
+    /// One <c>&lt;case&gt;</c> over its rows: the value it gives a row, the elements in it, and the
+    /// date it was printed from when the case can make one.
+    /// </summary>
     private sealed record CaseCells(
-        Func<int, string> ValueAt, Func<int, IReadOnlyList<string>> ItemsAt);
+        Func<int, string> ValueAt, Func<int, IReadOnlyList<string>> ItemsAt, Func<int, long?>? DateAt);
 
     /// <summary>
     /// The elements of each row of a column whose rows are divided among
@@ -2539,6 +2573,21 @@ public sealed partial class StreamEngine
             int c = rows.PartAt(row);
             return c < 0 ? NoElements : cases[c].ItemsAt(row);
         };
+
+    /// <summary>The same for the date behind a row, or null when no case can make one.</summary>
+    private static Func<int, long?>? DatesOfPart(Partition rows, IReadOnlyList<CaseCells> cases)
+    {
+        if (cases.All(cells => cells.DateAt is null))
+        {
+            return null;
+        }
+
+        return row =>
+        {
+            int c = rows.PartAt(row);
+            return c < 0 ? null : cases[c].DateAt?.Invoke(row);
+        };
+    }
 
     /// <summary>A case body assembled from its pieces: literal text, a generator, or a nested mix.</summary>
     private CaseCells CaseResolver(Case caseSpec, string streamId, Domain domain)
@@ -2594,7 +2643,8 @@ public sealed partial class StreamEngine
         // A case that makes one value holds a list of one, whatever commas are in it.
         return new CaseCells(
             ValueAt,
-            row => sole?.Items?.Invoke(row) ?? ListItems.OfCell(ValueAt(row), null));
+            row => sole?.Items?.Invoke(row) ?? ListItems.OfCell(ValueAt(row), null),
+            sole?.Dates);
     }
 
     private void BuildConditional(SequenceSpec spec)
@@ -2634,7 +2684,15 @@ public sealed partial class StreamEngine
                         : branches[b].Items?.Invoke(row)
                             ?? ListItems.OfCell(branches[b].Column(row), null);
                 }
-                : null);
+                : null,
+            // And which date the row was printed from.
+            branches.All(branch => branch.Dates is null)
+                ? null
+                : row =>
+                {
+                    int b = rows.PartAt(row);
+                    return b < 0 ? null : branches[b].Dates?.Invoke(row);
+                });
 
         // A branch carrying anomaly_flag="NAME" mints the companion ground-truth column. It
         // answers over the SAME conditions: the row's flag comes from whichever branch produced
@@ -2698,7 +2756,8 @@ public sealed partial class StreamEngine
                 int k = rows.PartAt(row);
                 return k < 0 ? null : resolvers[k].ValueAt(row);
             },
-            Items: ListItems.SwitchHoldsList(sw) ? ItemsOfPart(rows, resolvers) : null);
+            Items: ListItems.SwitchHoldsList(sw) ? ItemsOfPart(rows, resolvers) : null,
+            Dates: DatesOfPart(rows, resolvers));
     }
 
     /// <summary>One case resolver per branch of a <c>&lt;switch&gt;</c>, each over its own rows.</summary>
@@ -2777,6 +2836,7 @@ public sealed partial class StreamEngine
                 values[entry.Key] = entry.Value(row);
             }
 
+            var redrawn = new Dictionary<string, DrawnCell>(StringComparer.Ordinal);
             foreach (List<string> group in groups)
             {
                 var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -2804,9 +2864,11 @@ public sealed partial class StreamEngine
                         }
 
                         string key = spec.Name + "." + fieldName + "#d" + attempt;
+                        var date = new List<long?>(1);
                         value = First(
                             GenValues(
-                                reads, gen, Seekable.Generator(_seed, key, row), null, row, key));
+                                reads, gen, Seekable.Generator(_seed, key, row), null, row, key, date));
+                        redrawn[fieldName] = new DrawnCell(value, null, date.Count > 0 ? date[0] : null);
                     }
 
                     values[fieldName] = value;
@@ -2814,33 +2876,44 @@ public sealed partial class StreamEngine
                 }
             }
 
-            return new RepairedRow(row, values, NothingRedrawn);
+            return new RepairedRow(row, values, redrawn);
         });
 
         foreach (string fieldName in groups.SelectMany(g => g).Distinct(StringComparer.Ordinal))
         {
             string captured = fieldName;
+            string id = spec.Name + "." + fieldName;
             // A field is always made by the same generator, so its repaired text is cut as any
             // other cell of it is.
             Register(
-                spec.Name + "." + fieldName,
+                id,
                 WithItems(
                     genByField.GetValueOrDefault(fieldName),
-                    new Built(row => repair.At(row).Values.GetValueOrDefault(captured))));
+                    new Built(
+                        row => repair.At(row).Values.GetValueOrDefault(captured),
+                        Dates: RedrawnDates(repair, fieldName, _instants.GetValueOrDefault(id)))));
         }
     }
 
-    private static readonly IReadOnlyDictionary<string, string?> NothingRedrawn =
-        new Dictionary<string, string?>(StringComparer.Ordinal);
+    /// <summary>
+    /// The dates of a member a group settled: the row's own, or the new draw's where it drew again.
+    /// Null for a member whose cells are never dates.
+    /// </summary>
+    private static Func<int, long?>? RedrawnDates(
+        RowRepair repair, string name, Func<int, long?>? drawn) =>
+        drawn is null
+            ? null
+            : row => repair.At(row).Redrawn.TryGetValue(name, out DrawnCell again)
+                ? again.Instant
+                : drawn(row);
 
     /// <summary>
-    /// One row a group settled: every member's value, and — for each member drawn again on it — what
-    /// joins the new draw when it is a list.
+    /// One row a group settled: every member's value, and each member drawn again on it.
     /// </summary>
     private sealed record RepairedRow(
         int Row,
         IReadOnlyDictionary<string, string?> Values,
-        IReadOnlyDictionary<string, string?> Redrawn);
+        IReadOnlyDictionary<string, DrawnCell> Redrawn);
 
     /// <summary>One row's repaired values, kept for as long as that row is the one being asked about.</summary>
     private sealed class RowRepair

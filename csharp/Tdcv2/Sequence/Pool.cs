@@ -213,17 +213,22 @@ public sealed class PoolTable
         int count,
         IReadOnlyList<string> fields,
         IReadOnlyDictionary<string, IReadOnlyList<string>> columns,
-        IReadOnlyDictionary<string, Func<int, IReadOnlyList<string>>>? lists = null)
+        IReadOnlyDictionary<string, Func<int, IReadOnlyList<string>>>? lists = null,
+        IReadOnlyDictionary<string, long?[]>? instants = null)
     {
         Name = name;
         Count = count;
         Fields = fields;
         Columns = columns;
         Lists = lists ?? NoLists;
+        Instants = instants ?? NoInstants;
     }
 
     private static readonly IReadOnlyDictionary<string, Func<int, IReadOnlyList<string>>> NoLists =
         new Dictionary<string, Func<int, IReadOnlyList<string>>>(StringComparer.Ordinal);
+
+    private static readonly IReadOnlyDictionary<string, long?[]> NoInstants =
+        new Dictionary<string, long?[]>(StringComparer.Ordinal);
 
     public string Name { get; }
 
@@ -237,6 +242,11 @@ public sealed class PoolTable
 
     /// <summary>field → one member's elements, for the fields that can hold a list.</summary>
     public IReadOnlyDictionary<string, Func<int, IReadOnlyList<string>>> Lists { get; }
+
+    /// <summary>
+    /// field → the date each member's cell was printed from, for the fields a date offset measures from.
+    /// </summary>
+    public IReadOnlyDictionary<string, long?[]> Instants { get; }
 
     /// <summary>
     /// The elements of <paramref name="field"/> on one member, or <c>null</c> when it is not a list.

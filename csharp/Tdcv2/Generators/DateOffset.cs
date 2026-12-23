@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using Tdcv2.Date;
+using Tdcv2.Engine;
 using Tdcv2.Prng;
 
 namespace Tdcv2.Generators;
@@ -203,23 +204,24 @@ public static class DateOffset
     /// Three readings, in this order:
     /// <list type="number">
     /// <item>
-    /// <b>The instant the source column kept.</b> A <c>&lt;gen type="date"&gt;</c> this engine
-    /// built remembers what it generated, so the offset works from the value and <c>format=</c> is
-    /// free to be anything at all — the cell may read <c>March 2</c> or <c>02.03.2026</c> and the
-    /// arithmetic is the same either way.
+    /// <b>The instant the cell was printed from.</b> A date this engine generated is remembered, so
+    /// the offset works from the value and <c>format=</c> is free to be anything at all — the cell
+    /// may read <c>March 2</c> or <c>02.03.2026</c> and the arithmetic is the same either way.
     /// </item>
     /// <item>
-    /// <b>No instant on a column that carries them.</b> <c>missing="0.1"</c> blanked that cell: the
-    /// column HAS a date for other rows and none for this one. The offset has nothing to measure
-    /// and the cell stays empty.
+    /// <b>A date generator's cell with no date in it.</b> <c>missing="0.1"</c> blanked it, perhaps
+    /// with a word (<c>missing_as="N/A"</c>). The offset has nothing to measure and the cell stays
+    /// empty.
     /// </item>
     /// <item>
-    /// <b>The text, read as ISO.</b> A date that came from a file or a pack has only its spelling
-    /// left. The ISO form has one reading in every locale, so it is accepted; anything else is
-    /// refused rather than guessed at, because <c>02/03/2026</c> is the 2nd of March in one locale
-    /// and the 3rd of February in another.
+    /// <b>The text, read as ISO.</b> A cell no date generator made — a line of a file, a word of a
+    /// list — has only its spelling. The ISO form has one reading in every locale, so it is accepted;
+    /// anything else is refused rather than guessed at, because <c>02/03/2026</c> is the 2nd of March
+    /// in one locale and the 3rd of February in another.
     /// </item>
     /// </list>
+    /// Asked cell by cell, because one column can hold both kinds: one <c>&lt;case&gt;</c> draws a
+    /// date and the other prints a fixed one.
     /// </remarks>
     internal static PlainDateTime? StartOfRow(
         string name,
@@ -228,9 +230,9 @@ public static class DateOffset
         int i,
         string text)
     {
-        if (instantAt is not null)
+        if (instantAt?.Invoke(i) is { } millis)
         {
-            return instantAt(i) is { } millis ? Calendar.FromEpochMillis(millis) : null;
+            return millis == Instants.NoDate ? null : Calendar.FromEpochMillis(millis);
         }
 
         try

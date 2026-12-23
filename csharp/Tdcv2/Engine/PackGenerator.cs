@@ -30,9 +30,12 @@ internal static class PackGenerator
 
     internal static IReadOnlyList<string> Values(
         DataPacks.Entry entry, int count, Sfc32 prng, MemoryEngine.Ctx ctx,
-        IReadOnlyDictionary<string, string>? callerAttrs, Gen gen)
+        IReadOnlyDictionary<string, string>? callerAttrs, Gen gen, List<long?>? instants)
     {
         PackBody body = entry.Body!;
+        // A body that prints one column and nothing else prints that column's date.
+        string? printed =
+            instants is null ? null : Interpolate.SoleReference(body.Output, body.Inject);
         int runTotal = ctx.Total ?? count;
 
         // The body gets a SEED and a stream identity, like every other sequence. Without them a
@@ -62,6 +65,7 @@ internal static class PackGenerator
             OuterInstants = null,
             OuterLists = null,
             Total = runTotal,
+            Measured = printed is null ? null : new HashSet<string>(StringComparer.Ordinal) { printed },
         };
 
         if (body.Single is { } single)
@@ -72,8 +76,9 @@ internal static class PackGenerator
             // all, so what it lays out is dealt under a key drawn from the generator.
             return MemoryEngine.PackNeedsWholeColumn(gen, ctx)
                 ? MemoryEngine.ColumnValues(
-                    single, count, prng, ctx, new PerRow.Stream(seed, SingleName + "#p0", null))
-                : MemoryEngine.Generate(single, count, prng, ctx with { Total = null });
+                    single, count, prng, ctx, new PerRow.Stream(seed, SingleName + "#p0", null), null,
+                    instants)
+                : MemoryEngine.Generate(single, count, prng, ctx with { Total = null }, instants);
         }
 
         Pinned pinned = Pin(body.Sequences, callerAttrs);
@@ -82,6 +87,10 @@ internal static class PackGenerator
         RunColumns columns = MemoryEngine.BuildColumns(
             ctx with { Config = ctx.Config.WithSequences(pinned.Specs), Body = build }, NoPools);
         PackValid.Enforce(body, pinned, columns, build, count, ctx);
+        if (printed is not null && build.Instants.TryGetValue(printed, out long?[]? dates))
+        {
+            instants!.AddRange(dates);
+        }
 
         var rendered = new List<string>(count);
         for (int row = 0; row < count; row++)

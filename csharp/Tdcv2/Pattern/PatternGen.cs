@@ -22,7 +22,8 @@ namespace Tdcv2.Pattern;
 /// </list>
 /// <para>
 /// <c>spread="N"</c> widens a single line into a tunnel of ±N without drawing its edges by hand,
-/// which is the usual way to turn a clean trend into something that looks measured.
+/// which is the usual way to turn a clean trend into something that looks measured. It scatters
+/// INSIDE the axis: a row the band would carry past <c>y_range</c> takes the end of the range.
 /// </para>
 /// <para>
 /// Like the counters, a signal's value comes from the absolute row index rather than from the row
@@ -54,10 +55,18 @@ public sealed class PatternGen
     private readonly double _spread;
     private readonly int _decimals;
 
+    /// <summary>
+    /// <c>y_range</c>, which holds the value whatever is added to it — not <c>fit=</c>, which says
+    /// where the drawing lands and leaves <c>spread</c> the rest. Null for a density, which reads it
+    /// off its own curve.
+    /// </summary>
+    private readonly double[]? _axis;
+
     private PatternGen(
         Kind kind, Curve? curve, Curve? lower, Curve? upper, Density? density, double spread,
-        int decimals)
+        int decimals, double[]? axis)
     {
+        _axis = axis;
         _kind = kind;
         _curve = curve;
         _lower = lower;
@@ -127,12 +136,13 @@ public sealed class PatternGen
                 // its own ends land on; absent, the whole y_range. Typed points already carry the
                 // 0..100 board, which is why fit= is refused beside them (TDC300).
                 double[]? target = Fit(attrs.GetValueOrDefault("fit"), yRange);
-                gen = FromFile(src.Trim(), baseDir, roots, attrs, target, decimals, interp, spread);
+                gen = FromFile(
+                    src.Trim(), baseDir, roots, attrs, target, decimals, interp, spread, yRange);
             }
             else
             {
                 Curve c = Curve.Of(Points(pointsRaw), yRange, decimals, null, interp);
-                gen = new PatternGen(Kind.Signal, c, null, null, null, spread, decimals);
+                gen = new PatternGen(Kind.Signal, c, null, null, null, spread, decimals, yRange);
             }
         }
 
@@ -141,17 +151,26 @@ public sealed class PatternGen
             return gen;
         }
 
+        RefuseSpreadInDensity(spread);
+
+        // A band contributes its top edge: the outline is the distribution, whatever its floor does.
+        Curve source = gen._kind == Kind.Corridor ? gen._upper! : gen._curve!;
+        return new PatternGen(
+            Kind.DensityKind, null, null, null, Density.Of(source), 0, decimals, null);
+    }
+
+    /// <summary>
+    /// <c>spread=</c> beside <c>mode="density"</c>: refused by the run and by <c>check</c>, in one
+    /// sentence.
+    /// </summary>
+    internal static void RefuseSpreadInDensity(double spread)
+    {
         if (spread > 0)
         {
             throw new ArgumentException(
                 "pattern: \"spread\" has no meaning with mode=\"density\" — the drawing itself "
                 + "sets the scatter");
         }
-
-        // A band contributes its top edge: the outline is the distribution, whatever its floor does.
-        Curve source = gen._kind == Kind.Corridor ? gen._upper! : gen._curve!;
-        return new PatternGen(
-            Kind.DensityKind, null, null, null, Density.Of(source), 0, decimals);
     }
 
     /// <summary>
@@ -164,8 +183,8 @@ public sealed class PatternGen
     /// </remarks>
     private static PatternGen FromFile(
         string src, string? baseDir, IReadOnlyList<string>? roots,
-        IReadOnlyDictionary<string, string> attrs, double[]? yRange, int decimals, Interp interp,
-        double spread)
+        IReadOnlyDictionary<string, string> attrs, double[]? target, int decimals, Interp interp,
+        double spread, double[]? axis)
     {
         // The same resolution a file source gets, so a drawing may live in a data folder too.
         string path = Generators.FileGen.Resolve(src, baseDir, roots);
@@ -193,20 +212,20 @@ public sealed class PatternGen
             // frame — an editor crops the viewBox to the artwork — so only there is the ink
             // measured.
             return FromEnvelope(
-                traced, yRange, decimals, interp, spread, new double[] { 0, image.Height - 1 });
+                traced, target, decimals, interp, spread, new double[] { 0, image.Height - 1 }, axis);
         }
 
         SvgPath.Envelope envelope =
             SvgPath.GetEnvelope(System.Text.Encoding.UTF8.GetString(bytes), 600);
-        return FromEnvelope(envelope, yRange, decimals, interp, spread, null);
+        return FromEnvelope(envelope, target, decimals, interp, spread, null, axis);
     }
 
     /// <summary>
     /// A traced envelope becomes a plain line when its two edges coincide, and a band otherwise.
     /// </summary>
     private static PatternGen FromEnvelope(
-        SvgPath.Envelope envelope, double[]? yRange, int decimals, Interp interp, double spread,
-        double[]? frame)
+        SvgPath.Envelope envelope, double[]? target, int decimals, Interp interp, double spread,
+        double[]? frame, double[]? axis)
     {
         IReadOnlyList<double[]> top = envelope.Top;
         IReadOnlyList<double[]> bottom = envelope.Bottom;
@@ -245,22 +264,23 @@ public sealed class PatternGen
         if (!banded)
         {
             return new PatternGen(
-                Kind.Signal, Curve.Of(top, yRange, decimals, extent, interp), null, null, null,
-                spread, decimals);
+                Kind.Signal, Curve.Of(top, target, decimals, extent, interp), null, null, null,
+                spread, decimals, axis);
         }
 
         return new PatternGen(
             Kind.Corridor,
             null,
-            Curve.Of(bottom, yRange, decimals, extent, interp),
-            Curve.Of(top, yRange, decimals, extent, interp),
+            Curve.Of(bottom, target, decimals, extent, interp),
+            Curve.Of(top, target, decimals, extent, interp),
             null,
             spread,
-            decimals);
+            decimals,
+            axis);
     }
 
     /// <summary><c>ink_threshold</c> — how dark counts as a line, on an opaque background.</summary>
-    private static double InkThreshold(IReadOnlyDictionary<string, string> attrs)
+    internal static double InkThreshold(IReadOnlyDictionary<string, string> attrs)
     {
         string? raw = attrs.GetValueOrDefault("ink_threshold");
         if (string.IsNullOrWhiteSpace(raw))
@@ -329,7 +349,7 @@ public sealed class PatternGen
                 new[] { new[] { x0, lo }, new[] { xN, lo } }, yRange, decimals, extent, interp);
         }
 
-        return new PatternGen(Kind.Corridor, null, lower, upper, null, spread, decimals);
+        return new PatternGen(Kind.Corridor, null, lower, upper, null, spread, decimals, yRange);
     }
 
     /// <summary>Whether a row costs a draw: a band, a spread, or a density. A bare line costs none.</summary>
@@ -347,15 +367,21 @@ public sealed class PatternGen
         if (_kind == Kind.Signal)
         {
             double v = _curve!.ValueAt(t);
-            return Format(_spread > 0 ? v + (((2 * u) - 1) * _spread) : v, _decimals);
+            return Format(WithinAxis(_spread > 0 ? v + (((2 * u) - 1) * _spread) : v, _axis), _decimals);
         }
 
         double a = _lower!.ValueAt(t);
         double b = _upper!.ValueAt(t);
         double low = Math.Min(a, b) - _spread;
         double high = Math.Max(a, b) + _spread;
-        return Format(low + (u * (high - low)), _decimals);
+        return Format(WithinAxis(low + (u * (high - low)), _axis), _decimals);
     }
+
+    /// <summary><paramref name="v"/>, or the end of the value axis it went past.</summary>
+    private static double WithinAxis(double v, double[]? axis) =>
+        axis is null
+            ? v
+            : Math.Min(Math.Max(v, Math.Min(axis[0], axis[1])), Math.Max(axis[0], axis[1]));
 
     // ── attributes ───────────────────────────────────────────────────────────────────────────
 
@@ -433,6 +459,13 @@ public sealed class PatternGen
         {
             throw new ArgumentException(
                 $"pattern: fit \"{raw}\" counts down — write the lower number first");
+        }
+
+        if (WithinAxis(a, yRange) != a || WithinAxis(b, yRange) != b)
+        {
+            throw new ArgumentException(
+                $"pattern: fit \"{raw}\" goes outside y_range "
+                + $"\"{Stats.Numbers.ToText(yRange![0])}..{Stats.Numbers.ToText(yRange[1])}\"");
         }
 
         return new[] { a, b };

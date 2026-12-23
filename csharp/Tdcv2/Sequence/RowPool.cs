@@ -168,6 +168,7 @@ public sealed class RowPoolAccess
         int maxMembers,
         IReadOnlyList<string> fields,
         IReadOnlySet<string> listFields,
+        IReadOnlySet<string> measured,
         Func<int, bool>? renewedAt = null)
     {
         _tableAt = tableAt;
@@ -175,6 +176,7 @@ public sealed class RowPoolAccess
         MaxMembers = maxMembers;
         Fields = fields;
         ListFields = listFields;
+        Measured = measured;
     }
 
     /// <summary>
@@ -195,6 +197,9 @@ public sealed class RowPoolAccess
 
     /// <summary>The fields that can hold a list on ONE member; every field is a list over all of them.</summary>
     public IReadOnlySet<string> ListFields { get; }
+
+    /// <summary>The fields some date offset measures from, through a reference to a group pool.</summary>
+    public IReadOnlySet<string> Measured { get; }
 
     public PoolTable TableAt(int row) => _tableAt(row);
 }

@@ -43,6 +43,39 @@ public static class Distribution
         IReadOnlyDictionary<string, double> Params,
         double[]? Table);
 
+    /// <summary>The parameters each distribution reads, in the order they are written about.</summary>
+    private static readonly (string Name, string Params)[] ParamsOf =
+    {
+        ("normal", "mean, sd"),
+        ("lognormal", "meanlog, sdlog"),
+        ("exponential", "rate"),
+        ("pareto", "alpha, xmin"),
+        ("weibull", "shape, scale"),
+        ("poisson", "lambda"),
+        ("zipf", "n, s"),
+        ("gamma", "shape, scale"),
+        ("beta", "alpha, beta"),
+    };
+
+    /// <summary>
+    /// What to write for the distribution <paramref name="name"/>; for a name nobody knows, what
+    /// there is to choose.
+    /// </summary>
+    public static string Hint(string name)
+    {
+        foreach ((string known, string parameters) in ParamsOf)
+        {
+            if (known == name)
+            {
+                return $"{name} takes {parameters.Replace(", ", " and ")}. Optional: decimals, min, max.";
+            }
+        }
+
+        return "Distributions: "
+            + string.Join(", ", ParamsOf.Select(entry => $"{entry.Name} ({entry.Params})"))
+            + ". Optional: decimals, min, max.";
+    }
+
     /// <summary>How many uniforms <see cref="Sample"/> needs, and with what parameters.</summary>
     public static Spec Parse(IReadOnlyDictionary<string, string> attrs)
     {
