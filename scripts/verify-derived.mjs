@@ -60,6 +60,14 @@ const CHECKS = [
     fix: 'npm --prefix typescript run fixtures:quick',
   },
   {
+    // Before the catalogue, which prints the size of every bundle. `build/data-packs` is not
+    // committed, so the copy on this disk can be weeks old: the catalogue then matched it here
+    // and failed in CI, which builds its own.
+    what: 'the data packs build, so the catalogue is checked against their sizes today',
+    run: ['npm', ['--prefix', 'typescript', 'run', 'build:data-packs', '--silent']],
+    fix: 'npm --prefix typescript run build:data-packs   (its output names the pack)',
+  },
+  {
     what: 'the docs catalogue and the exported markdown match the source',
     run: ['npm', ['--prefix', 'webdoc', 'run', 'docs:check', '--silent']],
     fix: 'node webdoc/scripts/build-pack-catalogue.mjs && npm --prefix webdoc run docs:export',
