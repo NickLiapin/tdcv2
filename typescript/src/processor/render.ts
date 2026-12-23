@@ -945,34 +945,33 @@ function extractEnvConfig(
  * engine later, from the config — deterministically, never from hardware.
  */
 export function resolveEngineSelection(attrs: AttrMap, options: RenderOptions): EngineSelection {
-  if (options.engine !== undefined) {
-    return { forced: options.engine, why: `engine ${String(options.engine)} was asked for` };
-  }
-  if (options.stream === true) return { forced: 2, why: 'streaming was asked for' };
-  if (options.mode !== undefined) {
-    return { mode: options.mode, why: `mode "${options.mode}" was asked for` };
-  }
   const engineAttr = attrs['engine'];
   const modeAttr = attrs['mode'];
   /*
-   * `engine=` wins over `mode=` — except when the two contradict each other.
+   * An engine wins over `mode=` — except when the two contradict each other.
    *
    * `mode="sequential"` is not a preference about speed, it is a promise that
    * row N is computed after row N-1, which only Engine 1 keeps. Letting
    * `engine="2"` quietly override it produced the worst possible message: the
    * run failed saying "add mode=sequential" to a config that already said it.
-   * Naming both attributes is the whole fix.
+   * Naming both is the whole fix, and it is the same mistake whether the engine
+   * stands on `<env>` or came from the command line.
    */
-  if (
-    modeAttr === 'sequential' &&
-    engineAttr !== undefined &&
-    engineAttr !== '' &&
-    engineAttr !== '1'
-  ) {
+  const asked = options.engine ?? (options.stream === true ? 2 : engineAttr);
+  if (modeAttr === 'sequential' && asked !== undefined && asked !== '' && String(asked) !== '1') {
     throw new Error(
-      `engine="${engineAttr}" contradicts mode="sequential": rows must be computed in order, ` +
+      `engine="${String(asked)}" contradicts mode="sequential": rows must be computed in order, ` +
         'and only engine 1 does that. Drop one of the two.',
     );
+  }
+  if (options.engine !== undefined) {
+    return { forced: options.engine, why: `engine ${String(options.engine)} was asked for` };
+  }
+  if (options.stream === true) return { forced: 2, why: 'streaming was asked for' };
+  // `--mode` picks between memory and disk; it does not take the row order away. A config that
+  // reads its own previous row was told to add the attribute it already carries.
+  if (options.mode !== undefined && modeAttr !== 'sequential') {
+    return { mode: options.mode, why: `mode "${options.mode}" was asked for` };
   }
   if (engineAttr !== undefined && engineAttr !== '') {
     return { forced: parseEngineId(engineAttr), why: `engine="${engineAttr}" on <env>` };

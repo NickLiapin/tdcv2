@@ -27,6 +27,7 @@ import {
   DIAGNOSTICS_DIR,
   ENGINES,
   SHARED_DIR,
+  caseTdc,
   diagnoseCase,
   fromLines,
   readFixtureFiles,
@@ -107,4 +108,26 @@ describe('the same cases on the streaming engines', () => {
       }
     });
   }
+
+  // `check` answers for the engine a config names by building its columns, and the run by building
+  // and rendering them. Two paths to one answer drift apart in silence, so both are asked here.
+  it('engine 2: check refuses what the run refuses, in its words, and nothing else', () => {
+    for (const { file, doc } of caseFiles) {
+      for (const testCase of doc.cases) {
+        const key = `${file.replace(/\.json$/, '')}/${testCase.name}`;
+        let said: string | undefined;
+        try {
+          said = caseTdc(testCase, 2).engineRefusal()?.message;
+        } catch (error) {
+          // `mode="sequential"` beside another engine is refused before a column is built.
+          said = error instanceof Error ? error.message : String(error);
+        }
+        const refused = engines.cases[key]?.['engine2']?.refused;
+        // The one answer `check` cannot give: whether the repair of a tight <uniq> group finds a
+        // place for every row is known only once every row has been read.
+        if (refused?.includes('is too tight to repair') === true) continue;
+        expect(said, key).toEqual(refused);
+      }
+    }
+  });
 });

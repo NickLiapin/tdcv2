@@ -5650,10 +5650,10 @@
     },
     "expressions/prev-reads-the-row-before-under-mode-sequential": {
       "engine2": {
-        "refused": "prev() needs rows computed in order — add mode=\"sequential\" to <env>. Without it the engine may compute any row without the one before it."
+        "refused": "engine=\"2\" contradicts mode=\"sequential\": rows must be computed in order, and only engine 1 does that. Drop one of the two."
       },
       "engine3": {
-        "refused": "prev() needs rows computed in order — add mode=\"sequential\" to <env>. Without it the engine may compute any row without the one before it."
+        "refused": "engine=\"3\" contradicts mode=\"sequential\": rows must be computed in order, and only engine 1 does that. Drop one of the two."
       }
     },
     "formatting/mask-phone": {

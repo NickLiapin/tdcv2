@@ -96,6 +96,11 @@ export function readFixtureFiles(dir: string): FixtureFile[] {
  * fixture passes 2 and 3.
  */
 export function renderCase(testCase: FixtureCase, engine?: TdcOptions['engine']): string {
+  return caseTdc(testCase, engine).toString();
+}
+
+/** The case as the library runs it, for a question other than what it prints. */
+export function caseTdc(testCase: FixtureCase, engine?: TdcOptions['engine']): TDC {
   return new TDC({
     configString: testCase.config,
     ...(engine === undefined ? {} : { engine }),
@@ -107,7 +112,7 @@ export function renderCase(testCase: FixtureCase, engine?: TdcOptions['engine'])
     // A case that reads a FILE names the folder its samples live in, relative to the cases
     // directory. Every implementation resolves it the same way.
     ...(testCase.dataPath === undefined ? {} : { dataPaths: [join(CASES_DIR, testCase.dataPath)] }),
-  }).toString();
+  });
 }
 
 /**

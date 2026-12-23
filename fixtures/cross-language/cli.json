@@ -3089,16 +3089,6 @@
       "stderr": ""
     },
     {
-      "name": "--mode disk replaces mode=\"sequential\", and prev() says what it needs",
-      "files": {
-        "a.tdc": "<tdc><env count=\"3\" seed=\"a\" local=\"en\" mode=\"sequential\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"P\"><gen type=\"formula\" expr=\"prev(P, 0) + N\"/></sequence></env><block><line><data>${{N}} ${{P}}</data></line></block></tdc>\n"
-      },
-      "argv": ["{dir}/a.tdc", "--mode", "disk"],
-      "exit": 1,
-      "stdout": "",
-      "stderrContains": ["prev() needs rows computed in order"]
-    },
-    {
       "name": "--mode memory runs the in-memory engine",
       "note": "the two engines arrange a <uniq> group differently, so these rows are the in-memory ones",
       "files": {
