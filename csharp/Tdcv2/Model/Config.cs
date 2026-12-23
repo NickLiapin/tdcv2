@@ -524,9 +524,13 @@ public sealed class Config
     /// what the run may cost. Keeping the file's <c>engine="1"</c> alongside a caller's
     /// <c>mode="disk"</c> would let the more specific of the two win from the wrong source — the
     /// router reads the engine first, so the config would quietly beat the command line.
+    ///
+    /// <c>mode="sequential"</c> stays, whatever the caller asks. It is not a cost but the order the
+    /// rows are computed in, and a config whose <c>prev()</c> lost it was told to add the attribute
+    /// it carries. Beside another engine the router names the two that contradict.
     /// </remarks>
     public Config WithEngineSelection(string? newEngine, string? newMode) =>
-        newEngine is null && newMode is null
+        newEngine is null && (newMode is null || InOrder)
             ? this
             : new Config(
                 Count,
@@ -537,12 +541,15 @@ public sealed class Config
                 Sequences,
                 Block,
                 Fixtures,
-                newEngine is null ? newMode : null,
+                newEngine is null ? newMode : InOrder ? Mode : null,
                 newEngine,
                 EnvUniqGroups,
                 EnvDistinctGroups,
                 Pools,
                 Asserts);
+
+    /// <summary>Whether rows are computed one after another, so <c>prev()</c> has a row to read.</summary>
+    public bool InOrder => Mode?.Trim() == "sequential";
 
     /// <summary>The same config under a different seed.</summary>
     /// <remarks>

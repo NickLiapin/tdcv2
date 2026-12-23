@@ -35,7 +35,7 @@ namespace Tdcv2.Validation;
 /// one implementation and not the other is exactly the divergence this file is meant to prevent.
 /// </para>
 /// </remarks>
-public sealed class Validator
+public sealed partial class Validator
 {
     /// <summary>The generator types in the order the reference lists them.</summary>
     private static readonly IReadOnlyList<string> GenTypeOrder = new[]
@@ -868,7 +868,7 @@ public sealed class Validator
     private readonly List<(int At, string Expression, int Line, int Column, bool Each,
         HashSet<string>? Scope, string? Extra,
         (HashSet<string> Names, List<string> Listed)? DeclaredAbove,
-        HashSet<string>? Published)>
+        HashSet<string>? Published, HashSet<string>? Withheld)>
         _pendingExpressions = new();
 
     /// <summary>
@@ -876,7 +876,8 @@ public sealed class Validator
     /// the expressions are: a case body may name a column declared BELOW it, and the run resolves
     /// that happily, so checking mid-walk would invent errors on configs that work.
     /// </summary>
-    private readonly List<(int At, string Text, int Line, int Column)> _pendingCaseData = new();
+    private readonly List<(int At, string Text, int Line, int Column, HashSet<string>? Scope)>
+        _pendingCaseData = new();
 
     /// <summary>
     /// The names a deferred expression may see, where they are NOT the run's.
@@ -932,6 +933,9 @@ public sealed class Validator
     private readonly Dictionary<TDCParser.OpenCloseElementContext, HashSet<string>>
         _poolMemberScope = new();
 
+    /// <summary>The row's columns the members of a pool with a lifetime may read; absent for a pool of the run.</summary>
+    private readonly Dictionary<TDCParser.OpenCloseElementContext, List<string>> _poolSees = new();
+
     /// <summary>
     /// Which pool each member belongs to: a filter written on one reads that pool's fields.
     /// </summary>
@@ -953,13 +957,15 @@ public sealed class Validator
     private void DeferExpression(
         string expression, int line, int column, bool each, string? extra = null) =>
         _pendingExpressions.Add(
-            (_diagnostics.Count, expression, line, column, each, _exprScope, extra, null, null));
+            (_diagnostics.Count, expression, line, column, each, _exprScope, extra, null, null, null));
 
     /// <summary>The same, for a condition on an <c>each</c> line, with the names that line publishes.</summary>
     private void DeferLineExpression(
-        string expression, int line, int column, bool each, HashSet<string> published) =>
+        string expression, int line, int column, bool each, HashSet<string> published,
+        HashSet<string>? withheld = null) =>
         _pendingExpressions.Add(
-            (_diagnostics.Count, expression, line, column, each, _exprScope, null, null, published));
+            (_diagnostics.Count, expression, line, column, each, _exprScope, null, null, published,
+                withheld));
 
     /// <summary>
     /// The same, for a condition that decides a column while that column is BUILT.
@@ -982,7 +988,7 @@ public sealed class Validator
                     ? null
                     : (new HashSet<string>(_declaredNames, StringComparer.Ordinal),
                         new List<string>(_declaredAboveOrder)),
-                null));
+                null, null));
 
     /// <summary>
     /// Every <c>filter=</c> seen, and where its complaint belongs in the report.
@@ -995,7 +1001,7 @@ public sealed class Validator
     /// it reads there; null at the top level.
     /// </remarks>
     private readonly List<(int At, string Expression, string Pool, string Field, string Other,
-        int Line, int Column, string? Enclosing)> _pendingPoolFilters = new();
+        int Line, int Column, string? Enclosing, bool Quoted)> _pendingPoolFilters = new();
 
     private Validator(string? baseDir, DataPacks? packs, long? countOverride)
     {
@@ -1063,6 +1069,7 @@ public sealed class Validator
             _documentRegexMaxLength = RegexGen.DefaultMaxLength;
         }
 
+        CheckOneTdc(document, tdc);
         CheckOneEnvOneBlock(tdc);
         TDCParser.OpenCloseElementContext? env = FindElement(tdc.content(), "env");
         TDCParser.OpenCloseElementContext? block = FindElement(tdc.content(), "block");
@@ -1081,6 +1088,7 @@ public sealed class Validator
         // no-op, and a near-miss spelling produces plausible, wrong data.
         CheckAllUnknownAttrs(tdc.content().element(), insideCompute: false);
         CheckClosedTagAttrs("tdc", tdc.attr(), Line(tdc), Column(tdc));
+        CheckEnvEngine(env);
 
         // Printed anywhere in the output: a lookup table printed once in <before> is read too.
         _eachPools = JsonLists.EachPools(block);
@@ -1115,14 +1123,14 @@ public sealed class Validator
         var pending = new List<(int At, string Expression, int Line, int Column, bool Each,
             HashSet<string>? Scope, string? Extra,
             (HashSet<string> Names, List<string> Listed)? DeclaredAbove,
-            HashSet<string>? Published)>(
+            HashSet<string>? Published, HashSet<string>? Withheld)>(
             _pendingExpressions);
         _pendingExpressions.Clear();
         int shift = 0;
         foreach ((int at, string expression, int line, int column, bool each,
             HashSet<string>? scope, string? extra,
             (HashSet<string> Names, List<string> Listed)? above,
-            HashSet<string>? published) in pending)
+            HashSet<string>? published, HashSet<string>? withheld) in pending)
         {
             int before = _diagnostics.Count;
             HashSet<string>? outer = null;
@@ -1165,8 +1173,10 @@ public sealed class Validator
             }
 
             _expressionExtra = published ?? new HashSet<string>(StringComparer.Ordinal);
+            _expressionWithheld = withheld;
             _scopedExpression = scope is not null;
             CheckExpressionNames(expression, line, column, each);
+            _expressionWithheld = null;
             _scopedExpression = false;
             _expressionExtra = new HashSet<string>(StringComparer.Ordinal);
             foreach (string name in publishedAdded)
@@ -1194,13 +1204,29 @@ public sealed class Validator
         }
 
         // The same second pass for a `<data>` inside a `<case>`, spliced back where the tag stood.
-        var pendingData = new List<(int At, string Text, int Line, int Column)>(_pendingCaseData);
+        var pendingData =
+            new List<(int At, string Text, int Line, int Column, HashSet<string>? Scope)>(
+                _pendingCaseData);
         _pendingCaseData.Clear();
         int dataShift = 0;
-        foreach ((int at, string text, int line, int column) in pendingData)
+        foreach ((int at, string text, int line, int column, HashSet<string>? scope) in pendingData)
         {
             int before = _diagnostics.Count;
+            HashSet<string>? outer = null;
+            if (scope is not null)
+            {
+                outer = new HashSet<string>(_declaredNames, StringComparer.Ordinal);
+                _declaredNames.Clear();
+                _declaredNames.UnionWith(scope);
+            }
+
             CheckInterpolationRefs(text, line, column);
+            if (outer is not null)
+            {
+                _declaredNames.Clear();
+                _declaredNames.UnionWith(outer);
+            }
+
             var found = _diagnostics.GetRange(before, _diagnostics.Count - before);
             _diagnostics.RemoveRange(before, _diagnostics.Count - before);
             _diagnostics.InsertRange(at + dataShift, found);
@@ -1210,6 +1236,12 @@ public sealed class Validator
         // Last, over the whole document in order: an entity prints the same wherever a <data>
         // stands, so the pass does not care where that is.
         CheckDataEntities(tdc);
+
+        // Asked of a config that is right in every other way: it reads the columns as the run does.
+        if (env is not null && !Diagnostic.HasErrors(_diagnostics))
+        {
+            CheckUniqGroupsFit(document, env);
+        }
     }
 
     /// <summary>The code a run takes back; <c>check</c> and an editor are where it is shown.</summary>
@@ -1800,26 +1832,13 @@ public sealed class Validator
         IReadOnlyDictionary<string, string> envAttrs = Attributes(env.attr());
         _locale = envAttrs.GetValueOrDefault("local", "en");
 
-        string? count = envAttrs.GetValueOrDefault("count");
-        if (count is not null && int.TryParse(count.Trim(), out int parsed) && parsed >= 0)
-        {
-            _envCount = parsed;
-        }
-
-        if (count is not null && (!int.TryParse(count.Trim(), out int n) || n < 0))
-        {
-            (int line, int column) = At(env, "count");
-            Error(
-                "TDC020", $"invalid count \"{count}\" — expected a non-negative integer",
-                "", line, column);
-        }
-
-        // Applied after the declared value is read, because the declared one still has to
-        // parse — an override does not excuse `count="x"`.
-        if (_countOverride is not null)
-        {
-            _envCount = _countOverride.Value;
-        }
+        // `--count` decides what the run does, so it decides what the arithmetic checks are about.
+        // The declared one still has to parse: an override does not excuse `count="x"`.
+        int? declaredCount = envAttrs.GetValueOrDefault("count") is { } count
+            ? ReadEnvCount(env, count)
+            : null;
+        _envCount = _countOverride ?? declaredCount ?? _envCount;
+        _rows = _countOverride ?? declaredCount ?? DefaultCount;
 
         // The renderer splits on `(.+)%(.+)`, so the pattern needs a `%` with something on
         // BOTH sides. Counting the `%` alone let "%%" and "%x" through: they have one, they
@@ -1905,21 +1924,44 @@ public sealed class Validator
         // walked, and are gone afterwards: the run reads one by its pool — P.m, or a reference's
         // Ref.field — and a bare member name outside the pool names nothing.
         TDCParser.OpenCloseElementContext? walkedPool = null;
-        int declaredFrom = 0;
-        int listedFrom = 0;
-        int fieldsFrom = 0;
-        HashSet<string>? namesBefore = null;
+        var outside = (Declared: new List<string>(), Listed: new List<string>(),
+            Fields: new List<string>(), Names: new HashSet<string>(StringComparer.Ordinal));
 
         // A pool's member names are unique within the pool, as the run's are within the run.
         HashSet<string>? poolNames = null;
         void LeavePool()
         {
-            declared.RemoveRange(declaredFrom, declared.Count - declaredFrom);
-            _declaredAboveOrder.RemoveRange(listedFrom, _declaredAboveOrder.Count - listedFrom);
-            _declaredFields.RemoveRange(fieldsFrom, _declaredFields.Count - fieldsFrom);
+            Put(declared, outside.Declared);
+            Put(_declaredAboveOrder, outside.Listed);
+            Put(_declaredFields, outside.Fields);
             _declaredNames.Clear();
-            _declaredNames.UnionWith(namesBefore!);
+            _declaredNames.UnionWith(outside.Names);
             walkedPool = null;
+        }
+
+        // What a member may not read is put away for the walk rather than left in sight. A formula,
+        // a <switch on=>, an of=, a parent= and a <compute> all ask these lists what is declared,
+        // so expr="Price + 1" naming a column no member can see was a valid config — and the run
+        // read the name as a word and printed `Price1`. Only if= was ever told the difference.
+        void EnterPool(TDCParser.OpenCloseElementContext pool)
+        {
+            outside = (
+                new List<string>(declared),
+                new List<string>(_declaredAboveOrder),
+                new List<string>(_declaredFields),
+                new HashSet<string>(_declaredNames, StringComparer.Ordinal));
+            List<string> visible = _poolSees.GetValueOrDefault(pool) ?? new List<string>();
+            declared.RemoveAll(name => !visible.Contains(name));
+            Put(_declaredAboveOrder, visible);
+            _declaredFields.RemoveAll(name => !visible.Contains(name));
+            _declaredNames.IntersectWith(visible);
+            walkedPool = pool;
+        }
+
+        static void Put(List<string> list, List<string> names)
+        {
+            list.Clear();
+            list.AddRange(names);
         }
 
         // The children of <env> that declare nothing are judged as the walk passes them, so the
@@ -1962,11 +2004,7 @@ public sealed class Validator
             if (memberOf is not null && walkedPool is null)
             {
                 poolNames = new HashSet<string>(StringComparer.Ordinal);
-                walkedPool = memberOf;
-                declaredFrom = declared.Count;
-                listedFrom = _declaredAboveOrder.Count;
-                fieldsFrom = _declaredFields.Count;
-                namesBefore = new HashSet<string>(_declaredNames, StringComparer.Ordinal);
+                EnterPool(memberOf);
             }
 
             // A pool stands in the list twice, before its members and after them. A per-row one is
@@ -2039,7 +2077,9 @@ public sealed class Validator
                 string parentName = dot < 0 ? parent : parent[..dot];
                 // The row builtins are values every row has, so a parent may name them too.
                 bool known = declared.Contains(parentName) || Checks.IsRowBuiltin(parentName);
-                if (parentName.Length == 0)
+                // `parent="Gender."` asks for a row whose Gender is nothing at all, which no row
+                // is: the column came out blank from top to bottom. A dot promises a value.
+                if (parentName.Length == 0 || dot == parent.Length - 1)
                 {
                     (int line, int column) = At(open, "parent");
                     Error(
@@ -2086,7 +2126,8 @@ public sealed class Validator
                     CheckParentOnWholeColumn(open, parent);
                 }
 
-                if (parentName.Length > 0 && known && _valuelessNames.Contains(parentName))
+                if (parentName.Length > 0 && dot != parent.Length - 1 && known
+                    && _valuelessNames.Contains(parentName))
                 {
                     // A parent selects rows by the VALUE it produced. A compound is a group of
                     // fields and produces none, so no row can ever match — the run used to
@@ -2112,6 +2153,7 @@ public sealed class Validator
                     CheckMix(open);
                     break;
                 case "sequence":
+                    CheckBooleanAttr(open.attr(), "uniq");
                     // Size, not shape: what this column will COST at this run length.
                     CheckUniqMemory(open, name);
                     CheckSequenceBody(open, name);
@@ -2150,6 +2192,7 @@ public sealed class Validator
                 }
 
                 _fieldOwner = null;
+                CheckWalkIsLongEnough(open);
                 if (owner is not null && shape != "conditional")
                 {
                     DeclareConstantFields(open, owner, intoDistinct: true);
@@ -2535,6 +2578,7 @@ public sealed class Validator
                 scope.UnionWith(rowColumns);
             }
 
+            _poolSees[pool] = rowColumns;
             if (poolName.Length > 0)
             {
                 _rowPoolColumns[poolName] = rowColumns;
@@ -3351,6 +3395,22 @@ public sealed class Validator
 
         string left = sides[0].Trim();
         string right = sides[1].Trim();
+        // `dept == 'North'` is `dept == North` with the word marked as one. Only the bare spelling
+        // was read here, so a filter that could never match passed the check and stopped the run.
+        foreach ((string field, string? literal) in new[]
+                 {
+                     (left, QuotedText(right)), (right, QuotedText(left)),
+                 })
+        {
+            if (literal is not null && fields.Contains(field))
+            {
+                _pendingPoolFilters.Add((
+                    _diagnostics.Count, expression.Trim(), poolName, field, literal, line, column,
+                    enclosing, true));
+                return;
+            }
+        }
+
         if (!Regex.IsMatch(left, @"^[A-Za-z_][A-Za-z0-9_]*$")
             || !Regex.IsMatch(right, @"^[A-Za-z_][A-Za-z0-9_]*$"))
         {
@@ -3373,7 +3433,8 @@ public sealed class Validator
             leftIsField ? right : left,
             line,
             column,
-            enclosing));
+            enclosing,
+            false));
     }
 
     /// <summary>
@@ -3390,11 +3451,11 @@ public sealed class Validator
     private void RunPendingPoolFilters()
     {
         var pending = new List<(int At, string Expression, string Pool, string Field, string Other,
-            int Line, int Column, string? Enclosing)>(_pendingPoolFilters);
+            int Line, int Column, string? Enclosing, bool Quoted)>(_pendingPoolFilters);
         _pendingPoolFilters.Clear();
         int shift = 0;
         foreach ((int at, string expression, string pool, string field, string other, int line,
-            int column, string? enclosing) in pending)
+            int column, string? enclosing, bool quoted) in pending)
         {
             if (!_poolFieldValues.TryGetValue(pool, out Dictionary<string, List<string>>? byField)
                 || !byField.TryGetValue(field, out List<string>? fieldValues)
@@ -3426,6 +3487,8 @@ public sealed class Validator
                 columnValues = _finiteValues.GetValueOrDefault(other);
             }
 
+            // In quotes it is a word whatever the columns are called.
+            isColumn &= !quoted;
             List<string>? otherValues = isColumn ? columnValues : new List<string> { other };
             if (otherValues is null || otherValues.Count == 0)
             {
@@ -3820,8 +3883,13 @@ public sealed class Validator
             }
             else if (self.name.Text == "assert")
             {
-                this.CheckAssert(self);
+                this.CheckAssert(self.attr(), Line(self), Column(self));
             }
+        }
+        else if (child.openCloseElement() is { } assertion && assertion.name.Text == "assert")
+        {
+            this.CheckAssertBody(assertion);
+            this.CheckAssert(assertion.attr(), Line(assertion), Column(assertion));
         }
         else if (child.openCloseElement() is { } fixture
             && FixtureTagNames.Contains(fixture.name.Text))
@@ -4332,7 +4400,19 @@ public sealed class Validator
         string? type,
         string place)
     {
-        if (place == "sequence" || !IsDerived(type, attrs))
+        if (place == "sequence")
+        {
+            return;
+        }
+
+        if (type == "template"
+            && (attrs.GetValueOrDefault("value") ?? "").Contains("${{", StringComparison.Ordinal))
+        {
+            CheckRowAddressPlace(gen, attrs, place);
+            return;
+        }
+
+        if (!IsDerived(type, attrs))
         {
             return;
         }
@@ -4737,7 +4817,10 @@ public sealed class Validator
             count = _envCount;
         }
 
-        if (count < UniqWarnRows)
+        // A compound of text lists is laid out on disk and holds no column, so it is worth a word
+        // only when <env> asks for the in-memory engine by name.
+        bool onDisk = !inPool && LaidOutOnDisk(open);
+        if (count < UniqWarnRows || (onDisk && !_inMemory))
         {
             return;
         }
@@ -4752,12 +4835,7 @@ public sealed class Validator
             + (inPool
                 ? "pool members — memory that follows the pool's count"
                 : "rows — memory that follows the row count"),
-            "Keeping a promise about the finished column costs memory that follows count, on every "
-            + "engine — the cost belongs to the promise, not to one of them. About 250 bytes a "
-            + "value, measured; a compound uniq measures higher still. A single drawn column pays "
-            + "twice: drawing without replacement cannot be done a row at a time, so that shape "
-            + "also runs in memory whatever mode= asks for. It works — it is worth being "
-            + "deliberate about at this size.",
+            WhyHeld(inPool, onDisk),
             Line(open), Column(open));
     }
 
@@ -5407,6 +5485,13 @@ public sealed class Validator
         TDCParser.OpenCloseElementContext open, IReadOnlyDictionary<string, string> mixAttrs,
         IReadOnlyList<TDCParser.OpenCloseElementContext> cases, bool named)
     {
+        // A word that is neither says nothing about which branch was meant, so the wiring waits
+        // for it.
+        if (cases.Count(c => !CheckBooleanAttr(c.attr(), "anomaly")) > 0)
+        {
+            return;
+        }
+
         bool hasFlag = mixAttrs.ContainsKey("flag");
         List<TDCParser.OpenCloseElementContext> marked = cases
             .Where(c => (Attributes(c.attr()).GetValueOrDefault("anomaly") ?? "")
@@ -5853,6 +5938,7 @@ public sealed class Validator
         CheckRunning(gen, attrs, type);
         CheckStat(gen, attrs, type);
         CheckFormula(gen, attrs, type);
+        CheckPrevInPool(gen, attrs, type, place);
         CheckCounter(gen, attrs, type);
         CheckDateTemplates(gen, attrs, type);
 
@@ -6359,12 +6445,25 @@ public sealed class Validator
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs)
     {
         string? raw = attrs.GetValueOrDefault("anomaly_factor");
-        if (raw is null || Imperfections.Spikeable(raw.Trim()) != 1.0)
+        if (raw is null)
         {
             return;
         }
 
         (int line, int column) = At(gen, "anomaly_factor");
+        if (raw.Trim().Length > 0 && !double.IsFinite(AsNumber(raw)))
+        {
+            Error(
+                "TDC090", $"invalid anomaly_factor \"{raw}\" — expected a number", "",
+                line, column);
+            return;
+        }
+
+        if (Imperfections.Spikeable(raw.Trim()) != 1.0)
+        {
+            return;
+        }
+
         Warn(
             "TDC329",
             $"anomaly_factor=\"{raw}\" leaves every value as it was",
@@ -7048,8 +7147,8 @@ public sealed class Validator
                 if (value!.Contains("${{"))
                 {
                     // An address that names a field is not known until the row is, so there is
-                    // nothing to look up here. The engine resolves it per row and reports what it
-                    // cannot find.
+                    // nothing to look up here but the columns it is made of.
+                    CheckAddressNames(gen, value);
                     return;
                 }
 
@@ -7770,6 +7869,7 @@ public sealed class Validator
         IReadOnlyList<string> amplitudes = WaveEntries(attrs.GetValueOrDefault("amplitude"));
         IReadOnlyList<string> peaks = WaveEntries(attrs.GetValueOrDefault("peak_at"));
 
+        CheckLevels(gen, attrs);
         this.CheckDecimalsAttr(gen, attrs);
         this.CheckNoiseCorrelation(gen, attrs);
         this.CheckWaveLists(gen, periods, amplitudes, peaks);
@@ -8119,8 +8219,7 @@ public sealed class Validator
             Error(
                 "TDC281",
                 $"the range ends before it starts — \"{endRaw}\" is earlier than \"{startRaw}\"",
-                $"Write the smaller bound first: \"{endRaw}\"..\"{startRaw}\". A reversed range "
-                + "used to be swapped silently, which meant drawing from a range nobody wrote.",
+                $"Write the earlier bound first: \"{endRaw}\"..\"{startRaw}\".",
                 line, column);
         }
     }
@@ -8691,8 +8790,8 @@ public sealed class Validator
             Error(
                 "TDC263",
                 $"${{{{…}}}} in {entry.Key}= is not expanded — the braces are literal text here",
-                "Interpolation reaches the text inside the <data> of a <line> and <gen "
-                + "type=\"template\" value=>, and nowhere else. To make one column depend on "
+                "Interpolation reaches the text inside the <data> of a <line>, a <case> or a "
+                + "<default>, and <gen type=\"template\" value=>. To make one column depend on "
                 + "another, read it in an if= condition, or build the value in a <compute> "
                 + "sequence.",
                 line, column);
@@ -9042,19 +9141,8 @@ public sealed class Validator
             return;
         }
 
-        string word = raw.Trim();
-        if (word != "true" && word != "false")
-        {
-            (int line, int column) = At(gen, "distinct");
-            Error(
-                "TDC289", $"\"distinct\" takes true or false, not \"{word}\"",
-                "distinct=\"true\" draws a repeat list without replacement. Omit it, or write "
-                + "distinct=\"false\".",
-                line, column);
-            return;
-        }
-
-        if (word == "false")
+        if (!CheckBooleanAttr(gen.attr(), "distinct", word => word.Trim() is "true" or "false")
+            || raw.Trim() == "false")
         {
             return;
         }
@@ -9270,8 +9358,9 @@ public sealed class Validator
     /// <remarks>
     /// A case body is several parts JOINED into one value, so a condition on one part has no
     /// answer to give: if it were false, the part would have to become something, and there is
-    /// no honest candidate. The branch already carries its own condition. It used to be accepted
-    /// and ignored, so the value appeared on EVERY row.
+    /// no honest candidate. Nor can the branch carry it: a <c>&lt;mix&gt;</c> picks its case by
+    /// share and a <c>&lt;switch&gt;</c> by key (TDC128). It used to be accepted and ignored, so
+    /// the value appeared on EVERY row.
     /// </remarks>
     private void CheckCaseGenIf(string? condition, (int Line, int Column) at)
     {
@@ -9284,9 +9373,9 @@ public sealed class Validator
             "TDC269",
             "if= is not read on a <gen> inside a <case>: a case body is several parts joined, "
             + "so a condition on one part has no value to fall back to",
-            "Put the condition on the branch \u2014 <case if=\"\u2026\"> \u2014 or move the "
-            + "<gen> into a <sequence> of its own, where a false condition falls through to the "
-            + "next <gen>.",
+            "Move the <gen> into a <sequence> of its own, above this one, where a false "
+            + "condition falls through to the next <gen>, and name it in the case: "
+            + "<data>${{Name}}</data>.",
             at.Line, at.Column);
     }
 
@@ -9348,7 +9437,14 @@ public sealed class Validator
                     this.CheckDataPiece(
                         data, text, data.Start.Line, data.Start.Column,
                         (condition, l, c) => this.DeferExpression(condition, l, c, false));
-                    _pendingCaseData.Add((_diagnostics.Count, text, data.Start.Line, data.Start.Column));
+                    // Inside a pool only what a member may read, declared above this case: a pool is
+                    // filled in declaration order by every engine, so a name below reached the
+                    // output as the text ${{Name}}.
+                    _pendingCaseData.Add((
+                        _diagnostics.Count, text, data.Start.Line, data.Start.Column,
+                        _exprScope is null
+                            ? null
+                            : new HashSet<string>(_declaredAboveOrder, StringComparer.Ordinal)));
                 }
 
                 continue;
@@ -9488,6 +9584,11 @@ public sealed class Validator
             Error(
                 "TDC191", $"unknown order \"{order}\"",
                 "Supported: random (default), sequential.", line, column);
+        }
+
+        if (order == "sequential")
+        {
+            CheckBooleanAttr(gen.attr(), "cycle", raw => raw is "true" or "false");
         }
     }
 
@@ -9824,8 +9925,7 @@ public sealed class Validator
             {
                 // These two were missed when the other containers were closed: an invented tag in
                 // either passed in silence while the same tag one level up did not. Said where it
-                // stands, after the lines above it, as the reference walks them — and a <line/> or
-                // <group/> with no body is no line or group to walk, so it is misplaced too.
+                // stands, after the lines above it, as the reference walks them.
                 CheckChild(child, parent, NothingAllowed, "TDC013", BlockChildren);
             }
         }
@@ -9854,7 +9954,8 @@ public sealed class Validator
             CheckIfExpression(condition, l, c);
             var published = new HashSet<string>(scope.Names, StringComparer.Ordinal);
             published.UnionWith(EachNames(eachName, forIf: true));
-            this.DeferLineExpression(condition, l, c, scope.Each || walks, published);
+            this.DeferLineExpression(
+                condition, l, c, scope.Each || walks, published, OwnPositions(eachName, scope));
         }
 
         if (FirstNamedData(group) is { } column)
@@ -10044,7 +10145,8 @@ public sealed class Validator
             CheckIfExpression(lineCondition, l, c);
             var published = new HashSet<string>(scope.Names, StringComparer.Ordinal);
             published.UnionWith(EachNames(eachName, forIf: true));
-            this.DeferLineExpression(lineCondition, l, c, walksAList, published);
+            this.DeferLineExpression(
+                lineCondition, l, c, walksAList, published, OwnPositions(eachName, scope));
 
             // The same rule as a <data if=>, one level up: a conditional <line> holding a typed
             // column. The column is collected once per card either way, so the condition is
@@ -10156,10 +10258,7 @@ public sealed class Validator
 
         if (!forIf)
         {
-            foreach (string position in new[] { "_item", "_first", "_last" })
-            {
-                names.Add(eachName + "." + position);
-            }
+            names.UnionWith(PositionNames(eachName));
         }
 
         if (!_declaredNames.Contains(eachName) && _poolFields.TryGetValue(eachName, out List<string>? fields))
@@ -10588,8 +10687,13 @@ public sealed class Validator
     /// </remarks>
     private void CheckEqualityValue(Expr.Expr.Binary binary, int line, int column, bool each)
     {
-        if (binary.Op is not ("==" or "!=" or "===" or "!==")
-            || binary.Left is not Expr.Expr.Name left
+        if (binary.Op is not ("==" or "!=" or "===" or "!=="))
+        {
+            return;
+        }
+
+        CheckQuotedValue(binary, line, column);
+        if (binary.Left is not Expr.Expr.Name left
             || binary.Right is not Expr.Expr.Name right)
         {
             return;
@@ -10702,6 +10806,17 @@ public sealed class Validator
         // `each` line (`Doctors.dept.id`, `Doctors._last`) — whose root is a pool, not a sequence.
         if (tail is not null && _expressionExtra.Contains(path))
         {
+            return;
+        }
+
+        if (_expressionWithheld?.Contains(path) == true)
+        {
+            Error(
+                "TDC215",
+                $"\"{path}\" cannot be read here — it counts the elements this if= lets through",
+                "Read it in the <data> of the line, or in the if= of a <line> inside "
+                + $"<group each=\"{root}\">.",
+                line, column);
             return;
         }
 
@@ -10896,15 +11011,15 @@ public sealed class Validator
     /// which the sentence in <c>says=</c> describes.
     /// </para>
     /// </remarks>
-    private void CheckAssert(TDCParser.SelfClosingElementContext self)
+    private void CheckAssert(TDCParser.AttrContext[] written, int line, int column)
     {
-        IReadOnlyDictionary<string, string> attrs = Attributes(self.attr());
+        IReadOnlyDictionary<string, string> attrs = Attributes(written);
         string that = (attrs.GetValueOrDefault("that") ?? "").Trim();
         string each = (attrs.GetValueOrDefault("each") ?? "").Trim();
         string says = (attrs.GetValueOrDefault("says") ?? "").Trim();
         if (that.Length != 0 && each.Length != 0)
         {
-            (int l, int c) = At(self.attr(), "each", Line(self), Column(self));
+            (int l, int c) = At(written, "each", line, column);
             this.Error(
                 "TDC306",
                 "<assert> has both that= and each= — they answer different questions",
@@ -10921,8 +11036,8 @@ public sealed class Validator
             // Point at whichever of the two was actually written. A blank each= is the
             // commonest way to reach here, and a caret on the tag would leave a reader
             // looking for an attribute that is right there.
-            (int fl, int fc) = At(self.attr(), "each", Line(self), Column(self));
-            (int l, int c) = At(self.attr(), "that", fl, fc);
+            (int fl, int fc) = At(written, "each", line, column);
+            (int l, int c) = At(written, "that", fl, fc);
             this.Error(
                 "TDC265",
                 "<assert> has no condition — that= or each= is required",
@@ -10935,22 +11050,22 @@ public sealed class Validator
         }
 
         string attrName = that.Length == 0 ? "each" : "that";
-        string written = that.Length == 0 ? each : that;
+        string expression = that.Length == 0 ? each : that;
         if (says.Length == 0)
         {
-            (int l, int c) = At(self.attr(), "says", Line(self), Column(self));
+            (int l, int c) = At(written, "says", line, column);
             this.Error(
                 "TDC266",
-                $"<assert {attrName}=\"{written}\"> has no message — says= is required",
+                $"<assert {attrName}=\"{expression}\"> has no message — says= is required",
                 "When this fails, says= is what the reader is told. An expression alone leaves "
                 + "them to work out what it was for, months later, in a CI log.",
                 l,
                 c);
         }
 
-        (int tl, int tc) = At(self.attr(), attrName, Line(self), Column(self));
-        this.CheckIfExpression(written, tl, tc);
-        this.DeferExpression(written, tl, tc, false);
+        (int tl, int tc) = At(written, attrName, line, column);
+        this.CheckIfExpression(expression, tl, tc);
+        this.DeferExpression(expression, tl, tc, false);
     }
 
     /// <summary>The little language, wherever it is written.</summary>

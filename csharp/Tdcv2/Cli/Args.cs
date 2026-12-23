@@ -225,7 +225,8 @@ public static class Args
     }
 
     private static int Integer(string value, string flag, string expected) =>
-        int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed)
+        // Digits and nothing else: the same words are refused by every command line.
+        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed)
             ? parsed
             : throw new UsageException($"invalid {flag} \"{value}\" — expected {expected}");
 }

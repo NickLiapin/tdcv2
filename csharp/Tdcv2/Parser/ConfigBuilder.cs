@@ -59,24 +59,21 @@ public static class ConfigBuilder
         {
             foreach (TDCParser.ElementContext child in env.content().element())
             {
-                // `<assert/>` is the one env child written self-closing, so it is read here
-                // rather than lost by the open/close walk below.
+                // Written `<assert …/>`, or `<assert …></assert>`, which used to be skipped in
+                // silence: the run printed rows its own assertion refused.
                 TDCParser.SelfClosingElementContext self = child.selfClosingElement();
-                if (self is not null)
+                TDCParser.OpenCloseElementContext open = child.openCloseElement();
+                if ((self?.name ?? open?.name)?.Text == "assert")
                 {
-                    if (self.name.Text == "assert")
-                    {
-                        IReadOnlyDictionary<string, string> a = Attributes(self.attr());
-                        asserts.Add(new AssertSpec(
-                            a.GetValueOrDefault("that") ?? "",
-                            a.GetValueOrDefault("says") ?? "",
-                            a.GetValueOrDefault("each") ?? ""));
-                    }
-
+                    IReadOnlyDictionary<string, string> a =
+                        Attributes(self is null ? open!.attr() : self.attr());
+                    asserts.Add(new AssertSpec(
+                        a.GetValueOrDefault("that") ?? "",
+                        a.GetValueOrDefault("says") ?? "",
+                        a.GetValueOrDefault("each") ?? ""));
                     continue;
                 }
 
-                TDCParser.OpenCloseElementContext open = child.openCloseElement();
                 if (open is null)
                 {
                     continue;

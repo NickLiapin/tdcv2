@@ -812,9 +812,9 @@ public sealed class DataPacks
 
         foreach (System.Text.RegularExpressions.Match m in SequenceName.Matches(entry.Generator))
         {
-            if (!names.Contains(m.Groups[1].Value, StringComparer.Ordinal))
+            if (!names.Contains(m.Groups["name"].Value, StringComparer.Ordinal))
             {
-                names.Add(m.Groups[1].Value);
+                names.Add(m.Groups["name"].Value);
             }
         }
 
@@ -847,7 +847,7 @@ public sealed class DataPacks
     }
 
     private static readonly System.Text.RegularExpressions.Regex SequenceName =
-        new("<sequence\\s+[^>]*name\\s*=\\s*\"([^\"]+)\"",
+        new("<sequence\\s+[^>]*name\\s*=\\s*([\"'])(?<name>(?:(?!\\1).)+)\\1",
             System.Text.RegularExpressions.RegexOptions.Compiled);
 
     /// <summary>Every address these packs can answer to, in no particular order.</summary>

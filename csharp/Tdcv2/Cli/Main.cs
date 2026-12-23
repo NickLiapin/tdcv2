@@ -43,8 +43,9 @@ public static class Main
 Usage:
   tdcv2 <input.tdc> [options]       Generate data from a config
   tdcv2 init [--global]             Set up a config (asks where; --yes for defaults)
-  tdcv2 pack [list|add|remove <id>] Install / remove data packs (list with no args)
-  tdcv2 check <input.tdc>           Validate a config without generating anything
+  tdcv2 pack [list|add|remove <id>] Install / remove data packs (menu with no args)
+  tdcv2 check [--brief] <input.tdc> Validate a config without generating anything
+                                   (--brief: one line per diagnostic, no excerpt)
   tdcv2 format [-w] <file.tdc>      Pretty-print a config (-w writes it in place)
 
 Options:
@@ -77,8 +78,8 @@ Options:
   -h, --help               Show this message
   -v, --version            Show version and exit
 
-Data paths also come from tdcv2.config.json (nearest one up from the current
-directory) and the global config — { ""dataPaths"": [...], ""locale"": "".."" }.
+Data paths also come from tdcv2.config.json (nearest one up from the .tdc file)
+and ~/.config/tdcv2/config.json — { ""dataPaths"": [...], ""locale"": "".."" }.
 Order of priority: --data-path > project config > global config > bundled packs.
 
 See https://github.com/NickLiapin/tdcv2 for the DSL reference.
@@ -511,10 +512,24 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
             return 2;
         }
 
+        if (!File.Exists(files[0]))
+        {
+            stderr.Write(MissingConfigMessage(files[0]));
+            return 1;
+        }
+
         Tdc data;
         try
         {
             data = new Tdc(files[0]);
+
+            // The one refusal that needs the engine to answer: a config that names an engine which
+            // cannot build it is not one the run accepts.
+            if (data.EngineRefusal() is { } refusal)
+            {
+                throw new TdcDiagnosticException(
+                    data.Diagnostics.Append(refusal).ToList(), data.Source);
+            }
         }
         catch (TdcDiagnosticException e)
         {
@@ -573,6 +588,11 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
                 Fail(stderr, "format: unknown option: " + arg, false);
                 return 2;
             }
+            else if (files.Count > 0)
+            {
+                Fail(stderr, "format: unexpected argument: " + arg, false);
+                return 2;
+            }
             else
             {
                 files.Add(arg);
@@ -583,6 +603,12 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
         {
             Fail(stderr, "format: a .tdc file is required", false);
             return 2;
+        }
+
+        if (!File.Exists(files[0]))
+        {
+            stderr.Write(MissingConfigMessage(files[0]));
+            return 1;
         }
 
         string source;

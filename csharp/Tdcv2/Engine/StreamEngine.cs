@@ -130,6 +130,9 @@ public sealed partial class StreamEngine
     /// </summary>
     private Func<bool>? _superseded;
 
+    /// <summary>The columns are built to learn whether they can be, and nothing is read from them.</summary>
+    private bool _buildOnly;
+
     /// <summary>Every <c>type="http"</c> column of the run, fetched batch by batch as rows are read.</summary>
     private readonly HttpColumn.Session _http;
     /// <summary>Arrangements worked out elsewhere, keyed by the group's label.</summary>
@@ -320,6 +323,16 @@ public sealed partial class StreamEngine
             config, packs, nowMillis, baseDir, exactUniq, onProgress, null, onUniqPlan);
         engine.BuildColumns();
     }
+
+    /// <summary>Build the columns and stop there: no row is read, and no service is asked.</summary>
+    /// <remarks>
+    /// What <c>check</c> asks of a config that names this engine. A column this engine cannot build
+    /// throws <see cref="UnsupportedHere"/> here, in the words the run would have used.
+    /// </remarks>
+    internal static void BuildOnly(
+        Config config, DataPacks packs, long nowMillis, string? baseDir) =>
+        new StreamEngine(config, packs, nowMillis, baseDir, false, null) { _buildOnly = true }
+            .BuildColumns();
 
     private sealed class StreamRows : IRowSource
     {
@@ -1089,9 +1102,13 @@ public sealed partial class StreamEngine
 
         // Env-level <uniq> comes last, for the same reason <distinct> comes second-to-last: the
         // constraint is about a tuple, so every member has to exist before it can be looked at.
-        foreach (IReadOnlyList<string> group in _config.EnvUniqGroups)
+        // Finding the tuples that repeat is a pass over every row, which is the run's to make.
+        if (!_buildOnly)
         {
-            ApplyEnvUniq(group, byName);
+            foreach (IReadOnlyList<string> group in _config.EnvUniqGroups)
+            {
+                ApplyEnvUniq(group, byName);
+            }
         }
 
         // A row asks for one column more than once: `if="Hash == ''"` and the line both read Hash,
@@ -1636,9 +1653,10 @@ public sealed partial class StreamEngine
             }
 
             throw new UnsupportedHere(
-                $"a pack generator (\"{streamId}\") whose value is apportioned across the whole "
-                + "column cannot be resolved one row at a time — every row would take the largest "
-                + "share; the in-memory engine handles it (run without a forced streaming engine)");
+                $"pack generator \"{attrs.GetValueOrDefault("value", "")}\" has a value apportioned "
+                + "across the whole column — either a share its body declares or a weighted list its "
+                + "body draws from — which the streaming engines cannot do row by row. Use "
+                + "mode=\"memory\" or omit the engine override.");
         }
 
         string? weightColumn = type == "file" ? TrimToNull(attrs.GetValueOrDefault("weight")) : null;

@@ -91,7 +91,7 @@ public static class EngineRouter
         // which only engine 1 keeps. Letting engine="2" quietly override it produced the worst
         // possible message: a run failing with "add mode=sequential" against a config that
         // already said it. Naming both attributes is the whole fix.
-        if (TrimToNull(config.Mode) == "sequential" && forced is not null && forced != "1")
+        if (config.InOrder && forced is not null && forced != "1")
         {
             throw new ArgumentException(
                 $"engine=\"{forced}\" contradicts mode=\"sequential\": rows must be computed in "

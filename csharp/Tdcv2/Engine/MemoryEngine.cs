@@ -3092,61 +3092,55 @@ public static class MemoryEngine
     /// </remarks>
     internal static void CheckEnvUniqCapacity(Config config, int count)
     {
-        var byName = new Dictionary<string, SequenceSpec>(StringComparer.Ordinal);
-        foreach (SequenceSpec spec in config.Sequences)
-        {
-            byName[spec.Name] = spec;
-        }
-
         foreach (IReadOnlyList<string> group in config.EnvUniqGroups)
         {
-            var members = new List<SequenceSpec>();
-            foreach (string name in group)
+            if (UniqGroupShortfall(config, group, count) is { } message)
             {
-                if (byName.TryGetValue(name, out SequenceSpec? spec) && IsScalarSpec(spec))
-                {
-                    members.Add(spec);
-                }
-            }
-
-            if (members.Count < 2)
-            {
-                continue;
-            }
-
-            // A parent filter means fewer rows carry the tuple than `count`, and the exact number
-            // is not known until the parent is built.
-            if (members.Exists(s => !string.IsNullOrEmpty(s.Parent)))
-            {
-                continue;
-            }
-
-            double ceiling = 1;
-            foreach (SequenceSpec spec in members)
-            {
-                long? capacity = StaticCapacity(spec);
-                if (capacity is not { } known)
-                {
-                    ceiling = double.PositiveInfinity;
-                    break;
-                }
-
-                ceiling *= known;
-                if (ceiling >= count)
-                {
-                    break;
-                }
-            }
-
-            if (count > ceiling)
-            {
-                throw new InvalidOperationException(
-                    UniqGroupMessage(string.Join(" × ", group), count, (int)ceiling));
+                throw new InvalidOperationException(message);
             }
         }
     }
 
-    private static string UniqGroupMessage(string label, int need, int available) =>
+    /// <summary>
+    /// Why this <c>&lt;uniq&gt;</c> group cannot possibly cover <c>count</c> rows, or null when it
+    /// may. <c>check</c> asks the same question (TDC341), so a run started from a config reaches it
+    /// only with a count it was given later.
+    /// </summary>
+    internal static string? UniqGroupShortfall(
+        Config config, IReadOnlyList<string> group, long count)
+    {
+        List<SequenceSpec> members = group
+            .Select(name => config.Sequences.LastOrDefault(spec => spec.Name == name))
+            .OfType<SequenceSpec>()
+            .Where(IsScalarSpec)
+            .ToList();
+
+        // A parent filter means fewer rows carry the tuple than `count`, and the exact number is
+        // not known until the parent is built.
+        if (members.Count < 2 || members.Exists(s => !string.IsNullOrEmpty(s.Parent)))
+        {
+            return null;
+        }
+
+        double ceiling = 1;
+        foreach (SequenceSpec spec in members)
+        {
+            if (StaticCapacity(spec) is not { } known)
+            {
+                return null;
+            }
+
+            ceiling *= known;
+            if (ceiling >= count)
+            {
+                return null;
+            }
+        }
+
+        return UniqGroupMessage(string.Join(" × ", group), count, (long)ceiling);
+    }
+
+    private static string UniqGroupMessage(string label, long need, long available) =>
         $"uniq: group \"{label}\" cannot produce {need} unique combinations — the values drawn for "
         + $"these sequences allow at most {available} distinct rows. Add more values to a member "
         + "(more distinct names, wider ranges…) or lower the count.";

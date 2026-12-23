@@ -463,6 +463,35 @@ public sealed class Tdc
     public EngineRouter.Choice EngineChoice => EngineRouter.Explain(_config, _packs);
 
     /// <summary>
+    /// TDC342: the config names the streaming engine, and that engine cannot build one of its
+    /// columns. Null when the run will not stop there.
+    /// </summary>
+    /// <remarks>
+    /// <c>check</c> named engine 2 for such a config and called it valid, and the run then stopped
+    /// with the builder's refusal. The columns are BUILT here to answer, not looked up in a list: a
+    /// list would have to be kept in step with every refusal of the builder, and each one missing
+    /// from it is a config called valid that does not run. Building costs what it costs the run,
+    /// which for this engine is nothing that grows with the rows.
+    /// </remarks>
+    internal Diagnostic? EngineRefusal()
+    {
+        if (!EngineRouter.Forced(_config) || Engine != 2)
+        {
+            return null;
+        }
+
+        try
+        {
+            StreamEngine.BuildOnly(_config, _packs, _nowMillis, _baseDir);
+            return null;
+        }
+        catch (StreamEngine.UnsupportedHere e)
+        {
+            return Validator.NamedEngineRefuses(TdcParserFacade.Parse(Source).Tree, e.Message);
+        }
+    }
+
+    /// <summary>
     /// What this run is likely to cost in memory, or <c>null</c> when the answer is "not much".
     /// </summary>
     /// <remarks>

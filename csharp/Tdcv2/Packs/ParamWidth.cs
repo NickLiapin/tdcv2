@@ -30,11 +30,11 @@ namespace Tdcv2.Packs;
 public static class ParamWidth
 {
     private static readonly Regex SequenceBlock = new(
-        "<sequence\\s+[^>]*name\\s*=\\s*\"([^\"]+)\"[^>]*>(.*?)</sequence>",
+        "<sequence\\s+[^>]*name\\s*=\\s*([\"'])(?<name>(?:(?!\\1).)+)\\1[^>]*>(?<body>.*?)</sequence>",
         RegexOptions.Singleline | RegexOptions.Compiled);
 
     private static readonly Regex GenTag = new(@"<gen\b([^>]*)/?>", RegexOptions.Compiled);
-    private static readonly Regex Attr = new("(\\w+)\\s*=\\s*\"([^\"]*)\"", RegexOptions.Compiled);
+    private static readonly Regex Attr = new("(?<name>\\w+)\\s*=\\s*([\"'])(?<value>(?:(?!\\1).)*)\\1", RegexOptions.Compiled);
     private static readonly Regex Container = new(@"<(compute|mix|switch|case)\b", RegexOptions.Compiled);
 
     /// <summary>One class or escape repeated an exact number of times.</summary>
@@ -101,8 +101,8 @@ public static class ParamWidth
         var out_ = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (Match block in SequenceBlock.Matches(body))
         {
-            string name = block.Groups[1].Value;
-            string inner = block.Groups[2].Value;
+            string name = block.Groups["name"].Value;
+            string inner = block.Groups["body"].Value;
             MatchCollection gens = GenTag.Matches(inner);
             // Exactly one `<gen>` and nothing else that produces a value: a compound sequence,
             // a <compute>, a <mix> or a <switch> has no single width to read.
@@ -114,7 +114,7 @@ public static class ParamWidth
             var attrs = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (Match a in Attr.Matches(gens[0].Groups[1].Value))
             {
-                attrs[a.Groups[1].Value] = a.Groups[2].Value;
+                attrs[a.Groups["name"].Value] = a.Groups["value"].Value;
             }
 
             // A named <gen> is one field of a compound; repetition or formatting means the bare

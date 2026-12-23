@@ -72,6 +72,7 @@ public static class TdcParserFacade
         {
             TDCParser.DocumentContext tree = parser.document();
             problems.AddRange(WithClosingTagMismatch(fromAntlr, closingTags.Found));
+            EmptyTags.Open(tree);
             return new Result(tree, problems);
         }
         catch (ElementDepthException refusal)

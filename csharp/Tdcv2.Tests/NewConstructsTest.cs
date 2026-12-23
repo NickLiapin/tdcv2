@@ -303,9 +303,16 @@ public class NewConstructsTest
     public void RunningOutUnderCycleFalseNamesTheElementAsWellAsTheRow() =>
         // The message names a position in the WALK, not a row number that is really an element
         // index — that would send a reader to the wrong attribute.
+        //
+        // Under a parent, because how many rows it has is known only once it is drawn: without one
+        // `check` counts them and the run never starts (TDC340).
         Assert.Contains(
             "row 3 runs out at element 2",
-            Refusal(Walked("a,b,c,d,e", " repeat=\"2\" cycle=\"false\""), 5, "${{V}}", "memory"));
+            Refusal(
+                "<sequence name=\"P\"><gen type=\"text\" value=\"x\"/></sequence>"
+                + Walked("a,b,c,d,e", " repeat=\"2\" cycle=\"false\"")
+                    .Replace("name=\"V\"", "name=\"V\" parent=\"P.x\""),
+                5, "${{V}}", "memory"));
 
     // ── ${{Name}} inside a <case> ────────────────────────────────────────────
 
