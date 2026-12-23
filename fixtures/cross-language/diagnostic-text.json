@@ -7963,7 +7963,7 @@
       {
         "code": "TDC215",
         "message": "\"product.price\" in expr= is not a field of \"product\"",
-        "hint": "Fields of \"product\": sku, sku."
+        "hint": "Fields of \"product\": sku."
       }
     ],
     "mutations.json/expr--a-column-named-like-a-pool-reference-inside-a-pool--move-sequence-last": [
@@ -18424,7 +18424,7 @@
       {
         "code": "TDC215",
         "message": "\"LP.zz\" in if= is not a field of \"LP\"",
-        "hint": "Fields of \"LP\": n, n, _length.",
+        "hint": "Fields of \"LP\": n, _length.",
         "suggestion": "did you mean \"LP.n\"?"
       }
     ],

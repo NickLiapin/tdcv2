@@ -61,7 +61,7 @@ class VisibleNames:
         if root in self.declared and root not in self.records:
             return []
         prefix = f"{root}."
-        return [n[len(prefix) :] for n in self.declared if n.startswith(prefix)]
+        return list(dict.fromkeys(n[len(prefix) :] for n in self.declared if n.startswith(prefix)))
 
 
 @dataclass(frozen=True, slots=True)

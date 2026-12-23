@@ -62,6 +62,7 @@ final class ExprReads {
           declared.stream()
               .filter(n -> n.startsWith(prefix))
               .map(n -> n.substring(prefix.length()))
+              .distinct()
               .toList();
       return fields.isEmpty() ? null : fields;
     }

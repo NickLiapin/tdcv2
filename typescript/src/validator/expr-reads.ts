@@ -144,7 +144,8 @@ function fieldsOf(root: string, names: VisibleNames): string[] | undefined {
   const fields = names.declared
     .filter((n) => n.startsWith(`${root}.`))
     .map((n) => n.slice(root.length + 1));
-  return fields.length === 0 ? undefined : fields;
+  // Two members of one name are TDC032's to report; here the name is said once.
+  return fields.length === 0 ? undefined : [...new Set(fields)];
 }
 
 /**

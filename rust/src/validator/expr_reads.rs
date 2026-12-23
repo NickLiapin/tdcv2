@@ -56,12 +56,14 @@ impl VisibleNames<'_> {
         if !self.records.contains(root) && self.declares(root) {
             return None;
         }
-        let fields: Vec<String> = self
-            .declared
-            .iter()
-            .filter_map(|n| n.strip_prefix(root)?.strip_prefix('.'))
-            .map(str::to_string)
-            .collect();
+        let mut fields: Vec<String> = Vec::new();
+        for name in self.declared {
+            let field = name.strip_prefix(root).and_then(|n| n.strip_prefix('.'));
+            // Two members of one name are TDC032's to report; here the name is said once.
+            if let Some(field) = field.filter(|f| !fields.iter().any(|known| known == f)) {
+                fields.push(field.to_string());
+            }
+        }
         (!fields.is_empty()).then_some(fields)
     }
 }

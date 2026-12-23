@@ -49,6 +49,7 @@ internal static class ExprReads
             List<string> fields = Declared
                 .Where(n => n.StartsWith(root + ".", StringComparison.Ordinal))
                 .Select(n => n[(root.Length + 1)..])
+                .Distinct(StringComparer.Ordinal)
                 .ToList();
             return fields.Count == 0 ? null : fields;
         }
