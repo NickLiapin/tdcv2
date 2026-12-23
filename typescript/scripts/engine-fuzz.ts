@@ -411,6 +411,34 @@ function build(index: number): Built {
     features.add('pool in the rows under a column of the row');
   }
 
+  // A template whose address a column completes: the rows of each address are a column of their own.
+  if (chance(0.4)) {
+    const [key, plain, narrowed] = [name(), name(), name()];
+    const pack = pick(['person.${{K}}.firstName', 'common.vehicle.model.${{K}}']);
+    const keys = pack.startsWith('person') ? 'male,female' : 'Kia,Toyota,BMW';
+    const address = `type="template" value="${pack.replace('K}', `${key}}`)}"`;
+    const list = pick([
+      '',
+      ' repeat="1..3" separator=";"',
+      ' repeat="0..2" lengths="20,50,30" separator=";"',
+      ' repeat="1..2" separator=";" distinct="true"',
+    ]);
+    const steady = texts.filter((x) => !followers.has(x));
+    const on = steady.length > 0 ? pick(steady) : undefined;
+    env.push(
+      `<sequence name="${key}"><gen type="text" value="${keys}"/></sequence>`,
+      `<sequence name="${plain}"><gen ${address}${list}/></sequence>`,
+      on === undefined
+        ? `<sequence name="${narrowed}"><gen if="_count % 3 != 0" ${address}${list}/><gen type="text" value="none"/></sequence>`
+        : pick([
+            `<sequence name="${narrowed}" parent="${on}.a"><gen ${address}${list}/></sequence>`,
+            `<switch name="${narrowed}" on="${on}"><case is="a|b"><gen ${address}${list}/></case><default><data>none</data></default></switch>`,
+          ]),
+    );
+    shown.push(key, plain, narrowed);
+    features.add('template named by a column');
+  }
+
   const data = shown.map((s) => `\${{${s}}}`).join('|');
   const config =
     `<tdc><env count="${String(count)}" seed="fz${String(index)}" local="en">` +
