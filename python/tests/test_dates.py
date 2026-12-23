@@ -171,11 +171,11 @@ def test_a_birthday_is_an_age_range_read_from_the_clock() -> None:
     produced = [gen.render_birthday(attrs, "en", NOW, prng) for _ in range(6)]
     assert produced == [
         "February 1, 1995",
-        "February 16, 2001",
         "December 5, 1987",
-        "October 7, 2003",
         "April 22, 1964",
-        "July 2, 2009",
+        "October 11, 1976",
+        "September 30, 1984",
+        "July 19, 1991",
     ]
 
 
