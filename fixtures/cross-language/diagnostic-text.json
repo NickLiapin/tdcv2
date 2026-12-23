@@ -2468,6 +2468,19 @@
         "hint": "Read one of them: C.a, C.b."
       }
     ],
+    "expr.json/a-word-that-is-also-the-name-of-a-record": [],
+    "expr.json/a-record-where-the-column-never-holds-its-name": [
+      {
+        "code": "TDC215",
+        "message": "\"C\" in if= has no value of its own — it is a group of fields",
+        "hint": "Read one of them: C.a, C.b."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"C\" in if= has no value of its own — it is a group of fields",
+        "hint": "Read one of them: C.a, C.b."
+      }
+    ],
     "expr.json/the-fields-of-a-record-in-every-place": [],
     "expr.json/a-pad-width-that-is-not-a-number": [
       {
@@ -7760,6 +7773,26 @@
         "code": "TDC100",
         "message": "invalid if expression \"?? 1..x\": Unexpected \"?\" at character 0",
         "hint": "See the operator table: https://nickliapin.github.io/tdcv2/docs/core-concepts/output-formatting"
+      }
+    ],
+    "mutations.json/expr--a-word-that-is-also-the-name-of-a-record--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"percnt\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq.",
+        "suggestion": "did you mean \"parent\"?"
+      }
+    ],
+    "mutations.json/expr--a-record-where-the-column-never-holds-its-name--drop-gen": [
+      {
+        "code": "TDC215",
+        "message": "\"C\" in if= has no value of its own — it is a group of fields",
+        "hint": "Read one of them: C.b."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"C\" in if= has no value of its own — it is a group of fields",
+        "hint": "Read one of them: C.b."
       }
     ],
     "mutations.json/expr--the-fields-of-a-record-in-every-place--garble-value": [
@@ -18469,6 +18502,25 @@
         "message": "\"F\" is not a declared sequence — it would be printed literally",
         "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output.",
         "suggestion": "did you mean \"C\"?"
+      }
+    ],
+    "mutations.json/expr--a-word-that-is-also-the-name-of-a-record--drop-gen--2": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"sex\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/expr--a-record-where-the-column-never-holds-its-name--move-sequence-last--2": [
+      {
+        "code": "TDC215",
+        "message": "\"C\" in if= has no value of its own — it is a group of fields",
+        "hint": "Read one of them: C.a, C.b."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"C\" in if= has no value of its own — it is a group of fields",
+        "hint": "Read one of them: C.a, C.b."
       }
     ],
     "mutations.json/expr--the-fields-of-a-record-in-every-place--garble-value--2": [

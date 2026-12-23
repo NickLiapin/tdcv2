@@ -8975,6 +8975,11 @@ public final class Validator {
       if (!logical) {
         checkEqualityValue(binary, place.site().line(), place.site().column(), place.each());
       }
+      ExprReads.Read matched = ExprReads.matchedWord(binary);
+      if (matched != null) {
+        checkConditionWord(matched, place);
+        return;
+      }
       walkExpressionNames(
           binary.right(),
           place,

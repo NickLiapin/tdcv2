@@ -8961,6 +8961,10 @@ impl Validator {
                 if !logical {
                     self.check_equality_value(op, left, right, place.site.at, place.each);
                 }
+                if let Some(matched) = expr_reads::matched_word(op, left, right) {
+                    self.check_read(&matched, place);
+                    return;
+                }
                 let beside = comparison
                     .then(|| expr_reads::compared_column(left))
                     .flatten();
@@ -8973,11 +8977,14 @@ impl Validator {
     /// A word that stands where text may be meant: the right of a comparison, a function's
     /// argument, a ternary's branch.
     fn check_word(&mut self, node: &expr::Expr, beside: Option<&str>, place: &ConditionSite) {
+        if let Some(read) = expr_reads::read_of(node, beside) {
+            self.check_read(&read, place);
+        }
+    }
+
+    fn check_read(&mut self, read: &expr_reads::Read, place: &ConditionSite) {
         static NO_NAMES: BTreeSet<String> = BTreeSet::new();
         static NO_VALUES: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        let Some(read) = expr_reads::read_of(node, beside) else {
-            return;
-        };
         if place.provided.contains(&read.text) {
             return;
         }
@@ -8996,7 +9003,7 @@ impl Validator {
             finite_values,
         };
         self.diagnostics
-            .extend(expr_reads::judge_word(&read, &visible, place.site));
+            .extend(expr_reads::judge_word(read, &visible, place.site));
     }
 
     /// `Gender == Male` where Gender never produces `Male` — TDC216, the `==` twin of

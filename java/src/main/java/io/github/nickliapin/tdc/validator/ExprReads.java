@@ -32,8 +32,14 @@ final class ExprReads {
    * @param text as it is written: {@code Price}, {@code Lines.total}
    * @param beside the column this word is compared with, when there is exactly that on the other
    *     side
+   * @param matched a bare word right of {@code ==} or {@code !=}: the text to match, whatever else
+   *     has that name
    */
-  record Read(String text, String beside) {
+  record Read(String text, String beside, boolean matched) {
+    Read(String text, String beside) {
+      this(text, beside, false);
+    }
+
     /** The part before the first dot. */
     String root() {
       int dot = text.indexOf('.');
@@ -100,6 +106,19 @@ final class ExprReads {
     return node instanceof Expr.Member m ? new Read(m.dotted(), beside) : null;
   }
 
+  /** The bare word an equality matches a value of the row with, or null when there is none. */
+  static Read matchedWord(Expr.Binary b) {
+    boolean equality = List.of("==", "!=", "===", "!==").contains(b.op());
+    // A number written out is never equal to a word.
+    boolean reads =
+        b.left() instanceof Expr.Name
+            || b.left() instanceof Expr.Member
+            || b.left() instanceof Expr.Call;
+    return equality && reads && b.right() instanceof Expr.Name n
+        ? new Read(n.value(), comparedColumn(b.left()), true)
+        : null;
+  }
+
   /** The plain column name on the other side of a comparison. */
   static String comparedColumn(Expr node) {
     return node instanceof Expr.Name n ? n.value() : null;
@@ -122,7 +141,12 @@ final class ExprReads {
     } else if (node instanceof Expr.Binary b) {
       boolean compare = isComparison(b.op());
       walk(b.left(), false, null, found);
-      walk(b.right(), compare || word, compare ? comparedColumn(b.left()) : null, found);
+      Read matched = matchedWord(b);
+      if (matched != null) {
+        add(found.words(), matched);
+      } else {
+        walk(b.right(), compare || word, compare ? comparedColumn(b.left()) : null, found);
+      }
     } else if (node instanceof Expr.Unary u) {
       walk(u.operand(), word, null, found);
     } else if (node instanceof Expr.Conditional t) {
@@ -159,6 +183,12 @@ final class ExprReads {
       return new Outcome(false, null);
     }
     if (read.text().equals(root)) {
+      // `Gender == Male` beside a record called Male asks about the word, and reads it. Only a
+      // column known never to hold it leaves the record as what was meant.
+      var held = read.beside() == null ? null : names.finiteValues().get(read.beside());
+      if (read.matched() && (held == null || held.contains(read.text()))) {
+        return new Outcome(true, null);
+      }
       return new Outcome(
           true,
           Diagnostic.error(

@@ -26,6 +26,8 @@ pub struct Read {
     pub text: String,
     /// The column this word is compared with, when there is exactly that on the other side.
     pub beside: Option<String>,
+    /// A bare word right of `==` or `!=`: the text to match, whatever else has that name.
+    pub matched: bool,
 }
 
 impl Read {
@@ -86,6 +88,21 @@ pub fn read_of(node: &Expr, beside: Option<&str>) -> Option<Read> {
         Expr::Name(text) | Expr::Member(text) => Some(Read {
             text: text.clone(),
             beside: beside.map(str::to_string),
+            matched: false,
+        }),
+        _ => None,
+    }
+}
+
+/// The bare word an equality matches a value of the row with, or `None` when there is none.
+/// A number written out is never equal to a word.
+pub fn matched_word(op: &str, left: &Expr, right: &Expr) -> Option<Read> {
+    let reads = matches!(left, Expr::Name(_) | Expr::Member(_) | Expr::Call(..));
+    match right {
+        Expr::Name(word) if reads && matches!(op, "==" | "!=" | "===" | "!==") => Some(Read {
+            text: word.clone(),
+            beside: compared_column(left).map(str::to_string),
+            matched: true,
         }),
         _ => None,
     }
@@ -131,6 +148,10 @@ impl Reads {
             Expr::Binary(op, left, right) => {
                 let compare = is_comparison(op);
                 self.walk(left, false, None);
+                if let Some(matched) = matched_word(op, left, right) {
+                    add(&mut self.words, matched);
+                    return;
+                }
                 let beside = compare.then(|| compared_column(left)).flatten();
                 self.walk(right, compare || word, beside);
             }
@@ -179,6 +200,15 @@ pub fn judge(read: &Read, names: &VisibleNames, site: Site) -> Verdict {
     };
     let attribute = site.attribute;
     if read.text == root {
+        // `Gender == Male` beside a record called Male asks about the word, and reads it. Only a
+        // column known never to hold it leaves the record as what was meant.
+        let held = read
+            .beside
+            .as_ref()
+            .and_then(|c| names.finite_values.get(c));
+        if read.matched && held.is_none_or(|values| values.contains(&read.text)) {
+            return Verdict::Settled;
+        }
         let whole: Vec<String> = fields.iter().map(|f| format!("{root}.{f}")).collect();
         return Verdict::Refused(Diagnostic::error(
             "TDC215",

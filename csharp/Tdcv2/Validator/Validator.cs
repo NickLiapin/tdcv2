@@ -10725,9 +10725,9 @@ public sealed partial class Validator
         var site = new ExprReads.Site(attribute, line, column);
         WalkExpressionNames(
             parsed, line, column, each, asName: true, null,
-            (node, beside) =>
+            read =>
             {
-                if (ExprReads.Of(node, beside) is { } read && !provided.Contains(read.Text))
+                if (!provided.Contains(read.Text))
                 {
                     CheckWord(read, visible.Value, site);
                 }
@@ -10744,7 +10744,7 @@ public sealed partial class Validator
     /// </summary>
     private void WalkExpressionNames(
         Expr.Expr node, int line, int column, bool each, bool asName, string? beside,
-        Action<Expr.Expr, string?> checkWord)
+        Action<ExprReads.Read> checkWord)
     {
         void Walk(Expr.Expr inner, bool name, string? next = null) =>
             WalkExpressionNames(inner, line, column, each, name, next, checkWord);
@@ -10755,7 +10755,7 @@ public sealed partial class Validator
             {
                 if (!asName)
                 {
-                    checkWord(node, beside);
+                    checkWord(ExprReads.Of(node, beside)!);
                     return;
                 }
 
@@ -10765,7 +10765,7 @@ public sealed partial class Validator
                 if (node is Expr.Expr.Name && !_scopedExpression && _valuelessNames.Contains(path)
                     && _declaredAbove?.Contains(path) != false)
                 {
-                    checkWord(node, null);
+                    checkWord(ExprReads.Of(node)!);
                 }
 
                 return;
@@ -10797,6 +10797,12 @@ public sealed partial class Validator
                 if (!logical)
                 {
                     CheckEqualityValue(binary, line, column, each);
+                }
+
+                if (ExprReads.MatchedWord(binary) is { } matched)
+                {
+                    checkWord(matched);
+                    return;
                 }
 
                 Walk(

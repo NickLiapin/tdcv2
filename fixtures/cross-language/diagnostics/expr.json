@@ -177,6 +177,20 @@
       "expected": ["error TDC215 1:183", "error TDC215 1:223"]
     },
     {
+      "name": "a-word-that-is-also-the-name-of-a-record",
+      "demonstrates": "",
+      "description": "`Gender == Male` asks whether the column holds the word Male, also where a record is called Male. In a condition, in the test of a formula, beside a pool's field and beside a column whose values are not written down.",
+      "config": "<tdc><env count=\"4\" seed=\"ex\" local=\"en\"><sequence name=\"Gender\"><gen type=\"text\" value=\"Male,Female\"/></sequence><sequence name=\"Male\" parent=\"Gender.Male\"><gen name=\"a\" type=\"text\" value=\"m\"/><gen name=\"b\" type=\"text\" value=\"z\"/></sequence><sequence name=\"Female\" parent=\"Gender.Female\"><gen name=\"a\" type=\"text\" value=\"f\"/><gen name=\"b\" type=\"text\" value=\"z\"/></sequence><sequence name=\"City\"><gen type=\"template\" value=\"person.male.firstName\"/></sequence><pool name=\"P\" count=\"2\"><sequence name=\"sex\"><gen type=\"text\" value=\"Male,Female\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"Gender == Male ? 1 : 2\"/></sequence></env><block><line if=\"Gender == Male\"><data>${{Male.a}} ${{F}}</data></line><line if=\"Gender != Male\"><data>${{Female.a}}</data></line><line if=\"R.sex == Male || City == Male\"><data>p</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-record-where-the-column-never-holds-its-name",
+      "demonstrates": "TDC215",
+      "description": "The column on the left lists its values and the word is none of them, so the record is what was meant: it has no value to compare with. An order (`<`) never matches a word.",
+      "config": "<tdc><env count=\"4\" seed=\"ex\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"x,y\"/></sequence><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"C\"><gen name=\"a\" type=\"text\" value=\"p\"/><gen name=\"b\" type=\"text\" value=\"q\"/></sequence></env><block><line if=\"A == C\"><data>1</data></line><line if=\"N > C\"><data>2</data></line></block></tdc>",
+      "expected": ["error TDC215 1:291", "error TDC215 1:330"]
+    },
+    {
       "name": "the-fields-of-a-record-in-every-place",
       "demonstrates": "",
       "description": "Fields that exist, wherever a name may stand.",

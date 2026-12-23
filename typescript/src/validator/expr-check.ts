@@ -27,6 +27,9 @@ import { matchKey } from '../expr/match-key.js';
 import {
   checkRecordRead,
   checkWordNearColumn,
+  EQUALITIES,
+  matchedWord,
+  type Read,
   comparedColumn,
   COMPARISONS,
   readOf,
@@ -830,7 +833,9 @@ export function checkExpressionNames(
     diagnostics: sink.diagnostics,
   };
   const checkWord = (node: jsep.Expression, beside?: string): void => {
-    const read = readOf(node, beside);
+    checkRead(readOf(node, beside));
+  };
+  const checkRead = (read: Read | undefined): void => {
     if (!read || eachBuiltins.includes(read.text)) return;
     if (!checkRecordRead(read, names, site)) checkWordNearColumn(read, names, site);
   };
@@ -870,7 +875,9 @@ export function checkExpressionNames(
         checkEqualityValue(bin);
         // Arithmetic on a bare word is meaningless, so both sides are names
         // there; on a comparison the right side may be the word to match.
-        walk(bin.right, !comparison, comparison ? comparedColumn(bin.left) : undefined);
+        const matched = matchedWord(bin);
+        if (matched) checkRead(matched);
+        else walk(bin.right, !comparison, comparison ? comparedColumn(bin.left) : undefined);
         return;
       }
       default:
@@ -880,9 +887,6 @@ export function checkExpressionNames(
 
   walk(ast, true);
 }
-
-/** The four that ask whether a column IS a value — the only ones a list can judge. */
-const EQUALITIES: readonly string[] = ['==', '!=', '===', '!=='];
 
 /** One `if=` put aside, and where its complaint belongs in the report. */
 export interface PendingExpression {

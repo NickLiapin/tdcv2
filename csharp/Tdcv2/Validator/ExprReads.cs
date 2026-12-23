@@ -22,7 +22,8 @@ internal static class ExprReads
     /// <summary>One name or word of an expression.</summary>
     /// <param name="Text">As it is written: <c>Price</c>, <c>Lines.total</c>.</param>
     /// <param name="Beside">The column this word is compared with, when there is exactly that on the other side.</param>
-    internal sealed record Read(string Text, string? Beside)
+    /// <param name="Matched">A bare word right of <c>==</c> or <c>!=</c>: the text to match, whatever else has that name.</param>
+    internal sealed record Read(string Text, string? Beside, bool Matched = false)
     {
         /// <summary>The part before the first dot.</summary>
         internal string Root => Text.Contains('.') ? Text[..Text.IndexOf('.')] : Text;
@@ -70,6 +71,15 @@ internal static class ExprReads
         _ => null,
     };
 
+    /// <summary>The bare word an equality matches a value of the row with, or null when there is none.</summary>
+    /// <remarks>A number written out is never equal to a word.</remarks>
+    internal static Read? MatchedWord(Expr.Expr.Binary binary) =>
+        binary.Op is "==" or "!=" or "===" or "!=="
+        && binary.Left is Expr.Expr.Name or Expr.Expr.Member or Expr.Expr.Call
+        && binary.Right is Expr.Expr.Name word
+            ? new Read(word.Value, ComparedColumn(binary.Left), Matched: true)
+            : null;
+
     /// <summary>The plain column name on the other side of a comparison.</summary>
     internal static string? ComparedColumn(Expr.Expr node) => (node as Expr.Expr.Name)?.Value;
 
@@ -93,6 +103,12 @@ internal static class ExprReads
                 {
                     bool compare = IsComparison(binary.Op);
                     Walk(binary.Left, false, null);
+                    if (MatchedWord(binary) is { } matched)
+                    {
+                        Add(words, matched);
+                        return;
+                    }
+
                     Walk(binary.Right, compare || word, compare ? ComparedColumn(binary.Left) : null);
                     return;
                 }
@@ -158,6 +174,15 @@ internal static class ExprReads
 
         if (read.Text == read.Root)
         {
+            // `Gender == Male` beside a record called Male asks about the word, and reads it. Only a
+            // column known never to hold it leaves the record as what was meant.
+            if (read.Matched
+                && !(read.Beside is not null && names.FiniteValues.TryGetValue(read.Beside, out var held)
+                    && !held.Contains(read.Text)))
+            {
+                return true;
+            }
+
             complaint = Diagnostic.Error(
                 "TDC215",
                 $"\"{read.Text}\" in {site.Attribute}= has no value of its own — it is a group of fields",

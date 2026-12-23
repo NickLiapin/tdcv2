@@ -8653,7 +8653,9 @@ class _Validator:
         )
 
         def check_word(node, beside: str | None = None) -> None:
-            word = expr_reads.read_of(node, beside)
+            check_read(expr_reads.read_of(node, beside))
+
+        def check_read(word: expr_reads.Read | None) -> None:
             if word is not None and word.text not in provided:
                 self._check_word(word, visible, site)
 
@@ -8686,6 +8688,10 @@ class _Validator:
                 comparison = node.op in expr_reads.COMPARISONS
                 walk(node.left, True)
                 self._check_equality_value(node, site.line, site.column, each)
+                matched = expr_reads.matched_word(node)
+                if matched is not None:
+                    check_read(matched)
+                    return
                 walk(
                     node.right,
                     not comparison,

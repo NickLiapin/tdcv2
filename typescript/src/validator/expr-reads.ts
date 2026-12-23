@@ -31,6 +31,8 @@ export interface Read {
   readonly root: string;
   /** The column this word is compared with, when there is exactly that on the other side. */
   readonly beside?: string | undefined;
+  /** A bare word right of `==` or `!=`: the text to match, whatever else has that name. */
+  readonly matched?: true;
 }
 
 export interface Reads {
@@ -58,6 +60,20 @@ export function readOf(node: jsep.Expression, beside?: string): Read | undefined
   }
 }
 
+/** The four that ask whether a column IS a value. */
+export const EQUALITIES: readonly string[] = ['==', '!=', '===', '!=='];
+
+/** What reads a value of the row. A number written out is never equal to a word. */
+const READS_A_VALUE: readonly string[] = ['Identifier', 'MemberExpression', 'CallExpression'];
+
+/** The bare word an equality matches a value of the row with, or undefined when there is none. */
+export function matchedWord(b: jsep.BinaryExpression): Read | undefined {
+  if (!EQUALITIES.includes(b.operator) || b.right.type !== 'Identifier') return undefined;
+  if (!READS_A_VALUE.includes(b.left.type)) return undefined;
+  const read = readOf(b.right, comparedColumn(b.left));
+  return read && { ...read, matched: true };
+}
+
 /** The plain column name on the other side of a comparison. */
 export function comparedColumn(node: jsep.Expression): string | undefined {
   return node.type === 'Identifier' ? (node as jsep.Identifier).name : undefined;
@@ -83,7 +99,9 @@ export function readsOf(ast: jsep.Expression): Reads {
         const b = n as jsep.BinaryExpression;
         const compare = COMPARISONS.includes(b.operator);
         walk(b.left, false);
-        walk(b.right, compare || word, compare ? comparedColumn(b.left) : undefined);
+        const matched = matchedWord(b);
+        if (matched) words.push(matched);
+        else walk(b.right, compare || word, compare ? comparedColumn(b.left) : undefined);
         return;
       }
       case 'LogicalExpression': {
@@ -169,6 +187,10 @@ export function checkRecordRead(read: Read, names: VisibleNames, site: ReadSite)
     });
   };
   if (read.text === read.root) {
+    // `Gender == Male` beside a record called Male asks about the word, and reads it. Only a
+    // column known never to hold it leaves the record as what was meant.
+    const held = names.finiteValues.get(read.beside ?? '');
+    if (read.matched && held?.includes(read.text) !== false) return true;
     complain(
       `"${read.text}" in ${site.attribute}= has no value of its own — it is a group of fields`,
       `Read one of them: ${fields.map((f) => `${read.root}.${f}`).join(', ')}.`,

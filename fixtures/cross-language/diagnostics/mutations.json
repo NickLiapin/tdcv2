@@ -2645,6 +2645,20 @@
       "expected": ["error TDC215 1:183", "error TDC100 1:223"]
     },
     {
+      "name": "expr--a-word-that-is-also-the-name-of-a-record--stray-attribute",
+      "demonstrates": "",
+      "description": "stray-attribute applied to expr.json / a-word-that-is-also-the-name-of-a-record",
+      "config": "<tdc><env count=\"4\" seed=\"ex\" local=\"en\"><sequence name=\"Gender\"><gen type=\"text\" value=\"Male,Female\"/></sequence><sequence percnt=\"50\" name=\"Male\" parent=\"Gender.Male\"><gen name=\"a\" type=\"text\" value=\"m\"/><gen name=\"b\" type=\"text\" value=\"z\"/></sequence><sequence name=\"Female\" parent=\"Gender.Female\"><gen name=\"a\" type=\"text\" value=\"f\"/><gen name=\"b\" type=\"text\" value=\"z\"/></sequence><sequence name=\"City\"><gen type=\"template\" value=\"person.male.firstName\"/></sequence><pool name=\"P\" count=\"2\"><sequence name=\"sex\"><gen type=\"text\" value=\"Male,Female\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"Gender == Male ? 1 : 2\"/></sequence></env><block><line if=\"Gender == Male\"><data>${{Male.a}} ${{F}}</data></line><line if=\"Gender != Male\"><data>${{Female.a}}</data></line><line if=\"R.sex == Male || City == Male\"><data>p</data></line></block></tdc>",
+      "expected": ["error TDC015 1:132"]
+    },
+    {
+      "name": "expr--a-record-where-the-column-never-holds-its-name--drop-gen",
+      "demonstrates": "",
+      "description": "drop-gen applied to expr.json / a-record-where-the-column-never-holds-its-name",
+      "config": "<tdc><env count=\"4\" seed=\"ex\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"x,y\"/></sequence><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"C\"><gen name=\"b\" type=\"text\" value=\"q\"/></sequence></env><block><line if=\"A == C\"><data>1</data></line><line if=\"N > C\"><data>2</data></line></block></tdc>",
+      "expected": ["error TDC215 1:254", "error TDC215 1:293"]
+    },
+    {
       "name": "expr--the-fields-of-a-record-in-every-place--garble-value",
       "demonstrates": "",
       "description": "garble-value applied to expr.json / the-fields-of-a-record-in-every-place",
@@ -10238,6 +10252,20 @@
         "error TDC215 1:223",
         "error TDC193 1:312"
       ]
+    },
+    {
+      "name": "expr--a-word-that-is-also-the-name-of-a-record--drop-gen--2",
+      "demonstrates": "",
+      "description": "drop-gen applied to expr.json / a-word-that-is-also-the-name-of-a-record",
+      "config": "<tdc><env count=\"4\" seed=\"ex\" local=\"en\"><sequence name=\"Gender\"><gen type=\"text\" value=\"Male,Female\"/></sequence><sequence name=\"Male\" parent=\"Gender.Male\"><gen name=\"a\" type=\"text\" value=\"m\"/><gen name=\"b\" type=\"text\" value=\"z\"/></sequence><sequence name=\"Female\" parent=\"Gender.Female\"><gen name=\"a\" type=\"text\" value=\"f\"/><gen name=\"b\" type=\"text\" value=\"z\"/></sequence><sequence name=\"City\"><gen type=\"template\" value=\"person.male.firstName\"/></sequence><pool name=\"P\" count=\"2\"><sequence name=\"sex\"></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"Gender == Male ? 1 : 2\"/></sequence></env><block><line if=\"Gender == Male\"><data>${{Male.a}} ${{F}}</data></line><line if=\"Gender != Male\"><data>${{Female.a}}</data></line><line if=\"R.sex == Male || City == Male\"><data>p</data></line></block></tdc>",
+      "expected": ["error TDC036 1:484"]
+    },
+    {
+      "name": "expr--a-record-where-the-column-never-holds-its-name--move-sequence-last--2",
+      "demonstrates": "",
+      "description": "move-sequence-last applied to expr.json / a-record-where-the-column-never-holds-its-name",
+      "config": "<tdc><env count=\"4\" seed=\"ex\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"C\"><gen name=\"a\" type=\"text\" value=\"p\"/><gen name=\"b\" type=\"text\" value=\"q\"/></sequence><sequence name=\"A\"><gen type=\"text\" value=\"x,y\"/></sequence></env><block><line if=\"A == C\"><data>1</data></line><line if=\"N > C\"><data>2</data></line></block></tdc>",
+      "expected": ["error TDC215 1:291", "error TDC215 1:330"]
     },
     {
       "name": "expr--the-fields-of-a-record-in-every-place--garble-value--2",

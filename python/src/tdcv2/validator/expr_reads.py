@@ -37,6 +37,8 @@ class Read:
     text: str
     #: The column this word is compared with, when there is exactly that on the other side.
     beside: str | None = None
+    #: A bare word right of ``==`` or ``!=``: the text to match, whatever else has that name.
+    matched: bool = False
 
     @property
     def root(self) -> str:
@@ -85,6 +87,15 @@ def compared_column(node: Node) -> str | None:
     return node.value if isinstance(node, Name) else None
 
 
+def matched_word(node: Binary) -> Read | None:
+    """The bare word an equality matches a value of the row with, or None when there is none."""
+    if node.op not in ("==", "!=", "===", "!==") or not isinstance(node.right, Name):
+        return None
+    if not isinstance(node.left, (Name, Member, Call)):
+        return None  # a number written out is never equal to a word
+    return Read(node.right.value, compared_column(node.left), matched=True)
+
+
 def reads_of(root: Node) -> tuple[list[Read], list[Read]]:
     """Every name and every word of an expression whose VALUE is wanted, in the order written.
 
@@ -102,6 +113,10 @@ def reads_of(root: Node) -> tuple[list[Read], list[Read]]:
         elif isinstance(node, Binary):
             compare = node.op in COMPARISONS
             walk(node.left, False)
+            matched = matched_word(node)
+            if matched is not None:
+                words[matched.text] = matched
+                return
             walk(node.right, compare or word, compared_column(node.left) if compare else None)
         elif isinstance(node, Unary):
             walk(node.operand, word)
@@ -130,6 +145,11 @@ def settle_record(read: Read, names: VisibleNames, site: Site) -> tuple[bool, Di
     if not fields:
         return False, None
     if read.text == read.root:
+        # ``Gender == Male`` beside a record called Male asks about the word, and reads it. Only a
+        # column known never to hold it leaves the record as what was meant.
+        held = names.finite_values.get(read.beside or "")
+        if read.matched and (held is None or read.text in held):
+            return True, None
         listed = ", ".join(f"{read.root}.{f}" for f in fields)
         return True, Diagnostic.error(
             "TDC215",
