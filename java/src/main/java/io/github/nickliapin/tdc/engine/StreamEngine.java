@@ -74,22 +74,30 @@ public final class StreamEngine {
   }
 
   /**
-   * One generator's contribution: its column, whether a child may filter on it, its flag, and the
-   * elements by row when the column can hold a list (null when it cannot — see {@link ListItems}).
+   * One generator's contribution: its column, whether a child may filter on it, its flag, the
+   * elements by row when the column can hold a list (null when it cannot — see {@link ListItems}),
+   * and the date behind each row when the column can print one (null when it cannot — see {@link
+   * Instants}).
    */
   private record Built(
       Column column,
       ParentCapable parent,
       String flagName,
       Column flag,
-      IntFunction<List<String>> items) {
+      IntFunction<List<String>> items,
+      IntFunction<Long> dates) {
 
     Built(Column column) {
-      this(column, null, null, null, null);
+      this(column, null, null, null, null, null);
     }
 
     Built(Column column, ParentCapable parent, String flagName, Column flag) {
-      this(column, parent, flagName, flag, null);
+      this(column, parent, flagName, flag, null, null);
+    }
+
+    /** The same contribution, with the date each of its rows was printed from. */
+    Built datedBy(IntFunction<Long> of) {
+      return new Built(column, parent, flagName, flag, items, of);
     }
 
     /** The same contribution, its column cut into the elements {@code separator} joined. */
@@ -97,7 +105,8 @@ public final class StreamEngine {
       // Read twice on a row that prints the list and adds it up.
       Column read = rememberLastRow(column);
       return new Built(
-          read, parent, flagName, flag, row -> ListItems.ofCell(read.valueAt(row), separator));
+          read, parent, flagName, flag, row -> ListItems.ofCell(read.valueAt(row), separator),
+          null);
     }
 
     /** The elements on a row: its list, or its single value as a list of one. */
@@ -167,12 +176,12 @@ public final class StreamEngine {
   /** Every per-row pool by name: the table a row builds when it is read. */
   private final Map<String, RowPools.Walk> rowPools = new LinkedHashMap<>();
   /**
-   * The instants of the date columns some offset measures from, row by row. The in-memory engine
-   * keeps them in an array beside the text; a streaming column has none, so it answers per row.
+   * The date behind each cell of the columns that can print one, row by row. The in-memory engine
+   * keeps them in an array beside the text; a streaming column has none, so it answers per row and
+   * only when an offset asks: a drawn date rebuilds the row's draw with the date kept, a walked axis
+   * reads its own step, a pack body asks the column it prints.
    */
   private final Map<String, IntFunction<Long>> instants = new LinkedHashMap<>();
-  /** The columns some date offset measures from, wherever the offset stands. */
-  private Set<String> offsetSources = Set.of();
   /** The run's own columns, each as the last pass left it. */
   private final StreamReads live = new StreamReads(columns::get, instants::get, items::get);
   /**
@@ -460,7 +469,6 @@ public final class StreamEngine {
     // Pools are computed before anything streams — small, and off a derived seed, so the
     // bounded-memory promise is untouched and no other column moves.
     poolTables = MemoryEngine.buildPoolTables(config, packs, nowMillis, baseDir);
-    offsetSources = BranchDerived.offsetSources(config);
 
     columns.put("_count", row -> String.valueOf(row + 1));
     columns.put("_first", row -> row == 0 ? "true" : "false");
@@ -607,19 +615,25 @@ public final class StreamEngine {
         Config.Gen gen = spec.gen();
         String name = spec.name();
         StreamReads from = reads;
-        columns.put(
-            name,
-            row ->
+        java.util.function.BiFunction<Integer, List<Long>, String> resolved =
+            (row, dates) ->
                 domain.has(row)
                     ? MemoryEngine.dynamicTemplateRow(
                         gen, name, row, from::has, n -> from.valueAt(n, row), packs, config,
-                        nowMillis, baseDir)
-                    : null);
+                        nowMillis, baseDir, dates)
+                    : null;
+        columns.put(name, row -> resolved.apply(row, null));
+        instants.put(
+            name,
+            row -> {
+              List<Long> dates = new ArrayList<>(1);
+              resolved.apply(row, dates);
+              return Instants.only(dates);
+            });
         continue;
       }
       Domain domain = domainOf(spec);
       register(spec.name(), buildGen(spec.name(), spec.gen(), domain));
-      keepInstants(spec, domain);
       // What the column drew, for the children that ask about it: the same draws, without what
       // changes a cell afterwards.
       Config.Gen drawn = DrawnValues.drawnGen(spec, config.sequences());
@@ -679,17 +693,23 @@ public final class StreamEngine {
   }
 
   /**
-   * Put a group's finished column in place of what the member drew. The dates behind the draw go
-   * with it: a column measuring from a member reads the cell the group left in the row, as it does
-   * in memory.
+   * Put a group's finished column in place of what the member drew, with what stands beside each
+   * cell the group left in the row.
    *
    * @param elements the finished column's elements; null when the member never holds a list
+   * @param dates the date behind each finished cell; null when the member never prints one
    */
-  private void settle(String name, Column finished, IntFunction<List<String>> elements) {
+  private void settle(
+      String name,
+      Column finished,
+      IntFunction<List<String>> elements,
+      IntFunction<Long> dates) {
     columns.put(name, finished);
-    instants.remove(name);
     if (elements != null) {
       items.put(name, elements);
+    }
+    if (dates != null) {
+      instants.put(name, dates);
     }
   }
 
@@ -820,7 +840,7 @@ public final class StreamEngine {
     // Told rather than worked out, when a coordinator already did it — and told back when
     // this IS the coordinator. The label is the key on both sides.
     Map<Integer, List<String>> preset = uniqPlan == null ? null : uniqPlan.get(label);
-    // Which rows the group moved, kept for the elements of a member that can hold a list.
+    // Which rows the group moved, kept for what stands beside a member's text.
     java.util.concurrent.atomic.AtomicReference<Map<Integer, List<String>>> arrangement =
         new java.util.concurrent.atomic.AtomicReference<>(preset == null ? Map.of() : preset);
     ExactUniq.Plan plan =
@@ -851,21 +871,23 @@ public final class StreamEngine {
               return own ? original.valueAt(row) : value;
             };
       }
-      IntFunction<List<String>> before = items.get(name);
+      // What stands beside a cell moves with it.
+      java.util.function.IntUnaryOperator sourceOf =
+          SettledCells.sourceOf(
+              original::valueAt,
+              settled::valueAt,
+              () ->
+                  arrangement.get().keySet().stream()
+                      .mapToInt(Integer::intValue)
+                      .sorted()
+                      .toArray());
+      IntFunction<List<String>> elements = items.get(name);
+      IntFunction<Long> dates = instants.get(name);
       settle(
           name,
           settled,
-          before == null
-              ? null
-              : ListItems.moved(
-                  before,
-                  original::valueAt,
-                  settled::valueAt,
-                  () ->
-                      arrangement.get().keySet().stream()
-                          .mapToInt(Integer::intValue)
-                          .sorted()
-                          .toArray()));
+          elements == null ? null : row -> elements.apply(sourceOf.applyAsInt(row)),
+          dates == null ? null : row -> dates.apply(sourceOf.applyAsInt(row)));
     }
   }
 
@@ -908,8 +930,8 @@ public final class StreamEngine {
         new RowRepair(
             row -> {
               Map<String, String> values = new LinkedHashMap<>();
-              // What joins each value drawn again, for a member that can hold a list.
-              Map<String, ListItems.Redrawn> redrawn = new HashMap<>();
+              // Each member drawn again on this row.
+              Map<String, SettledCells.Drawn> redrawn = new HashMap<>();
               for (String name : members) {
                 values.put(name, base.get(name).valueAt(row));
               }
@@ -931,10 +953,10 @@ public final class StreamEngine {
                             + DISTINCT_FUSE
                             + " attempts — its source likely has too few distinct values.");
                   }
-                  MemoryEngine.Scalar drawn =
+                  SettledCells.Drawn drawn =
                       drawAgain(byName.get(name), name + "#ed" + attempt, row, drawing);
                   value = drawn.value();
-                  redrawn.put(name, new ListItems.Redrawn(drawn.separator()));
+                  redrawn.put(name, drawn);
                 }
                 values.put(name, value);
                 seen.add(value);
@@ -950,16 +972,36 @@ public final class StreamEngine {
           settled,
           before == null
               ? null
-              : ListItems.redrawn(
-                  before, settled::valueAt, row -> repair.at(row).redrawn().get(name)));
+              : row -> {
+                SettledCells.Drawn again = repair.at(row).redrawn().get(name);
+                return again == null
+                    ? before.apply(row)
+                    : ListItems.ofCell(settled.valueAt(row), again.separator());
+              },
+          redrawnDates(repair, name, instants.get(name)));
     }
+  }
+
+  /**
+   * The dates of a member a group settled: the row's own, or the new draw's where it drew again.
+   * Null for a member whose cells are never dates.
+   */
+  private static IntFunction<Long> redrawnDates(
+      RowRepair repair, String name, IntFunction<Long> drawn) {
+    if (drawn == null) {
+      return null;
+    }
+    return row -> {
+      SettledCells.Drawn again = repair.at(row).redrawn().get(name);
+      return again == null ? drawn.apply(row) : again.instant();
+    };
   }
 
   /**
    * One fresh value for a member of a {@code <distinct>} group, whatever its shape: the in-memory
    * engine's own redraw, on the same stream, so the two engines repair a row alike.
    */
-  private MemoryEngine.Scalar drawAgain(
+  private SettledCells.Drawn drawAgain(
       Config.SequenceSpec spec, String key, int row, StreamReads from) {
     PerRow.Stream stream = PerRow.Stream.oneRow(seed, key, row).withInstants(from::instantsOf);
     // A member may call a service from inside a branch or a case, so the session is made current
@@ -1191,6 +1233,12 @@ public final class StreamEngine {
         items.put(
             path, row -> params.covers(row) ? list.apply(memberAt.apply(row)) : List.of());
       }
+      // And the member's own date, whatever the pool printed it as.
+      if (table.instants().containsKey(field)) {
+        instants.put(
+            path,
+            row -> params.covers(row) ? table.instant(field, memberAt.apply(row)) : null);
+      }
     }
   }
 
@@ -1241,6 +1289,14 @@ public final class StreamEngine {
             row -> {
               GroupPools.Member member = coveredAt.apply(row);
               return member == null ? List.of() : member.items(field);
+            });
+      }
+      if (lived.measured().contains(field)) {
+        instants.put(
+            path,
+            row -> {
+              GroupPools.Member member = coveredAt.apply(row);
+              return member == null ? null : member.instant(field);
             });
       }
     }
@@ -1346,7 +1402,8 @@ public final class StreamEngine {
     rowPools.put(
         pool.name(),
         new RowPools.Walk(
-            access::tableAt, access.maxMembers(), access.fields(), access.listFields(), false));
+            access::tableAt, access.maxMembers(), access.fields(), access.listFields(),
+            access.measured(), false));
     for (String field : access.fields()) {
       String path = pool.name() + "." + field;
       columns.put(
@@ -1385,7 +1442,8 @@ public final class StreamEngine {
     rowPools.put(
         pool.name(),
         new RowPools.Walk(
-            access::tableAt, access.maxMembers(), access.fields(), access.listFields(), true));
+            access::tableAt, access.maxMembers(), access.fields(), access.listFields(),
+            access.measured(), true));
     for (String field : access.fields()) {
       String path = pool.name() + "." + field;
       columns.put(
@@ -1420,12 +1478,9 @@ public final class StreamEngine {
     };
   }
 
-  /** Put a column under its name, with its elements when it can hold a list. */
+  /** Put a column under its name, with its elements and its dates when it can hold them. */
   private void put(String name, Built built) {
-    columns.put(name, built.column());
-    if (built.items() != null) {
-      items.put(name, built.items());
-    }
+    settle(name, built.column(), built.items(), built.dates());
   }
 
   /** A column {@code gen} alone made: a list column when that generator repeats. */
@@ -1464,6 +1519,9 @@ public final class StreamEngine {
     // Every named field that can number a child, by its dotted name — see
     // StreamDomain#advertiseFields.
     Map<String, ParentCapable> fieldParents = new LinkedHashMap<>();
+    // The one part that makes the whole of the value, when there is just one, and its dates.
+    Config.Gen sole = ListItems.soleItem(spec.items());
+    IntFunction<Long> dates = null;
 
     for (Config.Item item : spec.items()) {
       if (item.constantName() != null) {
@@ -1493,6 +1551,9 @@ public final class StreamEngine {
       String partId = spec.name() + "#p" + unnamed++;
       Built built = buildGen(partId, item.gen(), domain);
       parts.add(built.column());
+      if (item.gen() == sole) {
+        dates = built.dates();
+      }
     }
 
     applyDistinct(MemoryEngine.withFieldsOf(spec), fields);
@@ -1531,7 +1592,7 @@ public final class StreamEngine {
           }
           return text.toString();
         };
-    put(spec.name(), drawnBy(ListItems.soleItem(spec.items()), own));
+    put(spec.name(), drawnBy(sole, own).datedBy(dates));
   }
 
   private void buildCompound(Config.SequenceSpec spec) {
@@ -1603,90 +1664,114 @@ public final class StreamEngine {
   }
 
   /**
-   * A date column some offset measures from answers its instants row by row: a drawn date
-   * rebuilds the row's draw with the dates kept, a walked axis reads its own step. A cell
-   * {@code missing=} blanked has no date, as in memory.
+   * The dates behind an independently drawn column, or {@code null} when its cells are never dates.
+   *
+   * <p>Row {@code i} comes from the very build the column's value came out of — same stream, same
+   * row — so the instant is the date whose text the row printed. A template is asked as well: a
+   * pack may print a date, and only its build knows.
    */
-  private void keepInstants(Config.SequenceSpec spec, Domain domain) {
-    Config.Gen gen = spec.gen();
-    String name = spec.name();
-    if (gen == null
-        || !"date".equals(gen.type())
-        || !offsetSources.contains(name)
-        || Repeat.parse(gen.attrs()) != null) {
-      return;
+  private IntFunction<Long> drawnDates(
+      Config.Gen gen, String streamId, Domain domain, StreamReads from) {
+    if (!"date".equals(gen.type()) && !"template".equals(gen.type())) {
+      return null;
     }
-    Map<String, String> attrs = gen.attrs();
+    return row -> {
+      if (!domain.has(row)) {
+        return null;
+      }
+      List<Long> dates = new ArrayList<>(1);
+      genValues(gen, Seekable.generator(seed, streamId, row), null, row, streamId, from, dates);
+      return Instants.only(dates);
+    };
+  }
+
+  /**
+   * An inline column whose rows read their value by population index, with the date of its {@code
+   * r}-th value beside it, blanked where {@code missing=} blanks the cell.
+   */
+  private Built datedBuilt(
+      Modifier mod,
+      IntFunction<String> valueOf,
+      IntFunction<Long> dateOf,
+      String streamId,
+      Config.Gen gen,
+      Domain domain) {
+    Column raw =
+        row -> {
+          int r = domain.popIndexAt(row);
+          return r < 0 ? null : valueOf.apply(r);
+        };
+    Built built = inlineBuilt(mod, raw, streamId, gen, domain);
+    if (dateOf == null) {
+      return built;
+    }
+    BlankedRow blanked = blankedRow(streamId, gen);
+    return built.datedBy(
+        row -> {
+          int r = domain.popIndexAt(row);
+          Long date = r < 0 ? null : dateOf.apply(r);
+          return date != null && blanked != null && blanked.test(row, nullToEmpty(raw.valueAt(row)))
+              ? (Long) DateOffset.NO_DATE
+              : date;
+        });
+  }
+
+  /**
+   * A date offset standing in a branch — the measurement the in-memory engine's branch builder
+   * makes, with the same draw: the branch's stream keyed by the row. A row with nothing to measure
+   * is an empty part.
+   */
+  private Built branchOffset(Config.Gen gen, String streamId, Domain domain) {
+    String written = gen.attr("format", "").trim();
+    String format = written.isEmpty() ? "L" : written;
+    String printIn = gen.attrs().getOrDefault("local", config.locale());
     StreamReads from = reads;
-    // The cell this column drew, not the one a group may leave in its place later.
-    Column own = columns.get(name);
-    java.util.function.IntPredicate blank = row -> nullToEmpty(own.valueAt(row)).isEmpty();
-    if ("sequential".equals(attrs.get("order"))) {
-      DateGen.Axis axis = DateGen.dateAxis(attrs, localeOf(attrs), nowMillis);
-      boolean cycle = !"false".equals(attrs.get("cycle"));
-      instants.put(
-          name,
-          row -> {
-            int r = blank.test(row) ? StreamDomain.NONE : domain.popIndexAt(row);
-            if (r < 0) {
-              return null;
-            }
-            long k = axis.size() == null ? r : MemoryEngine.sequentialIndex(axis.size(), r, cycle);
-            return io.github.nickliapin.tdc.date.Calendar.toEpochMillis(axis.valueAt(k));
-          });
-      return;
-    }
-    instants.put(name, row -> blank.test(row) ? null : drawnInstant(gen, name, row, from));
+    return new Built(
+            row -> {
+              if (!domain.has(row)) {
+                return null;
+              }
+              PlainDateTime landed = branchOffsetAt(gen.attrs(), streamId, row, from);
+              return landed == null ? "" : DateFormatter.format(landed, format, printIn);
+            })
+        .datedBy(
+            row -> {
+              PlainDateTime landed =
+                  domain.has(row) ? branchOffsetAt(gen.attrs(), streamId, row, from) : null;
+              return landed == null
+                  ? null
+                  : (Long) io.github.nickliapin.tdc.date.Calendar.toEpochMillis(landed);
+            });
   }
 
-  /**
-   * The date behind row {@code row} of a drawn date column, from the very build its text comes
-   * from — same stream, same row — so the instant an offset measures from is the date the row
-   * printed.
-   */
-  private Long drawnInstant(Config.Gen gen, String streamId, int row, StreamReads from) {
-    List<Long> kept = new ArrayList<>(1);
-    MemoryEngine.generate(
-        gen, 1, Seekable.generator(seed, streamId, row), packs, config, nowMillis, baseDir,
-        new LinkedHashMap<>(), kept, from.siblings(), position -> row, streamId, true);
-    return kept.isEmpty() ? null : kept.get(0);
-  }
-
-  /**
-   * Row {@code row} of a date offset standing in a branch — the measurement the in-memory
-   * engine's branch builder makes, with the same draw: the branch's stream keyed by the row.
-   * {@code ""} when the row has nothing to measure.
-   */
-  private String branchOffsetAt(Config.Gen gen, String streamId, int row) {
-    Map<String, String> attrs = gen.attrs();
+  /** The date row {@code row} of a branch's offset lands on, or null when it has none. */
+  private PlainDateTime branchOffsetAt(
+      Map<String, String> attrs, String streamId, int row, StreamReads from) {
     String of = DateOffset.sourceOf(attrs);
     DateStep.OffsetResult parsed = DateStep.parseOffset(attrs.get("plus"));
     DateStep.ColumnOffset byColumn =
         parsed.ok() ? null : DateStep.parseColumnOffset(attrs.get("plus"));
     // An unknown column or a bad plus= is a diagnostic, not a crash.
-    if (!columns.containsKey(of)
+    if (!from.has(of)
         || (byColumn == null && !parsed.ok())
-        || (byColumn != null && !columns.containsKey(byColumn.column()))) {
-      return "";
+        || (byColumn != null && !from.has(byColumn.column()))) {
+      return null;
     }
-    String format = gen.attr("format", "").trim();
-    format = format.isEmpty() ? "L" : format;
-    String printIn = attrs.getOrDefault("local", config.locale());
     String column = streamId.split("#", -1)[0];
-    String text = valueAt(of, row);
+    String text = from.valueAt(of, row);
     if (text == null || text.trim().isEmpty()) {
-      return "";
+      return null;
     }
-    PlainDateTime start = DateOffset.startOfRow(column, attrs, instants.get(of), row, text);
+    PlainDateTime start = DateOffset.startOfRow(column, attrs, from.instantsOf(of), row, text);
     if (start == null) {
-      return "";
+      return null;
     }
     PlainDateTime landed;
     if (byColumn != null) {
       Long steps =
-          DateOffset.stepsFromColumn(column, byColumn, valueAt(byColumn.column(), row), row);
+          DateOffset.stepsFromColumn(column, byColumn, from.valueAt(byColumn.column(), row), row);
       if (steps == null) {
-        return "";
+        return null;
       }
       landed = DateStep.addStep(start, byColumn.unit(), steps);
     } else {
@@ -1700,7 +1785,7 @@ public final class StreamEngine {
     if (!io.github.nickliapin.tdc.date.Calendar.inPrintableYears(landed)) {
       throw DateOffset.outsideTheCalendar(column, row);
     }
-    return DateFormatter.format(landed, format, printIn);
+    return landed;
   }
 
   // ── one generator ────────────────────────────────────────────────────────────────────────
@@ -1732,7 +1817,7 @@ public final class StreamEngine {
     // A date offset inside a `<case>` or an `if=` branch reads only its own row, as the
     // whole-column one does: the same measurement, asked only for the rows the branch holds.
     if (DateOffset.isOffset(gen)) {
-      return new Built(row -> domain.has(row) ? branchOffsetAt(gen, streamId, row) : null);
+      return branchOffset(gen, streamId, domain);
     }
     // A formula in a branch reads only its own row: the same lazy column a whole-column formula
     // is, asked only for the rows the branch holds.
@@ -1835,21 +1920,17 @@ public final class StreamEngine {
     // The same rule over a date range. The axis is arithmetic rather than a list, which is what
     // lets this stay seekable and bounded however long the range is.
     if ("date".equals(type) && "sequential".equals(attrs.get("order"))) {
-      DateGen.Axis axis =
-          DateGen.dateAxis(attrs, localeOf(attrs), nowMillis);
+      DateGen.Axis axis = DateGen.dateAxis(attrs, localeOf(attrs), nowMillis);
       boolean cycle = !"false".equals(attrs.get("cycle"));
-      return inlineBuilt(
+      // An OPEN axis has no size and never wraps: row r is simply the r-th step.
+      java.util.function.IntToLongFunction stepAt =
+          r -> axis.size() == null ? r : MemoryEngine.sequentialIndex(axis.size(), r, cycle);
+      return datedBuilt(
           mod,
-              row -> {
-                int r = domain.popIndexAt(row);
-                if (r < 0) {
-                  return null;
-                }
-                // An OPEN axis has no size and never wraps: row r is simply the r-th step.
-                return axis.size() == null
-                    ? axis.at(r)
-                    : axis.at(MemoryEngine.sequentialIndex(axis.size(), r, cycle));
-              },
+          r -> axis.at(stepAt.applyAsLong(r)),
+          r ->
+              io.github.nickliapin.tdc.date.Calendar.toEpochMillis(
+                  axis.valueAt(stepAt.applyAsLong(r))),
           streamId,
           gen,
           domain);
@@ -2110,7 +2191,8 @@ public final class StreamEngine {
                         gen, Seekable.generator(seed, streamId, row), null, row, streamId, from))
                 : null;
     return new Built(
-        column, null, anomalyFlagName(attrs), anomalyFlagColumn(streamId, gen, domain));
+            column, null, anomalyFlagName(attrs), anomalyFlagColumn(streamId, gen, domain))
+        .datedBy(drawnDates(gen, streamId, domain, from));
   }
 
   /** The companion column named by {@code anomaly_flag=}, or {@code null} when there is none. */
@@ -2142,12 +2224,8 @@ public final class StreamEngine {
     // stream, which is not the draw that spiked the value: a pack body, a file or a length group
     // flagged rows its value never moved on, and left real spikes unflagged.
     boolean inline = INLINE_TYPES.contains(gen.type()) || raw != null;
-    double p = anomaly.probability();
-    // `missing_when=` narrows WHICH rows can be blanked, so the flag has to read the same
-    // condition or it goes back to disagreeing with the value on every row the condition
-    // excludes.
-    Imperfections.Missing parsed = Imperfections.parseMissing(gen.attrs());
-    Imperfections.Missing missing = parsed != null && parsed.probability() > 0 ? parsed : null;
+    SpikedRow spike = spikedRow(streamId, gen);
+    BlankedRow blanked = blankedRow(streamId, gen);
     StreamReads from = reads;
     return row -> {
       if (!domain.has(row)) {
@@ -2158,25 +2236,57 @@ public final class StreamEngine {
         // exactly as it was, and so is a 0 or anything at a factor of 1 — the printed value did
         // not move, so there is no outlier to label. `raw` is the value BEFORE the modifiers ran,
         // because once `missing=` has blanked a cell a word and a spiked number look alike.
-        String outlier =
-            raw != null && Seekable.uniforms(seed, streamId + "#anom", row, 1)[0] < p
-                ? Imperfections.spikeOf(raw.valueAt(row), anomaly.factor())
-                : null;
-        if (missing != null) {
-          // The condition reads the value the blanking pass would see — after the spike,
-          // exactly as the in-memory pass does. A cell `missing=` blanked has no spike to label.
-          String before = raw == null ? "" : raw.valueAt(row);
-          String value = outlier != null ? outlier : before == null ? "" : before;
-          if (missingEligible(missing, row, value, from)
-              && Seekable.uniforms(seed, streamId + "#miss", row, 1)[0] < missing.probability()) {
-            return "false";
-          }
-        }
-        return String.valueOf(outlier != null);
+        // And a cell `missing=` blanked has no spike left to label.
+        String before = raw == null ? "" : nullToEmpty(raw.valueAt(row));
+        return String.valueOf(
+            raw != null
+                && spike.of(row, before) != null
+                && (blanked == null || !blanked.test(row, before)));
       }
       boolean[] spiked = new boolean[1];
       genValues(gen, Seekable.generator(seed, streamId, row), spiked, row, streamId, from);
       return String.valueOf(spiked[0]);
+    };
+  }
+
+  /** What {@code anomaly=} made of a row's value, off the keyed draw; null when nothing. */
+  private interface SpikedRow {
+    String of(int row, String raw);
+  }
+
+  /** Whether {@code missing=} blanked a row whose generator made the given value. */
+  private interface BlankedRow {
+    boolean test(int row, String raw);
+  }
+
+  /** The spikes of a column built here: the one helper every road spikes by, so a label agrees. */
+  private SpikedRow spikedRow(String streamId, Config.Gen gen) {
+    Imperfections.Anomaly anomaly = Imperfections.parseAnomaly(gen.attrs());
+    return (row, raw) ->
+        anomaly != null
+                && Seekable.uniforms(seed, streamId + "#anom", row, 1)[0] < anomaly.probability()
+            ? Imperfections.spikeOf(raw, anomaly.factor())
+            : null;
+  }
+
+  /**
+   * The rows of a column built here that {@code missing=} blanks, off the same draws the column's
+   * modifier makes. Null when the generator has no {@code missing=}.
+   *
+   * <p>{@code missing_when=} narrows WHICH rows can be blanked, and reads the value the blanking
+   * pass would see — after the spike, exactly as the in-memory pass does.
+   */
+  private BlankedRow blankedRow(String streamId, Config.Gen gen) {
+    Imperfections.Missing missing = Imperfections.parseMissing(gen.attrs());
+    if (missing == null || missing.probability() <= 0) {
+      return null;
+    }
+    SpikedRow spike = spikedRow(streamId, gen);
+    StreamReads from = reads;
+    return (row, raw) -> {
+      String outlier = spike.of(row, raw);
+      return missingEligible(missing, row, outlier == null ? raw : outlier, from)
+          && Seekable.uniforms(seed, streamId + "#miss", row, 1)[0] < missing.probability();
     };
   }
 
@@ -2211,17 +2321,29 @@ public final class StreamEngine {
       int row,
       String streamId,
       StreamReads from) {
+    return genValues(gen, prng, flagsOut, row, streamId, from, null);
+  }
+
+  /** The same, putting the date the value was printed from into {@code dates} when it is one. */
+  private List<String> genValues(
+      Config.Gen gen,
+      Prng.Sfc32 prng,
+      boolean[] flagsOut,
+      int row,
+      String streamId,
+      StreamReads from,
+      List<Long> dates) {
     // An http generator reads the run's session, which only this engine holds; it is made
     // current for the one call. Nothing else reads it, so nothing else pays for it.
     if ("http".equals(gen.type())) {
       HttpColumn.Session.Scope current = http.enter();
       try {
-        return genValuesHere(gen, prng, flagsOut, row, streamId, from);
+        return genValuesHere(gen, prng, flagsOut, row, streamId, from, dates);
       } finally {
         current.close();
       }
     }
-    return genValuesHere(gen, prng, flagsOut, row, streamId, from);
+    return genValuesHere(gen, prng, flagsOut, row, streamId, from, dates);
   }
 
   private List<String> genValuesHere(
@@ -2230,10 +2352,11 @@ public final class StreamEngine {
       boolean[] flagsOut,
       int row,
       String streamId,
-      StreamReads from) {
+      StreamReads from,
+      List<Long> dates) {
     return MemoryEngine.oneRowValues(
         gen, prng, packs, config, nowMillis, baseDir, from.siblings(),
-        PerRow.Stream.oneRow(seed, streamId, row).withInstants(from::instantsOf), flagsOut);
+        PerRow.Stream.oneRow(seed, streamId, row).withInstants(from::instantsOf), flagsOut, dates);
   }
 
   /**
@@ -2283,15 +2406,15 @@ public final class StreamEngine {
             null,
             null);
     inner.buildColumns();
-    Column raw =
-        row -> {
-          int at = domain.popIndexAt(row);
-          if (at < 0) {
-            return null;
-          }
-          return Interpolate.apply(output, inject, inner.lookup(at));
-        };
-    return inlineBuilt(mod, raw, streamId, gen, domain);
+    // A body that prints one column and nothing else prints that column's date.
+    String printed = Interpolate.soleReference(output, inject);
+    return datedBuilt(
+        mod,
+        at -> Interpolate.apply(output, inject, inner.lookup(at)),
+        printed == null ? null : inner.instants.get(printed),
+        streamId,
+        gen,
+        domain);
   }
 
   private boolean wholeColumnTemplatePack(Config.Gen gen) {
@@ -2572,8 +2695,9 @@ public final class StreamEngine {
               return c < 0 ? List.of() : resolvers.get(c).itemsAt(row);
             }
             : null;
+    IntFunction<Long> dates = datesOfPart(dealt, resolvers);
     if (flagName == null) {
-      return new Built(column, null, null, null, elements);
+      return new Built(column, null, null, null, elements, dates);
     }
     // The label reads the SAME deal the value does, so the two cannot disagree on any row — that
     // is the point of a ground-truth column.
@@ -2585,17 +2709,36 @@ public final class StreamEngine {
           int c = dealt.partAt(row);
           return c < 0 ? null : String.valueOf(cases.get(c).anomaly());
         },
-        elements);
+        elements,
+        dates);
   }
 
   /**
    * A case body assembled from its pieces — literal text, a generator, a nested mix or switch: the
-   * value it gives a row, and the elements in it.
+   * value it gives a row, the elements in it, and the date it was printed from.
    */
   private interface CaseResolver {
     String valueAt(int row);
 
     List<String> itemsAt(int row);
+
+    /** The date behind each row, or null when the case can never print one. */
+    IntFunction<Long> dates();
+  }
+
+  /**
+   * The date behind each row of a column whose rows are divided among {@code cases}, or null when
+   * none of them can print one.
+   */
+  private static IntFunction<Long> datesOfPart(Partition rows, List<CaseResolver> cases) {
+    if (cases.stream().allMatch(c -> c.dates() == null)) {
+      return null;
+    }
+    return row -> {
+      int c = rows.partAt(row);
+      IntFunction<Long> dates = c < 0 ? null : cases.get(c).dates();
+      return dates == null ? null : dates.apply(row);
+    };
   }
 
   private CaseResolver caseResolver(Config.Case caseSpec, String streamId, Domain domain) {
@@ -2640,6 +2783,11 @@ public final class StreamEngine {
       @Override
       public List<String> itemsAt(int row) {
         return whole != null ? whole.elementsAt(row) : ListItems.ofCell(valueAt(row), null);
+      }
+
+      @Override
+      public IntFunction<Long> dates() {
+        return whole == null ? null : whole.dates();
       }
     };
   }
@@ -2686,6 +2834,16 @@ public final class StreamEngine {
           row -> {
             int winner = rows.winnerAt(row);
             return winner < 0 ? List.of() : branches.get(winner).elementsAt(row);
+          });
+    }
+    // And which date the row was printed from.
+    if (branches.stream().anyMatch(branch -> branch.dates() != null)) {
+      instants.put(
+          spec.name(),
+          row -> {
+            int winner = rows.winnerAt(row);
+            IntFunction<Long> dates = winner < 0 ? null : branches.get(winner).dates();
+            return dates == null ? null : dates.apply(row);
           });
     }
 
@@ -2774,18 +2932,14 @@ public final class StreamEngine {
           int k = rows.partAt(row);
           return k < 0 ? null : resolvers.get(k).valueAt(row);
         };
-    if (!ListItems.switchHoldsList(sw)) {
-      return new Built(column);
-    }
-    return new Built(
-        column,
-        null,
-        null,
-        null,
-        row -> {
-          int k = rows.partAt(row);
-          return k < 0 ? List.of() : resolvers.get(k).itemsAt(row);
-        });
+    IntFunction<List<String>> elements =
+        ListItems.switchHoldsList(sw)
+            ? row -> {
+              int k = rows.partAt(row);
+              return k < 0 ? List.of() : resolvers.get(k).itemsAt(row);
+            }
+            : null;
+    return new Built(column, null, null, null, elements, datesOfPart(rows, resolvers));
   }
 
   // ── distinct ─────────────────────────────────────────────────────────────────────────────
@@ -2832,6 +2986,7 @@ public final class StreamEngine {
               for (Map.Entry<String, Column> entry : fields.entrySet()) {
                 values.put(entry.getKey(), entry.getValue().valueAt(row));
               }
+              Map<String, SettledCells.Drawn> redrawn = new HashMap<>();
               for (List<String> group : groups) {
                 Set<String> seen = new LinkedHashSet<>();
                 for (String fieldName : group) {
@@ -2854,16 +3009,20 @@ public final class StreamEngine {
                               + " attempts — its source likely has too few distinct values.");
                     }
                     String key = spec.name() + "." + fieldName + "#d" + attempt;
+                    List<Long> date = new ArrayList<>(1);
                     value =
                         first(
                             genValues(
-                                gen, Seekable.generator(seed, key, row), null, row, key, live));
+                                gen, Seekable.generator(seed, key, row), null, row, key, live,
+                                date));
+                    redrawn.put(
+                        fieldName, new SettledCells.Drawn(value, null, Instants.only(date)));
                   }
                   values.put(fieldName, value);
                   seen.add(value);
                 }
               }
-              return new RowRepair.Repaired(row, values, Map.of());
+              return new RowRepair.Repaired(row, values, redrawn);
             });
 
     Set<String> repaired = new LinkedHashSet<>();
@@ -2871,9 +3030,11 @@ public final class StreamEngine {
       repaired.addAll(group);
     }
     for (String fieldName : repaired) {
+      String path = spec.name() + "." + fieldName;
       put(
-          spec.name() + "." + fieldName,
-          drawnBy(genByField.get(fieldName), row -> repair.at(row).values().get(fieldName)));
+          path,
+          drawnBy(genByField.get(fieldName), row -> repair.at(row).values().get(fieldName))
+              .datedBy(redrawnDates(repair, fieldName, instants.get(path))));
     }
   }
 
@@ -2883,10 +3044,10 @@ public final class StreamEngine {
     /**
      * One row's answer, kept whole so a reader never sees one row's number beside another's values.
      *
-     * @param redrawn what joins each value the repair drew again, by member
+     * @param redrawn each value the repair drew again, by member
      */
     record Repaired(
-        int row, Map<String, String> values, Map<String, ListItems.Redrawn> redrawn) {}
+        int row, Map<String, String> values, Map<String, SettledCells.Drawn> redrawn) {}
 
     private final IntFunction<Repaired> compute;
     private volatile Repaired last = new Repaired(-1, Map.of(), Map.of());

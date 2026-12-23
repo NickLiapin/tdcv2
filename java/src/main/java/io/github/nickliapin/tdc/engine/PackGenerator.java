@@ -7,9 +7,11 @@ import io.github.nickliapin.tdc.packs.PackBody;
 import io.github.nickliapin.tdc.prng.Prng;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The body of a pack generator, built for a column: one value per position.
@@ -54,6 +56,8 @@ final class PackGenerator {
    * @param above the columns that stand already, over the same rows, and the elements of those that
    *     are lists
    * @param aboveInstants the instants kept beside them
+   * @param measured the columns somebody OUTSIDE the body measures a date from: the one it prints.
+   *     They keep their instants, as the ones measured from inside do.
    */
   record Build(
       Prng.Sfc32 prng,
@@ -61,7 +65,8 @@ final class PackGenerator {
       List<Config.SequenceSpec> siblings,
       Map<String, Long[]> instants,
       MemoryEngine.RunColumns above,
-      Map<String, Long[]> aboveInstants) {}
+      Map<String, Long[]> aboveInstants,
+      Set<String> measured) {}
 
   /**
    * One value of the pack per position.
@@ -70,6 +75,8 @@ final class PackGenerator {
    *     other sequence: without them a weighted pack column MOVED when an unrelated sequence was
    *     added in front of it, and the same pack in two columns drew alike. The ROW is part of it when
    *     the body is built for one row, or every row would draw the same.
+   * @param instants when given, receives the date behind each value of a body that prints one column
+   *     and nothing else
    */
   static List<String> values(
       DataPacks.Entry entry,
@@ -78,8 +85,11 @@ final class PackGenerator {
       Prng.Sfc32 prng,
       Run outer,
       String seed,
-      boolean oneRow) {
+      boolean oneRow,
+      List<Long> instants) {
     PackBody body = entry.body();
+    String printed =
+        instants == null ? null : Interpolate.soleReference(body.output(), body.inject());
     // A build of its own: no pools, no groups. What it interpolates is marked the way ITS file says,
     // never the way the config does.
     Run run = outer.with(bodyConfig(outer.config(), seed, body.inject(), body.sequences()));
@@ -91,23 +101,27 @@ final class PackGenerator {
         PerRow.Stream stream = PerRow.Stream.of(seed, SINGLE_NAME + "#p0", null, false);
         return MemoryEngine.columnValues(
             body.single(), count, prng, run.packs(), run.config(), run.nowMillis(), run.baseDir(),
-            new LinkedHashMap<>(), oneRow ? stream.forOneRow() : stream, null, null);
+            new LinkedHashMap<>(), oneRow ? stream.forOneRow() : stream, null, instants, null);
       }
       // Any other is built with no stream at all, so what it lays out is dealt under a key drawn
       // from the generator.
       return MemoryEngine.generate(
           body.single(), count, prng, run.packs(), run.config(), run.nowMillis(), run.baseDir(),
-          new LinkedHashMap<>());
+          new LinkedHashMap<>(), instants);
     }
 
     Pinned pinned = pin(body.sequences(), caller.attrs());
     Build build =
         new Build(
             prng, oneRow, pinned.specs(), new LinkedHashMap<>(), new MemoryEngine.RunColumns(),
-            Map.of());
+            Map.of(), printed == null ? Set.of() : Set.of(printed));
     run = run.with(bodyConfig(run.config(), seed, body.inject(), pinned.specs()));
     MemoryEngine.RunColumns columns = MemoryEngine.buildBody(run, count, build);
     PackValid.enforce(body, pinned, columns, build, count, run);
+    Long[] dates = printed == null ? null : build.instants().get(printed);
+    if (dates != null) {
+      instants.addAll(Arrays.asList(dates));
+    }
 
     List<String> out = new ArrayList<>(count);
     for (int row = 0; row < count; row++) {

@@ -32,6 +32,13 @@ public final class DateOffset {
 
   private DateOffset() {}
 
+  /**
+   * The instant of a cell that came from a date generator and holds no date: {@code missing=}
+   * blanked it. Not the same as no instant at all, which says the text is all there is to read:
+   * {@code missing_as="N/A"} prints a word nobody may mistake for a date that TDC failed to read.
+   */
+  public static final long NO_DATE = Long.MIN_VALUE;
+
   /** The offset column, and its own instants when a third column measures from it. */
   public record Column(String[] values, Long[] instants) {}
 
@@ -309,18 +316,21 @@ public final class DateOffset {
    * <p>Three readings, in this order:
    *
    * <ol>
-   *   <li><b>The instant the source column kept.</b> A {@code <gen type="date">} this engine built
-   *       remembers what it generated, so the offset works from the value and {@code format=} is
-   *       free to be anything at all — the cell may read {@code March 2} or {@code 02.03.2026} and
-   *       the arithmetic is the same either way.
-   *   <li><b>No instant on a column that carries them.</b> {@code missing="0.1"} blanked that cell:
-   *       the column HAS a date for other rows and none for this one. The offset has nothing to
-   *       measure and the cell stays empty.
-   *   <li><b>The text, read as ISO.</b> A date that came from a file or a pack has only its
-   *       spelling left. The ISO form has one reading in every locale, so it is accepted; anything
-   *       else is refused rather than guessed at, because {@code 02/03/2026} is the 2nd of March in
-   *       one locale and the 3rd of February in another.
+   *   <li><b>The instant the cell was printed from.</b> A date this engine generated is remembered,
+   *       so the offset works from the value and {@code format=} is free to be anything at all —
+   *       the cell may read {@code March 2} or {@code 02.03.2026} and the arithmetic is the same
+   *       either way.
+   *   <li><b>A date generator's cell with no date in it</b> ({@link #NO_DATE}). {@code
+   *       missing="0.1"} blanked it, perhaps with a word ({@code missing_as="N/A"}). The offset has
+   *       nothing to measure and the cell stays empty.
+   *   <li><b>The text, read as ISO.</b> A cell no date generator made — a line of a file, a word of
+   *       a list — has only its spelling. The ISO form has one reading in every locale, so it is
+   *       accepted; anything else is refused rather than guessed at, because {@code 02/03/2026} is
+   *       the 2nd of March in one locale and the 3rd of February in another.
    * </ol>
+   *
+   * <p>Asked cell by cell, because one column can hold both kinds: one {@code <case>} draws a date
+   * and the other prints a fixed one.
    */
   public static PlainDateTime startOfRow(
       String name, Map<String, String> attrs, Long[] instants, int i, String text) {
@@ -335,9 +345,9 @@ public final class DateOffset {
    */
   public static PlainDateTime startOfRow(
       String name, Map<String, String> attrs, IntFunction<Long> instantAt, int i, String text) {
-    if (instantAt != null) {
-      Long kept = instantAt.apply(i);
-      return kept == null ? null : Calendar.fromEpochMillis(kept);
+    Long kept = instantAt == null ? null : instantAt.apply(i);
+    if (kept != null) {
+      return kept == NO_DATE ? null : Calendar.fromEpochMillis(kept);
     }
     try {
       return DateParse.dateTime(text.trim()).value();

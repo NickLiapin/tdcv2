@@ -246,7 +246,8 @@ final class PackValid {
             run.with(PackGenerator.bodyConfig(config, seed, config.inject(), only)),
             rows.size(),
             new PackGenerator.Build(
-                build.prng(), build.oneRow(), build.siblings(), instants, above, aboveInstants)),
+                build.prng(), build.oneRow(), build.siblings(), instants, above, aboveInstants,
+                build.measured())),
         instants);
   }
 

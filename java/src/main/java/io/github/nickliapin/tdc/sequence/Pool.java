@@ -36,17 +36,26 @@ public final class Pool {
    * never for a whole member at once.
    *
    * @param lists field → one member's elements, for the fields that can hold a list
+   * @param instants field → the date each member's cell was printed from, for the fields a date
+   *     offset measures from
    */
   public record Table(
       String name,
       int count,
       List<String> fields,
       Map<String, List<String>> columns,
-      Map<String, IntFunction<List<String>>> lists) {
+      Map<String, IntFunction<List<String>>> lists,
+      Map<String, Long[]> instants) {
 
-    /** A table with no list in any of its fields. */
+    /** A table with nothing beside its text: no list in any of its fields, and no date kept. */
     public Table(String name, int count, List<String> fields, Map<String, List<String>> columns) {
-      this(name, count, fields, columns, Map.of());
+      this(name, count, fields, columns, Map.of(), Map.of());
+    }
+
+    /** The date member {@code m}'s {@code field} was printed from; null when none is known. */
+    public Long instant(String field, int m) {
+      Long[] kept = instants.get(field);
+      return kept == null ? null : kept[m];
     }
 
     /** Member {@code m}'s elements in {@code field}; null when the field cannot hold a list. */

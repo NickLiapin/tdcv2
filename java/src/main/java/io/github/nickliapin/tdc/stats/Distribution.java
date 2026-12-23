@@ -56,6 +56,45 @@ public final class Distribution {
 
   private Distribution() {}
 
+  /** What each distribution reads, in the order they are written about. */
+  private record Reads(String name, String params) {}
+
+  private static final List<Reads> PARAMS_OF =
+      List.of(
+          new Reads("normal", "mean, sd"),
+          new Reads("lognormal", "meanlog, sdlog"),
+          new Reads("exponential", "rate"),
+          new Reads("pareto", "alpha, xmin"),
+          new Reads("weibull", "shape, scale"),
+          new Reads("poisson", "lambda"),
+          new Reads("zipf", "n, s"),
+          new Reads("gamma", "shape, scale"),
+          new Reads("beta", "alpha, beta"));
+
+  /**
+   * What to write for the distribution {@code name}; for a name nobody knows, what there is to
+   * choose.
+   */
+  public static String hint(String name) {
+    for (Reads known : PARAMS_OF) {
+      if (known.name().equals(name)) {
+        return name
+            + " takes "
+            + known.params().replace(", ", " and ")
+            + ". Optional: decimals, min, max.";
+      }
+    }
+    StringBuilder all = new StringBuilder();
+    for (Reads known : PARAMS_OF) {
+      all.append(all.length() == 0 ? "" : ", ")
+          .append(known.name())
+          .append(" (")
+          .append(known.params())
+          .append(')');
+    }
+    return "Distributions: " + all + ". Optional: decimals, min, max.";
+  }
+
   /** How many uniforms {@link #sample} needs for this spec. */
   public static Spec parse(Map<String, String> attrs) {
     String name = attrs.get("distribution");

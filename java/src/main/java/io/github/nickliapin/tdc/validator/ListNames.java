@@ -58,10 +58,40 @@ final class ListNames {
             lists.add(pool + "." + field);
           }
         });
+    lists.addAll(ofRows(env, byPool));
+    return lists;
+  }
+
+  /** The lists among the columns of the rows, under the names the rows read them by. */
+  private static List<String> ofRows(
+      TDCParser.OpenCloseElementContext env, Map<String, List<String>> byPool) {
+    List<String> lists = new ArrayList<>();
     for (TDCParser.OpenCloseElementContext column : Validator.memberNodes(env)) {
       lists.addAll(namesOfLists(column, byPool));
     }
     return lists;
+  }
+
+  /**
+   * The lists a gen can name from where it stands: in the rows, or among the members of {@code
+   * pool} — which see the row's own only when {@code seesRow}.
+   *
+   * <p>Exact, where {@link #inColumns} only lets a name through: outside its pool, the bare name of
+   * a member that repeats is another column's.
+   */
+  static Set<String> inReach(
+      TDCParser.OpenCloseElementContext env,
+      Map<String, List<String>> byPool,
+      String pool,
+      boolean seesRow) {
+    Set<String> names = new LinkedHashSet<>();
+    if (pool != null) {
+      names.addAll(byPool.getOrDefault(pool, List.of()));
+    }
+    if (pool == null || seesRow) {
+      names.addAll(ofRows(env, byPool));
+    }
+    return names;
   }
 
   /** The names of one column that are lists, the record of a pool it draws included. */

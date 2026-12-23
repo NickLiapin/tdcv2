@@ -2,13 +2,7 @@ package io.github.nickliapin.tdc.sequence;
 
 import io.github.nickliapin.tdc.generators.Repeat;
 import io.github.nickliapin.tdc.model.Config;
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.function.IntFunction;
-import java.util.function.Supplier;
 
 /**
  * A list column's elements, beside its joined text.
@@ -126,79 +120,5 @@ public final class ListItems {
       return mixHoldsList(spec.mix());
     }
     return spec.isSwitch() && switchHoldsList(spec.switchSpec());
-  }
-
-  /** What joins the value a {@code <distinct>} group drew again on one row. */
-  public record Redrawn(String separator) {}
-
-  /**
-   * A {@code <distinct>} member once its group settled it: a row the group left alone keeps its
-   * elements, and a row it drew again has the elements of the new draw. {@code redrawnAt} answers
-   * null for a row left alone.
-   */
-  public static IntFunction<List<String>> redrawn(
-      IntFunction<List<String>> before,
-      IntFunction<String> after,
-      IntFunction<Redrawn> redrawnAt) {
-    return row -> {
-      Redrawn again = redrawnAt.apply(row);
-      return again == null ? before.apply(row) : ofCell(after.apply(row), again.separator());
-    };
-  }
-
-  /**
-   * A {@code <uniq>} member once its group moved its cells: the elements move with the cell.
-   *
-   * <p>{@code moved} names the rows whose cells may have changed, in row order. Between them the
-   * column holds the same texts as before, so each row takes the elements of the first row, not
-   * taken yet, that held its text. Two equal texts are two equal cells, so which of the two is taken
-   * does not matter.
-   */
-  public static IntFunction<List<String>> moved(
-      IntFunction<List<String>> before,
-      IntFunction<String> textBefore,
-      IntFunction<String> textAfter,
-      Supplier<int[]> moved) {
-    return new IntFunction<>() {
-      /** Worked out on the first list read, once, whichever thread asks. */
-      private volatile Map<Integer, Integer> from;
-
-      @Override
-      public List<String> apply(int row) {
-        Map<Integer, Integer> sources = from;
-        if (sources == null) {
-          synchronized (this) {
-            sources = from;
-            if (sources == null) {
-              sources = sourceRows(textBefore, textAfter, moved.get());
-              from = sources;
-            }
-          }
-        }
-        return before.apply(sources.getOrDefault(row, row));
-      }
-    };
-  }
-
-  private static Map<Integer, Integer> sourceRows(
-      IntFunction<String> before, IntFunction<String> after, int[] rows) {
-    Map<String, Deque<Integer>> holders = new HashMap<>();
-    for (int row : rows) {
-      holders.computeIfAbsent(textOf(before, row), text -> new ArrayDeque<>()).add(row);
-    }
-    Map<Integer, Integer> from = new HashMap<>();
-    for (int row : rows) {
-      Deque<Integer> held = holders.get(textOf(after, row));
-      Integer source = held == null ? null : held.poll();
-      if (source != null) {
-        from.put(row, source);
-      }
-    }
-    return from;
-  }
-
-  private static String textOf(IntFunction<String> column, int row) {
-    String text = column.apply(row);
-    return text == null ? "" : text;
   }
 }

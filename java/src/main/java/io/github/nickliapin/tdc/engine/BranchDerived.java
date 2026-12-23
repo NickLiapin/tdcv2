@@ -9,9 +9,7 @@ import io.github.nickliapin.tdc.generators.Formula;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.prng.Prng;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.function.IntFunction;
 
 /**
@@ -131,74 +129,5 @@ final class BranchDerived {
       instants.addAll(java.util.Arrays.asList(stamps));
     }
     return out;
-  }
-
-  /**
-   * Every column some date offset measures from, wherever the offset stands — a whole column, a
-   * {@code <case>} at any depth, an {@code if=} branch. Those columns keep the instant they
-   * generated, so the offset works from the value whatever {@code format=} spelled it as.
-   */
-  static Set<String> offsetSources(Config config) {
-    return offsetSources(config.sequences());
-  }
-
-  /** The same over a list of sequences: a pack's body. */
-  static Set<String> offsetSources(List<Config.SequenceSpec> specs) {
-    Set<String> out = new LinkedHashSet<>();
-    offsetSources(specs, out);
-    return out;
-  }
-
-  private static void offsetSources(List<Config.SequenceSpec> specs, Set<String> out) {
-    for (Config.SequenceSpec spec : specs) {
-      // A member of a per-row pool may measure from a column of its row — the visit after the
-      // patient's own admission — so that column has to keep its instants too.
-      if (spec.rowPool() != null) {
-        offsetSources(spec.rowPool().sequences(), out);
-      }
-      visit(spec.gen(), out);
-      if (spec.branches() != null) {
-        for (Config.Branch branch : spec.branches()) {
-          visit(branch.gen(), out);
-        }
-      }
-      if (spec.mix() != null) {
-        for (Config.Case c : spec.mix().cases()) {
-          visitCase(c, out);
-        }
-      }
-      if (spec.switchSpec() != null) {
-        visitSwitch(spec.switchSpec(), out);
-      }
-    }
-  }
-
-  private static void visit(Config.Gen gen, Set<String> out) {
-    if (DateOffset.isOffset(gen)) {
-      out.add(DateOffset.sourceOf(gen.attrs()));
-    }
-  }
-
-  private static void visitCase(Config.Case c, Set<String> out) {
-    for (Config.CasePart part : c.parts()) {
-      if (part.gen() != null) {
-        visit(part.gen(), out);
-      } else if (part.mix() != null) {
-        for (Config.Case inner : part.mix().cases()) {
-          visitCase(inner, out);
-        }
-      } else if (part.switchSpec() != null) {
-        visitSwitch(part.switchSpec(), out);
-      }
-    }
-  }
-
-  private static void visitSwitch(Config.Switch sw, Set<String> out) {
-    for (Config.SwitchEntry entry : sw.entries()) {
-      visitCase(entry.value(), out);
-    }
-    if (sw.fallback() != null) {
-      visitCase(sw.fallback(), out);
-    }
   }
 }

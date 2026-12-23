@@ -3,6 +3,7 @@ package io.github.nickliapin.tdc.pattern;
 import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.stats.Distribution;
 import io.github.nickliapin.tdc.lib.Fixed;
+import io.github.nickliapin.tdc.lib.Numbers;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -46,9 +47,18 @@ public final class PatternGen {
   private final Density density;
   private final double spread;
   private final int decimals;
+  /** The value axis, {@code y_range=}: what {@code spread} adds never carries a value past it. */
+  private final double[] axis;
 
   private PatternGen(
-      Kind kind, Curve curve, Curve lower, Curve upper, Density density, double spread, int decimals) {
+      Kind kind,
+      Curve curve,
+      Curve lower,
+      Curve upper,
+      Density density,
+      double spread,
+      int decimals,
+      double[] axis) {
     this.kind = kind;
     this.curve = curve;
     this.lower = lower;
@@ -56,6 +66,7 @@ public final class PatternGen {
     this.density = density;
     this.spread = spread;
     this.decimals = decimals;
+    this.axis = axis;
   }
 
   public static List<String> generate(
@@ -122,23 +133,33 @@ public final class PatternGen {
         // ends land on; absent, the whole y_range. Typed points already carry the 0..100 board,
         // which is why fit= is refused beside them (TDC300).
         double[] target = fit(attrs.get("fit"), yRange);
-        gen = fromFile(src.trim(), baseDir, roots, attrs, target, decimals, interp, spread);
+        gen =
+            fromFile(src.trim(), baseDir, roots, attrs, target, decimals, interp, spread, yRange);
       } else {
         Curve c = Curve.of(points(pointsRaw), yRange, decimals, null, interp);
-        gen = new PatternGen(Kind.SIGNAL, c, null, null, null, spread, decimals);
+        gen = new PatternGen(Kind.SIGNAL, c, null, null, null, spread, decimals, yRange);
       }
     }
 
     if (!"density".equals(mode(attrs.get("mode")))) {
       return gen;
     }
-    if (spread > 0) {
-      throw new IllegalArgumentException(
-          "pattern: \"spread\" has no meaning with mode=\"density\" — the drawing itself sets the scatter");
-    }
+    refuseSpreadInDensity(spread);
     // A band contributes its top edge: the outline is the distribution, whatever its floor does.
     Curve source = gen.kind == Kind.CORRIDOR ? gen.upper : gen.curve;
-    return new PatternGen(Kind.DENSITY, null, null, null, Density.of(source), 0, decimals);
+    return new PatternGen(Kind.DENSITY, null, null, null, Density.of(source), 0, decimals, null);
+  }
+
+  /**
+   * {@code spread=} beside {@code mode="density"}: refused by the run and by {@code check}, in one
+   * sentence.
+   */
+  public static void refuseSpreadInDensity(double spread) {
+    if (spread > 0) {
+      throw new IllegalArgumentException(
+          "pattern: \"spread\" has no meaning with mode=\"density\" — the drawing itself sets the "
+              + "scatter");
+    }
   }
 
   /**
@@ -153,10 +174,11 @@ public final class PatternGen {
       java.nio.file.Path baseDir,
       java.util.List<java.nio.file.Path> roots,
       Map<String, String> attrs,
-      double[] yRange,
+      double[] target,
       int decimals,
       Curve.Interp interp,
-      double spread) {
+      double spread,
+      double[] axis) {
     // The same resolution a file source gets, so a drawing may live in a data folder too.
     java.nio.file.Path path =
         io.github.nickliapin.tdc.generators.FileGen.resolve(src, baseDir, roots);
@@ -175,22 +197,23 @@ public final class PatternGen {
       // its upper third means the upper third. Only a vector file has no trustworthy frame — an
       // editor crops the viewBox to the artwork — so only there is the ink measured.
       return fromEnvelope(
-          traced, yRange, decimals, interp, spread, new double[] {0, image.height() - 1});
+          traced, target, decimals, interp, spread, new double[] {0, image.height() - 1}, axis);
     }
 
     SvgPath.Envelope envelope =
         SvgPath.envelope(new String(bytes, java.nio.charset.StandardCharsets.UTF_8), 600);
-    return fromEnvelope(envelope, yRange, decimals, interp, spread, null);
+    return fromEnvelope(envelope, target, decimals, interp, spread, null, axis);
   }
 
   /** A traced envelope becomes a plain line when its two edges coincide, and a band otherwise. */
   private static PatternGen fromEnvelope(
       SvgPath.Envelope envelope,
-      double[] yRange,
+      double[] target,
       int decimals,
       Curve.Interp interp,
       double spread,
-      double[] frame) {
+      double[] frame,
+      double[] axis) {
     List<double[]> top = envelope.top();
     List<double[]> bottom = envelope.bottom();
 
@@ -220,19 +243,19 @@ public final class PatternGen {
     }
     if (!banded) {
       return new PatternGen(
-          Kind.SIGNAL, Curve.of(top, yRange, decimals, extent, interp), null, null, null,
-          spread, decimals);
+          Kind.SIGNAL, Curve.of(top, target, decimals, extent, interp), null, null, null,
+          spread, decimals, axis);
     }
 
     return new PatternGen(
         Kind.CORRIDOR, null,
-        Curve.of(bottom, yRange, decimals, extent, interp),
-        Curve.of(top, yRange, decimals, extent, interp),
-        null, spread, decimals);
+        Curve.of(bottom, target, decimals, extent, interp),
+        Curve.of(top, target, decimals, extent, interp),
+        null, spread, decimals, axis);
   }
 
   /** {@code ink_threshold} — how dark counts as a line, on an opaque background. */
-  private static double inkThreshold(Map<String, String> attrs) {
+  public static double inkThreshold(Map<String, String> attrs) {
     String raw = attrs.get("ink_threshold");
     if (raw == null || raw.isBlank()) {
       return 0.5;
@@ -289,7 +312,7 @@ public final class PatternGen {
       double xN = upperPts.get(upperPts.size() - 1)[0];
       lower = Curve.of(List.of(new double[] {x0, lo}, new double[] {xN, lo}), yRange, decimals, extent, interp);
     }
-    return new PatternGen(Kind.CORRIDOR, null, lower, upper, null, spread, decimals);
+    return new PatternGen(Kind.CORRIDOR, null, lower, upper, null, spread, decimals, yRange);
   }
 
   /** Whether a row costs a draw: a band, a spread, or a density. A bare line costs none. */
@@ -305,13 +328,20 @@ public final class PatternGen {
     }
     if (kind == Kind.SIGNAL) {
       double v = curve.valueAt(t);
-      return format(spread > 0 ? v + (2 * u - 1) * spread : v, decimals);
+      return format(withinAxis(spread > 0 ? v + (2 * u - 1) * spread : v, axis), decimals);
     }
     double a = lower.valueAt(t);
     double b = upper.valueAt(t);
     double lo = Math.min(a, b) - spread;
     double hi = Math.max(a, b) + spread;
-    return format(lo + u * (hi - lo), decimals);
+    return format(withinAxis(lo + u * (hi - lo), axis), decimals);
+  }
+
+  /** {@code v}, or the end of the value axis it went past. */
+  private static double withinAxis(double v, double[] axis) {
+    return axis == null
+        ? v
+        : Math.min(Math.max(v, Math.min(axis[0], axis[1])), Math.max(axis[0], axis[1]));
   }
 
   // ── attributes ───────────────────────────────────────────────────────────────────────────
@@ -380,10 +410,20 @@ public final class PatternGen {
       throw new IllegalArgumentException(
           "pattern: fit \"" + raw + "\" counts down — write the lower number first");
     }
+    if (withinAxis(a, yRange) != a || withinAxis(b, yRange) != b) {
+      throw new IllegalArgumentException(
+          "pattern: fit \""
+              + raw
+              + "\" goes outside y_range \""
+              + Numbers.toText(yRange[0])
+              + ".."
+              + Numbers.toText(yRange[1])
+              + "\"");
+    }
     return new double[] {a, b};
   }
 
-  static double[] yRange(String raw) {
+  public static double[] yRange(String raw) {
     // A drawing carries no units of its own: a curve exported from one tool runs 0..100, from
     // another 0..10002345345. Without a declared axis every answer would be a guess about
     // somebody's export settings, so the attribute is required rather than assumed.

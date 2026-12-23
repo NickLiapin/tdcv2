@@ -78,8 +78,12 @@ public final class DateGen {
 
   /** One value for {@code person.b_day}, which is a date generator wearing a template's name. */
   public static String birthDay(
-      Map<String, String> attrs, String locale, long nowMillis, Prng.Sfc32 prng) {
-    return generate(birthAttrs(attrs), locale, nowMillis, 1, prng).get(0);
+      Map<String, String> attrs,
+      String locale,
+      long nowMillis,
+      Prng.Sfc32 prng,
+      List<Long> instants) {
+    return generate(birthAttrs(attrs), locale, nowMillis, 1, prng, instants).get(0);
   }
 
   /**
@@ -90,7 +94,12 @@ public final class DateGen {
    * that generator reads rather than a second implementation being kept in step with the first.
    */
   public static List<String> legacyRange(
-      Map<String, String> attrs, String locale, long nowMillis, int count, Prng.Sfc32 prng) {
+      Map<String, String> attrs,
+      String locale,
+      long nowMillis,
+      int count,
+      Prng.Sfc32 prng,
+      List<Long> instants) {
     DateParse.Range range;
     try {
       range = DateParse.legacyRange(attrs.getOrDefault("range", ""));
@@ -104,7 +113,7 @@ public final class DateGen {
     copy(attrs, rewritten, "format");
     copy(attrs, rewritten, "local");
     rewritten.put("precision", attrs.getOrDefault("precision", "day"));
-    return generate(rewritten, locale, nowMillis, count, prng);
+    return generate(rewritten, locale, nowMillis, count, prng, instants);
   }
 
   private static String serialize(PlainDateTime value) {
@@ -298,6 +307,8 @@ public final class DateGen {
     private final String locale;
     /** How the config wrote the walk — {@code from="…" step="…"} — or null for a fixed date. */
     private final String walk;
+    /** What {@code weekdays=} says, for the refusal of a walk that holds none of those days. */
+    private final String weekdays;
 
     private Axis(
         Long size,
@@ -307,7 +318,9 @@ public final class DateGen {
         long perCycle,
         String format,
         String locale,
-        String walk) {
+        String walk,
+        String weekdays) {
+      this.weekdays = weekdays;
       this.size = size;
       this.start = start;
       this.step = step;
@@ -318,7 +331,10 @@ public final class DateGen {
       this.walk = walk;
     }
 
-    /** How many positions the axis holds, or {@code null} when it is open. */
+    /**
+     * How many positions the axis holds, {@code null} when it is open, and 0 when {@code weekdays=}
+     * keeps no date at all.
+     */
     public Long size() {
       return size;
     }
@@ -333,6 +349,10 @@ public final class DateGen {
      * column measuring from this one has to read.
      */
     public PlainDateTime valueAt(long k) {
+      if (size != null && size == 0) {
+        throw new IllegalArgumentException(
+            "date walk: " + noDayKept(weekdays) + ". " + NO_DAY_KEPT_HINT);
+      }
       PlainDateTime value = stepped(k);
       // Only an OPEN axis can get past the edge — a closed one wraps at an end that is itself a
       // date — and it walks for as many rows as the run asks for, so the edge of the calendar is
@@ -358,6 +378,19 @@ public final class DateGen {
     }
   }
 
+  /**
+   * Said by {@code check} when the range is written out, and by the run when only it knows the
+   * dates.
+   */
+  public static String noDayKept(String weekdays) {
+    return "weekdays=\""
+        + weekdays
+        + "\" keeps no date of this walk — it never lands on such a day";
+  }
+
+  public static final String NO_DAY_KEPT_HINT =
+      "Widen the range until it holds one of these days, name a day it does hold, or change step=.";
+
   private static final long MS_PER_WEEK = 7 * Calendar.MS_PER_DAY;
 
   private static long gcd(long a, long b) {
@@ -369,6 +402,7 @@ public final class DateGen {
     DateStep.Result parsed = DateStep.parseStep(attrs.get("step"));
     DateStep.Spec step = parsed.ok() ? parsed.step() : DateStep.DEFAULT_STEP;
     boolean[] keep = DateStep.parseWeekdays(attrs.get("weekdays"));
+    String weekdays = attrs.get("weekdays") == null ? "" : attrs.get("weekdays").trim();
     Plan plan = plan(attrs, locale, nowMillis);
 
     if (plan.start() == null) {
@@ -376,8 +410,10 @@ public final class DateGen {
       if (fixed == null) {
         throw new IllegalArgumentException("date generator: invalid generation plan");
       }
+      boolean held = keep == null || keep[Calendar.weekday(fixed)];
       return new Axis(
-          1L, fixed, DateStep.DEFAULT_STEP, List.of(), 1, plan.format(), plan.locale(), null);
+          held ? 1L : 0L, fixed, DateStep.DEFAULT_STEP, List.of(), 1, plan.format(), plan.locale(),
+          null, weekdays);
     }
 
     // `weekdays=` keeps only some of the candidates, so the k-th KEPT one is wanted rather than
@@ -392,7 +428,10 @@ public final class DateGen {
     }
 
     Long size = null;
-    if (!plan.openEnd()) {
+    if (keep != null && offsets.isEmpty()) {
+      // Days the steps never land on: step="84h" from a Monday walks Mondays and Thursdays.
+      size = 0L;
+    } else if (!plan.openEnd()) {
       long candidates = DateStep.stepsBetween(plan.start(), plan.end(), step);
       if (offsets.isEmpty()) {
         size = candidates;
@@ -405,14 +444,14 @@ public final class DateGen {
             partial++;
           }
         }
-        size = Math.max(1, whole + partial);
+        size = whole + partial;
       }
     }
     String from = attrs.get("from") == null ? "" : attrs.get("from").trim();
     String stepText = attrs.get("step") == null ? "" : attrs.get("step").trim();
     String walk = "from=\"" + from + "\" step=\"" + (stepText.isEmpty() ? "1d" : stepText) + "\"";
     return new Axis(
-        size, plan.start(), step, offsets, perCycle, plan.format(), plan.locale(), walk);
+        size, plan.start(), step, offsets, perCycle, plan.format(), plan.locale(), walk, weekdays);
   }
 
   private static PlainDateTime pick(Plan plan, Prng.Sfc32 prng) {

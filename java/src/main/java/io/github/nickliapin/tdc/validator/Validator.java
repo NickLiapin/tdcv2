@@ -1,6 +1,7 @@
 package io.github.nickliapin.tdc.validator;
 
 import io.github.nickliapin.tdc.expr.MatchKey;
+import io.github.nickliapin.tdc.date.DateGen;
 import io.github.nickliapin.tdc.date.DateParse;
 import io.github.nickliapin.tdc.date.DateStep;
 import io.github.nickliapin.tdc.errors.Diagnostic;
@@ -722,6 +723,12 @@ public final class Validator {
    * question with an answer rather than TDC260.
    */
   private final Set<String> listColumns = new LinkedHashSet<>();
+
+  /**
+   * The lists a gen of the rows, or of the pool the walk is inside, can name: a date is measured
+   * from one cell, so {@code of=} on any of these is refused.
+   */
+  private Set<String> listsInReach = Set.of();
 
   /**
    * The names a row can read so far in the walk: the run's own declarations, not a pool's members.
@@ -1739,6 +1746,7 @@ public final class Validator {
     // reads top to bottom.
     declaredOrder = new ArrayList<>();
     walkedPool = null;
+    listsInReach = ListNames.inReach(env, poolLists, null, true);
     poolsAbove.clear();
     for (TDCParser.ElementContext child : env.content().element()) {
       checkChild(child, "env", ENV_CHILDREN, "TDC010", ENV_CHILDREN, null);
@@ -1762,7 +1770,7 @@ public final class Validator {
       if (isDeclarationTag(tag)) {
         walkDeclaration(open);
       } else if ("pool".equals(tag)) {
-        walkPool(open);
+        walkPool(open, env, poolLists);
       } else if ("uniq".equals(tag) || "distinct".equals(tag)) {
         walkEnvGroup(open, env);
       } else if (FIXTURE_TAG_NAMES.contains(tag)) {
@@ -1805,7 +1813,10 @@ public final class Validator {
    * a tag it does not hold, a member, a group of members — then what can only be said once the
    * members have been walked: a duplicate name, "never drawn from".
    */
-  private void walkPool(TDCParser.OpenCloseElementContext pool) {
+  private void walkPool(
+      TDCParser.OpenCloseElementContext pool,
+      TDCParser.OpenCloseElementContext env,
+      Map<String, List<String>> poolLists) {
     NameFacts runFacts = knownNames();
     boolean lived = RowPool.declaresLifetime(attributes(pool.attr()));
     if (lived) {
@@ -1818,6 +1829,10 @@ public final class Validator {
     checkPoolMemberRefs(pool, poolsAbove);
 
     enterPool(pool);
+    Set<String> listsOfRows = listsInReach;
+    listsInReach =
+        ListNames.inReach(
+            env, poolLists, attributes(pool.attr()).getOrDefault("name", "").trim(), lived);
     Set<String> passes = new java.util.HashSet<>(POOL_CHILDREN);
     passes.add("block");
     for (TDCParser.ElementContext child : pool.content().element()) {
@@ -1843,6 +1858,7 @@ public final class Validator {
     }
     leavePool();
     knowNames(runFacts);
+    listsInReach = listsOfRows;
 
     String declaredPool = attributes(pool.attr()).get("name");
     if (declaredPool != null && !declaredPool.isBlank()) {
@@ -5463,7 +5479,72 @@ public final class Validator {
           "Write the smaller number first. Turning the drawing upside down is a different "
               + "request, and it is not what this attribute does.",
           at[0], at[1]);
+      return;
     }
+
+    String yRange = trimmed(attrs.get("y_range"));
+    double[] axis;
+    try {
+      axis = io.github.nickliapin.tdc.pattern.PatternGen.yRange(yRange);
+    } catch (RuntimeException e) {
+      return; // y_range's own fault
+    }
+    if (low < Math.min(axis[0], axis[1]) || high > Math.max(axis[0], axis[1])) {
+      error("TDC300",
+          "fit=\"" + raw + "\" goes outside y_range=\"" + yRange + "\"",
+          "fit= places the drawing on the value axis, and y_range= is that axis: nothing leaves "
+              + "it. Keep both ends of fit= inside y_range, or widen y_range.",
+          at[0], at[1]);
+    }
+  }
+
+  /**
+   * Two drawings on one gen.
+   *
+   * <p>{@code upper=}/{@code lower=} was read before {@code points=}, and {@code points=} before
+   * {@code src=}, so the second one was drawn, exported, typed in — and left out without a word.
+   */
+  private void checkOneDrawing(
+      TDCParser.SelfClosingElementContext gen, Map<String, String> attrs) {
+    List<String> drawings = new ArrayList<>();
+    for (List<String> spelling : List.of(List.of("points"), List.of("upper", "lower"), List.of("src"))) {
+      List<String> given = new ArrayList<>();
+      for (String name : spelling) {
+        if (!trimmed(attrs.get(name)).isEmpty()) {
+          given.add(name + "=");
+        }
+      }
+      if (!given.isEmpty()) {
+        drawings.add(String.join("/", given));
+      }
+    }
+    if (drawings.size() < 2) {
+      return;
+    }
+    int last = drawings.size() - 1;
+    error("TDC244",
+        "<gen type=\"pattern\"> carries " + String.join(", ", drawings.subList(0, last)) + " and "
+            + drawings.get(last) + " — a pattern reads one drawing",
+        "Keep one: points= for a line, upper= with an optional lower= for a band, or src= for a "
+            + "drawing in a file.",
+        line(gen), column(gen));
+  }
+
+  /** {@code spread=} as the run reads it, refused beside a drawing read as a distribution. */
+  private static void checkSpreadForMode(Map<String, String> attrs) {
+    double spread = io.github.nickliapin.tdc.pattern.PatternGen.spread(attrs);
+    if ("density".equals(trimmed(attrs.get("mode")).toLowerCase(java.util.Locale.ROOT))) {
+      io.github.nickliapin.tdc.pattern.PatternGen.refuseSpreadInDensity(spread);
+    }
+  }
+
+  /** What the generator said about one drawing attribute, said by {@code check} in the same words. */
+  private void refusedDrawing(
+      TDCParser.SelfClosingElementContext gen, String attribute, RuntimeException refusal) {
+    int[] at = at(gen, attribute);
+    error("TDC285", refusal.getMessage(),
+        "Every drawing attribute is checked before the run, so `check` and the run agree.",
+        at[0], at[1]);
   }
 
   private void checkSource(
@@ -5471,8 +5552,10 @@ public final class Validator {
     if (!"file".equals(type) && !"pattern".equals(type)) {
       return;
     }
+    int before = diagnostics.size();
     if ("pattern".equals(type)) {
       checkFit(gen, attrs);
+      checkOneDrawing(gen, attrs);
     }
     // `y_range=` is the value axis a drawing is brought into, and a drawing has no scale of its
     // own. The generator refuses without it, but a refusal at run time is not enough: a config
@@ -5511,15 +5594,18 @@ public final class Validator {
         return;
       }
     }
-    // `mode=`, `interp=`, `spread=` and `decimals=` — the four drawing attributes whose value
-    // is a fixed word or a number. They used to be read only by the generator, so `check`
-    // called mode="banana" valid and the run then refused it with a bare sentence and no code.
+    // The drawing attributes whose value is a fixed word, a number or a list of points. They used
+    // to be read only by the generator, so `check` called mode="banana" valid and the run then
+    // refused it with a bare sentence and no code.
     // The GENERATOR's own readers are called here rather than their rules repeated: a second
     // copy is a second thing to keep in step, and drifting apart is the failure being closed.
     if ("pattern".equals(type)) {
       for (String name :
-          List.of("points", "upper", "lower", "mode", "interp", "spread", "decimals")) {
-        if (attrs.get(name) == null) {
+          List.of(
+              "points", "upper", "lower", "mode", "interp", "spread", "ink_threshold", "decimals",
+              "y_range")) {
+        // A blank y_range= is TDC293: the axis is missing, not misspelt.
+        if (attrs.get(name) == null || ("y_range".equals(name) && attrs.get(name).isBlank())) {
           continue;
         }
         try {
@@ -5531,13 +5617,14 @@ public final class Validator {
                     null, 0, null, io.github.nickliapin.tdc.pattern.Curve.Interp.LINEAR);
             case "mode" -> io.github.nickliapin.tdc.pattern.PatternGen.mode(attrs.get(name));
             case "interp" -> io.github.nickliapin.tdc.pattern.PatternGen.interp(attrs.get(name));
-            case "spread" -> io.github.nickliapin.tdc.pattern.PatternGen.spread(attrs);
+            case "spread" -> checkSpreadForMode(attrs);
+            case "ink_threshold" ->
+                io.github.nickliapin.tdc.pattern.PatternGen.inkThreshold(attrs);
+            case "y_range" -> io.github.nickliapin.tdc.pattern.PatternGen.yRange(attrs.get(name));
             default -> io.github.nickliapin.tdc.pattern.PatternGen.decimals(attrs);
           }
         } catch (RuntimeException e) {
-          error("TDC285", e.getMessage(),
-              "Every drawing attribute is checked before the run, so `check` and the run agree.",
-              at(gen, name)[0], at(gen, name)[1]);
+          refusedDrawing(gen, name, e);
         }
       }
     }
@@ -5567,6 +5654,18 @@ public final class Validator {
           io.github.nickliapin.tdc.generators.FileGen.formatAttempts(
               io.github.nickliapin.tdc.generators.FileGen.attempts(src, baseDir, dataRoots())),
           at(gen, "src")[0], at(gen, "src")[1]);
+      return;
+    }
+    if ("pattern".equals(type)) {
+      // Read as the run will read it, once nothing else is wrong with the gen: a picture with no
+      // ink and an interlaced PNG are refused only by looking inside.
+      if (diagnostics.size() == before) {
+        try {
+          io.github.nickliapin.tdc.pattern.PatternGen.of(attrs, baseDir, dataRoots());
+        } catch (RuntimeException e) {
+          refusedDrawing(gen, "src", e);
+        }
+      }
       return;
     }
     if (attrs.get("column") == null) {
@@ -6427,8 +6526,7 @@ public final class Validator {
         io.github.nickliapin.tdc.stats.Distribution.parse(forCheck);
       } catch (RuntimeException e) {
         error("TDC089", e.getMessage(),
-            "Distributions: normal (mean, sd), lognormal (meanlog, sdlog), exponential (rate), "
-                + "pareto (alpha, xmin). Optional: decimals, min, max.",
+            io.github.nickliapin.tdc.stats.Distribution.hint(attrs.get("distribution")),
             at(gen, "distribution")[0], at(gen, "distribution")[1]);
       }
       return;
@@ -6760,7 +6858,9 @@ public final class Validator {
     // it relative to another column. Listed by name because ignoring them is exactly the failure
     // this exists to prevent.
     for (String name :
-        new String[] {"value", "from", "to", "range", "oldest", "youngest", "order", "step"}) {
+        List.of(
+            "value", "from", "to", "range", "oldest", "youngest", "precision", "order", "step",
+            "weekdays")) {
       if (attrs.get(name) == null) {
         continue;
       }
@@ -6776,7 +6876,7 @@ public final class Validator {
     // in the worst possible words — it quoted the joined text and blamed the format, sending the
     // reader to look for a format= mistake that was never there. The cause is the repetition, so
     // name it.
-    if (!of.isEmpty() && repeatingNames.contains(of)) {
+    if (!of.isEmpty() && listsInReach.contains(of)) {
       error("TDC240",
           "of=\"" + of + "\" repeats, so each cell holds a LIST of dates rather than one date",
           "An offset measures from a single date. Drop repeat= on that column, or measure from "
@@ -6806,7 +6906,7 @@ public final class Validator {
   private void checkDistanceColumn(
       TDCParser.SelfClosingElementContext gen, String column, String plus) {
     int[] where = at(gen, "plus");
-    if (repeatingNames.contains(column)) {
+    if (listsInReach.contains(column)) {
       error("TDC240",
           "plus=\"" + plus + "\" reads \"" + column + "\", which repeats — each cell holds a LIST "
               + "of numbers",
@@ -6953,6 +7053,32 @@ public final class Validator {
                   + "survive the filter follows the calendar rather than anything written here. "
                   + "Use a step measured in days or hours, or drop weekdays=.",
           where[0], where[1]);
+      return;
+    }
+
+    if (walksNoSuchDay(attrs)) {
+      error("TDC250", DateGen.noDayKept(raw), DateGen.NO_DAY_KEPT_HINT, where[0], where[1]);
+    }
+  }
+
+  /**
+   * Does the walk, as written, hold none of the days {@code weekdays=} keeps?
+   *
+   * <p>Asked only of dates written out in the config. {@code today}, {@code birth} and a date with
+   * no range at all depend on the clock, so the run answers for them; a range that does not read or
+   * runs backwards has its own diagnostic.
+   */
+  private static boolean walksNoSuchDay(Map<String, String> attrs) {
+    String value = trimmed(attrs.get("value"));
+    if (Set.of("today", "now", "birth").contains(value)
+        || (value.isEmpty() && attrs.get("from") == null && attrs.get("range") == null)) {
+      return false;
+    }
+    try {
+      Long size = DateGen.dateAxis(attrs, "en", 0).size();
+      return size != null && size == 0;
+    } catch (RuntimeException e) {
+      return false;
     }
   }
 
@@ -7389,13 +7515,26 @@ public final class Validator {
       if (start <= end) {
         continue;
       }
-      int[] where = at(gen, pair[2]);
-      error("TDC281",
-          "the range ends before it starts — \"" + pair[1] + "\" is earlier than \"" + pair[0]
-              + "\"",
-          "Write the earlier bound first: \"" + pair[1] + "\"..\"" + pair[0] + "\".",
-          where[0], where[1]);
+      reversedRange(
+          gen, pair[2], pair[0], pair[1], "\"" + pair[1] + "\"..\"" + pair[0] + "\"");
     }
+  }
+
+  /**
+   * The one complaint about a range written backwards; {@code turned} is the range the right way
+   * round.
+   */
+  private void reversedRange(
+      TDCParser.SelfClosingElementContext gen,
+      String attribute,
+      String start,
+      String end,
+      String turned) {
+    int[] where = at(gen, attribute);
+    error("TDC281",
+        "the range ends before it starts — \"" + end + "\" is earlier than \"" + start + "\"",
+        "Write the earlier bound first: " + turned + ".",
+        where[0], where[1]);
   }
 
   /** Whether the range parses; one that does not is not then judged for its direction. */
@@ -7566,8 +7705,16 @@ public final class Validator {
         return;
       }
       try {
-        io.github.nickliapin.tdc.date.DateParse.legacyRange(range);
+        io.github.nickliapin.tdc.date.DateParse.Range parsed =
+            io.github.nickliapin.tdc.date.DateParse.legacyRange(range);
         checkDateCommonAttrs(gen, attrs);
+        if (io.github.nickliapin.tdc.date.Calendar.toEpochMillis(parsed.start().value())
+            > io.github.nickliapin.tdc.date.Calendar.toEpochMillis(parsed.end().value())) {
+          String[] ends = range.split("-", -1);
+          String first = ends[0].trim();
+          String last = ends[1].trim();
+          reversedRange(gen, "range", first, last, "\"" + last + " - " + first + "\"");
+        }
       } catch (RuntimeException e) {
         error("TDC073", e.getMessage(),
             "Expected two valid dates in \"YYYY.MM.DD - YYYY.MM.DD\" form.",

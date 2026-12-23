@@ -84,6 +84,7 @@ final class GroupPools {
     private final int maxMembers;
     private final List<String> fields;
     private final Set<String> listFields;
+    private final Instants.OfRowPool dates;
     private final Pool.Table empty;
     private volatile Walked walked = new Walked(-1, 0);
     private volatile Built last;
@@ -130,6 +131,7 @@ final class GroupPools {
       this.maxMembers = RowPool.maxMembers(spec, specs);
       this.fields = RowPool.fields(spec, pools);
       this.listFields = RowPool.listFields(spec, pools);
+      this.dates = Instants.OfRowPool.of(spec, config);
       this.empty = new Pool.Table(spec.name(), 0, List.of(), Map.of());
     }
 
@@ -146,6 +148,11 @@ final class GroupPools {
     /** The fields that can hold a list on one member. */
     Set<String> listFields() {
       return listFields;
+    }
+
+    /** The fields a row measures a date from, through a reference to this pool. */
+    Set<String> measured() {
+      return dates.kept();
     }
 
     private boolean holds(int row) {
@@ -224,7 +231,9 @@ final class GroupPools {
                 nowMillis,
                 baseDir,
                 pools,
-                RowPools.rowSeen(above, valueAt, keepsInstants, instantAt, itemsAt, readRow));
+                dates.kept(),
+                RowPools.rowSeen(
+                    above, dates, valueAt, keepsInstants, instantAt, itemsAt, readRow));
       } catch (Pool.UniqError e) {
         throw new RowPool.Error(
             "pool \"" + spec.name() + "\" on row " + (readRow + 1) + ": " + e.getMessage());
@@ -265,6 +274,11 @@ final class GroupPools {
     List<String> items(String name) {
       List<String> items = table.items(name, index);
       return items == null ? List.of() : items;
+    }
+
+    /** The date one field was printed from; null when none is known. */
+    Long instant(String name) {
+      return table.instant(name, index);
     }
   }
 

@@ -44,6 +44,7 @@ import java.math.BigInteger;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -379,6 +380,9 @@ public final class MemoryEngine {
     /** Every per-row pool by name: the table each row built. */
     final transient Map<String, RowPools.Walk> rowPools = new LinkedHashMap<>();
 
+    /** The date each cell was printed from, for the columns somebody measures from. */
+    final transient Map<String, Long[]> instants = new LinkedHashMap<>();
+
     /** A column one generator alone made: a list column when that generator repeats. */
     void putDrawn(String name, Config.Gen gen, String[] values) {
       String separator = ListItems.separator(gen);
@@ -386,6 +390,18 @@ public final class MemoryEngine {
         put(name, values);
       } else {
         putList(name, values, row -> separator);
+      }
+    }
+
+    /** A column of the whole run with what its build says of each cell beside the text. */
+    void putNoted(String name, String[] values, CellNotes notes) {
+      if (notes != null && notes.separators() != null) {
+        putList(name, values, row -> notes.separators()[row]);
+      } else {
+        put(name, values);
+      }
+      if (notes != null && notes.instants() != null) {
+        instants.put(name, notes.instants());
       }
     }
 
@@ -504,7 +520,8 @@ public final class MemoryEngine {
       }
       walk =
           new RowPools.Walk(
-              row -> built[row], access.maxMembers(), access.fields(), access.listFields(), true);
+              row -> built[row], access.maxMembers(), access.fields(), access.listFields(),
+              access.measured(), true);
     } else {
       RowPools.Access access =
           new RowPools.Access(
@@ -525,7 +542,8 @@ public final class MemoryEngine {
       }
       walk =
           new RowPools.Walk(
-              row -> built[row], access.maxMembers(), access.fields(), access.listFields(), false);
+              row -> built[row], access.maxMembers(), access.fields(), access.listFields(),
+              access.measured(), false);
     }
     columns.rowPools.put(pool.name(), walk);
     for (String field : walk.fields()) {
@@ -550,6 +568,7 @@ public final class MemoryEngine {
   static Map<String, Pool.Table> buildPoolTables(
       Config config, DataPacks packs, long nowMillis, Path baseDir) {
     Map<String, Pool.Table> tables = new LinkedHashMap<>();
+    Map<String, Set<String>> measured = Instants.measuredPoolFields(config);
     for (Config.PoolSpec spec : config.pools()) {
       if (spec.name().isEmpty() || spec.count() < 1) {
         continue; // the validator already said so
@@ -567,6 +586,7 @@ public final class MemoryEngine {
               nowMillis,
               baseDir,
               tables,
+              measured.get(spec.name()),
               null));
     }
     return tables;
@@ -587,7 +607,8 @@ public final class MemoryEngine {
    *
    * <p>Shared by the run-wide pools above and by a per-row pool, which calls it once per row with
    * that row's size, a seed keyed by the row and the row's own columns as {@code outer} — so the
-   * two kinds of pool cannot drift apart in what a member may hold.
+   * two kinds of pool cannot drift apart in what a member may hold. {@code measured} names the
+   * fields somebody outside measures a date from.
    */
   static Pool.Table buildPoolTable(
       Config.PoolSpec spec,
@@ -598,6 +619,7 @@ public final class MemoryEngine {
       long nowMillis,
       Path baseDir,
       Map<String, Pool.Table> pools,
+      Set<String> measured,
       Outer outer) {
     if (count < 1) {
       return new Pool.Table(spec.name(), 0, List.of(), Map.of());
@@ -616,11 +638,13 @@ public final class MemoryEngine {
             config.engine(),
             spec.uniqGroups(),
             spec.distinctGroups());
-    RunColumns built = buildColumns(inner, count, packs, nowMillis, baseDir, pools, outer);
+    RunColumns built = buildColumns(inner, count, packs, nowMillis, baseDir, pools, measured, outer);
 
     List<String> fields = new ArrayList<>();
     Map<String, List<String>> columns = new LinkedHashMap<>();
     Map<String, java.util.function.IntFunction<List<String>>> lists = new LinkedHashMap<>();
+    Map<String, Long[]> instants = new HashMap<>(built.instants);
+    instants.keySet().retainAll(measured);
     for (Config.SequenceSpec member : spec.sequences()) {
       // A member that references another pool publishes ONLY `name.field` — a record has no
       // value of its own — which is why the dotted keys are matched here too.
@@ -641,7 +665,7 @@ public final class MemoryEngine {
         }
       }
     }
-    return new Pool.Table(spec.name(), count, fields, columns, lists);
+    return new Pool.Table(spec.name(), count, fields, columns, lists, instants);
   }
 
   /**
@@ -902,6 +926,7 @@ public final class MemoryEngine {
   private static void poolReference(
       Config.SequenceSpec spec,
       RunColumns columns,
+      Set<String> measured,
       boolean[] mask,
       int count,
       Map<String, Pool.Table> tables,
@@ -911,7 +936,7 @@ public final class MemoryEngine {
     String poolName = spec.gen().attr("value", "").trim();
     RowPools.Walk lived = columns.rowPools.get(poolName);
     if (lived != null && lived.group()) {
-      groupPoolReference(spec, columns, mask, count, lived, poolName, seed);
+      groupPoolReference(spec, columns, measured, mask, count, lived, poolName, seed);
       return;
     }
     Pool.Table table = tables.get(poolName);
@@ -980,6 +1005,14 @@ public final class MemoryEngine {
       if (list != null) {
         columns.items.put(key, row -> members[row] < 0 ? List.of() : list.apply(members[row]));
       }
+      // And the member's own date, whatever the pool printed it as.
+      if (measured.contains(key)) {
+        Long[] dates = new Long[count];
+        for (int row = 0; row < count; row++) {
+          dates[row] = members[row] < 0 ? null : table.instant(field, members[row]);
+        }
+        columns.instants.put(key, dates);
+      }
     }
   }
 
@@ -993,6 +1026,7 @@ public final class MemoryEngine {
   private static void groupPoolReference(
       Config.SequenceSpec spec,
       RunColumns columns,
+      Set<String> measured,
       boolean[] mask,
       int count,
       RowPools.Walk lived,
@@ -1029,6 +1063,13 @@ public final class MemoryEngine {
       if (lived.listFields().contains(field)) {
         columns.items.put(
             key, row -> members[row] == null ? List.of() : members[row].items(field));
+      }
+      if (measured.contains(key)) {
+        Long[] dates = new Long[count];
+        for (int row = 0; row < count; row++) {
+          dates[row] = members[row] == null ? null : members[row].instant(field);
+        }
+        columns.instants.put(key, dates);
       }
     }
   }
@@ -1110,10 +1151,13 @@ public final class MemoryEngine {
       long nowMillis,
       Path baseDir,
       Map<String, Pool.Table> prebuilt) {
-    return buildColumns(config, count, packs, nowMillis, baseDir, prebuilt, null);
+    return buildColumns(config, count, packs, nowMillis, baseDir, prebuilt, Set.of(), null);
   }
 
-  /** The same, for a per-row pool's members: {@code outer} is the row they are built inside. */
+  /**
+   * The same, for a pool's members: {@code outer} is the row a per-row pool's are built inside, and
+   * {@code measured} the fields somebody outside the pool measures a date from.
+   */
   private static RunColumns buildColumns(
       Config config,
       int count,
@@ -1121,6 +1165,7 @@ public final class MemoryEngine {
       long nowMillis,
       Path baseDir,
       Map<String, Pool.Table> prebuilt,
+      Set<String> measuredOutside,
       Outer outer) {
     RunColumns columns = new RunColumns();
     // The run's http columns. A `type="http"` generator asks the session for its column and waits
@@ -1137,7 +1182,7 @@ public final class MemoryEngine {
             });
     try {
       return buildColumnsInto(
-          columns, config, count, packs, nowMillis, baseDir, prebuilt, outer, null);
+          columns, config, count, packs, nowMillis, baseDir, prebuilt, measuredOutside, outer, null);
     } finally {
       session.close();
     }
@@ -1147,7 +1192,7 @@ public final class MemoryEngine {
   static RunColumns buildBody(PackGenerator.Run run, int count, PackGenerator.Build body) {
     return buildColumnsInto(
         new RunColumns(), run.config(), count, run.packs(), run.nowMillis(), run.baseDir(),
-        Map.of(), null, body);
+        Map.of(), body.measured(), null, body);
   }
 
   private static RunColumns buildColumnsInto(
@@ -1158,6 +1203,7 @@ public final class MemoryEngine {
       long nowMillis,
       Path baseDir,
       Map<String, Pool.Table> prebuilt,
+      Set<String> measuredOutside,
       Outer outer,
       PackGenerator.Build body) {
     // Before a single row exists: can the uniq groups cover `count` at all? The post-build check
@@ -1169,17 +1215,18 @@ public final class MemoryEngine {
     // first time any of them is reached: a later member needs the picks of the ones before it,
     // and a pick is not a column to read back.
     Map<String, int[]> poolGroupPicks = new LinkedHashMap<>();
-    // The REAL value behind a date column's text, for the columns some offset measures from.
+    // The REAL value behind a date's text, for the columns some offset measures from.
     //
     // A date cell holds a PRESENTATION: `02/03/2026` in an en locale, `03.02.2026` in a ru one,
     // `March 2` under format="MMMM D". Reading a date back out of that is guesswork at best and
     // impossible at worst — the last form has thrown the year away. So the column that produced
     // it keeps what it actually generated, and an offset measures from THAT. Only the columns
     // named by some `of=` are kept, so a config with no offset in it pays nothing.
-    Map<String, Long[]> instants = body != null ? body.instants() : new LinkedHashMap<>();
+    Map<String, Long[]> instants = body != null ? body.instants() : columns.instants;
     List<Config.SequenceSpec> siblings = body != null ? body.siblings() : config.sequences();
-    // An offset inside a `<case>` or an `if=` branch counts too.
-    Set<String> wantsInstant = BranchDerived.offsetSources(siblings);
+    // An offset inside a `<case>` or an `if=` branch counts too, and so does one outside.
+    Set<String> measured = Instants.measured(siblings);
+    measured.addAll(measuredOutside);
 
     // Row links are shared across the whole render: two sequences naming one key must land on
     // the same rows, whichever sequence reaches it first.
@@ -1277,7 +1324,7 @@ public final class MemoryEngine {
       // `<switch on="Doc.city">` finds the field already registered.
       if (spec.gen() != null && "pool".equals(spec.gen().type())) {
         poolReference(
-            spec, columns, mask, count, tables, config.seed(), config, poolGroupPicks);
+            spec, columns, measured, mask, count, tables, config.seed(), config, poolGroupPicks);
         continue;
       }
 
@@ -1320,7 +1367,7 @@ public final class MemoryEngine {
                   count,
                   config.seed(),
                   config.locale(),
-                  wantsInstant.contains(spec.name()),
+                  measured.contains(spec.name()),
                   columns,
                   row -> row >= mask.length || mask[row]);
           // `parent=` blanks the rows its parent did not pick — AFTER the build. A ranged offset
@@ -1365,6 +1412,8 @@ public final class MemoryEngine {
         // Unnamed parts are numbered among ALL parts, literals included, because that is how the
         // streaming engine numbers them.
         int unnamed = 0;
+        DateKeeper dates = new DateKeeper(measured, spec.name());
+        Config.Gen sole = ListItems.soleItem(spec.items());
 
         for (Config.Item item : spec.items()) {
           if (item.constantName() != null) {
@@ -1403,7 +1452,11 @@ public final class MemoryEngine {
                 new ArrayList<>(
                     columnValues(
                         gen, applicable, prng, packs, config, nowMillis, baseDir, rowLinks,
-                        part, null, Siblings.of(columns)));
+                        part, null,
+                        item.field() != null
+                            ? dates.ofField(item.field().name())
+                            : gen == sole ? dates.ofValue() : null,
+                        Siblings.of(columns)));
           }
           if (item.field() != null) {
             built.put(item.field().name(), values);
@@ -1418,14 +1471,14 @@ public final class MemoryEngine {
           // The groups name FIELDS, and a composed body carries its fields in `items` — so the
           // constraint is checked against a spec that spells them out.
           enforceDistinct(
-              withFieldsOf(spec), built, applicable, packs, config, nowMillis, baseDir, rows,
-              Siblings.of(columns), readerOf(instants));
+              withFieldsOf(spec), built, dates.fields(), applicable, packs, config, nowMillis,
+              baseDir, rows, Siblings.of(columns), readerOf(instants));
         }
 
         if (applicable > 0 && !Composed.uniqFields(spec).isEmpty()) {
           enforceUniqRedrawing(
-              withFieldsOf(spec), built, applicable, prng, packs, config, nowMillis, baseDir,
-              rowLinks, Siblings.of(columns));
+              withFieldsOf(spec), built, dates.fields(), applicable, prng, packs, config, nowMillis,
+              baseDir, rowLinks, Siblings.of(columns));
         }
 
         // Only when something unnamed actually composed it. A body of nothing but named items has
@@ -1446,6 +1499,7 @@ public final class MemoryEngine {
               fieldGens.get(entry.getKey()),
               spread(rows, entry.getValue(), count));
         }
+        dates.publish(instants, rows, count);
         continue;
       }
 
@@ -1454,6 +1508,7 @@ public final class MemoryEngine {
         // order, which is what keeps a compound coherent: the city and the postcode of one
         // generated address belong to the same row, not to two independent ones.
         Map<String, List<String>> produced = new LinkedHashMap<>();
+        DateKeeper dates = new DateKeeper(measured, spec.name());
         for (Config.Field field : spec.fields()) {
           produced.put(
               field.name(),
@@ -1465,18 +1520,19 @@ public final class MemoryEngine {
                           rowLinks,
                           keys.stream(spec.name() + "." + field.name(), rows),
                           null,
+                          dates.ofField(field.name()),
                           Siblings.of(columns))));
         }
 
         if (applicable > 0 && spec.distinctGroups() != null) {
           enforceDistinct(
-              spec, produced, applicable, packs, config, nowMillis, baseDir, rows,
+              spec, produced, dates.fields(), applicable, packs, config, nowMillis, baseDir, rows,
               Siblings.of(columns), readerOf(instants));
         }
         if (applicable > 0 && spec.uniq()) {
           enforceUniqRedrawing(
-              spec, produced, applicable, prng, packs, config, nowMillis, baseDir, rowLinks,
-              Siblings.of(columns));
+              spec, produced, dates.fields(), applicable, prng, packs, config, nowMillis, baseDir,
+              rowLinks, Siblings.of(columns));
         }
 
         for (Config.Field field : spec.fields()) {
@@ -1485,13 +1541,15 @@ public final class MemoryEngine {
               field.gen(),
               spread(rows, produced.get(field.name()), count));
         }
+        dates.publish(instants, rows, count);
         continue;
       }
 
       if (spec.isMix()) {
         boolean[] flags = new boolean[applicable];
-        // What joins the list each row got, in a mix whose cases can make one.
-        String[] separators = ListItems.mixHoldsList(spec.mix()) ? new String[applicable] : null;
+        CellNotes notes =
+            CellNotes.of(
+                applicable, ListItems.mixHoldsList(spec.mix()), measured.contains(spec.name()));
         List<String> produced =
             applicable == 0
                 ? List.of()
@@ -1503,13 +1561,17 @@ public final class MemoryEngine {
                     keys.stream(spec.name() + "#switch", rows)
                         .withInstants(readerOf(instants)),
                     Siblings.of(columns),
-                    separators);
+                    notes);
         String[] mixed = spread(rows, produced, count);
-        if (separators == null) {
+        if (notes == null || notes.separators() == null) {
           columns.put(spec.name(), mixed);
         } else {
-          String[] separatorOf = spread(rows, Arrays.asList(separators), count);
+          String[] separatorOf = spread(rows, Arrays.asList(notes.separators()), count);
           columns.putList(spec.name(), mixed, row -> separatorOf[row]);
+        }
+        if (notes != null && notes.instants() != null) {
+          instants.put(
+              spec.name(), Instants.over(rows, Arrays.asList(notes.instants()), count));
         }
 
         String flagName = spec.mix().flag();
@@ -1526,17 +1588,14 @@ public final class MemoryEngine {
       }
 
       if (spec.isSwitch()) {
-        String[] separators =
-            ListItems.switchHoldsList(spec.switchSpec()) ? new String[count] : null;
+        CellNotes notes =
+            CellNotes.of(
+                count, ListItems.switchHoldsList(spec.switchSpec()), measured.contains(spec.name()));
         String[] chosen =
             switchValues(
                 spec.switchSpec(), count, prng, packs, config, nowMillis, baseDir, rowLinks,
-                Siblings.of(columns), spec.name(), instants, keys, separators);
-        if (separators == null) {
-          columns.put(spec.name(), chosen);
-        } else {
-          columns.putList(spec.name(), chosen, row -> separators[row]);
-        }
+                Siblings.of(columns), spec.name(), instants, keys, notes);
+        columns.putNoted(spec.name(), chosen, notes);
         continue;
       }
 
@@ -1555,18 +1614,15 @@ public final class MemoryEngine {
         // Each branch draws over the rows it takes. `parent=` is one more question about the row,
         // asked before the branches: a row outside the parent's rows takes no branch (see
         // #conditional).
-        String[] separators =
-            ListItems.branchesHoldList(spec.branches()) ? new String[count] : null;
+        CellNotes notes =
+            CellNotes.of(
+                count, ListItems.branchesHoldList(spec.branches()), measured.contains(spec.name()));
         String[] won =
             conditional(
                     spec, count, prng, packs, config, nowMillis, baseDir, rowLinks, columns,
-                    instants, mask, keys, separators)
+                    instants, mask, keys, notes)
                 .toArray(new String[0]);
-        if (separators == null) {
-          columns.put(spec.name(), won);
-        } else {
-          columns.putList(spec.name(), won, row -> separators[row]);
-        }
+        columns.putNoted(spec.name(), won, notes);
         continue;
       }
 
@@ -1575,8 +1631,10 @@ public final class MemoryEngine {
       // generator, because this is the only place the sibling columns exist.
       // Each row draws from its own keyed stream, so the streaming engines build the same row the
       // same way.
+      DateKeeper kept = new DateKeeper(measured, spec.name());
       if (isDynamicTemplate(spec.gen())) {
         List<String> produced = new ArrayList<>(applicable);
+        List<Long> collected = kept.ofValue();
         for (int row : rows) {
           produced.add(
               dynamicTemplateRow(
@@ -1591,8 +1649,12 @@ public final class MemoryEngine {
                   packs,
                   config,
                   nowMillis,
-                  baseDir));
+                  baseDir,
+                  collected));
+          // A row whose address named a list has a text and no date.
+          Instants.fill(collected, produced.size());
         }
+        kept.publish(instants, rows, count);
         columns.putDrawn(spec.name(), spec.gen(), spread(rows, produced, count));
         continue;
       }
@@ -1633,31 +1695,12 @@ public final class MemoryEngine {
                 spec.gen(), repeat, applicable, prng, packs, config, nowMillis, baseDir, rowLinks,
                 stream, Siblings.of(columns), repeatFlags);
       } else {
-        // A column some `<gen type="date" of="…">` measures from keeps the instant it generated
-        // beside the text it renders. Nothing else asks, so nothing else allocates.
-        List<Long> collected =
-            "date".equals(spec.gen().type()) && wantsInstant.contains(spec.name())
-                ? new ArrayList<>(applicable)
-                : null;
         produced =
             columnValues(
                 spec.gen(), applicable, prng, packs, config, nowMillis, baseDir, rowLinks,
-                stream, anomalyFlags, collected, Siblings.of(columns));
-        // Attach the instants only if the build actually filled them for every row. A sink that
-        // was asked for and left empty is NOT "this column has no date on any row" — it is "this
-        // build never wrote one", and the two answers are opposite. Refusing to attach gives the
-        // text reading, which either works or names the problem out loud.
-        if (collected != null && collected.size() == applicable) {
-          // Laid over the real rows exactly as the values are: a filtered column builds compacted
-          // and is spread afterwards, so the two must be spread the same way or an offset would
-          // measure row 3 from row 1's date.
-          Long[] over = new Long[count];
-          for (int at = 0; at < rows.size(); at++) {
-            over[rows.get(at)] = at < collected.size() ? collected.get(at) : null;
-          }
-          instants.put(spec.name(), over);
-        }
+                stream, anomalyFlags, kept.ofValue(), Siblings.of(columns));
       }
+      kept.publish(instants, rows, count);
       columns.putDrawn(spec.name(), spec.gen(), spread(rows, produced, count));
       Config.Gen drawnGen = DrawnValues.drawnGen(spec, siblings);
       if (drawnGen != null) {
@@ -1786,12 +1829,12 @@ public final class MemoryEngine {
         continue;
       }
       Map<String, String[]> repaired = new LinkedHashMap<>();
-      // For a member that can hold a list: what joins it on each row drawn again.
-      Map<String, Map<Integer, ListItems.Redrawn>> redrawn = new LinkedHashMap<>();
+      // For a member that keeps something beside its text: each row drawn again.
+      Map<String, Map<Integer, SettledCells.Drawn>> redrawn = new LinkedHashMap<>();
       for (String name : members) {
         repaired.put(name, columns.get(name).clone());
-        if (columns.items.containsKey(name)) {
-          redrawn.put(name, new java.util.HashMap<>());
+        if (columns.items.containsKey(name) || instants.containsKey(name)) {
+          redrawn.put(name, new HashMap<>());
         }
       }
       for (int i = 0; i < count; i++) {
@@ -1818,39 +1861,41 @@ public final class MemoryEngine {
             PerRow.Stream stream =
                 PerRow.Stream.oneRow(config.seed(), name + "#ed" + attempts, i)
                     .withInstants(readerOf(instants));
-            Scalar drawn =
+            SettledCells.Drawn drawn =
                 oneScalar(
                     byName.get(name), packs, config, nowMillis, baseDir, Siblings.of(columns),
                     stream);
             value = drawn.value();
             if (redrawn.containsKey(name)) {
-              redrawn.get(name).put(i, new ListItems.Redrawn(drawn.separator()));
+              redrawn.get(name).put(i, drawn);
             }
           }
           values[i] = value;
           seen.add(value);
         }
       }
+      // A row the group left alone keeps what stands beside its text; one it drew again has what
+      // the new draw gave.
       redrawn.forEach(
           (name, again) -> {
             String[] after = repaired.get(name);
-            columns.items.put(
-                name,
-                ListItems.redrawn(columns.items.get(name), row -> after[row], again::get));
+            java.util.function.IntFunction<List<String>> items = columns.items.get(name);
+            if (items != null) {
+              columns.items.put(
+                  name,
+                  row ->
+                      again.containsKey(row)
+                          ? ListItems.ofCell(after[row], again.get(row).separator())
+                          : items.apply(row));
+            }
+            if (instants.containsKey(name)) {
+              Long[] dates = instants.get(name).clone();
+              again.forEach((row, cell) -> dates[row] = cell.instant());
+              instants.put(name, dates);
+            }
           });
-      settled(repaired, columns, instants);
+      columns.putAll(repaired);
     }
-  }
-
-  /**
-   * Put a group's finished members in place of what each drew. The dates behind them go: they are
-   * the dates of the draw, and a column measuring from a member below the group reads the cell the
-   * group left in the row.
-   */
-  private static void settled(
-      Map<String, String[]> members, Map<String, String[]> columns, Map<String, Long[]> instants) {
-    columns.putAll(members);
-    instants.keySet().removeAll(members.keySet());
   }
 
   /** The instants a run keeps, read a row at a time. */
@@ -1867,7 +1912,8 @@ public final class MemoryEngine {
    *
    * <p>The values are already drawn, so this rearranges rather than redraws — each column keeps
    * the multiset it produced and only the pairings change. That is what keeps a weighted member's
-   * proportions intact while the combinations become distinct. A list's elements move with its cell.
+   * proportions intact while the combinations become distinct. A list's elements, and the date a
+   * cell was printed from, move with the cell.
    */
   private static void enforceEnvUniq(
       Config config,
@@ -2030,18 +2076,25 @@ public final class MemoryEngine {
           values[row] = byRow.get(row).get(m);
         }
         arranged.put(name, values);
+        java.util.function.IntUnaryOperator sourceOf =
+            SettledCells.sourceOf(
+                row -> before[row],
+                row -> values[row],
+                () -> rows.stream().mapToInt(Integer::intValue).toArray());
         java.util.function.IntFunction<List<String>> items = columns.items.get(name);
         if (items != null) {
-          columns.items.put(
-              name,
-              ListItems.moved(
-                  items,
-                  row -> before[row],
-                  row -> values[row],
-                  () -> rows.stream().mapToInt(Integer::intValue).toArray()));
+          columns.items.put(name, row -> items.apply(sourceOf.applyAsInt(row)));
+        }
+        Long[] dates = instants.get(name);
+        if (dates != null) {
+          Long[] moved = new Long[count];
+          for (int row = 0; row < count; row++) {
+            moved[row] = dates[sourceOf.applyAsInt(row)];
+          }
+          instants.put(name, moved);
         }
       }
-      settled(arranged, columns, instants);
+      columns.putAll(arranged);
     }
   }
 
@@ -2335,9 +2388,6 @@ public final class MemoryEngine {
     return out;
   }
 
-  /** One fresh value, and what joins it when it is a list; a null separator for a single value. */
-  record Scalar(String value, String separator) {}
-
   /**
    * One fresh value from a sequence of any shape — what a {@code <distinct>} collision redraws — on
    * the row and off the stream {@code stream} names. One method for every engine: the streaming
@@ -2347,7 +2397,7 @@ public final class MemoryEngine {
    * column's value on that row, so a redraw has to land in the branch the original did — a
    * {@code <case is="p">} row must come back with another p value.
    */
-  static Scalar oneScalar(
+  static SettledCells.Drawn oneScalar(
       Config.SequenceSpec spec,
       DataPacks packs,
       Config config,
@@ -2357,49 +2407,56 @@ public final class MemoryEngine {
       PerRow.Stream stream) {
     int row = stream.rowAt(0);
     Prng.Sfc32 prng = Seekable.generator(stream.seed(), stream.builtFor(), row);
-    java.util.function.Function<Config.Gen, String> fromGen =
-        gen ->
-            firstOf(
-                oneRowValues(
-                    gen, prng, packs, config, nowMillis, baseDir, columns, stream, null));
+    java.util.function.Function<Config.Gen, SettledCells.Drawn> fromGen =
+        gen -> {
+          List<Long> instant = new ArrayList<>(1);
+          String value =
+              firstOf(
+                  oneRowValues(
+                      gen, prng, packs, config, nowMillis, baseDir, columns, stream, null, instant));
+          return new SettledCells.Drawn(value, ListItems.separator(gen), Instants.only(instant));
+        };
     if (spec.gen() != null) {
-      return new Scalar(fromGen.apply(spec.gen()), ListItems.separator(spec.gen()));
+      return fromGen.apply(spec.gen());
     }
-    String[] separators = new String[1];
+    CellNotes notes = CellNotes.of(1, true, true);
     if (spec.isMix()) {
       List<String> built =
           mixValues(
               spec.mix(), 1, prng, packs, config, nowMillis, baseDir, new LinkedHashMap<>(),
-              new boolean[1], stream, columns, separators);
-      return new Scalar(firstOf(built), separators[0]);
+              new boolean[1], stream, columns, notes);
+      return new SettledCells.Drawn(firstOf(built), notes.separators()[0], notes.instants()[0]);
     }
     if (spec.isSwitch()) {
       SwitchBranches branches = new SwitchBranches(spec.switchSpec());
       int chosen = branches.of(cell(columns, spec.switchSpec().on(), row));
       if (chosen == SwitchBranches.NONE) {
-        return new Scalar("", null);
+        return new SettledCells.Drawn("", null, null);
       }
       List<String> built =
           caseValues(
               branches.all().get(chosen).body(), 1, prng, packs, config, nowMillis, baseDir,
-              new LinkedHashMap<>(), stream, columns, separators);
-      return new Scalar(firstOf(built), separators[0]);
+              new LinkedHashMap<>(), stream, columns, notes);
+      return new SettledCells.Drawn(firstOf(built), notes.separators()[0], notes.instants()[0]);
     }
     if (spec.isConditional()) {
       // A group takes one generator per member (TDC129), so there is one branch, and a row that
       // holds a value to redraw is a row it took.
-      Config.Gen gen = spec.branches().get(0).gen();
-      return new Scalar(fromGen.apply(gen), ListItems.separator(gen));
+      return fromGen.apply(spec.branches().get(0).gen());
+    }
+    Config.Gen sole = ListItems.soleItem(spec.items());
+    if (sole != null) {
+      return fromGen.apply(sole);
     }
     StringBuilder text = new StringBuilder();
     for (Config.Item item : spec.items()) {
       if (item.gen() != null) {
-        text.append(fromGen.apply(item.gen()));
+        text.append(fromGen.apply(item.gen()).value());
       } else if (item.field() == null && item.constantName() == null) {
         text.append(item.text());
       }
     }
-    return new Scalar(text.toString(), ListItems.separator(ListItems.soleItem(spec.items())));
+    return new SettledCells.Drawn(text.toString(), null, null);
   }
 
   private static String firstOf(List<String> built) {
@@ -2423,11 +2480,14 @@ public final class MemoryEngine {
    * <p>A pack body is repaired the same way, under the seed the body is built with: a Spanish or
    * Portuguese full name is two given names and two surnames, each pair {@code <distinct>}.
    *
+   * @param dates the dates behind the fields measured from; a field drawn again takes the new
+   *     draw's
    * @param others the columns the fields may read, by name and row
    */
   private static void enforceDistinct(
       Config.SequenceSpec spec,
       Map<String, List<String>> produced,
+      Map<String, List<Long>> dates,
       int count,
       DataPacks packs,
       Config config,
@@ -2476,13 +2536,17 @@ public final class MemoryEngine {
             // same replacement.
             int row = i < rows.size() ? rows.get(i) : i;
             String stream = spec.name() + "." + fieldName + "#d" + attempts;
+            List<Long> one = Instants.collect(dates.containsKey(fieldName));
             value =
                 oneRowValues(
                         gen, Seekable.generator(config.seed(), stream, row), packs, config,
                         nowMillis, baseDir, others,
                         PerRow.Stream.oneRow(config.seed(), stream, row).withInstants(instants),
-                        null)
+                        null, one)
                     .get(0);
+            if (one != null) {
+              dates.get(fieldName).set(i, Instants.only(one));
+            }
           }
           values.set(i, value);
           seen.add(value);
@@ -2517,7 +2581,10 @@ public final class MemoryEngine {
   }
 
   private static void arrangeUnique(
-      Config.SequenceSpec spec, Map<String, List<String>> produced, int count) {
+      Config.SequenceSpec spec,
+      Map<String, List<String>> produced,
+      Map<String, List<Long>> dates,
+      int count) {
     List<List<String>> columns = new ArrayList<>();
     for (Config.Field field : spec.fields()) {
       columns.add(produced.get(field.name()));
@@ -2557,7 +2624,22 @@ public final class MemoryEngine {
       throw new UniqInfeasible(arranged.distinct());
     }
     for (int i = 0; i < spec.fields().size(); i++) {
-      produced.put(spec.fields().get(i).name(), arranged.columns().get(i));
+      String name = spec.fields().get(i).name();
+      List<String> before = produced.get(name);
+      List<String> after = arranged.columns().get(i);
+      produced.put(name, after);
+      List<Long> drawn = dates.get(name);
+      if (drawn != null) {
+        // A date moves with the cell printed from it.
+        Map<Integer, Integer> from =
+            SettledCells.sourceRows(
+                before::get, after::get, java.util.stream.IntStream.range(0, count).toArray());
+        List<Long> moved = new ArrayList<>(count);
+        for (int row = 0; row < count; row++) {
+          moved.add(drawn.get(from.getOrDefault(row, row)));
+        }
+        dates.put(name, moved);
+      }
     }
   }
 
@@ -2584,6 +2666,7 @@ public final class MemoryEngine {
   private static void enforceUniqRedrawing(
       Config.SequenceSpec spec,
       Map<String, List<String>> produced,
+      Map<String, List<Long>> dates,
       int count,
       Prng.Sfc32 prng,
       DataPacks packs,
@@ -2593,7 +2676,7 @@ public final class MemoryEngine {
       Map<String, RowLinkPlan> rowLinks,
       Siblings siblings) {
     try {
-      arrangeUnique(spec, produced, count);
+      arrangeUnique(spec, produced, dates, count);
       return;
     } catch (UniqInfeasible ignored) {
       // Fall through to the redraw.
@@ -2603,18 +2686,22 @@ public final class MemoryEngine {
     int best = 0;
     for (int attempt = 0; attempt < UNIQ_REDRAW_ATTEMPTS; attempt++) {
       for (Config.Field field : spec.fields()) {
+        List<Long> drawn = Instants.collect(dates.containsKey(field.name()));
         produced.put(
             field.name(),
             new ArrayList<>(
                 columnValues(
                     field.gen(), count, prng, packs, config, nowMillis, baseDir, rowLinks,
-                    PerRow.Stream.redrawn(), null, siblings)));
+                    PerRow.Stream.redrawn(), null, drawn, siblings)));
+        if (drawn != null) {
+          dates.put(field.name(), drawn);
+        }
       }
       // The same value frequencies mean the draw is quota-fixed: every further attempt would
       // produce this multiset again.
       boolean quotaFixed = attempt == 0 && uniqSignature(spec, produced).equals(firstSignature);
       try {
-        arrangeUnique(spec, produced, count);
+        arrangeUnique(spec, produced, dates, count);
         return;
       } catch (UniqInfeasible e) {
         best = Math.max(best, e.achievable);
@@ -2680,7 +2767,7 @@ public final class MemoryEngine {
    * the readings are faulty, and half of those are out of range" comes out as ten per cent of
    * everything rather than as two independent coin flips.
    *
-   * @param separatorsOut when given, what joins the list each position got (see {@link ListItems})
+   * @param notes when given, what is known of each cell beside its text
    */
   private static List<String> mixValues(
       Config.Mix mix,
@@ -2694,7 +2781,7 @@ public final class MemoryEngine {
       boolean[] flags,
       PerRow.Stream stream,
       Siblings columns,
-      String[] separatorsOut) {
+      CellNotes notes) {
     List<Config.Case> cases = mix.cases();
     if (cases.isEmpty()) {
       List<String> out = new ArrayList<>(count);
@@ -2751,16 +2838,14 @@ public final class MemoryEngine {
         // under the context the mix was handed.
         caseStream = stream;
       }
-      String[] separators = separatorsOut == null ? null : new String[taken.size()];
+      CellNotes ofCase = CellNotes.like(notes, taken.size());
       List<String> values =
           caseValues(
               cases.get(c), taken.size(), prng, packs, config, nowMillis, baseDir, rowLinks,
-              caseStream, columns, separators);
+              caseStream, columns, ofCase);
       for (int local = 0; local < taken.size(); local++) {
         out.set(taken.get(local), values.get(local));
-        if (separators != null) {
-          separatorsOut[taken.get(local)] = separators[local];
-        }
+        CellNotes.move(ofCase, local, notes, taken.get(local));
       }
     }
     return out;
@@ -2778,7 +2863,7 @@ public final class MemoryEngine {
       Map<String, RowLinkPlan> rowLinks,
       PerRow.Stream stream,
       Siblings columns,
-      String[] separatorsOut) {
+      CellNotes notes) {
     List<StringBuilder> out = new ArrayList<>(count);
     for (int i = 0; i < count; i++) {
       out.add(new StringBuilder());
@@ -2789,9 +2874,8 @@ public final class MemoryEngine {
     for (int p = 0; p < caseSpec.parts().size(); p++) {
       Config.CasePart part = caseSpec.parts().get(p);
       PerRow.Stream sub = stream == null ? null : stream.part(p);
-      // Only a part that is the whole value can make it a list.
-      String[] separators =
-          separatorsOut != null && ListItems.isSolePart(caseSpec, part) ? separatorsOut : null;
+      // Only a part that is the whole value can make it a list, or a date.
+      CellNotes ofPart = ListItems.isSolePart(caseSpec, part) ? notes : null;
       List<String> values;
       if (part.text() != null) {
         // `${{Name}}` in a case body reads the row the case is on — the same seam a nested
@@ -2803,23 +2887,24 @@ public final class MemoryEngine {
           values.add(caseText(part.text(), config, columns, row));
         }
       } else if (part.gen() != null) {
+        List<Long> dates = Instants.collect(ofPart != null && ofPart.instants() != null);
         values =
             columnValues(
                 part.gen(), count, prng, packs, config, nowMillis, baseDir, rowLinks, sub, null,
-                columns);
-        if (separators != null) {
-          Arrays.fill(separators, ListItems.separator(part.gen()));
+                dates, columns);
+        if (ofPart != null) {
+          ofPart.made(part.gen(), dates);
         }
       } else if (part.mix() != null) {
         values =
             mixValues(
                 part.mix(), count, prng, packs, config, nowMillis, baseDir, rowLinks, null, sub,
-                columns, separators);
+                columns, ofPart);
       } else {
         values =
             nestedSwitchValues(
                 part.switchSpec(), count, prng, packs, config, nowMillis, baseDir, rowLinks, sub,
-                columns, separators);
+                columns, ofPart);
       }
       for (int i = 0; i < count; i++) {
         out.get(i).append(values.get(i));
@@ -2851,14 +2936,14 @@ public final class MemoryEngine {
       String name,
       Map<String, Long[]> instants,
       PerRow.Keys keys,
-      String[] separatorsOut) {
+      CellNotes notes) {
     String[] out = new String[count];
     fillBranches(
         spec, count, prng, packs, config, nowMillis, baseDir, rowLinks,
         keys.stream(name, null).withInstants(readerOf(instants)),
         columns,
         out,
-        separatorsOut);
+        notes);
     return out;
   }
 
@@ -2881,13 +2966,13 @@ public final class MemoryEngine {
       Map<String, RowLinkPlan> rowLinks,
       PerRow.Stream stream,
       Siblings columns,
-      String[] separatorsOut) {
+      CellNotes notes) {
     String[] out = new String[count];
     Arrays.fill(out, "");
     fillBranches(
         spec, count, prng, packs, config, nowMillis, baseDir, rowLinks,
         stream == null ? new PerRow.Stream(config.seed(), "", null) : stream, columns, out,
-        separatorsOut);
+        notes);
     return Arrays.asList(out);
   }
 
@@ -2911,7 +2996,7 @@ public final class MemoryEngine {
       PerRow.Stream stream,
       Siblings columns,
       String[] out,
-      String[] separatorsOut) {
+      CellNotes notes) {
     SwitchBranches branches = new SwitchBranches(spec);
     List<List<Integer>> taken = new ArrayList<>(branches.all().size());
     for (int k = 0; k < branches.all().size(); k++) {
@@ -2933,17 +3018,15 @@ public final class MemoryEngine {
         rows.add(stream.rowAt(position));
       }
       SwitchBranches.Branch branch = branches.all().get(k);
-      String[] separators = separatorsOut == null ? null : new String[rows.size()];
+      CellNotes ofBranch = CellNotes.like(notes, rows.size());
       List<String> values =
           caseValues(
               branch.body(), rows.size(), prng, packs, config, nowMillis, baseDir, rowLinks,
               stream.over((stream.id() == null ? "" : stream.id()) + branch.id(), rows), columns,
-              separators);
+              ofBranch);
       for (int local = 0; local < rows.size(); local++) {
         out[positions.get(local)] = values.get(local);
-        if (separators != null) {
-          separatorsOut[positions.get(local)] = separators[local];
-        }
+        CellNotes.move(ofBranch, local, notes, positions.get(local));
       }
     }
   }
@@ -2961,8 +3044,8 @@ public final class MemoryEngine {
    * it took: a share inside it is a share of them, a counter counts them, and a formula or a date
    * offset computes only them.
    *
-   * @param separatorsOut when given, what joins the list each row got: the branch a row took says
-   *     whether it holds one
+   * @param notes when given, what is known of each cell beside its text: the branch a row took says
+   *     whether it holds a list, or a date
    */
   private static List<String> conditional(
       Config.SequenceSpec spec,
@@ -2977,7 +3060,7 @@ public final class MemoryEngine {
       Map<String, Long[]> instants,
       boolean[] parentMask,
       PerRow.Keys keys,
-      String[] separatorsOut) {
+      CellNotes notes) {
     if (count == 0) {
       return List.of();
     }
@@ -3023,6 +3106,7 @@ public final class MemoryEngine {
       Siblings siblings = columns == null ? null : Siblings.of(columns);
       Repeat.Spec repeat = BranchDerived.isRowLocal(gen) ? null : Repeat.parse(gen.attrs());
       List<String> marked = new ArrayList<>(rows.size());
+      List<Long> dates = Instants.collect(notes != null && notes.instants() != null);
       List<String> produced;
       if (repeat != null) {
         produced =
@@ -3034,18 +3118,19 @@ public final class MemoryEngine {
         produced =
             columnValues(
                 gen, rows.size(), prng, packs, config, nowMillis, baseDir, rowLinks, stream,
-                spiked, siblings);
+                spiked, dates, siblings);
         for (boolean on : spiked) {
           marked.add(String.valueOf(on));
         }
       }
-      String separator = separatorsOut == null ? null : ListItems.separator(gen);
+      CellNotes ofBranch = CellNotes.like(notes, rows.size());
+      if (ofBranch != null) {
+        ofBranch.made(gen, dates);
+      }
       for (int p = 0; p < rows.size(); p++) {
         String value = p < produced.size() ? produced.get(p) : null;
         values[rows.get(p)] = value == null ? "" : value;
-        if (separatorsOut != null) {
-          separatorsOut[rows.get(p)] = separator;
-        }
+        CellNotes.move(ofBranch, p, notes, rows.get(p));
         marks[rows.get(p)] = p < marked.size() ? marked.get(p) : null;
       }
     }
@@ -3291,8 +3376,32 @@ public final class MemoryEngine {
     return out;
   }
 
-  /** {@link #columnValues}, also keeping the instants behind a date column some offset reads. */
-  private static List<String> columnValues(
+  /**
+   * {@link #columnValues}, also keeping the date behind each cell: exactly one instant per value,
+   * whichever build answered — a builder that made no date wrote none, and its cells are texts.
+   */
+  static List<String> columnValues(
+      Config.Gen gen,
+      int count,
+      Prng.Sfc32 prng,
+      DataPacks packs,
+      Config config,
+      long nowMillis,
+      Path baseDir,
+      Map<String, RowLinkPlan> rowLinks,
+      PerRow.Stream stream,
+      boolean[] anomalyFlags,
+      List<Long> instants,
+      Siblings siblings) {
+    List<String> values =
+        columnCells(
+            gen, count, prng, packs, config, nowMillis, baseDir, rowLinks, stream, anomalyFlags,
+            instants, siblings);
+    Instants.fill(instants, count);
+    return values;
+  }
+
+  private static List<String> columnCells(
       Config.Gen gen,
       int count,
       Prng.Sfc32 prng,
@@ -3307,7 +3416,7 @@ public final class MemoryEngine {
       Siblings siblings) {
     if (stream != null && stream.id() == null && stream.oneRow()) {
       return oneRowValues(
-          gen, prng, packs, config, nowMillis, baseDir, siblings, stream, anomalyFlags);
+          gen, prng, packs, config, nowMillis, baseDir, siblings, stream, anomalyFlags, instants);
     }
     // A formula or a date offset in a branch reads the row's own columns; it has nothing to lay
     // out and nothing of the per-row draw below to share.
@@ -3420,7 +3529,7 @@ public final class MemoryEngine {
           anomalyFlags[i] = one[0];
         }
         if (instants != null) {
-          instants.add(scratch != null && !scratch.isEmpty() ? scratch.get(0) : null);
+          instants.add(Instants.only(scratch));
         }
       }
       return out;
@@ -3450,6 +3559,7 @@ public final class MemoryEngine {
    * behind a {@code <distinct>} redraw on every engine, so the three cannot drift apart.
    *
    * @param stream the row, from {@link PerRow.Stream#oneRow}
+   * @param instants when given, receives the date the value was printed from, if it is one
    */
   static List<String> oneRowValues(
       Config.Gen gen,
@@ -3460,9 +3570,10 @@ public final class MemoryEngine {
       Path baseDir,
       Siblings siblings,
       PerRow.Stream stream,
-      boolean[] flagsOut) {
+      boolean[] flagsOut,
+      List<Long> instants) {
     if (BranchDerived.isRowLocal(gen)) {
-      return BranchDerived.values(gen, 1, prng, config.locale(), stream, siblings, null);
+      return BranchDerived.values(gen, 1, prng, config.locale(), stream, siblings, instants);
     }
     Repeat.Spec repeat = Repeat.parse(gen.attrs());
     if (repeat != null) {
@@ -3473,11 +3584,12 @@ public final class MemoryEngine {
     }
     return finish(
         generate(
-            gen, 1, prng, packs, config, nowMillis, baseDir, new LinkedHashMap<>(), null, siblings,
-            stream::rowAt, stream.builtFor(), true),
+            gen, 1, prng, packs, config, nowMillis, baseDir, new LinkedHashMap<>(), instants,
+            siblings, stream::rowAt, stream.builtFor(), true),
         gen.attrs(),
         prng,
         flagsOut == null ? new boolean[1] : flagsOut,
+        instants,
         // One value, on THIS row — what `missing_when=` needs to read a sibling.
         siblings == null ? null : new Neighbours(siblings, stream::rowAt));
   }
@@ -3559,8 +3671,8 @@ public final class MemoryEngine {
             anomalyFlags[i] = false;
           }
           // Nor a date for an offset to measure from.
-          if (instants != null && i < instants.size()) {
-            instants.set(i, null);
+          if (instants != null && i < instants.size() && instants.get(i) != null) {
+            instants.set(i, DateOffset.NO_DATE);
           }
         }
       }
@@ -3874,8 +3986,8 @@ public final class MemoryEngine {
       Imperfections.applyMissing(out, missing, prng, eligibleOf(missing, cols));
       if (instants != null) {
         for (int i = 0; i < Math.min(out.size(), instants.size()); i++) {
-          if (!java.util.Objects.equals(out.get(i), before.get(i))) {
-            instants.set(i, null);
+          if (!java.util.Objects.equals(out.get(i), before.get(i)) && instants.get(i) != null) {
+            instants.set(i, DateOffset.NO_DATE);
           }
         }
       }
@@ -4368,7 +4480,8 @@ public final class MemoryEngine {
       DataPacks packs,
       Config config,
       long nowMillis,
-      Path baseDir) {
+      Path baseDir,
+      List<Long> instants) {
     String template = gen.attr("value", "");
     String locale = gen.attrs().getOrDefault("local", config.locale());
     if (locale.isBlank()) {
@@ -4423,8 +4536,8 @@ public final class MemoryEngine {
     // one row. Without them every row that named the same pack got the same value.
     List<String> built =
         generate(
-            resolved, 1, prng, packs, config, nowMillis, baseDir, new LinkedHashMap<>(), null, null,
-            position -> row, column, true);
+            resolved, 1, prng, packs, config, nowMillis, baseDir, new LinkedHashMap<>(), instants,
+            null, position -> row, column, true);
     return built.isEmpty() ? "" : built.get(0);
   }
 
@@ -4850,12 +4963,12 @@ public final class MemoryEngine {
         if ("person.b_day".equals(path)) {
           List<String> out = new ArrayList<>(count);
           for (int i = 0; i < count; i++) {
-            out.add(DateGen.birthDay(gen.attrs(), locale, nowMillis, prng));
+            out.add(DateGen.birthDay(gen.attrs(), locale, nowMillis, prng, instants));
           }
           return out;
         }
         if ("date.range".equals(path)) {
-          return DateGen.legacyRange(gen.attrs(), locale, nowMillis, count, prng);
+          return DateGen.legacyRange(gen.attrs(), locale, nowMillis, count, prng, instants);
         }
         DataPacks.Entry entry = packs.load(path, packLocale(gen, config));
         if (entry.isGenerator()) {
@@ -4888,7 +5001,8 @@ public final class MemoryEngine {
               prng,
               new PackGenerator.Run(config, packs, nowMillis, baseDir),
               bodySeed,
-              perRow && count == 1 && rowAt != null);
+              perRow && count == 1 && rowAt != null,
+              instants);
         }
         // A weighted pack is dealt from a deck of its line counts as written; a plain one from a
         // deck of equal weights, exactly as a text list without percent= is. One mechanism for

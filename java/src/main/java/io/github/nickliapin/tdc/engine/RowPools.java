@@ -37,13 +37,15 @@ final class RowPools {
    * table for every row of the group, so a {@code <gen type="pool">} may draw one member from it;
    * a per-row pool's table is the row's own list, with no single member to take. {@code
    * listFields} are the fields that can hold a list on ONE member; every field is a list over all
-   * of them.
+   * of them. {@code measured} are the fields some date offset measures from, through a reference to
+   * a group pool.
    */
   record Walk(
       IntFunction<Pool.Table> tableAt,
       int maxMembers,
       List<String> fields,
       Set<String> listFields,
+      Set<String> measured,
       boolean group) {}
 
   /**
@@ -54,6 +56,7 @@ final class RowPools {
    */
   static MemoryEngine.Outer rowSeen(
       List<String> above,
+      Instants.OfRowPool dates,
       BiFunction<String, Integer, String> valueAt,
       Predicate<String> keepsInstants,
       BiFunction<String, Integer, Long> instantAt,
@@ -70,7 +73,8 @@ final class RowPools {
         continue;
       }
       values.put(name, value);
-      if (keepsInstants.test(name)) {
+      // Asked only for a column some member measures from: a streaming one draws its row again.
+      if (dates.read().contains(name) && keepsInstants.test(name)) {
         instants.put(name, instantAt.apply(name, row));
       }
       List<String> items = itemsAt.apply(name, row);
@@ -108,6 +112,7 @@ final class RowPools {
     private final int maxMembers;
     private final List<String> fields;
     private final Set<String> listFields;
+    private final Instants.OfRowPool dates;
     private volatile Built last;
 
     /**
@@ -145,6 +150,7 @@ final class RowPools {
       this.maxMembers = RowPool.maxMembers(spec, specs);
       this.fields = RowPool.fields(spec, pools);
       this.listFields = RowPool.listFields(spec, pools);
+      this.dates = Instants.OfRowPool.of(spec, config);
     }
 
     /** The most members any row can have — the stride of {@code _item_id} over the pool. */
@@ -160,6 +166,11 @@ final class RowPools {
     /** The fields that can hold a list on one member. */
     Set<String> listFields() {
       return listFields;
+    }
+
+    /** The fields a row measures a date from. */
+    Set<String> measured() {
+      return dates.kept();
     }
 
     Pool.Table tableAt(int row) {
@@ -180,7 +191,8 @@ final class RowPools {
                 nowMillis,
                 baseDir,
                 pools,
-                rowSeen(above, valueAt, keepsInstants, instantAt, itemsAt, row));
+                dates.kept(),
+                rowSeen(above, dates, valueAt, keepsInstants, instantAt, itemsAt, row));
       } catch (Pool.UniqError e) {
         throw new RowPool.Error(
             "pool \"" + spec.name() + "\" on row " + (row + 1) + ": " + e.getMessage());

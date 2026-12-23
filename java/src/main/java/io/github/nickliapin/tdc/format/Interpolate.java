@@ -150,6 +150,18 @@ public final class Interpolate {
     return "replace".equals(f.kind()) && (!arg.contains(",") || arg.endsWith(","));
   }
 
+  /**
+   * The one column {@code text} prints and nothing else — <code>${{Name}}</code>, filters and all —
+   * or {@code null} when it holds anything more.
+   */
+  public static String soleReference(String text, String inject) {
+    Pattern pattern = pattern(inject);
+    Matcher only = pattern == null ? null : pattern.matcher(text);
+    return only != null && only.lookingAt() && only.end() == text.length()
+        ? parseReference(only.group(1)).name()
+        : null;
+  }
+
   private record Filter(String kind, String arg) {}
 
   private record Reference(String name, List<Filter> filters) {}
