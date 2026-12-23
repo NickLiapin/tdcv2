@@ -256,6 +256,23 @@
       "bytes": 47781,
       "regions": null,
       "unreleased": false
+    },
+    {
+      "id": "europe",
+      "name": "Europe (EU VAT number)",
+      "blurb": "One generator, europe.tax.vat",
+      "files": 1,
+      "groups": [
+        [
+          "tax",
+          [
+            "vat"
+          ]
+        ]
+      ],
+      "bytes": null,
+      "regions": null,
+      "unreleased": false
     }
   ],
   "languages": [

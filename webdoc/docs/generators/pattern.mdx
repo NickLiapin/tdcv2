@@ -670,10 +670,13 @@ the other and it takes about twice as many of the values:
 
 Things worth knowing about `density`:
 
-- **Zero is the picture's floor.** For a PNG that's the bottom edge of the image, for an
-  SVG the lowest point of the drawing, and for inline points the `0` of their 0..100
-  board. Where the curve touches the floor, that value never occurs — so bring your curve
-  down to it at the edges of the range you want.
+- **Zero is the picture's floor.** For a PNG that's the bottom edge of the image; for an
+  SVG and for inline points it's the axis, `y = 0`, or the lowest point of the drawing if
+  that lies below the axis. Where the curve touches the floor, that value never occurs — so
+  bring your curve down to it at the edges of the range you want. `points="0,10 100,50"`
+  never touches it: the low end still comes up, a fifth as often as the high one.
+- **A vertical line is a jump.** Two points at the same `x` change the weight at once, with
+  nothing in between, whatever `interp` says.
 - **A band contributes its top edge.** If the drawing is a corridor, the outline is
   what shapes the distribution.
 - **`interp` still applies, and it moves real weight.** `smooth` gives a rounded
@@ -684,7 +687,7 @@ Things worth knowing about `density`:
   take eleven points, the last one closing the tenth bar:
   `0,1 10,2 20,4 30,8 40,40 50,25 60,10 70,5 80,3 90,2 100,2`.
   Over 200,000 rows the bars declared at 8% and 40% come out at 8% and 40% with `step`, at
-  24% and 32% with `linear`, and at 24% and 33% with `smooth`.
+  24% and 32% with `linear`, and at 25% and 34% with `smooth`.
 - **`spread` is refused here.** The drawing is already the scatter, so combining the
   two is a mistake rather than a feature.
 - **A flat drawing means "no preference"** and gives a uniform spread across the

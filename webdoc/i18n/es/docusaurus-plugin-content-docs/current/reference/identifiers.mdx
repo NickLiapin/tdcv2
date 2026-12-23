@@ -81,7 +81,10 @@ Solo estas rutas sortean dentro de un rango apartado para ejemplos, ficción o p
 | `common.internet.ipv4` | Redes privadas: 10/8, 172.16/12, 192.168/16 | [RFC 1918](https://www.rfc-editor.org/rfc/rfc1918) |
 | `common.internet.ipv6` | `2001:db8::/32`, para documentación | [RFC 3849](https://www.rfc-editor.org/rfc/rfc3849) |
 | `usa.phone`, `canada.phone` | De `555-0100` a `555-0199` tras un código de área real | [NANPA](https://nanpa.com/numbering/555-line-numbers) |
-| `united_kingdom.phone` | De `07700 900000` a `07700 900999`, para ficción de radio y televisión | Ofcom |
+| `united_kingdom.phone` | De `07700 900000` a `07700 900999`, para ficción de radio y televisión | Ofcom, según el [GOV.UK Design System](https://design-system.service.gov.uk/patterns/phone-numbers/) |
+| `france.phone` | De `06 39 98 00 00` a `06 39 98 99 99`, para películas y otra ficción | [Arcep](https://www.arcep.fr/uploads/tx_gsavis/18-0881.pdf) |
+| `germany.phone` | Cinco bloques fijos (Berlín, Fráncfort, Hamburgo, Colonia, Múnich) y dos móviles, para películas | [Bundesnetzagentur](https://www.bundesnetzagentur.de/DE/Fachthemen/Telekommunikation/Nummerierung/DramaNumbers/artikel.html) |
+| `ireland.phone` | De `089 011 0000` a `089 011 0999`, para ficción | [ComReg](https://www.comreg.ie/media/2021/07/ComReg-15136R3.pdf) |
 | `united_kingdom.docs.nino` | Prefijo `QQ`, que no se emite | [HMRC](https://www.gov.uk/hmrc-internal-manuals/national-insurance-manual/nim39110) |
 | `norway.docs.testFodselsnummer` | 80 sumado al mes, la forma de los números sintéticos de prueba de la propia Noruega | [Norsk helsenett](https://utviklerportal.nhn.no/en/information-services/persontjenesten/test-and-test-environment) |
 
@@ -366,7 +369,9 @@ Solo las rutas de teléfono de
 ficción. Las de EE. UU. y Canadá ponen ese número tras un código de área real, cualquiera de
 los guardados en `usa.phoneAreaCode` y `canada.phoneAreaCode`. Las demás rutas de teléfono
 unen un prefijo móvil real con dígitos al azar, así que el resultado puede ser un número en
-servicio, y el mensaje le llegaría a un desconocido. `common.phone.e164` mezcla los dos tipos.
+servicio, y el mensaje le llegaría a un desconocido. `common.phone.e164` mezcla los dos tipos:
+los de EE. UU., Canadá, el Reino Unido, Francia y Alemania están reservados para la ficción; los
+demás, no.
 :::
 
 ```xml
@@ -378,8 +383,8 @@ servicio, y el mensaje le llegaría a un desconocido. `common.phone.e164` mezcla
 {`usa.phone             +12605550194
 canada.phone          +17785550122
 united_kingdom.phone  +447700900211
-germany.phone         +4916217255164
-france.phone          +33647516563
+germany.phone         +492214710347
+france.phone          +33639984405
 common.phone.e164     +5491126272479`}
 </Terminal>
 
@@ -389,8 +394,9 @@ common.phone.e164     +5491126272479`}
 | `brazil.phone`         | Móvil de Brasil, E.164 (+55 + DDD + 9…)                                  | `+5562940038023` |
 | `canada.phone`         | Canadá, E.164 (código de área real, ficción 555-01XX)                    | `+17785550122`   |
 | `common.phone.e164`    | Teléfono E.164, país al azar del conjunto                                | `+5491126272479` |
-| `france.phone`         | Móvil de Francia, E.164 (+33 6…)                                         | `+33647516563`   |
-| `germany.phone`        | Móvil de Alemania, E.164 (+49 15x/16x/17x…)                              | `+4916217255164` |
+| `france.phone`         | Móvil de Francia, E.164 (rango de ficción de Arcep +33 6 39 98…)         | `+33639984405`   |
+| `germany.phone`        | Alemania, E.164 (números reservados para películas, casi todos fijos)    | `+492214710347`  |
+| `ireland.phone`        | Móvil de Irlanda, E.164 (rango de ficción de ComReg +353 89 011 0…)      | `+353890110427`  |
 | `mexico.phone`         | México, E.164 (+52 + LADA, número nacional de 10 dígitos)                | `+527353382246`  |
 | `poland.phone`         | Móvil de Polonia, E.164 (+48 5…)                                         | `+48587209191`   |
 | `russia.phone`         | Móvil de Rusia, E.164 (+7 9…)                                            | `+79962527739`   |
@@ -456,8 +462,8 @@ dirección:
 | `brazil.tax.cpf`                    | CPF brasileño (base de 9 dígitos + dos dígitos de control mod-11)                                                         | `14806904651`          |
 | `bulgaria.tax.vat` | IVA búlgaro (BG + número de empresa de 9 dígitos con dígito de control mod-11 ponderado) | `BG140407108` |
 | `canada.docs.sin`                   | SIN canadiense (8 dígitos + verificación Luhn)                                                                            | `585996796`            |
-| `canada.tax.bn`                     | Número de Negocio canadiense (9 dígitos, sin suma de verificación)                                                        | `307343577`            |
-| `canada.tax.program_account`        | Cuenta de programa canadiense (BN + código de programa + referencia de 4 dígitos)                                         | `921050900RP9000`      |
+| `canada.tax.bn`                     | Número de Negocio canadiense (8 dígitos + verificación Luhn)                                                              | `972175467`            |
+| `canada.tax.program_account`        | Cuenta de programa canadiense (BN + RC, RM, RP, RR o RT + referencia de 4 dígitos)                                        | `749208666RC6795`      |
 | `chile.docs.run`                    | RUN chileno (cuerpo de 7 u 8 dígitos + verificación mod-11 ponderada cíclica, 10 → K)                                     | `271951701`            |
 | `chile.tax.rut`                     | RUT chileno (cuerpo de 7 u 8 dígitos + verificación mod-11 ponderada cíclica, 10 → K)                                     | `90529471`             |
 | `colombia.docs.cc`                  | Cédula de Ciudadanía colombiana (número de 8 a 10 dígitos, sin dígito de control)                                         | `74407968`             |
@@ -467,15 +473,15 @@ dirección:
 | `croatia.tax.vat`                   | IVA / OIB croata (HR + base de 10 dígitos + verificación ISO 7064 MOD 11,10)                                              | `HR99570241890`        |
 | `cyprus.tax.vat` | IVA chipriota (CY + 8 dígitos + letra de control mod-26) | `CY14305178Y` |
 | `czechia.tax.vat` | IVA / DIC checo de una empresa (CZ + 7 dígitos + dígito de control mod-11 ponderado) | `CZ34040714` |
-| `denmark.tax.vat`                   | IVA / CVR danés (DK + 8 dígitos, sin suma de verificación)                                                                | `DK42005491`           |
+| `denmark.tax.vat`                   | IVA / CVR danés (DK + 7 dígitos + verificación mod-11 ponderada)                                                          | `DK54843836`           |
 | `dominican_republic.docs.cedula`    | Cédula dominicana (cuerpo de 10 dígitos + dígito de control Luhn)                                                         | `96179414394`          |
 | `dominican_republic.tax.rnc`        | RNC dominicano (cuerpo de 8 dígitos + verificación mod-11 ponderada)                                                      | `970897251`            |
 | `ecuador.docs.ci`                   | Cédula ecuatoriana (provincia + carga útil de 9 dígitos + verificación mod-10)                                            | `2144971195`           |
 | `ecuador.tax.ruc`                   | RUC ecuatoriano, forma de sociedad privada (provincia + 9 + verificación mod-11 ponderada + 001)                          | `0294486720001`        |
 | `el_salvador.docs.dui`              | DUI de El Salvador (cuerpo de 8 dígitos + dígito de control mod-10 ponderado)                                             | `332432757`            |
-| `el_salvador.tax.nit`               | NIT de El Salvador (cuerpo de 8 dígitos + dígito de control mod-10 ponderado)                                             | `492719607`            |
+| `el_salvador.tax.nit`               | NIT de El Salvador (municipio + DDMMAA + serie de 3 dígitos + verificación mod-11 ponderada, 14 dígitos)                  | `05130908162055`       |
 | `estonia.tax.vat` | IVA / KMKR estonio (EE + 8 dígitos + dígito de control mod-10 ponderado) | `EE100404072` |
-| `europe.tax.vat`                    | IVA de la UE (delega en un estado miembro por omisión: Alemania)                                                          | `DE193530291`          |
+| `europe.tax.vat`                    | IVA de la UE, siempre en la forma alemana (DE + 8 dígitos, verificación iterativa mod-11/10)                              | `DE733515545`          |
 | `finland.tax.vat`                   | IVA / ALV finlandés (FI + base de 7 dígitos + verificación mod-11 ponderada)                                              | `FI76372425`           |
 | `france.docs.finess`                | Número de establecimiento de salud FINESS francés (departamento + 0 + 5 dígitos + Luhn)                                   | `060053394`            |
 | `france.docs.rpps`                  | Número de profesional de salud RPPS francés (10 + 8 dígitos + verificación Luhn)                                          | `10579255182`          |
@@ -485,12 +491,12 @@ dirección:
 | `germany.docs.lanr`                 | Número de médico LANR alemán (6 dígitos + control 4/9 mod-10 + especialidad 01–69)                                        | `176240528`            |
 | `germany.tax.vat`                   | IVA / USt-IdNr alemán (DE + 8 dígitos, verificación iterativa mod-11/10)                                                  | `DE641787309`          |
 | `greece.tax.vat`                    | IVA / AFM griego (EL + base de 8 dígitos + verificación mod-11 ponderada y luego mod-10)                                  | `EL413288496`          |
-| `guatemala.docs.cui`                | CUI de Guatemala (serie de 9 dígitos + departamento 01–22 + municipio 01–99, sin dígito de control)                       | `2642014611803`        |
-| `guatemala.tax.nit`                 | NIT de Guatemala (cuerpo de 13 dígitos, con la misma forma del CUI, sin dígito de control)                                | `4436278540509`        |
+| `guatemala.docs.cui`                | CUI de Guatemala (serie de 8 dígitos + verificación mod-11 ponderada + departamento y municipio reales)                   | `6306030060709`        |
+| `guatemala.tax.nit`                 | NIT de Guatemala (serie de 6 a 8 dígitos + verificación mod-11 ponderada, 10 → K)                                         | `875988202`            |
 | `honduras.docs.id`                  | Identidad nacional de Honduras (departamento + municipio + año + serie de 5 dígitos, sin dígito de control)               | `1801200568981`        |
 | `honduras.tax.rtn`                  | RTN de Honduras (forma de la identidad hondureña de 13 dígitos + 1 dígito final, sin dígito de control)                   | `09281955957643`       |
 | `hungary.tax.vat`                   | IVA / ANUM húngaro (HU + base de 7 dígitos + verificación mod-10 ponderada)                                               | `HU27025501`           |
-| `ireland.tax.vat`                   | IVA irlandés (IE + 7 dígitos + 1 letra mayúscula)                                                                         | `IE8448267L`           |
+| `ireland.tax.vat`                   | IVA irlandés (IE + 7 dígitos + letra de control mod-23)                                                                   | `IE4886572D`           |
 | `italy.tax.vat`                     | IVA / Partita IVA italiano (IT + 10 dígitos + verificación Luhn)                                                          | `IT12124511358`        |
 | `latvia.tax.vat` | IVA / PVN letón de una empresa (LV + 10 dígitos + dígito de control mod-11 ponderado) | `LV44040710178` |
 | `lithuania.tax.vat` | IVA / PVM lituano (LT + 9 o 12 dígitos, el último un control mod-11 en dos pasadas) | `LT404071012` |
@@ -499,7 +505,7 @@ dirección:
 | `mexico.tax.rfc`                    | RFC de México (4 letras de persona o 3 de organización + AAMMDD + 2 caracteres de homoclave + carácter de control mod-11) | `TLT870426K69`         |
 | `mexico.tax.rfc_org`                | RFC de México para una organización (3 letras + AAMMDD + 2 caracteres de homoclave + carácter de control mod-11)          | `ESV970818ZA1`         |
 | `mexico.tax.rfc_person`             | RFC de México para una persona (4 letras + AAMMDD + 2 caracteres de homoclave + carácter de control mod-11)               | `QEHF820406TE1`        |
-| `netherlands.tax.vat`               | IVA / BTW neerlandés (NL + 9 dígitos + B + sucursal de 2 dígitos 01–99, sin suma de verificación)                         | `NL430439452B03`       |
+| `netherlands.tax.vat`               | IVA / BTW neerlandés de una empresa (NL + RSIN de 9 dígitos con verificación mod-11 + B + 01–99)                          | `NL498909955B30`       |
 | `nicaragua.docs.cedula`             | Cédula de Nicaragua (municipio + DDMMAA + serie de 4 dígitos + letra de control, sin dígito de control)                   | `0051201752201B`       |
 | `nicaragua.tax.ruc`                 | RUC de Nicaragua (forma de persona = forma de la cédula, sin dígito de control)                                           | `0041010962608F`       |
 | `panama.docs.cedula`                | Cédula de Panamá, forma de ciudadano (provincia 1–13 + dos grupos de 1–9999, sin dígito de control)                       | `13187`                |

@@ -476,10 +476,9 @@ tiene paso de redondeo, así que ese bit se vuelve otra fila y otro archivo — 
 herramienta cuya promesa entera es que cinco implementaciones producen los mismos bytes.
 
 Por eso TDC las calcula por sí mismo, igual que ya calcula sus propios números aleatorios en
-vez de confiar en los de cada lenguaje. La mayoría cae dentro de **4 ulp** del valor verdadero —
-el mismo vecindario que ocupa una libm —; `pow` y las funciones
-[de más abajo](#donde-la-cota-deja-de-medirse-en-ulp) tienen cotas propias. Y, mucho más
-importante, todas caen sobre el **mismo** double en las cinco. Coincidir con una libm concreta no es el objetivo ni podría serlo: las libms no
+vez de confiar en los de cada lenguaje. Cada una cae dentro de **4 ulp** del valor verdadero, sea
+cual sea el tamaño del argumento. Y, mucho más importante, todas caen sobre el **mismo** double en
+las cinco. Coincidir con una libm concreta no es el objetivo ni podría serlo: las libms no
 coinciden entre sí.
 
 Las cotas se comprueban, no se afirman, sobre una malla de puntos para cada función. Los extremos
@@ -487,16 +486,9 @@ de un intervalo son lo que importa: una serie truncada dos términos antes de ti
 invisible en mitad de un intervalo y se desvía trece ulp en el borde — que es exactamente el
 fallo tras el cual se escribió la comprobación.
 
-`pow` tiene una cota más ancha, por una razón que conviene conocer:
-
-| exponente | cómo se calcula | desviación |
-| :--- | :--- | :--- |
-| entero, o un medio | elevación al cuadrado, `sqrt` para el medio | crece con el exponente: ~4 ulp en 3, ~22 en 20 |
-| cualquier otro | `exp(y · log x)` | crece con \|y · log x\|: ~2 ulp en 1, ~457 en 400 |
-
-Ambas son amplificación, no un defecto: elevar al cuadrado duplica el error recibido, y `exp`
-convierte un error absoluto en su argumento en uno relativo en su respuesta. Doce cifras
-significativas sobreviven en los dos casos.
+La mayoría se acerca más: `gamma`, `beta` y `zeta` quedan dentro de 1 ulp; `pow`, `erf`, `lgamma`
+y `digamma`, dentro de 2; `erfc`, dentro de 3. El tamaño de un ángulo tampoco cuesta nada:
+`sin(1000000000)` es tan preciso como `sin(1)`.
 
 ```xml
 <sequence name="Month"><gen type="increment" value="1"/></sequence>
@@ -524,9 +516,10 @@ significativas sobreviven en los dos casos.
 
 Ese archivo se pasó por las cinco implementaciones y todas produjeron esos mismos bytes.
 
-De calcularlas en vez de tomarlas prestadas se siguen dos cosas. `pow` con un exponente
-entero pasa por elevación al cuadrado, así que `pow(10, 3)` es exactamente 1000 y no
-999.9999999999998 — una configuración que compare contra un número redondo lo habría notado.
+De calcularlas en vez de tomarlas prestadas se siguen dos cosas. `pow` redondea una sola vez, al
+final, así que una respuesta entera sale entera: `pow(10, 3)` es exactamente 1000 y no
+999.9999999999998, y `pow(100, 0.5)` es exactamente 10 — una configuración que compare contra un
+número redondo lo habría notado.
 Y las funciones circulares toman **radianes**, sin variante en grados: un convenio, dicho una
 sola vez.
 
@@ -549,26 +542,11 @@ sobre `log1p` por la misma razón.
 x = 10²⁰⁰, aunque la respuesta es perfectamente representable. Y `log2` separa el exponente antes
 de tomar ningún logaritmo, así que `log2(8)` es 3 y no 2,9999999999999996.
 
-### Donde la cota deja de medirse en ulp
+### El único lugar donde no se cumplen los 4 ulp
 
-Estas funciones llevan una cota que no se resume en «dentro de 4 ulp», y decirlo es
-parte de la referencia, no una nota al pie:
-
-| Función | Lo que se garantiza |
-| :--- | :--- |
-| `erfc` | dentro de 8 ulp — pasa por e^(−x²), y esa exponencial arrastra el redondeo del cuadrado |
-| `gamma` | **exacta** en los enteros hasta 23, dentro de 7 ulp en los 171 que caben en un double; doce cifras significativas en el resto |
-| `lgamma` | dentro de 32 ulp lejos de sus ceros; en x = 1 y x = 2 la cota con sentido es absoluta, bajo 10⁻¹³ |
-| `beta` | dentro de 1 ulp en enteros mientras a + b no pase de 23; doce cifras significativas en el resto, once cuando a + b pasa de 171 |
-
-`lgamma` es el caso interesante. Vale cero en 1 y en 2, y ningún método que sume
-términos de tamaño 1 puede ser *relativamente* exacto sobre que se cancelen a
-nada — allí la afirmación tiene que ser absoluta, y lo es. Ambos ceros salen
-exactamente cero.
-
-`gamma` fuera de los enteros termina en una exponencial, así que su desvío crece
-con log Γ(x): la misma amplificación que tiene `pow`. Por eso un entero toma el
-camino del factorial.
+Entre dos enteros negativos, `lgamma` y `digamma` cruzan el cero en puntos que no son doubles. Para
+los pocos doubles más cercanos a un punto así la respuesta es menor que 10⁻¹³, y es correcta hasta
+unos 10⁻²⁸ en vez de hasta 4 ulp. Los ceros de `lgamma` en 1 y en 2 salen exactamente cero.
 
 ## Lo que falta a propósito
 

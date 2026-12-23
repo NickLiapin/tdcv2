@@ -363,7 +363,9 @@ day 15: 536`}
 `noise_correlation` говорит, сколько шума одной строки переходит в следующую: `0` —
 тот самый независимый шум, что этот генератор выдавал всегда, `0.9` — сильно
 связанный. Это модель AR(1), если название вам знакомо; если нет — читайте как
-«насколько шум липкий».
+«насколько шум липкий». Чем дальше строки друг от друга, тем слабее связь, и убывает она
+степенью того же числа: при `0.9` соседние строки связаны с корреляцией 0,9, через одну —
+0,81, на расстоянии десяти — 0,35.
 
 ```xml
 <sequence name="White">  <gen type="timeseries" base="20" noise="2" decimals="1"/></sequence>
@@ -372,25 +374,25 @@ day 15: 536`}
 
 <Terminal title="tdcv2 sensor.tdc (count=16, seed=sensor)">
 {`independent 17.8   correlated 22.4
-independent 18.5   correlated 21.0
-independent 20.8   correlated 21.8
-independent 21.1   correlated 20.3
-independent 19.3   correlated 22.6
-independent 18.4   correlated 23.9
-independent 20.4   correlated 23.2
-independent 18.7   correlated 21.5
-independent 21.6   correlated 20.9
-independent 23.1   correlated 20.7
-independent 20.0   correlated 20.6
-independent 23.2   correlated 20.2
-independent 22.4   correlated 18.9
-independent 20.0   correlated 18.7
-independent 18.5   correlated 18.4
-independent 18.5   correlated 18.5`}
+independent 18.5   correlated 22.8
+independent 20.8   correlated 23.8
+independent 21.1   correlated 23.1
+independent 19.3   correlated 23.8
+independent 18.4   correlated 23.8
+independent 20.4   correlated 21.7
+independent 18.7   correlated 20.0
+independent 21.6   correlated 20.1
+independent 23.1   correlated 19.5
+independent 20.0   correlated 19.0
+independent 23.2   correlated 18.4
+independent 22.4   correlated 18.2
+independent 20.0   correlated 18.2
+independent 18.5   correlated 18.6
+independent 18.5   correlated 19.2`}
 </Terminal>
 
-Левая колонка случайно скачет вокруг 20. Правая бредёт: поднялась до 23.9, потом за
-десяток строк сползла к 18.4. Разброс у обеих **одинаковый** — корреляция меняет то,
+Левая колонка случайно скачет вокруг 20. Правая бредёт: поднялась до 23.8, потом за
+семь строк сползла к 18.2. Разброс у обеих **одинаковый** — корреляция меняет то,
 как шум движется, а не то, какой он большой.
 
 ### Мелким шрифтом
@@ -404,9 +406,9 @@ independent 18.5   correlated 18.5`}
 - **Оба движка, любой объём.** Коррелированное значение по-прежнему считается по номеру
   строки, поэтому потоковый прогон на миллиард строк даёт тот же файл, что и прогон в
   памяти, а память не растёт.
-- **Помнит последние 64 строки.** При `0.9` всё, что старше, весило бы 0,1 %, так что ничего
-  не теряется. Ближе к 1 память короче, чем обещает число: при `0.99` строки на расстоянии
-  32 связаны с корреляцией 0,47 вместо 0,72, а на расстоянии 64 не связаны вовсе.
+- **Держится на любом расстоянии.** При `0.99` строки на расстоянии 32 связаны с корреляцией
+  0,72, а на расстоянии 64 — 0,53. Сильная корреляция прогон не замедляет: на строку уходит
+  одно случайное число.
 
 ## Детали
 

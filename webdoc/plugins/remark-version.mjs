@@ -99,13 +99,11 @@ function packCounts() {
     readFileSync(join(HERE, '..', '..', 'data', 'bundles.json'), 'utf8'),
   );
   const bundles = manifest.bundles;
-  const countries = bundles.filter((b) =>
-    b.packs.some((p) => p.startsWith('packs/countries/')),
-  ).length;
+  const countries = bundles.filter((b) => b.country).length;
   return {
     '%%TDC_PACK_SETS%%': String(bundles.length),
     '%%TDC_PACK_COUNTRIES%%': String(countries),
-    '%%TDC_PACK_LANGUAGES%%': String(bundles.length - countries - 1),
+    '%%TDC_PACK_LANGUAGES%%': String(bundles.filter((b) => b.locale).length),
     '%%TDC_PACK_CHECKED%%': String(checkedCountries()),
   };
 }
