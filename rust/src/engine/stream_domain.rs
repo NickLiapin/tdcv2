@@ -20,6 +20,7 @@ use super::stream::here;
 use super::EngineResult;
 use crate::distribution::deck::{self, Deck};
 use crate::distribution::tally::Tally;
+use crate::generators::repeat::Deal;
 use crate::model::SequenceSpec;
 
 /// The rows a column is built over.
@@ -38,6 +39,59 @@ enum DomainOf {
     All(u64),
     /// One part of a partition.
     Part(Rc<Partition>, i32),
+    /// The rows of one address of a repeating `${{…}}` template. A list is read by the place of
+    /// its elements, never by the row's number, so a row's number here is the row.
+    Elements(Rc<Places>, i32),
+}
+
+/// Where the elements of a repeating column stand when its rows are split by address: the column
+/// deals its lengths over all its rows, and the elements of each address are numbered down the
+/// file.
+#[derive(Debug)]
+pub(super) struct Places {
+    whose: Rc<Partition>,
+    over: Domain,
+    lengths: Deal,
+    /// One more than the most a row keeps: a row's card is its part and what it keeps in one.
+    width: usize,
+    elements: Tally,
+}
+
+impl Places {
+    pub fn of(whose: Rc<Partition>, over: Domain, lengths: Deal, most: usize) -> Rc<Self> {
+        Rc::new(Self {
+            whose,
+            over,
+            lengths,
+            width: most + 1,
+            elements: Tally::adding(most + 1),
+        })
+    }
+
+    /// The rows of address `part`.
+    pub fn domain(self: &Rc<Self>, part: usize, whole_run: bool) -> Domain {
+        Domain {
+            of: DomainOf::Elements(self.clone(), part as i32),
+            whole_run,
+        }
+    }
+
+    fn keep_at(&self, i: i32, rows: &dyn Rows) -> EngineResult<usize> {
+        let number = self.over.pop_index_at(i, rows)?.unwrap_or(0);
+        Ok(self.lengths.keep_at(number))
+    }
+
+    fn start_of(&self, i: i32, rows: &dyn Rows) -> EngineResult<u64> {
+        let card_at = |row: u64| -> EngineResult<i32> {
+            let part = self.whose.part_at(row as i32, rows)?;
+            if part < 0 {
+                return Ok(-1);
+            }
+            Ok(part * self.width as i32 + self.keep_at(row as i32, rows)? as i32)
+        };
+        let start = self.elements.before(i.max(0) as u64, &card_at)?;
+        Ok(start.unwrap_or(0))
+    }
 }
 
 impl Domain {
@@ -67,6 +121,7 @@ impl Domain {
         match &self.of {
             DomainOf::All(_) => Ok(true),
             DomainOf::Part(partition, part) => Ok(partition.part_at(i, rows)? == *part),
+            DomainOf::Elements(places, part) => Ok(places.whose.part_at(i, rows)? == *part),
         }
     }
 
@@ -75,7 +130,36 @@ impl Domain {
         match &self.of {
             DomainOf::All(_) => Ok(Some(i.max(0) as u64)),
             DomainOf::Part(partition, part) => partition.number_at(i, *part, rows),
+            DomainOf::Elements(..) => Ok(self.has(i, rows)?.then_some(i.max(0) as u64)),
         }
+    }
+
+    /// How many values row `i` of a repeating column keeps, `None` when it is not one of these.
+    /// `own` are the lengths dealt over these rows, for a column nothing wider dealt them to.
+    pub fn keep_at(&self, i: i32, own: &Deal, rows: &dyn Rows) -> EngineResult<Option<usize>> {
+        let Some(p) = self.pop_index_at(i, rows)? else {
+            return Ok(None);
+        };
+        Ok(Some(match &self.of {
+            DomainOf::Elements(places, _) => places.keep_at(i, rows)?,
+            _ => own.keep_at(p),
+        }))
+    }
+
+    /// The same, and the first value slot of the row.
+    pub fn slots_at(
+        &self,
+        i: i32,
+        own: &Deal,
+        rows: &dyn Rows,
+    ) -> EngineResult<Option<(usize, u64)>> {
+        let Some(p) = self.pop_index_at(i, rows)? else {
+            return Ok(None);
+        };
+        Ok(Some(match &self.of {
+            DomainOf::Elements(places, _) => (places.keep_at(i, rows)?, places.start_of(i, rows)?),
+            _ => own.at(p),
+        }))
     }
 
     /// How many of the run's rows are in it. Reads the whole run where no deck answers it.
@@ -83,6 +167,7 @@ impl Domain {
         match &self.of {
             DomainOf::All(count) => Ok(*count),
             DomainOf::Part(partition, part) => partition.size(*part, rows),
+            DomainOf::Elements(places, _) => places.over.size(rows),
         }
     }
 }
@@ -150,7 +235,8 @@ pub(super) fn dealt_partition(
     })
 }
 
-/// The parts of a run of `count` rows by a question about each row.
+/// The parts of a run of `count` rows by a question about each row. There may be more of them than
+/// `parts` says: a row may be the first to name one.
 pub(super) fn counted_partition(
     part_at: impl Fn(i32, &dyn Rows) -> EngineResult<i32> + 'static,
     parts: usize,

@@ -163,6 +163,20 @@ public static class Repeat
     }
 
     /// <summary>
+    /// How many values each row of a repeating column keeps, and where they start.
+    /// </summary>
+    internal interface ILengths
+    {
+        /// <summary>
+        /// How many values the row numbered <paramref name="p"/> keeps, and its first value slot.
+        /// </summary>
+        (int Keep, long Start) At(long p);
+
+        /// <summary>How many values it keeps, for a reader that has no use for the slots.</summary>
+        int KeepAt(long p);
+    }
+
+    /// <summary>
     /// Lengths first, then filling — the deal that makes a VARIABLE repeat keep exact percentages.
     /// </summary>
     /// <remarks>
@@ -182,7 +196,7 @@ public static class Repeat
     /// nothing below the row, so it is the same in a run of any length.
     /// </para>
     /// </remarks>
-    internal sealed class Deal
+    internal sealed class Deal : ILengths
     {
         private readonly int min;
         private readonly Tally slots;
@@ -202,10 +216,10 @@ public static class Repeat
         /// <summary>
         /// How many values the row numbered <paramref name="p"/> keeps, and its first value slot.
         /// </summary>
-        internal (int Keep, long Start) At(long p) => (this.KeepAt(p), this.slots.Before(p));
+        public (int Keep, long Start) At(long p) => (this.KeepAt(p), this.slots.Before(p));
 
         /// <summary>How many values it keeps, for a reader that has no use for the slots.</summary>
-        internal int KeepAt(long p) => this.min + this.slots.Card(p);
+        public int KeepAt(long p) => this.min + this.slots.Card(p);
     }
 
     /// <summary>The lengths deck of a repeat, keyed by <c>{streamId}#replen</c>, and the slot arithmetic over it.</summary>

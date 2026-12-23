@@ -64,6 +64,7 @@ final class RepeatKeyed {
    */
   static List<String> buildDraws(
       Repeat.Spec spec,
+      Repeat.Deal deal,
       int count,
       PerRow.Stream stream,
       String seed,
@@ -72,7 +73,6 @@ final class RepeatKeyed {
       int regexMaxLength,
       Function<Element, String> build,
       List<String> flagTextOut) {
-    Repeat.Deal deal = Repeat.deal(spec, seed, streamId);
     LongFunction<Config.Gen> groupAt = RepeatShares.lengthGroupAt(single, seed, streamId);
     Supplier<Function<Prng.Sfc32, String>> walks =
         RepeatShares.elementWalks(single, regexMaxLength, seed, streamId);
@@ -126,6 +126,7 @@ final class RepeatKeyed {
    */
   static List<String> buildLayout(
       Repeat.Spec spec,
+      Repeat.Deal deal,
       List<String> values,
       long[] weights,
       int count,
@@ -135,7 +136,6 @@ final class RepeatKeyed {
       Modifier modify,
       ElementFlag flag,
       List<String> flagTextOut) {
-    Repeat.Deal deal = Repeat.deal(spec, seed, streamId);
     Deck deck = Deck.of(weights, Permute.key(seed, streamId));
     // `distinct` leaves the deck behind: a row that must not repeat itself has to CHOOSE from the
     // pool, and a choice cannot be read off a dealt slot. One uniform per pick off the row's own
@@ -179,15 +179,13 @@ final class RepeatKeyed {
    */
   static List<String> buildBody(
       Repeat.Spec spec,
+      Repeat.Deal deal,
       int count,
       PerRow.Stream stream,
-      String seed,
-      String streamId,
       IntFunction<List<String>> overSlots,
       Modifier modify,
       ElementFlag flag,
       List<String> flagTextOut) {
-    Repeat.Deal deal = Repeat.deal(spec, seed, streamId);
     Repeat.Slots end = count > 0 ? deal.at(count - 1) : new Repeat.Slots(0, 0);
     int slots = Math.toIntExact(end.start() + end.keep());
     List<String> cells = slots == 0 ? List.of() : overSlots.apply(slots);

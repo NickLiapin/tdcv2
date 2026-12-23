@@ -9,42 +9,10 @@ that name the first kind get what the config asks for.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Mapping, Sequence
 
 from ..packs import DataPacks
-from ..packs.data_packs import base_locale
-
-_COLUMN = re.compile(r"\$\{\{[^}]*\}\}")
-
-
-def _fits(text: str, pieces: Sequence[str]) -> bool:
-    """Whether ``text`` is the address with something, or nothing, written where each column is."""
-    first, *middle, last = pieces
-    if not text.startswith(first):
-        return False
-    at = len(first)
-    for piece in middle:
-        hit = text.find(piece, at)
-        if hit < 0:
-            return False
-        at = hit + len(piece)
-    return len(text) - len(last) >= at and text.endswith(last)
-
-
-def _packs_named(packs: DataPacks, pieces: Sequence[str], locale: str) -> list[str]:
-    """Every loaded pack the address can name, as the run looks one up: whole, or behind a locale.
-
-    Sorted, because the order packs were found in is the file system's.
-    """
-    base = base_locale(locale)
-    prefixes = [f"{name}." for name in (locale, base) if name is not None]
-    return sorted(
-        address
-        for address in packs.addresses()
-        if _fits(address, pieces)
-        or any(address.startswith(p) and _fits(address[len(p) :], pieces) for p in prefixes)
-    )
+from ..packs.dynamic_address import address_pieces, fits, packs_named
 
 
 def params_of(
@@ -55,11 +23,11 @@ def params_of(
     ``None`` when there is no pack to ask, or one nobody can read: that says nothing about its
     parameters, and the run names the address itself.
     """
-    pieces = _COLUMN.split(address)
-    named = _packs_named(packs, pieces, locale)
+    pieces = address_pieces(address)
+    named = packs_named(packs.addresses(), pieces, locale)
     if not named:
         return None
-    declared = dict.fromkeys(p for name in builtins if _fits(name, pieces) for p in builtins[name])
+    declared = dict.fromkeys(p for name in builtins if fits(name, pieces) for p in builtins[name])
     widths: dict[str, set[int | None]] = {}
     for pack in named:
         params = packs.parameter_names(pack, locale)

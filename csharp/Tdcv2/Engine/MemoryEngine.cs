@@ -1767,10 +1767,6 @@ public static class MemoryEngine
         return columns;
     }
 
-    /// <summary>A template whose address names another column: <c>common.vehicle.model.${{Brand}}</c>.</summary>
-    private static bool IsDynamicTemplate(Gen gen) =>
-        gen.Type == "template" && (gen.Attr("value") ?? "").Contains("${{");
-
     /// <summary>Does <c>uniq="true"</c> on this simple sequence change its draw?</summary>
     /// <remarks>
     /// A single column cannot be both proportional and unique, so — unlike the compound path,
@@ -2091,6 +2087,9 @@ public static class MemoryEngine
     private const string BirthDayPath = "person.b_day";
     private const string DateRangePath = "date.range";
 
+    /// <summary>Whether an address is one of those two.</summary>
+    internal static bool IsBuiltinTemplate(string address) => address is BirthDayPath or DateRangePath;
+
     /// <summary>
     /// <c>&lt;gen type="template" value="person.lastName"/&gt;</c> — a value out of a data pack.
     /// </summary>
@@ -2106,20 +2105,6 @@ public static class MemoryEngine
         List<long?>? instants)
     {
         string path = gen.Attr("value") ?? "";
-        if (IsDynamicTemplate(gen))
-        {
-            var chosen = new List<string>(count);
-            for (int i = 0; i < count; i++)
-            {
-                chosen.Add(DynamicTemplateAt(
-                    gen, rowAt?.Invoke(i) ?? ctx.RowOf(stream, i), prng, ctx, instants));
-                // A row whose address named a list has a text and no date.
-                Instants.Fill(instants, chosen.Count);
-            }
-
-            return chosen;
-        }
-
         // Two template paths are generators rather than packs, resolved before the registry is
         // consulted — which is why no pack file is named after either of them.
         if (path == BirthDayPath)
@@ -2332,133 +2317,6 @@ public static class MemoryEngine
         }
 
         return values;
-    }
-
-    /// <summary>
-    /// Row <paramref name="row"/> of a template whose address names another column: the address
-    /// interpolated from the row, and one value drawn from <paramref name="prng"/>.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// The row decides where its value comes from: a car's model list depends on its make, a
-    /// region's cities on its country. That is the difference between data that is merely plausible
-    /// per column and data that holds together across a record.
-    /// </para>
-    /// <para>
-    /// It is a generator like any other: <see cref="Generate(Gen, int, Sfc32, Ctx)"/> calls this for
-    /// the rows it is building, wherever the <c>&lt;gen&gt;</c> stands — a whole sequence, a field, a
-    /// part of a composed value, a <c>&lt;case&gt;</c>, an <c>if=</c> branch, an element of a
-    /// <c>repeat=</c> list — and <c>missing=</c>, <c>mask=</c> and the rest are applied to what it
-    /// returns. It used to be built by the sequence that held it, so every other place passed
-    /// <c>check</c> and stopped the run. Built one row at a time, <paramref name="prng"/> is the
-    /// row's own stream, and a row's value does not depend on the rows or the columns before it.
-    /// </para>
-    /// </remarks>
-    private static string DynamicTemplateAt(
-        Gen gen, int row, Sfc32 prng, Ctx ctx, List<long?>? instants)
-    {
-        string template = gen.Attr("value") ?? "";
-        string? locale = gen.Attrs.GetValueOrDefault("local");
-        if (string.IsNullOrWhiteSpace(locale))
-        {
-            locale = ctx.Locale;
-        }
-
-        // An attribute names a column with ${{…}} whatever marker the printed text uses.
-        string address = Interpolate.Apply(template, PackBody.DefaultInject, new CaseLookup(ctx, row));
-        bool builtin = address is BirthDayPath or DateRangePath;
-        if (!builtin)
-        {
-            // The config never wrote this address, so the refusal names the template it came from.
-            // One that is right with a broken file behind it is told that file's own fault.
-            string? fault = ctx.Packs.Exists(address, locale)
-                ? ctx.Packs.Fault(address, locale, ctx.Locale)
-                : $"sequence: template value \"{template}\" resolved to unknown address \"{address}\"";
-            if (fault is not null)
-            {
-                throw new ArgumentException(fault);
-            }
-        }
-
-        DataPacks.Entry? listed = builtin ? null : DynamicListEntry(address, locale, ctx);
-        if (listed is not null)
-        {
-            // One draw for the row, whether the list carries weights or not: there is no column
-            // here to deal a deck over, so a plain list is a uniform pick and a weighted one a
-            // weighted pick — the reference's own per-row answers.
-            return listed.Weighted
-                ? WeightedPick(prng, listed.Values, listed.Percents!)
-                : listed.Values[(int)Math.Floor(prng.Next() * listed.Values.Count)];
-        }
-
-        var attrs = new Dictionary<string, string>(gen.Attrs, StringComparer.Ordinal)
-        {
-            ["value"] = address,
-            ["local"] = locale ?? "",
-        };
-        // A pack's body is built as one row of the address the row named: seeded by the column and
-        // the row, so a pack nested in it does not answer every row alike.
-        IReadOnlyList<string> built = Template(
-            new Gen("template", attrs), 1, prng, ctx with { ColumnRow = row, OneRow = true },
-            null, null, instants);
-        return built.Count == 0 ? "" : built[0];
-    }
-
-    /// <summary>
-    /// A list pack — weighted or plain — behind an interpolated address, or null when this is not
-    /// one.
-    ///
-    /// A weighted pack keeps its weights here. The address is not known until the row is, so
-    /// there is no column to lay an exact quota over — but the shares are still the shares, and
-    /// a per-row draw can honour them. Sent through the generic build at a count of ONE it went
-    /// the other way entirely: the exact layout planned a single slot and gave it to the
-    /// heaviest value, so <c>person.${{Sex}}.firstName</c> was <c>Mary</c> and <c>James</c> on
-    /// every row, on 389 shipped packs that declare <c>weighted: true</c>, while the SAME file
-    /// read by a FIXED address was exact to the row.
-    /// </summary>
-    private static DataPacks.Entry? DynamicListEntry(string address, string? locale, Ctx ctx)
-    {
-        DataPacks.Entry entry = ctx.Packs.Load(address, locale);
-        return entry.IsGenerator ? null : entry;
-    }
-
-    /// <summary>
-    /// One value from a weighted list, on ONE draw.
-    ///
-    /// A running subtraction rather than a cumulative table: the same arithmetic in the same
-    /// order in all five implementations, so one seed gives one row everywhere. Shares that sum
-    /// to zero fall back to a uniform pick rather than to the last value.
-    /// </summary>
-    private static string WeightedPick(
-        Sfc32 prng, IReadOnlyList<string> values, double[] percents)
-    {
-        if (values.Count == 0)
-        {
-            return "";
-        }
-
-        double total = 0;
-        foreach (double p in percents)
-        {
-            total += p;
-        }
-
-        if (!(total > 0))
-        {
-            return values[(int)(prng.Next() * values.Count)];
-        }
-
-        double r = prng.Next() * total;
-        for (int i = 0; i < values.Count; i++)
-        {
-            r -= i < percents.Length ? percents[i] : 0;
-            if (r < 0)
-            {
-                return values[i];
-            }
-        }
-
-        return values[values.Count - 1];
     }
 
     // ── uniq and distinct ────────────────────────────────────────────────────────────────────
@@ -3107,6 +2965,12 @@ public static class MemoryEngine
     internal static IReadOnlyList<string> OneRowValues(
         Gen gen, int row, Sfc32 prng, Ctx ctx, bool[]? flags = null, List<long?>? instants = null)
     {
+        if (DynamicAddress.IsDynamicTemplate(gen))
+        {
+            DynamicTemplate.Addresses addresses = AddressesOf(gen, ctx);
+            gen = addresses.GenOf(addresses.At(row));
+        }
+
         // A formula or a date offset reads the row's own columns and lays nothing out.
         if (BranchDerived.IsRowLocal(gen))
         {
@@ -3865,6 +3729,11 @@ public static class MemoryEngine
             return walked;
         }
 
+        if (DynamicAddress.IsDynamicTemplate(gen))
+        {
+            return RepeatByAddress(gen, repeat, count, prng, ctx, stream, flagTextOut);
+        }
+
         PerRow.Stream dealt = DealtStream(stream, count, prng, ctx);
 
         // A listed column deals every element of every row from one deck and reads the slots the
@@ -3936,7 +3805,73 @@ public static class MemoryEngine
             : new PerRow.Stream(
                 seed,
                 id,
-                stream?.Rows ?? (count == 1 && ctx.ColumnRow is int row ? new[] { row } : null));
+                stream?.Rows ?? (count == 1 && ctx.ColumnRow is int row ? new[] { row } : ctx.Rows));
+    }
+
+    /// <summary>The addresses of a template a column completes, read off the columns beside it.</summary>
+    private static DynamicTemplate.Addresses AddressesOf(Gen gen, Ctx ctx) =>
+        new(gen, ctx.Locale, ctx.Packs, row => new CaseLookup(ctx, row));
+
+    /// <summary>A repeating template whose address a column completes: the lists of each address apart.</summary>
+    private static IReadOnlyList<string> RepeatByAddress(
+        Gen gen, Repeat.Spec repeat, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream,
+        List<string>? flagTextOut)
+    {
+        var result = new string[count];
+        var labels = new string[count];
+        Array.Fill(labels, "false");
+        foreach (DynamicTemplate.Part part in DynamicTemplate.Parts(
+            gen, count, AddressesOf(gen, ctx), i => ctx.RowOf(stream, i), stream, ctx.OneRow))
+        {
+            List<string>? own = flagTextOut is null ? null : new List<string>();
+            IReadOnlyList<string> values = RepeatValues(
+                part.Gen, repeat, part.Positions.Count, prng, ctx with { Rows = part.Rows },
+                part.Stream, own);
+            for (int k = 0; k < part.Positions.Count; k++)
+            {
+                result[part.Positions[k]] = values[k];
+                if (own is not null && k < own.Count)
+                {
+                    labels[part.Positions[k]] = own[k];
+                }
+            }
+        }
+
+        flagTextOut?.AddRange(labels);
+        return result;
+    }
+
+    /// <summary>A template whose address a column completes: the cells of each address apart.</summary>
+    private static IReadOnlyList<string> CellsByAddress(
+        Gen gen, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream, bool[]? anomalyFlags,
+        List<long?>? instants)
+    {
+        var result = new string[count];
+        var dates = new long?[count];
+        foreach (DynamicTemplate.Part part in DynamicTemplate.Parts(
+            gen, count, AddressesOf(gen, ctx), i => ctx.RowOf(stream, i), stream, ctx.OneRow))
+        {
+            var spiked = new bool[part.Positions.Count];
+            List<long?>? made = instants is null ? null : new List<long?>(part.Positions.Count);
+            IReadOnlyList<string> values = ColumnValues(
+                part.Gen, part.Positions.Count, prng, ctx with { Rows = part.Rows }, part.Stream,
+                spiked, made);
+            for (int k = 0; k < part.Positions.Count; k++)
+            {
+                int at = part.Positions[k];
+                result[at] = values[k];
+                if (anomalyFlags is not null && at < anomalyFlags.Length)
+                {
+                    anomalyFlags[at] = spiked[k];
+                }
+
+                // A row whose address named a list has a text and no date.
+                dates[at] = made is not null && k < made.Count ? made[k] : null;
+            }
+        }
+
+        instants?.AddRange(dates);
+        return result;
     }
 
     internal static IReadOnlyList<string> ColumnValues(
@@ -3959,6 +3894,11 @@ public static class MemoryEngine
         if (Repeat.Parse(gen.Attrs) is { } repeat)
         {
             return RepeatValues(gen, repeat, count, prng, ctx, stream, repeatFlags);
+        }
+
+        if (DynamicAddress.IsDynamicTemplate(gen))
+        {
+            return CellsByAddress(gen, count, prng, ctx, stream, anomalyFlags, instants);
         }
 
         // A number's length groups are laid out inside `Generate` (see NumberLengthValues) and

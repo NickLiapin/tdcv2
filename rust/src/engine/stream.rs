@@ -32,6 +32,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use super::drawn_values::{drawn_gen, drawn_name, GroupsToSettle};
+use super::dynamic_template::ByAddress;
 use super::memory::{self, Env};
 use super::pack_generator;
 use super::redraw::Cell;
@@ -44,6 +45,7 @@ use super::stream_domain::{
 use super::stream_partitions::{
     branch_domain, conditional_partition, nested_switch_partition, switch_partition,
 };
+use super::stream_refusals;
 use super::switch_branches::bodies;
 use super::{invalid, unsupported, EngineError, EngineResult, RowSource};
 use crate::compute;
@@ -61,6 +63,7 @@ use crate::model::{
     SequenceSpec, Source, Switch,
 };
 use crate::numbers;
+use crate::packs::dynamic_address::is_dynamic_template;
 use crate::packs::DataPacks;
 use crate::parser::ast::Element;
 use crate::parser::config_builder::DEFAULT_INJECT;
@@ -351,6 +354,12 @@ enum Column {
         stream: String,
         modifier: Option<Modifier>,
     },
+    /// A template whose address a column completes: the rows of each address are a column of their
+    /// own, built when a row first names it.
+    ByAddress(std::rc::Rc<ByAddress<Built>>),
+    /// The `anomaly_flag` beside it: the flag of the address the row reads, `false` from one that
+    /// keeps none — the row IS covered, and "no outlier" is the truth about it.
+    AddressFlag(std::rc::Rc<ByAddress<Built>>),
     /// Everything else: an independent draw from a generator private to the row.
     Plain {
         domain: Domain,
@@ -1573,6 +1582,7 @@ impl<'a> StreamEngine<'a> {
 
 /// One generator's contribution: its column, whether a child may filter on it,
 /// and its flag.
+#[derive(Debug)]
 struct Built {
     column: Column,
     parent: Option<ParentCapable>,
@@ -1640,16 +1650,46 @@ impl StreamEngine<'_> {
         })
     }
 
+    /// A template whose address a column completes. See [`dynamic_template`](super::dynamic_template).
+    fn by_address(&self, stream_id: &str, gen: &Gen, domain: Domain) -> EngineResult<Built> {
+        let locale = self.env.config.locale_or_default();
+        stream_refusals::refuse_if_an_address_is(gen, stream_id, self.env.packs, locale)?;
+        let dealt = |name: &str| self.parents.get(name);
+        let by = std::rc::Rc::new(ByAddress::over(
+            stream_id, gen, domain, &self.seed, self.count, dealt,
+        )?);
+        let flag_name = trim_to_none(gen.attr("anomaly_flag")).map(str::to_string);
+        Ok(Built {
+            column: Column::ByAddress(by.clone()),
+            parent: None,
+            flag: flag_name.as_ref().map(|_| Column::AddressFlag(by)),
+            flag_name,
+        })
+    }
+
+    /// The column row `row` of a template by address is read from, built if it is the first to
+    /// name it; `None` for a row outside the domain.
+    fn address_at(
+        &self,
+        by: &ByAddress<Built>,
+        row: i32,
+    ) -> EngineResult<Option<std::rc::Rc<Built>>> {
+        let rows = LiveRows { engine: self };
+        let build = |stream: &str, gen: &Gen, domain: Domain| self.build_gen(stream, gen, domain);
+        by.at(row, &rows, self.env.packs, self.env.config, build)
+    }
+
     fn build_gen(&self, stream_id: &str, gen: &Gen, domain: Domain) -> EngineResult<Built> {
         let attrs = &gen.attrs;
         let gen_type = gen.gen_type.as_str();
 
+        if is_dynamic_template(gen) {
+            return self.by_address(stream_id, gen, domain);
+        }
         if gen_type == "advanced_regex"
             && crate::generators::advanced_regex::has_weighted_choice(gen.attr_or("value", ""))
         {
-            // Its shares are exact over a whole column; a per-row draw would send
-            // every row to the largest branch and look plausible doing it.
-            return here("advanced_regex weighted choice \"(?%{…})\"", stream_id);
+            return stream_refusals::weighted_choice(stream_id);
         }
         // A date offset inside a `<case>` or an `if=` branch reads only its own row, as the
         // whole-column form does: the same measurement, its step drawn from the branch's stream
@@ -1709,14 +1749,7 @@ impl StreamEngine<'_> {
                         return self.repeated_body(plan, gen, stream_id, domain, modifier, spec);
                     }
                     (Some(_), _) => {}
-                    (None, _) => {
-                        return unsupported(&format!(
-                            "pack generator \"{address}\" has a value apportioned across the \
-                             whole column — either a share its body declares or a weighted list \
-                             its body draws from — which the streaming engines cannot do row by \
-                             row. Use mode=\"memory\" or omit the engine override."
-                        ));
-                    }
+                    (None, _) => return stream_refusals::rejecting(address),
                 }
             }
         }
@@ -3760,12 +3793,13 @@ impl StreamEngine<'_> {
                 groups,
                 flags,
             } => {
-                let Some(r) = self.pop_index_at(domain, row)? else {
-                    return Ok(None);
+                let rows = LiveRows { engine: self };
+                let slots = match groups {
+                    Some(_) => domain.slots_at(row, deal, &rows)?,
+                    None => domain.keep_at(row, deal, &rows)?.map(|keep| (keep, 0)),
                 };
-                let (keep, start) = match groups {
-                    Some(_) => deal.at(r as u64),
-                    None => (deal.keep_at(r as u64), 0),
+                let Some((keep, start)) = slots else {
+                    return Ok(None);
                 };
                 let mut parts = Vec::with_capacity(keep);
                 // Under `distinct` the surviving value may have come off `#e{k}r3` rather
@@ -3815,10 +3849,10 @@ impl StreamEngine<'_> {
                 modifier,
                 flags,
             } => {
-                let Some(r) = self.pop_index_at(domain, row)? else {
+                let rows = LiveRows { engine: self };
+                let Some((keep, start)) = domain.slots_at(row, deal, &rows)? else {
                     return Ok(None);
                 };
-                let (keep, start) = deal.at(r as u64);
                 let raws = (start..start + keep as u64)
                     .map(|slot| Ok(self.value_of(body, slot as i32)?.unwrap_or_default()))
                     .collect::<EngineResult<Vec<String>>>()?;
@@ -3829,6 +3863,18 @@ impl StreamEngine<'_> {
                 }
                 self.joined(raws, spec, modifier, row).map(Some)
             }
+
+            Column::ByAddress(by) => match self.address_at(by, row)? {
+                Some(part) => self.value_of(&part.column, row),
+                None => Ok(None),
+            },
+            Column::AddressFlag(by) => match self.address_at(by, row)? {
+                Some(part) => match &part.flag {
+                    Some(flag) => self.value_of(flag, row),
+                    None => Ok(Some(bool_text(false))),
+                },
+                None => Ok(None),
+            },
 
             Column::Plain {
                 domain,
@@ -4106,6 +4152,10 @@ impl StreamEngine<'_> {
                 let date = date::to_epoch_millis(axis.value_at(step)?);
                 self.unless_blanked(modifier, row, axis.at(step)?, date)
             }
+            Column::ByAddress(by) => match self.address_at(by, row)? {
+                Some(part) => self.date_of(&part.column, row),
+                None => Ok(None),
+            },
             // A template is asked as well: a pack may print a date, and only its build knows.
             Column::Plain {
                 domain,
@@ -4338,11 +4388,11 @@ impl StreamEngine<'_> {
         deal: &repeat::Deal,
         row: i32,
     ) -> EngineResult<Option<Vec<String>>> {
-        let Some(r) = self.pop_index_at(&quota.domain, row)? else {
-            return Ok(None);
-        };
+        let rows = LiveRows { engine: self };
         if spec.distinct {
-            let keep = deal.keep_at(r as u64);
+            let Some(keep) = quota.domain.keep_at(row, deal, &rows)? else {
+                return Ok(None);
+            };
             let draws = seekable::uniforms(
                 &self.drawing_seed(),
                 &format!("{}#dist", quota.stream_id),
@@ -4364,7 +4414,9 @@ impl StreamEngine<'_> {
             )?;
             return Ok(Some(picked));
         }
-        let (keep, start) = deal.at(r as u64);
+        let Some((keep, start)) = quota.domain.slots_at(row, deal, &rows)? else {
+            return Ok(None);
+        };
         let mut raws = Vec::with_capacity(keep);
         for slot in start..start + keep as u64 {
             raws.push(self.dealt_value(quota, slot)?);
@@ -4839,6 +4891,10 @@ struct LiveRows<'a, 'b> {
 }
 
 impl row_pool::Rows for LiveRows<'_, '_> {
+    fn has(&self, name: &str) -> bool {
+        self.engine.has_column(name)
+    }
+
     fn cell(&self, name: &str, row: usize) -> EngineResult<Option<String>> {
         self.engine.value_at(name, row as i32)
     }

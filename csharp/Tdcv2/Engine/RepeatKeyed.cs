@@ -48,7 +48,7 @@ internal static class RepeatKeyed
         Func<Element, string> oneElement,
         List<string>? flagTextOut)
     {
-        Repeat.Deal deal = Repeat.DealOf(spec, stream.Seed, stream.Id);
+        Repeat.ILengths deal = stream.Lengths ?? Repeat.DealOf(spec, stream.Seed, stream.Id);
         Func<long, Gen>? groupAt = RepeatShares.LengthGroupAt(single, stream.Seed, stream.Id);
         Func<Func<Sfc32, string>>? walks =
             RepeatShares.ElementWalks(single, regexMaxLength, stream.Seed, stream.Id);
@@ -156,7 +156,7 @@ internal static class RepeatKeyed
         IReadOnlyDictionary<string, string> attrs,
         List<string>? flagTextOut)
     {
-        Repeat.Deal deal = Repeat.DealOf(spec, stream.Seed, stream.Id);
+        Repeat.ILengths deal = stream.Lengths ?? Repeat.DealOf(spec, stream.Seed, stream.Id);
         Deck deck = Deck.Of(weights, Permute.Key(stream.Seed, stream.Id));
         IReadOnlyList<string> RawsAt(int i, int row)
         {
@@ -209,7 +209,7 @@ internal static class RepeatKeyed
         IReadOnlyDictionary<string, string> attrs,
         List<string>? flagTextOut)
     {
-        Repeat.Deal deal = Repeat.DealOf(spec, stream.Seed, stream.Id);
+        Repeat.ILengths deal = stream.Lengths ?? Repeat.DealOf(spec, stream.Seed, stream.Id);
         (int lastKeep, long lastStart) = count > 0 ? deal.At(count - 1) : (0, 0);
         int slots = checked((int)(lastStart + lastKeep));
         IReadOnlyList<string> cells = slots == 0 ? Array.Empty<string>() : overSlots(slots);

@@ -1,4 +1,6 @@
+using Tdcv2.Format;
 using Tdcv2.Model;
+using Tdcv2.Packs;
 
 namespace Tdcv2.Engine;
 
@@ -36,7 +38,29 @@ internal static class HttpGroups
             (spec.Parent is not null && Counted(spec.Parent.Split('.')[0]))
             || spec.Branches?.Any(branch => branch.IfExpr is not null) == true
             || (spec.SwitchSpec is not null && Counted(spec.SwitchSpec.On))
-            || CasesOf(spec).Any(body => body.Parts.Any(part => part.SwitchSpec is not null)));
+            || CasesOf(spec).Any(body => body.Parts.Any(part => part.SwitchSpec is not null))
+            || GensOf(spec).Any(gen =>
+                DynamicAddress.IsDynamicTemplate(gen) && CountsAddresses(spec, gen, lists)));
+    }
+
+    /// <summary>
+    /// Are the rows of each address of a <c>${{…}}</c> template counted from the first row?
+    /// </summary>
+    /// <remarks>
+    /// A plain list that is all the address reads answers for the whole run; it says nothing about
+    /// the rows of a group, or about how many elements the rows of a repeating column hold.
+    /// </remarks>
+    private static bool CountsAddresses(SequenceSpec spec, Gen gen, HashSet<string> lists)
+    {
+        List<string> names = Interpolate.NamesIn(gen.Attr("value") ?? "", PackBody.DefaultInject)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        bool wholeRun = spec.Parent is null && spec.Branches is null && spec.Mix is null
+            && spec.SwitchSpec is null;
+        return !wholeRun
+            || !string.IsNullOrWhiteSpace(gen.Attr("repeat"))
+            || names.Count != 1
+            || !lists.Contains(names[0]);
     }
 
     /// <summary>Every <c>&lt;case&gt;</c> body of a sequence, nested ones included.</summary>

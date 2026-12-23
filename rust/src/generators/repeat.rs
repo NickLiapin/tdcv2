@@ -195,6 +195,60 @@ impl Deal {
     }
 }
 
+/// How many values each position of a repeating column keeps, and where they start.
+pub trait Lengths {
+    /// How many values position `p` keeps, for a reader that has no use for the slots.
+    fn keep_at(&self, p: u64) -> usize;
+    /// How many values position `p` keeps, and its first value slot.
+    fn at(&self, p: u64) -> (usize, u64);
+}
+
+impl Lengths for Deal {
+    fn keep_at(&self, p: u64) -> usize {
+        Self::keep_at(self, p)
+    }
+
+    fn at(&self, p: u64) -> (usize, u64) {
+        Self::at(self, p)
+    }
+}
+
+/// The lengths of some positions of a wider column, their elements numbered from the first of
+/// them.
+#[derive(Clone, Debug)]
+pub struct LengthsAt {
+    keeps: Vec<usize>,
+    starts: Vec<u64>,
+}
+
+impl LengthsAt {
+    pub fn of(positions: &[usize], lengths: &Deal) -> Self {
+        let keeps: Vec<usize> = positions
+            .iter()
+            .map(|&p| lengths.keep_at(p as u64))
+            .collect();
+        let starts = keeps
+            .iter()
+            .scan(0, |start, &keep| {
+                let at = *start;
+                *start += keep as u64;
+                Some(at)
+            })
+            .collect();
+        Self { keeps, starts }
+    }
+}
+
+impl Lengths for LengthsAt {
+    fn keep_at(&self, p: u64) -> usize {
+        self.keeps[p as usize]
+    }
+
+    fn at(&self, p: u64) -> (usize, u64) {
+        (self.keeps[p as usize], self.starts[p as usize])
+    }
+}
+
 /// The lengths deck of a repeat and the count of slots over it — `lengths=` read as integer
 /// weights by the decimal rule, equal weights without it.
 pub fn deal(spec: &Spec, seed: &str, stream_id: &str) -> EngineResult<Deal> {

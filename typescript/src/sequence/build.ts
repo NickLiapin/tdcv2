@@ -44,8 +44,7 @@ import {
   timeseriesValueAt,
 } from '../generators/timeseries.js';
 import { resolveTemplate } from '../templates/resolver.js';
-import { isDynamicTemplateValue } from '../validator/known.js';
-import { dynamicTemplateValues } from './dynamic-template.js';
+import { buildDynamicTemplate, isDynamicTemplateGen } from './dynamic-template.js';
 import { openUnit, seekableGen, seekableUniforms } from '../prng/seekable.js';
 import {
   absoluteRow,
@@ -90,6 +89,7 @@ import { materializeConditional } from './conditional-build.js';
 import { assembleAt, computeParentMask, rowsIn } from './assemble.js';
 import { drawnName, drawnSequence, groupsToSettle } from './drawn-values.js';
 import type { LinkedFileRowPlan, SequenceBuildContext } from './context.js';
+import type { ParentCapable } from './stream-domain.js';
 import { buildUniqueValues } from './uniq-simple.js';
 import { buildFileValues } from './file-values.js';
 import { parseRepeat } from './repeat.js';
@@ -216,6 +216,11 @@ export interface SequenceBuildOptions {
    * registry; the in-memory engine passes the same shape on its context.
    */
   readonly valueAt?: ((name: string, row: number) => string | undefined) | undefined;
+  /**
+   * A column dealt from a list, by name, as the streaming engines keep it: which rows hold which
+   * value, answered by the deck. See `ParentCapable`.
+   */
+  readonly dealt?: ((name: string) => ParentCapable | undefined) | undefined;
   /** A list column's elements at an absolute row. See `SequenceBuildContext.itemsOf`. */
   readonly itemsOf?: ((name: string, row: number) => readonly string[] | undefined) | undefined;
   /** A sibling column's instants, read lazily — what an offset inside a `<case>` measures from. */
@@ -1003,6 +1008,12 @@ export function buildGenValues(
   if (isRowLocalDerived(gen)) {
     return rowLocalDerivedValues(gen, count, prng, locale, ctx, instantsOut);
   }
+  if (isDynamicTemplateGen(gen)) {
+    const beside = { flags: flagTextOut, instants: instantsOut };
+    return buildDynamicTemplate(gen, count, locale, ctx, beside, (one, n, over, own) =>
+      buildGenValues(one, n, prng, locale, now, over, own.flags, own.instants),
+    );
+  }
   // Row by row, off the very stream the streaming engine uses, so the two
   // engines produce the same bytes from one seed. `gen-resolve.ts` already
   // calls THIS function that way — one row, `seekableGen(seed, streamId, i)` —
@@ -1202,9 +1213,6 @@ function buildGenValuesRaw(
     }
     case 'template': {
       const path = gen.attrs['value'] ?? '';
-      if (isDynamicTemplateValue(path)) {
-        return dynamicTemplateValues(gen, count, prng, locale, now, ctx, instantsOut);
-      }
       // Soft/hard locale resolution: a bare address is relative to the
       // (gen or env) locale; a locale-prefixed address is absolute. Data-pack
       // addresses take precedence over builtin template paths. A pack

@@ -1,4 +1,5 @@
 using Tdcv2.Distribution;
+using Tdcv2.Generators;
 using Tdcv2.Model;
 using Tdcv2.Prng;
 
@@ -28,8 +29,13 @@ namespace Tdcv2.Engine;
 /// (<see cref="Deck.ForWholeRun"/>) over <c>Size()</c> rows. The one place a size is a layout input —
 /// see <c>WholeRun</c> on the in-memory engine's context for why uniq keeps it.
 /// </param>
+/// <param name="Lengths">
+/// The lengths of a <c>repeat=</c> column by the row's number here, when something wider than these
+/// rows dealt them; null otherwise. See <see cref="PerRow.Stream"/>.
+/// </param>
 internal sealed record Domain(
-    Func<int, bool> Has, Func<int, int> PopIndexAt, Func<int> Size, bool Full, bool WholeRun)
+    Func<int, bool> Has, Func<int, int> PopIndexAt, Func<int> Size, bool Full, bool WholeRun,
+    Repeat.ILengths? Lengths = null)
 {
     /// <summary>The whole run: every row is its own number.</summary>
     internal static Domain Whole(int count, bool wholeRun = false) =>
@@ -147,7 +153,8 @@ internal sealed record Partition(Func<int, int> PartAt, Func<int, Domain> Domain
     /// <summary>
     /// The parts of the run by a question about each row, for a group no single deck decides: a
     /// condition on two columns, a subject that is a formula, a parent that is a number. Its rows
-    /// are counted from the first one.
+    /// are counted from the first one. There may be more parts than <paramref name="parts"/> says:
+    /// a row may be the first to name one.
     /// </summary>
     internal static Partition Counted(Func<int, int> partAt, int parts, int count, bool wholeRun)
     {

@@ -15,14 +15,14 @@
 //! useful for a benchmark and a poor default for everything else.
 //!
 //! The interesting decisions are the ones that route a disk-mode config back to
-//! memory. Each marks something whose answer depends on the whole column — an
-//! interpolated pack address, an exact share declared inside a pack, a weighted
+//! memory. Each marks something whose answer depends on the whole column — a
+//! pack that keeps a share and rejects values, a weighted
 //! draw of a linked row. Answered a row at a time they do not fail; they quietly
 //! produce data that is wrong in a way nobody notices, which is the worst
 //! outcome available and the reason these checks exist.
 
+use super::stream_refusals::{every_address, has_weighted_choice, rejects_and_apportions};
 use super::{invalid, EngineResult};
-use crate::generators::advanced_regex;
 use crate::model::{Case, CasePart, Config, Gen, Item, SequenceSpec, Source, Switch};
 use crate::packs::DataPacks;
 use crate::sequence::composed::{uniq_fields, uniq_needs_column};
@@ -179,7 +179,7 @@ fn disk_route(config: &Config, packs: Option<&DataPacks>) -> EngineChoice {
     // One shape still belongs here: a body that declares such a share AND carries
     // its own `<valid>`. Left to the streaming builder's refusal, it stopped the run
     // at the first row, on a config the in-memory engine renders.
-    if let Some(name) = gen_anywhere(config, |gen| rejects_and_apportions(gen, config, packs)) {
+    if let Some(name) = gen_anywhere(config, any_address(config, packs, rejects_and_apportions)) {
         return EngineChoice::new(
             1,
             format!("\"{name}\" uses a pack that keeps a share and rejects values (<valid>)"),
@@ -205,7 +205,7 @@ fn disk_route(config: &Config, packs: Option<&DataPacks>) -> EngineChoice {
     // a time. It used to be routed to engine 3, whose lazy build refused it and handed the run to
     // the in-memory engine every time: `check` named an engine that never ran, and under --jobs
     // the refusal reached workers that had nowhere to fall back to (#67).
-    if let Some(owner) = gen_anywhere(config, |gen| has_weighted_choice(gen, config, packs)) {
+    if let Some(owner) = gen_anywhere(config, any_address(config, packs, has_weighted_choice)) {
         return EngineChoice::new(
             1,
             format!("\"{owner}\" has a weighted choice in advanced_regex"),
@@ -243,34 +243,18 @@ fn exact_reason(config: &Config) -> Option<String> {
     })
 }
 
-/// A `<gen type="advanced_regex">` whose pattern weights its branches —
-/// `(?%{70:RU;20:US;10:DE})` — or a pack whose body draws from one.
-///
-/// A weighted choice is an exact share over the whole column, so it cannot be
-/// answered one row at a time. Decided by parsing the pattern and counting, not
-/// by searching for the opener: `(?%{` can also appear inside a character class,
-/// where it is four ordinary characters.
-fn has_weighted_choice(gen: &Gen, config: &Config, packs: Option<&DataPacks>) -> bool {
-    let value = gen.attr_or("value", "");
-    if gen.gen_type == "advanced_regex" {
-        return advanced_regex::has_weighted_choice(value);
+/// The question, asked of every pack a `<gen>` can name.
+fn any_address<'c>(
+    config: &'c Config,
+    packs: Option<&'c DataPacks>,
+    question: fn(&Gen, Option<&DataPacks>, &str) -> bool,
+) -> impl Fn(&Gen) -> bool + 'c {
+    let locale = config.locale_or_default();
+    move |gen| {
+        every_address(gen, packs, locale)
+            .iter()
+            .any(|one| question(one, packs, locale))
     }
-    pack_of(gen, config, packs)
-        .is_some_and(|(packs, locale, run)| packs.has_weighted_choice(value, locale, run))
-}
-
-/// The packs, the locale the address is read in and the run's own, for a `<gen type="template">`
-/// whose address is known before the run.
-fn pack_of<'p>(
-    gen: &'p Gen,
-    config: &'p Config,
-    packs: Option<&'p DataPacks>,
-) -> Option<(&'p DataPacks, &'p str, &'p str)> {
-    if gen.gen_type != "template" || is_dynamic(gen.attr_or("value", "")) {
-        return None;
-    }
-    let run = config.locale_or_default();
-    Some((packs?, trim_to_none(gen.attr("local")).unwrap_or(run), run))
 }
 
 /// Any `uniq="true"` the exact engine cannot lay out, in words.
@@ -336,15 +320,6 @@ fn links_weighted_row(gen: &Gen) -> bool {
         && trim_to_none(gen.attr("row")).is_some()
 }
 
-/// A pack whose body both rejects values with a `<valid>` of its own and has a share to keep. The
-/// share is planned over the whole column and a rejected row is drawn again after it, and that
-/// order has no form a row at a time.
-fn rejects_and_apportions(gen: &Gen, config: &Config, packs: Option<&DataPacks>) -> bool {
-    pack_of(gen, config, packs).is_some_and(|(packs, locale, run)| {
-        packs.rejects_and_apportions(gen.attr_or("value", ""), locale, run)
-    })
-}
-
 /// The first sequence holding a `<gen>` that passes, wherever in it the `<gen>` is written: its
 /// own gen, a compound's fields and parts, an `if=` branch, and every case of a `<mix>` or a
 /// `<switch>` at any depth.
@@ -383,11 +358,6 @@ fn gen_anywhere(config: &Config, test: impl Fn(&Gen) -> bool) -> Option<&str> {
             Source::Compute(_) | Source::RowPool(_) => false,
         })
         .map(|spec| spec.name.as_str())
-}
-
-/// `common.vehicle.model.${{Brand}}` — an address not known until the row is.
-fn is_dynamic(value: &str) -> bool {
-    value.contains("${{")
 }
 
 /// The first sequence holding a `<gen>` — simple or a compound's field — that passes.

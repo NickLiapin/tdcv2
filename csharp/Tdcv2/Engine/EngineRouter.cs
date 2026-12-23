@@ -23,7 +23,7 @@ namespace Tdcv2.Engine;
 /// </para>
 /// <para>
 /// The interesting decisions are the ones that route a disk-mode config back to memory. Each marks
-/// something whose answer depends on the whole column — an interpolated pack address, a pack that
+/// something whose answer depends on the whole column — a pack that
 /// keeps a share and rejects values, a weighted draw of a linked row. Answered a row at a time they do not
 /// fail; they quietly produce data that is wrong in a way nobody notices, which is the worst outcome
 /// available and the reason these checks exist.
@@ -180,7 +180,8 @@ public static class EngineRouter
         // <valid>. It used to be left to the streaming builder's refusal, which came at the first
         // row, after every fallback had been passed: the run stopped on a config the in-memory
         // engine renders.
-        string? rejecting = GenAnywhere(config, gen => RejectsAndApportions(gen, config, packs));
+        string? rejecting = GenAnywhere(
+            config, AnyAddress(config, packs, StreamRefusals.RejectsAndApportions));
         if (rejecting is not null)
         {
             return new Choice(
@@ -225,7 +226,8 @@ public static class EngineRouter
         // at a time. It used to be routed to engine 3, whose lazy build refused it and handed the
         // run to the in-memory engine every time: `check` named an engine that never ran, and under
         // --jobs the refusal reached workers that had nowhere to fall back to (#67).
-        string? weightedChoice = GenAnywhere(config, gen => HasWeightedChoice(gen, config, packs));
+        string? weightedChoice = GenAnywhere(
+            config, AnyAddress(config, packs, StreamRefusals.HasWeightedChoice));
         if (weightedChoice is not null)
         {
             return new Choice(1, $"\"{weightedChoice}\" has a weighted choice in advanced_regex");
@@ -266,42 +268,17 @@ public static class EngineRouter
             : null;
     }
 
-    /// <summary>
-    /// A weighted choice in an advanced_regex, the config's own or one inside a pack it draws.
-    /// </summary>
-    private static bool HasWeightedChoice(Gen gen, Config config, DataPacks? packs)
-    {
-        string value = gen.Attr("value") ?? "";
-        return gen.Type == "advanced_regex"
-            ? AdvancedRegexGen.HasWeightedChoice(value)
-            : gen.Type == "template"
-                && packs?.HasWeightedChoice(
-                    value, gen.Attr("local") ?? config.Locale, config.Locale) == true;
-    }
+    /// <summary>The question, asked of every pack a <c>&lt;gen&gt;</c> can name.</summary>
+    private static Func<Gen, bool> AnyAddress(
+        Config config, DataPacks? packs, Func<Gen, DataPacks?, string?, bool> question) =>
+        gen => StreamRefusals.EveryAddress(gen, packs, config.Locale)
+            .Any(one => question(one, packs, config.Locale));
 
     /// <summary>A <c>&lt;gen type="file"&gt;</c> that combines <c>weight=</c> and <c>row=</c>.</summary>
     private static bool LinksWeightedRow(Gen gen) =>
         gen.Type == "file"
         && TrimToNull(gen.Attr("weight")) is not null
         && TrimToNull(gen.Attr("row")) is not null;
-
-    /// <summary>
-    /// A pack whose body both rejects values with a <c>&lt;valid&gt;</c> of its own and has a share
-    /// to keep.
-    /// </summary>
-    /// <remarks>
-    /// The share is planned over the whole column and a rejected row is drawn again after it, and
-    /// that order has no form a row at a time.
-    /// </remarks>
-    private static bool RejectsAndApportions(Gen gen, Config config, DataPacks? packs)
-    {
-        string address = gen.Type == "template" ? gen.Attr("value") ?? "" : "";
-        return packs is not null
-            && address.Length > 0
-            && !IsDynamic(address)
-            && packs.RejectsAndApportions(
-                address, gen.Attr("local") ?? config.Locale, config.Locale);
-    }
 
     /// <summary>Any <c>uniq="true"</c> the exact engine cannot lay out, in words.</summary>
     /// <remarks>
@@ -393,9 +370,6 @@ public static class EngineRouter
             || InMix(spec.Mix)
             || InSwitch(spec.SwitchSpec))?.Name;
     }
-
-    /// <summary><c>common.vehicle.model.${{Brand}}</c> — an address not known until the row is.</summary>
-    private static bool IsDynamic(string value) => value.Contains("${{");
 
     /// <summary>
     /// The first sequence holding a <c>&lt;gen&gt;</c> — simple or a compound's field — that passes.

@@ -7,6 +7,7 @@
 //! parameter, a `${{Name}}` in a case — and it is the redrawn row's cells it has to read.
 
 use super::branch_derived;
+use super::dynamic_template;
 use super::memory::{self, Around, Beside, BesideRow, Env, Neighbours, SiblingScope, Siblings};
 use super::per_row::{self, Stream};
 use super::switch_branches::Branches;
@@ -16,6 +17,7 @@ use crate::format::interpolate;
 use crate::generators::date_offset::Instant;
 use crate::generators::repeat;
 use crate::model::{Case, CasePart, Gen, Item, Mix, SequenceSpec, Source, Switch};
+use crate::packs::dynamic_address::is_dynamic_template;
 use crate::prng::{seekable, Sfc32};
 use crate::sequence::cell_notes::CellNotes;
 use crate::sequence::instants;
@@ -50,6 +52,12 @@ impl Cell<'_, '_> {
         prng: &mut Sfc32,
         mut dates: Option<&mut Vec<Instant>>,
     ) -> EngineResult<(String, bool)> {
+        if is_dynamic_template(gen) {
+            let (packs, config) = (self.env.packs, self.env.config);
+            let written =
+                dynamic_template::written_out(gen, self.row, self.siblings, packs, config)?;
+            return self.of_gen(&written, prng, dates);
+        }
         let here = [self.row];
         // The COLUMN's name and row travel with the build: a pack generator's body is seeded
         // from them.

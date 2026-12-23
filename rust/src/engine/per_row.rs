@@ -22,6 +22,7 @@ use std::sync::Arc;
 
 use super::EngineResult;
 use crate::distribution::deck::{self, Deck};
+use crate::generators::repeat::LengthsAt;
 use crate::model::Gen;
 use crate::prng::{seekable, Sfc32};
 
@@ -43,6 +44,10 @@ pub struct Stream {
     /// rearranges the run as a whole, and a small group is only feasible when each share is exact
     /// over it. See [`layout_deck`].
     pub whole_run: bool,
+    /// The lengths of a `repeat=` column, by position, when something wider than this build dealt
+    /// them: the rows of one address of a `${{…}}` template share the lengths of the whole column.
+    /// No other build inherits them.
+    pub lengths: Option<LengthsAt>,
 }
 
 impl Stream {
@@ -53,6 +58,7 @@ impl Stream {
             rows: None,
             one_row: false,
             whole_run: false,
+            lengths: None,
         }
     }
 
@@ -78,6 +84,7 @@ impl Stream {
             rows: self.rows.clone(),
             one_row: self.one_row,
             whole_run: self.whole_run,
+            lengths: None,
         }
     }
 
@@ -91,6 +98,7 @@ impl Stream {
             rows: Some(rows),
             one_row: false,
             whole_run: false,
+            lengths: None,
         }
     }
 
@@ -104,6 +112,7 @@ impl Stream {
             rows: Some(rows),
             one_row: self.one_row,
             whole_run: self.whole_run,
+            lengths: None,
         }
     }
 
@@ -123,6 +132,7 @@ impl Stream {
             rows: Some(vec![row]),
             one_row: true,
             whole_run: false,
+            lengths: None,
         }
     }
 
@@ -130,6 +140,13 @@ impl Stream {
     #[must_use]
     pub fn dealt_whole_run(mut self, on: bool) -> Self {
         self.whole_run = on;
+        self
+    }
+
+    /// The same stream, its rows keeping `lengths` (see [`Stream::lengths`]).
+    #[must_use]
+    pub fn with_lengths(mut self, lengths: Option<LengthsAt>) -> Self {
+        self.lengths = lengths;
         self
     }
 

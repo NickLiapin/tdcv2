@@ -9,6 +9,9 @@
  * its own. Such a run stays on one thread.
  */
 
+import { DEFAULT_INJECT, interpolationNames } from '../processor/interpolate.js';
+
+import { isDynamicTemplateGen } from './dynamic-template.js';
 import type { CaseSpec, GenSpec, SequenceSpec, SwitchSpec } from './types.js';
 
 /** Does a sequence count a group's rows from the first one, in a config with an http column? */
@@ -22,8 +25,32 @@ export function countsRowsBesideHttp(specs: readonly SequenceSpec[]): boolean {
         (spec.parent !== undefined && counted(spec.parent.split('.')[0] ?? '')) ||
         spec.conditional?.some((branch) => branch.cond !== undefined) === true ||
         (spec.switchSpec !== undefined && counted(spec.switchSpec.on)) ||
-        casesOf(spec).some((body) => body.parts.some((part) => part.kind === 'switch')),
+        casesOf(spec).some((body) => body.parts.some((part) => part.kind === 'switch')) ||
+        gensOf(spec).some(
+          (gen) => isDynamicTemplateGen(gen) && countsAddresses(spec, gen, counted),
+        ),
     )
+  );
+}
+
+/**
+ * Are the rows of each address of a `${{…}}` template counted from the first row? A plain list
+ * that is all the address reads answers for the whole run; it says nothing about the rows of a
+ * group, or about how many elements the rows of a repeating column hold.
+ */
+function countsAddresses(
+  spec: SequenceSpec,
+  gen: GenSpec,
+  counted: (on: string) => boolean,
+): boolean {
+  const names = new Set(interpolationNames(gen.attrs['value'] ?? '', DEFAULT_INJECT));
+  const wholeRun =
+    spec.parent === undefined && !spec.conditional && !spec.mixSpec && !spec.switchSpec;
+  return (
+    !wholeRun ||
+    (gen.attrs['repeat'] ?? '').trim() !== '' ||
+    names.size !== 1 ||
+    [...names].some(counted)
   );
 }
 

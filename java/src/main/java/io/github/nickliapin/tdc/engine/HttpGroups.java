@@ -1,6 +1,9 @@
 package io.github.nickliapin.tdc.engine;
 
+import io.github.nickliapin.tdc.format.Interpolate;
 import io.github.nickliapin.tdc.model.Config;
+import io.github.nickliapin.tdc.packs.DynamicAddress;
+import io.github.nickliapin.tdc.parser.ConfigBuilder;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -51,7 +54,30 @@ final class HttpGroups {
         return true;
       }
     }
-    return false;
+    return gensOf(spec).stream()
+        .anyMatch(
+            gen -> DynamicAddress.isDynamicTemplate(gen) && countsAddresses(spec, gen, lists));
+  }
+
+  /**
+   * Are the rows of each address of a <code>${{…}}</code> template counted from the first row? A
+   * plain list that is all the address reads answers for the whole run; it says nothing about the
+   * rows of a group, or about how many elements the rows of a repeating column hold.
+   */
+  private static boolean countsAddresses(
+      Config.SequenceSpec spec, Config.Gen gen, Set<String> lists) {
+    Set<String> names =
+        new HashSet<>(
+            Interpolate.namesIn(gen.attr("value", ""), ConfigBuilder.DEFAULT_INJECT));
+    boolean wholeRun =
+        DrawnValues.ParentRef.of(spec) == null
+            && !spec.isConditional()
+            && !spec.isMix()
+            && !spec.isSwitch();
+    return !wholeRun
+        || !gen.attr("repeat", "").isBlank()
+        || names.size() != 1
+        || !lists.containsAll(names);
   }
 
   /** One unfiltered list: the column whose deck says how many rows of a value came before. */

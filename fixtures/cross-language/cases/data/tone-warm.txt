@@ -1,0 +1,7 @@
+---
+address: common.demo.tone_warm
+weighted: true
+---
+red,60
+orange,30
+yellow,10

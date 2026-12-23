@@ -47,6 +47,11 @@ internal sealed class Tally
     private readonly int[]? _laneOf;
     private readonly int[]? _stepOf;
     private readonly long[]? _adds;
+    /// <summary>
+    /// How many cards one lane has, when a card is a lane and a step together
+    /// (<see cref="Adding"/>); 0 otherwise.
+    /// </summary>
+    private readonly int _width;
     private readonly long _rows;
     private readonly long _perWindow;
 
@@ -56,7 +61,9 @@ internal sealed class Tally
     /// <summary>The places of every other thread; made when a second one asks.</summary>
     private ThreadLocal<Walk>? _others;
 
-    /// <param name="lanes">How many separate counts are kept.</param>
+    /// <param name="lanes">
+    /// How many separate counts are kept; more are made when a row names one.
+    /// </param>
     /// <param name="cardAt">What a row holds: a card, or −1 when the row counts nowhere.</param>
     /// <param name="laneOf">
     /// The lane each card counts in, −1 for none. A card is its own lane when this is null.
@@ -64,22 +71,34 @@ internal sealed class Tally
     /// <param name="stepOf">How much each card adds to its lane; 1 when null.</param>
     /// <param name="windowRows">Rows per window, 0 when there is no window.</param>
     /// <param name="adds">What one full window adds to each lane.</param>
+    /// <param name="width">See <see cref="Adding"/>.</param>
     internal Tally(
         int lanes,
         Func<long, int> cardAt,
         int[]? laneOf = null,
         int[]? stepOf = null,
         long windowRows = 0,
-        long[]? adds = null)
+        long[]? adds = null,
+        int width = 0)
     {
         _lanes = lanes;
         _cardAt = cardAt;
         _laneOf = laneOf;
         _stepOf = stepOf;
         _adds = adds;
+        _width = width;
         _rows = windowRows > 0 ? windowRows : long.MaxValue;
         _perWindow = windowRows > 0 ? (windowRows + StretchRows - 1) / StretchRows : 0;
     }
+
+    /// <summary>
+    /// Rows counted from the first one, each adding a number of its own to its lane.
+    /// </summary>
+    /// <param name="width">One more than the largest number a row adds.</param>
+    /// <param name="cardAt">
+    /// <c>lane * width + number</c> for a row, −1 when it counts nowhere.
+    /// </param>
+    internal static Tally Adding(int width, Func<long, int> cardAt) => new(1, cardAt, width: width);
 
     /// <summary>The rows of a deck, counted by the lane each card belongs to.</summary>
     internal static Tally OfDeck(Deck deck, int lanes, int[]? laneOf = null, int[]? stepOf = null)
@@ -134,7 +153,21 @@ internal sealed class Tally
             ref _others, () => new ThreadLocal<Walk>(() => new Walk(this))).Value!;
     }
 
-    private int LaneOf(int card) => card < 0 || _laneOf is null ? card : _laneOf[card];
+    private int LaneOf(int card) =>
+        card < 0 ? card : _width > 0 ? card / _width : _laneOf is null ? card : _laneOf[card];
+
+    private int StepOf(int card) => _width > 0 ? card % _width : _stepOf is null ? 1 : _stepOf[card];
+
+    /// <summary><paramref name="totals"/> with room for a lane a row was the first to name.</summary>
+    private static long[] WithLane(long[] totals, int lane)
+    {
+        if (lane >= totals.Length)
+        {
+            Array.Resize(ref totals, Math.Max(lane + 1, 2 * totals.Length));
+        }
+
+        return totals;
+    }
 
     /// <summary>Whose place it is.</summary>
     private sealed record Place(int Thread, Walk Walk);
@@ -200,19 +233,22 @@ internal sealed class Tally
             // Rows past the last one asked for are already counted in; take them back off.
             for (int o = (int)(idx - at.Start); o < at.Filled; o++)
             {
-                Add(totals, at.Cards[o], -1);
+                totals = Add(totals, at.Cards[o], -1);
             }
 
             return totals;
         }
 
-        private void Add(long[] totals, int card, int times)
+        private long[] Add(long[] totals, int card, int times)
         {
             int lane = _tally.LaneOf(card);
             if (lane >= 0)
             {
-                totals[lane] += (long)times * (_tally._stepOf is null ? 1 : _tally._stepOf[card]);
+                totals = WithLane(totals, lane);
+                totals[lane] += (long)times * _tally.StepOf(card);
             }
+
+            return totals;
         }
 
         /// <summary>The stretch holding a row, if it is one of the kept ones.</summary>
@@ -292,7 +328,7 @@ internal sealed class Tally
                 long from = first + ((long)last * StretchRows);
                 for (long i = from; i < from + StretchRows; i++)
                 {
-                    Add(totals, Card(i), 1);
+                    totals = Add(totals, Card(i), 1);
                 }
 
                 ledger.Starts.Add(totals);
@@ -310,8 +346,9 @@ internal sealed class Tally
                 int lane = _tally.LaneOf(card);
                 if (lane >= 0)
                 {
+                    s.Running = WithLane(s.Running, lane);
                     s.Before[o] = s.Running[lane];
-                    s.Running[lane] += _tally._stepOf is null ? 1 : _tally._stepOf[card];
+                    s.Running[lane] += _tally.StepOf(card);
                 }
 
                 s.Filled = o + 1;
@@ -343,7 +380,7 @@ internal sealed class Tally
         internal long[] Before { get; }
 
         /// <summary>What every lane holds before the first row not worked out yet.</summary>
-        internal long[] Running { get; }
+        internal long[] Running { get; set; }
 
         /// <summary>How many of its rows are worked out.</summary>
         internal int Filled { get; set; }

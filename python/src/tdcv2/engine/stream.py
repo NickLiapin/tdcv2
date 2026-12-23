@@ -49,6 +49,7 @@ from ..lib import numbers
 from ..lib.text import split_list
 from ..model.config import Config, Gen, Group, Item, Line, SequenceSpec
 from ..packs import DataPacks
+from ..packs.dynamic_address import is_dynamic_template
 from ..pattern import gen as patterns
 from ..prng import permute, seekable
 from ..prng.prng import create
@@ -65,7 +66,16 @@ from ..sequence.distinct_repair import (
 )
 from ..sequence.uniq_blocks import RowReader, block_key, ties_of_group
 from ..stats import timeseries
-from . import each, http_uniq, memory, pack_generator, repeat_keyed, repeat_shares
+from . import (
+    dynamic_template,
+    each,
+    http_uniq,
+    memory,
+    pack_generator,
+    repeat_keyed,
+    repeat_shares,
+    stream_refusals,
+)
 from . import group_pool as group_pool_mod
 from . import row_pool as row_pool_mod
 from .drawn_values import (
@@ -1002,10 +1012,10 @@ class StreamEngine:
         attrs = gen.attrs
         type_ = gen.type
 
+        if is_dynamic_template(gen):
+            return self._build_by_address(stream_id, gen, domain)
         if type_ == "advanced_regex" and advanced_regex.has_weighted_choice(attrs.get("value", "")):
-            # Its shares are exact over a whole column; a per-row draw would send every row to the
-            # largest branch and look plausible doing it.
-            raise unsupported('advanced_regex weighted choice "(?%{…})"', stream_id)
+            raise stream_refusals.weighted_choice_refusal(stream_id)
         # A date offset inside a `<case>` or an `if=` branch: the in-memory engine's branch
         # measurement, made for one row — its draw keyed by the row on this part's stream.
         if date_offset_gen.is_offset(gen):
@@ -1039,7 +1049,7 @@ class StreamEngine:
             else None
         )
         if body is not None and repeat is not None:
-            slots = repeat_gen.RepeatDeal(repeat, self.seed, stream_id)
+            slots = domain.lengths or repeat_gen.RepeatDeal(repeat, self.seed, stream_id)
             value_of, _ = body
 
             def body_elements(row: int) -> list[str] | None:
@@ -1247,7 +1257,7 @@ class StreamEngine:
         # the cell is reproducible without the row ever knowing what its neighbours produced.
         if repeat is not None:
             single = Gen(type_, repeat_gen.without(attrs))
-            deal = repeat_gen.RepeatDeal(repeat, self.seed, stream_id)
+            deal = domain.lengths or repeat_gen.RepeatDeal(repeat, self.seed, stream_id)
             group_at = repeat_shares.length_group_at(single, self.seed, stream_id)
 
             # The generator that draws each element of a row: the number held to the length group
@@ -1325,6 +1335,34 @@ class StreamEngine:
             _anomaly_flag_name(attrs),
             self._anomaly_flag_column(stream_id, gen, domain),
             dates=self._drawn_dates(gen, stream_id, domain),
+        )
+
+    def _build_by_address(self, stream_id: str, gen: Gen, domain: Domain) -> Built:
+        """A template whose address a column completes: the rows of each address are a column of
+        their own. See ``dynamic_template``."""
+        locale = self.config.locale
+        stream_refusals.refuse_if_an_address_is(gen, stream_id, self.packs, locale)
+
+        def cell_at(name: str, row: int) -> str | None:
+            return (self.columns[name](row) or "") if name in self.columns else None
+
+        built = dynamic_template.streamed(
+            stream_id,
+            gen,
+            domain,
+            self.seed,
+            self.count,
+            dynamic_template.Addresses(gen, locale, self.packs, cell_at),
+            self.parents,
+            self._build_value,
+        )
+        flag_name = _trim_to_none(gen.attrs.get("anomaly_flag"))
+        return Built(
+            built.column,
+            None,
+            flag_name,
+            None if flag_name is None else built.flag,
+            dates=built.dates,
         )
 
     def _drawn_dates(self, gen: Gen, stream_id: str, domain: Domain) -> Dates | None:
@@ -1534,12 +1572,7 @@ class StreamEngine:
         body = self.packs.load(address, locale).body
         assert body is not None
         if body.validate is not None:
-            raise UnsupportedError(
-                f'pack generator "{address}" has a value apportioned across the whole column — '
-                "either a share its body declares or a weighted list its body draws from — "
-                'which the streaming engines cannot do row by row. Use mode="memory" or omit '
-                "the engine override."
-            )
+            raise stream_refusals.rejecting_refusal(address)
         inject = body.inject
         if body.single is None:
             sequences, output = pack_generator.pin(body.sequences, gen.attrs).specs, body.output
@@ -1576,7 +1609,7 @@ class StreamEngine:
             return False
         address = gen.attrs.get("value", "")
         locale = gen.attrs.get("local") or self.config.locale
-        if not address or "${{" in address:
+        if not address:
             return False
         return self.packs.needs_whole_column(address, locale, self.config.locale)
 
@@ -1705,7 +1738,7 @@ class StreamEngine:
                 self._anomaly_flag_column(stream_id, gen, domain, base),
             )
 
-        deal = repeat_gen.RepeatDeal(repeat, self.seed, stream_id)
+        deal = domain.lengths or repeat_gen.RepeatDeal(repeat, self.seed, stream_id)
         # Its slots are dealt in windows on either engine, uniq or not.
         dealt = deck.deck_of(weights, permute.key(self.seed, stream_id))
 

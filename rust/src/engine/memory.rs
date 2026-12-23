@@ -21,6 +21,7 @@ use std::sync::Arc;
 use super::branch_derived;
 use super::date_keeper::{DateKeeper, FieldDates};
 use super::drawn_values::{drawn_gen, drawn_name, is_kept_beside};
+use super::dynamic_template;
 use super::pack_generator;
 use super::per_row;
 use super::redraw::Cell;
@@ -48,7 +49,8 @@ use crate::model::{
     Branch, Case, CasePart, Config, Field, Gen, Item, Line, Mix, PoolSpec, SequenceSpec, Source,
     Switch,
 };
-use crate::packs::{template_paths, DataPacks};
+use crate::packs::dynamic_address::is_dynamic_template;
+use crate::packs::DataPacks;
 use crate::parser::ast::Element;
 use crate::parser::config_builder::DEFAULT_INJECT;
 use crate::pattern;
@@ -422,22 +424,6 @@ impl Lookup for BesideRow<'_> {
     fn value(&self, name: &str) -> String {
         let text = self.columns.text(name, self.row);
         text.map(Cow::into_owned).unwrap_or_default()
-    }
-}
-
-/// One row of the siblings, as the address of a pack is interpolated against.
-struct SiblingRow<'a> {
-    siblings: &'a dyn Siblings,
-    row: usize,
-}
-
-impl Lookup for SiblingRow<'_> {
-    fn has(&self, name: &str) -> bool {
-        self.siblings.has(name)
-    }
-
-    fn value(&self, name: &str) -> String {
-        self.siblings.at(name, self.row).unwrap_or_default()
     }
 }
 
@@ -2431,9 +2417,19 @@ fn enforce_uniq_redrawing(
     // dealt in windows, a redraw can be as uneven as the draw it replaces.
     let over_the_run = per_row::Stream::redrawn_over_the_run(&env.config.seed, rows);
     // A distribution parameter may name a column above. The redraw reads it at the row it fills.
-    let beside = SiblingScope {
-        rows,
-        siblings: env,
+    let draw = |gen: &Gen,
+                rows: &[usize],
+                dealt: Option<&per_row::Stream>,
+                prng: &mut Sfc32,
+                mut dates: Option<&mut Vec<Instant>>|
+     -> EngineResult<Vec<String>> {
+        let beside = SiblingScope {
+            rows,
+            siblings: env,
+        };
+        let (count, sink) = (rows.len(), dates.as_deref_mut());
+        let drawn = generate_in_column(gen, count, prng, env, sink, Some(&beside), dealt)?;
+        finish_into(drawn, &gen.attrs, prng, None, dates, None)
     };
     let first_signature = uniq_signature(produced);
     let mut best = 0usize;
@@ -2449,16 +2445,22 @@ fn enforce_uniq_redrawing(
             )
             .then_some(&over_the_run);
             let mut own = dates.contains_key(&field.name).then(Vec::new);
-            let drawn = generate_in_column(
-                &field.gen,
-                count,
-                prng,
-                env,
-                own.as_mut(),
-                Some(&beside),
-                dealt,
-            )?;
-            slot.1 = finish_into(drawn, &field.gen.attrs, prng, None, own.as_mut(), None)?;
+            slot.1 = if is_dynamic_template(&field.gen) {
+                let parts = dynamic_template::parts(
+                    &field.gen,
+                    count,
+                    |i| rows[i],
+                    dealt,
+                    env,
+                    env.packs,
+                    env.config,
+                )?;
+                cells_by_address(&parts, count, None, own.as_mut(), |part, _, dates| {
+                    draw(&part.gen, &part.rows, part.stream.as_ref(), prng, dates)
+                })?
+            } else {
+                draw(&field.gen, rows, dealt, prng, own.as_mut())?
+            };
             if let Some(mut own) = own {
                 instants::fill(&mut own, count);
                 dates.insert(field.name.clone(), own);
@@ -3228,16 +3230,37 @@ pub(super) fn repeat_values(
     {
         return walked_repeat_values(gen, repeat_spec, count, prng, env, stream, flag_text_out);
     }
+    if is_dynamic_template(gen) {
+        return repeat_by_address(
+            gen,
+            repeat_spec,
+            count,
+            prng,
+            env,
+            stream,
+            flag_text_out,
+            siblings,
+        );
+    }
     // A listed column deals every element of every row from one deck and reads the slots the
     // length deck gave the row; anything drawn takes one sub-stream per element. Which of the
     // two is the streaming engine's own split. A build with no column of its own takes the same
     // road under a key drawn from its PRNG.
     let draws = per_row::layout_draws(stream, count, prng);
+    let own;
+    let deal: &dyn repeat::Lengths = match stream.and_then(|s| s.lengths.as_ref()) {
+        Some(dealt) => dealt,
+        None => {
+            own = repeat::deal(repeat_spec, &draws.seed, &draws.id)?;
+            &own
+        }
+    };
     let mut modify = element_modifier(gen, repeat_spec, &draws)?;
     if let Some((values, weights)) = listed_values(gen, env)? {
         let flag = element_flag(gen, repeat_spec, &draws)?.zip(flag_text_out);
         return repeat_keyed::build_layout(
             repeat_spec,
+            deal,
             &values,
             &weights,
             count,
@@ -3259,9 +3282,9 @@ pub(super) fn repeat_values(
         let flag = element_flag(gen, repeat_spec, &draws)?.zip(flag_text_out);
         return repeat_keyed::build_body(
             repeat_spec,
+            deal,
             count,
             stream,
-            &draws,
             |slots| column_values(&bare, slots, prng, env, Some(&column), None, None),
             &mut modify,
             flag,
@@ -3269,6 +3292,7 @@ pub(super) fn repeat_values(
     }
     repeat_keyed::build_draws(
         repeat_spec,
+        deal,
         count,
         stream,
         &draws,
@@ -3299,6 +3323,88 @@ pub(super) fn repeat_values(
         },
         flag_text_out,
     )
+}
+
+/// A repeating template whose address a column completes: the lists of each address apart.
+#[allow(clippy::too_many_arguments)]
+fn repeat_by_address(
+    gen: &Gen,
+    repeat_spec: &repeat::Spec,
+    count: usize,
+    prng: &mut Sfc32,
+    env: &Env,
+    stream: Option<&per_row::Stream>,
+    flag_text_out: Option<&mut Vec<String>>,
+    siblings: &dyn Siblings,
+) -> EngineResult<Vec<String>> {
+    let row_at = |i: usize| stream.map_or(i, |s| s.row_at(i));
+    let parts =
+        dynamic_template::parts(gen, count, row_at, stream, siblings, env.packs, env.config)?;
+    let mut out = vec![String::new(); count];
+    let mut labels = vec!["false".to_string(); count];
+    for part in &parts {
+        let mut own = Vec::new();
+        let values = repeat_values(
+            &part.gen,
+            repeat_spec,
+            part.positions.len(),
+            prng,
+            env,
+            part.stream.as_ref(),
+            flag_text_out.is_some().then_some(&mut own),
+            siblings,
+        )?;
+        for (&at, value) in part.positions.iter().zip(values) {
+            out[at] = value;
+        }
+        for (&at, label) in part.positions.iter().zip(own) {
+            labels[at] = label;
+        }
+    }
+    if let Some(flags) = flag_text_out {
+        flags.extend(labels);
+    }
+    Ok(out)
+}
+
+/// A template whose address a column completes: the cells of each address apart, each part made by
+/// `build`, which is given somewhere to say what it spiked and which dates it printed.
+fn cells_by_address(
+    parts: &[dynamic_template::Part],
+    count: usize,
+    anomaly_flags: Option<&mut [bool]>,
+    instants: Option<&mut Vec<Instant>>,
+    mut build: impl FnMut(
+        &dynamic_template::Part,
+        &mut [bool],
+        Option<&mut Vec<Instant>>,
+    ) -> EngineResult<Vec<String>>,
+) -> EngineResult<Vec<String>> {
+    let mut out = vec![String::new(); count];
+    let mut spiked = vec![false; count];
+    let mut dates: Vec<Instant> = vec![None; count];
+    for part in parts {
+        let mut marks = vec![false; part.positions.len()];
+        let mut made = instants.is_some().then(Vec::new);
+        let values = build(part, &mut marks, made.as_mut())?;
+        for (k, (&at, value)) in part.positions.iter().zip(values).enumerate() {
+            out[at] = value;
+            spiked[at] = marks[k];
+            // A row whose address named a list has a text and no date.
+            dates[at] = made
+                .as_ref()
+                .and_then(|made| made.get(k).copied().flatten());
+        }
+    }
+    if let Some(flags) = anomaly_flags {
+        for (flag, spiked) in flags.iter_mut().zip(spiked) {
+            *flag = spiked;
+        }
+    }
+    if let Some(sink) = instants {
+        sink.extend(dates);
+    }
+    Ok(out)
 }
 
 /// A fixed `repeat="N"` riding `order="sequential"`: each row walks N values on from where the
@@ -3384,6 +3490,37 @@ fn column_cells(
     }
     if let Some(repeat_spec) = repeat::parse(&gen.attrs)? {
         return repeat_values(gen, &repeat_spec, count, prng, env, stream, None, env);
+    }
+    if is_dynamic_template(gen) {
+        let siblings = cols.map_or(env as &dyn Siblings, |view| view.siblings);
+        let row_at = |i: usize| match (stream, cols) {
+            (Some(s), _) => s.row_at(i),
+            (None, Some(view)) => view.row_at(i),
+            (None, None) => i,
+        };
+        let parts =
+            dynamic_template::parts(gen, count, row_at, stream, siblings, env.packs, env.config)?;
+        return cells_by_address(
+            &parts,
+            count,
+            anomaly_flags,
+            instants,
+            |part, spiked, dates| {
+                column_values_into(
+                    &part.gen,
+                    part.positions.len(),
+                    prng,
+                    env,
+                    part.stream.as_ref(),
+                    Some(spiked),
+                    dates,
+                    cols.map(|view| Neighbours {
+                        siblings: view.siblings,
+                        rows: &part.rows,
+                    }),
+                )
+            },
+        );
     }
     let Some(stream) = stream else {
         let drawn = generate_into(gen, count, prng, env, instants.as_deref_mut(), None)?;
@@ -3974,22 +4111,6 @@ pub(super) fn generate_in_column(
             let row_at = |i| stream.map_or(i, |s| s.row_at(i));
             timeseries::generate(&gen.attrs, count, row_at, prng)
         }
-        "template" if gen.attr_or("value", "").contains("${{") => {
-            let siblings = scope.map_or(env as &dyn Siblings, |s| s.siblings);
-            let mut instants = instants;
-            let mut chosen = Vec::with_capacity(count);
-            for i in 0..count {
-                let row = stream.map_or_else(|| scope.map_or(i, |s| s.row_at(i)), |s| s.row_at(i));
-                let beside = SiblingRow { siblings, row };
-                let sink = instants.as_deref_mut();
-                chosen.push(dynamic_template_at(gen, &beside, prng, env, stream, sink)?);
-                // A row whose address named a list has a text and no date.
-                if let Some(sink) = instants.as_deref_mut() {
-                    instants::fill(sink, i + 1);
-                }
-            }
-            Ok(chosen)
-        }
         "template" => template_values(gen, count, prng, env, stream, instants),
         // The build waits here for the service, exactly where the column is built,
         // so everything declared below — an if= that reads the answer, a second
@@ -4568,105 +4689,6 @@ fn distributed(
         ));
     }
     Ok(result)
-}
-
-/// A template whose address names another column, on ONE row.
-///
-/// The row decides where its value comes from: a car's model list depends on its
-/// make, a region's cities on its country. That is the difference between data
-/// that is merely plausible per column and data that holds together across a
-/// record.
-///
-/// It is a generator like any other: [`generate_in_column`] calls this for the rows it is building,
-/// wherever the `<gen>` stands — a whole sequence, a field, a part of a composed value, a `<case>`,
-/// an `if=` branch, an element of a `repeat=` list — and `missing=`, `mask=` and the rest are
-/// applied to what it returns. It used to be built by the sequence that held it, so every other
-/// place passed `check` and stopped the run. Built one row at a time, `prng` is the row's own
-/// stream, and a row's value does not depend on the rows or the columns before it.
-///
-/// `instants` receives the date the value was printed from, when the pack made one.
-fn dynamic_template_at(
-    gen: &Gen,
-    beside: &SiblingRow,
-    prng: &mut Sfc32,
-    env: &Env,
-    stream: Option<&per_row::Stream>,
-    instants: Option<&mut Vec<Instant>>,
-) -> EngineResult<String> {
-    let template = gen.attr_or("value", "");
-    let locale = pack_locale(gen, env.config).to_string();
-    // An attribute names a column with ${{…}} whatever marker the printed text uses.
-    let address = interpolate::apply(template, None, beside)?;
-    if !template_paths::BUILTIN.contains(&address.as_str()) {
-        // The config never wrote this address, so the refusal names the template it came from. One
-        // that is right with a broken file behind it is told that file's own fault.
-        let fault = if env.packs.exists(&address, &locale) {
-            env.packs
-                .fault(&address, &locale, env.config.locale_or_default())
-        } else {
-            Some(format!(
-                "sequence: template value \"{template}\" resolved to unknown address \"{address}\""
-            ))
-        };
-        if let Some(fault) = fault {
-            return invalid(&fault);
-        }
-        let entry = env.packs.load(&address, &locale)?;
-        if !entry.is_generator() {
-            // The address is not known until the row is, so there is no column to lay an exact
-            // quota over — but the shares are still the shares, and a per-row draw honours them.
-            // Sent through the generic build at a count of ONE it went the other way entirely: the
-            // exact layout planned a single slot and gave it to the heaviest value, so
-            // `person.${{Sex}}.firstName` was `Mary` and `James` on every row.
-            //
-            // A PLAIN list is one uniform pick off the row's own draw, as the reference makes it.
-            return Ok(match &entry.percents {
-                Some(percents) => weighted_pick(prng, &entry.values, percents),
-                None => crate::generators::rand::pick(prng, &entry.values),
-            });
-        }
-    }
-
-    let mut attrs = gen.attrs.clone();
-    attrs.insert("value".to_string(), address);
-    attrs.insert("local".to_string(), locale);
-    let resolved = Gen::new("template", attrs);
-
-    // The body of a pack that ships a rule is seeded by the column and the row, like any body built
-    // for one row. Without them every row that named the same pack got the same value.
-    let one = match stream {
-        Some(s) => s.at_row(&s.id, beside.row),
-        None => per_row::Stream::for_row(&env.config.seed, "", beside.row),
-    };
-    let built = template_values(&resolved, 1, prng, env, Some(&one), instants)?;
-    Ok(built.into_iter().next().unwrap_or_default())
-}
-
-/// One value from a weighted list, on ONE draw.
-///
-/// A running subtraction rather than a cumulative table: the same arithmetic in the same order in
-/// all five implementations, so one seed gives one row everywhere. Shares that sum to zero fall
-/// back to a uniform pick rather than to the last value.
-fn weighted_pick(prng: &mut Sfc32, values: &[String], percents: &[f64]) -> String {
-    if values.is_empty() {
-        return String::new();
-    }
-    let mut total = 0.0;
-    for p in percents {
-        total += *p;
-    }
-    if !(total > 0.0) {
-        let index = (prng.next() * values.len() as f64) as usize;
-        return values.get(index).cloned().unwrap_or_default();
-    }
-    let mut r = prng.next() * total;
-    for (i, value) in values.iter().enumerate() {
-        r -= percents.get(i).copied().unwrap_or(0.0);
-        if r < 0.0 {
-            return value.clone();
-        }
-    }
-    values[values.len() - 1].clone()
 }
 
 /// Which rows a column applies to.

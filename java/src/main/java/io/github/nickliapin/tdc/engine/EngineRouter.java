@@ -1,6 +1,5 @@
 package io.github.nickliapin.tdc.engine;
 
-import io.github.nickliapin.tdc.generators.AdvancedRegexGen;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.packs.DataPacks;
 import io.github.nickliapin.tdc.sequence.Composed;
@@ -21,9 +20,8 @@ import java.util.function.Predicate;
  * default for everything else.
  *
  * <p>The interesting decisions are the ones that route a disk-mode config back to memory. Each
- * marks something whose answer depends on the whole column — an interpolated pack address, an
- * exact share declared inside a pack, a weighted draw of a linked row. Answered a row at a time
- * they do not fail; they quietly produce data that is wrong in a way nobody notices, which is
+ * marks something whose answer depends on the whole column — a pack that keeps a share and
+ * rejects values, a weighted draw of a linked row. Answered a row at a time they do not fail; they quietly produce data that is wrong in a way nobody notices, which is
  * the worst outcome available and the reason these checks exist.
  */
 public final class EngineRouter {
@@ -152,7 +150,9 @@ public final class EngineRouter {
     // One shape still belongs here: a body that has such a share AND carries its own `<valid>`. It
     // used to be left to the streaming builder's refusal, which came at the first row, after every
     // fallback had been passed: the run stopped on a config the in-memory engine renders.
-    String rejecting = genAnywhere(config, gen -> rejectsAndApportions(gen, config, packs));
+    String rejecting =
+        genAnywhere(
+            config, anyAddress(config, packs, StreamRefusals::rejectsAndApportions));
     if (rejecting != null) {
       return new Choice(
           1, "\"" + rejecting + "\" uses a pack that keeps a share and rejects values (<valid>)");
@@ -185,7 +185,9 @@ public final class EngineRouter {
     // time. It used to be routed to engine 3, whose lazy build refused it and handed the run to the
     // in-memory engine every time: `check` named an engine that never ran, and under --jobs the
     // refusal reached workers that had nowhere to fall back to (#67).
-    String weightedChoice = genAnywhere(config, gen -> hasWeightedChoice(gen, config, packs));
+    String weightedChoice =
+        genAnywhere(
+            config, anyAddress(config, packs, StreamRefusals::hasWeightedChoice));
     if (weightedChoice != null) {
       return new Choice(1, "\"" + weightedChoice + "\" has a weighted choice in advanced_regex");
     }
@@ -228,14 +230,18 @@ public final class EngineRouter {
     return null;
   }
 
-  /** A weighted choice in an advanced_regex. */
-  private static boolean hasWeightedChoice(Config.Gen gen, Config config, DataPacks packs) {
-    String value = gen.attr("value", "");
-    return "advanced_regex".equals(gen.type())
-        ? AdvancedRegexGen.hasWeightedChoice(value)
-        : "template".equals(gen.type())
-            && packs != null
-            && packs.hasWeightedChoice(value, gen.attr("local", config.locale()), config.locale());
+  /** A question about what the pack a {@code <gen>} draws from asks of an engine. */
+  private interface PackQuestion {
+    boolean test(Config.Gen gen, DataPacks packs, String runLocale);
+  }
+
+  /** The question, asked of every pack a {@code <gen>} can name. */
+  private static Predicate<Config.Gen> anyAddress(
+      Config config, DataPacks packs, PackQuestion question) {
+    String locale = config.locale();
+    return gen ->
+        StreamRefusals.everyAddress(gen, packs, locale).stream()
+            .anyMatch(one -> question.test(one, packs, locale));
   }
 
   /** A {@code <gen type="file">} that combines {@code weight=} and {@code row=}. */
@@ -243,23 +249,6 @@ public final class EngineRouter {
     return "file".equals(gen.type())
         && trimToNull(gen.attrs().get("weight")) != null
         && trimToNull(gen.attrs().get("row")) != null;
-  }
-
-  /**
-   * A pack whose body both rejects values with a {@code <valid>} of its own and has a share to
-   * keep. The share is planned over the whole column and a rejected row is drawn again after it,
-   * and that order has no form a row at a time.
-   */
-  private static boolean rejectsAndApportions(Config.Gen gen, Config config, DataPacks packs) {
-    if (!"template".equals(gen.type()) || packs == null) {
-      return false;
-    }
-    String path = gen.attr("value", "");
-    if (path.isEmpty() || isDynamic(path)) {
-      return false;
-    }
-    return packs.rejectsAndApportions(
-        path, gen.attr("local", config.locale()), config.locale());
   }
 
   /**
@@ -381,11 +370,6 @@ public final class EngineRouter {
                 (part.gen() != null && test.test(part.gen()))
                     || (part.mix() != null && mixHolds(part.mix(), test))
                     || (part.switchSpec() != null && switchHolds(part.switchSpec(), test)));
-  }
-
-  /** {@code common.vehicle.model.${{Brand}}} — an address that is not known until the row is. */
-  private static boolean isDynamic(String value) {
-    return value.contains("${{");
   }
 
   /** The first sequence holding a {@code <gen>} — simple or a compound's field — that passes. */

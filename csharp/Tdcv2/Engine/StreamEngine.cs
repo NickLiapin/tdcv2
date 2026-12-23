@@ -48,7 +48,7 @@ public sealed partial class StreamEngine
     /// reads the elements of a row when a row of it can hold a list, and what answers the date a row
     /// was printed from when a row of it can be one (<see cref="Instants"/>).
     /// </summary>
-    private sealed record Built(
+    internal sealed record Built(
         Column Column, ParentCapable? Parent = null, string? FlagName = null, Column? Flag = null,
         Func<int, IReadOnlyList<string>>? Items = null, Func<int, long?>? Dates = null);
 
@@ -1590,18 +1590,63 @@ public sealed partial class StreamEngine
         };
     }
 
+    /// <summary>
+    /// A template whose address a column completes: the rows of each address are a column of their
+    /// own. See <see cref="DynamicTemplate"/>.
+    /// </summary>
+    private Built ByAddress(string streamId, Gen gen, Domain domain)
+    {
+        StreamRefusals.RefuseIfAnAddressIs(gen, streamId, _packs, _config.Locale);
+        Reads from = _reads;
+        return DynamicTemplate.Streamed(
+            streamId,
+            gen,
+            domain,
+            _seed,
+            _count,
+            new DynamicTemplate.Addresses(
+                gen, _config.Locale, _packs, row => new StreamLookup(this, row, from)),
+            name => _parents.GetValueOrDefault(name),
+            (id, one, rows) => ValueReading(from, id, one, rows));
+    }
+
+    /// <summary>
+    /// <see cref="BuildValue"/> for a column built once the rows are being read, when
+    /// <see cref="_reads"/> no longer says what its sequence reads. Under a lock, for the threads
+    /// that share a finished run.
+    /// </summary>
+    private Built ValueReading(Reads from, string streamId, Gen gen, Domain domain)
+    {
+        lock (_run)
+        {
+            Reads now = _reads;
+            _reads = from;
+            try
+            {
+                return BuildValue(streamId, gen, domain);
+            }
+            finally
+            {
+                _reads = now;
+            }
+        }
+    }
+
     private Built BuildValue(string streamId, Gen gen, Domain domain)
     {
         IReadOnlyDictionary<string, string> attrs = gen.Attrs;
         string type = gen.Type;
         Reads reads = _reads;
 
+        if (DynamicAddress.IsDynamicTemplate(gen))
+        {
+            return ByAddress(streamId, gen, domain);
+        }
+
         if (type == "advanced_regex"
             && AdvancedRegexGen.HasWeightedChoice(attrs.GetValueOrDefault("value", "")))
         {
-            // Its shares are exact over a whole column; a per-row draw would send every row to the
-            // largest branch and look plausible doing it.
-            throw Unsupported("advanced_regex weighted choice \"(?%{…})\"", streamId);
+            throw StreamRefusals.WeightedChoice(streamId);
         }
 
         // A date offset inside a `<case>` or an `if=` branch reads only its own row, like the
@@ -1656,11 +1701,7 @@ public sealed partial class StreamEngine
                 return planned;
             }
 
-            throw new UnsupportedHere(
-                $"pack generator \"{attrs.GetValueOrDefault("value", "")}\" has a value apportioned "
-                + "across the whole column — either a share its body declares or a weighted list its "
-                + "body draws from — which the streaming engines cannot do row by row. Use "
-                + "mode=\"memory\" or omit the engine override.");
+            throw StreamRefusals.Rejecting(attrs.GetValueOrDefault("value", ""));
         }
 
         string? weightColumn = type == "file" ? TrimToNull(attrs.GetValueOrDefault("weight")) : null;
@@ -1878,7 +1919,7 @@ public sealed partial class StreamEngine
         if (repeat is { } r2)
         {
             var single = new Gen(type, Repeat.Without(attrs));
-            Repeat.Deal deal = Repeat.DealOf(r2, _seed, streamId);
+            Repeat.ILengths deal = domain.Lengths ?? Repeat.DealOf(r2, _seed, streamId);
             Func<long, Gen>? groupAt = RepeatShares.LengthGroupAt(single, _seed, streamId);
 
             // The generator that draws each element of a row: the number held to the length group
@@ -2239,7 +2280,7 @@ public sealed partial class StreamEngine
         // deal gave it.
         if (repeat is { } spec)
         {
-            Repeat.Deal deal = Repeat.DealOf(spec, _seed, streamId);
+            Repeat.ILengths deal = domain.Lengths ?? Repeat.DealOf(spec, _seed, streamId);
             return LaidOutRepeat(streamId, gen, spec, mod, row =>
             {
                 int p = domain.PopIndexAt(row);
@@ -2284,9 +2325,8 @@ public sealed partial class StreamEngine
     {
         string address = gen.Attrs.GetValueOrDefault("value", "");
 
-        // An interpolated address is refused above, and a synthetic one (person.b_day and its
-        // kind) has no pack file to ask about at all.
-        if (address.Length == 0 || address.Contains("${{"))
+        // A synthetic address (person.b_day and its kind) has no pack file to ask about at all.
+        if (address.Length == 0)
         {
             return false;
         }
@@ -2338,7 +2378,7 @@ public sealed partial class StreamEngine
                 AnomalyFlagColumn(streamId, gen, domain, raw));
         }
 
-        Repeat.Deal deal = Repeat.DealOf(r2, _seed, streamId);
+        Repeat.ILengths deal = domain.Lengths ?? Repeat.DealOf(r2, _seed, streamId);
 
         // The elements a row was dealt, before any modifier touched them, or null when the row is
         // filtered out.

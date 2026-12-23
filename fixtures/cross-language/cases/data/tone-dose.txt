@@ -1,0 +1,7 @@
+---
+address: common.demo.tone_dose
+weighted: true
+---
+5,50
+10,30
+20,20

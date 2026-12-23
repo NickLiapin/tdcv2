@@ -114,7 +114,7 @@ export function repeatedBody(
   seed: string,
   mod: ElementMod | undefined,
 ): { sequence: Sequence; flag?: { name: string; sequence: Sequence } } {
-  const deal = repeatDeal(repeat, seed, streamId);
+  const deal = domain.lengths ?? repeatDeal(repeat, seed, streamId);
   const rawsAt = (i: number): string[] | undefined => {
     const r = domain.popIndexAt(i);
     if (r === undefined) return undefined;
@@ -190,7 +190,7 @@ export function listedColumn(
 
   // A repeating column holds a LIST ("a,b,c"), so `parent="Name.value"` has
   // nothing coherent to match against — it is not advertised as a parent.
-  const deal = repeatDeal(repeat, seed, streamId);
+  const deal = domain.lengths ?? repeatDeal(repeat, seed, streamId);
   // The elements a row was dealt, before any modifier touched them.
   const rawsAt = (i: number): string[] | undefined => {
     const r = domain.popIndexAt(i);

@@ -86,8 +86,11 @@ struct Ledger {
 /// fail with is the caller's: a deck answers for every row, a condition may not.
 #[derive(Clone, Debug)]
 pub struct Tally {
-    /// How many separate counts are kept.
+    /// How many separate counts are kept. A count no deck decides makes more when a row names one.
     lanes: usize,
+    /// How many cards one lane has, when a card is a lane and a step together
+    /// ([`Tally::adding`]); 0 otherwise.
+    width: usize,
     /// The lane a card counts in, −1 for none. A card is its own lane when this is absent.
     lane_of: Option<Rc<[i32]>>,
     /// How much a card adds to its lane; 1 when absent.
@@ -101,6 +104,15 @@ impl Tally {
     /// A count of rows no deck decides: it starts at the first row and knows no window.
     pub fn counting(lanes: usize) -> Self {
         Self::with(lanes, None, None, None)
+    }
+
+    /// Rows counted from the first one, each adding a number of its own to its lane: a card is
+    /// `lane * width + number`, and `width` one more than the largest number.
+    pub fn adding(width: usize) -> Self {
+        Self {
+            width: width.max(1),
+            ..Self::counting(1)
+        }
     }
 
     /// The rows of a deck, counted by the lane each card belongs to: `lane_of` puts a card into a
@@ -139,6 +151,7 @@ impl Tally {
     ) -> Self {
         Self {
             lanes,
+            width: 0,
             lane_of,
             step_of,
             window,
@@ -207,15 +220,16 @@ impl Tally {
     /// The lane a card counts in.
     fn lane(&self, card: i32) -> Option<usize> {
         let card = usize::try_from(card).ok()?;
-        let lane = match &self.lane_of {
-            Some(lane_of) => lane_index(*lane_of.get(card)?)?,
-            None => card,
-        };
-        (lane < self.lanes).then_some(lane)
+        match &self.lane_of {
+            Some(lane_of) => lane_index(*lane_of.get(card)?).filter(|lane| *lane < self.lanes),
+            None if self.width > 0 => Some(card / self.width),
+            None => Some(card),
+        }
     }
 
     fn step(&self, card: i32) -> u64 {
         match (&self.step_of, usize::try_from(card)) {
+            (_, Ok(card)) if self.width > 0 => (card % self.width) as u64,
             (Some(steps), Ok(card)) => steps.get(card).copied().unwrap_or(1),
             _ => 1,
         }
@@ -253,8 +267,9 @@ impl Tally {
         }
         let held = match self.lane(card) {
             Some(lane) => {
-                let held = kept.running[lane];
-                kept.running[lane] = held + self.step(card);
+                let running = at_lane(&mut kept.running, lane);
+                let held = *running;
+                *running = held + self.step(card);
                 held
             }
             None => 0,
@@ -335,7 +350,7 @@ impl Tally {
             for idx in from..from + STRETCH {
                 let card = self.card(idx, card_at)?;
                 if let Some(lane) = self.lane(card) {
-                    totals[lane] += self.step(card);
+                    *at_lane(&mut totals, lane) += self.step(card);
                 }
             }
             let mut ledger = ledger.borrow_mut();
@@ -344,6 +359,14 @@ impl Tally {
             }
         }
     }
+}
+
+/// The total of `lane`, made when a row is the first to name it.
+fn at_lane(totals: &mut Vec<u64>, lane: usize) -> &mut u64 {
+    if lane >= totals.len() {
+        totals.resize(lane + 1, 0);
+    }
+    &mut totals[lane]
 }
 
 fn lane_index(lane: i32) -> Option<usize> {

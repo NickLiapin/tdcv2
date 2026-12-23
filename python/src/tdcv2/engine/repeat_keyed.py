@@ -32,6 +32,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 def build_draws(
     spec: repeat_gen.Spec,
+    deal: repeat_gen.Lengths,
     count: int,
     run: _Run,
     seed: str,
@@ -48,7 +49,6 @@ def build_draws(
     ``one`` builds and finishes one value for a one-row build, as the column builder does; it is
     handed what writes the element when that is a pattern with weighted choices.
     """
-    deal = repeat_gen.RepeatDeal(spec, seed, stream_id)
     single = _without_repeat(gen)
     group_at = repeat_shares.length_group_at(single, seed, stream_id)
     walks = repeat_shares.element_walks(single, run.config.regex_max_length, seed, stream_id)
@@ -106,6 +106,7 @@ def build_draws(
 
 def build_layout(
     spec: repeat_gen.Spec,
+    deal: repeat_gen.Lengths,
     values: list[str],
     weights: Sequence[int],
     count: int,
@@ -121,7 +122,6 @@ def build_layout(
     The values deck is dealt over the slot space, and a row reads the slots its length deal gave
     it.
     """
-    deal = repeat_gen.RepeatDeal(spec, seed, stream_id)
     values_deck = deck.deck_of(weights, permute.key(seed, stream_id))
 
     # `distinct` leaves the deck behind: a row that must not repeat itself has to CHOOSE from
@@ -149,10 +149,9 @@ def build_layout(
 
 def build_body(
     spec: repeat_gen.Spec,
+    deal: repeat_gen.Lengths,
     count: int,
     run: _Run,
-    seed: str,
-    stream_id: str,
     over_slots: Callable[[int], list[str]],
     modify: Callable[[int, str, int], str] | None = None,
     flag: Callable[[int, str, int], bool] | None = None,
@@ -163,7 +162,6 @@ def build_body(
     ``over_slots`` builds the body over the slots, one cell per element, and a row reads the slots
     its length deal gave it. Built an element at a time, the share came down to chance.
     """
-    deal = repeat_gen.RepeatDeal(spec, seed, stream_id)
     slots = sum(deal.at(count - 1)) if count > 0 else 0
     cells = over_slots(slots) if slots else []
 

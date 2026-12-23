@@ -7,10 +7,10 @@ actually asks for. Naming an engine outright with ``engine="1|2|3"`` is availabl
 this, which is what makes it useful for a benchmark and a poor default for everything else.
 
 The interesting decisions are the ones that route a disk-mode config BACK to memory. Each marks
-something whose answer depends on the whole column — an interpolated pack address, an exact share
-declared inside a pack, a weighted draw of a linked row. Answered a row at a time they do not fail;
-they quietly produce data that is wrong in a way nobody notices, which is the worst outcome
-available and the reason these checks exist.
+something whose answer depends on the whole column — a pack that keeps a share and rejects values,
+a weighted draw of a linked row. Answered a row at a time they do not fail; they quietly produce
+data that is wrong in a way nobody notices, which is the worst outcome available and the reason
+these checks exist.
 """
 
 from __future__ import annotations
@@ -18,10 +18,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from ..generators import advanced_regex
 from ..model.config import Config, Gen
 from ..packs import DataPacks
 from ..sequence.composed import uniq_fields, uniq_needs_column
+from . import stream_refusals
 
 #: How each engine is named next to its number.
 ENGINE_LABELS = {1: "in memory", 2: "streaming", 3: "exact, on disk"}
@@ -117,6 +117,7 @@ def _disk_route(config: Config, packs: DataPacks | None) -> EngineChoice:
         return EngineChoice(
             1, f'"{weighted_row}" draws a weighted row of a file (weight= with row=)'
         )
+
     # A pack generator that declares its own shares used to be routed here, and for a real
     # reason: resolved a row at a time the quota was computed over a single row and every row went
     # to the largest share. The streaming builder plans such a body over the COLUMN now, so the
@@ -128,7 +129,16 @@ def _disk_route(config: Config, packs: DataPacks | None) -> EngineChoice:
     # One shape still belongs here: a body that declares such a share AND carries its own
     # `<valid>`. It used to be left to the streaming builder's refusal, which came at the first
     # row, after every fallback had been passed: the run stopped on a config this engine renders.
-    rejecting = _gen_anywhere(config, lambda gen: _rejects_and_apportions(gen, packs, config))
+    def each_way(gen: Gen) -> list[Gen]:
+        return stream_refusals.every_address(gen, packs, config.locale)
+
+    rejecting = _gen_anywhere(
+        config,
+        lambda gen: any(
+            stream_refusals.rejects_and_apportions(one, packs, config.locale)
+            for one in each_way(gen)
+        ),
+    )
     if rejecting is not None:
         return EngineChoice(
             1, f'"{rejecting}" uses a pack that keeps a share and rejects values (<valid>)'
@@ -157,7 +167,12 @@ def _disk_route(config: Config, packs: DataPacks | None) -> EngineChoice:
     # time. It used to be routed to engine 3, whose lazy build refused it and handed the run to the
     # in-memory engine every time: `check` named an engine that never ran, and under --jobs the
     # refusal reached workers that had nowhere to fall back to (#67).
-    weighted_choice = _gen_anywhere(config, lambda gen: _has_weighted_choice(gen, packs, config))
+    weighted_choice = _gen_anywhere(
+        config,
+        lambda gen: any(
+            stream_refusals.has_weighted_choice(one, packs, config.locale) for one in each_way(gen)
+        ),
+    )
     if weighted_choice is not None:
         return EngineChoice(1, f'"{weighted_choice}" has a weighted choice in advanced_regex')
     exact = _exact_reason(config)
@@ -239,16 +254,6 @@ def _gen_anywhere(config: Config, test: Callable[[Gen], bool]) -> str | None:
     return None
 
 
-def _has_weighted_choice(gen: Gen, packs: DataPacks | None, config: Config) -> bool:
-    """A weighted choice in an advanced_regex: written here, or in the pack the ``<gen>`` draws
-    from."""
-    value = gen.attr("value")
-    if gen.type == "template":
-        locale = gen.attrs.get("local") or config.locale
-        return packs is not None and packs.has_weighted_choice(value, locale, config.locale)
-    return gen.type == "advanced_regex" and advanced_regex.has_weighted_choice(value)
-
-
 def _links_weighted_row(gen: Gen) -> bool:
     """A ``<gen type="file">`` that combines ``weight=`` and ``row=``."""
     return (
@@ -256,20 +261,6 @@ def _links_weighted_row(gen: Gen) -> bool:
         and _trim_to_none(gen.attrs.get("weight")) is not None
         and _trim_to_none(gen.attrs.get("row")) is not None
     )
-
-
-def _rejects_and_apportions(gen: Gen, packs: DataPacks | None, config: Config) -> bool:
-    """A pack whose body both rejects values with a ``<valid>`` of its own and has a share to
-    keep. The share is planned over the whole column and a rejected row is drawn again after it,
-    and that order has no form a row at a time.
-    """
-    if gen.type != "template" or packs is None:
-        return False
-    path = gen.attr("value")
-    if _is_dynamic(path):
-        return False
-    locale = gen.attrs.get("local") or config.locale
-    return packs.rejects_and_apportions(path, locale, config.locale)
 
 
 def _memory_uniq(config: Config) -> str | None:
@@ -310,11 +301,6 @@ def _pooled_uniq_group(config: Config) -> str | None:
             if name in references:
                 return f'a <uniq> group over "{name}", which takes members of a pool'
     return None
-
-
-def _is_dynamic(value: str) -> bool:
-    """``common.vehicle.model.${{Brand}}`` — an address that is not known until the row is."""
-    return "${{" in value
 
 
 def _gen_owner(config: Config, test: Callable[[Gen], bool]) -> str | None:

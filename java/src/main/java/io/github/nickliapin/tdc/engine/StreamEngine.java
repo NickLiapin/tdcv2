@@ -24,6 +24,7 @@ import io.github.nickliapin.tdc.generators.NumberGen;
 import io.github.nickliapin.tdc.generators.Repeat;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.packs.DataPacks;
+import io.github.nickliapin.tdc.packs.DynamicAddress;
 import io.github.nickliapin.tdc.packs.PackBody;
 import io.github.nickliapin.tdc.pattern.PatternGen;
 import io.github.nickliapin.tdc.prng.Prng;
@@ -85,7 +86,7 @@ public final class StreamEngine {
    * and the date behind each row when the column can print one (null when it cannot — see {@link
    * Instants}).
    */
-  private record Built(
+  record Built(
       Column column,
       ParentCapable parent,
       String flagName,
@@ -1763,11 +1764,12 @@ public final class StreamEngine {
     String type = gen.type();
     StreamReads from = reads;
 
+    if (DynamicAddress.isDynamicTemplate(gen)) {
+      return byAddress(streamId, gen, domain);
+    }
     if ("advanced_regex".equals(type)
         && AdvancedRegexGen.hasWeightedChoice(attrs.getOrDefault("value", ""))) {
-      // Its shares are exact over a whole column; a per-row draw would send every row to the
-      // largest branch and look plausible doing it.
-      throw unsupported("advanced_regex weighted choice \"(?%{…})\"", streamId);
+      throw StreamRefusals.weightedChoice(streamId);
     }
     // A date offset inside a `<case>` or an `if=` branch reads only its own row, as the
     // whole-column one does: the same measurement, asked only for the rows the branch holds.
@@ -1824,12 +1826,7 @@ public final class StreamEngine {
       if (planned != null) {
         return planned;
       }
-      throw new Unsupported(
-          "pack generator \""
-              + attrs.getOrDefault("value", "")
-              + "\" has a value apportioned across the whole column — either a share its body "
-              + "declares or a weighted list its body draws from — which the streaming engines "
-              + "cannot do row by row. Use mode=\"memory\" or omit the engine override.");
+      throw StreamRefusals.rejecting(attrs.getOrDefault("value", ""));
     }
 
     String weightColumn = "file".equals(type) ? trimToNull(attrs.get("weight")) : null;
@@ -1842,7 +1839,7 @@ public final class StreamEngine {
 
     // The lengths of a repeating cell are dealt from a deck of their own, before any value
     // exists, so a row's slice follows from its own population index and nothing else.
-    Repeat.Deal repeatDeal = repeat == null ? null : Repeat.deal(repeat, seed, streamId);
+    Repeat.Deal repeatDeal = repeat == null ? null : lengthsOver(domain, repeat, streamId);
 
     // order="sequential": row r takes element r mod N. Index-based, so it needs no draw.
     if (("text".equals(type) || "file".equals(type))
@@ -2160,6 +2157,44 @@ public final class StreamEngine {
         .datedBy(drawnDates(gen, streamId, domain, from));
   }
 
+  /** The lengths of a repeating column: its own, unless something wider than it dealt them. */
+  private Repeat.Deal lengthsOver(Domain domain, Repeat.Spec repeat, String streamId) {
+    return domain.lengths() != null ? domain.lengths() : Repeat.deal(repeat, seed, streamId);
+  }
+
+  /**
+   * A template whose address a column completes: the rows of each address are a column of their
+   * own. See {@link DynamicTemplate}.
+   */
+  private Built byAddress(String streamId, Config.Gen gen, Domain domain) {
+    StreamRefusals.refuseIfAnAddressIs(gen, streamId, packs, config.locale());
+    StreamReads from = reads;
+    return DynamicTemplate.streamed(
+        streamId,
+        gen,
+        domain,
+        seed,
+        count,
+        new DynamicTemplate.Addresses(gen, config.locale(), packs, from.siblings()),
+        parents::get,
+        (id, one, rows) -> cellsReading(from, id, one, rows));
+  }
+
+  /**
+   * {@link #buildCells} for a column built once the rows are being read, when {@link #reads} no
+   * longer says what its sequence reads. Under a lock, for the threads that share a finished run.
+   */
+  private synchronized Built cellsReading(
+      StreamReads from, String streamId, Config.Gen gen, Domain domain) {
+    StreamReads now = reads;
+    reads = from;
+    try {
+      return buildCells(streamId, gen, domain);
+    } finally {
+      reads = now;
+    }
+  }
+
   /** The companion column named by {@code anomaly_flag=}, or {@code null} when there is none. */
   private static String anomalyFlagName(Map<String, String> attrs) {
     return Imperfections.parseAnomaly(attrs) == null ? null : trimToNull(attrs.get("anomaly_flag"));
@@ -2375,7 +2410,7 @@ public final class StreamEngine {
     // With `repeat=` a cell of the body belongs to an ELEMENT: a row reads the slots its length
     // deal gave it.
     if (repeat != null) {
-      Repeat.Deal deal = Repeat.deal(repeat, seed, streamId);
+      Repeat.Deal deal = lengthsOver(domain, repeat, streamId);
       return laidOutRepeat(
           streamId,
           gen,

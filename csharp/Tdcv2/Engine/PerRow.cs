@@ -1,4 +1,5 @@
 using Tdcv2.Distribution;
+using Tdcv2.Generators;
 using Tdcv2.Model;
 using Tdcv2.Prng;
 
@@ -56,8 +57,14 @@ internal static class PerRow
     /// a layout deals from, a counter counts and a walk steps through. The streaming engine counts
     /// the same rows to the same number (<see cref="Domain"/>), and it never depends on the rows
     /// below, so a longer run only extends the list.
+    /// <para>
+    /// <paramref name="Lengths"/> are the lengths of a <c>repeat=</c> column, by position, when
+    /// something wider than this build dealt them: the rows of one address of a <c>${{…}}</c>
+    /// template share the lengths of the whole column.
+    /// </para>
     /// </remarks>
-    internal sealed record Stream(string Seed, string Id, IReadOnlyList<int>? Rows)
+    internal sealed record Stream(
+        string Seed, string Id, IReadOnlyList<int>? Rows, Repeat.ILengths? Lengths = null)
     {
         /// <summary>The same stream under a different name, keeping the rows.</summary>
         internal Stream Named(string id) => this with { Id = id };

@@ -11,7 +11,6 @@ perfectly valid data that matches nothing.
 
 from __future__ import annotations
 
-import math
 from array import array
 from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass, field, replace
@@ -42,7 +41,8 @@ from ..generators import stat as stat_gen
 from ..generators.date_offset import NO_DATE, Instant
 from ..lib.text import split_list
 from ..model.config import Config, Gen, Group, Line, SequenceSpec
-from ..packs import DataPacks, Entry, template_paths
+from ..packs import DataPacks
+from ..packs.dynamic_address import is_dynamic_template
 from ..pattern import gen as patterns
 from ..prng import permute, seekable
 from ..prng.prng import Sfc32, create
@@ -67,6 +67,7 @@ from ..stats import distribution as dist
 from . import (
     branch_derived,
     deck_columns,
+    dynamic_template,
     each,
     http_uniq,
     pack_generator,
@@ -197,6 +198,10 @@ class _Run:
     http: http_column.HttpSession | None = None
     #: The list columns' elements by name, for the list functions of an ``if=`` branch.
     lists: dict[str, Callable[[int], list[str]]] | None = None
+    #: The lengths of a ``repeat=`` column, by position, when something wider than this build dealt
+    #: them: the rows of one address of a ``${{…}}`` template share the lengths of the whole
+    #: column. ``_repeat_values`` takes them and hands nothing on.
+    lengths: repeat_gen.Lengths | None = None
 
 
 def render(config: Config, packs: DataPacks, now_millis: int, base_dir: Path | None = None) -> str:
@@ -1361,10 +1366,14 @@ def _repeat_values(
     walked = _walked_repeat_values(gen, repeat, count, run, repeat_flags)
     if walked is not None:
         return walked
+    if is_dynamic_template(gen):
+        return _repeat_by_address(gen, repeat, count, run, repeat_flags)
     # A listed column deals every element of every row from one deck and reads the slots the
     # length deck gave the row; anything drawn takes one sub-stream per element. Which of the two
     # is the streaming engine's own split. A build with no column of its own is keyed by a draw.
     seed, stream_id = per_row.layout_draws(run, count, run.prng)
+    deal = run.lengths or repeat_gen.RepeatDeal(repeat, seed, stream_id)
+    run = replace(run, lengths=None)
     modify = _element_modifier(gen, repeat, seed, stream_id)
     flag = (
         repeat_keyed.element_flag(gen, repeat, seed, stream_id)
@@ -1375,7 +1384,7 @@ def _repeat_values(
     if listed is not None:
         values, weights = listed
         return repeat_keyed.build_layout(
-            repeat, values, weights, count, run, seed, stream_id, modify, flag, repeat_flags
+            repeat, deal, values, weights, count, run, seed, stream_id, modify, flag, repeat_flags
         )
     # A pack whose own body keeps a share is built over the slots — but not under `distinct`,
     # where a cell chooses its values rather than being dealt them.
@@ -1398,10 +1407,9 @@ def _repeat_values(
         )
         return repeat_keyed.build_body(
             repeat,
+            deal,
             count,
             run,
-            seed,
-            stream_id,
             lambda slots: _column_values(bare, slots, over_slots),
             modify,
             flag,
@@ -1409,6 +1417,7 @@ def _repeat_values(
         )
     return repeat_keyed.build_draws(
         repeat,
+        deal,
         count,
         run,
         seed,
@@ -1417,6 +1426,45 @@ def _repeat_values(
         repeat_flags,
         gen=gen,
     )
+
+
+def _repeat_by_address(
+    gen: Gen, repeat: repeat_gen.Spec, count: int, run: _Run, repeat_flags: list[str] | None
+) -> list[str]:
+    """A repeating template whose address a column completes: the lists of each address apart."""
+    out = [""] * count
+    labels = ["false"] * count
+    for part in dynamic_template.parts(gen, count, run):
+        own: list[str] | None = None if repeat_flags is None else []
+        values = _repeat_values(part.gen, repeat, len(part.positions), part.run, own)
+        for k, i in enumerate(part.positions):
+            out[i] = values[k]
+            if own:
+                labels[i] = own[k]
+    if repeat_flags is not None:
+        repeat_flags += labels
+    return out
+
+
+def _cells_by_address(
+    gen: Gen, count: int, run: _Run, flags: list[bool], instants_out: list[Instant] | None
+) -> list[str]:
+    """A template whose address a column completes: the cells of each address apart."""
+    out = [""] * count
+    dates: list[Instant] = [None] * count
+    for part in dynamic_template.parts(gen, count, run):
+        size = len(part.positions)
+        spiked = [False] * size
+        made: list[Instant] | None = None if instants_out is None else []
+        values = _column_values(part.gen, size, part.run, spiked, made)
+        for k, i in enumerate(part.positions):
+            out[i] = values[k]
+            flags[i] = spiked[k]
+            if made is not None:
+                dates[i] = made[k]
+    if instants_out is not None:
+        instants_out += dates
+    return out
 
 
 def _walked_repeat_values(
@@ -1575,90 +1623,6 @@ def _own_stream(run: _Run, column: str) -> _Run:
     whole config, so a ranged date offset declared above moved every value of it.
     """
     return replace(run, prng=create(f"{run.config.seed}|{column}|uniq"))
-
-
-def _dynamic_template_at(
-    gen: Gen, row: int, run: _Run, instants_out: list[Instant] | None = None
-) -> str:
-    """One row of a template whose address names another column.
-
-    The row decides where its value comes from: a car's model list depends on its make, a
-    region's cities on its country. That is the difference between data that is merely plausible
-    per column and data that holds together across a record.
-
-    It is a generator like any other: :func:`_generate` calls this for the rows it is building,
-    wherever the ``<gen>`` stands — a whole sequence, a field, a part of a composed value, a
-    ``<case>``, an ``if=`` branch, an element of a ``repeat=`` list — and ``missing=``, ``mask=``
-    and the rest are applied to what it returns. It used to be built by the sequence that held it,
-    so every other place passed ``check`` and stopped the run. Built one row at a time,
-    ``run.prng`` is the row's own stream, and a row's value does not depend on the rows or the
-    columns before it.
-    """
-    locale = gen.attrs.get("local") or run.config.locale
-    prng = run.prng
-
-    def lookup(name: str) -> str | None:
-        if run.has_column is None or run.value_at is None or not run.has_column(name):
-            return None
-        return run.value_at(name, row) or ""
-
-    # An attribute names a column with ${{…}} whatever marker the printed text uses.
-    template = gen.attr("value")
-    address = interpolate.apply(template, interpolate.DEFAULT_INJECT, lookup)
-    entry = _dynamic_pack(template, address, locale, run)
-    # A pack keeps its weights behind an interpolated address. The address is not known until the
-    # row is, so there is no column to lay an exact quota over — but the shares are still the
-    # shares, and a per-row draw can honour them.
-    if entry is not None and entry.weighted and entry.percents:
-        return _weighted_pick(prng, entry.values, entry.percents)
-    # A PLAIN list is one uniform pick off the row's stream. Through the generic build it would be
-    # a deck dealt once — a different draw from the one every other engine makes.
-    if entry is not None and not entry.is_generator and entry.values:
-        return entry.values[math.floor(prng.next() * len(entry.values))]
-    # A pack's body is built as one row of the address the row named: seeded by the column and the
-    # row, so a pack nested in it does not answer every row alike.
-    resolved = Gen("template", {**gen.attrs, "value": address, "local": locale})
-    built = _generate(resolved, 1, replace(run, per_row=True, rows=[row]), instants_out)
-    return built[0] if built else ""
-
-
-def _dynamic_pack(template: str, address: str, locale: str, run: _Run) -> Entry | None:
-    """The pack an interpolated address leads to, or ``None`` for an address the engine answers
-    itself.
-
-    The config never wrote this address, so the refusal names the template it came from. One that
-    is right with a broken file behind it is told that file's own fault.
-    """
-    if address in template_paths.BUILTIN:
-        return None
-    if not run.packs.exists(address, locale):
-        raise EngineError(
-            f'sequence: template value "{template}" resolved to unknown address "{address}"'
-        )
-    fault = run.packs.fault(address, locale, run.config.locale)
-    if fault is not None:
-        raise EngineError(fault)
-    return run.packs.load(address, locale)
-
-
-def _weighted_pick(prng, values: list[str], percents: list[float]) -> str:
-    """One value from a weighted list, on ONE draw.
-
-    A running subtraction rather than a cumulative table: the same arithmetic in the same order
-    in all five implementations, so one seed gives one row everywhere. Shares that sum to zero
-    fall back to a uniform pick rather than to the last value.
-    """
-    total = 0.0
-    for p in percents:
-        total += p
-    if not total > 0:
-        return values[int(prng.next() * len(values))] if values else ""
-    r = prng.next() * total
-    for i, value in enumerate(values):
-        r -= percents[i]
-        if r < 0:
-            return value
-    return values[-1] if values else ""
 
 
 def _spread(rows: list[int], produced: list[str], count: int) -> list[str | None]:
@@ -2295,15 +2259,8 @@ def _enforce_uniq(
             if ties.kept is not None and ties.kept[c]:
                 continue
             made: list[Instant] | None = [] if f.name in dates else None
-            produced[f.name] = _finish(
-                _generate(f.gen, count, again, made),
-                f.gen.attrs,
-                run.prng,
-                [False] * count,
-                instants_out=made,
-            )
+            produced[f.name] = _column_values(f.gen, count, again, None, made)
             if made is not None:
-                instants_mod.fill(made, count)
                 dates[f.name] = made
         # The same value frequencies mean the draw is quota-fixed: every further attempt would
         # produce this multiset again.
@@ -2614,6 +2571,8 @@ def one_value(
     """
     if branch_derived.is_row_local_derived(gen):
         return branch_derived.values(gen, 1, run, instants_out)[0]
+    if is_dynamic_template(gen):
+        gen = dynamic_template.written_out(gen, run)
     repeat = repeat_gen.parse(gen.attrs)
     if repeat is not None:
         # A repeating cell built for one row deals its lengths and values from decks keyed by a
@@ -2734,6 +2693,8 @@ def _column_cells(
     repeat = repeat_gen.parse(gen.attrs)
     if repeat is not None:
         return _repeat_values(gen, repeat, count, run)
+    if is_dynamic_template(gen):
+        return _cells_by_address(gen, count, run, flags, instants_out)
     # A formula or a date offset in a branch reads the row's own columns; it has nothing to lay
     # out and nothing of the per-row draw below to share.
     if branch_derived.is_row_local_derived(gen):
@@ -2923,14 +2884,6 @@ def _generate(
         percent = gen.attr("percent")
     elif gen.type == "template":
         path = gen.attr("value")
-        if "${{" in path:
-            chosen: list[str] = []
-            for i in range(count):
-                row = per_row.absolute_row(run, i)
-                chosen.append(_dynamic_template_at(gen, row, run, instants_out))
-                # A row whose address named a list has a text and no date.
-                instants_mod.fill(instants_out, len(chosen))
-            return chosen
         # `local=` on the <gen> picks the pack, exactly as it does on the <env>. Reading only
         # the env locale here made a gen-level `local=` a NO-OP for every pack file that does
         # not declare `weighted: true` -- the weighted path resolves the address for itself

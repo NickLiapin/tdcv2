@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import Protocol
 
 from ..distribution import deck, tally
 from ..lib import numbers
@@ -183,6 +184,19 @@ def join(parts: list[str], spec: Spec) -> str:
     """
     running = accumulate_gen.apply(parts, spec.accumulate) if spec.accumulate else parts
     return spec.separator.join(running)
+
+
+class Lengths(Protocol):
+    """How many values each row of a repeating column keeps, and where they start: dealt over the
+    column's own rows (``RepeatDeal``), or handed down by something wider than them."""
+
+    def at(self, p: int, /) -> tuple[int, int]:
+        """How many values the row numbered ``p`` keeps, and its first value slot."""
+        ...
+
+    def keep_at(self, p: int, /) -> int:
+        """How many values it keeps, for a reader that has no use for the slots."""
+        ...
 
 
 class RepeatDeal:

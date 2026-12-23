@@ -1,0 +1,6 @@
+---
+address: common.demo.tone_cold
+generator: tdc
+---
+<sequence name="Tone"><gen type="text" value="blue,green,grey" percent="50,30,20"/></sequence>
+<data>${{Tone}}</data>

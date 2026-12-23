@@ -1,6 +1,7 @@
 package io.github.nickliapin.tdc.distribution;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.LongToIntFunction;
 
@@ -51,6 +52,11 @@ public final class Tally {
   private final int[] stepOf;
   /** Rows per window; 0 when there is no window. */
   private final long rows;
+  /**
+   * How many cards one lane has, when a card is a lane and a step together ({@link #adding}); 0
+   * otherwise.
+   */
+  private final int width;
   /** Stretches per window; 0 when there is no window. */
   private final int perWindow;
   /** What one full window adds to each lane; {@code null} when there is no window. */
@@ -62,8 +68,15 @@ public final class Tally {
   private final ThreadLocal<Walk> others = ThreadLocal.withInitial(Walk::new);
 
   private Tally(
-      int lanes, LongToIntFunction cardAt, int[] laneOf, int[] stepOf, long rows, long[] adds) {
+      int lanes,
+      LongToIntFunction cardAt,
+      int[] laneOf,
+      int[] stepOf,
+      int width,
+      long rows,
+      long[] adds) {
     this.lanes = lanes;
+    this.width = width;
     this.cardAt = cardAt;
     this.laneOf = laneOf;
     this.stepOf = stepOf;
@@ -75,11 +88,22 @@ public final class Tally {
   /**
    * Rows with no window behind them, counted from the first one.
    *
-   * @param lanes how many separate counts are kept
+   * @param lanes how many separate counts are kept; more are made when a row names one
    * @param cardAt the lane row {@code idx} counts in, {@link #NONE} when it counts nowhere
    */
   public static Tally counting(int lanes, LongToIntFunction cardAt) {
-    return new Tally(lanes, cardAt, null, null, 0, null);
+    return new Tally(lanes, cardAt, null, null, 0, 0, null);
+  }
+
+  /**
+   * Rows counted from the first one, each adding a number of its own to its lane.
+   *
+   * @param width one more than the largest number a row adds
+   * @param cardAt {@code lane * width + number} for row {@code idx}, {@link #NONE} when it counts
+   *     nowhere
+   */
+  public static Tally adding(int width, LongToIntFunction cardAt) {
+    return new Tally(1, cardAt, null, null, width, 0, null);
   }
 
   /** The rows of a deck, each counted by the lane its card belongs to. */
@@ -101,7 +125,7 @@ public final class Tally {
         adds[laneOf[card]] += (long) q[card] * (stepOf == null ? 1 : stepOf[card]);
       }
     }
-    return new Tally(lanes, deck::categoryAt, laneOf, stepOf, deck.window(), adds);
+    return new Tally(lanes, deck::categoryAt, laneOf, stepOf, 0, deck.window(), adds);
   }
 
   /** What row {@code idx} holds. Never walks: a row far from the last one is worked out alone. */
@@ -141,10 +165,16 @@ public final class Tally {
   }
 
   private int laneOf(int card) {
+    if (width > 0) {
+      return card < 0 ? card : card / width;
+    }
     return card < 0 || laneOf == null ? card : laneOf[card];
   }
 
   private int stepOf(int card) {
+    if (width > 0) {
+      return card % width;
+    }
     return stepOf == null ? 1 : stepOf[card];
   }
 
@@ -202,16 +232,26 @@ public final class Tally {
       long[] out = at.running.clone();
       // Rows past the last one asked for are already counted in; take them back off.
       for (int o = (int) (idx - at.start); o < at.filled; o++) {
-        add(out, at.cards[o], -1);
+        out = add(out, at.cards[o], -1);
       }
       return out;
     }
 
-    private void add(long[] totals, int card, int times) {
+    private long[] add(long[] totals, int card, int times) {
       int lane = laneOf(card);
-      if (lane >= 0) {
-        totals[lane] += (long) times * stepOf(card);
+      if (lane < 0) {
+        return totals;
       }
+      long[] out = withLane(totals, lane);
+      out[lane] += (long) times * stepOf(card);
+      return out;
+    }
+
+    /** {@code totals} with room for a lane a row was the first to name. */
+    private static long[] withLane(long[] totals, int lane) {
+      return lane < totals.length
+          ? totals
+          : Arrays.copyOf(totals, Math.max(lane + 1, 2 * totals.length));
     }
 
     /** The stretch holding {@code idx}, if it is one of the kept ones. */
@@ -277,7 +317,7 @@ public final class Tally {
         long[] totals = starts.get(last).clone();
         long from = window * rows + (long) last * STRETCH;
         for (long i = from; i < from + STRETCH; i++) {
-          add(totals, card(i), 1);
+          totals = add(totals, card(i), 1);
         }
         starts.add(totals);
       }
@@ -290,6 +330,7 @@ public final class Tally {
         s.cards[o] = card;
         int lane = laneOf(card);
         if (lane >= 0) {
+          s.running = withLane(s.running, lane);
           s.before[o] = s.running[lane];
           s.running[lane] += stepOf(card);
         }

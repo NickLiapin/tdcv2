@@ -11,7 +11,11 @@
 use std::collections::BTreeSet;
 
 use super::switch_branches::bodies;
+use crate::format::interpolate::names_in;
 use crate::model::{Case, CasePart, Gen, Item, SequenceSpec, Source};
+use crate::packs::dynamic_address::is_dynamic_template;
+use crate::parser::config_builder::DEFAULT_INJECT;
+use crate::sequence::bound_columns::without_repeats;
 
 /// Does a sequence count a group's rows from the first one, in a config with an http column?
 pub fn counts_rows_beside_http(specs: &[SequenceSpec]) -> bool {
@@ -36,7 +40,25 @@ pub fn counts_rows_beside_http(specs: &[SequenceSpec]) -> bool {
                         .iter()
                         .any(|part| matches!(part, CasePart::Switch(_)))
                 })
+                || gens_of(spec)
+                    .iter()
+                    .any(|gen| is_dynamic_template(gen) && counts_addresses(spec, gen, &lists))
         })
+}
+
+/// Are the rows of each address of a `${{…}}` template counted from the first row? A plain list
+/// that is all the address reads answers for the whole run; it says nothing about the rows of a
+/// group, or about how many elements the rows of a repeating column hold.
+fn counts_addresses(spec: &SequenceSpec, gen: &Gen, lists: &BTreeSet<&str>) -> bool {
+    let whole_run = spec.parent.is_none()
+        && matches!(
+            spec.source,
+            Source::Gen(_) | Source::Fields(_) | Source::Items(_)
+        );
+    let names = without_repeats(names_in(gen.attr_or("value", ""), DEFAULT_INJECT));
+    !whole_run
+        || !gen.attr_or("repeat", "").trim().is_empty()
+        || !matches!(names.as_slice(), [name] if lists.contains(name.as_str()))
 }
 
 fn parent_name(spec: &SequenceSpec) -> Option<&str> {

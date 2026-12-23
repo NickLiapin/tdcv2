@@ -24,6 +24,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from typing import Protocol
 
 from .deck import Deck, categories
 
@@ -42,6 +43,12 @@ class Window:
 
     rows: int
     adds: Sequence[int]
+
+
+class ByCard(Protocol):
+    """A number for every card: a list of them, or a rule where the cards have no end."""
+
+    def __getitem__(self, card: int, /) -> int: ...
 
 
 class _Stretch:
@@ -67,10 +74,11 @@ class Tally:
 
     ``cards_at(start, stop)`` says what rows ``[start, stop)`` hold: a card each, or -1 for a row
     that counts nowhere. ``lane_of`` puts a card into its lane, -1 for none; without it a card is
-    its own lane. ``step_of`` is how much a card adds to its lane, 1 without it. ``window`` is the
-    period of a deck; without one the rows are counted from the first. ``ahead`` is how many rows
-    past the one asked for may be read with it: none, unless a row can be read before the rows
-    above it are settled.
+    its own lane. ``lanes`` is a question when reading the rows is what tells how many there are.
+    ``step_of`` is how much a card adds to its lane, 1 without it. ``window`` is the period of a
+    deck; without one the rows are counted from the first. ``ahead`` is how many rows past the one
+    asked for may be read with it: none, unless a row can be read before the rows above it are
+    settled.
     """
 
     __slots__ = (
@@ -79,6 +87,7 @@ class Tally:
         "_kept",
         "_lane_of",
         "_lanes",
+        "_lanes_met",
         "_last",
         "_ledgers",
         "_per_window",
@@ -88,14 +97,15 @@ class Tally:
 
     def __init__(
         self,
-        lanes: int,
+        lanes: int | Callable[[], int],
         cards_at: Callable[[int, int], Sequence[int]],
-        lane_of: Sequence[int] | None = None,
-        step_of: Sequence[int] | None = None,
+        lane_of: ByCard | None = None,
+        step_of: ByCard | None = None,
         window: Window | None = None,
         ahead: int = 0,
     ) -> None:
-        self._lanes = lanes
+        self._lanes = 0 if callable(lanes) else lanes
+        self._lanes_met = lanes if callable(lanes) else None
         self._cards_at = cards_at
         self._lane_of = lane_of
         self._step_of = step_of
@@ -160,10 +170,16 @@ class Tally:
         self._add(out, s.cards[idx - s.start :], -1)
         return out
 
+    def _widen(self, totals: list[int]) -> None:
+        """Room in ``totals`` for the lanes the rows read last were the first to name."""
+        if self._lanes_met is not None:
+            totals.extend([0] * (self._lanes_met() - len(totals)))
+
     def _lane(self, card: int) -> int:
         return card if self._lane_of is None else self._lane_of[card]
 
     def _add(self, totals: list[int], cards: Sequence[int], times: int) -> None:
+        self._widen(totals)
         lane_of = self._lane_of
         step_of = self._step_of
         for card in cards:
@@ -230,6 +246,8 @@ class Tally:
             stop = min(to + 1 + self._ahead, s.end)
             cards = self._cards_at(s.known, stop)
             running = s.running
+            if self._lanes_met is not None:
+                self._widen(running)
             before = s.before
             for card in cards:
                 lane = card if card < 0 or lane_of is None else lane_of[card]

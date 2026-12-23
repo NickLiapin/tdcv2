@@ -9,6 +9,7 @@
 import type { DataSourceOptions } from '../data-source/index.js';
 import type { HttpSession } from '../generators/http-column.js';
 import type { PackRegistry } from '../data-pack/index.js';
+import type { RepeatDeal } from './repeat.js';
 import type { CellInstant } from './types.js';
 
 /**
@@ -61,6 +62,11 @@ export interface SequenceBuildContext {
    * branches are dealt by the column, not by this one-value build. See `elementWalks`.
    */
   readonly elementWalk?: ((prng: () => number) => string) | undefined;
+  /**
+   * The lengths of a `repeat=` column, by position, when something wider than this build dealt
+   * them: the rows of one address of a `${{…}}` template share the lengths of the whole column.
+   */
+  readonly lengths?: RepeatDeal | undefined;
   /** The run's seed, for anything that derives a stream of its own. */
   readonly seed?: string | undefined;
   /**

@@ -9,45 +9,11 @@
  */
 
 import type { Diagnostic } from '../errors/index.js';
-import { baseLocale } from '../data-pack/locales.js';
+import { addressPieces, fits, packsNamed } from '../data-pack/dynamic-address.js';
 import type { AttrContext } from '../generated/TDCParser.js';
 import { RESERVED_TEMPLATE_ATTRS } from '../sequence/build.js';
 import { checkTemplateParams, type PackParamCtx } from './pack-params.js';
 import { BUILTIN_TEMPLATE_PARAMS } from './unknown-attrs.js';
-
-/** Whether `text` is the address with something, or nothing, written where each column stands. */
-function fits(text: string, pieces: readonly string[]): boolean {
-  const first = pieces[0] ?? '';
-  const last = pieces[pieces.length - 1] ?? '';
-  if (!text.startsWith(first)) return false;
-  let at = first.length;
-  for (const piece of pieces.slice(1, -1)) {
-    const hit = text.indexOf(piece, at);
-    if (hit < 0) return false;
-    at = hit + piece.length;
-  }
-  return text.length - last.length >= at && text.endsWith(last);
-}
-
-/**
- * Every loaded pack the address can name, as the run looks one up: whole, or behind a locale.
- * Sorted, because the order packs were found in is the file system's.
- */
-function packsNamed(
-  addresses: readonly string[],
-  pieces: readonly string[],
-  locale: string,
-): string[] {
-  const base = baseLocale(locale);
-  const prefixes = [locale, ...(base === undefined ? [] : [base])].map((l) => `${l}.`);
-  return addresses
-    .filter(
-      (a) =>
-        fits(a, pieces) ||
-        prefixes.some((prefix) => a.startsWith(prefix) && fits(a.slice(prefix.length), pieces)),
-    )
-    .sort();
-}
 
 export function checkDynamicParams(
   attrs: readonly AttrContext[],
@@ -60,7 +26,7 @@ export function checkDynamicParams(
   const asked = attrs.map((a) => a._attrName?.text ?? '');
   if (asked.every((name) => name === '' || RESERVED_TEMPLATE_ATTRS.has(name))) return;
 
-  const pieces = path.split(/\$\{\{[^}]*\}\}/);
+  const pieces = addressPieces(path);
   const locale = (attrMap['local'] ?? '').trim() || ctx.locale;
   const packs = packsNamed(ctx.packAddresses, pieces, locale);
   const builtins = [...BUILTIN_TEMPLATE_PARAMS].filter(([name]) => fits(name, pieces));

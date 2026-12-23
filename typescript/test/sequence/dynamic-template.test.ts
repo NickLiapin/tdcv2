@@ -11,9 +11,6 @@ import { TDC } from '../../src/lib/tdc.js';
  * `value="common.vehicle.model.${{Brand}}"` — so the child pack is chosen by the parent
  * that was drawn on that row. This is TDC's coherent parent→child-by-name: draw
  * "Fiat" and you get a Fiat model, never a Toyota one.
- *
- * It runs on the in-memory engine (Engine 1); a config that uses it is routed
- * there (the lazy streaming engine can't resolve a per-row address, so it defers).
  */
 
 const here = dirname(fileURLToPath(import.meta.url));

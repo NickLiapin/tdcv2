@@ -1,111 +1,302 @@
 /**
- * A `<gen type="template">` whose `value` interpolates a sibling field —
- * `value="common.vehicle.model.${{Brand}}"`. The address is resolved PER ROW, so the
- * child pack is the one the parent named on that row (draw "Fiat" → a Fiat model).
- * TDC's coherent parent→child-by-name.
+ * A `<gen type="template">` whose `value` interpolates a column —
+ * `value="common.vehicle.model.${{Brand}}"`: the row's own Brand says which pack it draws from.
  *
- * It is a generator like any other: `buildGenValues` calls this for the rows it is
- * building, wherever the `<gen>` stands — a whole sequence, a field, a part of a composed
- * value, a `<case>`, an `if=` branch, an element of a `repeat=` list — and `missing=`,
- * `mask=` and the rest are applied to what it returns. It used to be built by the sequence
- * that held it, so every other place passed `check` and stopped the run.
+ * One rule on every engine: the rows whose address comes out the same are a column of their own,
+ * built as a template with that address written out is built. They are numbered as they stand in
+ * the file and drawn on a stream of their own, the way the rows of a `<switch>` case are. So the
+ * shares a pack keeps are exact on every hundred of the rows that read it, and whatever a template
+ * takes works here because the same code applies it.
+ *
+ * The stream is named for the first row of the address, not for its text. The text is data: in
+ * another language `medical.diagnosisByAncestry.${{Ancestry}}` ends in another word, and one seed
+ * has to land on the same condition there.
+ *
+ * Each row used to draw for itself, and a weighted pack came out near its shares, not on them.
+ *
+ * `repeat=` belongs to the whole column: `lengths=` is a share of ITS rows, so the lengths are
+ * dealt over them and only the elements are counted address by address.
  */
 
 import { packFault, resolvePackAddress } from '../data-pack/index.js';
-import { textUniform } from '../generators/text.js';
-import { DEFAULT_INJECT, interpolateWith } from '../processor/interpolate.js';
+import { Tally } from '../distribution/tally.js';
+import { DEFAULT_INJECT, interpolateWith, interpolationNames } from '../processor/interpolate.js';
 import { resolveTemplate } from '../templates/resolver.js';
+import { isDynamicTemplateValue } from '../validator/known.js';
 
+import type { SequenceBuildOptions } from './build.js';
 import type { SequenceBuildContext } from './context.js';
-import { packBodyValues } from './deck-columns.js';
-import { absoluteRow } from './per-row.js';
-import type { CellInstant, GenSpec } from './types.js';
+import { absoluteRow, keyedDraws } from './per-row.js';
+import { parseRepeat, repeatDeal, type RepeatDeal, type RepeatSpec } from './repeat.js';
+import { countedPartition, type Domain, type Partition } from './stream-domain.js';
+import { lazy } from './stream-lazy.js';
+import { type CellInstant, type GenSpec, type Sequence, sequenceValueAt } from './types.js';
 
-/**
- * One value for each of the `count` rows this build covers: the address is interpolated from the
- * row's own columns, the pack looked up, and one value drawn from `prng` — a pick, or the pack
- * generator run once. Built one row at a time (`perRowBuildable`), so `prng` is the row's own
- * stream and a row's value does not depend on the rows or the columns before it.
- */
-export function dynamicTemplateValues(
+/** A `<gen type="template">` whose address a column completes. */
+export function isDynamicTemplateGen(gen: GenSpec): boolean {
+  return gen.type === 'template' && isDynamicTemplateValue(gen.attrs['value'] ?? '');
+}
+
+type Reads = Pick<SequenceBuildContext, 'hasColumn' | 'valueAt' | 'packs'>;
+
+/** The addresses one generator comes to, numbered in the order they are met. */
+class Addresses {
+  private readonly numbers = new Map<string, number>();
+  private readonly known: string[] = [];
+  private readonly template: string;
+
+  public constructor(
+    private readonly gen: GenSpec,
+    private readonly locale: string,
+    private readonly reads: Reads,
+  ) {
+    this.template = gen.attrs['value'] ?? '';
+  }
+
+  public get size(): number {
+    return this.known.length;
+  }
+
+  /** The columns the address reads, each once. */
+  public names(): string[] {
+    return [...new Set(interpolationNames(this.template, DEFAULT_INJECT))];
+  }
+
+  /** The number of the address row `row` comes to. */
+  public at(row: number): number {
+    const { hasColumn, valueAt } = this.reads;
+    return this.with((name) =>
+      hasColumn?.(name) === true ? (valueAt?.(name, row) ?? '') : undefined,
+    );
+  }
+
+  /** The number of the address these values make. */
+  public with(read: (name: string) => string | undefined): number {
+    const address = interpolateWith(this.template, DEFAULT_INJECT, read);
+    let number = this.numbers.get(address);
+    if (number === undefined) {
+      number = this.known.length;
+      this.numbers.set(address, number);
+      this.known.push(address);
+    }
+    return number;
+  }
+
+  /** The gen with address `number` written out. An address nothing answers to stops the run. */
+  public genOf(number: number): GenSpec {
+    const address = this.known[number] ?? '';
+    const { attrs } = this.gen;
+    const { packs } = this.reads;
+    const pack = packs?.get(resolvePackAddress(address, attrs['local'] ?? this.locale, packs));
+    // The address is right and the file behind it is not: its own fault, in its own words.
+    const fault = packs && pack ? packFault(packs, pack.address, this.locale) : undefined;
+    if (fault !== undefined) throw new Error(fault);
+    if (!pack && !resolveTemplate(address)) {
+      throw new Error(
+        `sequence: template value "${this.template}" resolved to unknown address "${address}"`,
+      );
+    }
+    return { ...this.gen, attrs: { ...attrs, value: address } };
+  }
+}
+
+/** The stream the rows of one address are drawn on: the column's own, and the first of the rows. */
+function streamOf(column: string, firstRow: number): string {
+  return `${column}#at${String(firstRow)}`;
+}
+
+/** What a build leaves beside the values: the label and the date of each. */
+interface Beside {
+  readonly flags?: string[] | undefined;
+  readonly instants?: CellInstant[] | undefined;
+}
+
+/** The column in memory: the rows are in hand, so each address gets its own. */
+export function buildDynamicTemplate(
   gen: GenSpec,
   count: number,
-  prng: () => number,
   locale: string,
-  now: number,
   ctx: SequenceBuildContext,
-  instantsOut?: CellInstant[],
+  beside: Beside,
+  buildPart: (gen: GenSpec, count: number, ctx: SequenceBuildContext, beside: Beside) => string[],
 ): string[] {
-  const template = gen.attrs['value'] ?? '';
-  const localeAttr = gen.attrs['local'] ?? locale;
-  const out: string[] = [];
+  const addresses = new Addresses(gen, locale, ctx);
+  const positions: number[][] = [];
   for (let i = 0; i < count; i++) {
-    const row = absoluteRow(ctx, i);
-    const one: CellInstant[] | undefined = instantsOut && [];
-    const address = interpolateWith(template, DEFAULT_INJECT, (name) =>
-      ctx.hasColumn?.(name) === true ? (ctx.valueAt?.(name, row) ?? '') : undefined,
-    );
-    const packEntry = ctx.packs?.get(resolvePackAddress(address, localeAttr, ctx.packs));
-    // The address is right and the file behind it is not: its own fault, in its own words.
-    const fault =
-      ctx.packs && packEntry ? packFault(ctx.packs, packEntry.address, locale) : undefined;
-    if (fault !== undefined) throw new Error(fault);
-    if (packEntry?.generator) {
-      // The body is built as one row of the address the row named: seeded by the column and the
-      // row, so a pack nested in it does not answer every row alike.
-      const named = { ...gen, attrs: { ...gen.attrs, value: address } };
-      const oneRow = { ...ctx, rows: [row], perRow: true };
-      const { generator } = packEntry;
-      out.push(packBodyValues(named, generator, 1, prng, locale, now, oneRow, one)[0] ?? '');
-      if (instantsOut) instantsOut[i] = one?.[0];
-      continue;
-    }
-    if (packEntry?.values) {
-      // A WEIGHTED pack keeps its weights here. The address is not known until the row is, so
-      // there is no column to lay an exact quota over — but the shares are still the shares,
-      // and a per-row draw can honour them. Uniform dropped them: `person.${{Sex}}.firstName`
-      // handed out `Mary` and `James` as often as the rarest name in the file, on 389 shipped
-      // packs that declare `weighted: true`, while the same file read by a FIXED address was
-      // exact to the row. The page promising this — coherent-data — says in as many words that
-      // the makes "show up in realistic proportions".
-      out.push(
-        packEntry.percents === undefined
-          ? (textUniform(packEntry.values)(1, prng)[0] ?? '')
-          : weightedPick(prng, packEntry.values, packEntry.percents),
-      );
-      continue;
-    }
-    const source = resolveTemplate(address);
-    if (!source) {
-      throw new Error(
-        `sequence: template value "${template}" resolved to unknown address "${address}"`,
-      );
-    }
-    out.push(source(prng, gen.attrs, locale, now, one));
-    if (instantsOut) instantsOut[i] = one?.[0];
+    (positions[addresses.at(absoluteRow(ctx, i))] ??= []).push(i);
   }
+  const lengths = lengthsOf(gen, count, ctx);
+  const out = new Array<string>(count).fill('');
+  positions.forEach((own, part) => {
+    const rows = own.map((i) => absoluteRow(ctx, i));
+    const over: SequenceBuildContext = {
+      ...ctx,
+      streamId: ctx.streamId === undefined ? undefined : streamOf(ctx.streamId, rows[0] ?? 0),
+      rows,
+      lengths: lengths && lengthsAt(own, lengths),
+    };
+    const parts: Beside = {
+      flags: beside.flags && [],
+      instants: beside.instants && [],
+    };
+    const values = buildPart(addresses.genOf(part), own.length, over, parts);
+    own.forEach((i, k) => {
+      out[i] = values[k] ?? '';
+      if (beside.flags) beside.flags[i] = parts.flags?.[k] ?? 'false';
+      if (beside.instants) beside.instants[i] = parts.instants?.[k];
+    });
+  });
   return out;
 }
 
-/**
- * One value from a weighted list, on ONE draw.
- *
- * A running subtraction rather than a cumulative table: the same arithmetic in the same order
- * in all five implementations, so one seed gives one row everywhere. Shares that sum to zero
- * (a pack whose counts are all zero) fall back to a uniform pick rather than to the last value.
- */
-function weightedPick(
-  prng: () => number,
-  values: readonly string[],
-  percents: readonly number[],
-): string {
-  let total = 0;
-  for (const p of percents) total += p;
-  if (!(total > 0)) return textUniform(values)(1, prng)[0] ?? '';
-  let r = prng() * total;
-  for (let i = 0; i < values.length; i++) {
-    r -= percents[i] ?? 0;
-    if (r < 0) return values[i] ?? '';
+/** The lengths of the whole column; undefined without `repeat=`, and for a row drawn on its own. */
+function lengthsOf(gen: GenSpec, count: number, ctx: SequenceBuildContext): RepeatDeal | undefined {
+  const repeat = parseRepeat(gen.attrs);
+  const keyed = ctx.perRow === true && count === 1 ? undefined : keyedDraws(ctx);
+  return repeat && keyed ? repeatDeal(repeat, keyed.seed, keyed.streamId) : undefined;
+}
+
+/** The lengths of the rows at `positions`, their elements numbered from the first of them. */
+function lengthsAt(positions: readonly number[], lengths: RepeatDeal): RepeatDeal {
+  const starts: number[] = [];
+  let start = 0;
+  for (const i of positions) {
+    starts.push(start);
+    start += lengths.keepAt(i);
   }
-  return values[values.length - 1] ?? '';
+  const keepAt = (k: number): number => lengths.keepAt(positions[k] ?? 0);
+  return { keepAt, at: (k) => ({ keep: keepAt(k), start: starts[k] ?? 0 }) };
+}
+
+interface Built {
+  readonly sequence: Sequence;
+  readonly flag?: { readonly name: string; readonly sequence: Sequence } | undefined;
+}
+
+/** The column for the streaming engines. An address is built when the first row that reads it is. */
+export function streamDynamicTemplate(
+  streamId: string,
+  gen: GenSpec,
+  domain: Domain,
+  seed: string,
+  locale: string,
+  options: SequenceBuildOptions,
+  buildPart: (streamId: string, gen: GenSpec, domain: Domain) => Built,
+): { sequence: Sequence; flag?: { name: string; sequence: Sequence } } {
+  const addresses = new Addresses(gen, locale, options);
+  const repeat = parseRepeat(gen.attrs);
+  const addressAt = (i: number): number => (domain.has(i) ? addresses.at(i) : -1);
+  const rows = repeat
+    ? elementsByAddress(addressAt, domain, repeat, repeatDeal(repeat, seed, streamId))
+    : (dealtRows(addresses, domain, options) ??
+      countedPartition(addressAt, 1, options.total ?? 0, domain.wholeRun));
+  // The first row of each address. A run read from its top meets every row once, in order; a
+  // worker that starts further down looks for the first row of an address when it meets one.
+  const firsts: number[] = [];
+  let next = 0;
+  const meetNext = (): void => {
+    const part = rows.partAt(next);
+    if (part >= 0) firsts[part] ??= next;
+    next += 1;
+  };
+  const firstRowOf = (part: number): number => {
+    for (;;) {
+      const first = firsts[part];
+      if (first !== undefined) return first;
+      meetNext();
+    }
+  };
+  const parts: Built[] = [];
+  const builtAt = (i: number): Built | undefined => {
+    if (i === next) meetNext();
+    const part = rows.partAt(i);
+    if (part < 0) return undefined;
+    return (parts[part] ??= buildPart(
+      streamOf(streamId, firstRowOf(part)),
+      addresses.genOf(part),
+      rows.domain(part),
+    ));
+  };
+  const sequence: Sequence = {
+    ...lazy(streamId, (i) => {
+      const built = builtAt(i);
+      return built && sequenceValueAt(built.sequence, i);
+    }),
+    instantAt: (i) => builtAt(i)?.sequence.instantAt?.(i),
+  };
+  const name = (gen.attrs['anomaly_flag'] ?? '').trim();
+  if (name === '') return { sequence };
+  const flagAt = (i: number): string | undefined => {
+    const built = builtAt(i);
+    return built && (built.flag ? sequenceValueAt(built.flag.sequence, i) : 'false');
+  };
+  return { sequence, flag: { name, sequence: lazy(name, flagAt) } };
+}
+
+/**
+ * The rows of each address read off the deck of the one column that decides it. The numbers are the
+ * ones counting gives; this only spares a run split over threads the count from its first row.
+ */
+function dealtRows(
+  addresses: Addresses,
+  domain: Domain,
+  options: SequenceBuildOptions,
+): Partition | undefined {
+  const [name, ...others] = addresses.names();
+  const subject = name === undefined ? undefined : options.dealt?.(name);
+  if (!domain.full || others.length > 0 || subject?.plain !== true) return undefined;
+  const numberOf = (value: string): number => addresses.with(() => value);
+  subject.values.forEach(numberOf);
+  const rows = subject.split(numberOf, addresses.size);
+  return {
+    partAt: rows.partAt,
+    domain: (part) => ({ ...rows.domain(part), wholeRun: domain.wholeRun }),
+  };
+}
+
+/**
+ * The rows of a repeating column by address, with the elements of each address numbered down the
+ * file. A list is read by the place of its elements, never by the row's number, so a row's number
+ * here is the row, and `lengths` turns it into that place.
+ */
+function elementsByAddress(
+  addressAt: (i: number) => number,
+  domain: Domain,
+  repeat: RepeatSpec,
+  lengths: RepeatDeal,
+): Partition {
+  // One row is asked about several times in a row: whose it is, how many elements, from which one.
+  let lastRow = -1;
+  let lastPart = -1;
+  const partAt = (i: number): number => {
+    if (i !== lastRow) {
+      lastPart = addressAt(i);
+      lastRow = i;
+    }
+    return lastPart;
+  };
+  const keepAt = (i: number): number => lengths.keepAt(domain.popIndexAt(i) ?? 0);
+  // A card is the address and the length together; the length is what it adds to its address.
+  const width = repeat.max + 1;
+  const elements = new Tally({
+    lanes: 1,
+    cardAt: (i) => {
+      const part = partAt(i);
+      return part < 0 ? -1 : part * width + keepAt(i);
+    },
+    laneOf: (card) => Math.floor(card / width),
+    stepOf: (card) => card % width,
+  });
+  const has = (part: number, i: number): boolean => partAt(i) === part;
+  return {
+    partAt,
+    domain: (part) => ({
+      has: (i) => has(part, i),
+      popIndexAt: (i) => (has(part, i) ? i : undefined),
+      size: domain.size,
+      full: false,
+      wholeRun: domain.wholeRun,
+      lengths: { keepAt, at: (i) => ({ keep: keepAt(i), start: elements.before(i) ?? 0 }) },
+    }),
+  };
 }

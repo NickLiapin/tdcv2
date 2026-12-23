@@ -13,6 +13,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from ..distribution import deck, tally
+from ..generators.repeat import Lengths
 from ..model.config import SequenceSpec
 from ..prng import permute
 from .drawn_values import parent_column
@@ -37,6 +38,9 @@ class Domain:
     #: (``deck.deck_for_whole_run``) over ``size()`` rows. The one place a size is a layout input —
     #: see ``_Run.whole_run`` in the in-memory engine for why uniq keeps it.
     whole_run: bool = False
+    #: The lengths of a ``repeat=`` column by the row's number here, when something wider than
+    #: these rows dealt them. See ``lengths`` on the in-memory engine's ``_Run``.
+    lengths: Lengths | None = None
 
 
 def full_domain(count: int, whole_run: bool = False) -> Domain:
@@ -87,11 +91,12 @@ def dealt_partition(
 
 
 def counted_partition(
-    part_at: Callable[[int], int], parts: int, count: int, whole_run: bool
+    part_at: Callable[[int], int], parts: int | Callable[[], int], count: int, whole_run: bool
 ) -> Partition:
     """The parts of the run by a question about each row, for a group no single deck decides: a
     condition on two columns, a subject that is a formula, a parent that is a number. Its rows are
-    counted from the first one."""
+    counted from the first one. ``parts`` is a question itself when the rows tell how many parts
+    there are."""
     # The same row is asked about once for the branch it takes and once for its number.
     last_row = -1
     last_part = -1

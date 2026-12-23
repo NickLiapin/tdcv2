@@ -1,6 +1,7 @@
 package io.github.nickliapin.tdc.engine;
 
 import io.github.nickliapin.tdc.distribution.Deck;
+import io.github.nickliapin.tdc.generators.Repeat;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.prng.Permute;
 import io.github.nickliapin.tdc.prng.Prng;
@@ -83,7 +84,7 @@ final class PerRow {
   record Keys(String seed, boolean wholeRun, boolean oneRow) {
 
     Stream stream(String id, List<Integer> rows) {
-      return new Stream(seed, id, rows, oneRow, null, wholeRun, null);
+      return new Stream(seed, id, rows, oneRow, null, wholeRun, null, null);
     }
   }
 
@@ -102,6 +103,10 @@ final class PerRow {
    * <p>{@code id} is null for a build off a PRNG of its own: one row — see {@link #oneRow(String,
    * String, int)}, where {@code column} says which stream that PRNG came from — or a column drawn
    * again, see {@link #redrawn}.
+   *
+   * <p>{@code lengths} are the lengths of a {@code repeat=} column, by position, when something
+   * wider than this build dealt them: the rows of one address of a <code>${{…}}</code> template
+   * share the lengths of the whole column. Null otherwise, and no other build inherits them.
    */
   record Stream(
       String seed,
@@ -110,7 +115,19 @@ final class PerRow {
       boolean oneRow,
       Function<String, IntFunction<Long>> instants,
       boolean wholeRun,
-      String column) {
+      String column,
+      Repeat.Deal lengths) {
+
+    private Stream(
+        String seed,
+        String id,
+        List<Integer> rows,
+        boolean oneRow,
+        Function<String, IntFunction<Long>> instants,
+        boolean wholeRun,
+        String column) {
+      this(seed, id, rows, oneRow, instants, wholeRun, column, null);
+    }
 
     /** A stream over a whole column — the ordinary case. */
     Stream(String seed, String id, List<Integer> rows) {
@@ -146,6 +163,19 @@ final class PerRow {
      */
     static Stream redrawn(List<Integer> rows) {
       return new Stream(null, null, rows, false, null, true, null);
+    }
+
+    /** A build with no column of its own, over positions that are the rows. */
+    static Stream unnamed() {
+      return new Stream(null, null, null, false, null, false, null);
+    }
+
+    /**
+     * The rows of one address of a <code>${{…}}</code> template: {@code other} is the stream they
+     * are drawn on, {@code dealt} what the whole column dealt them of its lengths.
+     */
+    Stream ofAddress(String other, List<Integer> rowsAt, Repeat.Deal dealt) {
+      return new Stream(seed, other, rowsAt, oneRow, instants, wholeRun, column, dealt);
     }
 
     /** What a pack body is seeded from and a message names: the column this build is for. */

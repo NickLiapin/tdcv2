@@ -20,7 +20,12 @@
  * has a line ceiling that this group kept pushing it through.
  */
 
-import { packNeedsWholeColumn, resolvePackAddress } from '../data-pack/index.js';
+import { addressPieces, packsNamed } from '../data-pack/dynamic-address.js';
+import {
+  packHasWeightedChoice,
+  packNeedsWholeColumn,
+  resolvePackAddress,
+} from '../data-pack/index.js';
 import type { PackEntry } from '../data-pack/index.js';
 import { advancedRegexHasWeightedChoice } from '../generators/advanced-regex.js';
 import { isDynamicTemplateValue } from '../validator/known.js';
@@ -89,7 +94,6 @@ export interface KnownPacks {
 export function rejectsAndApportions(gen: GenSpec, known: KnownPacks | undefined): boolean {
   if (gen.type !== 'template' || known?.packs === undefined) return false;
   const path = gen.attrs['value'] ?? '';
-  if (isDynamicTemplateValue(path)) return false;
   const address = resolvePackAddress(path, gen.attrs['local'] ?? known.locale, known.packs);
   const body = known.packs.get(address)?.generator;
   return (
@@ -97,6 +101,38 @@ export function rejectsAndApportions(gen: GenSpec, known: KnownPacks | undefined
     body.validate !== undefined &&
     packNeedsWholeColumn(known.packs, address, known.locale)
   );
+}
+
+/** A weighted choice in an advanced_regex, the config's own or one inside a pack it draws. */
+export function hasWeightedChoice(gen: GenSpec, known: KnownPacks | undefined): boolean {
+  const value = gen.attrs['value'] ?? '';
+  if (gen.type === 'advanced_regex') return advancedRegexHasWeightedChoice(value);
+  if (gen.type !== 'template' || known?.packs === undefined) return false;
+  const address = resolvePackAddress(value, gen.attrs['local'] ?? known.locale, known.packs);
+  return packHasWeightedChoice(known.packs, address, known.locale);
+}
+
+/**
+ * The gen itself, or, when a column completes its address, one for every pack the address can name.
+ * Which of them the rows name is known once an engine is running, and by then it is too late to
+ * refuse the config or to choose another engine.
+ */
+export function everyAddress(gen: GenSpec, known: KnownPacks | undefined): readonly GenSpec[] {
+  const value = gen.attrs['value'] ?? '';
+  if (gen.type !== 'template' || !isDynamicTemplateValue(value)) return [gen];
+  const locale = gen.attrs['local'] ?? known?.locale ?? '';
+  return packsNamed(known?.packs?.keys() ?? [], addressPieces(value), locale).map((address) => ({
+    ...gen,
+    attrs: { ...gen.attrs, value: address },
+  }));
+}
+
+/** Refuse a template whose address can name a pack the lazy builder cannot make. */
+export function refuseIfAnAddressIs(gen: GenSpec, streamId: string, known: KnownPacks): void {
+  for (const one of everyAddress(gen, known)) {
+    if (hasWeightedChoice(one, known)) throw weightedChoiceRefusal(streamId);
+    refusePackThatRejects(one, known);
+  }
 }
 
 /**
@@ -113,10 +149,14 @@ export function refuseIfLazyImpossible(gen: GenSpec, streamId: string, known: Kn
   // over the whole column (Hamilton over `count`); a per-row draw would collapse
   // every row into the top branch.
   if (gen.type === 'advanced_regex' && advancedRegexHasWeightedChoice(gen.attrs['value'] ?? '')) {
-    throw unsupported('advanced_regex weighted choice "(?%{…})"', streamId);
+    throw weightedChoiceRefusal(streamId);
   }
 
   refusePackThatRejects(gen, known);
+}
+
+function weightedChoiceRefusal(streamId: string): StreamUnsupportedError {
+  return unsupported('advanced_regex weighted choice "(?%{…})"', streamId);
 }
 
 /**

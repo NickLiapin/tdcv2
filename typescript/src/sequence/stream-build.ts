@@ -61,6 +61,7 @@ import {
 } from './list-items.js';
 import { type DrawnCell, redrawnCells } from './settled-cells.js';
 import { datedColumn, printsDate } from './stream-instants.js';
+import { isDynamicTemplateGen, streamDynamicTemplate } from './dynamic-template.js';
 import { instantReader, isDateOffset, lazyDateOffset } from './date-offset.js';
 import { parentRowFilter } from './assemble.js';
 import { cellGens, type MissingText, missingTextOf, settleDistinct } from './distinct-repair.js';
@@ -112,7 +113,11 @@ import {
   wholeColumnPackBody,
 } from './stream-weighted.js';
 import { StreamUnsupportedError, unsupported } from './stream-errors.js';
-import { refuseIfLazyImpossible, refuseIfWholeColumn } from './stream-refusals.js';
+import {
+  refuseIfAnAddressIs,
+  refuseIfLazyImpossible,
+  refuseIfWholeColumn,
+} from './stream-refusals.js';
 
 // Re-exported from its own module: `stream-refusals.ts` throws it too, and
 // importing it back out of this file would close a cycle. Every existing
@@ -175,7 +180,8 @@ export function buildLazyRegistry(
   // through the registry the way the env-level form is. It reads the subject
   // through this instead — lazily, so the column it names need only exist by the
   // time a row is asked for.
-  const runOptions = readingFrom({ ...baseOptions, total: count }, registry);
+  const dealt = (name: string): ParentCapable | undefined => parents.get(name);
+  const runOptions = readingFrom({ ...baseOptions, total: count, dealt }, registry);
 
   const specByName = new Map(specs.map((s) => [s.name, s]));
 
@@ -587,6 +593,17 @@ export function build(
   now: number,
   options: SequenceBuildOptions,
 ): BuildResult {
+  if (isDynamicTemplateGen(gen)) {
+    refuseIfAnAddressIs(gen, streamId, { packs: options.packs, locale });
+    const over = (id: string, one: GenSpec, rows: Domain): BuildResult => {
+      const part = build(id, one, rows, seed, locale, now, options);
+      if (part.flag) return part;
+      const flag = anomalyFlagSequence(one, seed, id, rows, locale, now, options);
+      return flag ? { ...part, flag } : part;
+    };
+    const built = streamDynamicTemplate(streamId, gen, domain, seed, locale, options, over);
+    return { ...built, sequence: withGenItems(gen, built.sequence) };
+  }
   const raw: { at?: RawAt } = {};
   const built = buildValueSequence(streamId, gen, domain, seed, locale, now, options, raw);
   const result = { ...built, sequence: withGenItems(gen, built.sequence) };
@@ -820,7 +837,7 @@ function buildValueSequence(
     // alone. `repeat` is stripped from the spec handed down — otherwise the
     // per-row builder would apply it a second time.
     const single = withoutRepeat(gen);
-    const deal = repeatDeal(genRepeat, seed, streamId);
+    const deal = domain.lengths ?? repeatDeal(genRepeat, seed, streamId);
     const groupAt = lengthGroupAt(single, seed, streamId);
     // `read` is handed the element's place in its row and the generator that draws it.
     const perElement = <T>(i: number, read: (k: number, drawn: GenSpec) => T): T[] | undefined => {

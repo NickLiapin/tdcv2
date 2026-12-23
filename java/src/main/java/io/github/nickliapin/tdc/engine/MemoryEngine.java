@@ -24,9 +24,8 @@ import io.github.nickliapin.tdc.generators.RegexGen;
 import io.github.nickliapin.tdc.generators.SymbolGen;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.packs.DataPacks;
-import io.github.nickliapin.tdc.packs.TemplatePaths;
+import io.github.nickliapin.tdc.packs.DynamicAddress;
 import io.github.nickliapin.tdc.pattern.PatternGen;
-import io.github.nickliapin.tdc.parser.ConfigBuilder;
 import io.github.nickliapin.tdc.parser.generated.TDCParser;
 import io.github.nickliapin.tdc.sequence.Assertions;
 import io.github.nickliapin.tdc.sequence.Composed;
@@ -2961,12 +2960,21 @@ public final class MemoryEngine {
     if (walked != null) {
       return walked;
     }
+    if (DynamicAddress.isDynamicTemplate(gen)) {
+      return repeatByAddress(
+          gen, repeat, count, prng, packs, config, nowMillis, baseDir, rowLinks, stream, siblings,
+          flagTextOut);
+    }
     Config.Gen element = new Config.Gen(gen.type(), Repeat.without(gen.attrs()));
     // A listed column deals every element of every row from one deck and reads the slots the
     // length deck gave the row; anything drawn takes one sub-stream per element. Which of the two
     // is the streaming engine's own split. A build with no column of its own — an inline generator
     // inside a pack body — keys both decks by a draw and takes the same road.
     PerRow.Draws draws = PerRow.layoutDraws(stream, count, prng);
+    Repeat.Deal deal =
+        stream != null && stream.lengths() != null
+            ? stream.lengths()
+            : Repeat.deal(repeat, draws.seed(), draws.id());
     RepeatKeyed.Modifier modify = elementModifier(gen, repeat, draws.seed(), draws.id());
     RepeatKeyed.ElementFlag flags =
         flagTextOut == null
@@ -2975,8 +2983,8 @@ public final class MemoryEngine {
     Listed listed = listedValues(gen, packs, config, baseDir);
     if (listed != null) {
       return RepeatKeyed.buildLayout(
-          repeat, listed.values(), listed.weights(), count, stream, draws.seed(), draws.id(),
-          modify, flags, flagTextOut);
+          repeat, deal, listed.values(), listed.weights(), count, stream, draws.seed(),
+          draws.id(), modify, flags, flagTextOut);
     }
     // A pack whose own body keeps a share is built over the slots — but not under `distinct`, where
     // a cell chooses its values rather than being dealt them.
@@ -2985,10 +2993,9 @@ public final class MemoryEngine {
       Config keyed = config.override(null, draws.seed(), null);
       return RepeatKeyed.buildBody(
           repeat,
+          deal,
           count,
           stream,
-          draws.seed(),
-          draws.id(),
           slots ->
               columnValues(
                   bare, slots, prng, packs, keyed, nowMillis, baseDir, rowLinks,
@@ -2999,6 +3006,7 @@ public final class MemoryEngine {
     }
     return RepeatKeyed.buildDraws(
         repeat,
+        deal,
         count,
         stream,
         draws.seed(),
@@ -3021,6 +3029,90 @@ public final class MemoryEngine {
           return done.isEmpty() ? "" : done.get(0);
         },
         flagTextOut);
+  }
+
+  /** A repeating template whose address a column completes: the lists of each address apart. */
+  private static List<String> repeatByAddress(
+      Config.Gen gen,
+      Repeat.Spec repeat,
+      int count,
+      Prng.Sfc32 prng,
+      DataPacks packs,
+      Config config,
+      long nowMillis,
+      Path baseDir,
+      Map<String, RowLinkPlan> rowLinks,
+      PerRow.Stream stream,
+      Siblings siblings,
+      List<String> flagTextOut) {
+    String[] out = new String[count];
+    String[] labels = new String[count];
+    Arrays.fill(labels, "false");
+    DynamicTemplate.Addresses addresses =
+        new DynamicTemplate.Addresses(gen, config.locale(), packs, siblings);
+    for (DynamicTemplate.Part part :
+        DynamicTemplate.parts(gen, count, addresses, stream)) {
+      List<Integer> positions = part.positions();
+      List<String> own = flagTextOut == null ? null : new ArrayList<>();
+      List<String> values =
+          repeatValues(
+              part.gen(), repeat, positions.size(), prng, packs, config, nowMillis, baseDir,
+              rowLinks, part.stream(), siblings, own);
+      for (int k = 0; k < positions.size(); k++) {
+        out[positions.get(k)] = values.get(k);
+        if (own != null && k < own.size()) {
+          labels[positions.get(k)] = own.get(k);
+        }
+      }
+    }
+    if (flagTextOut != null) {
+      flagTextOut.addAll(Arrays.asList(labels));
+    }
+    return Arrays.asList(out);
+  }
+
+  /** A template whose address a column completes: the cells of each address apart. */
+  private static List<String> cellsByAddress(
+      Config.Gen gen,
+      int count,
+      Prng.Sfc32 prng,
+      DataPacks packs,
+      Config config,
+      long nowMillis,
+      Path baseDir,
+      Map<String, RowLinkPlan> rowLinks,
+      PerRow.Stream stream,
+      boolean[] anomalyFlags,
+      List<Long> instants,
+      Siblings siblings) {
+    String[] out = new String[count];
+    Long[] dates = new Long[count];
+    DynamicTemplate.Addresses addresses =
+        new DynamicTemplate.Addresses(gen, config.locale(), packs, siblings);
+    for (DynamicTemplate.Part part :
+        DynamicTemplate.parts(gen, count, addresses, stream)) {
+      List<Integer> positions = part.positions();
+      boolean[] spiked = new boolean[positions.size()];
+      List<Long> made = instants == null ? null : new ArrayList<>();
+      List<String> values =
+          columnValues(
+              part.gen(), positions.size(), prng, packs, config, nowMillis, baseDir, rowLinks,
+              part.stream(), spiked, made, siblings);
+      for (int k = 0; k < positions.size(); k++) {
+        int at = positions.get(k);
+        out[at] = values.get(k);
+        if (anomalyFlags != null && at < anomalyFlags.length) {
+          anomalyFlags[at] = spiked[k];
+        }
+        if (made != null) {
+          dates[at] = made.get(k);
+        }
+      }
+    }
+    if (instants != null) {
+      instants.addAll(Arrays.asList(dates));
+    }
+    return Arrays.asList(out);
   }
 
   /**
@@ -3156,6 +3248,11 @@ public final class MemoryEngine {
           gen, repeat, count, prng, packs, config, nowMillis, baseDir, rowLinks, stream, siblings,
           null);
     }
+    if (DynamicAddress.isDynamicTemplate(gen)) {
+      return cellsByAddress(
+          gen, count, prng, packs, config, nowMillis, baseDir, rowLinks, stream, anomalyFlags,
+          instants, siblings);
+    }
     Neighbours neighbours =
         siblings == null ? null : new Neighbours(siblings, stream == null ? null : stream::rowAt);
     List<NumberGen.LengthChoice> lengths =
@@ -3289,7 +3386,7 @@ public final class MemoryEngine {
    * @param instants when given, receives the date the value was printed from, if it is one
    */
   static List<String> oneRowValues(
-      Config.Gen gen,
+      Config.Gen written,
       Prng.Sfc32 prng,
       DataPacks packs,
       Config config,
@@ -3299,6 +3396,12 @@ public final class MemoryEngine {
       PerRow.Stream stream,
       boolean[] flagsOut,
       List<Long> instants) {
+    Config.Gen gen = written;
+    if (DynamicAddress.isDynamicTemplate(written)) {
+      DynamicTemplate.Addresses addresses =
+          new DynamicTemplate.Addresses(written, config.locale(), packs, siblings);
+      gen = addresses.genOf(addresses.at(stream.rowAt(0)));
+    }
     if (BranchDerived.isRowLocal(gen)) {
       return BranchDerived.values(gen, 1, prng, config.locale(), stream, siblings, instants);
     }
@@ -4178,96 +4281,6 @@ public final class MemoryEngine {
   }
 
   /** Lay dense produced values back over the full row range, leaving filtered rows null. */
-  /** A {@code <gen type="template">} whose address interpolates a field, resolved per row. */
-  private static boolean isDynamicTemplate(Config.Gen gen) {
-    return gen != null && "template".equals(gen.type()) && gen.attr("value", "").contains("${{");
-  }
-
-  /**
-   * Row {@code row} of a template whose address names another column: the address interpolated from
-   * the row, and one value drawn from {@code prng}.
-   *
-   * <p>The row decides where its value comes from: a car's model list depends on its make, a
-   * region's cities on its country. That is the difference between data that is merely plausible
-   * per column and data that holds together across a record.
-   *
-   * <p>It is a generator like any other: {@link #generate} calls this for the rows it is building,
-   * wherever the {@code <gen>} stands — a whole sequence, a field, a part of a composed value, a
-   * {@code <case>}, an {@code if=} branch, an element of a {@code repeat=} list — and {@code
-   * missing=}, {@code mask=} and the rest are applied to what it returns. It used to be built by
-   * the sequence that held it, so every other place passed {@code check} and stopped the run. Built
-   * one row at a time, {@code prng} is the row's own stream, and a row's value does not depend on
-   * the rows or the columns before it.
-   */
-  private static String dynamicTemplateAt(
-      Config.Gen gen,
-      int row,
-      Prng.Sfc32 prng,
-      DataPacks packs,
-      Config config,
-      long nowMillis,
-      Path baseDir,
-      Siblings siblings,
-      String streamId,
-      List<Long> instants) {
-    String template = gen.attr("value", "");
-    String locale = gen.attrs().getOrDefault("local", config.locale());
-    if (locale.isBlank()) {
-      locale = config.locale();
-    }
-    // An attribute names a column with ${{…}} whatever marker the printed text uses.
-    String address =
-        Interpolate.apply(
-            template,
-            ConfigBuilder.DEFAULT_INJECT,
-            new Interpolate.Lookup() {
-              @Override
-              public boolean has(String name) {
-                return siblings != null && siblings.has().test(name);
-              }
-
-              @Override
-              public String value(String name) {
-                String v = siblings.at().apply(name, row);
-                return v == null ? "" : v;
-              }
-            });
-    boolean builtin = TemplatePaths.BUILTIN.contains(address);
-    if (!builtin) {
-      // The config never wrote this address, so the refusal names the template it came from. One that
-      // is right with a broken file behind it is told that file's own fault.
-      String fault =
-          packs.exists(address, locale)
-              ? packs.fault(address, locale, config.locale())
-              : "sequence: template value \""
-                  + template
-                  + "\" resolved to unknown address \""
-                  + address
-                  + "\"";
-      if (fault != null) {
-        throw new IllegalArgumentException(fault);
-      }
-    }
-    DataPacks.Entry listed = builtin ? null : dynamicListedEntry(address, locale, packs);
-    if (listed != null && listed.weighted()) {
-      return weightedPick(prng, listed.values(), listed.percents());
-    }
-    // A plain pack is ONE uniform pick here. The address is not known until the row is, so there
-    // is no column to deal a deck over — and a deck keyed by this one draw would be a pick with
-    // extra steps that no other implementation takes.
-    if (listed != null) {
-      return listed.values().get((int) Math.floor(prng.next() * listed.values().size()));
-    }
-    // A pack's body is built as one row of the address the row named: seeded by the column and the
-    // row, so a pack nested in it does not answer every row alike.
-    Config.Gen resolved = new Config.Gen("template", withValue(gen.attrs(), address));
-    List<String> built =
-        generate(
-            resolved, 1, prng, packs, config, nowMillis, baseDir, new LinkedHashMap<>(), instants,
-            siblings, position -> row, streamId, true);
-    return built.isEmpty() ? "" : built.get(0);
-  }
-
   /**
    * The stream a WHOLE-COLUMN draw takes — {@code uniq="true"} without replacement: its own,
    * named after the column. It used to be the stream this engine threads through the whole
@@ -4276,59 +4289,6 @@ public final class MemoryEngine {
    */
   private static Prng.Sfc32 ownStream(Config config, String column) {
     return Prng.create(config.seed() + "|" + column + "|uniq");
-  }
-
-  /**
-   * A list pack — weighted or plain — behind an interpolated address, or {@code null} when this
-   * is not one.
-   *
-   * <p>A weighted pack keeps its weights here. The address is not known until the row is, so
-   * there is no column to lay an exact quota over — but the shares are still the shares, and a
-   * per-row draw can honour them. Sent through the generic build at a count of ONE it went the
-   * other way entirely: the exact layout planned a single slot and gave it to the heaviest
-   * value, so {@code person.${{Sex}}.firstName} was {@code Mary} and {@code James} on every row,
-   * on 389 shipped packs that declare {@code weighted: true}, while the SAME file read by a
-   * FIXED address was exact to the row.
-   */
-  private static DataPacks.Entry dynamicListedEntry(
-      String address, String locale, DataPacks packs) {
-    DataPacks.Entry entry = packs.load(address, locale);
-    return entry.isGenerator() ? null : entry;
-  }
-
-  /**
-   * One value from a weighted list, on ONE draw.
-   *
-   * <p>A running subtraction rather than a cumulative table: the same arithmetic in the same
-   * order in all five implementations, so one seed gives one row everywhere. Shares that sum to
-   * zero fall back to a uniform pick rather than to the last value.
-   */
-  private static String weightedPick(Prng.Sfc32 prng, List<String> values, double[] percents) {
-    if (values.isEmpty()) {
-      return "";
-    }
-    double total = 0;
-    for (double p : percents) {
-      total += p;
-    }
-    if (!(total > 0)) {
-      return values.get((int) (prng.next() * values.size()));
-    }
-    double r = prng.next() * total;
-    for (int i = 0; i < values.size(); i++) {
-      r -= i < percents.length ? percents[i] : 0;
-      if (r < 0) {
-        return values.get(i);
-      }
-    }
-    return values.get(values.size() - 1);
-  }
-
-  /** The same attributes with {@code value} replaced by an address already resolved. */
-  private static Map<String, String> withValue(Map<String, String> attrs, String value) {
-    Map<String, String> out = new LinkedHashMap<>(attrs);
-    out.put("value", value);
-    return out;
   }
 
   private static String[] spread(List<Integer> rows, List<String> produced, int count) {
@@ -4685,18 +4645,6 @@ public final class MemoryEngine {
       }
       case "template" -> {
         String path = gen.attr("value", "");
-        if (isDynamicTemplate(gen)) {
-          List<String> chosen = new ArrayList<>(count);
-          for (int i = 0; i < count; i++) {
-            chosen.add(
-                dynamicTemplateAt(
-                    gen, rowAt == null ? i : rowAt.applyAsInt(i), prng, packs, config, nowMillis,
-                    baseDir, siblings, streamId, instants));
-            // A row whose address named a list has a text and no date.
-            Instants.fill(instants, chosen.size());
-          }
-          return chosen;
-        }
         // Two template paths are generators rather than lists. They are resolved before the
         // pack registry is consulted, which is why no pack file is named after them.
         if ("person.b_day".equals(path)) {

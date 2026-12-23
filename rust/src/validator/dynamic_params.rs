@@ -9,70 +9,8 @@
 use std::collections::BTreeMap;
 
 use super::tables::BUILTIN_TEMPLATE_PARAMS;
-use crate::packs::{base_locale, DataPacks};
-
-/// The text around each `${{…}}` of an address.
-fn pieces_of(address: &str) -> Vec<&str> {
-    let mut pieces = Vec::new();
-    let mut rest = address;
-    let mut from = 0;
-    while let Some(open) = rest[from..].find("${{").map(|at| at + from) {
-        let inner = &rest[open + 3..];
-        match inner
-            .find('}')
-            .filter(|&end| inner[end..].starts_with("}}"))
-        {
-            Some(end) => {
-                pieces.push(&rest[..open]);
-                rest = &inner[end + 2..];
-                from = 0;
-            }
-            None => from = open + 3,
-        }
-    }
-    pieces.push(rest);
-    pieces
-}
-
-/// Whether `text` is the address with something, or nothing, written where each column stands.
-fn fits(text: &str, pieces: &[&str]) -> bool {
-    let [first, middle @ .., last] = pieces else {
-        return false;
-    };
-    let Some(mut rest) = text.strip_prefix(first) else {
-        return false;
-    };
-    for piece in middle {
-        match rest.find(piece) {
-            Some(hit) => rest = &rest[hit + piece.len()..],
-            None => return false,
-        }
-    }
-    rest.ends_with(last)
-}
-
-/// Every loaded pack the address can name, as the run looks one up: whole, or behind a locale.
-/// In the order of the alphabet, which is the one [`DataPacks::address_list`] keeps.
-fn packs_named(packs: &DataPacks, pieces: &[&str], locale: &str) -> Vec<String> {
-    let prefixes: Vec<String> = [Some(locale), base_locale(locale)]
-        .into_iter()
-        .flatten()
-        .map(|name| format!("{name}."))
-        .collect();
-    packs
-        .address_list()
-        .iter()
-        .filter(|address| {
-            let behind = |prefix: &String| address.strip_prefix(prefix.as_str());
-            fits(address, pieces)
-                || prefixes
-                    .iter()
-                    .filter_map(behind)
-                    .any(|rest| fits(rest, pieces))
-        })
-        .cloned()
-        .collect()
-}
+use crate::packs::dynamic_address::{fits, packs_named, pieces_of};
+use crate::packs::DataPacks;
 
 /// What the packs an address can name take between them.
 pub(super) struct Taken {

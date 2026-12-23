@@ -297,12 +297,12 @@
       "dataPath": "data",
       "config": "<tdc><env count=\"6\" seed=\"demo\" local=\"en\" mode=\"memory\"><sequence name=\"K\"><gen type=\"text\" value=\"single,column\"/></sequence><sequence name=\"A\"><gen type=\"template\" value=\"common.demo.date_${{K}}\"/></sequence><sequence name=\"Out\"><gen type=\"date\" of=\"A\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{A}} | ${{Out}}</data></line></block></tdc>",
       "expected": [
-        "January 1 | 2026-01-01 06:22",
-        "January 3 | 2026-01-03 18:14",
-        "February 7 | 2026-02-07 12:47",
-        "February 2 | 2026-02-02 10:00",
-        "January 31 | 2026-01-31 12:14",
-        "February 16 | 2026-02-16 17:44"
+        "February 19 | 2026-02-19 07:55",
+        "January 4 | 2026-01-04 21:41",
+        "February 21 | 2026-02-22 00:00",
+        "February 17 | 2026-02-17 19:06",
+        "January 4 | 2026-01-04 21:04",
+        "January 7 | 2026-01-07 01:04"
       ]
     },
     {

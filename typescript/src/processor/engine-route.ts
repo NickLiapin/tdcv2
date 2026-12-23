@@ -8,12 +8,15 @@
  * implementation has to agree on.
  */
 
-import { packHasWeightedChoice, resolvePackAddress } from '../data-pack/index.js';
-import { advancedRegexHasWeightedChoice } from '../generators/advanced-regex.js';
 import { uniqFields, uniqNeedsColumn } from '../sequence/composed.js';
 import type { CaseSpec, GenSpec, SequenceSpec, SwitchSpec } from '../sequence/index.js';
 import { poolRefName } from '../sequence/pool.js';
-import { type KnownPacks, rejectsAndApportions } from '../sequence/stream-refusals.js';
+import {
+  everyAddress,
+  hasWeightedChoice,
+  type KnownPacks,
+  rejectsAndApportions,
+} from '../sequence/stream-refusals.js';
 
 import type { AttrMap } from './attrs.js';
 import type { EngineId, EngineSelection } from './render.js';
@@ -116,7 +119,9 @@ function diskRoute(
    * which came at the first row, after every fallback had been passed: the run
    * stopped on a config the in-memory engine renders.
    */
-  const rejecting = genAnywhere(specs, (gen) => rejectsAndApportions(gen, known));
+  const rejecting = genAnywhere(specs, (gen) =>
+    everyAddress(gen, known).some((one) => rejectsAndApportions(one, known)),
+  );
   if (rejecting !== undefined) {
     return memory(`"${rejecting}" uses a pack that keeps a share and rejects values (<valid>)`);
   }
@@ -141,7 +146,9 @@ function diskRoute(
   // refused it and handed the run to the in-memory engine every time: `check` named an engine
   // that never ran, and under `--jobs` the refusal reached workers that had nowhere to fall
   // back to — Python, Java and C# exited 1 on a config that ran fine on one thread (#67).
-  const weightedChoice = genAnywhere(specs, (gen) => hasWeightedChoice(gen, known));
+  const weightedChoice = genAnywhere(specs, (gen) =>
+    everyAddress(gen, known).some((one) => hasWeightedChoice(one, known)),
+  );
   if (weightedChoice !== undefined) {
     return memory(`"${weightedChoice}" has a weighted choice in advanced_regex`);
   }
@@ -233,15 +240,6 @@ function genAnywhere(
       (spec.mixSpec?.cases ?? []).some(inCase) ||
       (spec.switchSpec !== undefined && inSwitch(spec.switchSpec)),
   )?.name;
-}
-
-/** A weighted choice in an advanced_regex, the config's own or one inside a pack it draws. */
-function hasWeightedChoice(gen: GenSpec, known: KnownPacks | undefined): boolean {
-  const value = gen.attrs['value'] ?? '';
-  if (gen.type === 'advanced_regex') return advancedRegexHasWeightedChoice(value);
-  if (gen.type !== 'template' || known?.packs === undefined) return false;
-  const address = resolvePackAddress(value, gen.attrs['local'] ?? known.locale, known.packs);
-  return packHasWeightedChoice(known.packs, address, known.locale);
 }
 
 /**

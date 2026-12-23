@@ -18,21 +18,21 @@
     },
     {
       "name": "weighted-pack-behind-an-interpolated-address",
-      "description": "A row-dependent address reaching a WEIGHTED pack draws per row, honouring the shares",
+      "description": "An address a column completes, reaching a WEIGHTED pack: the rows of one address are dealt from its list, honouring the shares",
       "config": "<tdc><env count=\"12\" seed=\"rare\" local=\"en\" mode=\"memory\"><sequence name=\"Sex\"><gen type=\"text\" value=\"male,female\"/></sequence><sequence name=\"Name\"><gen type=\"template\" value=\"person.${{Sex}}.firstName\"/></sequence></env><block><line><data>${{Sex}} ${{Name}}</data></line></block></tdc>",
       "expected": [
-        "female Amy",
-        "female Judy",
-        "male Michael",
-        "male Dean",
-        "female Brenda",
-        "female Caroline",
-        "male Roy",
-        "male Edwin",
-        "female Donna",
-        "female Paula",
-        "female Brenda",
-        "female Sheryl"
+        "female Kendall",
+        "female Delaney",
+        "male Micheal",
+        "male Nicholas",
+        "female Kathy",
+        "female Eleanor",
+        "male Paul",
+        "male Miles",
+        "female Dorthy",
+        "female Danielle",
+        "female Jane",
+        "female Melissa"
       ]
     },
     {

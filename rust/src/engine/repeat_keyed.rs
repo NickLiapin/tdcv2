@@ -17,7 +17,7 @@ use super::per_row::{Draws, Stream};
 use super::repeat_shares::{ElementWalks, LengthGroups};
 use super::EngineResult;
 use crate::distribution::deck;
-use crate::generators::repeat;
+use crate::generators::repeat::{self, Lengths};
 use crate::model::Gen;
 use crate::prng::{seekable, Sfc32};
 use crate::sequence::distinct_repair::{redraw_until_fresh_at, MissingText};
@@ -42,6 +42,7 @@ pub struct Element<'a> {
 #[allow(clippy::too_many_arguments)]
 pub fn build_draws(
     spec: &repeat::Spec,
+    deal: &dyn Lengths,
     count: usize,
     stream: Option<&Stream>,
     draws: &Draws,
@@ -50,7 +51,6 @@ pub fn build_draws(
     mut one_element: impl FnMut(Element, &mut Sfc32, &mut [bool]) -> EngineResult<String>,
     mut flag_text_out: Option<&mut Vec<String>>,
 ) -> EngineResult<Vec<String>> {
-    let deal = repeat::deal(spec, &draws.seed, &draws.id)?;
     let single = Gen::new(gen.gen_type.clone(), repeat::without(&gen.attrs));
     let groups = LengthGroups::of(&single, &draws.seed, &draws.id)?;
     let mut walks = ElementWalks::of(&single, regex_max_length, &draws.seed, &draws.id)?;
@@ -108,6 +108,7 @@ pub fn build_draws(
 #[allow(clippy::too_many_arguments)]
 pub fn build_layout(
     spec: &repeat::Spec,
+    deal: &dyn Lengths,
     values: &[String],
     weights: &Arc<[u64]>,
     count: usize,
@@ -116,7 +117,6 @@ pub fn build_layout(
     modify: impl FnMut(usize, String, usize) -> String,
     flag: Option<(impl FnMut(usize, &str, usize) -> bool, &mut Vec<String>)>,
 ) -> EngineResult<Vec<String>> {
-    let deal = repeat::deal(spec, &draws.seed, &draws.id)?;
     let values_deck = deck::deck_with(weights, deck::permute_key(&draws.seed, &draws.id))?;
     // The pick below weighs by the deck's own integers, as the reference does.
     let pick_weights: Vec<f64> = weights.iter().map(|&w| w as f64).collect();
@@ -158,14 +158,13 @@ pub fn build_layout(
 #[allow(clippy::too_many_arguments)]
 pub fn build_body(
     spec: &repeat::Spec,
+    deal: &dyn Lengths,
     count: usize,
     stream: Option<&Stream>,
-    draws: &Draws,
     over_slots: impl FnOnce(usize) -> EngineResult<Vec<String>>,
     modify: impl FnMut(usize, String, usize) -> String,
     flag: Option<(impl FnMut(usize, &str, usize) -> bool, &mut Vec<String>)>,
 ) -> EngineResult<Vec<String>> {
-    let deal = repeat::deal(spec, &draws.seed, &draws.id)?;
     let slots = count.checked_sub(1).map_or(0, |last| {
         let (keep, start) = deal.at(last as u64);
         start as usize + keep

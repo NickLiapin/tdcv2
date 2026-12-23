@@ -13,6 +13,7 @@ import { Tally, deckTally } from '../distribution/tally.js';
 import { permuteKey } from '../prng/permute.js';
 
 import { parentColumn } from './drawn-values.js';
+import type { RepeatDeal } from './repeat.js';
 import { unsupported } from './stream-errors.js';
 import { sequenceValueAt, type Sequence, type SequenceSpec } from './types.js';
 
@@ -32,6 +33,11 @@ export interface Domain {
    * engine's context for why uniq keeps it.
    */
   readonly wholeRun: boolean;
+  /**
+   * The lengths of a `repeat=` column by the row's number here, when something wider than these
+   * rows dealt them. See `lengths` on the in-memory engine's context.
+   */
+  readonly lengths?: RepeatDeal | undefined;
 }
 
 /** The whole run: every row is its own number. */

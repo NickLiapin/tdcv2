@@ -1,0 +1,6 @@
+---
+address: common.demo.tone_drawn
+generator: tdc
+---
+<sequence name="Code"><gen type="regex" value="[a-z]{3}"/></sequence>
+<data>${{Code}}</data>

@@ -2,6 +2,7 @@ package io.github.nickliapin.tdc.engine;
 
 import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.distribution.Tally;
+import io.github.nickliapin.tdc.generators.Repeat;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.prng.Permute;
 import java.util.HashMap;
@@ -47,6 +48,14 @@ final class StreamDomain {
      * over {@link #size} rows. The one place a size is a layout input.
      */
     boolean wholeRun();
+
+    /**
+     * The lengths of a {@code repeat=} column by the row's number here, when something wider than
+     * these rows dealt them; null otherwise. See {@link PerRow.Stream#lengths}.
+     */
+    default Repeat.Deal lengths() {
+      return null;
+    }
   }
 
   /** The whole run: every row is its own number. */
@@ -103,6 +112,11 @@ final class StreamDomain {
       @Override
       public boolean full() {
         return rows.full();
+      }
+
+      @Override
+      public Repeat.Deal lengths() {
+        return rows.lengths();
       }
 
       @Override
@@ -213,7 +227,8 @@ final class StreamDomain {
   /**
    * The parts of the run by a question about each row, for a group no single deck decides: a
    * condition on two columns, a subject that is a formula, a parent that is a number. Its rows are
-   * counted from the first one.
+   * counted from the first one. There may be more parts than {@code parts} says: a row may be the
+   * first to name one.
    */
   static Partition countedPartition(
       IntUnaryOperator partAt, int parts, int count, boolean wholeRun) {

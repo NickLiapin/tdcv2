@@ -51,7 +51,7 @@ export function buildKeyedRepeatDraws(
   streamId: string,
   flagTextOut?: string[],
 ): string[] {
-  const deal = repeatDeal(spec, seed, streamId);
+  const deal = ctx.lengths ?? repeatDeal(spec, seed, streamId);
   const single = withoutRepeat(gen);
   const groupAt = lengthGroupAt(single, seed, streamId);
   const walks = elementWalks(single, ctx.regexMaxLength, seed, streamId);
@@ -184,7 +184,7 @@ export function buildKeyedRepeatLayout(
   flagTextOut?: string[],
 ): string[] {
   const { values, weights } = listed;
-  const deal = repeatDeal(spec, seed, streamId);
+  const deal = ctx.lengths ?? repeatDeal(spec, seed, streamId);
   const deck = deckOf(weights, permuteKey(seed, streamId));
 
   // `distinct` leaves the deck behind: a row that must not repeat itself has to
@@ -231,7 +231,7 @@ export function buildKeyedRepeatBody(
   flagTextOut?: string[],
 ): string[] | undefined {
   if (spec.distinct || !packKeepsShare(gen, ctx.packs, locale)) return undefined;
-  const deal = repeatDeal(spec, seed, streamId);
+  const deal = ctx.lengths ?? repeatDeal(spec, seed, streamId);
   const last = count > 0 ? deal.at(count - 1) : { keep: 0, start: 0 };
   // The column's own build over the slots, not a row's: the body lays its shares out over them.
   const overSlots = {

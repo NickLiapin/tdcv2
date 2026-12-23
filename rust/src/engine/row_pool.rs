@@ -82,6 +82,8 @@ pub(super) struct Reach<'r> {
 /// members of a `renew=` group read that row's columns, its size may be a column there — and walks
 /// back over earlier rows to find it, asking the condition of each.
 pub(super) trait Rows {
+    /// Is there a column by this name?
+    fn has(&self, name: &str) -> bool;
     /// A column's value on `row`; `None` for a blank cell or no such column.
     fn cell(&self, name: &str, row: usize) -> EngineResult<Option<String>>;
     /// The date behind a column's text on `row` (see `sequence::instants`).
@@ -487,6 +489,10 @@ struct Materialized<'r, 'e> {
 }
 
 impl Rows for Materialized<'_, '_> {
+    fn has(&self, name: &str) -> bool {
+        self.columns.contains_key(name)
+    }
+
     fn cell(&self, name: &str, row: usize) -> EngineResult<Option<String>> {
         Ok(self
             .columns

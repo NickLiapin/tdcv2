@@ -12,7 +12,9 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
 
+from ..format import interpolate
 from ..model.config import Case, Gen, SequenceSpec
+from ..packs.dynamic_address import is_dynamic_template
 from .switch_branches import branch_bodies
 
 
@@ -26,7 +28,25 @@ def counts_rows_beside_http(specs: Sequence[SequenceSpec]) -> bool:
         or any(branch.if_expr is not None for branch in spec.branches or ())
         or (spec.switch_spec is not None and spec.switch_spec.on not in lists)
         or any(part.switch is not None for body in _cases_of(spec) for part in body.parts)
+        or any(
+            is_dynamic_template(gen) and _counts_addresses(spec, gen, lists)
+            for gen in _gens_of(spec)
+        )
         for spec in specs
+    )
+
+
+def _counts_addresses(spec: SequenceSpec, gen: Gen, lists: set[str | None]) -> bool:
+    """Are the rows of each address of a ``${{…}}`` template counted from the first row? A plain
+    list that is all the address reads answers for the whole run; it says nothing about the rows of
+    a group, or about how many elements the rows of a repeating column hold."""
+    names = set(interpolate.names_in(gen.attr("value"), interpolate.DEFAULT_INJECT))
+    whole_run = not (spec.parent or spec.branches or spec.mix or spec.switch_spec)
+    return (
+        not whole_run
+        or bool(gen.attrs.get("repeat", "").strip())
+        or len(names) != 1
+        or not names <= lists
     )
 
 
