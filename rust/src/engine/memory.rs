@@ -24,6 +24,7 @@ use super::drawn_values::{drawn_gen, drawn_name, is_kept_beside};
 use super::pack_generator;
 use super::per_row;
 use super::redraw::Cell;
+use super::repeat_keyed;
 use super::row_pool;
 use super::switch_branches::{bodies, Branches};
 use super::{invalid, not_ported, EngineError, EngineResult, RowSource};
@@ -34,7 +35,7 @@ use crate::distribution::deck::{self, Deck};
 use crate::expr::evaluate;
 use crate::expr::evaluate as expr;
 use crate::expr::match_key::match_key;
-use crate::format::interpolate::{self, Lookup};
+use crate::format::interpolate::{self, names_in, Lookup};
 use crate::format::{transforms, whitespace};
 use crate::generators::accumulate;
 use crate::generators::date_offset::{self, Instant, NO_DATE};
@@ -49,12 +50,15 @@ use crate::model::{
 };
 use crate::packs::{template_paths, DataPacks};
 use crate::parser::ast::Element;
+use crate::parser::config_builder::DEFAULT_INJECT;
 use crate::pattern;
 use crate::prng::{self, seekable, Sfc32};
+use crate::sequence::bound_columns::{bound_columns, without_repeats};
 use crate::sequence::cell_notes::CellNotes;
 use crate::sequence::composed::{
     composes_own_value, is_scalar, named_fields, uniq_fields, uniq_needs_column,
 };
+use crate::sequence::distinct_repair::{cell_gens, settle, MissingText};
 use crate::sequence::instants::{self, PoolDates};
 use crate::sequence::list_items::{
     self, branches_hold_list, list_separator, sole_item, sole_part, Cuts, Separator,
@@ -62,6 +66,7 @@ use crate::sequence::list_items::{
 use crate::sequence::pool::{self, PoolTable};
 use crate::sequence::settled_cells::{source_rows, Drawn};
 use crate::sequence::uniq;
+use crate::sequence::uniq_blocks::{blocks_by, UniqBlocks};
 use crate::stats::{dist_params, distribution, timeseries};
 
 /// Every column already built; text is rendered on demand from those same values.
@@ -418,6 +423,22 @@ impl Lookup for BesideRow<'_> {
     fn value(&self, name: &str) -> String {
         let text = self.columns.text(name, self.row);
         text.map(Cow::into_owned).unwrap_or_default()
+    }
+}
+
+/// One row of the siblings, as the address of a pack is interpolated against.
+struct SiblingRow<'a> {
+    siblings: &'a dyn Siblings,
+    row: usize,
+}
+
+impl Lookup for SiblingRow<'_> {
+    fn has(&self, name: &str) -> bool {
+        self.siblings.has(name)
+    }
+
+    fn value(&self, name: &str) -> String {
+        self.siblings.at(name, self.row).unwrap_or_default()
     }
 }
 
@@ -1729,39 +1750,6 @@ pub(super) fn build_columns_into(
 
         let mut dates = DateKeeper::new(env, &spec.name);
         match &spec.source {
-            // `common.vehicle.model.${{Brand}}` — the pack to draw from is
-            // decided by another column, so the address is not known until the
-            // row is. Handled here rather than in the generator, because this is
-            // the only place the sibling columns exist.
-            Source::Gen(gen)
-                if gen.gen_type == "template" && gen.attr_or("value", "").contains("${{") =>
-            {
-                let lookup = |row: usize| RowLookup {
-                    columns: &columns,
-                    row,
-                    lists: None,
-                };
-                let mut values = Vec::with_capacity(rows.len());
-                let mut kept = dates.of_value();
-                for (at, &row) in rows.iter().enumerate() {
-                    values.push(dynamic_template_at(
-                        gen,
-                        &spec.name,
-                        row,
-                        &lookup(row),
-                        &env.config.seed,
-                        env,
-                        kept.as_deref_mut(),
-                    )?);
-                    // A row whose address named a list has a text and no date.
-                    if let Some(kept) = kept.as_deref_mut() {
-                        instants::fill(kept, at + 1);
-                    }
-                }
-                columns.insert(spec.name.clone(), spread(&rows, values, count));
-                dates.publish(&rows, count);
-            }
-
             // A single column cannot be both proportional and unique, so —
             // unlike the compound path, which only rearranges — uniq changes
             // the draw: without replacement, one PRNG draw per pick. A counter's
@@ -2043,7 +2031,8 @@ pub(super) fn build_columns_into(
                         spec,
                         &uniq,
                         &mut arranged,
-                        applicable,
+                        &rows,
+                        &columns,
                         prng,
                         env,
                         &mut dates.fields,
@@ -2107,7 +2096,8 @@ pub(super) fn build_columns_into(
                         spec,
                         &fields,
                         &mut produced,
-                        applicable,
+                        &rows,
+                        &columns,
                         prng,
                         env,
                         &mut dates.fields,
@@ -2270,13 +2260,6 @@ impl PendingGroups {
 
 // ── uniq and distinct ────────────────────────────────────────────────────────
 
-/// How many redraws a `<distinct>` gets before its source is called too small.
-///
-/// A fuse, not a tuning knob. Without one, three fields over a pool of two values would loop for
-/// as long as the run lasts and look like a hang rather than the impossible request it is. One
-/// number for every engine: a config one of them can finish is never refused by another.
-pub(super) const DISTINCT_FUSE: usize = 1000;
-
 /// How many independent redraws before a `uniq=` config is declared impossible.
 const UNIQ_REDRAW_ATTEMPTS: usize = 8;
 
@@ -2289,8 +2272,8 @@ const UNIQ_REDRAW_ATTEMPTS: usize = 8;
 /// Every attempt has a stream of its own, named for the field and the attempt number and keyed by
 /// `seed` — the run's, or a pack body's own. The streaming engines redraw under the same names,
 /// so every engine lands on the same replacement. `rows` are the absolute rows of the positions,
-/// empty when the two are the same. The fuse is there because a one-value list can never satisfy
-/// two fields, and spinning forever would say far less than naming the problem.
+/// empty when the two are the same. What counts as a collision, and when to give up, is
+/// [`distinct_repair`](crate::sequence::distinct_repair)'s.
 fn enforce_distinct(
     spec: &SequenceSpec,
     fields: &[&Field],
@@ -2302,13 +2285,14 @@ fn enforce_distinct(
     dates: &mut FieldDates,
 ) -> EngineResult<()> {
     for group in &spec.distinct_groups {
-        let members: Vec<(usize, &Field)> = group
-            .iter()
-            .filter_map(|name| {
-                let slot = produced.iter().position(|(n, _)| n == name)?;
-                Some((slot, *fields.iter().find(|f| f.name == *name)?))
-            })
-            .collect();
+        let mut members: Vec<(usize, &Field, MissingText)> = Vec::new();
+        for name in group {
+            let slot = produced.iter().position(|(n, _)| n == name);
+            let field = fields.iter().find(|f| f.name == *name);
+            if let (Some(slot), Some(field)) = (slot, field) {
+                members.push((slot, field, MissingText::of([&field.gen])?));
+            }
+        }
         if members.len() < 2 {
             continue;
         }
@@ -2316,51 +2300,51 @@ fn enforce_distinct(
         for i in 0..produced[members[0].0].1.len() {
             let row = rows.get(i).copied().unwrap_or(i);
             let mut seen: Vec<String> = Vec::new();
-            for &(slot, field) in &members {
-                let mut value = produced[slot].1[i].clone();
-                let mut attempts = 0usize;
-                while seen.contains(&value) {
-                    if attempts >= DISTINCT_FUSE {
-                        return invalid(&format!(
-                            "<distinct> in sequence \"{}\": could not find a value for field \
-                             \"{}\" different from the others after {DISTINCT_FUSE} \
-                             attempts — its source likely has too few distinct values.",
-                            spec.name, field.name
-                        ));
-                    }
-                    attempts += 1;
+            for (slot, field, missed) in &members {
+                let drawn = std::mem::take(&mut produced[*slot].1[i]);
+                let redraw = |attempt: usize| {
                     let cell = Cell {
                         seed,
-                        stream_id: &format!("{}.{}#d{attempts}", spec.name, field.name),
+                        stream_id: &format!("{}.{}#d{attempt}", spec.name, field.name),
                         row,
                         env,
                         siblings: env,
                     };
                     let mut own = Vec::new();
-                    let prng = &mut cell.generator();
-                    value = cell.of_gen(&field.gen, prng, Some(&mut own))?.0;
+                    let value = cell
+                        .of_gen(&field.gen, &mut cell.generator(), Some(&mut own))?
+                        .0;
                     if let Some(kept) = dates.get_mut(&field.name) {
                         kept[i] = instants::only(&own);
                     }
-                }
-                produced[slot].1[i] = value.clone();
-                seen.push(value);
+                    Ok(value)
+                };
+                let refuse = |attempts: usize| {
+                    EngineError::Invalid(format!(
+                        "<distinct> in sequence \"{}\": could not find a value for field \"{}\" \
+                         different from the others after {attempts} attempts — its source likely \
+                         has too few distinct values.",
+                        spec.name, field.name
+                    ))
+                };
+                produced[*slot].1[i] = settle(&mut seen, drawn, missed, redraw, refuse)?;
             }
         }
     }
     Ok(())
 }
 
-/// `uniq="true"` — no two rows carry the same tuple.
+/// `uniq="true"` — no two rows carry the same tuple, and each value stays on a row it fits
+/// (`ties`).
 ///
 /// The values are only rearranged, never replaced, so a declared `percent=`
 /// share comes through untouched. Uniqueness and an exact distribution are not a
-/// trade here. Checked before any output: a cheap upper bound first, then the
-/// builder's own answer.
+/// trade here.
 fn arrange_unique(
     produced: &mut [(String, Vec<String>)],
     count: usize,
     dates: &mut FieldDates,
+    ties: &UniqBlocks,
 ) -> Result<(), usize> {
     let columns: Vec<Vec<String>> = produced.iter().map(|(_, v)| v.clone()).collect();
 
@@ -2382,14 +2366,7 @@ fn arrange_unique(
         return Ok(());
     }
 
-    let column_counts: Vec<Vec<usize>> = columns.iter().map(|c| uniq::value_counts(c)).collect();
-
-    let upper = uniq::upper_bound(&column_counts);
-    if count > upper {
-        return Err(upper);
-    }
-
-    let arranged = uniq::arrange(&columns);
+    let arranged = ties.arrange(&columns);
     if arranged.distinct < count {
         return Err(arranged.distinct);
     }
@@ -2433,22 +2410,26 @@ fn enforce_uniq_redrawing(
     spec: &SequenceSpec,
     fields: &[&Field],
     produced: &mut [(String, Vec<String>)],
-    count: usize,
+    rows: &[usize],
+    columns: &BTreeMap<String, Vec<Option<String>>>,
     prng: &mut Sfc32,
     env: &Env,
     dates: &mut FieldDates,
 ) -> EngineResult<()> {
-    if arrange_unique(produced, count, dates).is_ok() {
+    let count = rows.len();
+    // A field that reads a column belongs to the rows that agree on it, and drawn again it reads
+    // it on the rows of the record.
+    let ties = UniqBlocks::of_record(fields, rows, columns);
+    if arrange_unique(produced, count, dates, &ties).is_ok() {
         return Ok(());
     }
 
     // A share is exact over the rows the group covers on every draw, not on the first one alone:
     // dealt in windows, a redraw can be as uneven as the draw it replaces.
-    let over_the_run = per_row::Stream::redrawn_over_the_run(&env.config.seed);
-    // A distribution parameter may name a column above. The redraw reads it at the position it
-    // fills.
+    let over_the_run = per_row::Stream::redrawn_over_the_run(&env.config.seed, rows);
+    // A distribution parameter may name a column above. The redraw reads it at the row it fills.
     let beside = SiblingScope {
-        rows: &[],
+        rows,
         siblings: env,
     };
     let first_signature = uniq_signature(produced);
@@ -2481,7 +2462,7 @@ fn enforce_uniq_redrawing(
         // The same value frequencies mean the draw is quota-fixed: every further
         // attempt would produce this multiset again.
         let quota_fixed = attempt == 0 && uniq_signature(produced) == first_signature;
-        match arrange_unique(produced, count, dates) {
+        match arrange_unique(produced, count, dates, &ties) {
             Ok(()) => return Ok(()),
             Err(achievable) => {
                 best = best.max(achievable);
@@ -2546,46 +2527,49 @@ fn enforce_env_distinct(
             .iter()
             .map(|name| columns.get(name).cloned().unwrap_or_default())
             .collect();
+        let mut missed = Vec::with_capacity(members.len());
+        for name in &members {
+            let gens = env.config.sequence(name).map_or_else(Vec::new, cell_gens);
+            missed.push(MissingText::of(gens)?);
+        }
         // Each member's rows drawn again.
         let mut redrawn: Vec<Vec<(usize, Drawn)>> = vec![Vec::new(); members.len()];
         for i in 0..count {
             let mut seen: Vec<String> = Vec::new();
-            for ((name, values), again) in members.iter().zip(&mut repaired).zip(&mut redrawn) {
+            for (m, name) in members.iter().enumerate() {
                 // A row the member's parent filtered out holds nothing to repair.
-                let (Some(spec), Some(Some(drawn))) = (env.config.sequence(name), values.get(i))
+                let (Some(spec), Some(Some(drawn))) =
+                    (env.config.sequence(name), repaired[m].get(i).cloned())
                 else {
                     continue;
                 };
-                let mut value = drawn.clone();
                 let mut last = None;
-                let mut attempts = 0usize;
-                while seen.contains(&value) {
-                    if attempts >= DISTINCT_FUSE {
-                        return invalid(&format!(
-                            "<distinct> across sequences: could not find a value for sequence \
-                             \"{name}\" different from the others after {DISTINCT_FUSE} \
-                             attempts — its source likely has too few distinct values."
-                        ));
-                    }
-                    attempts += 1;
+                let redraw = |attempt: usize| {
                     // Named for the sequence and the attempt, exactly as the streaming engine
                     // names it, so the replacement is the same value on both engines.
                     let cell = Cell {
                         seed: &env.config.seed,
-                        stream_id: &format!("{name}#ed{attempts}"),
+                        stream_id: &format!("{name}#ed{attempt}"),
                         row: i,
                         env,
                         siblings: env,
                     };
                     let mut drawn = cell.of_sequence(spec, columns)?;
-                    value = std::mem::take(&mut drawn.value);
+                    let value = std::mem::take(&mut drawn.value);
                     last = Some(drawn);
-                }
+                    Ok(value)
+                };
+                let refuse = |attempts: usize| {
+                    EngineError::Invalid(format!(
+                        "<distinct> across sequences: could not find a value for sequence \
+                         \"{name}\" different from the others after {attempts} attempts — its \
+                         source likely has too few distinct values."
+                    ))
+                };
+                repaired[m][i] = Some(settle(&mut seen, drawn, &missed[m], redraw, refuse)?);
                 if let Some(drawn) = last {
-                    again.push((i, drawn));
+                    redrawn[m].push((i, drawn));
                 }
-                values[i] = Some(value.clone());
-                seen.push(value);
             }
         }
         for ((name, values), again) in members.into_iter().zip(repaired).zip(redrawn) {
@@ -2641,132 +2625,49 @@ fn enforce_env_uniq(
         }
 
         let label = members.join(" × ");
-        let mut by_row: BTreeMap<usize, Vec<String>> = BTreeMap::new();
-
-        let subjects = subjects_of(&members, config);
-        let blocks = partition_rows(&rows, &subjects, columns);
-        let block_sizes: Vec<usize> = blocks.iter().map(Vec::len).collect();
-        /*
-         * Dealt before any block is looked at, so each one gets a fair share of
-         * every value rather than whichever ones fell into it.
-         *
-         * TWO members are held back, for two different reasons. A `<switch>`
-         * answers the subject of its own row, so moving it would put a male
-         * name in a female row. And the SUBJECT itself is what the blocks were
-         * cut by: deal it and the block no longer describes the rows in it. One
-         * block means nothing was cut and the deal is skipped — it is NOT a
-         * no-op there, it regroups the column by value and so changes the
-         * arrangement.
-         */
-        let dealt: Vec<Option<Vec<Vec<String>>>> = members
+        // What each member answers to in its row, and so which rows may trade with which. A member
+        // that another one reads is held back too: the blocks were cut by its values.
+        let read: Vec<Vec<String>> = members
             .iter()
             .map(|name| {
-                let is_switch = config
-                    .sequence(name)
-                    .is_some_and(|spec| matches!(spec.source, Source::Switch(_)));
-                if blocks.len() > 1 && !is_switch && !subjects.contains(name) {
-                    let column: Vec<String> = rows
-                        .iter()
-                        .map(|i| columns[name][*i].clone().unwrap_or_default())
-                        .collect();
-                    Some(deal_across_blocks(&column, &block_sizes))
-                } else {
-                    None
-                }
+                let is_column = |name: &str| columns.contains_key(name);
+                bound_columns(config.sequence(name), config.inject.as_deref(), &is_column)
             })
             .collect();
-
-        // Every block is measured BEFORE any of them is refused, because the
-        // number the refusal carries has to describe the run the user asked for.
-        // Refusing inside the loop reported one block's ceiling against the whole
-        // run's count, which halves the answer on a two-subject group: a shape
-        // that renders 23 rows was refused at 24 saying "at most 11", 11 being
-        // what one of its two blocks holds. The reach of a cut group is the SUM
-        // over its blocks, so that is what gets reported.
-        let grids: Vec<Vec<Vec<String>>> = blocks
+        let subjects = without_repeats(read.iter().flatten().cloned());
+        let ties = UniqBlocks {
+            blocks: blocks_by(&rows, &subjects, columns),
+            free: members
+                .iter()
+                .zip(&read)
+                .map(|(name, read)| read.is_empty() && !subjects.contains(name))
+                .collect(),
+        };
+        let cells: Vec<Vec<String>> = members
             .iter()
-            .enumerate()
-            .map(|(bi, block)| {
-                members
-                    .iter()
-                    .enumerate()
-                    .map(|(m, name)| {
-                        dealt[m].as_ref().map_or_else(
-                            || {
-                                block
-                                    .iter()
-                                    .map(|row| columns[name][*row].clone().unwrap_or_default())
-                                    .collect()
-                            },
-                            |d| d[bi].clone(),
-                        )
-                    })
+            .map(|name| {
+                let column = &columns[name];
+                rows.iter()
+                    .map(|&row| column[row].clone().unwrap_or_default())
                     .collect()
             })
             .collect();
-
-        // Cheap: value counts, no arrangement. So every block can be measured
-        // before any of them is refused.
-        let uppers: Vec<usize> = grids
-            .iter()
-            .map(|grid| {
-                let counts: Vec<Vec<usize>> = grid.iter().map(|c| uniq::value_counts(c)).collect();
-                uniq::upper_bound(&counts)
-            })
-            .collect();
-        if blocks
-            .iter()
-            .enumerate()
-            .any(|(bi, b)| b.len() > uppers[bi])
-        {
-            return invalid(&uniq_group_message(&label, rows.len(), uppers.iter().sum()));
+        let arranged = ties.arrange(&cells);
+        if arranged.distinct < rows.len() {
+            return invalid(&uniq_group_message(&label, rows.len(), arranged.distinct));
         }
 
-        let arrangements: Vec<uniq::Arrangement> = grids.iter().map(|g| uniq::arrange(g)).collect();
-        if arrangements
-            .iter()
-            .enumerate()
-            .any(|(bi, a)| a.distinct < blocks[bi].len())
-        {
-            let reached: usize = arrangements.iter().map(|a| a.distinct).sum();
-            return invalid(&uniq_group_message(&label, rows.len(), reached));
-        }
-
-        for (bi, block) in blocks.iter().enumerate() {
-            let arranged = &arrangements[bi];
-            for (k, row) in block.iter().enumerate() {
-                by_row.insert(
-                    *row,
-                    (0..members.len())
-                        .map(|m| arranged.columns[m][k].clone())
-                        .collect(),
-                );
-            }
-        }
-
-        // Blocks are made unique on their own; two of them could still meet on
-        // the same tuple when the subjects share a value (a name in both
-        // lists). Rare, but silence here would be a broken promise.
-        let seen: BTreeSet<Vec<String>> = rows
-            .iter()
-            .map(|row| by_row.get(row).cloned().unwrap_or_default())
-            .collect();
-        if seen.len() < rows.len() {
-            return invalid(&uniq_group_message(&label, rows.len(), seen.len()));
-        }
-
-        for (m, name) in members.iter().enumerate() {
+        for ((name, before), after) in members.iter().zip(&cells).zip(arranged.columns) {
             // What stands beside a cell moves with it.
             let cuts = env.lists.borrow().cuts(name).cloned();
             let kept = env.instants_of(name);
-            if let Some(column) = columns
-                .get(name)
-                .filter(|_| cuts.is_some() || kept.is_some())
-            {
+            if cuts.is_some() || kept.is_some() {
+                let place: std::collections::HashMap<usize, usize> =
+                    rows.iter().enumerate().map(|(k, &row)| (row, k)).collect();
                 let from = source_rows(
                     &rows,
-                    |row| column[row].as_deref().unwrap_or(""),
-                    |row| by_row.get(&row).map_or("", |v| v[m].as_str()),
+                    |row| before[place[&row]].as_str(),
+                    |row| after[place[&row]].as_str(),
                 );
                 env.keep_cuts(name, cuts.map(|cuts| cuts.moved(count, &from)));
                 if let Some(kept) = kept {
@@ -2774,10 +2675,8 @@ fn enforce_env_uniq(
                 }
             }
             if let Some(column) = columns.get_mut(name) {
-                for row in &rows {
-                    if let Some(values) = by_row.get(row) {
-                        column[*row] = Some(values[m].clone());
-                    }
+                for (&row, value) in rows.iter().zip(after) {
+                    column[row] = Some(value);
                 }
             }
         }
@@ -2883,166 +2782,6 @@ fn uniq_group_message(label: &str, need: usize, available: usize) -> String {
          for these sequences allow at most {available} distinct rows. Add more values to a member \
          (more distinct names, wider ranges…) or lower the count."
     )
-}
-
-/// The subjects the group's `<switch>` members are keyed by, in order, without
-/// repeats. Empty when no member is a switch, which is the ordinary case and
-/// leaves the behaviour exactly as it was.
-fn subjects_of(members: &[String], config: &Config) -> Vec<String> {
-    let mut subjects: Vec<String> = Vec::new();
-    for name in members {
-        if let Some(spec) = config.sequence(name) {
-            if let Source::Switch(switch) = &spec.source {
-                if !subjects.contains(&switch.on) {
-                    subjects.push(switch.on.clone());
-                }
-            }
-        }
-    }
-    subjects
-}
-
-/// Spread one member's values across the blocks before anything is arranged
-/// inside them.
-///
-/// A `text` list is laid out in exact shares over the WHOLE column, and then a
-/// `<switch>` cuts the rows into blocks — so a block gets whichever values
-/// happened to fall there, not a fair share of them. Measured on a group of
-/// four over 29 rows: the male block came out `[7,3,4]` and `[6,5,3]` where an
-/// even deal is `[5,5,4]` and `[5,5,4]`, and that is the difference between 13
-/// achievable tuples and 14. The run was refused for want of data it had.
-///
-/// Each value is split over the blocks in proportion to their sizes, largest
-/// remainder first, clamped to the room a block has left. The MULTISET is
-/// untouched — the same values in the same numbers, only distributed — so every
-/// declared percentage survives exactly.
-fn deal_across_blocks(column: &[String], block_sizes: &[usize]) -> Vec<Vec<String>> {
-    let mut order: Vec<&String> = Vec::new();
-    let mut counts: BTreeMap<&String, usize> = BTreeMap::new();
-    for value in column {
-        if !counts.contains_key(value) {
-            order.push(value);
-        }
-        *counts.entry(value).or_insert(0) += 1;
-    }
-
-    let total = column.len();
-    if total == 0 {
-        return block_sizes.iter().map(|_| Vec::new()).collect();
-    }
-
-    // Two phases, both global. FLOORS first: value v owes block b
-    // floor(want·size/total), and the floors of one block can never exceed its
-    // size, because the exact shares of one block sum to the size itself. Then
-    // the LEFTOVER UNITS: every claim a value holds on a block — its fractional
-    // remainder there — goes into one list, sorted by remainder, ties by value
-    // order then block order, and the walk assigns a unit wherever the value
-    // still has copies to place and the block still has room.
-    //
-    // Assigning per VALUE was tried twice and starved a block both times. With
-    // equal blocks every remainder is a tie, and "ties to block 0" filled it
-    // before the last value arrived — [1,4] where a fair split is [2,3]. A room
-    // tie-break cured the ties and left the non-ties: an ODD count cuts blocks
-    // 13/12, every value's remainder favours the 13 (.6 against .4), and the
-    // fifth value landed [1,4] again — the whole difference between "count 25
-    // collects" and "at most 24". The global walk cannot starve anyone: it
-    // hands out exactly each block's deficit, and a filled block simply stops
-    // winning claims.
-    let value_count = order.len();
-    let mut floors: Vec<Vec<usize>> = Vec::with_capacity(value_count);
-    let mut leftover: Vec<usize> = Vec::with_capacity(value_count);
-    let mut room: Vec<usize> = block_sizes.to_vec();
-    for value in &order {
-        let want = *counts.get(*value).unwrap_or(&0);
-        let mut row: Vec<usize> = Vec::with_capacity(block_sizes.len());
-        let mut placed = 0usize;
-        for (b, size) in block_sizes.iter().enumerate() {
-            let f = ((want * size) as f64 / total as f64).floor() as usize;
-            row.push(f);
-            placed += f;
-            room[b] -= f;
-        }
-        floors.push(row);
-        leftover.push(want - placed);
-    }
-
-    let mut claims: Vec<(f64, usize, usize)> = Vec::with_capacity(value_count * block_sizes.len());
-    for (v, value) in order.iter().enumerate() {
-        let want = *counts.get(*value).unwrap_or(&0);
-        for (b, size) in block_sizes.iter().enumerate() {
-            let rem = (want * size) as f64 / total as f64 - floors[v][b] as f64;
-            claims.push((rem, v, b));
-        }
-    }
-    claims.sort_by(|a, c| {
-        c.0.partial_cmp(&a.0)
-            .unwrap_or(std::cmp::Ordering::Equal)
-            .then(a.1.cmp(&c.1))
-            .then(a.2.cmp(&c.2))
-    });
-    for (_rem, v, b) in claims {
-        if leftover[v] > 0 && room[b] > 0 {
-            floors[v][b] += 1;
-            leftover[v] -= 1;
-            room[b] -= 1;
-        }
-    }
-
-    let mut out: Vec<Vec<String>> = block_sizes.iter().map(|_| Vec::new()).collect();
-    for (b, target) in out.iter_mut().enumerate() {
-        for (v, value) in order.iter().enumerate() {
-            for _ in 0..floors[v][b] {
-                target.push((*value).clone());
-            }
-        }
-    }
-    out
-}
-
-/// Split the rows into blocks that may be shuffled among themselves.
-///
-/// With no switch member there is one block holding every row — the old
-/// behaviour, bit for bit. With one, rows are grouped by the value of its
-/// subject, so male rows only ever trade with male rows: a switch's value
-/// answers the subject of ITS row.
-fn partition_rows(
-    rows: &[usize],
-    subjects: &[String],
-    columns: &BTreeMap<String, Vec<Option<String>>>,
-) -> Vec<Vec<usize>> {
-    if subjects.is_empty() {
-        return vec![rows.to_vec()];
-    }
-    // In the order the subjects FIRST APPEAR, which is what the reference does.
-    //
-    // A sorted map put the blocks in alphabetical order instead, and that was
-    // invisible until the deal arrived: each block used to be arranged from its
-    // own values, so their order never showed. The deal splits a value over the
-    // blocks with ties broken by block order, so `F` before `M` hands the odd
-    // one to the other block and the run comes out different from the other
-    // four — caught by a shared case, `M-bob-3` where the reference says
-    // `M-bob-1`.
-    let mut at: BTreeMap<Vec<String>, usize> = BTreeMap::new();
-    let mut blocks: Vec<Vec<usize>> = Vec::new();
-    for row in rows {
-        let key: Vec<String> = subjects
-            .iter()
-            .map(|s| {
-                columns
-                    .get(s)
-                    .and_then(|c| c.get(*row).cloned().flatten())
-                    .unwrap_or_default()
-            })
-            .collect();
-        match at.get(&key) {
-            Some(i) => blocks[*i].push(*row),
-            None => {
-                at.insert(key, blocks.len());
-                blocks.push(vec![*row]);
-            }
-        }
-    }
-    blocks
 }
 
 fn scalar_members(
@@ -3342,6 +3081,12 @@ fn expression_reads(specs: &[SequenceSpec], name: &str) -> bool {
                 return true;
             }
         }
+        // The address of a pack may be named by columns of the row.
+        if gen.gen_type == "template"
+            && names_in(gen.attr_or("value", ""), DEFAULT_INJECT).contains(&name.to_string())
+        {
+            return true;
+        }
         // A date offset reads its source the same way — inside a `<case>` or an `if=` branch
         // through this registry too.
         if date_offset::is_offset(&gen.gen_type, &gen.attrs)
@@ -3447,62 +3192,72 @@ pub(super) fn repeat_values(
     // two is the streaming engine's own split. A build with no column of its own takes the same
     // road under a key drawn from its PRNG.
     let draws = per_row::layout_draws(stream, count, prng);
-    match listed_values(gen, env)? {
-        Some((values, weights)) => {
-            let mut modify = element_modifier(gen, repeat_spec, &draws)?;
-            // The label of each element, parallel to the values, as a drawn repeat labels its
-            // own. This path used to fill no label at all, so the flag column came out empty.
-            let flag = match flag_text_out {
-                Some(out) => element_flag(gen, repeat_spec, &draws)?.map(|at| (at, out)),
-                None => None,
-            };
-            super::repeat_keyed::build_layout(
-                repeat_spec,
-                &values,
-                &weights,
-                count,
-                stream,
-                &draws,
-                &mut modify,
-                flag,
-            )
-        }
-        None => {
-            let element = Gen::new(gen.gen_type.clone(), repeat::without(&gen.attrs));
-            super::repeat_keyed::build_draws(
-                repeat_spec,
-                count,
-                stream,
-                &draws,
-                &gen.gen_type,
-                |row, element_id, element_prng, flag| {
-                    // One element of ONE row, told which row and which element stream it is,
-                    // as the streaming engine's one-row build is: a pack body seeds itself from
-                    // them, and a distribution reads its parameter off the row. Without them
-                    // every element seeded a pack body alike — one e-mail address repeated down
-                    // the column — and a parameter naming a sibling had no row to read.
-                    let here = [row];
+    let mut modify = element_modifier(gen, repeat_spec, &draws)?;
+    if let Some((values, weights)) = listed_values(gen, env)? {
+        let flag = element_flag(gen, repeat_spec, &draws)?.zip(flag_text_out);
+        return repeat_keyed::build_layout(
+            repeat_spec,
+            &values,
+            &weights,
+            count,
+            stream,
+            &draws,
+            &mut modify,
+            flag,
+        );
+    }
+    // A pack whose own body keeps a share is built over the slots — but not under `distinct`,
+    // where a cell chooses its values rather than being dealt them.
+    if !repeat_spec.distinct && pack_needs_whole_column(gen, env) {
+        let bare = number::without_modifiers(&repeat::without(&gen.attrs));
+        let bare = Gen::new(gen.gen_type.clone(), bare);
+        // The column's own build over the slots, not a row's: the body lays its shares out over
+        // them.
+        let column = per_row::Stream::new(&draws.seed, &draws.id)
+            .dealt_whole_run(stream.is_some_and(|s| s.whole_run));
+        let flag = element_flag(gen, repeat_spec, &draws)?.zip(flag_text_out);
+        return repeat_keyed::build_body(
+            repeat_spec,
+            count,
+            stream,
+            &draws,
+            |slots| column_values(&bare, slots, prng, env, Some(&column), None, None),
+            &mut modify,
+            flag,
+        );
+    }
+    repeat_keyed::build_draws(
+        repeat_spec,
+        count,
+        stream,
+        &draws,
+        gen,
+        env.config.regex_max_length,
+        |element, element_prng, flag| {
+            // One element of ONE row, told which row and which element stream it is, as the
+            // streaming engine's one-row build is: a pack body seeds itself from them, and a
+            // distribution reads its parameter off the row. Without them every element seeded a
+            // pack body alike — one e-mail address repeated down the column — and a parameter
+            // naming a sibling had no row to read.
+            let drawn = match element.written {
+                Some(text) => vec![text],
+                None => {
+                    let here = [element.row];
                     let scope = SiblingScope {
                         rows: &here,
                         siblings,
                     };
-                    let one = per_row::Stream::for_row(&draws.seed, element_id, row);
-                    let drawn = generate_in_column(
-                        &element,
-                        1,
-                        element_prng,
-                        env,
-                        None,
-                        Some(&scope),
-                        Some(&one),
-                    )?;
-                    let done = finish(drawn, &element.attrs, element_prng, Some(flag), None)?;
-                    Ok(done.into_iter().next().unwrap_or_default())
-                },
-                flag_text_out,
-            )
-        }
-    }
+                    let one = per_row::Stream::for_row(&draws.seed, element.stream_id, element.row);
+                    let (scope, one) = (Some(&scope), Some(&one));
+                    generate_in_column(element.gen, 1, element_prng, env, None, scope, one)?
+                }
+            };
+            let attrs = &element.gen.attrs;
+            let done = finish(drawn, attrs, element_prng, Some(flag), None)?;
+            Ok(done.into_iter().next().unwrap_or_default())
+        },
+        flag_text_out,
+    )
 }
 
 /// A fixed `repeat="N"` riding `order="sequential"`: each row walks N values on from where the
@@ -3544,31 +3299,8 @@ fn walked_repeat_values(
 
     let draws = per_row::layout_draws(stream, count, prng);
     let mut modify = element_modifier(gen, spec, &draws)?;
-    let mut flag = match flag_text_out {
-        Some(out) => element_flag(gen, spec, &draws)?.map(|at| (at, out)),
-        None => None,
-    };
-    let mut built = Vec::with_capacity(count);
-    for i in 0..count {
-        let row = stream.map_or(i, |s| s.row_at(i));
-        let raws = raws_at(i)?;
-        // Labelled off the RAW values, before a modifier touched them, as a listed repeat is.
-        if let Some((label, labels)) = flag.as_mut() {
-            let marks: Vec<String> = raws
-                .iter()
-                .enumerate()
-                .map(|(k, raw)| label(row, raw, k).to_string())
-                .collect();
-            labels.push(marks.join(&spec.separator));
-        }
-        let parts: Vec<String> = raws
-            .into_iter()
-            .enumerate()
-            .map(|(k, raw)| modify(row, raw, k))
-            .collect();
-        built.push(repeat::join(&parts, spec)?);
-    }
-    Ok(built)
+    let flag = element_flag(gen, spec, &draws)?.zip(flag_text_out);
+    repeat_keyed::laid_out(spec, count, stream, |i, _| raws_at(i), &mut modify, flag)
 }
 
 /// `column_values`, and the date behind each value when `instants` asks: exactly one instant per
@@ -3854,10 +3586,10 @@ fn element_modifier<'a>(
     let budget = spec.max.max(1) as usize;
     let mut anom_at = anomaly
         .as_ref()
-        .map(|_| super::repeat_keyed::element_uniforms(draws, "#anom", budget));
+        .map(|_| repeat_keyed::element_uniforms(draws, "#anom", budget));
     let mut miss_at = missing
         .as_ref()
-        .map(|_| super::repeat_keyed::element_uniforms(draws, "#miss", budget));
+        .map(|_| repeat_keyed::element_uniforms(draws, "#miss", budget));
 
     Ok(move |row: usize, value: String, k: usize| -> String {
         let mut out = value;
@@ -3898,10 +3630,10 @@ fn element_flag<'a>(
     };
     let missing = imperfections::parse_missing(&gen.attrs)?.filter(|m| m.probability > 0.0);
     let budget = spec.max.max(1) as usize;
-    let mut anom_at = super::repeat_keyed::element_uniforms(draws, "#anom", budget);
+    let mut anom_at = repeat_keyed::element_uniforms(draws, "#anom", budget);
     let mut miss_at = missing
         .as_ref()
-        .map(|_| super::repeat_keyed::element_uniforms(draws, "#miss", budget));
+        .map(|_| repeat_keyed::element_uniforms(draws, "#miss", budget));
     Ok(Some(move |row: usize, raw: &str, k: usize| -> bool {
         let spiked = anomaly.probability > 0.0
             && anom_at(row, k) < anomaly.probability
@@ -4200,6 +3932,22 @@ pub(super) fn generate_in_column(
         "timeseries" => {
             let row_at = |i| stream.map_or(i, |s| s.row_at(i));
             timeseries::generate(&gen.attrs, count, row_at, prng)
+        }
+        "template" if gen.attr_or("value", "").contains("${{") => {
+            let siblings = scope.map_or(env as &dyn Siblings, |s| s.siblings);
+            let mut instants = instants;
+            let mut chosen = Vec::with_capacity(count);
+            for i in 0..count {
+                let row = stream.map_or_else(|| scope.map_or(i, |s| s.row_at(i)), |s| s.row_at(i));
+                let beside = SiblingRow { siblings, row };
+                let sink = instants.as_deref_mut();
+                chosen.push(dynamic_template_at(gen, &beside, prng, env, stream, sink)?);
+                // A row whose address named a list has a text and no date.
+                if let Some(sink) = instants.as_deref_mut() {
+                    instants::fill(sink, i + 1);
+                }
+            }
+            Ok(chosen)
         }
         "template" => template_values(gen, count, prng, env, stream, instants),
         // The build waits here for the service, exactly where the column is built,
@@ -4788,27 +4536,26 @@ fn distributed(
 /// that is merely plausible per column and data that holds together across a
 /// record.
 ///
-/// The row draws from the column's own stream keyed by the row — `seed | column | row` — like
-/// every other drawn column: its value does not depend on how many draws the columns above it
-/// made, and the streaming engines build row `row` alone, with the same bytes. `lookup` is the
-/// row's other columns, which the address is interpolated against. A pack with sequences of its
-/// own is built as one row of the column, exactly as it is under a fixed address.
+/// It is a generator like any other: [`generate_in_column`] calls this for the rows it is building,
+/// wherever the `<gen>` stands — a whole sequence, a field, a part of a composed value, a `<case>`,
+/// an `if=` branch, an element of a `repeat=` list — and `missing=`, `mask=` and the rest are
+/// applied to what it returns. It used to be built by the sequence that held it, so every other
+/// place passed `check` and stopped the run. Built one row at a time, `prng` is the row's own
+/// stream, and a row's value does not depend on the rows or the columns before it.
 ///
 /// `instants` receives the date the value was printed from, when the pack made one.
-pub(super) fn dynamic_template_at(
+fn dynamic_template_at(
     gen: &Gen,
-    column: &str,
-    row: usize,
-    lookup: &dyn interpolate::Lookup,
-    seed: &str,
+    beside: &SiblingRow,
+    prng: &mut Sfc32,
     env: &Env,
+    stream: Option<&per_row::Stream>,
     instants: Option<&mut Vec<Instant>>,
 ) -> EngineResult<String> {
     let template = gen.attr_or("value", "");
     let locale = pack_locale(gen, env.config).to_string();
-    let mut prng = seekable::generator(seed, column, i32::try_from(row).unwrap_or(i32::MAX));
     // An attribute names a column with ${{…}} whatever marker the printed text uses.
-    let address = interpolate::apply(template, None, lookup)?;
+    let address = interpolate::apply(template, None, beside)?;
     if !template_paths::BUILTIN.contains(&address.as_str()) {
         // The config never wrote this address, so the refusal names the template it came from. One
         // that is right with a broken file behind it is told that file's own fault.
@@ -4833,8 +4580,8 @@ pub(super) fn dynamic_template_at(
             //
             // A PLAIN list is one uniform pick off the row's own draw, as the reference makes it.
             return Ok(match &entry.percents {
-                Some(percents) => weighted_pick(&mut prng, &entry.values, percents),
-                None => crate::generators::rand::pick(&mut prng, &entry.values),
+                Some(percents) => weighted_pick(prng, &entry.values, percents),
+                None => crate::generators::rand::pick(prng, &entry.values),
             });
         }
     }
@@ -4846,8 +4593,11 @@ pub(super) fn dynamic_template_at(
 
     // The body of a pack that ships a rule is seeded by the column and the row, like any body built
     // for one row. Without them every row that named the same pack got the same value.
-    let one = per_row::Stream::for_row(seed, column, row);
-    let built = template_values(&resolved, 1, &mut prng, env, Some(&one), instants)?;
+    let one = match stream {
+        Some(s) => s.at_row(&s.id, beside.row),
+        None => per_row::Stream::for_row(&env.config.seed, "", beside.row),
+    };
+    let built = template_values(&resolved, 1, prng, env, Some(&one), instants)?;
     Ok(built.into_iter().next().unwrap_or_default())
 }
 
@@ -5727,134 +5477,5 @@ impl Lookup for RowLookup<'_> {
     fn list(&self, name: &str) -> Option<Vec<String>> {
         self.lists?
             .at(name, self.row, &|n| cell_text(self.columns, n, self.row))
-    }
-}
-
-#[cfg(test)]
-mod deal_tests {
-    use super::deal_across_blocks;
-
-    /// The shapes, and the arrangement the reference makes of each. Measured, not derived by
-    /// hand: a deal that is merely valid is a different product for everyone holding a seed.
-    fn shapes() -> Vec<(Vec<&'static str>, Vec<usize>, Vec<Vec<&'static str>>)> {
-        vec![
-            (
-                vec!["a", "a", "b", "b"],
-                vec![2, 2],
-                vec![vec!["a", "b"], vec!["a", "b"]],
-            ),
-            (
-                vec!["a", "a", "a", "b"],
-                vec![2, 2],
-                vec![vec!["a", "a"], vec!["a", "b"]],
-            ),
-            (
-                vec!["x", "x", "x", "y"],
-                vec![1, 3],
-                vec![vec!["x"], vec!["x", "x", "y"]],
-            ),
-            (
-                vec!["a", "b", "a", "b"],
-                vec![4],
-                vec![vec!["a", "a", "b", "b"]],
-            ),
-            (
-                vec!["p", "q", "r", "p", "q", "r", "p", "q", "r", "p", "q", "r"],
-                vec![5, 4, 3],
-                vec![
-                    vec!["p", "p", "q", "q", "r"],
-                    vec!["p", "q", "r", "r"],
-                    vec!["p", "q", "r"],
-                ],
-            ),
-            (vec![], vec![0], vec![vec![]]),
-            (
-                vec!["z", "z", "z"],
-                vec![0, 3],
-                vec![vec![], vec!["z", "z", "z"]],
-            ),
-        ]
-    }
-
-    fn deal(column: &[&str], sizes: &[usize]) -> Vec<Vec<String>> {
-        let owned: Vec<String> = column.iter().map(|s| (*s).to_string()).collect();
-        deal_across_blocks(&owned, sizes)
-    }
-
-    #[test]
-    fn the_deal_is_the_arrangement_the_reference_makes() {
-        for (column, sizes, want) in shapes() {
-            let got = deal(&column, &sizes);
-            let want: Vec<Vec<String>> = want
-                .iter()
-                .map(|b| b.iter().map(|s| (*s).to_string()).collect())
-                .collect();
-            assert_eq!(got, want, "column {column:?} over blocks {sizes:?}");
-        }
-    }
-
-    #[test]
-    fn every_block_gets_exactly_the_rows_it_has() {
-        for (column, sizes, _) in shapes() {
-            let got = deal(&column, &sizes);
-            let lengths: Vec<usize> = got.iter().map(|b| b.len()).collect();
-            assert_eq!(lengths, sizes, "column {column:?}");
-        }
-    }
-
-    #[test]
-    fn nothing_is_lost_and_nothing_is_invented() {
-        for (column, sizes, _) in shapes() {
-            let mut got: Vec<String> = deal(&column, &sizes).into_iter().flatten().collect();
-            let mut want: Vec<String> = column.iter().map(|s| (*s).to_string()).collect();
-            got.sort();
-            want.sort();
-            assert_eq!(got, want, "column {column:?} over blocks {sizes:?}");
-        }
-    }
-
-    /// One `y` against three `x`s over two blocks: `y` is owed a quarter of a row in one and
-    /// three quarters in the other, and gets a whole one. A value that rounds to nothing
-    /// everywhere would otherwise be dropped.
-    #[test]
-    fn a_value_short_of_a_whole_share_still_lands_somewhere() {
-        assert_eq!(
-            deal(&["x", "x", "x", "y"], &[2, 2]),
-            vec![
-                vec!["x".to_string(), "x".to_string()],
-                vec!["x".to_string(), "y".to_string()]
-            ]
-        );
-    }
-
-    /// Both values are owed half a row in each block; `a`'s claim on block 0 is walked first
-    /// (equal remainders, value order), takes the block's one free slot, and `b`'s unit goes to
-    /// block 1. Assigning per VALUE was tried twice and starved a block both times.
-    #[test]
-    fn leftover_units_are_handed_out_globally_strongest_claim_first() {
-        assert_eq!(
-            deal(&["a", "a", "b", "b"], &[1, 3]),
-            vec![
-                vec!["a".to_string()],
-                vec!["a".to_string(), "b".to_string(), "b".to_string()]
-            ]
-        );
-    }
-
-    /// Five values × 5 over blocks [13, 12] — the shape an ODD count cuts. A per-value deal
-    /// dumped the fifth value [1, 4] and "count 25" was refused saying "at most 24"; the
-    /// global walk lands every value [3, 2] or [2, 3].
-    #[test]
-    fn unequal_blocks_do_not_starve_the_last_value() {
-        let column: Vec<&str> = (0..25)
-            .map(|i| ["v0", "v1", "v2", "v3", "v4"][i % 5])
-            .collect();
-        let dealt = deal(&column, &[13, 12]);
-        for v in ["v0", "v1", "v2", "v3", "v4"] {
-            let a = dealt[0].iter().filter(|x| x.as_str() == v).count();
-            let b = dealt[1].iter().filter(|x| x.as_str() == v).count();
-            assert_eq!(a + b, 5, "{v}");
-            assert_eq!(a.abs_diff(b), 1, "{v}");
-        }
     }
 }

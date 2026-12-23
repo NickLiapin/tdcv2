@@ -158,22 +158,6 @@ pub fn explain(config: &Config, packs: Option<&DataPacks>) -> EngineResult<Engin
 
 /// `mode="disk"`, the default: the fastest engine the config allows, and why.
 fn disk_route(config: &Config, packs: Option<&DataPacks>) -> EngineChoice {
-    // A compound FIELD whose template address names a field. A whole column of that shape
-    // streams — each row resolves its own address and draws keyed by the row — but a field of
-    // a compound is built with its record, on the in-memory engine's path.
-    if let Some(name) = config
-        .sequences
-        .iter()
-        .find(|spec| {
-            fields_of(spec)
-                .iter()
-                .any(|gen| gen.gen_type == "template" && is_dynamic(gen.attr_or("value", "")))
-        })
-        .map(|spec| spec.name.clone())
-    {
-        return EngineChoice::new(1, format!("\"{name}\" picks its pack per row"));
-    }
-
     // weight= with row= draws a linked record to an exact quota, which needs the
     // global total.
     if let Some(name) = gen_anywhere(config, links_weighted_row) {
@@ -407,15 +391,6 @@ fn gen_owner(config: &Config, test: impl Fn(&Gen) -> bool) -> Option<String> {
             _ => false,
         })
         .map(|spec| spec.name.clone())
-}
-
-/// A compound's fields, or nothing — a simple sequence has none rather than an
-/// empty list.
-fn fields_of(spec: &SequenceSpec) -> Vec<&Gen> {
-    match &spec.source {
-        Source::Fields(fields) => fields.iter().map(|f| &f.gen).collect(),
-        _ => Vec::new(),
-    }
 }
 
 fn trim_to_none(value: Option<&str>) -> Option<&str> {

@@ -7,9 +7,10 @@
 
 use std::collections::BTreeSet;
 
+use super::read_above::address_columns;
 use super::{
-    all_numbers, any_case_boolean, calls_prev, interpolations, is_row_builtin, place_where,
-    sequence_gens, wave_entries, Attrs, Validator,
+    all_numbers, any_case_boolean, calls_prev, is_row_builtin, sequence_gens, wave_entries, Attrs,
+    Validator,
 };
 use crate::date;
 use crate::engine::memory;
@@ -289,34 +290,6 @@ impl Validator {
         }
     }
 
-    /// A template whose address reads another column — `common.vehicle.model.${{Brand}}` —
-    /// anywhere but as a whole `<sequence>`.
-    ///
-    /// It looks its pack up row by row, which only a whole sequence does. Anywhere else every
-    /// engine stopped the run, from a config `check` had called valid.
-    pub(super) fn check_row_address_place(&mut self, gen: &Element, place: &str) {
-        let where_ = if place == "branch" && gen.attr("if").is_some() {
-            "carry if="
-        } else {
-            place_where(place)
-        };
-        self.error(
-            "TDC295",
-            format!(
-                "a template whose address holds ${{{{…}}}} picks its pack for each row, so it \
-                 cannot {where_}"
-            ),
-            if matches!(place, "part" | "field") {
-                "Declare it as a <sequence> of its own and put it into the record where the \
-                 record is printed: <data>${{Model}}</data>."
-            } else {
-                "Declare it as a <sequence> of its own, above this one, and use it by name in a \
-                 <case>: <case><data>${{Model}}</data></case>."
-            },
-            gen.at("value"),
-        );
-    }
-
     /// The columns named inside an address: declared above, as a formula's are.
     ///
     /// A name that is no column used to pass, and then the run looked for a pack called
@@ -324,9 +297,27 @@ impl Validator {
     /// engine found it and the in-memory one did not.
     pub(super) fn check_address_names(&mut self, gen: &Element, address: &str) {
         let declared = self.declared_above_listing();
-        for marker in interpolations(address) {
-            let name = marker.split('|').next().unwrap_or("").trim();
-            if name.is_empty() || declared.iter().any(|d| d == name) || is_row_builtin(name) {
+        for name in &address_columns(address) {
+            let is_above = declared.contains(name);
+            if is_above && self.name_facts.valueless_names.contains(name) {
+                let prefix = format!("{name}.");
+                let fields: Vec<String> = declared
+                    .iter()
+                    .filter(|field| field.starts_with(&prefix))
+                    .map(|field| format!("${{{{{field}}}}}"))
+                    .collect();
+                self.error(
+                    "TDC229",
+                    format!(
+                        "\"{name}\" in value= is a record of several fields — it has no value of \
+                         its own to put in an address"
+                    ),
+                    &format!("Name one of its fields: {}.", fields.join(", ")),
+                    gen.at("value"),
+                );
+                continue;
+            }
+            if is_above || is_row_builtin(name) {
                 continue;
             }
             let hint = if declared.is_empty() {

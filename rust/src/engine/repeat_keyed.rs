@@ -3,8 +3,9 @@
 //! A repeating column has two deals, not one. How MANY values a row keeps is dealt from the
 //! lengths deck (`#replen`, see [`repeat::deal`]), by the row's number in its group. What those
 //! values ARE then depends on the generator: a list is dealt from a values deck over the slot
-//! space and read at the row's slots, while anything drawn takes one seekable sub-stream per
-//! element, `#e0`, `#e1`, and so on.
+//! space and read at the row's slots — and so is a pack whose body keeps a share — while anything
+//! drawn takes one seekable sub-stream per element, `#e0`, `#e1`, and so on, with whatever share it
+//! declares dealt over the slots (see [`repeat_shares`](super::repeat_shares)).
 //!
 //! Both halves are keyed by `(seed, stream_id)` and mirror the reference's `repeat-keyed.ts`. A
 //! build with nothing to key by — an inline generator inside a pack body — is handed a key drawn
@@ -13,48 +14,79 @@
 use std::sync::Arc;
 
 use super::per_row::{Draws, Stream};
+use super::repeat_shares::{ElementWalks, LengthGroups};
 use super::EngineResult;
 use crate::distribution::deck;
 use crate::generators::repeat;
+use crate::model::Gen;
 use crate::prng::{seekable, Sfc32};
+use crate::sequence::distinct_repair::{redraw_until_fresh_at, MissingText};
+
+/// One element of one row, about to be built.
+pub struct Element<'a> {
+    pub row: usize,
+    /// The stream it draws from, which whatever it is built from can key off, the way the streaming
+    /// engine's one-row build does.
+    pub stream_id: &'a str,
+    pub gen: &'a Gen,
+    /// The element already written from the same draws: a pattern whose branches are dealt over the
+    /// elements.
+    pub written: Option<String>,
+}
 
 /// A repeating column of DRAWN values.
 ///
 /// Element k of a row comes off the row's own `#e{k}` stream, so the row still resolves alone —
-/// which is also what lets a worker render a range of rows without seeing the rest.
+/// which is also what lets a worker render a range of rows without seeing the rest. `one_element`
+/// builds and finishes one value.
 #[allow(clippy::too_many_arguments)]
 pub fn build_draws(
     spec: &repeat::Spec,
     count: usize,
     stream: Option<&Stream>,
     draws: &Draws,
-    gen_type: &str,
-    mut one_element: impl FnMut(usize, &str, &mut Sfc32, &mut [bool]) -> EngineResult<String>,
+    gen: &Gen,
+    regex_max_length: i32,
+    mut one_element: impl FnMut(Element, &mut Sfc32, &mut [bool]) -> EngineResult<String>,
     mut flag_text_out: Option<&mut Vec<String>>,
 ) -> EngineResult<Vec<String>> {
     let deal = repeat::deal(spec, &draws.seed, &draws.id)?;
+    let single = Gen::new(gen.gen_type.clone(), repeat::without(&gen.attrs));
+    let groups = LengthGroups::of(&single, &draws.seed, &draws.id)?;
+    let mut walks = ElementWalks::of(&single, regex_max_length, &draws.seed, &draws.id)?;
+    let missed = MissingText::of([gen])?;
     let mut out = Vec::with_capacity(count);
     for i in 0..count {
         let row = stream.map_or(i, |s| s.row_at(i));
-        let keep = deal.keep_at(i as u64);
+        let (keep, start) = match &groups {
+            Some(_) => deal.at(i as u64),
+            None => (deal.keep_at(i as u64), 0),
+        };
         let mut parts = Vec::with_capacity(keep);
         let mut marks = Vec::with_capacity(keep);
         for k in 0..keep {
             let mut flag = [false];
+            let drawn = groups.as_ref().map_or(&single, |g| g.at(start + k as u64));
+            let mut first = None;
+            let mut draw_at = |suffix: &str| -> EngineResult<String> {
+                let stream_id = format!("{}#e{k}{suffix}", draws.id);
+                let mut prng = seekable::generator(&draws.seed, &stream_id, row as i32);
+                let element = Element {
+                    row,
+                    stream_id: &stream_id,
+                    gen: drawn,
+                    written: walks.as_mut().map(|w| w.write(&mut first, &mut prng)),
+                };
+                flag = [false];
+                one_element(element, &mut prng, &mut flag)
+            };
             // A drawn generator has no pool to draw down, so `distinct` is rejection
             // sampling on fresh sub-streams — the same ids the reference uses, so the two
             // agree value for value.
-            // The element's stream travels with it, so whatever the element is built from can
-            // key off it the way the streaming engine's one-row build does.
-            let mut draw_at = |suffix: &str, flag: &mut [bool]| -> EngineResult<String> {
-                let element = format!("{}#e{k}{suffix}", draws.id);
-                let mut element_prng = seekable::generator(&draws.seed, &element, row as i32);
-                one_element(row, &element, &mut element_prng, flag)
-            };
             let value = if spec.distinct {
-                repeat::redraw_until_fresh(&parts, gen_type, |suffix| draw_at(suffix, &mut flag))?
+                redraw_until_fresh_at(&parts, &gen.gen_type, &missed, draw_at)?.0
             } else {
-                draw_at("", &mut flag)?
+                draw_at("")?
             };
             parts.push(value);
             marks.push(if flag[0] { "true" } else { "false" }.to_string());
@@ -73,10 +105,6 @@ pub fn build_draws(
 ///
 /// The values deck is dealt over the slot space, and a row reads the slots its length deal gave
 /// it.
-///
-/// `flag`, when the column names an `anomaly_flag`, labels each element from its raw value and
-/// collects one label list per row — parallel to the values and joined by the separator alone,
-/// as a drawn repeat's labels are.
 #[allow(clippy::too_many_arguments)]
 pub fn build_layout(
     spec: &repeat::Spec,
@@ -85,51 +113,94 @@ pub fn build_layout(
     count: usize,
     stream: Option<&Stream>,
     draws: &Draws,
-    mut modify: impl FnMut(usize, String, usize) -> String,
-    mut flag: Option<(impl FnMut(usize, &str, usize) -> bool, &mut Vec<String>)>,
+    modify: impl FnMut(usize, String, usize) -> String,
+    flag: Option<(impl FnMut(usize, &str, usize) -> bool, &mut Vec<String>)>,
 ) -> EngineResult<Vec<String>> {
     let deal = repeat::deal(spec, &draws.seed, &draws.id)?;
     let values_deck = deck::deck_with(weights, deck::permute_key(&draws.seed, &draws.id))?;
     // The pick below weighs by the deck's own integers, as the reference does.
     let pick_weights: Vec<f64> = weights.iter().map(|&w| w as f64).collect();
 
-    let mut out = Vec::with_capacity(count);
-    for i in 0..count {
-        let row = stream.map_or(i, |s| s.row_at(i));
-        // `distinct` leaves the deck behind: a row that must not repeat itself has to CHOOSE
-        // from the pool, and a choice cannot be read off a dealt slot. One uniform per pick off
-        // the row's own stream, budgeted at the maximum length, so the row still resolves alone.
-        let raws: Vec<String> = if spec.distinct {
-            let keep = deal.keep_at(i as u64);
-            let picks = seekable::uniforms(
-                &draws.seed,
-                &format!("{}#dist", draws.id),
-                row as i32,
-                spec.max as usize,
-            );
-            let mut at = 0usize;
-            repeat::draw_distinct(
-                values,
-                &pick_weights,
-                keep,
-                || {
-                    let u = picks.get(at).copied().unwrap_or(1.0);
-                    at += 1;
-                    u
-                },
-                "the value list",
-            )?
-        } else {
-            let (keep, start) = deal.at(i as u64);
-            (start..start + keep as u64)
+    let raws_at = |i: usize, row: usize| -> EngineResult<Vec<String>> {
+        let (keep, start) = deal.at(i as u64);
+        if !spec.distinct {
+            return Ok((start..start + keep as u64)
                 .map(|slot| {
                     let v = values_deck.category_at(slot);
                     values.get(v).cloned().unwrap_or_default()
                 })
-                .collect()
+                .collect());
+        }
+        // `distinct` leaves the deck behind: a row that must not repeat itself has to CHOOSE
+        // from the pool, and a choice cannot be read off a dealt slot. One uniform per pick off
+        // the row's own stream, budgeted at the maximum length, so the row still resolves alone.
+        let picks = seekable::uniforms(
+            &draws.seed,
+            &format!("{}#dist", draws.id),
+            row as i32,
+            spec.max as usize,
+        );
+        let mut at = 0usize;
+        let next = || {
+            let u = picks.get(at).copied().unwrap_or(1.0);
+            at += 1;
+            u
         };
-        // Labelled off the RAW values, before a modifier touched them: once `missing=` has
-        // blanked an element, a word and a spiked number look alike.
+        repeat::draw_distinct(values, &pick_weights, keep, next, "the value list")
+    };
+    laid_out(spec, count, stream, raws_at, modify, flag)
+}
+
+/// A repeating column over a pack whose BODY keeps a share of its own.
+///
+/// `over_slots` builds the body over the slots, one cell per element, and a row reads the slots its
+/// length deal gave it. Built an element at a time, the share came down to chance.
+#[allow(clippy::too_many_arguments)]
+pub fn build_body(
+    spec: &repeat::Spec,
+    count: usize,
+    stream: Option<&Stream>,
+    draws: &Draws,
+    over_slots: impl FnOnce(usize) -> EngineResult<Vec<String>>,
+    modify: impl FnMut(usize, String, usize) -> String,
+    flag: Option<(impl FnMut(usize, &str, usize) -> bool, &mut Vec<String>)>,
+) -> EngineResult<Vec<String>> {
+    let deal = repeat::deal(spec, &draws.seed, &draws.id)?;
+    let slots = count.checked_sub(1).map_or(0, |last| {
+        let (keep, start) = deal.at(last as u64);
+        start as usize + keep
+    });
+    let cells = if slots == 0 {
+        Vec::new()
+    } else {
+        over_slots(slots)?
+    };
+    let raws_at = |i: usize, _row: usize| -> EngineResult<Vec<String>> {
+        let (keep, start) = deal.at(i as u64);
+        Ok(cells[start as usize..start as usize + keep].to_vec())
+    };
+    laid_out(spec, count, stream, raws_at, modify, flag)
+}
+
+/// A repeating column whose elements were LAID OUT rather than drawn: `raws_at` answers with the
+/// elements of the row at a position, and every modifier takes them one by one.
+///
+/// `flag`, when the column names an `anomaly_flag`, labels each element from its raw value — once
+/// `missing=` has blanked an element, a word and a spiked number look alike — and collects one label
+/// list per row, parallel to the values and joined by the separator alone, as a drawn repeat's
+/// labels are.
+pub fn laid_out(
+    spec: &repeat::Spec,
+    count: usize,
+    stream: Option<&Stream>,
+    mut raws_at: impl FnMut(usize, usize) -> EngineResult<Vec<String>>,
+    mut modify: impl FnMut(usize, String, usize) -> String,
+    mut flag: Option<(impl FnMut(usize, &str, usize) -> bool, &mut Vec<String>)>,
+) -> EngineResult<Vec<String>> {
+    let mut out = Vec::with_capacity(count);
+    for i in 0..count {
+        let row = stream.map_or(i, |s| s.row_at(i));
+        let raws = raws_at(i, row)?;
         if let Some((label, labels)) = flag.as_mut() {
             let marks: Vec<String> = raws
                 .iter()

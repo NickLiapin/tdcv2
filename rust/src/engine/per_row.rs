@@ -59,8 +59,8 @@ impl Stream {
     /// A build with no column of its own that is still dealt over the whole run: the fields of a
     /// compound `uniq="true"` drawn again. Its layouts take their key from the PRNG, as any build
     /// without a column does.
-    pub fn redrawn_over_the_run(seed: &str) -> Self {
-        Self::new(seed, "").dealt_whole_run(true)
+    pub fn redrawn_over_the_run(seed: &str, rows: &[usize]) -> Self {
+        Self::with_rows(seed, "", rows.to_vec()).dealt_whole_run(true)
     }
 
     /// The same stream, marked as one row of a bigger build.

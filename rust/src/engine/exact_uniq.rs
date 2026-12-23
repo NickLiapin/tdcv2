@@ -61,6 +61,19 @@ impl Membership for fingerprint::Ledger {
     }
 }
 
+/// What the run already holds, and what the repair has handed out so far: two blocks can hold the
+/// same values, and arranged without a word of each other they handed out one record twice.
+struct TakenToo<'a> {
+    held: &'a mut dyn Membership,
+    placed: HashSet<String>,
+}
+
+impl Membership for TakenToo<'_> {
+    fn has(&mut self, key: &str) -> bool {
+        self.placed.contains(key) || self.held.has(key)
+    }
+}
+
 /// How many colliding rows the bounded repair takes on, for a run of `count`.
 ///
 /// A flat cap was written when the repair was quadratic in its pool. It is not
@@ -421,6 +434,10 @@ pub fn repair_with_buckets(
     }
 
     let mut overrides = Overrides::new();
+    let mut taken = TakenToo {
+        held: forbidden.as_mut(),
+        placed: HashSet::new(),
+    };
     let mut failed = false;
     for key in &order {
         let positions = &blocks[key];
@@ -428,13 +445,15 @@ pub fn repair_with_buckets(
             .iter()
             .map(|column| positions.iter().map(|m| column[*m].clone()).collect())
             .collect();
-        match arrange_avoiding(&columns, forbidden.as_mut(), positions.len(), &mut report) {
+        match arrange_avoiding(&columns, &mut taken, positions.len(), &mut report) {
             Some(arranged) => {
                 for (at, m) in positions.iter().enumerate() {
-                    overrides.insert(
-                        pool[*m],
-                        arranged.iter().map(|column| column[at].clone()).collect(),
-                    );
+                    let record: Vec<String> =
+                        arranged.iter().map(|column| column[at].clone()).collect();
+                    if order.len() > 1 {
+                        taken.placed.insert(record.join(&JOIN.to_string()));
+                    }
+                    overrides.insert(pool[*m], record);
                 }
             }
             None => {

@@ -29,6 +29,7 @@ mod pack_valid;
 pub mod per_row;
 pub mod redraw;
 mod repeat_keyed;
+mod repeat_shares;
 pub mod router;
 mod row_pool;
 pub mod stream;

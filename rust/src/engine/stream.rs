@@ -32,9 +32,10 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use super::drawn_values::{drawn_gen, drawn_name, GroupsToSettle};
-use super::memory::{self, Env, DISTINCT_FUSE};
+use super::memory::{self, Env};
 use super::pack_generator;
 use super::redraw::Cell;
+use super::repeat_shares::LengthGroups;
 use super::row_pool;
 use super::stream_domain::{
     dealt_partition, domain_of, parent_of, Domain, LaidDeck, ParentCapable, ParentQuestion,
@@ -65,7 +66,9 @@ use crate::parser::ast::Element;
 use crate::parser::config_builder::DEFAULT_INJECT;
 use crate::pattern::PatternGen;
 use crate::prng::seekable;
+use crate::sequence::bound_columns::{bound_columns, without_repeats};
 use crate::sequence::composed::{composes_own_value, named_fields, uniq_fields, uniq_needs_column};
+use crate::sequence::distinct_repair::{cell_gens, redraw_until_fresh_at, settle, MissingText};
 use crate::sequence::instants;
 use crate::sequence::list_items::{items_of_cell, list_separator, sole_item, sole_part, Separator};
 use crate::sequence::pool::{self, PoolTable};
@@ -325,8 +328,24 @@ enum Column {
         /// `distinct="true"`: the row's values are drawn without replacement. A drawn
         /// generator has no pool to draw down, so this is bounded rejection sampling.
         distinct: bool,
+        /// What `missing=` prints in an element, which never collides under `distinct`.
+        missed: MissingText,
+        /// A number whose length group is dealt over the elements.
+        groups: Option<LengthGroups>,
         /// The flag column rather than the value column: a parallel LIST of
         /// booleans, because one boolean could not say which element spiked.
+        flags: bool,
+    },
+    /// With `repeat`, a pack whose body keeps a share: each element reads the body at its slot, so
+    /// the share holds over the elements.
+    RepeatedBody {
+        domain: Domain,
+        /// The body with nothing applied, one cell per slot.
+        body: Box<Column>,
+        spec: repeat::Spec,
+        deal: std::rc::Rc<repeat::Deal>,
+        modifier: Option<Modifier>,
+        /// The labels of the elements rather than the elements.
         flags: bool,
     },
     /// `row="key"` — one record of a CSV, the same one for every field on the key.
@@ -500,14 +519,6 @@ enum Column {
     /// `<gen type="date" of="…">` — a date measured from row `i` of another column and nothing
     /// else, so it is answered a row at a time like a formula.
     DateOffset(Box<Offset>),
-    /// A whole column of templates whose address interpolates a field: each row resolves its
-    /// own address and draws from the stream keyed by the row — the call the in-memory engine
-    /// makes for the same row, so the bytes are the same.
-    DynamicTemplate {
-        domain: Domain,
-        gen: Gen,
-        name: String,
-    },
 }
 
 /// A date offset, as the streaming engines measure it: row by row, with the same keyed draw the
@@ -581,6 +592,8 @@ struct DistinctMember {
     column: String,
     name: String,
     base: Box<Column>,
+    /// What `missing=` prints in its cell, which never collides.
+    missed: MissingText,
     /// A named field is a sequence of its one generator here, so both kinds of group redraw a
     /// member through the same code — the in-memory engine's own.
     spec: SequenceSpec,
@@ -1249,22 +1262,6 @@ impl<'a> StreamEngine<'a> {
                     self.apply_distinct(spec, &fields.iter().collect::<Vec<_>>())?;
                     self.advertise_fields(spec, field_parents);
                 }
-                // A template whose address interpolates a field, as a whole column: each row
-                // resolves its own address. Inside a `<case>` or a compound it is still refused
-                // (see `build_gen`).
-                Source::Gen(gen)
-                    if gen.gen_type == "template" && gen.attr_or("value", "").contains("${{") =>
-                {
-                    let domain = self.column_domain(spec, uniq_member)?;
-                    self.put(
-                        &spec.name,
-                        Column::DynamicTemplate {
-                            domain,
-                            gen: gen.clone(),
-                            name: spec.name.clone(),
-                        },
-                    );
-                }
                 Source::Gen(gen) => {
                     let domain = self.column_domain(spec, uniq_member)?;
                     let drawn = match drawn_gen(spec, &config.sequences) {
@@ -1658,12 +1655,6 @@ impl StreamEngine<'_> {
             // every row to the largest branch and look plausible doing it.
             return here("advanced_regex weighted choice \"(?%{…})\"", stream_id);
         }
-        if gen_type == "template" && gen.attr_or("value", "").contains("${{") {
-            return unsupported(&format!(
-                "template value \"{}\" interpolates a field; the in-memory engine resolves it per row",
-                gen.attr_or("value", "")
-            ));
-        }
         // A date offset inside a `<case>` or an `if=` branch reads only its own row, as the
         // whole-column form does: the same measurement, its step drawn from the branch's stream
         // keyed by the row — the draw the in-memory engine's branch makes.
@@ -1710,16 +1701,19 @@ impl StreamEngine<'_> {
                 // run and dealt from decks, and each cell reads the body at its
                 // population index, exactly as a top-level `percent=` sequence is.
                 //
-                // With `repeat=` the body is not planned over the column at all: each
-                // element is built alone off the row's own `#e{k}` stream below, as on any
-                // other generator pack. Planned here, the attribute was dropped without a
-                // word — one value a row, where the in-memory engine printed the list.
-                match self.pack_body_plan(gen) {
-                    Some(plan) if repeat.is_none() => {
+                // With `repeat=` the body is read at the elements' slots instead of the rows'
+                // numbers, so its share holds over the elements. Under `distinct="true"` a cell
+                // chooses its values, and each is drawn off the row's own `#e{k}` stream below,
+                // as on any other generator pack.
+                match (self.pack_body_plan(gen), &repeat) {
+                    (Some(plan), None) => {
                         return self.whole_column_pack_body(plan, gen, stream_id, domain, modifier);
                     }
-                    Some(_) => {}
-                    None => {
+                    (Some(plan), Some(spec)) if !spec.distinct => {
+                        return self.repeated_body(plan, gen, stream_id, domain, modifier, spec);
+                    }
+                    (Some(_), _) => {}
+                    (None, _) => {
                         return unsupported(&format!(
                             "pack generator \"{address}\" has a value apportioned across the \
                              whole column — either a share its body declares or a weighted list \
@@ -1953,9 +1947,7 @@ impl StreamEngine<'_> {
         // bare, so the modifiers below are applied once. The in-memory engine deals it the same
         // way.
         //
-        // With `repeat=` each element is drawn on its own stream below, as for any number. Taken
-        // here, the attribute rode into the one-row build of the digits, and every element of a
-        // row came out of the one length group the row was dealt.
+        // With `repeat=` the deck is read at the elements' slots, below.
         let length_choices = repeat
             .is_none()
             .then(|| number::weighted_length_choices(attrs))
@@ -1984,14 +1976,19 @@ impl StreamEngine<'_> {
             // Each element gets its own seekable sub-stream, so the row still resolves alone;
             // how many it holds is dealt at its population index.
             let deal = std::rc::Rc::new(repeat::deal(&spec, &self.seed, stream_id)?);
+            let single = Gen::new(gen_type, repeat::without(attrs));
+            let groups = LengthGroups::of(&single, &self.seed, stream_id)?;
+            let missed = MissingText::of([gen])?;
             let column = Column::Repeated {
                 domain: domain.clone(),
-                gen: Gen::new(gen_type, repeat::without(attrs)),
+                gen: single.clone(),
                 separator: spec.separator.clone(),
                 accumulate: spec.accumulate.clone(),
                 deal: deal.clone(),
                 stream: stream_id.to_string(),
                 distinct: spec.distinct,
+                missed: missed.clone(),
+                groups: groups.clone(),
                 flags: false,
             };
             let flag_name = trim_to_none(attrs.get("anomaly_flag").map(String::as_str))
@@ -1999,12 +1996,14 @@ impl StreamEngine<'_> {
                 .map(str::to_string);
             let flag = flag_name.as_ref().map(|_| Column::Repeated {
                 domain,
-                gen: Gen::new(gen_type, repeat::without(attrs)),
+                gen: single,
                 separator: spec.separator,
                 accumulate: None,
                 deal,
                 stream: stream_id.to_string(),
                 distinct: spec.distinct,
+                missed,
+                groups,
                 flags: true,
             });
             return Ok(Built {
@@ -2412,19 +2411,13 @@ impl StreamEngine<'_> {
         }
         let label = members.join(" \u{d7} ");
 
-        // The columns a switch member is keyed by. Empty for an ordinary group,
-        // and then every row may trade with every other, as it always could.
-        let mut subjects: Vec<String> = Vec::new();
-        for name in &members {
-            let Some(spec) = by_name.get(name.as_str()) else {
-                continue;
-            };
-            if let Source::Switch(switch) = &spec.source {
-                if !subjects.contains(&switch.on) && self.columns.contains_key(&switch.on) {
-                    subjects.push(switch.on.clone());
-                }
-            }
-        }
+        // The columns the members answer to. Empty for an ordinary group, and then every row may
+        // trade with every other.
+        let is_column = |name: &str| self.columns.contains_key(name);
+        let inject = self.env.config.inject.as_deref();
+        let subjects = without_repeats(members.iter().flat_map(|name| {
+            bound_columns(by_name.get(name.as_str()).copied(), inject, &is_column)
+        }));
 
         // A row where some member has no value — outside a `parent=` child's rows, or where no
         // branch fired — is not in the group at all, exactly as the in-memory engine leaves it
@@ -2434,9 +2427,9 @@ impl StreamEngine<'_> {
         // value onto a row its parent never chose. Only a group with a member that can be empty
         // pays for it.
         //
-        // The private tuple rides on one member that can be empty — never on a switch subject,
-        // because a switch reads its subject back from the registry while the row is being
-        // asked about, and the subject would then ask about the row again.
+        // The private tuple rides on one member that can be empty — never on one that another
+        // member reads, because that member asks for it while the row is being asked about, and it
+        // would then ask about the row again.
         let can_be_empty = |name: &str| -> bool {
             by_name.get(name).is_some_and(|spec| {
                 spec.parent.is_some()
@@ -2666,9 +2659,9 @@ impl StreamEngine<'_> {
             return Ok(());
         }
 
-        let members: Vec<DistinctMember> = names
+        let members = names
             .iter()
-            .map(|name| {
+            .map(|name| -> EngineResult<DistinctMember> {
                 let gen = fields
                     .iter()
                     .find(|f| f.name == *name)
@@ -2676,8 +2669,9 @@ impl StreamEngine<'_> {
                     .gen
                     .clone();
                 let column = format!("{}.{name}", spec.name);
-                DistinctMember {
+                Ok(DistinctMember {
                     base: Box::new(self.columns[&column].clone()),
+                    missed: MissingText::of([&gen])?,
                     stream: format!("{column}#d"),
                     name: name.clone(),
                     spec: SequenceSpec {
@@ -2688,9 +2682,9 @@ impl StreamEngine<'_> {
                         uniq: false,
                     },
                     column,
-                }
+                })
             })
-            .collect();
+            .collect::<EngineResult<Vec<_>>>()?;
         let complaint = format!(
             "stream mode: <distinct> in sequence \"{}\": could not find a value for field",
             spec.name
@@ -2724,6 +2718,7 @@ impl StreamEngine<'_> {
                 column: name.clone(),
                 name: name.clone(),
                 base: Box::new(self.columns[name].clone()),
+                missed: MissingText::of(cell_gens(member))?,
                 spec: (*member).clone(),
                 stream: format!("{name}#ed"),
             });
@@ -3089,6 +3084,42 @@ impl StreamEngine<'_> {
             modifier,
         };
         self.keyed_built(body(modifier), body(None), gen, stream_id, &domain)
+    }
+
+    /// The same body under `repeat=`: read once per element, at the slot the row was dealt, and
+    /// every element takes the modifier and its label for itself.
+    fn repeated_body(
+        &self,
+        plan: PackBodyPlan,
+        gen: &Gen,
+        stream_id: &str,
+        domain: Domain,
+        modifier: Option<Modifier>,
+        spec: &repeat::Spec,
+    ) -> EngineResult<Built> {
+        let bare = Gen::new(gen.gen_type.clone(), BTreeMap::new());
+        let slots = Domain::full(self.count, false);
+        let body = self.whole_column_pack_body(plan, &bare, stream_id, slots, None)?;
+        let deal = std::rc::Rc::new(repeat::deal(spec, &self.seed, stream_id)?);
+        let column = |flags: bool| Column::RepeatedBody {
+            domain: domain.clone(),
+            body: Box::new(body.column.clone()),
+            spec: spec.clone(),
+            deal: deal.clone(),
+            modifier: modifier.clone(),
+            flags,
+        };
+        let flag_name = trim_to_none(gen.attr("anomaly_flag"))
+            .filter(|_| matches!(imperfections::parse_anomaly(&gen.attrs), Ok(Some(_))))
+            .map(str::to_string);
+        // A repeating cell holds a LIST, so parent="Name.value" has nothing coherent to match and
+        // the column is no parent.
+        Ok(Built {
+            column: column(false),
+            parent: None,
+            flag: flag_name.as_ref().map(|_| column(true)),
+            flag_name,
+        })
     }
 
     /// Read something while `scope` says what its names mean.
@@ -3729,12 +3760,17 @@ impl StreamEngine<'_> {
                 deal,
                 stream,
                 distinct,
+                missed,
+                groups,
                 flags,
             } => {
                 let Some(r) = self.pop_index_at(domain, row)? else {
                     return Ok(None);
                 };
-                let keep = deal.keep_at(r as u64);
+                let (keep, start) = match groups {
+                    Some(_) => deal.at(r as u64),
+                    None => (deal.keep_at(r as u64), 0),
+                };
                 let mut parts = Vec::with_capacity(keep);
                 // Under `distinct` the surviving value may have come off `#e{k}r3` rather
                 // than the first attempt, so the FLAG has to be resolved on the same
@@ -3742,6 +3778,7 @@ impl StreamEngine<'_> {
                 // the first attempt would flag a value that was thrown away.
                 let mut seen: Vec<String> = Vec::new();
                 for k in 0..keep {
+                    let gen = groups.as_ref().map_or(gen, |g| g.at(start + k as u64));
                     // A drawn generator has no pool to draw down, so `distinct` is
                     // rejection sampling on fresh sub-streams — the same ids the reference
                     // uses, so the two agree value for value.
@@ -3750,7 +3787,7 @@ impl StreamEngine<'_> {
                     let draw_at = |suffix: &str| element(suffix).map(|(value, _)| value);
                     let suffix = if *distinct {
                         let (value, suffix) =
-                            repeat::redraw_until_fresh_at(&seen, &gen.gen_type, draw_at)?;
+                            redraw_until_fresh_at(&seen, &gen.gen_type, missed, draw_at)?;
                         seen.push(value);
                         suffix
                     } else {
@@ -3772,6 +3809,29 @@ impl StreamEngine<'_> {
                     None => parts,
                 };
                 Ok(Some(running.join(separator)))
+            }
+
+            Column::RepeatedBody {
+                domain,
+                body,
+                spec,
+                deal,
+                modifier,
+                flags,
+            } => {
+                let Some(r) = self.pop_index_at(domain, row)? else {
+                    return Ok(None);
+                };
+                let (keep, start) = deal.at(r as u64);
+                let raws = (start..start + keep as u64)
+                    .map(|slot| Ok(self.value_of(body, slot as i32)?.unwrap_or_default()))
+                    .collect::<EngineResult<Vec<String>>>()?;
+                if *flags {
+                    let labels =
+                        self.element_labels(modifier.as_ref(), row, &raws, &spec.separator);
+                    return Ok(Some(labels));
+                }
+                self.joined(raws, spec, modifier, row).map(Some)
             }
 
             Column::Plain {
@@ -3968,22 +4028,6 @@ impl StreamEngine<'_> {
                 Ok(Some(date::format::format(landed, Some(fmt), print_in)))
             }
 
-            Column::DynamicTemplate { domain, gen, name } => {
-                if !self.has_row(domain, row)? {
-                    return Ok(None);
-                }
-                let value = memory::dynamic_template_at(
-                    gen,
-                    name,
-                    row.max(0) as usize,
-                    &StreamLookup { engine: self, row },
-                    &self.drawing_seed(),
-                    &self.env,
-                    None,
-                );
-                self.settled(value).map(Some)
-            }
-
             Column::Formula { domain, .. } if !self.has_row(domain, row)? => Ok(None),
             Column::Formula { expr, decimals, .. } => self.settled(formula::value_at_row(
                 expr,
@@ -4077,22 +4121,6 @@ impl StreamEngine<'_> {
                 }
                 let mut dates = Vec::new();
                 self.dated_value(gen, stream, row, Some(&mut dates))?;
-                Ok(instants::only(&dates))
-            }
-            Column::DynamicTemplate { domain, gen, name } => {
-                if !self.has_row(domain, row)? {
-                    return Ok(None);
-                }
-                let mut dates = Vec::new();
-                self.settled(memory::dynamic_template_at(
-                    gen,
-                    name,
-                    row.max(0) as usize,
-                    &StreamLookup { engine: self, row },
-                    &self.drawing_seed(),
-                    &self.env,
-                    Some(&mut dates),
-                ))?;
                 Ok(instants::only(&dates))
             }
             // A body that prints one column and nothing else prints that column's date.
@@ -4238,24 +4266,27 @@ impl StreamEngine<'_> {
                     Repaired::Redrawn(drawn) => Some(drawn.value.clone()),
                 };
                 // An inactive row, filtered out by its parent.
-                let Some(mut value) = held else {
+                let Some(value) = held else {
                     continue;
                 };
-                let mut attempt = 0usize;
-                while seen.contains(&value) {
-                    attempt += 1;
-                    if attempt > DISTINCT_FUSE {
-                        return invalid(&format!(
-                            "{complaint} \"{}\" different from the others after {DISTINCT_FUSE} \
-                             attempts — its source likely has too few distinct values.",
-                            member.name
-                        ));
-                    }
+                let mut last = None;
+                let redraw = |attempt: usize| {
                     let drawn = self.redraw(member, attempt, row)?;
-                    value = drawn.value.clone();
+                    let value = drawn.value.clone();
+                    last = Some(drawn);
+                    Ok(value)
+                };
+                let refuse = |attempts: usize| {
+                    EngineError::Invalid(format!(
+                        "{complaint} \"{}\" different from the others after {attempts} attempts — \
+                         its source likely has too few distinct values.",
+                        member.name
+                    ))
+                };
+                settle(&mut seen, value, &member.missed, redraw, refuse)?;
+                if let Some(drawn) = last {
                     cells[*at] = Repaired::Redrawn(drawn);
                 }
-                seen.push(value);
             }
         }
         Ok(cells)
@@ -4440,12 +4471,23 @@ impl StreamEngine<'_> {
         let Some(raws) = self.quota_raws(quota, spec, deal, row)? else {
             return Ok(None);
         };
+        self.joined(raws, spec, &quota.modifier, row).map(Some)
+    }
+
+    /// The elements of a repeating cell, each through the column's modifier, as the cell prints.
+    fn joined(
+        &self,
+        raws: Vec<String>,
+        spec: &repeat::Spec,
+        modifier: &Option<Modifier>,
+        row: i32,
+    ) -> EngineResult<String> {
         let mut parts = Vec::with_capacity(raws.len());
         for (k, raw) in raws.into_iter().enumerate() {
-            let dressed = self.modify(&quota.modifier, row, Some(raw), k)?;
+            let dressed = self.modify(modifier, row, Some(raw), k)?;
             parts.push(dressed.unwrap_or_default());
         }
-        Ok(Some(repeat::join(&parts, spec)?))
+        repeat::join(&parts, spec)
     }
 
     /// One row's worth of an independently-drawn generator, and whether it spiked.

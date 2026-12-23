@@ -662,15 +662,27 @@ pub fn pin_length(
     attrs: &BTreeMap<String, String>,
     group: LengthChoice,
 ) -> BTreeMap<String, String> {
-    let mut result: BTreeMap<String, String> = attrs
+    without_modifiers(&with_length(attrs, group))
+}
+
+/// The same attributes with nothing that re-spells or blanks the value once it is drawn.
+pub fn without_modifiers(attrs: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    attrs
         .iter()
-        .filter(|(k, _)| {
-            k.as_str() != "percent"
-                && k.as_str() != "length"
-                && !VALUE_MODIFIERS.contains(&k.as_str())
-        })
+        .filter(|(k, _)| !VALUE_MODIFIERS.contains(&k.as_str()))
         .map(|(k, v)| (k.clone(), v.clone()))
-        .collect();
+        .collect()
+}
+
+/// The same attributes held to one length group, with `percent` dropped.
+///
+/// Everything else stays: an element of a repeating column applies its own modifiers.
+pub fn with_length(
+    attrs: &BTreeMap<String, String>,
+    group: LengthChoice,
+) -> BTreeMap<String, String> {
+    let mut result = attrs.clone();
+    result.remove("percent");
     result.insert(
         "length".to_string(),
         if group.min == group.max {

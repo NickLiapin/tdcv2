@@ -453,6 +453,21 @@ fn list_values(content: &str) -> Vec<String> {
         .collect()
 }
 
+/// How a generator cuts its file: the delimiter, and whether the first line is skipped.
+///
+/// What two members of a `row=` link have to agree on to be reading one record. `None` when
+/// `header=`, `delimiter=` or `column=` is not a value the run accepts, which is reported on its
+/// own.
+pub(crate) fn csv_reading(attrs: &BTreeMap<String, String>) -> Option<(char, bool)> {
+    let column = trim_to_none(attrs.get("column"));
+    if column.is_none() && attrs.contains_key("column") {
+        return None;
+    }
+    let delimiter = parse_delimiter(attrs.get("delimiter").map(String::as_str)).ok()?;
+    let header = parse_header_flag(attrs.get("header")).ok()?;
+    Some((delimiter, header || column.is_none_or(|c| !is_numbered(c))))
+}
+
 fn non_blank_rows(content: &str, delimiter: char) -> EngineResult<Vec<Vec<String>>> {
     Ok(parse_rows(content, delimiter)?
         .into_iter()

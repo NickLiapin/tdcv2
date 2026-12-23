@@ -17,6 +17,8 @@
 mod compute_check;
 mod expr_reads;
 mod list_names;
+mod read_above;
+mod row_links;
 mod run_agrees;
 mod tables;
 
@@ -51,7 +53,7 @@ use expr_reads::{Verdict, VisibleNames};
 /// A tag's attributes, unquoted and by name.
 type Attrs = std::collections::BTreeMap<String, String>;
 use crate::parser::ast::{constant_field_name, is_gen, Document, Element, Kind};
-use crate::parser::config_builder::DEFAULT_COUNT;
+use crate::parser::config_builder::{DEFAULT_COUNT, DEFAULT_INJECT};
 use crate::parser::lexer::Pos;
 
 /// The document versions this runtime understands.
@@ -246,13 +248,9 @@ struct Validator {
         BTreeSet<String>,
         &'static str,
     )>,
-    /// Every `<data>` written inside a `<case>`, held back for the same reason:
-    /// a case body may name a column declared BELOW it.
-    ///
-    /// Inside a pool only what a member may read, declared above the case, counts: a
-    /// pool is filled in declaration order by every engine, so a name below reached
-    /// the output as the text `${{Name}}`.
-    pending_case_data: Vec<(usize, String, Pos, Option<Vec<String>>)>,
+    /// Every `<data>` written inside a `<case>`, held back until every name is known: only then is
+    /// a name declared BELOW the case told apart from one nobody declared.
+    pending_case_data: Vec<(usize, String, Pos, read_above::Scope)>,
     /// While a put-aside `<data>` of a pool's `<case>` is checked: the names it may read, in the
     /// order they were declared — what a near name is looked for in.
     case_scope: Option<Vec<String>>,
@@ -284,30 +282,17 @@ struct Validator {
     /// it belongs to (`None` for the run's own). What the TDC308 hint lists — see
     /// [`DeclaredAbove::listing`].
     declared_listing: Vec<(String, Option<String>)>,
-    /// Every `filter=` seen, and where its complaint belongs in the report.
-    ///
-    /// Held back for the same reason an `if=` is: the column a filter compares
-    /// against may be declared BELOW the reference, and the run resolves that
-    /// happily. `(at, expression, pool, field, other, pos)`.
-    /// The filters put aside for TDC225: after the position, the pool the filter is written
-    /// inside, whose fields are the only names it reads there, and whether `other` stood in
-    /// quotes, which makes it a word whatever the columns are called.
-    pending_pool_filters: Vec<(
-        usize,
-        String,
-        String,
-        String,
-        String,
-        Pos,
-        Option<String>,
-        bool,
-    )>,
+    /// What is asked about a `filter=` once every name is known, and where its complaint belongs in
+    /// the report.
+    pending_filters: Vec<(usize, Pos, FilterQuestion)>,
+    /// Per pool, those of its members that draw a member of another pool.
+    member_references: BTreeMap<String, BTreeSet<String>>,
     /// Those of them that produce a list, which is what `each=` may walk.
     repeating_names: BTreeSet<String>,
-    /// Every `<gen>` carrying a `row=`, as `(key, src, pos)`. A link is checked
+    /// Every `<gen>` carrying a `row=`, wherever it sits. A link is checked
     /// once the whole `<env>` has been walked because its members are free to
     /// live in different sequences — the case a per-sequence check misses.
-    row_link_gens: Vec<(String, String, Pos)>,
+    row_link_gens: Vec<row_links::Member>,
     /// The pools built again for every row (`per="row"`), by name, gathered before the walk so
     /// every check sees them — see [`RowPoolInfo`].
     row_pools: BTreeMap<String, RowPoolInfo>,
@@ -321,6 +306,26 @@ struct Validator {
     list_columns: BTreeSet<String>,
     /// The same lists, told apart by where the walk stands.
     lists: list_names::ListNames,
+}
+
+/// What is asked about a `filter=` once every name is known.
+enum FilterQuestion {
+    /// Is this name, read in the filter, declared below it?
+    ReadsBelow(String, read_above::Scope),
+    /// Can `field == other` pass at all?
+    Matches(FieldEquals),
+}
+
+/// A `field == other` filter over the members of `pool`.
+struct FieldEquals {
+    expression: String,
+    pool: String,
+    field: String,
+    other: String,
+    /// The names of the pool the filter is written inside, which are the only ones it reads there.
+    enclosing: Option<PoolScope>,
+    /// `other` stood in quotes, which makes it a word whatever the columns are called.
+    quoted: bool,
 }
 
 /// What the walk knows of the names it has passed.
@@ -785,7 +790,7 @@ impl Validator {
         // the two independent — an expression's recorded position is relative to
         // the walk, and re-splicing it after another pass has inserted would need
         // that pass's shifts as well.
-        self.run_pending_pool_filters();
+        self.run_pending_filters();
 
         // Now that every name is known, the expressions can be checked — and
         // each complaint goes back where its attribute was, so the report stays
@@ -868,30 +873,7 @@ impl Validator {
             shift += count;
         }
 
-        // The same second pass for a `<data>` inside a `<case>`, and for the
-        // same reason — spliced back where the tag stood, so the report reads
-        // top to bottom.
-        let pending_data = std::mem::take(&mut self.pending_case_data);
-        let mut data_shift = 0usize;
-        for (at_index, text, pos, scope) in pending_data {
-            let before = self.diagnostics.len();
-            let outer = scope.as_ref().map(|names| {
-                std::mem::replace(&mut self.declared_names, names.iter().cloned().collect())
-            });
-            self.case_scope = scope;
-            self.check_interpolation_refs(&text, pos);
-            self.case_scope = None;
-            if let Some(names) = outer {
-                self.declared_names = names;
-            }
-            let found: Vec<Diagnostic> = self.diagnostics.split_off(before);
-            let count = found.len();
-            for (offset, diagnostic) in found.into_iter().enumerate() {
-                self.diagnostics
-                    .insert(at_index + data_shift + offset, diagnostic);
-            }
-            data_shift += count;
-        }
+        self.run_pending_case_data();
 
         // Last, over the whole document in order: an entity prints the same
         // wherever a <data> stands, so the pass does not care where that is.
@@ -1323,7 +1305,10 @@ impl Validator {
         }
 
         if let Some(inject) = env.attr_value("inject").map(str::to_string) {
-            self.custom_inject = inject != "${{%}}";
+            self.custom_inject = inject != DEFAULT_INJECT;
+            if self.custom_inject {
+                self.list_separators.clear();
+            }
             if let Some(fault) = interpolate::inject_fault(&inject) {
                 // PLAIN strings, not format ones: `{{` is two literal braces here, not an
                 // escape. Doubled as if it were, the advice printed `inject="${{{{%}}}}"`
@@ -1766,7 +1751,11 @@ impl Validator {
         }
         // Once, at the end: a `row=` link is free to span sequences, so its
         // members are only all in view now.
-        self.row_link_source();
+        let members = std::mem::take(&mut self.row_link_gens);
+        for problem in row_links::check(&members) {
+            let at = problem.gen.at(problem.attr);
+            self.error(problem.code, problem.message, problem.hint, at);
+        }
         self.expr_scope = None;
         self.current_pool = None;
     }
@@ -2141,107 +2130,211 @@ impl Validator {
         }
     }
 
-    /// The put-aside filters, decided now that every column is known.
-    ///
-    /// What can be said before a single value exists: the member's field and the
-    /// other side of the `==` each draw from a set the config writes down, and
-    /// when those two sets do not overlap the filter can never match — not on
-    /// some row, on every row. The run already refuses that, on row one, after
-    /// building the pool; saying it at check time costs nothing and names both
-    /// lists.
-    ///
-    /// Only DISJOINT sets are reported. A value that is merely rare is a refusal
-    /// waiting for the row that draws it, and reporting it here would also refuse
-    /// `percent="100,0"`, which never draws that value at all.
-    fn run_pending_pool_filters(&mut self) {
-        let pending = std::mem::take(&mut self.pending_pool_filters);
-        let mut shift = 0usize;
-        for (at_index, expression, pool, field, other, pos, enclosing, quoted) in pending {
-            let Some(field_values) = self
-                .pool_field_values
-                .get(&pool)
-                .and_then(|byfield| byfield.get(&field))
-                .filter(|values| !values.is_empty())
-                .cloned()
-            else {
-                continue;
-            };
-            // A name no sequence has is a bare word, and the expression language
-            // reads a bare word as its own text — that is how
-            // `filter="clinic == North"` says "northern only". So it is a set of
-            // exactly one value.
-            //
-            // Inside a pool the names are the pool's own; at the top level they are the run's,
-            // which a pool's fields are not. Read among every name, a field of a pool was a
-            // column wherever the filter stood.
-            let (is_column, column_values) = match &enclosing {
-                Some(own) => (
-                    self.pool_fields
-                        .get(own)
-                        .is_some_and(|f| f.contains(&other)),
-                    self.pool_field_values
-                        .get(own)
-                        .and_then(|f| f.get(&other))
-                        .cloned(),
-                ),
-                None => {
-                    let pool_only = self.pool_fields.values().any(|f| f.contains(&other));
-                    (
-                        self.env_names.contains(&other)
-                            || (self.declared_names.contains(&other) && !pool_only),
-                        self.name_facts.finite_values.get(&other).cloned(),
-                    )
-                }
-            };
-            // In quotes it is a word whatever the columns are called.
-            let is_column = is_column && !quoted;
-            let other_values = if is_column {
-                column_values
-            } else {
-                Some(vec![other.clone()])
-            };
-            let Some(other_values) = other_values.filter(|values| !values.is_empty()) else {
-                continue;
-            };
-            // Compared the way `==` compares two texts, so the check cannot refuse a
-            // config the run would have answered. Raw text refused `code == Want`
-            // where the members hold 01,02,03 and the column produces 1,2,3 — the
-            // same question written with one extra term matched every row.
-            let field_keys: BTreeSet<String> = field_values.iter().map(|v| match_key(v)).collect();
-            if other_values
-                .iter()
-                .any(|v| field_keys.contains(&match_key(v)))
-            {
-                continue;
-            }
+    /// The names readable where the walk stands: in a pool its own members above this one, and — in
+    /// a pool with a lifetime — the row's columns above the pool; otherwise the run's. `but` is a
+    /// sequence to leave out with its fields.
+    fn names_here(&self, but: Option<&str>) -> read_above::Scope {
+        let own = |name: &str| {
+            but.and_then(|but| name.strip_prefix(but))
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+        };
+        let mut above = self.declared_above_listing();
+        above.retain(|name| !own(name));
+        let pool = self.current_pool.clone().map(|pool| {
+            let mut names = self.row_columns.clone().unwrap_or_default();
+            names.extend(self.pool_fields.get(&pool).into_iter().flatten().cloned());
+            (pool, names)
+        });
+        read_above::Scope { above, pool }
+    }
 
-            let message = if is_column {
-                format!(
-                    "filter=\"{expression}\" can never match — no value \"{other}\" produces \
-                     is a \"{field}\" any member of pool \"{pool}\" could hold"
-                )
-            } else {
-                format!(
-                    "filter=\"{expression}\" can never match — no member of pool \"{pool}\" \
-                     holds \"{field}\" = \"{other}\""
-                )
+    /// TDC240 when `name`, read in `place`, is declared but not built yet. Asked once the walk is
+    /// over.
+    fn read_below(
+        &self,
+        name: &str,
+        scope: &read_above::Scope,
+        place: &str,
+        at: Pos,
+    ) -> Option<Diagnostic> {
+        let below = read_above::declared_below(name, scope, &self.declared_above_listing())?;
+        let hint = if scope.above.is_empty() {
+            "It is read while this column is being built, so the column it names has to come first."
+                .to_string()
+        } else {
+            Self::declared_above_note(&scope.above)
+        };
+        let message = format!("\"{below}\" in {place} is not a sequence declared above this one");
+        Some(Diagnostic::error("TDC240", message, &hint, at))
+    }
+
+    /// The `${{…}}` of every `<data>` inside a `<case>`, spliced back where the tag stood, so the
+    /// report reads top to bottom.
+    ///
+    /// A case is built with its column, so a name declared below it is refused as surely as one
+    /// nobody declared: the in-memory engine printed the braces. Inside a `<pool>` the names are
+    /// the pool's own.
+    fn run_pending_case_data(&mut self) {
+        let mut shift = 0usize;
+        for (at_index, text, pos, scope) in std::mem::take(&mut self.pending_case_data) {
+            let before = self.diagnostics.len();
+            self.check_case_data_names(&text, pos, &scope);
+            let everything = match &scope.pool {
+                Some((_, names)) => names.clone(),
+                None => self.declared_above_listing(),
             };
-            let produced = if is_column {
-                format!("\"{other}\" produces: {}. ", other_values.join(", "))
+            let names = if self.custom_inject {
+                Vec::new()
             } else {
-                String::new()
+                read_above::address_columns(&text)
             };
-            let hint = format!(
-                "\"{field}\" is drawn from: {}. {produced}A filter narrows the members a row \
-                 may draw from, and every row would be left with none.",
-                field_values.join(", ")
-            );
-            self.diagnostics.insert(
-                at_index + shift,
-                Diagnostic::error("TDC225", message, &hint, pos),
-            );
-            shift += 1;
+            for name in names.iter().filter(|name| everything.contains(name)) {
+                let below = self.read_below(name, &scope, "<data>", pos);
+                self.diagnostics.extend(below);
+            }
+            let found = self.diagnostics.split_off(before);
+            let count = found.len();
+            let at = at_index + shift;
+            self.diagnostics.splice(at..at, found);
+            shift += count;
         }
+    }
+
+    /// The names of one such `<data>`: a pool's own, where it stands in one.
+    fn check_case_data_names(&mut self, text: &str, pos: Pos, scope: &read_above::Scope) {
+        let Some((pool, names)) = &scope.pool else {
+            self.check_interpolation_refs(text, pos);
+            return;
+        };
+        let references = self.member_references.get(pool).cloned();
+        let fields = names.iter().filter(|name| name.contains('.')).cloned();
+        let run = (
+            std::mem::replace(&mut self.declared_names, names.iter().cloned().collect()),
+            std::mem::replace(&mut self.declared_fields, fields.collect()),
+            std::mem::replace(
+                &mut self.name_facts.pool_references,
+                references.unwrap_or_default(),
+            ),
+        );
+        self.case_scope = Some(names.clone());
+        self.check_interpolation_refs(text, pos);
+        self.case_scope = None;
+        self.declared_names = run.0;
+        self.declared_fields = run.1;
+        self.name_facts.pool_references = run.2;
+    }
+
+    /// The put-aside filters, decided now that every column is known.
+    fn run_pending_filters(&mut self) {
+        let mut shift = 0usize;
+        for (at_index, pos, question) in std::mem::take(&mut self.pending_filters) {
+            let problem = match &question {
+                FilterQuestion::ReadsBelow(name, scope) => {
+                    self.read_below(name, scope, "filter=", pos)
+                }
+                FilterQuestion::Matches(filter) => self.never_matches(filter, pos),
+            };
+            if let Some(problem) = problem {
+                self.diagnostics.insert(at_index + shift, problem);
+                shift += 1;
+            }
+        }
+    }
+
+    /// TDC225: a `field == other` filter no member can pass, or `None`.
+    ///
+    /// What can be said before a single value exists: the member's field and the other side of the
+    /// `==` each draw from a set the config writes down, and when those two sets do not overlap the
+    /// filter can never match — not on some row, on every row. The run already refuses that, on row
+    /// one, after building the pool; saying it at check time costs nothing and names both lists.
+    ///
+    /// Only DISJOINT sets are reported. A value that is merely rare is a refusal waiting for the
+    /// row that draws it, and reporting it here would also refuse `percent="100,0"`, which never
+    /// draws that value at all.
+    fn never_matches(&self, filter: &FieldEquals, pos: Pos) -> Option<Diagnostic> {
+        let FieldEquals {
+            expression,
+            pool,
+            field,
+            other,
+            enclosing,
+            quoted,
+        } = filter;
+        let field_values = self
+            .pool_field_values
+            .get(pool)
+            .and_then(|by_field| by_field.get(field))
+            .filter(|values| !values.is_empty())?;
+        // A name no sequence has is a bare word, and the expression language reads a bare word as
+        // its own text — that is how `filter="clinic == North"` says "northern only". So it is a
+        // set of exactly one value.
+        //
+        // Inside a pool the names are the pool's own; at the top level they are the run's, which a
+        // pool's fields are not. Read among every name, a field of a pool was a column wherever the
+        // filter stood.
+        let (is_column, column_values) = match enclosing {
+            // A per-row pool's member reads a column of its row like any filter at the top.
+            Some(own) if own.row_columns.contains(other) => {
+                (true, self.name_facts.finite_values.get(other))
+            }
+            Some(own) => (
+                self.pool_fields
+                    .get(&own.pool)
+                    .is_some_and(|f| f.contains(other)),
+                self.pool_field_values
+                    .get(&own.pool)
+                    .and_then(|f| f.get(other)),
+            ),
+            None => {
+                let pool_only = self.pool_fields.values().any(|f| f.contains(other));
+                (
+                    self.env_names.contains(other)
+                        || (self.declared_names.contains(other) && !pool_only),
+                    self.name_facts.finite_values.get(other),
+                )
+            }
+        };
+        // In quotes it is a word whatever the columns are called.
+        let is_column = is_column && !quoted;
+        let other_values = if is_column {
+            column_values.filter(|values| !values.is_empty())?.clone()
+        } else {
+            vec![other.clone()]
+        };
+        // Compared the way `==` compares two texts, so the check cannot refuse a config the run
+        // would have answered. Raw text refused `code == Want` where the members hold 01,02,03 and
+        // the column produces 1,2,3 — the same question written with one extra term matched every
+        // row.
+        let field_keys: BTreeSet<String> = field_values.iter().map(|v| match_key(v)).collect();
+        if other_values
+            .iter()
+            .any(|v| field_keys.contains(&match_key(v)))
+        {
+            return None;
+        }
+
+        let message = if is_column {
+            format!(
+                "filter=\"{expression}\" can never match — no value \"{other}\" produces is a \
+                 \"{field}\" any member of pool \"{pool}\" could hold"
+            )
+        } else {
+            format!(
+                "filter=\"{expression}\" can never match — no member of pool \"{pool}\" holds \
+                 \"{field}\" = \"{other}\""
+            )
+        };
+        let produced = if is_column {
+            format!("\"{other}\" produces: {}. ", other_values.join(", "))
+        } else {
+            String::new()
+        };
+        let hint = format!(
+            "\"{field}\" is drawn from: {}. {produced}A filter narrows the members a row may draw \
+             from, and every row would be left with none.",
+            field_values.join(", ")
+        );
+        Some(Diagnostic::error("TDC225", message, &hint, pos))
     }
 
     /// A member that draws from another pool may only name a pool declared ABOVE.
@@ -2524,7 +2617,7 @@ impl Validator {
                 self.undeclared_pool(child, pool_name);
                 continue;
             };
-            self.check_pool_filter(child, pool_name, &fields, None);
+            self.check_pool_filter(child, name, pool_name, &fields, None);
             for field in &fields {
                 self.declared_names.insert(format!("{name}.{field}"));
                 self.declared_fields.push(format!("{name}.{field}"));
@@ -2554,8 +2647,12 @@ impl Validator {
                 self.undeclared_pool(child, pool_name);
                 continue;
             };
-            self.check_pool_filter(child, pool_name, &fields, Some(enclosing));
+            self.check_pool_filter(child, name, pool_name, &fields, Some(enclosing));
             self.name_facts.valueless_names.insert(name.to_string());
+            self.member_references
+                .entry(enclosing.to_string())
+                .or_default()
+                .insert(name.to_string());
             for field in &fields {
                 self.declared_names.insert(format!("{name}.{field}"));
                 self.declared_fields.push(format!("{name}.{field}"));
@@ -2574,6 +2671,7 @@ impl Validator {
     fn check_pool_filter(
         &mut self,
         gen: &Element,
+        owner: &str,
         pool_name: &str,
         fields: &[String],
         enclosing: Option<&str>,
@@ -2642,6 +2740,17 @@ impl Validator {
             );
         }
 
+        // The reference's own name is not above itself: a filter reading the member it is choosing
+        // has no answer.
+        let here = self.names_here(Some(owner));
+        for read in read_above::filter_reads(expression, pool_name, fields) {
+            self.pending_filters.push((
+                self.diagnostics.len(),
+                gen.at("filter"),
+                FilterQuestion::ReadsBelow(read, here.clone()),
+            ));
+        }
+
         // `field == Something` — the one filter shape a check can decide,
         // recognised the same way the engine's fast path recognises it, by
         // looking at the text rather than a parsed tree, so what the reader sees
@@ -2652,6 +2761,19 @@ impl Validator {
         }
         let left = sides[0].trim();
         let right = sides[1].trim();
+        let equals = |field: &str, other: &str, quoted: bool| {
+            FilterQuestion::Matches(FieldEquals {
+                expression: expression.trim().to_string(),
+                pool: pool_name.to_string(),
+                field: field.to_string(),
+                other: other.to_string(),
+                enclosing: enclosing.map(|pool| PoolScope {
+                    pool: pool.to_string(),
+                    row_columns: self.row_columns.clone().unwrap_or_default(),
+                }),
+                quoted,
+            })
+        };
         // `dept == 'North'` is `dept == North` with the word marked as one. Only the bare
         // spelling was read here, so a filter that could never match passed the check and stopped
         // the run.
@@ -2659,16 +2781,9 @@ impl Validator {
             let Some(literal) = literal.filter(|_| fields.iter().any(|f| f == field)) else {
                 continue;
             };
-            self.pending_pool_filters.push((
-                self.diagnostics.len(),
-                expression.trim().to_string(),
-                pool_name.to_string(),
-                field.to_string(),
-                literal.to_string(),
-                gen.pos,
-                enclosing.map(str::to_string),
-                true,
-            ));
+            let question = equals(field, literal, true);
+            self.pending_filters
+                .push((self.diagnostics.len(), gen.pos, question));
             return;
         }
         if !is_plain_name(left) || !is_plain_name(right) {
@@ -2686,16 +2801,9 @@ impl Validator {
         } else {
             (right, left)
         };
-        self.pending_pool_filters.push((
-            self.diagnostics.len(),
-            expression.trim().to_string(),
-            pool_name.to_string(),
-            field.to_string(),
-            other.to_string(),
-            gen.pos,
-            enclosing.map(str::to_string),
-            false,
-        ));
+        let question = equals(field, other, false);
+        self.pending_filters
+            .push((self.diagnostics.len(), gen.pos, question));
     }
 
     /// A group of fewer than two sequences constrains nothing.
@@ -3168,10 +3276,6 @@ impl Validator {
         if place == "sequence" {
             return;
         }
-        if gen_type == Some("template") && attrs.get("value").is_some_and(|v| v.contains("${{")) {
-            self.check_row_address_place(gen, place);
-            return;
-        }
         if !is_derived(gen_type, attrs) {
             return;
         }
@@ -3546,16 +3650,6 @@ impl Validator {
         self.uniq_draw(open, name, &gens);
         self.uniq_drops_gen_attrs(open, name, &gens);
         self.uniq_with_distinct(open, name);
-        self.row_link_order(&gens);
-        for gen in &gens {
-            let key = gen.attr("row").map(|a| a.value().trim()).unwrap_or("");
-            if key.is_empty() {
-                continue;
-            }
-            let src = gen.attr("src").map(|a| a.value().trim()).unwrap_or("");
-            self.row_link_gens
-                .push((key.to_string(), src.to_string(), gen.at("src")));
-        }
 
         // Three readings, and the body says which: every gen named is a compound
         // (several columns, no value of its own), one unnamed gen alone is a
@@ -3631,105 +3725,6 @@ impl Validator {
              env level.",
             open.at("uniq"),
         );
-    }
-
-    /// `order="sequential"` on SOME members of a `row=` link.
-    ///
-    /// `row="k"` exists to keep a record together: every generator carrying the
-    /// key reads the SAME line. `order="sequential"` picks a line too, by the
-    /// row's position. Two rules choosing the same line, and only one can win —
-    /// measured on the files guide's own users.csv, John was paired with Johnson
-    /// when John is Smith. Narrow on purpose: when EVERY member is sequential
-    /// they agree, and the records hold.
-    fn row_link_order(&mut self, gens: &[&Element]) {
-        let mut keys: Vec<&str> = Vec::new();
-        for gen in gens {
-            if let Some(k) = gen.attr("row").map(|a| a.value().trim()) {
-                if !k.is_empty() && !keys.contains(&k) {
-                    keys.push(k);
-                }
-            }
-        }
-        for key in keys {
-            let group: Vec<&&Element> = gens
-                .iter()
-                .filter(|g| g.attr("row").map(|a| a.value().trim()) == Some(key))
-                .collect();
-            if group.len() < 2 {
-                continue;
-            }
-            let walking: Vec<&&&Element> = group
-                .iter()
-                .filter(|g| g.attr("order").map(|a| a.value().trim()) == Some("sequential"))
-                .collect();
-            if walking.is_empty() || walking.len() == group.len() {
-                continue;
-            }
-            let plain = group.len() - walking.len();
-            let offender = walking[0];
-            self.error(
-                "TDC282",
-                format!(
-                    "order=\"sequential\" on part of the row=\"{key}\" link: {} of {} members \
-                     walk the file in order and {plain} pick a line per record, so they stop \
-                     reading the same line",
-                    walking.len(),
-                    group.len()
-                ),
-                "row= exists to keep the fields of one record together. Either give every member \
-                 of the link order=\"sequential\", so they walk in step, or drop it from this one.",
-                offender.at("order"),
-            );
-        }
-    }
-
-    /// Members of one `row=` link that read DIFFERENT files.
-    ///
-    /// One line of one file is what a link is, so two files under one key is not
-    /// a request the engine can grant — and the two engines did not agree on how
-    /// to fail it. The in-memory engine threw `row link "k" cannot mix different
-    /// file sources`: no code, no line, no file. The streaming engine granted it,
-    /// pairing the two files by proportion, which for a 3-row file and a 2-row
-    /// file gave ann/10, ann/10, ann/10, cal/20 — a join nobody asked for,
-    /// printed as data.
-    ///
-    /// Only `src` is compared: two members legitimately read different columns of
-    /// one file, and a link is exactly what makes that a record.
-    fn row_link_source(&mut self) {
-        let members = std::mem::take(&mut self.row_link_gens);
-        let mut keys: Vec<&str> = Vec::new();
-        for (key, _, _) in &members {
-            if !keys.contains(&key.as_str()) {
-                keys.push(key);
-            }
-        }
-        let mut complaints: Vec<(String, String, String, Pos)> = Vec::new();
-        for key in keys {
-            let group: Vec<&(String, String, Pos)> =
-                members.iter().filter(|(k, _, _)| k == key).collect();
-            if group.len() < 2 {
-                continue;
-            }
-            let first_src = group[0].1.clone();
-            for (_, src, pos) in group.iter().skip(1) {
-                if *src == first_src {
-                    continue;
-                }
-                complaints.push((key.to_string(), src.clone(), first_src.clone(), *pos));
-            }
-        }
-        for (key, src, first_src, pos) in complaints {
-            self.error(
-                "TDC298",
-                format!(
-                    "row=\"{key}\" links two different files: this one reads \"{src}\" and \
-                     another member reads \"{first_src}\""
-                ),
-                "A link is one LINE of one file, so there is no line that belongs to both. Point \
-                 every member of the link at the same src=, or give this one its own row= key.",
-                pos,
-            );
-        }
     }
 
     /// `uniq="true"` on a composed value that joins two or more DRAWN parts.
@@ -3953,6 +3948,18 @@ impl Validator {
             attrs.clone(),
         );
         let mut reason = crate::engine::uniq_simple::unsupported(&spec);
+        let address = attrs.get("value").map_or("", String::as_str);
+        if reason.is_none() && spec.gen_type == "template" && address.contains("${{") {
+            self.uniq_unsupported_with(
+                open,
+                name,
+                "the pack it draws from is named by another column, so the rows draw from \
+                 different lists and there is no one list to draw without replacement",
+                "Wrap the sequences whose combination must not repeat in <uniq>…</uniq>: the \
+                 group keeps each value on a row that names its pack.",
+            );
+            return;
+        }
         if reason.is_none() && spec.gen_type == "template" {
             let path = attrs.get("value").map(|v| v.trim()).unwrap_or("");
             let locale = attrs
@@ -4310,6 +4317,12 @@ impl Validator {
         // The paired form has a body, and everything but `<data>` in it was ignored.
         if gen.kind == Kind::OpenClose {
             self.check_contained(gen, "gen", "TDC010", &tables::GEN_CHILDREN);
+        }
+        if !gen.attr_value("row").unwrap_or("").trim().is_empty() {
+            self.row_link_gens.push(row_links::Member {
+                table: self.current_pool.clone(),
+                gen: gen.clone(),
+            });
         }
         let attrs = gen.attr_map();
         let gen_type = attrs
@@ -7921,15 +7934,10 @@ impl Validator {
     fn check_case_body(&mut self, case_el: &Element) {
         for child in &case_el.children {
             match child.kind {
-                // A `${{Name}}` here reads the row the case is on. Put aside
-                // rather than answered now: a case may name a column declared
-                // BELOW it, and mid-walk that column does not exist yet.
+                // A `${{Name}}` here reads the row the case is on.
                 Kind::Data => {
                     self.check_interpolation_filters(&child.text, child.pos);
-                    let scope = self
-                        .expr_scope
-                        .is_some()
-                        .then(|| self.declared_above_listing());
+                    let scope = self.names_here(None);
                     self.pending_case_data.push((
                         self.diagnostics.len(),
                         child.text.clone(),
@@ -8672,7 +8680,7 @@ impl Validator {
                 // name that exists, resolves to nothing, and says nothing.
                 // In the order they were declared, as the pool's members are written.
                 let fields: Vec<String> = self
-                    .declared_order
+                    .declared_fields
                     .iter()
                     .filter_map(|n| n.strip_prefix(&format!("{name}.")))
                     .map(str::to_string)
@@ -10430,7 +10438,8 @@ fn place_where(place: &str) -> &'static str {
 }
 
 /// A body's own names in the order the reference declares them, all ahead of the sequence's
-/// name: each `<gen>`'s `anomaly_flag=` and then its field, and after them the named `<data>`s.
+/// name: the `anomaly_flag=` of every `<gen>`, then the fields — the fields of one record are built
+/// together, so none is above another — and after them the named `<data>`s.
 /// A body with `if=` branches has no gen fields — a name on a branch is refused and declares
 /// nothing — and its constants were declared before its branches were checked, so it lists
 /// only the branches' flags. A body with no `<gen>` at all declares no field: there is no
@@ -10464,9 +10473,8 @@ fn body_listing(seq: &Element, name: &str) -> Vec<String> {
     if gens.is_empty() {
         return Vec::new();
     }
-    let mut listing: Vec<String> = Vec::new();
+    let mut listing: Vec<String> = gens.iter().filter_map(|g| flag(g)).collect();
     for gen in &gens {
-        listing.extend(flag(gen));
         if let Some(field) = gen.attr_value("name").filter(|f| !f.trim().is_empty()) {
             let field = format!("{name}.{field}");
             if !listing.contains(&field) {

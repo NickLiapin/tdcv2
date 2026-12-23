@@ -697,16 +697,7 @@ impl Parser {
             'W' => set(inverse(word())),
             's' => set(SPACES.to_vec()),
             'S' => set(inverse(&SPACES)),
-            'a' => {
-                if self.peek() != Some('{') {
-                    Ok(ClassAtom {
-                        values: vec![ch],
-                        single: Some(ch),
-                    })
-                } else {
-                    set(self.named_alphabet()?)
-                }
-            }
+            'a' if self.peek() == Some('{') => set(self.named_alphabet()?),
             'n' | 'r' => self.error("multiline escapes are not supported"),
             't' => Ok(ClassAtom {
                 values: vec!['\t'],
@@ -752,14 +743,7 @@ impl Parser {
             'W' => Ok(chars_node(&inverse(word()))),
             's' => Ok(chars_node(&SPACES)),
             'S' => Ok(chars_node(&inverse(&SPACES))),
-            'a' => {
-                if self.peek() != Some('{') {
-                    Ok(Node::Literal(ch))
-                } else {
-                    let alphabet = self.named_alphabet()?;
-                    Ok(chars_node(&alphabet))
-                }
-            }
+            'a' if self.peek() == Some('{') => Ok(chars_node(&self.named_alphabet()?)),
             'n' | 'r' => self.error("multiline escapes are not supported"),
             't' => Ok(Node::Literal('\t')),
             'p' | 'P' => self.error("Unicode property classes are not supported"),

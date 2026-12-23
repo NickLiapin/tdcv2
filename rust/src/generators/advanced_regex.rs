@@ -93,12 +93,7 @@ pub fn generate(
     document_max_length: i32,
     prng: &mut Sfc32,
 ) -> EngineResult<Vec<String>> {
-    let limit = match attrs.get("regex_max_length") {
-        Some(own) => regex::parse_max_length(Some(own))?,
-        None => document_max_length,
-    };
-    let root = compiled(attrs.get("value").map(String::as_str).unwrap_or(""), limit)?;
-
+    let root = compiled_of(attrs, document_max_length)?;
     let mut rows: Vec<RowState> = (0..count).map(|_| RowState::default()).collect();
     let all: Vec<usize> = (0..count).collect();
     generate_into(&root, &mut rows, &all, prng, &mut None);
@@ -131,11 +126,7 @@ pub fn generate_column(
     prng: &mut Sfc32,
     keys: Option<&RowKeys>,
 ) -> EngineResult<Vec<String>> {
-    let limit = match attrs.get("regex_max_length") {
-        Some(own) => regex::parse_max_length(Some(own))?,
-        None => document_max_length,
-    };
-    let root = compiled(attrs.get("value").map(String::as_str).unwrap_or(""), limit)?;
+    let root = compiled_of(attrs, document_max_length)?;
     let mut rows: Vec<RowState> = (0..count).map(|_| RowState::default()).collect();
     deal_rows(&root, &mut rows, prng, keys)?;
     Ok(rows.into_iter().map(|r| r.out).collect())
@@ -154,31 +145,89 @@ fn deal_rows(
         generate_into(root, rows, &all, prng, &mut None);
         return Ok(());
     };
-    let mut ids: HashMap<*const Node, usize> = HashMap::new();
-    let mut percents: HashMap<*const Node, Vec<f64>> = HashMap::new();
-    number_weighted(root, &mut ids, &mut percents);
-    let mut decks: HashMap<*const Node, (Deck, u64)> = HashMap::new();
-    for (node, id) in &ids {
-        let key = deck::permute_key(keys.seed, &format!("{}#arx{id}", keys.stream_id));
-        let weights = deck::decimal_weights(&percents[node]);
-        decks.insert(*node, (deck::deck_of(&weights, key)?, 0));
-    }
-    let mut dealer = |node: &Node| -> usize {
-        match decks.get_mut(&(node as *const Node)) {
-            Some((dealt, reached)) => {
-                let v = dealt.category_at(*reached);
-                *reached += 1;
-                v
-            }
-            None => 0,
-        }
-    };
+    let mut decks = ChoiceDecks::of(root, keys.seed, keys.stream_id)?;
+    let mut dealer = |node: &Node| decks.deal(node);
     for i in 0..rows.len() {
         let row = keys.rows.get(i).copied().unwrap_or(i);
         let mut draw = seekable::generator(keys.seed, keys.stream_id, row as i32);
         generate_into(root, rows, &[i], &mut draw, &mut Some(&mut dealer));
     }
     Ok(())
+}
+
+/// Deals every weighted choice of a pattern from a deck of its own, keyed `{stream}#arx{k}` with
+/// `k` the choice's place in the pattern: its next card goes to whoever reaches it next.
+pub struct ChoiceDecks(HashMap<*const Node, (Deck, u64)>);
+
+impl ChoiceDecks {
+    pub fn of(root: &Node, seed: &str, stream_id: &str) -> EngineResult<Self> {
+        let mut ids: HashMap<*const Node, usize> = HashMap::new();
+        let mut percents: HashMap<*const Node, Vec<f64>> = HashMap::new();
+        number_weighted(root, &mut ids, &mut percents);
+        let mut decks = HashMap::new();
+        for (node, id) in &ids {
+            let key = deck::permute_key(seed, &format!("{stream_id}#arx{id}"));
+            let weights = deck::decimal_weights(&percents[node]);
+            decks.insert(*node, (deck::deck_of(&weights, key)?, 0));
+        }
+        Ok(Self(decks))
+    }
+
+    fn deal(&mut self, node: &Node) -> usize {
+        match self.0.get_mut(&(node as *const Node)) {
+            Some((dealt, reached)) => {
+                let branch = dealt.category_at(*reached);
+                *reached += 1;
+                branch
+            }
+            None => 0,
+        }
+    }
+}
+
+/// One text written from a pattern, with the branches it was dealt on the way.
+pub struct Walked {
+    pub text: String,
+    dealt: Vec<Dealt>,
+}
+
+/// Writes one text, taking every weighted choice from `decks`.
+pub fn walk(root: &Node, decks: &mut ChoiceDecks, prng: &mut Sfc32) -> Walked {
+    let mut rows = [RowState {
+        dealt: Some(Vec::new()),
+        ..RowState::default()
+    }];
+    let mut dealer = |node: &Node| decks.deal(node);
+    generate_into(root, &mut rows, &[0], prng, &mut Some(&mut dealer));
+    let [row] = rows;
+    Walked {
+        text: row.out,
+        dealt: row.dealt.unwrap_or_default(),
+    }
+}
+
+/// Another text along the branches the first one was dealt, or `None` if the walk strayed past
+/// another choice than it met.
+pub fn walk_again(root: &Node, first: &Walked, prng: &mut Sfc32) -> Option<String> {
+    walk_along(root, &first.dealt, prng)
+}
+
+fn walk_along(root: &Node, dealt: &[Dealt], prng: &mut Sfc32) -> Option<String> {
+    let mut fresh = RowState::default();
+    let mut cursor = 0usize;
+    if !draw_along(root, &mut fresh, dealt, &mut cursor, prng) {
+        return None;
+    }
+    (cursor == dealt.len()).then_some(fresh.out)
+}
+
+/// The pattern of a generator, compiled under its own length limit or the document's.
+pub fn compiled_of(
+    attrs: &BTreeMap<String, String>,
+    document_max_length: i32,
+) -> EngineResult<Rc<Node>> {
+    let limit = regex::limit_of(attrs, document_max_length)?;
+    compiled(attrs.get("value").map(String::as_str).unwrap_or(""), limit)
 }
 
 thread_local! {
@@ -524,12 +573,7 @@ impl Planned {
     /// One more value for `row` along its dealt branches, or `None` if the walk strayed.
     pub fn redraw(&self, row: usize, prng: &mut Sfc32) -> Option<String> {
         let dealt = self.rows[row].dealt.as_deref().unwrap_or(&[]);
-        let mut fresh = RowState::default();
-        let mut cursor = 0usize;
-        if !draw_along(&self.root, &mut fresh, dealt, &mut cursor, prng) {
-            return None;
-        }
-        (cursor == dealt.len()).then_some(fresh.out)
+        walk_along(&self.root, dealt, prng)
     }
 }
 
@@ -1202,16 +1246,7 @@ impl Parser {
             'W' => set(inverse(regex::word())),
             's' => set(SPACES.to_vec()),
             'S' => set(inverse(&SPACES)),
-            'a' => {
-                if self.peek() != Some('{') {
-                    Ok(ClassAtom {
-                        values: vec![ch],
-                        single: Some(ch),
-                    })
-                } else {
-                    set(self.named_alphabet()?)
-                }
-            }
+            'a' if self.peek() == Some('{') => set(self.named_alphabet()?),
             'n' | 'r' => self.error("multiline escapes are not supported"),
             't' => Ok(ClassAtom {
                 values: vec!['\t'],
@@ -1257,14 +1292,7 @@ impl Parser {
             'W' => Ok(chars_node(&inverse(regex::word()))),
             's' => Ok(chars_node(&SPACES)),
             'S' => Ok(chars_node(&inverse(&SPACES))),
-            'a' => {
-                if self.peek() != Some('{') {
-                    Ok(Node::Literal(ch))
-                } else {
-                    let alphabet = self.named_alphabet()?;
-                    Ok(chars_node(&alphabet))
-                }
-            }
+            'a' if self.peek() == Some('{') => Ok(chars_node(&self.named_alphabet()?)),
             'n' | 'r' => self.error("multiline escapes are not supported"),
             't' => Ok(Node::Literal('\t')),
             'p' | 'P' => self.error("Unicode property classes are not supported"),
