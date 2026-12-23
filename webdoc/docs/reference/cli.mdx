@@ -102,7 +102,8 @@ tdcv2 demo.tdc -o out.csv
 ## `--locale` — the language of template data
 
 Template generators (names, cities) default to English; `--locale ru` switches the whole
-file to Russian, field for field.
+file to Russian, field for field. An address with no data in that language is refused before
+the first row (`TDC217`).
 
 ## `--now` — pin the clock
 

@@ -370,9 +370,11 @@ The built-in identifier generators are `.tdc` packs where `<compute>` sits next 
 
 ### Parameters
 
-Any attribute on the calling `<gen type="template" …>` — other than the reserved
-`type` / `value` / `local` — **replaces a same-named local `<sequence>`** in the pack
-with a constant. The pack author declares the parameter as a sequence with a default,
+An attribute on the calling `<gen type="template" …>` **replaces a same-named local
+`<sequence>`** in the pack with a constant. The names a `<gen>` already reads are taken:
+`type`, `value`, `local`, `repeat`, `separator`, `missing`, `parent`, `count`, `flag` and the
+rest of its [attributes](../reference/attributes.mdx). A pack that gives a sequence such a name
+is refused (`TDC170`). The pack author declares the parameter as a sequence with a default,
 and the caller can pin it:
 
 ```xml
@@ -396,8 +398,9 @@ any area code can drive, or one phone pack you aim at a specific area code.
 Sometimes a computed check digit can't be _represented_ in the target format. An ISBN-10
 check value of 10 is written as the letter `X`, so if a field has to stay purely
 numeric, those rows have to be thrown out. A pack adds one `<valid>` predicate and the
-engine **regenerates the base until it passes** — with a safety cap, so an impossible
-condition can't loop forever:
+engine **draws again what the condition reads until it passes** — with a safety cap, so an
+impossible condition can't loop forever. The rest of the row stays, and a share declared in
+the pack is exact over the values that pass:
 
 ```xml
 <sequence name="check"><compute><result> …check digit… </result></compute></sequence>

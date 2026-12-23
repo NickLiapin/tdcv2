@@ -101,7 +101,8 @@ tdcv2 demo.tdc -o out.csv
 ## `--locale` — el idioma de los datos de plantilla
 
 Los generadores de plantilla (nombres, ciudades) usan inglés por omisión; `--locale ru`
-cambia todo el archivo al ruso, posición por posición.
+cambia todo el archivo al ruso, posición por posición. Una dirección sin datos en ese idioma se
+rechaza antes de la primera fila (`TDC217`).
 
 ## `--now` — fijar el reloj
 

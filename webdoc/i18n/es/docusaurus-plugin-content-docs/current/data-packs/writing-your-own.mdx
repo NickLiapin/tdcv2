@@ -24,14 +24,14 @@ Ponga los campos entre dos líneas `---` al principio del archivo. Todos son opc
 | Campo         | Significado                                                                           |
 | :------------ | :------------------------------------------------------------------------------------ |
 | `description` | Una descripción para humanos: «qué es esto»                                           |
-| `address`     | Una dirección explícita, que anula la calculada a partir de la ruta                   |
+| `address`     | Una dirección explícita, en lugar de la calculada a partir de la ruta                 |
 | `locale`      | El idioma (`en`, `es`, `ru`…) — y el segmento de locale que le falta a una ruta plana |
 | `file`        | Apuntar a un archivo de datos externo en vez de un cuerpo integrado                   |
 | `column`      | Con `file`: tomar una columna con nombre o número de un CSV ajeno                     |
 | `delimiter`   | Con un CSV en `file`, o con un cuerpo ponderado: el separador (por omisión `,`)       |
 | `weight`      | Con `file`: la columna de frecuencia que vuelve ponderado el paquete                  |
 | `weighted`    | `true` — el cuerpo son líneas `valor,peso`                                            |
-| `generator`   | `tdc` — el cuerpo es un [`<gen>`](../generators/overview.mdx), no una lista           |
+| `generator`   | `tdc` — el cuerpo construye valores con [generadores](../generators/overview.mdx), no una lista |
 | `inject`      | Un marcador de interpolación propio para el generador                                 |
 
 Cada uno de estos se explica abajo, con una configuración y su salida.
@@ -109,13 +109,14 @@ Use esta forma para referirse a un CSV grande de censo o de catálogo sin copiar
 del paquete.
 
 Los tres motores reparten las mismas filas. Un peso es un **entero no negativo** (un conteo
-crudo, no un porcentaje); una celda de peso vacía (`Smith,`) es un error, no un cero
-silencioso; un `0` deliberado excluye el valor.
+crudo, no un porcentaje). Una celda de peso vacía (`Smith,`), un conteo negativo, una fracción o
+una palabra es un error (`TDC170`) que nombra el valor, no un cero silencioso. Un `0` deliberado
+excluye el valor.
 
 ### Valores que contienen comas — `delimiter:`
 
 Si sus valores son frases que a su vez llevan comas (notificaciones, oraciones), un
-separador de coma las despedazaría. Ponga `delimiter:` en cualquier carácter o en un
+separador de coma las despedazaría. Ponga `delimiter:` en un solo carácter cualquiera o en un
 alias (`tab`, `semicolon`, `pipe`):
 
 ```text
@@ -283,7 +284,7 @@ case se resuelve igual que en una línea de salida, filtros incluidos.
 
 Eso no es lo mismo que un `<gen type="template">` a su lado: el generador saca un valor
 NUEVO, mientras que una referencia mantiene el registro coherente con lo que la fila ya
-tiene. Un nombre que nadie declaró se rechaza (`TDC193`) en vez de imprimirse tal cual.
+tiene. Un nombre que nadie declaró se rechaza (`TDC170`) en vez de imprimirse tal cual.
 
 ### Un marcador de interpolación propio — `inject:`
 
@@ -319,8 +320,9 @@ valor por omisión sigue siendo `${{%}}`.
 
 Un generador puede referirse a **otro generador**, no solo a una lista: un «nombre
 completo» puede apoyarse en un generador de «apellido» que a su vez decide si es simple o
-doble. TDC verifica al cargar que **no haya ciclos** (A → B → A, o una autorreferencia) y
-falla con `generator reference cycle: …` antes de generar, en lugar de recurrir sin fin.
+doble. TDC verifica antes de generar que **no haya ciclos** (A → B → A, o una
+autorreferencia), y `tdcv2 check` también: `TDC170`, `generator reference cycle: …`, en el
+`value=` que pidió el pack. Una dirección que no existe se informa en el mismo lugar.
 
 :::note[Qué se permite dentro de un generador]
 Ocho tipos de generador producen un valor por sí solos y se permiten en cualquier parte
@@ -395,7 +397,7 @@ implementados y son independientes.
 ## Errores y archivos ignorados
 
 - **Dos archivos que reclaman una misma dirección** → `TDC170`, nombrando ambos
-  archivos. Renombre o mueva uno.
+  archivos, cuando una configuración pide esa dirección. Renombre o mueva uno.
 - **Un archivo que no llega a ninguna dirección** — está suelto en la raíz de una carpeta de
   datos, con cabecera pero sin `address:` ni `locale:` → `TDC171`, una advertencia que nombra
   el archivo. Se omite, así que un `value=` posterior que lo nombre falla con `TDC071`.

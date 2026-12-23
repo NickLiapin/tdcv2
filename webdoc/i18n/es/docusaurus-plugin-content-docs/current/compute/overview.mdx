@@ -372,9 +372,11 @@ pack.
 
 ### Parámetros
 
-Cualquier atributo del `<gen type="template" …>` que llama (fuera de los reservados
-`type` / `value` / `local`) **sobreescribe con una constante la `<sequence>` local del
-mismo nombre** dentro del pack. El autor del pack declara el parámetro como una
+Un atributo del `<gen type="template" …>` que llama **sobreescribe con una constante la
+`<sequence>` local del mismo nombre** dentro del pack. Los nombres que un `<gen>` ya lee están
+ocupados: `type`, `value`, `local`, `repeat`, `separator`, `missing`, `parent`, `count`, `flag`
+y el resto de sus [atributos](../reference/attributes.mdx). Un pack que llama así a una
+secuencia se rechaza (`TDC170`). El autor del pack declara el parámetro como una
 secuencia con un valor por omisión; quien llama puede fijarlo:
 
 ```xml
@@ -399,8 +401,10 @@ clave de área específica.
 A veces un dígito verificador calculado es _irrepresentable_ en el formato de destino.
 Un valor de control 10 en un ISBN-10 se escribe con la letra `X`; si un campo debe
 quedarse puramente numérico, esas filas hay que descartarlas. El pack agrega un solo
-predicado `<valid>`, y el motor **regenera la base hasta que pase** (con un tope de
-seguridad para que una condición imposible no se cicle para siempre):
+predicado `<valid>`, y el motor **vuelve a sortear lo que lee la condición hasta que pase**
+(con un tope de seguridad para que una condición imposible no se cicle para siempre). El resto
+de la fila queda igual, y una proporción declarada en el pack es exacta entre los valores que
+pasan:
 
 ```xml
 <sequence name="check"><compute><result> …dígito verificador… </result></compute></sequence>
