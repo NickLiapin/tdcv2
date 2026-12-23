@@ -371,7 +371,10 @@ public final class RegexGen {
   // ── parsing ──────────────────────────────────────────────────────────────────────────────
 
   static final class Parser {
-    private final String pattern;
+    /**
+     * The pattern by character, not by UTF-16 unit: 😀 is one of them, to a class and a quantifier.
+     */
+    private final List<String> chars;
     private int pos;
     private int captureCount;
     private int closedCaptureCount;
@@ -382,7 +385,7 @@ public final class RegexGen {
     private final Map<String, Integer> closedNames = new HashMap<>();
 
     Parser(String pattern) {
-      this.pattern = pattern;
+      this.chars = RegexEscape.characters(pattern);
     }
 
     Node parse() {
@@ -511,13 +514,13 @@ public final class RegexGen {
       boolean capturing = true;
       String name = null;
       if ("?".equals(peek())) {
-        if (pattern.startsWith("?:", pos)) {
+        if (startsHere("?:")) {
           pos += 2;
           capturing = false;
-        } else if (pattern.startsWith("?(", pos)) {
+        } else if (startsHere("?(")) {
           pos += 2;
           return conditional();
-        } else if (pattern.startsWith("?<", pos) && !atLookbehind()) {
+        } else if (startsHere("?<") && !atLookbehind()) {
           pos += 2;
           name = groupName();
         } else {
@@ -550,7 +553,7 @@ public final class RegexGen {
 
     /** {@code (?<=} and {@code (?<!} are lookbehind, not a group whose name begins with "=". */
     private boolean atLookbehind() {
-      return pattern.startsWith("?<=", pos) || pattern.startsWith("?<!", pos);
+      return startsHere("?<=") || startsHere("?<!");
     }
 
     /** The {@code name} of {@code (?<name>…)}, up to the closing {@code >}. */
@@ -559,7 +562,7 @@ public final class RegexGen {
       while (!atEnd() && !">".equals(peek())) {
         pos++;
       }
-      String name = pattern.substring(start, pos);
+      String name = textFrom(start);
       expect(">");
       if (name.isEmpty()) {
         throw error("a named group needs a name: (?<area>...)");
@@ -585,7 +588,7 @@ public final class RegexGen {
       while (!atEnd() && !")".equals(peek())) {
         pos++;
       }
-      String test = pattern.substring(start, pos);
+      String test = textFrom(start);
       expect(")");
       int index = conditionalTest(test);
 
@@ -642,7 +645,7 @@ public final class RegexGen {
       while (!atEnd() && !">".equals(peek())) {
         pos++;
       }
-      String name = pattern.substring(start, pos);
+      String name = textFrom(start);
       expect(">");
       Integer index = closedNames.get(name);
       if (index == null) {
@@ -737,9 +740,6 @@ public final class RegexGen {
         case "S":
           return new ClassAtom(inverse(SPACES), null);
         case "a":
-          if (!"{".equals(peek())) {
-            return new ClassAtom(List.of(ch), ch);
-          }
           return new ClassAtom(namedAlphabet(), null);
         case "n":
         case "r":
@@ -792,9 +792,6 @@ public final class RegexGen {
         case "S":
           return chars(inverse(SPACES));
         case "a":
-          if (!"{".equals(peek())) {
-            return new Literal(ch);
-          }
           return chars(namedAlphabet());
         case "n":
         case "r":
@@ -814,6 +811,10 @@ public final class RegexGen {
 
     /** {@code \a{name}} — a named alphabet, the escape that has no equivalent anywhere else. */
     private List<String> namedAlphabet() {
+      // `\a` on its own is a letter with a backslash, and is refused as every other one is.
+      if (!"{".equals(peek())) {
+        RegexEscape.escapedLiteral("a", this::error);
+      }
       expect("{");
       StringBuilder name = new StringBuilder();
       while (!atEnd() && !"}".equals(peek())) {
@@ -870,16 +871,24 @@ public final class RegexGen {
       pos++;
     }
 
+    private boolean startsHere(String text) {
+      return RegexEscape.standsAt(chars, pos, text);
+    }
+
+    private String textFrom(int start) {
+      return String.join("", chars.subList(start, pos));
+    }
+
     private boolean atEnd() {
-      return pos >= pattern.length();
+      return pos >= chars.size();
     }
 
     private String peek() {
-      return atEnd() ? null : pattern.substring(pos, pos + 1);
+      return atEnd() ? null : chars.get(pos);
     }
 
     private String peekNext() {
-      return pos + 1 >= pattern.length() ? null : pattern.substring(pos + 1, pos + 2);
+      return pos + 1 >= chars.size() ? null : chars.get(pos + 1);
     }
 
     private int safeInt(String text) {

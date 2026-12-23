@@ -2,10 +2,14 @@ package io.github.nickliapin.tdc.generators;
 
 import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.distribution.Tally;
+import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.prng.Permute;
+import io.github.nickliapin.tdc.sequence.DistinctRepair;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * {@code repeat="N"} or {@code repeat="A..B"} — several values in one cell instead of one.
@@ -355,13 +359,16 @@ public final class Repeat {
    * {@code draw} receives the sub-stream suffix: empty for the first attempt (so a config
    * WITHOUT {@code distinct} reads the very same stream), then {@code r1}, {@code r2} and so on.
    *
+   * <p>An element {@code missing=} blanked is not a value: it repeats freely, and is no answer to a
+   * collision.
+   *
    * <p>Exhausting the tries throws rather than returning a duplicate or a short list.
    * {@code regex="[01]"} under {@code repeat="5"} cannot be satisfied by anything, and saying so
    * is the entire point of the attribute.
    */
   public static String redrawUntilFresh(
-      List<String> seen, String genType, java.util.function.Function<String, String> draw) {
-    return redrawUntilFreshAt(seen, genType, draw)[0];
+      List<String> seen, Config.Gen gen, Function<String, String> draw) {
+    return redrawUntilFreshAt(seen, gen, draw)[0];
   }
 
   /**
@@ -374,23 +381,27 @@ public final class Repeat {
    * plainly spiked, which is worse than no flag at all.
    */
   public static String[] redrawUntilFreshAt(
-      List<String> seen, String genType, java.util.function.Function<String, String> draw) {
-    String suffix = "";
-    String value = draw.apply(suffix);
-    for (int attempt = 1; seen.contains(value) && attempt <= DISTINCT_MAX_TRIES; attempt++) {
-      suffix = "r" + attempt;
-      value = draw.apply(suffix);
+      List<String> seen, Config.Gen gen, Function<String, String> draw) {
+    Predicate<String> missed = DistinctRepair.missingTextOf(List.of(gen));
+    String first = draw.apply("");
+    if (missed.test(first) || !seen.contains(first)) {
+      return new String[] {first, ""};
     }
-    if (seen.contains(value)) {
-      throw new IllegalArgumentException(
-          "repeat with distinct=\"true\" could not find "
-              + (seen.size() + 1)
-              + " different values for <gen type=\""
-              + genType
-              + "\"> after "
-              + DISTINCT_MAX_TRIES
-              + " tries — the generator does not produce that many");
-    }
-    return new String[] {value, suffix};
+    DistinctRepair.Fresh fresh =
+        DistinctRepair.redrawFresh(
+            seen::contains,
+            missed,
+            DISTINCT_MAX_TRIES,
+            attempt -> draw.apply("r" + attempt),
+            attempts ->
+                new IllegalArgumentException(
+                    "repeat with distinct=\"true\" could not find "
+                        + (seen.stream().filter(missed.negate()).count() + 1)
+                        + " different values for <gen type=\""
+                        + gen.type()
+                        + "\"> after "
+                        + attempts
+                        + " tries — the generator does not produce that many"));
+    return new String[] {fresh.value(), "r" + fresh.attempt()};
   }
 }

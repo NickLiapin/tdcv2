@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
 
@@ -641,11 +642,20 @@ public final class Validator {
   private final Set<String> repeatingNames = new LinkedHashSet<>();
 
   /**
-   * Every {@code <gen>} carrying a {@code row=}, as (key, src, node). A link is checked once the
+   * Every {@code <gen>} carrying a {@code row=}. A link is checked once the
    * whole {@code <env>} has been walked because its members are free to live in different
    * sequences — which is exactly the case a per-sequence check misses.
    */
-  private final java.util.List<Object[]> rowLinkGens = new java.util.ArrayList<>();
+  private final List<RowLinks.Member> rowLinkGens = new ArrayList<>();
+
+  /**
+   * {@code <env inject="…">} names a marker other than <code>${{%}}</code>: a <code>${{…}}</code>
+   * in a {@code <data>} is then text to print, and nothing in it is a name to look up.
+   */
+  private boolean customInject;
+
+  /** Per pool, those of its members that draw a member of another pool. */
+  private final Map<String, Set<String>> memberReferences = new java.util.HashMap<>();
 
   /**
    * Of the declared names, the compounds: every {@code <gen>} named, so the sequence is a group of
@@ -863,6 +873,12 @@ public final class Validator {
    */
   private final Set<String> walkedFields = new java.util.HashSet<>();
 
+  /**
+   * The fields of the body being walked, declared once all of them are checked: the fields of one
+   * record are built together, so none of them is above another.
+   */
+  private final List<String> fieldsRead = new ArrayList<>();
+
   /** Each member's pool size, for what a uniq column INSIDE a pool costs; absent if malformed. */
   private final Map<TDCParser.OpenCloseElementContext, Long> poolMemberSize =
       new java.util.IdentityHashMap<>();
@@ -934,36 +950,25 @@ public final class Validator {
   private final List<Pending> pendingExpressions = new ArrayList<>();
 
   /**
-   * Every {@code <data>} written inside a {@code <case>}, held back for the reason the
-   * expressions are: a case body may name a column declared BELOW it, and the run resolves that
-   * happily, so checking mid-walk would invent errors on configs that work.
+   * Every {@code <data>} written inside a {@code <case>}, held back until every name is known: only
+   * then is a name declared BELOW the case told apart from one nobody declared.
    */
-  private record PendingData(int at, String text, int line, int column, Set<String> scope) {}
+  private record PendingData(
+      int at, String text, int line, int column, ReadAbove.Scope scope) {}
 
   private final List<PendingData> pendingCaseData = new ArrayList<>();
 
   /**
-   * A {@code filter=} put aside, and where its complaint belongs in the report.
+   * A question about a {@code filter=} that waits for the names, and where its complaint belongs in
+   * the report.
    *
-   * <p>Held back for the same reason an {@code if=} is: the column a filter compares against may
-   * be declared BELOW the reference, and the run resolves that happily.
+   * <p>Held back for the same reason an {@code if=} is: which of the names in it are columns, and
+   * what those columns draw, is known once the walk is done. {@code decide} answers null when there
+   * is nothing to complain about.
    */
-  /**
-   * A filter put aside for TDC225. {@code enclosing} is the pool it is written inside, whose
-   * fields are the only names it reads there; null at the top level.
-   */
-  private record PendingFilter(
-      int at,
-      String expression,
-      String pool,
-      String field,
-      String other,
-      int line,
-      int column,
-      String enclosing,
-      boolean quoted) {}
+  private record PendingFilter(int at, Supplier<Diagnostic> decide) {}
 
-  private final List<PendingFilter> pendingPoolFilters = new ArrayList<>();
+  private final List<PendingFilter> pendingFilters = new ArrayList<>();
 
   private static final java.util.regex.Pattern INTERPOLATION =
       java.util.regex.Pattern.compile("\\$\\{\\{([^}]+)}}");
@@ -1106,7 +1111,7 @@ public final class Validator {
     // pass first is what makes the two independent — an expression's recorded position is
     // relative to the walk, and re-splicing it after another pass has inserted would need that
     // pass's shifts as well.
-    runPendingPoolFilters();
+    runPendingFilters();
 
     // Now that every name is known, the expressions can be checked — and each complaint goes back
     // where its attribute was, so the report stays in source order.
@@ -1162,30 +1167,7 @@ public final class Validator {
       shift += found.size();
     }
 
-    // The same second pass for a `<data>` inside a `<case>`, spliced back where the tag stood.
-    List<PendingData> pendingData = new ArrayList<>(pendingCaseData);
-    pendingCaseData.clear();
-    int dataShift = 0;
-    for (PendingData item : pendingData) {
-      int before = diagnostics.size();
-      Set<String> outer = null;
-      if (item.scope() != null) {
-        outer = new LinkedHashSet<>(declaredNames);
-        declaredNames.clear();
-        declaredNames.addAll(item.scope());
-      }
-      checkInterpolationNames(item.text(), item.line(), item.column());
-      if (outer != null) {
-        declaredNames.clear();
-        declaredNames.addAll(outer);
-      }
-      List<Diagnostic> found = new ArrayList<>(diagnostics.subList(before, diagnostics.size()));
-      diagnostics.subList(before, diagnostics.size()).clear();
-      for (int i = 0; i < found.size(); i++) {
-        diagnostics.add(item.at() + dataShift + i, found.get(i));
-      }
-      dataShift += found.size();
-    }
+    runPendingCaseData();
 
     // Last, over the whole document in order: an entity prints the same wherever a <data>
     // stands, so the pass does not care where that is.
@@ -1692,6 +1674,10 @@ public final class Validator {
     // to match. inject="[%]-[%]" with <data>[Id]-[Id]</data> came out as [Id]-[Id] in five
     // implementations and was refused by none.
     String inject = envAttrs.get("inject");
+    customInject = inject != null && !ConfigBuilder.DEFAULT_INJECT.equals(inject);
+    if (customInject) {
+      listSeparators = Map.of();
+    }
     String injectFault = inject == null ? null : Interpolate.injectFault(inject);
     if (injectFault != null) {
       error("TDC021",
@@ -1784,7 +1770,10 @@ public final class Validator {
     }
     // Once, at the end: a row= link is free to span sequences, so its members are only all in view
     // now.
-    rowLinkSource();
+    for (RowLinks.Problem p : RowLinks.check(rowLinkGens)) {
+      int[] where = at(p.gen(), p.attr());
+      error(p.code(), p.message(), p.hint(), where[0], where[1]);
+    }
     exprScope = null;
   }
 
@@ -2081,6 +2070,8 @@ public final class Validator {
       for (TDCParser.ElementContext inner : open.content().element()) {
         checkGensIn(inner, shape);
       }
+      fieldsRead.forEach(this::declare);
+      fieldsRead.clear();
       checkWalkIsLongEnough(open);
     }
     currentSequence = null;
@@ -2113,6 +2104,10 @@ public final class Validator {
           for (String field : poolFields.get(drawn)) {
             declare(name + "." + field);
           }
+          valuelessNames.add(name);
+          memberReferences
+              .computeIfAbsent(poolMemberPool.get(open), k -> new LinkedHashSet<>())
+              .add(name);
         }
       }
       if (!poolMemberNodes.contains(open)) {
@@ -3230,7 +3225,8 @@ public final class Validator {
       }
       checkPoolFilter(
           attrs, poolName, fields, line, column,
-          self != null ? self.attr() : open.attr(), enclosing);
+          self != null ? self.attr() : open.attr(), attributes(sequence.attr()).get("name"),
+          enclosing);
       drawn.add(poolName);
     }
     return drawn;
@@ -3250,6 +3246,7 @@ public final class Validator {
       int line,
       int column,
       List<TDCParser.AttrContext> attrNodes,
+      String owner,
       String enclosing) {
     String expression = attrs.get("filter");
     if (expression == null || expression.isBlank()) {
@@ -3301,6 +3298,21 @@ public final class Validator {
           line, column);
     }
 
+    // The reference's own name is not above itself: a filter reading the member it is choosing has
+    // no answer.
+    ReadAbove.Scope here = namesHere(owner);
+    for (String read : ReadAbove.filterReads(expression, poolName, fields)) {
+      pendingFilters.add(
+          new PendingFilter(
+              diagnostics.size(),
+              () -> {
+                String below = ReadAbove.declaredBelow(read, here, declaredOrder);
+                return below == null
+                    ? null
+                    : notDeclaredAbove(below, "filter=", here.above(), site[0], site[1]);
+              }));
+    }
+
     // `field == Something` — the one filter shape a check can decide, recognised the same way the
     // engine's fast path recognises it, by looking at the text rather than a parsed tree, so what
     // the reader sees and what is checked are the same thing.
@@ -3319,9 +3331,14 @@ public final class Validator {
       subject = right;
     }
     if (word != null) {
-      pendingPoolFilters.add(new PendingFilter(
-          diagnostics.size(), expression.trim(), poolName, subject, word, line, column, enclosing,
-          true));
+      String field = subject;
+      String literal = word;
+      pendingFilters.add(
+          new PendingFilter(
+              diagnostics.size(),
+              () ->
+                  neverMatches(
+                      expression.trim(), poolName, field, literal, line, column, enclosing, true)));
       return;
     }
     if (!PLAIN_NAME.matcher(left).matches() || !PLAIN_NAME.matcher(right).matches()) {
@@ -3333,13 +3350,133 @@ public final class Validator {
     if (leftIsField == rightIsField) {
       return;
     }
-    pendingPoolFilters.add(new PendingFilter(
-        diagnostics.size(), expression.trim(), poolName,
-        leftIsField ? left : right, leftIsField ? right : left, line, column, enclosing, false));
+    pendingFilters.add(
+        new PendingFilter(
+            diagnostics.size(),
+            () ->
+                neverMatches(
+                    expression.trim(), poolName, leftIsField ? left : right,
+                    leftIsField ? right : left, line, column, enclosing, false)));
+  }
+
+  /** The names readable where the walk stands — see {@link #namesHere(String)}. */
+  private ReadAbove.Scope namesHere() {
+    return namesHere(null);
   }
 
   /**
-   * The put-aside filters, decided now that every column is known.
+   * The names readable where the walk stands: in a pool its own members above this one, and — in a
+   * pool with a lifetime — the row's columns above the pool; otherwise the run's. {@code except} is
+   * a sequence to leave out with its fields, or null.
+   */
+  private ReadAbove.Scope namesHere(String except) {
+    java.util.function.Predicate<String> kept =
+        name -> except == null || !(name.equals(except) || name.startsWith(except + "."));
+    if (walkedPool == null) {
+      return new ReadAbove.Scope(declaredOrder.stream().filter(kept).toList(), null, List.of());
+    }
+    String pool = poolNameOf(walkedPool);
+    List<String> row = rowPoolColumns.getOrDefault(pool, List.of());
+    List<String> above = new ArrayList<>(row);
+    above.addAll(declaredOrder.subList(poolOrderFrom, declaredOrder.size()));
+    above.removeIf(kept.negate());
+    List<String> all = new ArrayList<>(row);
+    all.addAll(poolFields.getOrDefault(pool, List.of()));
+    return new ReadAbove.Scope(
+        above, all, memberReferences.computeIfAbsent(pool, k -> new LinkedHashSet<>()));
+  }
+
+  private static String poolNameOf(TDCParser.OpenCloseElementContext pool) {
+    return attributes(pool.attr()).getOrDefault("name", "").trim();
+  }
+
+  /** TDC240 for a name read at {@code where} before it is built. */
+  private static Diagnostic notDeclaredAbove(
+      String name, String where, List<String> above, int line, int column) {
+    return Diagnostic.error(
+        "TDC240",
+        "\"" + name + "\" in " + where + " is not a sequence declared above this one",
+        above.isEmpty()
+            ? "It is read while this column is being built, so the column it names has to come "
+                + "first."
+            : "Declared above: " + candidates(above, 6) + ".",
+        line,
+        column);
+  }
+
+  /**
+   * The <code>${{…}}</code> of every {@code <data>} inside a {@code <case>}, spliced back where the
+   * tag stood, so a reader gets them in the order the file reads.
+   *
+   * <p>A case is built with its column, so a name declared below it is refused as surely as one
+   * nobody declared: the in-memory engine printed the braces. Inside a {@code <pool>} the names are
+   * the pool's own.
+   */
+  private void runPendingCaseData() {
+    int shift = 0;
+    for (PendingData item : pendingCaseData) {
+      ReadAbove.Scope scope = item.scope();
+      int before = diagnostics.size();
+      withNames(scope, () -> checkInterpolationNames(item.text(), item.line(), item.column()));
+      Set<String> names = customInject ? Set.of() : ReadAbove.addressColumns(item.text());
+      for (String name : names) {
+        String below =
+            (scope.all() == null ? declaredOrder : scope.all()).contains(name)
+                ? ReadAbove.declaredBelow(name, scope, declaredOrder)
+                : null;
+        if (below != null) {
+          diagnostics.add(
+              notDeclaredAbove(below, "<data>", scope.above(), item.line(), item.column()));
+        }
+      }
+      List<Diagnostic> tail = diagnostics.subList(before, diagnostics.size());
+      List<Diagnostic> found = new ArrayList<>(tail);
+      tail.clear();
+      diagnostics.addAll(item.at() + shift, found);
+      shift += found.size();
+    }
+    pendingCaseData.clear();
+  }
+
+  /** Run {@code check} with a pool's names in place of the run's, where it stands in one. */
+  private void withNames(ReadAbove.Scope scope, Runnable check) {
+    if (scope.all() == null) {
+      check.run();
+      return;
+    }
+    List<String> order = declaredOrder;
+    Set<String> declared = new LinkedHashSet<>(declaredNames);
+    Set<String> references = new LinkedHashSet<>(poolReferences);
+    declaredOrder = scope.all();
+    refill(declaredNames, scope.all());
+    refill(poolReferences, scope.poolReferences());
+    check.run();
+    declaredOrder = order;
+    refill(declaredNames, declared);
+    refill(poolReferences, references);
+  }
+
+  private static void refill(Set<String> names, java.util.Collection<String> with) {
+    List<String> next = new ArrayList<>(with);
+    names.clear();
+    names.addAll(next);
+  }
+
+  /** The put-aside filters, decided now that every column is known. */
+  private void runPendingFilters() {
+    int shift = 0;
+    for (PendingFilter item : pendingFilters) {
+      Diagnostic problem = item.decide().get();
+      if (problem != null) {
+        diagnostics.add(item.at() + shift, problem);
+        shift++;
+      }
+    }
+    pendingFilters.clear();
+  }
+
+  /**
+   * TDC225: a {@code field == other} filter no member can pass, or null.
    *
    * <p>What can be said before a single value exists: the member's field and the other side of the
    * {@code ==} each draw from a set the config writes down, and when those two sets do not overlap
@@ -3349,82 +3486,75 @@ public final class Validator {
    * <p>Only DISJOINT sets are reported. A value that is merely rare is a refusal waiting for the
    * row that draws it, and reporting it here would also refuse {@code percent="100,0"}, which
    * never draws that value at all.
+   *
+   * @param enclosing the pool the filter is written inside, whose fields are the only names it
+   *     reads there; null at the top level
    */
-  private void runPendingPoolFilters() {
-    List<PendingFilter> pending = new ArrayList<>(pendingPoolFilters);
-    pendingPoolFilters.clear();
-    int shift = 0;
-    for (PendingFilter item : pending) {
-      Map<String, List<String>> byField = poolFieldValues.get(item.pool());
-      List<String> fieldValues = byField == null ? null : byField.get(item.field());
-      if (fieldValues == null || fieldValues.isEmpty()) {
-        continue;
-      }
-      // A name no sequence has is a bare word, and the expression language reads a bare word as
-      // its own text — that is how filter="clinic == North" says "northern only". So it is a set
-      // of exactly one value.
-      //
-      // Inside a pool the names are the pool's own; at the top level they are the run's, which a
-      // pool's fields are not. Read among every name, a field of a pool was a column wherever the
-      // filter stood.
-      boolean isColumn;
-      List<String> columnValues;
-      if (item.enclosing() != null) {
-        isColumn =
-            poolFields.getOrDefault(item.enclosing(), List.of()).contains(item.other())
-                || rowPoolColumns.getOrDefault(item.enclosing(), List.of()).contains(item.other());
-        Map<String, List<String>> own = poolFieldValues.get(item.enclosing());
-        columnValues = own == null ? null : own.get(item.other());
-      } else {
-        boolean poolOnly = false;
-        for (List<String> names : poolFields.values()) {
-          poolOnly |= names.contains(item.other());
-        }
-        isColumn =
-            envNames.contains(item.other())
-                || (declaredNames.contains(item.other()) && !poolOnly);
-        columnValues = finiteValues.get(item.other());
-      }
-      // In quotes it is a word whatever the columns are called.
-      isColumn &= !item.quoted();
-      List<String> otherValues = isColumn ? columnValues : List.of(item.other());
-      if (otherValues == null || otherValues.isEmpty()) {
-        continue;
-      }
-      // Compared the way `==` compares two texts, so the check cannot refuse a config the run
-      // would have answered. Raw text refused `code == Want` where the members hold 01,02,03 and
-      // the column produces 1,2,3 — the same question written with one extra term matched every
-      // row.
-      Set<String> fieldKeys = new HashSet<>();
-      for (String value : fieldValues) {
-        fieldKeys.add(MatchKey.of(value));
-      }
-      boolean overlaps = false;
-      for (String value : otherValues) {
-        if (fieldKeys.contains(MatchKey.of(value))) {
-          overlaps = true;
-          break;
-        }
-      }
-      if (overlaps) {
-        continue;
-      }
-      String message = isColumn
-          ? "filter=\"" + item.expression() + "\" can never match — no value \"" + item.other()
-              + "\" produces is a \"" + item.field() + "\" any member of pool \"" + item.pool()
-              + "\" could hold"
-          : "filter=\"" + item.expression() + "\" can never match — no member of pool \""
-              + item.pool() + "\" holds \"" + item.field() + "\" = \"" + item.other() + "\"";
-      String hint = "\"" + item.field() + "\" is drawn from: " + String.join(", ", fieldValues)
-          + ". "
-          + (isColumn ? "\"" + item.other() + "\" produces: " + String.join(", ", otherValues)
-              + ". " : "")
-          + "A filter narrows the members a row may draw from, and every row would be left with "
-          + "none.";
-      diagnostics.add(item.at() + shift,
-          Diagnostic.error("TDC225", message, hint, item.line(), item.column()));
-      shift += 1;
+  private Diagnostic neverMatches(
+      String expression,
+      String pool,
+      String field,
+      String other,
+      int line,
+      int column,
+      String enclosing,
+      boolean quoted) {
+    Map<String, List<String>> byField = poolFieldValues.get(pool);
+    List<String> fieldValues = byField == null ? null : byField.get(field);
+    if (fieldValues == null || fieldValues.isEmpty()) {
+      return null;
     }
+    // A name no sequence has is a bare word, and the expression language reads a bare word as its
+    // own text — that is how filter="clinic == North" says "northern only". So it is a set of
+    // exactly one value.
+    //
+    // Inside a pool the names are the pool's own; at the top level they are the run's, which a
+    // pool's fields are not. Read among every name, a field of a pool was a column wherever the
+    // filter stood.
+    boolean isColumn;
+    List<String> columnValues;
+    if (enclosing != null) {
+      isColumn =
+          poolFields.getOrDefault(enclosing, List.of()).contains(other)
+              || rowPoolColumns.getOrDefault(enclosing, List.of()).contains(other);
+      Map<String, List<String>> own = poolFieldValues.get(enclosing);
+      columnValues = own == null ? null : own.get(other);
+    } else {
+      boolean poolOnly = poolFields.values().stream().anyMatch(names -> names.contains(other));
+      isColumn = envNames.contains(other) || (declaredNames.contains(other) && !poolOnly);
+      columnValues = finiteValues.get(other);
+    }
+    // In quotes it is a word whatever the columns are called.
+    isColumn &= !quoted;
+    List<String> otherValues = isColumn ? columnValues : List.of(other);
+    if (otherValues == null || otherValues.isEmpty()) {
+      return null;
+    }
+    // Compared the way `==` compares two texts, so the check cannot refuse a config the run would
+    // have answered. Raw text refused `code == Want` where the members hold 01,02,03 and the
+    // column produces 1,2,3 — the same question written with one extra term matched every row.
+    Set<String> fieldKeys = new HashSet<>();
+    for (String value : fieldValues) {
+      fieldKeys.add(MatchKey.of(value));
+    }
+    if (otherValues.stream().anyMatch(value -> fieldKeys.contains(MatchKey.of(value)))) {
+      return null;
+    }
+    String message =
+        isColumn
+            ? "filter=\"" + expression + "\" can never match — no value \"" + other
+                + "\" produces is a \"" + field + "\" any member of pool \"" + pool
+                + "\" could hold"
+            : "filter=\"" + expression + "\" can never match — no member of pool \"" + pool
+                + "\" holds \"" + field + "\" = \"" + other + "\"";
+    String hint =
+        "\"" + field + "\" is drawn from: " + String.join(", ", fieldValues) + ". "
+            + (isColumn
+                ? "\"" + other + "\" produces: " + String.join(", ", otherValues) + ". "
+                : "")
+            + "A filter narrows the members a row may draw from, and every row would be left with "
+            + "none.";
+    return Diagnostic.error("TDC225", message, hint, line, column);
   }
 
   /**
@@ -3871,10 +4001,6 @@ public final class Validator {
     if ("sequence".equals(place)) {
       return;
     }
-    if ("template".equals(type) && attrs.getOrDefault("value", "").contains("${{")) {
-      checkRowAddressPlace(gen, attrs, place);
-      return;
-    }
     if (!isDerived(type, attrs)) {
       return;
     }
@@ -4222,14 +4348,6 @@ public final class Validator {
       return;
     }
 
-    for (int i = 0; i < gens.size(); i++) {
-      String rowKey = gens.get(i).getOrDefault("row", "").trim();
-      if (!rowKey.isEmpty()) {
-        rowLinkGens.add(
-            new Object[] {rowKey, gens.get(i).getOrDefault("src", "").trim(), genNodes.get(i)});
-      }
-    }
-
     // A <sequence> holds only <gen> (optionally wrapped in <distinct>). A construct that belongs
     // elsewhere is a placement mistake (TDC013), and an invented tag is TDC010 — it used to pass
     // in SILENCE, the run going ahead as if the tag had done something. One walk in document
@@ -4327,7 +4445,6 @@ public final class Validator {
     uniqDraw(open, name, gens);
     uniqDropsGenAttrs(open, name, gens);
     uniqWithDistinct(open, name);
-    rowLinkOrder(gens, genNodes);
 
     // Three readings, and the body says which: every gen named is a compound (several columns, no
     // value of its own), one unnamed gen alone is a simple sequence, and anything else COMPOSES —
@@ -4791,10 +4908,8 @@ public final class Validator {
         return;
       }
       checkGen(gen, place);
-      // A field is declared once its <gen> is checked, before the next one: the reference's
-      // order, which every "Declared above" hint lists.
       if (field != null && currentSequence != null && !currentSequence.isBlank()) {
-        declare(currentSequence + "." + field);
+        fieldsRead.add(currentSequence + "." + field);
       }
       return;
     }
@@ -4910,6 +5025,10 @@ public final class Validator {
   private void checkGen(TDCParser.SelfClosingElementContext gen, String place) {
     Map<String, String> attrs = attributes(gen.attr());
     String type = attrs.get("type");
+    if (!attrs.getOrDefault("row", "").isBlank()) {
+      String pool = walkedPool == null ? null : poolNameOf(walkedPool);
+      rowLinkGens.add(new RowLinks.Member(pool, gen, attrs));
+    }
 
     // The reference's order: what applies to every generator first, then the type, then what
     // the type reads, and the gen's own if= condition last.
@@ -5992,90 +6111,6 @@ public final class Validator {
         pos[0], pos[1]);
   }
 
-  /**
-   * {@code order="sequential"} on SOME members of a {@code row=} link.
-   *
-   * <p>{@code row="k"} exists to keep a record together; {@code order="sequential"} picks a line
-   * by position. Two rules choosing the same line, and only one can win — measured on the files
-   * guide's own users.csv, John was paired with Johnson when John is Smith. Narrow on purpose:
-   * when EVERY member is sequential they agree and the records hold.
-   */
-  private void rowLinkOrder(
-      java.util.List<java.util.Map<String, String>> gens, java.util.List<GenNode> genNodes) {
-    java.util.Map<String, java.util.List<Integer>> links = new java.util.LinkedHashMap<>();
-    for (int i = 0; i < gens.size(); i++) {
-      String key = gens.get(i).getOrDefault("row", "").trim();
-      if (!key.isEmpty()) {
-        links.computeIfAbsent(key, k -> new java.util.ArrayList<>()).add(i);
-      }
-    }
-    for (java.util.Map.Entry<String, java.util.List<Integer>> entry : links.entrySet()) {
-      java.util.List<Integer> group = entry.getValue();
-      if (group.size() < 2) {
-        continue;
-      }
-      java.util.List<Integer> walking = new java.util.ArrayList<>();
-      for (int i : group) {
-        if ("sequential".equals(gens.get(i).getOrDefault("order", "").trim())) {
-          walking.add(i);
-        }
-      }
-      if (walking.isEmpty() || walking.size() == group.size()) {
-        continue;
-      }
-      int plain = group.size() - walking.size();
-      GenNode node = genNodes.get(walking.get(0));
-      int[] pos = at(node.attrs(), "order", node.line(), node.column());
-      error("TDC282",
-          "order=\"sequential\" on part of the row=\"" + entry.getKey() + "\" link: "
-              + walking.size() + " of " + group.size() + " members walk the file in order and "
-              + plain + " pick a line per record, so they stop reading the same line",
-          "row= exists to keep the fields of one record together. Either give every member of the "
-              + "link order=\"sequential\", so they walk in step, or drop it from this one.",
-          pos[0], pos[1]);
-    }
-  }
-
-  /**
-   * Members of one {@code row=} link that read DIFFERENT files.
-   *
-   * <p>One line of one file is what a link is, so two files under one key is not a request the
-   * engine can grant — and the two engines did not agree on how to fail it. The in-memory engine
-   * threw {@code row link "k" cannot mix different file sources}: no code, no line, no file. The
-   * streaming engine granted it, pairing the two files by proportion, which for a 3-row file and
-   * a 2-row file gave ann/10, ann/10, ann/10, cal/20 — a join nobody asked for, printed as data.
-   *
-   * <p>Only {@code src} is compared: two members legitimately read different columns of one file,
-   * and a link is exactly what makes that a record.
-   */
-  private void rowLinkSource() {
-    java.util.Map<String, java.util.List<Object[]>> links = new java.util.LinkedHashMap<>();
-    for (Object[] member : rowLinkGens) {
-      links.computeIfAbsent((String) member[0], k -> new java.util.ArrayList<>()).add(member);
-    }
-    for (java.util.Map.Entry<String, java.util.List<Object[]>> entry : links.entrySet()) {
-      java.util.List<Object[]> group = entry.getValue();
-      if (group.size() < 2) {
-        continue;
-      }
-      String firstSrc = (String) group.get(0)[1];
-      for (int i = 1; i < group.size(); i++) {
-        String src = (String) group.get(i)[1];
-        if (src.equals(firstSrc)) {
-          continue;
-        }
-        GenNode node = (GenNode) group.get(i)[2];
-        int[] pos = at(node.attrs(), "src", node.line(), node.column());
-        error("TDC298",
-            "row=\"" + entry.getKey() + "\" links two different files: this one reads \"" + src
-                + "\" and another member reads \"" + firstSrc + "\"",
-            "A link is one LINE of one file, so there is no line that belongs to both. Point every "
-                + "member of the link at the same src=, or give this one its own row= key.",
-            pos[0], pos[1]);
-      }
-    }
-  }
-
   private void uniqOnComposed(
       TDCParser.OpenCloseElementContext open, String name, List<Map<String, String>> gens) {
     String uniq = attributes(open.attr()).get("uniq");
@@ -6146,6 +6181,12 @@ public final class Validator {
       return;
     }
     List<Map<String, String>> drawn = gens.stream().filter(g -> !g.containsKey("name")).toList();
+    // uniq= trades the fields of a compound between rows, and a field that takes its pack from a
+    // column of its row belongs to that row: a man's name would land beside `female`.
+    if (drawn.isEmpty() && gens.stream().anyMatch(Validator::namesItsPackPerRow)) {
+      uniqUnsupported(open, name, DYNAMIC_ADDRESS, DYNAMIC_ADDRESS_HINT);
+      return;
+    }
     if (drawn.size() != 1) {
       return;
     }
@@ -6176,6 +6217,10 @@ public final class Validator {
     io.github.nickliapin.tdc.model.Config.Gen spec =
         new io.github.nickliapin.tdc.model.Config.Gen(gen.getOrDefault("type", ""), gen);
     String reason = io.github.nickliapin.tdc.engine.UniqSimple.unsupported(spec);
+    if (reason == null && namesItsPackPerRow(gen)) {
+      uniqUnsupported(open, name, DYNAMIC_ADDRESS, DYNAMIC_ADDRESS_HINT);
+      return;
+    }
     if (reason == null && "template".equals(spec.type())) {
       String path = gen.getOrDefault("value", "").trim();
       String local = gen.getOrDefault("local", "").trim();
@@ -6194,6 +6239,18 @@ public final class Validator {
     if (reason != null) {
       uniqUnsupported(open, name, reason, COUNTER_HINT);
     }
+  }
+
+  private static final String DYNAMIC_ADDRESS =
+      "the pack it draws from is named by another column, so the rows draw from different lists "
+          + "and there is no one list to draw without replacement";
+
+  private static final String DYNAMIC_ADDRESS_HINT =
+      "Wrap the sequences whose combination must not repeat in <uniq>…</uniq>: the group keeps "
+          + "each value on a row that names its pack.";
+
+  private static boolean namesItsPackPerRow(Map<String, String> gen) {
+    return "template".equals(gen.get("type")) && gen.getOrDefault("value", "").contains("${{");
   }
 
   private static boolean isCounterType(String type) {
@@ -8106,8 +8163,7 @@ public final class Validator {
         continue;
       }
       if (child.dataElement() != null) {
-        // A `${{Name}}` here reads the row the case is on. Put aside rather than answered now:
-        // mid-walk a column declared below this case does not exist yet.
+        // A `${{Name}}` here reads the row the case is on.
         if (child.dataElement() instanceof TDCParser.DataWithBodyContext data) {
           // Its filters are judged now, as any <data>'s are; only the names wait.
           checkInterpolationFilters(PairedData.restore(data.dataContent().getText()),
@@ -8118,10 +8174,7 @@ public final class Validator {
                   PairedData.restore(data.dataContent().getText()),
                   data.getStart().getLine(),
                   data.getStart().getCharPositionInLine(),
-                  // Inside a pool only what a member may read, declared above this case: a pool is
-                  // filled in declaration order by every engine, so a name below reached the output
-                  // as the text ${{Name}}.
-                  exprScope == null ? null : new LinkedHashSet<>(declaredOrder)));
+                  namesHere()));
         }
         continue;
       }
@@ -8752,6 +8805,9 @@ public final class Validator {
    * data.
    */
   private void checkInterpolationNames(String text, int line, int column) {
+    if (customInject) {
+      return;
+    }
     java.util.regex.Matcher m = INTERPOLATION.matcher(text);
     while (m.find()) {
       String[] parts = m.group(1).split("\\|", -1);
@@ -8833,6 +8889,9 @@ public final class Validator {
    * a glance.
    */
   private void checkInterpolationFilters(String text, int line, int column) {
+    if (customInject) {
+      return;
+    }
     java.util.regex.Matcher m = INTERPOLATION.matcher(text);
     while (m.find()) {
       String[] parts = m.group(1).split("\\|", -1);
@@ -10147,27 +10206,6 @@ public final class Validator {
   }
 
   /**
-   * A template whose address reads another column — {@code common.vehicle.model.${{Brand}}} —
-   * anywhere but as a whole {@code <sequence>}.
-   *
-   * <p>It looks its pack up row by row, which only a whole sequence does. Anywhere else every
-   * engine stopped the run, from a config {@code check} had called valid.
-   */
-  private void checkRowAddressPlace(
-      TDCParser.SelfClosingElementContext gen, Map<String, String> attrs, String place) {
-    String where =
-        "branch".equals(place) && attrs.containsKey("if") ? "carry if=" : placeWhere(place);
-    error("TDC295",
-        "a template whose address holds ${{…}} picks its pack for each row, so it cannot " + where,
-        "part".equals(place) || "field".equals(place)
-            ? "Declare it as a <sequence> of its own and put it into the record where the record "
-                + "is printed: <data>${{Model}}</data>."
-            : "Declare it as a <sequence> of its own, above this one, and use it by name in a "
-                + "<case>: <case><data>${{Model}}</data></case>.",
-        at(gen, "value")[0], at(gen, "value")[1]);
-  }
-
-  /**
    * The columns named inside an address: declared above, as a formula's are.
    *
    * <p>A name that is no column used to pass, and then the run looked for a pack called {@code
@@ -10175,10 +10213,22 @@ public final class Validator {
    * found it and the in-memory one did not.
    */
   private void checkAddressNames(TDCParser.SelfClosingElementContext gen, String address) {
-    java.util.regex.Matcher m = INTERPOLATION.matcher(address);
-    while (m.find()) {
-      String name = m.group(1).split("\\|", -1)[0].trim();
-      if (name.isEmpty() || declaredOrder.contains(name) || Checks.isRowBuiltin(name)) {
+    for (String name : ReadAbove.addressColumns(address)) {
+      boolean isAbove = declaredOrder.contains(name);
+      if (isAbove && valuelessNames.contains(name)) {
+        List<String> fields =
+            declaredOrder.stream()
+                .filter(n -> n.startsWith(name + "."))
+                .map(n -> "${{" + n + "}}")
+                .toList();
+        error("TDC229",
+            "\"" + name + "\" in value= is a record of several fields — it has no value of its own"
+                + " to put in an address",
+            "Name one of its fields: " + String.join(", ", fields) + ".",
+            at(gen, "value")[0], at(gen, "value")[1]);
+        continue;
+      }
+      if (isAbove || Checks.isRowBuiltin(name)) {
         continue;
       }
       errorNear("TDC240", "\"" + name + "\" in value= is not a sequence declared above this one",

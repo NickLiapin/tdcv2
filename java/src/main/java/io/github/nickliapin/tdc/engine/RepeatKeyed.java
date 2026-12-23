@@ -3,6 +3,7 @@ package io.github.nickliapin.tdc.engine;
 import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.generators.Imperfections;
 import io.github.nickliapin.tdc.generators.Repeat;
+import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.prng.Permute;
 import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.prng.Seekable;
@@ -10,6 +11,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.function.IntFunction;
+import java.util.function.LongFunction;
+import java.util.function.Supplier;
 
 /**
  * {@code repeat=} built in memory the way the streaming engine builds it.
@@ -17,8 +22,9 @@ import java.util.Map;
  * <p>A repeating column has two deals, not one. How MANY values a row keeps is dealt from the
  * lengths deck ({@code #replen}, see {@link Repeat#deal}), by the row's number in its group. What
  * those values ARE then depends on the generator: a list is dealt from a values deck over the slot
- * space and read at the row's slots, while anything drawn takes one seekable sub-stream per
- * element, {@code #e0}, {@code #e1}, and so on.
+ * space and read at the row's slots — and so is a pack whose body keeps a share — while anything
+ * drawn takes one seekable sub-stream per element, {@code #e0}, {@code #e1}, and so on, with
+ * whatever share it declares dealt over the slots (see {@link RepeatShares}).
  *
  * <p>Both halves are keyed by {@code (seed, streamId)} and mirror the reference's {@code
  * repeat-keyed.ts}. A build with nothing to key by — an inline generator inside a pack body — is
@@ -29,12 +35,21 @@ final class RepeatKeyed {
   private RepeatKeyed() {}
 
   /**
-   * One element of one row: the row, the element's own stream and generator, and a one-slot flag
-   * for {@code anomaly=}.
+   * What one element of a repeating column is built from.
+   *
+   * @param gen the generator that draws it
+   * @param row the row it stands on
+   * @param streamId its own stream, and {@code prng} the draws of it
+   * @param walk what writes it when it is a pattern with weighted choices, or {@code null}
+   * @param flag one slot, for saying that {@code anomaly=} spiked it
    */
-  interface Element {
-    String build(int row, String elementId, Prng.Sfc32 prng, boolean[] flag);
-  }
+  record Element(
+      Config.Gen gen,
+      int row,
+      String streamId,
+      Prng.Sfc32 prng,
+      Function<Prng.Sfc32, String> walk,
+      boolean[] flag) {}
 
   /** One element of a LISTED row: the row it belongs to, its raw value, and its index in the row. */
   interface Modifier {
@@ -53,32 +68,42 @@ final class RepeatKeyed {
       PerRow.Stream stream,
       String seed,
       String streamId,
-      String genType,
-      Element element,
+      Config.Gen single,
+      int regexMaxLength,
+      Function<Element, String> build,
       List<String> flagTextOut) {
     Repeat.Deal deal = Repeat.deal(spec, seed, streamId);
+    LongFunction<Config.Gen> groupAt = RepeatShares.lengthGroupAt(single, seed, streamId);
+    Supplier<Function<Prng.Sfc32, String>> walks =
+        RepeatShares.elementWalks(single, regexMaxLength, seed, streamId);
     List<String> out = new ArrayList<>(count);
     for (int i = 0; i < count; i++) {
       int row = stream == null ? i : stream.rowAt(i);
-      int keep = deal.keepAt(i);
+      Repeat.Slots slots = groupAt == null ? new Repeat.Slots(deal.keepAt(i), 0) : deal.at(i);
+      int keep = slots.keep();
       List<String> parts = new ArrayList<>(keep);
       List<String> marks = new ArrayList<>(keep);
       for (int k = 0; k < keep; k++) {
         boolean[] flag = new boolean[1];
         final int at = k;
         final int atRow = row;
+        Config.Gen drawn = groupAt == null ? single : groupAt.apply(slots.start() + k);
+        Function<Prng.Sfc32, String> walk = walks == null ? null : walks.get();
         // A drawn generator has no pool to draw down, so `distinct` is rejection sampling on
         // fresh sub-streams — the same ids the reference uses, so the two agree value for value.
         // The element's stream travels with it, so whatever the element is built from can key
         // off it the way the streaming engine's one-row build does.
-        java.util.function.Function<String, String> drawAt =
+        Function<String, String> drawAt =
             suffix -> {
               String elementId = streamId + "#e" + at + suffix;
-              return element.build(atRow, elementId, Seekable.generator(seed, elementId, atRow), flag);
+              return build.apply(
+                  new Element(
+                      drawn, atRow, elementId, Seekable.generator(seed, elementId, atRow), walk,
+                      flag));
             };
         parts.add(
             spec.distinct()
-                ? Repeat.redrawUntilFresh(parts, genType, drawAt)
+                ? Repeat.redrawUntilFresh(parts, single, drawAt)
                 : drawAt.apply(""));
         marks.add(flag[0] ? "true" : "false");
       }
@@ -118,43 +143,117 @@ final class RepeatKeyed {
     ElementDraw distinctAt = spec.distinct() ? elementUniforms(seed, streamId, "#dist", spec.max()) : null;
     double[] distinctWeights = spec.distinct() ? asDoubles(weights) : null;
 
-    List<String> out = new ArrayList<>(count);
-    for (int i = 0; i < count; i++) {
-      int row = stream == null ? i : stream.rowAt(i);
-      List<String> raws;
-      if (distinctAt != null) {
-        int[] at = {0};
-        raws =
-            Repeat.drawDistinct(
+    return laidOut(
+        spec,
+        count,
+        stream,
+        i -> {
+          int row = stream == null ? i : stream.rowAt(i);
+          if (distinctAt != null) {
+            int[] at = {0};
+            return Repeat.drawDistinct(
                 values,
                 distinctWeights,
                 deal.keepAt(i),
                 () -> distinctAt.at(row, at[0]++),
                 "the value list");
-      } else {
-        Repeat.Slots slots = deal.at(i);
-        raws = new ArrayList<>(slots.keep());
-        for (int k = 0; k < slots.keep(); k++) {
-          int v = deck.categoryAt(slots.start() + k);
-          raws.add(v < values.size() ? values.get(v) : "");
-        }
-      }
-      List<String> parts = new ArrayList<>(raws.size());
-      for (int k = 0; k < raws.size(); k++) {
-        parts.add(modify == null ? raws.get(k) : modify.apply(row, raws.get(k), k));
-      }
-      out.add(Repeat.join(parts, spec));
-      // The label of each element, parallel to the values, exactly as a drawn repeat labels its
-      // own. This path used to leave the flag column empty.
+          }
+          Repeat.Slots slots = deal.at(i);
+          List<String> raws = new ArrayList<>(slots.keep());
+          for (int k = 0; k < slots.keep(); k++) {
+            int v = deck.categoryAt(slots.start() + k);
+            raws.add(v < values.size() ? values.get(v) : "");
+          }
+          return raws;
+        },
+        modify,
+        flag,
+        flagTextOut);
+  }
+
+  /**
+   * A repeating column over a pack whose BODY keeps a share of its own.
+   *
+   * <p>{@code overSlots} builds the body over the slots, one cell per element, and a row reads the
+   * slots its length deal gave it. Built an element at a time, the share came down to chance.
+   */
+  static List<String> buildBody(
+      Repeat.Spec spec,
+      int count,
+      PerRow.Stream stream,
+      String seed,
+      String streamId,
+      IntFunction<List<String>> overSlots,
+      Modifier modify,
+      ElementFlag flag,
+      List<String> flagTextOut) {
+    Repeat.Deal deal = Repeat.deal(spec, seed, streamId);
+    Repeat.Slots end = count > 0 ? deal.at(count - 1) : new Repeat.Slots(0, 0);
+    int slots = Math.toIntExact(end.start() + end.keep());
+    List<String> cells = slots == 0 ? List.of() : overSlots.apply(slots);
+    return laidOut(
+        spec,
+        count,
+        stream,
+        i -> {
+          Repeat.Slots own = deal.at(i);
+          int from = Math.toIntExact(own.start());
+          return cells.subList(from, from + own.keep());
+        },
+        modify,
+        flag,
+        flagTextOut);
+  }
+
+  /**
+   * A repeating column whose elements were LAID OUT over the slot space rather than drawn.
+   *
+   * <p>{@code rawsAt} answers with the elements of the row at a position, and every modifier takes
+   * them one by one. {@code flagTextOut} receives one label per element, parallel to the values,
+   * exactly as a drawn repeat labels its own. This path used to leave the flag column empty.
+   */
+  private static List<String> laidOut(
+      Repeat.Spec spec,
+      int count,
+      PerRow.Stream stream,
+      IntFunction<List<String>> rawsAt,
+      Modifier modify,
+      ElementFlag flag,
+      List<String> flagTextOut) {
+    List<String> out = new ArrayList<>(count);
+    for (int i = 0; i < count; i++) {
+      int row = stream == null ? i : stream.rowAt(i);
+      List<String> raws = rawsAt.apply(i);
+      out.add(Repeat.join(modified(raws, row, modify), spec));
       if (flag != null && flagTextOut != null) {
-        List<String> marks = new ArrayList<>(raws.size());
-        for (int k = 0; k < raws.size(); k++) {
-          marks.add(String.valueOf(flag.at(row, raws.get(k), k)));
-        }
-        flagTextOut.add(String.join(spec.separator(), marks));
+        flagTextOut.add(marks(raws, row, flag, spec));
       }
     }
     return out;
+  }
+
+  /** The elements of a row, each through the column's modifier. */
+  static List<String> modified(List<String> raws, int row, Modifier modify) {
+    if (modify == null) {
+      return raws;
+    }
+    List<String> parts = new ArrayList<>(raws.size());
+    for (int k = 0; k < raws.size(); k++) {
+      parts.add(modify.apply(row, raws.get(k), k));
+    }
+    return parts;
+  }
+
+  /**
+   * The label of each element of a row. A parallel list of true/false, never a running total, so
+   * it joins with the separator alone.
+   */
+  static String marks(List<String> raws, int row, ElementFlag flag, Repeat.Spec spec) {
+    List<String> marks = new ArrayList<>(raws.size());
+    for (int k = 0; k < raws.size(); k++) {
+      marks.add(String.valueOf(flag.at(row, raws.get(k), k)));
+    }
+    return String.join(spec.separator(), marks);
   }
 
   /** Whether element {@code k} of {@code row}, dealt {@code raw}, was spiked and kept. */

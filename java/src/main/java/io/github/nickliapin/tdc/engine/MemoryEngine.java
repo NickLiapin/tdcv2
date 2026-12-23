@@ -30,6 +30,7 @@ import io.github.nickliapin.tdc.parser.ConfigBuilder;
 import io.github.nickliapin.tdc.parser.generated.TDCParser;
 import io.github.nickliapin.tdc.sequence.Assertions;
 import io.github.nickliapin.tdc.sequence.Composed;
+import io.github.nickliapin.tdc.sequence.DistinctRepair;
 import io.github.nickliapin.tdc.sequence.ListItems;
 import io.github.nickliapin.tdc.sequence.Pool;
 import io.github.nickliapin.tdc.prng.Permute;
@@ -1626,39 +1627,7 @@ public final class MemoryEngine {
         continue;
       }
 
-      // `common.vehicle.model.${{Brand}}` — the pack to draw from is decided by another
-      // column, so the address is not known until the row is. Built here rather than in the
-      // generator, because this is the only place the sibling columns exist.
-      // Each row draws from its own keyed stream, so the streaming engines build the same row the
-      // same way.
       DateKeeper kept = new DateKeeper(measured, spec.name());
-      if (isDynamicTemplate(spec.gen())) {
-        List<String> produced = new ArrayList<>(applicable);
-        List<Long> collected = kept.ofValue();
-        for (int row : rows) {
-          produced.add(
-              dynamicTemplateRow(
-                  spec.gen(),
-                  spec.name(),
-                  row,
-                  columns::containsKey,
-                  name -> {
-                    String[] column = columns.get(name);
-                    return column == null || row >= column.length ? null : column[row];
-                  },
-                  packs,
-                  config,
-                  nowMillis,
-                  baseDir,
-                  collected));
-          // A row whose address named a list has a text and no date.
-          Instants.fill(collected, produced.size());
-        }
-        kept.publish(instants, rows, count);
-        columns.putDrawn(spec.name(), spec.gen(), spread(rows, produced, count));
-        continue;
-      }
-
       // A single column cannot be both proportional and unique, so — unlike the
       // compound path, which only rearranges — uniq changes the draw: without
       // replacement, one PRNG draw per pick (UniqSimple).
@@ -1829,10 +1798,12 @@ public final class MemoryEngine {
         continue;
       }
       Map<String, String[]> repaired = new LinkedHashMap<>();
+      Map<String, java.util.function.Predicate<String>> missed = new LinkedHashMap<>();
       // For a member that keeps something beside its text: each row drawn again.
       Map<String, Map<Integer, SettledCells.Drawn>> redrawn = new LinkedHashMap<>();
       for (String name : members) {
         repaired.put(name, columns.get(name).clone());
+        missed.put(name, DistinctRepair.missingTextOf(DistinctRepair.cellGens(byName.get(name))));
         if (columns.items.containsKey(name) || instants.containsKey(name)) {
           redrawn.put(name, new HashMap<>());
         }
@@ -1845,33 +1816,34 @@ public final class MemoryEngine {
           if (value == null) {
             continue; // a row this sequence does not apply to
           }
-          int attempts = 0;
-          while (seen.contains(value)) {
-            if (attempts >= DISTINCT_FUSE) {
-              throw new IllegalStateException(
-                  "<distinct> across sequences: could not find a value for sequence \""
-                      + name
-                      + "\" different from the others after "
-                      + DISTINCT_FUSE
-                      + " attempts — its source likely has too few distinct values.");
-            }
-            attempts++;
-            // Named for the sequence and the attempt, and told its row, exactly as in the
-            // streaming engines, so the replacement is the same value on all of them.
-            PerRow.Stream stream =
-                PerRow.Stream.oneRow(config.seed(), name + "#ed" + attempts, i)
-                    .withInstants(readerOf(instants));
-            SettledCells.Drawn drawn =
-                oneScalar(
-                    byName.get(name), packs, config, nowMillis, baseDir, Siblings.of(columns),
-                    stream);
-            value = drawn.value();
-            if (redrawn.containsKey(name)) {
-              redrawn.get(name).put(i, drawn);
-            }
-          }
-          values[i] = value;
-          seen.add(value);
+          int row = i;
+          values[i] =
+              DistinctRepair.settle(
+                  seen,
+                  value,
+                  missed.get(name),
+                  attempt -> {
+                    // Named for the sequence and the attempt, and told its row, exactly as in the
+                    // streaming engines, so the replacement is the same value on all of them.
+                    PerRow.Stream stream =
+                        PerRow.Stream.oneRow(config.seed(), name + "#ed" + attempt, row)
+                            .withInstants(readerOf(instants));
+                    SettledCells.Drawn drawn =
+                        oneScalar(
+                            byName.get(name), packs, config, nowMillis, baseDir,
+                            Siblings.of(columns), stream);
+                    if (redrawn.containsKey(name)) {
+                      redrawn.get(name).put(row, drawn);
+                    }
+                    return drawn.value();
+                  },
+                  attempts ->
+                      new IllegalStateException(
+                          "<distinct> across sequences: could not find a value for sequence \""
+                              + name
+                              + "\" different from the others after "
+                              + attempts
+                              + " attempts — its source likely has too few distinct values."));
         }
       }
       // A row the group left alone keeps what stands beside its text; one it drew again has what
@@ -1953,7 +1925,8 @@ public final class MemoryEngine {
       String label = String.join(" × ", members);
       Map<Integer, List<String>> byRow = new LinkedHashMap<>();
 
-      List<String> subjects = subjectsOf(members, byName);
+      List<String> subjects =
+          BoundColumns.ofGroup(members, byName, columns::containsKey, config.inject());
       List<List<Integer>> blocks = partitionRows(rows, subjects, columns);
       List<Integer> blockSizes = new ArrayList<>();
       for (List<Integer> b : blocks) {
@@ -1963,16 +1936,20 @@ public final class MemoryEngine {
        * Dealt before any block is looked at, so each one gets a fair share of every value rather
        * than whichever ones fell into it.
        *
-       * TWO members are held back, for two different reasons. A `<switch>` answers the subject of
-       * its own row, so moving it would put a male name in a female row. And the SUBJECT itself is
-       * what the blocks were cut by: deal it and the block no longer describes the rows in it. One
-       * block means nothing was cut and the deal is skipped — it is NOT a no-op there, it regroups
-       * the column by value and so changes the arrangement.
+       * TWO kinds of member are held back, for two different reasons. A `<switch>` answers the
+       * subject of its own row (and see BoundColumns for what else does), so moving it would put a
+       * male name in a female row. And the SUBJECT itself is what the blocks were cut by: deal it
+       * and the block no longer describes the rows in it. One block means nothing was cut and the
+       * deal is skipped — it is NOT a no-op there, it regroups the column by value and so changes
+       * the arrangement.
        */
       List<List<List<String>>> dealt = new ArrayList<>();
       for (String name : members) {
         Config.SequenceSpec spec = byName.get(name);
-        boolean free = spec != null && spec.switchSpec() == null && !subjects.contains(name);
+        boolean free =
+            spec != null
+                && BoundColumns.of(spec, config.inject()).isEmpty()
+                && !subjects.contains(name);
         if (blocks.size() > 1 && free) {
           List<String> whole = new ArrayList<>(rows.size());
           for (int row : rows) {
@@ -2224,24 +2201,6 @@ public final class MemoryEngine {
   }
 
   /**
-   * The subjects the group's {@code <switch>} members are keyed by, in order, without repeats.
-   *
-   * <p>Empty when no member is a switch, which is the ordinary case and leaves the behaviour
-   * exactly as it was.
-   */
-  private static List<String> subjectsOf(
-      List<String> members, Map<String, Config.SequenceSpec> byName) {
-    List<String> subjects = new ArrayList<>();
-    for (String name : members) {
-      Config.SequenceSpec spec = byName.get(name);
-      if (spec != null && spec.switchSpec() != null && !subjects.contains(spec.switchSpec().on())) {
-        subjects.add(spec.switchSpec().on());
-      }
-    }
-    return subjects;
-  }
-
-  /**
    * Spread one member's values across the blocks before anything is arranged inside them.
    *
    * <p>A {@code text} list is laid out in exact shares over the WHOLE column, and then a
@@ -2463,9 +2422,6 @@ public final class MemoryEngine {
     return built.isEmpty() ? "" : built.get(0);
   }
 
-  /** How many redraws a {@code <distinct>} field gets before its source is called too small. */
-  static final int DISTINCT_FUSE = 1000;
-
   /**
    * {@code <distinct>} — fields inside one group must differ from each other within a row.
    *
@@ -2473,9 +2429,8 @@ public final class MemoryEngine {
    * city of residence come from the same list and are usually different; without this they
    * coincide about as often as the list is short.
    *
-   * <p>Every attempt has a stream of its own, so the result stays deterministic. The fuse is there
-   * because a one-value list can never satisfy two fields, and spinning forever would say far
-   * less than naming the problem.
+   * <p>Every attempt has a stream of its own, so the result stays deterministic. What counts as a
+   * collision, and when to give up, is {@link DistinctRepair}'s.
    *
    * <p>A pack body is repaired the same way, under the seed the body is built with: a Spanish or
    * Portuguese full name is two given names and two surnames, each pair {@code <distinct>}.
@@ -2497,8 +2452,10 @@ public final class MemoryEngine {
       Siblings others,
       java.util.function.Function<String, java.util.function.IntFunction<Long>> instants) {
     Map<String, Config.Gen> genByField = new LinkedHashMap<>();
+    Map<String, java.util.function.Predicate<String>> missed = new LinkedHashMap<>();
     for (Config.Field field : spec.fields()) {
       genByField.put(field.name(), field.gen());
+      missed.put(field.name(), DistinctRepair.missingTextOf(List.of(field.gen())));
     }
 
     for (List<String> group : spec.distinctGroups()) {
@@ -2517,39 +2474,40 @@ public final class MemoryEngine {
         for (String fieldName : fields) {
           List<String> values = produced.get(fieldName);
           Config.Gen gen = genByField.get(fieldName);
-          String value = values.get(i);
-          int attempts = 0;
-          while (seen.contains(value)) {
-            if (attempts >= DISTINCT_FUSE) {
-              throw new IllegalStateException(
-                  "<distinct> in sequence \""
-                      + spec.name()
-                      + "\": could not find a value for field \""
-                      + fieldName
-                      + "\" different from the others after "
-                      + DISTINCT_FUSE
-                      + " attempts — its source likely has too few distinct values.");
-            }
-            attempts++;
-            // Each attempt has a stream of its own, named for the field and the attempt number —
-            // the same names the streaming engine redraws under, so both engines land on the
-            // same replacement.
-            int row = i < rows.size() ? rows.get(i) : i;
-            String stream = spec.name() + "." + fieldName + "#d" + attempts;
-            List<Long> one = Instants.collect(dates.containsKey(fieldName));
-            value =
-                oneRowValues(
-                        gen, Seekable.generator(config.seed(), stream, row), packs, config,
-                        nowMillis, baseDir, others,
-                        PerRow.Stream.oneRow(config.seed(), stream, row).withInstants(instants),
-                        null, one)
-                    .get(0);
-            if (one != null) {
-              dates.get(fieldName).set(i, Instants.only(one));
-            }
-          }
-          values.set(i, value);
-          seen.add(value);
+          int at = i;
+          int row = i < rows.size() ? rows.get(i) : i;
+          values.set(
+              i,
+              DistinctRepair.settle(
+                  seen,
+                  values.get(i),
+                  missed.get(fieldName),
+                  attempt -> {
+                    // Named for the field and the attempt number — the names the streaming engine
+                    // redraws under, so both engines land on the same replacement.
+                    String stream = spec.name() + "." + fieldName + "#d" + attempt;
+                    List<Long> one = Instants.collect(dates.containsKey(fieldName));
+                    String drawn =
+                        oneRowValues(
+                            gen, Seekable.generator(config.seed(), stream, row), packs, config,
+                            nowMillis, baseDir, others,
+                            PerRow.Stream.oneRow(config.seed(), stream, row).withInstants(instants),
+                            null, one)
+                        .get(0);
+                    if (one != null) {
+                      dates.get(fieldName).set(at, Instants.only(one));
+                    }
+                    return drawn;
+                  },
+                  attempts ->
+                      new IllegalStateException(
+                          "<distinct> in sequence \""
+                              + spec.name()
+                              + "\": could not find a value for field \""
+                              + fieldName
+                              + "\" different from the others after "
+                              + attempts
+                              + " attempts — its source likely has too few distinct values.")));
         }
       }
     }
@@ -3246,20 +3204,34 @@ public final class MemoryEngine {
     // is the streaming engine's own split. A build with no column of its own — an inline generator
     // inside a pack body — keys both decks by a draw and takes the same road.
     PerRow.Draws draws = PerRow.layoutDraws(stream, count, prng);
+    RepeatKeyed.Modifier modify = elementModifier(gen, repeat, draws.seed(), draws.id());
+    RepeatKeyed.ElementFlag flags =
+        flagTextOut == null
+            ? null
+            : RepeatKeyed.elementFlag(gen.attrs(), repeat, draws.seed(), draws.id());
     Listed listed = listedValues(gen, packs, config, baseDir);
     if (listed != null) {
       return RepeatKeyed.buildLayout(
+          repeat, listed.values(), listed.weights(), count, stream, draws.seed(), draws.id(),
+          modify, flags, flagTextOut);
+    }
+    // A pack whose own body keeps a share is built over the slots — but not under `distinct`, where
+    // a cell chooses its values rather than being dealt them.
+    if (!repeat.distinct() && packNeedsWholeColumn(element, packs, config)) {
+      Config.Gen bare = new Config.Gen(gen.type(), NumberGen.withoutModifiers(element.attrs()));
+      Config keyed = config.override(null, draws.seed(), null);
+      return RepeatKeyed.buildBody(
           repeat,
-          listed.values(),
-          listed.weights(),
           count,
           stream,
           draws.seed(),
           draws.id(),
-          elementModifier(gen, repeat, draws.seed(), draws.id()),
-          flagTextOut == null
-              ? null
-              : RepeatKeyed.elementFlag(gen.attrs(), repeat, draws.seed(), draws.id()),
+          slots ->
+              columnValues(
+                  bare, slots, prng, packs, keyed, nowMillis, baseDir, rowLinks,
+                  new PerRow.Stream(draws.seed(), draws.id(), null), null, siblings),
+          modify,
+          flags,
           flagTextOut);
     }
     return RepeatKeyed.buildDraws(
@@ -3268,21 +3240,21 @@ public final class MemoryEngine {
         stream,
         draws.seed(),
         draws.id(),
-        gen.type(),
+        element,
+        config.regexMaxLength(),
         // One element of ONE row, told which row and which element stream it is, as the streaming
         // engine's one-row build is: a pack body seeds itself from them, and a distribution reads
         // its parameter off the row. Without them every element seeded a pack body alike — one
         // e-mail address repeated down the column — and a parameter naming a sibling had no row to
         // read.
-        (row, elementId, elementPrng, flag) -> {
-          List<String> done =
-              finish(
-                  generate(
-                      element, 1, elementPrng, packs, config, nowMillis, baseDir, rowLinks, null,
-                      siblings, position -> row, elementId, true),
-                  element.attrs(),
-                  elementPrng,
-                  flag);
+        e -> {
+          List<String> drawn =
+              e.walk() != null
+                  ? List.of(e.walk().apply(e.prng()))
+                  : generate(
+                      e.gen(), 1, e.prng(), packs, config, nowMillis, baseDir, rowLinks, null,
+                      siblings, position -> e.row(), e.streamId(), true);
+          List<String> done = finish(drawn, e.gen().attrs(), e.prng(), e.flag());
           return done.isEmpty() ? "" : done.get(0);
         },
         flagTextOut);
@@ -3360,17 +3332,9 @@ public final class MemoryEngine {
     for (int i = 0; i < count; i++) {
       int row = stream == null ? i : stream.rowAt(i);
       List<String> raws = plain.apply(i);
-      List<String> parts = new ArrayList<>(raws.size());
-      for (int k = 0; k < raws.size(); k++) {
-        parts.add(modify == null ? raws.get(k) : modify.apply(row, raws.get(k), k));
-      }
-      out.add(Repeat.join(parts, spec));
+      out.add(Repeat.join(RepeatKeyed.modified(raws, row, modify), spec));
       if (flag != null) {
-        List<String> marks = new ArrayList<>(raws.size());
-        for (int k = 0; k < raws.size(); k++) {
-          marks.add(String.valueOf(flag.at(row, raws.get(k), k)));
-        }
-        flagTextOut.add(String.join(spec.separator(), marks));
+        flagTextOut.add(RepeatKeyed.marks(raws, row, flag, spec));
       }
     }
     return out;
@@ -4452,42 +4416,42 @@ public final class MemoryEngine {
 
   /** Lay dense produced values back over the full row range, leaving filtered rows null. */
   /** A {@code <gen type="template">} whose address interpolates a field, resolved per row. */
-  static boolean isDynamicTemplate(Config.Gen gen) {
+  private static boolean isDynamicTemplate(Config.Gen gen) {
     return gen != null && "template".equals(gen.type()) && gen.attr("value", "").contains("${{");
   }
 
   /**
-   * Row {@code row} of a template whose address names another column, in the column {@code
-   * column}.
+   * Row {@code row} of a template whose address names another column: the address interpolated from
+   * the row, and one value drawn from {@code prng}.
    *
    * <p>The row decides where its value comes from: a car's model list depends on its make, a
    * region's cities on its country. That is the difference between data that is merely plausible
    * per column and data that holds together across a record.
    *
-   * <p>One row at a time, necessarily — the address changes with it — and only on the rows the
-   * parent selected, so a filtered-out row draws nothing rather than drawing from whatever
-   * address an empty interpolation happens to produce. The row draws from the column's own
-   * stream keyed by the row, like every other drawn column: a row's value does not depend on how
-   * many draws the columns above it made, and the streaming engines build the row alone with
-   * this same call, so the bytes are the same.
+   * <p>It is a generator like any other: {@link #generate} calls this for the rows it is building,
+   * wherever the {@code <gen>} stands — a whole sequence, a field, a part of a composed value, a
+   * {@code <case>}, an {@code if=} branch, an element of a {@code repeat=} list — and {@code
+   * missing=}, {@code mask=} and the rest are applied to what it returns. It used to be built by
+   * the sequence that held it, so every other place passed {@code check} and stopped the run. Built
+   * one row at a time, {@code prng} is the row's own stream, and a row's value does not depend on
+   * the rows or the columns before it.
    */
-  static String dynamicTemplateRow(
+  private static String dynamicTemplateAt(
       Config.Gen gen,
-      String column,
       int row,
-      java.util.function.Predicate<String> has,
-      java.util.function.Function<String, String> valueOf,
+      Prng.Sfc32 prng,
       DataPacks packs,
       Config config,
       long nowMillis,
       Path baseDir,
+      Siblings siblings,
+      String streamId,
       List<Long> instants) {
     String template = gen.attr("value", "");
     String locale = gen.attrs().getOrDefault("local", config.locale());
     if (locale.isBlank()) {
       locale = config.locale();
     }
-    Prng.Sfc32 prng = Seekable.generator(config.seed(), column, row);
     // An attribute names a column with ${{…}} whatever marker the printed text uses.
     String address =
         Interpolate.apply(
@@ -4496,12 +4460,12 @@ public final class MemoryEngine {
             new Interpolate.Lookup() {
               @Override
               public boolean has(String name) {
-                return has.test(name);
+                return siblings != null && siblings.has().test(name);
               }
 
               @Override
               public String value(String name) {
-                String v = valueOf.apply(name);
+                String v = siblings.at().apply(name, row);
                 return v == null ? "" : v;
               }
             });
@@ -4531,13 +4495,13 @@ public final class MemoryEngine {
     if (listed != null) {
       return listed.values().get((int) Math.floor(prng.next() * listed.values().size()));
     }
+    // A pack's body is built as one row of the address the row named: seeded by the column and the
+    // row, so a pack nested in it does not answer every row alike.
     Config.Gen resolved = new Config.Gen("template", withValue(gen.attrs(), address));
-    // The body of a pack that ships a rule is seeded by the column and the row, like any body built for
-    // one row. Without them every row that named the same pack got the same value.
     List<String> built =
         generate(
             resolved, 1, prng, packs, config, nowMillis, baseDir, new LinkedHashMap<>(), instants,
-            null, position -> row, column, true);
+            siblings, position -> row, streamId, true);
     return built.isEmpty() ? "" : built.get(0);
   }
 
@@ -4958,6 +4922,18 @@ public final class MemoryEngine {
       }
       case "template" -> {
         String path = gen.attr("value", "");
+        if (isDynamicTemplate(gen)) {
+          List<String> chosen = new ArrayList<>(count);
+          for (int i = 0; i < count; i++) {
+            chosen.add(
+                dynamicTemplateAt(
+                    gen, rowAt == null ? i : rowAt.applyAsInt(i), prng, packs, config, nowMillis,
+                    baseDir, siblings, streamId, instants));
+            // A row whose address named a list has a text and no date.
+            Instants.fill(instants, chosen.size());
+          }
+          return chosen;
+        }
         // Two template paths are generators rather than lists. They are resolved before the
         // pack registry is consulted, which is why no pack file is named after them.
         if ("person.b_day".equals(path)) {

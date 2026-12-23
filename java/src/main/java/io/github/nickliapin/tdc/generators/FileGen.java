@@ -675,6 +675,30 @@ public final class FileGen {
     return resolved.charAt(0);
   }
 
+  /** How a generator cuts its file into lines and cells — see {@link #csvReading}. */
+  public record CsvReading(char delimiter, boolean skipHeader) {}
+
+  /**
+   * How a generator cuts its file into lines and cells: what two members of a {@code row=} link
+   * have to agree on to be reading one record. Null when {@code header=}, {@code delimiter=} or
+   * {@code column=} is not a value the run accepts, which is reported on its own.
+   */
+  public static CsvReading csvReading(Map<String, String> attrs) {
+    String column = trimToNull(attrs.get("column"));
+    if (column == null && attrs.containsKey("column")) {
+      return null;
+    }
+    try {
+      return new CsvReading(
+          parseDelimiter(attrs.get("delimiter")),
+          parseHeaderFlag(attrs.get("header"))
+              || column == null
+              || !column.matches("^[1-9][0-9]*$"));
+    } catch (IllegalArgumentException e) {
+      return null;
+    }
+  }
+
   private static boolean parseHeaderFlag(String value) {
     if (value == null) {
       return false;

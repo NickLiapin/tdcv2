@@ -50,7 +50,7 @@ final class StreamReads {
   }
 
   /** {@code name}'s elements on a row when it can hold a list, or {@code null}. */
-  private List<String> itemsAt(String name, int row) {
+  List<String> itemsAt(String name, int row) {
     IntFunction<List<String>> elements = items.apply(name);
     return elements == null ? null : elements.apply(row);
   }

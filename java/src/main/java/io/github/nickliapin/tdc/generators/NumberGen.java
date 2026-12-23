@@ -263,14 +263,20 @@ public final class NumberGen {
    * missing=} blanked about half the rows instead of the share asked for.
    */
   public static Map<String, String> pinLength(Map<String, String> attrs, LengthChoice group) {
-    Map<String, String> out = new java.util.LinkedHashMap<>();
-    for (Map.Entry<String, String> entry : attrs.entrySet()) {
-      if (!"percent".equals(entry.getKey())
-          && !"length".equals(entry.getKey())
-          && !VALUE_MODIFIERS.contains(entry.getKey())) {
-        out.put(entry.getKey(), entry.getValue());
-      }
-    }
+    return withoutModifiers(withLength(attrs, group));
+  }
+
+  /** The same attributes, the value left as it is drawn. */
+  public static Map<String, String> withoutModifiers(Map<String, String> attrs) {
+    Map<String, String> out = new java.util.LinkedHashMap<>(attrs);
+    out.keySet().removeAll(VALUE_MODIFIERS);
+    return out;
+  }
+
+  /** The attributes held to ONE length group, modifiers and all: an element of a list takes its own. */
+  public static Map<String, String> withLength(Map<String, String> attrs, LengthChoice group) {
+    Map<String, String> out = new java.util.LinkedHashMap<>(attrs);
+    out.remove("percent");
     out.put(
         "length",
         group.min() == group.max()

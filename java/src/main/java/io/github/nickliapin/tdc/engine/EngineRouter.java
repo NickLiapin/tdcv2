@@ -135,13 +135,6 @@ public final class EngineRouter {
     // No mode at all means disk: a config says how big its run is, not how to hold it, and the
     // engine that can stream is the right default for a generator whose whole point is volume.
 
-    // A compound FIELD whose template address names a field. A whole column of that shape
-    // streams — each row resolves its own address and draws keyed by the row — but a field of a
-    // compound is built with its record, on the in-memory engine's path.
-    String dynamic = dynamicTemplateOwner(config);
-    if (dynamic != null) {
-      return new Choice(1, "\"" + dynamic + "\" picks its pack per row");
-    }
     // weight= with row= draws a linked record to an exact quota, which needs the global total.
     String weightedRow = genAnywhere(config, EngineRouter::linksWeightedRow);
     if (weightedRow != null) {
@@ -387,19 +380,6 @@ public final class EngineRouter {
   /** {@code common.vehicle.model.${{Brand}}} — an address that is not known until the row is. */
   private static boolean isDynamic(String value) {
     return value.contains("${{");
-  }
-
-  /** The first compound whose field is a template that interpolates a field, or null. */
-  private static String dynamicTemplateOwner(Config config) {
-    for (Config.SequenceSpec spec : config.sequences()) {
-      for (Config.Field field : fieldsOf(spec)) {
-        Config.Gen gen = field.gen();
-        if (gen != null && "template".equals(gen.type()) && isDynamic(gen.attr("value", ""))) {
-          return spec.name();
-        }
-      }
-    }
-    return null;
   }
 
   /** The first sequence holding a {@code <gen>} — simple or a compound's field — that passes. */

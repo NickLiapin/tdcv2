@@ -13,6 +13,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * {@code <gen type="advanced_regex" .../>} — the same finite subset, plus exact shares.
@@ -189,26 +191,74 @@ public final class AdvancedRegexGen {
       String seed,
       String streamId,
       java.util.function.IntFunction<Prng.Sfc32> rowDraw) {
+    Dealer dealer = choiceDealer(root, seed, streamId);
+    for (int i = 0; i < rows.size(); i++) {
+      generateInto(root, List.of(rows.get(i)), rowDraw.apply(i), dealer);
+    }
+  }
+
+  /**
+   * Deals every weighted choice of a pattern from a deck of its own, keyed {@code
+   * <streamId>#arx<k>} with {@code k} the choice's place in the pattern: its next card goes to
+   * whoever reaches it next.
+   */
+  private static Dealer choiceDealer(Node root, String seed, String streamId) {
     Map<Weighted, Integer> ids = new IdentityHashMap<>();
     numberWeighted(root, ids);
     Map<Weighted, Deck> decks = new IdentityHashMap<>();
     Map<Weighted, long[]> reached = new IdentityHashMap<>();
-    Dealer dealer =
-        node -> {
-          Deck deck =
-              decks.computeIfAbsent(
-                  node,
-                  n ->
-                      Deck.of(
-                          n.weights(),
-                          io.github.nickliapin.tdc.prng.Permute.key(
-                              seed, streamId + "#arx" + ids.getOrDefault(n, 0))));
-          long[] at = reached.computeIfAbsent(node, n -> new long[1]);
-          return deck.categoryAt(at[0]++);
-        };
-    for (int i = 0; i < rows.size(); i++) {
-      generateInto(root, List.of(rows.get(i)), rowDraw.apply(i), dealer);
+    return node -> {
+      Deck deck =
+          decks.computeIfAbsent(
+              node,
+              n ->
+                  Deck.of(
+                      n.weights(),
+                      io.github.nickliapin.tdc.prng.Permute.key(
+                          seed, streamId + "#arx" + ids.getOrDefault(n, 0))));
+      long[] at = reached.computeIfAbsent(node, n -> new long[1]);
+      return deck.categoryAt(at[0]++);
+    };
+  }
+
+  /** Walks tried for one redraw before it answers with the value it was asked to replace. */
+  private static final int WALKS_PER_REDRAW = 64;
+
+  /**
+   * One walk per element of a repeating pattern that holds a weighted choice, handed out in the
+   * order of the file so that the decks deal in it. Null for a pattern with none.
+   *
+   * <p>Asked a second time — {@code distinct="true"} turned the value down — a walk keeps the
+   * branches the element was dealt and draws the rest afresh, as a {@code uniq="true"} column does,
+   * so no share moves. A draw that leads past another choice than the element met is thrown away;
+   * when none stays on the branches, the first value comes back and is turned down again.
+   */
+  public static Supplier<Function<Prng.Sfc32, String>> elementWalks(
+      Map<String, String> attrs, int documentMaxLength, String seed, String streamId) {
+    String pattern = attrs.getOrDefault("value", "");
+    if (!hasWeightedChoice(pattern)) {
+      return null;
     }
+    Node root = compile(pattern, RegexGen.limitOf(attrs, documentMaxLength));
+    Dealer dealer = choiceDealer(root, seed, streamId);
+    return () -> {
+      RowState first = new RowState(new ArrayList<>());
+      boolean[] walked = {false};
+      return prng -> {
+        if (walked[0]) {
+          for (int walk = 0; walk < WALKS_PER_REDRAW; walk++) {
+            String again = walkAlong(root, first.dealt, prng);
+            if (again != null) {
+              return again;
+            }
+          }
+        } else {
+          generateInto(root, List.of(first), prng, dealer);
+          walked[0] = true;
+        }
+        return first.out.toString();
+      };
+    };
   }
 
   /** Can the pattern make an empty text? See {@link RegexGen#canBeEmpty}. */
@@ -530,14 +580,21 @@ public final class AdvancedRegexGen {
 
     /** One more value for {@code row} along its dealt branches, or {@code null} if it strayed. */
     public String redraw(int row, Prng.Sfc32 prng) {
-      List<Dealt> dealt = rows.get(row).dealt;
-      RowState fresh = new RowState();
-      int[] cursor = {0};
-      if (!drawAlong(root, fresh, dealt, cursor, prng)) {
-        return null;
-      }
-      return cursor[0] == dealt.size() ? fresh.out.toString() : null;
+      return walkAlong(root, rows.get(row).dealt, prng);
     }
+  }
+
+  /**
+   * One more value along the branches in {@code dealt}, or {@code null} when a draw led the walk
+   * off them.
+   */
+  private static String walkAlong(Node root, List<Dealt> dealt, Prng.Sfc32 prng) {
+    RowState fresh = new RowState();
+    int[] cursor = {0};
+    if (!drawAlong(root, fresh, dealt, cursor, prng)) {
+      return null;
+    }
+    return cursor[0] == dealt.size() ? fresh.out.toString() : null;
   }
 
   /**
@@ -821,7 +878,10 @@ public final class AdvancedRegexGen {
   // ── parsing ──────────────────────────────────────────────────────────────────────────────
 
   static final class Parser {
-    private final String pattern;
+    /**
+     * The pattern by character, not by UTF-16 unit: 😀 is one of them, to a class and a quantifier.
+     */
+    private final List<String> chars;
     private int pos;
     private int captureCount;
     private int closedCaptureCount;
@@ -846,7 +906,7 @@ public final class AdvancedRegexGen {
     private final Set<String> declaredNames = new LinkedHashSet<>();
 
     Parser(String pattern) {
-      this.pattern = pattern;
+      this.chars = RegexEscape.characters(pattern);
     }
 
     Node parse() {
@@ -970,13 +1030,13 @@ public final class AdvancedRegexGen {
 
     private Node group() {
       expect("(");
-      if ("?".equals(peek()) && pattern.startsWith("?%{", pos)) {
+      if ("?".equals(peek()) && startsHere("?%{")) {
         pos += 3;
         Node node = weightedChoice();
         expect(")");
         return node;
       }
-      if ("?".equals(peek()) && pattern.startsWith("?if{", pos)) {
+      if ("?".equals(peek()) && startsHere("?if{")) {
         pos += 4;
         Node node = conditional();
         expect(")");
@@ -986,10 +1046,10 @@ public final class AdvancedRegexGen {
       boolean capturing = true;
       String name = null;
       if ("?".equals(peek())) {
-        if (pattern.startsWith("?:", pos)) {
+        if (startsHere("?:")) {
           pos += 2;
           capturing = false;
-        } else if (pattern.startsWith("?<", pos) && !isLookbehind()) {
+        } else if (startsHere("?<") && !isLookbehind()) {
           pos += 2;
           name = groupName();
         } else {
@@ -1020,8 +1080,7 @@ public final class AdvancedRegexGen {
 
     /** {@code (?<=…)} and {@code (?<!…)} are LOOKBEHIND, not a group called "=" or "!". */
     private boolean isLookbehind() {
-      char after = pos + 2 < pattern.length() ? pattern.charAt(pos + 2) : ' ';
-      return after == '=' || after == '!';
+      return startsHere("?<=") || startsHere("?<!");
     }
 
     /** The {@code name} of {@code (?<name>…)}, up to the closing {@code >}. */
@@ -1030,7 +1089,7 @@ public final class AdvancedRegexGen {
       while (!atEnd() && !">".equals(peek())) {
         pos++;
       }
-      String name = pattern.substring(start, pos);
+      String name = textFrom(start);
       expect(">");
       if (name.isEmpty()) {
         throw error("a named group needs a name: (?<sex>…)");
@@ -1086,7 +1145,7 @@ public final class AdvancedRegexGen {
       while (!atEnd() && !":".equals(peek()) && !"}".equals(peek())) {
         pos++;
       }
-      String raw = pattern.substring(start, pos);
+      String raw = textFrom(start);
       expect(":");
       if ("*".equals(raw)) {
         return null;
@@ -1161,7 +1220,7 @@ public final class AdvancedRegexGen {
       while (!atEnd() && (RegexGen.isDigit(peek()) || ".".equals(peek()))) {
         pos++;
       }
-      String raw = pattern.substring(start, pos);
+      String raw = textFrom(start);
       double value;
       try {
         value = Double.parseDouble(raw);
@@ -1257,9 +1316,6 @@ public final class AdvancedRegexGen {
         case "S":
           return new ClassAtom(RegexGen.inverse(RegexGen.SPACES), null);
         case "a":
-          if (!"{".equals(peek())) {
-            return new ClassAtom(List.of(ch), ch);
-          }
           return new ClassAtom(namedAlphabet(), null);
         case "n":
         case "r":
@@ -1311,9 +1367,6 @@ public final class AdvancedRegexGen {
         case "S":
           return chars(RegexGen.inverse(RegexGen.SPACES));
         case "a":
-          if (!"{".equals(peek())) {
-            return new Literal(ch);
-          }
           return chars(namedAlphabet());
         case "n":
         case "r":
@@ -1358,7 +1411,7 @@ public final class AdvancedRegexGen {
       while (!atEnd() && !">".equals(peek())) {
         pos++;
       }
-      String name = pattern.substring(start, pos);
+      String name = textFrom(start);
       expect(">");
       Integer index = groupNames.get(name);
       if (index == null) {
@@ -1371,6 +1424,10 @@ public final class AdvancedRegexGen {
     }
 
     private List<String> namedAlphabet() {
+      // `\a` on its own is a letter with a backslash, and is refused as every other one is.
+      if (!"{".equals(peek())) {
+        RegexEscape.escapedLiteral("a", this::error);
+      }
       expect("{");
       StringBuilder name = new StringBuilder();
       while (!atEnd() && !"}".equals(peek())) {
@@ -1437,16 +1494,24 @@ public final class AdvancedRegexGen {
       pos++;
     }
 
+    private boolean startsHere(String text) {
+      return RegexEscape.standsAt(chars, pos, text);
+    }
+
+    private String textFrom(int start) {
+      return String.join("", chars.subList(start, pos));
+    }
+
     private boolean atEnd() {
-      return pos >= pattern.length();
+      return pos >= chars.size();
     }
 
     private String peek() {
-      return atEnd() ? null : pattern.substring(pos, pos + 1);
+      return atEnd() ? null : chars.get(pos);
     }
 
     private String peekNext() {
-      return pos + 1 >= pattern.length() ? null : pattern.substring(pos + 1, pos + 2);
+      return pos + 1 >= chars.size() ? null : chars.get(pos + 1);
     }
 
     private int safeInt(String text) {

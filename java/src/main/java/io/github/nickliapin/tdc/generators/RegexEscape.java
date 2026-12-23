@@ -1,5 +1,7 @@
 package io.github.nickliapin.tdc.generators;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -22,6 +24,30 @@ import java.util.function.Supplier;
  */
 final class RegexEscape {
   private RegexEscape() {}
+
+  /**
+   * The characters of a pattern, each one whole: a character outside the basic plane is two UTF-16
+   * units and one character.
+   */
+  static List<String> characters(String pattern) {
+    List<String> chars = new ArrayList<>(pattern.length());
+    int next;
+    for (int i = 0; i < pattern.length(); i = next) {
+      next = pattern.offsetByCodePoints(i, 1);
+      chars.add(pattern.substring(i, next));
+    }
+    return chars;
+  }
+
+  /** Whether {@code text}, plain ASCII, stands at {@code at}. */
+  static boolean standsAt(List<String> chars, int at, String text) {
+    for (int i = 0; i < text.length(); i++) {
+      if (at + i >= chars.size() || !chars.get(at + i).equals(text.substring(i, i + 1))) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   /** The literal an escape stands for, or a refusal naming why it cannot be one. */
   static String escapedLiteral(String ch, Function<String, RuntimeException> fail) {
