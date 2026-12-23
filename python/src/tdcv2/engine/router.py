@@ -277,10 +277,11 @@ def _memory_uniq(config: Config) -> str | None:
 
     A single drawn value — alone or with literals glued to it — is taken from a pool without
     replacement, and the pool and the taken-set span the whole column. A compound is laid out on
-    disk from its lists of values, so a field that is not a ``text`` list and a compound under a
-    ``parent=`` have nothing to lay out from. Both used to be named for the exact engine, whose
-    build refused them and handed the run to this one in silence — and past the row count where a
-    run splits into parts, the parts had nowhere to hand it.
+    disk from its lists of values, so a field that is not a ``text`` list, one that walks its list
+    down the file and a compound under a ``parent=`` have nothing to lay out from. The first and
+    the last used to be named for the exact engine, whose build refused them and handed the run to
+    this one in silence — and past the row count where a run splits into parts, the parts had
+    nowhere to hand it.
     """
     for spec in config.sequences:
         if not uniq_needs_column(spec):
@@ -293,6 +294,9 @@ def _memory_uniq(config: Config) -> str | None:
         other = next((f for f in fields if f.gen.type != "text"), None)
         if other is not None:
             return f'uniq="true" on "{spec.name}", whose field "{other.name}" is not a text list'
+        walked = next((f for f in fields if f.gen.attrs.get("order") == "sequential"), None)
+        if walked is not None:
+            return f'uniq="true" on "{spec.name}", whose field "{walked.name}" is walked in order'
     return None
 
 

@@ -1,10 +1,15 @@
 """Making records unique when a value may not go to every row.
 
 ``uniq.arrange`` deals whole columns afresh, so it needs every value to be as good on one row as on
-another. A value that answers a column of its row (``bound_columns``) is not: rows may trade it only
-when they agree on that column. So the rows are cut into blocks that agree on every column asked
-about, each block is arranged on its own, and what still repeats — between two blocks, or in one too
-small to arrange — trades a value nothing binds with any other row.
+another. A value that answers to something on its row (``bound_columns``) is not: rows may trade it
+only when they give the same answer. So the rows are cut into blocks that agree on everything asked
+about, and each block is arranged on its own.
+
+What still repeats — between two blocks, or in one too small to arrange — trades one column at a
+time. A column asks less than the block does: only what it answers to itself. Beside a list that is
+walked down the file every block is one value of the list, while a number drawn around ``M`` may
+stand on any row of the same ``M``, and a column nothing binds on any row at all. The blocks a
+column may cross are its CLASS.
 
 Both kinds of ``uniq`` come here: a config-level ``<uniq>`` group and ``uniq="true"`` on a record of
 several fields.
@@ -13,12 +18,12 @@ several fields.
 from __future__ import annotations
 
 import math
-from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Hashable, Mapping, Sequence
+from dataclasses import dataclass, replace
 
-from ..model.config import Field
+from ..model.config import Field, SequenceSpec
 from . import uniq
-from .bound_columns import columns_read_by
+from .bound_columns import RowTies, merged_ties, ties_of, ties_of_gen
 
 #: The most values × blocks a column is spread over; past it a value hardly repeats anyway.
 _DEAL_LIMIT = 4_000_000
@@ -27,67 +32,164 @@ _DEAL_LIMIT = 4_000_000
 _JOIN = "\0"
 
 
-def blocks_by(
-    rows: Sequence[int], subjects: Iterable[str], columns: Mapping[str, Sequence[str | None]]
-) -> list[list[int]]:
-    """Positions of ``rows`` that hold the same in ``subjects``, in order of first appearance.
+#: What a row answers to its ties with: the row, and its place among the rows of the ``uniq``. A
+#: tuple rather than a joined text, so that no answer is mistaken for the mark of another kind of
+#: row.
+RowKey = Callable[[int, int], Hashable]
 
-    A row with no subject and a row with an empty one take the same case, so they share a block.
-    """
-    read = [columns[name] for name in subjects]
-    if not read:
-        return [list(range(len(rows)))]
-    blocks: dict[tuple[str, ...], list[int]] = {}
-    for k, row in enumerate(rows):
-        blocks.setdefault(tuple(column[row] or "" for column in read), []).append(k)
-    return list(blocks.values())
+
+@dataclass(frozen=True)
+class RowReader:
+    """The columns of a run, as an engine holds them."""
+
+    #: Is there a column of this name?
+    is_column: Callable[[str], bool]
+    #: The value of a column on a row.
+    value_at: Callable[[str, int], str | None]
+    #: Does this ``missing_when=`` hold on the row?
+    holds: Callable[[str, int], bool]
+
+
+def block_key(ties: RowTies, read: RowReader, own: Sequence[RowKey] = ()) -> RowKey | None:
+    """Which rows may trade: those of one key. ``None`` when there is nothing to agree on."""
+    if not ties.columns and not ties.conditions and not own:
+        return None
+
+    def key(row: int, k: int) -> Hashable:
+        return (
+            *(read.value_at(name, row) or "" for name in ties.columns),
+            *(read.holds(when, row) for when in ties.conditions),
+            *(answer(row, k) for answer in own),
+        )
+
+    return key
+
+
+@dataclass(frozen=True)
+class GroupTies:
+    """What the members of a ``<uniq>`` group answer to."""
+
+    #: Everything the rows of one block agree on.
+    all: RowTies
+    #: For each member, what two rows have to agree on to trade its value.
+    each: list[RowTies]
+    #: The members another member reads: the blocks are cut by their values, so they keep to them.
+    read: Collection[str]
+
+
+def ties_of_group(
+    members: Sequence[str],
+    by_name: Mapping[str, SequenceSpec],
+    inject: str,
+    is_column: Callable[[str], bool],
+) -> GroupTies:
+    drawn = [
+        ties_of(by_name.get(name), inject, is_column, members.__contains__) for name in members
+    ]
+    asked = merged_ties(drawn)
+    read = {name for name in (*asked.columns, *asked.tested) if name in members}
+    # A member that belongs to its row answers to itself.
+    ties = [
+        replace(tie, columns=tuple(dict.fromkeys((*tie.columns, name)))) if tie.own else tie
+        for name, tie in zip(members, drawn, strict=True)
+    ]
+    whole = merged_ties(ties)
+    return GroupTies(
+        whole,
+        [whole if name in read else tie for name, tie in zip(members, ties, strict=True)],
+        read,
+    )
 
 
 @dataclass(frozen=True)
 class UniqBlocks:
     """Which rows may trade with which, for the columns of one group or one record."""
 
-    #: Positions of the rows that agree on every column asked about.
+    #: Positions of the rows that agree on everything asked about, in order of first appearance.
     blocks: list[list[int]]
-    #: Whether each column may also go to a row of another block.
-    free: list[bool]
+    #: For each column, the class of each block: a value may go to any block of the same class.
+    classes: list[list[int]]
+    #: Whether each column of a record belongs to its row, and is not drawn again either.
+    kept: list[bool] | None = None
+
+    @staticmethod
+    def cut(rows: Sequence[int], key: RowKey | None, each: Sequence[RowKey | None]) -> UniqBlocks:
+        """Cut ``rows`` by the key they all have to agree on, and say how far each column may go.
+        ``each`` is one key for a column, a part of the whole one; a column without a key goes
+        anywhere."""
+        by_key: dict[Hashable, list[int]] = {}
+        for k, row in enumerate(rows):
+            by_key.setdefault("" if key is None else key(row, k), []).append(k)
+        blocks = list(by_key.values())
+        classes = []
+        for of_column in each:
+            ids: dict[Hashable, int] = {}
+            classes.append(
+                [
+                    ids.setdefault(
+                        "" if of_column is None else of_column(rows[block[0]], block[0]), len(ids)
+                    )
+                    for block in blocks
+                ]
+            )
+        return UniqBlocks(blocks, classes)
 
     @staticmethod
     def of_record(
         fields: Sequence[Field],
         rows: Sequence[int],
-        columns: Mapping[str, Sequence[str | None]],
+        read: RowReader,
+        produced: Mapping[str, Sequence[str]],
     ) -> UniqBlocks:
-        """The blocks of a record with ``uniq="true"``: by what its own fields read above it."""
-        read = [columns_read_by(f.gen, columns.__contains__) for f in fields]
-        subjects = dict.fromkeys(name for names in read for name in names)
-        return UniqBlocks(blocks_by(rows, subjects, columns), [not names for names in read])
+        """The blocks of a record with ``uniq="true"``: by what its own fields answer to above
+        it."""
+        ties = [ties_of_gen(f.gen, read.is_column, lambda _name: False) for f in fields]
+
+        # The record is not among the columns yet, so a field that belongs to its row is asked here.
+        def answers(name: str) -> list[RowKey]:
+            return [lambda _row, k: produced[name][k]]
+
+        own = [answers(f.name) if tie.own else [] for f, tie in zip(fields, ties, strict=True)]
+        cut = UniqBlocks.cut(
+            rows,
+            block_key(merged_ties(ties), read, [answer for each in own for answer in each]),
+            [block_key(tie, read, mine) for tie, mine in zip(ties, own, strict=True)],
+        )
+        return replace(cut, kept=[tie.own for tie in ties])
 
     def arrange(self, columns: list[list[str]]) -> uniq.Arrangement:
-        """Rearrange ``columns`` so that no record repeats, each value staying where its block
-        lets it. ``distinct`` is how many different records there are, or — short of all — how many
-        the values allow."""
+        """Rearrange ``columns`` so that no record repeats, each value staying where its class lets
+        it. ``distinct`` is how many different records there are, or — short of all — how many the
+        values allow.
+
+        From a fair deal first. A fair share can be more than a block has a use for — beside one
+        value of a walked list it is one of a kind — so a deal that does not come out is followed by
+        the values where they were drawn.
+        """
+        size = len(columns[0]) if columns else 0
+        dealt = [
+            _deal_by_class(column, self.blocks, class_of)
+            for column, class_of in zip(columns, self.classes, strict=True)
+        ]
+        fair = self._arrange_from(columns, dealt)
+        if fair.distinct == size or not any(part is not None for one in dealt for part in one):
+            return fair
+        drawn = self._arrange_from(columns, [[None] * len(self.blocks) for _ in columns])
+        return drawn if drawn.distinct > fair.distinct else fair
+
+    def _arrange_from(
+        self, columns: list[list[str]], dealt: list[list[list[str] | None]]
+    ) -> uniq.Arrangement:
+        """``arrange`` from one start: ``dealt`` holds the values of a column for a block, if
+        any."""
         blocks = self.blocks
         size = len(columns[0]) if columns else 0
-        counts = [uniq.value_counts(column) for column in columns]
-        # One block means nothing was cut, and spreading anyway is NOT a no-op: it regroups the
-        # column by value, a different order for the arrangement to work from. Many small blocks
-        # are left as drawn too: a block of three rows has no share of two hundred values to be
-        # fair about.
-        spread = len(blocks) > 1 and len(blocks) * 8 <= max(size, 64)
-        sizes = [len(block) for block in blocks]
-        dealt = [
-            deal(column, sizes)
-            if spread and self.free[c] and len(counts[c]) * len(blocks) <= _DEAL_LIMIT
-            else None
-            for c, column in enumerate(columns)
-        ]
         in_block: list[list[list[str]]] = []
         for b, block in enumerate(blocks):
             cells = []
-            for c, column in enumerate(columns):
-                spread_out = dealt[c]
-                cells.append([column[k] for k in block] if spread_out is None else spread_out[b])
+            for column, spread_out in zip(columns, dealt, strict=True):
+                part = spread_out[b]
+                cells.append([column[k] for k in block] if part is None else part)
             in_block.append(cells)
 
         # Every block is measured before any of them is refused, because the number the refusal
@@ -96,8 +198,11 @@ class UniqBlocks:
         reach = sum(
             uniq.upper_bound([uniq.value_counts(column) for column in cells]) for cells in in_block
         )
-        can_trade = len(blocks) > 1 and True in self.free
-        if reach < size and (not can_trade or uniq.upper_bound(counts) < size):
+        crosses = [len(set(class_of)) < len(blocks) for class_of in self.classes]
+        if reach < size and (
+            True not in crosses
+            or uniq.upper_bound([uniq.value_counts(column) for column in columns]) < size
+        ):
             return uniq.Arrangement([], reach)
 
         records: list[tuple[str, ...]] = [()] * size
@@ -105,72 +210,114 @@ class UniqBlocks:
             arranged = cells if len(block) == 1 else uniq.arrange(cells).columns
             for k, record in zip(block, zip(*arranged, strict=True), strict=True):
                 records[k] = record
-        distinct = _trade_free(records, self.free)
+        # The columns that may leave their block first: they have the most rows to choose from.
+        order = sorted(range(len(columns)), key=lambda c: not crosses[c])
+        distinct = self._trade_repeats(records, order)
         if distinct < size:
             distinct = max(distinct, reach if reach < size else 0)
         return uniq.Arrangement(
             [[record[c] for record in records] for c in range(len(columns))], distinct
         )
 
+    def _trade_repeats(self, records: list[tuple[str, ...]], order: Sequence[int]) -> int:
+        """Give each repeated record a value from another row of the column's class, and that row
+        its own — only when both records come out new. ``order`` is the columns, the first to be
+        tried first. Says how many different records there are in the end.
 
-def _trade_free(records: list[tuple[str, ...]], free: list[bool]) -> int:
-    """Give each repeated record a value from another row, wherever that row stands, and that row
-    its own — only values nothing binds, and only when both records come out new. Says how many
-    different records there are in the end.
+        The number of rows looked at is bounded: past it the values are spent, and the search would
+        only confirm it.
+        """
+        size = len(records)
+        held: dict[str, int] = {}
 
-    The number of rows looked at is bounded: past it the values are spent, and the search would only
-    confirm it.
+        def count(key: str, by: int) -> None:
+            now = held.get(key, 0) + by
+            if now == 0:
+                del held[key]
+            else:
+                held[key] = now
+
+        for record in records:
+            count(_JOIN.join(record), 1)
+        if len(held) == size:
+            return size
+
+        block_at = [0] * size
+        for b, block in enumerate(self.blocks):
+            for k in block:
+                block_at[k] = b
+        # The rows of every class of every column, and where the last search among them stopped.
+        mates: list[dict[int, list[int]]] = []
+        for class_of in self.classes:
+            by_class: dict[int, list[int]] = {}
+            for k in range(size):
+                by_class.setdefault(class_of[block_at[k]], []).append(k)
+            mates.append(by_class)
+        start: dict[tuple[int, int], int] = {}
+        tries = 64 * size + 100_000
+
+        def trade(i: int, c: int) -> bool:
+            nonlocal tries
+            mate = self.classes[c][block_at[i]]
+            among = mates[c][mate]
+            first = start.get((c, mate), 0)
+            mine = records[i]
+            for step in range(len(among)):
+                if tries <= 0:
+                    break
+                at = (first + step) % len(among)
+                j = among[at]
+                theirs = records[j]
+                tries -= 1
+                if theirs[c] == mine[c]:
+                    continue
+                one = (*mine[:c], theirs[c], *mine[c + 1 :])
+                other = (*theirs[:c], mine[c], *theirs[c + 1 :])
+                one_key, other_key = _JOIN.join(one), _JOIN.join(other)
+                if one_key == other_key or one_key in held or other_key in held:
+                    continue
+                count(_JOIN.join(mine), -1)
+                count(_JOIN.join(theirs), -1)
+                count(one_key, 1)
+                count(other_key, 1)
+                records[i], records[j] = one, other
+                start[(c, mate)] = (at + 1) % len(among)
+                return True
+            return False
+
+        for i in range(size):
+            if held.get(_JOIN.join(records[i]), 0) < 2:
+                continue
+            for c in order:
+                if trade(i, c):
+                    break
+        return len(held)
+
+
+def _deal_by_class(
+    column: list[str], blocks: list[list[int]], class_of: Sequence[int]
+) -> list[list[str] | None]:
+    """The values of one column for each block, spread fairly over the blocks of each class;
+    ``None`` where a block keeps what was drawn on it.
+
+    One block means nothing was cut, and spreading anyway is NOT a no-op: it regroups the column by
+    value, a different order for the arrangement to work from. Many small blocks are left as drawn
+    too: a block of three rows has no share of two hundred values to be fair about.
     """
-    size = len(records)
-    held: dict[str, int] = {}
-
-    def count(key: str, by: int) -> None:
-        now = held.get(key, 0) + by
-        if now == 0:
-            del held[key]
-        else:
-            held[key] = now
-
-    for record in records:
-        count(_JOIN.join(record), 1)
-    if len(held) == size:
-        return size
-
-    tries = 64 * size + 100_000
-    start = 0
-
-    def trade(i: int, c: int) -> bool:
-        nonlocal tries, start
-        mine = records[i]
-        for step in range(size):
-            if tries <= 0:
-                break
-            j = (start + step) % size
-            theirs = records[j]
-            tries -= 1
-            if theirs[c] == mine[c]:
-                continue
-            one = (*mine[:c], theirs[c], *mine[c + 1 :])
-            other = (*theirs[:c], mine[c], *theirs[c + 1 :])
-            one_key, other_key = _JOIN.join(one), _JOIN.join(other)
-            if one_key == other_key or one_key in held or other_key in held:
-                continue
-            count(_JOIN.join(mine), -1)
-            count(_JOIN.join(theirs), -1)
-            count(one_key, 1)
-            count(other_key, 1)
-            records[i], records[j] = one, other
-            start = (j + 1) % size
-            return True
-        return False
-
-    for i in range(size):
-        if held.get(_JOIN.join(records[i]), 0) < 2:
+    out: list[list[str] | None] = [None] * len(blocks)
+    held: dict[int, list[int]] = {}
+    for b, mate in enumerate(class_of):
+        held.setdefault(mate, []).append(b)
+    for members in held.values():
+        rows = sorted(k for b in members for k in blocks[b])
+        if len(members) < 2 or len(members) * 8 > max(len(rows), 64):
             continue
-        for c, is_free in enumerate(free):
-            if is_free and trade(i, c):
-                break
-    return len(held)
+        values = [column[k] for k in rows]
+        if len(set(values)) * len(members) > _DEAL_LIMIT:
+            continue
+        for b, part in zip(members, deal(values, [len(blocks[b]) for b in members]), strict=True):
+            out[b] = part
+    return out
 
 
 def deal(column: list[str], block_sizes: list[int]) -> list[list[str]]:
@@ -223,11 +370,15 @@ def deal(column: list[str], block_sizes: list[int]) -> list[list[str]]:
         for b, size in enumerate(block_sizes):
             claims.append((-(want * size / total - floors[v][b]), v, b))
     claims.sort()
-    for _neg_rem, v, b in claims:
-        if leftover[v] > 0 and room[b] > 0:
-            floors[v][b] += 1
-            leftover[v] -= 1
-            room[b] -= 1
+    # Walked again while anything is left: a claim takes one unit at a time, and with many blocks a
+    # value can be owed several and find every block but one full. What was left over used to be
+    # dropped, and the rows it belonged to came out empty.
+    while any(leftover):
+        for _neg_rem, v, b in claims:
+            if leftover[v] > 0 and room[b] > 0:
+                floors[v][b] += 1
+                leftover[v] -= 1
+                room[b] -= 1
 
     out: list[list[str]] = [[] for _ in block_sizes]
     for b in range(len(block_sizes)):

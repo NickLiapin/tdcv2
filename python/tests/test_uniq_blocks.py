@@ -16,7 +16,7 @@ from __future__ import annotations
 import pytest
 
 from tdcv2 import TDC
-from tdcv2.sequence.uniq_blocks import deal
+from tdcv2.sequence.uniq_blocks import UniqBlocks, deal
 
 # Measured against the reference implementation, not derived by hand.
 SHAPES = [
@@ -29,6 +29,8 @@ SHAPES = [
         [5, 4, 3],
         [["p", "p", "q", "q", "r"], ["p", "q", "r", "r"], ["p", "q", "r"]],
     ),
+    # A value owed two copies finds one block with room for both.
+    (["a", "a", "b", "b", "c", "c"], [2, 2, 2], [["a", "b"], ["a", "b"], ["c", "c"]]),
     ([], [0], [[]]),
     (["z", "z", "z"], [0, 3], [[], ["z", "z", "z"]]),
 ]
@@ -73,6 +75,21 @@ def test_unequal_blocks_do_not_starve_the_last_value():
         b = dealt[1].count(f"v{v}")
         assert a + b == 5
         assert abs(a - b) == 1
+
+
+WALKED = ["1", "1", "2", "2"]
+DRAWN = ["p", "p", "q", "q"]
+
+
+def test_a_repeated_record_takes_a_value_from_another_block_of_the_columns_class():
+    made = UniqBlocks([[0, 1], [2, 3]], [[0, 1], [0, 0]]).arrange([WALKED, DRAWN])
+    assert made.distinct == 4
+    assert made.columns[0] == WALKED
+    assert sorted(made.columns[1]) == DRAWN
+
+
+def test_and_nothing_from_a_block_of_another_class():
+    assert UniqBlocks([[0, 1], [2, 3]], [[0, 1], [0, 1]]).arrange([WALKED, DRAWN]).distinct == 2
 
 
 def test_a_row_with_no_subject_shares_a_block_with_a_row_whose_subject_is_empty():

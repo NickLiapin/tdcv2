@@ -51,7 +51,6 @@ from ..sequence import assertions, list_items, settled_cells, uniq_simple
 from ..sequence import instants as instants_mod
 from ..sequence import pool as pool_mod
 from ..sequence import uniq as uniq_lib
-from ..sequence.bound_columns import bound_columns
 from ..sequence.cell_notes import CellNotes, move_note, notes_like, notes_of
 from ..sequence.composed import (
     composes_own_value,
@@ -62,7 +61,7 @@ from ..sequence.composed import (
 )
 from ..sequence.distinct_repair import cell_gens, missing_text_of, settle
 from ..sequence.instants import DateKeeper
-from ..sequence.uniq_blocks import UniqBlocks, blocks_by
+from ..sequence.uniq_blocks import RowReader, UniqBlocks, block_key, ties_of_group
 from ..stats import dist_params, timeseries
 from ..stats import distribution as dist
 from . import (
@@ -1713,6 +1712,21 @@ def missing_row_eligible(
     )
 
 
+def _row_reader(columns, lists: dict[str, Callable[[int], list[str]]] | None) -> RowReader:
+    """The finished columns of this engine, as ``uniq`` asks about them."""
+
+    def value_at(name: str, row: int) -> str | None:
+        return columns[name][row]
+
+    return RowReader(
+        columns.__contains__,
+        value_at,
+        lambda when, row: missing_row_eligible(
+            when, columns.__contains__, value_at, row, "", lists
+        ),
+    )
+
+
 def _finish(
     values: list[str],
     attrs: dict[str, str],
@@ -2263,8 +2277,10 @@ def _enforce_uniq(
     """
     count = len(rows)
     # A field that reads a column belongs to the rows that agree on it, and drawn again it reads it
-    # on the rows of the record.
-    ties = UniqBlocks.of_record(uniq_fields(spec), rows, columns)
+    # on the rows of the record. One that belongs to its own row is not drawn again: half of a
+    # `row=` link would leave the other half, and a list walked from its start again is the same
+    # list.
+    ties = UniqBlocks.of_record(uniq_fields(spec), rows, _row_reader(columns, run.lists), produced)
     again = replace(run, rows=rows)
     try:
         _arrange_unique(spec, produced, count, dates, ties)
@@ -2275,7 +2291,9 @@ def _enforce_uniq(
     first_signature = _uniq_signature(spec, produced)
     best = 0
     for attempt in range(UNIQ_REDRAW_ATTEMPTS):
-        for f in uniq_fields(spec):
+        for c, f in enumerate(uniq_fields(spec)):
+            if ties.kept is not None and ties.kept[c]:
+                continue
             made: list[Instant] | None = [] if f.name in dates else None
             produced[f.name] = _finish(
                 _generate(f.gen, count, again, made),
@@ -2464,13 +2482,10 @@ def _enforce_env_uniq(
         label = " × ".join(members)
         # What each member answers to in its row, and so which rows may trade with which. A member
         # that another one reads is held back too: the blocks were cut by its values.
-        read = [
-            bound_columns(by_name[name], config.inject, columns.__contains__) for name in members
-        ]
-        subjects = dict.fromkeys(name for names in read for name in names)
-        arranged = UniqBlocks(
-            blocks_by(rows, subjects, columns),
-            [not read[m] and name not in subjects for m, name in enumerate(members)],
+        read = _row_reader(columns, lists)
+        ties = ties_of_group(members, by_name, config.inject, read.is_column)
+        arranged = UniqBlocks.cut(
+            rows, block_key(ties.all, read), [block_key(tie, read) for tie in ties.each]
         ).arrange([[columns[name][i] for i in rows] for name in members])
         if arranged.distinct < len(rows):
             raise EngineError(_uniq_group_message(label, len(rows), arranged.distinct))

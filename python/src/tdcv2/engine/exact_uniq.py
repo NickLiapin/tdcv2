@@ -23,18 +23,27 @@ from __future__ import annotations
 
 import os
 import tempfile
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Hashable, Iterator
 from contextlib import suppress
 from dataclasses import dataclass
+from itertools import chain
 from pathlib import Path
-from typing import Protocol
 
 from ..distribution import deck as deck_mod
 from ..sequence import uniq as uniq_lib
+from ..sequence.uniq_blocks import RowKey
 from . import external_sort, fingerprint
+from .uniq_pool import (
+    JOIN,
+    ArrangePool,
+    BlockOf,
+    Membership,
+    arrange_across_blocks,
+    arrange_each_block,
+)
 
-# Separates a tuple's columns. Control characters cannot appear in a generated value.
-JOIN = "\x01"
+#: The block of the rows that are not in the group at all: they give nothing and take nothing.
+OUTSIDE_BLOCK = "\x00"
 
 # Separates a key from its row index in a sortable record. NUL sorts below everything.
 SEP = "\x00"
@@ -60,9 +69,6 @@ def max_repair_rows_for(count: int) -> int:
 #: all, so falling back is not failing fast — it is failing after a long materialisation with
 #: nothing written. Refusing with a sentence is the honest outcome.
 IN_MEMORY_FALLBACK_MAX_ROWS = 20_000_000
-
-# Sweeps of swap repair before the pool is judged unsolvable.
-MAX_SWEEPS = 32
 
 
 class RepairNeededError(RuntimeError):
@@ -212,10 +218,11 @@ def repair(
     count: int,
     label: str,
     tmp_dir: Path | None = None,
-    block_of: Callable[[int], str] | None = None,
+    block_of: BlockOf | None = None,
     on_progress=None,
     plan: Plan | None = None,
     fingerprint_buckets: int = 0,
+    each: list[RowKey | None] | None = None,
 ) -> dict[str, Resolver]:
     """Verified, and whatever the construction left colliding repaired.
 
@@ -227,6 +234,8 @@ def repair(
     from a different list depending on another column, so a male row's first name is not a value a
     female row is allowed to hold; without this the repair would keep the tuple unique and stop the
     record making sense. Absent means one block holding everything, which is the ordinary case.
+    With it, ``each`` says for every column what two rows of different blocks must agree on to trade
+    it.
 
     ``fingerprint_buckets`` names the pile count instead of working it out from ``count``. Zero
     means work it out, which is what every production caller passes. A test names it, because
@@ -273,19 +282,16 @@ def repair(
     # which gives the arrangement room without letting any value leave the pool.
     donor_target = min(count - len(excess), 8 * len(excess) + 24)
     in_pool = set(excess)
-    pool = list(excess)
     if donor_target > 0 and block_of is None:
         stride = max(1, count // donor_target)
         for i in range(0, count, stride):
-            if len(pool) - len(excess) >= donor_target:
+            if len(in_pool) - len(excess) >= donor_target:
                 break
-            if i not in in_pool:
-                in_pool.add(i)
-                pool.append(i)
+            in_pool.add(i)
     elif donor_target > 0:
         # Donors have to come from the row's OWN block, or they arrive holding values it is not
         # allowed to take. Wanted per block, in proportion to how many of its rows have to move.
-        wanted: dict[str, int] = {}
+        wanted: dict[Hashable, int] = {}
         for row in excess:
             block = block_of(row)
             wanted[block] = wanted.get(block, 0) + 8
@@ -301,65 +307,71 @@ def repair(
                 continue
             wanted[block] = left - 1
             in_pool.add(i)
-            pool.append(i)
-    pool.sort()
 
     k = len(resolvers)
-    report.step(len(pool))
-    pool_columns = [[resolvers[j](row) for row in pool] for j in range(k)]
-    pool_space = [set(column) for column in pool_columns]
 
-    # "Is this tuple taken?" — answered one of two ways.
-    #
-    # Large run: no structure at all. The sorted fingerprint piles on disk ARE the ledger, and a
-    # query is a binary search. Small run: derive every row's tuple once more and hold the ones
-    # inside the pool's value space in an exact set, exactly as before.
-    ledger: fingerprint.Ledger | None = None
-    forbidden: Membership
-    if scan is not None:
-        ledger = fingerprint.Ledger(scan.sorted_paths, in_pool)
-        forbidden = ledger
-    else:
-        exact: set[str] = set()
-        for i in range(count):
-            if i in in_pool:
-                continue
-            tuple_values = []
-            in_space = True
-            for j in range(k):
-                value = resolvers[j](i)
-                if value not in pool_space[j]:
-                    in_space = False
-                    break
-                tuple_values.append(value)
-            if in_space:
-                exact.add(JOIN.join(tuple_values))
-        forbidden = _ExactMembership(exact)
+    def settle(arrange: ArrangePool) -> dict[int, list[str]] | None:
+        """The new values of the pool's rows, or ``None`` when no arrangement was found."""
+        pool = sorted(in_pool)
+        report.step(len(pool))
+        pool_columns = [[resolvers[j](row) for row in pool] for j in range(k)]
+        pool_space = [set(column) for column in pool_columns]
 
-    # The pool is arranged one block at a time: a value only ever lands on a row that was allowed
-    # to hold it. One block, keyed by the empty string, is the ordinary case.
-    blocks: dict[str, list[int]] = {}
-    for m, row in enumerate(pool):
-        blocks.setdefault("" if block_of is None else block_of(row), []).append(m)
+        # "Is this tuple taken?" — answered one of two ways.
+        #
+        # Large run: no structure at all. The sorted fingerprint piles on disk ARE the ledger, and a
+        # query is a binary search. Small run: derive every row's tuple once more and hold the ones
+        # inside the pool's value space in an exact set, exactly as before.
+        ledger: fingerprint.Ledger | None = None
+        forbidden: Membership
+        if scan is not None:
+            ledger = fingerprint.Ledger(scan.sorted_paths, in_pool)
+            forbidden = ledger
+        else:
+            exact: set[str] = set()
+            for i in range(count):
+                if i in in_pool:
+                    continue
+                tuple_values = []
+                in_space = True
+                for j in range(k):
+                    value = resolvers[j](i)
+                    if value not in pool_space[j]:
+                        in_space = False
+                        break
+                    tuple_values.append(value)
+                if in_space:
+                    exact.add(JOIN.join(tuple_values))
+            forbidden = _ExactMembership(exact)
+        try:
+            arranged = arrange(pool_columns, pool, block_of, forbidden, report)
+        finally:
+            if ledger is not None:
+                ledger.close()
+        if arranged is None:
+            return None
+        return {row: [column[m] for column in arranged] for m, row in enumerate(pool)}
 
-    # What the blocks before it were given is taken too: two blocks can hold the same values, and
-    # arranged without a word of each other they handed out one record twice.
-    placed: set[str] = set()
-    taken = _TakenToo(forbidden, placed)
-    override: dict[int, list[str]] = {}
     try:
-        for positions in blocks.values():
-            columns = [[column[m] for m in positions] for column in pool_columns]
-            arranged = _arrange_avoiding(columns, taken, len(positions), report)
-            if arranged is None:
-                raise RepairNeededError(len(excess), label)
-            for at, m in enumerate(positions):
-                override[pool[m]] = [column[at] for column in arranged]
-                if len(blocks) > 1:
-                    placed.add(JOIN.join(override[pool[m]]))
+        override = settle(arrange_each_block)
+        if override is None and block_of is not None and each is not None:
+            # The rows of a block have nothing left to trade, and a column may ask less than the
+            # block does: its value may come from any row of its class. Every row is looked at when
+            # the even walk does not meet enough of them: the children of one parent value can be a
+            # few rows of thousands.
+            stride = max(1, count // max(1, donor_target))
+            left = donor_target
+            for i in chain.from_iterable(range(first, count, stride) for first in range(stride)):
+                if left <= 0:
+                    break
+                if i in in_pool or block_of(i) == OUTSIDE_BLOCK:
+                    continue
+                in_pool.add(i)
+                left -= 1
+            override = settle(arrange_across_blocks(each))
+        if override is None:
+            raise RepairNeededError(len(excess), label)
     finally:
-        if ledger is not None:
-            ledger.close()
         if scan is not None:
             scan.drop()
 
@@ -383,23 +395,6 @@ def _apply_override(
             override[row][column] if row in override else base(row)
         )
     return out
-
-
-class Membership(Protocol):
-    """Anything that can answer "is this tuple taken?" — an exact set, or the disk ledger."""
-
-    def has(self, key: str) -> bool: ...
-
-
-class _TakenToo:
-    """What the run already holds, and what the repair has handed out so far."""
-
-    def __init__(self, held: Membership, placed: set[str]) -> None:
-        self._held = held
-        self._placed = placed
-
-    def has(self, key: str) -> bool:
-        return key in self._placed or self._held.has(key)
 
 
 class _ExactMembership:
@@ -539,106 +534,3 @@ def _duplicate_groups(
         group.append(index)
     if len(group) >= 2:
         yield group
-
-
-def _arrange_avoiding(
-    columns: list[list[str]], forbidden: Membership, size: int, report=None
-) -> list[list[str]] | None:
-    """The pool's columns rearranged so its tuples are distinct and none is already taken.
-
-    Each column is permuted WITHIN itself, never added to or taken from, so the pool's totals
-    survive the pass. What changes is which values meet each other.
-    """
-    k = len(columns)
-    if size == 0 or k == 0:
-        return list(columns)
-
-    # Said BEFORE the first deal: `uniq_lib.arrange` below is itself seconds of work on a large
-    # pool, and a watcher that only heard from the sweep loop would sit on a stale `uniq-sort`
-    # throughout it. The phase NAME is the part that answers "what is it doing".
-    if report is not None:
-        report.step(size)
-    arranged = uniq_lib.arrange(columns).columns
-    rows = [[column[i] for column in arranged] for i in range(size)]
-
-    report_every = max(1, size // 200)
-    for sweep in range(MAX_SWEEPS):
-        # Each sweep is another `size` units taken on, so the scale grows with the work instead
-        # of the counter restarting inside the phase.
-        if sweep > 0 and report is not None:
-            report.step(size)
-        tally: dict[str, int] = {}
-        for row in rows:
-            key = JOIN.join(row)
-            tally[key] = tally.get(key, 0) + 1
-        improved = False
-
-        for i in range(size):
-            if report is not None and i % report_every == 0:
-                report.at(i)
-            ri = rows[i]
-            key_i = JOIN.join(ri)
-            if tally.get(key_i, 0) <= 1 and not forbidden.has(key_i):
-                continue
-            done = False
-            for col in range(k):
-                if done:
-                    break
-                for j in range(size):
-                    rj = rows[j]
-                    if j == i or ri[col] == rj[col]:
-                        continue
-                    ni = list(ri)
-                    nj = list(rj)
-                    ni[col] = rj[col]
-                    nj[col] = ri[col]
-                    key_j = JOIN.join(rj)
-                    new_i = JOIN.join(ni)
-                    new_j = JOIN.join(nj)
-
-                    # Row i is known bad — that is why a partner is being looked for at all.
-                    before = 1 + (1 if _is_bad(tally, forbidden, key_j) else 0)
-                    # A swap moves two rows, so only four tallies can change. Computing the delta
-                    # beats copying the whole table inside the innermost loop, which is what makes
-                    # a large pool finish rather than hang.
-                    bad_i = _is_bad_after(tally, forbidden, new_i, key_i, key_j, new_i, new_j)
-                    bad_j = _is_bad_after(tally, forbidden, new_j, key_i, key_j, new_i, new_j)
-                    after = (1 if bad_i else 0) + (1 if bad_j else 0)
-                    if after < before:
-                        rows[i] = ni
-                        rows[j] = nj
-                        tally[key_i] = tally.get(key_i, 0) - 1
-                        tally[key_j] = tally.get(key_j, 0) - 1
-                        tally[new_i] = tally.get(new_i, 0) + 1
-                        tally[new_j] = tally.get(new_j, 0) + 1
-                        improved = True
-                        done = True
-                        break
-        if not improved:
-            break
-
-    final: dict[str, int] = {}
-    for row in rows:
-        key = JOIN.join(row)
-        final[key] = final.get(key, 0) + 1
-    for row in rows:
-        if _is_bad(final, forbidden, JOIN.join(row)):
-            return None
-
-    return [[row[j] for row in rows] for j in range(k)]
-
-
-def _is_bad(tally: dict[str, int], forbidden: Membership, key: str) -> bool:
-    return tally.get(key, 0) > 1 or forbidden.has(key)
-
-
-def _is_bad_after(tally, forbidden, key, old_i, old_j, new_i, new_j) -> bool:
-    """The verdict on ``key`` as it would stand after the two rows swapped."""
-    after = (
-        tally.get(key, 0)
-        + (1 if key == new_i else 0)
-        + (1 if key == new_j else 0)
-        - (1 if key == old_i else 0)
-        - (1 if key == old_j else 0)
-    )
-    return after > 1 or forbidden.has(key)

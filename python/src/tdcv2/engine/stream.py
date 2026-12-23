@@ -24,7 +24,7 @@ another engine, and the router sends them there.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, MutableMapping
+from collections.abc import Callable, Hashable, Iterator, MutableMapping
 from copy import copy
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -55,7 +55,6 @@ from ..prng.prng import create
 from ..sequence import assertions, list_items, settled_cells
 from ..sequence import instants as instants_mod
 from ..sequence import pool as pool_mod
-from ..sequence.bound_columns import bound_columns
 from ..sequence.composed import composes_own_value, field_gens, uniq_fields, uniq_needs_column
 from ..sequence.distinct_repair import (
     cell_gens,
@@ -64,6 +63,7 @@ from ..sequence.distinct_repair import (
     redraw_until_fresh_at,
     settle,
 )
+from ..sequence.uniq_blocks import RowReader, block_key, ties_of_group
 from ..stats import timeseries
 from . import each, http_uniq, memory, pack_generator, repeat_keyed, repeat_shares
 from . import group_pool as group_pool_mod
@@ -2158,19 +2158,11 @@ class StreamEngine:
                 _trim_to_none(spec.parent) is not None or spec.is_conditional or spec.is_switch
             )
 
-        # The columns the members answer to. Empty for an ordinary group, and then every row may
-        # trade with every other.
-        subjects = list(
-            dict.fromkeys(
-                column
-                for name in members
-                for column in bound_columns(
-                    by_name.get(name), self.config.inject, self.columns.__contains__
-                )
-            )
-        )
+        # What the members answer to (`bound_columns`). Nothing for an ordinary group, and then any
+        # row may trade with any other.
+        ties = ties_of_group(members, by_name, self.config.inject, self.columns.__contains__)
         carrier = next(
-            (name for name in members if can_be_empty(name) and name not in subjects), None
+            (name for name in members if can_be_empty(name) and name not in ties.read), None
         )
         # The columns as drawn, captured before the repaired ones replace them.
         drawn = [self.columns[name] for name in members if can_be_empty(name)]
@@ -2178,30 +2170,41 @@ class StreamEngine:
         def outside(row: int) -> bool:
             return any(column(row) is None for column in drawn)
 
-        private = "\u0000"
-
         def resolver(name: str) -> Callable[[int], str]:
             column = self.columns[name]
             if name != carrier:
                 return lambda row: column(row) or ""
-            return lambda row: f"{private}{row}" if outside(row) else (column(row) or "")
+            return lambda row: (
+                f"{exact_uniq.OUTSIDE_BLOCK}{row}" if outside(row) else (column(row) or "")
+            )
 
         resolvers = [resolver(name) for name in members]
 
-        subject_of: Callable[[int], str] | None = None
-        if subjects:
-            keyed = [self.columns[name] for name in subjects]
-            # Any injective key groups the same rows; the separator cannot appear in a value.
-            subject_of = lambda row: exact_uniq.JOIN.join(  # noqa: E731
-                column(row) or "" for column in keyed
-            )
-        block_of = subject_of
+        # The columns as they stand now: a member is replaced below, and its block has to be asked
+        # of what it drew.
+        before = dict(self.columns)
+        lists = dict(self.lists)
+
+        def value_before(name: str, row: int) -> str | None:
+            return before[name](row)
+
+        read = RowReader(
+            before.__contains__,
+            value_before,
+            lambda when, row: memory.missing_row_eligible(
+                when, before.__contains__, value_before, row, "", lists
+            ),
+        )
+        key = block_key(ties.all, read)
+        block_of: exact_uniq.BlockOf | None = None
+        if key is not None:
+            block_of = lambda row: key(row, row)  # noqa: E731
         if carrier is not None:
 
-            def block_of(row: int) -> str:
+            def block_of(row: int) -> Hashable:
                 if outside(row):
-                    return private
-                return "" if subject_of is None else subject_of(row)
+                    return exact_uniq.OUTSIDE_BLOCK
+                return "" if key is None else key(row, row)
 
         # Told rather than worked out, when a coordinator already did it — and told back when
         # this IS the coordinator. The label is the key on both sides.
@@ -2223,6 +2226,7 @@ class StreamEngine:
             block_of,
             self.on_progress,
             exact_uniq.Plan(preset, computed),
+            each=None if key is None else [block_key(tie, read) for tie in ties.each],
         )
         for name in members:
             fixed = repaired[name]
@@ -2234,7 +2238,11 @@ class StreamEngine:
             # the row holds.
             def restored(row: int, fixed=fixed, original=original) -> str | None:
                 value = fixed(row)
-                own = outside(row) if value == "" else (value or "").startswith(private)
+                own = (
+                    outside(row)
+                    if value == ""
+                    else (value or "").startswith(exact_uniq.OUTSIDE_BLOCK)
+                )
                 return original(row) if own else value
 
             settled = fixed if carrier is None or not can_be_empty(name) else restored
@@ -2274,6 +2282,8 @@ class StreamEngine:
                 raise unsupported(
                     f'uniq field "{f.name}" of type "{gen.type}" (only text lists)', spec.name
                 )
+            if gen.attrs.get("order") == "sequential":
+                raise unsupported(f'uniq field "{f.name}" with order="sequential"', spec.name)
             values = list(dict.fromkeys(split_list(gen.attrs.get("value", ""))))
             if not values:
                 raise unsupported(f'uniq field "{f.name}" with an empty value list', spec.name)

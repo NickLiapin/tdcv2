@@ -1,4 +1,4 @@
-"""The columns a cell answers to: move the cell to another row and it no longer fits there.
+"""What a cell answers to on its row: move the cell to another row and it no longer fits there.
 
 ``uniq`` makes its records unique by trading values between rows. A ``<switch>`` answers the
 subject of its own row, so it may only trade with rows of the same subject — and so does a
@@ -7,6 +7,15 @@ that reads one: ``person.${{Gender}}.firstName`` moved to another row is a man's
 ``female``, and a number drawn around ``mean="Base"`` is drawn around the Base of a row it no
 longer stands on.
 
+Two things are not answered by the value of a column:
+
+- **The row itself.** A cell of a ``row=`` link is one cell of a line, a walked list and a time
+  series are a course down the file, and a counter counts the rows. Such a column answers to
+  itself: it never changes place, and the columns beside it do the moving.
+- **A ``missing_when=``.** All that matters is whether the condition holds, so the rows where it
+  does may trade, whatever the columns it reads say. By their values, ``Id % 2 == 0`` left every
+  row with nobody to trade with, and a run that has a solution stopped.
+
 The conditions of ``if=`` are not here: a branch tests its row, and a group takes only the rows
 where the branch gave a value.
 """
@@ -14,9 +23,11 @@ where the branch gave a value.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
+from dataclasses import dataclass
 
 from ..format.interpolate import DEFAULT_INJECT, names_in
+from ..generators.imperfections import MISSING_VALUE_NAME, parse_missing
 from ..model.config import Case, Gen, Mix, SequenceSpec, Switch
 from ..stats.dist_params import expression_params
 
@@ -24,28 +35,79 @@ from ..stats.dist_params import expression_params
 IsColumn = Callable[[str], bool]
 
 
-def bound_columns(spec: SequenceSpec | None, inject: str, is_column: IsColumn) -> list[str]:
-    """The names, in the order the spec reads them, without repeats."""
-    found: dict[str, None] = {}
+@dataclass(frozen=True)
+class RowTies:
+    """What a cell, or every cell of a group, answers to."""
+
+    #: Columns, by their value on the row.
+    columns: tuple[str, ...] = ()
+    #: Conditions of ``missing_when=``, by their truth on the row.
+    conditions: tuple[str, ...] = ()
+    #: The columns those conditions read.
+    tested: tuple[str, ...] = ()
+    #: The cell belongs to its row, whatever stands beside it.
+    own: bool = False
+
+
+def merged_ties(ties: Iterable[RowTies]) -> RowTies:
+    """Everything the ties of several cells name, each once."""
+    every = list(ties)
+    return RowTies(
+        tuple(dict.fromkeys(name for tie in every for name in tie.columns)),
+        tuple(dict.fromkeys(when for tie in every for when in tie.conditions)),
+        tuple(dict.fromkeys(name for tie in every for name in tie.tested)),
+        any(tie.own for tie in every),
+    )
+
+
+def ties_of_gen(gen: Gen, is_column: IsColumn, moves: IsColumn) -> RowTies:
+    """What one generator answers to. ``moves`` names the columns the same ``uniq`` rearranges."""
+    columns = _columns_read_by(gen, is_column)
+    when = _condition_of(gen)
+    tested = [] if when is None else list(_columns_in(when, is_column))
+    # `_value` is the cell itself, so the truth is about the pair of them, and only the same values
+    # beside it keep it. A fellow column that moves too keeps the truth by its value, unless it is
+    # the only thing the condition reads: then the truth goes with it.
+    by_value = when is not None and any(_columns_in(when, MISSING_VALUE_NAME.__eq__))
+    if by_value:
+        held = tested
+    else:
+        held = [name for name in tested if moves(name)] if len(set(tested)) > 1 else []
+    return RowTies(
+        (*columns, *held),
+        (when,) if when is not None and tested and not by_value else (),
+        tuple(tested),
+        _belongs_to_its_row(gen),
+    )
+
+
+def ties_of(
+    spec: SequenceSpec | None, inject: str, is_column: IsColumn, moves: IsColumn
+) -> RowTies:
+    """What a scalar column answers to, in all the places its value can come from."""
+    ties: list[RowTies] = []
     if spec is None:
-        return []
+        return RowTies()
+
+    def read(names: Iterable[str]) -> None:
+        ties.append(RowTies(tuple(name for name in names if is_column(name))))
 
     def in_gen(gen: Gen | None) -> None:
         if gen is not None:
-            found.update(dict.fromkeys(columns_read_by(gen, is_column)))
+            ties.append(ties_of_gen(gen, is_column, moves))
 
     def in_mix(mix: Mix | None) -> None:
         if mix is None:
             return
         # The flag says which case the row took, so the case stays beside it.
-        found[(mix.flag or "").strip()] = None
+        read([(mix.flag or "").strip()])
         for case in mix.cases:
             in_case(case)
 
     def in_switch(sw: Switch | None) -> None:
         if sw is None:
             return
-        found[sw.on] = None
+        read([sw.on])
         for entry in sw.entries:
             in_case(entry.value)
         in_case(sw.fallback)
@@ -56,7 +118,7 @@ def bound_columns(spec: SequenceSpec | None, inject: str, is_column: IsColumn) -
             in_mix(part.mix)
             in_switch(part.switch)
             if part.text is not None:
-                found.update(dict.fromkeys(names_in(part.text, inject)))
+                read(names_in(part.text, inject))
 
     in_switch(spec.switch_spec)
     in_mix(spec.mix)
@@ -65,14 +127,36 @@ def bound_columns(spec: SequenceSpec | None, inject: str, is_column: IsColumn) -
         in_gen(item.gen)
     for branch in spec.branches or []:
         in_gen(branch.gen)
-    return [name for name in found if is_column(name)]
+    return merged_ties(ties)
+
+
+#: The types `order="sequential"` walks.
+_WALKED = frozenset({"text", "file", "date"})
+
+#: The types that say something about the order of the rows.
+_COURSES = frozenset({"timeseries", "pattern", "increment", "decrement"})
+
+
+def _belongs_to_its_row(gen: Gen) -> bool:
+    """Is what this generator makes decided by the row it stands on — see the top of this file?"""
+    return (
+        (gen.type == "file" and (gen.attrs.get("row") or "").strip() != "")
+        or (gen.type in _WALKED and gen.attrs.get("order") == "sequential")
+        or gen.type in _COURSES
+    )
+
+
+def _condition_of(gen: Gen) -> str | None:
+    """The ``missing_when=`` that decides whether a cell may be blank, when any may."""
+    missing = parse_missing(gen.attrs)
+    return missing.when if missing is not None and missing.probability > 0 else None
 
 
 #: The attributes that hold an expression over the columns of the row, whatever the type.
-_EXPRESSIONS = ("expr", "filter", "missing_when")
+_EXPRESSIONS = ("expr", "filter")
 
 
-def columns_read_by(gen: Gen, is_column: IsColumn) -> list[str]:
+def _columns_read_by(gen: Gen, is_column: IsColumn) -> list[str]:
     """The columns one generator reads on its row, and the flag column that describes its value."""
     attrs = gen.attrs
     found: list[str] = []

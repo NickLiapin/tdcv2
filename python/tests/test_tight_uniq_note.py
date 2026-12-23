@@ -19,14 +19,14 @@ from tdcv2.engine import disk, parallel
 
 NOW = 1776945600000
 
-# The shared case's config: the switch makes every row's block its gender, and inside those blocks
-# eight rows have nowhere left to go.
+# The shared case's config: the four rows of F need all four letters, and the one `d` stands on a
+# row the bounded repair does not look at.
 TIGHT = (
-    '<tdc><env count="25" seed="blocks" local="en"><uniq>'
-    '<sequence name="G"><gen type="text" value="M,F" percent="50,50"/></sequence>'
-    '<switch name="F" on="G"><case is="M"><gen type="text" value="m1,m2,m3"/></case>'
-    '<case is="F"><gen type="text" value="f1,f2,f3"/></case></switch>'
-    '<sequence name="L"><gen type="text" value="a,b,c,d,e"/></sequence>'
+    '<tdc><env count="50" seed="pool" local="en"><uniq>'
+    '<sequence name="G"><gen type="text" value="M,F" percent="92,8"/></sequence>'
+    '<switch name="F" on="G"><case is="M"><gen type="number" value="1..900"/></case>'
+    '<case is="F"><gen type="text" value="f1"/></case></switch>'
+    '<sequence name="L"><gen type="text" value="a,b,c,d" percent="32,32,34,2"/></sequence>'
     "</uniq></env><block><line>"
     '<data name="G">${{G}}</data><data>|</data><data name="F">${{F}}</data>'
     '<data>|</data><data name="L">${{L}}</data>'
@@ -35,7 +35,7 @@ TIGHT = (
 
 NOTE = (
     'uniq "G × F × L" is too tight to repair without holding the whole table '
-    "(5 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with "
+    "(1 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with "
     "the row count"
 )
 
@@ -125,7 +125,7 @@ def test_past_the_in_memory_cap_it_refuses_and_notes_nothing(
 
 def test_a_uniq_the_repair_can_place_notes_nothing() -> None:
     notes: list[str] = []
-    roomy = TIGHT.replace('count="25"', 'count="10"')
+    roomy = TIGHT.replace("32,32,34,2", "25,25,25,25")
     str(TDC(config_string=roomy, now=NOW, on_note=notes.append))
     assert notes == []
 
