@@ -19,15 +19,14 @@ from ..model.config import Config
 from ..sequence import assertions
 from . import column_type
 from . import columns as columns_lib
+from .blank_cells import BlankCells
+from .column_source import resolve
 from .column_type import ColumnType
 from .parquet import convert, map_levels, writer
 
 # Rows per row group. Bounds peak memory and lets a reader skip whole groups. It is also the unit
 # parallel generation would split on, because a group's bytes do not depend on where it sits.
 ROW_GROUP_ROWS = 50_000
-
-# An untyped column is text. Never guess from the values — a string never corrupts data.
-DEFAULT_TYPE = column_type.parse("string")
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,18 +83,22 @@ def _plan(config: Config) -> _Plan:
         )
     columns_lib.check_unique(declared)
 
+    specs = config.sequences
+    blanks = BlankCells(config.pools, config.inject)
     types: list[ColumnType] = []
     separators: list[str | None] = []
     built: list[writer.Column] = []
     for column in declared:
-        type_ = columns_lib.resolve(column, config) or DEFAULT_TYPE
+        # An explicit type= wins; otherwise the generator that feeds the column is asked.
+        type_ = column.type or columns_lib.infer(column.template, config.inject, specs, blanks)
         types.append(type_)
         # A declared []T needs a separator too; a comma when the column was typed by hand rather
         # than derived from a repeating generator.
         if type_.is_repeated:
-            source = columns_lib.column_source(column.template, config)
+            sole = columns_lib.sole_reference(column.template, config.inject)
+            source = None if sole is None else resolve(sole, specs, config.pools)
             separator = (
-                None if source is None else columns_lib.separator_of(source.name, source.config)
+                None if source is None else columns_lib.separator_of(source.name, source.specs)
             )
             separators.append("," if separator is None else separator)
         else:

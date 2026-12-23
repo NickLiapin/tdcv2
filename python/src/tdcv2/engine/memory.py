@@ -24,8 +24,7 @@ from ..distribution import deck
 from ..expr import as_condition
 from ..expr.match_key import match_key
 from ..format import interpolate
-from ..format.mask import apply_mask
-from ..format.transforms import apply_case, is_case_transform
+from ..format.transforms import gen_formatter
 from ..generators import accumulate as accumulate_gen
 from ..generators import date_offset as date_offset_gen
 from ..generators import file as file_gen
@@ -1471,12 +1470,10 @@ def _element_modifier(gen: Gen, spec, seed: str, stream_id: str):
     """
     anomaly = imperfections.parse_anomaly(gen.attrs)
     missing = imperfections.parse_missing(gen.attrs)
-    mask_attr = gen.attrs.get("mask")
-    case_name = gen.attrs.get("case")
+    formatted = gen_formatter(gen.attrs.get("mask"), gen.attrs.get("case"))
     has_anomaly = anomaly is not None and anomaly.probability > 0
     has_missing = missing is not None and missing.probability > 0
-    has_format = mask_attr is not None or (case_name is not None and is_case_transform(case_name))
-    if not has_anomaly and not has_missing and not has_format:
+    if not has_anomaly and not has_missing and formatted is None:
         return None
 
     anom_at = (
@@ -1492,11 +1489,7 @@ def _element_modifier(gen: Gen, spec, seed: str, stream_id: str):
             out = imperfections.spike(out, anomaly.factor)
         if missing is not None and miss_at is not None and miss_at(row, k) < missing.probability:
             out = missing.token
-        if mask_attr is not None:
-            out = apply_mask(mask_attr, out)
-        if case_name is not None and is_case_transform(case_name):
-            out = apply_case(case_name, out)
-        return out
+        return out if formatted is None else formatted(out)
 
     return modify
 
@@ -1754,13 +1747,8 @@ def _finish(
                 if out[i] != before[i]:
                     anomaly_flags[i] = False
 
-    mask = attrs.get("mask")
-    if mask is not None:
-        out = [apply_mask(mask, v) for v in out]
-    case_name = attrs.get("case")
-    if case_name is not None and is_case_transform(case_name):
-        out = [apply_case(case_name, v) for v in out]
-    return out
+    formatted = gen_formatter(attrs.get("mask"), attrs.get("case"))
+    return out if formatted is None else [formatted(v) for v in out]
 
 
 # ── mix, switch, conditional ────────────────────────────────────────────────────────────────

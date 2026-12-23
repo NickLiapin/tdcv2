@@ -80,7 +80,7 @@ class Node:
 
 def evaluate(compute_element, fields: Callable[[str], str | None]) -> str:
     """A ``<compute>`` element evaluated to its output string."""
-    return to_output(_slot(_children_of(compute_element), Scope(fields)))
+    return to_output(_slot(children_of(compute_element), Scope(fields)))
 
 
 def evaluate_row(
@@ -101,7 +101,7 @@ def evaluate_row(
 
 def evaluate_predicate(valid_element, fields: Callable[[str], str | None]) -> bool:
     """A ``<valid>`` element's single predicate, for a pack generator's reject-and-retry."""
-    children = _children_of(valid_element)
+    children = children_of(valid_element)
     if not children:
         raise ComputeError("<valid> requires a predicate child")
     return _predicate(children[0], Scope(fields))
@@ -110,7 +110,7 @@ def evaluate_predicate(valid_element, fields: Callable[[str], str | None]) -> bo
 # ── walking ─────────────────────────────────────────────────────────────────────────────────
 
 
-def _node(element) -> Node:
+def node_of(element) -> Node:
     open_el = element.openCloseElement()
     if open_el is not None:
         return Node(open_el.name.text, attributes(open_el.attr()), _content(open_el.content()))
@@ -120,7 +120,7 @@ def _node(element) -> Node:
     return Node(self_closing.name.text, attributes(self_closing.attr()), [])
 
 
-def _name_of(element) -> str:
+def name_of(element) -> str:
     open_el = element.openCloseElement()
     if open_el is not None:
         return open_el.name.text
@@ -132,14 +132,14 @@ def _content(content) -> list:
     return [] if content is None else list(content.element() or [])
 
 
-def _children_of(element) -> list:
+def children_of(element) -> list:
     return _content(element.content())
 
 
 def _child(node: Node, name: str) -> Node:
     for child in node.children:
-        if _name_of(child) == name:
-            return _node(child)
+        if name_of(child) == name:
+            return node_of(child)
     raise ComputeError(f"<{node.name}> requires a <{name}> child")
 
 
@@ -158,8 +158,8 @@ def _slot(children: list, scope: Scope) -> Value:
     local = scope
     result: Value | None = None
     for child in children:
-        if _name_of(child) == "let":
-            binding = _node(child)
+        if name_of(child) == "let":
+            binding = node_of(child)
             local = local.with_var(binding.attrs.get("name", ""), _slot(binding.children, local))
         else:
             result = _element(child, local)
@@ -186,7 +186,7 @@ _NUMERIC_BUILTIN_FIELDS = frozenset({"_count", "_total"})
 
 
 def _element(element, scope: Scope) -> Value:
-    n = _node(element)
+    n = node_of(element)
     name = n.name
 
     # ── literals ──
@@ -400,7 +400,7 @@ def _whole_attr(tag: str, name: str, raw: str) -> int:
 def _choose(node: Node, scope: Scope) -> Value:
     otherwise: Node | None = None
     for child in node.children:
-        branch = _node(child)
+        branch = node_of(child)
         if branch.name == "when":
             if _test(_child(branch, "test"), scope):
                 return _slot(_child(branch, "then").children, scope)
@@ -418,7 +418,7 @@ def _test(test: Node, scope: Scope) -> bool:
 
 
 def _predicate(element, scope: Scope) -> bool:
-    n = _node(element)
+    n = node_of(element)
     if n.name in ("equals", "greater_than", "less_than"):
         a, b = _two(n)
         x = coerce_int(_element(a, scope), f"<{n.name}>")

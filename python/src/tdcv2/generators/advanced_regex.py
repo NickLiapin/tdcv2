@@ -133,6 +133,32 @@ def compile_pattern(pattern: str, regex_max_length: int) -> Program:
     return Program(root, longest, parser.capture_count, parser.weighted_choice_count)
 
 
+def can_be_empty(pattern: str) -> bool:
+    """Can the pattern make an empty text? See :func:`regex.can_be_empty`."""
+    return _can_be_empty(compile_pattern(pattern, SPACE_CAP).root)
+
+
+def _can_be_empty(node: Node) -> bool:
+    if isinstance(node, Literal):
+        return node.value == ""
+    if isinstance(node, Sequence):
+        return all(_can_be_empty(part) for part in node.parts)
+    if isinstance(node, Alternation):
+        return any(_can_be_empty(choice) for choice in node.choices)
+    if isinstance(node, Capture):
+        return _can_be_empty(node.node)
+    if isinstance(node, WeightedChoice):
+        return any(branch.percent > 0 and _can_be_empty(branch.node) for branch in node.choices)
+    if isinstance(node, Conditional):
+        # A row no branch answers for gets nothing, which is what a `*` branch prevents.
+        return all(branch.test is not None for branch in node.branches) or any(
+            _can_be_empty(branch.node) for branch in node.branches
+        )
+    if isinstance(node, Repeat):
+        return node.min == 0 or _can_be_empty(node.node)
+    return isinstance(node, (Empty, Backref))
+
+
 def has_weighted_choice(pattern: str) -> bool:
     """Does this pattern need an engine that builds the whole column?
 

@@ -140,6 +140,28 @@ def compile_pattern(pattern: str, regex_max_length: int) -> Node:
     return root
 
 
+def can_be_empty(pattern: str) -> bool:
+    """Can the pattern make an empty text? Asked of a column's type: such a cell is a blank."""
+    return _can_be_empty(compile_pattern(pattern, SPACE_CAP))
+
+
+def _can_be_empty(node: Node) -> bool:
+    if isinstance(node, Literal):
+        return node.value == ""
+    if isinstance(node, Sequence):
+        return all(_can_be_empty(part) for part in node.parts)
+    if isinstance(node, Alternation):
+        return any(_can_be_empty(choice) for choice in node.choices)
+    if isinstance(node, Capture):
+        return _can_be_empty(node.node)
+    if isinstance(node, Conditional):
+        return _can_be_empty(node.yes) or _can_be_empty(node.no)
+    if isinstance(node, Repeat):
+        return node.min == 0 or _can_be_empty(node.node)
+    # The group a backref repeats may sit under a `?` and never have been taken.
+    return isinstance(node, (Empty, Backref))
+
+
 #: The ceiling :func:`space_size` saturates at — 2^53 − 1, the largest integer all five
 #: implementations hold exactly. Past it the only question anyone asks of the count, is there
 #: room for this many rows, has the same answer for every pattern.

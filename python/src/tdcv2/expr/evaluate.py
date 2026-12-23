@@ -77,11 +77,11 @@ Lists = Callable[[str], "list[str] | None"]
 
 # The functions that take a list. Handed a list column by name, they get its elements: the joined
 # text would be one string to `sum` and one element to `count`.
-_LIST_TAKING = frozenset({"sum", "mean", "median", "stddev", "count", "at", "join", "min", "max"})
+LIST_TAKING = frozenset({"sum", "mean", "median", "stddev", "count", "at", "join", "min", "max"})
 
 # The statistics an empty list has no answer to. `sum` and `count` are not here: nothing adds up
 # to zero, and there are zero of them.
-_NEEDS_AN_ELEMENT = frozenset({"max", "min", "mean", "median", "stddev"})
+NEEDS_AN_ELEMENT = frozenset({"max", "min", "mean", "median", "stddev"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -212,10 +212,10 @@ def _call(node: Call, scope: _Scope):
     args = []
     for arg in node.args:
         items = None
-        if scope.lists is not None and node.name in _LIST_TAKING:
+        if scope.lists is not None and node.name in LIST_TAKING:
             items = _named_list(arg, scope.lists)
         args.append(_eval(arg, scope) if items is None else items)
-    if node.name in _NEEDS_AN_ELEMENT and args and args[0] == [] and scope.empty_list:
+    if node.name in NEEDS_AN_ELEMENT and args and args[0] == [] and scope.empty_list:
         scope.empty_list()
     return fn(args)
 
@@ -417,7 +417,7 @@ _FUNCTIONS: dict[str, Callable[[list], object]] = {
     "upper": lambda a: transforms.apply_case("upper", _arg_text(a, 0)),
     # Lists inside one row. A sequence with repeat= puts several values in one field, and an
     # expression sees the JOINED text because that is what the field holds — except that the list
-    # functions below, handed a list column by name, get its elements (see `_LIST_TAKING`). For
+    # functions below, handed a list column by name, get its elements (see `LIST_TAKING`). For
     # any other text `split` is the bridge. No grammar changed for this: the list value already
     # existed, produced by an array literal and consumed by `in`.
     "split": _split,

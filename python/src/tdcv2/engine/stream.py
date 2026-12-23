@@ -37,8 +37,7 @@ from ..distribution import deck
 from ..expr import as_condition
 from ..expr.match_key import match_key
 from ..format import interpolate
-from ..format.mask import apply_mask
-from ..format.transforms import apply_case, is_case_transform
+from ..format.transforms import gen_formatter
 from ..generators import advanced_regex, http_column, imperfections, number, quantile
 from ..generators import counter as counter_gen
 from ..generators import date_offset as date_offset_gen
@@ -2228,11 +2227,9 @@ class StreamEngine:
         missing = imperfections.parse_missing(attrs)
         has_anomaly = anomaly is not None and anomaly.probability > 0
         has_missing = missing is not None and missing.probability > 0
-        mask = attrs.get("mask")
-        case_name = attrs.get("case")
-        has_format = mask is not None or (case_name is not None and is_case_transform(case_name))
+        formatted = gen_formatter(attrs.get("mask"), attrs.get("case"))
 
-        if not has_anomaly and not has_missing and not has_format:
+        if not has_anomaly and not has_missing and formatted is None:
             return None
 
         def modify(row: int, value: str | None, element: int) -> str | None:
@@ -2258,11 +2255,7 @@ class StreamEngine:
                 ]
                 if eligible and drawn < missing.probability:
                     out = missing.token
-            if mask is not None:
-                out = apply_mask(mask, out)
-            if case_name is not None and is_case_transform(case_name):
-                out = apply_case(case_name, out)
-            return out
+            return out if formatted is None else formatted(out)
 
         return modify
 

@@ -53,6 +53,10 @@ def gen_formatter(mask: str | None, case: str | None) -> Callable[[str], str] | 
 
     Mask first, then case: the mask decides which characters survive and in what order, and
     changing the case of characters that are about to be dropped is wasted work.
+
+    An empty cell stays empty. A mask prints its own characters whatever it is handed, so a value
+    ``missing=`` took away used to come out as ``-`` or ``() -``, and nothing downstream could tell
+    the hole from a value. A ``missing_as`` marker is a text like any other and is masked.
     """
     has_mask = mask is not None
     has_case = case is not None and is_case_transform(case)
@@ -60,6 +64,8 @@ def gen_formatter(mask: str | None, case: str | None) -> Callable[[str], str] | 
         return None
 
     def format_one(value: str) -> str:
+        if value == "":
+            return ""
         out = value
         if has_mask:
             out = apply_mask(mask, out)  # type: ignore[arg-type]

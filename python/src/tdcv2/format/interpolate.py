@@ -60,10 +60,40 @@ def apply(template: str, inject: str, lookup: Callable[[str], str | None]) -> st
         if value is None:
             out.append(segment.original)
             continue
-        for f in segment.filters:
-            value = apply_filter(f.kind, f.arg, value)
-        out.append(value)
+        out.append(_filtered(value, segment.filters))
     return "".join(out)
+
+
+def _filtered(value: str, filters: list[_Filter]) -> str:
+    for f in filters:
+        value = apply_filter(f.kind, f.arg, value)
+    return value
+
+
+def can_print_nothing(template: str, inject: str, blank: Callable[[str], bool]) -> bool:
+    """Can the template come out with nothing in it, when ``blank`` says which columns can be empty?
+
+    Any text outside a reference is there on every row. A filter may turn an empty cell into
+    something (``csv`` prints its quotes, a mask its own characters) and a value into nothing: a
+    ``slice`` past its end, a ``replace`` that takes a word away.
+    """
+
+    def nothing(segment: str | _Reference) -> bool:
+        if isinstance(segment, str):
+            return segment == ""
+        filters = segment.filters
+        return (
+            (blank(segment.name) and _filtered("", filters) == "")
+            or _filtered("x", filters) == ""
+            or any(f.kind == "replace" and _erases(f.arg or "") for f in filters)
+        )
+
+    return all(nothing(segment) for segment in compile_template(template, inject))
+
+
+def _erases(arg: str) -> bool:
+    """A ``replace:from,to`` with nothing after the comma, or no comma at all."""
+    return "," not in arg or arg.endswith(",")
 
 
 def compile_template(template: str, inject: str) -> list[str | _Reference]:

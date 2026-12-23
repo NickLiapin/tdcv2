@@ -132,6 +132,60 @@ def generate(attrs: dict[str, str], count: int, prng: Sfc32) -> list[str]:
     return out
 
 
+def keeps_leading_zeros(attrs: dict[str, str]) -> bool:
+    """Can this column print a zero in front of a value — ``007``, a width the config asked for?
+
+    An integer column would drop that zero, so a typed output keeps such a column as text. The
+    answer follows :func:`generate`: which width a value is padded to, and when none is.
+    """
+    if attrs.get("distribution", "").strip():
+        return False
+    length = attrs.get("length")
+    asked = 0 if length is None else max(c.max for c in parse_length_choices(length))
+    first_zero = attrs.get("first_zero")
+    value = attrs.get("value", "").strip()
+    if not value:
+        return asked > 1 and first_zero is not None and first_zero != "false"
+
+    ranges = parse_ranges(value)
+    include, exclude = attrs.get("include"), attrs.get("exclude")
+    modified = bool((include or "").strip()) or bool((exclude or "").strip())
+    if not modified and _parse_decimals(attrs.get("decimals")) > 0:
+        return False
+    spans = [(r.min, r.max, r.width) for r in ranges]
+    if modified:
+        shared = next((r.width for r in ranges if r.width > 0), 0)
+        spans = [(iv.min, iv.max, shared) for iv in compute_allowed(ranges, include, exclude)]
+    return any(_pads_with_zeros(lo, hi, asked, width, first_zero) for lo, hi, width in spans)
+
+
+def _pads_with_zeros(lo: int, hi: int, asked: int, width: int, first_zero: str | None) -> bool:
+    # The two widths of `_padded`: `length` counts the minus, a written range does not.
+    digits = asked or width
+    if digits < 2:
+        return False
+    full = _count_from(lo, hi, 10 ** (digits - 1))
+    full += _count_from(-hi, -lo, 10 ** (digits - 2 if asked else digits - 1))
+    short = hi - lo + 1 - full
+    # `first_zero="false"` draws again while the text starts with a zero, a hundred times at most:
+    # enough unless most values are short, and never enough when all of them are.
+    return short > full if first_zero == "false" else short > 0
+
+
+def _count_from(lo: int, hi: int, floor: int) -> int:
+    """How many of the numbers ``lo..hi`` are ``floor`` or above."""
+    return max(0, hi - max(lo, floor) + 1)
+
+
+def every_value_above(attrs: dict[str, str], floor: int) -> bool:
+    """Is every value this column can draw above ``floor``?"""
+    value = attrs.get("value", "").strip()
+    if not value:
+        return False
+    allowed = compute_allowed(parse_ranges(value), attrs.get("include"), attrs.get("exclude"))
+    return all(interval.min > floor for interval in allowed)
+
+
 def weighted_length_choices(attrs: dict[str, str]) -> list[LengthChoice] | None:
     """The length groups ``percent=`` apportions between, or ``None`` when there is no split.
 

@@ -23,9 +23,8 @@ _DECIMAL = re.compile(r"^([+-]?)(\d+)(?:\.(\d*))?$")
 _HEX32 = re.compile(r"^[0-9a-f]{32}$")
 _NUMBER = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$")
 _TIMESTAMP = re.compile(
-    r"^(\d{4})-(\d{2})-(\d{2})"
-    r"(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?)?"
-    r"(Z|[+-]\d{2}:?\d{2})?$"
+    r"([0-9]{4})-([0-9]{2})-([0-9]{2})"
+    r"(?:[T ]([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.([0-9]+))?)?(Z|[+-][0-9]{2}:?[0-9]{2})?)?"
 )
 
 
@@ -138,7 +137,7 @@ def value(raw: str, type_: ColumnType) -> Value | None:
     if kind is Kind.DATE:
         return int_value(_days(text))
     if kind is Kind.TIMESTAMP:
-        return long_value(_millis(text, raw))
+        return long_value(_millis(text))
     if kind is Kind.DECIMAL:
         return long_value(_decimal(text, type_.precision, type_.scale))
     if kind is Kind.UUID:
@@ -192,19 +191,29 @@ def _days(text: str) -> int:
     return to_epoch_millis(PlainDateTime(year, month, day)) // 86_400_000
 
 
-def _millis(text: str, raw: str) -> int:
-    """An ISO-8601 timestamp as milliseconds since the epoch; a bare one is read as UTC."""
-    m = _TIMESTAMP.match(text)
+def _millis(text: str) -> int:
+    """An ISO-8601 instant as milliseconds since the epoch, no zone meaning UTC."""
+    m = _TIMESTAMP.fullmatch(text)
     if not m:
-        raise ValueError(f'"{raw}" is not a timestamp (expected ISO-8601)')
-    year, month, day = int(m.group(1)), int(m.group(2)), int(m.group(3))
-    if not 1 <= month <= 12 or not 1 <= day <= days_in_month(year, month):
-        raise ValueError(f'"{raw}" is not a timestamp (expected ISO-8601)')
-    hour = int(m.group(4) or 0)
-    minute = int(m.group(5) or 0)
-    second = int(m.group(6) or 0)
-    fraction = (m.group(7) or "").ljust(3, "0")[:3]
-    millis = int(fraction) if fraction else 0
+        raise ValueError(f'"{text}" is not a timestamp (expected ISO-8601)')
+    fraction = m.group(7) or ""
+    # The column counts milliseconds. Digits past the third used to be cut without a word, while
+    # `decimal` beside it refuses the same loss; zeros there lose nothing.
+    if fraction[3:].strip("0"):
+        raise ValueError(
+            f'"{text}" is finer than a millisecond, the smallest step a timestamp holds — refusing '
+            'to cut it (write at most 3 digits after the second, or type="string")'
+        )
+    year, month, day, hour, minute, second = (int(part or 0) for part in m.group(1, 2, 3, 4, 5, 6))
+    if (
+        not 1 <= month <= 12
+        or not 1 <= day <= days_in_month(year, month)
+        or hour > 23
+        or minute > 59
+        or second > 59
+    ):
+        raise ValueError(f'"{text}" is not a timestamp (expected ISO-8601)')
+    millis = int(fraction[:3].ljust(3, "0"))
 
     total = to_epoch_millis(PlainDateTime(year, month, day, hour, minute, second, millis))
     offset = m.group(8)
