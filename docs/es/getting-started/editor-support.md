@@ -26,9 +26,9 @@ existe una segunda implementación que pueda desviarse.
 | **Errores en vivo**      | Subrayados rojos mientras escribe, en la posición exacta, con los mismos códigos `TDC…` y sugerencias «¿quiso decir…?» que [`check`](../reference/cli.md#top) |
 | **Autocompletado**       | Etiquetas, atributos y valores — tipos de generador, nombres de secuencia para `parent=`, etiquetas de compute dentro de un `<compute>`, y **direcciones de packs con su texto `description:`** |
 | **Información al pasar el cursor** | Una descripción breve de una etiqueta o un atributo; sobre `${{Name}}`, qué secuencia es y si está declarada |
-| **Ir a la definición**   | Ctrl/Cmd-clic en `${{Name}}` o `parent="Name"` y cae en `<sequence name="Name">`   |
-| **Buscar referencias**   | Cada uso de una secuencia en el archivo                                             |
-| **Renombrar**            | Renombre una secuencia y todas las referencias la siguen                            |
+| **Ir a la definición**   | Ctrl/Cmd-clic en un nombre — en `${{Name}}`, `parent=`, `if=`, `of=`, `expr=`, `filter=` — y cae en su declaración |
+| **Buscar referencias**   | Cada uso de una secuencia, un campo o un pool en el archivo                                             |
+| **Renombrar**            | Renombre una secuencia, un campo o un pool y todas las referencias lo siguen. Los valores se sortean por nombre, así que una columna aleatoria renombrada recibe otros |
 | **Formatear**            | El mismo impresor que [`tdcv2 format`](../reference/cli.md#top)                         |
 
 El autocompletado se dispara con `<`, un espacio, `"` y el punto — así que escribir un
@@ -93,12 +93,11 @@ encabezado de su archivo.
 ## VS Code
 
 La extensión de la carpeta `editor/vscode/` del repositorio lleva dentro el resaltado, el
-servidor de lenguaje y los packs iniciales, y se instala **localmente, sin el marketplace**. El
-servidor se toma de la compilación de `typescript/`, así que esa va primero:
+servidor de lenguaje y los packs iniciales, y se instala **localmente, sin el marketplace**. Un solo
+comando compila el servidor de lenguaje y la extensión:
 
 ```bash
-cd typescript && npm install && npm run build
-cd ../editor/vscode && npm install && npm run build
+cd editor/vscode && npm install && npm run build
 ```
 
 Después, o abre esa carpeta en VS Code y presiona **F5** para probarla en una segunda

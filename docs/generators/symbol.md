@@ -276,7 +276,7 @@ kana.hiragana{5}          → まぃすめい
 weighted upper + -[0-9]4  → KM-8042
 ```
 
-Plain BMP ranges such as `[а-я]{8}` also work inside `regex`, but the named
+Plain ranges such as `[а-я]{8}` also work inside `regex`, but the named
 alphabets are preferred for the same reasons as above — they're documented,
 validated by name, and cover characters that a bare range would drop.
 

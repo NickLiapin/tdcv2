@@ -307,7 +307,7 @@ third items below need a change on the service's side, which is why the version 
   now. → [You can skip `type=`](./guides/typed-output-parquet.mdx#you-can-skip-type--tdc-infers-it)
 - **`missing_as` keeps a Parquet column as text**, because the word it prints is what the cell
   holds. →
-  [Three cases where inference is skipped](./guides/typed-output-parquet.mdx#three-cases-where-inference-is-deliberately-skipped)
+  [Three cases where inference is skipped](./guides/typed-output-parquet.mdx#four-cases-where-inference-is-deliberately-skipped)
 - **A `timeseries` or `pattern` inside a `<mix>` case or under `parent=` keeps the run's time
   axis.** Before, the series was read at a shuffled position, so a smooth wave inside
   `<mix percent="99,1">` came out scrambled, even on the rows where the first case was chosen.

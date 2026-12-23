@@ -192,7 +192,7 @@ tdcv2: note: engine 3 cannot build this config, so engine 1 (in memory) runs it:
 `tdcv2 tight.tdc`
 
 ```
-tdcv2: note: uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the row count
+tdcv2: note: uniq \"G × F × L\" is too tight to repair without holding the whole table (1 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the row count
 ```
 
 Обещание выполняется в обоих случаях: ни одно сочетание не повторится. Чтобы такой прогон

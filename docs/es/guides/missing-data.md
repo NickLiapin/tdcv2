@@ -105,7 +105,7 @@ no el marcador); lo único que cambia es qué queda parado en el hueco:
 > `mask=` y `case=` corren **después** de rellenar el hueco, así que también reforman el
 > marcador: `missing_as="n/a" case="upper"` escribe `N/A`. Escriba el marcador tal como
 > quiere que aparezca y, si una máscara lo estropea, ponga el formato en una secuencia
-> aparte.
+> aparte. Una celda vacía sigue vacía: en ella no hay nada que formatear.
 >
 
 ```xml

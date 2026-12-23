@@ -116,7 +116,7 @@ one prefix), plain `regex` won't do it — reach for
 | Character by code   | `\x41`, `\u0410`             | `A`, `А` — the character with that code   |
 | Tab                 | `\t`                         | A tab character                           |
 | Character class     | `[ABC]`, `[a-z]`, `[A-Z0-9]` | One character from the set                |
-| Unicode BMP range   | `[а-я]`, `[א-ת]`, `[ぁ-ゖ]`  | One character from the range              |
+| Unicode range       | `[а-я]`, `[א-ת]`, `[ぁ-ゖ]`  | One character from the range              |
 | Named alphabet      | `\a{kana.hiragana}`          | One character from a built-in alphabet    |
 | Negated class       | `[^0-9]`                     | A printable ASCII character, except those |
 | Shorthand class     | `\d`, `\w`, `\s`             | Digit, word char, space/tab               |
@@ -372,7 +372,7 @@ AА-29
 ## Unicode alphabets
 
 Character classes aren't limited to ASCII. The same machinery accepts any Unicode
-BMP range and any built-in **named alphabet**, so the generator localizes without
+range and any built-in **named alphabet**, so the generator localizes without
 special cases. Start with the Latin script most data needs — a plain range covers
 Western European accented letters directly:
 
@@ -389,7 +389,7 @@ zìpãöídø
 ```
 
 The examples below are a deliberate **Unicode/localization demonstration** —
-non-Latin scripts written exactly the same way. Plain BMP ranges work directly
+non-Latin scripts written exactly the same way. Plain ranges work directly
 inside a character class:
 
 ```xml

@@ -76,6 +76,8 @@ busca erratas:
   [TDC216](errors.md#top), y la corrida sigue con una rama que ninguna fila toma.
 - En una columna que sale de un pack o de un archivo, el config no enumera los valores, así que
   una palabra mal escrita no se notifica.
+- Una palabra a una errata del nombre de una columna (`Pirce` junto a una columna `Price`) es una
+  advertencia, [TDC330](errors.md#top). Si se quiere la palabra misma, va entre comillas: `'Pirce'`.
 
 ## Números enteros
 
@@ -126,6 +128,15 @@ y no un número, escríbalo como texto.
 Un borde que conviene saber: −2⁶³ se alcanza con aritmética pero no se escribe como literal,
 porque `-9223372036854775808` es un signo menos aplicado a una magnitud que supera en uno al mayor
 positivo.
+
+## Fracciones
+
+Una fracción se imprime con los dígitos más cortos que se leen de vuelta como el mismo número, así que
+`0.1 + 0.2` es `0.30000000000000004`. El exponente aparece solo desde `1e+21` y por debajo de `1e-6`.
+`decimals=` en la [fórmula](../generators/formula.md#top) redondea el resultado.
+
+Una columna de texto entra en la aritmética cuando su texto es un número: `42`, `.5`, `1e3`, `0x10`. Un
+texto como `1,5` o `1 000` no lo es.
 
 ## Operadores
 
@@ -381,8 +392,8 @@ Lo que cuesta el modo, y lo que rechaza:
 - `mode="sequential"` junto con `engine="2"` o `engine="3"` se rechaza, nombrando **ambos**
   atributos. Esos motores resuelven cualquier fila sin la anterior — ese es su diseño — así
   que no se pueden cumplir las dos cosas.
-- `prev()` dentro de un `if=` también se rechaza, igual que `prev()` dentro de un `filter=`
-  o de un `<assert>`: una condición se responde por fila, y el motor que la responde puede
+- `prev()` dentro de un `if=` también se rechaza (`TDC331`), igual que `prev()` dentro de un
+  `filter=`, de un `<assert>` o de un parámetro de distribución: una condición se responde por fila, y el motor que la responde puede
   tomar las filas en cualquier orden. El rechazo lo dice así, en lugar de señalar
   `mode="sequential"`, que en este caso ya está puesto. Calcule el valor anterior en un
   `<gen type="formula">` y pruebe esa columna.
@@ -398,6 +409,9 @@ imprimirse, y al compararse con `==`, el campo es ese texto unido. Las funciones
 como lista: `sum`, `mean`, `median`, `stddev`, `count`, `at`, `join`, `min` y `max`, al recibir
 la columna por su nombre, reciben sus elementos. Los campos de un
 [pool por fila](../pools/per-row.md#top) se leen igual.
+
+Una lista vacía tiene `count` y `sum` iguales a `0`. No tiene `mean`, `median`, `stddev`, `min` ni `max`:
+la celda queda vacía, y una condición sobre ellos es falsa.
 
 Una lista sigue siendo lista venga de donde venga: de un campo de una secuencia compuesta
 (`count(P.tags)`), de una rama `if=`, de un `<mix>` o un `<switch>`, de un pool. Y se puede
@@ -491,10 +505,9 @@ tiene paso de redondeo, así que ese bit se vuelve otra fila y otro archivo — 
 herramienta cuya promesa entera es que cinco implementaciones producen los mismos bytes.
 
 Por eso TDC las calcula por sí mismo, igual que ya calcula sus propios números aleatorios en
-vez de confiar en los de cada lenguaje. La mayoría cae dentro de **4 ulp** del valor verdadero —
-el mismo vecindario que ocupa una libm —; `pow` y las funciones
-[de más abajo](#donde-la-cota-deja-de-medirse-en-ulp) tienen cotas propias. Y, mucho más
-importante, todas caen sobre el **mismo** double en las cinco. Coincidir con una libm concreta no es el objetivo ni podría serlo: las libms no
+vez de confiar en los de cada lenguaje. Cada una cae dentro de **4 ulp** del valor verdadero, sea
+cual sea el tamaño del argumento. Y, mucho más importante, todas caen sobre el **mismo** double en
+las cinco. Coincidir con una libm concreta no es el objetivo ni podría serlo: las libms no
 coinciden entre sí.
 
 Las cotas se comprueban, no se afirman, sobre una malla de puntos para cada función. Los extremos
@@ -502,16 +515,9 @@ de un intervalo son lo que importa: una serie truncada dos términos antes de ti
 invisible en mitad de un intervalo y se desvía trece ulp en el borde — que es exactamente el
 fallo tras el cual se escribió la comprobación.
 
-`pow` tiene una cota más ancha, por una razón que conviene conocer:
-
-| exponente | cómo se calcula | desviación |
-| :--- | :--- | :--- |
-| entero, o un medio | elevación al cuadrado, `sqrt` para el medio | crece con el exponente: ~4 ulp en 3, ~22 en 20 |
-| cualquier otro | `exp(y · log x)` | crece con \|y · log x\|: ~2 ulp en 1, ~457 en 400 |
-
-Ambas son amplificación, no un defecto: elevar al cuadrado duplica el error recibido, y `exp`
-convierte un error absoluto en su argumento en uno relativo en su respuesta. Doce cifras
-significativas sobreviven en los dos casos.
+La mayoría se acerca más: `gamma`, `beta` y `zeta` quedan dentro de 1 ulp; `pow`, `erf`, `lgamma`
+y `digamma`, dentro de 2; `erfc`, dentro de 3. El tamaño de un ángulo tampoco cuesta nada:
+`sin(1000000000)` es tan preciso como `sin(1)`.
 
 ```xml
 <sequence name="Month"><gen type="increment" value="1"/></sequence>
@@ -541,9 +547,10 @@ significativas sobreviven en los dos casos.
 
 Ese archivo se pasó por las cinco implementaciones y todas produjeron esos mismos bytes.
 
-De calcularlas en vez de tomarlas prestadas se siguen dos cosas. `pow` con un exponente
-entero pasa por elevación al cuadrado, así que `pow(10, 3)` es exactamente 1000 y no
-999.9999999999998 — una configuración que compare contra un número redondo lo habría notado.
+De calcularlas en vez de tomarlas prestadas se siguen dos cosas. `pow` redondea una sola vez, al
+final, así que una respuesta entera sale entera: `pow(10, 3)` es exactamente 1000 y no
+999.9999999999998, y `pow(100, 0.5)` es exactamente 10 — una configuración que compare contra un
+número redondo lo habría notado.
 Y las funciones circulares toman **radianes**, sin variante en grados: un convenio, dicho una
 sola vez.
 
@@ -568,26 +575,11 @@ sobre `log1p` por la misma razón.
 x = 10²⁰⁰, aunque la respuesta es perfectamente representable. Y `log2` separa el exponente antes
 de tomar ningún logaritmo, así que `log2(8)` es 3 y no 2,9999999999999996.
 
-### Donde la cota deja de medirse en ulp
+### El único lugar donde no se cumplen los 4 ulp
 
-Estas funciones llevan una cota que no se resume en «dentro de 4 ulp», y decirlo es
-parte de la referencia, no una nota al pie:
-
-| Función | Lo que se garantiza |
-| :--- | :--- |
-| `erfc` | dentro de 8 ulp — pasa por e^(−x²), y esa exponencial arrastra el redondeo del cuadrado |
-| `gamma` | **exacta** en los enteros hasta 23, dentro de 7 ulp en los 171 que caben en un double; doce cifras significativas en el resto |
-| `lgamma` | dentro de 32 ulp lejos de sus ceros; en x = 1 y x = 2 la cota con sentido es absoluta, bajo 10⁻¹³ |
-| `beta` | dentro de 1 ulp en enteros mientras a + b no pase de 23; doce cifras significativas en el resto, once cuando a + b pasa de 171 |
-
-`lgamma` es el caso interesante. Vale cero en 1 y en 2, y ningún método que sume
-términos de tamaño 1 puede ser *relativamente* exacto sobre que se cancelen a
-nada — allí la afirmación tiene que ser absoluta, y lo es. Ambos ceros salen
-exactamente cero.
-
-`gamma` fuera de los enteros termina en una exponencial, así que su desvío crece
-con log Γ(x): la misma amplificación que tiene `pow`. Por eso un entero toma el
-camino del factorial.
+Entre dos enteros negativos, `lgamma` y `digamma` cruzan el cero en puntos que no son doubles. Para
+los pocos doubles más cercanos a un punto así la respuesta es menor que 10⁻¹³, y es correcta hasta
+unos 10⁻²⁸ en vez de hasta 4 ulp. Los ceros de `lgamma` en 1 y en 2 salen exactamente cero.
 
 ## Lo que falta a propósito
 

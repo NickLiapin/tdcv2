@@ -348,7 +348,9 @@ article 6: [sport]
 Aquí viene la parte sutil. [`text`](../generators/text.md#top) acomoda sus valores en
 proporciones **exactas** mediante una máscara [`percent`](../generators/text.md#top), no
 aproximadas — y esa garantía **sobrevive** a `repeat`, tanto con una cantidad fija como con
-un rango.
+un rango. Lo mismo vale para una elección ponderada en
+[`advanced_regex`](../generators/advanced-regex.md#top) y para un pack que mantiene una proporción:
+exacta en cada cien elementos, contados de arriba abajo en el archivo.
 
 Funciona porque **las longitudes también se reparten**, ventana por ventana, y los valores
 llenan las ranuras que esas longitudes dejan. Cada fila sabe dónde empiezan sus ranuras a

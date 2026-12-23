@@ -504,7 +504,8 @@ relacionales](../guides/coherent-data.md#top)**.
   escritos, así que `data/users.csv` y `@data/users.csv` cuentan como dos archivos.
 - Dé a todas las columnas de un vínculo el mismo `delimiter` y el mismo `header`. Una columna
   indicada por nombre siempre salta la línea de encabezado; una indicada por número solo la
-  salta con `header="true"`, y mezclarlas toma las celdas de líneas distintas.
+  salta con `header="true"`. Si no coinciden, también se rechaza con `TDC298`: tomarían las celdas
+  de líneas distintas.
 - `row` no se combina con [`repeat`](../reference/attributes.md#top)
   ([`TDC328`](../reference/errors.md#top)). Un vínculo da a cada fila una línea del archivo,
   y una celda con varios valores no tiene una sola línea que compartir. Quite `repeat=`

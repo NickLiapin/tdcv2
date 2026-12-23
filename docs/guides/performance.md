@@ -259,10 +259,11 @@ still finish.
 
 ## Running it yourself
 
-The harness, `bench/cli_bench.py`, is in the repository. It installs nothing: it runs command
-lines you have installed beforehand. The `INSTALLS` and `COMMANDS` constants at the top of the
-file say where it looks for them, so point those at your own copies first. It takes time and
-memory from `/usr/bin/time -l`, as macOS provides it. Then:
+The harness, `bench/cli_bench.py`, is in the repository. It installs the
+published packages into a working folder of its own (`--work`), and skips a registry whose tools are not
+on the machine, saying which. `--only npm,pypi` picks registries, `--version` a published version, and
+`--command "crates.io=/path/to/tdcv2"` times a command of your own. Time and memory come from the
+system's `time`, GNU or BSD:
 
 ```bash
 python3 bench/cli_bench.py --config customers --tier all --repeats 3

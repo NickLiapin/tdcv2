@@ -349,7 +349,7 @@ Give a walked range both ends and it loops when it runs out, the way a short lis
 `tdcv2 axis.tdc (range of 2 days, count=4, cycle=false)`
 
 ```
-tdcv2: order="sequential" cycle="false": the source has only 2 values, so row 3 has none — shorten count= or lengthen the source
+error[TDC340]: cycle="false" ends the walk after 2 values, so row 3 of 4 has none
 ```
 
 An **open** axis has no end to wrap at, so `cycle` means nothing there.
@@ -683,11 +683,16 @@ March 17 | pickup | same day, at the counter
 A ranged `plus=` in a branch draws each row's step from that row's own stream, so a row keeps
 its step when the branch split around it changes.
 
+A date can be measured from a column, a field of a record (`of="Stay.from"`), a field of a
+[pool](../pools/overview.md#top), a branch or a case, and a template that prints a date, such as
+`person.b_day`. A blank source gives a blank result, and a source with `repeat=` is refused
+(`TDC240`): a list holds no one date to count from.
+
 ### What `of` rules out
 
 `of` places the date relative to another column, so the attributes that place its
 **own** draw say nothing any more: `value`, `from`, `to`, `range`, `oldest`,
-`youngest`, `order` and `step`. Writing one beside `of` is refused (`TDC264`)
+`youngest`, `order`, `step`, `precision` and `weekdays`. Writing one beside `of` is refused (`TDC264`)
 rather than ignored — a config that asks for June dates and gets January ones is
 right about what it asked for and wrong about what it got.
 
@@ -880,7 +885,7 @@ name follows the same rule as the full one. In Russian `D MMMM` is `15 март�
   [`--now`](../reference/cli.md#--now--pin-the-clock).
 - `of` measures from another column and `plus` says how far. The column named must be
   declared **above**, and the attributes that bound the generator's own draw (`from`, `to`,
-  `value`, `range`, `order`, `step`, `oldest`, `youngest`) are refused beside it.
+  `value`, `range`, `order`, `step`, `oldest`, `youngest`, `precision`, `weekdays`) are refused beside it.
 - An offset works from the date the source column generated, not from the text it printed,
   so any `format` and any `local` are fine. Only a date TDC did not generate — one read from
   a file — has to be in ISO form.

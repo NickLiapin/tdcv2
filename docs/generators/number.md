@@ -146,6 +146,8 @@ fixed-width codes need:
 2509
 ```
 
+In a Parquet file such a column is text, so the zeros stay there too.
+
 ## Several ranges at once
 
 Pass a comma-separated list of bracketed ranges and TDC first picks one range at
@@ -197,6 +199,9 @@ raw    length="4"
 
 The numbers didn't change — they were just padded to four digits. In this padding
 mode a leading zero is allowed by default (so a short value can reach the width).
+
+The minus counts as one of the characters and always comes first: `-45` at `length="4"` is `-045`.
+Leading zeros in the range itself count digits only, so `value="-05..05"` gives `-03` and `05`.
 
 ## `decimals` — a fractional column
 

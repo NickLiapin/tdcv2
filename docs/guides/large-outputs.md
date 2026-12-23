@@ -188,7 +188,7 @@ memory then grows with the row count, and says so on stderr:
 `tdcv2 tight.tdc`
 
 ```
-tdcv2: note: uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the row count
+tdcv2: note: uniq \"G × F × L\" is too tight to repair without holding the whole table (1 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the row count
 ```
 
 The promise is kept either way: no combination repeats. To keep such a run on disk, give the

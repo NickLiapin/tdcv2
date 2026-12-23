@@ -140,7 +140,7 @@ coherentes para marcas de autos, `food.cuisine`, `medical.specialtyCoherent`,
 - **El padre se declara antes que el hijo** — TDC materializa las
   [secuencias](../core-concepts/sequences.md#top) de arriba hacia abajo, así que
   `${{Brand}}` lee un valor ya calculado. Un hijo que interpola un campo definido _más
-  abajo_ no tiene nada que leer.
+  abajo_ se rechaza (`TDC240`).
 - **`parent="Brand"`** enlaza el hijo con el padre y fija el orden. Para una búsqueda
   simple eso basta; el filtrado más estricto sobre un valor _específico_
   (`parent="Brand.Fiat"`) se cubre en

@@ -464,7 +464,7 @@ symbol, splitting letters from numbers, gating a per-character branch.
 
 `<valid>` is a **reject-and-retry** check used in generator [packs](../data-packs/writing-your-own.md#top).
 It holds **one predicate**; after a pack has produced its base values, the engine checks
-the predicate and, if it's **false**, regenerates the base and tries again — repeating
+the predicate and, if it's **false**, draws again what the predicate reads — repeating
 until the result passes (with a safety cap so an impossible condition fails cleanly
 instead of looping forever). The predicates are the same four as in `<choose>`.
 

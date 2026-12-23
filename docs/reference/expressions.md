@@ -74,6 +74,8 @@ is compared as a word and matches nothing**, so `check` looks for typos:
   [TDC216](errors.md#top), and the run goes on with a branch that no row takes.
 - For a column drawn from a pack or a file, the config does not list the values, so a
   misspelled word is not reported.
+- A word one slip away from a column's name (`Pirce` beside a column `Price`) is a warning,
+  [TDC330](errors.md#top). If the word itself is meant, put it in quotes: `'Pirce'`.
 
 ## Whole numbers
 
@@ -122,6 +124,15 @@ mean an identifier rather than a number.
 
 One edge worth knowing: −2⁶³ can be reached by arithmetic but not written as a literal, since
 `-9223372036854775808` is a minus sign applied to a magnitude one past the largest positive.
+
+## Fractions
+
+A fraction is printed with the shortest digits that read back as the same number, so `0.1 + 0.2` is
+`0.30000000000000004`. An exponent appears only from `1e+21` up and below `1e-6`. `decimals=` on the
+[formula](../generators/formula.md#top) rounds the result.
+
+A text column takes part in arithmetic when its text is a number: `42`, `.5`, `1e3`, `0x10`. Text such
+as `1,5` or `1 000` is not one.
 
 ## Operators
 
@@ -373,8 +384,8 @@ What the mode costs, and what it refuses:
 - `mode="sequential"` together with `engine="2"` or `engine="3"` is refused, naming both
   attributes. Those engines resolve any row without the one before it — that is their
   design — so the two cannot both be honoured.
-- `prev()` inside an `if=` is refused as well, and so is `prev()` inside a `filter=` or an
-  assert — a condition is answered per row, and the engine answering it may take the rows in
+- `prev()` inside an `if=` is refused as well (`TDC331`), and so is `prev()` inside a `filter=`, an
+  assert or a distribution parameter — a condition is answered per row, and the engine answering it may take the rows in
   any order. The refusal says so rather than pointing at `mode="sequential"`, which in this
   case is already there. Compute the lookback in a `<gen type="formula">` and test that
   column instead.
@@ -390,6 +401,9 @@ and compared with `==`, the field is that joined text. The list functions read i
 instead: `sum`, `mean`, `median`, `stddev`, `count`, `at`, `join`, `min` and `max`, handed the
 column by name, get its elements. The fields of a [per-row pool](../pools/per-row.md#top) read the
 same way.
+
+An empty list has a `count` and a `sum` of `0`. It has no `mean`, `median`, `stddev`, `min` or `max`, so
+those leave the cell empty, and a condition on them is false.
 
 A list stays a list wherever it comes from: a field of a compound sequence
 (`count(P.tags)`), an `if=` branch, a `<mix>` or a `<switch>`, a pool. And you can ask about it
@@ -482,9 +496,8 @@ step, so that bit becomes a different row, and a different file, on a tool whose
 promise is that five implementations produce the same bytes.
 
 So TDC computes these itself, the way it already computes its own random numbers rather than
-trusting each language's. Most of them land within **4 ulp** of the true value — the same
-neighbourhood a libm occupies; `pow` and the functions
-[listed below](#where-the-bound-stops-being-a-number-of-ulp) have bounds of their own. And, far more importantly, all of them land on the **same** double in all five.
+trusting each language's. Every one lands within **4 ulp** of the true value, whatever the size
+of the argument. And, far more importantly, all of them land on the **same** double in all five.
 Matching any particular libm is not the goal and could not be: the libms do not match each
 other.
 
@@ -493,16 +506,9 @@ an interval are where it matters: a series truncated two terms early is invisibl
 of an interval and thirteen ulp out at the edge, which is exactly the bug the check was
 written after.
 
-`pow` has a wider bound, for a reason worth knowing:
-
-| exponent | how it is computed | drift |
-| :--- | :--- | :--- |
-| whole, or a half | repeated squaring, `sqrt` for the half | grows with the exponent — ~4 ulp at 3, ~22 at 20 |
-| anything else | `exp(y · log x)` | grows with \|y · log x\| — ~2 ulp at 1, ~457 at 400 |
-
-Both come from amplification, not from a defect: squaring doubles whatever error it was
-handed, and `exp` turns an absolute error in its argument into a relative one in its answer.
-Twelve significant digits survive either way.
+Most are closer than that: `gamma`, `beta` and `zeta` stay within 1 ulp, `pow`, `erf`, `lgamma`
+and `digamma` within 2, `erfc` within 3. The size of an angle costs nothing either:
+`sin(1000000000)` is as close as `sin(1)`.
 
 ```xml
 <sequence name="Month"><gen type="increment" value="1"/></sequence>
@@ -532,10 +538,10 @@ Twelve significant digits survive either way.
 
 That file was run through all five implementations and produced those bytes in every one.
 
-Two things follow from computing them rather than borrowing them. `pow` with a whole-number
-exponent goes through repeated squaring, so `pow(10, 3)` is exactly 1000 rather than
-999.9999999999998 — a config comparing against a round number would have noticed. And the
-circular functions take **radians**, with no degree variant: one convention, stated once.
+Two things follow from computing them rather than borrowing them. `pow` rounds once, at the end,
+so a whole answer comes out whole: `pow(10, 3)` is exactly 1000 rather than 999.9999999999998,
+and `pow(100, 0.5)` is exactly 10. A config comparing against a round number would have noticed.
+And the circular functions take **radians**, with no degree variant: one convention, stated once.
 
 ### The pair that exists because subtraction loses things
 
@@ -558,26 +564,12 @@ same reason, and inherit the accuracy.
 to infinity for x = 10²⁰⁰, though the answer is perfectly representable. And `log2` separates the
 exponent before taking any logarithm, so `log2(8)` is 3 rather than 2.9999999999999996.
 
-### Where the bound stops being a number of ulp
+### The one place 4 ulp does not hold
 
-These functions carry a bound that is not simply "within 4 ulp", and saying so is
-part of the reference rather than a footnote:
-
-| Function | What holds |
-| :--- | :--- |
-| `erfc` | within 8 ulp — it passes through e^(−x²), and that exponential carries the rounding of the square |
-| `gamma` | **exact** on whole numbers to 23, within 7 ulp on all 171 a double can hold; twelve significant digits elsewhere |
-| `lgamma` | within 32 ulp away from its zeros; the meaningful bound AT x = 1 and x = 2 is absolute, under 10⁻¹³ |
-| `beta` | within 1 ulp on whole numbers while a + b is at most 23; twelve significant digits elsewhere, eleven once a + b passes 171 |
-
-`lgamma` is the interesting one. It is zero at 1 and at 2, and no method that
-adds up terms of size 1 can be *relatively* accurate about their cancelling to
-nothing — the claim there has to be absolute, and it is. Both zeros come out
-exactly zero.
-
-`gamma` off the whole numbers ends in an exponential, so its drift grows with
-log Γ(x) itself: the same amplification `pow` has, for the same reason. That is
-why a whole number takes the factorial path instead.
+Between two negative whole numbers, `lgamma` and `digamma` cross zero at points that are not
+doubles. For the few doubles nearest such a point the answer is smaller than 10⁻¹³, and it is
+right to about 10⁻²⁸ rather than to 4 ulp. The zeros of `lgamma` at 1 and at 2 come out exactly
+zero.
 
 ## What is deliberately absent
 

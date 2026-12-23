@@ -61,8 +61,8 @@ puntos en línea: una sola línea con `points`, o una banda con `upper` / `lower
 | `y_range`         | **Obligatorio.** `min..max` — en qué se convierten el piso y el techo del lienzo del dibujo                                           |
 | `fit`             | `bajo..alto` — dónde cae un dibujo leído de `src` ([abajo](#fit--dónde-cae-un-dibujo-venido-de-un-archivo))                           |
 | `interp`          | `linear` (por omisión) / `smooth` / `step` — el comportamiento de la línea entre puntos                                               |
-| `spread`          | Dispersa cada fila en ±N, en unidades de `y_range` (por omisión `0` — línea exacta)                                                   |
-| `ink_threshold`   | `0..1` — qué tan oscuro debe ser un píxel del PNG para contar como tinta (por omisión `0.5`)                                          |
+| `spread`          | Dispersa cada fila en ±N, en unidades de `y_range`, sin pasar de sus extremos (por omisión `0` — línea exacta)                        |
+| `ink_threshold`   | Entre `0` y `1` — qué tan oscuro debe ser un píxel del PNG para contar como tinta (por omisión `0.5`)                                 |
 | `decimals`        | Dígitos después del punto decimal (por omisión `0`)                                                                                   |
 
 ## `src` — la figura es el config
@@ -660,9 +660,12 @@ que la otra y se lleva alrededor del doble de los valores:
 Cosas que vale la pena saber sobre `density`:
 
 - **El cero es el piso de la figura.** Para un PNG es el borde inferior de la imagen; para
-  un SVG, el punto más bajo del dibujo; para puntos en el config, el `0` de su tablero
-  0..100. Donde la curva toca el piso, ese valor no ocurre nunca — así que baje su curva
-  hasta él en los extremos del rango que quiere.
+  un SVG y para puntos en el config, el eje, `y = 0`, o el punto más bajo del dibujo si queda
+  por debajo del eje. Donde la curva toca el piso, ese valor no ocurre nunca — así que baje su
+  curva hasta él en los extremos del rango que quiere. `points="0,10 100,50"` no lo toca: el
+  extremo bajo sigue saliendo, cinco veces menos que el alto.
+- **Una línea vertical es un salto.** Dos puntos con la misma `x` cambian el peso de golpe,
+  sin nada en medio, diga lo que diga `interp`.
 - **De una banda se toma el borde superior.** Si el dibujo es un corredor, es el
   contorno lo que da forma a la distribución.
 - **`interp` sigue aplicando, y mueve peso de verdad.** `smooth` da una distribución
@@ -673,7 +676,7 @@ Cosas que vale la pena saber sobre `density`:
   siguiente, así que diez barras llevan once puntos, y el último cierra la décima barra:
   `0,1 10,2 20,4 30,8 40,40 50,25 60,10 70,5 80,3 90,2 100,2`.
   Sobre 200 000 filas, las barras declaradas al 8% y al 40% salen al 8% y al 40% con `step`,
-  al 24% y al 32% con `linear`, y al 24% y al 33% con `smooth`.
+  al 24% y al 32% con `linear`, y al 25% y al 34% con `smooth`.
 - **`spread` se rechaza aquí.** El dibujo ya es la dispersión, así que combinar las dos
   cosas es un error y no una función.
 - **Un dibujo plano significa «me da igual»** y da una dispersión uniforme sobre el

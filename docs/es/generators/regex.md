@@ -116,7 +116,7 @@ Si se necesitan **porciones exactas** de variantes dentro del string (digamos, e
 | Carácter por código  | `\x41`, `\u0410`             | `A`, `А` — el carácter con ese código            |
 | Tabulador            | `\t`                         | Un carácter de tabulación                        |
 | Clase de caracteres  | `[ABC]`, `[a-z]`, `[A-Z0-9]` | Un carácter del conjunto                         |
-| Rango Unicode BMP    | `[а-я]`, `[א-ת]`, `[ぁ-ゖ]`  | Un carácter del rango                            |
+| Rango Unicode        | `[а-я]`, `[א-ת]`, `[ぁ-ゖ]`  | Un carácter del rango                            |
 | Alfabeto con nombre  | `\a{kana.hiragana}`          | Un carácter de un alfabeto incorporado           |
 | Clase negada         | `[^0-9]`                     | Un carácter ASCII imprimible, salvo esos         |
 | Clase abreviada      | `\d`, `\w`, `\s`             | Dígito, carácter de palabra, espacio o tabulador |
@@ -375,7 +375,7 @@ AА-29
 ## Alfabetos Unicode
 
 Las clases de caracteres no están limitadas a ASCII. La misma maquinaria acepta cualquier
-rango Unicode BMP y cualquier **alfabeto con nombre** incorporado, así que el generador se
+rango Unicode y cualquier **alfabeto con nombre** incorporado, así que el generador se
 localiza sin casos especiales. Empiece por la escritura latina que sus datos suelen
 necesitar — un rango simple cubre directamente las letras acentuadas de Europa
 occidental:
@@ -393,7 +393,7 @@ zìpãöídø
 ```
 
 Los ejemplos de abajo son una **demostración deliberada de Unicode y localización** —
-escrituras no latinas escritas de la misma manera. Los rangos BMP simples funcionan
+escrituras no latinas escritas de la misma manera. Los rangos simples funcionan
 directamente dentro de una clase de caracteres:
 
 ```xml

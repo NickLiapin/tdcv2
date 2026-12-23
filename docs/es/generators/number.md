@@ -147,6 +147,8 @@ para códigos de ancho fijo:
 2509
 ```
 
+En un archivo Parquet esa columna es texto, así que los ceros se conservan también allí.
+
 ## Varios rangos a la vez
 
 Pase una lista separada por comas de rangos entre corchetes y TDC elige primero un
@@ -201,6 +203,9 @@ raw    length="4"
 Los números no cambiaron — nada más se rellenaron a cuatro dígitos. En este modo de
 relleno se permite un cero inicial por omisión (para que un valor corto pueda
 alcanzar el ancho).
+
+El signo menos cuenta como un carácter y siempre va primero: `-45` con `length="4"` es `-045`. Los ceros
+a la izquierda del propio rango cuentan solo dígitos, así que `value="-05..05"` da `-03` y `05`.
 
 ## `decimals` — una columna fraccionaria
 

@@ -211,7 +211,7 @@ la forma misma carga una distribución estadística.
 ## Hereda todo el lenguaje de regex
 
 Las construcciones finitas de [`regex`](regex.md#top) funcionan también aquí: literales,
-escapes, clases de caracteres, rangos BMP, alfabetos con nombre `\a{…}`, `\d`/`\w`/`\s`
+escapes, clases de caracteres, rangos, alfabetos con nombre `\a{…}`, `\d`/`\w`/`\s`
 y sus inversos, `.`, alternancia, grupos, retrorreferencias, cuantificadores acotados
 y el tope [`regex_max_length`](../reference/attributes.md#top). La única excepción es el
 condicional `(?(name)sí|no)`: escríbalo como [`(?if{…})`](#que-una-parte-siga-a-otra--if).

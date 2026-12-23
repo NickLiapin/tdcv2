@@ -324,7 +324,7 @@ segundo y el tercer punto de abajo piden un cambio en el servicio; por eso la ve
   [Puede omitir `type=`](./guides/typed-output-parquet.md#puede-omitir-type--tdc-lo-infiere)
 - **`missing_as` deja una columna Parquet como texto**, porque la palabra que imprime es lo que
   guarda la celda. →
-  [Tres casos donde la inferencia se omite](./guides/typed-output-parquet.md#tres-casos-donde-la-inferencia-se-omite-a-propósito)
+  [Tres casos donde la inferencia se omite](./guides/typed-output-parquet.md#cuatro-casos-donde-la-inferencia-se-omite-a-propósito)
 - **Un `timeseries` o un `pattern` dentro de un caso de `<mix>` o bajo `parent=` conserva el eje
   temporal de la ejecución.** Antes la serie se leía en una posición barajada, así que una onda
   suave dentro de `<mix percent="99,1">` salía desordenada, incluso en las filas donde tocaba el
@@ -377,7 +377,7 @@ segundo y el tercer punto de abajo piden un cambio en el servicio; por eso la ve
 - **Los teléfonos de EE. UU. y Canadá usan cualquier código de área en servicio**, con los
   números 555-0100 a 555-0199, reservados para la ficción. Antes cada número de EE. UU. empezaba
   por `+1 202 555`. → [Números de teléfono](./reference/identifiers.md#números-de-teléfono)
-- **El registro de paquetes tiene 294 conjuntos.** Ya se pueden descargar el chino
+- **El registro de paquetes tiene 295 conjuntos.** Ya se pueden descargar el chino
   tradicional, el uzbeko, el montenegrino, el bretón, el sindhi, cuatro idiomas más y 46 países,
   y `tdcv2 pack list` nombra los países como nombres: United States, no "Usa". →
   [`pack list`](./data-packs/installing-packs.md#pack-list--ver-el-catálogo)

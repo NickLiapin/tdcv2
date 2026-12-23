@@ -162,11 +162,8 @@ clínica del médico de la fila. Nada especial lo hace posible — `Seen.at.city
 columna de la fila cuando se construye `Assisted`, porque las referencias se resuelven en
 **orden de declaración**, igual que las secuencias.
 
-Declarar la referencia por la que filtras **encima** de la que filtra es la costumbre que
-conviene mantener: se lee en el orden en que ocurre. No es, sin embargo, un requisito que
-el motor imponga: intercambiar `Seen` y `Assisted` en este ejemplo produce una salida
-idéntica y pasa `check`, porque las TABLAS de los pools se construyen antes de sacar
-ninguna fila, así que el filtro encuentra lo que necesita esté en la línea que esté.
+Declare la referencia por la que filtra **encima** de la que filtra. Un `filter=` lee solo
+columnas que ya existen, así que intercambiar aquí `Seen` y `Assisted` se rechaza (`TDC240`).
 
 ## Un ejemplo completo
 

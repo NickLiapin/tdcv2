@@ -356,7 +356,7 @@ una lista corta:
 `tdcv2 axis.tdc (rango de 2 días, count=4, cycle=false)`
 
 ```
-tdcv2: order="sequential" cycle="false": the source has only 2 values, so row 3 has none — shorten count= or lengthen the source
+error[TDC340]: cycle="false" ends the walk after 2 values, so row 3 of 4 has none
 ```
 
 Un eje **abierto** no tiene final donde dar la vuelta, así que allí `cycle` no significa
@@ -694,11 +694,16 @@ se mide desde su propia fecha.
 Un `plus=` con rango dentro de una rama sortea el paso de cada fila a partir del flujo propio de
 esa fila, así que una fila conserva su paso cuando cambia el reparto de la rama a su alrededor.
 
+Una fecha se puede medir desde una columna, un campo de un registro (`of="Stay.from"`), un campo
+de un [pool](../pools/overview.md#top), una rama o un caso, y una plantilla que imprime una fecha,
+como `person.b_day`. Un origen vacío da un resultado vacío, y un origen con `repeat=` se rechaza
+(`TDC240`): una lista no tiene una sola fecha desde la que contar.
+
 ### Qué descarta `of`
 
 `of` sitúa la fecha respecto a otra columna, así que los atributos que acotan su
 sorteo **propio** ya no dicen nada: `value`, `from`, `to`, `range`, `oldest`,
-`youngest`, `order` y `step`. Escribir alguno junto a `of` se rechaza (`TDC264`)
+`youngest`, `order`, `step`, `precision` y `weekdays`. Escribir alguno junto a `of` se rechaza (`TDC264`)
 en vez de ignorarse — una configuración que pide fechas de junio y obtiene fechas
 de enero tiene razón sobre lo que pidió y no sobre lo que obtuvo.
 
@@ -896,7 +901,7 @@ corto sigue la misma regla que el completo. En ruso `D MMMM` es `15 марта` 
   [`--now`](../reference/cli.md#--now--fijar-el-reloj).
 - `of` mide desde otra columna y `plus` dice cuánto. La columna nombrada debe estar declarada
   **encima**, y los atributos que acotan el sorteo propio del generador (`from`, `to`, `value`,
-  `range`, `order`, `step`, `oldest`, `youngest`) se rechazan a su lado.
+  `range`, `order`, `step`, `oldest`, `youngest`, `precision`, `weekdays`) se rechazan a su lado.
 - Un desplazamiento trabaja sobre la fecha que generó la columna fuente, no sobre el texto que
   imprimió, así que vale cualquier `format` y cualquier `local`. Solo una fecha que TDC no
   generó — leída de un fichero — tiene que estar en forma ISO.

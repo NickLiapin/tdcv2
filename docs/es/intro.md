@@ -23,7 +23,7 @@ peor que no tener datos.
 > [!IMPORTANT]
 > **Sobre esta documentación**
 >
-> Cubre TDC **0.6.0**, última actualización **22 de diciembre de 2026** — la fecha del
+> Cubre TDC **0.6.0**, última actualización **23 de diciembre de 2026** — la fecha del
 > cambio más reciente en cualquier página, no la fecha en que se compiló este sitio.
 
 ## Tres pasos: empiece como con Faker y avance cuando lo necesite
@@ -363,7 +363,7 @@ una capa de escapado.
 
 - **[Paquetes de locale y de país](data-packs/overview.md#top).** Nombres, direcciones,
   registros médicos y documentos en 95 idiomas, y teléfonos y festivos de
-  198 países. En 112 de ellos, los documentos de
+  198 países. En 117 de ellos, los documentos de
   identidad, los números fiscales o los IBAN llevan dígitos de control calculados con el
   algoritmo oficial.
 

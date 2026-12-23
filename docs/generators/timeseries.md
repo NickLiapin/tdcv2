@@ -384,7 +384,9 @@ actually fail on.
 `noise_correlation` says how much of one row's noise carries into the next — `0` is
 the independent noise this generator has always produced, `0.9` is strongly
 correlated. It is the AR(1) model, if you know the name; if you don't, read it as
-"how sticky the jitter is".
+"how sticky the jitter is". Rows further apart are tied less, by a power of the same
+number: at `0.9`, neighbors correlate at 0.9, rows two apart at 0.81, rows ten apart at
+0.35.
 
 ```xml
 <sequence name="White">  <gen type="timeseries" base="20" noise="2" decimals="1"/></sequence>
@@ -395,25 +397,25 @@ correlated. It is the AR(1) model, if you know the name; if you don't, read it a
 
 ```
 independent 17.8   correlated 22.4
-independent 18.5   correlated 21.0
-independent 20.8   correlated 21.8
-independent 21.1   correlated 20.3
-independent 19.3   correlated 22.6
-independent 18.4   correlated 23.9
-independent 20.4   correlated 23.2
-independent 18.7   correlated 21.5
-independent 21.6   correlated 20.9
-independent 23.1   correlated 20.7
-independent 20.0   correlated 20.6
-independent 23.2   correlated 20.2
-independent 22.4   correlated 18.9
-independent 20.0   correlated 18.7
-independent 18.5   correlated 18.4
-independent 18.5   correlated 18.5
+independent 18.5   correlated 22.8
+independent 20.8   correlated 23.8
+independent 21.1   correlated 23.1
+independent 19.3   correlated 23.8
+independent 18.4   correlated 23.8
+independent 20.4   correlated 21.7
+independent 18.7   correlated 20.0
+independent 21.6   correlated 20.1
+independent 23.1   correlated 19.5
+independent 20.0   correlated 19.0
+independent 23.2   correlated 18.4
+independent 22.4   correlated 18.2
+independent 20.0   correlated 18.2
+independent 18.5   correlated 18.6
+independent 18.5   correlated 19.2
 ```
 
-The left column jumps about 20 at random. The right one wanders: up to 23.9, then
-down over ten rows to 18.4. Both have the **same spread** — correlation changes how
+The left column jumps about 20 at random. The right one wanders: up to 23.8, then
+down over seven rows to 18.2. Both have the **same spread** — correlation changes how
 the noise moves, not how big it is.
 
 ### The small print
@@ -427,9 +429,8 @@ the noise moves, not how big it is.
 - **Both engines, any size.** The correlated value is still computed from the row
   number, so a streamed run of a billion rows produces the same file as an in-memory
   one, and memory stays flat.
-- **It remembers the last 64 rows.** At `0.9` anything older would weigh 0.1%, so nothing is
-  lost. Closer to 1 the memory is shorter than the number suggests: at `0.99`, rows 32
-  apart correlate at 0.47 instead of 0.72, and rows 64 apart not at all.
+- **It holds at any distance.** At `0.99`, rows 32 apart correlate at 0.72 and rows 64 apart
+  at 0.53. A stronger correlation does not make a run slower: it costs one draw a row.
 
 ## Details
 

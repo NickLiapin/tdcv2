@@ -657,7 +657,7 @@ note: A distribution replaces the range/percent. Remove "value", or drop "distri
 
 ```
 error[TDC089]: distribution "normal": "sd" is required and must be a number
-note: Distributions: normal (mean, sd), lognormal (meanlog, sdlog), exponential (rate), pareto (alpha, xmin). Optional: decimals, min, max.
+note: normal takes mean and sd. Optional: decimals, min, max.
 ```
 
 ## Детерминизм и большие объёмы

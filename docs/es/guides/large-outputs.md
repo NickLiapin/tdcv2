@@ -198,7 +198,7 @@ en stderr:
 `tdcv2 tight.tdc`
 
 ```
-tdcv2: note: uniq \"G × F × L\" is too tight to repair without holding the whole table (8 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the row count
+tdcv2: note: uniq \"G × F × L\" is too tight to repair without holding the whole table (1 row(s) couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the row count
 ```
 
 La promesa se cumple en ambos casos: ninguna combinación se repite. Para mantener una corrida así

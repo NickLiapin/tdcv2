@@ -175,6 +175,9 @@ Details worth knowing:
 - **Groups are independent.** A `<distinct>` for first and middle names and a
   separate one for something else don't interfere with each other; you can have as
   many as you like.
+- **A blank is not a value.** Two empty cells on one row are allowed, wherever they came from,
+  and so is the text of `missing_as=`. A `<uniq>` group is different: there a blank counts as a
+  value.
 - **Fields outside `<distinct>`** carry no constraint at all.
 - **A list that's too short fails cleanly.** If a list has fewer distinct values
   than the number of fields that must differ (say, one word for two fields), TDC
@@ -314,6 +317,9 @@ tdcv2: uniq "P" is infeasible — its data supports at most 4 distinct rows,
 but 5 were requested. Widen a column's values or lower count.
 ```
 
+For a `<uniq>` group of lists and ranges, [`tdcv2 check`](../reference/cli.md#tdcv2-check) makes
+the same calculation without running the config (`TDC341`).
+
 > [!NOTE]
 > **Keep a comfortable margin**
 >
@@ -357,8 +363,17 @@ four of a third, where an even deal is five, five and four — and that was the
 difference between refusing a run and rendering it.
 
 The multiset is never touched, only distributed, so every `percent=` you declared
-survives exactly. And nothing crosses a block: the switched column stays where it
-is, and so does the subject the blocks were cut by.
+survives exactly. The switched column and the subject the blocks were cut by stay in their
+block. A column that reads nothing else may take a value from any row of the run.
+
+A `<switch>` is not the only column that follows its row. A pack address with a column in it, a
+distribution's parameter, a formula, a `filter=`, `of=` and a `missing_when=` do too. Such a value
+trades places only among the rows that agree on what it was drawn from, so a name chosen for Spain
+never lands on a row that says France. When those rows cannot make enough different combinations,
+the run stops and says how many there are.
+
+Some columns never move: the members of a `row=` link, a list with `order="sequential"`, a
+counter, a `timeseries` and a `pattern`. The free columns beside them do the moving.
 
 #### How far a group reaches
 

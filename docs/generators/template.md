@@ -629,8 +629,8 @@ Also available: `common.security.jwt`, `common.security.md5`, `common.security.s
 ### Phone numbers
 
 `common.phone.e164` picks a random country; each country also has its own path. They all emit
-E.164 form. The US, Canadian and UK paths use numbers reserved for fiction, such as
-`555-0100` to `555-0199` after a real US area code. **Most other phone paths build ordinary
+E.164 form. The US, Canadian, UK, Irish, French and German paths use numbers reserved for
+fiction, such as `555-0100` to `555-0199` after a real US area code. **Most other phone paths build ordinary
 mobile numbers that may be in service**, and `common.phone.e164` mixes both kinds, so never
 call or text them:
 

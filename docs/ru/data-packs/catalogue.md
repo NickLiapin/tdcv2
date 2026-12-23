@@ -14,7 +14,7 @@
 установщик. Если языка или страны здесь нет — значит пакет не закончен: запись в
 каталоге это обещание, что каждый адрес внутри разрешается.
 
-**Наборов сегодня: 294. Это `common`, языков — 95, стран — 198.** Раскройте любой, чтобы увидеть,
+**Наборов сегодня: 295. Это `common`, языков — 95, стран — 198.** Раскройте любой, чтобы увидеть,
 что в нём лежит и как его поставить.
 
 > [!NOTE]
@@ -32,6 +32,7 @@
 | Pack | Name | Lists | Size | Holds |
 | :--- | :--- | ---: | ---: | :--- |
 | `common` | Common (locale-agnostic) | 144 | 46.7 КБ | **book** `isbn10` `isbn13`<br>**database** `collation` `column` `engine` `type`<br>**dev** `browser` `environment` `framework` `frameworkByLanguage.C#` `frameworkByLanguage.Go` `frameworkByLanguage.Java` `frameworkByLanguage.JavaScript` `frameworkByLanguage.PHP` `frameworkByLanguage.Python` `frameworkByLanguage.Ruby` `frameworkByLanguage.Rust` `frameworkByLanguage.Swift` `frameworkByLanguage.TypeScript` `httpHeader` `languageCoherent` `logLevel` `os` `programmingLanguage` `spdxLicense`<br>**device** `iccid` `imei`<br>**docs** `mrz.id_td1` `mrz.passport_td3`<br>**finance** `accountType` `bic` `crypto` `currency` `currencyCode` `currencySymbol` `iban` `stockExchange` `tickerByCrypto.Avalanche` `tickerByCrypto.Bitcoin` `tickerByCrypto.Cardano` `tickerByCrypto.Chainlink` `tickerByCrypto.Cosmos` `tickerByCrypto.Dogecoin` `tickerByCrypto.Ethereum` `tickerByCrypto.Litecoin` `tickerByCrypto.Monero` `tickerByCrypto.Polkadot` `tickerByCrypto.Polygon` `tickerByCrypto.Ripple` `tickerByCrypto.Solana` `tickerByCrypto.Stellar` `tickerByCrypto.Tether` `transactionType`<br>**geo** `timezone`<br>**git** `sha`<br>**id** `nanoid` `object_id` `ulid` `uuid`<br>**internet** `domain` `email` `emoji` `httpMethod` `httpStatus` `ipv4` `ipv6` `mac` `slug` `url` `userAgent` `username`<br>**logistics** `container_iso6346`<br>**payment** `card.pan`<br>**periodical** `issn`<br>**phone** `e164`<br>**product** `ean13` `gtin14` `upc_a`<br>**science** `chemicalElement` `unit`<br>**security** `api_key` `jwt` `md5` `otp` `sha1` `sha256` `totp_secret`<br>**system** `cron` `directoryPath` `fileExt` `mimeType` `semver`<br>**transport** `airportCode`<br>**vehicle** `brand` `manufacturer` `model` `model.Acura` `model.Alfa Romeo` `model.Aston Martin` `model.Audi` `model.Bentley` `model.BMW` `model.Bugatti` `model.Buick` `model.Cadillac` `model.Chevrolet` `model.Chrysler` `model.Dodge` `model.Ferrari` `model.Fiat` `model.Ford` `model.Genesis` `model.GMC` `model.Honda` `model.Hyundai` `model.Infiniti` `model.Jaguar` `model.Jeep` `model.Kia` `model.Lamborghini` `model.Land Rover` `model.Lexus` `model.Lincoln` `model.Lotus` `model.Lucid` `model.Maserati` `model.Maybach` `model.Mazda` `model.McLaren` `model.Mercedes-Benz` `model.Mini` `model.Mitsubishi` `model.Nissan` `model.Polestar` `model.Porsche` `model.Ram` `model.Rivian` `model.Rolls-Royce` `model.Subaru` `model.Tesla` `model.Toyota` `model.Volkswagen` `model.Volvo` `vin` |
+| `europe` | Europe (EU VAT number) | 1 | — | **tax** `vat` |
 
 Install any of them with `tdcv2 pack add <pack>`.
 

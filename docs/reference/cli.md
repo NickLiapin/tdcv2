@@ -37,7 +37,7 @@ Besides generating, the CLI has `tdcv2 init` and `tdcv2 pack` for setup and data
 | :---------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `-o, --output <path>`   | Write to a file. Without it, output goes to stdout. A path ending in `.parquet` selects the [Parquet](../guides/typed-output-parquet.md#top) writer — the only way to get it. The file appears only when the run finishes: it is written as `<path>.partial` and renamed, so a run that fails leaves an existing file as it was and creates none |
 | `--seed <seed>`         | Override the `seed` from `<env>`                                                                                                                                                                                                                                                                                                              |
-| `--count <n>`           | Override the `count` from `<env>` — a non-negative integer                                                                                                                                                                                                                                                                                    |
+| `--count <n>`           | Override the `count` from `<env>` — a non-negative integer, digits only                                                                                                                                                                                                                                                                       |
 | `--locale <loc>`        | Override the locale (default `en`)                                                                                                                                                                                                                                                                                                            |
 | `--now <date>`          | Pin the clock that `today`, `now` and `b_day` read                                                                                                                                                                                                                                                                                            |
 | `--data-path <dir>`     | Add a data folder for `@data/…` (repeatable)                                                                                                                                                                                                                                                                                                  |
@@ -108,7 +108,8 @@ tdcv2 demo.tdc -o out.csv
 ## `--locale` — the language of template data
 
 Template generators (names, cities) default to English; `--locale ru` switches the whole
-file to Russian, field for field.
+file to Russian, field for field. An address with no data in that language is refused before
+the first row (`TDC217`).
 
 ## `--now` — pin the clock
 
@@ -280,9 +281,11 @@ callback takes three arguments, `(phase, done, total)`.
 Reads a config, validates it, and generates nothing. What you want in a pre-commit hook
 or a CI step: it finds the mistakes in a config without spending the time to run it.
 
-`check` draws no values, so it cannot see what shows only while drawing: a `<uniq>` group that
-asks for more combinations than its values can make, or a list with `order="sequential"` and
-`cycle="false"` that is shorter than the run. Those stop the run itself, with exit code 1.
+`check` draws no values, but it counts what the config writes down. A `<uniq>` group of lists and
+ranges that cannot make enough different rows is `TDC341`, and a list or a date range with
+`cycle="false"` that is shorter than the run is `TDC340`. What it cannot count shows only in the
+run, with exit code 1: the same two over a pack or a file, or with `parent=` or `if=` on a member,
+and `uniq="true"` on one sequence.
 
 ```bash
 tdcv2 check demo.tdc
@@ -302,7 +305,8 @@ tdcv2: runs on engine 2 (streaming): every column can be built one row at a time
 The second line says which engine will run the config — 1 in memory, 2 streaming, 3 exact
 on disk — and why it went there: `uniq="true" on "Code"`, say, sends a run to engine 1.
 That is where its memory goes, so it is worth knowing before a big run. `--brief` leaves
-the line out.
+the line out. A config that names `engine="2"` or `mode="stream"` and cannot be built there gets
+`TDC342` instead, with the sentence the run would stop with, and exit code 1.
 
 Warnings do not fail the check — they are printed and the exit code stays `0`, because a
 warning describes something that works but probably is not what you meant. Only an error
@@ -335,7 +339,8 @@ tdcv2 format -w demo.tdc     # rewrite the file in place (-w / --write)
 ```
 
 Formatting **never changes** what a config generates. If the file has a syntax error,
-the formatter reports it and leaves the file untouched (exit code 1).
+the formatter reports it and leaves the file untouched (exit code 1). It takes one file at a
+time.
 
 ## Exit codes
 

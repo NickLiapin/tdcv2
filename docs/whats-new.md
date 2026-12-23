@@ -310,7 +310,7 @@ third items below need a change on the service's side, which is why the version 
   now. → [You can skip `type=`](./guides/typed-output-parquet.md#you-can-skip-type--tdc-infers-it)
 - **`missing_as` keeps a Parquet column as text**, because the word it prints is what the cell
   holds. →
-  [Three cases where inference is skipped](./guides/typed-output-parquet.md#three-cases-where-inference-is-deliberately-skipped)
+  [Three cases where inference is skipped](./guides/typed-output-parquet.md#four-cases-where-inference-is-deliberately-skipped)
 - **A `timeseries` or `pattern` inside a `<mix>` case or under `parent=` keeps the run's time
   axis.** Before, the series was read at a shuffled position, so a smooth wave inside
   `<mix percent="99,1">` came out scrambled, even on the rows where the first case was chosen.
@@ -359,7 +359,7 @@ third items below need a change on the service's side, which is why the version 
 - **US and Canadian phone numbers use every area code in service**, with 555-0100 to 555-0199,
   the line numbers reserved for fiction. Every US number used to start `+1 202 555`. →
   [Phone numbers](./reference/identifiers.md#phone-numbers)
-- **The pack registry holds 294 bundles.** Traditional Chinese, Uzbek, Montenegrin,
+- **The pack registry holds 295 bundles.** Traditional Chinese, Uzbek, Montenegrin,
   Breton, Sindhi, four more languages and 46 countries can be downloaded now, and `tdcv2 pack list` names countries as
   names: United States, not "Usa". → [`pack list`](./data-packs/installing-packs.md#pack-list--see-the-catalog)
 - **Rust and C#:** a pack whose `<valid>` check rejects a value now redraws it the way the other

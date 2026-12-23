@@ -178,6 +178,9 @@ Detalles que vale la pena conocer:
   modos.
 - **Los grupos son independientes.** Un `<distinct>` para el primer y segundo nombre y
   otro aparte para otra cosa no se estorban; puede tener varios.
+- **Un vacío no es un valor.** Se permiten dos celdas vacías en una fila, vengan de donde vengan,
+  y también el texto de `missing_as=`. En un grupo `<uniq>` es distinto: allí un vacío cuenta como
+  un valor.
 - **Los campos fuera de `<distinct>`** no conservan restricción alguna.
 - **Con muy pocos valores falla de forma limpia.** Si una lista tiene menos valores
   distintos que la cantidad de campos que deben diferir (digamos, una palabra para dos
@@ -319,6 +322,9 @@ tdcv2: uniq "P" is infeasible — its data supports at most 4 distinct rows,
 but 5 were requested. Widen a column's values or lower count.
 ```
 
+Para un grupo `<uniq>` de listas y rangos, [`tdcv2 check`](../reference/cli.md#tdcv2-check) hace
+el mismo cálculo sin ejecutar la configuración (`TDC341`).
+
 > [!NOTE]
 > **Deje un margen cómodo**
 >
@@ -362,8 +368,19 @@ donde un reparto parejo es cinco, cinco y cuatro, y esa fue la diferencia entre
 rechazar una corrida y generarla.
 
 El multiconjunto no se toca, solo se distribuye, así que cada `percent=` que usted
-declaró sobrevive exacto. Y nada cruza un bloque: la columna conmutada se queda
-donde está, y el sujeto por el que se cortaron los bloques también.
+declaró sobrevive exacto. La columna conmutada y el sujeto por el que se cortaron los bloques se
+quedan en su bloque. Una columna que no lee nada más puede tomar un valor de cualquier fila de la
+ejecución.
+
+Un `<switch>` no es la única columna que sigue a su fila. También lo hacen una dirección de pack
+con una columna dentro, el parámetro de una distribución, una fórmula, un `filter=`, `of=` y un
+`missing_when=`. Un valor así se intercambia solo entre las filas que coinciden en aquello de lo
+que salió, así que un nombre elegido para España nunca cae en una fila que dice Francia. Cuando
+esas filas no dan bastantes combinaciones distintas, la ejecución se detiene y dice cuántas hay.
+
+Algunas columnas no se mueven nunca: los miembros de un vínculo `row=`, una lista con
+`order="sequential"`, un contador, un `timeseries` y un `pattern`. Se mueven las columnas libres
+que tienen al lado.
 
 #### Hasta dónde llega un grupo
 

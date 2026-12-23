@@ -466,7 +466,7 @@ inicial, separar letras de números, o condicionar una rama por carácter.
 `<valid>` es una revisión de **rechazar y reintentar** que se usa en los
 [packs](../data-packs/writing-your-own.md#top) de generadores. Contiene **un predicado**;
 después de que un pack produjo sus valores base, el motor revisa el predicado y, si es
-**falso**, regenera la base y vuelve a intentar — repitiendo hasta que el resultado pase
+**falso**, vuelve a sortear lo que lee el predicado — repitiendo hasta que el resultado pase
 (con un tope de seguridad para que una condición imposible falle limpiamente en lugar de
 ciclarse para siempre). Los predicados son los mismos cuatro de `<choose>`.
 

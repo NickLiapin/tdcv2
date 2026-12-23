@@ -27,14 +27,14 @@ Put fields between two `---` lines at the top of the file. All are optional:
 | Field         | Meaning                                                                 |
 | :------------ | :---------------------------------------------------------------------- |
 | `description` | A human-readable description — "what this is"                           |
-| `address`     | An explicit address, overriding the one computed from the path          |
+| `address`     | An explicit address, instead of the one computed from the path          |
 | `locale`      | Language (`en`, `es`, `ru`…) — and the locale segment a flat path lacks |
 | `file`        | Point at an external data file instead of an inline body                |
 | `column`      | With `file`: take a named/numbered column from an existing CSV          |
 | `delimiter`   | With `file` CSV, or a weighted body: the separator (default `,`)        |
 | `weight`      | With `file`: the frequency column that makes the pack weighted          |
 | `weighted`    | `true` — the body is `value,weight` lines                               |
-| `generator`   | `tdc` — the body is a [`<gen>`](../generators/overview.md#top), not a list |
+| `generator`   | `tdc` — the body builds values with [generators](../generators/overview.md#top), not a list |
 | `inject`      | A custom interpolation marker for the generator                         |
 
 Each of these is covered below, with a config and its output.
@@ -113,14 +113,14 @@ Use this form to point at a big census or catalog CSV without copying it into th
 
 All three engines deal the same rows.
 A weight is a **non-negative integer** (a raw count, not a
-percentage). An empty weight cell (`Smith,`) is an error, not a silent zero, and a
-deliberate `0` excludes the value.
+percentage). An empty weight cell (`Smith,`), a negative count, a fraction or a word is an
+error (`TDC170`) that names the value, not a silent zero. A deliberate `0` excludes the value.
 
 ### Values that contain commas — `delimiter:`
 
 If your values are phrases that contain commas of their own (notifications, whole
 sentences), a comma separator would split them in the wrong place. Set `delimiter:` to
-any character, or to one of the aliases `tab`, `semicolon`, `pipe`:
+any single character, or to one of the aliases `tab`, `semicolon`, `pipe`:
 
 ```text
 ---
@@ -284,7 +284,7 @@ same way it does in an output line, filters included.
 
 That is a different thing from a `<gen type="template">` beside it: the generator draws a
 NEW value, while a reference keeps the record coherent with what the row already holds. A
-name nobody declared is refused (`TDC193`) rather than printed literally.
+name nobody declared is refused (`TDC170`) rather than printed literally.
 
 ### A custom interpolation marker — `inject:`
 
@@ -319,9 +319,10 @@ default stays `${{%}}`.
 ### A generator that calls another generator
 
 A generator can reference **another generator**, not just a list — a "full name" can
-draw on a "surname" generator that decides single vs. double on its own. TDC checks at
-load time that there's **no cycle** (A → B → A, or a self-reference) and fails with
-`generator reference cycle: …` before generation starts, rather than recursing forever.
+draw on a "surname" generator that decides single vs. double on its own. TDC checks that
+there's **no cycle** (A → B → A, or a self-reference) before generation starts, and
+`tdcv2 check` does too: `TDC170`, `generator reference cycle: …`, at the `value=` that asked
+for the pack. An address that does not exist is reported in the same place.
 
 > [!NOTE]
 > **What's allowed inside a generator**
@@ -395,8 +396,8 @@ independent of each other.
 
 ## Errors and ignored files
 
-- **Two files claiming the same address** → `TDC170`, naming both files. Rename or move
-  one.
+- **Two files claiming the same address** → `TDC170`, naming both files, once a config
+  asks for that address. Rename or move one.
 - **A file that lands at no address** — a loose file at the top of a data folder, with a
   header but no `address:` and no `locale:` → `TDC171`, a warning naming the file. It is
   skipped, so a later `value=` naming it fails with `TDC071`. Any folder gives the file an

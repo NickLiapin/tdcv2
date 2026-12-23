@@ -496,7 +496,8 @@ data](../guides/coherent-data.md#top)**.
   `data/users.csv` and `@data/users.csv` count as two files.
 - Give every column on a link the same `delimiter` and the same `header`. A column given
   by name always skips the header line; one given by number skips it only with
-  `header="true"`, and mixing the two takes the cells from different lines.
+  `header="true"`. Members that disagree are refused with `TDC298` too: they would take their
+  cells from different lines.
 - `row` cannot be combined with [`repeat`](../reference/attributes.md#top)
   ([`TDC328`](../reference/errors.md#top)). A link gives each row one line of the file,
   and a cell holding several values has no single line to share. Drop `repeat=` to keep
