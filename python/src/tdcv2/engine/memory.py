@@ -51,6 +51,7 @@ from ..sequence import assertions, list_items, settled_cells, uniq_simple
 from ..sequence import instants as instants_mod
 from ..sequence import pool as pool_mod
 from ..sequence import uniq as uniq_lib
+from ..sequence.bound_columns import bound_columns, bound_columns_of_group
 from ..sequence.cell_notes import CellNotes, move_note, notes_like, notes_of
 from ..sequence.composed import (
     composes_own_value,
@@ -59,6 +60,7 @@ from ..sequence.composed import (
     uniq_fields,
     uniq_needs_column,
 )
+from ..sequence.distinct_repair import cell_gens, missing_text_of, settle
 from ..sequence.instants import DateKeeper
 from ..stats import dist_params, timeseries
 from ..stats import distribution as dist
@@ -75,12 +77,6 @@ from . import group_pool as group_pool_mod
 from . import row_pool as row_pool_mod
 from .drawn_values import drawn_gen, drawn_name, groups_to_settle, parent_column, printed
 from .switch_branches import branch_bodies, branch_of
-
-# How many redraws a <distinct> field gets before its source is called too small. A fuse, not a
-# tuning knob: without one, three fields over a pool of two values would loop for as long as the
-# run lasts and look like a hang rather than the impossible request it is. The streaming engine
-# reads the same number, so a config is refused by every engine or by none.
-DISTINCT_FUSE = 1000
 
 # How many independent redraws before a uniq= config is declared genuinely impossible.
 UNIQ_REDRAW_ATTEMPTS = 8
@@ -1128,24 +1124,6 @@ def _build_columns(
             continue
 
         assert spec.gen is not None
-        if spec.gen.type == "template" and "${{" in spec.gen.attr("value"):
-            # `common.vehicle.model.${{Brand}}` — the pack to draw from is decided by another
-            # column, so the address is not known until the row is. Built here rather than in the
-            # generator, because this is the only place the sibling columns exist.
-            name = spec.name or ""
-            produced = _dynamic_template(
-                spec.gen,
-                name,
-                rows,
-                lambda row: _row_lookup(columns, row),
-                spec_run,
-                dates.of_value(),
-            )
-            columns[name] = _spread(rows, produced, count)
-            dates.publish(rows, count)
-            _list_items(name, spec.gen, columns, lists)
-            continue
-
         # An http column's uniq is a check of the answers (engine/http_uniq.py), and a counter
         # never repeats — there is nothing here to draw without replacement.
         if uniq_needs_column(spec):
@@ -1387,21 +1365,46 @@ def _repeat_values(
     # length deck gave the row; anything drawn takes one sub-stream per element. Which of the two
     # is the streaming engine's own split. A build with no column of its own is keyed by a draw.
     seed, stream_id = per_row.layout_draws(run, count, run.prng)
+    modify = _element_modifier(gen, repeat, seed, stream_id)
+    flag = (
+        repeat_keyed.element_flag(gen, repeat, seed, stream_id)
+        if repeat_flags is not None
+        else None
+    )
     listed = per_row.listed_values(gen, run)
     if listed is not None:
         values, weights = listed
         return repeat_keyed.build_layout(
+            repeat, values, weights, count, run, seed, stream_id, modify, flag, repeat_flags
+        )
+    # A pack whose own body keeps a share is built over the slots — but not under `distinct`,
+    # where a cell chooses its values rather than being dealt them.
+    if (
+        not repeat.distinct
+        and gen.type == "template"
+        and per_row._pack_needs_whole_column(gen, run)
+    ):
+        bare = Gen(gen.type, number.without_modifiers(repeat_gen.without(gen.attrs)))
+        # The column's own build over the slots, not a row's: the body lays its shares out over
+        # them.
+        over_slots = replace(
+            run,
+            stream_id=stream_id,
+            config=replace(run.config, seed=seed),
+            column_seed=None,
+            column_stream_id=None,
+            per_row=False,
+            rows=None,
+        )
+        return repeat_keyed.build_body(
             repeat,
-            values,
-            weights,
             count,
             run,
             seed,
             stream_id,
-            _element_modifier(gen, repeat, seed, stream_id),
-            repeat_keyed.element_flag(gen, repeat, seed, stream_id)
-            if repeat_flags is not None
-            else None,
+            lambda slots: _column_values(bare, slots, over_slots),
+            modify,
+            flag,
             repeat_flags,
         )
     return repeat_keyed.build_draws(
@@ -1410,7 +1413,7 @@ def _repeat_values(
         run,
         seed,
         stream_id,
-        _one_value,
+        _one_element,
         repeat_flags,
         gen=gen,
     )
@@ -1452,13 +1455,9 @@ def _walked_repeat_values(
     for i in range(count):
         row = per_row.absolute_row(run, i)
         raws = elements_at(i)
-        parts = raws if modify is None else [modify(row, raw, k) for k, raw in enumerate(raws)]
-        out.append(repeat_gen.join(parts, repeat))
-        # Decided off the RAW elements, as a listed repeat decides its own.
+        out.append(repeat_gen.join(repeat_keyed.modified(raws, row, modify), repeat))
         if repeat_flags is not None and flag is not None:
-            repeat_flags.append(
-                repeat.separator.join(str(flag(row, raw, k)).lower() for k, raw in enumerate(raws))
-            )
+            repeat_flags.append(repeat_keyed.marks(raws, row, flag, repeat))
     return out
 
 
@@ -1467,6 +1466,16 @@ def _one_value(gen: Gen, run: _Run, flags: list[bool]) -> str:
     ``buildGenValues(gen, 1, …)`` answers, its modifiers applied with the row's own stream."""
     built = _column_values(gen, 1, run, flags)
     return built[0] if built else ""
+
+
+def _one_element(
+    gen: Gen, run: _Run, flags: list[bool], walk: Callable[[Sfc32], str] | None
+) -> str:
+    """:func:`_one_value` for one element of a list: ``walk`` writes it when it is a pattern with
+    weighted choices, whose branches are dealt over the elements."""
+    if walk is None:
+        return _one_value(gen, run, flags)
+    return _finish([walk(run.prng)], gen.attrs, run.prng, flags, run, gen.type)[0]
 
 
 def _plain_column(
@@ -1568,58 +1577,49 @@ def _own_stream(run: _Run, column: str) -> _Run:
     return replace(run, prng=create(f"{run.config.seed}|{column}|uniq"))
 
 
-def _dynamic_template(
-    gen: Gen,
-    column: str,
-    rows: list[int],
-    lookup_at: Callable[[int], Callable[[str], str | None]],
-    run: _Run,
-    instants_out: list[Instant] | None = None,
-) -> list[str]:
-    """A template whose address names another column.
+def _dynamic_template_at(
+    gen: Gen, row: int, run: _Run, instants_out: list[Instant] | None = None
+) -> str:
+    """One row of a template whose address names another column.
 
     The row decides where its value comes from: a car's model list depends on its make, a
     region's cities on its country. That is the difference between data that is merely plausible
     per column and data that holds together across a record.
 
-    One row at a time, necessarily — the address changes with it — and only on the rows the parent
-    selected, so a filtered-out row draws nothing rather than drawing from whatever address an
-    empty interpolation happens to produce. ``lookup_at`` is one row's view of the columns.
-
-    Each row draws from ``seed|column|row``, like every other drawn column: a row's value does not
-    depend on how many draws the columns above it made, and the streaming engines build row ``i``
-    alone with this same call. A pack with sequences of its own is built as one row of the column,
-    exactly as it is under a fixed address.
+    It is a generator like any other: :func:`_generate` calls this for the rows it is building,
+    wherever the ``<gen>`` stands — a whole sequence, a field, a part of a composed value, a
+    ``<case>``, an ``if=`` branch, an element of a ``repeat=`` list — and ``missing=``, ``mask=``
+    and the rest are applied to what it returns. It used to be built by the sequence that held it,
+    so every other place passed ``check`` and stopped the run. Built one row at a time,
+    ``run.prng`` is the row's own stream, and a row's value does not depend on the rows or the
+    columns before it.
     """
-    template = gen.attr("value")
     locale = gen.attrs.get("local") or run.config.locale
+    prng = run.prng
 
-    out: list[str] = []
-    for row in rows:
-        # A row whose address named a list has a text and no date.
-        instants_mod.fill(instants_out, len(out))
-        prng = seekable.generator(run.config.seed, column, row)
-        # An attribute names a column with ${{…}} whatever marker the printed text uses.
-        address = interpolate.apply(template, interpolate.DEFAULT_INJECT, lookup_at(row))
-        entry = _dynamic_pack(template, address, locale, run)
-        # A pack keeps its weights behind an interpolated address. The address is not known until
-        # the row is, so there is no column to lay an exact quota over — but the shares are still
-        # the shares, and a per-row draw can honour them.
-        if entry is not None and entry.weighted and entry.percents:
-            out.append(_weighted_pick(prng, entry.values, entry.percents))
-            continue
-        # A PLAIN list is one uniform pick off the row's stream. Through the generic build it
-        # would be a deck dealt once — a different draw from the one every other engine makes.
-        if entry is not None and not entry.is_generator and entry.values:
-            out.append(entry.values[math.floor(prng.next() * len(entry.values))])
-            continue
-        # The body of a pack that ships a rule is seeded by the column and the row, like any body
-        # built for one row. Without them every row that named the same pack got the same value.
-        resolved = Gen("template", {**gen.attrs, "value": address, "local": locale})
-        built = _generate(resolved, 1, per_row.redraw(run, row, column, prng), instants_out)
-        out.append(built[0] if built else "")
-    instants_mod.fill(instants_out, len(out))
-    return out
+    def lookup(name: str) -> str | None:
+        if run.has_column is None or run.value_at is None or not run.has_column(name):
+            return None
+        return run.value_at(name, row) or ""
+
+    # An attribute names a column with ${{…}} whatever marker the printed text uses.
+    template = gen.attr("value")
+    address = interpolate.apply(template, interpolate.DEFAULT_INJECT, lookup)
+    entry = _dynamic_pack(template, address, locale, run)
+    # A pack keeps its weights behind an interpolated address. The address is not known until the
+    # row is, so there is no column to lay an exact quota over — but the shares are still the
+    # shares, and a per-row draw can honour them.
+    if entry is not None and entry.weighted and entry.percents:
+        return _weighted_pick(prng, entry.values, entry.percents)
+    # A PLAIN list is one uniform pick off the row's stream. Through the generic build it would be
+    # a deck dealt once — a different draw from the one every other engine makes.
+    if entry is not None and not entry.is_generator and entry.values:
+        return entry.values[math.floor(prng.next() * len(entry.values))]
+    # A pack's body is built as one row of the address the row named: seeded by the column and the
+    # row, so a pack nested in it does not answer every row alike.
+    resolved = Gen("template", {**gen.attrs, "value": address, "local": locale})
+    built = _generate(resolved, 1, replace(run, per_row=True, rows=[row]), instants_out)
+    return built[0] if built else ""
 
 
 def _dynamic_pack(template: str, address: str, locale: str, run: _Run) -> Entry | None:
@@ -2150,13 +2150,13 @@ def _enforce_distinct(
 
     Every attempt draws on a stream of its own, named for the field and the attempt number, so a
     repair moves nothing around it — in a pack body too, whose seed is the one its own columns
-    draw under. The fuse is there because a one-value list can never satisfy two fields, and
-    spinning forever would say far less than naming the problem.
+    draw under. What counts as a collision, and when to give up, is ``distinct_repair``'s.
 
     ``dates`` are the dates behind the fields measured from: a field drawn again takes the new
     draw's.
     """
     gen_by_field = field_gens(spec)
+    missed = {name: missing_text_of([gen]) for name, gen in gen_by_field.items()}
     seed = run.config.seed
 
     for group in spec.distinct_groups or []:
@@ -2167,29 +2167,31 @@ def _enforce_distinct(
         for i, row in enumerate(rows):
             seen: set[str] = set()
             for field_name in fields:
-                values = produced[field_name]
-                gen = gen_by_field[field_name]
-                value = values[i]
-                attempts = 0
-                while value in seen:
-                    if attempts >= DISTINCT_FUSE:
-                        raise EngineError(
-                            f'<distinct> in sequence "{spec.name}": could not find a value for '
-                            f'field "{field_name}" different from the others after '
-                            f"{DISTINCT_FUSE} attempts — its source likely has too few distinct "
-                            "values."
-                        )
-                    attempts += 1
+
+                def redraw(
+                    attempt: int, field_name: str = field_name, i: int = i, row: int = row
+                ) -> str:
                     # The same names the streaming engine redraws under, so both engines land on
                     # the same replacement.
-                    stream = f"{spec.name}.{field_name}#d{attempts}"
+                    stream = f"{spec.name}.{field_name}#d{attempt}"
                     draw = seekable.generator(seed, stream, row)
                     one: list[Instant] | None = [] if field_name in dates else None
-                    value = one_value(gen, per_row.redraw(run, row, stream, draw), None, one)
+                    value = one_value(
+                        gen_by_field[field_name], per_row.redraw(run, row, stream, draw), None, one
+                    )
                     if one is not None:
                         dates[field_name][i] = instants_mod.only(one)
-                values[i] = value
-                seen.add(value)
+                    return value
+
+                def refuse(attempts: int, field_name: str = field_name) -> EngineError:
+                    return EngineError(
+                        f'<distinct> in sequence "{spec.name}": could not find a value for '
+                        f'field "{field_name}" different from the others after '
+                        f"{attempts} attempts — its source likely has too few distinct values."
+                    )
+
+                values = produced[field_name]
+                values[i] = settle(seen, values[i], missed[field_name], redraw, refuse)
 
 
 class _UniqInfeasibleError(Exception):
@@ -2383,37 +2385,39 @@ def _enforce_env_distinct(
         # Repaired in copies that replace the columns once the whole group is done: a redraw may
         # ask about a fellow member (`missing_when=`), and it reads that one as it was drawn.
         repaired = {name: list(columns[name]) for name in members}
+        missed = {name: missing_text_of(cell_gens(by_name[name])) for name in members}
         # For a member that keeps something beside its text: each row drawn again.
         redrawn: dict[str, dict[int, settled_cells.Drawn]] = {
             n: {} for n in members if n in lists or n in instants
         }
         for i in range(count):
-            seen: list[str] = []
+            seen: set[str] = set()
             for name in members:
                 values = repaired[name]
                 value = values[i]
                 if value is None:
                     continue  # a row this sequence does not apply to
-                attempts = 0
-                while value in seen:
-                    if attempts >= DISTINCT_FUSE:
-                        raise EngineError(
-                            "<distinct> across sequences: could not find a value for sequence "
-                            f'"{name}" different from the others after {DISTINCT_FUSE} attempts '
-                            "— its source likely has too few distinct values."
-                        )
-                    attempts += 1
+
+                again = redrawn.get(name)
+
+                def redraw(attempt: int, name: str = name, i: int = i, again=again) -> str:
                     # Named for the sequence and the attempt, exactly as the streaming engine
                     # names it, so the replacement is the same value on both engines.
-                    stream = f"{name}#ed{attempts}"
+                    stream = f"{name}#ed{attempt}"
                     draw = seekable.generator(seed, stream, i)
-                    one = per_row.redraw(run, i, stream, draw)
-                    drawn = one_scalar(by_name[name], one)
-                    value = drawn.value
-                    if name in redrawn:
-                        redrawn[name][i] = drawn
-                values[i] = value
-                seen.append(value)
+                    drawn = one_scalar(by_name[name], per_row.redraw(run, i, stream, draw))
+                    if again is not None:
+                        again[i] = drawn
+                    return drawn.value
+
+                def refuse(attempts: int, name: str = name) -> EngineError:
+                    return EngineError(
+                        "<distinct> across sequences: could not find a value for sequence "
+                        f'"{name}" different from the others after {attempts} attempts '
+                        "— its source likely has too few distinct values."
+                    )
+
+                values[i] = settle(seen, value, missed[name], redraw, refuse)
         columns.update(repaired)
         for name, again in redrawn.items():
             if name in lists:
@@ -2456,20 +2460,22 @@ def _enforce_env_uniq(
         label = " × ".join(members)
         by_row: dict[int, list[str]] = {}
 
-        subjects = _subjects_of(members, by_name)
+        bound = {name: bound_columns(by_name[name], config.inject) for name in members}
+        subjects = bound_columns_of_group(members, by_name, columns.__contains__, config.inject)
         blocks = _partition_rows(rows, subjects, columns)
         block_sizes = [len(b) for b in blocks]
         # Dealt before any block is looked at, so each one gets a fair share of every value
         # rather than whichever ones fell into it.
         #
-        # TWO members are held back, for two different reasons. A `<switch>` answers the subject
-        # of its own row, so moving it would put a male name in a female row. And the SUBJECT
-        # itself is what the blocks were cut by: deal it and the block no longer describes the
-        # rows in it. One block means nothing was cut and the deal is skipped — it is NOT a
-        # no-op there, it regroups the column by value and so changes the arrangement.
+        # TWO kinds of member are held back, for two different reasons. A `<switch>` answers the
+        # subject of its own row (and see `bound_columns` for what else does), so moving it would
+        # put a male name in a female row. And the SUBJECT itself is what the blocks were cut by:
+        # deal it and the block no longer describes the rows in it. One block means nothing was
+        # cut and the deal is skipped — it is NOT a no-op there, it regroups the column by value
+        # and so changes the arrangement.
         dealt: list[list[list[str]] | None] = [
             _deal_across_blocks([columns[name][i] for i in rows], block_sizes)
-            if len(blocks) > 1 and by_name[name].switch_spec is None and name not in subjects
+            if len(blocks) > 1 and not bound[name] and name not in subjects
             else None
             for name in members
         ]
@@ -2614,21 +2620,6 @@ def _uniq_group_message(label: str, need: int, available: int) -> str:
         f"these sequences allow at most {available} distinct rows. Add more values to a member "
         "(more distinct names, wider ranges…) or lower the count."
     )
-
-
-def _subjects_of(members: list[str], by_name) -> list[str]:
-    """The subjects the group's ``<switch>`` members are keyed by, in order, without repeats.
-
-    Empty when no member is a switch, which is the ordinary case and leaves the behaviour
-    exactly as it was.
-    """
-    subjects: list[str] = []
-    for name in members:
-        spec = by_name.get(name)
-        on = spec.switch_spec.on if spec is not None and spec.switch_spec is not None else None
-        if on is not None and on not in subjects:
-            subjects.append(on)
-    return subjects
 
 
 def _deal_across_blocks(column: list[str], block_sizes: list[int]) -> list[list[str]]:
@@ -3043,6 +3034,14 @@ def _generate(
         percent = gen.attr("percent")
     elif gen.type == "template":
         path = gen.attr("value")
+        if "${{" in path:
+            chosen: list[str] = []
+            for i in range(count):
+                row = per_row.absolute_row(run, i)
+                chosen.append(_dynamic_template_at(gen, row, run, instants_out))
+                # A row whose address named a list has a text and no date.
+                instants_mod.fill(instants_out, len(chosen))
+            return chosen
         # `local=` on the <gen> picks the pack, exactly as it does on the <env>. Reading only
         # the env locale here made a gen-level `local=` a NO-OP for every pack file that does
         # not declare `weighted: true` -- the weighted path resolves the address for itself

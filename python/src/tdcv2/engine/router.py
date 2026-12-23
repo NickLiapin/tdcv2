@@ -111,12 +111,6 @@ def _disk_route(config: Config, packs: DataPacks | None) -> EngineChoice:
     # No mode at all means disk: a config says how big its run is, not how to hold it, and the
     # engine that can stream is the right default for a generator whose whole point is volume.
 
-    # A compound FIELD whose template address names a field. A whole column of that shape streams
-    # — each row resolves its own address and draws keyed by the row — but a field of a compound
-    # is built with its record, on the in-memory engine's path.
-    dynamic = _dynamic_template_owner(config)
-    if dynamic is not None:
-        return EngineChoice(1, f'"{dynamic}" picks its pack per row')
     # weight= with row= draws a linked record to an exact quota, which needs the global total.
     weighted_row = _gen_anywhere(config, _links_weighted_row)
     if weighted_row is not None:
@@ -317,15 +311,6 @@ def _pooled_uniq_group(config: Config) -> str | None:
 def _is_dynamic(value: str) -> bool:
     """``common.vehicle.model.${{Brand}}`` — an address that is not known until the row is."""
     return "${{" in value
-
-
-def _dynamic_template_owner(config: Config) -> str | None:
-    """The first compound holding a field whose ``<gen type="template">`` address names a field."""
-    for spec in config.sequences:
-        for f in _fields_of(spec):
-            if f.gen is not None and f.gen.type == "template" and _is_dynamic(f.gen.attr("value")):
-                return spec.name
-    return None
 
 
 def _gen_owner(config: Config, test: Callable[[Gen], bool]) -> str | None:

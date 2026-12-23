@@ -3,8 +3,9 @@
 A repeating column has two deals, not one. How MANY values a row keeps is dealt from the lengths
 deck (``#replen``, see ``generators/repeat.RepeatDeal``), by the row's number among the column's
 rows — its position here. What those values ARE then depends on the generator: a list is dealt from
-a values deck over the slot space and read at the row's slots, while anything drawn takes one
-seekable sub-stream per element, ``#e0``, ``#e1``, and so on.
+a values deck over the slot space and read at the row's slots — and so is a pack whose body keeps a
+share — while anything drawn takes one seekable sub-stream per element, ``#e0``, ``#e1``, and so
+on, with whatever share it declares dealt over the slots (see ``repeat_shares``).
 
 Both halves are keyed by ``(seed, stream_id)`` and mirror the reference's ``repeat-keyed.ts``. A
 build with nothing to key by — an inline generator inside a pack body — is handed a key drawn
@@ -21,7 +22,8 @@ from ..distribution import deck
 from ..generators import imperfections
 from ..generators import repeat as repeat_gen
 from ..prng import permute, seekable
-from . import per_row
+from ..sequence.distinct_repair import redraw_until_fresh
+from . import per_row, repeat_shares
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ..model import Gen
@@ -34,7 +36,7 @@ def build_draws(
     run: _Run,
     seed: str,
     stream_id: str,
-    one: Callable[[Gen, _Run, list[bool]], str],
+    one: Callable[[Gen, _Run, list[bool], repeat_shares.ElementWalk | None], str],
     flag_text_out: list[str] | None = None,
     *,
     gen: Gen,
@@ -43,23 +45,35 @@ def build_draws(
 
     Element k of a row comes off the row's own ``#e{k}`` stream, so the row still resolves
     alone — which is also what lets a worker render a range of rows without seeing the rest.
-    ``one`` builds and finishes one value for a one-row build, as the column builder does.
+    ``one`` builds and finishes one value for a one-row build, as the column builder does; it is
+    handed what writes the element when that is a pattern with weighted choices.
     """
     deal = repeat_gen.RepeatDeal(spec, seed, stream_id)
     single = _without_repeat(gen)
+    group_at = repeat_shares.length_group_at(single, seed, stream_id)
+    walks = repeat_shares.element_walks(single, run.config.regex_max_length, seed, stream_id)
     out: list[str] = []
     for i in range(count):
         row = per_row.absolute_row(run, i)
-        keep = deal.keep_at(i)
+        keep, start = (deal.keep_at(i), 0) if group_at is None else deal.at(i)
         parts: list[str] = []
-        marks: list[str] = []
+        labels: list[str] = []
         for k in range(keep):
             flags = [False]
+            drawn = single if group_at is None else group_at(start + k)
+            walk = None if walks is None else walks()
 
             # A drawn generator has no pool to draw down, so `distinct` is rejection
             # sampling on fresh sub-streams — the same ids the reference uses, so the two
             # agree value for value.
-            def draw_at(suffix: str, k: int = k, flags: list[bool] = flags, row: int = row) -> str:
+            def draw_at(
+                suffix: str,
+                k: int = k,
+                flags: list[bool] = flags,
+                row: int = row,
+                drawn: Gen = drawn,
+                walk: repeat_shares.ElementWalk | None = walk,
+            ) -> str:
                 element = f"{stream_id}#e{k}{suffix}"
                 one_run = replace(
                     run,
@@ -77,20 +91,16 @@ def build_draws(
                     column_seed=seed,
                     column_stream_id=element,
                 )
-                return one(single, one_run, flags)
+                return one(drawn, one_run, flags, walk)
 
-            chosen = (
-                repeat_gen.redraw_until_fresh(parts, gen.type, draw_at)
-                if spec.distinct
-                else draw_at("")
-            )
+            chosen = redraw_until_fresh(parts, gen, draw_at) if spec.distinct else draw_at("")
             parts.append(chosen)
-            marks.append(str(flags[0]).lower())
+            labels.append(str(flags[0]).lower())
         out.append(repeat_gen.join(parts, spec))
         # A parallel list of true/false, never a running total — accumulating it would mean
         # nothing — so it joins with the separator alone.
         if flag_text_out is not None:
-            flag_text_out.append(spec.separator.join(marks))
+            flag_text_out.append(spec.separator.join(labels))
     return out
 
 
@@ -109,9 +119,7 @@ def build_layout(
     """A repeating column of LISTED values.
 
     The values deck is dealt over the slot space, and a row reads the slots its length deal gave
-    it. ``flag`` labels each element (see :func:`element_flag`): the label goes to
-    ``flag_text_out`` as a list parallel to the values, exactly as a drawn repeat labels its own.
-    This path used to leave the flag column empty.
+    it.
     """
     deal = repeat_gen.RepeatDeal(spec, seed, stream_id)
     values_deck = deck.deck_of(weights, permute.key(seed, stream_id))
@@ -121,34 +129,89 @@ def build_layout(
     # own stream, budgeted at the maximum length, so the row still resolves alone.
     distinct_at = element_uniforms(seed, stream_id, "#dist", spec.max) if spec.distinct else None
 
+    def raws_at(i: int, row: int) -> list[str]:
+        keep, start = deal.at(i)
+        if distinct_at is None:
+            return [values[deck.category_at(values_deck, start + k)] for k in range(keep)]
+        counter = [0]
+
+        def next_uniform() -> float:
+            value = distinct_at(row, counter[0])
+            counter[0] += 1
+            return value
+
+        return repeat_gen.draw_distinct(
+            values, weights, keep, next_uniform, lambda: "the value list"
+        )
+
+    return _laid_out(spec, count, run, raws_at, modify, flag, flag_text_out)
+
+
+def build_body(
+    spec: repeat_gen.Spec,
+    count: int,
+    run: _Run,
+    seed: str,
+    stream_id: str,
+    over_slots: Callable[[int], list[str]],
+    modify: Callable[[int, str, int], str] | None = None,
+    flag: Callable[[int, str, int], bool] | None = None,
+    flag_text_out: list[str] | None = None,
+) -> list[str]:
+    """A repeating column over a pack whose BODY keeps a share of its own.
+
+    ``over_slots`` builds the body over the slots, one cell per element, and a row reads the slots
+    its length deal gave it. Built an element at a time, the share came down to chance.
+    """
+    deal = repeat_gen.RepeatDeal(spec, seed, stream_id)
+    slots = sum(deal.at(count - 1)) if count > 0 else 0
+    cells = over_slots(slots) if slots else []
+
+    def raws_at(i: int, _row: int) -> list[str]:
+        keep, start = deal.at(i)
+        return cells[start : start + keep]
+
+    return _laid_out(spec, count, run, raws_at, modify, flag, flag_text_out)
+
+
+def _laid_out(
+    spec: repeat_gen.Spec,
+    count: int,
+    run: _Run,
+    raws_at: Callable[[int, int], list[str]],
+    modify: Callable[[int, str, int], str] | None,
+    flag: Callable[[int, str, int], bool] | None,
+    flag_text_out: list[str] | None,
+) -> list[str]:
+    """A repeating column whose elements were LAID OUT over the slot space rather than drawn.
+
+    ``raws_at`` answers with the elements of the row at a position, and every modifier takes them
+    one by one. ``flag`` labels each element (see :func:`element_flag`): the label goes to
+    ``flag_text_out`` as a list parallel to the values, exactly as a drawn repeat labels its own.
+    This path used to leave the flag column empty.
+    """
     out: list[str] = []
     for i in range(count):
         row = per_row.absolute_row(run, i)
-        keep, start = deal.at(i)
-        parts = []
-        if distinct_at is not None:
-            counter = [0]
-
-            def next_uniform(row: int = row, counter: list[int] = counter) -> float:
-                assert distinct_at is not None
-                value = distinct_at(row, counter[0])
-                counter[0] += 1
-                return value
-
-            raws = repeat_gen.draw_distinct(
-                values, weights, keep, next_uniform, lambda: "the value list"
-            )
-        else:
-            raws = [values[deck.category_at(values_deck, start + k)] for k in range(keep)]
-        parts = [modify(row, raw, k) if modify is not None else raw for k, raw in enumerate(raws)]
-        out.append(repeat_gen.join(parts, spec))
-        # Decided off the RAW elements: once `missing=` has blanked one, a word and a spiked
-        # number look alike.
+        raws = raws_at(i, row)
+        out.append(repeat_gen.join(modified(raws, row, modify), spec))
         if flag is not None and flag_text_out is not None:
-            flag_text_out.append(
-                spec.separator.join(str(flag(row, raw, k)).lower() for k, raw in enumerate(raws))
-            )
+            flag_text_out.append(marks(raws, row, flag, spec))
     return out
+
+
+def modified(raws: list[str], row: int, modify: Callable[[int, str, int], str] | None) -> list[str]:
+    """The elements of a row, each through the column's modifier."""
+    return raws if modify is None else [modify(row, raw, k) for k, raw in enumerate(raws)]
+
+
+def marks(
+    raws: list[str], row: int, flag: Callable[[int, str, int], bool], spec: repeat_gen.Spec
+) -> str:
+    """The label of each element of a row, decided off the RAW elements: once ``missing=`` has
+    blanked one, a word and a spiked number look alike. A parallel list of true/false, never a
+    running total, so it joins with the separator alone."""
+    return spec.separator.join(str(flag(row, raw, k)).lower() for k, raw in enumerate(raws))
 
 
 def element_flag(

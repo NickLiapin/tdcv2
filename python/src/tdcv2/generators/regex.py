@@ -578,8 +578,6 @@ class _Parser:
         if ch == "S":
             return _ClassAtom(inverse(SPACES), None)
         if ch == "a":
-            if self._peek() != "{":
-                return _ClassAtom([ch], ch)
             return _ClassAtom(self._named_alphabet(), None)
         if ch in ("n", "r"):
             raise self._error("multiline escapes are not supported")
@@ -619,8 +617,6 @@ class _Parser:
         if ch == "S":
             return _chars(inverse(SPACES))
         if ch == "a":
-            if self._peek() != "{":
-                return Literal(ch)
             return _chars(self._named_alphabet())
         if ch in ("n", "r"):
             raise self._error("multiline escapes are not supported")
@@ -651,6 +647,9 @@ class _Parser:
 
     def _named_alphabet(self) -> list[str]:
         r"""``\a{name}`` — a named alphabet, the escape that has no equivalent anywhere else."""
+        # `\a` on its own is a letter with a backslash, and is refused as every other one is.
+        if self._peek() != "{":
+            escaped_literal("a", self._error)
         self._expect("{")
         name = []
         while not self._at_end() and self._peek() != "}":

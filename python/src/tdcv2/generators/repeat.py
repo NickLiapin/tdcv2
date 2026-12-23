@@ -173,53 +173,6 @@ def draw_distinct(
     return out
 
 
-def redraw_until_fresh(
-    seen: list[str],
-    gen_type: str,
-    draw: Callable[[str], str],
-) -> str:
-    return redraw_until_fresh_at(seen, gen_type, draw)[0]
-
-
-def redraw_until_fresh_at(
-    seen: list[str],
-    gen_type: str,
-    draw: Callable[[str], str],
-) -> tuple[str, str]:
-    """The same loop, reporting WHICH sub-stream won.
-
-    The anomaly flag needs this. A flag is resolved by re-running the element's draw and
-    asking whether it spiked — and under ``distinct`` the value that survived may have come
-    from ``r3`` rather than the first attempt. Resolving the flag on the first attempt would
-    describe a value that was thrown away: the list would say ``false`` beside a number that
-    plainly spiked, which is worse than no flag at all.
-    """
-    """Ask ``draw`` for a value that is not already in ``seen``.
-
-    A drawn generator has no pool to draw down, so ``distinct`` is rejection sampling.
-    ``draw`` receives the sub-stream suffix: empty for the first attempt (so a config
-    WITHOUT ``distinct`` reads the very same stream), then ``r1``, ``r2`` and so on.
-
-    Exhausting the tries throws rather than returning a duplicate or a short list.
-    ``regex="[01]"`` under ``repeat="5"`` cannot be satisfied by anything, and saying so is
-    the entire point of the attribute.
-    """
-    suffix = ""
-    value = draw(suffix)
-    attempt = 1
-    while value in seen and attempt <= DISTINCT_MAX_TRIES:
-        suffix = f"r{attempt}"
-        value = draw(suffix)
-        attempt += 1
-    if value in seen:
-        raise ValueError(
-            f'repeat with distinct="true" could not find {len(seen) + 1} different values '
-            f'for <gen type="{gen_type}"> after {DISTINCT_MAX_TRIES} tries — '
-            "the generator does not produce that many"
-        )
-    return value, suffix
-
-
 def join(parts: list[str], spec: Spec) -> str:
     """The last step every repeat list goes through: accumulate, then join.
 

@@ -14,9 +14,10 @@ from typing import TYPE_CHECKING
 
 from ..distribution import deck
 from ..generators import advanced_regex, counter, number
-from ..prng import permute, seekable
+from ..prng import seekable
 from ..prng.prng import Sfc32
 from . import per_row
+from .repeat_shares import choice_dealer
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ..model import Gen
@@ -106,11 +107,7 @@ def advanced_regex_column(gen: Gen, count: int, run: _Run) -> list[str]:
     A one-row build, or one without a column of its own, walks its rows as one bucket and deals
     each choice from a deck keyed by a draw.
     """
-    limit = (
-        advanced_regex.parse_max_length(gen.attrs["regex_max_length"])
-        if gen.attrs.get("regex_max_length") is not None
-        else run.config.regex_max_length
-    )
+    limit = advanced_regex.limit_of(gen.attrs, run.config.regex_max_length)
     program = advanced_regex.compile_pattern(gen.attrs.get("value", ""), limit)
     rows = [advanced_regex._Row() for _ in range(count)]
     deal_advanced_regex_rows(program.root, rows, run.prng, run)
@@ -128,20 +125,7 @@ def deal_advanced_regex_rows(root, rows: list, prng: Sfc32, run: _Run) -> None:
         advanced_regex.generate_into(root, rows, prng)
         return
     seed, stream_id = pair
-    ids: dict[int, int] = {}
-    advanced_regex.number_weighted(root, ids)
-    decks: dict[int, list] = {}
-
-    def deal(node) -> int:
-        held = decks.get(id(node))
-        if held is None:
-            key = permute.key(seed, f"{stream_id}#arx{ids.get(id(node), 0)}")
-            held = [deck.deck_of(advanced_regex.weighted_choice_weights(node), key), 0]
-            decks[id(node)] = held
-        card = held[1]
-        held[1] = card + 1
-        return deck.category_at(held[0], card)
-
+    deal = choice_dealer(root, seed, stream_id)
     for i, row in enumerate(rows):
         draw = seekable.generator(seed, stream_id, per_row.absolute_row(run, i))
         advanced_regex.generate_into(root, [row], draw, deal)

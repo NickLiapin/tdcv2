@@ -218,11 +218,20 @@ def pin_length(attrs: dict[str, str], group: LengthChoice) -> dict[str, str]:
     a build that applied them as well blanked and spiked twice: the streaming engines did, off
     two different streams, while the in-memory engine did it once off the row's own.
     """
-    out = {
-        k: v
-        for k, v in attrs.items()
-        if k not in ("percent", "length") and k not in _VALUE_MODIFIERS
-    }
+    return without_modifiers(with_length(attrs, group))
+
+
+def without_modifiers(attrs: dict[str, str]) -> dict[str, str]:
+    """The same attributes with nothing that re-spells or blanks the value once it is drawn."""
+    return {k: v for k, v in attrs.items() if k not in _VALUE_MODIFIERS}
+
+
+def with_length(attrs: dict[str, str], group: LengthChoice) -> dict[str, str]:
+    """The same attributes held to one length group, with ``percent`` dropped.
+
+    Everything else stays: an element of a repeating column applies its own modifiers.
+    """
+    out = {k: v for k, v in attrs.items() if k not in ("percent", "length")}
     out["length"] = str(group.min) if group.min == group.max else f"{group.min}-{group.max}"
     return out
 

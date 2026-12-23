@@ -107,12 +107,14 @@ class Program:
     weighted_choice_count: int
 
 
+def limit_of(attrs: dict[str, str], document_max_length: int) -> int:
+    """The longest string the pattern may write: the generator's own limit, or the document's."""
+    own = attrs.get("regex_max_length")
+    return document_max_length if own is None else parse_max_length(own)
+
+
 def generate(attrs: dict[str, str], count: int, document_max_length: int, prng: Sfc32) -> list[str]:
-    limit = (
-        parse_max_length(attrs["regex_max_length"])
-        if attrs.get("regex_max_length") is not None
-        else document_max_length
-    )
+    limit = limit_of(attrs, document_max_length)
     program = compile_pattern(attrs.get("value", ""), limit)
     return _generate_rows(program.root, count, prng)
 
@@ -397,12 +399,7 @@ class PlannedColumn:
 
     def redraw(self, row: int, prng: Sfc32) -> str | None:
         """One more value for ``row`` along its dealt branches, or ``None`` if the walk strayed."""
-        dealt = self._rows[row].dealt or []
-        fresh = _Row()
-        cursor = [0]
-        if not _draw_along(self._root, fresh, dealt, cursor, prng):
-            return None
-        return fresh.out if cursor[0] == len(dealt) else None
+        return walk_along(self._root, self._rows[row].dealt or [], prng)
 
 
 def plan_column(
@@ -419,11 +416,7 @@ def plan_column(
     that walk needs the sequence's keys. Without one, the rows are walked as one bucket from
     ``prng``.
     """
-    limit = (
-        parse_max_length(attrs["regex_max_length"])
-        if attrs.get("regex_max_length") is not None
-        else document_max_length
-    )
+    limit = limit_of(attrs, document_max_length)
     root = compile_pattern(attrs.get("value", ""), limit).root
     rows = [_Row([]) for _ in range(count)]
     if deal is None:
@@ -431,6 +424,16 @@ def plan_column(
     else:
         deal(root, rows)
     return PlannedColumn(root, rows)
+
+
+def walk_along(root: Node, dealt: list[tuple[WeightedChoice, int]], prng: Sfc32) -> str | None:
+    """One more value along the branches in ``dealt``, or ``None`` when a draw led the walk off
+    them."""
+    fresh = _Row()
+    cursor = [0]
+    if not _draw_along(root, fresh, dealt, cursor, prng):
+        return None
+    return fresh.out if cursor[0] == len(dealt) else None
 
 
 def _draw_along(
@@ -953,8 +956,6 @@ class _Parser:
         if ch == "S":
             return _ClassAtom(inverse(SPACES), None)
         if ch == "a":
-            if self._peek() != "{":
-                return _ClassAtom([ch], ch)
             return _ClassAtom(self._named_alphabet(), None)
         if ch in ("n", "r"):
             raise self._error("multiline escapes are not supported")
@@ -994,8 +995,6 @@ class _Parser:
         if ch == "S":
             return _chars(inverse(SPACES))
         if ch == "a":
-            if self._peek() != "{":
-                return Literal(ch)
             return _chars(self._named_alphabet())
         if ch in ("n", "r"):
             raise self._error("multiline escapes are not supported")
@@ -1040,6 +1039,9 @@ class _Parser:
         return Backref(index)
 
     def _named_alphabet(self) -> list[str]:
+        # `\a` on its own is a letter with a backslash, and is refused as every other one is.
+        if self._peek() != "{":
+            escaped_literal("a", self._error)
         self._expect("{")
         name = []
         while not self._at_end() and self._peek() != "}":
