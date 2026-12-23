@@ -17,6 +17,7 @@ from antlr4.error.ErrorListener import ErrorListener
 from antlr4.tree.Tree import ParseTreeListener
 
 from . import paired_data
+from .empty_tags import open_empty_tags
 from .generated.TDCLexer import TDCLexer
 from .generated.TDCParser import TDCParser
 
@@ -228,6 +229,7 @@ def parse(source: str) -> Result:
         problems.append(SyntaxProblem(refusal.line, refusal.column, str(refusal)))
         return Result(_empty_document(), problems)
     problems.extend(_with_closing_tag_mismatch(collector.problems, closing_tags.found))
+    open_empty_tags(tree)
     return Result(tree, problems)
 
 

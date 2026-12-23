@@ -33,10 +33,11 @@ import re
 
 # `<sequence name="X"> … </sequence>`, non-greedy so nested bodies do not swallow the next one.
 _SEQUENCE_BLOCK = re.compile(
-    r'<sequence\s+[^>]*name\s*=\s*"([^"]+)"[^>]*>(.*?)</sequence>', re.DOTALL
+    r"""<sequence\s+[^>]*name\s*=\s*(["'])(?P<name>(?:(?!\1).)+)\1[^>]*>(?P<body>.*?)</sequence>""",
+    re.DOTALL,
 )
 _GEN_TAG = re.compile(r"<gen\b([^>]*)/?>")
-_ATTR = re.compile(r'(\w+)\s*=\s*"([^"]*)"')
+_ATTR = re.compile(r"""(?P<name>\w+)\s*=\s*(["'])(?P<value>(?:(?!\2).)*)\2""", re.DOTALL)
 # One class or escape repeated an exact number of times: `[0-9]{6}`, `\d{4}`.
 _FIXED_REGEX = re.compile(r"^(?:\[[^\]]+\]|\\[dwsDWS]|[A-Za-z0-9])\{(\d+)\}$")
 _NUMBER_RANGE = re.compile(r"^(-?\d+)\.\.(-?\d+)$")
@@ -68,13 +69,14 @@ def _fixed_width(type_: str, value: str | None) -> int | None:
 def parameter_widths(body: str) -> dict[str, int]:
     """Parameter name -> the width the pack's own sequence always produces."""
     out: dict[str, int] = {}
-    for name, inner in _SEQUENCE_BLOCK.findall(body):
+    for block in _SEQUENCE_BLOCK.finditer(body):
+        name, inner = block["name"], block["body"]
         gens = _GEN_TAG.findall(inner)
         # Exactly one `<gen>` and nothing else that produces a value: a compound sequence,
         # a <compute>, a <mix> or a <switch> has no single width to read.
         if len(gens) != 1 or re.search(r"<(compute|mix|switch|case)\b", inner):
             continue
-        attrs = dict(_ATTR.findall(gens[0]))
+        attrs = {m["name"]: m["value"] for m in _ATTR.finditer(gens[0])}
         if "name" in attrs:
             continue  # a named <gen> is one field of a compound
         # A generator wrapped in repetition or formatting no longer produces the bare width.

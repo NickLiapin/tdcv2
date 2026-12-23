@@ -51,6 +51,11 @@ def resolve(config: Config, packs: DataPacks | None = None) -> int:
     return explain(config, packs).engine
 
 
+def is_forced(config: Config) -> bool:
+    """Whether ``<env>`` names an engine, by number or by ``mode="stream"``."""
+    return _trim_to_none(config.engine) is not None or _trim_to_none(config.mode) == "stream"
+
+
 def explain(config: Config, packs: DataPacks | None = None) -> EngineChoice:
     """The engine a config runs on, and the reason in words.
 

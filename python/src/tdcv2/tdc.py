@@ -45,7 +45,7 @@ from .packs import DataPacks, project_config
 from .parser import config_builder, facade
 from .sequence import assertions
 from .sequence.composed import uniq_needs_column
-from .validator import NO_SEED_CODE, validate
+from .validator import NO_SEED_CODE, named_engine_refuses, validate
 
 # A materialized cell, roughly: a short string plus the slot holding it.
 BYTES_PER_CELL = 40
@@ -204,6 +204,7 @@ class TDC:
         data_paths: list[Path] | None = None,
         base_dir: Path | None = None,
         engine: int | None = None,
+        mode: str | None = None,
         on_progress=None,
         uniq_plan=None,
         on_note=None,
@@ -221,6 +222,9 @@ class TDC:
         benchmark of engine 1. ``mode="disk"`` says what the run may COST instead, and a config
         that says that may still be handed to another engine. Naming one is what makes this useful
         for a benchmark and wrong for ordinary use.
+
+        ``mode`` is ``"memory"`` or ``"disk"`` — what the run may cost, in place of the config's own
+        ``mode=`` and ``engine=``. An ``engine`` named beside it wins.
 
         ``on_progress(phase, done, total)`` is called as the run advances, so a caller with a long
         run can say more than "working". Phases: ``uniq-scan`` (every row's tuple hashed),
@@ -305,7 +309,7 @@ class TDC:
             config_dir if config_dir is not None else Path.cwd()
         ).locale
         built = config_builder.build(parsed.tree, project_locale).override(count, seed, locale)
-        self._config = built if engine is None else built.with_engine(str(engine))
+        self._config = built.with_engine_selection(None if engine is None else str(engine), mode)
 
         # Nothing named a seed, so one is invented — and USED, which is the whole point. Leaving
         # it empty would make every seedless run produce the same bytes while `seed_info` reported
@@ -344,6 +348,7 @@ class TDC:
             "data_paths": data_paths,
             "base_dir": base_dir,
             "engine": engine,
+            "mode": mode,
         }
 
     # ── output ──────────────────────────────────────────────────────────────────────────────
@@ -599,7 +604,7 @@ class TDC:
     def _data_file_bytes(self) -> int:
         """On-disk size of every ``src=`` file the config names — what each process parses again."""
         total = 0
-        for src in re.findall(r'\bsrc\s*=\s*"([^"]*)"', self._source or ""):
+        for _, src in re.findall(r"""\bsrc\s*=\s*(["'])((?:(?!\1).)*)\1""", self._source or ""):
             if not src.strip():
                 continue
             try:
@@ -746,6 +751,23 @@ class TDC:
         feature that has to see the whole column.
         """
         return router.resolve(self._config, self._packs)
+
+    def engine_refusal(self) -> Diagnostic | None:
+        """TDC342: the config names the streaming engine, which cannot build one of its columns.
+
+        ``check`` named engine 2 for such a config and called it valid, and the run then stopped
+        with the builder's refusal. The columns are BUILT here to answer, not looked up in a list: a
+        list would have to be kept in step with every refusal of the builder, and each one missing
+        from it is a config called valid that does not run. Building costs what it costs the run,
+        which for this engine is nothing that grows with the rows.
+        """
+        if not router.is_forced(self._config) or self.engine() != 2:
+            return None
+        try:
+            engine.stream.build_only(self._config, self._packs, self._now_millis, self._base_dir)
+        except engine.stream.UnsupportedError as refusal:
+            return named_engine_refuses(facade.parse(self._source).tree, str(refusal))
+        return None
 
     def engine_choice(self) -> router.EngineChoice:
         """The engine this config runs on and why, in words — what ``check`` prints.

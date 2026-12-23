@@ -25,7 +25,9 @@ from .param_width import parameter_widths
 from .registry import Registry
 from .source import Source
 
-_SEQUENCE_NAME = re.compile(r'<sequence\s+[^>]*name\s*=\s*"([^"]+)"')
+_SEQUENCE_NAME = re.compile(
+    r"""<sequence\s+[^>]*name\s*=\s*(["'])(?P<name>(?:(?!\1).)+)\1""", re.DOTALL
+)
 
 #: The extensions a dotted address is tried against, in order. Nearly every pack is a ``.txt``
 #: list; a COMPOSED pack — one whose value a generator body builds rather than a line of the file
@@ -463,7 +465,7 @@ class DataPacks:
         # matching the note against the pack body reads down a different list than the one there.
         seen: dict[str, None] = {}
         for m in _SEQUENCE_NAME.finditer(entry.generator):
-            seen[m.group(1)] = None
+            seen[m["name"]] = None
         return list(seen)
 
     def parameter_widths(self, dotted_path: str, locale: str) -> dict[str, int]:

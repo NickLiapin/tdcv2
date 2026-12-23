@@ -192,6 +192,7 @@ def _remember_last_row(column: Column) -> Column:
 class StreamEngine:
     __slots__ = (
         "base_dir",
+        "build_only",
         "columns",
         "config",
         "count",
@@ -222,7 +223,9 @@ class StreamEngine:
         on_progress=None,
         uniq_plan=None,
         on_uniq_plan=None,
+        build_only: bool = False,
     ) -> None:
+        self.build_only = build_only
         self.uniq_plan = uniq_plan
         self.on_uniq_plan = on_uniq_plan
         self.config = config
@@ -254,6 +257,8 @@ class StreamEngine:
         self.instant_columns: dict[str, Callable[[int], int | None]] = {}
         self.offset_sources = branch_derived.offset_sources(config.sequences)
         self._build_columns()
+        if build_only:
+            return
         # What an each= may walk besides a list: the run-wide pools and the per-row ones.
         self.walked = {**self.pool_tables, **self.row_pools}
         # A row asks for the same column more than once: `if="Hash == ''"` and the line both read
@@ -712,8 +717,10 @@ class StreamEngine:
 
         # Env-level <uniq> comes last, for the same reason <distinct> comes second-to-last: the
         # constraint is about a tuple, so every member has to exist before it can be looked at.
-        for group in self.config.env_uniq_groups:
-            self._apply_env_uniq(group, by_name)
+        # Finding the tuples that repeat is a pass over every row, which is the run's to make.
+        if not self.build_only:
+            for group in self.config.env_uniq_groups:
+                self._apply_env_uniq(group, by_name)
 
     def _before_the_group(self, members: list[str]) -> StreamEngine:
         """This engine, reading the members of a group as they stand now."""
@@ -1474,10 +1481,10 @@ class StreamEngine:
             body = config_builder.parse_pack_body(source)
             if body.validate is not None:
                 raise UnsupportedError(
-                    f'a pack generator ("{stream_id}") whose value is apportioned across the '
-                    "whole column cannot be resolved one row at a time — every row would take "
-                    "the largest share; the in-memory engine handles it (run without a forced "
-                    "streaming engine)"
+                    f'pack generator "{address}" has a value apportioned across the whole column — '
+                    "either a share its body declares or a weighted list its body draws from — "
+                    'which the streaming engines cannot do row by row. Use mode="memory" or omit '
+                    "the engine override."
                 )
             sequences, output = list(body.sequences), body.output
             inject = self.config.inject
@@ -2429,6 +2436,15 @@ def plan_uniq(
     """
     memory.check_env_uniq_capacity(config, config.count)
     StreamEngine(config, packs, now_millis, base_dir, exact_uniq, on_progress, None, on_uniq_plan)
+
+
+def build_only(config: Config, packs: DataPacks, now_millis: int, base_dir: Path | None) -> None:
+    """Build the columns and stop there: no row is read, and no service is asked.
+
+    What ``check`` asks of a config that names this engine. A column this engine cannot build raises
+    ``UnsupportedError`` here, in the words the run would have used.
+    """
+    StreamEngine(config, packs, now_millis, base_dir, build_only=True)
 
 
 # ── small helpers ───────────────────────────────────────────────────────────────────────────

@@ -2483,30 +2483,33 @@ def check_env_uniq_capacity(config: Config, count: int) -> None:
     says nothing and the post-build check does its work as before. A refusal here is a PROOF, never
     a guess: no config that could have worked is turned away.
     """
-    by_name = {spec.name: spec for spec in config.sequences}
     for group in config.env_uniq_groups:
-        members = [
-            by_name[name] for name in group if name in by_name and is_scalar_spec(by_name[name])
-        ]
-        if len(members) < 2:
-            continue
-        # A parent filter means fewer rows carry the tuple than `count`, and the exact number is
-        # not known until the parent is built.
-        if any(spec.parent for spec in members):
-            continue
+        message = uniq_group_shortfall(config, group, count)
+        if message is not None:
+            raise EngineError(message)
 
-        ceiling: float = 1
-        for spec in members:
-            capacity = _static_capacity(spec)
-            if capacity is None:
-                ceiling = float("inf")
-                break
-            ceiling *= capacity
-            if ceiling >= count:
-                break
 
-        if count > ceiling:
-            raise EngineError(_uniq_group_message(" × ".join(group), count, int(ceiling)))
+def uniq_group_shortfall(config: Config, group: list[str], count: int) -> str | None:
+    """Why this ``<uniq>`` group cannot possibly cover ``count`` rows, or ``None`` when it may.
+
+    ``check`` asks the same question (TDC341), so a run started from a config reaches it only with
+    a count it was given later.
+    """
+    by_name = {spec.name: spec for spec in config.sequences}
+    members = [by_name[name] for name in group if name in by_name and is_scalar_spec(by_name[name])]
+    # A parent filter means fewer rows carry the tuple than `count`, and the exact number is not
+    # known until the parent is built.
+    if len(members) < 2 or any(spec.parent for spec in members):
+        return None
+    ceiling = 1
+    for spec in members:
+        capacity = _static_capacity(spec)
+        if capacity is None:
+            return None
+        ceiling *= capacity
+        if ceiling >= count:
+            return None
+    return _uniq_group_message(" × ".join(group), count, ceiling)
 
 
 def _uniq_group_message(label: str, need: int, available: int) -> str:

@@ -58,8 +58,9 @@ HELP = """tdcv2 — The Data Constructor
 Usage:
   tdcv2 <input.tdc> [options]       Generate data from a config
   tdcv2 init [--global]             Set up a config (asks where; --yes for defaults)
-  tdcv2 pack [list|add|remove <id>] Install / remove data packs (list with no args)
-  tdcv2 check <input.tdc>           Validate a config without generating anything
+  tdcv2 pack [list|add|remove <id>] Install / remove data packs (menu with no args)
+  tdcv2 check [--brief] <input.tdc> Validate a config without generating anything
+                                   (--brief: one line per diagnostic, no excerpt)
   tdcv2 format [-w] <file.tdc>      Pretty-print a config (-w writes it in place)
 
 Options:
@@ -95,8 +96,8 @@ Options:
   -h, --help               Show this message
   -v, --version            Show version and exit
 
-Data paths also come from tdcv2.config.json (nearest one up from the current
-directory) and the global config — { "dataPaths": [...], "locale": ".." }.
+Data paths also come from tdcv2.config.json (nearest one up from the .tdc file)
+and ~/.config/tdcv2/config.json — { "dataPaths": [...], "locale": ".." }.
 Order of priority: --data-path > project config > global config > bundled packs.
 
 See https://github.com/NickLiapin/tdcv2 for the DSL reference.
@@ -187,7 +188,8 @@ def _generate(options: Options) -> int:
             locale=options.locale,
             now=options.now,
             data_paths=[Path(p) for p in options.data_paths] or None,
-            engine=options.engine if options.engine is not None else _engine_for(options.mode),
+            engine=options.engine,
+            mode=options.mode,
             on_progress=status.report if status is not None else None,
             on_note=_note_on_stderr,
         )
@@ -441,8 +443,18 @@ def _check(argv: list[str]) -> int:
 
     from ..tdc import TDC
 
+    if not Path(files[0]).exists():
+        sys.stderr.write(_missing_config(files[0]))
+        return 1
+
     try:
         data = TDC(files[0])
+        # The one refusal that needs the engine to answer: a config that names an engine which
+        # cannot build it is not one the run accepts.
+        refusal = data.engine_refusal()
+        if refusal is not None:
+            _report([*data.diagnostics, refusal], files[0], data.source, brief=brief)
+            return 1
     except TdcError as e:
         _report(e.diagnostics, files[0], e.source, brief=brief)
         return 1
@@ -482,6 +494,9 @@ def _format(argv: list[str]) -> int:
         elif arg.startswith("-"):
             _fail(f"format: unknown option: {arg}")
             return 2
+        elif files:
+            _fail(f"format: unexpected argument: {arg}")
+            return 2
         else:
             files.append(arg)
 
@@ -492,6 +507,9 @@ def _format(argv: list[str]) -> int:
     from ..formatter import format_tdc
 
     path = Path(files[0])
+    if not path.exists():
+        sys.stderr.write(_missing_config(files[0]))
+        return 1
     try:
         source = path.read_text(encoding="utf-8")
     except OSError as e:
@@ -524,11 +542,6 @@ def _format(argv: list[str]) -> int:
     else:
         _note(f"{files[0]} is already formatted")
     return 0
-
-
-def _engine_for(mode: str | None) -> int | None:
-    """``--mode memory`` is the in-memory engine by name; ``disk`` is the default already."""
-    return 1 if mode == "memory" else None
 
 
 def _report(

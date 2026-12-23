@@ -107,21 +107,20 @@ def build(document: TDCParser.DocumentContext, default_locale: str | None = None
 
     if env is not None:
         for child in env.content().element():
-            # `<assert/>` is the one env child written self-closing, so it is read before the
-            # open/close walk rather than lost by it.
-            self_el = child.selfClosingElement()
-            if self_el is not None:
-                if self_el.name.text == "assert":
-                    attrs = attributes(self_el.attr())
-                    asserts.append(
-                        AssertSpec(
-                            that=attrs.get("that", ""),
-                            says=attrs.get("says", ""),
-                            each=attrs.get("each", ""),
-                        )
-                    )
-                continue
+            # Written `<assert …/>`, or `<assert …></assert>`, which used to be skipped in
+            # silence: the run printed rows its own assertion refused.
             open_el = child.openCloseElement()
+            either = open_el or child.selfClosingElement()
+            if either is not None and either.name.text == "assert":
+                attrs = attributes(either.attr())
+                asserts.append(
+                    AssertSpec(
+                        that=attrs.get("that", ""),
+                        says=attrs.get("says", ""),
+                        each=attrs.get("each", ""),
+                    )
+                )
+                continue
             if open_el is None:
                 continue
             tag = open_el.name.text

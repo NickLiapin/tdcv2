@@ -341,8 +341,23 @@ class Config:
             locale=self.locale if locale is None else locale,
         )
 
-    def with_engine(self, engine: str) -> Config:
-        """A copy pinned to one engine — what the library's ``engine`` option sets."""
+    def with_engine_selection(self, engine: str | None, mode: str | None) -> Config:
+        """A copy that runs on what the caller asked for: ``engine``, ``mode`` or neither.
+
+        The two replace each other rather than layering, because they answer the same question at
+        different levels of detail: naming an engine says which one, naming a mode says what the
+        run may cost. Keeping the file's ``engine="2"`` alongside a caller's ``mode="disk"`` would
+        let the file win over the command line, because the router reads the engine first.
+
+        ``mode="sequential"`` stays, whatever the caller asks. It is not a cost but the order the
+        rows are computed in, and a config whose ``prev()`` lost it was told to add the attribute
+        it carries. Beside another engine the router names the two that contradict.
+        """
         from dataclasses import replace
 
-        return replace(self, engine=engine)
+        in_order = (self.mode or "").strip() == "sequential"
+        if engine is not None:
+            return replace(self, engine=engine, mode=self.mode if in_order else None)
+        if mode is None or in_order:
+            return self
+        return replace(self, engine=None, mode=mode)

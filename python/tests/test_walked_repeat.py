@@ -11,15 +11,18 @@ from __future__ import annotations
 import pytest
 
 from tdcv2.engine.memory import EngineError
+from tdcv2.errors import TdcError
 from tdcv2.tdc import TDC
 
 NOW = 1777032000000  # 2026-04-23T12:00:00Z, the fixed instant every implementation shares
 
 
-def rows(gen: str, count: int, mode: str = "memory") -> list[str]:
+def rows(gen: str, count: int, mode: str = "memory", under: bool = False) -> list[str]:
+    parent = '<sequence name="P"><gen type="text" value="x"/></sequence>' if under else ""
+    named = 'name="V" parent="P.x"' if under else 'name="V"'
     config = (
         f'<tdc><env count="{count}" seed="s" local="en" mode="{mode}">'
-        f'<sequence name="V">{gen}</sequence></env>'
+        f"{parent}<sequence {named}>{gen}</sequence></env>"
         "<block><line><data>${{V}}</data></line></block></tdc>"
     )
     return str(TDC(config_string=config, now=NOW)).rstrip("\n").split("\n")
@@ -61,5 +64,11 @@ def test_a_custom_separator_joins_the_row() -> None:
 def test_running_out_under_cycle_false_names_the_element_as_well_as_the_row() -> None:
     # The message has to name a position in the WALK, not a row number that is really an
     # element index — that would send a reader to the wrong attribute.
+    #
+    # Under a parent, because how many rows it has is known only once it is drawn: without one
+    # `check` counts them and the run never starts (TDC340).
+    gen = walked("a,b,c,d,e", ' repeat="2" cycle="false"')
     with pytest.raises(EngineError, match=r"row 3 runs out at element 2"):
-        rows(walked("a,b,c,d,e", ' repeat="2" cycle="false"'), 5)
+        rows(gen, 5, under=True)
+    with pytest.raises(TdcError, match=r"row 3 of 5"):
+        rows(gen, 5)

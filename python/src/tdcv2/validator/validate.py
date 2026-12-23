@@ -17,6 +17,7 @@ from __future__ import annotations
 import dataclasses
 import math
 import re
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlparse
@@ -30,8 +31,9 @@ from ..date import locales as date_locales
 from ..date import parse as date_parse
 from ..date.plain import Precision
 from ..distribution import percent_mask
+from ..engine import memory
 from ..engine.memory import RESERVED_TEMPLATE_ATTRS
-from ..errors import Diagnostic
+from ..errors import Diagnostic, has_errors
 from ..errors.diagnostic import closest_match
 from ..expr import parse as expr_parse
 from ..expr.match_key import match_key
@@ -63,7 +65,7 @@ from ..generators.http_target import dot_segment_of
 from ..lib import numbers
 from ..output import column_type
 from ..packs import DataPacks
-from ..parser import attr_quote, paired_data
+from ..parser import attr_quote, config_builder, paired_data
 from ..parser.config_builder import constant_field_name
 from ..parser.generated.TDCParser import TDCParser
 from ..pattern import curve
@@ -350,6 +352,24 @@ _COUNTER_HINT = (
 
 #: The builtins a row resolves, in the order the reference offers them as a near name.
 _ROW_BUILTIN_ORDER = ("_count", "_first", "_last", "_total")
+
+
+#: Digits, with spaces around them if the author left some: no other script's, no sign but ``+``.
+_WHOLE_COUNT = re.compile(r"\s*\+?[0-9]+\s*")
+
+#: ``'North'`` or ``"North"``: not a name, not an empty pair of quotes, no escape inside.
+_QUOTED = re.compile(r"""(?:'([^'\\]+)'|"([^"\\]+)")""")
+
+#: What to write instead of a word that is neither true nor false, by attribute.
+_BOOLEAN_HINTS = {
+    "distinct": 'distinct="true" draws a repeat list without replacement. Omit it, or write '
+    'distinct="false".',
+    "uniq": 'uniq="true" gives every row a value no other row has. Omit it, or write uniq="false".',
+    "cycle": 'cycle="false" stops the run when an order="sequential" list has no value left; '
+    'cycle="true", which is also what leaving it out means, starts the list again.',
+    "anomaly": 'anomaly="true" on a <case> marks its rows in the column flag= names. Omit it, or '
+    'write anomaly="false".',
+}
 
 
 def _did_you_mean(name: str) -> str:
@@ -1113,6 +1133,76 @@ def _repeat_note(type_: str, value: str | None, measures_from: bool) -> str:
     )
 
 
+def _laid_out_on_disk(sequence) -> bool:
+    """A compound whose drawn fields are all ``type="text"`` and that has no ``parent=``.
+
+    The one ``uniq`` the disk engine lays out from the lists alone, in memory that does not follow
+    the row count. The router's own rule, read from the tags.
+    """
+    if "parent" in _attrs(sequence.attr()):
+        return False
+    drawn = [_attrs(child.attr()) for child in _child_elements(sequence)]
+    return bool(drawn) and all("name" in g and g.get("type") == "text" for g in drawn)
+
+
+def _why_held(in_pool: bool, on_disk: bool) -> str:
+    """Why the column is held, for the shape at hand — and the shape that is not."""
+    measured = "About 250 bytes a value, measured; a compound measures higher."
+    if in_pool:
+        return (
+            "A pool is built in memory before the first row, and a uniq column in it is held "
+            f"whole. {measured}"
+        )
+    if on_disk:
+        return (
+            f"The in-memory engine was asked for, and it holds the whole column. {measured} "
+            "Without mode= and engine= this compound is laid out on disk, in memory that does not "
+            "follow the row count."
+        )
+    return (
+        "Never repeating a value means remembering every one taken, so this sequence runs in "
+        f"memory whatever mode= asks for. {measured} A compound whose fields are all "
+        'type="text" is the exception: it is laid out on disk.'
+    )
+
+
+def _values_per_row(attrs: dict[str, str]) -> int | None:
+    """Values one row takes: ``repeat=``, or one. None when it is not one number."""
+    try:
+        spec = repeat_gen.parse(attrs)
+    except ValueError:
+        return None
+    if spec is None:
+        return 1
+    return spec.min if spec.min == spec.max and spec.min > 0 else None
+
+
+def _quoted_text(text: str) -> str | None:
+    """The text of ``'North'`` or ``"North"`` — None for a name, an empty pair or an escape."""
+    m = _QUOTED.fullmatch(text)
+    return None if m is None else m.group(1) or m.group(2)
+
+
+def _position_names(each_name: str) -> frozenset[str]:
+    """What a walked name publishes about the walk: which element this is, first, last."""
+    return frozenset(f"{each_name}.{p}" for p in ("_item", "_first", "_last"))
+
+
+def named_engine_refuses(document, message: str) -> Diagnostic:
+    """The TDC342 of a named engine that cannot build the config, at the attribute that named it."""
+    tdc = _find(document, "tdc")
+    env = _find(tdc.content(), "env") or tdc
+    by = "engine" if _attrs(env.attr()).get("engine") else "mode"
+    line, column = _at(env, by)
+    return Diagnostic.error(
+        "TDC342",
+        message,
+        f"Leave {by}= out, and the run picks an engine that can build every column.",
+        line,
+        column,
+    )
+
+
 class _Validator:
     __slots__ = (
         "base_dir",
@@ -1133,8 +1223,10 @@ class _Validator:
         "env_names",
         "expr_scope",
         "expression_extra",
+        "expression_withheld",
         "finite_values",
         "group_members",
+        "in_memory",
         "line_names",
         "list_columns",
         "list_separators",
@@ -1155,6 +1247,8 @@ class _Validator:
         "row_link_gens",
         "row_pool_columns",
         "row_pools",
+        "rows",
+        "sequential",
         "template_paths",
         "valueless_names",
     )
@@ -1174,6 +1268,12 @@ class _Validator:
         # depends on SIZE rather than shape — what a uniq column costs is
         # nothing at a hundred rows and gigabytes at ten million.
         self.env_count = 0
+        # How many rows the run makes, whoever says so: `--count`, `<env count=>` or neither.
+        self.rows = config_builder.DEFAULT_COUNT
+        # `<env mode="sequential">`, the one mode `prev()` works in, and whether `<env>` names the
+        # in-memory engine, by mode or by number.
+        self.sequential = False
+        self.in_memory = False
         # `--count` decides how many rows the run makes, so it decides what the
         # arithmetic warnings are about. A warning computed over the declared
         # count while the run uses another describes a run that is not happening.
@@ -1245,11 +1345,13 @@ class _Validator:
                 tuple[str, ...] | None,
                 frozenset[str],
                 tuple[str, ...] | None,
+                frozenset[str],
             ]
         ] = []
         # Every `<data>` written inside a `<case>`, held back for the same reason: a case body
         # may name a column declared BELOW it, and the run resolves that happily.
-        self.pending_case_data: list[tuple[int, str, int, int]] = []
+        # Inside a pool it is what a member may read, declared above the case, that counts.
+        self.pending_case_data: list[tuple[int, str, int, int, tuple[str, ...] | None]] = []
         # The names a deferred expression may see, where they are NOT the run's. A <pool> member
         # reads its own pool and nothing else: the table is built before any row exists, so a
         # condition naming an env column is constant-false on every member. None means the run's
@@ -1283,10 +1385,18 @@ class _Validator:
         # gave it. Both are whole paths whose root need not be a sequence: `Doctors.dept.id`.
         self.line_names: frozenset[str] = frozenset()
         self.expression_extra: frozenset[str] = frozenset()
+        # The positions the condition being checked may not read — `Orders._last` in the `if=` of
+        # `<line each="Orders">`. They count the elements the condition keeps, so they are not
+        # there yet when it is asked. For a pool nothing of that name was declared and the
+        # condition was refused; a list IS a sequence, so `Orders._last` read as "is this order the
+        # word _last", which is never true, and the line vanished without a word.
+        self.expression_withheld: frozenset[str] = frozenset()
         # Every filter= seen, held back for the same reason: the column it compares against may
         # be declared BELOW the reference, and the run resolves that happily.
-        # (at, expression, pool, field, other, line, column)
-        self.pending_pool_filters: list[tuple[int, str, str, str, str, int, int, str | None]] = []
+        # (at, expression, pool, field, other, line, column, enclosing pool, other is quoted)
+        self.pending_pool_filters: list[
+            tuple[int, str, str, str, str, int, int, str | None, bool]
+        ] = []
         # The pools built again for every row (`per="row"`), and — once the walk reaches each —
         # the row's columns declared above it, which its members may read besides its fields.
         self.row_pools: dict[str, _RowPoolInfo] = {}
@@ -1322,6 +1432,7 @@ class _Validator:
         except ValueError:
             self.document_regex_max_length = regex.DEFAULT_MAX_LENGTH
 
+        self._check_one_tdc(document, tdc)
         self._check_one_env_one_block(tdc)
         env = _find(tdc.content(), "env")
         block = _find(tdc.content(), "block")
@@ -1341,6 +1452,7 @@ class _Validator:
         # wrong data. Reported first, wherever the tag stands, as the reference reports it.
         self._check_all_unknown_attrs(_elements(tdc))
         self._check_closed_tag_attrs("tdc", tdc.attr(), _line(tdc), _column(tdc))
+        self._check_env_engine(env)
         # Printed anywhere in the output: a lookup table printed once in <before> is read too.
         self.each_pools = _each_pools(block)
         for child in _elements(env) if env is not None else []:
@@ -1365,7 +1477,7 @@ class _Validator:
         # back where its attribute was, so the report stays in source order.
         pending, self.pending_expressions = self.pending_expressions, []
         shift = 0
-        for at_index, condition, line, column, each, scope, extra, above in pending:
+        for at_index, condition, line, column, each, scope, extra, above, withheld in pending:
             before = len(self.diagnostics)
             outer = self.declared_names
             outer_valueless, outer_finite = self.valueless_names, self.finite_values
@@ -1378,6 +1490,7 @@ class _Validator:
             self.declared_above = None if above is None else frozenset(above) | extra
             self.declared_above_listed = list(above or ())
             self.expression_extra = extra
+            self.expression_withheld = withheld
             # `extra` carries the names the LANGUAGE provides for one expression — today just
             # `_value` inside `missing_when`. Added rather than substituted, so a condition can
             # still read the columns beside it.
@@ -1396,6 +1509,7 @@ class _Validator:
                 self.declared_above = None
                 self.declared_above_listed = []
                 self.expression_extra = frozenset()
+                self.expression_withheld = frozenset()
             found = self.diagnostics[before:]
             del self.diagnostics[before:]
             for offset, diagnostic in enumerate(found):
@@ -1408,9 +1522,13 @@ class _Validator:
         # is: a case's names and a condition recorded at the same place come out in that order.
         pending_data, self.pending_case_data = self.pending_case_data, []
         data_shift = 0
-        for at_index, text, line, column in pending_data:
+        for at_index, text, line, column, scope in pending_data:
             before = len(self.diagnostics)
+            outer = self.declared_names
+            if scope is not None:
+                self.declared_names = dict.fromkeys(scope)
             self._check_interpolation_refs(text, line, column)
+            self.declared_names = outer
             found = self.diagnostics[before:]
             if found:
                 del self.diagnostics[before:]
@@ -1421,6 +1539,10 @@ class _Validator:
         # Last, over the whole document in order: an entity prints the same wherever a <data>
         # stands, so the pass does not care where that is.
         self._check_data_entities(tdc)
+
+        # Asked of a config that is right in every other way: it reads the columns as the run does.
+        if env is not None and not has_errors(self.diagnostics):
+            self._check_uniq_groups_fit(document, env)
 
     def _check_data_entities(self, node) -> None:
         """An XML entity inside ``<data>``: printed as written, because TDC expands none.
@@ -1779,24 +1901,12 @@ class _Validator:
         self.locale = env_attrs.get("local", "en")
 
         count = env_attrs.get("count")
-        if count is not None:
-            try:
-                if int(count.strip()) < 0:
-                    raise ValueError
-                self.env_count = int(count.strip())
-            except ValueError:
-                line, column = _at(env, "count")
-                self._error(
-                    "TDC020",
-                    f'invalid count "{count}" — expected a non-negative integer',
-                    "",
-                    line,
-                    column,
-                )
+        declared_count = None if count is None else self._read_env_count(env, count)
         # Applied after the declared value is read, because the declared one still
         # has to parse — an override does not excuse `count="x"`.
-        if self.count_override is not None:
-            self.env_count = self.count_override
+        said = self.count_override if self.count_override is not None else declared_count
+        if said is not None:
+            self.env_count = self.rows = said
 
         # The renderer splits on `(.+)%(.+)`, so the pattern needs a `%` with something on
         # BOTH sides. Counting the `%` alone let "%%" and "%x" through: they have one, they
@@ -1869,7 +1979,13 @@ class _Validator:
         # members are ITS columns, not the run's: they see each other while the pool is walked
         # and are gone afterwards, as in the reference — a member's bare name means nothing
         # outside its pool, and a per-row pool's are read back as `P.m` instead.
-        pool_from = (0, 0)
+        #
+        # What a member may not read is put away for the walk rather than left in sight. A formula,
+        # a <switch on=>, an of=, a parent= and a <compute> all ask these lists what is declared, so
+        # expr="Price + 1" naming a column no member can see was a valid config — and the run read
+        # the name as a word and printed `Price1`. Only if= was ever told the difference.
+        pool_from = 0
+        outside: tuple[list[str], list[str], dict[str, None]] = ([], [], {})
         # The pools the walk has passed: a member may draw from one of those and from nothing
         # else, which is what makes a cycle unwritable.
         pools_above: list[str] = []
@@ -1888,17 +2004,21 @@ class _Validator:
                 # a member's errors come before the note that nobody draws from the pool.
                 pool = open_el.node
                 if open_el.start:
+                    row_columns: list[str] = []
                     if open_el.row:
                         row_columns = _visible_row_columns(_attrs(pool.attr()), declared)
                         self._enter_row_pool(pool, row_columns)
                     else:
                         self._check_pool(pool)
                     self._check_pool_member_refs(pool, pools_above)
-                    pool_from = (len(declared), len(self.declared_names))
+                    outside = (list(declared), self.declared_fields, self.declared_names)
+                    declared[:] = row_columns
+                    self.declared_fields = [n for n in outside[1] if n in row_columns]
+                    self.declared_names = {n: None for n in outside[2] if n in row_columns}
+                    pool_from = len(declared)
                 else:
-                    del declared[pool_from[0] :]
-                    for member_name in list(self.declared_names)[pool_from[1] :]:
-                        del self.declared_names[member_name]
+                    declared[:], self.declared_fields, self.declared_names = outside
+                    pool_from = 0
                     self._check_pool_name_unique(pool, pools_above)
                     if open_el.row:
                         self._leave_row_pool(pool, declared)
@@ -1926,7 +2046,7 @@ class _Validator:
                     _column(open_el),
                 )
             elif name in (
-                declared[pool_from[0] :] if id(open_el) in self.pool_member_nodes else declared
+                declared[pool_from:] if id(open_el) in self.pool_member_nodes else declared
             ):
                 # A pool's members are its own columns, so one may share a name with a column of
                 # the run; only another member of the same pool is a duplicate. Checked before
@@ -1970,7 +2090,9 @@ class _Validator:
             if parent is not None:
                 parent_name = parent.split(".", 1)[0] if "." in parent else parent
                 line, column = _at(open_el, "parent")
-                if not parent_name:
+                # `parent="Gender."` asks for a row whose Gender is nothing at all, which no row is:
+                # the column came out blank from top to bottom. A dot promises a value.
+                if not parent_name or parent.find(".") == len(parent) - 1:
                     self._error(
                         "TDC034",
                         f'invalid parent reference "{parent}"',
@@ -2011,7 +2133,12 @@ class _Validator:
                             _did_you_mean(closest_match(wanted, values)),
                         )
                     _check_parent_on_whole_column(self, open_el, parent, line, column)
-                if parent_name and parent_name in declared and parent_name in self.valueless_names:
+                if (
+                    parent_name
+                    and parent.find(".") != len(parent) - 1
+                    and parent_name in declared
+                    and parent_name in self.valueless_names
+                ):
                     # A parent selects rows by the VALUE it produced. A compound is a group of
                     # fields and produces none, so no row can ever match — the run used to
                     # discover that and report the parent as unknown, sending the reader after a
@@ -2031,6 +2158,7 @@ class _Validator:
             elif tag == "mix":
                 self._check_mix(open_el, True)
             elif tag == "sequence":
+                self._check_boolean_attr(open_el.attr(), "uniq")
                 self._check_uniq_memory(open_el, name)
                 self._check_sequence_body(open_el, name)
                 self._check_compute_body(open_el)
@@ -2045,6 +2173,7 @@ class _Validator:
                         self._declare(entry, field=True)
                 for inner in _elements(open_el):
                     self._check_gens_in(inner, shape, owner=owner)
+                self._check_walk_is_long_enough(open_el)
             if shape == "conditional":
                 # After the branches' own checks, as the reference orders it: a bad branch is
                 # reported before the uniq= refusal.
@@ -2282,6 +2411,24 @@ class _Validator:
         if len(parts) != 2:
             return
         left, right = parts[0].strip(), parts[1].strip()
+        # `dept == 'North'` is `dept == North` with the word marked as one. Only the bare spelling
+        # was read here, so a filter that could never match passed the check and stopped the run.
+        for field, literal in ((left, _quoted_text(right)), (right, _quoted_text(left))):
+            if literal is not None and field in fields:
+                self.pending_pool_filters.append(
+                    (
+                        len(self.diagnostics),
+                        expression.strip(),
+                        pool_name,
+                        field,
+                        literal,
+                        _line(gen),
+                        _column(gen),
+                        enclosing,
+                        True,
+                    )
+                )
+                return
         if not _PLAIN_NAME.fullmatch(left) or not _PLAIN_NAME.fullmatch(right):
             return
         left_is_field, right_is_field = left in fields, right in fields
@@ -2299,6 +2446,7 @@ class _Validator:
                 _line(gen),
                 _column(gen),
                 enclosing,
+                False,
             )
         )
 
@@ -2318,7 +2466,17 @@ class _Validator:
         """
         pending, self.pending_pool_filters = self.pending_pool_filters, []
         shift = 0
-        for at_index, expression, pool_name, field, other, line, column, enclosing in pending:
+        for (
+            at_index,
+            expression,
+            pool_name,
+            field,
+            other,
+            line,
+            column,
+            enclosing,
+            quoted,
+        ) in pending:
             field_values = self.pool_field_values.get(pool_name, {}).get(field)
             if not field_values:
                 continue
@@ -2342,6 +2500,8 @@ class _Validator:
                     other in self.declared_names and not pool_only
                 )
                 column_values = self.finite_values.get(other)
+            # In quotes it is a word whatever the columns are called.
+            is_column = is_column and not quoted
             other_values = column_values if is_column else [other]
             if not other_values:
                 continue
@@ -2594,7 +2754,9 @@ class _Validator:
         if open_el is None and tag == "sequence":
             self._report_stray(_Stray(child, "sequence"))
             return
-        if open_el is None and tag == "assert":
+        if tag == "assert":
+            if open_el is not None:
+                self._check_assert_body(open_el)
             self._check_assert(node)
             return
         if tag in FIXTURE_TAGS:
@@ -3146,7 +3308,7 @@ class _Validator:
             _column(wrapper),
         )
 
-    def _check_assert(self, self_closing) -> None:
+    def _check_assert(self, assertion) -> None:
         """``<assert that="…" says="…"/>`` — the two attributes it cannot do without.
 
         An assertion is the one construct whose whole worth is that it FAILS, so a half-written
@@ -3157,14 +3319,12 @@ class _Validator:
         same syntax pass now and the same put-aside name pass once every sequence is known — a
         typo in a column name is reported exactly as it is in ``if=``, because it IS that mistake.
         """
-        attrs = _attrs(self_closing.attr())
+        attrs = _attrs(assertion.attr())
         that = (attrs.get("that") or "").strip()
         each = (attrs.get("each") or "").strip()
         says = (attrs.get("says") or "").strip()
         if that and each:
-            line, column = _at_attrs(
-                self_closing.attr(), "each", _line(self_closing), _column(self_closing)
-            )
+            line, column = _at_attrs(assertion.attr(), "each", _line(assertion), _column(assertion))
             self._error(
                 "TDC306",
                 "<assert> has both that= and each= — they answer different questions",
@@ -3179,10 +3339,8 @@ class _Validator:
             # Point at whichever of the two was actually written. A blank each= is the
             # commonest way to reach here, and a caret on the tag would leave a reader
             # looking for an attribute that is right there.
-            fallback = _at_attrs(
-                self_closing.attr(), "each", _line(self_closing), _column(self_closing)
-            )
-            line, column = _at_attrs(self_closing.attr(), "that", fallback[0], fallback[1])
+            fallback = _at_attrs(assertion.attr(), "each", _line(assertion), _column(assertion))
+            line, column = _at_attrs(assertion.attr(), "that", fallback[0], fallback[1])
             self._error(
                 "TDC265",
                 "<assert> has no condition — that= or each= is required",
@@ -3196,9 +3354,7 @@ class _Validator:
         written = that or each
         attr_name = "that" if that else "each"
         if not says:
-            line, column = _at_attrs(
-                self_closing.attr(), "says", _line(self_closing), _column(self_closing)
-            )
+            line, column = _at_attrs(assertion.attr(), "says", _line(assertion), _column(assertion))
             self._error(
                 "TDC266",
                 f'<assert {attr_name}="{written}"> has no message — says= is required',
@@ -3207,9 +3363,7 @@ class _Validator:
                 line,
                 column,
             )
-        where = _at_attrs(
-            self_closing.attr(), attr_name, _line(self_closing), _column(self_closing)
-        )
+        where = _at_attrs(assertion.attr(), attr_name, _line(assertion), _column(assertion))
         self._check_if_expression(written, where[0], where[1])
         self._defer_expression(written, where[0], where[1], False)
 
@@ -3505,7 +3659,10 @@ class _Validator:
         # pool's count of values, whatever the run's count is.
         pool = self.pool_member_pool.get(id(open_el))
         size = self.env_count if pool is None else self.pool_sizes.get(pool)
-        if size is None or size < _UNIQ_WARN_ROWS:
+        # A compound of text lists is laid out on disk and holds no column, so it is worth a word
+        # only when <env> asks for the in-memory engine by name.
+        on_disk = pool is None and _laid_out_on_disk(open_el)
+        if size is None or size < _UNIQ_WARN_ROWS or (on_disk and not self.in_memory):
             return
         what = (
             "rows — memory that follows the row count"
@@ -3516,12 +3673,7 @@ class _Validator:
             "TDC299",
             f'uniq on "{name or "?"}" costs about '
             f"{_megabytes(size * _UNIQ_BYTES_PER_VALUE)} at {size:,} {what}",
-            "Keeping a promise about the finished column costs memory that follows count, on "
-            "every engine — the cost belongs to the promise, not to one of them. About 250 "
-            "bytes a value, measured; a compound uniq measures higher still. A single drawn "
-            "column pays twice: drawing without replacement cannot be done a row at a time, so "
-            "that shape also runs in memory whatever mode= asks for. It works — it is worth "
-            "being deliberate about at this size.",
+            _why_held(pool is not None, on_disk),
             _line(open_el),
             _column(open_el),
         )
@@ -4188,6 +4340,10 @@ class _Validator:
 
     def _check_mix_flag(self, open_el, attrs: dict[str, str], cases: list, named: bool) -> None:
         """``<mix flag="NAME">`` and ``<case anomaly="true">``: either half alone does nothing."""
+        # A word that is neither says nothing about which branch was meant, so the wiring waits
+        # for it.
+        if not all([self._check_boolean_attr(c.attr(), "anomaly") for c in cases]):
+            return
         flag = attrs.get("flag")
         marked = [
             c for c in cases if (_attrs(c.attr()).get("anomaly") or "").strip().lower() == "true"
@@ -4479,6 +4635,7 @@ class _Validator:
         self._check_running(gen, attrs, type_)
         self._check_stat(gen, attrs, type_)
         self._check_formula(gen, attrs, type_)
+        self._check_prev_in_pool(gen, attrs, type_, place)
         self._check_counter(gen, attrs, type_)
         self._check_date_templates(gen, attrs, type_)
 
@@ -4626,9 +4783,9 @@ class _Validator:
             self._error(
                 "TDC263",
                 f"${{{{…}}}} in {name}= is not expanded — the braces are literal text here",
-                "Interpolation reaches the text inside the <data> of a <line> and <gen "
-                'type="template" value=>, and nowhere else. To make one column depend on another, '
-                "read it in an if= condition, or build the value in a <compute> sequence.",
+                "Interpolation reaches the text inside the <data> of a <line>, a <case> or a "
+                '<default>, and <gen type="template" value=>. To make one column depend on '
+                "another, read it in an if= condition, or build the value in a <compute> sequence.",
                 line,
                 column,
             )
@@ -5401,7 +5558,8 @@ class _Validator:
                 return
             if "${{" in value:
                 # An address that names a field is not known until the row is, so there is nothing
-                # to look up here. The engine resolves it per row and reports what it cannot find.
+                # to look up here but the columns it is made of.
+                self._check_address_names(gen, value)
                 return
             address = value.strip()
             if address in BUILTIN_TEMPLATE_PATHS or self.packs is None:
@@ -5896,6 +6054,7 @@ class _Validator:
         amplitudes = _wave_entries(attrs.get("amplitude"))
         peaks = _wave_entries(attrs.get("peak_at"))
 
+        self._check_levels(gen, attrs)
         self._check_decimals_attr(gen, attrs)
         self._check_noise_correlation(gen, attrs)
         self._check_wave_lists(gen, periods, amplitudes, peaks)
@@ -6132,8 +6291,7 @@ class _Validator:
             self._error(
                 "TDC281",
                 f'the range ends before it starts — "{end_raw}" is earlier than "{start_raw}"',
-                f'Write the smaller bound first: "{end_raw}".."{start_raw}". A reversed range '
-                "used to be swapped silently, which meant drawing from a range nobody wrote.",
+                f'Write the earlier bound first: "{end_raw}".."{start_raw}".',
                 line,
                 column,
             )
@@ -6598,18 +6756,12 @@ class _Validator:
         if raw is None:
             return
         line, column = _at(gen, "distinct")
-        word = raw.strip()
-        if word not in ("true", "false"):
-            self._error(
-                "TDC289",
-                f'"distinct" takes true or false, not "{word}"',
-                'distinct="true" draws a repeat list without replacement. Omit it, or write '
-                'distinct="false".',
-                line,
-                column,
+        if (
+            not self._check_boolean_attr(
+                gen.attr(), "distinct", lambda word: word.strip() in ("true", "false")
             )
-            return
-        if word == "false":
+            or raw.strip() == "false"
+        ):
             return
 
         # One value cannot repeat itself, so the attribute would be read and then do
@@ -6843,7 +6995,12 @@ class _Validator:
         parts are drawn and rearranged together, and a computed value moved to another row no
         longer describes it.
         """
-        if place == "sequence" or not _is_derived(type_, attrs):
+        if place == "sequence":
+            return
+        if type_ == "template" and "${{" in (attrs.get("value") or ""):
+            self._check_row_address_place(gen, attrs, place)
+            return
+        if not _is_derived(type_, attrs):
             return
         whole_run = type_ in ("running", "stat") or (
             type_ == "formula" and _calls_prev(attrs.get("expr") or "")
@@ -7323,9 +7480,20 @@ class _Validator:
         nothing that only one host's parser calls 1 is.
         """
         raw = attrs.get("anomaly_factor")
-        if raw is None or imperfections.spikeable(raw.strip()) != 1:
+        if raw is None:
             return
         line, column = _at(gen, "anomaly_factor")
+        if raw.strip() and not math.isfinite(numbers.parse(raw)):
+            self._error(
+                "TDC090",
+                f'invalid anomaly_factor "{raw}" — expected a number',
+                "",
+                line,
+                column,
+            )
+            return
+        if imperfections.spikeable(raw.strip()) != 1:
+            return
         self._warn(
             "TDC329",
             f'anomaly_factor="{raw}" leaves every value as it was',
@@ -7357,6 +7525,8 @@ class _Validator:
                 line,
                 column,
             )
+        if order == "sequential":
+            self._check_boolean_attr(gen.attr(), "cycle", lambda word: word in ("true", "false"))
 
     # ── shared shapes ───────────────────────────────────────────────────────────────────────
 
@@ -7421,9 +7591,9 @@ class _Validator:
 
         A case body is several parts JOINED into one value, so a condition on one part has no
         answer to give: if it were false, the part would have to become something, and there is
-        no honest candidate. The branch already carries its own condition. It used to be
-        accepted and ignored, so the value appeared on EVERY row — including the ones the
-        condition excluded — from a config ``check`` had called valid.
+        no honest candidate. Nor can the branch carry it: a ``<mix>`` picks its case by share and a
+        ``<switch>`` by key (TDC128). It used to be accepted and ignored, so the value appeared on
+        EVERY row — including the ones the condition excluded.
         """
         if _attrs(gen_el.attr()).get("if") is None:
             return
@@ -7432,9 +7602,8 @@ class _Validator:
             "TDC269",
             "if= is not read on a <gen> inside a <case>: a case body is several parts joined, "
             "so a condition on one part has no value to fall back to",
-            'Put the condition on the branch \u2014 <case if="\u2026"> \u2014 or move the <gen> '
-            "into a <sequence> of its own, where a false condition falls through to the next "
-            "<gen>.",
+            "Move the <gen> into a <sequence> of its own, above this one, where a false condition "
+            "falls through to the next <gen>, and name it in the case: <data>${{Name}}</data>.",
             line,
             column,
         )
@@ -7526,8 +7695,17 @@ class _Validator:
                 # A `${{Name}}` here reads the row the case is on. Put aside rather than
                 # answered now: a case may name a column declared BELOW it, and mid-walk that
                 # column does not exist yet.
+                # Inside a pool only what a member may read, declared above this case: a pool is
+                # filled in declaration order by every engine, so a name below reached the output
+                # as the text ${{Name}}.
                 self.pending_case_data.append(
-                    (len(self.diagnostics), _data_text(data), _line(data), _column(data))
+                    (
+                        len(self.diagnostics),
+                        _data_text(data),
+                        _line(data),
+                        _column(data),
+                        None if self.expr_scope is None else tuple(self.declared_order),
+                    )
                 )
                 continue
             # A generator is judged where it stands, as a whole: a later sibling's complaint comes
@@ -7815,6 +7993,7 @@ class _Validator:
                 where[1],
                 scope.each or each is not None,
                 extra=scope.names | self._each_names(each_name, for_if=True),
+                withheld=_position_names(each_name) - scope.names if each_name else frozenset(),
             )
         column_name = _first_named_data(group)
         if column_name is not None:
@@ -7868,6 +8047,7 @@ class _Validator:
                 where[1],
                 walks_a_list,
                 extra=scope.names | self._each_names(each_name, for_if=True),
+                withheld=_position_names(each_name) - scope.names if each_name else frozenset(),
             )
             # The same rule as a <data if=>, one level up: a conditional <line> that holds a typed
             # column. The column is collected once per card either way, so the condition would
@@ -8031,7 +8211,7 @@ class _Validator:
             return frozenset()
         names: set[str] = set()
         if not for_if:
-            names.update(f"{each_name}.{p}" for p in ("_item", "_first", "_last"))
+            names |= _position_names(each_name)
         if each_name not in self.declared_names:
             names.update(f"{each_name}.{f}" for f in self.pool_fields.get(each_name, []))
         return frozenset(names)
@@ -8368,6 +8548,7 @@ class _Validator:
         each: bool,
         extra: frozenset[str] | set[str] | None = None,
         above: tuple[str, ...] | None = None,
+        withheld: frozenset[str] = frozenset(),
     ) -> None:
         """Put an expression aside, together with the names it will be checked against.
 
@@ -8385,6 +8566,7 @@ class _Validator:
                 self.expr_scope,
                 frozenset(extra or ()),
                 above,
+                withheld,
             )
         )
 
@@ -8450,6 +8632,7 @@ class _Validator:
         """
         if node.op not in ("==", "!=", "===", "!=="):
             return
+        self._check_quoted_value(node, line, column)
         if not isinstance(node.left, Name) or not isinstance(node.right, Name):
             return
         subject, word = node.left.value, node.right.value
@@ -8479,6 +8662,16 @@ class _Validator:
         # A whole path the line itself publishes — a pool record's field or a position on an
         # `each` line (`Doctors.dept.id`, `Doctors._last`) — whose root is a pool, not a sequence.
         if tail and path in self.expression_extra:
+            return
+        if path in self.expression_withheld:
+            self._error(
+                "TDC215",
+                f'"{path}" cannot be read here — it counts the elements this if= lets through',
+                "Read it in the <data> of the line, or in the if= of a <line> inside "
+                f'<group each="{root}">.',
+                line,
+                column,
+            )
             return
         known = (
             root in self.declared_names
@@ -8903,6 +9096,360 @@ class _Validator:
             )
 
     # ── reporting ───────────────────────────────────────────────────────────────────────────
+
+    # ── words and names the run cannot use ──────────────────────────────────────────────────
+
+    def _read_env_count(self, env, raw: str) -> int | None:
+        """``<env count=>``, or None — said as TDC020 — when it is not a whole number."""
+        if _WHOLE_COUNT.fullmatch(raw):
+            return int(raw)
+        line, column = _at(env, "count")
+        self._error(
+            "TDC020",
+            f'invalid count "{raw}" — expected a non-negative integer',
+            "",
+            line,
+            column,
+        )
+        return None
+
+    def _check_env_engine(self, env) -> None:
+        """TDC338 for a word ``engine=`` or ``mode=`` does not know, and for two that contradict.
+
+        Both used to be read by the run alone, so ``engine="4"`` and ``mode="fast"`` were valid
+        configs that stopped with a sentence carrying no code and no line. The run keeps its own
+        check, for callers who render without validating.
+        """
+        if env is None:
+            return
+        attrs = _attrs(env.attr())
+        engine, mode = attrs.get("engine") or "", attrs.get("mode") or ""
+
+        # Blank is the same as not written, to the run as well.
+        if mode and mode not in ("memory", "disk", "sequential", "stream"):
+            line, column = _at(env, "mode")
+            self._error(
+                "TDC338",
+                f'invalid mode "{mode}" — expected "memory", "disk" or "sequential"',
+                "disk is the default and picks an engine from the config. memory holds the whole "
+                "run at once; sequential computes rows strictly in order, which is what prev() "
+                "needs.",
+                line,
+                column,
+            )
+        if engine and engine not in ("1", "2", "3"):
+            line, column = _at(env, "engine")
+            self._error(
+                "TDC338",
+                f'invalid engine "{engine}" — expected "1" (in-memory), "2" (streaming), or "3" '
+                "(exact-on-disk)",
+                "Leave engine= out and the run picks one from the config.",
+                line,
+                column,
+            )
+        elif engine and mode == "sequential" and engine != "1":
+            line, column = _at(env, "engine")
+            self._error(
+                "TDC338",
+                f'engine="{engine}" contradicts mode="sequential"',
+                "Rows must be computed in order, and only engine 1 does that. Drop one of the two.",
+                line,
+                column,
+            )
+        self.sequential = mode == "sequential"
+        # `engine=` is read before `mode=`, as the run reads it.
+        self.in_memory = engine == "1" if engine else mode in ("memory", "sequential")
+
+    def _check_one_tdc(self, document, tdc) -> None:
+        """Anything beside the one ``<tdc>`` a file holds.
+
+        The run takes one ``<tdc>`` and looks no further, so a second one — two configs pasted into
+        one file — was dropped whole, and so was an ``<env>`` left outside the tag, both from a
+        file ``check`` called valid.
+        """
+        for child in document.element() or []:
+            node = (
+                child.openCloseElement()
+                or child.selfClosingElement()
+                or child.dataElement()
+                or child.mapElement()
+            )
+            if node is None or node is tdc:
+                continue
+            tag = child.openCloseElement() or child.selfClosingElement()
+            if tag is not None:
+                name = tag.name.text
+            else:
+                name = "data" if child.dataElement() is not None else "map"
+            if name == "tdc":
+                self._error(
+                    "TDC270",
+                    "the file holds more than one <tdc> — only one is read, and this one is "
+                    "discarded whole",
+                    "Put it in a file of its own, or move its columns and lines into the other "
+                    "<tdc>.",
+                    _line(node),
+                    _column(node),
+                )
+            else:
+                self._error(
+                    "TDC013",
+                    f"<{name}> stands outside <tdc>, where nothing reads it",
+                    f"A file holds one <tdc>, with everything inside it. Move <{name}> into it.",
+                    _line(node),
+                    _column(node),
+                )
+
+    def _check_boolean_attr(self, attrs, name: str, accepts=None) -> bool:
+        """TDC289 when the attribute is written and its value is not one the run knows.
+
+        ``uniq="yes"`` used to pass ``check`` and do nothing: the run looks for ``true``, found
+        another word and printed a column full of repeats, from a config that asked for none.
+        ``cycle="no"`` was the mirror of it. ``accepts`` says which words the run reads; without it
+        ``true`` or ``false`` in any case, with spaces around it, which is how ``uniq=`` and a
+        case's ``anomaly=`` are read.
+        """
+        raw = _attrs(attrs).get(name)
+        if raw is None:
+            return True
+        if raw.strip().lower() in ("true", "false") if accepts is None else accepts(raw):
+            return True
+        line, column = _at_attrs(attrs, name, 0, 0)
+        self._error(
+            "TDC289",
+            f'"{name}" takes true or false, not "{raw.strip()}"',
+            _BOOLEAN_HINTS[name],
+            line,
+            column,
+        )
+        return False
+
+    def _check_levels(self, gen, attrs: dict[str, str]) -> None:
+        """``base``, ``trend``, ``noise``, ``period`` and ``amplitude`` are numbers.
+
+        Read only where the series is drawn, so ``base="x"`` was a valid config that stopped the run
+        with a sentence carrying no line. The last two hold one number per wave. Blank is left
+        alone: every one of them has a default, and the run reads an empty attribute as an absent
+        one.
+        """
+        for name in ("base", "trend", "noise", "period", "amplitude"):
+            raw = attrs.get(name) or ""
+            if not raw.strip():
+                continue
+            values = _wave_entries(raw) if name in ("period", "amplitude") else [raw]
+            negative = name in ("noise", "period") and any(numbers.parse(v) < 0 for v in values)
+            if _all_numbers(values) and not negative:
+                continue
+            wanted = "numbers separated by commas" if len(values) > 1 else "a number"
+            line, column = _at(gen, name)
+            self._error(
+                "TDC090",
+                f'invalid {name} "{raw}" — expected {wanted}{", zero or more" if negative else ""}',
+                "",
+                line,
+                column,
+            )
+
+    def _check_row_address_place(self, gen, attrs: dict[str, str], place: str) -> None:
+        """A template whose address reads another column — ``common.vehicle.model.${{Brand}}`` —
+        anywhere but as a whole ``<sequence>``.
+
+        It looks its pack up row by row, which only a whole sequence does. Anywhere else every
+        engine stopped the run, from a config ``check`` had called valid.
+        """
+        line, column = _at(gen, "value")
+        where = "carry if=" if place == "branch" and "if" in attrs else _PLACE_WHERE[place]
+        self._error(
+            "TDC295",
+            f"a template whose address holds ${{{{…}}}} picks its pack for each row, so it cannot "
+            f"{where}",
+            "Declare it as a <sequence> of its own and put it into the record where the record is "
+            "printed: <data>${{Model}}</data>."
+            if place in ("part", "field")
+            else "Declare it as a <sequence> of its own, above this one, and use it by name in a "
+            "<case>: <case><data>${{Model}}</data></case>.",
+            line,
+            column,
+        )
+
+    def _check_address_names(self, gen, address: str) -> None:
+        """The columns named inside an address: declared above, as a formula's are.
+
+        A name that is no column used to pass, and then the run looked for a pack called
+        ``common.vehicle.model.${{Brand}}``. A column declared below had two answers: the streaming
+        engine found it and the in-memory one did not.
+        """
+        for m in _INTERPOLATION.finditer(address):
+            name = m.group(1).split("|")[0].strip()
+            if not name or name in self.declared_order or checks.is_row_builtin(name):
+                continue
+            line, column = _at(gen, "value")
+            self._error(
+                "TDC240",
+                f'"{name}" in value= is not a sequence declared above this one',
+                f"Declared above: {_candidates(self.declared_order)}."
+                if self.declared_order
+                else "An address is looked up with the values of columns that already exist, so "
+                "the columns it reads have to come first.",
+                line,
+                column,
+                _did_you_mean(closest_match(name, self.declared_order)),
+            )
+
+    def _check_prev_in_pool(
+        self, gen, attrs: dict[str, str], type_: str | None, place: str
+    ) -> None:
+        """``prev()`` in a formula inside a ``<pool>``.
+
+        It reads a column one row back, and a member of a pool is not a row: the pool is a table of
+        its own, filled before the rows or inside one. The run said ``add mode="sequential" to
+        <env>`` — to a config that had it, because no mode gives a member a row before it. Asked
+        only where the mode IS sequential: without it the ordinary answer is already the right one,
+        and one mistake is worth one message. Inside a branch or a record TDC295 has the whole
+        story.
+        """
+        if (
+            type_ != "formula"
+            or place != "sequence"
+            or not self.sequential
+            or self.expr_scope is None
+            or not _calls_prev(attrs.get("expr") or "")
+        ):
+            return
+        line, column = _at(gen, "expr")
+        self._error(
+            "TDC331",
+            "prev() cannot be read inside a <pool> — a member of a pool has no row before it",
+            "Compute the lookback in a <sequence> of <env>, outside the pool, where "
+            'mode="sequential" gives every row the one before it.',
+            line,
+            column,
+        )
+
+    def _check_assert_body(self, assertion) -> None:
+        """Nothing goes inside an ``<assert>``: the condition and the message are attributes."""
+        for child in _elements(assertion):
+            tag = child.openCloseElement() or child.selfClosingElement()
+            if tag is not None:
+                name = tag.name.text
+            else:
+                name = "map" if child.mapElement() is not None else "data"
+            self._error(
+                "TDC010",
+                f'unknown child of <assert>: "<{name}>"',
+                "<assert> holds nothing: its condition goes in that= or each=, its message in "
+                "says=.",
+                _line(child),
+                _column(child),
+            )
+
+    def _check_quoted_value(self, node, line: int, column: int) -> None:
+        """``Gender == 'Mal'`` — TDC216 with the word in quotes, on either side.
+
+        Quotes settle that a word is meant and not a column, so nothing has to be declared or not:
+        only the values are asked. They are compared as the operator compares them — ``==`` reads
+        ``'01'`` and ``1`` as one number, ``===`` does not. An empty pair of quotes asks whether the
+        cell is blank, which ``missing=`` may make it.
+        """
+        named, literal = (
+            (node.left, node.right) if isinstance(node.left, Name) else (node.right, node.left)
+        )
+        if not isinstance(named, Name) or not isinstance(literal, Str) or not literal.value:
+            return
+        values = self.finite_values.get(named.value)
+        if values is None:
+            return
+        word = literal.value
+        if len(node.op) == 3:
+            if word in values:
+                return
+        elif match_key(word) in {match_key(v) for v in values}:
+            return
+        never = node.op in ("==", "===")
+        self._warn(
+            "TDC216",
+            f'"{named.value}" never produces "{word}", so this branch is taken on '
+            f"{'no' if never else 'every'} row",
+            f'"{named.value}" produces: {", ".join(values)}.',
+            line,
+            column,
+            _did_you_mean(closest_match(word, list(values))),
+        )
+
+    # ── more rows than there are values ─────────────────────────────────────────────────────
+    #
+    # Two constructs promise that nothing comes twice and can be counted before the run: a list
+    # walked with cycle="false", and a <uniq> group. A count past what they hold stopped the run —
+    # after three rows of two hundred thousand, or before the first — from a config `check` had
+    # called valid. Both are asked with the engine's own arithmetic, and only where the answer is
+    # certain: a file, a pack or a branch taken on some rows is left to the run.
+
+    def _check_walk_is_long_enough(self, sequence) -> None:
+        """TDC340: ``cycle="false"`` over a list with fewer values than the column has rows."""
+        # A parent or a condition gives the column some of the rows, and which ones is the run's
+        # to say.
+        if "parent" in _attrs(sequence.attr()):
+            return
+        gens = [(g, _attrs(g.attr())) for g in _sequence_gens(sequence)]
+        if any("if" in attrs for _, attrs in gens):
+            return
+        # The run's rows, or the members of the pool the sequence stands in.
+        pool = self.pool_member_pool.get(id(sequence))
+        size = self.rows if pool is None else self.pool_sizes.get(pool, 0)
+        for gen, attrs in gens:
+            if attrs.get("order") != "sequential" or attrs.get("cycle") != "false":
+                continue
+            values = self._walk_length(attrs)
+            each = _values_per_row(attrs)
+            if values is None or each is None or values >= size * each:
+                continue
+            whole = values // each
+            line, column = _at(gen, "cycle")
+            self._error(
+                "TDC340",
+                f'cycle="false" ends the walk after {values} value{"" if values == 1 else "s"}, '
+                f"so {'row' if pool is None else 'member'} {whole + 1} of {size} has none",
+                f"Ask for {whole} with count=, lengthen the "
+                f'{"range" if attrs.get("type") == "date" else "list"}, or drop cycle="false" and '
+                "the walk starts again from the first value.",
+                line,
+                column,
+            )
+
+    def _walk_length(self, attrs: dict[str, str]) -> int | None:
+        """The number of values the walk holds, or None where only the run can tell."""
+        if attrs.get("type") == "text":
+            listed = attrs.get("value") or ""
+            return len(listed.split(",")) if listed.strip() else None
+        if attrs.get("type") != "date":
+            return None
+        try:
+            # None for a range with no end, which never runs out.
+            return date_gen.date_axis(attrs, self.locale, int(time.time() * 1000)).size
+        except ValueError:
+            return None  # a range that does not read is another check's to report
+
+    def _check_uniq_groups_fit(self, document, env) -> None:
+        """TDC341: a ``<uniq>`` group whose members cannot make ``count`` different rows."""
+        groups = [
+            el
+            for child in _elements(env)
+            if (el := child.openCloseElement()) is not None and el.name.text == "uniq"
+        ]
+        if not groups:
+            return
+        config = config_builder.build(document)
+        for group in groups:
+            members = [
+                name
+                for child in _elements(group)
+                if (el := child.openCloseElement()) is not None
+                and el.name.text in ("sequence", "mix", "switch")
+                and (name := _attrs(el.attr()).get("name") or "")
+            ]
+            message = memory.uniq_group_shortfall(config, members, self.rows)
+            if message is not None:
+                self._error("TDC341", message, "", _line(group), _column(group))
 
     def _error(
         self,

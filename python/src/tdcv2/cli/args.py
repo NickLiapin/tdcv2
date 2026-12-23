@@ -156,21 +156,20 @@ def _now_millis(value: str) -> int:
         ) from None
 
 
+def _digits(value: str) -> int | None:
+    """Digits and nothing else: the same words are refused by every command line."""
+    return int(value) if value.isascii() and value.isdigit() else None
+
+
 def _non_negative(value: str, flag: str) -> int:
-    try:
-        parsed = int(value)
-    except ValueError:
-        raise UsageError(f'invalid {flag} "{value}" — expected a non-negative integer') from None
-    if parsed < 0:
+    parsed = _digits(value)
+    if parsed is None:
         raise UsageError(f'invalid {flag} "{value}" — expected a non-negative integer')
     return parsed
 
 
 def _positive(value: str, flag: str) -> int:
-    try:
-        parsed = int(value)
-    except ValueError:
-        raise UsageError(f'invalid {flag} "{value}" — expected a positive integer') from None
-    if parsed < 1:
+    parsed = _digits(value)
+    if parsed is None or parsed < 1:
         raise UsageError(f'invalid {flag} "{value}" — expected a positive integer')
     return parsed

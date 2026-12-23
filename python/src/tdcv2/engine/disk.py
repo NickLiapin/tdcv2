@@ -73,12 +73,17 @@ def fall_back(
     # Said, not done in silence: `check` named engine 3 for this config, and the in-memory engine's
     # memory grows with the row count — about 2 GB at two million rows of a small three-column
     # group. Whether the repair can place every row is known only now, so this is the first moment
-    # it can be said. Only the repair cap: that is engine 3 running the config and giving up on a
-    # memory budget, where a shape the lazy path cannot express never started on engine 3 at all.
-    if isinstance(error, RepairNeededError) and on_note is not None:
+    # it can be said.
+    #
+    # A shape the router did not know is said as well. The router names every one it knows before
+    # the run, so this is the shape nobody has listed yet, and a memory reading taken with
+    # `--engine 3` on it would be a reading of engine 1.
+    if on_note is not None:
         on_note(
             f"{_first_half(error)}, so engine 1 (in memory) runs it and its memory grows with "
             "the row count"
+            if isinstance(error, RepairNeededError)
+            else f"engine 3 cannot build this config, so engine 1 (in memory) runs it: {error}"
         )
     return memory.build(config, packs, now_millis, base_dir, on_progress)
 
