@@ -12,6 +12,8 @@ use crate::engine::{invalid, EngineError, EngineResult, RowSource};
 use crate::format::interpolate::{self, Lookup};
 use crate::generators::repeat;
 use crate::model::{AssertSpec, Config};
+use crate::output::blank_cells::BlankCells;
+use crate::output::column_source::{resolve, scope_of};
 use crate::output::column_type::ColumnType;
 use crate::output::columns::{self, Declared};
 use crate::output::parquet::convert;
@@ -300,12 +302,6 @@ pub fn schema_of(config: &Config) -> EngineResult<Vec<Column>> {
     Ok(build_plan(config)?.columns)
 }
 
-/// An untyped column is text. Never guess from the values — a string never
-/// corrupts data.
-fn default_type() -> ColumnType {
-    ColumnType::parse("string").expect("\"string\" is a type")
-}
-
 fn build_plan(config: &Config) -> EngineResult<Plan> {
     let mut declared: Vec<Declared> = Vec::new();
     for line in &config.block {
@@ -344,19 +340,27 @@ fn build_plan(config: &Config) -> EngineResult<Plan> {
     let mut types = Vec::with_capacity(declared.len());
     let mut separators = Vec::with_capacity(declared.len());
     let mut built = Vec::with_capacity(declared.len());
-    let inject = config.inject.as_deref().unwrap_or("${{%}}");
+    let inject = config.inject.as_deref();
+    let marker = inject.unwrap_or("${{%}}");
     let soles: Vec<Option<String>> = declared
         .iter()
-        .map(|column| columns::sole_reference(&column.template, inject))
+        .map(|column| columns::sole_reference(&column.template, marker))
         .collect();
-    for column in &declared {
-        let ty = columns::resolve(column, config).unwrap_or_else(default_type);
+    let scope = scope_of(&config.sequences);
+    let blanks = BlankCells::new(&config.pools, inject);
+    for (column, sole) in declared.iter().zip(&soles) {
+        // An explicit type= wins; otherwise the generator that feeds the column is asked.
+        let ty = match &column.ty {
+            Some(ty) => ty.clone(),
+            None => columns::infer(&column.template, sole.as_deref(), &scope, &blanks),
+        };
         // A declared []T needs a separator too; a comma when the column was
         // typed by hand rather than derived from a repeating generator.
         separators.push(if ty.is_repeated() {
             Some(
-                columns::column_source(&column.template, config)
-                    .and_then(|source| columns::separator_of(&source.name, &source.config))
+                sole.as_deref()
+                    .and_then(|name| resolve(name, &scope, &config.pools))
+                    .and_then(|source| columns::separator_of(&source.name, &source.scope))
                     .unwrap_or_else(|| ",".to_string()),
             )
         } else {

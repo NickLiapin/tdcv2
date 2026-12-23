@@ -120,6 +120,25 @@ pub fn space_size(pattern: &str, regex_max_length: i32) -> EngineResult<u64> {
     Ok(space(&compile(pattern, regex_max_length)?))
 }
 
+/// Can the pattern make an empty text? Asked of a column's type: such a cell is a blank.
+pub fn can_be_empty(pattern: &str) -> bool {
+    compile(pattern, i32::MAX).is_ok_and(|root| node_can_be_empty(&root))
+}
+
+fn node_can_be_empty(node: &Node) -> bool {
+    match node {
+        Node::Empty => true,
+        // The group a backref repeats may sit under a `?` and never have been taken.
+        Node::Backref(_) => true,
+        Node::Literal(_) | Node::Chars(_) => false,
+        Node::Sequence(parts) => parts.iter().all(node_can_be_empty),
+        Node::Alternation(choices) => choices.iter().any(node_can_be_empty),
+        Node::Repeat(inner, min, _) => *min == 0 || node_can_be_empty(inner),
+        Node::Capture(_, inner, _) => node_can_be_empty(inner),
+        Node::Conditional(_, yes, no) => node_can_be_empty(yes) || node_can_be_empty(no),
+    }
+}
+
 /// The length limit a gen runs under: its own `regex_max_length=`, else the document's.
 pub fn limit_of(attrs: &BTreeMap<String, String>, document_max_length: i32) -> EngineResult<i32> {
     match attrs.get("regex_max_length") {

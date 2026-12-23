@@ -101,15 +101,8 @@ pub fn apply(text: &str, inject: Option<&str>, lookup: &dyn Lookup) -> EngineRes
                 out.push_str(&text[copied..start]);
                 let reference = parse_reference(&text[content_start..content_end]);
                 if lookup.has(&reference.name) {
-                    let mut value = lookup.value(&reference.name);
-                    for filter in &reference.filters {
-                        value = super::transforms::apply_filter(
-                            &filter.kind,
-                            filter.arg.as_deref(),
-                            &value,
-                        )?;
-                    }
-                    out.push_str(&value);
+                    let value = lookup.value(&reference.name);
+                    out.push_str(&filtered(value, &reference.filters)?);
                 } else {
                     // Left exactly as written, marker and all.
                     out.push_str(&text[start..content_end + suffix.len()]);
@@ -128,6 +121,50 @@ pub fn apply(text: &str, inject: Option<&str>, lookup: &dyn Lookup) -> EngineRes
 
     out.push_str(&text[copied..]);
     Ok(out)
+}
+
+fn filtered(mut value: String, filters: &[Filter]) -> EngineResult<String> {
+    for filter in filters {
+        value = super::transforms::apply_filter(&filter.kind, filter.arg.as_deref(), &value)?;
+    }
+    Ok(value)
+}
+
+/// Can the text come out with nothing in it, when `blank` says which columns can be empty?
+///
+/// Anything written outside a reference is there on every row. A filter may turn an empty cell
+/// into something (`csv` prints its quotes, a mask its own characters) and a value into nothing: a
+/// `slice` past its end, a `replace` that takes a word away.
+pub fn can_print_nothing(text: &str, inject: Option<&str>, blank: &dyn Fn(&str) -> bool) -> bool {
+    let Some((prefix, suffix)) = split_inject(inject) else {
+        return text.is_empty();
+    };
+    let mut rest = text;
+    while !rest.is_empty() {
+        if !rest.starts_with(prefix) {
+            return false;
+        }
+        let Some(end) = find_close(rest, prefix.len(), suffix) else {
+            return false;
+        };
+        let Reference { name, filters } = parse_reference(&rest[prefix.len()..end]);
+        let leaves_nothing =
+            |value: &str| filtered(value.to_string(), &filters).is_ok_and(|out| out.is_empty());
+        let takes_away = |f: &Filter| f.kind == "replace" && erases(f.arg.as_deref().unwrap_or(""));
+        if !((blank(&name) && leaves_nothing(""))
+            || leaves_nothing("x")
+            || filters.iter().any(takes_away))
+        {
+            return false;
+        }
+        rest = &rest[end + suffix.len()..];
+    }
+    true
+}
+
+/// A `replace:from,to` with nothing after the comma, or no comma at all.
+fn erases(arg: &str) -> bool {
+    !arg.contains(',') || arg.ends_with(',')
 }
 
 /// Where the name ends: the FIRST `suffix` at least one character along, with no

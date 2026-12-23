@@ -85,13 +85,13 @@ pub const PREV_NOT_IN_PARAMETER: &str = "prev() cannot be read from a distributi
      <gen type=\"formula\"> and name that column here.";
 
 /// The functions that take a list. Handed a list column by name, they get its elements.
-const LIST_TAKING: [&str; 9] = [
+pub(super) const LIST_TAKING: [&str; 9] = [
     "sum", "mean", "median", "stddev", "count", "at", "join", "min", "max",
 ];
 
 /// The statistics an empty list has no answer to. `sum` and `count` are not here: nothing adds up
 /// to zero, and there are zero of them.
-const NEEDS_AN_ELEMENT: [&str; 5] = ["max", "min", "mean", "median", "stddev"];
+pub(super) const NEEDS_AN_ELEMENT: [&str; 5] = ["max", "min", "mean", "median", "stddev"];
 
 /// The elements behind `node` when it names a list column; `None` for anything else.
 ///

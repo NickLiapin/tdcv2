@@ -42,6 +42,25 @@ pub fn is_filter_name(name: &str) -> bool {
     FILTER_NAMES.contains(&name)
 }
 
+/// The output formatting a generator writes on itself, `mask=` and then `case=`.
+///
+/// An empty cell stays empty. A mask prints its own characters whatever it is handed, so a value
+/// `missing=` took away used to come out as `-` or `() -`, and nothing downstream could tell the
+/// hole from a value. A `missing_as` marker is a text like any other and is masked.
+pub fn format_cell(mask: Option<&str>, case: Option<&str>, value: String) -> EngineResult<String> {
+    if value.is_empty() {
+        return Ok(value);
+    }
+    let masked = match mask {
+        Some(pattern) => super::mask::apply(pattern, &value)?,
+        None => value,
+    };
+    Ok(match case.filter(|name| is_case_transform(name)) {
+        Some(name) => apply_case(name, &masked),
+        None => masked,
+    })
+}
+
 /// Apply one interpolation filter.
 ///
 /// An unknown filter passes the value through untouched. Filters are lenient by

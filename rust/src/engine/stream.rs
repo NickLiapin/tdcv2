@@ -53,7 +53,7 @@ use crate::engine::exact_uniq;
 use crate::expr::evaluate;
 use crate::expr::match_key::match_key;
 use crate::format::interpolate::{self, Lookup};
-use crate::format::{mask, transforms};
+use crate::format::transforms;
 use crate::generators::{date_offset, file, formula, imperfections, number, quantile, repeat};
 use crate::model::{
     Branch, Case, CasePart, Config, ConstantField, Field, Gen, Item, Line, Mix, RowPoolSpec,
@@ -4447,13 +4447,8 @@ impl StreamEngine<'_> {
                 result = missing.token.clone();
             }
         }
-        if let Some(pattern) = &modifier.mask {
-            result = mask::apply(pattern, &result)?;
-        }
-        if let Some(case) = &modifier.case {
-            result = transforms::apply_case(case, &result);
-        }
-        Ok(Some(result))
+        transforms::format_cell(modifier.mask.as_deref(), modifier.case.as_deref(), result)
+            .map(Some)
     }
 }
 

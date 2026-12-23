@@ -19,6 +19,7 @@
 //! Pure: no clock, no randomness, no files. Its only inputs are the fields
 //! visible to it.
 
+pub mod can_be_blank;
 pub mod encode;
 pub mod value;
 

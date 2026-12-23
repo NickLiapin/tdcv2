@@ -99,7 +99,7 @@ pub fn of(raw: &str, ty: &ColumnType) -> Result<Option<Value>, ConvertError> {
         }
         Kind::Double => Value::Double(number(text, raw)?),
         Kind::Date => Value::Int(days(text)?),
-        Kind::Timestamp => Value::Long(millis(text, raw)?),
+        Kind::Timestamp => Value::Long(millis(text)?),
         Kind::Decimal => Value::Long(decimal(text, ty.precision, ty.scale)?),
         Kind::Uuid => Value::Bytes(uuid(text)?),
         // Passed through untouched, surrounding spaces included.
@@ -206,11 +206,74 @@ fn days(text: &str) -> Result<i32, ConvertError> {
     Ok(date::days_from_civil(year, month, day) as i32)
 }
 
-/// ISO-8601 to milliseconds since the epoch. A bare local timestamp is read as
-/// UTC, as the reference does.
-fn millis(text: &str, raw: &str) -> Result<i64, ConvertError> {
-    date::parse::iso_millis(text)
-        .ok_or_else(|| ConvertError(format!("\"{raw}\" is not a timestamp (expected ISO-8601)")))
+/// ISO-8601 to milliseconds since the epoch: a day, then `T` or a space and a clock, then a zone.
+/// A timestamp with no zone is read as UTC.
+fn millis(text: &str) -> Result<i64, ConvertError> {
+    let not_one = || ConvertError(format!("\"{text}\" is not a timestamp (expected ISO-8601)"));
+    let day = text
+        .get(..10)
+        .and_then(|day| days(day).ok())
+        .ok_or_else(not_one)?;
+    let (clock, fraction) = clock(&text[10..]).ok_or_else(not_one)?;
+    // The column counts milliseconds. Digits past the third used to be cut without a word, while
+    // `decimal` beside it refuses the same loss; zeros there lose nothing.
+    if fraction.bytes().skip(3).any(|digit| digit != b'0') {
+        return fail(format!(
+            "\"{text}\" is finer than a millisecond, the smallest step a timestamp holds — refusing \
+             to cut it (write at most 3 digits after the second, or type=\"string\")"
+        ));
+    }
+    let thousandths = format!("{fraction:0<3}")[..3].parse::<i64>().unwrap_or(0);
+    Ok(i64::from(day) * 86_400_000 + clock * 1000 + thousandths)
+}
+
+/// What follows the day, as seconds from its midnight in UTC, and the digits after the second.
+fn clock(rest: &str) -> Option<(i64, &str)> {
+    if rest.is_empty() {
+        return Some((0, ""));
+    }
+    let rest = rest.strip_prefix(['T', ' '])?;
+    let (hour, rest) = two_digits(rest)?;
+    let (minute, rest) = two_digits(rest.strip_prefix(':')?)?;
+    let (second, rest) = match rest.strip_prefix(':') {
+        Some(rest) => two_digits(rest)?,
+        None => (0, rest),
+    };
+    let (fraction, zone) = match rest.strip_prefix('.') {
+        Some(rest) => {
+            let end = rest
+                .find(|c: char| !c.is_ascii_digit())
+                .unwrap_or(rest.len());
+            rest.split_at(end)
+        }
+        None => ("", rest),
+    };
+    if hour > 23 || minute > 59 || second > 59 || (fraction.is_empty() && rest.starts_with('.')) {
+        return None;
+    }
+    Some((
+        hour * 3600 + minute * 60 + second - zone_seconds(zone)?,
+        fraction,
+    ))
+}
+
+/// `Z`, `+02:00` or `-0330`, as seconds east of UTC; none at all is UTC.
+fn zone_seconds(zone: &str) -> Option<i64> {
+    if zone.is_empty() || zone == "Z" {
+        return Some(0);
+    }
+    let sign = if zone.starts_with('-') { -1 } else { 1 };
+    let (hours, rest) = two_digits(zone.strip_prefix(['+', '-'])?)?;
+    let (minutes, rest) = two_digits(rest.strip_prefix(':').unwrap_or(rest))?;
+    rest.is_empty()
+        .then_some(sign * (hours * 3600 + minutes * 60))
+}
+
+fn two_digits(text: &str) -> Option<(i64, &str)> {
+    let digits = text
+        .get(..2)
+        .filter(|two| two.bytes().all(|b| b.is_ascii_digit()))?;
+    Some((digits.parse().ok()?, &text[2..]))
 }
 
 /// A decimal as its unscaled integer — refusing anything the declared type

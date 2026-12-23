@@ -11,12 +11,13 @@
 //! asked; failing that, it is text. Nothing is ever guessed from the rendered
 //! values, because that is exactly how `007` turns into `7`.
 
-use std::borrow::Cow;
 use std::collections::BTreeSet;
 
-use crate::generators::counter;
-use crate::model::{Config, Gen, Item, Mix, SequenceSpec, Source};
-use crate::output::column_type::{ColumnType, Kind, TypeError};
+use crate::generators::{accumulate, counter, imperfections, number};
+use crate::model::{Gen, Mix, Source};
+use crate::output::blank_cells::BlankCells;
+use crate::output::column_source::{flag_owner, named, resolve, MadeBy, Scope};
+use crate::output::column_type::{ColumnType, TypeError};
 
 /// One declared column: its name, the text it renders from, and its type if it
 /// declared one.
@@ -27,140 +28,50 @@ pub struct Declared {
     pub ty: Option<ColumnType>,
 }
 
-/// What a `${{…}}` reference reads: the name to type, the config whose
-/// sequences it lives among, and whether the config can leave its cell empty.
-pub struct ColumnSource<'a> {
-    pub name: String,
-    pub config: Cow<'a, Config>,
-    /// `parent=` or an `if=` with no fallback somewhere on the way.
-    pub blank: bool,
-    /// A per-row pool's field: the column is a LIST of what `name` would be.
-    pub list: bool,
-}
-
-/// A column's type, resolved.
+/// The type of a `<data>` column that declared none; `sole` is the one name its text consists of.
 ///
-/// `None` for a column with no declared type whose source cannot be told
-/// confidently — the caller falls back to text, which never corrupts anything.
+/// Asked of the generator that feeds it, and text when that does not say: we never guess from
+/// values, and a string never corrupts data. The column is nullable when the config can leave its
+/// cell empty — such a row is a NULL, not a reason to stop, because nobody declared the column
+/// required.
 ///
-/// A cell the config may leave empty (`parent=`, an `if=` with no fallback) is
-/// a NULL rather than a reason to stop: the column was never declared
-/// required. A list has no NULL of its own — an empty cell is an empty list.
-pub fn resolve(column: &Declared, config: &Config) -> Option<ColumnType> {
-    if let Some(ty) = &column.ty {
-        return Some(ty.clone());
-    }
-    let source = column_source(&column.template, config)?;
-    let ty = derive_output(&source.name, &source.config);
-    // `Lines.qty` reads one value per member of the row's own pool: a list of whatever `qty`
-    // is — of text when that is itself a list, since a list of lists has no column. A list has
-    // no NULL of its own: a row with no members is an empty list.
+/// A generator that repeats, and a field of a per-row pool, put several values in one cell: that is
+/// a LIST of whatever a single value would have been, its elements text when they cannot be told. A
+/// list has no NULL of its own, an empty cell being an empty list; its ELEMENTS are nullable where
+/// one of them can be empty.
+pub fn infer<'a>(
+    template: &str,
+    sole: Option<&str>,
+    scope: &Scope<'a>,
+    blanks: &BlankCells<'a>,
+) -> ColumnType {
+    let Some(source) = sole.and_then(|name| resolve(name, scope, blanks.pools)) else {
+        return scalar("string", blanks.template(template, scope));
+    };
+    let kind = source
+        .made
+        .or_else(|| kind_of(&source.name, &source.scope, true))
+        .unwrap_or("string");
+    let repeats = separator_of(&source.name, &source.scope).is_some();
     if source.list {
-        let element = ty
-            .filter(|t| !t.is_repeated())
-            .map_or_else(|| "string".to_string(), |t| spell(&t));
-        return ColumnType::parse_output(&format!("[]{element}")).ok();
+        // A member that holds a list of its own is one element here, its values joined.
+        return list_of(if repeats { "string" } else { kind }, blanks.value(&source));
     }
-    if !source.blank {
-        return ty;
+    if repeats {
+        return list_of(kind, blanks.element(&source));
     }
-    match ty {
-        None => ColumnType::parse("string|null").ok(),
-        Some(ty) if ty.is_repeated() => Some(ty),
-        Some(mut ty) => {
-            ty.nullable = true;
-            Some(ty)
-        }
-    }
+    scalar(kind, blanks.template(template, scope))
 }
 
-/// The source a column's template reads, when it is exactly one reference.
-pub fn column_source<'a>(template: &str, config: &'a Config) -> Option<ColumnSource<'a>> {
-    let inject = config.inject.as_deref().unwrap_or("${{%}}");
-    let name = sole_reference(template, inject)?;
-    follow(&name, Cow::Borrowed(config))
+fn scalar(kind: &str, nullable: bool) -> ColumnType {
+    let ty = ColumnType::parse(kind).expect("an inferred type is one the parser knows");
+    ColumnType { nullable, ..ty }
 }
 
-/// Follow `name` to the spec that feeds it.
-///
-/// A plain name is itself; `Ref.field` steps through a pool reference into the
-/// pool's own sequences (and on, for `Seen.at.city`), or into a compound
-/// sequence's named field. `None` when a step leads nowhere — the caller then
-/// falls back to text.
-fn follow<'a>(name: &str, config: Cow<'a, Config>) -> Option<ColumnSource<'a>> {
-    if let Some(own) = spec_named(name, &config) {
-        let blank = can_be_blank(own);
-        return Some(ColumnSource {
-            name: name.to_string(),
-            config,
-            blank,
-            list: false,
-        });
-    }
-    let Some((head_name, rest)) = name.split_once('.') else {
-        return Some(ColumnSource {
-            name: name.to_string(),
-            config,
-            blank: false,
-            list: false,
-        });
-    };
-    let head = spec_named(head_name, &config)?;
-    if let Source::RowPool(row_pool) = &head.source {
-        let mut scope = config.as_ref().clone();
-        scope.sequences = row_pool.pool.sequences.clone();
-        let inner = follow(rest, Cow::Owned(scope))?;
-        return Some(ColumnSource {
-            list: true,
-            ..inner
-        });
-    }
-    let blank = can_be_blank(head);
-    if let Source::Gen(gen) = &head.source {
-        if gen.gen_type == "pool" {
-            let target = gen.attr_or("value", "").trim();
-            let pool = config.pools.iter().find(|pool| pool.name == target)?;
-            let mut scope = config.as_ref().clone();
-            scope.sequences = pool.sequences.clone();
-            let inner = follow(rest, Cow::Owned(scope))?;
-            return Some(ColumnSource {
-                blank: inner.blank || blank,
-                ..inner
-            });
-        }
-    }
-    let field = match &head.source {
-        Source::Fields(fields) => fields.iter().find(|f| f.name == rest),
-        Source::Items(items) => items.iter().find_map(|item| match item {
-            Item::Field(f) if f.name == rest => Some(f),
-            _ => None,
-        }),
-        _ => None,
-    }?;
-    // The field is typed as a sequence of its own, beside the ones it may read.
-    let own = SequenceSpec {
-        name: rest.to_string(),
-        parent: None,
-        source: Source::Gen(field.gen.clone()),
-        distinct_groups: Vec::new(),
-        uniq: false,
-    };
-    let mut scope = config.as_ref().clone();
-    scope.sequences.insert(0, own);
-    Some(ColumnSource {
-        name: rest.to_string(),
-        config: Cow::Owned(scope),
-        blank,
-        list: false,
-    })
-}
-
-/// A sequence whose cell the config itself may leave empty on some rows.
-fn can_be_blank(spec: &SequenceSpec) -> bool {
-    if spec.parent.is_some() {
-        return true;
-    }
-    matches!(&spec.source, Source::Branches(branches, _) if branches.iter().all(|b| b.if_expr.is_some()))
+fn list_of(element: &str, nullable: bool) -> ColumnType {
+    let null = if nullable { "|null" } else { "" };
+    ColumnType::parse_output(&format!("[]{element}{null}"))
+        .expect("an inferred type is one the parser knows")
 }
 
 /// The single sequence a template refers to, when it is exactly one substitution
@@ -186,80 +97,58 @@ pub fn sole_reference(template: &str, inject: &str) -> Option<String> {
     Some(inner.trim().to_string())
 }
 
-/// The type of a column fed by `name`, as a LIST when its generator repeats.
+/// A column's type from the generator that feeds it, or `None` when it cannot be told.
 ///
-/// A repeating generator puts several values in one cell, so the column is a
-/// list of whatever one value would have been. When the element cannot be typed
-/// the list survives anyway — `repeat` says this IS a list, and flattening it
-/// back into comma-joined text would throw away structure that is known for
-/// certain.
-pub fn derive_output(name: &str, config: &Config) -> Option<ColumnType> {
-    let element = derive(name, config);
-    if separator_of(name, config).is_none() {
-        return element;
-    }
-    let inner = match &element {
-        Some(ty) => spell(ty),
-        None => element_fallback(name, config),
+/// The reliable middle step: a column that came from `type="number"` with no decimals is an int64,
+/// which is knowledge rather than inference. Everything uncertain returns nothing and becomes text.
+/// Whether the column can be blank is [`BlankCells`]' question, not this one's.
+///
+/// `keep_zeros` is off for a sum: `007` is text in a column of its own, and still the number 7 when
+/// it is added up.
+fn kind_of(name: &str, scope: &Scope<'_>, keep_zeros: bool) -> Option<&'static str> {
+    let Some(one) = named(name, scope) else {
+        // A ground-truth flag column is minted by a gen's anomaly_flag or a <mix flag=>, and is
+        // never declared as a <sequence> of its own.
+        return flag_owner(name, scope).map(|_| "bool");
     };
-    ColumnType::parse_output(&format!("[]{inner}")).ok()
-}
-
-/// A column's type from the generator that feeds it, or `None` when it cannot be
-/// told.
-///
-/// The reliable middle step: a column that came from `type="number"` with no
-/// decimals is an int64, which is knowledge rather than inference. Everything
-/// uncertain returns nothing and becomes text.
-pub fn derive(name: &str, config: &Config) -> Option<ColumnType> {
-    // A ground-truth flag column is minted by a gen's anomaly_flag or a
-    // <mix flag=>, and is never declared as a <sequence> of its own — so it has
-    // to be found by looking.
-    for spec in &config.sequences {
-        if let Source::Mix(mix) = &spec.source {
-            if mix.flag.as_deref().map(str::trim) == Some(name) {
-                return ColumnType::parse("bool").ok();
+    match one.made_by {
+        MadeBy::Field(gen) => gen_kind(gen, scope, keep_zeros),
+        MadeBy::Text(_) => None,
+        MadeBy::Spec(spec) => match &spec.source {
+            Source::Gen(gen) => gen_kind(gen, scope, keep_zeros),
+            Source::Mix(mix) => mix_kind(mix, scope, keep_zeros),
+            Source::Branches(branches, _) => {
+                agreed(branches.iter().map(|b| &b.gen), scope, keep_zeros)
             }
-        }
-        for gen in gens_of(spec) {
-            if gen.attr("anomaly_flag").map(str::trim) == Some(name) {
-                return ColumnType::parse("bool").ok();
-            }
-        }
-    }
-
-    let named = spec_named(name, config)?;
-    match &named.source {
-        Source::Mix(mix) => derive_mix(mix, config),
-        Source::Gen(gen) => derive_gen(gen, config),
-        Source::Branches(branches, _) => agreed(branches.iter().map(|b| &b.gen), config),
-        _ => None,
+            _ => None,
+        },
     }
 }
 
-/// The rules for one generator, shared between a plain sequence and a mix's
-/// cases.
-fn derive_gen(gen: &Gen, config: &Config) -> Option<ColumnType> {
-    // Output formatting rewrites the text, so the value is no longer of its raw
-    // type.
+/// The rules for one generator, shared between a plain sequence and a mix's cases.
+fn gen_kind(gen: &Gen, scope: &Scope<'_>, keep_zeros: bool) -> Option<&'static str> {
+    // Output formatting rewrites the text, so the value is no longer of its raw type.
     if gen.attrs.contains_key("mask") || gen.attrs.contains_key("case") {
         return None;
     }
 
-    let nullable = gen.attr("missing").is_some_and(positive);
-    // `missing_as="NULL"` prints a WORD where the value went missing, so the
-    // column holds text — calling it int64 killed the run on the first missing
-    // row.
-    if nullable && !gen.attr_or("missing_as", "").is_empty() {
-        return None;
+    // `missing_as="NULL"` prints a WORD where the value went missing, so the column holds text —
+    // calling it int64 killed the run on the first missing row.
+    if let Ok(Some(missing)) = imperfections::parse_missing(&gen.attrs) {
+        if missing.probability > 0.0 && !missing.token.is_empty() {
+            return None;
+        }
     }
 
     match gen.gen_type.as_str() {
+        // `0000..9999` and `length="6"` ask for a width, and a number has none: `0970` would be
+        // written as 970. The zeros are what the config asked for, so the column is text.
+        "number" if keep_zeros && number::keeps_leading_zeros(&gen.attrs) => None,
         // A pattern draws a NUMBER from a shape — `y_range="1..30"` is a range of
         // numbers whatever the curve looks like — so it types exactly like a
         // timeseries.
         "number" | "timeseries" | "pattern" => {
-            with_nullable(if decimals(gen) > 0 { "double" } else { "int64" }, nullable)
+            Some(if decimals(gen) > 0 { "double" } else { "int64" })
         }
         "increment" | "decrement" => {
             // A counter is whole until the config says otherwise. `value="9.99"` or
@@ -269,7 +158,7 @@ fn derive_gen(gen: &Gen, config: &Config) -> Option<ColumnType> {
             // prints perfectly well as text.
             let fractional =
                 counter::of(&gen.attrs, gen.gen_type == "increment").is_ok_and(|c| c.decimals > 0);
-            with_nullable(if fractional { "double" } else { "int64" }, nullable)
+            Some(if fractional { "double" } else { "int64" })
         }
         // A running total is the arithmetic of the column it reads, so its type
         // is that column's — recursively, since `of=` may name another derived
@@ -277,9 +166,10 @@ fn derive_gen(gen: &Gen, config: &Config) -> Option<ColumnType> {
         // whatever the source was.
         "running" => {
             if decimals(gen) > 0 {
-                return with_nullable("double", nullable);
+                return Some("double");
             }
-            numeric_source(gen.attr_or("of", ""), config, nullable)
+            let sums = accumulate::read(&gen.attrs).as_deref() == Some("sum");
+            numeric_kind(gen, scope, keep_zeros && !sums)
         }
         // A statistic's type follows the OPERATION, which is declared. Counting
         // is whole by definition; a mean, a median and a standard deviation are
@@ -287,12 +177,13 @@ fn derive_gen(gen: &Gen, config: &Config) -> Option<ColumnType> {
         // keep the source column's type, the way `running` does.
         "stat" => {
             if decimals(gen) > 0 {
-                return with_nullable("double", nullable);
+                return Some("double");
             }
             match gen.attr_or("op", "").trim() {
-                "count" => with_nullable("int64", nullable),
-                "mean" | "median" | "stddev" => with_nullable("double", nullable),
-                "sum" | "min" | "max" => numeric_source(gen.attr_or("of", ""), config, nullable),
+                "count" => Some("int64"),
+                "mean" | "median" | "stddev" => Some("double"),
+                "sum" => numeric_kind(gen, scope, false),
+                "min" | "max" => numeric_kind(gen, scope, keep_zeros),
                 _ => None,
             }
         }
@@ -301,10 +192,9 @@ fn derive_gen(gen: &Gen, config: &Config) -> Option<ColumnType> {
         // `expr="A / 2"` is not, and `expr="A > 5 ? over : under"` is a WORD. So
         // `decimals=` is the one honest signal, and without it the column stays
         // text — the same "never corrupt data" rule the rest of this file follows.
-        "formula" => match declared_decimals(gen) {
-            None => None,
-            Some(places) => with_nullable(if places > 0 { "double" } else { "int64" }, nullable),
-        },
+        "formula" => {
+            declared_decimals(gen).map(|places| if places > 0 { "double" } else { "int64" })
+        }
         // A file is a bag of whatever the file holds, so an ordinary read stays
         // text. `read="quantile"` is the exception, and not by inspection of the
         // values: the file MUST be numeric or the run refuses, so the column is a
@@ -314,26 +204,17 @@ fn derive_gen(gen: &Gen, config: &Config) -> Option<ColumnType> {
         // opens the file. `decimals="0"` is the one declaration that promises
         // whole values; without it the precision comes from the source and may be
         // fractional, so the safe numeric answer is a double.
-        "file" if gen.attr_or("read", "").trim() == "quantile" => with_nullable(
-            if declared_decimals(gen) == Some(0) {
-                "int64"
-            } else {
-                "double"
-            },
-            nullable,
-        ),
+        "file" if gen.attr_or("read", "").trim() == "quantile" => {
+            let whole = declared_decimals(gen) == Some(0);
+            Some(if whole { "int64" } else { "double" })
+        }
         // The default rendering is locale-shaped (05/25/1996), not ISO, so a
         // date column is only safe to infer when the config asked for ISO.
         // Otherwise it stays text, and the author can still say type="date" if
         // they mean it.
-        "date" if gen.attr("format") == Some("YYYY-MM-DD") => with_nullable("date", nullable),
-        "template" if gen.attr_or("value", "").ends_with(".uuid") => {
-            with_nullable("uuid", nullable)
-        }
-        _ => {
-            let _ = config;
-            None
-        }
+        "date" if gen.attr("format") == Some("YYYY-MM-DD") => Some("date"),
+        "template" if gen.attr_or("value", "").ends_with(".uuid") => Some("uuid"),
+        _ => None,
     }
 }
 
@@ -343,7 +224,7 @@ fn derive_gen(gen: &Gen, config: &Config) -> Option<ColumnType> {
 /// must derive to the same type. A mix of a number and a word is text, and any
 /// doubt falls back to text — the rule that keeps a leading zero from being
 /// optimised away.
-fn derive_mix(mix: &Mix, config: &Config) -> Option<ColumnType> {
+fn mix_kind(mix: &Mix, scope: &Scope<'_>, keep_zeros: bool) -> Option<&'static str> {
     let mut gens = Vec::with_capacity(mix.cases.len());
     for case in &mix.cases {
         let [crate::model::CasePart::Gen(gen)] = case.parts.as_slice() else {
@@ -351,23 +232,25 @@ fn derive_mix(mix: &Mix, config: &Config) -> Option<ColumnType> {
         };
         gens.push(gen);
     }
-    agreed(gens.into_iter(), config)
+    agreed(gens.into_iter(), scope, keep_zeros)
 }
 
 /// The one type every gen derives to, or `None` when one cannot be typed or two
 /// disagree. A `<mix>`'s cases and an `if=` sequence's branches are both "one
-/// of these gens per row", so both are typed by this rule.
-fn agreed<'g>(gens: impl Iterator<Item = &'g Gen>, config: &Config) -> Option<ColumnType> {
-    let mut agreed: Option<ColumnType> = None;
-    for gen in gens {
-        let ty = derive_gen(gen, config)?;
-        match &agreed {
-            None => agreed = Some(ty),
-            Some(current) if current.kind == ty.kind && current.nullable == ty.nullable => {}
-            Some(_) => return None,
-        }
-    }
-    agreed
+/// of these gens per row", so both are typed by this rule. That one branch can be
+/// blank and another cannot is no disagreement: the column is nullable.
+fn agreed<'g>(
+    mut gens: impl Iterator<Item = &'g Gen>,
+    scope: &Scope<'_>,
+    keep_zeros: bool,
+) -> Option<&'static str> {
+    // A branch that repeats puts a list in the cell, and `3,1` is no number.
+    let kind = |gen: &Gen| match gen.attr_or("repeat", "").trim() {
+        "" => gen_kind(gen, scope, keep_zeros),
+        _ => None,
+    };
+    let first = kind(gens.next()?)?;
+    gens.all(|gen| kind(gen) == Some(first)).then_some(first)
 }
 
 /// The separator of the generator feeding `name`, or `None` when it does not
@@ -376,24 +259,12 @@ fn agreed<'g>(gens: impl Iterator<Item = &'g Gen>, config: &Config) -> Option<Co
 /// A list column splits its rendered text on exactly this, so the text view and
 /// the typed view can never disagree about where one value ends and the next
 /// begins.
-pub fn separator_of(name: &str, config: &Config) -> Option<String> {
-    let gen = spec_named(name, config)?.gen()?;
+pub fn separator_of(name: &str, scope: &Scope<'_>) -> Option<String> {
+    let gen = named(name, scope)?.gen()?;
     if gen.attr_or("repeat", "").trim().is_empty() {
         return None;
     }
     Some(gen.attr_or("separator", ",").to_string())
-}
-
-/// The element type for a repeating generator whose values cannot be typed.
-///
-/// Text stays text, but `missing=` still makes the ELEMENT nullable — that is
-/// what it blanks.
-fn element_fallback(name: &str, config: &Config) -> String {
-    let nullable = spec_named(name, config)
-        .and_then(SequenceSpec::gen)
-        .and_then(|gen| gen.attr("missing"))
-        .is_some_and(positive);
-    if nullable { "string|null" } else { "string" }.to_string()
 }
 
 /// Refuse a duplicate name before anything is written — two columns cannot share
@@ -409,57 +280,6 @@ pub fn check_unique(columns: &[Declared]) -> Result<(), TypeError> {
         }
     }
     Ok(())
-}
-
-fn spec_named<'a>(name: &str, config: &'a Config) -> Option<&'a SequenceSpec> {
-    config.sequences.iter().find(|spec| spec.name == name)
-}
-
-fn gens_of(spec: &SequenceSpec) -> Vec<&Gen> {
-    match &spec.source {
-        Source::Gen(gen) => vec![gen],
-        Source::Fields(fields) => fields.iter().map(|f| &f.gen).collect(),
-        _ => Vec::new(),
-    }
-}
-
-fn with_nullable(ty: &str, nullable: bool) -> Option<ColumnType> {
-    let spelled = if nullable {
-        format!("{ty}|null")
-    } else {
-        ty.to_string()
-    };
-    ColumnType::parse(&spelled).ok()
-}
-
-/// A resolved type written back out, so a list can be spelled around it.
-fn spell(ty: &ColumnType) -> String {
-    let head = match ty.kind {
-        Kind::Decimal => format!("decimal({},{})", ty.precision, ty.scale),
-        Kind::Bool => "bool".to_string(),
-        Kind::Int32 => "int32".to_string(),
-        Kind::Int64 => "int64".to_string(),
-        Kind::UInt8 => "uint8".to_string(),
-        Kind::UInt16 => "uint16".to_string(),
-        Kind::UInt32 => "uint32".to_string(),
-        Kind::UInt64 => "uint64".to_string(),
-        Kind::Float => "float".to_string(),
-        Kind::Float16 => "float16".to_string(),
-        Kind::Double => "double".to_string(),
-        Kind::String => "string".to_string(),
-        Kind::Enum => "enum".to_string(),
-        Kind::Date => "date".to_string(),
-        Kind::Timestamp => "timestamp".to_string(),
-        Kind::Uuid => "uuid".to_string(),
-        Kind::Json => "json".to_string(),
-        Kind::List => "list".to_string(),
-        Kind::Map => "map".to_string(),
-    };
-    if ty.nullable {
-        format!("{head}|null")
-    } else {
-        head
-    }
 }
 
 fn decimals(gen: &Gen) -> i32 {
@@ -483,23 +303,8 @@ fn declared_decimals(gen: &Gen) -> Option<i32> {
         .map(|v| v as i32)
 }
 
-/// The type of the column `of=` names, when it is a number.
-///
-/// Anything else — or a source this file cannot type — stays text rather than
-/// guessing: only a numeric source gives a numeric total.
-fn numeric_source(of: &str, config: &Config, nullable: bool) -> Option<ColumnType> {
-    let source = of.trim();
-    if source.is_empty() {
-        return None;
-    }
-    let from = derive(source, config)?;
-    match from.kind {
-        Kind::Int64 => with_nullable("int64", nullable),
-        Kind::Double => with_nullable("double", nullable),
-        _ => None,
-    }
-}
-
-fn positive(raw: &str) -> bool {
-    raw.trim().parse::<f64>().is_ok_and(|v| v > 0.0)
+/// The type of a total or a statistic that keeps its source's own: a number, or not told.
+fn numeric_kind(gen: &Gen, scope: &Scope<'_>, keep_zeros: bool) -> Option<&'static str> {
+    let source = gen.attr_or("of", "").trim();
+    kind_of(source, scope, keep_zeros).filter(|kind| matches!(*kind, "int64" | "double"))
 }

@@ -12,6 +12,7 @@
 //! A bare word that names no sequence is its own value: `Gender == Male` works
 //! without quoting "Male", which is how configs have always been written.
 
+pub mod can_be_blank;
 pub mod evaluate;
 pub mod match_key;
 

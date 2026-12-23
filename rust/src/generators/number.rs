@@ -535,6 +535,89 @@ fn padded(number: i128, length: usize, digits: usize) -> String {
     format!("{sign}{zeros}{text}")
 }
 
+/// Can this column print a zero in front of a value — `007`, a width the config asked for?
+///
+/// An integer column would drop that zero, so a typed output keeps such a column as text. The
+/// answer follows [`generate`]: which width a value is padded to, and when none is.
+pub fn keeps_leading_zeros(attrs: &BTreeMap<String, String>) -> bool {
+    leading_zeros(attrs).unwrap_or(false)
+}
+
+fn leading_zeros(attrs: &BTreeMap<String, String>) -> EngineResult<bool> {
+    let attr = |name: &str| attrs.get(name).map_or("", |raw| raw.trim());
+    if !attr("distribution").is_empty() {
+        return Ok(false);
+    }
+    let asked = match attrs.get("length") {
+        Some(length) => {
+            let longest = parse_length_choices(length)?.iter().map(|c| c.max).max();
+            longest.unwrap_or(0).max(0) as usize
+        }
+        None => 0,
+    };
+    let first_zero = attrs.get("first_zero").map(String::as_str);
+    if attr("value").is_empty() {
+        return Ok(asked > 1 && first_zero.is_some_and(|zero| zero != "false"));
+    }
+
+    let ranges = parse_ranges(attr("value"))?;
+    let (include, exclude) = (attr("include"), attr("exclude"));
+    let modified = !include.is_empty() || !exclude.is_empty();
+    if !modified && parse_decimals(attrs.get("decimals").map(String::as_str))? > 0 {
+        return Ok(false);
+    }
+    let pads = |min: i64, max: i64, width: usize| {
+        pads_with_zeros(min, max, asked, width, first_zero == Some("false"))
+    };
+    if modified {
+        let shared = ranges.iter().map(|r| r.width).find(|w| *w > 0).unwrap_or(0);
+        let allowed = compute_allowed(&ranges, include, exclude)?;
+        return Ok(allowed.iter().any(|iv| pads(iv.min, iv.max, shared)));
+    }
+    Ok(ranges.iter().any(|r| pads(r.min, r.max, r.width)))
+}
+
+fn pads_with_zeros(min: i64, max: i64, asked: usize, width: usize, redrawn: bool) -> bool {
+    // The two widths of `padded`: `length` counts the minus, a written range does not.
+    let digits = if asked > 0 { asked } else { width };
+    if digits < 2 {
+        return false;
+    }
+    let (min, max) = (i128::from(min), i128::from(max));
+    let below_zero = if asked > 0 { digits - 1 } else { digits };
+    let full = filling(min, max, digits) + filling(-max, -min, below_zero);
+    let short = max - min + 1 - full;
+    // `first_zero="false"` draws again while the text starts with a zero, a hundred times at most:
+    // enough unless most values are short, and never enough when all of them are.
+    if redrawn {
+        short > full
+    } else {
+        short > 0
+    }
+}
+
+/// How many of the numbers `min..max` have `digits` digits or more.
+fn filling(min: i128, max: i128, digits: usize) -> i128 {
+    // Past every i64 when the width is wider than one.
+    let smallest = 10i128.checked_pow(digits as u32 - 1).unwrap_or(i128::MAX);
+    if max < smallest {
+        0
+    } else {
+        max - min.max(smallest) + 1
+    }
+}
+
+/// Is every value this column can draw above `floor`?
+pub fn every_value_above(attrs: &BTreeMap<String, String>, floor: i64) -> bool {
+    let attr = |name: &str| attrs.get(name).map_or("", |raw| raw.trim());
+    if attr("value").is_empty() {
+        return false;
+    }
+    parse_ranges(attr("value"))
+        .and_then(|ranges| compute_allowed(&ranges, attr("include"), attr("exclude")))
+        .is_ok_and(|allowed| allowed.iter().all(|interval| interval.min > floor))
+}
+
 /// The length groups of a `length=` that also carries a `percent=`, or `None`.
 ///
 /// Which group a row lands in is an exact quota over the column, so the

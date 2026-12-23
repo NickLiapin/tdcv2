@@ -34,7 +34,7 @@ use crate::expr::evaluate;
 use crate::expr::evaluate as expr;
 use crate::expr::match_key::match_key;
 use crate::format::interpolate::{self, Lookup};
-use crate::format::{mask, transforms, whitespace};
+use crate::format::{transforms, whitespace};
 use crate::generators::accumulate;
 use crate::generators::date_offset;
 use crate::generators::formula;
@@ -2991,10 +2991,10 @@ pub(super) fn finish_into(
     format_values(values, attrs)
 }
 
-/// `case=` and `mask=`, which reach the same code the `|upper` and `|mask:` filters do so the
+/// `mask=` and `case=`, which reach the same code the `|upper` and `|mask:` filters do so the
 /// three ways of asking cannot drift apart.
 fn format_values(
-    mut values: Vec<String>,
+    values: Vec<String>,
     attrs: &BTreeMap<String, String>,
 ) -> EngineResult<Vec<String>> {
     if let Some(case) = attrs.get("case").map(String::as_str) {
@@ -3003,16 +3003,17 @@ fn format_values(
                 "case: unknown transform \"{case}\" — expected upper, lower, capitalize or title"
             ));
         }
-        for value in values.iter_mut() {
-            *value = transforms::apply_case(case, value);
-        }
     }
-    if let Some(pattern) = attrs.get("mask").map(String::as_str) {
-        for value in values.iter_mut() {
-            *value = mask::apply(pattern, value)?;
-        }
+    let (mask, case) = (attrs.get("mask"), attrs.get("case"));
+    if mask.is_none() && case.is_none() {
+        return Ok(values);
     }
-    Ok(values)
+    values
+        .into_iter()
+        .map(|value| {
+            transforms::format_cell(mask.map(String::as_str), case.map(String::as_str), value)
+        })
+        .collect()
 }
 
 /// One column's worth of values, drawn from the shared stream.
@@ -3699,10 +3700,7 @@ fn element_modifier<'a>(
     let anomaly = imperfections::parse_anomaly(&gen.attrs)?.filter(|a| a.probability > 0.0);
     let missing = imperfections::parse_missing(&gen.attrs)?.filter(|m| m.probability > 0.0);
     let mask_attr = gen.attr("mask").map(str::to_string);
-    let case_name = gen
-        .attr("case")
-        .filter(|c| transforms::is_case_transform(c))
-        .map(str::to_string);
+    let case_name = gen.attr("case").map(str::to_string);
 
     let budget = spec.max.max(1) as usize;
     let mut anom_at = anomaly
@@ -3726,13 +3724,8 @@ fn element_modifier<'a>(
                 out = m.token.clone();
             }
         }
-        if let Some(pattern) = mask_attr.as_deref() {
-            out = mask::apply(pattern, &out).unwrap_or(out);
-        }
-        if let Some(case) = case_name.as_deref() {
-            out = transforms::apply_case(case, &out);
-        }
-        out
+        transforms::format_cell(mask_attr.as_deref(), case_name.as_deref(), out.clone())
+            .unwrap_or(out)
     })
 }
 

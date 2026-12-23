@@ -207,6 +207,32 @@ pub fn compile(pattern: &str, regex_max_length: i32) -> EngineResult<Node> {
     Ok(root)
 }
 
+/// Can the pattern make an empty text? See [`regex::can_be_empty`](super::regex::can_be_empty).
+pub fn can_be_empty(pattern: &str) -> bool {
+    compile(pattern, i32::MAX).is_ok_and(|root| node_can_be_empty(&root))
+}
+
+fn node_can_be_empty(node: &Node) -> bool {
+    match node {
+        Node::Empty | Node::Backref(_) => true,
+        Node::Literal(_) | Node::Chars(_) => false,
+        Node::Sequence(parts) => parts.iter().all(node_can_be_empty),
+        Node::Alternation(choices) => choices.iter().any(node_can_be_empty),
+        Node::Repeat(inner, min, _) => *min == 0 || node_can_be_empty(inner),
+        Node::Capture(_, inner, _) => node_can_be_empty(inner),
+        Node::Weighted(branches) => branches
+            .iter()
+            .any(|branch| branch.percent > 0.0 && node_can_be_empty(&branch.inner)),
+        // A row no branch answers for gets nothing, which is what a `*` branch prevents.
+        Node::Conditional(branches) => {
+            branches.iter().all(|branch| branch.test.is_some())
+                || branches
+                    .iter()
+                    .any(|branch| node_can_be_empty(&branch.inner))
+        }
+    }
+}
+
 /// Whether a pattern uses a weighted choice — the thing that needs a whole
 /// column at once.
 ///
