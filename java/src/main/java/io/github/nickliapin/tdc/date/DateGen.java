@@ -1,6 +1,7 @@
 package io.github.nickliapin.tdc.date;
 
 import io.github.nickliapin.tdc.prng.Prng;
+import io.github.nickliapin.tdc.prng.Random;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -426,9 +427,9 @@ public final class DateGen {
     return Calendar.fromEpochMillis(inclusive(prng, Math.min(a, b), Math.max(a, b)) * divisor);
   }
 
-  /** One draw, inclusive of both ends. */
+  /** Inclusive of both ends. */
   private static long inclusive(Prng.Sfc32 prng, long min, long max) {
-    return (long) Math.floor(prng.next() * (double) (max - min + 1) + (double) min);
+    return min + Random.offset(prng, max - min + 1);
   }
 
   public static Precision precision(String raw, Precision fallback) {

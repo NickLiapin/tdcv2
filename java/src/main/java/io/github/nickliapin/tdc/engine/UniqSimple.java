@@ -6,7 +6,9 @@ import io.github.nickliapin.tdc.generators.RegexGen;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.packs.DataPacks;
 import io.github.nickliapin.tdc.prng.Prng;
+import io.github.nickliapin.tdc.prng.Random;
 import io.github.nickliapin.tdc.prng.Seekable;
+import java.math.BigInteger;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -124,8 +126,8 @@ public final class UniqSimple {
     }
     long lo = bounds[0];
     long hi = bounds[1];
-    long size = hi - lo + 1;
-    if (size < count) {
+    BigInteger size = BigInteger.valueOf(hi).subtract(BigInteger.valueOf(lo)).add(BigInteger.ONE);
+    if (size.compareTo(BigInteger.valueOf(count)) < 0) {
       throw new IllegalStateException(
           "uniq: sequence \"" + name + "\" cannot produce " + count
               + " unique values — the range " + lo + ".." + hi + " holds only " + size
@@ -134,7 +136,7 @@ public final class UniqSimple {
     Set<Long> seen = new HashSet<>();
     List<String> out = new ArrayList<>(count);
     while (out.size() < count) {
-      long n = lo + (long) Math.floor(prng.next() * size);
+      long n = lo + Random.offset(prng, size).longValue();
       if (!seen.add(n)) {
         continue;
       }
@@ -332,9 +334,13 @@ public final class UniqSimple {
     if (!m.matches()) {
       return null;
     }
-    long lo = Long.parseLong(m.group(1));
-    long hi = Long.parseLong(m.group(2));
-    return lo <= hi ? new long[] {lo, hi} : null;
+    try {
+      long lo = Long.parseLong(m.group(1));
+      long hi = Long.parseLong(m.group(2));
+      return lo <= hi ? new long[] {lo, hi} : null;
+    } catch (NumberFormatException e) {
+      return null; // outside 64 bits: the validator's to report
+    }
   }
 
   /** The distinct values a gen can produce, with weights; duplicate strings merge. */
@@ -343,11 +349,7 @@ public final class UniqSimple {
     switch (gen.type()) {
       case "text" -> {
         if (gen.attr("percent", "").trim().isEmpty()) {
-          List<String> values = new ArrayList<>();
-          for (String piece : gen.attr("value", "").split(",", -1)) {
-            values.add(piece.trim());
-          }
-          return mergeDuplicates(values, null);
+          return mergeDuplicates(MemoryEngine.splitText(gen.attr("value", "")), null);
         }
       }
       case "template" -> {

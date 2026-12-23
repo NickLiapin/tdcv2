@@ -1819,7 +1819,7 @@ public final class StreamEngine {
       List<String> list =
           "file".equals(type)
               ? FileGen.load(attrs, baseDir, packs.dataRoots())
-              : splitText(attrs.getOrDefault("value", ""));
+              : MemoryEngine.splitText(attrs.getOrDefault("value", ""));
       boolean cycle = !"false".equals(attrs.get("cycle"));
       return inlineBuilt(
           mod,
@@ -1977,7 +1977,7 @@ public final class StreamEngine {
         values = plainList;
         weights = Deck.equalWeights(plainList.size());
       } else {
-        values = splitText(attrs.getOrDefault("value", ""));
+        values = MemoryEngine.splitText(attrs.getOrDefault("value", ""));
         weights = Deck.percentWeights(attrs.get("percent"), values.size());
       }
       return listedColumn(streamId, values, weights, domain, repeat, repeatDeal, mod, gen);
@@ -3001,7 +3001,7 @@ public final class StreamEngine {
             spec.name());
       }
       List<String> values =
-          new ArrayList<>(new LinkedHashSet<>(splitText(gen.attrs().getOrDefault("value", ""))));
+          new ArrayList<>(new LinkedHashSet<>(MemoryEngine.splitText(gen.attrs().getOrDefault("value", ""))));
       if (values.isEmpty()) {
         throw unsupported("uniq field \"" + field.name() + "\" with an empty value list", spec.name());
       }
@@ -3304,14 +3304,6 @@ public final class StreamEngine {
   private String localeOf(Map<String, String> attrs) {
     String local = attrs.get("local");
     return local == null || local.isBlank() ? config.locale() : local;
-  }
-
-  private static List<String> splitText(String value) {
-    List<String> parts = new ArrayList<>();
-    for (String part : value.split(",", -1)) {
-      parts.add(part.trim());
-    }
-    return parts;
   }
 
   private static String first(List<String> values) {

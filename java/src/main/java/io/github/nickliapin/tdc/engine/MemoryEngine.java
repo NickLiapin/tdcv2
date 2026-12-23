@@ -8,6 +8,7 @@ import io.github.nickliapin.tdc.expr.Evaluate;
 import io.github.nickliapin.tdc.format.Interpolate;
 import io.github.nickliapin.tdc.format.Mask;
 import io.github.nickliapin.tdc.format.Transforms;
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.generators.DateOffset;
 import io.github.nickliapin.tdc.generators.AdvancedRegexGen;
 import io.github.nickliapin.tdc.generators.Counter;
@@ -39,6 +40,7 @@ import io.github.nickliapin.tdc.stats.CorrelatedNoise;
 import io.github.nickliapin.tdc.stats.DistParams;
 import io.github.nickliapin.tdc.stats.Distribution;
 import io.github.nickliapin.tdc.stats.Timeseries;
+import java.math.BigInteger;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -2049,11 +2051,7 @@ public final class MemoryEngine {
       if (raw == null) {
         return null;
       }
-      Set<String> items = new java.util.LinkedHashSet<>();
-      for (String part : raw.split(",", -1)) {
-        items.add(part.trim());
-      }
-      return (long) items.size();
+      return (long) new HashSet<>(splitText(raw)).size();
     }
 
     if ("number".equals(gen.type())) {
@@ -2068,11 +2066,17 @@ public final class MemoryEngine {
         return null;
       }
       try {
-        long total = 0;
+        BigInteger total = BigInteger.ZERO;
         for (NumberGen.Range range : NumberGen.parseRanges(source)) {
-          total += range.max() - range.min() + 1;
+          total =
+              total
+                  .add(BigInteger.valueOf(range.max()))
+                  .subtract(BigInteger.valueOf(range.min()))
+                  .add(BigInteger.ONE);
         }
-        return total > 0 ? total : null;
+        // The whole 64-bit domain holds one number more than a long counts to, and either way it is
+        // more than any run asks for.
+        return total.min(BigInteger.valueOf(Long.MAX_VALUE)).longValue();
       } catch (RuntimeException e) {
         // A range this cannot read is the validator's to report, not this check's.
         return null;
@@ -4219,10 +4223,10 @@ public final class MemoryEngine {
    * <p>Trimmed, matching the reference: a config writes the space after the comma because that
    * is how a person writes a list, and the space is formatting rather than part of the value.
    */
-  private static List<String> splitText(String value) {
+  static List<String> splitText(String value) {
     List<String> parts = new ArrayList<>();
     for (String part : value.split(",", -1)) {
-      parts.add(part.trim());
+      parts.add(Whitespace.trim(part));
     }
     return parts;
   }

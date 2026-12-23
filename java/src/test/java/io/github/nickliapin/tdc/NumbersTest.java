@@ -9,7 +9,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.nickliapin.tdc.expr.Evaluate;
 import io.github.nickliapin.tdc.generators.Counter;
 import io.github.nickliapin.tdc.lib.Numbers;
+import io.github.nickliapin.tdc.prng.Random;
 import java.io.IOException;
+import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
@@ -46,6 +48,28 @@ class NumbersTest {
       count++;
     }
     assertTrue(count > 80);
+  }
+
+  @Test
+  void aRangeWiderThanOneDrawReadsItsDrawsAsOneInteger() throws IOException {
+    Path file = Path.of(System.getProperty("tdc.fixtures")).resolve("cross-language/range-vectors.json");
+    int count = 0;
+    for (JsonNode v : new ObjectMapper().readTree(Files.readString(file)).get("vectors")) {
+      BigInteger size = new BigInteger(v.get("size").asText());
+      long[] draws = new long[v.get("draws").size()];
+      for (int i = 0; i < draws.length; i++) {
+        draws[i] = v.get("draws").get(i).asLong();
+      }
+      String offset = v.get("offset").asText();
+      assertEquals(draws.length, Random.drawsNeeded(size), size.toString());
+      assertEquals(offset, Random.offsetOf(size, draws).toString(), size.toString());
+      if (size.bitLength() < Long.SIZE) {
+        long plain = Random.offsetOf(size.longValue(), draws[0], draws[1]);
+        assertEquals(offset, Long.toString(plain), size.toString());
+      }
+      count++;
+    }
+    assertTrue(count > 100);
   }
 
   @ParameterizedTest

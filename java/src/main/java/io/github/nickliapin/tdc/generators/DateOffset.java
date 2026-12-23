@@ -7,7 +7,9 @@ import io.github.nickliapin.tdc.date.DateStep;
 import io.github.nickliapin.tdc.date.PlainDateTime;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.prng.Prng;
+import io.github.nickliapin.tdc.prng.Random;
 import io.github.nickliapin.tdc.prng.Seekable;
+import java.math.BigInteger;
 import java.util.Map;
 import java.util.function.IntFunction;
 
@@ -372,13 +374,17 @@ public final class DateOffset {
    * How many steps this row moves.
    *
    * <p>A fixed offset takes no draw, which is what lets {@code plus="7d"} be added to a config
-   * without shifting any other column. A range takes exactly one.
+   * without shifting any other column. A range takes one, or two when it holds more steps than
+   * one draw can name (see {@link Random#offset}).
    */
   public static long drawSteps(DateStep.OffsetSpec offset, Prng.Sfc32 prng) {
     if (offset.lo() == offset.hi()) {
       return offset.lo();
     }
-    long span = offset.hi() - offset.lo() + 1;
-    return offset.lo() + Math.min(span - 1, (long) (prng.next() * span));
+    // Wide enough for any two bounds `plus=` parses: `-9e18..9e18` spans more than a long holds,
+    // and the step drawn from it is still one.
+    BigInteger lo = BigInteger.valueOf(offset.lo());
+    BigInteger size = BigInteger.valueOf(offset.hi()).subtract(lo).add(BigInteger.ONE);
+    return lo.add(Random.offset(prng, size)).longValue();
   }
 }
