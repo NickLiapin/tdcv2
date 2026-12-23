@@ -141,10 +141,11 @@ final class PerRow {
      * <p>It has no name either: keyed by the column, every redraw would lay out the arrangement
      * that has just been refused. What it keeps is that its shares are exact over the run, as
      * they were in the first draw — windowed, they are exact only on each window, and a run that
-     * ends inside one can miss a combination the config allows.
+     * ends inside one can miss a combination the config allows. It keeps its rows too: a field
+     * that reads a column reads it there, not on the first rows of the run.
      */
-    static Stream redrawn() {
-      return new Stream(null, null, null, false, null, true, null);
+    static Stream redrawn(List<Integer> rows) {
+      return new Stream(null, null, rows, false, null, true, null);
     }
 
     /** What a pack body is seeded from and a message names: the column this build is for. */

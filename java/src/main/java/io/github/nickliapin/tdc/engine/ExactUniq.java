@@ -437,6 +437,11 @@ final class ExactUniq {
       blocks.computeIfAbsent(block, unused -> new ArrayList<>()).add(m);
     }
 
+    // What the blocks before it were given is taken too: two blocks can hold the same values, and
+    // arranged without a word of each other they handed out one record twice.
+    Set<String> placed = new HashSet<>();
+    Membership held = forbidden;
+    Membership taken = key -> placed.contains(key) || held.has(key);
     Map<Integer, List<String>> override = new HashMap<>();
     try {
       for (List<Integer> positions : blocks.values()) {
@@ -449,7 +454,7 @@ final class ExactUniq {
           columns.add(slice);
         }
         List<List<String>> arranged =
-            arrangeAvoiding(columns, forbidden, positions.size(), report);
+            arrangeAvoiding(columns, taken, positions.size(), report);
         if (arranged == null) {
           throw new RepairNeeded(excess.size(), label);
         }
@@ -459,6 +464,9 @@ final class ExactUniq {
             tuple.add(column.get(at));
           }
           override.put(pool.get(positions.get(at)), tuple);
+          if (blocks.size() > 1) {
+            placed.add(keyOf(tuple));
+          }
         }
       }
     } finally {

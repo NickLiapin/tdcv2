@@ -6181,12 +6181,6 @@ public final class Validator {
       return;
     }
     List<Map<String, String>> drawn = gens.stream().filter(g -> !g.containsKey("name")).toList();
-    // uniq= trades the fields of a compound between rows, and a field that takes its pack from a
-    // column of its row belongs to that row: a man's name would land beside `female`.
-    if (drawn.isEmpty() && gens.stream().anyMatch(Validator::namesItsPackPerRow)) {
-      uniqUnsupported(open, name, DYNAMIC_ADDRESS, DYNAMIC_ADDRESS_HINT);
-      return;
-    }
     if (drawn.size() != 1) {
       return;
     }

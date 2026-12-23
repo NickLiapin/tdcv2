@@ -48,6 +48,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -1479,7 +1480,7 @@ public final class MemoryEngine {
         if (applicable > 0 && !Composed.uniqFields(spec).isEmpty()) {
           enforceUniqRedrawing(
               withFieldsOf(spec), built, dates.fields(), applicable, prng, packs, config, nowMillis,
-              baseDir, rowLinks, Siblings.of(columns));
+              baseDir, rowLinks, columns, rows);
         }
 
         // Only when something unnamed actually composed it. A body of nothing but named items has
@@ -1533,7 +1534,7 @@ public final class MemoryEngine {
         if (applicable > 0 && spec.uniq()) {
           enforceUniqRedrawing(
               spec, produced, dates.fields(), applicable, prng, packs, config, nowMillis, baseDir,
-              rowLinks, Siblings.of(columns));
+              rowLinks, columns, rows);
         }
 
         for (Config.Field field : spec.fields()) {
@@ -1923,125 +1924,26 @@ public final class MemoryEngine {
       }
 
       String label = String.join(" × ", members);
-      Map<Integer, List<String>> byRow = new LinkedHashMap<>();
 
-      List<String> subjects =
-          BoundColumns.ofGroup(members, byName, columns::containsKey, config.inject());
-      List<List<Integer>> blocks = partitionRows(rows, subjects, columns);
-      List<Integer> blockSizes = new ArrayList<>();
-      for (List<Integer> b : blocks) {
-        blockSizes.add(b.size());
-      }
-      /*
-       * Dealt before any block is looked at, so each one gets a fair share of every value rather
-       * than whichever ones fell into it.
-       *
-       * TWO kinds of member are held back, for two different reasons. A `<switch>` answers the
-       * subject of its own row (and see BoundColumns for what else does), so moving it would put a
-       * male name in a female row. And the SUBJECT itself is what the blocks were cut by: deal it
-       * and the block no longer describes the rows in it. One block means nothing was cut and the
-       * deal is skipped — it is NOT a no-op there, it regroups the column by value and so changes
-       * the arrangement.
-       */
-      List<List<List<String>>> dealt = new ArrayList<>();
+      // What each member answers to in its row, and so which rows may trade with which. A member
+      // that another one reads is held back too: the blocks were cut by its values.
+      List<Set<String>> read = new ArrayList<>();
+      Set<String> subjects = new LinkedHashSet<>();
       for (String name : members) {
-        Config.SequenceSpec spec = byName.get(name);
-        boolean free =
-            spec != null
-                && BoundColumns.of(spec, config.inject()).isEmpty()
-                && !subjects.contains(name);
-        if (blocks.size() > 1 && free) {
-          List<String> whole = new ArrayList<>(rows.size());
-          for (int row : rows) {
-            whole.add(columns.get(name)[row]);
-          }
-          dealt.add(dealAcrossBlocks(whole, blockSizes));
-        } else {
-          dealt.add(null);
-        }
+        read.add(BoundColumns.of(byName.get(name), config.inject(), columns::containsKey));
+        subjects.addAll(read.get(read.size() - 1));
       }
-
-      // Every block is measured BEFORE any of them is refused, because the number the refusal
-      // carries has to describe the run the user asked for. Refusing inside the loop reported one
-      // block's ceiling against the whole run's count, which halves the answer on a two-subject
-      // group: a shape that renders 23 rows was refused at 24 saying "at most 11", 11 being what
-      // one of its two blocks holds. The reach of a cut group is the SUM over its blocks, so that
-      // is what gets reported.
-      List<List<List<String>>> grids = new ArrayList<>();
-      for (int bi = 0; bi < blocks.size(); bi++) {
-        List<Integer> block = blocks.get(bi);
-        List<List<String>> grid = new ArrayList<>();
-        for (int m = 0; m < members.size(); m++) {
-          String name = members.get(m);
-          List<String> column;
-          if (dealt.get(m) != null) {
-            column = dealt.get(m).get(bi);
-          } else {
-            column = new ArrayList<>(block.size());
-            for (int row : block) {
-              column.add(columns.get(name)[row]);
-            }
-          }
-          grid.add(column);
-        }
-        grids.add(grid);
+      List<Boolean> free = new ArrayList<>();
+      List<List<String>> drawn = new ArrayList<>();
+      for (int m = 0; m < members.size(); m++) {
+        String[] column = columns.get(members.get(m));
+        free.add(read.get(m).isEmpty() && !subjects.contains(members.get(m)));
+        drawn.add(rows.stream().map(row -> column[row]).toList());
       }
-
-      // Cheap: value counts, no arrangement. So every block can be measured before any of them
-      // is refused.
-      int reach = 0;
-      boolean tooTight = false;
-      for (int bi = 0; bi < blocks.size(); bi++) {
-        List<List<Integer>> counts = new ArrayList<>();
-        for (List<String> column : grids.get(bi)) {
-          counts.add(Uniq.valueCounts(column));
-        }
-        int upper = Uniq.upperBound(counts);
-        reach += upper;
-        if (blocks.get(bi).size() > upper) {
-          tooTight = true;
-        }
-      }
-      if (tooTight) {
-        throw new IllegalStateException(uniqGroupMessage(label, rows.size(), reach));
-      }
-
-      List<Uniq.Arrangement> arrangements = new ArrayList<>();
-      int reached = 0;
-      boolean shortOfIt = false;
-      for (int bi = 0; bi < blocks.size(); bi++) {
-        Uniq.Arrangement arranged = Uniq.arrange(grids.get(bi));
-        arrangements.add(arranged);
-        reached += arranged.distinct();
-        if (arranged.distinct() < blocks.get(bi).size()) {
-          shortOfIt = true;
-        }
-      }
-      if (shortOfIt) {
-        throw new IllegalStateException(uniqGroupMessage(label, rows.size(), reached));
-      }
-
-      for (int bi = 0; bi < blocks.size(); bi++) {
-        List<Integer> block = blocks.get(bi);
-        Uniq.Arrangement arranged = arrangements.get(bi);
-        for (int k = 0; k < block.size(); k++) {
-          List<String> tuple = new ArrayList<>(members.size());
-          for (int m = 0; m < members.size(); m++) {
-            tuple.add(arranged.columns().get(m).get(k));
-          }
-          byRow.put(block.get(k), tuple);
-        }
-      }
-
-      // Blocks are made unique on their own; two of them could still meet on the same tuple when
-      // the subjects share a value (a name in both lists). Rare, but silence here would be a
-      // broken promise, so it is counted and refused.
-      Set<List<String>> seen = new HashSet<>();
-      for (int row : rows) {
-        seen.add(byRow.get(row));
-      }
-      if (seen.size() < rows.size()) {
-        throw new IllegalStateException(uniqGroupMessage(label, rows.size(), seen.size()));
+      Uniq.Arrangement traded =
+          new UniqBlocks(UniqBlocks.by(rows, subjects, columns), free).arrange(drawn);
+      if (traded.distinct() < rows.size()) {
+        throw new IllegalStateException(uniqGroupMessage(label, rows.size(), traded.distinct()));
       }
 
       Map<String, String[]> arranged = new LinkedHashMap<>();
@@ -2049,8 +1951,8 @@ public final class MemoryEngine {
         String name = members.get(m);
         String[] before = columns.get(name);
         String[] values = before.clone();
-        for (int row : rows) {
-          values[row] = byRow.get(row).get(m);
+        for (int k = 0; k < rows.size(); k++) {
+          values[rows.get(k)] = traded.columns().get(m).get(k);
         }
         arranged.put(name, values);
         java.util.function.IntUnaryOperator sourceOf =
@@ -2198,138 +2100,6 @@ public final class MemoryEngine {
         + available
         + " distinct rows. Add more values to a member (more distinct names, wider ranges…) "
         + "or lower the count.";
-  }
-
-  /**
-   * Spread one member's values across the blocks before anything is arranged inside them.
-   *
-   * <p>A {@code text} list is laid out in exact shares over the WHOLE column, and then a
-   * {@code <switch>} cuts the rows into blocks — so a block gets whichever values happened to
-   * fall there, not a fair share of them. Measured on a group of four over 29 rows: the male
-   * block came out {@code [7,3,4]} and {@code [6,5,3]} where an even deal is {@code [5,5,4]} and
-   * {@code [5,5,4]}, and that is the difference between 13 achievable tuples and 14. The run was
-   * refused for want of data it had.
-   *
-   * <p>Each value is split over the blocks in proportion to their sizes, largest remainder first,
-   * clamped to the room a block has left. The MULTISET is untouched — the same values in the same
-   * numbers, only distributed — so every declared percentage survives exactly.
-   *
-   * <p>Package-private rather than private so {@code BlockDealTest} can pin the rule itself. The
-   * arrangement IS the output, so it deserves a test that names the values it expects rather than
-   * only the shapes that happen to exercise it.
-   */
-  static List<List<String>> dealAcrossBlocks(List<String> column, List<Integer> sizes) {
-    List<String> order = new ArrayList<>();
-    Map<String, Integer> counts = new LinkedHashMap<>();
-    for (String value : column) {
-      if (!counts.containsKey(value)) {
-        order.add(value);
-      }
-      counts.merge(value, 1, Integer::sum);
-    }
-
-    int total = column.size();
-    List<List<String>> out = new ArrayList<>();
-    for (int i = 0; i < sizes.size(); i++) {
-      out.add(new ArrayList<>());
-    }
-    if (total == 0) {
-      return out;
-    }
-
-    // Two phases, both global. FLOORS first: value v owes block b floor(want*size/total), and
-    // the floors of one block can never exceed its size, because the exact shares of one block
-    // sum to the size itself. Then the LEFTOVER UNITS: every claim a value holds on a block —
-    // its fractional remainder there — goes into one list, sorted by remainder, ties by value
-    // order then block order, and the walk assigns a unit wherever the value still has copies
-    // to place and the block still has room.
-    //
-    // Assigning per VALUE was tried twice and starved a block both times. With equal blocks
-    // every remainder is a tie, and "ties to block 0" filled it before the last value arrived
-    // — [1,4] where a fair split is [2,3]. A room tie-break cured the ties and left the
-    // non-ties: an ODD count cuts blocks 13/12, every value's remainder favours the 13, and
-    // the fifth value landed [1,4] again — the whole difference between "count 25 collects"
-    // and "at most 24". The global walk cannot starve anyone: it hands out exactly each
-    // block's deficit, and a filled block simply stops winning claims.
-    int valueCount = order.size();
-    int blockCount = sizes.size();
-    int[][] floors = new int[valueCount][blockCount];
-    int[] leftover = new int[valueCount];
-    int[] room = new int[blockCount];
-    for (int b = 0; b < blockCount; b++) {
-      room[b] = sizes.get(b);
-    }
-    for (int v = 0; v < valueCount; v++) {
-      int want = counts.getOrDefault(order.get(v), 0);
-      int placed = 0;
-      for (int b = 0; b < blockCount; b++) {
-        int f = (int) Math.floor((double) want * sizes.get(b) / total);
-        floors[v][b] = f;
-        placed += f;
-        room[b] -= f;
-      }
-      leftover[v] = want - placed;
-    }
-
-    record Claim(double rem, int v, int b) {}
-    List<Claim> claims = new ArrayList<>(valueCount * blockCount);
-    for (int v = 0; v < valueCount; v++) {
-      int want = counts.getOrDefault(order.get(v), 0);
-      for (int b = 0; b < blockCount; b++) {
-        claims.add(new Claim((double) want * sizes.get(b) / total - floors[v][b], v, b));
-      }
-    }
-    claims.sort(
-        (a, c) -> {
-          int byRem = Double.compare(c.rem(), a.rem());
-          if (byRem != 0) {
-            return byRem;
-          }
-          int byValue = Integer.compare(a.v(), c.v());
-          return byValue != 0 ? byValue : Integer.compare(a.b(), c.b());
-        });
-    for (Claim claim : claims) {
-      if (leftover[claim.v()] > 0 && room[claim.b()] > 0) {
-        floors[claim.v()][claim.b()]++;
-        leftover[claim.v()]--;
-        room[claim.b()]--;
-      }
-    }
-
-    for (int b = 0; b < blockCount; b++) {
-      for (int v = 0; v < valueCount; v++) {
-        for (int k = 0; k < floors[v][b]; k++) {
-          out.get(b).add(order.get(v));
-        }
-      }
-    }
-    return out;
-  }
-
-  /**
-   * Split the rows into blocks that may be shuffled among themselves.
-   *
-   * <p>With no switch member there is one block holding every row — the old behaviour, bit for
-   * bit. With one, rows are grouped by the value of its subject, so male rows only ever trade with
-   * male rows: a switch's value answers the subject of ITS row.
-   */
-  private static List<List<Integer>> partitionRows(
-      List<Integer> rows, List<String> subjects, Map<String, String[]> columns) {
-    if (subjects.isEmpty()) {
-      return List.of(rows);
-    }
-    Map<List<String>, List<Integer>> blocks = new LinkedHashMap<>();
-    for (int row : rows) {
-      List<String> key = new ArrayList<>(subjects.size());
-      for (String subject : subjects) {
-        String[] column = columns.get(subject);
-        // A row the subject has no value on takes the branch an empty subject takes, so the two
-        // stand in one block.
-        key.add(column == null || column[row] == null ? "" : column[row]);
-      }
-      blocks.computeIfAbsent(key, k -> new ArrayList<>()).add(row);
-    }
-    return new ArrayList<>(blocks.values());
   }
 
   /** The members of a group that are single-valued sequences and were actually built. */
@@ -2542,7 +2312,8 @@ public final class MemoryEngine {
       Config.SequenceSpec spec,
       Map<String, List<String>> produced,
       Map<String, List<Long>> dates,
-      int count) {
+      int count,
+      UniqBlocks ties) {
     List<List<String>> columns = new ArrayList<>();
     for (Config.Field field : spec.fields()) {
       columns.add(produced.get(field.name()));
@@ -2566,18 +2337,7 @@ public final class MemoryEngine {
       return;
     }
 
-    List<List<Integer>> columnCounts = new ArrayList<>();
-    for (List<String> column : columns) {
-      columnCounts.add(Uniq.valueCounts(column));
-    }
-
-    // The cheap bound first: it cannot be reached, so there is no point building anything.
-    int upper = Uniq.upperBound(columnCounts);
-    if (count > upper) {
-      throw new UniqInfeasible(upper);
-    }
-
-    Uniq.Arrangement arranged = Uniq.arrange(columns);
+    Uniq.Arrangement arranged = ties.arrange(columns);
     if (arranged.distinct() < count) {
       throw new UniqInfeasible(arranged.distinct());
     }
@@ -2632,9 +2392,13 @@ public final class MemoryEngine {
       long nowMillis,
       Path baseDir,
       Map<String, RowLinkPlan> rowLinks,
-      Siblings siblings) {
+      RunColumns columns,
+      List<Integer> rows) {
+    // A field that reads a column belongs to the rows that agree on it.
+    UniqBlocks ties = UniqBlocks.ofRecord(spec.fields(), rows, columns);
+    Siblings siblings = Siblings.of(columns);
     try {
-      arrangeUnique(spec, produced, dates, count);
+      arrangeUnique(spec, produced, dates, count, ties);
       return;
     } catch (UniqInfeasible ignored) {
       // Fall through to the redraw.
@@ -2650,7 +2414,7 @@ public final class MemoryEngine {
             new ArrayList<>(
                 columnValues(
                     field.gen(), count, prng, packs, config, nowMillis, baseDir, rowLinks,
-                    PerRow.Stream.redrawn(), null, drawn, siblings)));
+                    PerRow.Stream.redrawn(rows), null, drawn, siblings)));
         if (drawn != null) {
           dates.put(field.name(), drawn);
         }
@@ -2659,7 +2423,7 @@ public final class MemoryEngine {
       // produce this multiset again.
       boolean quotaFixed = attempt == 0 && uniqSignature(spec, produced).equals(firstSignature);
       try {
-        arrangeUnique(spec, produced, dates, count);
+        arrangeUnique(spec, produced, dates, count, ties);
         return;
       } catch (UniqInfeasible e) {
         best = Math.max(best, e.achievable);
@@ -3411,7 +3175,7 @@ public final class MemoryEngine {
       return finish(
           generate(
               gen, count, prng, packs, config, nowMillis, baseDir, rowLinks, instants, siblings,
-              null, "", false, stream),
+              stream == null ? null : stream::rowAt, "", false, stream),
           gen.attrs(),
           prng,
           anomalyFlags,

@@ -58,7 +58,7 @@ class BlockDealTest {
     for (Shape shape : shapes()) {
       assertEquals(
           shape.want(),
-          MemoryEngine.dealAcrossBlocks(shape.column(), shape.sizes()),
+          UniqBlocks.deal(shape.column(), shape.sizes()),
           shape.column() + " over blocks " + shape.sizes());
     }
   }
@@ -68,7 +68,7 @@ class BlockDealTest {
   void everyBlockGetsExactlyTheRowsItHas() {
     for (Shape shape : shapes()) {
       List<Integer> lengths =
-          MemoryEngine.dealAcrossBlocks(shape.column(), shape.sizes()).stream()
+          UniqBlocks.deal(shape.column(), shape.sizes()).stream()
               .map(List::size)
               .collect(Collectors.toList());
       assertEquals(shape.sizes(), lengths, shape.column().toString());
@@ -80,7 +80,7 @@ class BlockDealTest {
   void nothingIsLostAndNothingIsInvented() {
     for (Shape shape : shapes()) {
       List<String> dealt = new ArrayList<>();
-      MemoryEngine.dealAcrossBlocks(shape.column(), shape.sizes()).forEach(dealt::addAll);
+      UniqBlocks.deal(shape.column(), shape.sizes()).forEach(dealt::addAll);
       List<String> want = new ArrayList<>(shape.column());
       Collections.sort(dealt);
       Collections.sort(want);
@@ -98,7 +98,7 @@ class BlockDealTest {
   void aValueShortOfAWholeShareStillLandsSomewhere() {
     assertEquals(
         List.of(List.of("x", "x"), List.of("x", "y")),
-        MemoryEngine.dealAcrossBlocks(Arrays.asList("x", "x", "x", "y"), List.of(2, 2)));
+        UniqBlocks.deal(Arrays.asList("x", "x", "x", "y"), List.of(2, 2)));
   }
 
   /**
@@ -111,7 +111,7 @@ class BlockDealTest {
   void leftoverUnitsAreHandedOutGloballyStrongestClaimFirst() {
     assertEquals(
         List.of(List.of("a"), List.of("a", "b", "b")),
-        MemoryEngine.dealAcrossBlocks(Arrays.asList("a", "a", "b", "b"), List.of(1, 3)));
+        UniqBlocks.deal(Arrays.asList("a", "a", "b", "b"), List.of(1, 3)));
   }
 
   /**
@@ -126,7 +126,7 @@ class BlockDealTest {
     for (int i = 0; i < 25; i++) {
       column.add("v" + (i % 5));
     }
-    List<List<String>> dealt = MemoryEngine.dealAcrossBlocks(column, List.of(13, 12));
+    List<List<String>> dealt = UniqBlocks.deal(column, List.of(13, 12));
     for (int v = 0; v < 5; v++) {
       String value = "v" + v;
       long a = dealt.get(0).stream().filter(value::equals).count();

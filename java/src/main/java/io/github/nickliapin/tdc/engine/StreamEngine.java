@@ -728,7 +728,13 @@ public final class StreamEngine {
     // because a switch reads its subject back from the registry while the row is being asked
     // about, and the subject would then ask about the row again.
     List<String> subjects =
-        BoundColumns.ofGroup(members, byName, columns::containsKey, config.inject());
+        members.stream()
+            .flatMap(
+                name ->
+                    BoundColumns.of(byName.get(name), config.inject(), columns::containsKey)
+                        .stream())
+            .distinct()
+            .toList();
     String carrier = null;
     // The columns as drawn, captured before the repaired ones replace them.
     List<Column> drawn = new ArrayList<>();
