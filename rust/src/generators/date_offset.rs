@@ -22,6 +22,7 @@ use crate::date::{
     format, from_epoch_millis, in_printable_years, parse, to_epoch_millis, PlainDateTime,
 };
 use crate::engine::{invalid, EngineResult};
+use crate::generators::rand;
 use crate::prng::{seekable, Sfc32};
 
 /// The column this date is measured from, or `""` when the generator did not say.
@@ -305,7 +306,8 @@ pub fn landed_at(
 /// How many steps this row moves.
 ///
 /// A fixed offset takes no draw, which is what lets `plus="7d"` be added to a
-/// config without shifting any other column. A range takes exactly one.
+/// config without shifting any other column. A range takes one, or two when it
+/// holds more steps than one draw can name (see `rand::offset`).
 pub fn draw_steps(offset: OffsetSpec, prng: &mut Sfc32) -> i64 {
     if offset.lo == offset.hi {
         return offset.lo;
@@ -313,6 +315,6 @@ pub fn draw_steps(offset: OffsetSpec, prng: &mut Sfc32) -> i64 {
     // Wide enough for any two bounds `plus=` parses: `-9e18..9e18` spans more than an i64
     // holds, and the step drawn from it is still one.
     let span = i128::from(offset.hi) - i128::from(offset.lo) + 1;
-    let pick = (span - 1).min((prng.next() * span as f64) as i128);
+    let pick = rand::offset(prng, span);
     i64::try_from(i128::from(offset.lo) + pick).unwrap_or(offset.hi)
 }

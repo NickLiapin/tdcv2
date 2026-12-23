@@ -17,6 +17,7 @@ use std::collections::{HashMap, HashSet};
 use crate::engine::{invalid, EngineResult};
 use crate::generators::advanced_regex;
 use crate::generators::file as file_gen;
+use crate::generators::rand;
 use crate::generators::regex;
 use crate::model::config::Gen;
 use crate::prng::Sfc32;
@@ -117,17 +118,17 @@ fn unique_numbers(
             unsupported_reason(gen)
         ));
     };
-    let size = (hi - lo + 1) as u64;
-    if (size as usize) < count {
+    let size = i128::from(hi) - i128::from(lo) + 1;
+    if size < count as i128 {
         return invalid(&format!(
             "uniq: sequence \"{name}\" cannot produce {count} unique values — the range \
              {lo}..{hi} holds only {size} integers. Widen the range, or lower the count."
         ));
     }
-    let mut seen: HashSet<i64> = HashSet::new();
+    let mut seen: HashSet<i128> = HashSet::new();
     let mut out = Vec::with_capacity(count);
     while out.len() < count {
-        let n = lo + (prng.next() * size as f64).floor() as i64;
+        let n = i128::from(lo) + rand::offset(prng, size);
         if !seen.insert(n) {
             continue;
         }
@@ -363,11 +364,7 @@ fn plain_int_range(gen: &Gen) -> Option<(i64, i64)> {
 /// The distinct values a gen can produce, with weights; duplicate strings merge.
 fn pool_of(name: &str, gen: &Gen, env: &Env) -> EngineResult<Pool> {
     if gen.gen_type == "text" && gen.attr_or("percent", "").trim().is_empty() {
-        let values: Vec<String> = gen
-            .attr_or("value", "")
-            .split(',')
-            .map(|s| s.trim().to_string())
-            .collect();
+        let values = super::memory::split_text(gen.attr_or("value", ""));
         return Ok(merge_duplicates(values, None));
     }
     if gen.gen_type == "template" {

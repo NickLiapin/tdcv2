@@ -33,7 +33,7 @@ use crate::expr::evaluate;
 use crate::expr::evaluate as expr;
 use crate::expr::match_key::match_key;
 use crate::format::interpolate::{self, Lookup};
-use crate::format::{mask, transforms};
+use crate::format::{mask, transforms, whitespace};
 use crate::generators::accumulate;
 use crate::generators::date_offset;
 use crate::generators::formula;
@@ -2594,7 +2594,7 @@ fn static_capacity(spec: &SequenceSpec) -> Option<u128> {
     match gen.gen_type.as_str() {
         "text" => {
             let raw = gen.attrs.get("value")?;
-            let items: BTreeSet<&str> = raw.split(',').map(str::trim).collect();
+            let items: BTreeSet<&str> = raw.split(',').map(whitespace::trim).collect();
             Some(items.len() as u128)
         }
         "number" => {
@@ -5520,7 +5520,10 @@ fn text(
 
 /// `value="a, b ,c"` — commas separate, and the space around one does not count.
 pub fn split_text(value: &str) -> Vec<String> {
-    value.split(',').map(|p| p.trim().to_string()).collect()
+    value
+        .split(',')
+        .map(|p| whitespace::trim(p).to_string())
+        .collect()
 }
 
 /// The `i`th element in declaration order, wrapping or stopping at the end.

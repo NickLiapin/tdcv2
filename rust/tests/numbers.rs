@@ -11,7 +11,7 @@ mod common;
 use std::collections::BTreeMap;
 
 use tdcv2::expr::evaluate::js_number;
-use tdcv2::generators::counter;
+use tdcv2::generators::{counter, rand};
 use tdcv2::json::Value;
 use tdcv2::numbers::{to_fixed, to_text};
 
@@ -54,6 +54,33 @@ fn a_text_counts_as_the_number_the_reference_reads() {
             bits,
             read.get("bits").and_then(Value::as_str).expect("bits"),
             "{text:?}"
+        );
+    }
+}
+
+#[test]
+fn a_range_wider_than_one_draw_reads_its_draws_as_one_integer() {
+    let fixture = common::read_fixture("range-vectors.json");
+    let vectors = fixture
+        .get("vectors")
+        .and_then(Value::as_array)
+        .expect("the fixture has vectors");
+    assert!(vectors.len() > 100, "only {} vectors", vectors.len());
+    for vector in vectors {
+        let text = |key| vector.get(key).and_then(Value::as_str).expect("a text");
+        let size: i128 = text("size").parse().expect("a whole number");
+        let draws: Vec<u32> = vector
+            .get("draws")
+            .and_then(Value::as_array)
+            .expect("draws")
+            .iter()
+            .map(|draw| draw.as_f64().expect("a number") as u32)
+            .collect();
+        assert_eq!(rand::draws_needed(size), draws.len(), "{size}");
+        assert_eq!(
+            rand::offset_of(size, &draws).to_string(),
+            text("offset"),
+            "{size}"
         );
     }
 }

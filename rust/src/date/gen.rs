@@ -15,6 +15,7 @@ use super::{
     subtract_utc_years, to_epoch_day, to_epoch_millis, PlainDateTime, MS_PER_DAY,
 };
 use crate::engine::{invalid, EngineResult};
+use crate::generators::rand;
 use crate::prng::Sfc32;
 
 const DEFAULT_START: &str = "1970-01-01";
@@ -512,9 +513,9 @@ fn pick(plan: &Plan, prng: &mut Sfc32) -> PlainDateTime {
     from_epoch_millis(inclusive(prng, lo.min(hi), lo.max(hi)) * divisor)
 }
 
-/// One draw, inclusive of both ends.
+/// Inclusive of both ends.
 fn inclusive(prng: &mut Sfc32, min: i64, max: i64) -> i64 {
-    (prng.next() * (max - min + 1) as f64 + min as f64).floor() as i64
+    min + rand::offset(prng, i128::from(max - min + 1)) as i64
 }
 
 pub fn parse_precision(raw: Option<&str>, fallback: Precision) -> EngineResult<Precision> {
