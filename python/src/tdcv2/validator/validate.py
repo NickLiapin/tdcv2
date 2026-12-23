@@ -18,7 +18,7 @@ import dataclasses
 import math
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Mapping, Sequence
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlparse
@@ -77,7 +77,15 @@ from ..sequence import uniq_simple
 from ..sequence.row_pool_count import ROW_POOL_MAX_MEMBERS, declares_lifetime, parse_row_pool_count
 from ..stats import dist_params
 from ..stats import distribution as dist
-from . import checks, expr_reads, json_lists, read_above, row_links
+from . import (
+    checks,
+    dynamic_params,
+    expr_reads,
+    json_lists,
+    pool_reads,
+    read_above,
+    row_links,
+)
 from .checks import ROW_BUILTIN_ORDER as _ROW_BUILTIN_ORDER
 from .compute_check import ComputeCheck
 
@@ -830,12 +838,6 @@ def _megabytes(byte_count: int) -> str:
 # second joins, it goes here and the check above stays put.
 LIST_RETURNING_FUNCTIONS = ("split",)
 
-#: The functions whose first argument is a list.
-_LIST_READING_FUNCTIONS = ("at", "count", "join", "mean", "median", "stddev", "sum")
-
-#: These range over a list given alone, and over loose values otherwise.
-_LIST_OR_VALUES_FUNCTIONS = ("max", "min")
-
 
 @dataclasses.dataclass(frozen=True, slots=True)
 class _ExprSite:
@@ -1409,6 +1411,7 @@ class _Validator:
             above,
             withheld,
             attribute,
+            records,
         ) in pending:
             before = len(self.diagnostics)
             outer = self.declared_names
@@ -1428,9 +1431,9 @@ class _Validator:
             # still read the columns beside it.
             if scope is not None:
                 self.declared_names = dict.fromkeys([*scope, *sorted(extra)])
-                # A pool member's names are its own: which of them is a compound, and what a
-                # column of the run produces, are questions about the run, as in the reference.
-                self.valueless_names, self.finite_values = set(), {}
+                # A pool member's names are its own, and so are the records among them. What a
+                # column of the run produces is a question about the run, as in the reference.
+                self.valueless_names, self.finite_values = records, {}
             elif extra:
                 self.declared_names = {**outer, **dict.fromkeys(sorted(extra))}
             try:
@@ -2332,11 +2335,13 @@ class _Validator:
         # The reference's own name is not above itself: a filter reading the member it is choosing
         # has no answer.
         here = self._names_here(owner)
+        # The records leave with the pool the filter stands in, so they are taken here.
+        records = frozenset(self.valueless_names)
         for read in read_above.filter_reads(expression, pool_name, fields):
             self.pending_filters.append(
                 (
                     len(self.diagnostics),
-                    lambda read=read: self._read_below(read, here, "filter=", line, column),
+                    lambda read=read: self._filter_read(read, here, records, line, column),
                 )
             )
 
@@ -2426,6 +2431,32 @@ class _Validator:
             line,
             column,
         )
+
+    def _filter_read(
+        self,
+        read: read_above.FilterRead,
+        scope: read_above.Scope,
+        records: Collection[str],
+        line: int,
+        column: int,
+    ) -> Diagnostic | None:
+        """The complaint about one put-aside read of a ``filter=``, or ``None``."""
+        below = self._read_below(read.name, scope, "filter=", line, column)
+        if below is not None:
+            return below
+        word = expr_reads.Read(read.name)
+        if word.text == word.root and not read.listed:
+            return None  # a bare word may be meant as text
+        site = expr_reads.Site("filter", line, column)
+        visible = expr_reads.VisibleNames(scope.above, records, {})
+        settled, complaint = expr_reads.settle_record(word, visible, site)
+        if settled:
+            return complaint
+        return pool_reads.table_read(word, read.listed, self._pool_tables(), site)
+
+    def _pool_tables(self) -> list[str]:
+        """The pools built once for the run: tables, of which no row has a column."""
+        return [name for name in self.pool_fields if name not in self.row_pools]
 
     def _run_pending_case_data(self) -> None:
         """The ``${{…}}`` of every ``<data>`` inside a ``<case>``, spliced back where the tag stood,
@@ -5381,8 +5412,28 @@ class _Validator:
         if declared is None:
             return False
 
-        widths = self.packs.parameter_widths(path, locale)
+        self._judge_params(gen, attrs, path, declared, self.packs.parameter_widths(path, locale))
+        return True
 
+    def _check_dynamic_params(self, gen, attrs: dict[str, str], path: str) -> None:
+        """The same for an address with a column in it, asked of every pack it can name."""
+        # Asking a pack for its parameters opens its file, so only for an attribute that has to
+        # be one.
+        if self.packs is None or all(name in pack_body.ENGINE_ATTRIBUTES for name in attrs):
+            return
+        locale = attrs.get("local", "").strip() or self.locale
+        taken = dynamic_params.params_of(self.packs, path, locale, BUILTIN_TEMPLATE_PARAMS)
+        if taken is not None:
+            self._judge_params(gen, attrs, path, *taken)
+
+    def _judge_params(
+        self,
+        gen,
+        attrs: dict[str, str],
+        path: str,
+        declared: Sequence[str],
+        widths: Mapping[str, int],
+    ) -> None:
         for name, value in attrs.items():
             # What the ENGINE reads off any template <gen>, or refuses on all of them under a rule
             # of its own, is no parameter of the pack's. Everything else has to be one the pack
@@ -5430,7 +5481,6 @@ class _Validator:
                 column,
                 _did_you_mean(closest_match(name, list(declared))),
             )
-        return True
 
     def _ignored(self, gen, name: str, why: str, candidates=GEN_ATTR_ORDER) -> None:
         line, column = _at(gen, name)
@@ -5587,8 +5637,9 @@ class _Validator:
                 return
             if "${{" in value:
                 # An address that names a field is not known until the row is, so there is nothing
-                # to look up here but the columns it is made of.
+                # to look up here but the columns it is made of and what its packs take.
                 self._check_address_names(gen, value)
+                self._check_dynamic_params(gen, attrs, value)
                 return
             address = value.strip()
             if address in template_paths.BUILTIN or self.packs is None:
@@ -8700,6 +8751,9 @@ class _Validator:
                 above,
                 withheld,
                 attribute,
+                # The set itself, not a copy: a pool's later members still join it, and it is
+                # put away with the pool.
+                self.valueless_names,
             )
         )
 
@@ -8740,13 +8794,21 @@ class _Validator:
             self.valueless_names,
             self.finite_values,
         )
+        tables = self._pool_tables()
 
         def check_word(node, beside: str | None = None) -> None:
             check_read(expr_reads.read_of(node, beside))
 
-        def check_read(word: expr_reads.Read | None) -> None:
-            if word is not None and word.text not in provided:
-                self._check_word(word, visible, site)
+        def check_read(word: expr_reads.Read | None, listed: bool = False) -> None:
+            if word is None or word.text in provided:
+                return
+            settled, complaint = expr_reads.settle_record(word, visible, site)
+            if not settled:
+                complaint = pool_reads.table_read(
+                    word, listed, tables, site
+                ) or expr_reads.near_column_warning(word, visible, site)
+            if complaint is not None:
+                self.diagnostics.append(complaint)
 
         def walk(node, as_name: bool, beside: str | None = None) -> None:
             """``as_name`` says whether an identifier here is a reference or a bare word."""
@@ -8762,8 +8824,12 @@ class _Validator:
                 ):
                     check_word(node)
             elif isinstance(node, Call):
+                subject = pool_reads.list_subject(node)
+                listed = None if subject is None else expr_reads.read_of(subject)
+                check_read(listed, True)
                 for arg in node.args:
-                    walk(arg, False)
+                    if listed is None or arg is not subject:
+                        walk(arg, False)
             elif isinstance(node, Conditional):
                 walk(node.test, True)
                 walk(node.consequent, False)
@@ -9116,11 +9182,9 @@ class _Validator:
                 self._error("TDC331", site.no_prev, "", line, column)
             if node.name == "at":
                 self._check_at_call(node, line, column)
-            if node.args and (
-                node.name in _LIST_READING_FUNCTIONS
-                or (node.name in _LIST_OR_VALUES_FUNCTIONS and len(node.args) == 1)
-            ):
-                site.mark_list_place(node.args[0])
+            subject = pool_reads.list_subject(node)
+            if subject is not None:
+                site.mark_list_place(subject)
             for arg in node.args:
                 self._check_expr_node(arg, site)
             return

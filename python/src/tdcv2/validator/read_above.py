@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from ..expr import parse
 from ..expr.parse import Array, Binary, Call, Computed, Conditional, Member, Name, Node, Unary
 from ..format.interpolate import DEFAULT_INJECT, names_in
-from . import checks
+from . import checks, pool_reads
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,32 +59,40 @@ def address_columns(address: str) -> list[str]:
     return list(dict.fromkeys(name for name in names_in(address, DEFAULT_INJECT) if name))
 
 
-def filter_reads(expression: str, pool: str, pool_fields: Collection[str]) -> list[str]:
+@dataclass(frozen=True, slots=True)
+class FilterRead:
+    """One name a ``filter=`` reads from the row."""
+
+    name: str
+    #: Where a function wants a list: ``count(Doctor)``.
+    listed: bool
+
+
+def filter_reads(expression: str, pool: str, pool_fields: Collection[str]) -> list[FilterRead]:
     """The names ``filter=`` reads from the row rather than from the candidate member.
 
     Which of them are columns is not known yet: a bare word no sequence has is text, and
     ``filter="clinic == North"`` says "northern only". So every name is put aside and only one that
-    turns out to be declared BELOW is reported.
+    turns out to be declared BELOW, or to be a record read as if it were a value, is reported.
     """
     try:
         parsed = parse(expression)
     except ValueError:
         return []  # Already reported as TDC100.
-    return list(
-        dict.fromkeys(
-            name
-            for name in _names(parsed)
-            if _root_of(name) != pool and _root_of(name) not in pool_fields
-        )
-    )
+    found: dict[str, bool] = {}
+    for read in _names(parsed):
+        root = _root_of(read.name)
+        if root != pool and root not in pool_fields and read.name not in pool_fields:
+            found[read.name] = read.listed or found.get(read.name, False)
+    return [FilterRead(name, listed) for name, listed in found.items()]
 
 
-def _names(node: Node) -> Iterator[str]:
+def _names(node: Node, listed: bool = False) -> Iterator[FilterRead]:
     inner: Sequence[Node] = ()
     if isinstance(node, Name):
-        yield node.value
+        yield FilterRead(node.value, listed)
     elif isinstance(node, Member):
-        yield node.dotted
+        yield FilterRead(node.dotted, listed)
     elif isinstance(node, Unary):
         inner = (node.operand,)
     elif isinstance(node, Binary):
@@ -93,7 +101,9 @@ def _names(node: Node) -> Iterator[str]:
         inner = (node.test, node.consequent, node.alternate)
     elif isinstance(node, Call):
         # The name of a function being called is not a column.
-        inner = node.args
+        subject = pool_reads.list_subject(node)
+        for arg in node.args:
+            yield from _names(arg, arg is subject)
     elif isinstance(node, Array):
         inner = node.items
     elif isinstance(node, Computed):
