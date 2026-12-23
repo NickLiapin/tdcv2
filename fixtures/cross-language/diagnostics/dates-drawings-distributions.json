@@ -38,6 +38,7 @@
     },
     {
       "name": "a-pool-field-of-the-same-name-that-repeats",
+      "demonstrates": "",
       "description": "The control: a pool has a field `A` that repeats, and the rows have a column `A` that does not. The offset reads the column of the rows.",
       "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"P\" count=\"3\"><sequence name=\"A\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\" repeat=\"2\"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"A\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\"/></sequence><sequence name=\"V\"><gen type=\"date\" of=\"A\" plus=\"1d\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
       "expected": []
@@ -65,6 +66,7 @@
     },
     {
       "name": "a-range-that-holds-the-weekday-once",
+      "demonstrates": "",
       "description": "The control: six days with one Saturday among them. Every row prints it.",
       "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"date\" range=\"2026-01-05..2026-01-10\" order=\"sequential\" weekdays=\"sat\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
       "expected": []
@@ -109,6 +111,7 @@
     },
     {
       "name": "fit-inside-the-value-axis",
+      "demonstrates": "",
       "description": "The control: the same file, placed between the ends of the axis.",
       "dataPath": "data",
       "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"curve.svg\" fit=\"20..100\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",

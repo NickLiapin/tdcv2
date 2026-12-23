@@ -729,7 +729,7 @@
     {
       "name": "a-count-with-spaces-around-it-is-read",
       "demonstrates": "",
-      "description": "",
+      "description": "The control: the spaces around a count are dropped, and the run writes five rows.",
       "config": "<tdc><env count=\" 5 \" seed=\"s\"><sequence name=\"N\"><gen type=\"increment\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
       "expected": []
     }
