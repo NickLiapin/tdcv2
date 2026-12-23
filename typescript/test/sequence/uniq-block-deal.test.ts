@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { dealAcrossBlocks } from '../../src/sequence/uniq-blocks.js';
+import { arrangeInBlocks, dealAcrossBlocks } from '../../src/sequence/uniq-blocks.js';
 
 /**
  * The block dealer, on its own.
@@ -59,6 +59,16 @@ const SHAPES: readonly {
       ['p', 'p', 'q', 'q', 'r'],
       ['p', 'q', 'r', 'r'],
       ['p', 'q', 'r'],
+    ],
+  },
+  {
+    what: 'a value owed two copies finds one block with room for both',
+    column: ['a', 'a', 'b', 'b', 'c', 'c'],
+    sizes: [2, 2, 2],
+    want: [
+      ['a', 'b'],
+      ['a', 'b'],
+      ['c', 'c'],
     ],
   },
   { what: 'nothing to deal', column: [], sizes: [0], want: [[]] },
@@ -121,5 +131,38 @@ describe('the block dealer', () => {
       expect(a + b).toBe(5);
       expect(Math.abs(a - b)).toBe(1);
     }
+  });
+});
+
+describe('rows cut into blocks', () => {
+  const walked = ['1', '1', '2', '2'];
+  const drawn = ['p', 'p', 'q', 'q'];
+  const blocks = [
+    [0, 1],
+    [2, 3],
+  ];
+
+  it('gives a repeated record a value from another block of the column’s class', () => {
+    const { columns, distinct } = arrangeInBlocks([walked, drawn], {
+      blocks,
+      classes: [
+        [0, 1],
+        [0, 0],
+      ],
+    });
+    expect(distinct).toBe(4);
+    expect(columns[0]).toEqual(walked);
+    expect([...(columns[1] ?? [])].sort()).toEqual(drawn);
+  });
+
+  it('gives it nothing from a block of another class', () => {
+    const { distinct } = arrangeInBlocks([walked, drawn], {
+      blocks,
+      classes: [
+        [0, 1],
+        [0, 1],
+      ],
+    });
+    expect(distinct).toBe(2);
   });
 });

@@ -55,6 +55,9 @@ export const ARRANGED_DIFFERENTLY: ReadonlySet<string> = new Set([
   'list-columns/a-list-in-a-uniq-group',
   'draws/a-switch-in-uniq-on-a-column-with-blanks',
   'draws/a-pack-address-from-a-column-in-uniq',
+  'draws/uniq-group-under-a-condition-on-a-counter',
+  'draws/uniq-group-under-a-condition-on-a-member',
+  'draws/uniq-group-dealt-over-six-subjects',
 ]);
 
 /** One case, as much of it as running the case needs. */

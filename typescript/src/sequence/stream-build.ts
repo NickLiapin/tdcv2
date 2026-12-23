@@ -1130,8 +1130,8 @@ function applyEnvDistinct(
 
 /**
  * Engine 3 compound `uniq="true"`: keep each field's EXACT percentages and
- * verify the tuples are unique (arrangeExactUniq). A field that is not a text list,
- * and a `parent=`, are routed to the in-memory engine before the run
+ * verify the tuples are unique (arrangeExactUniq). A field that is not a text list
+ * or walks it in order, and a `parent=`, are routed to the in-memory engine before the run
  * (`engine-route.ts`); the refusals here are the backstop for an engine asked for by name.
  */
 function buildExactCompoundUniq(
@@ -1155,6 +1155,9 @@ function buildExactCompoundUniq(
         `uniq field "${f.name}" of type "${f.gen.type}" (only text lists)`,
         spec.name,
       );
+    }
+    if (f.gen.attrs['order'] === 'sequential') {
+      throw unsupported(`uniq field "${f.name}" with order="sequential"`, spec.name);
     }
     const values = distinctValues((f.gen.attrs['value'] ?? '').split(',').map((s) => s.trim()));
     if (values.length === 0) {

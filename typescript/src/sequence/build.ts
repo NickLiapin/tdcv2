@@ -606,7 +606,7 @@ export function buildSequences(
       if (uniqFields(spec).length > 0 && applicableCount > 0) {
         const redraw: Redraw = (gen, n, kept) =>
           buildGenValues(gen, n, prng, locale, now, { ...specCtx, rows }, undefined, kept);
-        const ties = blocksOfRecord(spec, rows, registry);
+        const ties = blocksOfRecord(spec, rows, registry, produced);
         enforceUniqRedrawing(spec, produced, applicableCount, redraw, dates.fields, ties);
       }
 
@@ -659,7 +659,7 @@ export function buildSequences(
       if (spec.uniq && applicableCount > 0) {
         const redraw: Redraw = (gen, n, kept) =>
           buildGenValues(gen, n, prng, locale, now, { ...specCtx, rows }, undefined, kept);
-        const ties = blocksOfRecord(spec, rows, registry);
+        const ties = blocksOfRecord(spec, rows, registry, produced);
         enforceUniqRedrawing(spec, produced, applicableCount, redraw, dates.fields, ties);
       }
       for (const field of spec.gens) {

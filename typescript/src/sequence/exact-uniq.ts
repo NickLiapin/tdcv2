@@ -24,7 +24,14 @@ import { categoryAt, deckForWholeRun } from '../distribution/deck.js';
 
 import { externalSort } from './external-sort.js';
 import type { Sequence } from './types.js';
-import { arrangeUnique, uniqUpperBound } from './uniq.js';
+import { uniqUpperBound } from './uniq.js';
+import type { RowAnswer } from './uniq-blocks.js';
+import {
+  arrangeAcrossBlocks,
+  arrangeEachBlock,
+  type ArrangePool,
+  type TakenRecords,
+} from './uniq-pool.js';
 import {
   candidateGroups,
   FingerprintLedger,
@@ -562,7 +569,7 @@ export function repairExactUniq(
    *
    * Absent means one block holding everything, which is the ordinary case.
    */
-  blockOf?: (row: number) => string,
+  blockOf?: BlockOfRow,
   /**
    * How the answer travels between threads.
    *
@@ -580,6 +587,8 @@ export function repairExactUniq(
     readonly preset?: Readonly<Record<string, readonly string[]>> | undefined;
     readonly onComputed?: ((moved: Record<string, readonly string[]>) => void) | undefined;
   },
+  /** With `blockOf`: for each column, what two rows of different blocks must agree on to trade it. */
+  each?: readonly (RowAnswer | undefined)[],
 ): Record<string, Sequence> {
   if (plan?.preset !== undefined) return applyOverride(resolvers, toOverride(plan.preset));
 
@@ -676,16 +685,12 @@ export function repairExactUniq(
   // the global marginals stay exact because only pool rows move among pool
   // values. Pool stays small (collisions are few).
   const donorTarget = Math.min(count - excess.length, 8 * excess.length + 24);
-  const pool = [...excess];
   const poolSet = new Set(excess);
   if (donorTarget > 0) {
     if (blockOf === undefined) {
       const stride = Math.max(1, Math.floor(count / donorTarget));
-      for (let i = 0; i < count && pool.length - excess.length < donorTarget; i += stride) {
-        if (!poolSet.has(i)) {
-          pool.push(i);
-          poolSet.add(i);
-        }
+      for (let i = 0; i < count && poolSet.size - excess.length < donorTarget; i += stride) {
+        poolSet.add(i);
       }
     } else {
       // Donors have to come from the row's OWN block, or they bring values it
@@ -704,97 +709,96 @@ export function repairExactUniq(
         const left = wanted.get(block);
         if (left === undefined || left <= 0) continue;
         wanted.set(block, left - 1);
-        pool.push(i);
         poolSet.add(i);
       }
     }
   }
-  pool.sort((a, b) => a - b);
 
-  /*
-   * Pool value space + the present NON-pool tuples that lie entirely within it
-   * (the only tuples a rearranged pool row could clash with).
-   *
-   * This walks the whole run, so it is the one part of the repair whose size
-   * follows the DATASET rather than the collisions — and on a large run it was
-   * the part that died. Below the fingerprint threshold the set stays exact
-   * and small; above it the fingerprint ledger answers from disk instead.
-   */
-  /*
-   * From here to the first `render` is the repair, and on a large run it is most
-   * of the wall clock: measured at 6,000,000 rows, the scan took 13 s, sorting
-   * the piles 2 s, and everything below 56 s. It used to report nothing at all.
-   */
-  report.step(pool.length);
-  const poolColumns = resolvers.map((r) => pool.map((i) => r.resolve(i)));
-  const poolSpace = poolColumns.map((col) => new Set(col));
-  const inPoolSpace = (values: readonly string[]): boolean => {
-    for (let j = 0; j < k; j++) {
-      if (!poolSpace[j]?.has(values[j] ?? '')) return false;
+  // Settle one pool: the new values of its rows, or null when no arrangement was found.
+  const settle = (rows: Set<number>, arrange: ArrangePool): Map<number, string[]> | null => {
+    const pool = [...rows].sort((a, b) => a - b);
+    const poolSet = rows;
+
+    /*
+     * Pool value space + the present NON-pool tuples that lie entirely within it
+     * (the only tuples a rearranged pool row could clash with).
+     *
+     * This walks the whole run, so it is the one part of the repair whose size
+     * follows the DATASET rather than the collisions — and on a large run it was
+     * the part that died. Below the fingerprint threshold the set stays exact
+     * and small; above it the fingerprint ledger answers from disk instead.
+     */
+    /*
+     * From here to the first `render` is the repair, and on a large run it is most
+     * of the wall clock: measured at 6,000,000 rows, the scan took 13 s, sorting
+     * the piles 2 s, and everything below 56 s. It used to report nothing at all.
+     */
+    report.step(pool.length);
+    const poolColumns = resolvers.map((r) => pool.map((i) => r.resolve(i)));
+    const poolSpace = poolColumns.map((col) => new Set(col));
+    const inPoolSpace = (values: readonly string[]): boolean => {
+      for (let j = 0; j < k; j++) {
+        if (!poolSpace[j]?.has(values[j] ?? '')) return false;
+      }
+      return true;
+    };
+
+    /*
+     * The membership question, answered one of two ways.
+     *
+     * Small run (no fingerprint piles): derive every row's tuple once more and
+     * hold the in-space ones in a plain exact set — affordable below a million
+     * rows, and what keeps every existing small-config byte where it was.
+     *
+     * Large run: no structure at all. The sorted fingerprint piles on disk ARE
+     * the ledger, a query is a binary search of ~25 record-sized reads, and the
+     * answers are exact — with one one-sided caveat: a 64-bit collision can call
+     * a free tuple taken (the repair picks another), never a taken one free.
+     */
+    let forbidden: TakenRecords;
+    let ledger: FingerprintLedger | undefined;
+    if (fingerprint !== undefined) {
+      ledger = new FingerprintLedger(fingerprint.sorted, poolSet);
+      forbidden = ledger;
+    } else {
+      const seen = new Set<string>();
+      for (let i = 0; i < count; i++) {
+        if (poolSet.has(i)) continue; // pool rows are being reassigned
+        const values: string[] = [];
+        for (let j = 0; j < k; j++) values.push(resolvers[j]?.resolve(i) ?? '');
+        if (inPoolSpace(values)) seen.add(values.join(JOIN));
+      }
+      forbidden = seen;
     }
-    return true;
+
+    // 3. Arrange the pool's values into distinct tuples avoiding the present ones.
+    const arranged = arrange(poolColumns, { rows: pool, blockOf }, forbidden, report);
+    ledger?.close();
+    return arranged && new Map(pool.map((row, m) => [row, arranged.map((col) => col[m] ?? '')]));
   };
 
-  /*
-   * The membership question, answered one of two ways.
-   *
-   * Small run (no fingerprint piles): derive every row's tuple once more and
-   * hold the in-space ones in a plain exact set — affordable below a million
-   * rows, and what keeps every existing small-config byte where it was.
-   *
-   * Large run: no structure at all. The sorted fingerprint piles on disk ARE
-   * the ledger, a query is a binary search of ~25 record-sized reads, and the
-   * answers are exact — with one one-sided caveat: a 64-bit collision can call
-   * a free tuple taken (the repair picks another), never a taken one free.
-   */
-  let forbidden: { has(key: string): boolean };
-  let ledger: FingerprintLedger | undefined;
-  if (fingerprint !== undefined) {
-    ledger = new FingerprintLedger(fingerprint.sorted, poolSet);
-    forbidden = ledger;
-  } else {
-    const seen = new Set<string>();
-    for (let i = 0; i < count; i++) {
-      if (poolSet.has(i)) continue; // pool rows are being reassigned
-      const values: string[] = [];
-      for (let j = 0; j < k; j++) values.push(resolvers[j]?.resolve(i) ?? '');
-      if (inPoolSpace(values)) seen.add(values.join(JOIN));
+  let override = settle(poolSet, arrangeEachBlock);
+  if (override === null && blockOf !== undefined && each !== undefined) {
+    // The rows of a block have nothing left to trade, and a column may ask less than the block does:
+    // its value may come from any row of its class. Every row is looked at when the even walk does not meet enough of them: the children
+    // of one parent value can be a few rows of thousands.
+    const stride = Math.max(1, Math.floor(count / Math.max(1, donorTarget)));
+    let left = donorTarget;
+    for (let first = 0; first < stride && left > 0; first++) {
+      for (let i = first; i < count && left > 0; i += stride) {
+        if (poolSet.has(i) || blockOf(i) === OUTSIDE_BLOCK) continue;
+        poolSet.add(i);
+        left--;
+      }
     }
-    forbidden = seen;
+    override = settle(poolSet, arrangeAcrossBlocks(each));
   }
-
-  // 3. Arrange the pool's values into distinct tuples avoiding the present ones.
-  //    One block at a time when the group has a switch member: values only ever
-  //    move among rows that were allowed to hold them.
-  const override = new Map<number, string[]>();
-  const blocks = new Map<string, number[]>();
-  pool.forEach((rowIndex, m) => {
-    const block = blockOf === undefined ? '' : blockOf(rowIndex);
-    const held = blocks.get(block);
-    if (held) held.push(m);
-    else blocks.set(block, [m]);
-  });
-  //    What the blocks before it were given is taken too: two blocks can hold the same values,
-  //    and arranged without a word of each other they handed out one record twice.
-  const placed = new Set<string>();
-  const taken = { has: (key: string): boolean => forbidden.has(key) || placed.has(key) };
-  for (const positions of blocks.values()) {
-    const columns = poolColumns.map((col) => positions.map((m) => col[m] ?? ''));
-    const arranged = arrangeAvoiding(columns, taken, positions.length, report);
-    if (arranged === null) {
-      ledger?.close();
-      dropFingerprints();
-      throw new ExactUniqRepairNeeded(excess.length, label);
-    }
-    positions.forEach((m, at) => {
-      const record = arranged.map((col) => col[at] ?? '');
-      override.set(pool[m] ?? 0, record);
-      if (blocks.size > 1) placed.add(record.join(JOIN));
-    });
+  if (override === null) {
+    dropFingerprints();
+    throw new ExactUniqRepairNeeded(excess.length, label);
   }
 
   report.finish();
-  ledger?.close();
   dropFingerprints();
 
   if (plan?.onComputed) {
@@ -804,6 +808,12 @@ export function repairExactUniq(
   }
   return applyOverride(resolvers, override);
 }
+
+/** Names the block of a row — see `repairExactUniq`. */
+export type BlockOfRow = (row: number) => string;
+
+/** The block of the rows that are not in the group at all: they give nothing and take nothing. */
+export const OUTSIDE_BLOCK = '\u0000';
 
 /** The plain object form of an override, as it travels between threads. */
 function toOverride(moved: Readonly<Record<string, readonly string[]>>): Map<number, string[]> {
@@ -832,121 +842,4 @@ function applyOverride(
     };
   });
   return out;
-}
-
-/**
- * Rearrange each column (a permutation of its freed multiset) so the E tuples
- * are distinct AND none is in `forbidden`. Small E → an O(E²) swap repair on
- * top of `arrangeUnique`. Returns the arranged columns, or null if it can't.
- */
-function arrangeAvoiding(
-  columns: readonly (readonly string[])[],
-  // Only ever asked, never added to — so anything that can answer will do, and
-  // a plain Set still satisfies it.
-  forbidden: { has(key: string): boolean },
-  size: number,
-  report?: RepairReport,
-): string[][] | null {
-  const k = columns.length;
-  if (size === 0 || k === 0) return columns.map((c) => [...c]);
-
-  // Said BEFORE the first deal, not after it. `arrangeUnique` below is itself
-  // seconds of work on a large pool, and a watcher that only heard from the
-  // sweep loop would sit on a stale `uniq-sort` throughout it — the phase name
-  // is the part that answers "what is it doing", and it costs one report.
-  report?.step(size);
-  const arr = arrangeUnique(columns).columns; // distinct among themselves
-  const rows: string[][] = Array.from({ length: size }, (_, i) => arr.map((c) => c[i] ?? ''));
-  const keyOf = (row: readonly string[]): string => row.join(JOIN);
-
-  /*
-   * The pass that costs the most, and used to say nothing at all.
-   *
-   * It USED to be most of the run: measured on 6,000,000 rows over 900,000,000
-   * possible pairs it took 50 to 62 s of 88 to 99, more than the other three
-   * phases together, and said nothing at all while it did. Anyone watching had
-   * a minute of a file that did not move and no way to tell a long repair from
-   * a hung process. Since the deal draws from a heap instead of re-sorting the
-   * value pool per group it is 7 s of 40 — the reporting is what is left, and
-   * it is worth keeping: the pool grows with the collisions, not with `count`,
-   * so a tight enough config can still spend real time in here.
-   *
-   * Measure this on a run that STAYS INSIDE the repair cap. A denser config
-   * throws `ExactUniqRepairNeeded` and falls back to the in-memory engine, and
-   * the seconds it spent here are then seconds of work thrown away — timing
-   * that run measures the fallback, not this.
-   *
-   * Reported per row of the pool rather than per sweep: a sweep is quadratic in
-   * the pool, so on a large one there may only ever be a single sweep and a
-   * per-sweep report would fire once.
-   */
-  const reportEvery = Math.max(1, Math.floor(size / 200));
-  for (let sweep = 0; sweep < 32; sweep++) {
-    // Each sweep is another `size` units taken on, so the scale grows with the
-    // work instead of the counter restarting inside the phase.
-    if (sweep > 0) report?.step(size);
-    const counts = new Map<string, number>();
-    for (const row of rows) counts.set(keyOf(row), (counts.get(keyOf(row)) ?? 0) + 1);
-    const bad = (key: string): boolean => (counts.get(key) ?? 0) > 1 || forbidden.has(key);
-
-    let improved = false;
-    for (let i = 0; i < size; i++) {
-      if (i % reportEvery === 0) report?.at(i);
-      const ri = rows[i];
-      if (!ri) continue;
-      // `ri` is fixed for the whole partner scan below, so its key and its
-      // verdict are computed once. They used to be rebuilt — a `join` over
-      // every column — on every candidate partner.
-      const kri = keyOf(ri);
-      if (!bad(kri)) continue;
-      let done = false;
-      for (let col = 0; col < k && !done; col++) {
-        for (let j = 0; j < size && !done; j++) {
-          const rj = rows[j];
-          if (j === i || !rj || ri[col] === rj[col]) continue;
-          const ni = ri.slice();
-          const nj = rj.slice();
-          ni[col] = rj[col] ?? '';
-          nj[col] = ri[col] ?? '';
-          const krj = keyOf(rj);
-          const kni = keyOf(ni);
-          const knj = keyOf(nj);
-          // `ri` is bad — that is why we are scanning for a partner at all —
-          // so its contribution is a fixed 1.
-          const beforeBad = 1 + (bad(krj) ? 1 : 0);
-          // The swap moves exactly two rows, so only four tallies can change.
-          // This used to copy the whole `counts` map to find that out — an
-          // O(rows) allocation inside the innermost loop, which made a sweep
-          // cubic in the row count and turned 19,000 rows into a hang.
-          const after = (key: string): number =>
-            (counts.get(key) ?? 0) +
-            (key === kni ? 1 : 0) +
-            (key === knj ? 1 : 0) -
-            (key === kri ? 1 : 0) -
-            (key === krj ? 1 : 0);
-          const badTrial = (key: string): boolean => after(key) > 1 || forbidden.has(key);
-          const afterBad = (badTrial(kni) ? 1 : 0) + (badTrial(knj) ? 1 : 0);
-          if (afterBad < beforeBad) {
-            rows[i] = ni;
-            rows[j] = nj;
-            counts.set(kri, (counts.get(kri) ?? 0) - 1);
-            counts.set(krj, (counts.get(krj) ?? 0) - 1);
-            counts.set(kni, (counts.get(kni) ?? 0) + 1);
-            counts.set(knj, (counts.get(knj) ?? 0) + 1);
-            improved = true;
-            done = true;
-          }
-        }
-      }
-    }
-    if (!improved) break;
-  }
-
-  const finalCounts = new Map<string, number>();
-  for (const row of rows) finalCounts.set(keyOf(row), (finalCounts.get(keyOf(row)) ?? 0) + 1);
-  for (const row of rows) {
-    const key = keyOf(row);
-    if ((finalCounts.get(key) ?? 0) > 1 || forbidden.has(key)) return null;
-  }
-  return columns.map((_, j) => rows.map((row) => row[j] ?? ''));
 }

@@ -249,8 +249,8 @@ function hasWeightedChoice(gen: GenSpec, known: KnownPacks | undefined): boolean
  *
  * A single drawn value — alone or with literals glued to it — is taken from a pool without
  * replacement, and the pool and the taken-set span the whole column. A compound is laid out on
- * disk from its lists of values, so a field that is not a `text` list and a compound under a
- * `parent=` have nothing to lay out from. Both used to be named for the exact engine, whose build
+ * disk from its lists of values, so a field that is not a `text` list, one that walks its list down
+ * the file and a compound under a `parent=` have nothing to lay out from. The first and the last used to be named for the exact engine, whose build
  * refused them and handed the run to this one in silence — and past the row count where a run
  * splits into parts, three of the five implementations exited 1.
  */
@@ -263,6 +263,10 @@ function memoryUniq(specs: readonly SequenceSpec[]): string | undefined {
     const other = fields.find((f) => f.gen.type !== 'text');
     if (other !== undefined) {
       return `uniq="true" on "${spec.name}", whose field "${other.name}" is not a text list`;
+    }
+    const walked = fields.find((f) => f.gen.attrs['order'] === 'sequential');
+    if (walked !== undefined) {
+      return `uniq="true" on "${spec.name}", whose field "${walked.name}" is walked in order`;
     }
   }
   return undefined;

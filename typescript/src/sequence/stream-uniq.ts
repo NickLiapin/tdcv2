@@ -6,10 +6,10 @@
  * tuples distinct while every column keeps the multiset it drew.
  */
 
-import { boundColumns } from './bound-columns.js';
-import { repairExactUniq } from './exact-uniq.js';
+import { OUTSIDE_BLOCK, repairExactUniq } from './exact-uniq.js';
 import { sequenceValueAt } from './index.js';
 import { movedCells } from './settled-cells.js';
+import { blockKey, tiesOfGroup } from './uniq-blocks.js';
 import type { UniqArrangement } from './build.js';
 import type { Sequence, SequenceBuildOptions, SequenceSpec } from './index.js';
 
@@ -74,16 +74,10 @@ export function applyEnvUniq(
       spec?.switchSpec !== undefined
     );
   };
-  // The columns the members answer to (`boundColumns`). Empty for an ordinary group, and then
-  // every row may trade with every other.
-  const subjects = [
-    ...new Set(
-      members.flatMap((name) =>
-        boundColumns(specByName.get(name), options.inject, (n) => registry[n] !== undefined),
-      ),
-    ),
-  ];
-  const carrier = members.find((name) => canBeEmpty(name) && !subjects.includes(name));
+  // What the members answer to (`bound-columns.ts`). Nothing for an ordinary group, and then every
+  // row may trade with every other.
+  const ties = tiesOfGroup(members, specByName, options.inject, (n) => registry[n] !== undefined);
+  const carrier = members.find((name) => canBeEmpty(name) && !ties.read.has(name));
   // The columns as drawn, captured before the repaired ones replace them.
   const drawn = members.filter(canBeEmpty).map((name) => registry[name]);
   const outside =
@@ -91,32 +85,27 @@ export function applyEnvUniq(
       ? undefined
       : (i: number): boolean =>
           drawn.some((seq) => seq === undefined || sequenceValueAt(seq, i) === undefined);
-  const PRIVATE = '\u0000';
   const resolvers = members.map((name) => {
     const original = registry[name];
     return {
       id: name,
       resolve: (i: number): string =>
         name === carrier && outside?.(i) === true
-          ? `${PRIVATE}${String(i)}`
+          ? `${OUTSIDE_BLOCK}${String(i)}`
           : original
             ? (sequenceValueAt(original, i) ?? '')
             : '',
     };
   });
 
-  const subjectOf =
-    subjects.length === 0
-      ? undefined
-      : (() => {
-          const columns = subjects.map((name) => registry[name]);
-          return (row: number): string =>
-            JSON.stringify(columns.map((seq) => (seq ? (sequenceValueAt(seq, row) ?? '') : '')));
-        })();
+  // The columns as they stand now: a member is replaced below, and its block has to be asked of
+  // what it drew.
+  const before = { ...registry };
+  const key = blockKey(ties.all, before);
   const blockOf =
     outside === undefined
-      ? subjectOf
-      : (row: number): string => (outside(row) ? PRIVATE : (subjectOf?.(row) ?? ''));
+      ? key && ((row: number): string => key(row, row))
+      : (row: number): string => (outside(row) ? OUTSIDE_BLOCK : (key?.(row, row) ?? ''));
 
   /*
    * Either work the arrangement out, or be told it.
@@ -150,6 +139,7 @@ export function applyEnvUniq(
         options.onUniqPlan?.(label, arrangement);
       },
     },
+    key && ties.each.map((tie) => blockKey(tie, before)),
   );
   for (const name of members) {
     const seq = repaired[name];
@@ -165,7 +155,7 @@ export function applyEnvUniq(
             values: [],
             resolve: (i) => {
               const v = sequenceValueAt(seq, i);
-              const own = v === '' ? outside(i) : v?.startsWith(PRIVATE) === true;
+              const own = v === '' ? outside(i) : v?.startsWith(OUTSIDE_BLOCK) === true;
               return own ? sequenceValueAt(original, i) : v;
             },
           }

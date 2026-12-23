@@ -14,7 +14,7 @@
  *   - a `<switch>` may ONLY MOVE BETWEEN ROWS WITH THE SAME SUBJECT — its value
  *     answers the subject of its own row, and a free swap would put a male name
  *     in a female row — and so may anything else that reads a column of its row
- *     to decide what to print (`boundColumns`);
+ *     to decide what to print (`tiesOf`);
  *   - a `<compute>` may not, and never joins: it is a function of other columns
  *     in the same row (TDC218);
  *   - a compound may not: it owns a field per gen, not one column (TDC129).
@@ -22,7 +22,6 @@
 
 import { seekableGen } from '../prng/seekable.js';
 
-import { boundColumns } from './bound-columns.js';
 import { buildGenValues } from './build.js';
 import { composesOwnValue } from './composed.js';
 import type { SequenceBuildContext } from './context.js';
@@ -33,7 +32,7 @@ import type { CellNotes } from './cell-notes.js';
 import { listSeparator, type Separator, soleItem } from './list-items.js';
 import { type DrawnCell, keepsInstants, movedCells, redrawnCells } from './settled-cells.js';
 import { uniqGroupMessage } from './uniq.js';
-import { arrangeInBlocks, blocksBy } from './uniq-blocks.js';
+import { arrangeInBlocks, blockKey, blocksBy, tiesOfGroup } from './uniq-blocks.js';
 import {
   type CaseSpec,
   type CellInstant,
@@ -95,14 +94,14 @@ export function enforceEnvUniq(
     // What each member answers to in its row, and so which rows may trade with which. A member
     // that another one reads is held back too: the blocks were cut by its values.
     const has = (name: string): boolean => registry[name] !== undefined;
-    const read = members.map((name) => boundColumns(specByName.get(name), inject, has));
-    const subjects = [...new Set(read.flat())];
+    const ties = tiesOfGroup(members, specByName, inject, has);
     const { columns, distinct } = arrangeInBlocks(
       members.map((name) => rows.map((i) => registry[name]?.values[i] ?? '')),
-      {
-        blocks: blocksBy(rows, subjects, registry),
-        free: members.map((name, m) => read[m]?.length === 0 && !subjects.includes(name)),
-      },
+      blocksBy(
+        rows,
+        blockKey(ties.all, registry),
+        ties.each.map((tie) => blockKey(tie, registry)),
+      ),
     );
     if (distinct < rows.length) throw new Error(uniqGroupMessage(label, rows.length, distinct));
 
