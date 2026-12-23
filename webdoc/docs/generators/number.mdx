@@ -178,6 +178,9 @@ so the numbers are identical — only the width changes:
 The numbers didn't change — they were just padded to four digits. In this padding
 mode a leading zero is allowed by default (so a short value can reach the width).
 
+The minus counts as one of the characters and always comes first: `-45` at `length="4"` is `-045`.
+Leading zeros in the range itself count digits only, so `value="-05..05"` gives `-03` and `05`.
+
 ## `decimals` — a fractional column
 
 **Problem.** A price, a rate, a measurement. `value="1..999"` gives you whole numbers;

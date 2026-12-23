@@ -156,6 +156,10 @@ precios, porcentajes o cualquier magnitud medida que se mueve en fracciones:
 7.99`}
 </Terminal>
 
+Cada fila lleva tantos decimales como la escritura más larga de las dos, así que un incremento desde
+`value="1.00"` imprime `1.00`, `2.00`, `3.00`. Un contador es exacto en todo el rango de 64 bits, y la
+ejecución se detiene cuando no puede seguir.
+
 ## Determinista por diseño
 
 Los contadores nunca tocan el motor aleatorio, así que la misma configuración produce

@@ -182,6 +182,9 @@ Los números no cambiaron — nada más se rellenaron a cuatro dígitos. En este
 relleno se permite un cero inicial por omisión (para que un valor corto pueda
 alcanzar el ancho).
 
+El signo menos cuenta como un carácter y siempre va primero: `-45` con `length="4"` es `-045`. Los ceros
+a la izquierda del propio rango cuentan solo dígitos, así que `value="-05..05"` da `-03` y `05`.
+
 ## `decimals` — una columna fraccionaria
 
 **Problema.** Un precio, una tasa, una medición. `value="1..999"` da números enteros;

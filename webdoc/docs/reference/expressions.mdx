@@ -69,6 +69,8 @@ is compared as a word and matches nothing**, so `check` looks for typos:
   [TDC216](errors.mdx), and the run goes on with a branch that no row takes.
 - For a column drawn from a pack or a file, the config does not list the values, so a
   misspelled word is not reported.
+- A word one slip away from a column's name (`Pirce` beside a column `Price`) is a warning,
+  [TDC330](errors.mdx). If the word itself is meant, put it in quotes: `'Pirce'`.
 
 ## Whole numbers
 
@@ -113,6 +115,15 @@ mean an identifier rather than a number.
 
 One edge worth knowing: −2⁶³ can be reached by arithmetic but not written as a literal, since
 `-9223372036854775808` is a minus sign applied to a magnitude one past the largest positive.
+
+## Fractions
+
+A fraction is printed with the shortest digits that read back as the same number, so `0.1 + 0.2` is
+`0.30000000000000004`. An exponent appears only from `1e+21` up and below `1e-6`. `decimals=` on the
+[formula](../generators/formula.mdx) rounds the result.
+
+A text column takes part in arithmetic when its text is a number: `42`, `.5`, `1e3`, `0x10`. Text such
+as `1,5` or `1 000` is not one.
 
 ## Operators
 
@@ -361,8 +372,8 @@ What the mode costs, and what it refuses:
 - `mode="sequential"` together with `engine="2"` or `engine="3"` is refused, naming both
   attributes. Those engines resolve any row without the one before it — that is their
   design — so the two cannot both be honoured.
-- `prev()` inside an `if=` is refused as well, and so is `prev()` inside a `filter=` or an
-  assert — a condition is answered per row, and the engine answering it may take the rows in
+- `prev()` inside an `if=` is refused as well (`TDC331`), and so is `prev()` inside a `filter=`, an
+  assert or a distribution parameter — a condition is answered per row, and the engine answering it may take the rows in
   any order. The refusal says so rather than pointing at `mode="sequential"`, which in this
   case is already there. Compute the lookback in a `<gen type="formula">` and test that
   column instead.
@@ -378,6 +389,9 @@ and compared with `==`, the field is that joined text. The list functions read i
 instead: `sum`, `mean`, `median`, `stddev`, `count`, `at`, `join`, `min` and `max`, handed the
 column by name, get its elements. The fields of a [per-row pool](../pools/per-row.mdx) read the
 same way.
+
+An empty list has a `count` and a `sum` of `0`. It has no `mean`, `median`, `stddev`, `min` or `max`, so
+those leave the cell empty, and a condition on them is false.
 
 A list stays a list wherever it comes from: a field of a compound sequence
 (`count(P.tags)`), an `if=` branch, a `<mix>` or a `<switch>`, a pool. And you can ask about it

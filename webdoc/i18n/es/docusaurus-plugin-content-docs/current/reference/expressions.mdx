@@ -71,6 +71,8 @@ busca erratas:
   [TDC216](errors.mdx), y la corrida sigue con una rama que ninguna fila toma.
 - En una columna que sale de un pack o de un archivo, el config no enumera los valores, así que
   una palabra mal escrita no se notifica.
+- Una palabra a una errata del nombre de una columna (`Pirce` junto a una columna `Price`) es una
+  advertencia, [TDC330](errors.mdx). Si se quiere la palabra misma, va entre comillas: `'Pirce'`.
 
 ## Números enteros
 
@@ -117,6 +119,15 @@ y no un número, escríbalo como texto.
 Un borde que conviene saber: −2⁶³ se alcanza con aritmética pero no se escribe como literal,
 porque `-9223372036854775808` es un signo menos aplicado a una magnitud que supera en uno al mayor
 positivo.
+
+## Fracciones
+
+Una fracción se imprime con los dígitos más cortos que se leen de vuelta como el mismo número, así que
+`0.1 + 0.2` es `0.30000000000000004`. El exponente aparece solo desde `1e+21` y por debajo de `1e-6`.
+`decimals=` en la [fórmula](../generators/formula.mdx) redondea el resultado.
+
+Una columna de texto entra en la aritmética cuando su texto es un número: `42`, `.5`, `1e3`, `0x10`. Un
+texto como `1,5` o `1 000` no lo es.
 
 ## Operadores
 
@@ -369,8 +380,8 @@ Lo que cuesta el modo, y lo que rechaza:
 - `mode="sequential"` junto con `engine="2"` o `engine="3"` se rechaza, nombrando **ambos**
   atributos. Esos motores resuelven cualquier fila sin la anterior — ese es su diseño — así
   que no se pueden cumplir las dos cosas.
-- `prev()` dentro de un `if=` también se rechaza, igual que `prev()` dentro de un `filter=`
-  o de un `<assert>`: una condición se responde por fila, y el motor que la responde puede
+- `prev()` dentro de un `if=` también se rechaza (`TDC331`), igual que `prev()` dentro de un
+  `filter=`, de un `<assert>` o de un parámetro de distribución: una condición se responde por fila, y el motor que la responde puede
   tomar las filas en cualquier orden. El rechazo lo dice así, en lugar de señalar
   `mode="sequential"`, que en este caso ya está puesto. Calcule el valor anterior en un
   `<gen type="formula">` y pruebe esa columna.
@@ -386,6 +397,9 @@ imprimirse, y al compararse con `==`, el campo es ese texto unido. Las funciones
 como lista: `sum`, `mean`, `median`, `stddev`, `count`, `at`, `join`, `min` y `max`, al recibir
 la columna por su nombre, reciben sus elementos. Los campos de un
 [pool por fila](../pools/per-row.mdx) se leen igual.
+
+Una lista vacía tiene `count` y `sum` iguales a `0`. No tiene `mean`, `median`, `stddev`, `min` ni `max`:
+la celda queda vacía, y una condición sobre ellos es falsa.
 
 Una lista sigue siendo lista venga de donde venga: de un campo de una secuencia compuesta
 (`count(P.tags)`), de una rama `if=`, de un `<mix>` o un `<switch>`, de un pool. Y se puede

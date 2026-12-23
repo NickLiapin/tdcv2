@@ -154,6 +154,10 @@ percentages, or any measured quantity that moves in fractions:
 7.99`}
 </Terminal>
 
+Every row has as many decimals as the longer of the two is written with, so an increment from
+`value="1.00"` prints `1.00`, `2.00`, `3.00`. A counter is exact over the whole 64-bit range, and the run
+stops when it cannot go further.
+
 ## Deterministic by design
 
 Counters never touch the random engine, so the same config produces the same run
