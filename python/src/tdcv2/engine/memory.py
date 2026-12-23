@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import math
 from array import array
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -39,6 +39,7 @@ from ..generators import (
 )
 from ..generators import repeat as repeat_gen
 from ..generators import stat as stat_gen
+from ..generators.date_offset import NO_DATE, Instant
 from ..lib.text import split_list
 from ..model.config import Config, Gen, Group, Line, SequenceSpec
 from ..packs import DataPacks, Entry, template_paths
@@ -46,9 +47,11 @@ from ..pattern import gen as patterns
 from ..prng import permute, seekable
 from ..prng.prng import Sfc32, create
 from ..prng.seekable import open_unit
-from ..sequence import assertions, list_items, uniq_simple
+from ..sequence import assertions, list_items, settled_cells, uniq_simple
+from ..sequence import instants as instants_mod
 from ..sequence import pool as pool_mod
 from ..sequence import uniq as uniq_lib
+from ..sequence.cell_notes import CellNotes, move_note, notes_like, notes_of
 from ..sequence.composed import (
     composes_own_value,
     field_gens,
@@ -56,6 +59,7 @@ from ..sequence.composed import (
     uniq_fields,
     uniq_needs_column,
 )
+from ..sequence.instants import DateKeeper
 from ..stats import dist_params, timeseries
 from ..stats import distribution as dist
 from . import (
@@ -190,7 +194,7 @@ class _Run:
     per_row: bool = False
     #: The instants a finished column kept, by name — ``None`` for a column that keeps none. What a
     #: date offset inside a ``<case>`` or an ``if=`` branch measures from.
-    instants_of: Callable[[str], list[int | None] | None] | None = None
+    instants_of: Callable[[str], date_offset_gen.Instants | None] | None = None
     #: The run's http columns. A ``type="http"`` generator asks it for its column and waits for
     #: the batches it needs, right where the column is built — so a column declared below reads
     #: the real answer. Absent, an http generator refuses rather than emit silent placeholders.
@@ -346,6 +350,7 @@ def build_pool_tables(
     it so.
     """
     tables: dict[str, pool_mod.PoolTable] = {}
+    measured = instants_mod.measured_pool_fields(config)
     for spec in config.pools:
         if not spec.name or spec.count < 1:
             continue  # the validator already said so
@@ -360,6 +365,7 @@ def build_pool_tables(
             now_millis,
             base_dir,
             tables,
+            measured[spec.name],
         )
     return tables
 
@@ -373,13 +379,15 @@ def build_pool_table(
     now_millis: int,
     base_dir: Path | None,
     tables: dict[str, pool_mod.PoolTable],
+    measured: Collection[str],
     outer: row_pool_mod.RowColumns | None = None,
 ) -> pool_mod.PoolTable:
     """One pool's table: ``count`` members of ``pool`` built from ``seed``.
 
     Shared by the run-wide pools above and by a per-row pool, which calls it once per row with
     that row's size, a seed keyed by the row, and the row's own columns as ``outer`` — so the two
-    kinds of pool cannot drift apart in what a member may hold.
+    kinds of pool cannot drift apart in what a member may hold. ``measured`` names the fields
+    somebody outside measures a date from.
     """
     if count < 1:
         return pool_mod.PoolTable(pool.name, 0, [], {})
@@ -395,8 +403,18 @@ def build_pool_table(
         pools=[],
     )
     items: dict[str, Callable[[int], list[str]]] = {}
+    dates: dict[str, list[Instant]] = {}
     built = _build_columns(
-        inner, count, packs, now_millis, base_dir, tables, outer=outer, lists=items
+        inner,
+        count,
+        packs,
+        now_millis,
+        base_dir,
+        tables,
+        outer=outer,
+        lists=items,
+        instants=dates,
+        measured_outside=measured,
     )
     fields: list[str] = []
     columns: dict[str, list[str]] = {}
@@ -409,13 +427,14 @@ def build_pool_table(
             fields.append(key)
             columns[key] = [v or "" for v in values]
     lists = {name: items[name] for name in fields if name in items}
-    return pool_mod.PoolTable(pool.name, count, fields, columns, lists)
+    instants = {name: dates[name] for name in fields if name in measured and name in dates}
+    return pool_mod.PoolTable(pool.name, count, fields, columns, lists, instants)
 
 
 def _register_row_pool(
     spec: SequenceSpec,
     columns: dict[str, list[str | None]],
-    instants: dict[str, list[int | None]],
+    instants: dict[str, list[Instant]],
     count: int,
     config: Config,
     packs: DataPacks,
@@ -485,9 +504,11 @@ def row_pool_access(
     columns by element.
     """
 
+    dates = instants_mod.row_pool_dates(spec, config.sequences)
+
     def build_one(pool, size: int, seed: str, outer) -> pool_mod.PoolTable:
         return build_pool_table(
-            pool, size, seed, config, packs, now_millis, base_dir, tables, outer
+            pool, size, seed, config, packs, now_millis, base_dir, tables, dates.kept, outer
         )
 
     above = [name for name in declared if not name.startswith("_")]
@@ -508,6 +529,7 @@ def row_pool_access(
             max_members,
             fields,
             list_fields,
+            dates,
         )
     return row_pool_mod.RowPoolAccess(
         spec,
@@ -520,6 +542,7 @@ def row_pool_access(
         max_members,
         fields,
         list_fields,
+        dates,
     )
 
 
@@ -745,6 +768,8 @@ def _pool_reference(
     spec: SequenceSpec,
     columns: dict[str, list[str | None]],
     lists: dict[str, Callable[[int], list[str]]],
+    instants: dict[str, list[Instant]],
+    measured: Collection[str],
     mask: list[bool],
     count: int,
     tables: dict[str, pool_mod.PoolTable],
@@ -780,6 +805,8 @@ def _pool_reference(
             columns[key] = [group_pool_mod.member_text(member, field_name) for member in taken]
             if field_name in lived.list_fields:
                 lists[key] = lambda row, f=field_name: group_pool_mod.member_items(taken[row], f)
+            if key in measured:
+                instants[key] = [group_pool_mod.member_instant(m, field_name) for m in taken]
         return
     table = tables.get(pool_name)
     if table is None or table.count < 1:
@@ -838,6 +865,9 @@ def _pool_reference(
         items = table.lists.get(field_name)
         if items is not None:
             lists[key] = lambda row, items=items: [] if members[row] < 0 else items(members[row])
+        # And the member's own date, whatever the pool printed it as.
+        if key in measured:
+            instants[key] = [None if m < 0 else table.instant(field_name, m) for m in members]
 
 
 # ── columns ─────────────────────────────────────────────────────────────────────────────────
@@ -852,7 +882,16 @@ def build_body(
     """The columns of a pack generator's body, or of some of its sequences: see
     ``engine/pack_generator.py``."""
     return _build_columns(
-        run.config, count, run.packs, run.now_millis, run.base_dir, {}, lists=lists, body=body
+        run.config,
+        count,
+        run.packs,
+        run.now_millis,
+        run.base_dir,
+        {},
+        lists=lists,
+        instants=body.instants,
+        measured_outside=body.measured,
+        body=body,
     )
 
 
@@ -866,6 +905,8 @@ def _build_columns(
     outer: row_pool_mod.RowColumns | None = None,
     lists: dict[str, Callable[[int], list[str]]] | None = None,
     row_pools: dict[str, row_pool_mod.RowPoolAccess] | None = None,
+    instants: dict[str, list[Instant]] | None = None,
+    measured_outside: Collection[str] = (),
     body: pack_generator.Build | None = None,
 ) -> dict[str, list[str | None]]:
     """Every column materialized.
@@ -876,12 +917,15 @@ def _build_columns(
     ``outer`` is the ROW a per-row pool is built inside — one value each, the row's own, the
     instant a date column kept and the elements of a list. A member reads a name that is not one
     of its fields from there: the visit after the patient's own admission. The validator has made
-    sure none of them is also a field (TDC320). ``lists`` and ``row_pools`` are filled for the
-    caller: the list columns' elements, and the per-row pools an ``each`` walks. ``body`` makes this
-    the build of a pack generator's body, or of some of its sequences.
+    sure none of them is also a field (TDC320). ``lists``, ``row_pools`` and ``instants`` are
+    filled for the caller: the list columns' elements, the per-row pools an ``each`` walks, and
+    the dates of the columns measured from — here or, for a pool's fields, by somebody outside it
+    (``measured_outside``). ``body`` makes this the build of a pack generator's body, or of some of
+    its sequences.
     """
     lists = {} if lists is None else lists
     row_pools = {} if row_pools is None else row_pools
+    instants = {} if instants is None else instants
     # Before a single row exists: can the uniq groups cover `count` at all? The post-build check
     # asks the same question over the finished columns, which means reaching it costs the
     # allocation this refusal is meant to save.
@@ -892,17 +936,16 @@ def _build_columns(
     # the first time any of them is reached: a later member needs the picks of the ones
     # before it, and a pick is not a column to read back.
     pool_group_picks: dict[str, list[int]] = {}
-    # The REAL value behind a date column's text, for the columns some offset measures from.
+    # The REAL value behind a date's text, for the columns some offset measures from.
     #
     # A date cell holds a PRESENTATION: `02/03/2026` in an en locale, `03.02.2026` in a ru one,
     # `March 2` under format="MMMM D". Reading a date back out of that is guesswork at best and
     # impossible at worst — the last form has thrown the year away. So the column that produced
-    # it keeps what it actually generated, and an offset measures from THAT. Only the columns
-    # named by some `of=` are kept, so a config with no offset in it pays nothing.
-    instants: dict[str, list[int | None]] = {} if body is None else body.instants
+    # it keeps what it actually generated, and an offset measures from THAT (`instants`). Only the
+    # columns named by some `of=` are kept, so a config with no offset in it pays nothing.
+    # An offset inside a `<case>` or an `if=` branch counts too, and so does one outside.
     siblings = config.sequences if body is None else body.siblings
-    # An offset inside a `<case>` or an `if=` branch counts too.
-    wants_instant = branch_derived.offset_sources(siblings)
+    measured = instants_mod.measured_columns(siblings).union(measured_outside)
 
     # The built-ins first. They are positional, consume no randomness, and are therefore identical
     # for a given count no matter what else the config does. `_last` and `_total` speak for the RUN:
@@ -998,6 +1041,8 @@ def _build_columns(
                 spec,
                 columns,
                 lists,
+                instants,
+                measured,
                 mask,
                 count,
                 tables,
@@ -1043,7 +1088,7 @@ def _build_columns(
                     count,
                     config.seed,
                     config.locale,
-                    name in wants_instant,
+                    name in measured,
                     columns,
                     None if spec.parent is None else mask,
                 )
@@ -1054,18 +1099,19 @@ def _build_columns(
                     instants[name] = [t if mask[i] else None for i, t in enumerate(own)]
             continue
 
+        dates = DateKeeper(instants, measured, spec.name or "")
         if spec.is_composed:
-            _composed(spec, columns, lists, rows, applicable, count, spec_run)
+            _composed(spec, columns, lists, dates, rows, applicable, count, spec_run)
             continue
 
         if spec.is_compound:
-            _compound(spec, columns, lists, rows, applicable, count, spec_run)
+            _compound(spec, columns, lists, dates, rows, applicable, count, spec_run)
             continue
         if spec.is_mix:
-            _mix_column(spec, columns, lists, rows, applicable, count, spec_run)
+            _mix_column(spec, columns, lists, dates, rows, applicable, count, spec_run)
             continue
         if spec.is_switch:
-            _switch_column(spec, columns, lists, rows, count, spec_run)
+            _switch_column(spec, columns, lists, dates, rows, count, spec_run)
             continue
         if spec.is_computed:
             # Derived, not drawn: no PRNG at all. A check digit is a function of the values
@@ -1078,7 +1124,7 @@ def _build_columns(
             ]
             continue
         if spec.is_conditional:
-            _conditional(spec, count, spec_run, columns, lists)
+            _conditional(spec, count, spec_run, columns, lists, dates)
             continue
 
         assert spec.gen is not None
@@ -1088,9 +1134,15 @@ def _build_columns(
             # generator, because this is the only place the sibling columns exist.
             name = spec.name or ""
             produced = _dynamic_template(
-                spec.gen, name, rows, lambda row: _row_lookup(columns, row), spec_run
+                spec.gen,
+                name,
+                rows,
+                lambda row: _row_lookup(columns, row),
+                spec_run,
+                dates.of_value(),
             )
             columns[name] = _spread(rows, produced, count)
+            dates.publish(rows, count)
             _list_items(name, spec.gen, columns, lists)
             continue
 
@@ -1122,8 +1174,7 @@ def _build_columns(
             applicable,
             count,
             spec_run,
-            instants,
-            (spec.name or "") in wants_instant,
+            dates,
         )
         _list_items(spec.name or "", spec.gen, columns, lists)
         drawn = drawn_gen(spec, siblings)
@@ -1165,6 +1216,7 @@ def _composed(
     spec: SequenceSpec,
     columns,
     lists: dict[str, Callable[[int], list[str]]],
+    dates: DateKeeper,
     rows: list[int],
     applicable: int,
     count: int,
@@ -1178,6 +1230,7 @@ def _composed(
     assert spec.items is not None
     composed = [""] * applicable
     produced: dict[str, list[str]] = {}
+    sole = list_items.sole_item(spec.items)
 
     # `uniq="true"` on a composed value. The value is a concatenation, so it is unique exactly
     # when the join is injective — true when ONE part is drawn and the rest are constants, since
@@ -1216,7 +1269,11 @@ def _composed(
                 spec.name or "", gen, applicable, _own_stream(part_run, spec.name or "")
             )
         else:
-            values = _column_values(gen, applicable, part_run)
+            if item.field is not None:
+                kept = dates.of_field(item.field.name)
+            else:
+                kept = dates.of_value() if gen is sole else None
+            values = _column_values(gen, applicable, part_run, None, kept)
         if item.field is not None:
             produced[item.field.name] = values
             continue
@@ -1224,13 +1281,14 @@ def _composed(
             composed[i] += values[i]
 
     if applicable > 0 and spec.distinct_groups is not None:
-        _enforce_distinct(spec, produced, rows, run)
+        _enforce_distinct(spec, produced, rows, run, dates.fields)
     if applicable > 0 and uniq_fields(spec):
-        _enforce_uniq(spec, produced, applicable, run)
+        _enforce_uniq(spec, produced, applicable, run, dates.fields)
 
+    dates.publish(rows, count)
     if composes_own_value(spec.items):
         columns[spec.name] = _spread(rows, composed, count)
-        _list_items(spec.name, list_items.sole_item(spec.items), columns, lists)
+        _list_items(spec.name, sole, columns, lists)
     gens = field_gens(spec)
     for field_name, values in produced.items():
         key = f"{spec.name}.{field_name}"
@@ -1242,6 +1300,7 @@ def _compound(
     spec: SequenceSpec,
     columns,
     lists: dict[str, Callable[[int], list[str]]],
+    dates: DateKeeper,
     rows: list[int],
     applicable: int,
     count: int,
@@ -1256,13 +1315,17 @@ def _compound(
     produced: dict[str, list[str]] = {}
     for f in spec.fields:
         field_run = per_row.with_rows(run, f"{spec.name}.{f.name}", rows)
-        produced[f.name] = [] if applicable == 0 else _column_values(f.gen, applicable, field_run)
+        kept = dates.of_field(f.name)
+        produced[f.name] = (
+            [] if applicable == 0 else _column_values(f.gen, applicable, field_run, None, kept)
+        )
 
     if applicable > 0 and spec.distinct_groups is not None:
-        _enforce_distinct(spec, produced, rows, run)
+        _enforce_distinct(spec, produced, rows, run, dates.fields)
     if applicable > 0 and spec.uniq:
-        _enforce_uniq(spec, produced, applicable, run)
+        _enforce_uniq(spec, produced, applicable, run, dates.fields)
 
+    dates.publish(rows, count)
     for f in spec.fields:
         key = f"{spec.name}.{f.name}"
         columns[key] = _spread(rows, produced[f.name], count)
@@ -1273,6 +1336,7 @@ def _mix_column(
     spec: SequenceSpec,
     columns,
     lists: dict[str, Callable[[int], list[str]]],
+    dates: DateKeeper,
     rows: list[int],
     applicable: int,
     count: int,
@@ -1284,12 +1348,14 @@ def _mix_column(
     # verbatim so a <mix> keeps the values of the <switch> it replaced. Both must spell it the
     # same way.
     mix_run = per_row.with_rows(run, f"{spec.name}#switch", rows)
-    joined = [None] * applicable if list_items.mix_holds_list(spec.mix) else None
-    produced = [] if applicable == 0 else _mix_values(spec.mix, applicable, mix_run, flags, joined)
+    notes = notes_of(applicable, lists=list_items.mix_holds_list(spec.mix), dates=dates.wanted)
+    produced = [] if applicable == 0 else _mix_values(spec.mix, applicable, mix_run, flags, notes)
     name = spec.name or ""
     columns[name] = _spread(rows, produced, count)
-    if joined is not None:
-        _list_by_row(name, _spread(rows, joined, count), columns, lists)
+    if notes is not None and notes.separators is not None:
+        _list_by_row(name, _spread(rows, notes.separators, count), columns, lists)
+    if notes is not None and notes.instants is not None:
+        dates.whole(_spread(rows, notes.instants, count))
 
     flag_name = spec.mix.flag
     if flag_name and flag_name.strip():
@@ -1410,16 +1476,10 @@ def _plain_column(
     applicable: int,
     count: int,
     run: _Run,
-    instants: dict[str, list[int | None]] | None = None,
-    keep_instants: bool = False,
+    dates: DateKeeper,
 ) -> None:
     assert spec.gen is not None
     anomaly_flags = [False] * applicable
-    # A column some `<gen type="date" of="…">` measures from keeps the instant it generated
-    # beside the text it renders. Nothing else asks, so nothing else allocates.
-    instants_out: list[int | None] | None = (
-        [] if keep_instants and instants is not None and spec.gen.type == "date" else None
-    )
     repeat = repeat_gen.parse(spec.gen.attrs)
     run = per_row.with_rows(run, spec.name or "", rows)
 
@@ -1433,21 +1493,10 @@ def _plain_column(
     elif repeat is not None:
         produced = _repeat_values(spec.gen, repeat, applicable, run, repeat_flags)
     else:
-        produced = _column_values(spec.gen, applicable, run, anomaly_flags, instants_out)
+        produced = _column_values(spec.gen, applicable, run, anomaly_flags, dates.of_value())
 
     columns[spec.name or ""] = _spread(rows, produced, count)
-    # Attach the instants only if the build actually filled them for every row. A sink that was
-    # asked for and left empty is NOT "this column has no date on any row" — it is "this build
-    # never wrote one", and the two answers are opposite. Refusing to attach gives the text
-    # reading, which either works or names the problem out loud.
-    if instants_out is not None and instants is not None and len(instants_out) == applicable:
-        # Laid over the real rows exactly as the values are: a filtered column builds compacted
-        # and is spread afterwards, so the two must be spread the same way or an offset would
-        # measure row 3 from row 1's date.
-        spread: list[int | None] = [None] * count
-        for i, row in enumerate(rows):
-            spread[row] = instants_out[i] if i < len(instants_out) else None
-        instants[spec.name or ""] = spread
+    dates.publish(rows, count)
 
     if flag_name and flag_name.strip():
         # Which rows the run chose to spike. It shares the parent mask, so the label is absent on
@@ -1525,6 +1574,7 @@ def _dynamic_template(
     rows: list[int],
     lookup_at: Callable[[int], Callable[[str], str | None]],
     run: _Run,
+    instants_out: list[Instant] | None = None,
 ) -> list[str]:
     """A template whose address names another column.
 
@@ -1538,13 +1588,16 @@ def _dynamic_template(
 
     Each row draws from ``seed|column|row``, like every other drawn column: a row's value does not
     depend on how many draws the columns above it made, and the streaming engines build row ``i``
-    alone with this same call.
+    alone with this same call. A pack with sequences of its own is built as one row of the column,
+    exactly as it is under a fixed address.
     """
     template = gen.attr("value")
     locale = gen.attrs.get("local") or run.config.locale
 
     out: list[str] = []
     for row in rows:
+        # A row whose address named a list has a text and no date.
+        instants_mod.fill(instants_out, len(out))
         prng = seekable.generator(run.config.seed, column, row)
         # An attribute names a column with ${{…}} whatever marker the printed text uses.
         address = interpolate.apply(template, interpolate.DEFAULT_INJECT, lookup_at(row))
@@ -1563,8 +1616,9 @@ def _dynamic_template(
         # The body of a pack that ships a rule is seeded by the column and the row, like any body
         # built for one row. Without them every row that named the same pack got the same value.
         resolved = Gen("template", {**gen.attrs, "value": address, "local": locale})
-        built = _generate(resolved, 1, per_row.redraw(run, row, column, prng))
+        built = _generate(resolved, 1, per_row.redraw(run, row, column, prng), instants_out)
         out.append(built[0] if built else "")
+    instants_mod.fill(instants_out, len(out))
     return out
 
 
@@ -1665,7 +1719,7 @@ def _finish(
     anomaly_flags: list[bool],
     run: _Run | None = None,
     gen_type: str | None = None,
-    instants_out: list[int | None] | None = None,
+    instants_out: list[Instant] | None = None,
     reader: _Run | None = None,
 ) -> list[str]:
     """Outliers, then blanks, then formatting — and the order is the contract.
@@ -1737,8 +1791,8 @@ def _finish(
         # is exactly what the instant outlives.
         if instants_out is not None:
             for i in range(min(len(out), len(instants_out))):
-                if out[i] != before[i]:
-                    instants_out[i] = None
+                if out[i] != before[i] and instants_out[i] is not None:
+                    instants_out[i] = NO_DATE
         # And the ground-truth flag goes with it, for the same reason. `anomaly_flag` is sold as
         # the label an outlier detector is scored against, and the anomalies page promises the flag
         # and the spike "can never disagree" — but a blanked cell HAS no spike to agree with.
@@ -1759,7 +1813,7 @@ def _mix_values(
     count: int,
     run: _Run,
     flags: list[bool] | None,
-    separators: list[str | None] | None = None,
+    notes: CellNotes | None = None,
 ) -> list[str]:
     """A mix: the case dealt from a deck keyed by the column, then that case's body assembled.
 
@@ -1776,8 +1830,8 @@ def _mix_values(
     readings are faulty, and half of those are out of range" comes out as ten per cent of
     everything rather than as two independent coin flips.
 
-    ``separators``, when given, records what joins the list each position got (see
-    ``sequence/list_items.py``).
+    ``notes``, when given, records what is known of each cell beside its text (see
+    ``sequence/cell_notes.py``).
     """
     if count == 0:
         return []
@@ -1804,12 +1858,11 @@ def _mix_values(
             case_run = per_row.with_rows(run, f"{stream_id}#c{c}", rows)
         else:
             case_run = run
-        joined = None if separators is None else [None] * len(positions)
-        values = _case_values(case, len(positions), case_run, joined)
+        of_case = notes_like(notes, len(positions))
+        values = _case_values(case, len(positions), case_run, of_case)
         for local, position in enumerate(positions):
             out[position] = values[local]
-            if separators is not None and joined is not None:
-                separators[position] = joined[local]
+            move_note(of_case, local, notes, position)
     return out
 
 
@@ -1832,30 +1885,29 @@ def _deal_cases(
     return positions
 
 
-def _case_values(
-    case, count: int, run: _Run, separators: list[str | None] | None = None
-) -> list[str]:
+def _case_values(case, count: int, run: _Run, notes: CellNotes | None = None) -> list[str]:
     """A case body: its pieces concatenated, each built for the rows that chose this case.
 
     Parts are numbered among ALL of them, literals included — the streaming engine numbers
     them off the same list, and a different count here would key the same part under a
-    different name. Only a part that is the whole value can make it a list, and it says so in
-    ``separators``.
+    different name. Only a part that is the whole value can make it a list or a date, and it says
+    so in ``notes``.
     """
     out = [""] * count
     for p, part in enumerate(case.parts):
         part_run = run if run.stream_id is None else replace(run, stream_id=f"{run.stream_id}#p{p}")
-        joined = separators if list_items.is_sole_part(case, part) else None
+        of_part = notes if list_items.is_sole_part(case, part) else None
         if part.text is not None:
             values = _case_data_values(part.text, count, run)
         elif part.gen is not None:
-            values = _column_values(part.gen, count, part_run)
-            if joined is not None:
-                joined[:] = [list_items.list_separator(part.gen)] * count
+            made = [] if of_part is not None and of_part.instants is not None else None
+            values = _column_values(part.gen, count, part_run, None, made)
+            if of_part is not None:
+                of_part.made(part.gen, made)
         elif part.mix is not None:
-            values = _mix_values(part.mix, count, part_run, None, joined)
+            values = _mix_values(part.mix, count, part_run, None, of_part)
         else:
-            values = _nested_switch_values(part.switch, count, part_run, joined)
+            values = _nested_switch_values(part.switch, count, part_run, of_part)
         out = [out[i] + values[i] for i in range(count)]
     return out
 
@@ -1892,9 +1944,7 @@ def _case_data_values(text: str, count: int, run: _Run) -> list[str]:
     return [read(per_row.absolute_row(run, i)) for i in range(count)]
 
 
-def _nested_switch_values(
-    sw, count: int, run: _Run, separators: list[str | None] | None = None
-) -> list[str]:
+def _nested_switch_values(sw, count: int, run: _Run, notes: CellNotes | None = None) -> list[str]:
     """A ``<switch>`` written inside a ``<case>`` — the nested form, which contributes a value
     rather than a column.
 
@@ -1906,12 +1956,12 @@ def _nested_switch_values(
     read = run.value_at
     at = {row: i for i, row in enumerate(rows)}
     out = [""] * count
-    for row, value, separator in _branch_values(
-        sw, run.stream_id or "", rows, lambda row: read(sw.on, row) if read else None, run
+    for own, built, of_branch in _branch_values(
+        sw, run.stream_id or "", rows, lambda row: read(sw.on, row) if read else None, run, notes
     ):
-        out[at[row]] = value
-        if separators is not None:
-            separators[at[row]] = separator
+        for local, row in enumerate(own):
+            out[at[row]] = built[local]
+            move_note(of_branch, local, notes, at[row])
     return out
 
 
@@ -1919,6 +1969,7 @@ def _switch_column(
     spec: SequenceSpec,
     columns,
     lists: dict[str, Callable[[int], list[str]]],
+    dates: DateKeeper,
     rows: list[int],
     count: int,
     run: _Run,
@@ -1938,25 +1989,41 @@ def _switch_column(
     name = spec.name or ""
     subject = columns.get(sw.on)
     out: list[str | None] = [None] * count
-    separators: list[str | None] | None = (
-        [None] * count if list_items.switch_holds_list(sw) else None
-    )
-    for row, value, separator in _branch_values(
-        sw, name, rows, lambda row: None if subject is None else subject[row], run
+    notes = notes_of(count, lists=list_items.switch_holds_list(sw), dates=dates.wanted)
+    for own, built, of_branch in _branch_values(
+        sw, name, rows, lambda row: None if subject is None else subject[row], run, notes
     ):
-        out[row] = value
-        if separators is not None:
-            separators[row] = separator
+        for local, row in enumerate(own):
+            out[row] = built[local]
+            move_note(of_branch, local, notes, row)
     columns[name] = out
-    if separators is not None:
-        _list_by_row(name, separators, columns, lists)
+    _put_notes(name, notes, columns, lists, dates)
+
+
+def _put_notes(
+    name: str,
+    notes: CellNotes | None,
+    columns,
+    lists: dict[str, Callable[[int], list[str]]],
+    dates: DateKeeper,
+) -> None:
+    """What a column built over every row of the run says of its cells beside the text."""
+    if notes is not None and notes.separators is not None:
+        _list_by_row(name, notes.separators, columns, lists)
+    if notes is not None:
+        dates.whole(notes.instants)
 
 
 def _branch_values(
-    sw, stream_id: str, rows: list[int], subject_at: Callable[[int], str | None], run: _Run
-) -> Iterator[tuple[int, str, str | None]]:
-    """``rows`` split by branch, each branch built over its own: every row's value, and what joins
-    it when it is a list."""
+    sw,
+    stream_id: str,
+    rows: list[int],
+    subject_at: Callable[[int], str | None],
+    run: _Run,
+    notes: CellNotes | None,
+) -> Iterator[tuple[list[int], list[str], CellNotes | None]]:
+    """``rows`` split by branch, each branch built over its own: its rows, their values, and what
+    is known of them beside the text, of the kinds ``notes`` collects."""
     branch = branch_of(sw)
     bodies = branch_bodies(sw)
     taken: list[list[int]] = [[] for _ in bodies]
@@ -1967,13 +2034,14 @@ def _branch_values(
     for own, (name, body) in zip(taken, bodies, strict=True):
         # A branch no row chose draws nothing at all.
         if own:
-            joined: list[str | None] = [None] * len(own)
+            of_branch = notes_like(notes, len(own))
             branch_run = per_row.with_rows(run, f"{stream_id}#{name}", own)
-            built = _case_values(body, len(own), branch_run, joined)
-            yield from zip(own, built, joined, strict=True)
+            yield own, _case_values(body, len(own), branch_run, of_branch), of_branch
 
 
-def _labelled_values(gen: Gen, count: int, run: _Run, wanted: bool) -> tuple[list[str], list[str]]:
+def _labelled_values(
+    gen: Gen, count: int, run: _Run, wanted: bool, instants_out: list[Instant] | None
+) -> tuple[list[str], list[str]]:
     """A branch's values and, when ``wanted``, what ``anomaly_flag=`` says about each of them.
 
     Beside ``repeat=`` the label is a list parallel to the values, one answer per element, as it
@@ -1985,7 +2053,7 @@ def _labelled_values(gen: Gen, count: int, run: _Run, wanted: bool) -> tuple[lis
         values = _repeat_values(gen, repeat, count, run, labels if wanted else None)
         return values, labels or ["false"] * count
     spiked = [False] * count
-    values = _column_values(gen, count, run, spiked)
+    values = _column_values(gen, count, run, spiked, instants_out)
     return values, [str(on).lower() for on in spiked]
 
 
@@ -1995,6 +2063,7 @@ def _conditional(
     run: _Run,
     columns,
     lists: dict[str, Callable[[int], list[str]]],
+    dates: DateKeeper,
 ) -> None:
     """The first branch whose condition holds wins.
 
@@ -2028,33 +2097,31 @@ def _conditional(
     # No branch matched: the row is not covered, so neither the value nor any claim about it
     # exists — every flag column stays None there, masked exactly like the value.
     out: list[str | None] = [None] * count
-    # The branch a row took says whether the row holds a list, and what joins it.
-    separators: list[str | None] | None = (
-        [None] * count if list_items.branches_hold_list(spec.branches) else None
-    )
+    # The branch a row took says whether the row holds a list, or a date.
+    notes = notes_of(count, lists=list_items.branches_hold_list(spec.branches), dates=dates.wanted)
     for b, (branch, rows) in enumerate(zip(spec.branches, won, strict=True)):
         if not rows:
             continue
-        if separators is not None:
-            joined = list_items.list_separator(branch.gen)
-            for row in rows:
-                separators[row] = joined
         # Each branch draws under its OWN stream — ``Name#if0``, ``Name#if1`` — the ids the
         # streaming engine gives them. They used to take the run's shared PRNG, which made a
         # branch's values depend on how many draws the columns before it had made: the same
         # config and seed then produced different data here than when streaming.
         branch_run = per_row.with_rows(run, f"{spec.name}#if{b}", rows)
-        values, labels = _labelled_values(branch.gen, len(rows), branch_run, bool(owners[b]))
-        for row, value, label in zip(rows, values, labels, strict=True):
+        made = [] if dates.wanted else None
+        values, labels = _labelled_values(branch.gen, len(rows), branch_run, bool(owners[b]), made)
+        of_branch = notes_like(notes, len(rows))
+        if of_branch is not None:
+            of_branch.made(branch.gen, made)
+        for local, (row, value, label) in enumerate(zip(rows, values, labels, strict=True)):
             out[row] = value
+            move_note(of_branch, local, notes, row)
             # A covered row always has an answer. ``false`` — not empty — when the branch that
             # produced it cannot spike at all, because "no outlier" is the truth about that row
             # and a detector scored against the column needs it stated, not left blank.
             for flag, column in flag_columns.items():
                 column[row] = label if owners[b] == flag else "false"
     columns[name] = out
-    if separators is not None:
-        _list_by_row(name, separators, columns, lists)
+    _put_notes(name, notes, columns, lists, dates)
     columns.update(flag_columns)
     # Beside the value: the constant fields — the same text on every row whichever branch fired,
     # or none, as a constant is in any body; empty outside the parent's rows. No stream, so
@@ -2068,7 +2135,13 @@ def _conditional(
 # ── distinct and uniq ───────────────────────────────────────────────────────────────────────
 
 
-def _enforce_distinct(spec: SequenceSpec, produced, rows: list[int], run: _Run) -> None:
+def _enforce_distinct(
+    spec: SequenceSpec,
+    produced,
+    rows: list[int],
+    run: _Run,
+    dates: dict[str, list[Instant]],
+) -> None:
     """``<distinct>`` — fields inside one group must differ from each other within a row.
 
     Redraw on collision, field by field, in declaration order. A person's city of birth and city
@@ -2079,6 +2152,9 @@ def _enforce_distinct(spec: SequenceSpec, produced, rows: list[int], run: _Run) 
     repair moves nothing around it — in a pack body too, whose seed is the one its own columns
     draw under. The fuse is there because a one-value list can never satisfy two fields, and
     spinning forever would say far less than naming the problem.
+
+    ``dates`` are the dates behind the fields measured from: a field drawn again takes the new
+    draw's.
     """
     gen_by_field = field_gens(spec)
     seed = run.config.seed
@@ -2108,7 +2184,10 @@ def _enforce_distinct(spec: SequenceSpec, produced, rows: list[int], run: _Run) 
                     # the same replacement.
                     stream = f"{spec.name}.{field_name}#d{attempts}"
                     draw = seekable.generator(seed, stream, row)
-                    value = one_value(gen, per_row.redraw(run, row, stream, draw))
+                    one: list[Instant] | None = [] if field_name in dates else None
+                    value = one_value(gen, per_row.redraw(run, row, stream, draw), None, one)
+                    if one is not None:
+                        dates[field_name][i] = instants_mod.only(one)
                 values[i] = value
                 seen.add(value)
 
@@ -2121,7 +2200,9 @@ class _UniqInfeasibleError(Exception):
         self.achievable = achievable
 
 
-def _arrange_unique(spec: SequenceSpec, produced, count: int) -> None:
+def _arrange_unique(
+    spec: SequenceSpec, produced, count: int, dates: dict[str, list[Instant]]
+) -> None:
     fields = uniq_fields(spec)
     columns = [produced[f.name] for f in fields]
 
@@ -2152,10 +2233,20 @@ def _arrange_unique(spec: SequenceSpec, produced, count: int) -> None:
     if arranged.distinct < count:
         raise _UniqInfeasibleError(arranged.distinct)
     for i, f in enumerate(fields):
-        produced[f.name] = arranged.columns[i]
+        after = arranged.columns[i]
+        kept = dates.get(f.name)
+        if kept is not None:
+            # A date moves with the cell printed from it.
+            source = settled_cells.source_of(
+                produced[f.name].__getitem__, after.__getitem__, lambda: range(count)
+            )
+            dates[f.name] = [kept[source(row)] for row in range(count)]
+        produced[f.name] = after
 
 
-def _enforce_uniq(spec: SequenceSpec, produced, count: int, run: _Run) -> None:
+def _enforce_uniq(
+    spec: SequenceSpec, produced, count: int, run: _Run, dates: dict[str, list[Instant]]
+) -> None:
     """``uniq="true"``, and a fresh draw when the first one happened to be unarrangeable.
 
     The arranger may only rearrange what was drawn — that is what keeps ``percent=`` exact. But
@@ -2170,7 +2261,7 @@ def _enforce_uniq(spec: SequenceSpec, produced, count: int, run: _Run) -> None:
     as what it is, rather than retried seven more times for nothing.
     """
     try:
-        _arrange_unique(spec, produced, count)
+        _arrange_unique(spec, produced, count, dates)
         return
     except _UniqInfeasibleError:
         pass
@@ -2179,14 +2270,22 @@ def _enforce_uniq(spec: SequenceSpec, produced, count: int, run: _Run) -> None:
     best = 0
     for attempt in range(UNIQ_REDRAW_ATTEMPTS):
         for f in uniq_fields(spec):
+            made: list[Instant] | None = [] if f.name in dates else None
             produced[f.name] = _finish(
-                _generate(f.gen, count, run), f.gen.attrs, run.prng, [False] * count
+                _generate(f.gen, count, run, made),
+                f.gen.attrs,
+                run.prng,
+                [False] * count,
+                instants_out=made,
             )
+            if made is not None:
+                instants_mod.fill(made, count)
+                dates[f.name] = made
         # The same value frequencies mean the draw is quota-fixed: every further attempt would
         # produce this multiset again.
         quota_fixed = attempt == 0 and _uniq_signature(spec, produced) == first_signature
         try:
-            _arrange_unique(spec, produced, count)
+            _arrange_unique(spec, produced, count, dates)
             return
         except _UniqInfeasibleError as e:
             best = max(best, e.achievable)
@@ -2227,9 +2326,6 @@ def _uniq_redrawn_message(name: str | None, requested: int, achievable: int) -> 
 def _group_settler(config: Config, columns, lists, instants, count: int, run: _Run):
     """Settle each env-level group once its last member is built — see the call site.
 
-    ``instants`` keep the date each cell was printed from. They describe what a member DREW, so
-    they go when the group changes its cells, and an offset below measures from the cell itself.
-
     Call it before building ``config.sequences[index]``: it settles every group whose members
     all lie before ``index``, and ``len(config.sequences)`` settles whatever is left. Within one
     call, ``<distinct>`` before ``<uniq>``, the order they had when both ran after the loop.
@@ -2245,9 +2341,6 @@ def _group_settler(config: Config, columns, lists, instants, count: int, run: _R
         lambda name: columns.pop(drawn_name(name), None),
     )
 
-    def replaced(name: str) -> None:
-        instants.pop(name, None)
-
     def last_of(group) -> int:
         return max([-1, *(position.get(name, -1) for name in group)])
 
@@ -2257,10 +2350,10 @@ def _group_settler(config: Config, columns, lists, instants, count: int, run: _R
         uniq = [g for g in pending["uniq"] if last_of(g) < index]
         if distinct:
             pending["distinct"] = [g for g in pending["distinct"] if last_of(g) >= index]
-            _enforce_env_distinct(config, columns, lists, count, run, distinct, replaced)
+            _enforce_env_distinct(config, columns, lists, instants, count, run, distinct)
         if uniq:
             pending["uniq"] = [g for g in pending["uniq"] if last_of(g) >= index]
-            _enforce_env_uniq(config, columns, lists, count, uniq, replaced)
+            _enforce_env_uniq(config, columns, lists, instants, count, uniq)
 
     return settle
 
@@ -2269,10 +2362,10 @@ def _enforce_env_distinct(
     config: Config,
     columns,
     lists: dict[str, Callable[[int], list[str]]],
+    instants: dict[str, list[Instant]],
     count: int,
     run: _Run,
     groups: list[list[str]],
-    replaced: Callable[[str], None],
 ) -> None:
     """Env-level ``<distinct>``: the wrapped sequences differ from each other on every row.
 
@@ -2290,8 +2383,10 @@ def _enforce_env_distinct(
         # Repaired in copies that replace the columns once the whole group is done: a redraw may
         # ask about a fellow member (`missing_when=`), and it reads that one as it was drawn.
         repaired = {name: list(columns[name]) for name in members}
-        # For a member that can hold a list: what joins it on each row drawn again.
-        redrawn: dict[str, dict[int, tuple[str | None]]] = {n: {} for n in members if n in lists}
+        # For a member that keeps something beside its text: each row drawn again.
+        redrawn: dict[str, dict[int, settled_cells.Drawn]] = {
+            n: {} for n in members if n in lists or n in instants
+        }
         for i in range(count):
             seen: list[str] = []
             for name in members:
@@ -2313,27 +2408,32 @@ def _enforce_env_distinct(
                     stream = f"{name}#ed{attempts}"
                     draw = seekable.generator(seed, stream, i)
                     one = per_row.redraw(run, i, stream, draw)
-                    value, separator = one_scalar(by_name[name], one)
+                    drawn = one_scalar(by_name[name], one)
+                    value = drawn.value
                     if name in redrawn:
-                        redrawn[name][i] = (separator,)
+                        redrawn[name][i] = drawn
                 values[i] = value
                 seen.append(value)
         columns.update(repaired)
         for name, again in redrawn.items():
-            lists[name] = list_items.redrawn_items(
-                lists[name], columns[name].__getitem__, again.get
-            )
-        for name in members:
-            replaced(name)
+            if name in lists:
+                lists[name] = settled_cells.redrawn_items(
+                    lists[name], columns[name].__getitem__, again.get
+                )
+            if name in instants:
+                kept = list(instants[name])
+                for row, drawn in again.items():
+                    kept[row] = drawn.instant
+                instants[name] = kept
 
 
 def _enforce_env_uniq(
     config: Config,
     columns,
     lists: dict[str, Callable[[int], list[str]]],
+    instants: dict[str, list[Instant]],
     count: int,
     groups: list[list[str]],
-    replaced: Callable[[str], None],
 ) -> None:
     """Env-level ``<uniq>``: the tuple of the wrapped sequences is unique across the run.
 
@@ -2421,11 +2521,16 @@ def _enforce_env_uniq(
             for row in rows:
                 after[row] = by_row[row][m]
             columns[name] = after
-            if name in lists:
-                lists[name] = list_items.moved_items(
-                    lists[name], before.__getitem__, after.__getitem__, lambda rows=rows: rows
-                )
-            replaced(name)
+            # What stands beside a cell moves with it.
+            source = settled_cells.source_of(
+                before.__getitem__, after.__getitem__, lambda rows=rows: rows
+            )
+            items = lists.get(name)
+            if items is not None:
+                lists[name] = lambda row, items=items, source=source: items(source(row))
+            kept = instants.get(name)
+            if kept is not None:
+                instants[name] = [kept[source(row)] for row in range(count)]
 
 
 def _static_capacity(spec: SequenceSpec) -> int | None:
@@ -2616,11 +2721,19 @@ def _scalar_members(group: list[str], by_name, columns) -> list[str]:
     return out
 
 
-def one_value(gen: Gen, run: _Run, flags: list[bool] | None = None) -> str:
+def one_value(
+    gen: Gen,
+    run: _Run,
+    flags: list[bool] | None = None,
+    instants_out: list[Instant] | None = None,
+) -> str:
     """One row's finished cell of ``gen``, drawn off ``run.prng``: the value and its modifiers.
 
     The values and the modifiers come off the SAME generator, in that order, on every engine.
+    ``instants_out`` receives the date the cell was printed from, if it is one.
     """
+    if branch_derived.is_row_local_derived(gen):
+        return branch_derived.values(gen, 1, run, instants_out)[0]
     repeat = repeat_gen.parse(gen.attrs)
     if repeat is not None:
         # A repeating cell built for one row deals its lengths and values from decks keyed by a
@@ -2630,19 +2743,20 @@ def one_value(gen: Gen, run: _Run, flags: list[bool] | None = None) -> str:
         # `reader`, not `run`: the last argument hands `missing_when` the column reader, without
         # switching on the keyed-inline anomaly draw that passing this as `run` would.
         built = _finish(
-            _generate(gen, 1, run),
+            _generate(gen, 1, run, instants_out),
             gen.attrs,
             run.prng,
             [False] if flags is None else flags,
+            instants_out=instants_out,
             reader=run,
         )
     return built[0] if built else ""
 
 
-def one_scalar(spec: SequenceSpec, run: _Run) -> tuple[str, str | None]:
-    """One fresh value for a member of a ``<distinct>`` group, whatever its shape, and what joins
-    it when it is a list. One function for both kinds of engine: the streaming one calls it with
-    the same stream and the same row.
+def one_scalar(spec: SequenceSpec, run: _Run) -> settled_cells.Drawn:
+    """One fresh value for a member of a ``<distinct>`` group, whatever its shape, and what is
+    known of it beside the text. One function for both kinds of engine: the streaming one calls it
+    with the same stream and the same row.
 
     A switch needs the ROW, which the other shapes do not: its branch is chosen by the subject
     column's value on that row, so a redraw has to land in the branch the original did — a
@@ -2652,28 +2766,41 @@ def one_scalar(spec: SequenceSpec, run: _Run) -> tuple[str, str | None]:
     as supported.
     """
     if spec.gen is not None:
-        return one_value(spec.gen, run), list_items.list_separator(spec.gen)
-    separators: list[str | None] = [None]
+        return _one_drawn(spec.gen, run)
     if spec.mix is not None:
-        built = _mix_values(spec.mix, 1, run, [False], separators)
-        return built[0] if built else "", separators[0]
+        notes = CellNotes(1, lists=True, dates=True)
+        return _noted(_mix_values(spec.mix, 1, run, [False], notes), notes)
     if spec.switch_spec is not None:
         return _one_switch(spec.switch_spec, run)
     if spec.branches:
         # A group takes one generator per member (TDC129), so there is one branch, and a row that
         # holds a value to redraw is a row it took.
-        gen = spec.branches[0].gen
-        return one_value(gen, run), list_items.list_separator(gen)
+        return _one_drawn(spec.branches[0].gen, run)
     items = spec.items or []
+    sole = list_items.sole_item(items)
+    if sole is not None:
+        return _one_drawn(sole, run)
     text = ""
     for item in items:
         if item.field is None and item.constant_name is None:
             text += one_value(item.gen, run) if item.gen is not None else item.text or ""
-    sole = list_items.sole_item(items)
-    return text, None if sole is None else list_items.list_separator(sole)
+    return settled_cells.Drawn(text)
 
 
-def _one_switch(switch_spec, run: _Run) -> tuple[str, str | None]:
+def _one_drawn(gen: Gen, run: _Run) -> settled_cells.Drawn:
+    """One fresh value ``gen`` alone makes."""
+    made: list[Instant] = []
+    value = one_value(gen, run, None, made)
+    return settled_cells.Drawn(value, list_items.list_separator(gen), instants_mod.only(made))
+
+
+def _noted(built: list[str], notes: CellNotes) -> settled_cells.Drawn:
+    """A build of one value with what its notes say of it."""
+    assert notes.separators is not None and notes.instants is not None
+    return settled_cells.Drawn(built[0] if built else "", notes.separators[0], notes.instants[0])
+
+
+def _one_switch(switch_spec, run: _Run) -> settled_cells.Drawn:
     """One fresh value from the branch this row's subject selects.
 
     The FIRST entry whose keys hold the subject's value, else ``<default>``, else the empty
@@ -2683,11 +2810,10 @@ def _one_switch(switch_spec, run: _Run) -> tuple[str, str | None]:
     subject = None if read is None else read(switch_spec.on, per_row.absolute_row(run, 0))
     k = branch_of(switch_spec)(subject or "")
     if k < 0:
-        return "", None
+        return settled_cells.Drawn("")
     _, chosen = branch_bodies(switch_spec)[k]
-    separators: list[str | None] = [None]
-    built = _case_values(chosen, 1, run, separators)
-    return built[0] if built else "", separators[0]
+    notes = CellNotes(1, lists=True, dates=True)
+    return _noted(_case_values(chosen, 1, run, notes), notes)
 
 
 # ── generating ──────────────────────────────────────────────────────────────────────────────
@@ -2698,7 +2824,21 @@ def _column_values(
     count: int,
     run: _Run,
     anomaly_flags: list[bool] | None = None,
-    instants_out: list[int | None] | None = None,
+    instants_out: list[Instant] | None = None,
+) -> list[str]:
+    """One generator's finished values for a whole column, and the date behind each of them when
+    ``instants_out`` asks: exactly one instant per value, whichever build answered."""
+    values = _column_cells(gen, count, run, anomaly_flags, instants_out)
+    instants_mod.fill(instants_out, count)
+    return values
+
+
+def _column_cells(
+    gen: Gen,
+    count: int,
+    run: _Run,
+    anomaly_flags: list[bool] | None,
+    instants_out: list[Instant] | None,
 ) -> list[str]:
     """One generator's finished values for a whole column.
 
@@ -2747,7 +2887,7 @@ def _column_values(
         # One row's instant lands in its own scratch list: the inner call knows nothing of `i`,
         # and handing it `instants_out` would append rows that a later `missing=` pass could no
         # longer line up with.
-        scratch: list[int | None] | None = [] if instants_out is not None else None
+        scratch: list[Instant] | None = [] if instants_out is not None else None
         out.append(
             _finish(
                 _generate(gen, 1, one, scratch),
@@ -2761,13 +2901,13 @@ def _column_values(
             )[0]
         )
         flags[i] = single[0]
-        if instants_out is not None and scratch is not None:
-            instants_out.append(scratch[0] if scratch else None)
+        if instants_out is not None:
+            instants_out.append(instants_mod.only(scratch))
     return out
 
 
 def _generate(
-    gen: Gen, count: int, run: _Run, instants_out: list[int | None] | None = None
+    gen: Gen, count: int, run: _Run, instants_out: list[Instant] | None = None
 ) -> list[str]:
     """One generator's values.
 
@@ -2916,11 +3056,12 @@ def _generate(
         # registry is consulted, which is why no pack file is named after them.
         if path == "person.b_day":
             return [
-                date_gen.render_birthday(attrs, locale, run.now_millis, prng) for _ in range(count)
+                date_gen.render_birthday(attrs, locale, run.now_millis, prng, instants_out)
+                for _ in range(count)
             ]
         if path == "date.range":
             return [
-                date_gen.render_date_range(attrs, locale, run.now_millis, prng)
+                date_gen.render_date_range(attrs, locale, run.now_millis, prng, instants_out)
                 for _ in range(count)
             ]
         entry = run.packs.load(path, locale)
@@ -2928,7 +3069,7 @@ def _generate(
             # The pack ships a rule rather than a list. Two shapes: a lone <gen>, or local
             # sequences feeding an output template — which is how an identifier with a check
             # digit is expressed as editable data instead of as engine code.
-            return pack_generator.values(entry, gen, count, run)
+            return pack_generator.values(entry, gen, count, run, instants_out)
         # A WEIGHTED pack is dealt from a deck of its own line counts — the same road percent=
         # takes — so `Smith` gets its Census share on the same rows on every engine. A PLAIN
         # pack takes it too, with equal weights, exactly as a plain text list does: a per-row

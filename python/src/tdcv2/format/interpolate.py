@@ -155,6 +155,15 @@ def inject_fault(pattern: str) -> str | None:
     return f'{named} has no "%" placeholder — interpolation will never match'
 
 
+def sole_reference(template: str, inject: str) -> str | None:
+    """The name ``template`` prints when it is one reference and nothing else, or ``None``.
+
+    Filters change the spelling of a value, not which column it comes from."""
+    segments = compile_template(template, inject)
+    only = segments[0] if len(segments) == 1 else None
+    return only.name if isinstance(only, _Reference) else None
+
+
 def parse_reference(raw: str) -> tuple[str, list[_Filter]]:
     """``NAME ( "|" filter )*``, where a filter is a bare word or ``word:arg``.
 

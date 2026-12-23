@@ -34,6 +34,7 @@ from ..generators import date_offset as date_offset_gen
 from ..model.config import GroupLifetime, RowPoolSpec
 from ..prng import seekable
 from ..sequence import pool as pool_mod
+from ..sequence.instants import RowPoolDates
 from ..sequence.row_pool_count import ROW_POOL_MAX_MEMBERS
 from .row_pool import RowPoolAccess, RowPoolError, TableBuilder, row_pool_seed
 
@@ -81,13 +82,24 @@ class GroupPoolAccess(RowPoolAccess):
         max_members: int,
         fields: list[str],
         list_fields: frozenset[str],
+        dates: RowPoolDates,
     ) -> None:
         # A per-Day pool's members see the day and nothing else of the row: the rows of the group
         # differ in every other column, and the table is the group's, not one row's. That includes
         # what the day drew: two draws that print alike are one group.
         visible = [lifetime.column] if lifetime.kind == "per" else above
         super().__init__(
-            spec, seed, visible, read, instants_of, lists, build, max_members, fields, list_fields
+            spec,
+            seed,
+            visible,
+            read,
+            instants_of,
+            lists,
+            build,
+            max_members,
+            fields,
+            list_fields,
+            dates,
         )
         self._lifetime = lifetime
         self._holds = holds
@@ -279,3 +291,10 @@ def member_items(member: tuple[pool_mod.PoolTable, int] | None, field: str) -> l
     table, m = member
     items = table.lists.get(field)
     return [] if items is None else items(m)
+
+
+def member_instant(
+    member: tuple[pool_mod.PoolTable, int] | None, field: str
+) -> date_offset_gen.Instant:
+    """The date a field of the member a row took was printed from."""
+    return None if member is None else member[0].instant(field, member[1])

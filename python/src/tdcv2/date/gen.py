@@ -16,6 +16,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import NoReturn
 
 from ..prng import rand
 from ..prng.prng import Sfc32
@@ -190,7 +191,7 @@ class Axis:
     """A walkable date range: how many steps it holds, and what the k-th is.
 
     ``size`` is ``None`` for an OPEN axis — ``from=`` with no end — which never wraps, because
-    there is nothing to wrap at.
+    there is nothing to wrap at. It is 0 when ``weekdays=`` keeps no date at all.
     """
 
     size: int | None
@@ -220,6 +221,8 @@ def date_axis(attrs: dict[str, str], locale: str, now: int) -> Axis:
         fixed = plan.fixed
         if fixed is None:
             raise DateError("date generator: invalid generation plan")
+        if keep is not None and calendar.weekday_of(fixed) not in keep:
+            return _empty_axis(attrs)
         return Axis(1, lambda _k: render(fixed), lambda _k: fixed)
     start = plan.start
 
@@ -238,7 +241,7 @@ def date_axis(attrs: dict[str, str], locale: str, now: int) -> Axis:
         ]
 
     def stepped(k: int) -> PlainDateTime:
-        if keep is None or not offsets:
+        if keep is None:
             return calendar.add_step(start, step, k)
         cycles, within = divmod(k, len(offsets))
         return calendar.add_step(start, step, cycles * per_cycle + offsets[within])
@@ -256,21 +259,42 @@ def date_axis(attrs: dict[str, str], locale: str, now: int) -> Axis:
             "inside the calendar, or a smaller step=."
         )
 
+    # Days the steps never land on: step="84h" from a Monday walks Mondays and Thursdays.
+    if keep is not None and not offsets:
+        return _empty_axis(attrs)
+
     if _is_open_axis(attrs) or plan.end is None:
         return Axis(None, lambda k: render(candidate_at(k)), candidate_at)
 
     candidates = calendar.steps_between(start, plan.end, step)
-    if keep is not None and offsets:
-        size = max(
-            1,
-            candidates // per_cycle * len(offsets)
-            + sum(1 for o in offsets if o < candidates % per_cycle),
+    size = candidates
+    if keep is not None:
+        size = candidates // per_cycle * len(offsets) + sum(
+            1 for o in offsets if o < candidates % per_cycle
         )
-    elif keep is not None:
-        size = 1
-    else:
-        size = candidates
+    if size == 0:
+        return _empty_axis(attrs)
     return Axis(size, lambda k: render(candidate_at(k)), candidate_at)
+
+
+def _empty_axis(attrs: dict[str, str]) -> Axis:
+    """What a walk with no day to print answers when a row asks it for one."""
+
+    def refuse(_k: int) -> NoReturn:
+        kept = no_day_kept((attrs.get("weekdays") or "").strip())
+        raise DateError(f"date walk: {kept}. {NO_DAY_KEPT_HINT}")
+
+    return Axis(0, refuse, refuse)
+
+
+def no_day_kept(weekdays: str) -> str:
+    """Said by ``check`` when the range is written out, by the run when only it knows the dates."""
+    return f'weekdays="{weekdays}" keeps no date of this walk — it never lands on such a day'
+
+
+NO_DAY_KEPT_HINT = (
+    "Widen the range until it holds one of these days, name a day it does hold, or change step=."
+)
 
 
 def parse_precision(raw: str | None, fallback: Precision = Precision.DAY) -> Precision:
@@ -284,17 +308,29 @@ def parse_precision(raw: str | None, fallback: Precision = Precision.DAY) -> Pre
     )
 
 
-def render_birthday(attrs: dict[str, str], locale: str, now: int, prng: Sfc32) -> str:
+def render_birthday(
+    attrs: dict[str, str],
+    locale: str,
+    now: int,
+    prng: Sfc32,
+    instants_out: list[int | None] | None = None,
+) -> str:
     """The ``person.b_day`` template, which is this generator under another name."""
     forwarded = {
         "value": "birth",
         "precision": attrs.get("precision", "millisecond"),
         **{k: attrs[k] for k in ("oldest", "youngest", "format", "local") if k in attrs},
     }
-    return generate(forwarded, 1, locale, now, prng)[0]
+    return generate(forwarded, 1, locale, now, prng, instants_out)[0]
 
 
-def render_date_range(attrs: dict[str, str], locale: str, now: int, prng: Sfc32) -> str:
+def render_date_range(
+    attrs: dict[str, str],
+    locale: str,
+    now: int,
+    prng: Sfc32,
+    instants_out: list[int | None] | None = None,
+) -> str:
     """The ``date.range`` template, which takes the older dotted spelling of a range."""
     raw = attrs.get("range", "")
     bounds = parse.legacy_range(raw)
@@ -304,7 +340,7 @@ def render_date_range(attrs: dict[str, str], locale: str, now: int, prng: Sfc32)
         "precision": attrs.get("precision", "day"),
         **{k: attrs[k] for k in ("format", "local") if k in attrs},
     }
-    return generate(forwarded, 1, locale, now, prng)[0]
+    return generate(forwarded, 1, locale, now, prng, instants_out)[0]
 
 
 def _range_plan(

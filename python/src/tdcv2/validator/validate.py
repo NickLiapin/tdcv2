@@ -71,6 +71,7 @@ from ..parser import attr_quote, config_builder, paired_data
 from ..parser.config_builder import constant_field_name
 from ..parser.generated.TDCParser import TDCParser
 from ..pattern import curve
+from ..pattern import gen as pattern_gen
 from ..sequence import uniq_simple
 from ..sequence.row_pool_count import ROW_POOL_MAX_MEMBERS, declares_lifetime, parse_row_pool_count
 from ..stats import dist_params
@@ -1132,6 +1133,7 @@ class _Validator:
         "line_names",
         "list_columns",
         "list_separators",
+        "lists_in_reach",
         "locale",
         "locale_override",
         "packs",
@@ -1222,6 +1224,9 @@ class _Validator:
         self.pool_member_nodes: set[int] = set()
         # Those of them that produce a list, which is what each= may walk.
         self.repeating_names: set[str] = set()
+        # The lists a gen of the declaration being walked can name: a date is measured from one
+        # cell, so `of=` on any of these is refused.
+        self.lists_in_reach: frozenset[str] = frozenset()
         #: Every ``<gen>`` carrying a ``row=``, wherever it sits. A link is checked once the
         #: whole ``<env>`` has been walked because its members are free to live in different
         #: sequences — which is exactly the case a per-sequence check misses.
@@ -1892,7 +1897,8 @@ class _Validator:
         # The pools the walk has passed: a member may draw from one of those and from nothing
         # else, which is what makes a cycle unwritable.
         pools_above: list[str] = []
-        for open_el in self._declarations(env):
+        lists = _ListNames(env)
+        for open_el in self._declarations(env, lists):
             if isinstance(open_el, _GroupMark):
                 self._check_env_group(open_el, env)
                 continue
@@ -1939,6 +1945,8 @@ class _Validator:
             # Every expression deferred while this declaration is walked is a pool member's or
             # the run's, and the two see different names.
             self.expr_scope = self.pool_member_scope.get(id(open_el))
+            of_pool = self.pool_member_pool.get(id(open_el))
+            self.lists_in_reach = lists.in_reach(of_pool, of_pool in self.row_pools)
             attrs = _attrs(open_el.attr())
             name = attrs.get("name")
             self.current_sequence = name.strip() if name else None
@@ -3036,7 +3044,7 @@ class _Validator:
                 data.start.column,
             )
 
-    def _declarations(self, env) -> list:
+    def _declarations(self, env, lists: _ListNames) -> list:
         """Every sequence-like declaration in ``<env>``, in the order they appear.
 
         A ``<uniq>`` or ``<distinct>`` wrapper is not a declaration of its own — it says what must
@@ -3048,9 +3056,8 @@ class _Validator:
         self._collect_pool_fields(env)
         self._collect_pool_field_values(env)
         self._collect_pool_references(env)
-        pool_lists = _collect_pool_list_fields(env)
-        self.row_pools = self._collect_row_pools(env, pool_lists)
-        self.list_columns = _collect_list_columns(env, self.row_pools, pool_lists)
+        self.row_pools = self._collect_row_pools(env, lists.by_pool)
+        self.list_columns = lists.anywhere(self.row_pools)
         for child in _elements(env):
             open_el = child.openCloseElement()
             if open_el is None or open_el.name.text not in (
@@ -4909,6 +4916,60 @@ class _Validator:
                 line,
                 column,
             )
+            return
+        y_range = (attrs.get("y_range") or "").strip()
+        ends = [numbers.parse(part) for part in y_range.split("..")]
+        if len(ends) != 2 or not all(math.isfinite(end) for end in ends):
+            return  # y_range's own fault
+        if values[0] >= min(ends) and values[1] <= max(ends):
+            return
+        self._error(
+            "TDC300",
+            f'fit="{raw}" goes outside y_range="{y_range}"',
+            "fit= places the drawing on the value axis, and y_range= is that axis: nothing "
+            "leaves it. Keep both ends of fit= inside y_range, or widen y_range.",
+            line,
+            column,
+        )
+
+    def _check_one_drawing(self, gen, attrs: dict[str, str]) -> None:
+        """Two drawings on one gen.
+
+        ``upper=``/``lower=`` was read before ``points=``, and ``points=`` before ``src=``, so the
+        second one was drawn, exported, typed in — and left out without a word.
+        """
+
+        def given(name: str) -> bool:
+            return bool((attrs.get(name) or "").strip())
+
+        drawings = ["points="] if given("points") else []
+        edges = "/".join(f"{name}=" for name in ("upper", "lower") if given(name))
+        if edges:
+            drawings.append(edges)
+        if given("src"):
+            drawings.append("src=")
+        if len(drawings) < 2:
+            return
+        listed = f"{', '.join(drawings[:-1])} and {drawings[-1]}"
+        self._error(
+            "TDC244",
+            f'<gen type="pattern"> carries {listed} — a pattern reads one drawing',
+            "Keep one: points= for a line, upper= with an optional lower= for a band, or src= for "
+            "a drawing in a file.",
+            _line(gen),
+            _column(gen),
+        )
+
+    def _refused_drawing(self, gen, name: str, error: Exception) -> None:
+        """What the generator said about one drawing attribute, said by ``check`` in its words."""
+        line, column = _at(gen, name)
+        self._error(
+            "TDC285",
+            str(error),
+            "Every drawing attribute is checked before the run, so `check` and the run agree.",
+            line,
+            column,
+        )
 
     def _check_source(self, gen, attrs: dict[str, str], type_: str | None) -> None:
         """A ``src=`` that names a file nobody can read.
@@ -4919,8 +4980,10 @@ class _Validator:
         if type_ not in ("file", "pattern"):
             return
 
+        before = len(self.diagnostics)
         if type_ == "pattern":
             self._check_fit(gen, attrs)
+            self._check_one_drawing(gen, attrs)
 
         # `y_range=` is the value axis a drawing is brought into, and a drawing has no scale of
         # its own. The generator refuses without it, but a refusal at run time is not enough: a
@@ -4954,12 +5017,11 @@ class _Validator:
             )
             return
 
-        # `mode=`, `interp=`, `spread=` and `decimals=` — the four drawing attributes whose
-        # value is a fixed word or a number. They used to be read only by the generator, so
-        # `check` called mode="banana" valid and the run then refused it with a bare sentence
-        # and no code. The GENERATOR's own parsers are called here rather than their rules
-        # repeated: a second copy is a second thing to keep in step, and drifting apart is
-        # exactly the failure being closed.
+        # The drawing attributes whose value is a fixed word, a number or a list of points. They
+        # used to be read only by the generator, so `check` called mode="banana" valid and the run
+        # then refused it with a bare sentence and no code. The GENERATOR's own parsers are called
+        # here rather than their rules repeated: a second copy is a second thing to keep in step,
+        # and drifting apart is exactly the failure being closed.
         if type_ == "pattern":
             for name, parse in (
                 # The three that carry a DRAWING, read by the same code the run uses: a `;`
@@ -4979,23 +5041,18 @@ class _Validator:
                 ),
                 ("mode", lambda: curve.parse_mode(attrs.get("mode"))),
                 ("interp", lambda: curve.parse_interp(attrs.get("interp"))),
-                ("spread", lambda: curve.parse_spread(attrs)),
+                ("spread", lambda: _spread_for_mode(attrs)),
+                ("ink_threshold", lambda: pattern_gen.parse_ink_threshold(attrs)),
                 ("decimals", lambda: curve.parse_decimals(attrs)),
+                ("y_range", lambda: curve.parse_y_range(attrs.get("y_range"))),
             ):
-                if attrs.get(name) is None:
+                # A blank y_range is TDC293: the axis is missing, not misspelt.
+                if attrs.get(name) is None or (name == "y_range" and not attrs[name].strip()):
                     continue
                 try:
                     parse()
                 except ValueError as e:
-                    line, column = _at(gen, name)
-                    self._error(
-                        "TDC285",
-                        str(e),
-                        "Every drawing attribute is checked before the run, so `check` and "
-                        "the run agree.",
-                        line,
-                        column,
-                    )
+                    self._refused_drawing(gen, name, e)
 
         src = attrs.get("src")
         if src is None or not src.strip():
@@ -5018,6 +5075,15 @@ class _Validator:
                 line,
                 column,
             )
+            return
+        if type_ == "pattern":
+            # Read it as the run will, once nothing else is wrong with the gen: a picture with no
+            # ink and an interlaced PNG are refused only by looking inside.
+            if len(self.diagnostics) == before:
+                try:
+                    pattern_gen.of(attrs, self.base_dir, self._roots())
+                except (ValueError, OSError) as e:
+                    self._refused_drawing(gen, "src", e)
             return
         if attrs.get("column") is None:
             return
@@ -5563,8 +5629,7 @@ class _Validator:
                 self._error(
                     "TDC089",
                     str(e),
-                    "Distributions: normal (mean, sd), lognormal (meanlog, sdlog), exponential "
-                    "(rate), pareto (alpha, xmin). Optional: decimals, min, max.",
+                    dist.hint(attrs.get("distribution") or ""),
                     line,
                     column,
                 )
@@ -6232,14 +6297,18 @@ class _Validator:
                 continue  # already reported by the value checks above
             if start <= end:
                 continue
-            line, column = _at(gen, where)
-            self._error(
-                "TDC281",
-                f'the range ends before it starts — "{end_raw}" is earlier than "{start_raw}"',
-                f'Write the earlier bound first: "{end_raw}".."{start_raw}".',
-                line,
-                column,
-            )
+            self._reversed_range(gen, where, start_raw, end_raw, f'"{end_raw}".."{start_raw}"')
+
+    def _reversed_range(self, gen, where: str, start: str, end: str, fixed: str) -> None:
+        """The one complaint about a range written backwards; ``fixed`` the right way round."""
+        line, column = _at(gen, where)
+        self._error(
+            "TDC281",
+            f'the range ends before it starts — "{end}" is earlier than "{start}"',
+            f"Write the earlier bound first: {fixed}.",
+            line,
+            column,
+        )
 
     #: Tokens whose OUTPUT is words rather than digits, plus the ``L`` family, whose layout is
     #: itself a per-locale fact (``M/D/YYYY`` against ``D.M.YYYY``).
@@ -6412,6 +6481,34 @@ class _Validator:
                 line,
                 column,
             )
+            return
+
+        if self._walks_no_such_day(attrs):
+            self._error(
+                "TDC250",
+                date_gen.no_day_kept(raw),
+                date_gen.NO_DAY_KEPT_HINT,
+                line,
+                column,
+            )
+
+    @staticmethod
+    def _walks_no_such_day(attrs: dict[str, str]) -> bool:
+        """Does the walk, as written, hold none of the days ``weekdays=`` keeps?
+
+        Asked only of dates written out in the config. ``today``, ``birth`` and a date with no
+        range at all depend on the clock, so the run answers for them; a range that does not read
+        or runs backwards has its own diagnostic.
+        """
+        value = (attrs.get("value") or "").strip()
+        if value in ("today", "now", "birth"):
+            return False
+        if value == "" and attrs.get("from") is None and attrs.get("range") is None:
+            return False
+        try:
+            return date_gen.date_axis(attrs, "en", 0).size == 0
+        except ValueError:
+            return False
 
     def _check_date_values(self, gen, attrs: dict[str, str]) -> bool:
         """The dates themselves parse.
@@ -6562,8 +6659,12 @@ class _Validator:
                 )
                 return
             try:
-                date_parse.legacy_range(range_attr)
+                bounds = date_parse.legacy_range(range_attr)
                 self._check_date_common(gen, attrs)
+                start = dataclasses.astuple(bounds.start.value)
+                if start > dataclasses.astuple(bounds.end.value):
+                    first, last = (part.strip() for part in range_attr.split("-"))
+                    self._reversed_range(gen, "range", first, last, f'"{last} - {first}"')
             except ValueError as e:
                 line, column = _at(gen, "range")
                 self._error(
@@ -7228,7 +7329,18 @@ class _Validator:
     #: placed it relative to another column. Listed by name because ignoring them is exactly the
     #: failure this exists to prevent — a config that says from="2026-06-01" and gets January
     #: dates is right about what it asked for and wrong about what it got.
-    _DRAW_ATTRS = ("value", "from", "to", "range", "oldest", "youngest", "order", "step")
+    _DRAW_ATTRS = (
+        "value",
+        "from",
+        "to",
+        "range",
+        "oldest",
+        "youngest",
+        "precision",
+        "order",
+        "step",
+        "weekdays",
+    )
 
     def _check_date_offset(self, gen, attrs: dict[str, str]) -> None:
         """Everything a date offset needs said, and nothing that contradicts it.
@@ -7290,7 +7402,7 @@ class _Validator:
         # said so in the worst possible words — it quoted the joined text and blamed the format,
         # sending the reader to look for a ``format=`` mistake that was never there. The cause is
         # the repetition, so name it.
-        if of and of in self.repeating_names:
+        if of and of in self.lists_in_reach:
             at_line, at_column = _at(gen, "of")
             self._error(
                 "TDC240",
@@ -7331,7 +7443,7 @@ class _Validator:
         to hold one number per row rather than a ``repeat=`` list. Both are TDC240, as for ``of=``.
         """
         at_line, at_column = _at(gen, "plus")
-        if column in self.repeating_names:
+        if column in self.lists_in_reach:
             self._error(
                 "TDC240",
                 f'plus="{plus}" reads "{column}", which repeats — each cell holds a LIST of '
@@ -9761,18 +9873,41 @@ def _collect_pool_list_fields(env) -> dict[str, list[str]]:
     return by_pool
 
 
-def _collect_list_columns(
-    env, row_pools: dict[str, _RowPoolInfo], by_pool: dict[str, list[str]]
-) -> frozenset[str]:
-    """Every name in the config that is a list, read from the row, from a pool or inside one."""
-    lists = {f"{pool}.{f}" for pool, info in row_pools.items() for f in info.fields}
-    # A member is read by its bare name inside the pool and in a filter, and as `Pool.member`
-    # inside an `each` over it.
-    for pool, fields in by_pool.items():
-        lists.update(fields, (f"{pool}.{f}" for f in fields))
-    for column in _pool_member_nodes(env):
-        lists.update(_names_of_lists(column, by_pool))
-    return frozenset(lists)
+class _ListNames:
+    """The names that are lists, by who reads them."""
+
+    __slots__ = ("by_pool", "in_rows")
+
+    def __init__(self, env) -> None:
+        #: What each pool hands to a reference.
+        self.by_pool = _collect_pool_list_fields(env)
+        self.in_rows = [
+            name
+            for column in _pool_member_nodes(env)
+            for name in _names_of_lists(column, self.by_pool)
+        ]
+
+    def anywhere(self, row_pools: dict[str, _RowPoolInfo]) -> frozenset[str]:
+        """Every name in the config that is a list, read from the row, from a pool or inside one."""
+        lists = {f"{pool}.{f}" for pool, info in row_pools.items() for f in info.fields}
+        # A member is read by its bare name inside the pool and in a filter, and as `Pool.member`
+        # inside an `each` over it.
+        for pool, fields in self.by_pool.items():
+            lists.update(fields, (f"{pool}.{f}" for f in fields))
+        lists.update(self.in_rows)
+        return frozenset(lists)
+
+    def in_reach(self, pool: str | None, sees_row: bool) -> frozenset[str]:
+        """The lists a gen can name from where it stands: in the rows, or among the members of
+        ``pool`` — which see the row's own only when it has one.
+
+        Exact, where :meth:`anywhere` only lets a name through: outside its pool, the bare name
+        of a member that repeats is another column's.
+        """
+        if pool is None:
+            return frozenset(self.in_rows)
+        members = self.by_pool.get(pool, [])
+        return frozenset([*members, *self.in_rows] if sees_row else members)
 
 
 def _names_of_lists(column, by_pool: dict[str, list[str]]) -> list[str]:
@@ -10168,3 +10303,10 @@ def _first_http_gen(node):
                 if found is not None:
                     return found
     return None
+
+
+def _spread_for_mode(attrs: dict[str, str]) -> None:
+    """``spread=`` as the run reads it: a width, and refused beside a drawing read as a density."""
+    spread = curve.parse_spread(attrs)
+    if (attrs.get("mode") or "").strip().lower() == "density":
+        pattern_gen.refuse_spread_in_density(spread)

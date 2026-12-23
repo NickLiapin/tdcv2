@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 
 from ..expr import evaluate as expr
 from ..expr.match_key import match_key
+from ..generators.date_offset import Instant
 from ..prng import seekable
 
 # Measured on the reference: about 320 bytes a member with four fields, so a million members
@@ -40,6 +41,13 @@ class PoolTable:
     columns: dict[str, list[str]]
     #: For each field that can hold a list, the elements one member has in it.
     lists: dict[str, Callable[[int], list[str]]] = field(default_factory=dict)
+    #: For each field somebody measures a date from, the date behind each member's value.
+    instants: dict[str, list[Instant]] = field(default_factory=dict)
+
+    def instant(self, name: str, member: int) -> Instant:
+        """The date ``member``'s field was printed from; ``None`` when its text is all there is."""
+        dates = self.instants.get(name)
+        return None if dates is None else dates[member]
 
 
 def pool_seed(seed: str, pool_name: str) -> str:

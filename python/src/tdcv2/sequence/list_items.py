@@ -19,7 +19,7 @@ Elements are worked out when an expression asks for them, never while the column
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable
 
 from ..generators import repeat as repeat_gen
 from ..model.config import Branch, Case, CasePart, Gen, Item, Mix, SequenceSpec, Switch
@@ -105,52 +105,3 @@ def spec_holds_list(spec: SequenceSpec) -> bool:
     if spec.mix is not None:
         return mix_holds_list(spec.mix)
     return spec.switch_spec is not None and switch_holds_list(spec.switch_spec)
-
-
-def redrawn_items(
-    before: Items, after: Cell, redrawn_at: Callable[[int], tuple[str | None] | None]
-) -> Items:
-    """A ``<distinct>`` member once its group settled it: a row the group left alone keeps its
-    elements, and a row it drew again has the elements of the new draw.
-
-    ``redrawn_at`` answers with the separator of that draw, in a tuple because a single value has
-    none.
-    """
-
-    def items(row: int) -> list[str]:
-        again = redrawn_at(row)
-        return before(row) if again is None else items_of_cell(after(row), again[0])
-
-    return items
-
-
-def moved_items(
-    before: Items, before_at: Cell, after_at: Cell, moved: Callable[[], Iterable[int]]
-) -> Items:
-    """A ``<uniq>`` member once its group moved its cells: the elements move with the cell.
-
-    ``moved`` names the rows whose cells may have changed, in row order. Between them the column
-    holds the same texts as before, so each row takes the elements of the first row, not taken
-    yet, that held its text. Two equal texts are two equal cells, so which of the two is taken
-    does not matter.
-    """
-    source: list[Mapping[int, int]] = []
-
-    def items(row: int) -> list[str]:
-        if not source:
-            source.append(_source_rows(before_at, after_at, list(moved())))
-        return before(source[0].get(row, row))
-
-    return items
-
-
-def _source_rows(before_at: Cell, after_at: Cell, rows: list[int]) -> dict[int, int]:
-    holders: dict[str, list[int]] = {}
-    for row in reversed(rows):
-        holders.setdefault(before_at(row) or "", []).append(row)
-    source: dict[int, int] = {}
-    for row in rows:
-        held = holders.get(after_at(row) or "")
-        if held:
-            source[row] = held.pop()
-    return source

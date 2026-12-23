@@ -38,6 +38,28 @@ NAMES = (
     "beta",
 )
 
+#: The parameters each distribution reads, in the order they are written about.
+_PARAMS_OF = {
+    "normal": "mean, sd",
+    "lognormal": "meanlog, sdlog",
+    "exponential": "rate",
+    "pareto": "alpha, xmin",
+    "weibull": "shape, scale",
+    "poisson": "lambda",
+    "zipf": "n, s",
+    "gamma": "shape, scale",
+    "beta": "alpha, beta",
+}
+
+
+def hint(name: str) -> str:
+    """What to write for ``name``; for a name nobody knows, what there is to choose from."""
+    params = _PARAMS_OF.get(name)
+    if params is not None:
+        return f"{name} takes {params.replace(', ', ' and ')}. Optional: decimals, min, max."
+    listed = ", ".join(f"{known} ({each})" for known, each in _PARAMS_OF.items())
+    return f"Distributions: {listed}. Optional: decimals, min, max."
+
 
 @dataclass(frozen=True, slots=True)
 class Spec:

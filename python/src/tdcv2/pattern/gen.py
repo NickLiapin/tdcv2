@@ -32,19 +32,24 @@ class Pattern:
     corridor: curves.Corridor | None = None
     density: densities.Density | None = None
     spread: float = 0.0
+    axis: tuple[float, float] | None = None
+    """``y_range``, which holds whatever ``spread`` adds. Not ``fit``: that one says where the
+    drawing lands and leaves ``spread`` the rest."""
 
 
 def from_points(attrs: dict[str, str], points: list[tuple[float, float]]) -> Pattern:
+    y_range = curves.parse_y_range(attrs.get("y_range"))
     return Pattern(
         "signal",
         curve=curves.build(
             points,
-            curves.parse_y_range(attrs.get("y_range")),
+            y_range,
             curves.parse_decimals(attrs),
             None,
             curves.parse_interp(attrs.get("interp")),
         ),
         spread=curves.parse_spread(attrs),
+        axis=y_range,
     )
 
 
@@ -53,16 +58,18 @@ def from_edges(
     upper_points: list[tuple[float, float]],
     lower_points: list[tuple[float, float]] | None,
 ) -> Pattern:
+    y_range = curves.parse_y_range(attrs.get("y_range"))
     return Pattern(
         "corridor",
         corridor=curves.build_corridor(
             upper_points,
             lower_points,
-            curves.parse_y_range(attrs.get("y_range")),
+            y_range,
             curves.parse_decimals(attrs),
             curves.parse_interp(attrs.get("interp")),
         ),
         spread=curves.parse_spread(attrs),
+        axis=y_range,
     )
 
 
@@ -98,6 +105,7 @@ def from_envelope(
             "signal",
             curve=curves.build(top, target, decimals, extent, interp),
             spread=spread,
+            axis=y_range,
         )
 
     return Pattern(
@@ -108,6 +116,7 @@ def from_envelope(
             decimals=decimals,
         ),
         spread=spread,
+        axis=y_range,
     )
 
 
@@ -124,7 +133,7 @@ def from_raster(image: png.Image, attrs: dict[str, str]) -> Pattern:
     cutoff.
     """
     width, height, rgba = image.width, image.height, image.rgba
-    cutoff = _ink_threshold(attrs) * 255
+    cutoff = parse_ink_threshold(attrs) * 255
     opaque_only = not _has_opaque_background(rgba)
 
     def is_ink(x: int, y: int) -> bool:
@@ -164,7 +173,8 @@ def _has_opaque_background(rgba: bytearray) -> bool:
     return all(rgba[p] >= 128 for p in range(3, len(rgba), 4))
 
 
-def _ink_threshold(attrs: dict[str, str]) -> float:
+def parse_ink_threshold(attrs: dict[str, str]) -> float:
+    """``ink_threshold=`` — how dark a pixel has to be to count as the drawing."""
     raw = attrs.get("ink_threshold")
     if raw is None or not raw.strip():
         return 0.5
@@ -183,14 +193,19 @@ def as_density(pattern: Pattern) -> Pattern:
     """
     if pattern.kind == "density":
         return pattern
-    if pattern.spread > 0:
+    refuse_spread_in_density(pattern.spread)
+    source = pattern.corridor.upper if pattern.kind == "corridor" else pattern.curve
+    assert source is not None
+    return Pattern("density", density=densities.build(source))
+
+
+def refuse_spread_in_density(spread: float) -> None:
+    """``spread=`` beside ``mode="density"``: the run and ``check`` refuse it in one sentence."""
+    if spread > 0:
         raise ValueError(
             'pattern: "spread" has no meaning with mode="density" '
             "— the drawing itself sets the scatter"
         )
-    source = pattern.corridor.upper if pattern.kind == "corridor" else pattern.curve
-    assert source is not None
-    return Pattern("density", density=densities.build(source))
 
 
 def value_at(pattern: Pattern, t: float, u: float) -> str:
@@ -207,19 +222,22 @@ def value_at(pattern: Pattern, t: float, u: float) -> str:
             densities.value_at(pattern.density, u), pattern.density.decimals
         )
 
+    assert pattern.axis is not None
     if pattern.kind == "signal":
         assert pattern.curve is not None
         v = curves.value_at(pattern.curve, t)
         if pattern.spread > 0:
             v += (2 * u - 1) * pattern.spread
-        return curves.format_value(v, pattern.curve.decimals)
+        return curves.format_value(curves.within_axis(v, pattern.axis), pattern.curve.decimals)
 
     assert pattern.corridor is not None
     a = curves.value_at(pattern.corridor.lower, t)
     b = curves.value_at(pattern.corridor.upper, t)
     lo = min(a, b) - pattern.spread
     hi = max(a, b) + pattern.spread
-    return curves.format_value(lo + u * (hi - lo), pattern.corridor.decimals)
+    return curves.format_value(
+        curves.within_axis(lo + u * (hi - lo), pattern.axis), pattern.corridor.decimals
+    )
 
 
 def draws(pattern: Pattern) -> bool:

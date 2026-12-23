@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from tdcv2.engine import parallel
-from tdcv2.sequence import list_items
+from tdcv2.sequence import settled_cells
 from tdcv2.tdc import TDC
 
 ENGINES = ["1", "2", "3"]
@@ -57,15 +57,14 @@ def test_a_list_joined_with_nothing_is_its_characters(engine: str) -> None:
 
 
 def test_a_moved_cell_takes_the_elements_of_the_row_it_came_from() -> None:
-    # Rows 0 and 2 print alike and hold different elements. Each is handed out once.
+    # Rows 0 and 2 print alike and hold different elements. Each is handed out once, and a row
+    # whose text did not change keeps its own.
     before = ["a,b", "c", "a,b", "d,e,f"]
     elements = [["a", "b"], ["c"], ["a,b"], ["d", "e", "f"]]
 
     def after_moving(rows: list[int], after: list[str]) -> list[list[str]]:
-        items = list_items.moved_items(
-            elements.__getitem__, before.__getitem__, after.__getitem__, lambda: rows
-        )
-        return [items(row) for row in range(4)]
+        source = settled_cells.source_of(before.__getitem__, after.__getitem__, lambda: rows)
+        return [elements[source(row)] for row in range(4)]
 
     assert after_moving([0, 3], ["d,e,f", "c", "a,b", "a,b"]) == [
         ["d", "e", "f"],
@@ -77,6 +76,12 @@ def test_a_moved_cell_takes_the_elements_of_the_row_it_came_from() -> None:
         ["c"],
         ["a", "b"],
         ["a,b"],
+        ["d", "e", "f"],
+    ]
+    assert after_moving([0, 1, 2, 3], ["a,b", "a,b", "c", "d,e,f"]) == [
+        ["a", "b"],
+        ["a,b"],
+        ["c"],
         ["d", "e", "f"],
     ]
 

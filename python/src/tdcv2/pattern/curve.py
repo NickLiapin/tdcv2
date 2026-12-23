@@ -149,7 +149,15 @@ def parse_fit(raw: str | None, y_range: tuple[float, float]) -> tuple[float, flo
     # attribute's name. Refusing is reversible; the reading is not, once configs depend on it.
     if a > b:
         raise ValueError(f'pattern: fit "{raw}" counts down — write the lower number first')
+    if within_axis(a, y_range) != a or within_axis(b, y_range) != b:
+        axis = f"{numbers.to_text(y_range[0])}..{numbers.to_text(y_range[1])}"
+        raise ValueError(f'pattern: fit "{raw}" goes outside y_range "{axis}"')
     return a, b
+
+
+def within_axis(value: float, axis: tuple[float, float]) -> float:
+    """``value``, or the end of the value axis it went past."""
+    return min(max(value, min(axis)), max(axis))
 
 
 #: The default height of a drawn canvas — a percentage board, the same one the Studio draws on.
@@ -185,7 +193,8 @@ def parse_spread(attrs: dict[str, str]) -> float:
 
     A single drawn line becomes the CENTRE of a tunnel without drawing both edges by hand. It
     follows whatever scale ``y_range`` sets, so on a 0..1 axis a spread of 0.001 is the natural way
-    to ask for a barely-there wobble. Left at zero the line stays exactly predictable.
+    to ask for a barely-there wobble. Left at zero the line stays exactly predictable. It scatters
+    INSIDE the axis: a row the band would carry past ``y_range`` takes the end of the range.
     """
     raw = attrs.get("spread")
     if raw is None or not raw.strip():
@@ -282,9 +291,9 @@ def value_at(curve: Curve, t: float) -> float:
     normalized = 0.5 if vspan == 0 else (y - curve.y_min) / vspan
     a, b = curve.y_range
     scaled = a + normalized * (b - a)
-    # A drawn point is inside its canvas by construction, so this catches only what is added
-    # AFTER the mapping — a spread's scatter and a band's width.
-    return min(max(scaled, min(a, b)), max(a, b))
+    # A drawn point is inside its canvas by construction, so this only takes off the last bit of
+    # a double. What `spread` adds comes later: see `gen.value_at`.
+    return within_axis(scaled, curve.y_range)
 
 
 def corridor_value_at(corridor: Corridor, t: float, u: float) -> float:

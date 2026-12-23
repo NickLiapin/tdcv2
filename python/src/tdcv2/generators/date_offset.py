@@ -32,9 +32,18 @@ from ..date.plain import PlainDateTime, from_epoch_millis, in_printable_years, t
 from ..prng import rand, seekable
 from ..prng.prng import Sfc32
 
+#: The date behind a cell: its instant, :data:`NO_DATE`, or ``None`` when no date generator made
+#: the cell and its text is all there is to read.
+Instant = int | None
+
+#: The cell came from a date generator and holds no date: ``missing=`` blanked it. Not the same as
+#: no instant at all: ``missing_as="N/A"`` prints a word nobody may mistake for a date that TDC
+#: failed to read. A value no instant can have, the lowest a 64-bit one could.
+NO_DATE = -(2**63)
+
 #: A date column's instants: the list the in-memory engine keeps beside the text, or — for a
 #: streaming column, which has no list — a reader that answers one row at a time.
-Instants = list[int | None] | Callable[[int], int | None]
+Instants = list[Instant] | Callable[[int], Instant]
 
 
 class DateOffsetError(ValueError):
@@ -55,7 +64,7 @@ def build(
     name: str,
     attrs: dict[str, str],
     source: list[str | None],
-    instants: list[int | None] | None,
+    instants: list[Instant] | None,
     count: int,
     seed: str,
     locale: str,
@@ -136,7 +145,7 @@ def outside_the_calendar(column: str, i: int) -> DateOffsetError:
     )
 
 
-def instant_at(instants: Instants, i: int) -> int | None:
+def instant_at(instants: Instants, i: int) -> Instant:
     """Row ``i``'s instant, from a kept list or a streaming column's reader alike."""
     if callable(instants):
         return instants(i)
@@ -154,21 +163,23 @@ def start_of_row(
 
     Three readings, in this order:
 
-    1. **The instant the source column kept.** A ``<gen type="date">`` this engine built
-       remembers what it generated, so the offset works from the value and ``format=`` is free to
-       be anything at all — the cell may read ``March 2`` or ``02.03.2026`` and the arithmetic is
-       the same either way.
-    2. **No instant on a column that carries them.** ``missing="0.1"`` blanked that cell: the
-       column HAS a date for other rows and none for this one. The offset has nothing to measure
-       and the cell stays empty.
-    3. **The text, read as ISO.** A date that came from a file or a pack has only its spelling
-       left. The ISO form has one reading in every locale, so it is accepted; anything else is
-       refused rather than guessed at, because ``02/03/2026`` is the 2nd of March in one locale
-       and the 3rd of February in another.
+    1. **The instant the cell was printed from.** A date this engine generated is remembered, so
+       the offset works from the value and ``format=`` is free to be anything at all — the cell may
+       read ``March 2`` or ``02.03.2026`` and the arithmetic is the same either way.
+    2. **A date generator's cell with no date in it** (:data:`NO_DATE`). ``missing="0.1"`` blanked
+       it, perhaps with a word (``missing_as="N/A"``). The offset has nothing to measure and the
+       cell stays empty.
+    3. **The text, read as ISO.** A cell no date generator made — a line of a file, a word of a
+       list — has only its spelling. The ISO form has one reading in every locale, so it is
+       accepted; anything else is refused rather than guessed at, because ``02/03/2026`` is the
+       2nd of March in one locale and the 3rd of February in another.
+
+    Asked cell by cell, because one column can hold both kinds: one ``<case>`` draws a date and the
+    other prints a fixed one.
     """
-    if instants is not None:
-        millis = instant_at(instants, i)
-        return None if millis is None else from_epoch_millis(millis)
+    millis = None if instants is None else instant_at(instants, i)
+    if millis is not None:
+        return None if millis == NO_DATE else from_epoch_millis(millis)
     try:
         return date_parse.date_time(text.strip()).value
     except Exception as error:

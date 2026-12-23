@@ -19,6 +19,7 @@ from ..date.plain import in_printable_years, to_epoch_millis
 from ..expr.evaluate import as_value
 from ..generators import date_offset as date_offset_gen
 from ..generators import formula as formula_gen
+from ..generators.date_offset import Instant
 from ..prng import seekable
 from . import per_row
 
@@ -36,7 +37,7 @@ def _prev_in_branch(_name: str) -> str | None:
     )
 
 
-def values(gen, count: int, run, instants_out: list[int | None] | None = None) -> list[str]:
+def values(gen, count: int, run, instants_out: list[Instant] | None = None) -> list[str]:
     """The branch's values, one per row it holds."""
     if gen.type == "formula":
         return _formula(gen, count, run)
@@ -66,14 +67,14 @@ def _formula(gen, count: int, run) -> list[str]:
     return out
 
 
-def _date_offset(gen, count: int, run, instants_out: list[int | None] | None) -> list[str]:
+def _date_offset(gen, count: int, run, instants_out: list[Instant] | None) -> list[str]:
     """The same measurement the whole-column offset makes, row by row.
 
     A ranged ``plus=`` draws its step from the row's own stream — ``(seed, stream, row)`` — so the
     step a row gets does not depend on which other rows the branch holds.
     """
     out = [""] * count
-    stamps: list[int | None] = [None] * count
+    stamps: list[Instant] = [None] * count
     source = date_offset_gen.source_of(gen.attrs)
     parsed = parse_offset(gen.attrs.get("plus"))
     by_column = None if parsed.ok else parse_column_offset(gen.attrs.get("plus"))
@@ -115,47 +116,3 @@ def _date_offset(gen, count: int, run, instants_out: list[int | None] | None) ->
     if instants_out is not None:
         instants_out.extend(stamps)
     return out
-
-
-def offset_sources(sequences) -> set[str]:
-    """Every column some date offset measures from, wherever the offset stands.
-
-    Those columns keep the instant they generated beside the text, so the offset works from the
-    value whatever ``format=`` spelled it as.
-    """
-    sources: set[str] = set()
-
-    def visit(gen) -> None:
-        if date_offset_gen.is_offset(gen):
-            sources.add(date_offset_gen.source_of(gen.attrs))
-
-    def visit_case(case) -> None:
-        for part in case.parts:
-            if part.gen is not None:
-                visit(part.gen)
-            elif part.mix is not None:
-                for inner in part.mix.cases:
-                    visit_case(inner)
-            elif part.switch is not None:
-                visit_switch(part.switch)
-
-    def visit_switch(sw) -> None:
-        for entry in sw.entries:
-            visit_case(entry.value)
-        if sw.fallback is not None:
-            visit_case(sw.fallback)
-
-    for spec in sequences:
-        visit(spec.gen)
-        for branch in spec.branches or []:
-            visit(branch.gen)
-        if spec.mix is not None:
-            for case in spec.mix.cases:
-                visit_case(case)
-        if spec.switch_spec is not None:
-            visit_switch(spec.switch_spec)
-        # A member of a per-row pool may measure from a column of its row — the visit after the
-        # patient's own admission — so that column has to keep its instants too.
-        if spec.row_pool is not None:
-            sources |= offset_sources(spec.row_pool.sequences)
-    return sources

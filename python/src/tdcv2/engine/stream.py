@@ -44,6 +44,7 @@ from ..generators import date_offset as date_offset_gen
 from ..generators import file as file_gen
 from ..generators import formula as formula_gen
 from ..generators import repeat as repeat_gen
+from ..generators.date_offset import NO_DATE, Instant
 from ..lib import numbers
 from ..lib.text import split_list
 from ..model.config import Config, Gen, Group, Item, Line, SequenceSpec
@@ -51,11 +52,12 @@ from ..packs import DataPacks
 from ..pattern import gen as patterns
 from ..prng import permute, seekable
 from ..prng.prng import create
-from ..sequence import assertions, list_items
+from ..sequence import assertions, list_items, settled_cells
+from ..sequence import instants as instants_mod
 from ..sequence import pool as pool_mod
 from ..sequence.composed import composes_own_value, field_gens, uniq_fields, uniq_needs_column
 from ..stats import timeseries
-from . import branch_derived, each, http_uniq, memory, pack_generator, repeat_keyed
+from . import each, http_uniq, memory, pack_generator, repeat_keyed
 from . import group_pool as group_pool_mod
 from . import row_pool as row_pool_mod
 from .drawn_values import (
@@ -89,6 +91,10 @@ from .switch_branches import branch_bodies
 # The types whose value is built here, and whose modifiers therefore apply here too.
 INLINE_TYPES = frozenset({"text", "increment", "decrement", "timeseries", "pattern"})
 
+#: The date behind each row's cell: what a streaming column answers in place of the in-memory
+#: engine's list.
+Dates = Callable[[int], Instant]
+
 # Beyond this many combinations a uniq index no longer fits a double exactly.
 SAFE_UNIQ_CAP = 9007199254740992
 
@@ -97,7 +103,8 @@ SAFE_UNIQ_CAP = 9007199254740992
 class Built:
     """One generator's contribution: its column, whether a child may filter on it, and its flag.
 
-    ``items`` has the elements of each row when a row of the column can hold a list.
+    ``items`` has the elements of each row when a row of the column can hold a list, and ``dates``
+    the date each row was printed from when a row can print one (see ``sequence/instants.py``).
     """
 
     column: Column
@@ -105,6 +112,7 @@ class Built:
     flag_name: str | None = None
     flag: Column | None = None
     items: list_items.Items | None = None
+    dates: Dates | None = None
 
     def elements(self) -> list_items.Items:
         """The elements of a row: its list, or its single value as a list of one."""
@@ -112,10 +120,26 @@ class Built:
 
 
 class CaseRows(NamedTuple):
-    """One ``<case>`` over its rows: the value it gives a row, and the elements in it."""
+    """One ``<case>`` over its rows: the value it gives a row, the elements in it, and the date it
+    was printed from — ``None`` when the case can never print one."""
 
     value_at: Callable[[int], str]
     items_at: list_items.Items
+    dates: Dates | None
+
+
+def _dates_of_part(part_at: Callable[[int], int], parts: list[Dates | None]) -> Dates | None:
+    """The date behind each row of a column whose rows are divided among ``parts``, or ``None``
+    when none of them can print one."""
+    if all(dates is None for dates in parts):
+        return None
+
+    def at(row: int) -> Instant:
+        k = part_at(row)
+        dates = None if k < 0 else parts[k]
+        return None if dates is None else dates(row)
+
+    return at
 
 
 class PoolRef(NamedTuple):
@@ -201,7 +225,6 @@ class StreamEngine:
         "instant_columns",
         "lists",
         "now_millis",
-        "offset_sources",
         "on_progress",
         "on_uniq_plan",
         "packs",
@@ -252,10 +275,11 @@ class StreamEngine:
         # The list columns' elements, and the per-row pools — each read lazily, row by row.
         self.lists: dict[str, Callable[[int], list[str]]] = {}
         self.row_pools: dict[str, row_pool_mod.RowPoolAccess] = {}
-        # The instants of the date columns some offset measures from, read row by row — the
-        # in-memory engine keeps them in a list beside the text, and a streaming column has none.
-        self.instant_columns: dict[str, Callable[[int], int | None]] = {}
-        self.offset_sources = branch_derived.offset_sources(config.sequences)
+        # The date behind each cell of the columns that can print one, read row by row. The
+        # in-memory engine keeps them in a list beside the text; a streaming column has none, so it
+        # answers only when an offset asks: a drawn date rebuilds the row's draw with the date
+        # kept, a walked axis reads its own step, a pack body asks the column it prints.
+        self.instant_columns: MutableMapping[str, Dates] = {}
         self._build_columns()
         if build_only:
             return
@@ -559,6 +583,14 @@ class StreamEngine:
                     return [] if m < 0 else items(m)
 
                 self.lists[key] = elements
+            # And the member's own date, whatever the pool printed it as.
+            if field_name in ref.table.instants:
+
+                def dated(row: int, field: str = field_name) -> Instant:
+                    m = member_at(row)
+                    return None if m < 0 else ref.table.instant(field, m)
+
+                self.instant_columns[key] = dated
 
     def _build_group_pool_reference(
         self,
@@ -591,6 +623,10 @@ class StreamEngine:
             )
             if field_name in access.list_fields:
                 self.lists[key] = lambda row, f=field_name: group_pool_mod.member_items(
+                    member_at(row), f
+                )
+            if field_name in access.measured:
+                self.instant_columns[key] = lambda row, f=field_name: group_pool_mod.member_instant(
                     member_at(row), f
                 )
 
@@ -705,7 +741,6 @@ class StreamEngine:
                 build._build_dynamic_template(spec, domain)
                 continue
             self._register(spec.name or "", build._build_gen(spec.name or "", spec.gen, domain))
-            self._lazy_instants(spec, domain)
             drawn = drawn_gen(spec, specs)
             if drawn is not None:
                 self.columns[drawn_name(spec.name or "")] = build._build_gen(
@@ -770,8 +805,8 @@ class StreamEngine:
                 "true" if access.renewed_at(row) else "false"
             )
 
-    def _instants_of(self, name: str) -> Callable[[int], int | None] | None:
-        """A date column's instants, row by row — ``None`` for a column that keeps none."""
+    def _instants_of(self, name: str) -> Dates | None:
+        """The dates behind a column, row by row — ``None`` for a column that prints none."""
         return self.instant_columns.get(name)
 
     def _build_date_offset(self, spec: SequenceSpec) -> None:
@@ -804,65 +839,18 @@ class StreamEngine:
         gen = spec.gen
         run = self._case_run()
 
-        def column(row: int) -> str | None:
+        def resolved(row: int, made: list[Instant] | None) -> str | None:
             if not domain.has(row):
                 return None
-            return memory._dynamic_template(gen, name, [row], self._lookup, run)[0]
+            return memory._dynamic_template(gen, name, [row], self._lookup, run, made)[0]
 
-        self.columns[name] = column
+        def dated(row: int) -> Instant:
+            made: list[Instant] = []
+            resolved(row, made)
+            return instants_mod.only(made)
 
-    def _lazy_instants(self, spec: SequenceSpec, domain: Domain) -> None:
-        """The instants of a date column some offset measures from, answered row by row.
-
-        A drawn date rebuilds the row's draw with the dates kept, a walked axis reads its own
-        step. A cell ``missing=`` blanked has no date, as in memory; a ``repeat=`` date keeps
-        none there either, so the offset reads its text on both engines.
-        """
-        gen = spec.gen
-        name = spec.name or ""
-        if (
-            gen is None
-            or gen.type != "date"
-            or name not in self.offset_sources
-            or name in self.instant_columns
-            or repeat_gen.parse(gen.attrs) is not None
-        ):
-            return
-
-        # The column as it was just built: a group may put a repaired one in its place, and this
-        # is asked about the draw.
-        text_at = self.columns[name]
-
-        def blank(row: int) -> bool:
-            return (text_at(row) or "") == ""
-
-        if gen.attrs.get("order") == "sequential":
-            axis = date_gen.date_axis(
-                gen.attrs, gen.attrs.get("local") or self.config.locale, self.now_millis
-            )
-            cycle = gen.attrs.get("cycle") != "false"
-
-            def walked(row: int) -> int | None:
-                r = None if blank(row) else domain.pop_index_at(row)
-                if r is None:
-                    return None
-                k = r if axis.size is None else memory.sequential_index(axis.size, r, cycle)
-                return to_epoch_millis(axis.value_at(k))
-
-            self.instant_columns[name] = walked
-            return
-
-        def drawn(row: int) -> int | None:
-            if blank(row):
-                return None
-            # The very build the row's text came from — same stream, same row — with the dates
-            # kept, so the instant is the date whose text the row printed.
-            kept: list[int | None] = []
-            prng = seekable.generator(self.seed, name, row)
-            memory._generate(gen, 1, self._row_run(prng, row, name), kept)
-            return kept[0] if kept else None
-
-        self.instant_columns[name] = drawn
+        self.columns[name] = lambda row: resolved(row, None)
+        self.instant_columns[name] = dated
 
     def _lists_at(self, row: int):
         """Row ``row``'s view of the list columns, for the list functions."""
@@ -886,9 +874,7 @@ class StreamEngine:
         return column
 
     def _register(self, name: str, built: Built) -> None:
-        self.columns[name] = built.column
-        if built.items is not None:
-            self.lists[name] = built.items
+        self._register_field(name, built)
         if built.parent is not None:
             self.parents[name] = built.parent
         if built.flag_name is not None and built.flag is not None:
@@ -910,6 +896,9 @@ class StreamEngine:
         # question the literals cannot — whether this row is inside the parent's filter — so the
         # ordinary path costs nothing.
         witness: Column | None = None
+        # The one part that makes the whole of the value, when there is just one, and its dates.
+        sole = list_items.sole_item(spec.items)
+        dates: Dates | None = None
 
         for item in spec.items:
             if item.constant_name is not None:
@@ -933,6 +922,8 @@ class StreamEngine:
             built = self._build_gen(f"{spec.name}#p{unnamed}", item.gen, domain)
             unnamed += 1
             parts.append(built.column)
+            if item.gen is sole:
+                dates = built.dates
 
         self._apply_distinct(spec, fields)
         advertise_fields(spec, field_parents, self.parents)
@@ -963,20 +954,20 @@ class StreamEngine:
                 return None
             return text
 
-        name = spec.name or ""
-        self.columns[name] = column
         # The parts above are asked again for the elements, and a repeating one keeps the row it
         # last answered, so nothing is drawn twice.
-        items = list_items.gen_items(list_items.sole_item(spec.items), column)
-        if items is not None:
-            self.lists[name] = items
+        items = list_items.gen_items(sole, column)
+        self._register_field(spec.name or "", Built(column, items=items, dates=dates))
 
     def _register_field(self, field_id: str, built: Built) -> None:
-        """A named field of a compound or composed sequence. A ``parent=`` or an ``anomaly_flag=``
-        pointing at one is not something the reference offers."""
+        """A column with what stands beside its text. A named field of a compound or composed
+        sequence is no more than that: a ``parent=`` or an ``anomaly_flag=`` pointing at one is not
+        something the reference offers."""
         self.columns[field_id] = built.column
         if built.items is not None:
             self.lists[field_id] = built.items
+        if built.dates is not None:
+            self.instant_columns[field_id] = built.dates
 
     def _build_compound(self, spec: SequenceSpec, domain: Domain) -> None:
         assert spec.fields is not None
@@ -1026,7 +1017,7 @@ class StreamEngine:
         # The elements are cut from the very cell the line prints, so the cell is kept: asked for
         # both on one row, it is drawn once.
         column = _remember_last_row(built.column)
-        return replace(built, column=column, items=list_items.gen_items(gen, column))
+        return replace(built, column=column, items=list_items.gen_items(gen, column), dates=None)
 
     def _build_value(self, stream_id: str, gen: Gen, domain: Domain) -> Built:
         attrs = gen.attrs
@@ -1044,14 +1035,10 @@ class StreamEngine:
         # A date offset inside a `<case>` or an `if=` branch: the in-memory engine's branch
         # measurement, made for one row — its draw keyed by the row on this part's stream.
         if date_offset_gen.is_offset(gen):
-
-            def measured(row: int) -> str | None:
-                if not domain.has(row):
-                    return None
-                prng = seekable.generator(self.seed, stream_id, row)
-                return branch_derived.values(gen, 1, self._row_run(prng, row, stream_id))[0]
-
-            return Built(measured)
+            return Built(
+                lambda row: self._draw(gen, stream_id, row) if domain.has(row) else None,
+                dates=self._drawn_dates(gen, stream_id, domain),
+            )
 
         weight_column = _trim_to_none(attrs.get("weight")) if type_ == "file" else None
         if weight_column is not None and _trim_to_none(attrs.get("row")) is not None:
@@ -1074,12 +1061,7 @@ class StreamEngine:
         # dropped the attribute without a word — one value a row, where engine 1 printed the list.
         body = None if repeat is not None else self._whole_column_pack_body(gen, stream_id)
         if body is not None:
-
-            def from_body(row: int) -> str | None:
-                r = domain.pop_index_at(row)
-                return None if r is None else body(r)
-
-            return self._inline_built(mod, from_body, stream_id, gen, domain)
+            return self._dated_built(mod, *body, stream_id, gen, domain)
 
         # order="sequential": row r takes element r mod N. Index-based, so it needs no draw.
         if type_ in ("text", "file") and attrs.get("order") == "sequential" and not weight_column:
@@ -1110,16 +1092,18 @@ class StreamEngine:
             )
             cycle = attrs.get("cycle") != "false"
 
-            def walked(row: int) -> str | None:
-                r = domain.pop_index_at(row)
-                if r is None:
-                    return None
+            def step_at(r: int) -> int:
                 # An OPEN axis has no size and never wraps: row r is simply the r-th step.
-                if axis.size is None:
-                    return axis.at(r)
-                return axis.at(memory.sequential_index(axis.size, r, cycle))
+                return r if axis.size is None else memory.sequential_index(axis.size, r, cycle)
 
-            return self._inline_built(mod, walked, stream_id, gen, domain)
+            return self._dated_built(
+                mod,
+                lambda r: axis.at(step_at(r)),
+                lambda r: to_epoch_millis(axis.value_at(step_at(r))),
+                stream_id,
+                gen,
+                domain,
+            )
 
         if type_ in ("increment", "decrement"):
             up = type_ == "increment"
@@ -1341,7 +1325,57 @@ class StreamEngine:
             None,
             _anomaly_flag_name(attrs),
             self._anomaly_flag_column(stream_id, gen, domain),
+            dates=self._drawn_dates(gen, stream_id, domain),
         )
+
+    def _drawn_dates(self, gen: Gen, stream_id: str, domain: Domain) -> Dates | None:
+        """The dates behind an independently drawn column; ``None`` when its cells are never dates.
+
+        Row ``i`` comes from the very build the column's value came out of — same stream, same row
+        — so the instant is the date whose text the row printed. A template is asked as well: a
+        pack may print a date, and only its build knows.
+        """
+        if gen.type not in ("date", "template"):
+            return None
+
+        def dated(row: int) -> Instant:
+            if not domain.has(row):
+                return None
+            made: list[Instant] = []
+            self._draw(gen, stream_id, row, None, made)
+            return instants_mod.only(made)
+
+        return dated
+
+    def _dated_built(
+        self,
+        mod,
+        value_of: Callable[[int], str],
+        date_of: Dates | None,
+        stream_id: str,
+        gen: Gen,
+        domain: Domain,
+    ) -> Built:
+        """An inline column whose rows read their value by population index, with the date of its
+        ``r``-th value beside it — none on a row ``missing=`` blanked."""
+
+        def raw(row: int) -> str | None:
+            r = domain.pop_index_at(row)
+            return None if r is None else value_of(r)
+
+        built = self._inline_built(mod, raw, stream_id, gen, domain)
+        if date_of is None:
+            return built
+        blanked = self._blanked_row(stream_id, gen)
+
+        def dated(row: int) -> Instant:
+            r = domain.pop_index_at(row)
+            date = None if r is None else date_of(r)
+            if date is not None and blanked is not None and blanked(row, raw(row) or ""):
+                return NO_DATE
+            return date
+
+        return replace(built, dates=dated)
 
     def _inline_built(self, mod, raw: Column, stream_id: str, gen: Gen, domain: Domain) -> Built:
         """An inline column, plus the ``anomaly_flag`` column beside it when one is declared.
@@ -1378,43 +1412,23 @@ class StreamEngine:
         if anomaly is None or _trim_to_none(gen.attrs.get("anomaly_flag")) is None:
             return None
         inline = gen.type in INLINE_TYPES or raw_at is not None
-        p = anomaly.probability
+        spike = self._spiked_row(stream_id, gen)
         # A cell ``missing=`` blanked has no spike left to label. The independently-drawn types
-        # get this from the in-memory builder they re-run; the inline ones decide here, so the
-        # same rule has to be written down twice.
-        # ``missing_when=`` narrows WHICH rows can be blanked, so the flag has to read the same
-        # condition or it goes back to disagreeing with the value on every row the condition
-        # excludes.
-        missing = imperfections.parse_missing(gen.attrs)
-        if missing is not None and missing.probability <= 0:
-            missing = None
+        # get this from the in-memory builder they re-run; the inline ones decide here.
+        blanked = self._blanked_row(stream_id, gen)
 
         def flag(row: int) -> str | None:
             if not domain.has(row):
                 return None
             if inline:
-                drawn = seekable.uniforms(self.seed, f"{stream_id}#anom", row, 1)[0]
                 # Selection is only half of it: a spike that leaves the printed value as it was
                 # — a word, `0`, anything at factor 1 — made no outlier. ``raw_at`` is the value
                 # BEFORE the modifiers ran — it has to be the raw one, because once ``missing=``
                 # has blanked a cell a word and a spiked number look alike.
                 raw = None if raw_at is None else raw_at(row)
-                outlier = (
-                    imperfections.spike_of(raw, anomaly.factor)
-                    if drawn < p and raw is not None
-                    else None
-                )
-                spiked = outlier is not None
-                if missing is not None:
-                    # The condition reads the value the blanking pass would see — after the
-                    # spike, exactly as the in-memory pass does.
-                    value = outlier if outlier is not None else (raw or "")
-                    if self._missing_eligible(missing, row, value) and (
-                        seekable.uniforms(self.seed, f"{stream_id}#miss", row, 1)[0]
-                        < missing.probability
-                    ):
-                        return "false"
-                return str(spiked).lower()
+                spiked = raw is not None and spike(row, raw) is not None
+                kept = blanked is None or not blanked(row, raw or "")
+                return str(spiked and kept).lower()
             # The very build `drawn_alone` makes for the row, told its row. Without it a
             # `missing_when=` that reads another column read row 0's: the flag said `true` beside
             # a cell the value build had blanked, wherever the two rows' conditions differed.
@@ -1424,11 +1438,53 @@ class StreamEngine:
 
         return flag
 
-    def _draw(self, gen: Gen, stream_id: str, row: int, flags_out: list[bool] | None = None) -> str:
+    def _spiked_row(self, stream_id: str, gen: Gen) -> Callable[[int, str], str | None]:
+        """What ``anomaly=`` made of a row's value in a column built here, off the keyed draw the
+        column's modifier reads; ``None`` when it changed nothing."""
+        anomaly = imperfections.parse_anomaly(gen.attrs)
+
+        def spiked(row: int, raw: str) -> str | None:
+            if anomaly is None:
+                return None
+            drawn = seekable.uniforms(self.seed, f"{stream_id}#anom", row, 1)[0]
+            if drawn >= anomaly.probability:
+                return None
+            return imperfections.spike_of(raw, anomaly.factor)
+
+        return spiked
+
+    def _blanked_row(self, stream_id: str, gen: Gen) -> Callable[[int, str], bool] | None:
+        """Whether ``missing=`` blanks a row of a column built here, off the draws the column's
+        modifier makes; ``None`` when the generator has no ``missing=``.
+
+        ``missing_when=`` narrows WHICH rows can be blanked, and reads the value the blanking pass
+        would see — after the spike, exactly as the in-memory pass does.
+        """
+        missing = imperfections.parse_missing(gen.attrs)
+        if missing is None or missing.probability <= 0:
+            return None
+        spike = self._spiked_row(stream_id, gen)
+
+        def blanked(row: int, raw: str) -> bool:
+            outlier = spike(row, raw)
+            return self._missing_eligible(missing, row, raw if outlier is None else outlier) and (
+                seekable.uniforms(self.seed, f"{stream_id}#miss", row, 1)[0] < missing.probability
+            )
+
+        return blanked
+
+    def _draw(
+        self,
+        gen: Gen,
+        stream_id: str,
+        row: int,
+        flags_out: list[bool] | None = None,
+        instants_out: list[Instant] | None = None,
+    ) -> str:
         """One row's cell of an independently-drawn generator, off a stream private to the row —
         the in-memory engine's own one-row build, so the two give the same cell."""
         prng = seekable.generator(self.seed, stream_id, row)
-        return memory.one_value(gen, self._row_run(prng, row, stream_id), flags_out)
+        return memory.one_value(gen, self._row_run(prng, row, stream_id), flags_out, instants_out)
 
     def _row_run(self, prng, row: int | None, stream_id: str | None) -> memory._Run:
         """The in-memory engine's run for ONE row of a column, drawing from ``prng``."""
@@ -1459,9 +1515,12 @@ class StreamEngine:
             lists=self.lists,
         )
 
-    def _whole_column_pack_body(self, gen: Gen, stream_id: str) -> Callable[[int], str] | None:
+    def _whole_column_pack_body(
+        self, gen: Gen, stream_id: str
+    ) -> tuple[Callable[[int], str], Dates | None] | None:
         """A pack body that apportions a share over the whole column, as a reader of one of its
-        rows — or ``None`` when ``gen`` is not such a pack.
+        rows and of the date the row was printed from — or ``None`` when ``gen`` is not such a
+        pack. A body that prints one column and nothing else prints that column's date.
 
         A nested engine over the body's own sequences, over the run's count and under a seed
         salted with this column's stream — the seed the in-memory engine gives the body, so the
@@ -1508,7 +1567,9 @@ class StreamEngine:
                 lambda name: (inner.columns[name](r) or "") if name in inner.columns else None,
             )
 
-        return at
+        printed_column = interpolate.sole_reference(output, inject)
+        dates = None if printed_column is None else inner.instant_columns.get(printed_column)
+        return at, dates
 
     def _pack_needs_whole_column(self, gen: Gen | None) -> bool:
         """Is this ``<gen>`` a pack generator that only answers correctly over a whole column?"""
@@ -1736,8 +1797,9 @@ class StreamEngine:
             return [] if c < 0 else resolvers[c].items_at(row)
 
         items = elements if list_items.mix_holds_list(mix) else None
+        dates = _dates_of_part(part_at, [r.dates for r in resolvers])
         if flag_name is None:
-            return Built(column, items=items)
+            return Built(column, items=items, dates=dates)
 
         # The label reads the SAME deal the value does, so the two cannot disagree on any row —
         # that is the point of a ground-truth column.
@@ -1745,14 +1807,14 @@ class StreamEngine:
             c = part_at(row)
             return None if c < 0 else str(cases[c].anomaly).lower()
 
-        return Built(column, None, flag_name, flag_column, items)
+        return Built(column, None, flag_name, flag_column, items, dates)
 
     def _case_resolver(self, case, stream_id: str, domain: Domain) -> CaseRows:
         """A case body assembled from its pieces: literal text, a generator, or a nested mix."""
         parts: list[Column] = []
-        # The elements of the part that is the whole of the value; ``None`` when the value is put
-        # together from several.
-        sole: list_items.Items | None = None
+        # The part that is the whole of the value; ``None`` when the value is put together from
+        # several, or is a literal.
+        sole: Built | None = None
         for p, part in enumerate(case.parts):
             if part.text is not None:
                 # `${{Name}}` here reads the row the case is on, through the same reader a
@@ -1773,14 +1835,14 @@ class StreamEngine:
                 built = self._nested_switch(f"{stream_id}#p{p}", part.switch, domain)
             parts.append(built.column)
             if list_items.is_sole_part(case, part):
-                sole = built.elements()
+                sole = built
 
         def resolve(row: int) -> str:
             return "".join(_none_to_empty(part(row)) for part in parts)
 
-        return CaseRows(
-            resolve, list_items.items_by(resolve, _no_separator) if sole is None else sole
-        )
+        if sole is None:
+            return CaseRows(resolve, list_items.items_by(resolve, _no_separator), None)
+        return CaseRows(resolve, sole.elements(), sole.dates)
 
     def _case_run(self) -> memory._Run:
         """The run a `<data>` inside a `<case>` reads its row's columns through."""
@@ -1832,7 +1894,11 @@ class StreamEngine:
             k = part_at(row)
             return [] if k < 0 else resolvers[k].items_at(row)
 
-        return Built(column, items=elements if list_items.switch_holds_list(sw) else None)
+        return Built(
+            column,
+            items=elements if list_items.switch_holds_list(sw) else None,
+            dates=_dates_of_part(part_at, [r.dates for r in resolvers]),
+        )
 
     def _cell(self, name: str, row: int) -> str:
         """What a column prints on a row, blank where it has no value."""
@@ -1877,6 +1943,10 @@ class StreamEngine:
                 return [] if k < 0 else branch_items[k](row)
 
             self.lists[name] = elements
+        # And which date the row was printed from.
+        dates = _dates_of_part(winner_at, [m.dates for m in made])
+        if dates is not None:
+            self.instant_columns[name] = dates
 
         # A branch carrying ``anomaly_flag="NAME"`` mints the companion ground-truth column.
         # It answers over the SAME conditions: the row's flag comes from whichever branch
@@ -1925,8 +1995,11 @@ class StreamEngine:
             return
 
         gen_by_field = field_gens(spec)
+        # Each field drawn again on the row in hand.
+        redrawn: dict[str, settled_cells.Drawn] = {}
 
         def repair(row: int) -> dict[str, str | None]:
+            redrawn.clear()
             values = {name: column(row) for name, column in fields.items()}
             for group in groups:
                 seen: set[str] = set()
@@ -1945,7 +2018,13 @@ class StreamEngine:
                                 f"after {DISTINCT_FUSE} attempts — its source likely has too few "
                                 "distinct values."
                             )
-                        value = self._draw(gen, f"{spec.name}.{field_name}#d{attempt}", row)
+                        made: list[Instant] = []
+                        value = self._draw(
+                            gen, f"{spec.name}.{field_name}#d{attempt}", row, None, made
+                        )
+                        redrawn[field_name] = settled_cells.Drawn(
+                            value, instant=instants_mod.only(made)
+                        )
                     values[field_name] = value
                     seen.add(value)
             return values
@@ -1957,10 +2036,17 @@ class StreamEngine:
             def repaired(row: int, name: str = field_name) -> str | None:
                 return memo.at(row).get(name)
 
+            def redrawn_at(row: int, name: str = field_name) -> settled_cells.Drawn | None:
+                memo.at(row)
+                return redrawn.get(name)
+
             self.columns[field_id] = repaired
             items = list_items.gen_items(gen_by_field.get(field_name), repaired)
             if items is not None:
                 self.lists[field_id] = items
+            drawn = self.instant_columns.get(field_id)
+            if drawn is not None:
+                self.instant_columns[field_id] = settled_cells.redrawn_instants(drawn, redrawn_at)
 
     def _apply_env_distinct(self, group: list[str], by_name) -> None:
         """Env-level ``<distinct>``: the named sequences differ from each other on every row.
@@ -1977,8 +2063,8 @@ class StreamEngine:
         # A redraw may read a fellow member too: `missing_when=`, a template's address, a switch's
         # subject.
         drawing = self._before_the_group(members)
-        # What each member drawn again on the row in hand is joined with, when it is a list.
-        redrawn: dict[str, tuple[str | None]] = {}
+        # Each member drawn again on the row in hand.
+        redrawn: dict[str, settled_cells.Drawn] = {}
 
         def repair(row: int) -> dict[str, str | None]:
             redrawn.clear()
@@ -1999,10 +2085,9 @@ class StreamEngine:
                         )
                     stream = f"{name}#ed{attempt}"
                     prng = seekable.generator(self.seed, stream, row)
-                    value, separator = memory.one_scalar(
-                        by_name[name], drawing._row_run(prng, row, stream)
-                    )
-                    redrawn[name] = (separator,)
+                    drawn = memory.one_scalar(by_name[name], drawing._row_run(prng, row, stream))
+                    redrawn[name] = drawn
+                    value = drawn.value
                 values[name] = value
                 seen.add(value)
             return values
@@ -2013,14 +2098,19 @@ class StreamEngine:
             def settled(row: int, key: str = name) -> str | None:
                 return memo.at(row).get(key)
 
-            def redrawn_at(row: int, key: str = name) -> tuple[str | None] | None:
+            def redrawn_at(row: int, key: str = name) -> settled_cells.Drawn | None:
                 memo.at(row)
                 return redrawn.get(key)
 
             self.columns[name] = settled
             if name in self.lists:
-                self.lists[name] = list_items.redrawn_items(self.lists[name], settled, redrawn_at)
-            self.instant_columns.pop(name, None)
+                self.lists[name] = settled_cells.redrawn_items(
+                    self.lists[name], settled, redrawn_at
+                )
+            if name in self.instant_columns:
+                self.instant_columns[name] = settled_cells.redrawn_instants(
+                    self.instant_columns[name], redrawn_at
+                )
 
     # ── uniq ────────────────────────────────────────────────────────────────────────────────
 
@@ -2150,9 +2240,6 @@ class StreamEngine:
             exact_uniq.Plan(preset, computed),
         )
         for name in members:
-            # The dates kept beside the cells are the drawn ones; an offset below measures from
-            # what the cell holds now.
-            self.instant_columns.pop(name, None)
             fixed = repaired[name]
             original = self.columns[name]
 
@@ -2167,9 +2254,15 @@ class StreamEngine:
 
             settled = fixed if carrier is None or not can_be_empty(name) else restored
             self.columns[name] = settled
-            if name in self.lists:
-                self.lists[name] = list_items.moved_items(
-                    self.lists[name], original, settled, lambda: sorted(moved)
+            # What stands beside a cell moves with it.
+            source = settled_cells.source_of(original, settled, lambda: sorted(moved))
+            items = self.lists.get(name)
+            if items is not None:
+                self.lists[name] = lambda row, items=items, source=source: items(source(row))
+            dates = self.instant_columns.get(name)
+            if dates is not None:
+                self.instant_columns[name] = lambda row, dates=dates, source=source: dates(
+                    source(row)
                 )
 
     def _build_exact_uniq(self, spec: SequenceSpec) -> None:

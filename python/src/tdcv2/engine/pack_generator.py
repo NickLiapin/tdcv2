@@ -21,6 +21,7 @@ from ..prng.prng import Sfc32
 from . import memory, pack_valid, per_row
 
 if TYPE_CHECKING:
+    from ..generators.date_offset import Instant
     from ..packs.data_packs import Entry
     from .memory import _Run
 
@@ -42,18 +43,28 @@ class Build:
     #: and that reader may not be among these.
     siblings: list[SequenceSpec]
     #: Where the build puts those instants, for whoever builds the rest.
-    instants: dict[str, list[int | None]]
+    instants: dict[str, list[Instant]]
     #: The columns that stand already, over the same rows, the instants kept beside them, and the
     #: elements of those that are lists.
     above: dict[str, list[str | None]] = field(default_factory=dict)
-    above_instants: dict[str, list[int | None]] = field(default_factory=dict)
+    above_instants: dict[str, list[Instant]] = field(default_factory=dict)
     above_lists: dict[str, Callable[[int], list[str]]] = field(default_factory=dict)
+    #: The columns somebody OUTSIDE the body measures a date from: the one it prints. They keep
+    #: their instants, as the ones measured from inside do.
+    measured: tuple[str, ...] = ()
 
 
-def values(entry: Entry, caller: Gen, count: int, run: _Run) -> list[str]:
-    """One value of the pack per position."""
+def values(
+    entry: Entry, caller: Gen, count: int, run: _Run, instants_out: list[Instant] | None = None
+) -> list[str]:
+    """One value of the pack per position.
+
+    ``instants_out``, when given, receives the date behind each value of a body that prints one
+    column and nothing else.
+    """
     body = entry.body
     assert body is not None
+    printed = None if instants_out is None else interpolate.sole_reference(body.output, body.inject)
     one_row = run.per_row and count == 1
     # What the body is seeded with. It gets a seed and a stream identity like every other sequence:
     # without them a weighted pack column MOVED when an unrelated sequence was added in front of it,
@@ -83,13 +94,15 @@ def values(entry: Entry, caller: Gen, count: int, run: _Run) -> list[str]:
             # engine builds from it: a sequence whose one unnamed part composes its value, so the
             # part is keyed `value#p0` as any first part is.
             stream = per_row.with_rows(inner, f"{SINGLE_NAME}#p0", list(range(count)))
-            return memory._column_values(body.single, count, stream)
+            return memory._column_values(body.single, count, stream, None, instants_out)
         # Any other is built with no stream at all, so what it lays out is dealt under a key drawn
         # from the generator.
-        return memory._generate(body.single, count, inner)
+        return memory._generate(body.single, count, inner, instants_out)
 
     pinned = pin(body.sequences, caller.attrs)
-    build = Build(run.prng, one_row, pinned.specs, {})
+    build = Build(
+        run.prng, one_row, pinned.specs, {}, measured=() if printed is None else (printed,)
+    )
     lists: dict[str, Callable[[int], list[str]]] = {}
     # A build of its own: no pools, no groups. What it interpolates is marked the way ITS file says,
     # never the way the config does.
@@ -97,6 +110,8 @@ def values(entry: Entry, caller: Gen, count: int, run: _Run) -> list[str]:
     columns = memory.build_body(run, count, build, lists)
     if body.validate is not None:
         pack_valid.enforce(body.validate, pinned, columns, lists, build, count, run)
+    if instants_out is not None and printed is not None:
+        instants_out.extend(build.instants.get(printed, ()))
     return [
         interpolate.apply(body.output, body.inject, memory._row_lookup(columns, row))
         for row in range(count)

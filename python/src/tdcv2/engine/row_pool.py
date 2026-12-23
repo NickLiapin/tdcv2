@@ -24,6 +24,7 @@ from ..model.config import RowPoolSpec, SequenceSpec
 from ..prng import seekable
 from ..sequence import pool as pool_mod
 from ..sequence.composed import field_gens
+from ..sequence.instants import RowPoolDates
 from ..sequence.list_items import list_separator, spec_holds_list
 from ..sequence.row_pool_count import ROW_POOL_MAX_MEMBERS
 
@@ -33,7 +34,9 @@ _NUMBER_RANGE = re.compile(r"\s*[0-9]+\s*\.\.\s*([0-9]+)\s*")
 #: The columns of the row a table is built inside: their text, the instant a date column kept
 #: beside it, and the elements of a list column.
 RowColumns = tuple[
-    "dict[str, str | None]", "dict[str, int | None]", "dict[str, Callable[[int], list[str]]]"
+    "dict[str, str | None]",
+    "dict[str, date_offset_gen.Instant]",
+    "dict[str, Callable[[int], list[str]]]",
 ]
 
 #: Builds one row's table: the pool, its size, the row's seed, and the row's own columns.
@@ -168,6 +171,7 @@ class RowPoolAccess:
         "_built",
         "_cached",
         "_cached_row",
+        "_dates",
         "_instants_of",
         "_lists",
         "_read",
@@ -190,6 +194,7 @@ class RowPoolAccess:
         max_members: int,
         fields: list[str],
         list_fields: frozenset[str],
+        dates: RowPoolDates,
     ) -> None:
         self._spec = spec
         self._seed = seed
@@ -197,6 +202,7 @@ class RowPoolAccess:
         self._read = read
         self._instants_of = instants_of
         self._lists = lists
+        self._dates = dates
         self._build = build
         self._built: list[pool_mod.PoolTable] | None = None
         self._cached_row = -1
@@ -207,6 +213,11 @@ class RowPoolAccess:
         self.fields = fields
         #: Those of them that can hold a list on one member.
         self.list_fields = list_fields
+
+    @property
+    def measured(self) -> frozenset[str]:
+        """The fields a row measures a date from, through a reference to a group pool."""
+        return self._dates.kept
 
     def materialize(self, count: int) -> list[pool_mod.PoolTable]:
         """Every row's table, built in row order and kept."""
@@ -242,10 +253,12 @@ class RowPoolAccess:
         text.
         """
         values = {name: self._read(name, row) for name in self._above}
-        instants: dict[str, int | None] = {}
+        instants: dict[str, date_offset_gen.Instant] = {}
         if self._instants_of is not None:
             for name in self._above:
-                kept = self._instants_of(name)
+                # Asked only for a column some member measures from: a streaming one draws its row
+                # again.
+                kept = self._instants_of(name) if name in self._dates.read else None
                 if kept is not None:
                     instants[name] = date_offset_gen.instant_at(kept, row)
         lists: dict[str, Callable[[int], list[str]]] = {}
