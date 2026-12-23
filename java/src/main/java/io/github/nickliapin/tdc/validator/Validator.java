@@ -26,6 +26,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 import org.antlr.v4.runtime.Token;
@@ -284,9 +285,13 @@ public final class Validator {
    * used to be.
    */
   private static final Map<String, java.util.Set<String>> BUILTIN_TEMPLATE_PARAMS =
-      Map.of(
-          "person.b_day", ordered("oldest", "youngest", "format", "precision"),
-          "date.range", ordered("range", "format", "precision"));
+      new LinkedHashMap<>();
+
+  static {
+    BUILTIN_TEMPLATE_PARAMS.put(
+        "person.b_day", ordered("oldest", "youngest", "format", "precision"));
+    BUILTIN_TEMPLATE_PARAMS.put("date.range", ordered("range", "format", "precision"));
+  }
 
   /**
    * What any template takes regardless of which path it names — the wrappers the engine applies
@@ -432,13 +437,6 @@ public final class Validator {
    * second joins, it goes here and the check stays put.
    */
   private static final List<String> LIST_RETURNING_FUNCTIONS = List.of("split");
-
-  /** The functions whose first argument is a list. */
-  private static final List<String> LIST_READING_FUNCTIONS =
-      List.of("at", "count", "join", "mean", "median", "stddev", "sum");
-
-  /** These range over a list given alone, and over loose values otherwise. */
-  private static final List<String> LIST_OR_VALUES_FUNCTIONS = List.of("max", "min");
 
   private static final List<String> SUPPORTED_UNARY_OPERATORS = List.of("!", "-", "+");
 
@@ -706,12 +704,6 @@ public final class Validator {
   private Set<String> expressionExtra = Set.of();
 
   /**
-   * Whether the deferred expression being checked is a pool member's, read against the pool's own
-   * names. The pool knows no compounds and no value lists, so only its names are checked there.
-   */
-  private boolean expressionScoped = false;
-
-  /**
    * The pools built inside the run rather than before it — again for every row ({@code
    * per="row"}) or once per group of rows ({@code per="Day"}, {@code renew=}) — by name: every
    * field, and the ones that can be a list on one member — gathered before the walk so every check
@@ -739,13 +731,6 @@ public final class Validator {
    * from one cell, so {@code of=} on any of these is refused.
    */
   private Set<String> listsInReach = Set.of();
-
-  /**
-   * The names a row can read so far in the walk: the run's own declarations, not a pool's members.
-   * What a per-row pool's {@code count=} may name and what its members may read besides their own
-   * fields.
-   */
-  private final List<String> rowNames = new ArrayList<>();
 
   /** For each per-row pool, the row's names declared above it — snapshotted where it stands. */
   private final Map<String, List<String>> rowPoolColumns = new LinkedHashMap<>();
@@ -823,12 +808,13 @@ public final class Validator {
       int line,
       int column,
       boolean each,
-      Set<String> scope,
+      List<String> scope,
       String extra,
       List<String> declaredAbove,
       Set<String> published,
       Set<String> withheld,
-      String attribute) {}
+      String attribute,
+      Set<String> records) {}
 
   /**
    * The names a deferred expression may see, where they are NOT the run's.
@@ -837,7 +823,17 @@ public final class Validator {
    * row exists, so a condition naming an env column is constant-false on every member. Null is
    * every expression outside a pool.
    */
-  private Set<String> exprScope = null;
+  private List<String> exprScope = null;
+
+  /**
+   * The records a pool's members may read, for the expressions put aside inside it; filled when the
+   * walk leaves the pool, because a condition may name a later sibling.
+   */
+  private Set<String> poolRecords = new LinkedHashSet<>();
+
+  private Set<String> recordsInScope() {
+    return exprScope == null ? null : poolRecords;
+  }
 
   /**
    * The names declared ABOVE the expression being walked, when it is a condition that decides a
@@ -860,7 +856,7 @@ public final class Validator {
   private final Map<TDCParser.OpenCloseElementContext, String> poolMemberPool =
       new LinkedHashMap<>();
 
-  private final Map<TDCParser.OpenCloseElementContext, Set<String>> poolMemberScope =
+  private final Map<TDCParser.OpenCloseElementContext, List<String>> poolMemberScope =
       new java.util.IdentityHashMap<>();
 
   /** The {@code <pool>} element each member stands in, by identity — where its names end. */
@@ -894,7 +890,7 @@ public final class Validator {
     pendingExpressions.add(
         new Pending(
             diagnostics.size(), expression, line, column, false, exprScope, null, null, Set.of(),
-            Set.of(), attribute));
+            Set.of(), attribute, recordsInScope()));
   }
 
   /**
@@ -911,7 +907,7 @@ public final class Validator {
     pendingExpressions.add(
         new Pending(
             diagnostics.size(), expression, line, column, each, exprScope, null, null, published,
-            withheld, "if"));
+            withheld, "if", recordsInScope()));
   }
 
   /**
@@ -944,7 +940,8 @@ public final class Validator {
             above,
             Set.of(),
             Set.of(),
-            attribute));
+            attribute,
+            recordsInScope()));
   }
 
   private final List<Pending> pendingExpressions = new ArrayList<>();
@@ -1120,44 +1117,16 @@ public final class Validator {
     int shift = 0;
     for (Pending item : pending) {
       int before = diagnostics.size();
-      Set<String> outer = null;
-      if (item.scope() != null) {
-        outer = new LinkedHashSet<>(declaredNames);
-        declaredNames.clear();
-        declaredNames.addAll(item.scope());
-      }
-      boolean added = item.extra() != null && declaredNames.add(item.extra());
-      // A pool has its own name space AND its own order: the scope already refuses what a member
-      // cannot see, so the run's declaration order says nothing there. `extra` is provided by the
-      // language rather than declared, so it is never "below" — and never listed as declared.
-      declaredAbove = item.scope() != null ? null : item.declaredAbove();
-      expressionBuiltin = item.extra();
-      // What the line publishes joins the run's names for this one expression.
-      List<String> published = new ArrayList<>();
-      for (String name : item.published()) {
-        if (declaredNames.add(name)) {
-          published.add(name);
-        }
-      }
-      expressionExtra = item.published();
-      expressionWithheld = item.withheld();
-      expressionScoped = item.scope() != null;
-      checkExpressionNames(
-          item.expression(),
-          item.each(),
-          new ExprReads.Site(item.attribute(), item.line(), item.column()));
-      expressionScoped = false;
-      expressionExtra = Set.of();
-      expressionWithheld = Set.of();
-      published.forEach(declaredNames::remove);
-      declaredAbove = null;
-      expressionBuiltin = null;
-      if (added) {
-        declaredNames.remove(item.extra());
-      }
-      if (outer != null) {
-        declaredNames.clear();
-        declaredNames.addAll(outer);
+      if (item.scope() == null) {
+        checkDeferred(item);
+      } else {
+        // A pool member's names are its own, and so are the records among them. What a column of
+        // the run produces is a question about the run.
+        NameFacts run = knownNames();
+        knowNames(new NameFacts(item.records(), Set.of(), Map.of(), Map.of()));
+        withNames(
+            new ReadAbove.Scope(List.of(), item.scope(), Set.of()), () -> checkDeferred(item));
+        knowNames(run);
       }
       List<Diagnostic> found = new ArrayList<>(diagnostics.subList(before, diagnostics.size()));
       diagnostics.subList(before, diagnostics.size()).clear();
@@ -1176,6 +1145,37 @@ public final class Validator {
     // Asked of a config that is right in every other way: it reads the columns as the run does.
     if (env != null && !Diagnostic.hasErrors(diagnostics)) {
       checkUniqGroupsFit(document, env);
+    }
+  }
+
+  /** One put-aside expression, with the names of its place already in force. */
+  private void checkDeferred(Pending item) {
+    boolean added = item.extra() != null && declaredNames.add(item.extra());
+    // A pool has its own name space AND its own order: the scope already refuses what a member
+    // cannot see, so the run's declaration order says nothing there. `extra` is provided by the
+    // language rather than declared, so it is never "below" — and never listed as declared.
+    declaredAbove = item.scope() != null ? null : item.declaredAbove();
+    expressionBuiltin = item.extra();
+    // What the line publishes joins the run's names for this one expression.
+    List<String> published = new ArrayList<>();
+    for (String name : item.published()) {
+      if (declaredNames.add(name)) {
+        published.add(name);
+      }
+    }
+    expressionExtra = item.published();
+    expressionWithheld = item.withheld();
+    checkExpressionNames(
+        item.expression(),
+        item.each(),
+        new ExprReads.Site(item.attribute(), item.line(), item.column()));
+    expressionExtra = Set.of();
+    expressionWithheld = Set.of();
+    published.forEach(declaredNames::remove);
+    declaredAbove = null;
+    expressionBuiltin = null;
+    if (added) {
+      declaredNames.remove(item.extra());
     }
   }
 
@@ -1807,6 +1807,7 @@ public final class Validator {
       TDCParser.OpenCloseElementContext env,
       Map<String, List<String>> poolLists) {
     NameFacts runFacts = knownNames();
+    poolRecords = new LinkedHashSet<>();
     boolean lived = RowPool.declaresLifetime(attributes(pool.attr()));
     if (lived) {
       openRowPool = pool;
@@ -1846,6 +1847,7 @@ public final class Validator {
       }
     }
     leavePool();
+    poolRecords.addAll(valuelessNames);
     knowNames(runFacts);
     listsInReach = listsOfRows;
 
@@ -1956,7 +1958,6 @@ public final class Validator {
   /** One {@code <sequence>}, {@code <mix>} or {@code <switch>} declaration, where it stands. */
   private void walkDeclaration(TDCParser.OpenCloseElementContext open) {
     String tag = open.name.getText();
-    int namesBefore = declaredNames.size();
     // Every expression deferred while this declaration is walked is a pool member's or the
     // run's, and the two see different names.
     exprScope = poolMemberScope.get(open);
@@ -2143,16 +2144,6 @@ public final class Validator {
       String anomalyFlag = attrs.get("anomaly_flag");
       if (anomalyFlag != null && !anomalyFlag.isBlank()) {
         declaredNames.add(anomalyFlag);
-      }
-    }
-    // What this declaration added is a name the row can read — unless it is a pool's member,
-    // whose names are its pool's and leave with it (leavePool).
-    if (!poolMemberNodes.contains(open)) {
-      int at = 0;
-      for (String declaredName : declaredNames) {
-        if (at++ >= namesBefore) {
-          rowNames.add(declaredName);
-        }
       }
     }
   }
@@ -2419,8 +2410,8 @@ public final class Validator {
     // before any row exists, so it is constant-false on every member, and the column it guards
     // came out empty on every row.
     String poolName = attributes(pool.attr()).get("name");
-    Set<String> scope =
-        new LinkedHashSet<>(poolFields.getOrDefault(poolName == null ? "" : poolName, List.of()));
+    List<String> scope =
+        new ArrayList<>(poolFields.getOrDefault(poolName == null ? "" : poolName, List.of()));
     Long size = null;
     try {
       long n = Long.parseLong(attributes(pool.attr()).getOrDefault("count", "").trim());
@@ -2758,7 +2749,7 @@ public final class Validator {
     if (RowPool.declaresLifetime(attrs)) {
       // per= and count= after the name, as the reference reads them: a per-row pool's count may
       // name a column, and the walk has just told the pool which are declared above it.
-      checkRowPoolLifetime(node, visibleRowColumns(attrs, rowNames));
+      checkRowPoolLifetime(node, visibleRowColumns(attrs, declaredOrder));
     } else if (raw == null || raw.isBlank()) {
       String shown = name == null || name.isBlank() ? "" : " name=\"" + name + "\"";
       error("TDC222", "<pool" + shown + "> has no count",
@@ -2861,7 +2852,7 @@ public final class Validator {
    */
   private void enterRowPool(TDCParser.OpenCloseElementContext pool) {
     Map<String, String> poolAttrs = attributes(pool.attr());
-    List<String> rowColumns = visibleRowColumns(poolAttrs, rowNames);
+    List<String> rowColumns = visibleRowColumns(poolAttrs, declaredOrder);
     readKeyAsPrinted(groupColumn(poolAttrs));
     String poolName = poolAttrs.getOrDefault("name", "");
     // A renew= condition decides which table a row gets, so it may read only what is built before
@@ -2870,7 +2861,7 @@ public final class Validator {
     String renew = poolAttrs.get("renew");
     if (renew != null && !renew.trim().isEmpty()) {
       int[] where = at(pool, "renew");
-      Set<String> scope = exprScope;
+      List<String> scope = exprScope;
       exprScope = null;
       checkExpressionAt(renew.trim(), where[0], where[1], "renew= expression", "a");
       deferBuildCondition(renew.trim(), where[0], where[1], null, "renew");
@@ -2879,13 +2870,13 @@ public final class Validator {
     checkRowPoolFieldNames(pool, poolName, rowColumns);
     rowPoolColumns.put(poolName.trim(), rowColumns);
     poolSees.put(pool, rowColumns);
-    // A member's if= reads the pool's own fields and, here, the row's columns as well.
-    for (TDCParser.OpenCloseElementContext member : poolMemberNodesOf(pool)) {
-      Set<String> scope = poolMemberScope.get(member);
-      if (scope != null) {
-        scope.addAll(rowColumns);
-      }
-    }
+    // A member's if= reads the pool's own fields and, here, the row's columns as well. The members
+    // share one list, so the first of them is asked for it.
+    poolMemberNodesOf(pool).stream()
+        .limit(1)
+        .map(poolMemberScope::get)
+        .filter(Objects::nonNull)
+        .forEach(scope -> scope.addAll(0, rowColumns));
   }
 
   /** The walk is past a per-row pool's members: the row reads it, by its fields, from here on. */
@@ -2906,7 +2897,6 @@ public final class Validator {
     for (String name : names) {
       declaredNames.add(name);
       declaredOrder.add(name);
-      rowNames.add(name);
     }
   }
 
@@ -3301,16 +3291,11 @@ public final class Validator {
     // The reference's own name is not above itself: a filter reading the member it is choosing has
     // no answer.
     ReadAbove.Scope here = namesHere(owner);
-    for (String read : ReadAbove.filterReads(expression, poolName, fields)) {
+    Set<String> records = new LinkedHashSet<>(valuelessNames);
+    ExprReads.Site where = new ExprReads.Site("filter", site[0], site[1]);
+    for (ReadAbove.FilterRead read : ReadAbove.filterReads(expression, poolName, fields)) {
       pendingFilters.add(
-          new PendingFilter(
-              diagnostics.size(),
-              () -> {
-                String below = ReadAbove.declaredBelow(read, here, declaredOrder);
-                return below == null
-                    ? null
-                    : notDeclaredAbove(below, "filter=", here.above(), site[0], site[1]);
-              }));
+          new PendingFilter(diagnostics.size(), () -> filterRead(read, here, records, where)));
     }
 
     // `field == Something` — the one filter shape a check can decide, recognised the same way the
@@ -3357,6 +3342,29 @@ public final class Validator {
                 neverMatches(
                     expression.trim(), poolName, leftIsField ? left : right,
                     leftIsField ? right : left, line, column, enclosing, false)));
+  }
+
+  /** The complaint about one put-aside read of a {@code filter=}, or null. */
+  private Diagnostic filterRead(
+      ReadAbove.FilterRead read, ReadAbove.Scope here, Set<String> records, ExprReads.Site site) {
+    String below = ReadAbove.declaredBelow(read.name(), here, declaredOrder);
+    if (below != null) {
+      return notDeclaredAbove(below, "filter=", here.above(), site.line(), site.column());
+    }
+    ExprReads.Read word = new ExprReads.Read(read.name(), null, false);
+    if (word.text().equals(word.root()) && !read.listed()) {
+      return null; // a bare word may be meant as text
+    }
+    ExprReads.Outcome outcome =
+        ExprReads.settle(word, new ExprReads.VisibleNames(here.above(), records, Map.of()), site);
+    return outcome.settled()
+        ? outcome.complaint()
+        : PoolReads.tableRead(word, read.listed(), poolTables(), site);
+  }
+
+  /** The pools built once for the run: tables, of which no row has a column. */
+  private List<String> poolTables() {
+    return poolFields.keySet().stream().filter(name -> !rowPools.containsKey(name)).toList();
   }
 
   /** The names readable where the walk stands — see {@link #namesHere(String)}. */
@@ -6327,8 +6335,31 @@ public final class Validator {
     if (declared == null) {
       return false;
     }
-    java.util.Map<String, Integer> widths = packs.parameterWidths(path, packLocale);
+    judgeParams(gen, attrs, path, declared, packs.parameterWidths(path, packLocale));
+    return true;
+  }
 
+  /** The same for an address with a column in it, asked of every pack it can name. */
+  private void checkDynamicParams(
+      TDCParser.SelfClosingElementContext gen, Map<String, String> attrs, String path) {
+    // Asking a pack for its parameters opens its file, so only for an attribute that has to be one.
+    if (packs == null || PackBody.ENGINE_ATTRIBUTES.containsAll(attrs.keySet())) {
+      return;
+    }
+    String own = attrs.getOrDefault("local", "").trim();
+    DynamicParams.Taken taken =
+        DynamicParams.taken(packs, path, own.isEmpty() ? locale : own, BUILTIN_TEMPLATE_PARAMS);
+    if (taken != null) {
+      judgeParams(gen, attrs, path, taken.declared(), taken.widths());
+    }
+  }
+
+  private void judgeParams(
+      TDCParser.SelfClosingElementContext gen,
+      Map<String, String> attrs,
+      String path,
+      Set<String> declared,
+      Map<String, Integer> widths) {
     for (Map.Entry<String, String> attr : attrs.entrySet()) {
       // What the ENGINE reads off any template <gen>, or refuses on all of them under a rule of its
       // own, is no parameter of the pack's. Everything else has to be one the pack declares.
@@ -6374,7 +6405,6 @@ public final class Validator {
           at(gen, attr.getKey())[1],
           Diagnostic.closestMatch(attr.getKey(), declared));
     }
-    return true;
   }
 
   private void ignored(TDCParser.SelfClosingElementContext gen, String name, String why) {
@@ -6449,8 +6479,9 @@ public final class Validator {
               line(gen), column(gen));
         } else if (value.contains("${{")) {
           // An address that names a field is not known until the row is, so there is nothing
-          // to look up here but the columns it is made of.
+          // to look up here but the columns it is made of and what its packs take.
           checkAddressNames(gen, value);
+          checkDynamicParams(gen, attrs, value);
           return;
         } else if (!TemplatePaths.BUILTIN.contains(value.trim())
             && packs != null
@@ -9105,22 +9136,28 @@ public final class Validator {
     ExprReads.Read read = ExprReads.of(node, beside);
     if (read != null) {
       if (!asName) {
-        checkConditionWord(read, place);
+        checkConditionWord(read, false, place);
         return;
       }
       String path = read.text();
       checkExpressionName(path, place.site().line(), place.site().column(), place.each());
       // A record compared or tested on its own was its own name as text on every row.
-      if (!expressionScoped
-          && valuelessNames.contains(path)
+      if (valuelessNames.contains(path)
           && (declaredAbove == null || declaredAbove.contains(path))) {
-        checkConditionWord(read, place);
+        checkConditionWord(read, false, place);
       }
       return;
     }
     if (node instanceof io.github.nickliapin.tdc.expr.Expr.Call call) {
+      io.github.nickliapin.tdc.expr.Expr subject = PoolReads.listSubject(call);
+      ExprReads.Read listed = subject == null ? null : ExprReads.of(subject, null);
+      if (listed != null) {
+        checkConditionWord(listed, true, place);
+      }
       for (io.github.nickliapin.tdc.expr.Expr arg : call.args()) {
-        walkExpressionNames(arg, place, false, null);
+        if (listed == null || arg != subject) {
+          walkExpressionNames(arg, place, false, null);
+        }
       }
       return;
     }
@@ -9146,7 +9183,7 @@ public final class Validator {
       }
       ExprReads.Read matched = ExprReads.matchedWord(binary);
       if (matched != null) {
-        checkConditionWord(matched, place);
+        checkConditionWord(matched, false, place);
         return;
       }
       walkExpressionNames(
@@ -9157,8 +9194,11 @@ public final class Validator {
     }
   }
 
-  /** The right of a comparison, a function's argument, a ternary's branch: see checkWord. */
-  private void checkConditionWord(ExprReads.Read read, ConditionSite place) {
+  /**
+   * The right of a comparison, a function's argument, a ternary's branch: see checkWord. {@code
+   * listed} says that a function wants a list there: {@code count(Doctor)}.
+   */
+  private void checkConditionWord(ExprReads.Read read, boolean listed, ConditionSite place) {
     if (place.provided().contains(read.text())) {
       return;
     }
@@ -9168,14 +9208,19 @@ public final class Validator {
     known.addAll(declaredNames);
     known.addAll(BUILTIN_ORDER);
     known.addAll(place.provided());
-    // A pool's fields: what the run's columns produce or hold says nothing about them.
-    checkWord(
-        read,
-        new ExprReads.VisibleNames(
-            new ArrayList<>(known),
-            expressionScoped ? Set.of() : valuelessNames,
-            expressionScoped ? Map.of() : finiteValues),
-        place.site());
+    ExprReads.VisibleNames visible =
+        new ExprReads.VisibleNames(new ArrayList<>(known), valuelessNames, finiteValues);
+    ExprReads.Outcome outcome = ExprReads.settle(read, visible, place.site());
+    Diagnostic complaint = outcome.complaint();
+    if (!outcome.settled()) {
+      complaint = PoolReads.tableRead(read, listed, poolTables(), place.site());
+      if (complaint == null) {
+        complaint = ExprReads.nearColumnWarning(read, visible, place.site());
+      }
+    }
+    if (complaint != null) {
+      diagnostics.add(complaint);
+    }
   }
 
   /**
@@ -9188,7 +9233,7 @@ public final class Validator {
    */
   private void checkEqualityValue(
       io.github.nickliapin.tdc.expr.Expr.Binary binary, int line, int column, boolean each) {
-    if (expressionScoped || !EQUALITY_OPERATORS.contains(binary.op())) {
+    if (!EQUALITY_OPERATORS.contains(binary.op())) {
       return;
     }
     checkQuotedValue(binary, line, column);
@@ -9358,7 +9403,7 @@ public final class Validator {
       }
     }
 
-    if (tail == null || expressionScoped) {
+    if (tail == null) {
       return;
     }
 
@@ -9611,10 +9656,9 @@ public final class Validator {
       if ("at".equals(call.callee())) {
         checkAtCall(call, line, column);
       }
-      if (!call.args().isEmpty()
-          && (LIST_READING_FUNCTIONS.contains(call.callee())
-              || (LIST_OR_VALUES_FUNCTIONS.contains(call.callee()) && call.args().size() == 1))) {
-        markListPlace(call.args().get(0), site.listPlaces());
+      io.github.nickliapin.tdc.expr.Expr subject = PoolReads.listSubject(call);
+      if (subject != null) {
+        markListPlace(subject, site.listPlaces());
       }
       for (io.github.nickliapin.tdc.expr.Expr arg : call.args()) {
         checkExprNode(arg, line, column, site);

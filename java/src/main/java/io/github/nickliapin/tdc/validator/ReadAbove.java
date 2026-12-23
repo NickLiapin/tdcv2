@@ -3,10 +3,12 @@ package io.github.nickliapin.tdc.validator;
 import io.github.nickliapin.tdc.expr.Expr;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -77,37 +79,47 @@ final class ReadAbove {
   }
 
   /**
+   * One name a {@code filter=} reads from the row.
+   *
+   * @param listed whether a function wants a list there: {@code count(Doctor)}
+   */
+  record FilterRead(String name, boolean listed) {}
+
+  /**
    * The names {@code filter=} reads from the row rather than from the candidate member.
    *
    * <p>Which of them are columns is not known yet: a bare word no sequence has is text, and {@code
    * filter="clinic == North"} says "northern only". So every name is put aside and only one that
-   * turns out to be declared BELOW is reported.
+   * turns out to be declared BELOW, or to be a record read as if it were a value, is reported.
    */
-  static Set<String> filterReads(String expression, String pool, List<String> poolFields) {
-    Set<String> found = new LinkedHashSet<>();
+  static List<FilterRead> filterReads(String expression, String pool, List<String> poolFields) {
     Expr parsed;
     try {
       parsed = Expr.parse(expression);
     } catch (IllegalArgumentException e) {
-      return found; // Already reported as TDC100.
+      return List.of(); // Already reported as TDC100.
     }
+    Map<String, Boolean> found = new LinkedHashMap<>();
     walk(
         parsed,
-        name -> {
+        false,
+        (name, listed) -> {
           String root = rootOf(name);
-          if (!root.equals(pool) && !poolFields.contains(root)) {
-            found.add(name);
+          if (!root.equals(pool) && !poolFields.contains(root) && !poolFields.contains(name)) {
+            found.merge(name, listed, Boolean::logicalOr);
           }
         });
-    return found;
+    return found.entrySet().stream()
+        .map(read -> new FilterRead(read.getKey(), read.getValue()))
+        .toList();
   }
 
-  private static void walk(Expr node, Consumer<String> read) {
+  private static void walk(Expr node, boolean listed, BiConsumer<String, Boolean> read) {
     List<Expr> inner = new ArrayList<>();
     if (node instanceof Expr.Name n) {
-      read.accept(n.value());
+      read.accept(n.value(), listed);
     } else if (node instanceof Expr.Member m) {
-      read.accept(m.dotted());
+      read.accept(m.dotted(), listed);
     } else if (node instanceof Expr.Unary u) {
       inner.add(u.operand());
     } else if (node instanceof Expr.Binary b) {
@@ -119,12 +131,13 @@ final class ReadAbove {
       inner.add(c.alternate());
     } else if (node instanceof Expr.Call c) {
       // The name of a function being called is not a column.
-      inner.addAll(c.args());
+      Expr subject = PoolReads.listSubject(c);
+      c.args().forEach(arg -> walk(arg, arg == subject, read));
     } else if (node instanceof Expr.Arr a) {
       inner.addAll(a.items());
     } else if (node instanceof Expr.Computed c) {
       inner.add(c.object());
     }
-    inner.forEach(part -> walk(part, read));
+    inner.forEach(part -> walk(part, false, read));
   }
 }
