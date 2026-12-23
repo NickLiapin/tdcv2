@@ -17,17 +17,18 @@ namespace Tdcv2.Tests;
 /// </remarks>
 public class EngineNoteTest
 {
-    /// <summary>The shared cli.json case's config: the bounded repair cannot place 5 of its 25 rows.</summary>
+    /// <summary>The shared cli.json case's config: the four rows of F need all four letters, and
+    /// the one <c>d</c> stands on a row the bounded repair does not look at.</summary>
     private const string Tight =
-        "<tdc><env count=\"25\" seed=\"blocks\" local=\"en\"><uniq>"
-        + "<sequence name=\"G\"><gen type=\"text\" value=\"M,F\" percent=\"50,50\"/></sequence>"
-        + "<switch name=\"F\" on=\"G\"><case is=\"M\"><gen type=\"text\" value=\"m1,m2,m3\"/></case>"
-        + "<case is=\"F\"><gen type=\"text\" value=\"f1,f2,f3\"/></case></switch>"
-        + "<sequence name=\"L\"><gen type=\"text\" value=\"a,b,c,d,e\"/></sequence>"
+        "<tdc><env count=\"50\" seed=\"pool\" local=\"en\"><uniq>"
+        + "<sequence name=\"G\"><gen type=\"text\" value=\"M,F\" percent=\"92,8\"/></sequence>"
+        + "<switch name=\"F\" on=\"G\"><case is=\"M\"><gen type=\"number\" value=\"1..900\"/></case>"
+        + "<case is=\"F\"><gen type=\"text\" value=\"f1\"/></case></switch>"
+        + "<sequence name=\"L\"><gen type=\"text\" value=\"a,b,c,d\" percent=\"32,32,34,2\"/></sequence>"
         + "</uniq></env><block><line><data>${{G}}|${{F}}|${{L}}</data></line></block></tdc>";
 
     private const string Said =
-        "uniq \"G × F × L\" is too tight to repair without holding the whole table (5 row(s) "
+        "uniq \"G × F × L\" is too tight to repair without holding the whole table (1 row(s) "
         + "couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the row "
         + "count";
 
@@ -74,7 +75,7 @@ public class EngineNoteTest
     public void ARepairThatSucceedsIsNotNews()
     {
         var notes = new List<string>();
-        _ = Build(notes, null, Tight.Replace("count=\"25\"", "count=\"10\"")).ToString();
+        _ = Build(notes, null, Tight.Replace("32,32,34,2", "25,25,25,25")).ToString();
         Assert.Empty(notes);
     }
 }

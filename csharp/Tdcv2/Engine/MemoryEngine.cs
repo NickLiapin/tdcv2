@@ -2647,8 +2647,11 @@ public static class MemoryEngine
         SequenceSpec spec, Dictionary<string, List<string>> produced, int count, Sfc32 prng,
         Ctx ctx, Dictionary<string, List<long?>> instants, IReadOnlyList<int> rows)
     {
-        // A field that reads a column belongs to the rows that agree on it.
-        UniqBlocks ties = UniqBlocks.OfRecord(spec.Fields!, rows, ctx.Columns!);
+        // A field that reads a column belongs to the rows that agree on it. One that belongs to its
+        // own row is not drawn again: half of a `row=` link would leave the other half, and a list
+        // walked from its start again is the same list.
+        UniqBlocks ties = UniqBlocks.OfRecord(
+            spec.Fields!, rows, ReaderOf(ctx.Columns!, ctx.ItemsOf), produced);
         Ctx again = ctx with { Rows = rows };
         try
         {
@@ -2664,7 +2667,7 @@ public static class MemoryEngine
         int best = 0;
         for (int attempt = 0; attempt < UniqRedrawAttempts; attempt++)
         {
-            foreach (Field field in spec.Fields!)
+            foreach (Field field in spec.Fields!.Where((_, c) => !ties.Kept![c]))
             {
                 List<long?>? dates = instants.ContainsKey(field.Name) ? new List<long?>(count) : null;
                 produced[field.Name] = ColumnValues(
@@ -2878,16 +2881,10 @@ public static class MemoryEngine
 
             // What each member answers to in its row, and so which rows may trade with which. A
             // member that another one reads is held back too: the blocks were cut by its values.
-            List<IReadOnlyList<string>> read = members.ConvertAll(
-                name => BoundColumns.Of(byName[name], ctx.Config.Inject, columns.ContainsKey));
-            List<string> subjects =
-                read.SelectMany(names => names).Distinct(StringComparer.Ordinal).ToList();
-            UniqBlocks.Arrangement arranged = new UniqBlocks(
-                UniqBlocks.By(rows, subjects, columns),
-                members
-                    .Select((name, m) => read[m].Count == 0
-                        && !subjects.Contains(name, StringComparer.Ordinal))
-                    .ToList())
+            RowReader reader = ReaderOf(columns, columns.ListAt);
+            GroupTies ties = GroupTies.Of(members, byName, ctx.Config.Inject, reader.IsColumn);
+            UniqBlocks.Arrangement arranged = UniqBlocks
+                .Cut(rows, reader.KeyOf(ties.All), ties.Each.Select(tie => reader.KeyOf(tie)).ToList())
                 .Arrange(members.ConvertAll(
                     name => (IReadOnlyList<string>)rows.ConvertAll(row => columns[name][row])));
             if (arranged.Distinct < rows.Count)
@@ -3377,6 +3374,19 @@ public static class MemoryEngine
         int row,
         string value) =>
         when is null || Evaluate.AsCondition(when, new MissingScope(has, at, items, row, value));
+
+    /// <summary>The finished columns of this engine, as a <c>uniq</c> asks about them.</summary>
+    private static RowReader ReaderOf(
+        IReadOnlyDictionary<string, string[]> columns,
+        Func<string, int, IReadOnlyList<string>?>? itemsOf)
+    {
+        string? ValueAt(string name, int row) => columns[name][row];
+        return new RowReader(
+            columns.ContainsKey,
+            ValueAt,
+            (when, row) => MissingRowEligible(
+                when, columns.ContainsKey, ValueAt, itemsOf, row, string.Empty));
+    }
 
     private sealed class MissingScope : Evaluate.IScope
     {

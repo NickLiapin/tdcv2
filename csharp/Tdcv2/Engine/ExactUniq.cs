@@ -37,6 +37,11 @@ internal static class ExactUniq
     /// <summary>Separates a tuple's columns. Control characters cannot appear in a generated value.</summary>
     internal const char Join = (char)1;
 
+    /// <summary>
+    /// The block of the rows that are not in the group at all: they give nothing and take nothing.
+    /// </summary>
+    internal const string OutsideBlock = "\0";
+
     /// <summary>Separates a key from its row index in a sortable record. NUL sorts below everything.</summary>
     private const char Sep = (char)0;
 
@@ -48,21 +53,6 @@ internal static class ExactUniq
     public interface IMembership
     {
         bool Has(string key);
-    }
-
-    /// <summary>What the run already holds, and what the repair has handed out so far.</summary>
-    private sealed class TakenToo : IMembership
-    {
-        private readonly IMembership _held;
-        private readonly HashSet<string> _placed;
-
-        internal TakenToo(IMembership held, HashSet<string> placed)
-        {
-            _held = held;
-            _placed = placed;
-        }
-
-        public bool Has(string key) => _placed.Contains(key) || _held.Has(key);
     }
 
     /// <summary>The small-run answer: every in-space tuple, held exactly.</summary>
@@ -235,6 +225,10 @@ internal static class ExactUniq
     /// holding everything, which is the ordinary case.
     /// </para>
     /// </remarks>
+    /// <param name="each">
+    /// With <paramref name="blockOf"/>, what two rows of different blocks must agree on to trade each
+    /// column.
+    /// </param>
     /// <param name="fingerprintBuckets">
     /// The pile count, named instead of worked out from <paramref name="count"/>. Zero means work
     /// it out, which is what every production caller passes. A test names it, because otherwise
@@ -246,7 +240,7 @@ internal static class ExactUniq
     internal static IReadOnlyDictionary<string, Resolver> Repair(
         IReadOnlyList<string> ids, IReadOnlyList<Resolver> resolvers, int count, string label,
         string tmpDir, Func<int, string>? blockOf, Progress? onProgress = null, Plan? plan = null,
-        int fingerprintBuckets = 0)
+        int fingerprintBuckets = 0, IReadOnlyList<RowAnswer?>? each = null)
     {
         // Told rather than worked out: the whole point of a plan. Nothing below this line runs.
         if (plan?.Preset is not null)
@@ -301,16 +295,12 @@ internal static class ExactUniq
         excess.Sort();
         int donorTarget = Math.Min(count - excess.Count, (8 * excess.Count) + 24);
         var inPool = new HashSet<int>(excess);
-        var pool = new List<int>(excess);
         if (donorTarget > 0 && blockOf is null)
         {
             int stride = Math.Max(1, count / donorTarget);
-            for (int i = 0; i < count && pool.Count - excess.Count < donorTarget; i += stride)
+            for (int i = 0; i < count && inPool.Count - excess.Count < donorTarget; i += stride)
             {
-                if (inPool.Add(i))
-                {
-                    pool.Add(i);
-                }
+                inPool.Add(i);
             }
         }
         else if (donorTarget > 0)
@@ -345,131 +335,120 @@ internal static class ExactUniq
 
                 wanted[block] = left - 1;
                 inPool.Add(i);
-                pool.Add(i);
             }
         }
 
-        pool.Sort();
-
-        int k = resolvers.Count;
-        report.Step(pool.Count);
-        var poolColumns = new List<IReadOnlyList<string>>();
-        var poolSpace = new List<HashSet<string>>();
-        for (int j = 0; j < k; j++)
+        // The new values of the pool's rows, or null when no arrangement was found.
+        Dictionary<int, List<string>>? Settle(UniqPool.Arranger arrange)
         {
-            List<string> column = pool.Select(row => resolvers[j](row)).ToList();
-            poolColumns.Add(column);
-            poolSpace.Add(new HashSet<string>(column, StringComparer.Ordinal));
+            List<int> pool = inPool.OrderBy(row => row).ToList();
+            report.Step(pool.Count);
+            List<IReadOnlyList<string>> poolColumns = resolvers
+                .Select(resolver => (IReadOnlyList<string>)pool.ConvertAll(row => resolver(row)))
+                .ToList();
+
+            // "Is this tuple taken?" — answered one of two ways.
+            //
+            // Large run: no structure at all. The sorted fingerprint piles on disk ARE the ledger,
+            // and a query is a binary search. Small run: derive every row's tuple once more and hold
+            // the ones inside the pool's value space in an exact set, exactly as before.
+            using Fingerprint.Ledger? ledger =
+                scan is null ? null : new Fingerprint.Ledger(scan.SortedPaths, inPool);
+            IMembership taken =
+                ledger is null ? TakenOutside(resolvers, count, inPool, poolColumns) : ledger;
+            List<List<string>>? arranged = arrange(poolColumns, pool, blockOf, taken, report);
+            return arranged is null
+                ? null
+                : Enumerable.Range(0, pool.Count).ToDictionary(
+                    m => pool[m], m => arranged.ConvertAll(column => column[m]));
         }
 
-        // "Is this tuple taken?" — answered one of two ways.
-        //
-        // Large run: no structure at all. The sorted fingerprint piles on disk ARE the ledger, and
-        // a query is a binary search. Small run: derive every row's tuple once more and hold the
-        // ones inside the pool's value space in an exact set, exactly as before.
-        IMembership forbidden;
-        Fingerprint.Ledger? ledger = null;
-        if (scan is not null)
-        {
-            ledger = new Fingerprint.Ledger(scan.SortedPaths, inPool);
-            forbidden = ledger;
-        }
-        else
-        {
-            var exact = new HashSet<string>(StringComparer.Ordinal);
-            for (int i = 0; i < count; i++)
-            {
-                if (inPool.Contains(i))
-                {
-                    continue;
-                }
-
-                var key = new StringBuilder();
-                bool inSpace = true;
-                for (int j = 0; j < k; j++)
-                {
-                    string value = resolvers[j](i);
-                    if (!poolSpace[j].Contains(value))
-                    {
-                        inSpace = false;
-                        break;
-                    }
-
-                    if (j > 0)
-                    {
-                        key.Append(Join);
-                    }
-
-                    key.Append(value);
-                }
-
-                if (inSpace)
-                {
-                    exact.Add(key.ToString());
-                }
-            }
-
-            forbidden = new ExactMembership(exact);
-        }
-
-        // The pool is arranged one block at a time: a value only ever lands on a row that was
-        // allowed to hold it. One block, keyed by the empty string, is the ordinary case.
-        var blocks = new Dictionary<string, List<int>>(StringComparer.Ordinal);
-        var blockOrder = new List<string>();
-        for (int m = 0; m < pool.Count; m++)
-        {
-            string block = blockOf is null ? string.Empty : blockOf(pool[m]);
-            if (!blocks.TryGetValue(block, out List<int>? positions))
-            {
-                positions = new List<int>();
-                blocks[block] = positions;
-                blockOrder.Add(block);
-            }
-
-            positions.Add(m);
-        }
-
-        // What the blocks before it were given is taken too: two blocks can hold the same values,
-        // and arranged without a word of each other they handed out one record twice.
-        var placed = new HashSet<string>(StringComparer.Ordinal);
-        var taken = new TakenToo(forbidden, placed);
-        var overrides = new Dictionary<int, List<string>>();
+        Dictionary<int, List<string>>? overrides;
         try
         {
-            foreach (string block in blockOrder)
+            overrides = Settle(UniqPool.EachBlock);
+            if (overrides is null && blockOf is not null && each is not null)
             {
-                List<int> positions = blocks[block];
-                var columns = poolColumns
-                    .Select(column => (IReadOnlyList<string>)positions.Select(m => column[m]).ToList())
-                    .ToList();
-                List<List<string>>? arranged =
-                    ArrangeAvoiding(columns, taken, positions.Count, report);
-                if (arranged is null)
+                // The rows of a block have nothing left to trade, and a column may ask less than the
+                // block does: its value may come from any row of its class. Every row is looked at when
+                // the even walk does not meet enough of them: the children of one parent value can be
+                // a few rows of thousands.
+                int stride = Math.Max(1, count / Math.Max(1, donorTarget));
+                int left = donorTarget;
+                for (int first = 0; first < stride && left > 0; first++)
                 {
-                    throw new RepairNeeded(excess.Count, label);
-                }
-
-                for (int at = 0; at < positions.Count; at++)
-                {
-                    int index = at;
-                    List<string> record = arranged.Select(column => column[index]).ToList();
-                    overrides[pool[positions[at]]] = record;
-                    if (blockOrder.Count > 1)
+                    for (int i = first; i < count && left > 0; i += stride)
                     {
-                        placed.Add(string.Join(Join, record));
+                        if (!inPool.Contains(i) && blockOf(i) != OutsideBlock)
+                        {
+                            inPool.Add(i);
+                            left--;
+                        }
                     }
                 }
+
+                overrides = Settle(UniqPool.AcrossBlocks(each));
+            }
+
+            if (overrides is null)
+            {
+                throw new RepairNeeded(excess.Count, label);
             }
         }
         finally
         {
-            ledger?.Dispose();
             scan?.Drop();
         }
 
         report.Finish();
         plan?.OnComputed?.Invoke(overrides);
         return ApplyOverride(ids, resolvers, overrides);
+    }
+
+    /// <summary>
+    /// The records of the rows outside the pool that the pool's own values could make, held exactly.
+    /// </summary>
+    private static ExactMembership TakenOutside(
+        IReadOnlyList<Resolver> resolvers, int count, IReadOnlySet<int> inPool,
+        IReadOnlyList<IReadOnlyList<string>> poolColumns)
+    {
+        List<HashSet<string>> poolSpace = poolColumns
+            .Select(column => new HashSet<string>(column, StringComparer.Ordinal))
+            .ToList();
+        var exact = new HashSet<string>(StringComparer.Ordinal);
+        for (int i = 0; i < count; i++)
+        {
+            if (inPool.Contains(i))
+            {
+                continue;
+            }
+
+            var key = new StringBuilder();
+            bool inSpace = true;
+            for (int j = 0; j < resolvers.Count; j++)
+            {
+                string value = resolvers[j](i);
+                if (!poolSpace[j].Contains(value))
+                {
+                    inSpace = false;
+                    break;
+                }
+
+                if (j > 0)
+                {
+                    key.Append(Join);
+                }
+
+                key.Append(value);
+            }
+
+            if (inSpace)
+            {
+                exact.Add(key.ToString());
+            }
+        }
+
+        return new ExactMembership(exact);
     }
 
     /// <summary>
@@ -760,152 +739,4 @@ internal static class ExactUniq
             yield return group;
         }
     }
-
-    /// <summary>
-    /// Rearrange the pool's columns so its tuples are distinct and none is already taken.
-    /// </summary>
-    /// <remarks>
-    /// Each column is permuted within itself, never added to or taken from, so the pool's totals
-    /// survive the pass. What changes is which values meet each other.
-    /// </remarks>
-    private static List<List<string>>? ArrangeAvoiding(
-        IReadOnlyList<IReadOnlyList<string>> columns, IMembership forbidden, int size,
-        RepairReport report)
-    {
-        int k = columns.Count;
-        if (size == 0 || k == 0)
-        {
-            return columns.Select(c => c.ToList()).ToList();
-        }
-
-        // Said BEFORE the first deal: Uniq.Arrange below is itself seconds of work on a large
-        // pool, and a watcher that only heard from the sweep loop would sit on a stale
-        // "uniq-sort" throughout it. The phase NAME answers "what is it doing".
-        report.Step(size);
-        IReadOnlyList<List<string>> arranged = Uniq.Arrange(columns).Columns;
-        var rows = new List<List<string>>(size);
-        for (int i = 0; i < size; i++)
-        {
-            rows.Add(arranged.Select(column => column[i]).ToList());
-        }
-
-        int reportEvery = Math.Max(1, size / 200);
-        for (int sweep = 0; sweep < 32; sweep++)
-        {
-            // Each sweep is another `size` units taken on, so the scale grows with the work
-            // instead of the counter restarting inside the phase.
-            if (sweep > 0)
-            {
-                report.Step(size);
-            }
-
-            var tally = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (List<string> row in rows)
-            {
-                string key = KeyOf(row);
-                tally[key] = tally.GetValueOrDefault(key) + 1;
-            }
-
-            bool improved = false;
-            for (int i = 0; i < size; i++)
-            {
-                if (i % reportEvery == 0)
-                {
-                    report.At(i);
-                }
-
-                List<string> ri = rows[i];
-                string keyI = KeyOf(ri);
-                if (!IsBad(tally, forbidden, keyI))
-                {
-                    continue;
-                }
-
-                bool done = false;
-                for (int col = 0; col < k && !done; col++)
-                {
-                    for (int j = 0; j < size && !done; j++)
-                    {
-                        List<string> rj = rows[j];
-                        if (j == i || ri[col] == rj[col])
-                        {
-                            continue;
-                        }
-
-                        var ni = new List<string>(ri);
-                        var nj = new List<string>(rj);
-                        ni[col] = rj[col];
-                        nj[col] = ri[col];
-                        string keyJ = KeyOf(rj);
-                        string newI = KeyOf(ni);
-                        string newJ = KeyOf(nj);
-
-                        // Row i is known bad — that is why a partner is being looked for at all.
-                        int before = 1 + (IsBad(tally, forbidden, keyJ) ? 1 : 0);
-                        // A swap moves two rows, so only four tallies can change. Computing the
-                        // delta beats copying the whole table inside the innermost loop, which is
-                        // what makes a large pool finish rather than hang.
-                        int after =
-                            (IsBadAfter(tally, forbidden, newI, keyI, keyJ, newI, newJ) ? 1 : 0)
-                            + (IsBadAfter(tally, forbidden, newJ, keyI, keyJ, newI, newJ) ? 1 : 0);
-                        if (after < before)
-                        {
-                            rows[i] = ni;
-                            rows[j] = nj;
-                            tally[keyI] = tally.GetValueOrDefault(keyI) - 1;
-                            tally[keyJ] = tally.GetValueOrDefault(keyJ) - 1;
-                            tally[newI] = tally.GetValueOrDefault(newI) + 1;
-                            tally[newJ] = tally.GetValueOrDefault(newJ) + 1;
-                            improved = true;
-                            done = true;
-                        }
-                    }
-                }
-            }
-
-            if (!improved)
-            {
-                break;
-            }
-        }
-
-        var finalTally = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (List<string> row in rows)
-        {
-            string key = KeyOf(row);
-            finalTally[key] = finalTally.GetValueOrDefault(key) + 1;
-        }
-
-        if (rows.Any(row => IsBad(finalTally, forbidden, KeyOf(row))))
-        {
-            return null;
-        }
-
-        var result = new List<List<string>>(k);
-        for (int j = 0; j < k; j++)
-        {
-            result.Add(rows.Select(row => row[j]).ToList());
-        }
-
-        return result;
-    }
-
-    private static bool IsBad(
-        IReadOnlyDictionary<string, int> tally, IMembership forbidden, string key) =>
-        tally.GetValueOrDefault(key) > 1 || forbidden.Has(key);
-
-    /// <summary>The verdict on <paramref name="key"/> as it would stand after the two rows swapped.</summary>
-    private static bool IsBadAfter(
-        IReadOnlyDictionary<string, int> tally, IMembership forbidden, string key, string oldI,
-        string oldJ, string newI, string newJ)
-    {
-        int after = tally.GetValueOrDefault(key)
-            + (key == newI ? 1 : 0)
-            + (key == newJ ? 1 : 0)
-            - (key == oldI ? 1 : 0)
-            - (key == oldJ ? 1 : 0);
-        return after > 1 || forbidden.Has(key);
-    }
-
-    private static string KeyOf(IReadOnlyList<string> row) => string.Join(Join, row);
 }

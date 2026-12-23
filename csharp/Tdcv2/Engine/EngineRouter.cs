@@ -307,10 +307,11 @@ public static class EngineRouter
     /// <remarks>
     /// A single drawn value — alone or with literals glued to it — is taken from a pool without
     /// replacement, and the pool and the taken-set span the whole column. A compound is laid out on
-    /// disk from its lists of values, so a field that is not a <c>text</c> list and a compound under
-    /// a <c>parent=</c> have nothing to lay out from. Both used to be named for the exact engine,
-    /// whose build refused them and handed the run to this one in silence — and past the row count
-    /// where a run splits into parts, the refusal reached a worker with nothing to fall back to.
+    /// disk from its lists of values, so a field that is not a <c>text</c> list, one that walks its
+    /// list down the file and a compound under a <c>parent=</c> have nothing to lay out from. The
+    /// first and the last used to be named for the exact engine, whose build refused them and handed
+    /// the run to this one in silence — and past the row count where a run splits into parts, the
+    /// refusal reached a worker with nothing to fall back to.
     /// </remarks>
     private static string? MemoryUniq(Config config)
     {
@@ -332,6 +333,13 @@ public static class EngineRouter
             {
                 return $"uniq=\"true\" on \"{spec.Name}\", whose field \"{other.Name}\" is not a "
                     + "text list";
+            }
+
+            Field? walked = fields.FirstOrDefault(field => field.Gen.Attr("order") == "sequential");
+            if (walked is not null)
+            {
+                return $"uniq=\"true\" on \"{spec.Name}\", whose field \"{walked.Name}\" is walked "
+                    + "in order";
             }
         }
 

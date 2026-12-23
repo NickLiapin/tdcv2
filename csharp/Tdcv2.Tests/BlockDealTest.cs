@@ -64,6 +64,17 @@ public class BlockDealTest
                 new() { "p", "q", "r" },
             },
         },
+        // A value owed two copies finds one block with room for both.
+        new object[]
+        {
+            new List<string> { "a", "a", "b", "b", "c", "c" }, new List<int> { 2, 2, 2 },
+            new List<List<string>>
+            {
+                new() { "a", "b" },
+                new() { "a", "b" },
+                new() { "c", "c" },
+            },
+        },
         new object[]
         {
             new List<string>(), new List<int> { 0 },
@@ -169,5 +180,29 @@ public class BlockDealTest
             Assert.Equal(5, a + b);
             Assert.Equal(1, Math.Abs(a - b));
         }
+    }
+
+    private static readonly IReadOnlyList<string> Walked = new[] { "1", "1", "2", "2" };
+
+    private static readonly IReadOnlyList<string> Drawn = new[] { "p", "p", "q", "q" };
+
+    private static UniqBlocks.Arrangement InTwoBlocks(params int[] classesOfDrawn) =>
+        new UniqBlocks(
+            new[] { new[] { 0, 1 }, new[] { 2, 3 } }, new[] { new[] { 0, 1 }, classesOfDrawn })
+            .Arrange(new[] { Walked, Drawn });
+
+    [Fact]
+    public void ARepeatedRecordTakesAValueFromAnotherBlockOfTheColumnsClass()
+    {
+        UniqBlocks.Arrangement made = InTwoBlocks(0, 0);
+        Assert.Equal(4, made.Distinct);
+        Assert.Equal(Walked, made.Columns[0]);
+        Assert.Equal(Drawn, made.Columns[1].OrderBy(value => value, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void AndNothingFromABlockOfAnotherClass()
+    {
+        Assert.Equal(2, InTwoBlocks(0, 1).Distinct);
     }
 }

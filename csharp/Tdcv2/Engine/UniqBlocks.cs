@@ -1,18 +1,121 @@
+using System.Text;
 using Tdcv2.Model;
 using Tdcv2.Sequence;
 
 namespace Tdcv2.Engine;
 
-/// <summary>Which rows may trade with which, for the columns of one group or one record.</summary>
-/// <param name="Blocks">
-/// Positions of the rows that agree on every column asked about, in order of first appearance.
+/// <summary>What a row answers to one tie with; <c>k</c> is its place among the rows of the <c>uniq</c>.</summary>
+internal delegate string RowAnswer(int row, int k);
+
+/// <summary>A run's columns, as a <c>uniq</c> asks about them. Each engine keeps them its own way.</summary>
+/// <param name="IsColumn">Is there a column of this name?</param>
+/// <param name="ValueAt">Its value on a row, or null where it has none.</param>
+/// <param name="Holds">Does this condition of <c>missing_when=</c> hold on the row?</param>
+internal sealed record RowReader(
+    Func<string, bool> IsColumn, Func<string, int, string?> ValueAt, Func<string, int, bool> Holds)
+{
+    /// <summary>Which rows may trade: those of one key. Null when there is nothing to agree on.</summary>
+    /// <remarks>
+    /// Each answer is written behind its length: a drawn value may hold any separator anyone could
+    /// pick, and no key can be mistaken for <see cref="ExactUniq.OutsideBlock"/>.
+    /// </remarks>
+    internal RowAnswer? KeyOf(RowTies ties, IReadOnlyList<RowAnswer>? own = null)
+    {
+        var answers = new List<RowAnswer>();
+        answers.AddRange(ties.Columns.Select(
+            name => (RowAnswer)((row, _) => this.ValueAt(name, row) ?? string.Empty)));
+        answers.AddRange(ties.Conditions.Select(
+            when => (RowAnswer)((row, _) => this.Holds(when, row) ? "true" : "false")));
+        answers.AddRange(own ?? Array.Empty<RowAnswer>());
+        if (answers.Count == 0)
+        {
+            return null;
+        }
+
+        return (row, k) =>
+        {
+            var key = new StringBuilder();
+            foreach (RowAnswer answer in answers)
+            {
+                string text = answer(row, k);
+                key.Append(text.Length).Append(':').Append(text);
+            }
+
+            return key.ToString();
+        };
+    }
+}
+
+/// <summary>What the members of a <c>&lt;uniq&gt;</c> group answer to.</summary>
+/// <param name="All">Everything the rows of one block agree on.</param>
+/// <param name="Each">For each member, what two rows have to agree on to trade its value.</param>
+/// <param name="Read">
+/// The members another member reads: the blocks are cut by their values, so they keep to them.
 /// </param>
-/// <param name="Free">Whether each column may also go to a row of another block.</param>
+internal sealed record GroupTies(
+    RowTies All, IReadOnlyList<RowTies> Each, IReadOnlySet<string> Read)
+{
+    internal static GroupTies Of(
+        IReadOnlyList<string> members, IReadOnlyDictionary<string, SequenceSpec> byName,
+        string? inject, Func<string, bool> isColumn)
+    {
+        var inGroup = new HashSet<string>(members, StringComparer.Ordinal);
+        List<RowTies> drawn = members
+            .Select(name => BoundColumns.Of(
+                byName.GetValueOrDefault(name), inject, isColumn, inGroup.Contains))
+            .ToList();
+        RowTies asked = RowTies.Merged(drawn);
+        var read = new HashSet<string>(
+            asked.Columns.Concat(asked.Tested).Where(inGroup.Contains), StringComparer.Ordinal);
+        // A member that belongs to its row answers to itself.
+        List<RowTies> ties = drawn
+            .Select((tie, m) => tie.Own
+                ? tie with { Columns = RowTies.Once(tie.Columns.Append(members[m])) }
+                : tie)
+            .ToList();
+        RowTies all = RowTies.Merged(ties);
+        return new GroupTies(
+            all, ties.Select((tie, m) => read.Contains(members[m]) ? all : tie).ToList(), read);
+    }
+}
+
+/// <summary>Which rows may trade with which, for the columns of one group or one record.</summary>
+/// <remarks>
+/// <para>
+/// <see cref="Uniq.Arrange"/> deals whole columns afresh, so it needs every value to be as good on
+/// one row as on another. A value that answers to something on its row (<see cref="BoundColumns"/>)
+/// is not: rows may trade it only when they give the same answer. So the rows are cut into blocks
+/// that agree on everything asked about, and each block is arranged on its own.
+/// </para>
+/// <para>
+/// What still repeats — between two blocks, or in one too small to arrange — trades one column at a
+/// time. A column asks less than the block does: only what it answers to itself. Beside a list that
+/// is walked down the file every block is one value of the list, while a number drawn around
+/// <c>M</c> may stand on any row of the same <c>M</c>, and a column nothing binds on any row at all.
+/// The blocks a column may cross are its CLASS.
+/// </para>
+/// <para>
+/// Both kinds of <c>uniq</c> come here: a config-level <c>&lt;uniq&gt;</c> group and
+/// <c>uniq="true"</c> on a record of several fields.
+/// </para>
+/// </remarks>
+/// <param name="Blocks">
+/// Positions of the rows that agree on everything asked about, in order of first appearance.
+/// </param>
+/// <param name="Classes">
+/// For each column, the class of each block: a value may go to any block of the same class.
+/// </param>
 internal sealed record UniqBlocks(
-    IReadOnlyList<IReadOnlyList<int>> Blocks, IReadOnlyList<bool> Free)
+    IReadOnlyList<IReadOnlyList<int>> Blocks, IReadOnlyList<IReadOnlyList<int>> Classes)
 {
     /// <summary>The most values × blocks a column is spread over; past it a value hardly repeats.</summary>
     private const long DealLimit = 4_000_000;
+
+    /// <summary>
+    /// Whether each column of a record belongs to its row, and is not drawn again either. Null for a
+    /// group, which draws nothing again.
+    /// </summary>
+    internal IReadOnlyList<bool>? Kept { get; init; }
 
     /// <summary>The columns with their values moved.</summary>
     /// <param name="Columns">Every record in them is different when <c>Distinct</c> says so.</param>
@@ -21,83 +124,114 @@ internal sealed record UniqBlocks(
     /// </param>
     internal sealed record Arrangement(List<List<string>> Columns, int Distinct);
 
-    /// <summary>Cut <paramref name="rows"/> by the values they hold in <paramref name="subjects"/>.</summary>
-    internal static List<List<int>> By(
-        IReadOnlyList<int> rows, IReadOnlyList<string> subjects,
-        IReadOnlyDictionary<string, string[]> columns)
+    /// <summary>
+    /// Cut <paramref name="rows"/> by the key they all have to agree on, and say how far each column
+    /// may go.
+    /// </summary>
+    /// <param name="each">
+    /// One key for a column, a part of the whole one; a column without a key goes anywhere.
+    /// </param>
+    internal static UniqBlocks Cut(
+        IReadOnlyList<int> rows, RowAnswer? key, IReadOnlyList<RowAnswer?> each)
     {
-        if (subjects.Count == 0)
-        {
-            return new List<List<int>> { Enumerable.Range(0, rows.Count).ToList() };
-        }
-
-        var blocks = new Dictionary<string, List<int>>(StringComparer.Ordinal);
-        var order = new List<List<int>>();
+        var byKey = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        var blocks = new List<List<int>>();
         for (int k = 0; k < rows.Count; k++)
         {
-            string key = string.Join('\0', subjects.Select(name => columns[name][rows[k]]));
-            if (!blocks.TryGetValue(key, out List<int>? block))
+            string name = key?.Invoke(rows[k], k) ?? string.Empty;
+            if (!byKey.TryGetValue(name, out List<int>? block))
             {
                 block = new List<int>();
-                blocks[key] = block;
-                order.Add(block);
+                byKey[name] = block;
+                blocks.Add(block);
             }
 
             block.Add(k);
         }
 
-        return order;
+        List<List<int>> classes = each
+            .Select(ofColumn =>
+            {
+                var ids = new Dictionary<string, int>(StringComparer.Ordinal);
+                return blocks.ConvertAll(block =>
+                {
+                    string name = ofColumn?.Invoke(rows[block[0]], block[0]) ?? string.Empty;
+                    if (!ids.TryGetValue(name, out int id))
+                    {
+                        id = ids.Count;
+                        ids[name] = id;
+                    }
+
+                    return id;
+                });
+            })
+            .ToList();
+        return new UniqBlocks(blocks, classes);
     }
 
-    /// <summary>The blocks of a record with <c>uniq="true"</c>: by what its fields read above it.</summary>
+    /// <summary>
+    /// The blocks of a record with <c>uniq="true"</c>: by what its own fields answer to above it.
+    /// </summary>
     internal static UniqBlocks OfRecord(
-        IReadOnlyList<Field> fields, IReadOnlyList<int> rows,
-        IReadOnlyDictionary<string, string[]> columns)
+        IReadOnlyList<Field> fields, IReadOnlyList<int> rows, RowReader reader,
+        IReadOnlyDictionary<string, List<string>> produced)
     {
-        List<IReadOnlyList<string>> read =
-            fields.Select(field => BoundColumns.ReadBy(field.Gen, columns.ContainsKey)).ToList();
-        return new UniqBlocks(
-            By(rows, read.SelectMany(names => names).Distinct(StringComparer.Ordinal).ToList(), columns),
-            read.ConvertAll(names => names.Count == 0));
+        List<RowTies> ties = fields
+            .Select(field => BoundColumns.OfGen(field.Gen, reader.IsColumn, _ => false))
+            .ToList();
+        // The record is not among the columns yet, so a field that belongs to its row is asked here.
+        List<RowAnswer[]> own = fields
+            .Select((field, c) =>
+            {
+                List<string> drawn = produced[field.Name];
+                return ties[c].Own
+                    ? new RowAnswer[] { (_, k) => k < drawn.Count ? drawn[k] : string.Empty }
+                    : Array.Empty<RowAnswer>();
+            })
+            .ToList();
+        UniqBlocks cut = Cut(
+            rows,
+            reader.KeyOf(RowTies.Merged(ties), own.SelectMany(answers => answers).ToList()),
+            ties.Select((tie, c) => reader.KeyOf(tie, own[c])).ToList());
+        return cut with { Kept = ties.ConvertAll(tie => tie.Own) };
     }
 
     /// <summary>
     /// Rearrange <paramref name="columns"/> so that no record repeats, each value staying where its
-    /// block lets it.
+    /// class lets it.
     /// </summary>
     /// <remarks>
-    /// <para>
-    /// <see cref="Uniq.Arrange"/> deals whole columns afresh, so it needs every value to be as good
-    /// on one row as on another. A value that answers a column of its row
-    /// (<see cref="BoundColumns"/>) is not: rows may trade it only when they agree on that column. So
-    /// each block of rows that agree is arranged on its own, and what still repeats — between two
-    /// blocks, or in one too small to arrange — trades a value nothing binds with any other row.
-    /// </para>
-    /// <para>
-    /// Both kinds of <c>uniq</c> come here: a config-level <c>&lt;uniq&gt;</c> group and
-    /// <c>uniq="true"</c> on a record of several fields.
-    /// </para>
+    /// From a fair deal first. A fair share can be more than a block has a use for — beside one value
+    /// of a walked list it is one of a kind — so a deal that does not come out is followed by the
+    /// values where they were drawn.
     /// </remarks>
     internal Arrangement Arrange(IReadOnlyList<IReadOnlyList<string>> columns)
     {
         int size = columns.Count == 0 ? 0 : columns[0].Count;
-        List<List<int>> counts = columns.Select(Uniq.ValueCounts).ToList();
+        List<List<string>?[]> dealt =
+            columns.Select((column, c) => this.DealByClass(column, this.Classes[c])).ToList();
+        Arrangement fair = this.ArrangeFrom(columns, dealt);
+        if (fair.Distinct == size || !dealt.Any(parts => parts.Any(part => part is not null)))
+        {
+            return fair;
+        }
 
-        // One block means nothing was cut, and spreading anyway is NOT a no-op: it regroups the
-        // column by value, a different order for the arrangement to work from. Many small blocks are
-        // left as drawn too: a block of three rows has no share of two hundred values to be fair about.
-        bool spread = this.Blocks.Count > 1 && this.Blocks.Count * 8L <= Math.Max(size, 64);
-        List<int> sizes = this.Blocks.Select(block => block.Count).ToList();
-        List<List<List<string>>?> dealt = columns
-            .Select((column, c) =>
-                spread && this.Free[c] && (long)counts[c].Count * this.Blocks.Count <= DealLimit
-                    ? Deal(column, sizes)
-                    : null)
-            .ToList();
+        Arrangement drawn = this.ArrangeFrom(columns, null);
+        return drawn.Distinct > fair.Distinct ? drawn : fair;
+    }
+
+    /// <summary>
+    /// <see cref="Arrange"/> from one start: <paramref name="dealt"/> holds the values of a column
+    /// for a block, if any.
+    /// </summary>
+    private Arrangement ArrangeFrom(
+        IReadOnlyList<IReadOnlyList<string>> columns, IReadOnlyList<List<string>?[]>? dealt)
+    {
+        int size = columns.Count == 0 ? 0 : columns[0].Count;
         List<List<IReadOnlyList<string>>> inBlock = this.Blocks
             .Select((block, b) => columns
                 .Select((column, c) => (IReadOnlyList<string>)(
-                    dealt[c]?[b] ?? block.Select(k => column[k]).ToList()))
+                    dealt?[c][b] ?? block.Select(k => column[k]).ToList()))
                 .ToList())
             .ToList();
 
@@ -105,8 +239,9 @@ internal sealed record UniqBlocks(
         // carries has to describe the run the user asked for: a shape that renders 23 rows was
         // refused at 24 saying "at most 11", which is what one of its two blocks holds.
         int reach = inBlock.Sum(cells => Uniq.UpperBound(CountsOf(cells)));
-        bool canTrade = this.Blocks.Count > 1 && this.Free.Contains(true);
-        if (reach < size && (!canTrade || Uniq.UpperBound(CountsOf(columns)) < size))
+        List<bool> crosses =
+            this.Classes.Select(ofBlock => ofBlock.Distinct().Count() < this.Blocks.Count).ToList();
+        if (reach < size && (!crosses.Contains(true) || Uniq.UpperBound(CountsOf(columns)) < size))
         {
             return new Arrangement(new List<List<string>>(), reach);
         }
@@ -124,7 +259,10 @@ internal sealed record UniqBlocks(
             }
         }
 
-        int distinct = this.TradeFree(records);
+        // The columns that may leave their block first: they have the most rows to choose from.
+        List<int> order =
+            Enumerable.Range(0, crosses.Count).OrderBy(c => crosses[c] ? 0 : 1).ToList();
+        int distinct = this.TradeRepeats(records, order);
         return new Arrangement(
             columns.Select((_, c) => records.Select(record => record[c]).ToList()).ToList(),
             distinct < size ? Math.Max(distinct, reach < size ? reach : 0) : distinct);
@@ -133,7 +271,45 @@ internal sealed record UniqBlocks(
     private static List<IReadOnlyList<int>> CountsOf(IEnumerable<IReadOnlyList<string>> columns) =>
         columns.Select(column => (IReadOnlyList<int>)Uniq.ValueCounts(column)).ToList();
 
-    private static string KeyOf(string[] record) => string.Join('\0', record);
+    /// <summary>
+    /// The values of one column for each block, spread fairly over the blocks of each class; null
+    /// where a block keeps what was drawn on it.
+    /// </summary>
+    /// <remarks>
+    /// One block means nothing was cut, and spreading anyway is NOT a no-op: it regroups the column by
+    /// value, a different order for the arrangement to work from. Many small blocks are left as drawn
+    /// too: a block of three rows has no share of two hundred values to be fair about.
+    /// </remarks>
+    private List<string>?[] DealByClass(IReadOnlyList<string> column, IReadOnlyList<int> classOf)
+    {
+        var dealt = new List<string>?[this.Blocks.Count];
+        foreach (IGrouping<int, int> held in
+            Enumerable.Range(0, classOf.Count).GroupBy(b => classOf[b]))
+        {
+            List<int> members = held.ToList();
+            List<int> rows = members.SelectMany(b => this.Blocks[b]).OrderBy(k => k).ToList();
+            if (members.Count < 2 || members.Count * 8L > Math.Max(rows.Count, 64))
+            {
+                continue;
+            }
+
+            List<string> values = rows.ConvertAll(k => column[k]);
+            if ((long)Uniq.ValueCounts(values).Count * members.Count > DealLimit)
+            {
+                continue;
+            }
+
+            List<List<string>> parts = Deal(values, members.ConvertAll(b => this.Blocks[b].Count));
+            for (int at = 0; at < members.Count; at++)
+            {
+                dealt[members[at]] = parts[at];
+            }
+        }
+
+        return dealt;
+    }
+
+    private static string KeyOf(string[] record) => string.Join((char)1, record);
 
     private static string[] With(string[] record, int c, string value)
     {
@@ -142,16 +318,24 @@ internal sealed record UniqBlocks(
         return changed;
     }
 
+    /// <summary>The rows of one class of one column, and where the last search among them stopped.</summary>
+    private sealed class Mates
+    {
+        internal List<int> Rows { get; } = new();
+
+        internal int Next { get; set; }
+    }
+
     /// <summary>
-    /// Give each repeated record a value from another row, wherever that row stands, and that row
-    /// its own — only values nothing binds, and only when both records come out new. Says how many
-    /// different records there are in the end.
+    /// Give each repeated record a value from another row of the column's class, and that row its own
+    /// — only when both records come out new. Says how many different records there are in the end.
     /// </summary>
+    /// <param name="order">The columns, the first to be tried first.</param>
     /// <remarks>
     /// The number of rows looked at is bounded: past it the values are spent, and the search would
     /// only confirm it.
     /// </remarks>
-    private int TradeFree(string[][] records)
+    private int TradeRepeats(string[][] records, IReadOnlyList<int> order)
     {
         var held = new Dictionary<string, int>(StringComparer.Ordinal);
         void Count(string key, int by)
@@ -178,14 +362,44 @@ internal sealed record UniqBlocks(
             return size;
         }
 
+        var blockAt = new int[size];
+        for (int b = 0; b < this.Blocks.Count; b++)
+        {
+            foreach (int k in this.Blocks[b])
+            {
+                blockAt[k] = b;
+            }
+        }
+
+        List<Dictionary<int, Mates>> mates = this.Classes
+            .Select(ofBlock =>
+            {
+                var byClass = new Dictionary<int, Mates>();
+                for (int k = 0; k < size; k++)
+                {
+                    int id = ofBlock[blockAt[k]];
+                    if (!byClass.TryGetValue(id, out Mates? among))
+                    {
+                        among = new Mates();
+                        byClass[id] = among;
+                    }
+
+                    among.Rows.Add(k);
+                }
+
+                return byClass;
+            })
+            .ToList();
+
         long tries = (64L * size) + 100_000;
-        int next = 0;
         bool Trade(int i, int c)
         {
+            Mates among = mates[c][this.Classes[c][blockAt[i]]];
             string[] mine = records[i];
-            for (int step = 0; step < size && tries > 0; step++)
+            for (int step = 0; step < among.Rows.Count && tries > 0; step++)
             {
-                int j = (int)(((long)next + step) % size);
+                int at = (int)(((long)among.Next + step) % among.Rows.Count);
+                int j = among.Rows[at];
                 string[] theirs = records[j];
                 tries--;
                 if (theirs[c] == mine[c])
@@ -208,7 +422,7 @@ internal sealed record UniqBlocks(
                 Count(otherKey, 1);
                 records[i] = one;
                 records[j] = other;
-                next = (j + 1) % size;
+                among.Next = (at + 1) % among.Rows.Count;
                 return true;
             }
 
@@ -222,9 +436,9 @@ internal sealed record UniqBlocks(
                 continue;
             }
 
-            for (int c = 0; c < this.Free.Count; c++)
+            foreach (int c in order)
             {
-                if (this.Free[c] && Trade(i, c))
+                if (Trade(i, c))
                 {
                     break;
                 }
@@ -342,13 +556,19 @@ internal sealed record UniqBlocks(
             int byValue = a.V.CompareTo(c.V);
             return byValue != 0 ? byValue : a.B.CompareTo(c.B);
         });
-        foreach ((double _, int v, int b) in claims)
+        // Walked again while anything is left: a claim takes one unit at a time, and with many blocks
+        // a value can be owed several and find every block but one full. What was left over used to
+        // be dropped, and the rows it belonged to came out empty.
+        while (leftover.Any(units => units > 0))
         {
-            if (leftover[v] > 0 && room[b] > 0)
+            foreach ((double _, int v, int b) in claims)
             {
-                floors[v][b]++;
-                leftover[v]--;
-                room[b]--;
+                if (leftover[v] > 0 && room[b] > 0)
+                {
+                    floors[v][b]++;
+                    leftover[v]--;
+                    room[b]--;
+                }
             }
         }
 

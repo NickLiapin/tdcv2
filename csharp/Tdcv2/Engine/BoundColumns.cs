@@ -1,12 +1,33 @@
 using System.Text.RegularExpressions;
 using Tdcv2.Format;
+using Tdcv2.Generators;
 using Tdcv2.Model;
 using Tdcv2.Stats;
 
 namespace Tdcv2.Engine;
 
+/// <summary>What a cell, or every cell of a group, answers to.</summary>
+/// <param name="Columns">Columns, by their value on the row.</param>
+/// <param name="Conditions">Conditions of <c>missing_when=</c>, by their truth on the row.</param>
+/// <param name="Tested">The columns those conditions read.</param>
+/// <param name="Own">The cell belongs to its row, whatever stands beside it.</param>
+internal sealed record RowTies(
+    IReadOnlyList<string> Columns, IReadOnlyList<string> Conditions,
+    IReadOnlyList<string> Tested, bool Own)
+{
+    /// <summary>Everything the ties of several cells name, each once.</summary>
+    internal static RowTies Merged(IReadOnlyCollection<RowTies> ties) => new(
+        Once(ties.SelectMany(tie => tie.Columns)),
+        Once(ties.SelectMany(tie => tie.Conditions)),
+        Once(ties.SelectMany(tie => tie.Tested)),
+        ties.Any(tie => tie.Own));
+
+    internal static List<string> Once(IEnumerable<string> names) =>
+        names.Distinct(StringComparer.Ordinal).ToList();
+}
+
 /// <summary>
-/// The columns a cell answers to: move the cell to another row and it no longer fits there.
+/// What a cell answers to on its row: move the cell to another row and it no longer fits there.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -18,37 +39,43 @@ namespace Tdcv2.Engine;
 /// <c>mean="Base"</c> is drawn around the Base of a row it no longer stands on.
 /// </para>
 /// <para>
+/// Two things are not answered by the value of a column. THE ROW ITSELF: a cell of a <c>row=</c>
+/// link is one cell of a line, a walked list and a time series are a course down the file, and a
+/// counter counts the rows. Such a column answers to itself: it never changes place, and the columns
+/// beside it do the moving. And A <c>missing_when=</c>: all that matters is whether the condition
+/// holds, so the rows where it does may trade, whatever the columns it reads say. By their values,
+/// <c>Id % 2 == 0</c> left every row with nobody to trade with, and a run that has a solution
+/// stopped.
+/// </para>
+/// <para>
 /// The conditions of <c>if=</c> are not here: a branch tests its row, and a group takes only the
 /// rows where the branch gave a value.
 /// </para>
 /// </remarks>
 internal static class BoundColumns
 {
-    /// <summary>The names, in the order the spec reads them, without repeats.</summary>
-    internal static IReadOnlyList<string> Of(
-        SequenceSpec? spec, string? inject, Func<string, bool> isColumn)
+    /// <summary>What a scalar column answers to, in all the places its value can come from.</summary>
+    /// <param name="moves">Names the columns the same <c>uniq</c> rearranges.</param>
+    internal static RowTies Of(
+        SequenceSpec? spec, string? inject, Func<string, bool> isColumn, Func<string, bool> moves)
     {
-        var found = new List<string>();
-        void Add(string name)
-        {
-            if (isColumn(name) && !found.Contains(name, StringComparer.Ordinal))
-            {
-                found.Add(name);
-            }
-        }
+        var ties = new List<RowTies>();
+        void Read(IEnumerable<string> names) =>
+            ties.Add(new RowTies(
+                names.Where(isColumn).ToList(), Array.Empty<string>(), Array.Empty<string>(), false));
 
         void InGen(Gen? gen)
         {
-            foreach (string name in gen is null ? Array.Empty<string>() : ReadBy(gen, isColumn))
+            if (gen is not null)
             {
-                Add(name);
+                ties.Add(OfGen(gen, isColumn, moves));
             }
         }
 
         void InMix(Mix? mix)
         {
             // The flag says which case the row took, so the case stays beside it.
-            Add((mix?.Flag ?? "").Trim());
+            Read(new[] { (mix?.Flag ?? "").Trim() });
             foreach (Case body in mix?.Cases ?? Array.Empty<Case>())
             {
                 InCase(body);
@@ -62,7 +89,7 @@ internal static class BoundColumns
                 return;
             }
 
-            Add(sw.On);
+            Read(new[] { sw.On });
             foreach (SwitchEntry entry in sw.Entries)
             {
                 InCase(entry.Value);
@@ -78,10 +105,7 @@ internal static class BoundColumns
                 InGen(part.Gen);
                 InMix(part.Mix);
                 InSwitch(part.SwitchSpec);
-                foreach (string name in Interpolate.NamesIn(part.Text ?? "", inject))
-                {
-                    Add(name);
-                }
+                Read(Interpolate.NamesIn(part.Text ?? "", inject));
             }
         }
 
@@ -101,14 +125,54 @@ internal static class BoundColumns
             }
         }
 
-        return found;
+        return RowTies.Merged(ties);
     }
 
+    /// <summary>What one generator answers to.</summary>
+    /// <param name="moves">Names the columns the same <c>uniq</c> rearranges.</param>
+    internal static RowTies OfGen(Gen gen, Func<string, bool> isColumn, Func<string, bool> moves)
+    {
+        IEnumerable<string> columns = ReadBy(gen, isColumn);
+        bool own = BelongsToItsRow(gen);
+        if (Imperfections.ParseMissing(gen.Attrs) is not { Probability: > 0, When: { } when })
+        {
+            return new RowTies(
+                columns.ToList(), Array.Empty<string>(), Array.Empty<string>(), own);
+        }
+
+        // `_value` is the cell itself, so the truth is about the pair of them, and only the same
+        // values beside it keep it. A fellow column that moves too keeps the truth by its value,
+        // unless it is the only thing the condition reads: then the truth goes with it.
+        List<string> tested = ColumnsIn(when, isColumn).ToList();
+        bool byValue = ColumnsIn(when, name => name == Imperfections.MissingValueName).Any();
+        IEnumerable<string> held =
+            byValue ? tested
+            : RowTies.Once(tested).Count > 1 ? tested.Where(moves)
+            : Array.Empty<string>();
+        return new RowTies(
+            columns.Concat(held).ToList(),
+            tested.Count > 0 && !byValue ? new[] { when } : Array.Empty<string>(),
+            tested,
+            own);
+    }
+
+    /// <summary>The types <c>order="sequential"</c> walks.</summary>
+    private static readonly string[] Walked = { "text", "file", "date" };
+
+    /// <summary>The types that say something about the order of the rows.</summary>
+    private static readonly string[] Courses = { "timeseries", "pattern", "increment", "decrement" };
+
+    /// <summary>Is what this generator makes decided by the row it stands on?</summary>
+    private static bool BelongsToItsRow(Gen gen) =>
+        (gen.Type == "file" && !string.IsNullOrWhiteSpace(gen.Attr("row")))
+        || (Walked.Contains(gen.Type) && gen.Attr("order") == "sequential")
+        || Courses.Contains(gen.Type);
+
     /// <summary>The attributes that hold an expression over the columns of the row.</summary>
-    private static readonly string[] Expressions = { "expr", "filter", "missing_when" };
+    private static readonly string[] Expressions = { "expr", "filter" };
 
     /// <summary>The columns one generator reads on its row, and the flag that describes its value.</summary>
-    internal static IReadOnlyList<string> ReadBy(Gen gen, Func<string, bool> isColumn)
+    private static IEnumerable<string> ReadBy(Gen gen, Func<string, bool> isColumn)
     {
         var found = new List<string>();
         if (gen.Type == "template")

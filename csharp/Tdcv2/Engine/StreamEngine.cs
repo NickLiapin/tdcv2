@@ -1195,22 +1195,16 @@ public sealed partial class StreamEngine
         bool CanBeEmpty(string name) =>
             byName.TryGetValue(name, out SequenceSpec? member)
             && (member.Parent is not null || member.IsConditional || member.SwitchSpec is not null);
-        // The columns the members answer to. Empty for an ordinary group, and then every row may
-        // trade with every other.
-        List<string> subjects =
-            members
-                .SelectMany(name => BoundColumns.Of(
-                    byName.GetValueOrDefault(name), _config.Inject, _columns.ContainsKey))
-                .Distinct(StringComparer.Ordinal)
-                .ToList();
-        string? carrier = members.FirstOrDefault(
-            name => CanBeEmpty(name) && !subjects.Contains(name, StringComparer.Ordinal));
+        // What the members answer to (`BoundColumns`). Nothing for an ordinary group, and then every
+        // row may trade with every other.
+        GroupTies ties = GroupTies.Of(members, byName, _config.Inject, _columns.ContainsKey);
+        string? carrier =
+            members.FirstOrDefault(name => CanBeEmpty(name) && !ties.Read.Contains(name));
         // The columns as drawn, captured before the repaired ones replace them.
         List<Column> drawn = members.Where(CanBeEmpty).Select(name => _columns[name]).ToList();
         Func<int, bool>? outside = carrier is null
             ? null
             : row => drawn.Any(column => column(row) is null);
-        const char Private = '\u0000';
 
         var resolvers = new List<ExactUniq.Resolver>(members.Count);
         foreach (string name in members)
@@ -1219,7 +1213,7 @@ public sealed partial class StreamEngine
             if (name == carrier)
             {
                 resolvers.Add(row => outside!(row)
-                    ? Private + row.ToString(CultureInfo.InvariantCulture)
+                    ? ExactUniq.OutsideBlock + row.ToString(CultureInfo.InvariantCulture)
                     : column(row) ?? string.Empty);
             }
             else
@@ -1228,18 +1222,25 @@ public sealed partial class StreamEngine
             }
         }
 
-        List<Column> keyed = subjects.Select(name => _columns[name]).ToList();
-        Func<int, string>? subjectOf = null;
-        if (keyed.Count > 0)
+        // The columns as they stand now: a member is replaced below, and its block has to be asked of
+        // what it drew.
+        var before = new Dictionary<string, Column>(_columns, StringComparer.Ordinal);
+        var lists = new Dictionary<string, Func<int, IReadOnlyList<string>>>(
+            _lists, StringComparer.Ordinal);
+        string? ValueBefore(string name, int row) => before[name](row);
+        var reader = new RowReader(
+            before.ContainsKey,
+            ValueBefore,
+            (when, row) => MemoryEngine.MissingRowEligible(
+                when, before.ContainsKey, ValueBefore,
+                (name, at) => lists.GetValueOrDefault(name)?.Invoke(at), row, string.Empty));
+        RowAnswer? key = reader.KeyOf(ties.All);
+        Func<int, string>? blockOf = key is null ? null : row => key(row, row);
+        if (outside is not null)
         {
-            // Any injective key groups the same rows; the separator cannot appear in a value.
-            subjectOf = row => string.Join(
-                ExactUniq.Join, keyed.Select(column => column(row) ?? string.Empty));
+            blockOf = row =>
+                outside(row) ? ExactUniq.OutsideBlock : key?.Invoke(row, row) ?? string.Empty;
         }
-
-        Func<int, string>? blockOf = outside is null
-            ? subjectOf
-            : row => outside(row) ? Private.ToString() : subjectOf?.Invoke(row) ?? string.Empty;
 
         // Told rather than worked out, when a coordinator already did it — and told back when
         // this IS the coordinator. The label is the key on both sides. Either way the rows that
@@ -1254,7 +1255,8 @@ public sealed partial class StreamEngine
             moved is null ? Array.Empty<int>() : moved.Keys.OrderBy(row => row).ToList();
         IReadOnlyDictionary<string, ExactUniq.Resolver> repaired = ExactUniq.Repair(
             members, resolvers, _count, $"\"{label}\"", _baseDir ?? Path.GetTempPath(), blockOf,
-            _onProgress, plan);
+            _onProgress, plan,
+            each: key is null ? null : ties.Each.Select(tie => reader.KeyOf(tie)).ToList());
         foreach (string name in members)
         {
             ExactUniq.Resolver resolver = repaired[name];
@@ -1285,7 +1287,9 @@ public sealed partial class StreamEngine
             Settle(row =>
             {
                 string value = resolver(row);
-                bool own = value.Length == 0 ? outside(row) : value[0] == Private;
+                bool own = value.Length == 0
+                    ? outside(row)
+                    : value.StartsWith(ExactUniq.OutsideBlock, StringComparison.Ordinal);
                 return own ? original(row) : value;
             });
         }
@@ -2945,6 +2949,12 @@ public sealed partial class StreamEngine
                 throw Unsupported(
                     $"uniq field \"{field.Name}\" of type \"{gen.Type}\" (only text lists)",
                     spec.Name);
+            }
+
+            if (gen.Attr("order") == "sequential")
+            {
+                throw Unsupported(
+                    $"uniq field \"{field.Name}\" with order=\"sequential\"", spec.Name);
             }
 
             List<string> values = MemoryEngine
