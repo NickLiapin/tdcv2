@@ -340,6 +340,19 @@ export function joinParts(parts: readonly string[], spec: RepeatSpec): string {
 }
 
 /**
+ * A cell back into its elements — a literal split, since a separator is data.
+ *
+ * An empty cell is an EMPTY LIST, not a list holding one blank. A list joined with nothing is cut
+ * into its characters, no other seam being left: whole CODE POINTS, the unit `len` counts and
+ * `split(X, '')` cuts by. JavaScript's own `split('')` cuts an emoji into two halves that are no
+ * characters at all.
+ */
+export function splitCell(cell: string | undefined, separator: string): string[] {
+  if (cell === undefined || cell === '') return [];
+  return separator === '' ? Array.from(cell) : cell.split(separator);
+}
+
+/**
  * The same generator with `repeat` removed. The streaming layer resolves each
  * element itself, so the per-row builder it delegates to must not repeat again.
  */

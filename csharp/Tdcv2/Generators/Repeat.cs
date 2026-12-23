@@ -223,17 +223,28 @@ public static class Repeat
     }
 
     /// <summary>
-    /// Split a cell back into the elements <c>each=</c> walks and the list functions read.
+    /// A cell back into its elements — a literal split, since a separator is data.
     /// </summary>
     /// <remarks>
-    /// An empty cell is an empty list, not a list holding one blank. Splitting <c>""</c> would
-    /// invent a phantom element and emit an order row for a customer who placed none. A list joined
-    /// with nothing is cut into its characters: no other seam is left.
+    /// An empty cell is an EMPTY LIST, not a list holding one blank. A list joined with nothing is
+    /// cut into its characters, no other seam being left: whole CODE POINTS, the unit <c>len</c>
+    /// counts and <c>split(X, '')</c> cuts by. .NET's own <c>Split("")</c> does not cut at all.
     /// </remarks>
     public static IReadOnlyList<string> Split(string? cell, string separator) =>
         string.IsNullOrEmpty(cell) ? Array.Empty<string>()
-        : separator.Length == 0 ? cell.Select(c => c.ToString()).ToArray()
+        : separator.Length == 0 ? CodePoints(cell)
         : cell.Split(separator);
+
+    private static IReadOnlyList<string> CodePoints(string text)
+    {
+        var points = new List<string>(text.Length);
+        for (int i = 0; i < text.Length; i += points[^1].Length)
+        {
+            points.Add(text.Substring(i, char.IsSurrogatePair(text, i) ? 2 : 1));
+        }
+
+        return points;
+    }
 
     /// <summary>
     /// The key for one element: card <paramref name="card"/> (1-based), position

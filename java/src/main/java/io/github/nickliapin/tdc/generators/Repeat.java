@@ -242,14 +242,19 @@ public final class Repeat {
     return String.join(spec.separator(), running);
   }
 
+  /**
+   * A cell back into its elements — a literal split, since a separator is data.
+   *
+   * <p>An empty cell is an EMPTY LIST, not a list holding one blank. A list joined with nothing is
+   * cut into its characters, no other seam being left: whole CODE POINTS, the unit {@code len}
+   * counts and {@code split(X, '')} cuts by, so an emoji stays in one piece.
+   */
   public static List<String> split(String cell, String separator) {
     if (cell == null || cell.isEmpty()) {
       return List.of();
     }
     if (separator.isEmpty()) {
-      // Joined by nothing, a cell comes apart into its characters. The pattern split below would
-      // add an empty element after the last one.
-      return cell.chars().mapToObj(c -> String.valueOf((char) c)).toList();
+      return cell.codePoints().mapToObj(Character::toString).toList();
     }
     return List.of(cell.split(java.util.regex.Pattern.quote(separator), -1));
   }

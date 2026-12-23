@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Tdcv2.Engine;
 using Tdcv2.Format;
+using Tdcv2.Generators;
 using Tdcv2.Model;
 // `Convert` is a Parquet class here and a BCL one everywhere else; the alias keeps the
 // two apart at the one call site rather than renaming a type to dodge a collision.
@@ -194,7 +195,7 @@ public static class ParquetOutput
                             string? sole = plan.Soles[i];
                             IReadOnlyList<string>? items = sole is null ? null : rows.Items(sole, row);
                             batch[i].Add(new Writer.Cell.Elements(
-                                items is not null ? items.ToList() : Cut(text, plan.Separators[i])));
+                                items ?? Cut(text, plan.Separators[i])));
                         }
                         else if (type.IsMap)
                         {
@@ -240,9 +241,7 @@ public static class ParquetOutput
     /// <summary>The elements of a printed list.</summary>
     /// <remarks>
     /// A list of flags comes without a separator: it is joined by its value's, which may be nothing
-    /// at all or a letter of <c>true</c>, so it is cut into its own words. An empty cell is an EMPTY
-    /// LIST, not a list holding one blank — splitting "" on a comma would otherwise conjure a phantom
-    /// element.
+    /// at all or a letter of <c>true</c>, so it is cut into its own words.
     /// </remarks>
     private static IReadOnlyList<string> Cut(string text, string? separator)
     {
@@ -251,25 +250,6 @@ public static class ParquetOutput
             return Regex.Matches(text, "true|false").Select(flag => flag.Value).ToList();
         }
 
-        return text.Length == 0 ? Array.Empty<string>() : Split(text, separator);
-    }
-
-    /// <summary>A literal split, not a regular expression — the separator is a piece of data.</summary>
-    private static List<string> Split(string text, string separator)
-    {
-        var result = new List<string>();
-        int at = 0;
-        while (true)
-        {
-            int next = text.IndexOf(separator, at, StringComparison.Ordinal);
-            if (next < 0)
-            {
-                result.Add(text[at..]);
-                return result;
-            }
-
-            result.Add(text[at..next]);
-            at = next + separator.Length;
-        }
+        return Repeat.Split(text, separator);
     }
 }

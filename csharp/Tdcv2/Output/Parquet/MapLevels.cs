@@ -1,3 +1,5 @@
+using Tdcv2.Generators;
+
 namespace Tdcv2.Output.Parquet;
 
 /// <summary>
@@ -76,7 +78,7 @@ public static class MapLevels
 
         var entries = new List<Entry>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (string piece in text.Split(separator))
+        foreach (string piece in Repeat.Split(text, separator))
         {
             int at = piece.IndexOf(':', StringComparison.Ordinal);
             if (at < 0)

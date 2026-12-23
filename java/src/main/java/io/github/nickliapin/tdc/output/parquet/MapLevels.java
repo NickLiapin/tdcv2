@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.output.parquet;
 
+import io.github.nickliapin.tdc.generators.Repeat;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -76,7 +77,7 @@ public final class MapLevels {
 
     List<Entry> entries = new ArrayList<>();
     Set<String> seen = new HashSet<>();
-    for (String piece : text.split(java.util.regex.Pattern.quote(separator), -1)) {
+    for (String piece : Repeat.split(text, separator)) {
       int at = piece.indexOf(':');
       if (at < 0) {
         throw new IllegalArgumentException(

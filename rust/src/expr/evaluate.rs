@@ -12,6 +12,7 @@ use std::cmp::Ordering;
 use super::Expr;
 use crate::engine::{invalid, EngineResult};
 use crate::format::whitespace;
+use crate::generators::repeat;
 use crate::numbers;
 
 /// What a name resolves to. Separate `has` because an absent name is not empty.
@@ -458,17 +459,11 @@ fn call_function(name: &str, args: &[V]) -> EngineResult<V> {
 
 /// Text to a list. An empty subject gives an empty list, not a list of one blank.
 fn split_text(subject: &str, separator: &str) -> Vec<V> {
-    if subject.is_empty() {
-        return Vec::new();
-    }
-    if separator.is_empty() {
-        // CODE POINTS, the same unit `len` counts, so split(s, "") and len(s)
-        // never disagree about how many characters a string has.
-        return subject.chars().map(|c| V::Str(c.to_string())).collect();
-    }
-    subject
-        .split(separator)
-        .map(|p| V::Str(p.to_string()))
+    // CODE POINTS when nothing separates them, the same unit `len` counts, so split(s, "") and
+    // len(s) never disagree about how many characters a string has.
+    repeat::split(Some(subject), separator)
+        .into_iter()
+        .map(V::Str)
         .collect()
 }
 

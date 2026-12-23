@@ -18,6 +18,7 @@ import { checkRowAssertions } from '../sequence/assert.js';
 import { findChildElement } from '../processor/walk.js';
 import { extractSequenceSpecs } from '../sequence/index.js';
 import { extractPoolSpecs } from '../sequence/pool.js';
+import { splitCell } from '../sequence/repeat.js';
 
 import {
   isListType,
@@ -193,9 +194,7 @@ function* batches(
  */
 function cutList(text: string, separator: string | undefined): readonly string[] {
   if (separator === undefined) return text.match(/true|false/g) ?? [];
-  // An empty cell is an EMPTY LIST, not a list holding one blank — "" split on "," would
-  // otherwise yield a phantom element.
-  return text === '' ? [] : text.split(separator);
+  return splitCell(text, separator);
 }
 
 /** Stream the file as chunks — peak memory is one row group. */

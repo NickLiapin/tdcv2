@@ -25,6 +25,7 @@
 //! then mis-assemble, which is the worst failure this writer has.
 
 use crate::engine::{invalid, EngineResult};
+use crate::generators::repeat;
 
 /// The key leaf's max definition level. Always 1: the key is REQUIRED in a pair.
 pub const KEY_MAX_DEF: i32 = 1;
@@ -76,7 +77,7 @@ pub fn parse_cell(text: &str, separator: &str, value_nullable: bool) -> EngineRe
 
     let mut entries: Vec<Entry> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
-    for piece in text.split(separator) {
+    for piece in repeat::split(Some(text), separator) {
         let Some(at) = piece.find(':') else {
             return invalid(&format!(
                 "map entry \"{piece}\" has no \":\" — a map cell reads \

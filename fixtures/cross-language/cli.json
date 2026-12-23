@@ -105,7 +105,8 @@
     "shareInIfTwoValues": "<tdc><env count=\"8\" seed=\"h6\" local=\"en\"><sequence name=\"X\"><gen type=\"text\" value=\"a,b,c,d\"/></sequence><sequence name=\"D\"><gen type=\"text\" value=\"x,y\" percent=\"20,80\" if=\"X == 'a' || X == 'b'\"/></sequence></env><block><line><data>${{X}} ${{D}}</data></line></block></tdc>",
     "weightedChoiceSwitch": "<tdc><env count=\"6\" seed=\"h6\" local=\"en\"><sequence name=\"X\"><gen type=\"text\" value=\"a,b\"/></sequence><switch name=\"P\" on=\"X\"><case is=\"a\"><gen type=\"advanced_regex\" value=\"(?%{70:RU;20:US;10:DE})-[0-9]{2}\"/></case><default><data>-</data></default></switch></env><block><line><data>${{X}} ${{P}}</data></line></block></tdc>",
     "timestampTooFine": "<tdc><env count=\"4\" seed=\"cli\" local=\"en\"><sequence name=\"At\"><gen type=\"text\" value=\"2020-05-14T10:20:30.123456Z\"/></sequence></env><block><line><data name=\"at\" type=\"timestamp\">${{At}}</data></line></block></tdc>",
-    "timestampNoSuchDay": "<tdc><env count=\"4\" seed=\"cli\" local=\"en\"><sequence name=\"At\"><gen type=\"text\" value=\"2023-02-30T10:20:30Z\"/></sequence></env><block><line><data name=\"at\" type=\"timestamp\">${{At}}</data></line></block></tdc>"
+    "timestampNoSuchDay": "<tdc><env count=\"4\" seed=\"cli\" local=\"en\"><sequence name=\"At\"><gen type=\"text\" value=\"2023-02-30T10:20:30Z\"/></sequence></env><block><line><data name=\"at\" type=\"timestamp\">${{At}}</data></line></block></tdc>",
+    "mapJoinedWithNothing": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"L\"><gen type=\"text\" value=\"a:1,b:2\" repeat=\"2\" separator=\"\"/></sequence></env><block><line><data name=\"q\" type=\"{}string\">${{L}}</data></line></block></tdc>"
   },
   "cases": [
     {
@@ -2202,6 +2203,17 @@
       "exit": 1,
       "stdout": "",
       "stderr": "tdcv2: column \"at\", row 1: \"2023-02-30T10:20:30Z\" is not a timestamp (expected ISO-8601)\n",
+      "absent": ["out.parquet"]
+    },
+    {
+      "name": "a map column joined with nothing is refused, and no file is written",
+      "note": "separator=\"\" leaves nothing between the pairs, so the cell comes apart into characters and \"a\" is no pair. One implementation did not cut the cell at all and wrote the key \"a\" with the value \"1b:2\".",
+      "files": {
+        "m.tdc": "@mapJoinedWithNothing"
+      },
+      "argv": ["{dir}/m.tdc", "-o", "{dir}/out.parquet"],
+      "exit": 1,
+      "stderrContains": ["column \"q\", row 1: map entry \"a\" has no \":\""],
       "absent": ["out.parquet"]
     },
     {

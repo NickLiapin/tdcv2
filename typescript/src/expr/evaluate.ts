@@ -25,6 +25,7 @@ import jsep from 'jsep';
 import { isInt64 } from '../lib/int64.js';
 import * as TdcMath from '../math/tdc-math.js';
 import { hashUnit, noiseUnit } from '../prng/seekable.js';
+import { splitCell } from '../sequence/repeat.js';
 import { sequenceValueAt } from '../sequence/types.js';
 // Registers `in`. jsep's operator table is module state, so both the evaluator
 // and the validator must import this before they parse anything.
@@ -498,18 +499,7 @@ const FUNCTIONS: Readonly<Record<string, (args: readonly unknown[]) => unknown>>
    */
 
   /** Text to a list. An empty subject gives an empty list, not a list of one blank. */
-  split: (a) => {
-    const subject = text(a, 0);
-    const separator = text(a, 1);
-    if (subject === '') return [];
-    if (separator === '') {
-      // CODE POINTS, the same unit `len` counts, so split(s, "") and len(s)
-      // never disagree about how many characters a string has.
-      // eslint-disable-next-line @typescript-eslint/no-misused-spread -- the code-point unit is the deliberate choice
-      return [...subject];
-    }
-    return subject.split(separator);
-  },
+  split: (a) => splitCell(text(a, 0), text(a, 1)),
   /** A list back to text. */
   join: (a) =>
     listOf(a, 0)

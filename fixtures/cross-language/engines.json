@@ -25721,6 +25721,30 @@
         ]
       }
     },
+    "lists2/a-list-joined-with-nothing-keeps-an-emoji-whole": {
+      "engine2": {
+        "lines": ["😀 2 2 1", "😀 2 2 2", "é 2 2 1", "é 2 2 2"]
+      },
+      "engine3": {
+        "lines": ["😀 2 2 1", "😀 2 2 2", "é 2 2 1", "é 2 2 2"]
+      }
+    },
+    "lists2/the-same-list-in-memory": {
+      "engine2": {
+        "lines": ["😀 2 2 1", "😀 2 2 2", "é 2 2 1", "é 2 2 2"]
+      },
+      "engine3": {
+        "lines": ["😀 2 2 1", "😀 2 2 2", "é 2 2 1", "é 2 2 2"]
+      }
+    },
+    "lists2/a-list-joined-with-nothing-behind-a-pool-reference": {
+      "engine2": {
+        "lines": ["ab 2 a", "ab😀 3 a", "ab 2 a", "ab😀 3 a"]
+      },
+      "engine3": {
+        "lines": ["ab 2 a", "ab😀 3 a", "ab 2 a", "ab😀 3 a"]
+      }
+    },
     "masked-blanks/mask-leaves-a-blank-blank": {
       "engine2": {
         "lines": [

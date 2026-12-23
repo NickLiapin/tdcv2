@@ -2,6 +2,7 @@ package io.github.nickliapin.tdc.expr;
 
 import io.github.nickliapin.tdc.format.Transforms;
 import io.github.nickliapin.tdc.format.Whitespace;
+import io.github.nickliapin.tdc.generators.Repeat;
 import io.github.nickliapin.tdc.lib.Numbers;
 import java.math.BigInteger;
 import java.util.List;
@@ -475,7 +476,7 @@ public final class Evaluate {
         // is the bridge and everything else works on lists. No grammar changed: the list value
         // already existed, made by an array literal and consumed by `in`.
       case "split":
-        return splitText(str(args, 0), str(args, 1));
+        return List.<Object>copyOf(Repeat.split(str(args, 0), str(args, 1)));
       case "join": {
         StringBuilder out = new StringBuilder();
         String separator = str(args, 1);
@@ -743,29 +744,6 @@ public final class Evaluate {
       return "a list";
     }
     return v == null ? "nothing" : text(v);
-  }
-
-  /** Text to a list. An empty subject gives an empty list, not a list of one blank. */
-  private static java.util.List<Object> splitText(String subject, String separator) {
-    java.util.List<Object> items = new java.util.ArrayList<>();
-    if (subject.isEmpty()) {
-      return items;
-    }
-    if (separator.isEmpty()) {
-      // CODE POINTS, the same unit `len` counts, so split(s, "") and len(s) never disagree
-      // about how many characters a string has.
-      subject.codePoints().forEach(cp -> items.add(new String(Character.toChars(cp))));
-      return items;
-    }
-    int from = 0;
-    int hit = subject.indexOf(separator, from);
-    while (hit >= 0) {
-      items.add(subject.substring(from, hit));
-      from = hit + separator.length();
-      hit = subject.indexOf(separator, from);
-    }
-    items.add(subject.substring(from));
-    return items;
   }
 
   /** The total. Whole while every element is whole, so a column of ids stays exact. */

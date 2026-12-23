@@ -16,7 +16,7 @@
  */
 
 import type { PoolTables } from '../sequence/pool.js';
-import { parseRepeat } from '../sequence/repeat.js';
+import { DEFAULT_SEPARATOR, parseRepeat, splitCell } from '../sequence/repeat.js';
 import {
   sequenceValueAt,
   type Sequence,
@@ -43,18 +43,6 @@ export const EACH_POSITIONS: readonly string[] = ['_item', '_first', '_last'];
 /** The positional names a line walking `name` publishes — `Doctors._item`, `Doctors._first`, … */
 export function positionNames(name: string): string[] {
   return EACH_POSITIONS.map((p) => `${name}.${p}`);
-}
-
-/**
- * Split a card's cell into the elements the loop walks.
- *
- * An empty cell is an EMPTY LIST, not a list holding one blank — otherwise
- * `"".split(",")` would invent a phantom element and emit a row for a customer
- * with no orders. Same rule the Parquet list path uses.
- */
-export function splitElements(cell: string | undefined, separator: string): string[] {
-  if (cell === undefined || cell === '') return [];
-  return cell.split(separator);
 }
 
 /**
@@ -224,7 +212,7 @@ export function eachRegistries(
     // An unknown name walks nothing rather than throwing — the validator reports
     // it as TDC206 before generation ever starts.
     const cell = source ? sequenceValueAt(source, iteration) : undefined;
-    const elements = splitElements(cell, info?.separator ?? ',');
+    const elements = splitCell(cell, info?.separator ?? DEFAULT_SEPARATOR);
     for (let k = 0; k < elements.length; k++) {
       candidates.push(
         elementRegistry(

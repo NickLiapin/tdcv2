@@ -2,6 +2,7 @@ package io.github.nickliapin.tdc.output;
 
 import io.github.nickliapin.tdc.engine.RowSource;
 import io.github.nickliapin.tdc.format.Interpolate;
+import io.github.nickliapin.tdc.generators.Repeat;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.output.parquet.Convert;
 import io.github.nickliapin.tdc.output.parquet.Writer;
@@ -228,29 +229,12 @@ public final class ParquetOutput {
    * The elements of a printed list.
    *
    * <p>A list of flags comes without a separator: it is joined by its value's, which may be nothing
-   * at all or a letter of {@code true}, so it is cut into its own words. An empty cell is an EMPTY
-   * LIST, not a list holding one blank — splitting "" on a comma would otherwise conjure a phantom
-   * element.
+   * at all or a letter of {@code true}, so it is cut into its own words.
    */
   private static List<String> cut(String text, String separator) {
     if (separator == null) {
       return FLAG.matcher(text).results().map(MatchResult::group).toList();
     }
-    return text.isEmpty() ? List.of() : split(text, separator);
-  }
-
-  /** A literal split, not a regular expression — the separator is a piece of data. */
-  private static List<String> split(String text, String separator) {
-    List<String> out = new ArrayList<>();
-    int at = 0;
-    while (true) {
-      int next = text.indexOf(separator, at);
-      if (next < 0) {
-        out.add(text.substring(at));
-        return out;
-      }
-      out.add(text.substring(at, next));
-      at = next + separator.length();
-    }
+    return Repeat.split(text, separator);
   }
 }

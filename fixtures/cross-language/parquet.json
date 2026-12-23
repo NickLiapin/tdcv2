@@ -171,6 +171,20 @@
       "config": "<tdc><env count=\"12\" seed=\"pq-flag-branch\" local=\"en\"><sequence name=\"K\"><gen type=\"text\" value=\"a,b\"/></sequence><sequence name=\"F\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"Under\" parent=\"K.a\"><gen if=\"F > 4\" type=\"number\" value=\"10..20\" anomaly=\"0.5\" anomaly_flag=\"UnderF\"/><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"Covered\"><gen if=\"F > 4\" type=\"number\" value=\"10..20\" anomaly=\"0.5\" anomaly_flag=\"CoveredF\"/><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"Open\"><gen if=\"F > 4\" type=\"number\" value=\"10..20\" anomaly=\"0.5\" anomaly_flag=\"OpenF\"/></sequence><sequence name=\"Many\"><gen if=\"F > 4\" type=\"number\" value=\"10..20\" repeat=\"2\" anomaly=\"0.5\" anomaly_flag=\"ManyF\"/><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"Few\"><gen if=\"F > 4\" type=\"number\" value=\"10..20\" repeat=\"0..2\" anomaly=\"0.5\" anomaly_flag=\"FewF\"/><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data name=\"under\">${{UnderF}}</data><data name=\"covered\">${{CoveredF}}</data><data name=\"open\">${{OpenF}}</data><data name=\"many\">${{ManyF}}</data><data name=\"few\">${{FewF}}</data></line></block></tdc>",
       "size": 623,
       "sha256": "00fde0661f2c9f20dfcde3dc491d8025501bc96fa8336c43b59ab205cbbb5814"
+    },
+    {
+      "name": "a-list-joined-with-nothing-is-cut-into-characters",
+      "description": "separator=\"\" leaves no seam, so a LIST column cuts the text into whole code points, whether the list is a column or a field of a pool member. An emoji is one element, not two halves that are no characters.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\">\n<sequence name=\"L\"><gen type=\"text\" value=\"😀,é,ab\" repeat=\"1..3\" separator=\"\"/></sequence>\n<pool name=\"P\" count=\"3\"><sequence name=\"t\"><gen type=\"text\" value=\"😀,é\" repeat=\"2\" separator=\"\"/></sequence></pool>\n<sequence name=\"D\"><gen type=\"pool\" value=\"P\"/></sequence>\n</env><block><line>\n<data name=\"l\">${{L}}</data>\n<data name=\"d\">${{D.t}}</data>\n</line></block></tdc>",
+      "size": 412,
+      "sha256": "71095545046cd21a18c66acc3626a644e03df95f8e1b871db72fc5e6e6e33b9e"
+    },
+    {
+      "name": "a-per-row-assertion-beside-a-list-column",
+      "description": "An assertion about each row reads the list while the writer reads its elements. One implementation asked the row source for both at once and stopped the run on a config `check` had passed.",
+      "config": "<tdc><env count=\"3\" seed=\"s\">\n<sequence name=\"T\"><gen type=\"text\" value=\"a,b,c\" repeat=\"2\"/></sequence>\n<assert each=\"count(T) == 2\" says=\"two tags\"/>\n</env><block><line><data name=\"tags\">${{T}}</data></line></block></tdc>",
+      "size": 220,
+      "sha256": "cddb7ae8524b63683bdbc23300f4024b3759c024c37412fcce9425bdb65faf65"
     }
   ]
 }

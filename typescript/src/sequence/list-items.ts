@@ -16,7 +16,7 @@
  * elements here, as it always was in a printed list.
  */
 
-import { parseRepeat } from './repeat.js';
+import { parseRepeat, splitCell } from './repeat.js';
 import {
   sequenceValueAt,
   type CasePart,
@@ -41,7 +41,7 @@ export function listSeparator(gen: GenSpec): Separator {
 /** The elements in a cell. An empty cell, or none, is an empty list. */
 export function itemsOfCell(cell: string | undefined, separator: Separator): readonly string[] {
   if (cell === undefined || cell === '') return [];
-  return separator === undefined ? [cell] : cell.split(separator);
+  return separator === undefined ? [cell] : splitCell(cell, separator);
 }
 
 /** `seq` with its elements beside it, each row's list cut at the separator that row has. */

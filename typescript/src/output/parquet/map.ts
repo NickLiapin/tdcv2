@@ -25,6 +25,8 @@
  * then mis-assemble, which is the worst failure this writer has.
  */
 
+import { splitCell } from '../../sequence/repeat.js';
+
 /** One row's pairs, in the order written. */
 export interface MapEntry {
   readonly key: string;
@@ -78,7 +80,7 @@ export function parseMapCell(text: string, separator: string, valueNullable: boo
 
   const entries: MapEntry[] = [];
   const seen = new Set<string>();
-  for (const piece of text.split(separator)) {
+  for (const piece of splitCell(text, separator)) {
     const at = piece.indexOf(':');
     if (at < 0) {
       throw new Error(

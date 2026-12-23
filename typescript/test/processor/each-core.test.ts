@@ -8,33 +8,40 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { elementRegistry, itemKey, splitElements } from '../../src/processor/each.js';
+import { elementRegistry, itemKey } from '../../src/processor/each.js';
+import { splitCell } from '../../src/sequence/repeat.js';
 import { sequenceValueAt, type SequenceRegistry } from '../../src/sequence/index.js';
 
 /** Registry lookups are optional by type; every name here is known to exist. */
 const at = (reg: SequenceRegistry, name: string, row: number): string | undefined =>
   sequenceValueAt(reg[name]!, row);
 
-describe('splitElements', () => {
+describe('splitCell', () => {
   it('splits on the separator the generator joined with', () => {
-    expect(splitElements('a,b,c', ',')).toEqual(['a', 'b', 'c']);
-    expect(splitElements('a | b', ' | ')).toEqual(['a', 'b']);
+    expect(splitCell('a,b,c', ',')).toEqual(['a', 'b', 'c']);
+    expect(splitCell('a | b', ' | ')).toEqual(['a', 'b']);
   });
 
   it('an empty cell is an EMPTY list, not one blank element', () => {
     // "".split(",") is [""], which would emit a row for a customer with no
     // orders — the exact bug this guards.
-    expect(splitElements('', ',')).toEqual([]);
-    expect(splitElements(undefined, ',')).toEqual([]);
+    expect(splitCell('', ',')).toEqual([]);
+    expect(splitCell(undefined, ',')).toEqual([]);
   });
 
   it('keeps genuinely blank elements in the middle', () => {
     // A `missing=` element inside a list is a real slot, not an absent one.
-    expect(splitElements('a,,c', ',')).toEqual(['a', '', 'c']);
+    expect(splitCell('a,,c', ',')).toEqual(['a', '', 'c']);
+  });
+
+  it('cuts a list joined with nothing into whole characters', () => {
+    // One emoji is two UTF-16 units. "".split counts units and leaves two halves.
+    expect(splitCell('😀é1', '')).toEqual(['😀', 'é', '1']);
+    expect(splitCell('', '')).toEqual([]);
   });
 
   it('a single element is a list of one', () => {
-    expect(splitElements('only', ',')).toEqual(['only']);
+    expect(splitCell('only', ',')).toEqual(['only']);
   });
 });
 

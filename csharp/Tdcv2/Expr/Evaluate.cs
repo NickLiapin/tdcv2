@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Numerics;
+using Tdcv2.Generators;
 
 namespace Tdcv2.Expr;
 
@@ -408,7 +409,7 @@ public static class Evaluate
             // and an expression sees the JOINED text because that is what the field holds — so
             // `split` is the bridge and everything else works on lists. No grammar changed: the
             // list value already existed, made by an array literal and consumed by `in`.
-            case "split": return SplitText(Str(0), Str(1));
+            case "split": return Repeat.Split(Str(0), Str(1)).ToList<object?>();
             case "join": return string.Join(Str(1), ListOf(args, 0).Select(Text));
             // How many. `len` is the STRING length and would answer about the separators.
             case "count": return (double)ListOf(args, 0).Count;
@@ -774,37 +775,6 @@ public static class Evaluate
         null => "nothing",
         _ => Text(v),
     };
-
-    /// <summary>Text to a list. An empty subject gives an empty list, not a list of one blank.</summary>
-    private static List<object?> SplitText(string subject, string separator)
-    {
-        var items = new List<object?>();
-        if (subject.Length == 0)
-        {
-            return items;
-        }
-
-        if (separator.Length == 0)
-        {
-            // CODE POINTS, the same unit `len` counts, so split(s, "") and len(s) never disagree
-            // about how many characters a string has.
-            for (int i = 0; i < subject.Length;)
-            {
-                int width = char.IsSurrogatePair(subject, i) ? 2 : 1;
-                items.Add(subject.Substring(i, width));
-                i += width;
-            }
-
-            return items;
-        }
-
-        foreach (string part in subject.Split(separator))
-        {
-            items.Add(part);
-        }
-
-        return items;
-    }
 
     /// <summary>The total. Whole while every element is whole, so a column of ids stays exact.</summary>
     private static object SumOf(List<object?> items)
