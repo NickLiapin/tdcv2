@@ -20,8 +20,12 @@ the next build, and nothing else is edited.
 
 ## [Unreleased]
 
+## [0.7.0] — not published
+
 ### Changed
 
+- The engine changes shared by all five implementations — see the
+  [engine changelog](../CHANGELOG.md#070--2026-12-23).
 - **A run between 100,000 and 275,000 rows is split across fewer threads**
   ([#66](https://github.com/NickLiapin/tdcv2/issues/66)). It took every core but one, and on a
   short run the last few cost more than they did: 100,000 rows of five fields took 0.66 s on

@@ -11,8 +11,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-23
+
 ### Changed
 
+- The engine changes shared by all five implementations — see the
+  [engine changelog](../CHANGELOG.md#070--2026-12-23).
 - **An installed pack is read when a column asks for it, not at startup**
   ([#59](https://github.com/NickLiapin/tdcv2/issues/59)). Every file of every installed pack
   was read before the first row, and each worker of a split run read them all again. With

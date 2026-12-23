@@ -15,6 +15,8 @@ page — is tracked in that implementation's own changelog:
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-23
+
 ### Fixed
 
 - **`--jobs` on a weighted choice in `advanced_regex` failed in Python, Java and C#**
@@ -142,6 +144,7 @@ page — is tracked in that implementation's own changelog:
   and `Mo` — are now refused with `TDC152` when they stand alone. For a year and an ordinal
   the error names the token to write: `did you mean "YYYY"?`. Words in a format (`by`, `of`,
   `Week`) are left alone, and `[yyyy]` prints the letters.
+  <!-- covers: ISO_TIME -->
 - **`if="A != 1 and B != 2"` was refused without saying why**
   ([#71](https://github.com/NickLiapin/tdcv2/issues/71)). The hint for `TDC100` now names the
   operator: `Write && instead of "and".` The same for `or`.

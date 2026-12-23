@@ -23,7 +23,7 @@ peor que no tener datos.
 > [!IMPORTANT]
 > **Sobre esta documentación**
 >
-> Cubre TDC **0.6.0**, última actualización **23 de diciembre de 2026** — la fecha del
+> Cubre TDC **0.7.0**, última actualización **23 de diciembre de 2026** — la fecha del
 > cambio más reciente en cualquier página, no la fecha en que se compiló este sitio.
 
 ## Tres pasos: empiece como con Faker y avance cuando lo necesite
@@ -426,10 +426,10 @@ misma configuración y la misma semilla.
 
 | Implementación                            | Registro      | Instalación                  | Versión              |
 | :---------------------------------------- | :------------ | :--------------------------- | :------------------- |
-| **[TypeScript](bindings/typescript.md#top)** | npm           | `npm i tdcv2`                | 0.6.0      |
-| **[Python](bindings/python.md#top)**         | PyPI          | `pip install tdcv2`          | 0.6.0      |
-| **[Rust](bindings/rust.md#top)**             | crates.io     | `cargo add tdcv2`            | 0.6.0      |
-| **[C#](bindings/csharp.md#top)**             | NuGet         | `dotnet add package Tdcv2`   | 0.6.0      |
+| **[TypeScript](bindings/typescript.md#top)** | npm           | `npm i tdcv2`                | 0.7.0      |
+| **[Python](bindings/python.md#top)**         | PyPI          | `pip install tdcv2`          | 0.7.0      |
+| **[Rust](bindings/rust.md#top)**             | crates.io     | `cargo add tdcv2`            | 0.7.0      |
+| **[C#](bindings/csharp.md#top)**             | NuGet         | `dotnet add package Tdcv2`   | 0.7.0      |
 | **[Java](bindings/java.md#top)**             | Maven Central | `io.github.nickliapin:tdcv2` | 0.6.0 |
 
 Cada paquete publicado lleva un juego inicial de paquetes de datos, así que funciona sin

@@ -2,7 +2,7 @@
   "name": "tdcv2",
   "displayName": "TDC — The Data Constructor",
   "description": "Highlighting, live error checking, completion, hover and formatting for .tdc test-data configs. The language server is included.",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "publisher": "NickLiapin",
   "license": "MIT",
   "homepage": "https://nickliapin.github.io/tdcv2/",

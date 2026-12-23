@@ -21,7 +21,7 @@ random values that contradict each other is worse than no data at all.
 > [!IMPORTANT]
 > **This documentation**
 >
-> Covers TDC **0.6.0**, last updated **23 December 2026** — the date of the newest
+> Covers TDC **0.7.0**, last updated **23 December 2026** — the date of the newest
 > change to any page, not the date this site was built.
 
 ## Three steps: start the way you would with Faker, go further when you need to
@@ -415,10 +415,10 @@ registry produces the same bytes for the same config and seed.
 
 | Implementation                            | Registry      | Install                      | Version              |
 | :---------------------------------------- | :------------ | :--------------------------- | :------------------- |
-| **[TypeScript](bindings/typescript.md#top)** | npm           | `npm i tdcv2`                | 0.6.0      |
-| **[Python](bindings/python.md#top)**         | PyPI          | `pip install tdcv2`          | 0.6.0      |
-| **[Rust](bindings/rust.md#top)**             | crates.io     | `cargo add tdcv2`            | 0.6.0      |
-| **[C#](bindings/csharp.md#top)**             | NuGet         | `dotnet add package Tdcv2`   | 0.6.0      |
+| **[TypeScript](bindings/typescript.md#top)** | npm           | `npm i tdcv2`                | 0.7.0      |
+| **[Python](bindings/python.md#top)**         | PyPI          | `pip install tdcv2`          | 0.7.0      |
+| **[Rust](bindings/rust.md#top)**             | crates.io     | `cargo add tdcv2`            | 0.7.0      |
+| **[C#](bindings/csharp.md#top)**             | NuGet         | `dotnet add package Tdcv2`   | 0.7.0      |
 | **[Java](bindings/java.md#top)**             | Maven Central | `io.github.nickliapin:tdcv2` | 0.6.0 |
 
 Every published package carries a starter set of data packs, so it works with
