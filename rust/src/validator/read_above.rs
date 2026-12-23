@@ -10,7 +10,7 @@
 //! `if=` answers this with TDC308 and `running`, `stat`, `formula` and `of=` with TDC240. The three
 //! places here take TDC240's words, on every engine, before a row is drawn.
 
-use super::is_row_builtin;
+use super::{is_row_builtin, pool_reads};
 use crate::expr::{self, Expr};
 use crate::format::interpolate::names_in;
 use crate::parser::config_builder::DEFAULT_INJECT;
@@ -56,41 +56,71 @@ pub(super) fn address_columns(address: &str) -> Vec<String> {
     without_repeats(names.into_iter().filter(|name| !name.is_empty()))
 }
 
+/// One name a `filter=` reads from the row.
+pub(super) struct FilterRead {
+    pub name: String,
+    /// Where a function wants a list: `count(Doctor)`.
+    pub listed: bool,
+}
+
 /// The names `filter=` reads from the row rather than from the candidate member.
 ///
 /// Which of them are columns is not known yet: a bare word no sequence has is text, and
 /// `filter="clinic == North"` says "northern only". So every name is put aside and only one that
-/// turns out to be declared BELOW is reported.
-pub(super) fn filter_reads(expression: &str, pool: &str, pool_fields: &[String]) -> Vec<String> {
+/// turns out to be declared BELOW, or to be a record read as if it were a value, is reported.
+pub(super) fn filter_reads(
+    expression: &str,
+    pool: &str,
+    pool_fields: &[String],
+) -> Vec<FilterRead> {
     // One that does not parse is already reported as TDC100.
     let Ok(parsed) = expr::parse(expression) else {
         return Vec::new();
     };
-    let mut names = Vec::new();
-    collect(&parsed, &mut names);
-    without_repeats(names.into_iter().filter(|name| {
-        let root = root_of(name);
-        root != pool && !pool_fields.iter().any(|field| field == root)
-    }))
+    let mut reads = Vec::new();
+    collect(&parsed, false, &mut reads);
+    reads.retain(|read| {
+        let root = root_of(&read.name);
+        root != pool
+            && !pool_fields
+                .iter()
+                .any(|field| field == root || *field == read.name)
+    });
+    reads
 }
 
-fn collect(node: &Expr, names: &mut Vec<String>) {
+fn collect(node: &Expr, listed: bool, reads: &mut Vec<FilterRead>) {
     match node {
-        Expr::Name(name) | Expr::Member(name) => names.push(name.clone()),
-        Expr::Unary(_, inner) | Expr::Computed(inner) => collect(inner, names),
+        Expr::Name(name) | Expr::Member(name) => {
+            match reads.iter_mut().find(|read| read.name == *name) {
+                Some(seen) => seen.listed |= listed,
+                None => reads.push(FilterRead {
+                    name: name.clone(),
+                    listed,
+                }),
+            }
+        }
+        Expr::Unary(_, inner) | Expr::Computed(inner) => collect(inner, false, reads),
         Expr::Binary(_, left, right) => {
-            collect(left, names);
-            collect(right, names);
+            collect(left, false, reads);
+            collect(right, false, reads);
         }
         Expr::Conditional(test, yes, no) => {
             for part in [test, yes, no] {
-                collect(part, names);
+                collect(part, false, reads);
             }
         }
         // The name of a function being called is not a column.
-        Expr::Call(_, items) | Expr::Array(items) => {
+        Expr::Call(name, args) => {
+            let subject = pool_reads::list_subject(name, args);
+            for arg in args {
+                let listed = subject.is_some_and(|subject| std::ptr::eq(subject, arg));
+                collect(arg, listed, reads);
+            }
+        }
+        Expr::Array(items) => {
             for item in items {
-                collect(item, names);
+                collect(item, false, reads);
             }
         }
         Expr::Num(_) | Expr::Int(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null => {}

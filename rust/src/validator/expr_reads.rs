@@ -247,7 +247,7 @@ pub fn judge_word(read: &Read, names: &VisibleNames, site: Site) -> Option<Diagn
 }
 
 /// TDC330: a word read as text that looks like a column misspelled. A warning — it may be a label.
-fn near_column_warning(read: &Read, names: &VisibleNames, site: Site) -> Option<Diagnostic> {
+pub fn near_column_warning(read: &Read, names: &VisibleNames, site: Site) -> Option<Diagnostic> {
     // Where the other side's values are written down they answer the question: the word is one of
     // them, or TDC216 says it never comes up.
     if read

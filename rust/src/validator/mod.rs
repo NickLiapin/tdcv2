@@ -15,8 +15,10 @@
 //! divergence this file is meant to prevent.
 
 mod compute_check;
+mod dynamic_params;
 mod expr_reads;
 mod list_names;
+mod pool_reads;
 mod read_above;
 mod row_links;
 mod run_agrees;
@@ -218,9 +220,6 @@ struct Validator {
     /// The positions the condition being checked may not read — see
     /// [`Validator::withheld_positions`].
     expression_withheld: BTreeSet<String>,
-    /// While a deferred condition written inside a `<pool>` is checked: it reads the pool's
-    /// own fields, whose values the run's list of produced values says nothing about.
-    expression_scoped: bool,
     /// Set while a `<gen type="template">` is walked whose address was not looked up — none
     /// written, one built per row, or one that does not resolve: what it takes is then
     /// unknowable, so its parameters and dates are not judged.
@@ -285,6 +284,10 @@ struct Validator {
     /// What is asked about a `filter=` once every name is known, and where its complaint belongs in
     /// the report.
     pending_filters: Vec<(usize, Pos, FilterQuestion)>,
+    /// Per pool, the records its members may read: a compound or a pool reference among them, and
+    /// for a per-row pool those of the row's columns above it. A pool's own facts are put away
+    /// where it closes, and a condition written inside it is checked after that.
+    pool_records: BTreeMap<String, BTreeSet<String>>,
     /// Per pool, those of its members that draw a member of another pool.
     member_references: BTreeMap<String, BTreeSet<String>>,
     /// Those of them that produce a list, which is what `each=` may walk.
@@ -310,8 +313,9 @@ struct Validator {
 
 /// What is asked about a `filter=` once every name is known.
 enum FilterQuestion {
-    /// Is this name, read in the filter, declared below it?
-    ReadsBelow(String, read_above::Scope),
+    /// Is this name, read in the filter, declared below it, or one of these records read as if it
+    /// were a value?
+    Reads(read_above::FilterRead, read_above::Scope, BTreeSet<String>),
     /// Can `field == other` pass at all?
     Matches(FieldEquals),
 }
@@ -811,6 +815,18 @@ impl Validator {
                 }
                 above
             });
+            // The pool's records are its own. What the run's columns produce says nothing here.
+            let run_facts = scope.as_ref().map(|scope| {
+                let facts = NameFacts {
+                    valueless_names: self
+                        .pool_records
+                        .get(&scope.pool)
+                        .cloned()
+                        .unwrap_or_default(),
+                    ..NameFacts::default()
+                };
+                std::mem::replace(&mut self.name_facts, facts)
+            });
             // The row's columns first, then the pool's own names in the order they were declared.
             let scoped: Option<Vec<String>> = scope.map(|scope| {
                 let mut names = scope.row_columns;
@@ -841,14 +857,12 @@ impl Validator {
                 .collect();
             self.expression_extra = published;
             self.expression_withheld = withheld;
-            self.expression_scoped = outer.is_some();
             self.check_expression_names(
                 &condition,
                 each,
                 extra,
                 expr_reads::Site { attribute, at: pos },
             );
-            self.expression_scoped = false;
             self.expression_extra = BTreeSet::new();
             self.expression_withheld = BTreeSet::new();
             self.expression_candidates = Vec::new();
@@ -862,6 +876,9 @@ impl Validator {
             }
             if let Some(names) = outer {
                 self.declared_names = names;
+            }
+            if let Some(facts) = run_facts {
+                self.name_facts = facts;
             }
             self.declared_above = None;
             let found: Vec<Diagnostic> = self.diagnostics.split_off(before);
@@ -1449,6 +1466,7 @@ impl Validator {
                     continue;
                 }
                 Some(RowPoolEdge::Closes) => {
+                    self.put_records_away(declaration.element);
                     self.name_facts = std::mem::take(&mut run_facts);
                     self.close_row_pool(declaration.element);
                     self.close_pool(declaration.element, &mut pools_above);
@@ -1464,6 +1482,7 @@ impl Validator {
                     continue;
                 }
                 Some(RowPoolEdge::Closes) => {
+                    self.put_records_away(declaration.element);
                     self.name_facts = std::mem::take(&mut run_facts);
                     self.close_pool(declaration.element, &mut pools_above);
                     continue;
@@ -2229,15 +2248,49 @@ impl Validator {
         let mut shift = 0usize;
         for (at_index, pos, question) in std::mem::take(&mut self.pending_filters) {
             let problem = match &question {
-                FilterQuestion::ReadsBelow(name, scope) => {
-                    self.read_below(name, scope, "filter=", pos)
-                }
+                FilterQuestion::Reads(read, scope, records) => self
+                    .read_below(&read.name, scope, "filter=", pos)
+                    .or_else(|| self.filter_read(read, scope, records, pos)),
                 FilterQuestion::Matches(filter) => self.never_matches(filter, pos),
             };
             if let Some(problem) = problem {
                 self.diagnostics.insert(at_index + shift, problem);
                 shift += 1;
             }
+        }
+    }
+
+    /// TDC215 for a name a `filter=` reads as if it were a value, when it is a record, a field no
+    /// record has or a whole pool.
+    fn filter_read(
+        &self,
+        read: &read_above::FilterRead,
+        scope: &read_above::Scope,
+        records: &BTreeSet<String>,
+        at: Pos,
+    ) -> Option<Diagnostic> {
+        let listed = read.listed;
+        let read = expr_reads::Read {
+            text: read.name.clone(),
+            beside: None,
+            matched: false,
+        };
+        if read.text == read.root() && !listed {
+            return None; // a bare word may be meant as text
+        }
+        let site = expr_reads::Site {
+            attribute: "filter",
+            at,
+        };
+        let visible = VisibleNames {
+            declared: &scope.above,
+            records,
+            finite_values: &BTreeMap::new(),
+        };
+        match expr_reads::judge(&read, &visible, site) {
+            Verdict::Settled => None,
+            Verdict::Refused(complaint) => Some(complaint),
+            Verdict::Open => pool_reads::judge(&read, listed, &self.pool_tables(), site),
         }
     }
 
@@ -2353,6 +2406,23 @@ impl Validator {
     fn open_pool(&mut self, pool: &Element, above: &[String]) {
         self.check_pool(pool);
         self.check_pool_member_refs(pool, above);
+    }
+
+    /// Keeps the records of a pool that closes, for the conditions put aside inside it.
+    fn put_records_away(&mut self, pool: &Element) {
+        if let Some(name) = pool.attr_value("name") {
+            let records = std::mem::take(&mut self.name_facts.valueless_names);
+            self.pool_records.insert(name.to_string(), records);
+        }
+    }
+
+    /// The pools built once for the run: tables, of which no row has a column.
+    fn pool_tables(&self) -> Vec<&str> {
+        self.pool_fields
+            .keys()
+            .map(String::as_str)
+            .filter(|name| !self.row_pools.contains_key(*name))
+            .collect()
     }
 
     /// After a pool's members: a second pool under one name, and a table nobody reads.
@@ -2747,7 +2817,7 @@ impl Validator {
             self.pending_filters.push((
                 self.diagnostics.len(),
                 gen.at("filter"),
-                FilterQuestion::ReadsBelow(read, here.clone()),
+                FilterQuestion::Reads(read, here.clone(), self.name_facts.valueless_names.clone()),
             ));
         }
 
@@ -5893,7 +5963,37 @@ impl Validator {
         };
 
         let widths = packs.parameter_widths(path, &locale);
+        self.judge_params(gen, path, &declared, &widths);
+        true
+    }
 
+    /// The same for an address with a column in it, asked of every pack it can name.
+    fn check_dynamic_params(&mut self, gen: &Element, path: &str) {
+        // Asking a pack for its parameters opens its file, so only for an attribute that has to
+        // be one.
+        let engine_reads = |name: &str| ENGINE_ATTRIBUTES.contains(&name);
+        if gen.attrs.iter().all(|a| engine_reads(&a.name)) {
+            return;
+        }
+        let local = gen.attr_value("local").map_or("", str::trim);
+        let locale = if local.is_empty() {
+            &self.locale
+        } else {
+            local
+        };
+        let packs = self.packs.as_ref();
+        if let Some(taken) = packs.and_then(|p| dynamic_params::taken(p, path, locale)) {
+            self.judge_params(gen, path, &taken.declared, &taken.widths);
+        }
+    }
+
+    fn judge_params(
+        &mut self,
+        gen: &Element,
+        path: &str,
+        declared: &[String],
+        widths: &BTreeMap<String, usize>,
+    ) {
         // A parameter the pack DOES accept, pinned to a value of the wrong width.
         //
         // The packs that carry a check digit compute it over a fixed layout, so a
@@ -5950,7 +6050,7 @@ impl Validator {
                 let names: Vec<&str> = declared.iter().map(String::as_str).collect();
                 format!("Parameters of this generator: {}.", candidates(&names))
             };
-            let near = crate::errors::closest_match(&name, &declared);
+            let near = crate::errors::closest_match(&name, declared);
             self.error_near(
                 "TDC072",
                 format!("\"{name}\" is not a parameter of \"{path}\" — it would be ignored"),
@@ -5959,7 +6059,6 @@ impl Validator {
                 &near,
             );
         }
-        true
     }
 
     fn ignored(&mut self, gen: &Element, name: &str, why: &str) {
@@ -6047,10 +6146,12 @@ impl Validator {
                     return;
                 }
                 // An address that names a field is not known until the row is, so
-                // there is nothing to look up here but the columns it is made of.
+                // there is nothing to look up here but the columns it is made of and what its
+                // packs take.
                 let value = value.expect("checked above");
                 if value.contains("${{") {
                     self.check_address_names(gen, value);
+                    self.check_dynamic_params(gen, value);
                     self.template_unresolved = true;
                     return;
                 }
@@ -9069,7 +9170,6 @@ impl Validator {
                 self.check_expression_name(path, place.site.at, place.each);
                 // A record compared or tested on its own was its own name as text on every row.
                 if matches!(node, expr::Expr::Name(_))
-                    && !self.expression_scoped
                     && self.name_facts.valueless_names.contains(path)
                     && self
                         .declared_above
@@ -9079,9 +9179,16 @@ impl Validator {
                     self.check_word(node, None, place);
                 }
             }
-            expr::Expr::Call(_, args) => {
+            expr::Expr::Call(name, args) => {
+                let subject = pool_reads::list_subject(name, args)
+                    .and_then(|subject| Some((subject, expr_reads::read_of(subject, None)?)));
+                if let Some((_, read)) = &subject {
+                    self.check_read(read, true, place);
+                }
                 for arg in args {
-                    self.walk_expression_names(arg, place, false, None);
+                    if !subject.as_ref().is_some_and(|(s, _)| std::ptr::eq(*s, arg)) {
+                        self.walk_expression_names(arg, place, false, None);
+                    }
                 }
             }
             expr::Expr::Conditional(test, yes, no) => {
@@ -9104,7 +9211,7 @@ impl Validator {
                     self.check_equality_value(op, left, right, place.site.at, place.each);
                 }
                 if let Some(matched) = expr_reads::matched_word(op, left, right) {
-                    self.check_read(&matched, place);
+                    self.check_read(&matched, false, place);
                     return;
                 }
                 let beside = comparison
@@ -9120,32 +9227,27 @@ impl Validator {
     /// argument, a ternary's branch.
     fn check_word(&mut self, node: &expr::Expr, beside: Option<&str>, place: &ConditionSite) {
         if let Some(read) = expr_reads::read_of(node, beside) {
-            self.check_read(&read, place);
+            self.check_read(&read, false, place);
         }
     }
 
-    fn check_read(&mut self, read: &expr_reads::Read, place: &ConditionSite) {
-        static NO_NAMES: BTreeSet<String> = BTreeSet::new();
-        static NO_VALUES: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    /// `listed` says that a function wants a list here: `count(Doctor)`.
+    fn check_read(&mut self, read: &expr_reads::Read, listed: bool, place: &ConditionSite) {
         if place.provided.contains(&read.text) {
             return;
         }
-        // A pool's fields: what the run's columns produce or hold says nothing about them.
-        let (records, finite_values) = if self.expression_scoped {
-            (&NO_NAMES, &NO_VALUES)
-        } else {
-            (
-                &self.name_facts.valueless_names,
-                &self.name_facts.finite_values,
-            )
-        };
         let visible = VisibleNames {
             declared: &self.expression_candidates,
-            records,
-            finite_values,
+            records: &self.name_facts.valueless_names,
+            finite_values: &self.name_facts.finite_values,
         };
-        self.diagnostics
-            .extend(expr_reads::judge_word(read, &visible, place.site));
+        let complaint = match expr_reads::judge(read, &visible, place.site) {
+            Verdict::Settled => None,
+            Verdict::Refused(complaint) => Some(complaint),
+            Verdict::Open => pool_reads::judge(read, listed, &self.pool_tables(), place.site)
+                .or_else(|| expr_reads::near_column_warning(read, &visible, place.site)),
+        };
+        self.diagnostics.extend(complaint);
     }
 
     /// `Gender == Male` where Gender never produces `Male` — TDC216, the `==` twin of
@@ -9162,7 +9264,7 @@ impl Validator {
         at: Pos,
         each: bool,
     ) {
-        if !matches!(op, "==" | "!=" | "===" | "!==") || self.expression_scoped {
+        if !matches!(op, "==" | "!=" | "===" | "!==") {
             return;
         }
         self.check_quoted_value(op, left, right, at);
@@ -9296,10 +9398,6 @@ impl Validator {
         // Gender came out Male — and where the config says outright what it
         // produces, a value that is not among them makes a branch nothing can
         // take.
-        // A pool's fields: what the run's columns produce or hold says nothing about them.
-        if self.expression_scoped {
-            return;
-        }
         if !self.name_facts.valueless_names.contains(root) {
             let Some(values) = self.name_facts.finite_values.get(root) else {
                 return;
@@ -9777,12 +9875,8 @@ impl Validator {
                 if name == "at" {
                     self.check_at_call(args, at);
                 }
-                if let Some(subject) = args.first() {
-                    if LIST_READING_FUNCTIONS.contains(&name.as_str())
-                        || (LIST_OR_VALUES_FUNCTIONS.contains(&name.as_str()) && args.len() == 1)
-                    {
-                        mark_list_place(subject, &mut site.list_places);
-                    }
+                if let Some(subject) = pool_reads::list_subject(name, args) {
+                    mark_list_place(subject, &mut site.list_places);
                 }
                 for arg in args {
                     self.check_expr_node(arg, at, site);
@@ -9877,13 +9971,6 @@ impl Validator {
 /// The functions that hand back a list. `at` reads one, and nothing else does
 /// today; when a second joins, it goes here and the check above stays put.
 const LIST_RETURNING_FUNCTIONS: [&str; 1] = ["split"];
-
-/// The functions whose first argument is a list.
-const LIST_READING_FUNCTIONS: [&str; 7] =
-    ["at", "count", "join", "mean", "median", "stddev", "sum"];
-
-/// These range over a list given alone, and over loose values otherwise.
-const LIST_OR_VALUES_FUNCTIONS: [&str; 2] = ["max", "min"];
 
 /// Where an expression stands, and what may stand where inside it.
 struct ExprSite<'s, 'n> {
