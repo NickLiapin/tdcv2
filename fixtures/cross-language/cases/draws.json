@@ -541,6 +541,29 @@
       ]
     },
     {
+      "name": "blanks-under-a-mask-keep-their-share",
+      "description": "A cell missing= emptied stays empty under mask=, and so is no answer to a collision: each column is blank on as many rows as it was drawn blank on.",
+      "config": "<tdc><env count=\"16\" seed=\"draws\" local=\"en\"><distinct><sequence name=\"A\"><gen type=\"text\" value=\"ab,cd\" missing=\"0.5\" mask=\"x-x\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"ab,cd\" missing=\"0.5\" mask=\"x-x\"/></sequence></distinct></env><block><line><data>[${{A}}] [${{B}}]</data></line></block></tdc>",
+      "expected": [
+        "[] [a-b]",
+        "[a-b] []",
+        "[] []",
+        "[c-d] []",
+        "[] []",
+        "[] [a-b]",
+        "[c-d] [a-b]",
+        "[a-b] [c-d]",
+        "[] []",
+        "[a-b] [c-d]",
+        "[a-b] []",
+        "[] [c-d]",
+        "[c-d] []",
+        "[a-b] [c-d]",
+        "[] []",
+        "[] []"
+      ]
+    },
+    {
       "name": "blanks-in-a-list-without-repeats",
       "description": "A list that draws its elements under distinct=\"true\" keeps the share of missing= as well: a blank may stand in it twice.",
       "config": "<tdc><env count=\"12\" seed=\"draws\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" value=\"1..5\" repeat=\"4\" distinct=\"true\" missing=\"0.5\" missing_as=\"-\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",

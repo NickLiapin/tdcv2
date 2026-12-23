@@ -17,8 +17,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 
-from ..format.mask import apply_mask
-from ..format.transforms import apply_case, is_case_transform
+from ..format.transforms import gen_formatter
 from ..generators import imperfections
 from ..generators import repeat as repeat_gen
 from ..model.config import Case, Gen, Mix, SequenceSpec, Switch
@@ -45,14 +44,8 @@ def missing_text_of(gens: Iterable[Gen]) -> MissingText:
         missing = imperfections.parse_missing(gen.attrs)
         if missing is None or missing.probability <= 0:
             continue
-        text = missing.token
-        mask = gen.attrs.get("mask")
-        if mask is not None:
-            text = apply_mask(mask, text)
-        case_name = gen.attrs.get("case")
-        if case_name is not None and is_case_transform(case_name):
-            text = apply_case(case_name, text)
-        texts.add(text)
+        dressed = gen_formatter(gen.attrs.get("mask"), gen.attrs.get("case"))
+        texts.add(missing.token if dressed is None else dressed(missing.token))
     return texts.__contains__
 
 

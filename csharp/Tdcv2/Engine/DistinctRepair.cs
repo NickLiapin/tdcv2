@@ -50,18 +50,9 @@ internal static class DistinctRepair
                 continue;
             }
 
-            string text = missing.Token;
-            if (gen.Attrs.TryGetValue("mask", out string? mask))
-            {
-                text = Mask.Apply(mask, text);
-            }
-
-            if (gen.Attrs.TryGetValue("case", out string? kase) && Transforms.IsCaseTransform(kase))
-            {
-                text = Transforms.ApplyCase(kase, text);
-            }
-
-            texts.Add(text);
+            gen.Attrs.TryGetValue("mask", out string? mask);
+            gen.Attrs.TryGetValue("case", out string? kase);
+            texts.Add(Transforms.FormatCell(mask, kase, missing.Token));
         }
 
         return texts.Count == 0 ? _ => false : texts.Contains;

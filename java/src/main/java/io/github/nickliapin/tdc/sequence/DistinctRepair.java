@@ -1,6 +1,5 @@
 package io.github.nickliapin.tdc.sequence;
 
-import io.github.nickliapin.tdc.format.Mask;
 import io.github.nickliapin.tdc.format.Transforms;
 import io.github.nickliapin.tdc.generators.Imperfections;
 import io.github.nickliapin.tdc.model.Config;
@@ -50,16 +49,8 @@ public final class DistinctRepair {
       if (missing == null || missing.probability() <= 0) {
         continue;
       }
-      String text = missing.token();
-      String mask = gen.attrs().get("mask");
-      if (mask != null) {
-        text = Mask.apply(mask, text);
-      }
-      String kase = gen.attrs().get("case");
-      if (kase != null && Transforms.isCaseTransform(kase)) {
-        text = Transforms.applyCase(kase, text);
-      }
-      texts.add(text);
+      texts.add(
+          Transforms.formatCell(gen.attrs().get("mask"), gen.attrs().get("case"), missing.token()));
     }
     return texts::contains;
   }

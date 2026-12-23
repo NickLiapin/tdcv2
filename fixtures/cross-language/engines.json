@@ -5799,6 +5799,48 @@
         ]
       }
     },
+    "draws/blanks-under-a-mask-keep-their-share": {
+      "engine2": {
+        "lines": [
+          "[] [a-b]",
+          "[a-b] []",
+          "[] []",
+          "[c-d] []",
+          "[] []",
+          "[] [a-b]",
+          "[c-d] [a-b]",
+          "[a-b] [c-d]",
+          "[] []",
+          "[a-b] [c-d]",
+          "[a-b] []",
+          "[] [c-d]",
+          "[c-d] []",
+          "[a-b] [c-d]",
+          "[] []",
+          "[] []"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "[] [a-b]",
+          "[a-b] []",
+          "[] []",
+          "[c-d] []",
+          "[] []",
+          "[] [a-b]",
+          "[c-d] [a-b]",
+          "[a-b] [c-d]",
+          "[] []",
+          "[a-b] [c-d]",
+          "[a-b] []",
+          "[] [c-d]",
+          "[c-d] []",
+          "[a-b] [c-d]",
+          "[] []",
+          "[] []"
+        ]
+      }
+    },
     "draws/blanks-in-a-list-without-repeats": {
       "engine2": {
         "lines": [
