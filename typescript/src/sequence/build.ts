@@ -104,6 +104,7 @@ import { DateKeeper, measuredColumns, NO_DATE, withInstants } from './instants.j
 import { registerLivedPool } from './group-pool.js';
 import { soleItem, withGenItems } from './list-items.js';
 import { enforceUniqRedrawing, type Redraw } from './enforce-uniq.js';
+import { blocksOfRecord } from './uniq-blocks.js';
 import { missingTextOf, settleDistinct } from './distinct-repair.js';
 import { enforceEnvDistinct, enforceEnvUniq } from './env-groups.js';
 import { checkEnvUniqCapacity } from './uniq-capacity.js';
@@ -604,8 +605,9 @@ export function buildSequences(
 
       if (uniqFields(spec).length > 0 && applicableCount > 0) {
         const redraw: Redraw = (gen, n, kept) =>
-          buildGenValues(gen, n, prng, locale, now, specCtx, undefined, kept);
-        enforceUniqRedrawing(spec, produced, applicableCount, redraw, dates.fields);
+          buildGenValues(gen, n, prng, locale, now, { ...specCtx, rows }, undefined, kept);
+        const ties = blocksOfRecord(spec, rows, registry);
+        enforceUniqRedrawing(spec, produced, applicableCount, redraw, dates.fields, ties);
       }
 
       if (composesOwnValue(spec.items)) {
@@ -656,8 +658,9 @@ export function buildSequences(
       // unique across the dataset. Errors before output if infeasible.
       if (spec.uniq && applicableCount > 0) {
         const redraw: Redraw = (gen, n, kept) =>
-          buildGenValues(gen, n, prng, locale, now, specCtx, undefined, kept);
-        enforceUniqRedrawing(spec, produced, applicableCount, redraw, dates.fields);
+          buildGenValues(gen, n, prng, locale, now, { ...specCtx, rows }, undefined, kept);
+        const ties = blocksOfRecord(spec, rows, registry);
+        enforceUniqRedrawing(spec, produced, applicableCount, redraw, dates.fields, ties);
       }
       for (const field of spec.gens) {
         const key = `${spec.name}.${field.name}`;

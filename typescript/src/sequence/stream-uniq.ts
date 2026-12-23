@@ -28,8 +28,8 @@ import type { Sequence, SequenceBuildOptions, SequenceSpec } from './index.js';
  * refusal (`ExactUniqRepairNeeded`) hands a pathologically tight config back to
  * the in-memory engine, so nothing is lost when the space really is too small.
  *
- * A `<switch>` member draws from a different list per subject value, and a pack
- * address with a `${{Field}}` from a different pack, so the rearrangement is told
+ * A `<switch>` member draws from a different list per subject value, and any
+ * member may read a column of its row, so the rearrangement is told
  * which rows may trade with which — otherwise it would put a female first name on
  * a male row and call the tuple unique.
  *
@@ -77,8 +77,12 @@ export function applyEnvUniq(
   // The columns the members answer to (`boundColumns`). Empty for an ordinary group, and then
   // every row may trade with every other.
   const subjects = [
-    ...new Set(members.flatMap((name) => boundColumns(specByName.get(name), options.inject))),
-  ].filter((name) => registry[name] !== undefined);
+    ...new Set(
+      members.flatMap((name) =>
+        boundColumns(specByName.get(name), options.inject, (n) => registry[n] !== undefined),
+      ),
+    ),
+  ];
   const carrier = members.find((name) => canBeEmpty(name) && !subjects.includes(name));
   // The columns as drawn, captured before the repaired ones replace them.
   const drawn = members.filter(canBeEmpty).map((name) => registry[name]);

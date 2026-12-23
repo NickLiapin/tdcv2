@@ -142,13 +142,6 @@
       "expected": ["error TDC218 1:143"]
     },
     {
-      "name": "uniq-on-a-record-with-an-address-from-a-column",
-      "demonstrates": "TDC218",
-      "description": "uniq=\"true\" trades the fields of a record between rows, and a model would land beside another brand.",
-      "config": "<tdc><env count=\"4\" seed=\"draws\" local=\"en\"><sequence name=\"Brand\"><gen type=\"text\" value=\"Bugatti,Lucid\"/></sequence><sequence name=\"C\" uniq=\"true\"><gen name=\"m\" type=\"template\" value=\"common.vehicle.model.${{Brand}}\"/><gen name=\"n\" type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{Brand}} ${{C.m}} ${{C.n}}</data></line></block></tdc>",
-      "expected": ["error TDC218 1:143"]
-    },
-    {
       "name": "row-link-with-mixed-order-over-two-sequences",
       "demonstrates": "TDC282",
       "description": "order=\"sequential\" on one member of a link whose other member stands in another sequence. Only members of one sequence were compared.",

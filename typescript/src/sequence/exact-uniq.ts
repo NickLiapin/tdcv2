@@ -774,19 +774,22 @@ export function repairExactUniq(
     if (held) held.push(m);
     else blocks.set(block, [m]);
   });
+  //    What the blocks before it were given is taken too: two blocks can hold the same values,
+  //    and arranged without a word of each other they handed out one record twice.
+  const placed = new Set<string>();
+  const taken = { has: (key: string): boolean => forbidden.has(key) || placed.has(key) };
   for (const positions of blocks.values()) {
     const columns = poolColumns.map((col) => positions.map((m) => col[m] ?? ''));
-    const arranged = arrangeAvoiding(columns, forbidden, positions.length, report);
+    const arranged = arrangeAvoiding(columns, taken, positions.length, report);
     if (arranged === null) {
       ledger?.close();
       dropFingerprints();
       throw new ExactUniqRepairNeeded(excess.length, label);
     }
     positions.forEach((m, at) => {
-      override.set(
-        pool[m] ?? 0,
-        arranged.map((col) => col[at] ?? ''),
-      );
+      const record = arranged.map((col) => col[at] ?? '');
+      override.set(pool[m] ?? 0, record);
+      if (blocks.size > 1) placed.add(record.join(JOIN));
     });
   }
 

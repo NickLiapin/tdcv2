@@ -51,7 +51,7 @@ export function runPendingCaseData(
   for (const item of pending) {
     const found: Diagnostic[] = [];
     const names = item.scope.all ?? declared;
-    checkBlockDataRefs(item.text, item.node, inject, names, found, [], records);
+    checkBlockDataRefs(item.text, item.node, inject, names, found, [], item.records ?? records);
     for (const ref of inject === '${{%}}' ? addressColumns(item.text) : []) {
       if (!names.includes(ref)) continue;
       const below = declaredBelow(ref, item.scope, declared);

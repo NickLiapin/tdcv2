@@ -357,10 +357,10 @@
     },
     {
       "name": "a-case-in-a-pool-reads-the-members-above",
-      "demonstrates": "TDC193",
+      "demonstrates": "TDC240",
       "description": "a pool is filled in declaration order, so y is not there yet and ${{y}} was printed as written",
       "config": "<tdc><env count=\"4\" seed=\"s\"><pool name=\"G\" count=\"2\"><mix name=\"x\"><case><data>${{y}}</data></case></mix><sequence name=\"y\"><gen type=\"text\" value=\"k\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"G\"/></sequence></env><block><line><data>${{R.x}}</data></line></block></tdc>",
-      "expected": ["error TDC193 1:74"]
+      "expected": ["error TDC240 1:74"]
     },
     {
       "name": "an-address-of-a-column-nobody-declared",

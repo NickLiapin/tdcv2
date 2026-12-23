@@ -2521,6 +2521,165 @@
       "expected": ["error TDC032 1:144", "error TDC268 1:479"]
     },
     {
+      "name": "draws--regex-offset-counts-characters--stray-attribute",
+      "demonstrates": "",
+      "description": "stray-attribute applied to draws.json / regex-offset-counts-characters",
+      "config": "<tdc><env count=\"1\" seed=\"draws\" local=\"en\"><sequence name=\"A\"><gen colour=\"red\" type=\"regex\" value=\"😀😂*\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:76", "error TDC097 1:101"]
+    },
+    {
+      "name": "draws--advanced-regex-offset-counts-characters--misspell-attribute",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to draws.json / advanced-regex-offset-counts-characters",
+      "config": "<tdc><env count=\"1\" sede=\"draws\" local=\"en\"><sequence name=\"A\"><gen type=\"advanced_regex\" value=\"[😀😂]😁+\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 1:26",
+        "warning TDC309 1:6",
+        "error TDC130 1:97"
+      ]
+    },
+    {
+      "name": "draws--regex-letter-a-with-a-backslash--misspell-tag",
+      "demonstrates": "",
+      "description": "misspell-tag applied to draws.json / regex-letter-a-with-a-backslash",
+      "config": "<tdc><env count=\"1\" seed=\"draws\" local=\"en\"><sequence name=\"A\"><gen type=\"regex\" value=\"x\\a[0-9]\"/></sequence></env><block><lnie><data>${{A}}</data></lnie></block></tdc>",
+      "expected": ["error TDC097 1:88", "error TDC013 1:123"]
+    },
+    {
+      "name": "draws--regex-letter-a-with-a-backslash-in-a-class--drop-gen",
+      "demonstrates": "",
+      "description": "drop-gen applied to draws.json / regex-letter-a-with-a-backslash-in-a-class",
+      "config": "<tdc><env count=\"1\" seed=\"draws\" local=\"en\"><sequence name=\"A\"></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC036 1:44"]
+    },
+    {
+      "name": "draws--advanced-regex-letter-a-with-a-backslash--stray-attribute",
+      "demonstrates": "",
+      "description": "stray-attribute applied to draws.json / advanced-regex-letter-a-with-a-backslash",
+      "config": "<tdc><env count=\"1\" seed=\"draws\" local=\"en\"><sequence name=\"A\"><gen type=\"advanced_regex\" value=\"x\\a[0-9]\"/></sequence></env><block><line colour=\"red\"><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:146", "error TDC130 1:97"]
+    },
+    {
+      "name": "draws--filter-reads-a-column-below--misspell-attribute",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to draws.json / filter-reads-a-column-below",
+      "config": "<tdc><env count=\"5\" seed=\"draws\" local=\"en\"><pool name=\"P\" count=\"4\"><sequence name=\"d\"><gen type=\"text\" value=\"p,q\"/></sequence><sequence name=\"i\"><gen tyep=\"increment\"/></sequence></pool><sequence name=\"A\"><gen type=\"text\" value=\"p,q\"/></sequence><sequence name=\"R\"><gen type=\"pool\" value=\"P\" filter=\"d == B\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"p,q\"/></sequence></env><block><line><data>${{A}} ${{B}} ${{R.i}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 1:159",
+        "error TDC040 1:148",
+        "error TDC240 1:303"
+      ]
+    },
+    {
+      "name": "draws--filter-reads-its-own-reference--misspell-attribute",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to draws.json / filter-reads-its-own-reference",
+      "config": "<tdc><env conut=\"5\" seed=\"draws\" local=\"en\"><pool name=\"P\" count=\"4\"><sequence name=\"d\"><gen type=\"text\" value=\"p,q\"/></sequence><sequence name=\"i\"><gen type=\"increment\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\" filter=\"i != R.i\"/></sequence></env><block><line><data>${{R.i}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:17", "error TDC240 1:243"]
+    },
+    {
+      "name": "draws--two-filters-that-read-each-other--double-sequence",
+      "demonstrates": "",
+      "description": "double-sequence applied to draws.json / two-filters-that-read-each-other",
+      "config": "<tdc><env count=\"5\" seed=\"draws\" local=\"en\"><pool name=\"P\" count=\"4\"><sequence name=\"d\"><gen type=\"text\" value=\"p,q\"/></sequence><sequence name=\"d\"><gen type=\"text\" value=\"p,q\"/></sequence><sequence name=\"i\"><gen type=\"increment\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\" filter=\"i != Q.i\"/></sequence><sequence name=\"Q\"><gen type=\"pool\" value=\"P\" filter=\"i != R.i\"/></sequence></env><block><line><data>${{Q.i}} ${{R.i}}</data></line></block></tdc>",
+      "expected": ["error TDC032 1:145", "error TDC240 1:303"]
+    },
+    {
+      "name": "draws--filter-in-a-pool-reads-a-field-below--misspell-attribute",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to draws.json / filter-in-a-pool-reads-a-field-below",
+      "config": "<tdc><env count=\"5\" seed=\"draws\" local=\"en\"><pool name=\"P\" count=\"4\"><sequence name=\"d\"><gen type=\"text\" value=\"p,q\"/></sequence><sequence name=\"i\"><gen type=\"increment\"/></sequence></pool><pool name=\"Z\" count=\"3\"><sequence name=\"R\"><gen type=\"pool\" value=\"P\" fliter=\"d == B\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"p,q\"/></sequence></pool><sequence name=\"W\"><gen type=\"pool\" value=\"Z\"/></sequence></env><block><line><data>${{W.B}} ${{W.R.i}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:268"]
+    },
+    {
+      "name": "draws--filter-that-calls-a-function-on-a-column-below--misspell-tag",
+      "demonstrates": "",
+      "description": "misspell-tag applied to draws.json / filter-that-calls-a-function-on-a-column-below",
+      "config": "<tdc><env count=\"5\" seed=\"draws\" local=\"en\"><pool name=\"P\" count=\"4\"><sequence name=\"d\"><gen type=\"text\" value=\"p,q\"/></sequence><sequence name=\"i\"><gen type=\"increment\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\" filter=\"len(B) > 0 && d in [B, p]\"/></sequence><sequence name=\"B\"><gne type=\"text\" value=\"p,q\"/></sequence></env><block><line><data>${{B}} ${{R.i}}</data></line></block></tdc>",
+      "expected": ["error TDC240 1:243", "error TDC010 1:301"]
+    },
+    {
+      "name": "draws--address-names-a-column-below--misspell-tag",
+      "demonstrates": "",
+      "description": "misspell-tag applied to draws.json / address-names-a-column-below",
+      "config": "<tdc><env count=\"4\" seed=\"draws\" local=\"en\"><sequence name=\"N\"><gen type=\"template\" value=\"person.${{G}}.firstName\"/></sequence><sequence name=\"G\"><gen type=\"text\" value=\"male,female\"/></sequence></env><block><line><dtaa>${{G}} ${{N}}</dtaa></line></block></tdc>",
+      "expected": [
+        "error PARSE 1:221",
+        "error PARSE 1:222",
+        "error PARSE 1:223",
+        "error PARSE 1:225",
+        "error PARSE 1:226",
+        "error PARSE 1:228",
+        "error PARSE 1:229",
+        "error PARSE 1:230",
+        "error PARSE 1:224",
+        "error PARSE 1:232",
+        "error PARSE 1:233",
+        "error PARSE 1:234"
+      ]
+    },
+    {
+      "name": "draws--address-names-no-column--double-sequence",
+      "demonstrates": "",
+      "description": "double-sequence applied to draws.json / address-names-no-column",
+      "config": "<tdc><env count=\"4\" seed=\"draws\" local=\"en\"><sequence name=\"Gender\"><gen type=\"text\" value=\"male,female\"/></sequence><sequence name=\"Gender\"><gen type=\"text\" value=\"male,female\"/></sequence><sequence name=\"N\"><gen type=\"template\" value=\"person.${{Gendr}}.firstName\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["error TDC032 1:133", "error TDC240 1:237"]
+    },
+    {
+      "name": "draws--address-names-a-field-of-its-own-record--drop-attribute",
+      "demonstrates": "",
+      "description": "drop-attribute applied to draws.json / address-names-a-field-of-its-own-record",
+      "config": "<tdc><env count=\"4\" seed=\"draws\" local=\"en\"><sequence name=\"R\"><gen name=\"g\" type=\"text\"/><gen name=\"n\" type=\"template\" value=\"person.${{R.g}}.firstName\"/></sequence></env><block><line><data>${{R.g}} ${{R.n}}</data></line></block></tdc>",
+      "expected": ["error TDC050 1:63", "error TDC240 1:127"]
+    },
+    {
+      "name": "draws--address-names-a-record--garble-value",
+      "demonstrates": "",
+      "description": "garble-value applied to draws.json / address-names-a-record",
+      "config": "<tdc><env count=\"?? 1..x\" seed=\"draws\" local=\"en\"><sequence name=\"K\"><gen name=\"a\" type=\"text\" value=\"male,female\"/><gen name=\"b\" type=\"text\" value=\"x,y\"/></sequence><sequence name=\"N\"><gen type=\"template\" value=\"person.${{K}}.firstName\"/></sequence></env><block><line><data>${{N}} ${{K.b}}</data></line></block></tdc>",
+      "expected": ["error TDC020 1:17", "error TDC229 1:213"]
+    },
+    {
+      "name": "draws--a-case-prints-a-column-below--drop-attribute",
+      "demonstrates": "",
+      "description": "drop-attribute applied to draws.json / a-case-prints-a-column-below",
+      "config": "<tdc><env count=\"4\" seed=\"draws\" local=\"en\"><sequence name=\"K\"><gen type=\"text\" value=\"p,q\"/></sequence><switch name=\"S\"><case is=\"p\"><data>x${{B}}</data></case><default><data>y</data></default></switch><sequence name=\"B\"><gen type=\"text\" value=\"p,q\"/></sequence></env><block><line><data>${{K}} ${{S}} ${{B}}</data></line></block></tdc>",
+      "expected": ["error TDC133 1:104", "error TDC240 1:134"]
+    },
+    {
+      "name": "draws--a-case-in-a-pool-prints-a-column-of-the-run--drop-gen",
+      "demonstrates": "",
+      "description": "drop-gen applied to draws.json / a-case-in-a-pool-prints-a-column-of-the-run",
+      "config": "<tdc><env count=\"4\" seed=\"draws\" local=\"en\"><sequence name=\"f\"><gen type=\"text\" value=\"p,q\"/></sequence><pool name=\"A\" count=\"3\"><mix name=\"m\" percent=\"50,50\"><case><data>x${{f}}</data></case><case><data>y</data></case></mix></pool><sequence name=\"R\"></sequence></env><block><line><data>${{f}} ${{R.m}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC193 1:165",
+        "warning TDC231 1:104",
+        "error TDC036 1:232",
+        "error TDC193 1:281"
+      ]
+    },
+    {
+      "name": "draws--a-case-in-a-pool-prints-a-whole-member--move-sequence-last",
+      "demonstrates": "",
+      "description": "move-sequence-last applied to draws.json / a-case-in-a-pool-prints-a-whole-member",
+      "config": "<tdc><env count=\"4\" seed=\"draws\" local=\"en\"><pool name=\"A\" count=\"2\"></pool><pool name=\"B\" count=\"3\"><sequence name=\"payer\"><gen type=\"pool\" value=\"A\"/></sequence><mix name=\"m\" percent=\"50,50\"><case><data>${{payer}}</data></case><case><data>${{payer.n}}</data></case></mix></pool><sequence name=\"R\"><gen type=\"pool\" value=\"B\"/></sequence><sequence name=\"n\"><gen type=\"text\" value=\"p,q\"/></sequence></env><block><line><data>${{R.m}}</data></line></block></tdc>",
+      "expected": ["error TDC229 1:199", "error TDC193 1:235"]
+    },
+    {
+      "name": "draws--a-parameter-reads-a-field-of-its-own-record--drop-gen",
+      "demonstrates": "",
+      "description": "drop-gen applied to draws.json / a-parameter-reads-a-field-of-its-own-record",
+      "config": "<tdc><env count=\"4\" seed=\"draws\" local=\"en\"><sequence name=\"K\"><gen name=\"b\" type=\"number\" distribution=\"normal\" mean=\"K.a\" sd=\"1\"/></sequence></env><block><line><data>${{K.a}} ${{K.b}}</data></line></block></tdc>",
+      "expected": ["error TDC240 1:119", "error TDC193 1:162"]
+    },
+    {
+      "name": "draws--uniq-on-an-address-from-a-column--move-sequence-last",
+      "demonstrates": "",
+      "description": "move-sequence-last applied to draws.json / uniq-on-an-address-from-a-column",
+      "config": "<tdc><env count=\"4\" seed=\"draws\" local=\"en\"><sequence name=\"M\" uniq=\"true\"><gen type=\"template\" value=\"common.vehicle.model.${{Brand}}\"/></sequence><sequence name=\"Brand\"><gen type=\"text\" value=\"Bugatti,Lucid\"/></sequence></env><block><line><data>${{Brand}} ${{M}}</data></line></block></tdc>",
+      "expected": ["error TDC218 1:69", "error TDC240 1:103"]
+    },
+    {
       "name": "dsl-version--the-current-dialect-is-accepted--double-sequence",
       "demonstrates": "",
       "description": "double-sequence applied to dsl-version.json / the-current-dialect-is-accepted",
@@ -6732,7 +6891,7 @@
       "demonstrates": "",
       "description": "garble-value applied to validator.json / a-case-in-a-pool-reads-the-members-above",
       "config": "<tdc><env count=\"?? 1..x\" seed=\"s\"><pool name=\"G\" count=\"2\"><mix name=\"x\"><case><data>${{y}}</data></case></mix><sequence name=\"y\"><gen type=\"text\" value=\"k\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"G\"/></sequence></env><block><line><data>${{R.x}}</data></line></block></tdc>",
-      "expected": ["error TDC020 1:17", "error TDC193 1:80"]
+      "expected": ["error TDC020 1:17", "error TDC240 1:80"]
     },
     {
       "name": "validator--an-address-of-a-column-nobody-declared--drop-attribute",
@@ -7016,58 +7175,6 @@
       "description": "stray-attribute applied to validator.json / a-uniq-group-that-cannot-be-counted",
       "config": "<tdc><env count=\"7\" seed=\"s\"><uniq><sequence name=\"A\"><gen type=\"text\" value=\"a,b\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..2\" decimals=\"2\"/></sequence></uniq></env><block><line colour=\"red\"><data>${{A}} ${{B}}</data></line></block></tdc>",
       "expected": ["error TDC015 1:205"]
-    },
-    {
-      "name": "validator--an-address-with-a-column-in-it-cannot-be-a-field-of-a-record--drop-attribute",
-      "demonstrates": "",
-      "description": "drop-attribute applied to validator.json / an-address-with-a-column-in-it-cannot-be-a-field-of-a-record",
-      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><sequence name=\"A\"><gen name=\"m\" type=\"template\" value=\"common.vehicle.model.${{B}}\"/><gen name=\"n\" type=\"increment\"/></sequence></env><block><line><data>${{B}} ${{A.m}}</data></line></block></tdc>",
-      "expected": [
-        "error TDC030 1:29",
-        "error TDC295 1:157",
-        "error TDC240 1:157",
-        "error TDC193 1:249"
-      ]
-    },
-    {
-      "name": "validator--an-address-with-a-column-in-it-cannot-be-a-part-of-a-value--garble-value",
-      "demonstrates": "",
-      "description": "garble-value applied to validator.json / an-address-with-a-column-in-it-cannot-be-a-part-of-a-value",
-      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"B\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><sequence name=\"A\"><data>x </data><gen type=\"template\" value=\"?? 1..x\"/></sequence></env><block><line><data>${{B}} ${{A}}</data></line></block></tdc>",
-      "expected": ["error TDC071 1:172"]
-    },
-    {
-      "name": "validator--an-address-with-a-column-in-it-cannot-be-an-if-branch--drop-attribute",
-      "demonstrates": "",
-      "description": "drop-attribute applied to validator.json / an-address-with-a-column-in-it-cannot-be-an-if-branch",
-      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"B\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><sequence name=\"A\"><gen if=\"_count == 1\" type=\"template\" value=\"common.vehicle.model.${{B}}\"/><gen value=\"x\"/></sequence></env><block><line><data>${{B}} ${{A}}</data></line></block></tdc>",
-      "expected": ["error TDC295 1:174", "error TDC040 1:204"]
-    },
-    {
-      "name": "validator--an-address-with-a-column-in-it-cannot-be-the-fallback-branch--misspell-tag",
-      "demonstrates": "",
-      "description": "misspell-tag applied to validator.json / an-address-with-a-column-in-it-cannot-be-the-fallback-branch",
-      "config": "<tdc><env count=\"4\" seed=\"s\"><sqeuence name=\"B\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sqeuence><sequence name=\"A\"><gen if=\"_count == 1\" type=\"text\" value=\"x\"/><gen type=\"template\" value=\"common.vehicle.model.${{B}}\"/></sequence></env><block><line><data>${{B}} ${{A}}</data></line></block></tdc>",
-      "expected": [
-        "error TDC010 1:29",
-        "error TDC295 1:202",
-        "error TDC240 1:202",
-        "error TDC193 1:262"
-      ]
-    },
-    {
-      "name": "validator--an-address-with-a-column-in-it-cannot-be-a-case-of-a-mix--drop-gen",
-      "demonstrates": "",
-      "description": "drop-gen applied to validator.json / an-address-with-a-column-in-it-cannot-be-a-case-of-a-mix",
-      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"B\"></sequence><mix name=\"A\"><case><gen type=\"template\" value=\"common.vehicle.model.${{B}}\"/></case><case><data>-</data></case></mix></env><block><line><data>${{B}} ${{A}}</data></line></block></tdc>",
-      "expected": ["error TDC036 1:29", "error TDC295 1:107"]
-    },
-    {
-      "name": "validator--an-address-with-a-column-in-it-cannot-be-a-default-of-a-switch--garble-value",
-      "demonstrates": "",
-      "description": "garble-value applied to validator.json / an-address-with-a-column-in-it-cannot-be-a-default-of-a-switch",
-      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"B\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><switch name=\"A\" on=\"?? 1..x\"><case is=\"Kia\"><data>k</data></case><default><gen type=\"template\" value=\"common.vehicle.model.${{B}}\"/></default></switch></env><block><line><data>${{B}} ${{A}}</data></line></block></tdc>",
-      "expected": ["error TDC134 1:131", "error TDC295 1:213"]
     },
     {
       "name": "validator--a-column-of-its-own-may-have-one-and-a-case-reads-it--double-sequence",
@@ -10249,6 +10356,179 @@
       "description": "drop-gen applied to derived-place.json / a-pool-reference-in-a-switch-nested-inside-a-case",
       "config": "<tdc><env count=\"4\" seed=\"p\" local=\"en\"><pool name=\"P\" count=\"3\"><sequence name=\"n\"><gen type=\"number\" value=\"1..9\"/></sequence></pool><sequence name=\"N\"></sequence><sequence name=\"D\"><gen type=\"date\" value=\"2020-01-01..2020-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"K\"><gen type=\"text\" value=\"a,b\"/></sequence><mix name=\"C\"><case><switch on=\"K\"><case is=\"a\"><gen type=\"pool\" value=\"P\"/></case></switch></case></mix></env><block><line><data>${{N}}</data></line></block></tdc>",
       "expected": ["error TDC036 1:135", "error TDC268 1:383"]
+    },
+    {
+      "name": "draws--advanced-regex-offset-counts-characters--garble-value--2",
+      "demonstrates": "",
+      "description": "garble-value applied to draws.json / advanced-regex-offset-counts-characters",
+      "config": "<tdc><env count=\"1\" seed=\"draws\" local=\"en\"><sequence name=\"A\"><gen type=\"advanced_regex\" value=\"?? 1..x\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC130 1:97"]
+    },
+    {
+      "name": "draws--regex-letter-a-with-a-backslash--stray-attribute--2",
+      "demonstrates": "",
+      "description": "stray-attribute applied to draws.json / regex-letter-a-with-a-backslash",
+      "config": "<tdc><env count=\"1\" seed=\"draws\" local=\"en\"><sequence percnt=\"50\" name=\"A\"><gen type=\"regex\" value=\"x\\a[0-9]\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:62", "error TDC097 1:100"]
+    },
+    {
+      "name": "draws--regex-letter-a-with-a-backslash-in-a-class--double-sequence--2",
+      "demonstrates": "",
+      "description": "double-sequence applied to draws.json / regex-letter-a-with-a-backslash-in-a-class",
+      "config": "<tdc><env count=\"1\" seed=\"draws\" local=\"en\"><sequence name=\"A\"><gen type=\"regex\" value=\"x[\\a-f]\"/></sequence><sequence name=\"A\"><gen type=\"regex\" value=\"x[\\a-f]\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC097 1:88",
+        "error TDC032 1:125",
+        "error TDC097 1:153"
+      ]
+    },
+    {
+      "name": "draws--advanced-regex-letter-a-with-a-backslash--misspell-tag--2",
+      "demonstrates": "",
+      "description": "misspell-tag applied to draws.json / advanced-regex-letter-a-with-a-backslash",
+      "config": "<tdc><env count=\"1\" seed=\"draws\" local=\"en\"><sequence name=\"A\"><gen type=\"advanced_regex\" value=\"x\\a[0-9]\"/></sequence></env><block><line><dtaa>${{A}}</dtaa></line></block></tdc>",
+      "expected": [
+        "error PARSE 1:144",
+        "error PARSE 1:145",
+        "error PARSE 1:146",
+        "error PARSE 1:148",
+        "error PARSE 1:149",
+        "error PARSE 1:147"
+      ]
+    },
+    {
+      "name": "draws--advanced-regex-letter-a-with-a-backslash-in-a-class--drop-attribute--2",
+      "demonstrates": "",
+      "description": "drop-attribute applied to draws.json / advanced-regex-letter-a-with-a-backslash-in-a-class",
+      "config": "<tdc><env seed=\"draws\" local=\"en\"><sequence name=\"A\"><gen type=\"advanced_regex\" value=\"x[\\a-f]\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC130 1:87"]
+    },
+    {
+      "name": "draws--filter-reads-a-column-below--move-sequence-last--2",
+      "demonstrates": "",
+      "description": "move-sequence-last applied to draws.json / filter-reads-a-column-below",
+      "config": "<tdc><env count=\"5\" seed=\"draws\" local=\"en\"><pool name=\"P\" count=\"4\"><sequence name=\"d\"><gen type=\"text\" value=\"p,q\"/></sequence><sequence name=\"i\"><gen type=\"increment\"/></sequence></pool><sequence name=\"A\"><gen type=\"text\" value=\"p,q\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"p,q\"/></sequence><sequence name=\"R\"><gen type=\"pool\" value=\"P\" filter=\"d == B\"/></sequence></env><block><line><data>${{A}} ${{B}} ${{R.i}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "draws--filter-reads-its-own-reference--drop-gen--2",
+      "demonstrates": "",
+      "description": "drop-gen applied to draws.json / filter-reads-its-own-reference",
+      "config": "<tdc><env count=\"5\" seed=\"draws\" local=\"en\"><pool name=\"P\" count=\"4\"><sequence name=\"d\"></sequence><sequence name=\"i\"><gen type=\"increment\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\" filter=\"i != R.i\"/></sequence></env><block><line><data>${{R.i}}</data></line></block></tdc>",
+      "expected": ["error TDC036 1:69", "error TDC240 1:213"]
+    },
+    {
+      "name": "draws--two-filters-that-read-each-other--garble-value--2",
+      "demonstrates": "",
+      "description": "garble-value applied to draws.json / two-filters-that-read-each-other",
+      "config": "<tdc><env count=\"?? 1..x\" seed=\"draws\" local=\"en\"><pool name=\"P\" count=\"4\"><sequence name=\"d\"><gen type=\"text\" value=\"p,q\"/></sequence><sequence name=\"i\"><gen type=\"increment\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\" filter=\"i != Q.i\"/></sequence><sequence name=\"Q\"><gen type=\"pool\" value=\"P\" filter=\"i != R.i\"/></sequence></env><block><line><data>${{Q.i}} ${{R.i}}</data></line></block></tdc>",
+      "expected": ["error TDC020 1:17", "error TDC240 1:249"]
+    },
+    {
+      "name": "draws--filter-in-a-pool-reads-a-field-below--garble-value--2",
+      "demonstrates": "",
+      "description": "garble-value applied to draws.json / filter-in-a-pool-reads-a-field-below",
+      "config": "<tdc><env count=\"5\" seed=\"draws\" local=\"en\"><pool name=\"P\" count=\"4\"><sequence name=\"d\"><gen type=\"text\" value=\"p,q\"/></sequence><sequence name=\"i\"><gen type=\"increment\"/></sequence></pool><pool name=\"Z\" count=\"3\"><sequence name=\"R\"><gen type=\"pool\" value=\"P\" filter=\"d == B\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"p,q\"/></sequence></pool><sequence name=\"W\"><gen type=\"pool\" value=\"?? 1..x\"/></sequence></env><block><line><data>${{W.B}} ${{W.R.i}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC240 1:268",
+        "warning TDC231 1:189",
+        "error TDC224 1:374",
+        "error TDC193 1:438",
+        "error TDC193 1:438"
+      ]
+    },
+    {
+      "name": "draws--filter-that-calls-a-function-on-a-column-below--double-sequence--2",
+      "demonstrates": "",
+      "description": "double-sequence applied to draws.json / filter-that-calls-a-function-on-a-column-below",
+      "config": "<tdc><env count=\"5\" seed=\"draws\" local=\"en\"><pool name=\"P\" count=\"4\"><sequence name=\"d\"><gen type=\"text\" value=\"p,q\"/></sequence><sequence name=\"d\"><gen type=\"text\" value=\"p,q\"/></sequence><sequence name=\"i\"><gen type=\"increment\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\" filter=\"len(B) > 0 && d in [B, p]\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"p,q\"/></sequence></env><block><line><data>${{B}} ${{R.i}}</data></line></block></tdc>",
+      "expected": ["error TDC032 1:145", "error TDC240 1:303"]
+    },
+    {
+      "name": "draws--address-names-a-column-below--misspell-tag--2",
+      "demonstrates": "",
+      "description": "misspell-tag applied to draws.json / address-names-a-column-below",
+      "config": "<tdc><env count=\"4\" seed=\"draws\" local=\"en\"><sqeuence name=\"N\"><gen type=\"template\" value=\"person.${{G}}.firstName\"/></sqeuence><sequence name=\"G\"><gen type=\"text\" value=\"male,female\"/></sequence></env><block><line><data>${{G}} ${{N}}</data></line></block></tdc>",
+      "expected": ["error TDC010 1:44", "error TDC193 1:215"]
+    },
+    {
+      "name": "draws--address-names-no-column--garble-value--2",
+      "demonstrates": "",
+      "description": "garble-value applied to draws.json / address-names-no-column",
+      "config": "<tdc><env count=\"4\" seed=\"draws\" local=\"en\"><sequence name=\"Gender\"><gen type=\"text\" value=\"male,female\"/></sequence><sequence name=\"N\"><gen type=\"template\" value=\"?? 1..x\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["error TDC071 1:164"]
+    },
+    {
+      "name": "draws--address-names-a-field-of-its-own-record--misspell-tag--2",
+      "demonstrates": "",
+      "description": "misspell-tag applied to draws.json / address-names-a-field-of-its-own-record",
+      "config": "<tdc><env count=\"4\" seed=\"draws\" local=\"en\"><sqeuence name=\"R\"><gen name=\"g\" type=\"text\" value=\"male,female\"/><gen name=\"n\" type=\"template\" value=\"person.${{R.g}}.firstName\"/></sqeuence></env><block><line><data>${{R.g}} ${{R.n}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC010 1:44",
+        "error TDC193 1:205",
+        "error TDC193 1:205"
+      ]
+    },
+    {
+      "name": "draws--address-names-a-record--misspell-tag--2",
+      "demonstrates": "",
+      "description": "misspell-tag applied to draws.json / address-names-a-record",
+      "config": "<tdc><env count=\"4\" seed=\"draws\" local=\"en\"><sequence name=\"K\"><gen name=\"a\" type=\"text\" value=\"male,female\"/><gen name=\"b\" type=\"text\" value=\"x,y\"/></sequence><sequence name=\"N\"><gne type=\"template\" value=\"person.${{K}}.firstName\"/></sequence></env><block><line><data>${{N}} ${{K.b}}</data></line></block></tdc>",
+      "expected": ["error TDC010 1:179"]
+    },
+    {
+      "name": "draws--a-case-prints-a-column-below--misspell-attribute--2",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to draws.json / a-case-prints-a-column-below",
+      "config": "<tdc><env count=\"4\" seed=\"draws\" locla=\"en\"><sequence name=\"K\"><gen type=\"text\" value=\"p,q\"/></sequence><switch name=\"S\" on=\"K\"><case is=\"p\"><data>x${{B}}</data></case><default><data>y</data></default></switch><sequence name=\"B\"><gen type=\"text\" value=\"p,q\"/></sequence></env><block><line><data>${{K}} ${{S}} ${{B}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:40", "error TDC240 1:141"]
+    },
+    {
+      "name": "draws--a-case-in-a-pool-prints-a-column-of-the-run--drop-gen--2",
+      "demonstrates": "",
+      "description": "drop-gen applied to draws.json / a-case-in-a-pool-prints-a-column-of-the-run",
+      "config": "<tdc><env count=\"4\" seed=\"draws\" local=\"en\"><sequence name=\"f\"></sequence><pool name=\"A\" count=\"3\"><mix name=\"m\" percent=\"50,50\"><case><data>x${{f}}</data></case><case><data>y</data></case></mix></pool><sequence name=\"R\"><gen type=\"pool\" value=\"A\"/></sequence></env><block><line><data>${{f}} ${{R.m}}</data></line></block></tdc>",
+      "expected": ["error TDC036 1:44", "error TDC193 1:135"]
+    },
+    {
+      "name": "draws--a-case-in-a-pool-prints-a-whole-member--stray-attribute--2",
+      "demonstrates": "",
+      "description": "stray-attribute applied to draws.json / a-case-in-a-pool-prints-a-whole-member",
+      "config": "<tdc><env count=\"4\" seed=\"draws\" local=\"en\"><pool name=\"A\" count=\"2\"><sequence name=\"n\"><gen type=\"text\" value=\"p,q\"/></sequence></pool><pool name=\"B\" count=\"3\"><sequence if=\"\" name=\"payer\"><gen type=\"pool\" value=\"A\"/></sequence><mix name=\"m\" percent=\"50,50\"><case><data>${{payer}}</data></case><case><data>${{payer.n}}</data></case></mix></pool><sequence name=\"R\"><gen type=\"pool\" value=\"B\"/></sequence></env><block><line><data>${{R.m}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:175", "error TDC229 1:265"]
+    },
+    {
+      "name": "draws--a-parameter-reads-a-field-of-its-own-record--misspell-tag--2",
+      "demonstrates": "",
+      "description": "misspell-tag applied to draws.json / a-parameter-reads-a-field-of-its-own-record",
+      "config": "<tdc><env count=\"4\" seed=\"draws\" local=\"en\"><sequence name=\"K\"><gen name=\"a\" type=\"number\" value=\"1..9\"/><gen name=\"b\" type=\"number\" distribution=\"normal\" mean=\"K.a\" sd=\"1\"/></sequence></env><block><line><dtaa>${{K.a}} ${{K.b}}</dtaa></line></block></tdc>",
+      "expected": [
+        "error PARSE 1:210",
+        "error PARSE 1:211",
+        "error PARSE 1:212",
+        "error PARSE 1:214",
+        "error PARSE 1:213",
+        "error PARSE 1:216",
+        "error PARSE 1:217",
+        "error PARSE 1:219",
+        "error PARSE 1:220",
+        "error PARSE 1:221",
+        "error PARSE 1:223",
+        "error PARSE 1:225",
+        "error PARSE 1:226",
+        "error PARSE 1:227"
+      ]
+    },
+    {
+      "name": "draws--uniq-on-an-address-from-a-column--drop-attribute--2",
+      "demonstrates": "",
+      "description": "drop-attribute applied to draws.json / uniq-on-an-address-from-a-column",
+      "config": "<tdc><env count=\"4\" seed=\"draws\" local=\"en\"><sequence name=\"Brand\"><gen type=\"text\" value=\"Bugatti,Lucid\"/></sequence><sequence name=\"M\" uniq=\"true\"><gen value=\"common.vehicle.model.${{Brand}}\"/></sequence></env><block><line><data>${{Brand}} ${{M}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC218 1:143",
+        "error TDC040 1:149",
+        "error TDC263 1:161"
+      ]
     },
     {
       "name": "dsl-version--the-current-dialect-is-accepted--drop-attribute--2",
@@ -14325,7 +14605,7 @@
       "demonstrates": "",
       "description": "garble-value applied to validator.json / a-case-in-a-pool-reads-the-members-above",
       "config": "<tdc><env count=\"4\" seed=\"s\"><pool name=\"G\" count=\"2\"><mix name=\"x\"><case><data>${{y}}</data></case></mix><sequence name=\"y\"><gen type=\"text\" value=\"?? 1..x\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"G\"/></sequence></env><block><line><data>${{R.x}}</data></line></block></tdc>",
-      "expected": ["error TDC193 1:74"]
+      "expected": ["error TDC240 1:74"]
     },
     {
       "name": "validator--an-address-of-a-column-nobody-declared--misspell-tag--2",
@@ -14441,7 +14721,7 @@
       "demonstrates": "",
       "description": "move-sequence-last applied to validator.json / a-quoted-value-is-never-a-column",
       "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"West\"><gen type=\"text\" value=\"North\"/></sequence><pool name=\"P\" count=\"4\"><sequence name=\"n\"><gen type=\"text\" value=\"1,2\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\" filter=\"f == 'West'\"/></sequence><sequence name=\"f\"><gen type=\"text\" value=\"North,South\"/></sequence></env><block><line><data>${{R.f}}</data></line></block></tdc>",
-      "expected": ["error TDC193 1:352"]
+      "expected": ["error TDC240 1:240", "error TDC193 1:352"]
     },
     {
       "name": "validator--a-filter-on-a-quoted-value-a-member-may-hold--garble-value--2",
@@ -14614,49 +14894,6 @@
       "description": "stray-attribute applied to validator.json / a-uniq-group-that-cannot-be-counted",
       "config": "<tdc><env count=\"7\" seed=\"s\"><uniq><sequence name=\"A\"><gen type=\"text\" value=\"a,b\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..2\" decimals=\"2\"/></sequence></uniq></env><block><line percnt=\"50\"><data>${{A}} ${{B}}</data></line></block></tdc>",
       "expected": ["error TDC015 1:205"]
-    },
-    {
-      "name": "validator--an-address-with-a-column-in-it-cannot-be-a-field-of-a-record--drop-attribute--2",
-      "demonstrates": "",
-      "description": "drop-attribute applied to validator.json / an-address-with-a-column-in-it-cannot-be-a-field-of-a-record",
-      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"B\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><sequence name=\"A\"><gen type=\"template\" value=\"common.vehicle.model.${{B}}\"/><gen name=\"n\" type=\"increment\"/></sequence></env><block><line><data>${{B}} ${{A.m}}</data></line></block></tdc>",
-      "expected": ["error TDC295 1:157", "error TDC193 1:249"]
-    },
-    {
-      "name": "validator--an-address-with-a-column-in-it-cannot-be-a-part-of-a-value--drop-attribute--2",
-      "demonstrates": "",
-      "description": "drop-attribute applied to validator.json / an-address-with-a-column-in-it-cannot-be-a-part-of-a-value",
-      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"B\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><sequence><data>x </data><gen type=\"template\" value=\"common.vehicle.model.${{B}}\"/></sequence></env><block><line><data>${{B}} ${{A}}</data></line></block></tdc>",
-      "expected": [
-        "error TDC030 1:110",
-        "error TDC295 1:163",
-        "error TDC193 1:223"
-      ]
-    },
-    {
-      "name": "validator--an-address-with-a-column-in-it-cannot-be-an-if-branch--move-sequence-last--2",
-      "demonstrates": "",
-      "description": "move-sequence-last applied to validator.json / an-address-with-a-column-in-it-cannot-be-an-if-branch",
-      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><gen if=\"_count == 1\" type=\"template\" value=\"common.vehicle.model.${{B}}\"/><gen type=\"text\" value=\"x\"/></sequence><sequence name=\"B\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence></env><block><line><data>${{B}} ${{A}}</data></line></block></tdc>",
-      "expected": ["error TDC295 1:93", "error TDC240 1:93"]
-    },
-    {
-      "name": "validator--an-address-with-a-column-in-it-cannot-be-the-fallback-branch--double-sequence--2",
-      "demonstrates": "",
-      "description": "double-sequence applied to validator.json / an-address-with-a-column-in-it-cannot-be-the-fallback-branch",
-      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"B\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><sequence name=\"A\"><gen if=\"_count == 1\" type=\"text\" value=\"x\"/><gen type=\"template\" value=\"common.vehicle.model.${{B}}\"/></sequence><sequence name=\"A\"><gen if=\"_count == 1\" type=\"text\" value=\"x\"/><gen type=\"template\" value=\"common.vehicle.model.${{B}}\"/></sequence></env><block><line><data>${{B}} ${{A}}</data></line></block></tdc>",
-      "expected": [
-        "error TDC295 1:202",
-        "error TDC032 1:259",
-        "error TDC295 1:335"
-      ]
-    },
-    {
-      "name": "validator--an-address-with-a-column-in-it-cannot-be-a-case-of-a-mix--drop-attribute--2",
-      "demonstrates": "",
-      "description": "drop-attribute applied to validator.json / an-address-with-a-column-in-it-cannot-be-a-case-of-a-mix",
-      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"B\"><gen type=\"template\"/></sequence><mix name=\"A\"><case><gen type=\"template\" value=\"common.vehicle.model.${{B}}\"/></case><case><data>-</data></case></mix></env><block><line><data>${{B}} ${{A}}</data></line></block></tdc>",
-      "expected": ["error TDC070 1:48", "error TDC295 1:129"]
     },
     {
       "name": "validator--a-column-of-its-own-may-have-one-and-a-case-reads-it--double-sequence--2",

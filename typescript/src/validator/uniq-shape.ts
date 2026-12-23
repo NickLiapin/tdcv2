@@ -108,11 +108,6 @@ const DYNAMIC_HINT =
   'Wrap the sequences whose combination must not repeat in <uniq>…</uniq>: the group keeps each ' +
   'value on a row that names its pack.';
 
-function namesItsPackPerRow(gen: OpenCloseElementContext | SelfClosingElementContext): boolean {
-  const attrs = extractAttrs(gen.attr());
-  return attrs['type'] === 'template' && isDynamicTemplateValue(attrs['value'] ?? '');
-}
-
 /** What `checkUniqDraw` needs to resolve a template address the way the run does. */
 export interface UniqDrawCtx {
   readonly locale: string;
@@ -171,12 +166,6 @@ export function checkUniqDraw(
   // The unnamed gens are the drawn value; named ones are fields beside it. None
   // drawn: a compound, whose fields are rearranged. Two or more: TDC220's.
   const drawn = gens.filter((g) => extractAttrs(g.attr())['name'] === undefined);
-  // uniq= trades the fields of a compound between rows, and a field that takes its pack from a
-  // column of its row belongs to that row: a man's name would land beside `female`.
-  if (drawn.length === 0 && gens.some(namesItsPackPerRow)) {
-    checkUniqUnsupported(seqEl, name, DYNAMIC_ADDRESS, diagnostics, DYNAMIC_HINT);
-    return;
-  }
   const [gen] = drawn;
   if (gen === undefined || drawn.length !== 1) return;
   const attrs = extractAttrs(gen.attr());

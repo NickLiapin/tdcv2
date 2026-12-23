@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { dealAcrossBlocks } from '../../src/sequence/env-groups.js';
+import { dealAcrossBlocks } from '../../src/sequence/uniq-blocks.js';
 
 /**
  * The block dealer, on its own.

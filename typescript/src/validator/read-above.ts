@@ -183,4 +183,6 @@ export interface PendingCaseData {
   readonly node: DataElementContext;
   readonly text: string;
   readonly scope: NameScope;
+  /** Inside a pool: the records its members read. They leave with the pool. */
+  readonly records?: readonly string[] | undefined;
 }

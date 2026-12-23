@@ -1253,7 +1253,8 @@ function checkCaseContent(caseEl: OpenCloseElementContext, ctx: Ctx): void {
       // A `${{Name}}` here reads the row the case is on.
       const at = ctx.diagnostics.length;
       const text = extractDataText(k.node);
-      ctx.pendingCaseData.push({ at, node: k.node, text, scope: nameScope(ctx) });
+      const records = ctx.currentPool === undefined ? undefined : [...ctx.valuelessSequences];
+      ctx.pendingCaseData.push({ at, node: k.node, text, scope: nameScope(ctx), records });
       continue;
     }
     if (k.kind === 'self' && elementName(k.node) === 'gen') {

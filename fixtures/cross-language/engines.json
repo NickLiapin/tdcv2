@@ -5531,16 +5531,16 @@
       },
       "engine3": {
         "lines": [
-          "A1,A5 | A5,A7",
-          "A2,A8 | A4,B4",
-          "A2,A7 | A8,A2",
-          "A1,A1 | A7,A5",
-          "A1,A8 | A1,A8",
-          "A2,A7 | A2,B2",
-          "A5,A4 | B1,A7",
-          "A5,B2 | A1,A2",
-          "A1,A4 | A5,B7",
-          "A8,A1 | A8,B7"
+          "A8,A5 | A5,A7",
+          "A2,A8 | A4,A2",
+          "B5,A7 | A8,A2",
+          "A7,B8 | A7,A2",
+          "A1,A4 | A1,B7",
+          "B4,B4 | A8,B2",
+          "A8,A4 | B1,A7",
+          "A4,B2 | A8,B7",
+          "A1,A8 | A5,B7",
+          "A8,B8 | A8,B8"
         ]
       }
     },
@@ -5987,10 +5987,10 @@
     },
     "draws/members-of-uniq-that-read-each-other": {
       "engine2": {
-        "lines": ["b [] a []", "a [d] b [c]", "a [c] b []", "b [] a [c]"]
+        "lines": ["b [] a []", "a [d] f [d]", "a [c] e [c]", "b [] b [f]"]
       },
       "engine3": {
-        "lines": ["b [] a []", "a [d] b [c]", "a [c] b []", "b [] a [c]"]
+        "lines": ["b [] a []", "a [d] f [d]", "a [c] e [c]", "b [] b [f]"]
       }
     },
     "draws/a-switch-member-redrawn-with-the-text-of-its-row": {
@@ -6802,6 +6802,173 @@
           "p ${{Z}} p ${{X|shout}}",
           "p ${{Z}} p ${{X|shout}}",
           "q ${{Z}} ${{Z}}"
+        ]
+      }
+    },
+    "draws/uniq-keeps-a-number-on-the-row-it-was-drawn-around": {
+      "engine2": {
+        "refused": "stream mode: uniq (a whole-column rearrangement) (\"C\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "900 902 3",
+          "200 200 3",
+          "900 901 3",
+          "200 197 3",
+          "200 197 1",
+          "200 199 3",
+          "200 202 3",
+          "200 204 3",
+          "200 194 4",
+          "200 199 1",
+          "200 199 4",
+          "900 900 3",
+          "200 197 4",
+          "900 902 1",
+          "200 200 1",
+          "900 899 3",
+          "900 901 1",
+          "900 901 4",
+          "200 201 3",
+          "200 204 1",
+          "200 199 2",
+          "900 902 4",
+          "900 900 1",
+          "900 896 3",
+          "200 198 3",
+          "900 902 2",
+          "200 201 1",
+          "900 901 5",
+          "900 899 1",
+          "900 899 2",
+          "200 199 5",
+          "900 899 4",
+          "900 900 5",
+          "200 197 5",
+          "900 897 3",
+          "200 200 4",
+          "200 198 1",
+          "200 200 2",
+          "200 202 1",
+          "900 903 1"
+        ]
+      }
+    },
+    "draws/uniq-under-a-parent-keeps-a-number-on-its-row": {
+      "engine2": {
+        "refused": "stream mode: uniq (a whole-column rearrangement) (\"C\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "x 900 900 3",
+          "x 200 200 3",
+          "y 900  ",
+          "x 200 202 3",
+          "y 200  ",
+          "x 200 201 3",
+          "x 200 197 3",
+          "x 200 200 1",
+          "x 200 202 1",
+          "x 200 199 1",
+          "y 200  ",
+          "y 900  ",
+          "x 200 194 1",
+          "y 900  ",
+          "y 200  ",
+          "y 900  ",
+          "y 900  ",
+          "y 900  ",
+          "x 200 200 2",
+          "y 200  ",
+          "y 200  ",
+          "x 900 899 3",
+          "y 900  ",
+          "y 900  ",
+          "y 200  ",
+          "y 900  ",
+          "x 200 202 2",
+          "x 900 900 1",
+          "x 900 904 1",
+          "y 900  ",
+          "x 200 201 2",
+          "y 900  ",
+          "x 900 899 2",
+          "x 200 197 2",
+          "x 900 897 2",
+          "x 200 199 2"
+        ]
+      }
+    },
+    "draws/uniq-group-keeps-a-number-on-the-row-it-was-drawn-around": {
+      "engine2": {
+        "refused": "uniq \"A × B\" is too tight to repair without holding the whole table (8 row(s) couldn't be placed) — run without mode=\"stream\" so the in-memory engine can arrange it."
+      },
+      "engine3": {
+        "refused": "uniq \"A × B\" is too tight to repair without holding the whole table (8 row(s) couldn't be placed) — and engine 3 was asked for by name, so it refuses rather than quietly running another engine. Remove the engine choice to let a uniq this tight go to the in-memory engine, which is what has been happening here all along."
+      }
+    },
+    "draws/uniq-group-around-a-column-that-hardly-repeats": {
+      "engine2": {
+        "refused": "uniq \"A × B\" is too tight to repair without holding the whole table (3 row(s) couldn't be placed) — run without mode=\"stream\" so the in-memory engine can arrange it."
+      },
+      "engine3": {
+        "refused": "uniq \"A × B\" is too tight to repair without holding the whole table (3 row(s) couldn't be placed) — and engine 3 was asked for by name, so it refuses rather than quietly running another engine. Remove the engine choice to let a uniq this tight go to the in-memory engine, which is what has been happening here all along."
+      }
+    },
+    "draws/uniq-group-with-one-value-in-two-blocks": {
+      "engine2": {
+        "refused": "uniq \"A × B\" is too tight to repair without holding the whole table (17 row(s) couldn't be placed) — run without mode=\"stream\" so the in-memory engine can arrange it."
+      },
+      "engine3": {
+        "refused": "uniq \"A × B\" is too tight to repair without holding the whole table (17 row(s) couldn't be placed) — and engine 3 was asked for by name, so it refuses rather than quietly running another engine. Remove the engine choice to let a uniq this tight go to the in-memory engine, which is what has been happening here all along."
+      }
+    },
+    "draws/uniq-record-with-an-address-from-a-column": {
+      "engine2": {
+        "refused": "stream mode: uniq (a whole-column rearrangement) (\"P\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "male Dexter 1",
+          "male Marcus 1",
+          "female Diana 1",
+          "male Daniel 1",
+          "female Mildred 1",
+          "male Norris 1",
+          "male Shannon 1",
+          "male Jacob 1",
+          "male Eli 2",
+          "male Jacob 2",
+          "female Lillian 1",
+          "female Constance 1",
+          "male Gordon 1",
+          "female Alice 2",
+          "female Jasmine 1",
+          "female Virginia 2",
+          "female Dorothy 1",
+          "female Myrtle 2",
+          "male Brian 2",
+          "female Amelia 1",
+          "female Beverly 2",
+          "male Michael 1",
+          "female Londyn 1",
+          "female Diana 2",
+          "female Eva 2",
+          "female Karen 1",
+          "male Danny 1",
+          "male Justin 2",
+          "male John 1",
+          "female Camryn 2",
+          "male Michael 2",
+          "female Anna 1",
+          "male Jonathan 2",
+          "male Richard 1",
+          "male Robert 2",
+          "male Evan 1",
+          "female Betty 2",
+          "female Annie 1",
+          "female Barbara 2",
+          "male Demetrius 2"
         ]
       }
     },

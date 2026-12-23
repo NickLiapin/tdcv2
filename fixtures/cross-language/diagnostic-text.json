@@ -2464,7 +2464,7 @@
       {
         "code": "TDC240",
         "message": "\"G\" in value= is not a sequence declared above this one",
-        "hint": "It is read while this column is being built, so the column it names has to come first."
+        "hint": "An address is looked up with the values of columns that already exist, so the columns it reads have to come first."
       }
     ],
     "draws.json/address-names-no-column": [
@@ -2479,7 +2479,7 @@
       {
         "code": "TDC240",
         "message": "\"R.g\" in value= is not a sequence declared above this one",
-        "hint": "It is read while this column is being built, so the column it names has to come first."
+        "hint": "An address is looked up with the values of columns that already exist, so the columns it reads have to come first."
       }
     ],
     "draws.json/address-names-a-record": [
@@ -2522,13 +2522,6 @@
       {
         "code": "TDC218",
         "message": "uniq=\"true\" is not allowed on <sequence name=\"M\">: the pack it draws from is named by another column, so the rows draw from different lists and there is no one list to draw without replacement",
-        "hint": "Wrap the sequences whose combination must not repeat in <uniq>…</uniq>: the group keeps each value on a row that names its pack."
-      }
-    ],
-    "draws.json/uniq-on-a-record-with-an-address-from-a-column": [
-      {
-        "code": "TDC218",
-        "message": "uniq=\"true\" is not allowed on <sequence name=\"C\">: the pack it draws from is named by another column, so the rows draw from different lists and there is no one list to draw without replacement",
         "hint": "Wrap the sequences whose combination must not repeat in <uniq>…</uniq>: the group keeps each value on a row that names its pack."
       }
     ],
@@ -7901,6 +7894,241 @@
         "code": "TDC268",
         "message": "<gen type=\"pool\"> publishes a whole MEMBER as Ref.field columns, so it cannot sit inside a <case>",
         "hint": "Draw the member in a <sequence> of its own — <sequence name=\"Doc\"><gen type=\"pool\" value=\"Doctors\"/></sequence> — and read its fields where they are needed: ${{Doc.name}}."
+      }
+    ],
+    "mutations.json/draws--regex-offset-counts-characters--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"colour\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"column\"?"
+      },
+      {
+        "code": "TDC097",
+        "message": "invalid regex generator pattern: regex: unbounded \"*\" quantifier is not allowed; use \"{0,n}\" at offset 2",
+        "hint": "Use finite regex: bounded quantifiers such as {n} or {n,m}; unbounded *, +, and {n,} are rejected."
+      }
+    ],
+    "mutations.json/draws--advanced-regex-offset-counts-characters--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"sede\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"seed\"?"
+      },
+      {
+        "code": "TDC309",
+        "message": "<env> has no seed=, so every run draws a different file",
+        "hint": "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, in all five implementations. Leave it out only when fresh data each time is the point."
+      },
+      {
+        "code": "TDC130",
+        "message": "invalid advanced_regex generator pattern: advanced_regex: unbounded \"+\" quantifier is not allowed; use \"{1,n}\" at offset 5",
+        "hint": "Use finite advanced regex. Weighted choice syntax is (?%{70:A;30:B}); branch percentages must sum to 100."
+      }
+    ],
+    "mutations.json/draws--regex-letter-a-with-a-backslash--misspell-tag": [
+      {
+        "code": "TDC097",
+        "message": "invalid regex generator pattern: regex: unknown escape \"\\a\" — write the letter without the backslash, or \\xHH or \\uHHHH for a character by its code at offset 3",
+        "hint": "Use finite regex: bounded quantifiers such as {n} or {n,m}; unbounded *, +, and {n,} are rejected."
+      },
+      {
+        "code": "TDC013",
+        "message": "<lnie> is not allowed directly inside <block>",
+        "hint": "Allowed inside <block>: group, line."
+      }
+    ],
+    "mutations.json/draws--regex-letter-a-with-a-backslash-in-a-class--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"A\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/draws--advanced-regex-letter-a-with-a-backslash--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<line> has no \"colour\" attribute",
+        "hint": "Attributes of <line>: comment, each, if."
+      },
+      {
+        "code": "TDC130",
+        "message": "invalid advanced_regex generator pattern: advanced_regex: unknown escape \"\\a\" — write the letter without the backslash, or \\xHH or \\uHHHH for a character by its code at offset 3",
+        "hint": "Use finite advanced regex. Weighted choice syntax is (?%{70:A;30:B}); branch percentages must sum to 100."
+      }
+    ],
+    "mutations.json/draws--filter-reads-a-column-below--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"tyep\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"type\"?"
+      },
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"B\" in filter= is not a sequence declared above this one",
+        "hint": "Declared above: A."
+      }
+    ],
+    "mutations.json/draws--filter-reads-its-own-reference--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"conut\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"count\"?"
+      },
+      {
+        "code": "TDC240",
+        "message": "\"R\" in filter= is not a sequence declared above this one",
+        "hint": "It is read while this column is being built, so the column it names has to come first."
+      }
+    ],
+    "mutations.json/draws--two-filters-that-read-each-other--double-sequence": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"d\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"Q\" in filter= is not a sequence declared above this one",
+        "hint": "It is read while this column is being built, so the column it names has to come first."
+      }
+    ],
+    "mutations.json/draws--filter-in-a-pool-reads-a-field-below--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"fliter\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"filter\"?"
+      }
+    ],
+    "mutations.json/draws--filter-that-calls-a-function-on-a-column-below--misspell-tag": [
+      {
+        "code": "TDC240",
+        "message": "\"B\" in filter= is not a sequence declared above this one",
+        "hint": "It is read while this column is being built, so the column it names has to come first."
+      },
+      {
+        "code": "TDC010",
+        "message": "unknown child of <sequence>: \"<gne>\"",
+        "hint": "Allowed inside <sequence>: compute, data, distinct, gen.",
+        "suggestion": "did you mean \"<gen>\"?"
+      }
+    ],
+    "mutations.json/draws--address-names-a-column-below--misspell-tag": [],
+    "mutations.json/draws--address-names-no-column--double-sequence": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"Gender\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"Gendr\" in value= is not a sequence declared above this one",
+        "hint": "Declared above: Gender, Gender.",
+        "suggestion": "did you mean \"Gender\"?"
+      }
+    ],
+    "mutations.json/draws--address-names-a-field-of-its-own-record--drop-attribute": [
+      {
+        "code": "TDC050",
+        "message": "<gen type=\"text\"> requires a \"value\" attribute",
+        "hint": "Provide comma-separated values, e.g. value=\"Male,Female\"."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"R.g\" in value= is not a sequence declared above this one",
+        "hint": "An address is looked up with the values of columns that already exist, so the columns it reads have to come first."
+      }
+    ],
+    "mutations.json/draws--address-names-a-record--garble-value": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC229",
+        "message": "\"K\" in value= is a record of several fields — it has no value of its own to put in an address",
+        "hint": "Name one of its fields: ${{K.a}}, ${{K.b}}."
+      }
+    ],
+    "mutations.json/draws--a-case-prints-a-column-below--drop-attribute": [
+      {
+        "code": "TDC133",
+        "message": "<switch> is missing a required \"on\" attribute",
+        "hint": "Name the subject sequence to look up, e.g. <switch name=\"Currency\" on=\"Country\">."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"B\" in <data> is not a sequence declared above this one",
+        "hint": "Declared above: K."
+      }
+    ],
+    "mutations.json/draws--a-case-in-a-pool-prints-a-column-of-the-run--drop-gen": [
+      {
+        "code": "TDC193",
+        "message": "\"f\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output.",
+        "suggestion": "did you mean \"m\"?"
+      },
+      {
+        "code": "TDC231",
+        "message": "pool \"A\" is never drawn from",
+        "hint": "A pool is built in full before the first row and kept in memory for the whole run, so an unread one costs its members for nothing. Read it with <gen type=\"pool\" value=\"A\"/>, or remove it."
+      },
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"R\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"R.m\" — \"R\" has no fields, so this would be printed literally",
+        "hint": "Reference it as ${{R}}. Only a compound or composed <sequence> has fields to address after a dot — a <mix>, a <switch> and a built-in have none."
+      }
+    ],
+    "mutations.json/draws--a-case-in-a-pool-prints-a-whole-member--move-sequence-last": [
+      {
+        "code": "TDC229",
+        "message": "\"payer\" draws a whole member from a pool — it has no value of its own to print",
+        "hint": "Read one of its fields: ${{payer.field}}."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"payer.n\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/draws--a-parameter-reads-a-field-of-its-own-record--drop-gen": [
+      {
+        "code": "TDC240",
+        "message": "\"K\" in mean= is not a sequence declared above this one",
+        "hint": "A parameter reads columns that already exist, so the columns it reads have to come first."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"K.a\" is not a field of \"K\" — it would be printed literally",
+        "hint": "Fields of \"K\": b.",
+        "suggestion": "did you mean \"K.b\"?"
+      }
+    ],
+    "mutations.json/draws--uniq-on-an-address-from-a-column--move-sequence-last": [
+      {
+        "code": "TDC218",
+        "message": "uniq=\"true\" is not allowed on <sequence name=\"M\">: the pack it draws from is named by another column, so the rows draw from different lists and there is no one list to draw without replacement",
+        "hint": "Wrap the sequences whose combination must not repeat in <uniq>…</uniq>: the group keeps each value on a row that names its pack."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"Brand\" in value= is not a sequence declared above this one",
+        "hint": "An address is looked up with the values of columns that already exist, so the columns it reads have to come first."
       }
     ],
     "mutations.json/dsl-version--the-current-dialect-is-accepted--double-sequence": [
@@ -13506,9 +13734,9 @@
         "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
       },
       {
-        "code": "TDC193",
-        "message": "\"y\" is not a declared sequence — it would be printed literally",
-        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+        "code": "TDC240",
+        "message": "\"y\" in <data> is not a sequence declared above this one",
+        "hint": "It is read while this column is being built, so the column it names has to come first."
       }
     ],
     "mutations.json/validator--an-address-of-a-column-nobody-declared--drop-attribute": [
@@ -13906,96 +14134,6 @@
         "code": "TDC015",
         "message": "<line> has no \"colour\" attribute",
         "hint": "Attributes of <line>: comment, each, if."
-      }
-    ],
-    "mutations.json/validator--an-address-with-a-column-in-it-cannot-be-a-field-of-a-record--drop-attribute": [
-      {
-        "code": "TDC030",
-        "message": "<sequence> is missing a required \"name\" attribute",
-        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
-      },
-      {
-        "code": "TDC295",
-        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot be a field of a compound <sequence>",
-        "hint": "Declare it as a <sequence> of its own and put it into the record where the record is printed: <data>${{Model}}</data>."
-      },
-      {
-        "code": "TDC240",
-        "message": "\"B\" in value= is not a sequence declared above this one",
-        "hint": "An address is looked up with the values of columns that already exist, so the columns it reads have to come first."
-      },
-      {
-        "code": "TDC193",
-        "message": "\"B\" is not a declared sequence — it would be printed literally",
-        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output.",
-        "suggestion": "did you mean \"A\"?"
-      }
-    ],
-    "mutations.json/validator--an-address-with-a-column-in-it-cannot-be-a-part-of-a-value--garble-value": [
-      {
-        "code": "TDC071",
-        "message": "unknown template path \"?? 1..x\"",
-        "hint": "Known paths: person.male.firstName, person.female.firstName, person.lastName, person.male.diagnosis, person.female.diagnosis, person.gender, … (3 more)."
-      }
-    ],
-    "mutations.json/validator--an-address-with-a-column-in-it-cannot-be-an-if-branch--drop-attribute": [
-      {
-        "code": "TDC295",
-        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot carry if=",
-        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
-      },
-      {
-        "code": "TDC040",
-        "message": "<gen> is missing a required \"type\" attribute",
-        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
-      }
-    ],
-    "mutations.json/validator--an-address-with-a-column-in-it-cannot-be-the-fallback-branch--misspell-tag": [
-      {
-        "code": "TDC010",
-        "message": "unknown child of <env>: \"<sqeuence>\"",
-        "hint": "Allowed inside <env>: after, after_block, after_line, assert, before, before_block, … (9 more).",
-        "suggestion": "did you mean \"<sequence>\"?"
-      },
-      {
-        "code": "TDC295",
-        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot be the fallback branch of a conditional sequence",
-        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
-      },
-      {
-        "code": "TDC240",
-        "message": "\"B\" in value= is not a sequence declared above this one",
-        "hint": "An address is looked up with the values of columns that already exist, so the columns it reads have to come first."
-      },
-      {
-        "code": "TDC193",
-        "message": "\"B\" is not a declared sequence — it would be printed literally",
-        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output.",
-        "suggestion": "did you mean \"A\"?"
-      }
-    ],
-    "mutations.json/validator--an-address-with-a-column-in-it-cannot-be-a-case-of-a-mix--drop-gen": [
-      {
-        "code": "TDC036",
-        "message": "<sequence name=\"B\"> has no <gen> child",
-        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
-      },
-      {
-        "code": "TDC295",
-        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot sit inside a <case>",
-        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
-      }
-    ],
-    "mutations.json/validator--an-address-with-a-column-in-it-cannot-be-a-default-of-a-switch--garble-value": [
-      {
-        "code": "TDC134",
-        "message": "<switch on=\"?? 1..x\"> refers to an unknown sequence",
-        "hint": "The `on` subject must be a sequence declared earlier in the same <env>."
-      },
-      {
-        "code": "TDC295",
-        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot sit inside a <case>",
-        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
       }
     ],
     "mutations.json/validator--a-column-of-its-own-may-have-one-and-a-case-reads-it--double-sequence": [
@@ -18782,6 +18920,217 @@
         "code": "TDC268",
         "message": "<gen type=\"pool\"> publishes a whole MEMBER as Ref.field columns, so it cannot sit inside a <case>",
         "hint": "Draw the member in a <sequence> of its own — <sequence name=\"Doc\"><gen type=\"pool\" value=\"Doctors\"/></sequence> — and read its fields where they are needed: ${{Doc.name}}."
+      }
+    ],
+    "mutations.json/draws--advanced-regex-offset-counts-characters--garble-value--2": [
+      {
+        "code": "TDC130",
+        "message": "invalid advanced_regex generator pattern: advanced_regex: quantifier \"?\" has no target at offset 0",
+        "hint": "Use finite advanced regex. Weighted choice syntax is (?%{70:A;30:B}); branch percentages must sum to 100."
+      }
+    ],
+    "mutations.json/draws--regex-letter-a-with-a-backslash--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"percnt\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq.",
+        "suggestion": "did you mean \"parent\"?"
+      },
+      {
+        "code": "TDC097",
+        "message": "invalid regex generator pattern: regex: unknown escape \"\\a\" — write the letter without the backslash, or \\xHH or \\uHHHH for a character by its code at offset 3",
+        "hint": "Use finite regex: bounded quantifiers such as {n} or {n,m}; unbounded *, +, and {n,} are rejected."
+      }
+    ],
+    "mutations.json/draws--regex-letter-a-with-a-backslash-in-a-class--double-sequence--2": [
+      {
+        "code": "TDC097",
+        "message": "invalid regex generator pattern: regex: unknown escape \"\\a\" — write the letter without the backslash, or \\xHH or \\uHHHH for a character by its code at offset 4",
+        "hint": "Use finite regex: bounded quantifiers such as {n} or {n,m}; unbounded *, +, and {n,} are rejected."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC097",
+        "message": "invalid regex generator pattern: regex: unknown escape \"\\a\" — write the letter without the backslash, or \\xHH or \\uHHHH for a character by its code at offset 4",
+        "hint": "Use finite regex: bounded quantifiers such as {n} or {n,m}; unbounded *, +, and {n,} are rejected."
+      }
+    ],
+    "mutations.json/draws--advanced-regex-letter-a-with-a-backslash--misspell-tag--2": [],
+    "mutations.json/draws--advanced-regex-letter-a-with-a-backslash-in-a-class--drop-attribute--2": [
+      {
+        "code": "TDC130",
+        "message": "invalid advanced_regex generator pattern: advanced_regex: unknown escape \"\\a\" — write the letter without the backslash, or \\xHH or \\uHHHH for a character by its code at offset 4",
+        "hint": "Use finite advanced regex. Weighted choice syntax is (?%{70:A;30:B}); branch percentages must sum to 100."
+      }
+    ],
+    "mutations.json/draws--filter-reads-a-column-below--move-sequence-last--2": [],
+    "mutations.json/draws--filter-reads-its-own-reference--drop-gen--2": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"d\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"R\" in filter= is not a sequence declared above this one",
+        "hint": "It is read while this column is being built, so the column it names has to come first."
+      }
+    ],
+    "mutations.json/draws--two-filters-that-read-each-other--garble-value--2": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC240",
+        "message": "\"Q\" in filter= is not a sequence declared above this one",
+        "hint": "It is read while this column is being built, so the column it names has to come first."
+      }
+    ],
+    "mutations.json/draws--filter-in-a-pool-reads-a-field-below--garble-value--2": [
+      {
+        "code": "TDC240",
+        "message": "\"B\" in filter= is not a sequence declared above this one",
+        "hint": "It is read while this column is being built, so the column it names has to come first."
+      },
+      {
+        "code": "TDC231",
+        "message": "pool \"Z\" is never drawn from",
+        "hint": "A pool is built in full before the first row and kept in memory for the whole run, so an unread one costs its members for nothing. Read it with <gen type=\"pool\" value=\"Z\"/>, or remove it."
+      },
+      {
+        "code": "TDC224",
+        "message": "<gen type=\"pool\"> draws from \"?? 1..x\", which is not a declared pool",
+        "hint": "Declared pools: P, Z."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"W.B\" — \"W\" has no fields, so this would be printed literally",
+        "hint": "Reference it as ${{W}}. Only a compound or composed <sequence> has fields to address after a dot — a <mix>, a <switch> and a built-in have none."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"W.R.i\" — \"W\" has no fields, so this would be printed literally",
+        "hint": "Reference it as ${{W}}. Only a compound or composed <sequence> has fields to address after a dot — a <mix>, a <switch> and a built-in have none."
+      }
+    ],
+    "mutations.json/draws--filter-that-calls-a-function-on-a-column-below--double-sequence--2": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"d\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"B\" in filter= is not a sequence declared above this one",
+        "hint": "It is read while this column is being built, so the column it names has to come first."
+      }
+    ],
+    "mutations.json/draws--address-names-a-column-below--misspell-tag--2": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <env>: \"<sqeuence>\"",
+        "hint": "Allowed inside <env>: after, after_block, after_line, assert, before, before_block, … (9 more).",
+        "suggestion": "did you mean \"<sequence>\"?"
+      },
+      {
+        "code": "TDC193",
+        "message": "\"N\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output.",
+        "suggestion": "did you mean \"G\"?"
+      }
+    ],
+    "mutations.json/draws--address-names-no-column--garble-value--2": [
+      {
+        "code": "TDC071",
+        "message": "unknown template path \"?? 1..x\"",
+        "hint": "Known paths: person.male.firstName, person.female.firstName, person.lastName, person.male.diagnosis, person.female.diagnosis, person.gender, … (3 more)."
+      }
+    ],
+    "mutations.json/draws--address-names-a-field-of-its-own-record--misspell-tag--2": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <env>: \"<sqeuence>\"",
+        "hint": "Allowed inside <env>: after, after_block, after_line, assert, before, before_block, … (9 more).",
+        "suggestion": "did you mean \"<sequence>\"?"
+      },
+      {
+        "code": "TDC193",
+        "message": "\"R.g\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"R.n\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/draws--address-names-a-record--misspell-tag--2": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <sequence>: \"<gne>\"",
+        "hint": "Allowed inside <sequence>: compute, data, distinct, gen.",
+        "suggestion": "did you mean \"<gen>\"?"
+      }
+    ],
+    "mutations.json/draws--a-case-prints-a-column-below--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"locla\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"local\"?"
+      },
+      {
+        "code": "TDC240",
+        "message": "\"B\" in <data> is not a sequence declared above this one",
+        "hint": "Declared above: K."
+      }
+    ],
+    "mutations.json/draws--a-case-in-a-pool-prints-a-column-of-the-run--drop-gen--2": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"f\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"f\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output.",
+        "suggestion": "did you mean \"m\"?"
+      }
+    ],
+    "mutations.json/draws--a-case-in-a-pool-prints-a-whole-member--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"if\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq."
+      },
+      {
+        "code": "TDC229",
+        "message": "\"payer\" draws a whole member from a pool — it has no value of its own to print",
+        "hint": "Read a field: ${{payer.n}}."
+      }
+    ],
+    "mutations.json/draws--a-parameter-reads-a-field-of-its-own-record--misspell-tag--2": [],
+    "mutations.json/draws--uniq-on-an-address-from-a-column--drop-attribute--2": [
+      {
+        "code": "TDC218",
+        "message": "uniq=\"true\" is not allowed on <sequence name=\"M\">: its values cannot be enumerated (type=\"\") — uniq on a simple sequence supports text lists, template packs, file columns, plain integer ranges, regex and advanced_regex patterns",
+        "hint": "A counter never repeats, so build the value around one instead of asking for uniq=: <sequence name=\"Email\"><data>user</data><gen type=\"increment\"/><data>@example.test</data></sequence>. Or draw from something that lists its values — a text list, a value-list pack, a file column, a plain integer range, a regex."
+      },
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      },
+      {
+        "code": "TDC263",
+        "message": "${{…}} in value= is not expanded — the braces are literal text here",
+        "hint": "Interpolation reaches the text inside the <data> of a <line>, a <case> or a <default>, and <gen type=\"template\" value=>. To make one column depend on another, read it in an if= condition, or build the value in a <compute> sequence."
       }
     ],
     "mutations.json/dsl-version--the-current-dialect-is-accepted--drop-attribute--2": [],
@@ -24490,9 +24839,9 @@
     "mutations.json/validator--members-of-a-per-row-pool-read-the-row--move-sequence-last--2": [],
     "mutations.json/validator--a-case-in-a-pool-reads-the-members-above--garble-value--2": [
       {
-        "code": "TDC193",
-        "message": "\"y\" is not a declared sequence — it would be printed literally",
-        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+        "code": "TDC240",
+        "message": "\"y\" in <data> is not a sequence declared above this one",
+        "hint": "It is read while this column is being built, so the column it names has to come first."
       }
     ],
     "mutations.json/validator--an-address-of-a-column-nobody-declared--misspell-tag--2": [
@@ -24641,6 +24990,11 @@
       }
     ],
     "mutations.json/validator--a-quoted-value-is-never-a-column--move-sequence-last--2": [
+      {
+        "code": "TDC240",
+        "message": "\"f\" in filter= is not a sequence declared above this one",
+        "hint": "Declared above: West."
+      },
       {
         "code": "TDC193",
         "message": "\"R.f\" is not a field of \"R\" — it would be printed literally",
@@ -24880,78 +25234,6 @@
         "code": "TDC015",
         "message": "<line> has no \"percnt\" attribute",
         "hint": "Attributes of <line>: comment, each, if."
-      }
-    ],
-    "mutations.json/validator--an-address-with-a-column-in-it-cannot-be-a-field-of-a-record--drop-attribute--2": [
-      {
-        "code": "TDC295",
-        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot be one part of a composed <sequence>",
-        "hint": "Declare it as a <sequence> of its own and put it into the record where the record is printed: <data>${{Model}}</data>."
-      },
-      {
-        "code": "TDC193",
-        "message": "\"A.m\" is not a field of \"A\" — it would be printed literally",
-        "hint": "Fields of \"A\": n.",
-        "suggestion": "did you mean \"A.n\"?"
-      }
-    ],
-    "mutations.json/validator--an-address-with-a-column-in-it-cannot-be-a-part-of-a-value--drop-attribute--2": [
-      {
-        "code": "TDC030",
-        "message": "<sequence> is missing a required \"name\" attribute",
-        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
-      },
-      {
-        "code": "TDC295",
-        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot be one part of a composed <sequence>",
-        "hint": "Declare it as a <sequence> of its own and put it into the record where the record is printed: <data>${{Model}}</data>."
-      },
-      {
-        "code": "TDC193",
-        "message": "\"A\" is not a declared sequence — it would be printed literally",
-        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output.",
-        "suggestion": "did you mean \"B\"?"
-      }
-    ],
-    "mutations.json/validator--an-address-with-a-column-in-it-cannot-be-an-if-branch--move-sequence-last--2": [
-      {
-        "code": "TDC295",
-        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot carry if=",
-        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
-      },
-      {
-        "code": "TDC240",
-        "message": "\"B\" in value= is not a sequence declared above this one",
-        "hint": "An address is looked up with the values of columns that already exist, so the columns it reads have to come first."
-      }
-    ],
-    "mutations.json/validator--an-address-with-a-column-in-it-cannot-be-the-fallback-branch--double-sequence--2": [
-      {
-        "code": "TDC295",
-        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot be the fallback branch of a conditional sequence",
-        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
-      },
-      {
-        "code": "TDC032",
-        "message": "duplicate sequence name \"A\"",
-        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
-      },
-      {
-        "code": "TDC295",
-        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot be the fallback branch of a conditional sequence",
-        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
-      }
-    ],
-    "mutations.json/validator--an-address-with-a-column-in-it-cannot-be-a-case-of-a-mix--drop-attribute--2": [
-      {
-        "code": "TDC070",
-        "message": "<gen type=\"template\"> requires a \"value\" attribute",
-        "hint": "Use a known template path, e.g. person.male.firstName, person.female.firstName, person.lastName, … (6 more)."
-      },
-      {
-        "code": "TDC295",
-        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot sit inside a <case>",
-        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
       }
     ],
     "mutations.json/validator--a-column-of-its-own-may-have-one-and-a-case-reads-it--double-sequence--2": [
@@ -27425,9 +27707,9 @@
     "validator.json/members-of-a-per-row-pool-read-the-row": [],
     "validator.json/a-case-in-a-pool-reads-the-members-above": [
       {
-        "code": "TDC193",
-        "message": "\"y\" is not a declared sequence — it would be printed literally",
-        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+        "code": "TDC240",
+        "message": "\"y\" in <data> is not a sequence declared above this one",
+        "hint": "It is read while this column is being built, so the column it names has to come first."
       }
     ],
     "validator.json/an-address-of-a-column-nobody-declared": [
@@ -27647,48 +27929,6 @@
       }
     ],
     "validator.json/a-uniq-group-that-cannot-be-counted": [],
-    "validator.json/an-address-with-a-column-in-it-cannot-be-a-field-of-a-record": [
-      {
-        "code": "TDC295",
-        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot be a field of a compound <sequence>",
-        "hint": "Declare it as a <sequence> of its own and put it into the record where the record is printed: <data>${{Model}}</data>."
-      }
-    ],
-    "validator.json/an-address-with-a-column-in-it-cannot-be-a-part-of-a-value": [
-      {
-        "code": "TDC295",
-        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot be one part of a composed <sequence>",
-        "hint": "Declare it as a <sequence> of its own and put it into the record where the record is printed: <data>${{Model}}</data>."
-      }
-    ],
-    "validator.json/an-address-with-a-column-in-it-cannot-be-an-if-branch": [
-      {
-        "code": "TDC295",
-        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot carry if=",
-        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
-      }
-    ],
-    "validator.json/an-address-with-a-column-in-it-cannot-be-the-fallback-branch": [
-      {
-        "code": "TDC295",
-        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot be the fallback branch of a conditional sequence",
-        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
-      }
-    ],
-    "validator.json/an-address-with-a-column-in-it-cannot-be-a-case-of-a-mix": [
-      {
-        "code": "TDC295",
-        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot sit inside a <case>",
-        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
-      }
-    ],
-    "validator.json/an-address-with-a-column-in-it-cannot-be-a-default-of-a-switch": [
-      {
-        "code": "TDC295",
-        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot sit inside a <case>",
-        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
-      }
-    ],
     "validator.json/a-column-of-its-own-may-have-one-and-a-case-reads-it": [],
     "validator.json/a-count-in-powers-of-ten-is-not-a-whole-number": [
       {
