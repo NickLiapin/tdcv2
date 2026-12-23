@@ -41,6 +41,7 @@ import {
 } from '../date/calendar.js';
 import type { ColumnOffset, OffsetSpec } from '../date/calendar.js';
 import { parentRowFilter } from './assemble.js';
+import { drawIndex } from '../prng/random.js';
 import { seekableGen } from '../prng/seekable.js';
 import { sequenceInstantAt, sequenceValueAt } from './types.js';
 import type { Sequence, SequenceSpec } from './types.js';
@@ -262,13 +263,12 @@ export function offsetSteps(offset: OffsetSpec, seed: string, column: string, i:
  * How many steps this row moves.
  *
  * A fixed offset takes no draw, which is what lets `plus="7d"` be added to a
- * config without shifting any other column. A range takes exactly one, so the
- * cost is the same as any other single-value generator.
+ * config without shifting any other column. A range takes one, or two when it holds
+ * more steps than one draw can name (see `drawIndex`).
  */
 export function drawSteps(offset: OffsetSpec, prng: () => number): number {
   if (offset.lo === offset.hi) return offset.lo;
-  const span = offset.hi - offset.lo + 1;
-  return offset.lo + Math.min(span - 1, Math.floor(prng() * span));
+  return offset.lo + drawIndex(offset.hi - offset.lo + 1, prng);
 }
 
 /**

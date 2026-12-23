@@ -350,6 +350,13 @@
       "description": "The other way round: the run's column above draws red or blue, the member of that name is a number.",
       "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"color\"><gen type=\"text\" value=\"red,blue\"/></sequence><pool name=\"P\" count=\"4\"><sequence name=\"color\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"H\" parent=\"color.3\"><gen type=\"text\" value=\"three\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence></env><block><line><data>${{color}} ${{R.color}} ${{R.H}}</data></line></block></tdc>",
       "expected": []
+    },
+    {
+      "name": "a-unique-range-outside-64-bits",
+      "demonstrates": "TDC081",
+      "description": "The bound is past 64 bits, so there is no range to draw from without repeats either.",
+      "config": "<tdc><env count=\"3\" seed=\"wide\" local=\"en\" mode=\"memory\"><sequence name=\"A\" uniq=\"true\"><gen type=\"number\" value=\"1..99999999999999999999\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC218 1:82", "error TDC081 1:114"]
     }
   ]
 }

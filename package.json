@@ -30,6 +30,7 @@
     "generate:parsers": "node scripts/generate-parsers.mjs",
     "fixtures:filters": "node typescript/scripts/filter-vectors.mjs",
     "fixtures:numbers": "node typescript/scripts/number-vectors.mjs",
+    "fixtures:ranges": "node typescript/scripts/range-vectors.mjs",
     "audit:fixtures": "node scripts/audit-fixture-coverage.mjs",
     "audit:docs-five-ways": "node scripts/audit-doc-examples-five-ways.mjs",
     "scenarios": "node scripts/scenarios.mjs",

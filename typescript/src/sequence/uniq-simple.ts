@@ -13,12 +13,15 @@
  * thing this module never does is the old behavior: accept the attribute and
  * quietly ignore it.
  *
- * Draw budget: exactly one PRNG draw per row, whatever the pool — part of the
- * cross-language contract, like every other generator's budget.
+ * Draw budget: one PRNG draw per pick from a listed pool — part of the
+ * cross-language contract, like every other generator's budget. A range and a
+ * pattern draw again on a repeat, off the column's own stream.
  */
 
 import { resolveExistingDataSourcePath } from '../data-source/index.js';
 import { loadCsvColumnFile, loadListFile } from '../generators/file.js';
+import { drawFrom, spanOf } from '../generators/int-range.js';
+import { parseNumberRanges, type NumberRange } from '../generators/number.js';
 import { loadWeightedValues, weightColumnOf } from '../generators/weighted.js';
 import { resolvePackAddress } from '../data-pack/index.js';
 import { planAdvancedRegexColumn } from '../generators/advanced-regex-plan.js';
@@ -148,19 +151,18 @@ function uniqueNumbers(name: string, gen: GenSpec, count: number, prng: () => nu
   if (!range) {
     throw new Error(`uniq: sequence "${name}" — ${uniqUnsupportedReason(gen) ?? ''}`);
   }
-  const [lo, hi] = range;
-  const size = hi - lo + 1;
-  if (size < count) {
+  const span = spanOf(range.min, range.max);
+  if (span.size < count) {
     throw new Error(
       `uniq: sequence "${name}" cannot produce ${String(count)} unique values — the range ` +
-        `${String(lo)}..${String(hi)} holds only ${String(size)} integers. Widen the range, ` +
+        `${String(range.min)}..${String(range.max)} holds only ${String(span.size)} integers. Widen the range, ` +
         'or lower the count.',
     );
   }
-  const seen = new Set<number>();
+  const seen = new Set<number | bigint>();
   const out: string[] = [];
   while (out.length < count) {
-    const n = lo + Math.floor(prng() * size);
+    const n = drawFrom(span, prng);
     if (seen.has(n)) continue;
     seen.add(n);
     out.push(String(n));
@@ -356,16 +358,18 @@ function stallLimit(space: number, produced: number): number {
 }
 
 /** The `a..b` integer range of a plain number gen, or `undefined`. */
-function plainIntRange(gen: GenSpec): [number, number] | undefined {
+function plainIntRange(gen: GenSpec): NumberRange | undefined {
   if (gen.type !== 'number') return undefined;
   for (const blocked of ['distribution', 'decimals', 'include', 'exclude', 'first_zero']) {
     if ((gen.attrs[blocked] ?? '').trim() !== '') return undefined;
   }
-  const m = /^\s*(-?\d+)\s*\.\.\s*(-?\d+)\s*$/.exec(gen.attrs['value'] ?? '');
-  if (!m) return undefined;
-  const lo = Number(m[1]);
-  const hi = Number(m[2]);
-  return lo <= hi ? [lo, hi] : undefined;
+  const value = gen.attrs['value'] ?? '';
+  if (!/^\s*-?\d+\s*\.\.\s*-?\d+\s*$/.test(value)) return undefined;
+  try {
+    return parseNumberRanges(value)[0];
+  } catch {
+    return undefined; // reversed, or outside 64 bits: the validator's to report
+  }
 }
 
 /** Whether the gen's values can be listed up front (with weights). */

@@ -31,6 +31,7 @@ import {
   type PlainDateTime,
   type StepSpec,
 } from '../date/index.js';
+import { drawIndex } from '../prng/random.js';
 import type { AttrMap } from '../processor/attrs.js';
 
 import type { Generator } from './generator.js';
@@ -328,7 +329,7 @@ function pickRangeDate(plan: DatePlan, prng: () => number): PlainDateTime {
 }
 
 function randomIntegerInclusive(prng: () => number, min: number, max: number): number {
-  return Math.floor(prng() * (max - min + 1) + min);
+  return min + drawIndex(max - min + 1, prng);
 }
 
 function parseAge(raw: string | number | undefined, fallback: number, name: string): number {

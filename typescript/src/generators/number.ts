@@ -302,11 +302,9 @@ export function parseNumberDecimals(raw: number | string | undefined): number {
  * A uniform draw over the DECIMAL grid of a range.
  *
  * Scaling the bounds by 10^decimals and drawing one integer keeps the draw
- * uniform over every representable value and costs exactly one PRNG call — the
- * same budget an integer draw has, so nothing about seekability changes.
- * Drawing the whole part and a fraction separately would double the budget and
- * bias the endpoints. The integer is printed with the point put back, so the last
- * decimal is as exact as the first however large the range.
+ * uniform over every representable value; drawing the whole part and a fraction
+ * separately would bias the endpoints. The integer is printed with the point put
+ * back, so the last decimal is as exact as the first however large the range.
  */
 function randomDecimalFromRanges(
   ranges: readonly NumberRange[],
