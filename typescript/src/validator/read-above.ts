@@ -25,7 +25,9 @@ import type {
 } from '../generated/TDCParser.js';
 import { formatCandidates } from '../errors/suggestions.js';
 
+import { checkRecordRead } from './expr-reads.js';
 import { BUILTIN_SEQUENCES } from './known.js';
+import { checkTableRead, listSubject } from './pool-reads.js';
 
 /** What the walk knows about names at the place being checked. */
 export interface NameScopeCtx {
@@ -113,8 +115,17 @@ export function addressColumns(address: string): string[] {
 export interface PendingFilterRead {
   readonly at: number;
   readonly gen: OpenCloseElementContext | SelfClosingElementContext;
-  readonly name: string;
+  readonly read: FilterRead;
   readonly scope: NameScope;
+  /** Of the names in scope, the records. They leave with the pool a filter stands in. */
+  readonly records: readonly string[];
+  readonly tables: readonly string[];
+}
+
+export interface FilterRead {
+  readonly name: string;
+  /** Where a function wants a list: `count(Doctor)`. */
+  readonly listed: boolean;
 }
 
 /**
@@ -122,20 +133,20 @@ export interface PendingFilterRead {
  *
  * Which of them are columns is not known yet: a bare word no sequence has is text, and
  * `filter="clinic == North"` says "northern only". So every name is put aside and only one that
- * turns out to be declared BELOW is reported.
+ * turns out to be declared BELOW, or to be a record read as if it were a value, is reported.
  */
 export function filterReads(
   expr: string,
   poolName: string,
   poolFields: readonly string[],
-): readonly string[] {
+): readonly FilterRead[] {
   let ast: jsep.Expression;
   try {
     ast = jsep(expr);
   } catch {
     return []; // Already reported as TDC100.
   }
-  const found: string[] = [];
+  const found = new Map<string, FilterRead>();
   const chain = (node: jsep.Expression): string | undefined => {
     if (node.type === 'Identifier') return (node as jsep.Identifier).name;
     if (node.type !== 'MemberExpression') return undefined;
@@ -144,25 +155,30 @@ export function filterReads(
     const head = chain(m.object);
     return head === undefined ? undefined : `${head}.${(m.property as jsep.Identifier).name}`;
   };
-  const walk = (node: unknown): void => {
+  const walk = (node: unknown, listed = false): void => {
     if (Array.isArray(node)) {
-      node.forEach(walk);
+      for (const child of node) walk(child);
       return;
     }
     if (node === null || typeof node !== 'object' || !('type' in node)) return;
     const name = chain(node as jsep.Expression);
     if (name !== undefined) {
       const root = rootOf(name);
-      if (root !== poolName && !poolFields.includes(root)) found.push(name);
+      if (root === poolName || poolFields.includes(root) || poolFields.includes(name)) return;
+      found.set(name, { name, listed: listed || found.get(name)?.listed === true });
       return;
     }
-    for (const [key, child] of Object.entries(node)) {
+    if ((node as jsep.Expression).type === 'CallExpression') {
       // The name of a function being called is not a column.
-      if (key !== 'callee') walk(child);
+      const call = node as jsep.CallExpression;
+      const subject = listSubject(call);
+      for (const arg of call.arguments) walk(arg, arg === subject);
+      return;
     }
+    for (const child of Object.values(node)) walk(child);
   };
   walk(ast);
-  return [...new Set(found)];
+  return [...found.values()];
 }
 
 /** The complaints about one put-aside filter read; empty when the name is fine. */
@@ -170,11 +186,18 @@ export function filterReadProblem(
   item: PendingFilterRead,
   declared: readonly string[],
 ): Diagnostic | undefined {
-  const below = declaredBelow(item.name, item.scope, declared);
-  if (below === undefined) return undefined;
+  const { name, listed } = item.read;
+  const { above } = item.scope;
   const attr = item.gen.attr().find((a) => a._attrName?.text === 'filter');
-  const range = attr ? attrValueRange(attr) : nodeRange(item.gen);
-  return notDeclaredAbove(below, 'filter=', item.scope.above, range);
+  const at = attr ? attrValueRange(attr) : nodeRange(item.gen);
+  const below = declaredBelow(name, item.scope, declared);
+  if (below !== undefined) return notDeclaredAbove(below, 'filter=', above, at);
+  const read = { text: name, root: rootOf(name) };
+  if (name === read.root && !listed) return undefined; // a bare word may be meant as text
+  const site = { attribute: 'filter', at, diagnostics: [] as Diagnostic[] };
+  const names = { declared: above, records: item.records, finiteValues: new Map() };
+  if (!checkRecordRead(read, names, site)) checkTableRead(read, listed, item.tables, site);
+  return site.diagnostics[0];
 }
 
 /** A `<data>` inside a `<case>`, put aside until every name is known. */

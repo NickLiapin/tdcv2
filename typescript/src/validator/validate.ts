@@ -160,6 +160,7 @@ import {
   checkGroupMembersOnGroupPools,
   type RowPoolInfo,
 } from './row-pool.js';
+import { poolTables } from './pool-reads.js';
 import { enterPool } from './pool-scope.js';
 import { collectListColumns, ListNames } from './list-names.js';
 
@@ -340,6 +341,7 @@ export function validate(tree: DocumentContext, options: ValidationOptions = {})
     ctx.declaredSequences,
     ctx.valuelessSequences,
     ctx.finiteValues,
+    poolTables(ctx.poolFields, ctx.rowPools),
   );
   runPendingCaseData(
     ctx.pendingCaseData,
@@ -674,6 +676,7 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
         ctx.declaredSequences,
         ctx.pendingExpressions,
         rowColumns,
+        ctx.valuelessSequences,
       );
       leavePool();
       const info = ctx.rowPools.get(poolName);
@@ -697,6 +700,7 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
         ctx.declaredSequences,
         ctx.pendingExpressions,
         undefined,
+        ctx.valuelessSequences,
       );
       leavePool();
       checkPoolIsRead(k.node, poolsRead, ctx.diagnostics);

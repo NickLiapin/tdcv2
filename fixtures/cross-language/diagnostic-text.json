@@ -4131,6 +4131,92 @@
         "hint": "Print it inside <line each=\"P\">, where it is one member's list."
       }
     ],
+    "lists2.json/a-pool-counted-in-a-branch": [
+      {
+        "code": "TDC215",
+        "message": "\"Doctors\" is not a declared sequence — the condition reads it as the literal text \"Doctors\"",
+        "hint": "\"Doctors\" is a pool, a table the rows draw from. Draw a member in a <sequence> with <gen type=\"pool\" value=\"Doctors\"/>, and read a field of that sequence."
+      }
+    ],
+    "lists2.json/a-field-of-a-pool-summed-in-a-line-condition": [
+      {
+        "code": "TDC215",
+        "message": "\"Doctors.age\" is not a declared sequence — the condition reads it as the literal text \"Doctors.age\"",
+        "hint": "\"Doctors\" is a pool, a table the rows draw from. Draw a member in a <sequence> with <gen type=\"pool\" value=\"Doctors\"/>, and read a field of that sequence."
+      }
+    ],
+    "lists2.json/a-pool-counted-in-an-assertion": [
+      {
+        "code": "TDC215",
+        "message": "\"Doctors.age\" is not a declared sequence — the condition reads it as the literal text \"Doctors.age\"",
+        "hint": "\"Doctors\" is a pool, a table the rows draw from. Draw a member in a <sequence> with <gen type=\"pool\" value=\"Doctors\"/>, and read a field of that sequence."
+      }
+    ],
+    "lists2.json/a-pool-counted-by-the-member-of-another": [
+      {
+        "code": "TDC215",
+        "message": "\"Doctors.age\" is not a declared sequence — the condition reads it as the literal text \"Doctors.age\"",
+        "hint": "\"Doctors\" is a pool, a table the rows draw from. Draw a member in a <sequence> with <gen type=\"pool\" value=\"Doctors\"/>, and read a field of that sequence."
+      }
+    ],
+    "lists2.json/a-word-that-is-also-the-name-of-a-pool": [],
+    "lists2.json/the-fields-of-a-drawn-member": [],
+    "lists2.json/a-record-read-by-the-member-of-a-pool-built-in-the-row": [
+      {
+        "code": "TDC215",
+        "message": "\"Doctor\" in if= has no value of its own — it is a group of fields",
+        "hint": "Read one of them: Doctor.age."
+      }
+    ],
+    "lists2.json/an-unknown-field-read-by-the-member-of-a-pool-built-in-the-row": [
+      {
+        "code": "TDC215",
+        "message": "\"Doctor.agee\" is not a field of \"Doctor\" — the condition can never be true",
+        "hint": "Fields of \"Doctor\": age.",
+        "suggestion": "did you mean \"Doctor.age\"?"
+      }
+    ],
+    "lists2.json/the-records-a-member-may-read": [],
+    "lists2.json/a-filter-that-reads-a-field-the-per-row-pool-lacks": [
+      {
+        "code": "TDC215",
+        "message": "\"Lines.qtyy\" in filter= is not a field of \"Lines\"",
+        "hint": "Fields of \"Lines\": qty, _length.",
+        "suggestion": "did you mean \"Lines.qty\"?"
+      }
+    ],
+    "lists2.json/a-filter-that-counts-a-per-row-pool": [
+      {
+        "code": "TDC215",
+        "message": "\"Lines\" in filter= has no value of its own — it is a group of fields",
+        "hint": "Read one of them: Lines.qty, Lines._length."
+      }
+    ],
+    "lists2.json/a-filter-that-counts-another-pool": [
+      {
+        "code": "TDC215",
+        "message": "\"Rooms.no\" is not a declared sequence — the condition reads it as the literal text \"Rooms.no\"",
+        "hint": "\"Rooms\" is a pool, a table the rows draw from. Draw a member in a <sequence> with <gen type=\"pool\" value=\"Rooms\"/>, and read a field of that sequence."
+      }
+    ],
+    "lists2.json/what-a-filter-may-read": [],
+    "lists2.json/a-parameter-no-pack-of-a-dynamic-address-takes": [
+      {
+        "code": "TDC072",
+        "message": "\"decimals\" is not a parameter of \"person.${{G}}.firstName\" — it would be ignored",
+        "hint": "This generator takes no parameters — it produces a fixed shape. Value passed: \"2\"."
+      }
+    ],
+    "lists2.json/a-misspelled-parameter-of-a-dynamic-address": [
+      {
+        "code": "TDC072",
+        "message": "\"olddest\" is not a parameter of \"person.${{G}}\" — it would be ignored",
+        "hint": "Parameters of this generator: oldest, youngest, format, precision.",
+        "suggestion": "did you mean \"oldest\"?"
+      }
+    ],
+    "lists2.json/the-attributes-the-engine-reads-on-a-dynamic-address": [],
+    "lists2.json/a-parameter-some-pack-of-a-dynamic-address-takes": [],
     "misplaced-attrs.json/parent-on-a-gen-instead-of-its-sequence": [
       {
         "code": "TDC015",
@@ -10785,6 +10871,211 @@
         "hint": "Print it inside <line each=\"P\">, where it is one member's list."
       }
     ],
+    "mutations.json/lists2--a-pool-counted-in-a-branch--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"colour\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"Doctors\" is not a declared sequence — the condition reads it as the literal text \"Doctors\"",
+        "hint": "\"Doctors\" is a pool, a table the rows draw from. Draw a member in a <sequence> with <gen type=\"pool\" value=\"Doctors\"/>, and read a field of that sequence."
+      }
+    ],
+    "mutations.json/lists2--a-field-of-a-pool-summed-in-a-line-condition--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"tyep\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"type\"?"
+      },
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"Doctors.age\" is not a declared sequence — the condition reads it as the literal text \"Doctors.age\"",
+        "hint": "\"Doctors\" is a pool, a table the rows draw from. Draw a member in a <sequence> with <gen type=\"pool\" value=\"Doctors\"/>, and read a field of that sequence."
+      }
+    ],
+    "mutations.json/lists2--a-pool-counted-in-an-assertion--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"tpye\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"type\"?"
+      },
+      {
+        "code": "TDC231",
+        "message": "pool \"Doctors\" is never drawn from",
+        "hint": "A pool is built in full before the first row and kept in memory for the whole run, so an unread one costs its members for nothing. Read it with <gen type=\"pool\" value=\"Doctors\"/>, or remove it."
+      },
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"Doctors.age\" is not a declared sequence — the condition reads it as the literal text \"Doctors.age\"",
+        "hint": "\"Doctors\" is a pool, a table the rows draw from. Draw a member in a <sequence> with <gen type=\"pool\" value=\"Doctors\"/>, and read a field of that sequence."
+      }
+    ],
+    "mutations.json/lists2--a-pool-counted-by-the-member-of-another--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"V\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"Doctors.age\" is not a declared sequence — the condition reads it as the literal text \"Doctors.age\"",
+        "hint": "\"Doctors\" is a pool, a table the rows draw from. Draw a member in a <sequence> with <gen type=\"pool\" value=\"Doctors\"/>, and read a field of that sequence."
+      }
+    ],
+    "mutations.json/lists2--a-word-that-is-also-the-name-of-a-pool--drop-gen": [],
+    "mutations.json/lists2--the-fields-of-a-drawn-member--drop-gen": [
+      {
+        "code": "TDC231",
+        "message": "pool \"Doctors\" is never drawn from",
+        "hint": "A pool is built in full before the first row and kept in memory for the whole run, so an unread one costs its members for nothing. Read it with <gen type=\"pool\" value=\"Doctors\"/>, or remove it."
+      },
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"Doctor\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/lists2--a-record-read-by-the-member-of-a-pool-built-in-the-row--misspell-tag": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <sequence>: \"<gne>\"",
+        "hint": "Allowed inside <sequence>: compute, data, distinct, gen.",
+        "suggestion": "did you mean \"<gen>\"?"
+      },
+      {
+        "code": "TDC215",
+        "message": "\"Doctor\" in if= has no value of its own — it is a group of fields",
+        "hint": "Read one of them: Doctor.age."
+      }
+    ],
+    "mutations.json/lists2--an-unknown-field-read-by-the-member-of-a-pool-built-in-the-row--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<pool> has no \"conut\" attribute",
+        "hint": "Attributes of <pool>: comment, count, name, per, renew.",
+        "suggestion": "did you mean \"count\"?"
+      },
+      {
+        "code": "TDC222",
+        "message": "<pool name=\"Doctors\"> has no count",
+        "hint": "count is how many members the table holds — thirty doctors for two thousand patients: count=\"30\"."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"Doctor.agee\" is not a field of \"Doctor\" — the condition can never be true",
+        "hint": "Fields of \"Doctor\": age.",
+        "suggestion": "did you mean \"Doctor.age\"?"
+      }
+    ],
+    "mutations.json/lists2--the-records-a-member-may-read--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"colour\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq."
+      }
+    ],
+    "mutations.json/lists2--a-filter-that-reads-a-field-the-per-row-pool-lacks--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<data> has no \"colour\" attribute",
+        "hint": "Attributes of <data>: comment, if, name, pair, type."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"Lines.qtyy\" in filter= is not a field of \"Lines\"",
+        "hint": "Fields of \"Lines\": qty, _length.",
+        "suggestion": "did you mean \"Lines.qty\"?"
+      }
+    ],
+    "mutations.json/lists2--a-filter-that-counts-a-per-row-pool--double-sequence": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"V\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"Lines\" in filter= has no value of its own — it is a group of fields",
+        "hint": "Read one of them: Lines.qty, Lines._length."
+      }
+    ],
+    "mutations.json/lists2--a-filter-that-counts-another-pool--misspell-tag": [
+      {
+        "code": "TDC215",
+        "message": "\"Rooms.no\" is not a declared sequence — the condition reads it as the literal text \"Rooms.no\"",
+        "hint": "\"Rooms\" is a pool, a table the rows draw from. Draw a member in a <sequence> with <gen type=\"pool\" value=\"Rooms\"/>, and read a field of that sequence."
+      },
+      {
+        "code": "TDC013",
+        "message": "<lnie> is not allowed directly inside <block>",
+        "hint": "Allowed inside <block>: group, line."
+      }
+    ],
+    "mutations.json/lists2--what-a-filter-may-read--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"qty\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/lists2--a-parameter-no-pack-of-a-dynamic-address-takes--drop-attribute": [
+      {
+        "code": "TDC309",
+        "message": "<env> has no seed=, so every run draws a different file",
+        "hint": "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, in all five implementations. Leave it out only when fresh data each time is the point."
+      },
+      {
+        "code": "TDC072",
+        "message": "\"decimals\" is not a parameter of \"person.${{G}}.firstName\" — it would be ignored",
+        "hint": "This generator takes no parameters — it produces a fixed shape. Value passed: \"2\"."
+      }
+    ],
+    "mutations.json/lists2--a-misspelled-parameter-of-a-dynamic-address--drop-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"olddest\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"oldest\"?"
+      },
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      },
+      {
+        "code": "TDC263",
+        "message": "${{…}} in value= is not expanded — the braces are literal text here",
+        "hint": "Interpolation reaches the text inside the <data> of a <line>, a <case> or a <default>, and <gen type=\"template\" value=>. To make one column depend on another, read it in an if= condition, or build the value in a <compute> sequence."
+      }
+    ],
+    "mutations.json/lists2--the-attributes-the-engine-reads-on-a-dynamic-address--double-sequence": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"V\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      }
+    ],
+    "mutations.json/lists2--a-parameter-some-pack-of-a-dynamic-address-takes--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"V\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
     "mutations.json/misplaced-attrs--parent-on-a-gen-instead-of-its-sequence--misspell-tag": [
       {
         "code": "TDC015",
@@ -16290,7 +16581,14 @@
         "suggestion": "did you mean \"<gen>\"?"
       }
     ],
-    "mutations.json/attributes--a-per-row-pool-condition-may-read-a-compound-field--drop-gen--2": [],
+    "mutations.json/attributes--a-per-row-pool-condition-may-read-a-compound-field--drop-gen--2": [
+      {
+        "code": "TDC215",
+        "message": "\"X.f\" is not a field of \"X\" — the condition can never be true",
+        "hint": "Fields of \"X\": g.",
+        "suggestion": "did you mean \"X.g\"?"
+      }
+    ],
     "mutations.json/blank-value--blank-value-on-text--stray-attribute--2": [
       {
         "code": "TDC015",
@@ -21868,6 +22166,204 @@
         "hint": "Print it inside <line each=\"P\">, where it is one member's list."
       }
     ],
+    "mutations.json/lists2--a-pool-counted-in-a-branch--double-sequence--2": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"Doctor\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"Doctors\" is not a declared sequence — the condition reads it as the literal text \"Doctors\"",
+        "hint": "\"Doctors\" is a pool, a table the rows draw from. Draw a member in a <sequence> with <gen type=\"pool\" value=\"Doctors\"/>, and read a field of that sequence."
+      }
+    ],
+    "mutations.json/lists2--a-field-of-a-pool-summed-in-a-line-condition--double-sequence--2": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"age\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"Doctors.age\" is not a declared sequence — the condition reads it as the literal text \"Doctors.age\"",
+        "hint": "\"Doctors\" is a pool, a table the rows draw from. Draw a member in a <sequence> with <gen type=\"pool\" value=\"Doctors\"/>, and read a field of that sequence."
+      }
+    ],
+    "mutations.json/lists2--a-pool-counted-in-an-assertion--drop-attribute--2": [
+      {
+        "code": "TDC222",
+        "message": "<pool name=\"Doctors\"> has no count",
+        "hint": "count is how many members the table holds — thirty doctors for two thousand patients: count=\"30\"."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"Doctors.age\" is not a declared sequence — the condition reads it as the literal text \"Doctors.age\"",
+        "hint": "\"Doctors\" is a pool, a table the rows draw from. Draw a member in a <sequence> with <gen type=\"pool\" value=\"Doctors\"/>, and read a field of that sequence."
+      }
+    ],
+    "mutations.json/lists2--a-pool-counted-by-the-member-of-another--garble-value--2": [
+      {
+        "code": "TDC081",
+        "message": "invalid number range \"?? 1..x\"",
+        "hint": "Expected \"bit\", a single number like \"50\", a list like \"10,20,35\", a range \"MIN..MAX\", or a mix of those: \"0,10..20,99\"."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"Doctors.age\" is not a declared sequence — the condition reads it as the literal text \"Doctors.age\"",
+        "hint": "\"Doctors\" is a pool, a table the rows draw from. Draw a member in a <sequence> with <gen type=\"pool\" value=\"Doctors\"/>, and read a field of that sequence."
+      }
+    ],
+    "mutations.json/lists2--a-word-that-is-also-the-name-of-a-pool--garble-value--2": [
+      {
+        "code": "TDC216",
+        "message": "\"Role\" never produces \"Doctors\", so this branch is taken on no row",
+        "hint": "\"Role\" produces: ?? 1..x."
+      }
+    ],
+    "mutations.json/lists2--the-fields-of-a-drawn-member--move-sequence-last--2": [
+      {
+        "code": "TDC308",
+        "message": "\"Doctor\" is not declared above this one, and the condition is answered before it exists",
+        "hint": "Declared above: V."
+      }
+    ],
+    "mutations.json/lists2--a-record-read-by-the-member-of-a-pool-built-in-the-row--move-sequence-last--2": [],
+    "mutations.json/lists2--an-unknown-field-read-by-the-member-of-a-pool-built-in-the-row--double-sequence--2": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"Doctor\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"Doctor.agee\" is not a field of \"Doctor\" — the condition can never be true",
+        "hint": "Fields of \"Doctor\": age, age.",
+        "suggestion": "did you mean \"Doctor.age\"?"
+      }
+    ],
+    "mutations.json/lists2--the-records-a-member-may-read--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"valeu\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"value\"?"
+      }
+    ],
+    "mutations.json/lists2--a-filter-that-reads-a-field-the-per-row-pool-lacks--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"lcoal\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"local\"?"
+      },
+      {
+        "code": "TDC215",
+        "message": "\"Lines.qtyy\" in filter= is not a field of \"Lines\"",
+        "hint": "Fields of \"Lines\": qty, _length.",
+        "suggestion": "did you mean \"Lines.qty\"?"
+      }
+    ],
+    "mutations.json/lists2--a-filter-that-counts-a-per-row-pool--move-sequence-last--2": [
+      {
+        "code": "TDC215",
+        "message": "\"Lines\" in filter= has no value of its own — it is a group of fields",
+        "hint": "Read one of them: Lines.qty, Lines._length."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"age\" in filter= is not a sequence declared above this one",
+        "hint": "Declared above: V, Lines.qty, Lines._length."
+      }
+    ],
+    "mutations.json/lists2--a-filter-that-counts-another-pool--double-sequence--2": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"no\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"Rooms.no\" is not a declared sequence — the condition reads it as the literal text \"Rooms.no\"",
+        "hint": "\"Rooms\" is a pool, a table the rows draw from. Draw a member in a <sequence> with <gen type=\"pool\" value=\"Rooms\"/>, and read a field of that sequence."
+      }
+    ],
+    "mutations.json/lists2--what-a-filter-may-read--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"naem\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq.",
+        "suggestion": "did you mean \"name\"?"
+      },
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      }
+    ],
+    "mutations.json/lists2--a-parameter-no-pack-of-a-dynamic-address-takes--double-sequence--2": [
+      {
+        "code": "TDC072",
+        "message": "\"decimals\" is not a parameter of \"person.${{G}}.firstName\" — it would be ignored",
+        "hint": "This generator takes no parameters — it produces a fixed shape. Value passed: \"2\"."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"N\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC072",
+        "message": "\"decimals\" is not a parameter of \"person.${{G}}.firstName\" — it would be ignored",
+        "hint": "This generator takes no parameters — it produces a fixed shape. Value passed: \"2\"."
+      }
+    ],
+    "mutations.json/lists2--a-misspelled-parameter-of-a-dynamic-address--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"naem\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq.",
+        "suggestion": "did you mean \"name\"?"
+      },
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"G\" in value= is not a sequence declared above this one",
+        "hint": "Declared above: V.",
+        "suggestion": "did you mean \"V\"?"
+      },
+      {
+        "code": "TDC072",
+        "message": "\"olddest\" is not a parameter of \"person.${{G}}\" — it would be ignored",
+        "hint": "Parameters of this generator: oldest, youngest, format, precision.",
+        "suggestion": "did you mean \"oldest\"?"
+      }
+    ],
+    "mutations.json/lists2--the-attributes-the-engine-reads-on-a-dynamic-address--garble-value--2": [
+      {
+        "code": "TDC071",
+        "message": "unknown template path \"?? 1..x\"",
+        "hint": "Known paths: person.male.firstName, person.female.firstName, person.lastName, person.male.diagnosis, person.female.diagnosis, person.gender, … (3 more)."
+      }
+    ],
+    "mutations.json/lists2--a-parameter-some-pack-of-a-dynamic-address-takes--misspell-tag--2": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <env>: \"<sqeuence>\"",
+        "hint": "Allowed inside <env>: after, after_block, after_line, assert, before, before_block, … (9 more).",
+        "suggestion": "did you mean \"<sequence>\"?"
+      },
+      {
+        "code": "TDC193",
+        "message": "\"N\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output.",
+        "suggestion": "did you mean \"V\"?"
+      }
+    ],
     "mutations.json/misplaced-attrs--parent-on-a-gen-instead-of-its-sequence--garble-value--2": [
       {
         "code": "TDC015",
@@ -24862,6 +25358,11 @@
         "code": "TDC240",
         "message": "\"Brand\" in value= is not a sequence declared above this one",
         "hint": "An address is looked up with the values of columns that already exist, so the columns it reads have to come first."
+      },
+      {
+        "code": "TDC072",
+        "message": "\"percnt\" is not a parameter of \"common.vehicle.model.${{Brand}}\" — it would be ignored",
+        "hint": "This generator takes no parameters — it produces a fixed shape. Value passed: \"50\"."
       }
     ],
     "mutations.json/validator--the-if-of-an-each-line-cannot-read-last--stray-attribute--2": [

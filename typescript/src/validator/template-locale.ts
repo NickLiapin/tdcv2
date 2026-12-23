@@ -31,6 +31,7 @@ import {
   templatePathKnown,
 } from './known.js';
 import { checkBirthDateTemplate, checkDateRangeTemplate } from './date.js';
+import { checkDynamicParams } from './dynamic-params.js';
 import { checkTemplateParams, type PackParamWidths, type PackParams } from './pack-params.js';
 
 import type { Diagnostic } from '../errors/diagnostic.js';
@@ -168,9 +169,10 @@ export function checkGenTemplate(
   }
   const path = attrMap['value'] ?? '';
   // A `${{Field}}`-interpolated address resolves per row at render time; there is
-  // no static path to check here, only the columns it is made of.
+  // no static path to check here, only the columns it is made of and what its packs take.
   if (isDynamicTemplateValue(path)) {
     checkAddressNames(path, valueAttr, ctx);
+    checkDynamicParams(attrs, attrMap, path, ctx, ctx.diagnostics);
     return;
   }
   // A path whose FILE resolved but cannot be used — empty list, empty or

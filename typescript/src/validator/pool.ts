@@ -40,6 +40,7 @@ import { attrValueRange, nodeRange } from '../errors/source-map.js';
 import { closestMatch } from '../errors/suggestions.js';
 import { matchKey } from '../expr/match-key.js';
 import { checkIfExpression, exprSite, type ExprSink } from './expr-check.js';
+import { poolTables } from './pool-reads.js';
 import {
   filterReadProblem,
   filterReads,
@@ -560,7 +561,7 @@ export function runPendingPoolFilters(
 ): void {
   let shift = 0;
   for (const item of pending) {
-    if ('name' in item) {
+    if ('read' in item) {
       const problem = filterReadProblem(item, declared);
       if (problem) diagnostics.splice(item.at + shift++, 0, problem);
       continue;
@@ -892,7 +893,9 @@ export function registerPoolReference(
     checkFilterAmbiguity(gen, fields, scope?.names ?? declaredSequences, ctx);
     for (const read of filterReads(attrs['filter'] ?? '', poolName, fields)) {
       const at = diagnostics.length;
-      pendingPoolFilters.push({ at, gen, name: read, scope: { ...visible, above } });
+      const records = [...valuelessSequences];
+      const tables = poolTables(poolFields, ctx.rowPools ?? new Map());
+      pendingPoolFilters.push({ at, gen, read, scope: { ...visible, above }, records, tables });
     }
     const pendingFilter = pendingFilterFor(gen, fields, diagnostics.length, scope);
     if (pendingFilter) pendingPoolFilters.push(pendingFilter);

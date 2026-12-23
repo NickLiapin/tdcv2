@@ -4662,6 +4662,142 @@
       "expected": ["error TDC100 1:230", "error TDC321 1:220"]
     },
     {
+      "name": "lists2--a-pool-counted-in-a-branch--stray-attribute",
+      "demonstrates": "",
+      "description": "stray-attribute applied to lists2.json / a-pool-counted-in-a-branch",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence></pool><sequence name=\"Doctor\"><gen type=\"pool\" value=\"Doctors\"/></sequence><sequence colour=\"red\" name=\"N\"><gen if=\"count(Doctors) == 1\" type=\"text\" value=\"a\"/><gen type=\"text\" value=\"b\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:296", "error TDC215 1:319"]
+    },
+    {
+      "name": "lists2--a-field-of-a-pool-summed-in-a-line-condition--misspell-attribute",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to lists2.json / a-field-of-a-pool-summed-in-a-line-condition",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen tyep=\"number\" value=\"30..60\"/></sequence></pool><sequence name=\"Doctor\"><gen type=\"pool\" value=\"Doctors\"/></sequence></env><block><line if=\"sum(Doctors.age) == 0\"><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 1:167",
+        "error TDC040 1:156",
+        "error TDC215 1:301"
+      ]
+    },
+    {
+      "name": "lists2--a-pool-counted-in-an-assertion--misspell-attribute",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to lists2.json / a-pool-counted-in-an-assertion",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence></pool><sequence name=\"Doctor\"><gen tpye=\"pool\" value=\"Doctors\"/></sequence><assert that=\"count(Doctors.age) == 1\" says=\"one\"/></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 1:244",
+        "warning TDC231 1:104",
+        "error TDC040 1:233",
+        "error TDC215 1:292"
+      ]
+    },
+    {
+      "name": "lists2--a-pool-counted-by-the-member-of-another--drop-gen",
+      "demonstrates": "",
+      "description": "drop-gen applied to lists2.json / a-pool-counted-by-the-member-of-another",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence></pool><sequence name=\"Doctor\"><gen type=\"pool\" value=\"Doctors\"/></sequence><pool name=\"Rooms\" per=\"row\" count=\"2\"><sequence name=\"z\"><gen if=\"count(Doctors.age) == 1\" type=\"text\" value=\"a\"/><gen type=\"text\" value=\"b\"/></sequence></pool></env><block><line><data>${{V}} ${{Rooms.z}}</data></line></block></tdc>",
+      "expected": ["error TDC036 1:41", "error TDC215 1:312"]
+    },
+    {
+      "name": "lists2--a-word-that-is-also-the-name-of-a-pool--drop-gen",
+      "demonstrates": "",
+      "description": "drop-gen applied to lists2.json / a-word-that-is-also-the-name-of-a-pool",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Role\"><gen type=\"text\" value=\"Doctors,Nurses\"/></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence></pool><sequence name=\"Doctor\"><gen type=\"pool\" value=\"Doctors\"/></sequence><sequence name=\"N\"><gen if=\"Role == Doctors || starts_with(Role, Doctors)\" type=\"text\" value=\"a\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "lists2--the-fields-of-a-drawn-member--drop-gen",
+      "demonstrates": "",
+      "description": "drop-gen applied to lists2.json / the-fields-of-a-drawn-member",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence></pool><sequence name=\"Doctor\"></sequence><sequence name=\"N\"><gen if=\"Doctor.age > 40 && max(Doctor.age) > 40\" type=\"text\" value=\"a\"/><gen type=\"text\" value=\"b\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["warning TDC231 1:104", "error TDC036 1:209"]
+    },
+    {
+      "name": "lists2--a-record-read-by-the-member-of-a-pool-built-in-the-row--misspell-tag",
+      "demonstrates": "",
+      "description": "misspell-tag applied to lists2.json / a-record-read-by-the-member-of-a-pool-built-in-the-row",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence></pool><sequence name=\"Doctor\"><gen type=\"pool\" value=\"Doctors\"/></sequence><pool name=\"Rooms\" per=\"row\" count=\"2\"><sequence name=\"z\"><gen if=\"count(Doctor) == 1\" type=\"text\" value=\"a\"/><gne type=\"text\" value=\"b\"/></sequence></pool></env><block><line><data>${{V}} ${{Rooms.z}}</data></line></block></tdc>",
+      "expected": ["error TDC010 1:388", "error TDC215 1:345"]
+    },
+    {
+      "name": "lists2--an-unknown-field-read-by-the-member-of-a-pool-built-in-the-row--misspell-attribute",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to lists2.json / an-unknown-field-read-by-the-member-of-a-pool-built-in-the-row",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Doctors\" conut=\"3\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence></pool><sequence name=\"Doctor\"><gen type=\"pool\" value=\"Doctors\"/></sequence><pool name=\"Rooms\" per=\"row\" count=\"2\"><sequence name=\"z\"><gen if=\"Doctor.agee == 1\" type=\"text\" value=\"a\"/><gen type=\"text\" value=\"b\"/></sequence></pool></env><block><line><data>${{V}} ${{Rooms.z}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 1:132",
+        "error TDC222 1:104",
+        "error TDC215 1:345"
+      ]
+    },
+    {
+      "name": "lists2--the-records-a-member-may-read--stray-attribute",
+      "demonstrates": "",
+      "description": "stray-attribute applied to lists2.json / the-records-a-member-may-read",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence colour=\"red\" name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence></pool><sequence name=\"Doctor\"><gen type=\"pool\" value=\"Doctors\"/></sequence><pool name=\"Rooms\" per=\"row\" count=\"2\"><sequence name=\"at\"><gen name=\"x\" type=\"number\" value=\"1..3\"/><gen name=\"y\" type=\"number\" value=\"1..3\"/></sequence><sequence name=\"z\"><gen if=\"Doctor.age > 40 && at.x == 1\" type=\"text\" value=\"a\"/><gen type=\"text\" value=\"b\"/></sequence></pool></env><block><line><data>${{V}} ${{Rooms.z}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:59"]
+    },
+    {
+      "name": "lists2--a-filter-that-reads-a-field-the-per-row-pool-lacks--stray-attribute",
+      "demonstrates": "",
+      "description": "stray-attribute applied to lists2.json / a-filter-that-reads-a-field-the-per-row-pool-lacks",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence></pool><pool name=\"Lines\" per=\"row\" count=\"1..2\"><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\"Doctors\" filter=\"sum(Lines.qtyy) < age\"/></sequence></env><block><line><data colour=\"red\">${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:451", "error TDC215 1:383"]
+    },
+    {
+      "name": "lists2--a-filter-that-counts-a-per-row-pool--double-sequence",
+      "demonstrates": "",
+      "description": "double-sequence applied to lists2.json / a-filter-that-counts-a-per-row-pool",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence></pool><pool name=\"Lines\" per=\"row\" count=\"1..2\"><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\"Doctors\" filter=\"count(Lines) < age\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC032 1:120", "error TDC215 1:446"]
+    },
+    {
+      "name": "lists2--a-filter-that-counts-another-pool--misspell-tag",
+      "demonstrates": "",
+      "description": "misspell-tag applied to lists2.json / a-filter-that-counts-another-pool",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence></pool><pool name=\"Rooms\" count=\"2\"><sequence name=\"no\"><gen type=\"number\" value=\"1..3\"/></sequence></pool><sequence name=\"Room\"><gen type=\"pool\" value=\"Rooms\"/></sequence><sequence name=\"Q\"><gen type=\"pool\" value=\"Doctors\" filter=\"count(Rooms.no) < age\"/></sequence></env><block><lnie><data>${{V}}</data></lnie></block></tdc>",
+      "expected": ["error TDC215 1:434", "error TDC013 1:482"]
+    },
+    {
+      "name": "lists2--what-a-filter-may-read--drop-gen",
+      "demonstrates": "",
+      "description": "drop-gen applied to lists2.json / what-a-filter-may-read",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence><sequence name=\"ward\"><gen type=\"text\" value=\"North\"/></sequence></pool><pool name=\"Lines\" per=\"row\" count=\"1..2\"><sequence name=\"qty\"></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\"Doctors\" filter=\"sum(Lines.qty) < age && Lines._length < Doctors.age && ward == North\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC036 1:316"]
+    },
+    {
+      "name": "lists2--a-parameter-no-pack-of-a-dynamic-address-takes--drop-attribute",
+      "demonstrates": "",
+      "description": "drop-attribute applied to lists2.json / a-parameter-no-pack-of-a-dynamic-address-takes",
+      "config": "<tdc><env count=\"3\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"G\"><gen type=\"text\" value=\"male,female\"/></sequence><sequence name=\"N\"><gen type=\"template\" value=\"person.${{G}}.firstName\" decimals=\"2\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["warning TDC309 1:6", "error TDC072 1:244"]
+    },
+    {
+      "name": "lists2--a-misspelled-parameter-of-a-dynamic-address--drop-attribute",
+      "demonstrates": "",
+      "description": "drop-attribute applied to lists2.json / a-misspelled-parameter-of-a-dynamic-address",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"G\"><gen type=\"text\" value=\"b_day,gender\"/></sequence><sequence name=\"N\"><gen value=\"person.${{G}}\" olddest=\"50\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 1:228",
+        "error TDC040 1:192",
+        "error TDC263 1:204"
+      ]
+    },
+    {
+      "name": "lists2--the-attributes-the-engine-reads-on-a-dynamic-address--double-sequence",
+      "demonstrates": "",
+      "description": "double-sequence applied to lists2.json / the-attributes-the-engine-reads-on-a-dynamic-address",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"G\"><gen type=\"text\" value=\"male,female\"/></sequence><sequence name=\"N\"><gen type=\"template\" value=\"person.${{G}}.firstName\" repeat=\"0..2\" lengths=\"50,30,20\" separator=\";\" case=\"upper\" missing=\"0.1\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["error TDC032 1:120"]
+    },
+    {
+      "name": "lists2--a-parameter-some-pack-of-a-dynamic-address-takes--drop-gen",
+      "demonstrates": "",
+      "description": "drop-gen applied to lists2.json / a-parameter-some-pack-of-a-dynamic-address-takes",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"></sequence><sequence name=\"G\"><gen type=\"text\" value=\"b_day,gender\"/></sequence><sequence name=\"N\"><gen type=\"template\" value=\"person.${{G}}\" oldest=\"50\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["error TDC036 1:41"]
+    },
+    {
       "name": "misplaced-attrs--parent-on-a-gen-instead-of-its-sequence--misspell-tag",
       "demonstrates": "",
       "description": "misspell-tag applied to misplaced-attrs.json / parent-on-a-gen-instead-of-its-sequence",
@@ -8620,7 +8756,7 @@
       "demonstrates": "",
       "description": "drop-gen applied to attributes.json / a-per-row-pool-condition-may-read-a-compound-field",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"X\"><gen name=\"g\" type=\"number\" value=\"1..9\"/></sequence><pool name=\"L\" per=\"row\" count=\"2\"><sequence name=\"s\"><gen if=\"X.f > 3\" type=\"text\" value=\"a\"/><gen type=\"text\" value=\"b\"/></sequence></pool></env><block><line><data>x</data></line></block></tdc>",
-      "expected": []
+      "expected": ["error TDC215 1:175"]
     },
     {
       "name": "blank-value--blank-value-on-text--stray-attribute--2",
@@ -12457,6 +12593,134 @@
       "expected": ["error TDC032 1:210", "error TDC321 1:339"]
     },
     {
+      "name": "lists2--a-pool-counted-in-a-branch--double-sequence--2",
+      "demonstrates": "",
+      "description": "double-sequence applied to lists2.json / a-pool-counted-in-a-branch",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence></pool><sequence name=\"Doctor\"><gen type=\"pool\" value=\"Doctors\"/></sequence><sequence name=\"Doctor\"><gen type=\"pool\" value=\"Doctors\"/></sequence><sequence name=\"N\"><gen if=\"count(Doctors) == 1\" type=\"text\" value=\"a\"/><gen type=\"text\" value=\"b\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC032 1:294", "error TDC215 1:375"]
+    },
+    {
+      "name": "lists2--a-field-of-a-pool-summed-in-a-line-condition--double-sequence--2",
+      "demonstrates": "",
+      "description": "double-sequence applied to lists2.json / a-field-of-a-pool-summed-in-a-line-condition",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence></pool><sequence name=\"Doctor\"><gen type=\"pool\" value=\"Doctors\"/></sequence></env><block><line if=\"sum(Doctors.age) == 0\"><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC032 1:218", "error TDC215 1:368"]
+    },
+    {
+      "name": "lists2--a-pool-counted-in-an-assertion--drop-attribute--2",
+      "demonstrates": "",
+      "description": "drop-attribute applied to lists2.json / a-pool-counted-in-an-assertion",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Doctors\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence></pool><sequence name=\"Doctor\"><gen type=\"pool\" value=\"Doctors\"/></sequence><assert that=\"count(Doctors.age) == 1\" says=\"one\"/></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC222 1:104", "error TDC215 1:282"]
+    },
+    {
+      "name": "lists2--a-pool-counted-by-the-member-of-another--garble-value--2",
+      "demonstrates": "",
+      "description": "garble-value applied to lists2.json / a-pool-counted-by-the-member-of-another",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"?? 1..x\"/></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence></pool><sequence name=\"Doctor\"><gen type=\"pool\" value=\"Doctors\"/></sequence><pool name=\"Rooms\" per=\"row\" count=\"2\"><sequence name=\"z\"><gen if=\"count(Doctors.age) == 1\" type=\"text\" value=\"a\"/><gen type=\"text\" value=\"b\"/></sequence></pool></env><block><line><data>${{V}} ${{Rooms.z}}</data></line></block></tdc>",
+      "expected": ["error TDC081 1:86", "error TDC215 1:348"]
+    },
+    {
+      "name": "lists2--a-word-that-is-also-the-name-of-a-pool--garble-value--2",
+      "demonstrates": "",
+      "description": "garble-value applied to lists2.json / a-word-that-is-also-the-name-of-a-pool",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Role\"><gen type=\"text\" value=\"?? 1..x\"/></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence></pool><sequence name=\"Doctor\"><gen type=\"pool\" value=\"Doctors\"/></sequence><sequence name=\"N\"><gen if=\"Role == Doctors || starts_with(Role, Doctors)\" type=\"text\" value=\"a\"/><gen type=\"text\" value=\"b\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["warning TDC216 1:373"]
+    },
+    {
+      "name": "lists2--the-fields-of-a-drawn-member--move-sequence-last--2",
+      "demonstrates": "",
+      "description": "move-sequence-last applied to lists2.json / the-fields-of-a-drawn-member",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence></pool><sequence name=\"N\"><gen if=\"Doctor.age > 40 && max(Doctor.age) > 40\" type=\"text\" value=\"a\"/><gen type=\"text\" value=\"b\"/></sequence><sequence name=\"Doctor\"><gen type=\"pool\" value=\"Doctors\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC308 1:237"]
+    },
+    {
+      "name": "lists2--a-record-read-by-the-member-of-a-pool-built-in-the-row--move-sequence-last--2",
+      "demonstrates": "",
+      "description": "move-sequence-last applied to lists2.json / a-record-read-by-the-member-of-a-pool-built-in-the-row",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence></pool><pool name=\"Rooms\" per=\"row\" count=\"2\"><sequence name=\"z\"><gen if=\"count(Doctor) == 1\" type=\"text\" value=\"a\"/><gen type=\"text\" value=\"b\"/></sequence></pool><sequence name=\"Doctor\"><gen type=\"pool\" value=\"Doctors\"/></sequence></env><block><line><data>${{V}} ${{Rooms.z}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "lists2--an-unknown-field-read-by-the-member-of-a-pool-built-in-the-row--double-sequence--2",
+      "demonstrates": "",
+      "description": "double-sequence applied to lists2.json / an-unknown-field-read-by-the-member-of-a-pool-built-in-the-row",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence></pool><sequence name=\"Doctor\"><gen type=\"pool\" value=\"Doctors\"/></sequence><sequence name=\"Doctor\"><gen type=\"pool\" value=\"Doctors\"/></sequence><pool name=\"Rooms\" per=\"row\" count=\"2\"><sequence name=\"z\"><gen if=\"Doctor.agee == 1\" type=\"text\" value=\"a\"/><gen type=\"text\" value=\"b\"/></sequence></pool></env><block><line><data>${{V}} ${{Rooms.z}}</data></line></block></tdc>",
+      "expected": ["error TDC032 1:294", "error TDC215 1:414"]
+    },
+    {
+      "name": "lists2--the-records-a-member-may-read--misspell-attribute--2",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to lists2.json / the-records-a-member-may-read",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen type=\"number\" valeu=\"30..60\"/></sequence></pool><sequence name=\"Doctor\"><gen type=\"pool\" value=\"Doctors\"/></sequence><pool name=\"Rooms\" per=\"row\" count=\"2\"><sequence name=\"at\"><gen name=\"x\" type=\"number\" value=\"1..3\"/><gen name=\"y\" type=\"number\" value=\"1..3\"/></sequence><sequence name=\"z\"><gen if=\"Doctor.age > 40 && at.x == 1\" type=\"text\" value=\"a\"/><gen type=\"text\" value=\"b\"/></sequence></pool></env><block><line><data>${{V}} ${{Rooms.z}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:182"]
+    },
+    {
+      "name": "lists2--a-filter-that-reads-a-field-the-per-row-pool-lacks--misspell-attribute--2",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to lists2.json / a-filter-that-reads-a-field-the-per-row-pool-lacks",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" lcoal=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence></pool><pool name=\"Lines\" per=\"row\" count=\"1..2\"><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\"Doctors\" filter=\"sum(Lines.qtyy) < age\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:37", "error TDC215 1:383"]
+    },
+    {
+      "name": "lists2--a-filter-that-counts-a-per-row-pool--move-sequence-last--2",
+      "demonstrates": "",
+      "description": "move-sequence-last applied to lists2.json / a-filter-that-counts-a-per-row-pool",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Doctors\" count=\"3\"></pool><pool name=\"Lines\" per=\"row\" count=\"1..2\"><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\"Doctors\" filter=\"count(Lines) < age\"/></sequence><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC215 1:316", "error TDC240 1:316"]
+    },
+    {
+      "name": "lists2--a-filter-that-counts-another-pool--double-sequence--2",
+      "demonstrates": "",
+      "description": "double-sequence applied to lists2.json / a-filter-that-counts-another-pool",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence></pool><pool name=\"Rooms\" count=\"2\"><sequence name=\"no\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"no\"><gen type=\"number\" value=\"1..3\"/></sequence></pool><sequence name=\"Room\"><gen type=\"pool\" value=\"Rooms\"/></sequence><sequence name=\"Q\"><gen type=\"pool\" value=\"Doctors\" filter=\"count(Rooms.no) < age\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC032 1:318", "error TDC215 1:498"]
+    },
+    {
+      "name": "lists2--what-a-filter-may-read--misspell-attribute--2",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to lists2.json / what-a-filter-may-read",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"Doctors\" count=\"3\"><sequence name=\"age\"><gen type=\"number\" value=\"30..60\"/></sequence><sequence name=\"ward\"><gen type=\"text\" value=\"North\"/></sequence></pool><pool name=\"Lines\" per=\"row\" count=\"1..2\"><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence></pool><sequence naem=\"Q\"><gen type=\"pool\" value=\"Doctors\" filter=\"sum(Lines.qty) < age && Lines._length < Doctors.age && ward == North\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:404", "error TDC030 1:388"]
+    },
+    {
+      "name": "lists2--a-parameter-no-pack-of-a-dynamic-address-takes--double-sequence--2",
+      "demonstrates": "",
+      "description": "double-sequence applied to lists2.json / a-parameter-no-pack-of-a-dynamic-address-takes",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"G\"><gen type=\"text\" value=\"male,female\"/></sequence><sequence name=\"N\"><gen type=\"template\" value=\"person.${{G}}.firstName\" decimals=\"2\"/></sequence><sequence name=\"N\"><gen type=\"template\" value=\"person.${{G}}.firstName\" decimals=\"2\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC072 1:254",
+        "error TDC032 1:285",
+        "error TDC072 1:351"
+      ]
+    },
+    {
+      "name": "lists2--a-misspelled-parameter-of-a-dynamic-address--misspell-attribute--2",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to lists2.json / a-misspelled-parameter-of-a-dynamic-address",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence naem=\"G\"><gen type=\"text\" value=\"b_day,gender\"/></sequence><sequence name=\"N\"><gen type=\"template\" value=\"person.${{G}}\" olddest=\"50\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 1:120",
+        "error TDC030 1:104",
+        "error TDC240 1:220",
+        "error TDC072 1:244"
+      ]
+    },
+    {
+      "name": "lists2--the-attributes-the-engine-reads-on-a-dynamic-address--garble-value--2",
+      "demonstrates": "",
+      "description": "garble-value applied to lists2.json / the-attributes-the-engine-reads-on-a-dynamic-address",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"G\"><gen type=\"text\" value=\"male,female\"/></sequence><sequence name=\"N\"><gen type=\"template\" value=\"?? 1..x\" repeat=\"0..2\" lengths=\"50,30,20\" separator=\";\" case=\"upper\" missing=\"0.1\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["error TDC071 1:219"]
+    },
+    {
+      "name": "lists2--a-parameter-some-pack-of-a-dynamic-address-takes--misspell-tag--2",
+      "demonstrates": "",
+      "description": "misspell-tag applied to lists2.json / a-parameter-some-pack-of-a-dynamic-address-takes",
+      "config": "<tdc><env count=\"3\" seed=\"l2\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"G\"><gen type=\"text\" value=\"b_day,gender\"/></sequence><sqeuence name=\"N\"><gen type=\"template\" value=\"person.${{G}}\" oldest=\"50\"/></sqeuence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["error TDC010 1:173", "error TDC193 1:278"]
+    },
+    {
       "name": "misplaced-attrs--parent-on-a-gen-instead-of-its-sequence--garble-value--2",
       "demonstrates": "",
       "description": "garble-value applied to misplaced-attrs.json / parent-on-a-gen-instead-of-its-sequence",
@@ -14619,7 +14883,7 @@
       "demonstrates": "",
       "description": "stray-attribute applied to validator.json / an-address-of-a-column-declared-below",
       "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"M\"><gen percnt=\"50\" type=\"template\" value=\"common.vehicle.model.${{Brand}}\"/></sequence><sequence name=\"Brand\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence></env><block><line><data>${{Brand}} ${{M}}</data></line></block></tdc>",
-      "expected": ["error TDC240 1:88"]
+      "expected": ["error TDC240 1:88", "error TDC072 1:61"]
     },
     {
       "name": "validator--the-if-of-an-each-line-cannot-read-last--stray-attribute--2",

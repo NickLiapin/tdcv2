@@ -35,6 +35,7 @@ import {
   readOf,
 } from './expr-reads.js';
 
+import { checkTableRead, listSubject } from './pool-reads.js';
 import {
   BUILTIN_SEQUENCES,
   EXPR_FUNCTION_NAMES,
@@ -436,11 +437,8 @@ export function checkIfExpression(
           });
         }
         if (name === 'at') checkAtCall(call, valRange, sink);
-        const [subject, ...others] = call.arguments;
-        const readsList =
-          LIST_READING_FUNCTIONS.includes(name) ||
-          (LIST_OR_VALUES_FUNCTIONS.includes(name) && others.length === 0);
-        if (subject && readsList) markListPlace(subject, listPlaces);
+        const subject = listSubject(call);
+        if (subject) markListPlace(subject, listPlaces);
         for (const arg of call.arguments) walk(arg);
         return;
       }
@@ -470,20 +468,6 @@ export interface ExprSink {
  * today; when a second joins, it goes here and the check below stays put.
  */
 const LIST_RETURNING_FUNCTIONS: readonly string[] = ['split'];
-
-/** The functions whose first argument is a list. */
-const LIST_READING_FUNCTIONS: readonly string[] = [
-  'at',
-  'count',
-  'join',
-  'mean',
-  'median',
-  'stddev',
-  'sum',
-];
-
-/** These range over a list given alone, and over loose values otherwise. */
-const LIST_OR_VALUES_FUNCTIONS: readonly string[] = ['max', 'min'];
 
 /** `node` may be a list — and, when it is a ternary, so may either of its branches. */
 function markListPlace(node: jsep.Expression, places: Set<jsep.Expression>): void {
@@ -604,6 +588,7 @@ export function checkExpressionNames(
   finiteValues: ReadonlyMap<string, readonly string[]> = new Map(),
   declaredAbove?: readonly string[],
   withheld: readonly string[] = [],
+  tables: readonly string[] = [],
 ): void {
   let ast: jsep.Expression;
   try {
@@ -835,9 +820,10 @@ export function checkExpressionNames(
   const checkWord = (node: jsep.Expression, beside?: string): void => {
     checkRead(readOf(node, beside));
   };
-  const checkRead = (read: Read | undefined): void => {
+  const checkRead = (read: Read | undefined, listed = false): void => {
     if (!read || eachBuiltins.includes(read.text)) return;
-    if (!checkRecordRead(read, names, site)) checkWordNearColumn(read, names, site);
+    if (checkRecordRead(read, names, site) || checkTableRead(read, listed, tables, site)) return;
+    checkWordNearColumn(read, names, site);
   };
 
   /** `asName` says whether an identifier here is a reference or a bare word. */
@@ -848,9 +834,14 @@ export function checkExpressionNames(
         if (asName) checkName(node);
         else checkWord(node, beside);
         return;
-      case 'CallExpression':
-        for (const arg of (node as jsep.CallExpression).arguments) walk(arg, false);
+      case 'CallExpression': {
+        const call = node as jsep.CallExpression;
+        const subject = listSubject(call);
+        const listed = subject && readOf(subject);
+        if (listed) checkRead(listed, true);
+        for (const arg of call.arguments) if (!listed || arg !== subject) walk(arg, false);
         return;
+      }
       case 'ConditionalExpression': {
         const cond = node as jsep.ConditionalExpression;
         walk(cond.test, true);
@@ -909,6 +900,8 @@ export interface PendingExpression {
    *     if="Age >= 18"         is valid      engine: badge=[] on every row
    */
   readonly scope?: readonly string[] | undefined;
+  /** Of those names, the records: they leave the walk's own list with the pool. */
+  readonly records?: readonly string[] | undefined;
   /**
    * The sequences declared ABOVE this expression, when it is a condition that
    * decides a column while that column is being BUILT — `<gen if=>` and
@@ -958,11 +951,12 @@ export function scopePending(
   pending: PendingExpression[],
   from: number,
   names: readonly string[],
+  records: readonly string[],
 ): void {
-  const scope = [...names];
+  const seen = { scope: [...names], records: [...records] };
   for (let i = from; i < pending.length; i++) {
     const item = pending[i];
-    if (item && item.scope === undefined) pending[i] = { ...item, scope };
+    if (item && item.scope === undefined) pending[i] = { ...item, ...seen };
   }
 }
 
@@ -972,6 +966,7 @@ export function runPendingExpressions(
   known: readonly string[],
   compounds: readonly string[],
   finiteValues: ReadonlyMap<string, readonly string[]>,
+  tables: readonly string[],
 ): void {
   let shift = 0;
   for (const item of pending) {
@@ -981,13 +976,14 @@ export function runPendingExpressions(
       item.expr,
       { diagnostics: found },
       item.scope ?? known,
-      item.scope ? [] : compounds,
+      item.scope ? (item.records ?? []) : compounds,
       item.eachBuiltins,
       item.scope ? new Map() : finiteValues,
       // A pool has its own name space AND its own order; `scope` already refuses
       // what a member cannot see, so the run's declaration order says nothing there.
       item.scope ? undefined : item.declaredAbove,
       item.withheld,
+      tables,
     );
     diagnostics.splice(item.at + shift, 0, ...found);
     shift += found.length;

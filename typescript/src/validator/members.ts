@@ -74,12 +74,14 @@ export function checkPoolDeclaration(
    * what an `if=` inside it may read besides the pool's own fields.
    */
   rowColumns: readonly string[] | undefined,
+  /** The records known so far, the pool's own among them once its members are walked. */
+  records: readonly string[],
 ): void {
   checkPool(pool, diagnostics, rowColumns);
   checkPoolMemberRefs(pool, above, diagnostics);
   const from = pending.length;
   checkPoolMembers(pool, diagnostics, checkers, declaredSequences, rowColumns ?? [], (names) => {
-    scopePending(pending, from, names);
+    scopePending(pending, from, names, records);
   });
   const declared = extractAttrs(pool.attr())['name'];
   if (!declared) return;
