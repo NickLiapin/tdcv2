@@ -46,6 +46,7 @@ from ..generators import file as file_gen
 from ..generators import formula as formula_gen
 from ..generators import repeat as repeat_gen
 from ..lib import numbers
+from ..lib.text import split_list
 from ..model.config import Config, Gen, Group, Line, SequenceSpec
 from ..packs import DataPacks
 from ..pattern import gen as patterns
@@ -1092,7 +1093,7 @@ class StreamEngine:
             values = (
                 file_gen.load(attrs, self.base_dir, self.packs.data_roots)
                 if type_ == "file"
-                else _split_text(attrs.get("value", ""))
+                else split_list(attrs.get("value", ""))
             )
             cycle = attrs.get("cycle") != "false"
 
@@ -1245,7 +1246,7 @@ class StreamEngine:
             elif plain_list is not None:
                 values, weights = plain_list, deck.equal_weights(len(plain_list))
             else:
-                values = _split_text(attrs.get("value", ""))
+                values = split_list(attrs.get("value", ""))
                 weights = deck.percent_weights(attrs.get("percent"), len(values))
             return self._listed_column(stream_id, values, weights, domain, repeat, mod, gen)
 
@@ -2215,7 +2216,7 @@ class StreamEngine:
                 raise unsupported(
                     f'uniq field "{f.name}" of type "{gen.type}" (only text lists)', spec.name
                 )
-            values = list(dict.fromkeys(_split_text(gen.attrs.get("value", ""))))
+            values = list(dict.fromkeys(split_list(gen.attrs.get("value", ""))))
             if not values:
                 raise unsupported(f'uniq field "{f.name}" with an empty value list', spec.name)
             weights = list(deck.percent_weights(gen.attrs.get("percent"), len(values)))
@@ -2457,10 +2458,6 @@ def _is_dynamic_template(gen: Gen) -> bool:
 
 def _wrap(mod, column: Column) -> Column:
     return column if mod is None else (lambda row: mod(row, column(row), 0))
-
-
-def _split_text(value: str) -> list[str]:
-    return [part.strip() for part in value.split(",")]
 
 
 def _pick_sequential(values: list[str], index: int, cycle: bool) -> str:

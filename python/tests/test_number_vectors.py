@@ -10,6 +10,7 @@ import pytest
 
 from tdcv2.generators import counter
 from tdcv2.lib import numbers
+from tdcv2.prng import rand
 
 FIXTURES = Path(__file__).resolve().parents[2] / "fixtures" / "cross-language"
 
@@ -29,6 +30,15 @@ def test_a_text_counts_as_the_number_the_reference_reads():
         value = numbers.parse(r["text"])
         bits = "NaN" if value != value else struct.pack(">d", value).hex()
         assert (r["text"], bits) == (r["text"], r["bits"])
+
+
+def test_a_range_wider_than_one_draw_reads_its_draws_as_one_integer():
+    vectors = json.loads((FIXTURES / "range-vectors.json").read_text(encoding="utf-8"))["vectors"]
+    assert len(vectors) > 100
+    for v in vectors:
+        size = int(v["size"])
+        assert (size, rand.draws_needed(size)) == (size, len(v["draws"]))
+        assert (size, rand.offset_of(size, v["draws"])) == (size, int(v["offset"]))
 
 
 @pytest.mark.parametrize(

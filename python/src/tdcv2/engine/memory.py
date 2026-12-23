@@ -41,6 +41,7 @@ from ..generators import (
 )
 from ..generators import repeat as repeat_gen
 from ..generators import stat as stat_gen
+from ..lib.text import split_list
 from ..model.config import Config, Gen, Group, Line, SequenceSpec
 from ..packs import DataPacks
 from ..parser import config_builder
@@ -2451,7 +2452,7 @@ def _static_capacity(spec: SequenceSpec) -> int | None:
         raw = gen.attrs.get("value")
         if raw is None:
             return None
-        return len({part.strip() for part in raw.split(",")})
+        return len(set(split_list(raw)))
 
     if gen.type == "number":
         # A decimal range holds far more than its integer span, and `distribution=` draws a real
@@ -2803,7 +2804,7 @@ def _generate(
         values = (
             file_gen.load(attrs, run.base_dir, run.packs.data_roots)
             if gen.type == "file"
-            else _split_text(gen.attr("value"))
+            else split_list(gen.attr("value"))
         )
         cycle = attrs.get("cycle") != "false"
         return [_pick_sequential(values, i, cycle) for i in range(count)]
@@ -2908,7 +2909,7 @@ def _generate(
         return date_gen.generate(attrs, count, locale, run.now_millis, prng, instants_out)
 
     if gen.type == "text":
-        values = _split_text(gen.attr("value"))
+        values = split_list(gen.attr("value"))
         percent = gen.attr("percent")
     elif gen.type == "template":
         path = gen.attr("value")
@@ -3177,15 +3178,6 @@ def _linked_row_lines(row_key: str, attrs: dict[str, str], source, seed: str):
     return lambda row: seekable.next_int(seed, stream, row, size)
 
 
-def _split_text(value: str) -> list[str]:
-    """A ``value="a, b, c"`` list, trimmed.
-
-    A config writes the space after the comma because that is how a person writes a list, and the
-    space is formatting rather than part of the value.
-    """
-    return [part.strip() for part in value.split(",")]
-
-
 def sequential_index(size: int, index: int, cycle: bool) -> int:
     """Which of ``size`` positions row ``index`` reads, wrapping unless ``cycle="false"``.
 
@@ -3261,7 +3253,7 @@ def walked_elements(
     values = (
         file_gen.load(gen.attrs, base_dir, data_roots)
         if gen.type == "file"
-        else _split_text(gen.attr("value"))
+        else split_list(gen.attr("value"))
     )
     cycle = gen.attrs.get("cycle") != "false"
     n = spec.max

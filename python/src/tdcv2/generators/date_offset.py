@@ -29,7 +29,7 @@ from ..date.calendar import (
 )
 from ..date.formatter import format_date_time
 from ..date.plain import PlainDateTime, from_epoch_millis, in_printable_years, to_epoch_millis
-from ..prng import seekable
+from ..prng import rand, seekable
 from ..prng.prng import Sfc32
 
 #: A date column's instants: the list the in-memory engine keeps beside the text, or — for a
@@ -223,12 +223,12 @@ def draw_steps(offset: OffsetSpec, prng: Sfc32) -> int:
     """How many steps this row moves.
 
     A fixed offset takes no draw, which is what lets ``plus="7d"`` be added to a config without
-    shifting any other column. A range takes exactly one.
+    shifting any other column. A range takes one, or two when it holds more steps than one draw can
+    name (see :func:`tdcv2.prng.rand.offset`).
     """
     if offset.lo == offset.hi:
         return offset.lo
-    span = offset.hi - offset.lo + 1
-    return offset.lo + min(span - 1, int(prng.next() * span))
+    return offset.lo + rand.offset(prng, offset.hi - offset.lo + 1)
 
 
 def lazy(

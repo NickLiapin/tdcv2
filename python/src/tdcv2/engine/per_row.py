@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING
 from ..distribution import deck
 from ..generators import advanced_regex
 from ..generators import file as file_gen
+from ..lib.text import split_list
 from ..prng import permute
 from ..prng.prng import Sfc32
 
@@ -298,7 +299,7 @@ def listed_values(gen: Gen, run: _Run) -> tuple[list[str], Sequence[int]] | None
         return (plain, deck.equal_weights(len(plain)))
     if gen.type != "text":
         return None
-    values = [v.strip() for v in (attrs.get("value") or "").split(",")]
+    values = split_list(attrs.get("value") or "")
     return (values, deck.percent_weights(attrs.get("percent"), len(values)))
 
 

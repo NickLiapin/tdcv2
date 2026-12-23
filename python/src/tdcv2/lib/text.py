@@ -29,3 +29,12 @@ def is_space(ch: str) -> bool:
 def trim(value: str) -> str:
     """``value.trim()`` as JavaScript performs it."""
     return _EDGES.sub("", value)
+
+
+def split_list(value: str) -> list[str]:
+    """A ``value="a, b, c"`` list, trimmed.
+
+    A config writes the space after the comma because that is how a person writes a list, and the
+    space is formatting rather than part of the value.
+    """
+    return [trim(part) for part in value.split(",")]

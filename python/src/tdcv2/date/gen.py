@@ -17,6 +17,7 @@ import math
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from ..prng import rand
 from ..prng.prng import Sfc32
 from . import calendar, parse
 from .formatter import format_date_time
@@ -343,7 +344,7 @@ def _pick(plan: Plan, prng: Sfc32) -> PlainDateTime:
 
 
 def _inclusive(prng: Sfc32, minimum: int, maximum: int) -> int:
-    return math.floor(prng.next() * (maximum - minimum + 1) + minimum)
+    return minimum + rand.offset(prng, maximum - minimum + 1)
 
 
 def _age(raw: str | None, fallback: int, name: str) -> int:

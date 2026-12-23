@@ -15,12 +15,14 @@ byte.
 
 from __future__ import annotations
 
-import math
 import re
 
 from ..generators import advanced_regex as advanced_gen
 from ..generators import file as file_gen
 from ..generators import regex as regex_gen
+from ..lib.int64 import is_int64
+from ..lib.text import split_list
+from ..prng import rand
 
 
 class UniqSimpleError(RuntimeError):
@@ -105,7 +107,7 @@ def _unique_numbers(name: str, gen, count: int, prng) -> list[str]:
     seen: set[int] = set()
     out: list[str] = []
     while len(out) < count:
-        n = lo + math.floor(prng.next() * size)
+        n = lo + rand.offset(prng, size)
         if n in seen:
             continue
         seen.add(n)
@@ -286,13 +288,14 @@ def _plain_int_range(gen) -> tuple[int, int] | None:
     if not m:
         return None
     lo, hi = int(m.group(1)), int(m.group(2))
-    return (lo, hi) if lo <= hi else None
+    # A bound outside 64 bits is the validator's to report.
+    return (lo, hi) if lo <= hi and is_int64(lo) and is_int64(hi) else None
 
 
 def _pool_of(name: str, gen, run) -> tuple[list[str], list[float]]:
     """The distinct values a gen can produce, with weights; duplicates merge."""
     if gen.type == "text" and not gen.attrs.get("percent", "").strip():
-        values = [s.strip() for s in gen.attrs.get("value", "").split(",")]
+        values = split_list(gen.attrs.get("value", ""))
         return _merge_duplicates(values, None)
     if gen.type == "template":
         path = gen.attrs.get("value", "")
