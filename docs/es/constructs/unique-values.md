@@ -182,6 +182,10 @@ Detalles que vale la pena conocer:
   y también el texto de `missing_as=`. En un grupo `<uniq>` es distinto: allí un vacío cuenta como
   un valor.
 - **Los campos fuera de `<distinct>`** no conservan restricción alguna.
+- **Cada `<gen>` de dentro necesita un `name=`.** `<distinct>` encuentra los valores de una fila por
+  los nombres de sus campos, así que un `<gen>` sin nombre es el error `TDC343`. También lo es un
+  `<distinct>` alrededor de ramas `<gen if="…">`: una sola rama escribe el valor de la fila y no hay
+  nada que comparar.
 - **Con muy pocos valores falla de forma limpia.** Si una lista tiene menos valores
   distintos que la cantidad de campos que deben diferir (digamos, una palabra para dos
   campos), TDC lanza un error claro en vez de quedarse en un ciclo infinito.

@@ -124,6 +124,7 @@ import {
   checkUniqDropsAttrs,
   checkUniqOnComposed,
   checkUniqUnsupported,
+  checkDistinctNames,
   checkUniqWithDistinct,
   drawsCounter,
 } from './uniq-shape.js';
@@ -883,6 +884,7 @@ function checkSequenceBody(seqEl: OpenCloseElementContext, ctx: Ctx): void {
     // it must NOT be treated as a compound, which reads a name as a field.
     checkConditionalSequenceData(seqEl, ctx.diagnostics);
     checkBranchNames(gens, ctx.diagnostics);
+    checkDistinctNames(seqEl, true, ctx.diagnostics);
     // A named <data> beside the branches is a constant field, as in any body.
     if (name) {
       for (const f of constantFields(seqEl)) ctx.declaredSequences.push(`${name}.${f.name}`);
@@ -901,6 +903,7 @@ function checkSequenceBody(seqEl: OpenCloseElementContext, ctx: Ctx): void {
     checkUniqDraw(seqEl, name, gens, ctx, ctx.diagnostics);
     checkUniqDropsAttrs(seqEl, name, gens, hasDataLiteral(seqEl), ctx.diagnostics);
     checkUniqWithDistinct(seqEl, name, collectSequenceGens(seqEl).distinctGroups, ctx.diagnostics);
+    checkDistinctNames(seqEl, false, ctx.diagnostics);
 
     const shape = sequenceShape(
       gens.map((g) => extractAttrs(g.attr())['name'] !== undefined),

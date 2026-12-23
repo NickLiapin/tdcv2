@@ -134,6 +134,10 @@ public final class DateFormatter {
       }
       String token = tokenAt(format, i);
       if (token != null) {
+        String run = longerRun(format, i, token);
+        if (run != null) {
+          return new UnknownToken(run, null);
+        }
         i += token.length();
         inWord = false;
         if (ORDINAL_TOKENS.contains(token)
@@ -167,6 +171,24 @@ public final class DateFormatter {
       i += 1;
     }
     return null;
+  }
+
+  /**
+   * The whole run when {@code token} is only the start of a longer one of the same letter, or
+   * {@code null}.
+   *
+   * <p>{@code DDD} is the day of the year in Moment and Java. Here it was read as {@code DD} and
+   * {@code D} and printed the day twice, {@code 055}; {@code MMMMM} gave {@code March3} and
+   * {@code HHH} gave {@code 077}.
+   */
+  private static String longerRun(String format, int at, String token) {
+    char letter = token.charAt(0);
+    int end = at;
+    while (end < format.length() && format.charAt(end) == letter) {
+      end++;
+    }
+    boolean oneLetter = token.chars().allMatch(c -> c == letter);
+    return oneLetter && end > at + token.length() ? format.substring(at, end) : null;
   }
 
   /** Hours and seconds: the company that makes a minutes token mean minutes. */

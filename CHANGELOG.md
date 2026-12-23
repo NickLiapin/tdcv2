@@ -144,6 +144,15 @@ page — is tracked in that implementation's own changelog:
   and `Mo` — are now refused with `TDC152` when they stand alone. For a year and an ordinal
   the error names the token to write: `did you mean "YYYY"?`. Words in a format (`by`, `of`,
   `Week`) are left alone, and `[yyyy]` prints the letters.
+- **`format="DDD"` printed the day twice**: `055` for the 5th, on every row, and `check` called the
+  file valid. `DDD` is the day of the year in Moment and Java; here it was read as `DD` and `D`.
+  A letter repeated more times than its token has — `DDD`, `HHH`, `MMMMM` (`March3`), `YYYYYY`
+  (`202424`), `LLLLL` — is refused with `TDC152`. Tokens of different letters may still stand
+  without a separator: `YYYYMMDD`.
+- **`<distinct>` around `<gen>`s without a `name=` compared nothing.**
+  `<distinct><gen …/><gen …/></distinct>` printed `11` and `22` in silence, on every engine. It is
+  the error `TDC343` now, which says to name the fields. So is a `<distinct>` around `<gen if="…">`
+  branches, where one branch writes the row and there is nothing to compare.
   <!-- covers: ISO_TIME -->
 - **`if="A != 1 and B != 2"` was refused without saying why**
   ([#71](https://github.com/NickLiapin/tdcv2/issues/71)). The hint for `TDC100` now names the

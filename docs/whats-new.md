@@ -53,7 +53,8 @@ named below.
   → [A `<switch>` in the group](./constructs/unique-values.md#a-switch-in-the-group-cuts-it-into-blocks)
 - **`uniq` and `<distinct>` no longer let repeats through in silence.** A column with text beside its
   `<gen>` (`<data>x</data>`), or with `if=` on the `<gen>`, dropped out of the check. Now it takes
-  part. **What to do:** nothing, but a config without enough different values now says so.
+  part. A `<distinct>` around `<gen>`s without `name=` compared nothing; now it is the error `TDC343`.
+  **What to do:** name those fields; a config without enough different values now says so.
   → [Unique values](./constructs/unique-values.md#top)
 - **`<distinct>` repairs a repeat the same way on every engine.** Before, the in-memory engine picked
   the replacement differently from the streaming one. Values change in the rows that had a repeat.
@@ -117,7 +118,7 @@ named below.
   → [Dependent sequences](./core-concepts/sequences.md#dependent-sequences-parent)
 - **Date tokens from other tools are an error, not letters in the file.** `DD.MM.yyyy` used to print
   `28.11.yyyy` on every row. Now `TDC152` suggests `YYYY`. The same goes for `Do`, `Q`, `w` and other
-  tokens from Moment, Java and .NET. ([#69](https://github.com/NickLiapin/tdcv2/issues/69))
+  tokens from Moment, Java and .NET, and for `DDD`, which printed the day twice (`055`). ([#69](https://github.com/NickLiapin/tdcv2/issues/69))
   → [Formatting the output](./generators/date.md#formatting-the-output)
 - **`true`, `false`, and nothing else.** `uniq="yes"` used to print repeats in silence; now it is the
   error `TDC289`. → [Errors](./reference/errors.md#top)

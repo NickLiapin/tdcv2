@@ -3709,6 +3709,7 @@ impl Validator {
             // Text beside the branches is reported before anything about the branches.
             self.check_conditional_sequence_data(open);
             self.check_branch_names(&gens);
+            self.distinct_names(open, true);
             return;
         }
 
@@ -3720,6 +3721,7 @@ impl Validator {
         self.uniq_draw(open, name, &gens);
         self.uniq_drops_gen_attrs(open, name, &gens);
         self.uniq_with_distinct(open, name);
+        self.distinct_names(open, false);
 
         // Three readings, and the body says which: every gen named is a compound
         // (several columns, no value of its own), one unnamed gen alone is a
@@ -3795,6 +3797,41 @@ impl Validator {
              env level.",
             open.at("uniq"),
         );
+    }
+
+    /// TDC343: a `<distinct>` in a sequence whose `<gen>`s have no names.
+    ///
+    /// The repair finds the values of a row by the names of their fields. Without names there was
+    /// nothing to compare, and `<distinct><gen/><gen/></distinct>` printed `11` and `22` in
+    /// silence. Around `<gen if="…">` branches there is nothing to compare either: one branch
+    /// writes a row.
+    fn distinct_names(&mut self, open: &Element, branches: bool) {
+        for group in open.children.iter().filter(|c| c.name == "distinct") {
+            let unnamed = group.children.iter().find(|gen| {
+                gen.name == "gen" && gen.attr("name").map_or(true, |a| a.value().is_empty())
+            });
+            let Some(unnamed) = unnamed else {
+                continue;
+            };
+            let (at, message, hint) = if branches {
+                (
+                    group.pos,
+                    "<distinct> around <gen if=\"…\"> branches has nothing to compare: one \
+                     branch writes the value of a row",
+                    "Take the <distinct> away. To keep two values of a row apart, give each its \
+                     own <sequence> and wrap the two in a <distinct> in <env>.",
+                )
+            } else {
+                (
+                    unnamed.pos,
+                    "a <gen> without a name= inside <distinct> is compared with nothing: \
+                     <distinct> finds the values of a row by the names of their fields",
+                    "Name every <gen> in the <distinct> and print the fields where they belong: \
+                     ${{Seq.first}} ${{Seq.second}}.",
+                )
+            };
+            self.error("TDC343", message.to_string(), hint, at);
+        }
     }
 
     /// `uniq="true"` on a composed value that joins two or more DRAWN parts.

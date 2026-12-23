@@ -51,7 +51,8 @@ columna y en los packs nombrados abajo.
   → [Un `<switch>` en el grupo](./constructs/unique-values.mdx#un-switch-en-el-grupo-lo-corta-en-bloques)
 - **`uniq` y `<distinct>` ya no dejan pasar repeticiones en silencio.** Una columna con texto junto a su
   `<gen>` (`<data>x</data>`), o con `if=` en el `<gen>`, quedaba fuera de la comprobación. Ahora participa.
-  **Qué hacer:** nada, pero una configuración sin bastantes valores distintos ahora lo dice.
+  Un `<distinct>` alrededor de `<gen>` sin `name=` no comparaba nada; ahora es el error `TDC343`.
+  **Qué hacer:** dar nombre a esos campos; una configuración sin bastantes valores distintos ahora lo dice.
   → [Valores únicos](./constructs/unique-values.mdx)
 - **`<distinct>` repara una repetición igual en todos los motores.** Antes, el motor en memoria elegía el
   reemplazo de otra manera que el de streaming. Los valores cambian en las filas que tenían una repetición.
@@ -114,7 +115,7 @@ columna y en los packs nombrados abajo.
   → [Secuencias dependientes](./core-concepts/sequences.mdx#secuencias-dependientes-parent)
 - **Los tokens de fecha de otras herramientas son un error, no letras en el archivo.** `DD.MM.yyyy` imprimía
   `28.11.yyyy` en cada fila. Ahora `TDC152` sugiere `YYYY`. Lo mismo vale para `Do`, `Q`, `w` y otros tokens de
-  Moment, Java y .NET. ([#69](https://github.com/NickLiapin/tdcv2/issues/69))
+  Moment, Java y .NET, y para `DDD`, que imprimía el día dos veces (`055`). ([#69](https://github.com/NickLiapin/tdcv2/issues/69))
   → [Formato de la salida](./generators/date.mdx#formato-de-la-salida)
 - **`true`, `false` y nada más.** `uniq="yes"` imprimía repeticiones en silencio; ahora es el error `TDC289`.
   → [Errores](./reference/errors.mdx)

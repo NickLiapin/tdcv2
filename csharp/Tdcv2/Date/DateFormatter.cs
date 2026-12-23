@@ -92,6 +92,27 @@ public static class DateFormatter
         && TokenAt(format, i) is null;
 
     /// <summary>
+    /// The whole run when <paramref name="token"/> is only the start of a longer one of the same
+    /// letter, or null.
+    /// </summary>
+    /// <remarks>
+    /// <c>DDD</c> is the day of the year in Moment and Java. Here it was read as <c>DD</c> and
+    /// <c>D</c> and printed the day twice, <c>055</c>; <c>MMMMM</c> gave <c>March3</c> and
+    /// <c>HHH</c> gave <c>077</c>.
+    /// </remarks>
+    private static string? LongerRun(string format, int at, string token)
+    {
+        char letter = token[0];
+        int end = at;
+        while (end < format.Length && format[end] == letter)
+        {
+            end++;
+        }
+
+        return token.All(c => c == letter) && end > at + token.Length ? format[at..end] : null;
+    }
+
+    /// <summary>
     /// The first thing in a format that was written as a token and is not one.
     /// </summary>
     /// <remarks>
@@ -124,6 +145,11 @@ public static class DateFormatter
             string? token = TokenAt(format, i);
             if (token is not null)
             {
+                if (LongerRun(format, i, token) is { } run)
+                {
+                    return new UnknownToken(run, null);
+                }
+
                 i += token.Length;
                 inWord = false;
                 if (OrdinalTokens.Contains(token)

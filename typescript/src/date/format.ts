@@ -123,6 +123,22 @@ const FOREIGN_LETTERS = new Set(Array.from('yQwWXxkEGg'));
 /** The number tokens Moment turns into an ordinal with an `o`: `Do` is its "11th". */
 const ORDINAL_TOKENS: ReadonlySet<string> = new Set(['D', 'DD', 'M', 'MM']);
 
+/**
+ * The whole run when `token` is only the start of a longer one of the same letter.
+ *
+ * `DDD` is the day of the year in Moment and Java. Here it was read as `DD` and `D` and printed
+ * the day twice, `055`; `MMMMM` gave `March3` and `HHH` gave `077`.
+ */
+function longerRun(format: string, at: number, token: string): string | undefined {
+  const letter = token.charAt(0);
+  if (token !== letter.repeat(token.length) || format[at + token.length] !== letter) {
+    return undefined;
+  }
+  let end = at;
+  while (format[end] === letter) end += 1;
+  return format.slice(at, end);
+}
+
 /** A token somebody expected to work, and the one they most likely want. */
 export interface UnknownDateToken {
   readonly text: string;
@@ -157,6 +173,8 @@ export function unknownDateToken(format: string): UnknownDateToken | undefined {
     }
     const token = tokenAt(i);
     if (token !== undefined) {
+      const run = longerRun(format, i, token);
+      if (run !== undefined) return { text: run };
       i += token.length;
       inWord = false;
       if (ORDINAL_TOKENS.has(token) && format[i] === 'o' && !isWordLetter(i + 1)) {

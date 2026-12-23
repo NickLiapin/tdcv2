@@ -231,4 +231,14 @@ describe('<distinct> at config level — around whole sequences', () => {
     expect(hasErrors(diagnostics)).toBe(true);
     expect(diagnostics.some((d) => /distinct/i.test(d.message))).toBe(true);
   });
+
+  it.each([
+    ['unnamed parts', '<gen type="text" value="1,2"/><gen type="text" value="1,2"/>'],
+    ['one unnamed part', '<gen name="x" type="text" value="1,2"/><gen type="text" value="1,2"/>'],
+    ['branches', '<gen if="_count == 1" type="text" value="1"/><gen type="text" value="2"/>'],
+  ])('refuses a <distinct> around %s, which it would compare with nothing', (_, body) => {
+    const dsl = `<tdc><env count="3" seed="s"><sequence name="A"><distinct>${body}</distinct></sequence></env><block><line><data>\${{A}}</data></line></block></tdc>`;
+    const { diagnostics } = validate(parse(dsl).tree);
+    expect(diagnostics.map((d) => d.code)).toEqual(['TDC343']);
+  });
 });

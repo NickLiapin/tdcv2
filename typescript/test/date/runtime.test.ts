@@ -107,14 +107,27 @@ describe('date runtime — format', () => {
     ['[Q]Q', 'Q', undefined],
     ['X', 'X', undefined],
     ['hh:mm', 'hh', undefined],
+    ['YYYY-DDD', 'DDD', undefined],
+    ['DD MMMMM', 'MMMMM', undefined],
+    ['HHH:mm', 'HHH', undefined],
+    ['YYYYYY', 'YYYYYY', undefined],
+    ['LLLLL', 'LLLLL', undefined],
   ])('finds the token that is not one in %s', (format, text, instead) => {
     expect(unknownDateToken(format)).toEqual(instead === undefined ? { text } : { text, instead });
   });
 
-  it.each(['DD of MM', 'by', 'Week of DD', 'DD e MM', 'every YY', 'Dog', '[yyyy] D[o]'])(
-    'leaves the words in %s alone',
-    (format) => {
-      expect(unknownDateToken(format)).toBeUndefined();
-    },
-  );
+  it.each([
+    'DD of MM',
+    'by',
+    'Week of DD',
+    'DD e MM',
+    'every YY',
+    'Dog',
+    '[yyyy] D[o]',
+    'YYYYMMDDHHmmss',
+    '[DDD] DD',
+    'DD[D]D',
+  ])('leaves the words in %s alone', (format) => {
+    expect(unknownDateToken(format)).toBeUndefined();
+  });
 });

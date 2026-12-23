@@ -391,6 +391,7 @@ se puede llevar a cabo.
 | `TDC340` | Un recorrido con `cycle="false"` es más corto que la ejecución, o que el `count` del pool donde está | Pida menos filas, alargue la lista o el rango, o quite `cycle="false"` y el recorrido vuelve a empezar por el primer valor |
 | `TDC341` | Un grupo `<uniq>` no puede dar `count` filas distintas | Se cuenta a partir de las listas y rangos de la configuración. El mensaje dice cuántas filas son posibles: añada valores a un miembro o baje `count` |
 | `TDC342` | La configuración nombra el motor de streaming, y ese motor no puede construir una de sus columnas | Quite `engine=` y la ejecución elige un motor que pueda construir todas las columnas |
+| `TDC343` | Un `<distinct>` dentro de una `<sequence>` contiene un `<gen>` sin `name=`, o rodea ramas `<gen if="…">` | `<distinct>` encuentra los valores de una fila por los nombres de sus campos. Dé nombre a cada `<gen>`; quítelo de alrededor de las ramas, donde una sola escribe la fila |
 
 ## Vea también
 

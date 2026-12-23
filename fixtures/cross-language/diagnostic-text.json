@@ -1968,6 +1968,50 @@
         "hint": "Examples: value=\"2020-01-01..2025-12-31\", value=\"birth\", value=\"today\", or value=\"now\"."
       }
     ],
+    "dates.json/a-day-of-the-year": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"DDD\" is not a token — write it as [DDD] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      }
+    ],
+    "dates.json/a-padded-day-of-the-year": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"DDDD\" is not a token — write it as [DDDD] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      }
+    ],
+    "dates.json/one-month-letter-too-many": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"MMMMM\" is not a token — write it as [MMMMM] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      }
+    ],
+    "dates.json/a-three-letter-hour": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"HHH\" is not a token — write it as [HHH] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      }
+    ],
+    "dates.json/two-years-in-one-run": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"YYYYYY\" is not a token — write it as [YYYYYY] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      }
+    ],
+    "dates.json/one-locale-letter-too-many": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"LLLLL\" is not a token — write it as [LLLLL] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      }
+    ],
+    "dates.json/tokens-of-different-letters-touch": [],
+    "dates.json/a-bracketed-run-is-text": [],
     "derived-columns.json/a-formula-that-names-a-column-that-is-not-there": [
       {
         "code": "TDC240",
@@ -7328,6 +7372,111 @@
         "hint": "Examples: value=\"2020-01-01..2025-12-31\", value=\"birth\", value=\"today\", or value=\"now\"."
       }
     ],
+    "mutations.json/dates--a-day-of-the-year--double-sequence": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"DDD\" is not a token — write it as [DDD] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC152",
+        "message": "date format: \"DDD\" is not a token — write it as [DDD] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      }
+    ],
+    "mutations.json/dates--a-padded-day-of-the-year--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<line> has no \"uniq\" attribute",
+        "hint": "Attributes of <line>: comment, each, if.",
+        "suggestion": "did you mean \"if\"?"
+      },
+      {
+        "code": "TDC152",
+        "message": "date format: \"DDDD\" is not a token — write it as [DDDD] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      }
+    ],
+    "mutations.json/dates--one-month-letter-too-many--double-sequence": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"MMMMM\" is not a token — write it as [MMMMM] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC152",
+        "message": "date format: \"MMMMM\" is not a token — write it as [MMMMM] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      }
+    ],
+    "mutations.json/dates--a-three-letter-hour--garble-value": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC152",
+        "message": "date format: \"HHH\" is not a token — write it as [HHH] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      }
+    ],
+    "mutations.json/dates--two-years-in-one-run--double-sequence": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"YYYYYY\" is not a token — write it as [YYYYYY] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC152",
+        "message": "date format: \"YYYYYY\" is not a token — write it as [YYYYYY] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      }
+    ],
+    "mutations.json/dates--one-locale-letter-too-many--drop-attribute": [
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC152",
+        "message": "date format: \"LLLLL\" is not a token — write it as [LLLLL] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"A\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/dates--tokens-of-different-letters-touch--drop-attribute": [
+      {
+        "code": "TDC309",
+        "message": "<env> has no seed=, so every run draws a different file",
+        "hint": "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, in all five implementations. Leave it out only when fresh data each time is the point."
+      }
+    ],
+    "mutations.json/dates--a-bracketed-run-is-text--garble-value": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      }
+    ],
     "mutations.json/derived-columns--a-formula-that-names-a-column-that-is-not-there--misspell-attribute": [
       {
         "code": "TDC015",
@@ -12663,7 +12812,7 @@
       },
       {
         "code": "TDC152",
-        "message": "date format: \"Y\" is not a token — write it as [Y] if it is meant to be literal text",
+        "message": "date format: \"YYY\" is not a token — write it as [YYY] if it is meant to be literal text",
         "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
       }
     ],
@@ -12733,6 +12882,50 @@
         "code": "TDC311",
         "message": "&quot; in <data> reaches the output as written — TDC expands no entities",
         "hint": "Write the character itself — <data> takes \" < > & ' as they are, so &quot; is just \". If the entity is what the output should hold — HTML, say — leave it and ignore this."
+      }
+    ],
+    "mutations.json/silent-traps--a-distinct-around-unnamed-gens--garble-value": [
+      {
+        "code": "TDC343",
+        "message": "a <gen> without a name= inside <distinct> is compared with nothing: <distinct> finds the values of a row by the names of their fields",
+        "hint": "Name every <gen> in the <distinct> and print the fields where they belong: ${{Seq.first}} ${{Seq.second}}."
+      }
+    ],
+    "mutations.json/silent-traps--a-distinct-with-one-unnamed-gen--misspell-tag": [],
+    "mutations.json/silent-traps--a-distinct-around-branches--drop-gen": [
+      {
+        "code": "TDC343",
+        "message": "a <gen> without a name= inside <distinct> is compared with nothing: <distinct> finds the values of a row by the names of their fields",
+        "hint": "Name every <gen> in the <distinct> and print the fields where they belong: ${{Seq.first}} ${{Seq.second}}."
+      }
+    ],
+    "mutations.json/silent-traps--a-distinct-around-unnamed-gens-in-a-pool--drop-gen": [
+      {
+        "code": "TDC343",
+        "message": "a <gen> without a name= inside <distinct> is compared with nothing: <distinct> finds the values of a row by the names of their fields",
+        "hint": "Name every <gen> in the <distinct> and print the fields where they belong: ${{Seq.first}} ${{Seq.second}}."
+      },
+      {
+        "code": "TDC231",
+        "message": "pool \"P\" is never drawn from",
+        "hint": "A pool is built in full before the first row and kept in memory for the whole run, so an unread one costs its members for nothing. Read it with <gen type=\"pool\" value=\"P\"/>, or remove it."
+      },
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"R\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"R.A\" — \"R\" has no fields, so this would be printed literally",
+        "hint": "Reference it as ${{R}}. Only a compound or composed <sequence> has fields to address after a dot — a <mix>, a <switch> and a built-in have none."
+      }
+    ],
+    "mutations.json/silent-traps--a-distinct-around-named-gens-beside-text--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<line> has no \"colour\" attribute",
+        "hint": "Attributes of <line>: comment, each, if."
       }
     ],
     "mutations.json/stat--a-statistic-that-does-not-say-what-to-summarise--misspell-attribute": [
@@ -18543,6 +18736,75 @@
         "hint": "Examples: value=\"2020-01-01..2025-12-31\", value=\"birth\", value=\"today\", or value=\"now\"."
       }
     ],
+    "mutations.json/dates--a-day-of-the-year--misspell-tag--2": [],
+    "mutations.json/dates--a-padded-day-of-the-year--drop-attribute--2": [
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
+    "mutations.json/dates--a-three-letter-hour--double-sequence--2": [
+      {
+        "code": "TDC152",
+        "message": "date format: \"HHH\" is not a token — write it as [HHH] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC152",
+        "message": "date format: \"HHH\" is not a token — write it as [HHH] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      }
+    ],
+    "mutations.json/dates--two-years-in-one-run--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"coutn\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"count\"?"
+      },
+      {
+        "code": "TDC152",
+        "message": "date format: \"YYYYYY\" is not a token — write it as [YYYYYY] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      }
+    ],
+    "mutations.json/dates--one-locale-letter-too-many--garble-value--2": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC152",
+        "message": "date format: \"LLLLL\" is not a token — write it as [LLLLL] if it is meant to be literal text",
+        "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+      }
+    ],
+    "mutations.json/dates--tokens-of-different-letters-touch--misspell-tag--2": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <env>: \"<sqeuence>\"",
+        "hint": "Allowed inside <env>: after, after_block, after_line, assert, before, before_block, … (9 more).",
+        "suggestion": "did you mean \"<sequence>\"?"
+      },
+      {
+        "code": "TDC193",
+        "message": "\"A\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/dates--a-bracketed-run-is-text--drop-attribute--2": [
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
     "mutations.json/derived-columns--a-formula-that-names-a-column-that-is-not-there--misspell-tag--2": [
       {
         "code": "TDC010",
@@ -24103,6 +24365,72 @@
         "hint": "Write the character itself — <data> takes \" < > & ' as they are, so &quot; is just \". If the entity is what the output should hold — HTML, say — leave it and ignore this."
       }
     ],
+    "mutations.json/silent-traps--a-distinct-with-one-unnamed-gen--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"naem\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq.",
+        "suggestion": "did you mean \"name\"?"
+      },
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC343",
+        "message": "a <gen> without a name= inside <distinct> is compared with nothing: <distinct> finds the values of a row by the names of their fields",
+        "hint": "Name every <gen> in the <distinct> and print the fields where they belong: ${{Seq.first}} ${{Seq.second}}."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"A.x\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"A\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/silent-traps--a-distinct-around-branches--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"cuont\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"count\"?"
+      },
+      {
+        "code": "TDC343",
+        "message": "<distinct> around <gen if=\"…\"> branches has nothing to compare: one branch writes the value of a row",
+        "hint": "Take the <distinct> away. To keep two values of a row apart, give each its own <sequence> and wrap the two in a <distinct> in <env>."
+      }
+    ],
+    "mutations.json/silent-traps--a-distinct-around-unnamed-gens-in-a-pool--stray-attribute--2": [
+      {
+        "code": "TDC343",
+        "message": "a <gen> without a name= inside <distinct> is compared with nothing: <distinct> finds the values of a row by the names of their fields",
+        "hint": "Name every <gen> in the <distinct> and print the fields where they belong: ${{Seq.first}} ${{Seq.second}}."
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      }
+    ],
+    "mutations.json/silent-traps--a-distinct-around-named-gens-beside-text--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<data> has no \"uniq\" attribute",
+        "hint": "Attributes of <data>: comment, if, name, pair, type.",
+        "suggestion": "did you mean \"if\"?"
+      },
+      {
+        "code": "TDC015",
+        "message": "<data> inside <sequence> does not read \"uniq\" — it is ignored",
+        "hint": "Inside a <sequence> a <data> is a literal or, with name=\"…\", a constant field. Output types belong on the <data> in the <line>."
+      }
+    ],
     "mutations.json/stat--a-statistic-that-does-not-say-what-to-summarise--stray-attribute--2": [
       {
         "code": "TDC015",
@@ -27417,7 +27745,7 @@
     "silent-traps.json/a-date-offset-format-is-checked": [
       {
         "code": "TDC152",
-        "message": "date format: \"Y\" is not a token — write it as [Y] if it is meant to be literal text",
+        "message": "date format: \"YYY\" is not a token — write it as [YYY] if it is meant to be literal text",
         "hint": "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
       }
     ],
@@ -27473,6 +27801,35 @@
         "hint": "Write the character itself — <data> takes \" < > & ' as they are, so &quot; is just \". If the entity is what the output should hold — HTML, say — leave it and ignore this."
       }
     ],
+    "silent-traps.json/a-distinct-around-unnamed-gens": [
+      {
+        "code": "TDC343",
+        "message": "a <gen> without a name= inside <distinct> is compared with nothing: <distinct> finds the values of a row by the names of their fields",
+        "hint": "Name every <gen> in the <distinct> and print the fields where they belong: ${{Seq.first}} ${{Seq.second}}."
+      }
+    ],
+    "silent-traps.json/a-distinct-with-one-unnamed-gen": [
+      {
+        "code": "TDC343",
+        "message": "a <gen> without a name= inside <distinct> is compared with nothing: <distinct> finds the values of a row by the names of their fields",
+        "hint": "Name every <gen> in the <distinct> and print the fields where they belong: ${{Seq.first}} ${{Seq.second}}."
+      }
+    ],
+    "silent-traps.json/a-distinct-around-branches": [
+      {
+        "code": "TDC343",
+        "message": "<distinct> around <gen if=\"…\"> branches has nothing to compare: one branch writes the value of a row",
+        "hint": "Take the <distinct> away. To keep two values of a row apart, give each its own <sequence> and wrap the two in a <distinct> in <env>."
+      }
+    ],
+    "silent-traps.json/a-distinct-around-unnamed-gens-in-a-pool": [
+      {
+        "code": "TDC343",
+        "message": "a <gen> without a name= inside <distinct> is compared with nothing: <distinct> finds the values of a row by the names of their fields",
+        "hint": "Name every <gen> in the <distinct> and print the fields where they belong: ${{Seq.first}} ${{Seq.second}}."
+      }
+    ],
+    "silent-traps.json/a-distinct-around-named-gens-beside-text": [],
     "stat.json/a-statistic-that-does-not-say-what-to-summarise": [
       {
         "code": "TDC262",

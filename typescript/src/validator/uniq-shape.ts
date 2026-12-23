@@ -13,7 +13,7 @@
  * ways, and because `validate.ts` is at its line ceiling.
  */
 
-import { type Diagnostic, attrValueRange } from '../errors/index.js';
+import { type Diagnostic, attrValueRange, nodeRange } from '../errors/index.js';
 import type {
   AttrContext,
   OpenCloseElementContext,
@@ -23,6 +23,7 @@ import {
   constantFieldName,
   contentElements,
   elementKind,
+  elementName,
   extractAttrs,
   extractDataText,
 } from '../processor/walk.js';
@@ -374,6 +375,45 @@ export function checkUniqWithDistinct(
       '<sequence>, wrap them in <uniq>…</uniq>, and put the <distinct> at env level.',
     code: 'TDC267',
   });
+}
+
+/**
+ * A `<distinct>` in a sequence whose `<gen>`s have no names.
+ *
+ * The repair finds the values of a row by the names of their fields. Without names there was
+ * nothing to compare, and `<distinct><gen/><gen/></distinct>` printed `11` and `22` in silence.
+ * Around `<gen if="…">` branches there is nothing to compare either: one branch writes a row.
+ */
+export function checkDistinctNames(
+  seqEl: OpenCloseElementContext,
+  branches: boolean,
+  diagnostics: Diagnostic[],
+): void {
+  for (const el of contentElements(seqEl.content())) {
+    const k = elementKind(el);
+    if (k?.kind !== 'open' || elementName(k.node) !== 'distinct') continue;
+    const unnamed = contentElements(k.node.content())
+      .flatMap((inner) => {
+        const child = elementKind(inner);
+        return child && child.kind !== 'data' && elementName(child.node) === 'gen'
+          ? [child.node]
+          : [];
+      })
+      .find((gen) => (extractAttrs(gen.attr())['name'] ?? '') === '');
+    if (unnamed === undefined) continue;
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...nodeRange(branches ? k.node : unnamed),
+      message: branches
+        ? '<distinct> around <gen if="…"> branches has nothing to compare: one branch writes the value of a row'
+        : 'a <gen> without a name= inside <distinct> is compared with nothing: <distinct> finds the values of a row by the names of their fields',
+      hint: branches
+        ? 'Take the <distinct> away. To keep two values of a row apart, give each its own <sequence> and wrap the two in a <distinct> in <env>.'
+        : 'Name every <gen> in the <distinct> and print the fields where they belong: ${{Seq.first}} ${{Seq.second}}.',
+      code: 'TDC343',
+    });
+  }
 }
 
 /**

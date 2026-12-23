@@ -778,6 +778,11 @@ unpadded pairs differ visibly:
 > help: did you mean "YYYY"?
 > ```
 >
+> **A letter repeated more times than its token has is an error too.** `DDD` is the day of the
+> year in Moment and Java. TDC has no such token, and the longest one with that letter is `DD`.
+> The same goes for `HHH`, `MMMMM` and `YYYYYY`. Tokens of different letters may stand side by
+> side: `YYYYMMDD` gives `20240305`.
+>
 > **A token is read wherever its letters stand, inside a word too.** In `version YYYY` the `s`
 > is a token, and the output is `ver7ion 2024`. Put every word in
 > [brackets](#literal-text-with-brackets): `[version] YYYY` gives `version 2024`, and

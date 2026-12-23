@@ -294,6 +294,62 @@
       "description": "two spellings, one of them unreadable and one reversed: the spelling and the unreadable date are reported, the direction is not",
       "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" value=\"nonsense\" from=\"2025-12-31\" to=\"2025-01-01\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
       "expected": ["error TDC280 1:48", "error TDC151 1:72"]
+    },
+    {
+      "name": "a-day-of-the-year",
+      "demonstrates": "TDC152",
+      "description": "DDD is the day of the year in Moment and Java; here it printed the day twice, 055",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-DDD\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC152 1:107"]
+    },
+    {
+      "name": "a-padded-day-of-the-year",
+      "demonstrates": "TDC152",
+      "description": "DDDD printed 0505",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"DDDD\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC152 1:107"]
+    },
+    {
+      "name": "one-month-letter-too-many",
+      "demonstrates": "TDC152",
+      "description": "MMMMM was read as MMMM and M and printed March3",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"DD MMMMM\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC152 1:107"]
+    },
+    {
+      "name": "a-three-letter-hour",
+      "demonstrates": "TDC152",
+      "description": "HHH was read as HH and H and printed 077",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"HHH:mm\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC152 1:107"]
+    },
+    {
+      "name": "two-years-in-one-run",
+      "demonstrates": "TDC152",
+      "description": "YYYYYY was read as YYYY and YY and printed 202424",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYYYY\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC152 1:107"]
+    },
+    {
+      "name": "one-locale-letter-too-many",
+      "demonstrates": "TDC152",
+      "description": "LLLLL was read as LLLL and L, two dates in one cell",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"LLLLL\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC152 1:107"]
+    },
+    {
+      "name": "tokens-of-different-letters-touch",
+      "demonstrates": "",
+      "description": "a run ends where the letter changes, so tokens may stand without a separator",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYYMMDDHHmmss\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-bracketed-run-is-text",
+      "demonstrates": "",
+      "description": "brackets still print a run of token letters as it is written",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"[DDD] DD\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": []
     }
   ]
 }

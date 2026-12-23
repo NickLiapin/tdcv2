@@ -793,6 +793,11 @@ Todos los tokens sobre un mismo instante fijo — **martes 5 de marzo de 2024,
 > help: did you mean "YYYY"?
 > ```
 >
+> **Una letra repetida más veces de las que tiene su token también es un error.** `DDD` es el día
+> del año en Moment y Java. TDC no tiene ese token, y el más largo con esa letra es `DD`. Lo mismo
+> vale para `HHH`, `MMMMM` y `YYYYYY`. Los tokens de letras distintas pueden ir pegados:
+> `YYYYMMDD` da `20240305`.
+>
 > **Un token se lee dondequiera que estén sus letras, también dentro de una palabra.** En
 > `version YYYY` la `s` es un token, y la salida es `ver7ion 2024`. Ponga cada palabra entre
 > [corchetes](#texto-literal-entre-corchetes): `[version] YYYY` da `version 2024`, y

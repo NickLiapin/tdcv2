@@ -128,6 +128,21 @@ def _is_word_letter(fmt: str, i: int) -> bool:
     return i < len(fmt) and fmt[i].isascii() and fmt[i].isalpha() and _token_at(fmt, i) is None
 
 
+def _longer_run(fmt: str, at: int, token: str) -> str | None:
+    """The whole run when ``token`` is only the start of a longer one of the same letter.
+
+    ``DDD`` is the day of the year in Moment and Java. Here it was read as ``DD`` and ``D`` and
+    printed the day twice, ``055``; ``MMMMM`` gave ``March3`` and ``HHH`` gave ``077``.
+    """
+    letter = token[0]
+    if token != letter * len(token) or not fmt.startswith(letter, at + len(token)):
+        return None
+    end = at
+    while end < len(fmt) and fmt[end] == letter:
+        end += 1
+    return fmt[at:end]
+
+
 def unknown_token(fmt: str) -> tuple[str, str | None] | None:
     """The first thing in a format that was written as a token and is not one, and the token
     to write instead when there is an obvious one.
@@ -151,6 +166,9 @@ def unknown_token(fmt: str) -> tuple[str, str | None] | None:
             continue
         token = _token_at(fmt, i)
         if token is not None:
+            run = _longer_run(fmt, i, token)
+            if run is not None:
+                return run, None
             i += len(token)
             in_word = False
             ordinal = token in _ORDINAL_TOKENS and fmt.startswith("o", i)

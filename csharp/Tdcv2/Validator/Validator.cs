@@ -5223,6 +5223,7 @@ public sealed partial class Validator
             // comes after them, once the branches are walked.
             CheckConditionalSequenceData(open);
             CheckBranchNames(genNodes);
+            DistinctNames(open, branches: true);
             return;
         }
 
@@ -5240,6 +5241,7 @@ public sealed partial class Validator
         UniqDraw(open, name, gens);
         UniqDropsGenAttrs(open, name, gens, HasDataLiteral(open));
         UniqWithDistinct(open, name);
+        DistinctNames(open, branches: false);
 
         // Three readings, and the body says which: every gen named is a compound (several columns,
         // no value of its own), one unnamed gen alone is a simple sequence, and anything else
@@ -12203,6 +12205,49 @@ public sealed partial class Validator
                 + "field its own <sequence>, wrap them in <uniq>\u2026</uniq>, and put the "
                 + "<distinct> at env level.",
             line, column);
+    }
+
+    /// <summary>TDC343: a <c>&lt;distinct&gt;</c> in a sequence whose <c>&lt;gen&gt;</c>s have no names.</summary>
+    /// <remarks>
+    /// The repair finds the values of a row by the names of their fields. Without names there was
+    /// nothing to compare, and <c>&lt;distinct&gt;&lt;gen/&gt;&lt;gen/&gt;&lt;/distinct&gt;</c>
+    /// printed <c>11</c> and <c>22</c> in silence. Around <c>&lt;gen if="…"&gt;</c> branches there
+    /// is nothing to compare either: one branch writes a row.
+    /// </remarks>
+    private void DistinctNames(TDCParser.OpenCloseElementContext open, bool branches)
+    {
+        foreach (TDCParser.ElementContext child in open.content().element())
+        {
+            if (child.openCloseElement() is not { } group || group.name.Text != "distinct")
+            {
+                continue;
+            }
+
+            GenNode? unnamed = group.content().element()
+                .Select(GenNodeOf)
+                .FirstOrDefault(
+                    gen => gen is not null
+                        && string.IsNullOrEmpty(Attributes(gen.Attrs).GetValueOrDefault("name")));
+            if (unnamed is null)
+            {
+                continue;
+            }
+
+            Error(
+                "TDC343",
+                branches
+                    ? "<distinct> around <gen if=\"…\"> branches has nothing to compare: one branch "
+                        + "writes the value of a row"
+                    : "a <gen> without a name= inside <distinct> is compared with nothing: "
+                        + "<distinct> finds the values of a row by the names of their fields",
+                branches
+                    ? "Take the <distinct> away. To keep two values of a row apart, give each its "
+                        + "own <sequence> and wrap the two in a <distinct> in <env>."
+                    : "Name every <gen> in the <distinct> and print the fields where they belong: "
+                        + "${{Seq.first}} ${{Seq.second}}.",
+                branches ? Line(group) : unnamed.Line,
+                branches ? Column(group) : unnamed.Column);
+        }
     }
 
     /// <summary>The way out for a <c>uniq="true"</c> value that has no list to draw from.</summary>

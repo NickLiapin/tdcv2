@@ -179,6 +179,9 @@ Details worth knowing:
   and so is the text of `missing_as=`. A `<uniq>` group is different: there a blank counts as a
   value.
 - **Fields outside `<distinct>`** carry no constraint at all.
+- **Every `<gen>` inside it needs a `name=`.** `<distinct>` finds the values of a row by the names
+  of their fields, so a `<gen>` without one is the error `TDC343`. So is a `<distinct>` around
+  `<gen if="…">` branches: one branch writes the value of a row, and there is nothing to compare.
 - **A list that's too short fails cleanly.** If a list has fewer distinct values
   than the number of fields that must differ (say, one word for two fields), TDC
   raises a clear error instead of looping forever.

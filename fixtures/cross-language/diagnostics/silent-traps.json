@@ -130,6 +130,41 @@
         "warning TDC310 1:98",
         "warning TDC311 1:141"
       ]
+    },
+    {
+      "name": "a-distinct-around-unnamed-gens",
+      "demonstrates": "TDC343",
+      "description": "the parts were compared with nothing: 11 and 22 printed in silence",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><distinct><gen type=\"text\" value=\"1,2\"/><gen type=\"text\" value=\"1,2\"/></distinct></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC343 1:58"]
+    },
+    {
+      "name": "a-distinct-with-one-unnamed-gen",
+      "demonstrates": "TDC343",
+      "description": "the named field had no one to differ from",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><distinct><gen name=\"x\" type=\"text\" value=\"1,2\"/><gen type=\"text\" value=\"1,2\"/></distinct></sequence></env><block><line><data>${{A.x}}${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC343 1:97"]
+    },
+    {
+      "name": "a-distinct-around-branches",
+      "demonstrates": "TDC343",
+      "description": "one branch writes a row, so there is nothing to compare",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><distinct><gen if=\"_count == 1\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"2\"/></distinct></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC343 1:48"]
+    },
+    {
+      "name": "a-distinct-around-unnamed-gens-in-a-pool",
+      "demonstrates": "TDC343",
+      "description": "a member of a pool is a sequence like any other",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><pool name=\"P\" count=\"2\"><sequence name=\"A\"><distinct><gen type=\"text\" value=\"1,2\"/><gen type=\"text\" value=\"1,2\"/></distinct></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence></env><block><line><data>${{R.A}}</data></line></block></tdc>",
+      "expected": ["error TDC343 1:83"]
+    },
+    {
+      "name": "a-distinct-around-named-gens-beside-text",
+      "demonstrates": "",
+      "description": "the named fields differ, and the text beside them changes nothing",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><distinct><gen name=\"x\" type=\"text\" value=\"1,2\"/><gen name=\"y\" type=\"text\" value=\"1,2\"/></distinct><data>-</data></sequence></env><block><line><data>${{A.x}}${{A}}${{A.y}}</data></line></block></tdc>",
+      "expected": []
     }
   ]
 }

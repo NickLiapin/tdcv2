@@ -105,6 +105,12 @@ pub fn unknown_token(format: &str) -> EngineResult<Option<UnknownToken>> {
             continue;
         }
         if let Some(token) = token_at(&chars, i) {
+            if let Some(text) = longer_run(&chars, i, token) {
+                return Ok(Some(UnknownToken {
+                    text,
+                    instead: None,
+                }));
+            }
             i += token.chars().count();
             in_word = false;
             if ORDINAL_TOKENS.contains(&token)
@@ -146,6 +152,19 @@ pub fn unknown_token(format: &str) -> EngineResult<Option<UnknownToken>> {
         i += 1;
     }
     Ok(None)
+}
+
+/// The whole run when `token` is only the start of a longer one of the same letter.
+///
+/// `DDD` is the day of the year in Moment and Java. Here it was read as `DD` and `D` and printed the
+/// day twice, `055`; `MMMMM` gave `March3` and `HHH` gave `077`.
+fn longer_run(chars: &[char], at: usize, token: &str) -> Option<String> {
+    let letter = chars[at];
+    if !token.chars().all(|c| c == letter) {
+        return None;
+    }
+    let run: String = chars[at..].iter().take_while(|c| **c == letter).collect();
+    (run.len() > token.len()).then_some(run)
 }
 
 /// The minutes token of a format that has no other clock in it, or `None`.

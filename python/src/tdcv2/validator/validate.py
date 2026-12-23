@@ -3854,6 +3854,7 @@ class _Validator:
             # reference orders it.
             self._check_conditional_sequence_data(open_el)
             self._check_branch_names(gen_nodes)
+            self._distinct_names(open_el, branches=True)
             # A named <data> beside the branches is a constant field, as in any body: it is
             # declared, by its trimmed name, before the branches are walked (`_constant_fields`).
             # The uniq= refusal waits for the branches' own checks (see the declaration walk).
@@ -3870,6 +3871,7 @@ class _Validator:
         self._uniq_draw(open_el, label, gens)
         self._uniq_drops_gen_attrs(open_el, label, gens, gen_nodes)
         self._uniq_with_distinct(open_el, label)
+        self._distinct_names(open_el, branches=False)
 
         # Three readings, and the body says which: every gen named is a compound (several
         # columns, no value of its own), one unnamed gen alone is a simple sequence, and anything
@@ -4119,6 +4121,44 @@ class _Validator:
             line,
             column,
         )
+
+    def _distinct_names(self, open_el, branches: bool) -> None:
+        """TDC343: a ``<distinct>`` in a sequence whose ``<gen>``s have no names.
+
+        The repair finds the values of a row by the names of their fields. Without names there
+        was nothing to compare, and ``<distinct><gen/><gen/></distinct>`` printed ``11`` and
+        ``22`` in silence. Around ``<gen if="…">`` branches there is nothing to compare either:
+        one branch writes a row.
+        """
+        for group in _child_elements(open_el):
+            if _element_name(group) != "distinct" or not hasattr(group, "content"):
+                continue
+            unnamed = next(
+                (
+                    gen
+                    for gen in _child_elements(group)
+                    if _element_name(gen) == "gen" and not _attrs(gen.attr()).get("name")
+                ),
+                None,
+            )
+            if unnamed is None:
+                continue
+            at = group if branches else unnamed
+            self._error(
+                "TDC343",
+                '<distinct> around <gen if="…"> branches has nothing to compare: one branch '
+                "writes the value of a row"
+                if branches
+                else "a <gen> without a name= inside <distinct> is compared with nothing: "
+                "<distinct> finds the values of a row by the names of their fields",
+                "Take the <distinct> away. To keep two values of a row apart, give each its own "
+                "<sequence> and wrap the two in a <distinct> in <env>."
+                if branches
+                else "Name every <gen> in the <distinct> and print the fields where they "
+                "belong: ${{Seq.first}} ${{Seq.second}}.",
+                _line(at),
+                _column(at),
+            )
 
     def _uniq_on_composed(self, open_el, label: str, gens, gen_nodes) -> None:
         """`uniq="true"` on a composed value that joins two or more DRAWN parts.

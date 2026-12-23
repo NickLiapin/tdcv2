@@ -4425,6 +4425,7 @@ public final class Validator {
       // Before the branches' own gen checks, which run after this body check returns.
       checkConditionalSequenceData(open);
       checkBranchNames(genNodes);
+      distinctNames(open, true);
       // A named <data> beside the branches is a constant field, as in any body, registered by
       // the engines under its trimmed name — so that is the name a reference or a condition reads.
       if (name != null && !name.isBlank()) {
@@ -4453,6 +4454,7 @@ public final class Validator {
     uniqDraw(open, name, gens);
     uniqDropsGenAttrs(open, name, gens);
     uniqWithDistinct(open, name);
+    distinctNames(open, false);
 
     // Three readings, and the body says which: every gen named is a compound (several columns, no
     // value of its own), one unnamed gen alone is a simple sequence, and anything else COMPOSES —
@@ -6117,6 +6119,49 @@ public final class Validator {
             + "own <sequence>, wrap them in <uniq>\u2026</uniq>, and put the <distinct> at env "
             + "level.",
         pos[0], pos[1]);
+  }
+
+  /**
+   * TDC343: a {@code <distinct>} in a sequence whose {@code <gen>}s have no names.
+   *
+   * <p>The repair finds the values of a row by the names of their fields. Without names there was
+   * nothing to compare, and {@code <distinct><gen/><gen/></distinct>} printed {@code 11} and
+   * {@code 22} in silence. Around {@code <gen if="…">} branches there is nothing to compare
+   * either: one branch writes a row.
+   */
+  private void distinctNames(TDCParser.OpenCloseElementContext open, boolean branches) {
+    for (TDCParser.ElementContext child : open.content().element()) {
+      TDCParser.OpenCloseElementContext group = child.openCloseElement();
+      if (group == null || !"distinct".equals(group.name.getText())) {
+        continue;
+      }
+      GenNode unnamed = null;
+      for (TDCParser.ElementContext inner : group.content().element()) {
+        GenNode gen = genNodeOf(inner);
+        if (gen != null && attributes(gen.attrs()).getOrDefault("name", "").isEmpty()) {
+          unnamed = gen;
+          break;
+        }
+      }
+      if (unnamed == null) {
+        continue;
+      }
+      if (branches) {
+        error("TDC343",
+            "<distinct> around <gen if=\"…\"> branches has nothing to compare: one branch writes "
+                + "the value of a row",
+            "Take the <distinct> away. To keep two values of a row apart, give each its own "
+                + "<sequence> and wrap the two in a <distinct> in <env>.",
+            line(group), column(group));
+      } else {
+        error("TDC343",
+            "a <gen> without a name= inside <distinct> is compared with nothing: <distinct> finds "
+                + "the values of a row by the names of their fields",
+            "Name every <gen> in the <distinct> and print the fields where they belong: "
+                + "${{Seq.first}} ${{Seq.second}}.",
+            unnamed.line(), unnamed.column());
+      }
+    }
   }
 
   private void uniqOnComposed(

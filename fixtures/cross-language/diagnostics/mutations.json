@@ -2123,6 +2123,78 @@
       ]
     },
     {
+      "name": "dates--a-day-of-the-year--double-sequence",
+      "demonstrates": "",
+      "description": "double-sequence applied to dates.json / a-day-of-the-year",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-DDD\"/></sequence><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-DDD\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC152 1:107",
+        "error TDC032 1:145",
+        "error TDC152 1:207"
+      ]
+    },
+    {
+      "name": "dates--a-padded-day-of-the-year--stray-attribute",
+      "demonstrates": "",
+      "description": "stray-attribute applied to dates.json / a-padded-day-of-the-year",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"DDDD\"/></sequence></env><block><line uniq=\"maybe\"><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:150", "error TDC152 1:107"]
+    },
+    {
+      "name": "dates--one-month-letter-too-many--double-sequence",
+      "demonstrates": "",
+      "description": "double-sequence applied to dates.json / one-month-letter-too-many",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"DD MMMMM\"/></sequence><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"DD MMMMM\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC152 1:107",
+        "error TDC032 1:145",
+        "error TDC152 1:207"
+      ]
+    },
+    {
+      "name": "dates--a-three-letter-hour--garble-value",
+      "demonstrates": "",
+      "description": "garble-value applied to dates.json / a-three-letter-hour",
+      "config": "<tdc><env count=\"?? 1..x\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"HHH:mm\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC020 1:17", "error TDC152 1:113"]
+    },
+    {
+      "name": "dates--two-years-in-one-run--double-sequence",
+      "demonstrates": "",
+      "description": "double-sequence applied to dates.json / two-years-in-one-run",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYYYY\"/></sequence><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYYYY\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC152 1:107",
+        "error TDC032 1:143",
+        "error TDC152 1:205"
+      ]
+    },
+    {
+      "name": "dates--one-locale-letter-too-many--drop-attribute",
+      "demonstrates": "",
+      "description": "drop-attribute applied to dates.json / one-locale-letter-too-many",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"LLLLL\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC030 1:29",
+        "error TDC152 1:98",
+        "error TDC193 1:136"
+      ]
+    },
+    {
+      "name": "dates--tokens-of-different-letters-touch--drop-attribute",
+      "demonstrates": "",
+      "description": "drop-attribute applied to dates.json / tokens-of-different-letters-touch",
+      "config": "<tdc><env count=\"3\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYYMMDDHHmmss\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["warning TDC309 1:6"]
+    },
+    {
+      "name": "dates--a-bracketed-run-is-text--garble-value",
+      "demonstrates": "",
+      "description": "garble-value applied to dates.json / a-bracketed-run-is-text",
+      "config": "<tdc><env count=\"?? 1..x\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"[DDD] DD\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC020 1:17"]
+    },
+    {
       "name": "derived-columns--a-formula-that-names-a-column-that-is-not-there--misspell-attribute",
       "demonstrates": "",
       "description": "misspell-attribute applied to derived-columns.json / a-formula-that-names-a-column-that-is-not-there",
@@ -6084,6 +6156,60 @@
         "warning TDC310 1:110",
         "warning TDC311 1:153"
       ]
+    },
+    {
+      "name": "silent-traps--a-distinct-around-unnamed-gens--garble-value",
+      "demonstrates": "",
+      "description": "garble-value applied to silent-traps.json / a-distinct-around-unnamed-gens",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><distinct><gen type=\"text\" value=\"1,2\"/><gen type=\"text\" value=\"?? 1..x\"/></distinct></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC343 1:58"]
+    },
+    {
+      "name": "silent-traps--a-distinct-with-one-unnamed-gen--misspell-tag",
+      "demonstrates": "",
+      "description": "misspell-tag applied to silent-traps.json / a-distinct-with-one-unnamed-gen",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><distinct><gen name=\"x\" type=\"text\" value=\"1,2\"/><gen type=\"text\" value=\"1,2\"/></distinct></sequence></env><block><line><dtaa>${{A.x}}${{A}}</dtaa></line></block></tdc>",
+      "expected": [
+        "error PARSE 1:174",
+        "error PARSE 1:175",
+        "error PARSE 1:176",
+        "error PARSE 1:178",
+        "error PARSE 1:177",
+        "error PARSE 1:180",
+        "error PARSE 1:181",
+        "error PARSE 1:182",
+        "error PARSE 1:183",
+        "error PARSE 1:184",
+        "error PARSE 1:186",
+        "error PARSE 1:187",
+        "error PARSE 1:188"
+      ]
+    },
+    {
+      "name": "silent-traps--a-distinct-around-branches--drop-gen",
+      "demonstrates": "",
+      "description": "drop-gen applied to silent-traps.json / a-distinct-around-branches",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><distinct><gen type=\"text\" value=\"2\"/></distinct></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC343 1:58"]
+    },
+    {
+      "name": "silent-traps--a-distinct-around-unnamed-gens-in-a-pool--drop-gen",
+      "demonstrates": "",
+      "description": "drop-gen applied to silent-traps.json / a-distinct-around-unnamed-gens-in-a-pool",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><pool name=\"P\" count=\"2\"><sequence name=\"A\"><distinct><gen type=\"text\" value=\"1,2\"/><gen type=\"text\" value=\"1,2\"/></distinct></sequence></pool><sequence name=\"R\"></sequence></env><block><line><data>${{R.A}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC343 1:83",
+        "warning TDC231 1:29",
+        "error TDC036 1:172",
+        "error TDC193 1:221"
+      ]
+    },
+    {
+      "name": "silent-traps--a-distinct-around-named-gens-beside-text--stray-attribute",
+      "demonstrates": "",
+      "description": "stray-attribute applied to silent-traps.json / a-distinct-around-named-gens-beside-text",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><distinct><gen name=\"x\" type=\"text\" value=\"1,2\"/><gen name=\"y\" type=\"text\" value=\"1,2\"/></distinct><data>-</data></sequence></env><block><line colour=\"red\"><data>${{A.x}}${{A}}${{A.y}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:199"]
     },
     {
       "name": "stat--a-statistic-that-does-not-say-what-to-summarise--misspell-attribute",
@@ -10075,6 +10201,66 @@
       "expected": ["error TDC280 1:48", "error TDC151 1:72"]
     },
     {
+      "name": "dates--a-day-of-the-year--misspell-tag--2",
+      "demonstrates": "",
+      "description": "misspell-tag applied to dates.json / a-day-of-the-year",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-DDD\"/></sequence></env><block><line><dtaa>${{A}}</dtaa></line></block></tdc>",
+      "expected": [
+        "error PARSE 1:154",
+        "error PARSE 1:155",
+        "error PARSE 1:156",
+        "error PARSE 1:158",
+        "error PARSE 1:159",
+        "error PARSE 1:157"
+      ]
+    },
+    {
+      "name": "dates--a-padded-day-of-the-year--drop-attribute--2",
+      "demonstrates": "",
+      "description": "drop-attribute applied to dates.json / a-padded-day-of-the-year",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen from=\"2025-01-01\" to=\"2025-12-31\" format=\"DDDD\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC040 1:48"]
+    },
+    {
+      "name": "dates--a-three-letter-hour--double-sequence--2",
+      "demonstrates": "",
+      "description": "double-sequence applied to dates.json / a-three-letter-hour",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"HHH:mm\"/></sequence><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"HHH:mm\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC152 1:107",
+        "error TDC032 1:143",
+        "error TDC152 1:205"
+      ]
+    },
+    {
+      "name": "dates--two-years-in-one-run--misspell-attribute--2",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to dates.json / two-years-in-one-run",
+      "config": "<tdc><env coutn=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYYYY\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:17", "error TDC152 1:107"]
+    },
+    {
+      "name": "dates--one-locale-letter-too-many--garble-value--2",
+      "demonstrates": "",
+      "description": "garble-value applied to dates.json / one-locale-letter-too-many",
+      "config": "<tdc><env count=\"?? 1..x\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"LLLLL\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC020 1:17", "error TDC152 1:113"]
+    },
+    {
+      "name": "dates--tokens-of-different-letters-touch--misspell-tag--2",
+      "demonstrates": "",
+      "description": "misspell-tag applied to dates.json / tokens-of-different-letters-touch",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sqeuence name=\"A\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYYMMDDHHmmss\"/></sqeuence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC010 1:29", "error TDC193 1:154"]
+    },
+    {
+      "name": "dates--a-bracketed-run-is-text--drop-attribute--2",
+      "demonstrates": "",
+      "description": "drop-attribute applied to dates.json / a-bracketed-run-is-text",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen from=\"2025-01-01\" to=\"2025-12-31\" format=\"[DDD] DD\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC040 1:48"]
+    },
+    {
       "name": "derived-columns--a-formula-that-names-a-column-that-is-not-there--misspell-tag--2",
       "demonstrates": "",
       "description": "misspell-tag applied to derived-columns.json / a-formula-that-names-a-column-that-is-not-there",
@@ -13936,6 +14122,40 @@
         "warning TDC310 1:200",
         "warning TDC311 1:243"
       ]
+    },
+    {
+      "name": "silent-traps--a-distinct-with-one-unnamed-gen--misspell-attribute--2",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to silent-traps.json / a-distinct-with-one-unnamed-gen",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence naem=\"A\"><distinct><gen name=\"x\" type=\"text\" value=\"1,2\"/><gen type=\"text\" value=\"1,2\"/></distinct></sequence></env><block><line><data>${{A.x}}${{A}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 1:45",
+        "error TDC030 1:29",
+        "error TDC343 1:97",
+        "error TDC193 1:168",
+        "error TDC193 1:168"
+      ]
+    },
+    {
+      "name": "silent-traps--a-distinct-around-branches--misspell-attribute--2",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to silent-traps.json / a-distinct-around-branches",
+      "config": "<tdc><env cuont=\"4\" seed=\"s\"><sequence name=\"A\"><distinct><gen if=\"_count == 1\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"2\"/></distinct></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:17", "error TDC343 1:48"]
+    },
+    {
+      "name": "silent-traps--a-distinct-around-unnamed-gens-in-a-pool--stray-attribute--2",
+      "demonstrates": "",
+      "description": "stray-attribute applied to silent-traps.json / a-distinct-around-unnamed-gens-in-a-pool",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><pool name=\"P\" count=\"2\"><sequence name=\"A\"><distinct><gen type=\"text\" value=\"1,2\"/><gen type=\"text\" value=\"1,2\"/></distinct></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence></env><block><line if=\"\"><data>${{R.A}}</data></line></block></tdc>",
+      "expected": ["error TDC343 1:83", "error TDC100 1:253"]
+    },
+    {
+      "name": "silent-traps--a-distinct-around-named-gens-beside-text--stray-attribute--2",
+      "demonstrates": "",
+      "description": "stray-attribute applied to silent-traps.json / a-distinct-around-named-gens-beside-text",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><distinct><gen name=\"x\" type=\"text\" value=\"1,2\"/><gen name=\"y\" type=\"text\" value=\"1,2\"/></distinct><data uniq=\"maybe\">-</data></sequence></env><block><line><data>${{A.x}}${{A}}${{A.y}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:159", "error TDC015 1:159"]
     },
     {
       "name": "stat--a-statistic-that-does-not-say-what-to-summarise--stray-attribute--2",

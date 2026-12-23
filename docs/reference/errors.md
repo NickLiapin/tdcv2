@@ -387,6 +387,7 @@ but the combination it asks for can't be carried out.
 | `TDC340` | A walk with `cycle="false"` is shorter than the run, or than the `count` of the pool it stands in | Ask for fewer rows, lengthen the list or the range, or drop `cycle="false"` and the walk starts again from the first value |
 | `TDC341` | A `<uniq>` group cannot make `count` different rows | Counted from the lists and ranges in the config. The message says how many rows are possible: add values to a member, or lower `count` |
 | `TDC342` | The config names the streaming engine, and that engine cannot build one of its columns | Leave `engine=` out, and the run picks an engine that can build every column |
+| `TDC343` | A `<distinct>` inside a `<sequence>` holds a `<gen>` without a `name=`, or stands around `<gen if="…">` branches | `<distinct>` finds the values of a row by the names of their fields. Name every `<gen>` in it; take it away from around branches, where one branch writes the row |
 
 ## See also
 
