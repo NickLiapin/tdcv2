@@ -766,7 +766,7 @@ public sealed partial class Validator
     /// Each per-row pool node, with the scope its members' expressions are checked against — the
     /// row's columns are added to it once the walk reaches the pool and knows what is above.
     /// </summary>
-    private readonly Dictionary<TDCParser.OpenCloseElementContext, HashSet<string>> _rowPoolScopes =
+    private readonly Dictionary<TDCParser.OpenCloseElementContext, List<string>> _rowPoolScopes =
         new();
 
     /// <summary>The per-row pool nodes the walk has entered and not yet left.</summary>
@@ -848,9 +848,10 @@ public sealed partial class Validator
     /// configs that work.
     /// </remarks>
     private readonly List<(int At, string Expression, int Line, int Column, bool Each,
-        HashSet<string>? Scope, string? Extra,
+        List<string>? Scope, string? Extra,
         (HashSet<string> Names, List<string> Listed)? DeclaredAbove,
-        HashSet<string>? Published, HashSet<string>? Withheld, string Attribute)>
+        HashSet<string>? Published, HashSet<string>? Withheld, string Attribute,
+        HashSet<string>? Records)>
         _pendingExpressions = new();
 
     /// <summary>
@@ -868,7 +869,15 @@ public sealed partial class Validator
     /// any row exists, so a condition naming an env column is constant-false on every member. Null
     /// is every expression outside a pool.
     /// </remarks>
-    private HashSet<string>? _exprScope;
+    private List<string>? _exprScope;
+
+    /// <summary>
+    /// The records a pool's members may read, for the expressions put aside inside it; filled when
+    /// the walk leaves the pool, because a condition may name a later sibling.
+    /// </summary>
+    private HashSet<string> _poolRecords = new(StringComparer.Ordinal);
+
+    private HashSet<string>? RecordsInScope => _exprScope is null ? null : _poolRecords;
 
     /// <summary>
     /// The names declared ABOVE the expression being walked, when it is a condition that decides
@@ -911,7 +920,7 @@ public sealed partial class Validator
     private readonly Dictionary<TDCParser.OpenCloseElementContext, TDCParser.OpenCloseElementContext>
         _poolOfMember = new();
 
-    private readonly Dictionary<TDCParser.OpenCloseElementContext, HashSet<string>>
+    private readonly Dictionary<TDCParser.OpenCloseElementContext, List<string>>
         _poolMemberScope = new();
 
     /// <summary>The row's columns the members of a pool with a lifetime may read; absent for a pool of the run.</summary>
@@ -939,7 +948,7 @@ public sealed partial class Validator
         string expression, int line, int column, bool each, string attribute = "if") =>
         _pendingExpressions.Add(
             (_diagnostics.Count, expression, line, column, each, _exprScope, null, null, null, null,
-                attribute));
+                attribute, RecordsInScope));
 
     /// <summary>The same, for a condition on an <c>each</c> line, with the names that line publishes.</summary>
     private void DeferLineExpression(
@@ -947,7 +956,7 @@ public sealed partial class Validator
         HashSet<string>? withheld = null) =>
         _pendingExpressions.Add(
             (_diagnostics.Count, expression, line, column, each, _exprScope, null, null, published,
-                withheld, "if"));
+                withheld, "if", RecordsInScope));
 
     /// <summary>
     /// The same, for a condition that decides a column while that column is BUILT.
@@ -970,7 +979,7 @@ public sealed partial class Validator
                     ? null
                     : (new HashSet<string>(_declaredNames, StringComparer.Ordinal),
                         new List<string>(_declaredAboveOrder)),
-                null, null, attribute));
+                null, null, attribute, RecordsInScope));
 
     /// <summary>
     /// Every question about a <c>filter=</c> that waits for the names, and where its complaint
@@ -1119,80 +1128,80 @@ public sealed partial class Validator
         // Now that every name is known, the expressions can be checked — and each complaint goes
         // back where its attribute was, so the report stays in source order.
         var pending = new List<(int At, string Expression, int Line, int Column, bool Each,
-            HashSet<string>? Scope, string? Extra,
+            List<string>? Scope, string? Extra,
             (HashSet<string> Names, List<string> Listed)? DeclaredAbove,
-            HashSet<string>? Published, HashSet<string>? Withheld, string Attribute)>(
-            _pendingExpressions);
+            HashSet<string>? Published, HashSet<string>? Withheld, string Attribute,
+            HashSet<string>? Records)>(_pendingExpressions);
         _pendingExpressions.Clear();
         int shift = 0;
         foreach ((int at, string expression, int line, int column, bool each,
-            HashSet<string>? scope, string? extra,
+            List<string>? scope, string? extra,
             (HashSet<string> Names, List<string> Listed)? above,
-            HashSet<string>? published, HashSet<string>? withheld, string attribute) in pending)
+            HashSet<string>? published, HashSet<string>? withheld, string attribute,
+            HashSet<string>? records) in pending)
         {
             int before = _diagnostics.Count;
-            HashSet<string>? outer = null;
-            if (scope is not null)
+            // A pool member's names are its own, and so are the records among them. What a column
+            // of the run produces is a question about the run.
+            NameFacts? run = records is null ? null : KnownNames();
+            if (records is not null)
             {
-                outer = new HashSet<string>(_declaredNames, StringComparer.Ordinal);
-                _declaredNames.Clear();
-                _declaredNames.UnionWith(scope);
+                KnowNames(new NameFacts(records, new(), new(), new()));
             }
 
-            // `extra` carries the one name the LANGUAGE provides for this expression — today
-            // just `_value` inside `missing_when`. Added rather than substituted, so a condition
-            // can still read the columns beside it.
-            bool added = extra is not null && _declaredNames.Add(extra);
-
-            // `extra` is provided by the language rather than declared, so it is never "below".
-            if (above is null)
+            WithNames(new ReadAbove.Scope(Array.Empty<string>(), scope, null), () =>
             {
+                // `extra` carries the one name the LANGUAGE provides for this expression — today
+                // just `_value` inside `missing_when`. Added rather than substituted, so a condition
+                // can still read the columns beside it.
+                bool added = extra is not null && _declaredNames.Add(extra);
+
+                // `extra` is provided by the language rather than declared, so it is never "below".
+                if (above is null)
+                {
+                    _declaredAbove = null;
+                    _declaredAboveListed = null;
+                }
+                else
+                {
+                    _declaredAbove = new HashSet<string>(above.Value.Names, StringComparer.Ordinal);
+                    _declaredAboveListed = above.Value.Listed;
+                    if (extra is not null)
+                    {
+                        _declaredAbove.Add(extra);
+                    }
+                }
+
+                // What the line publishes joins the run's names for this one expression.
+                var publishedAdded = new List<string>();
+                foreach (string name in published ?? Enumerable.Empty<string>())
+                {
+                    if (_declaredNames.Add(name))
+                    {
+                        publishedAdded.Add(name);
+                    }
+                }
+
+                _expressionExtra = published ?? new HashSet<string>(StringComparer.Ordinal);
+                _expressionWithheld = withheld;
+                CheckExpressionNames(expression, line, column, each, extra, attribute);
+                _expressionWithheld = null;
+                _expressionExtra = new HashSet<string>(StringComparer.Ordinal);
+                foreach (string name in publishedAdded)
+                {
+                    _declaredNames.Remove(name);
+                }
+
                 _declaredAbove = null;
                 _declaredAboveListed = null;
-            }
-            else
-            {
-                _declaredAbove = new HashSet<string>(above.Value.Names, StringComparer.Ordinal);
-                _declaredAboveListed = above.Value.Listed;
-                if (extra is not null)
+                if (added)
                 {
-                    _declaredAbove.Add(extra);
+                    _declaredNames.Remove(extra!);
                 }
-            }
-
-            // What the line publishes joins the run's names for this one expression.
-            var publishedAdded = new List<string>();
-            foreach (string name in published ?? Enumerable.Empty<string>())
+            });
+            if (run is not null)
             {
-                if (_declaredNames.Add(name))
-                {
-                    publishedAdded.Add(name);
-                }
-            }
-
-            _expressionExtra = published ?? new HashSet<string>(StringComparer.Ordinal);
-            _expressionWithheld = withheld;
-            _scopedExpression = scope is not null;
-            CheckExpressionNames(expression, line, column, each, extra, attribute);
-            _expressionWithheld = null;
-            _scopedExpression = false;
-            _expressionExtra = new HashSet<string>(StringComparer.Ordinal);
-            foreach (string name in publishedAdded)
-            {
-                _declaredNames.Remove(name);
-            }
-
-            _declaredAbove = null;
-            _declaredAboveListed = null;
-            if (added)
-            {
-                _declaredNames.Remove(extra!);
-            }
-
-            if (outer is not null)
-            {
-                _declaredNames.Clear();
-                _declaredNames.UnionWith(outer);
+                KnowNames(run);
             }
 
             var found = _diagnostics.GetRange(before, _diagnostics.Count - before);
@@ -1938,7 +1947,7 @@ public sealed partial class Validator
         int reached = 0;
         void Reach(int upTo)
         {
-            HashSet<string>? scope = _exprScope;
+            List<string>? scope = _exprScope;
             _exprScope = null;
             for (; reached <= upTo && reached < envChildren.Length; reached++)
             {
@@ -1984,9 +1993,11 @@ public sealed partial class Validator
                 if (opens)
                 {
                     runFacts = KnownNames();
+                    _poolRecords = new HashSet<string>(StringComparer.Ordinal);
                 }
                 else
                 {
+                    _poolRecords.UnionWith(_valuelessNames);
                     KnowNames(runFacts!);
                 }
 
@@ -2600,7 +2611,7 @@ public sealed partial class Validator
             {
                 (int rl, int rc) = At(pool, "renew");
                 CheckIfExpression(renew, rl, rc, "renew= expression", "a");
-                HashSet<string>? memberScope = _exprScope;
+                List<string>? memberScope = _exprScope;
                 _exprScope = null;
                 this.DeferBuildCondition(renew, rl, rc, "renew");
                 _exprScope = memberScope;
@@ -2611,9 +2622,9 @@ public sealed partial class Validator
             this.CheckRowPoolFieldNames(pool, poolName, rowColumns);
             this.CheckPoolName(pool);
             this.CheckRowPoolLifetime(pool, rowColumns);
-            if (_rowPoolScopes.TryGetValue(pool, out HashSet<string>? scope))
+            if (_rowPoolScopes.TryGetValue(pool, out List<string>? scope))
             {
-                scope.UnionWith(rowColumns);
+                scope.InsertRange(0, rowColumns);
             }
 
             _poolSees[pool] = rowColumns;
@@ -3420,13 +3431,11 @@ public sealed partial class Validator
         // The reference's own name is not above itself: a filter reading the member it is choosing
         // has no answer.
         ReadAbove.Scope here = NamesHere(except: owner);
-        foreach (string read in ReadAbove.FilterReads(expression!, poolName, fields))
+        var records = new HashSet<string>(_valuelessNames, StringComparer.Ordinal);
+        foreach (ReadAbove.FilterRead read in ReadAbove.FilterReads(expression!, poolName, fields))
         {
             _pendingFilters.Add((
-                _diagnostics.Count,
-                () => ReadAbove.DeclaredBelow(read, here, _declaredAboveOrder) is { } below
-                    ? NotDeclaredAbove(below, "filter=", here.Above, fl, fc)
-                    : null));
+                _diagnostics.Count, () => FilterRead(read, here, records, fl, fc)));
         }
 
         // `field == Something` — the one filter shape a check can decide, recognised the same way
@@ -3614,6 +3623,34 @@ public sealed partial class Validator
 
         _pendingFilters.Clear();
     }
+
+    /// <summary>The complaint about one put-aside read of a <c>filter=</c>, or null.</summary>
+    private Diagnostic? FilterRead(
+        ReadAbove.FilterRead read, ReadAbove.Scope here, HashSet<string> records, int line,
+        int column)
+    {
+        if (ReadAbove.DeclaredBelow(read.Name, here, _declaredAboveOrder) is { } below)
+        {
+            return NotDeclaredAbove(below, "filter=", here.Above, line, column);
+        }
+
+        var word = new ExprReads.Read(read.Name, null);
+        if (word.Text == word.Root && !read.Listed)
+        {
+            return null; // a bare word may be meant as text
+        }
+
+        var site = new ExprReads.Site("filter", line, column);
+        var visible = new ExprReads.VisibleNames(
+            here.Above, records, new Dictionary<string, List<string>>());
+        return ExprReads.Settled(word, visible, site, out Diagnostic? complaint)
+            ? complaint
+            : PoolReads.TableRead(word, read.Listed, PoolTables, site);
+    }
+
+    /// <summary>The pools built once for the run: tables, of which no row has a column.</summary>
+    private IEnumerable<string> PoolTables =>
+        _poolFields.Keys.Where(name => !_rowPools.ContainsKey(name));
 
     /// <summary>TDC225: a <c>field == other</c> filter no member can pass, or null.</summary>
     /// <remarks>
@@ -3863,11 +3900,10 @@ public sealed partial class Validator
             // the pool is built before any row exists, so it is constant-false on every member,
             // and the column it guards came out empty on every row. A per-row pool is built
             // inside a row, so the row's columns above it join these when the walk gets there.
-            var scope = new HashSet<string>(
+            var scope = new List<string>(
                 declaredPool is not null && _poolFields.TryGetValue(declaredPool, out List<string>? poolOwn)
                     ? poolOwn
-                    : Array.Empty<string>(),
-                StringComparer.Ordinal);
+                    : Array.Empty<string>());
             if (perRow)
             {
                 _rowPoolScopes[open] = scope;
@@ -7233,8 +7269,37 @@ public sealed partial class Validator
             return false;
         }
 
-        IReadOnlyDictionary<string, int> widths = _packs.ParameterWidths(path, own ?? _locale);
+        JudgeParams(gen, attrs, path, declared, _packs.ParameterWidths(path, own ?? _locale));
+        return true;
+    }
 
+    /// <summary>The same for an address with a column in it, asked of every pack it can name.</summary>
+    private void CheckDynamicParams(
+        TDCParser.SelfClosingElementContext gen,
+        IReadOnlyDictionary<string, string> attrs,
+        string path)
+    {
+        // Asking a pack for its parameters opens its file, so only for an attribute that has to be
+        // one.
+        if (_packs is null || attrs.Keys.All(PackBody.EngineAttributes.Contains))
+        {
+            return;
+        }
+
+        string locale = NullIfBlank(attrs.GetValueOrDefault("local")) ?? _locale;
+        if (DynamicParams.Taken(_packs, path, locale, BuiltinTemplateParams) is { } taken)
+        {
+            JudgeParams(gen, attrs, path, taken.Declared, taken.Widths);
+        }
+    }
+
+    private void JudgeParams(
+        TDCParser.SelfClosingElementContext gen,
+        IReadOnlyDictionary<string, string> attrs,
+        string path,
+        IReadOnlyList<string> declared,
+        IReadOnlyDictionary<string, int> widths)
+    {
         foreach (KeyValuePair<string, string> attr in attrs)
         {
             // What the ENGINE reads off any template <gen>, or refuses on all of them under a rule
@@ -7288,8 +7353,6 @@ public sealed partial class Validator
                 column,
                 Diagnostic.ClosestMatch(attr.Key, declared));
         }
-
-        return true;
     }
 
     private void Ignored(
@@ -7421,8 +7484,10 @@ public sealed partial class Validator
                 if (value!.Contains("${{"))
                 {
                     // An address that names a field is not known until the row is, so there is
-                    // nothing to look up here but the columns it is made of.
+                    // nothing to look up here but the columns it is made of and what its packs
+                    // take.
                     CheckAddressNames(gen, value);
+                    CheckDynamicParams(gen, attrs, value);
                     return;
                 }
 
@@ -10957,16 +11022,6 @@ public sealed partial class Validator
     /// always exist, and the tail is checked only where the root is a compound.
     /// </para>
     /// </remarks>
-    /// <summary>
-    /// Whether the expression being checked reads a pool's own names rather than the run's.
-    /// </summary>
-    /// <remarks>
-    /// There the run's compounds and the values its columns are known to produce say nothing: a
-    /// member sees the names in its scope, and only whether they exist is checked — as in the
-    /// reference, where a tail on any of them is a value nobody can know from the config.
-    /// </remarks>
-    private bool _scopedExpression;
-
     private void CheckExpressionNames(
         string expression, int line, int column, bool each, string? extra, string attribute)
     {
@@ -11000,32 +11055,38 @@ public sealed partial class Validator
 
         // Built once and only when a word asks: most conditions compare against a literal.
         var visible = new Lazy<ExprReads.VisibleNames>(() => new ExprReads.VisibleNames(
-            NearCandidates(provided),
-            _scopedExpression ? NoNames : _valuelessNames,
-            _scopedExpression ? NoValues : _finiteValues));
+            NearCandidates(provided), _valuelessNames, _finiteValues));
         var site = new ExprReads.Site(attribute, line, column);
         WalkExpressionNames(
             parsed, line, column, each, asName: true, null,
-            read =>
+            (read, listed) =>
             {
-                if (!provided.Contains(read.Text))
+                if (provided.Contains(read.Text))
                 {
-                    CheckWord(read, visible.Value, site);
+                    return;
+                }
+
+                if (!ExprReads.Settled(read, visible.Value, site, out Diagnostic? complaint))
+                {
+                    complaint = PoolReads.TableRead(read, listed, PoolTables, site)
+                        ?? ExprReads.NearColumnWarning(read, visible.Value, site);
+                }
+
+                if (complaint is not null)
+                {
+                    _diagnostics.Add(complaint);
                 }
             });
     }
 
-    private static readonly HashSet<string> NoNames = new(StringComparer.Ordinal);
-    private static readonly Dictionary<string, List<string>> NoValues = new(StringComparer.Ordinal);
-
     /// <summary>
     /// <paramref name="asName"/> says whether an identifier here is a reference or a bare word;
     /// <paramref name="checkWord"/> is asked about the words — the right of a comparison, a
-    /// function's argument, a ternary's branch.
+    /// function's argument, a ternary's branch — and told whether a function wants a list there.
     /// </summary>
     private void WalkExpressionNames(
         Expr.Expr node, int line, int column, bool each, bool asName, string? beside,
-        Action<ExprReads.Read> checkWord)
+        Action<ExprReads.Read, bool> checkWord)
     {
         void Walk(Expr.Expr inner, bool name, string? next = null) =>
             WalkExpressionNames(inner, line, column, each, name, next, checkWord);
@@ -11036,29 +11097,42 @@ public sealed partial class Validator
             {
                 if (!asName)
                 {
-                    checkWord(ExprReads.Of(node, beside)!);
+                    checkWord(ExprReads.Of(node, beside)!, false);
                     return;
                 }
 
                 string path = ExprReads.Of(node)!.Text;
                 CheckExpressionName(path, line, column, each);
                 // A record compared or tested on its own was its own name as text on every row.
-                if (node is Expr.Expr.Name && !_scopedExpression && _valuelessNames.Contains(path)
+                if (node is Expr.Expr.Name && _valuelessNames.Contains(path)
                     && _declaredAbove?.Contains(path) != false)
                 {
-                    checkWord(ExprReads.Of(node)!);
+                    checkWord(ExprReads.Of(node)!, false);
                 }
 
                 return;
             }
 
             case Expr.Expr.Call call:
+            {
+                Expr.Expr? subject = PoolReads.ListSubject(call);
+                ExprReads.Read? listed = subject is null ? null : ExprReads.Of(subject);
+                if (listed is not null)
+                {
+                    checkWord(listed, true);
+                }
+
                 foreach (Expr.Expr arg in call.Args)
                 {
-                    Walk(arg, false);
+                    if (listed is null || !ReferenceEquals(arg, subject))
+                    {
+                        Walk(arg, false);
+                    }
                 }
 
                 return;
+            }
+
             case Expr.Expr.Conditional ternary:
                 Walk(ternary.Test, true);
                 Walk(ternary.Consequent, false);
@@ -11082,7 +11156,7 @@ public sealed partial class Validator
 
                 if (ExprReads.MatchedWord(binary) is { } matched)
                 {
-                    checkWord(matched);
+                    checkWord(matched, false);
                     return;
                 }
 
@@ -11125,7 +11199,6 @@ public sealed partial class Validator
             || _expressionExtra.Contains(word)
             || (each && word is "_item" or "_item_id");
         if (declared
-            || _scopedExpression
             || !_finiteValues.TryGetValue(left.Value, out List<string>? values)
             || values.Contains(word, StringComparer.Ordinal))
         {
@@ -11317,9 +11390,9 @@ public sealed partial class Validator
         // On a plain sequence the tail is a VALUE — Gender.Male asks whether Gender came out Male
         // — and where the config says outright what it produces, a value that is not among them
         // makes a branch nothing can take.
-        if (_scopedExpression || !_valuelessNames.Contains(root))
+        if (!_valuelessNames.Contains(root))
         {
-            if (_scopedExpression || !_finiteValues.TryGetValue(root, out List<string>? values)
+            if (!_finiteValues.TryGetValue(root, out List<string>? values)
                 || values.Contains(tail, StringComparer.Ordinal))
             {
                 return;
@@ -11694,11 +11767,9 @@ public sealed partial class Validator
                     CheckAtCall(call, line, column);
                 }
 
-                if (call.Args.Count > 0
-                    && (ListReadingFunctions.Contains(call.Callee)
-                        || (ListOrValuesFunctions.Contains(call.Callee) && call.Args.Count == 1)))
+                if (PoolReads.ListSubject(call) is { } subject)
                 {
-                    MarkListPlace(call.Args[0], site.ListPlaces);
+                    MarkListPlace(subject, site.ListPlaces);
                 }
 
                 foreach (Expr.Expr arg in call.Args)
@@ -11742,18 +11813,6 @@ public sealed partial class Validator
         /// <summary>The nodes a list MADE by a function may stand at — see <see cref="MarkListPlace"/>.</summary>
         internal HashSet<Expr.Expr> ListPlaces { get; } = new(ReferenceEqualityComparer.Instance);
     }
-
-    /// <summary>The functions whose first argument is a list.</summary>
-    private static readonly HashSet<string> ListReadingFunctions = new(StringComparer.Ordinal)
-    {
-        "at", "count", "join", "mean", "median", "stddev", "sum",
-    };
-
-    /// <summary>These range over a list given alone, and over loose values otherwise.</summary>
-    private static readonly HashSet<string> ListOrValuesFunctions = new(StringComparer.Ordinal)
-    {
-        "max", "min",
-    };
 
     /// <summary><paramref name="node"/> may be a list — and, when it is a ternary, so may either branch.</summary>
     private static void MarkListPlace(Expr.Expr node, HashSet<Expr.Expr> places)

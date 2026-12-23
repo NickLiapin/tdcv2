@@ -262,8 +262,7 @@ public sealed partial class Validator
         (Expr.Expr named, Expr.Expr literal) = binary.Left is Expr.Expr.Name
             ? (binary.Left, binary.Right)
             : (binary.Right, binary.Left);
-        if (_scopedExpression
-            || named is not Expr.Expr.Name name
+        if (named is not Expr.Expr.Name name
             || literal is not Expr.Expr.Str { Value: { Length: > 0 } word }
             || !_finiteValues.TryGetValue(name.Value, out List<string>? values))
         {

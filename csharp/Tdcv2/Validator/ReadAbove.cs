@@ -76,13 +76,19 @@ internal static class ReadAbove
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
+    /// <summary>One name a <c>filter=</c> reads from the row.</summary>
+    /// <param name="Name">As it is written.</param>
+    /// <param name="Listed">Whether a function wants a list there: <c>count(Doctor)</c>.</param>
+    internal sealed record FilterRead(string Name, bool Listed);
+
     /// <summary>The names <c>filter=</c> reads from the row rather than from the candidate member.</summary>
     /// <remarks>
     /// Which of them are columns is not known yet: a bare word no sequence has is text, and
     /// <c>filter="clinic == North"</c> says "northern only". So every name is put aside and only one
-    /// that turns out to be declared BELOW is reported.
+    /// that turns out to be declared BELOW, or to be a record read as if it were a value, is
+    /// reported.
     /// </remarks>
-    internal static IReadOnlyList<string> FilterReads(
+    internal static IReadOnlyList<FilterRead> FilterReads(
         string expression, string pool, IReadOnlyList<string> poolFields)
     {
         Expr.Expr parsed;
@@ -92,29 +98,38 @@ internal static class ReadAbove
         }
         catch (ArgumentException)
         {
-            return Array.Empty<string>(); // Already reported as TDC100.
+            return Array.Empty<FilterRead>(); // Already reported as TDC100.
         }
 
-        var found = new List<string>();
-        void Read(string name)
+        var found = new List<FilterRead>();
+        void Read(string name, bool listed)
         {
             string root = RootOf(name);
-            if (root != pool && !poolFields.Contains(root, StringComparer.Ordinal)
-                && !found.Contains(name, StringComparer.Ordinal))
+            if (root == pool || poolFields.Contains(root) || poolFields.Contains(name))
             {
-                found.Add(name);
+                return;
+            }
+
+            int seen = found.FindIndex(read => read.Name == name);
+            if (seen < 0)
+            {
+                found.Add(new FilterRead(name, listed));
+            }
+            else if (listed)
+            {
+                found[seen] = new FilterRead(name, listed);
             }
         }
 
-        void Walk(Expr.Expr node)
+        void Walk(Expr.Expr node, bool listed = false)
         {
             switch (node)
             {
                 case Expr.Expr.Name n:
-                    Read(n.Value);
+                    Read(n.Value, listed);
                     break;
                 case Expr.Expr.Member m:
-                    Read(m.Dotted);
+                    Read(m.Dotted, listed);
                     break;
                 case Expr.Expr.Unary u:
                     Walk(u.Operand);
@@ -130,9 +145,10 @@ internal static class ReadAbove
                     break;
                 case Expr.Expr.Call c:
                     // The name of a function being called is not a column.
+                    Expr.Expr? subject = PoolReads.ListSubject(c);
                     foreach (Expr.Expr arg in c.Args)
                     {
-                        Walk(arg);
+                        Walk(arg, ReferenceEquals(arg, subject));
                     }
 
                     break;
