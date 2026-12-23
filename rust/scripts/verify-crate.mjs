@@ -51,7 +51,10 @@ try {
   run('node', [join(crateDir, 'scripts', 'bundle-packs.mjs'), 'add'], { cwd: crateDir });
 
   console.log('packaging…');
-  run('cargo', ['package', '--allow-dirty', '--quiet'], { cwd: crateDir });
+  // `--no-verify`: the crate is built below, outside the repository. Cargo's own check builds the
+  // packaged copy into `target/debug` under the same name, and every later `cargo build` here then
+  // called that binary fresh, whatever had changed in `src/`.
+  run('cargo', ['package', '--allow-dirty', '--quiet', '--no-verify'], { cwd: crateDir });
 
   // By NAME, not "the first .crate in the folder". `target/package` keeps every
   // crate ever packaged here, so picking the first one verified whatever version
