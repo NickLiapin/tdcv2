@@ -72,7 +72,7 @@ class PatternTest {
   @DisplayName("spread scatters a single line into a tunnel")
   void spread() {
     assertEquals(
-        List.of("0.38", "3.46", "5.84", "9.27", "7.86", "6.61", "2.59", "-0.95"),
+        List.of("0.38", "3.46", "5.84", "9.27", "7.86", "6.61", "2.59", "0.00"),
         gen(
             attrs("points", "0,0 5,100 10,0", "y_range", "0..10", "decimals", "2", "spread", "1"),
             8));

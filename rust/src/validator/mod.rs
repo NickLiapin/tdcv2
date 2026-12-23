@@ -10743,7 +10743,8 @@ fn declarations(env: &Element) -> Vec<Declaration<'_>> {
             // top level — but its names are ITS columns, not the run's, so they
             // are marked and kept out of the shared namespace.
             "pool" => {
-                let pool_name = child.attr_value("name").map(str::to_string);
+                // A pool that forgot its name holds its members all the same.
+                let pool_name = Some(child.attr_value("name").unwrap_or_default().to_string());
                 let per_row = is_row_pool_node(child);
                 let edge = |at: RowPoolEdge| Declaration {
                     name: child.name.clone(),

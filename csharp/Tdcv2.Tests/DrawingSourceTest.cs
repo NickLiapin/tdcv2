@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using Tdcv2.Errors;
 
 namespace Tdcv2.Tests;
 
@@ -81,7 +82,7 @@ public class DrawingSourceTest : IDisposable
     {
         File.WriteAllText(
             Path.Combine(_dir, "blank.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\"></svg>");
-        ArgumentException e = Assert.Throws<ArgumentException>(() => Read("blank.svg"));
+        TdcDiagnosticException e = Assert.Throws<TdcDiagnosticException>(() => Read("blank.svg"));
         Assert.Contains("no <path>", e.Message, StringComparison.Ordinal);
     }
 
