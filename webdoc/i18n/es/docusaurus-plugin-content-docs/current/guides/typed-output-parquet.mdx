@@ -434,7 +434,8 @@ ida y vuelta. Para la API completa de la biblioteca en cada lenguaje, vea
 ## Mapas
 
 Una columna puede guardar un **mapa**: `type="{}int64"` es un mapa de texto a `int64`.
-La celda lleva pares `clave:valor`, separados igual que los elementos de una lista:
+La celda lleva pares `clave:valor`, separados igual que los elementos de una lista (una lista con
+`separator=""` se rechaza aquí, porque no queda ninguna marca entre los pares):
 
 ```xml
 <data name="gauges" type="{}int64|null">cpu:${{Cpu}},mem:${{Mem}}</data>

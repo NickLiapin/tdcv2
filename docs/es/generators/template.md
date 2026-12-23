@@ -326,7 +326,8 @@ de un paquete de **país**: los lugares dentro de un país.
 Las tres rutas `…ByCountry` terminan en el nombre de un país, escrito como lo escribe
 `geo.country`: `geo.capitalByCountry.Argentina` da `Buenos Aires`. Para que siga a un país
 sorteado, ponga ahí su secuencia: `value="geo.capitalByCountry.${{Country}}"`
-([Datos coherentes](../guides/coherent-data.md#top)).
+([Datos coherentes](../guides/coherent-data.md#top)). Una dirección así acepta los mismos atributos que
+una fija.
 
 No todos los paquetes de idioma traen las cinco filas: `en` y `ru` sí, `es` no. Pida
 `geo.country` con `local="es"` y la ejecución se detiene con TDC217, nombrando los locales que
@@ -742,7 +743,8 @@ válido. Cuáles parámetros acepta una ruta dada lo define el
 [paquete de datos](../data-packs/overview.md#top) que está detrás: cada
 `<sequence name="…">` local del paquete es un parámetro. Un parámetro equivocado es
 un error claro (`TDC072`), nunca silencioso — TDC le dice qué acepta realmente esa
-ruta.
+ruta. Con `${{…}}` en la dirección, un parámetro se rechaza cuando no lo acepta ninguno de los
+paquetes que puede nombrar.
 
 > [!NOTE]
 > **Solo dígitos**

@@ -423,7 +423,8 @@ the full library API in each language, see [Language bindings](../bindings/pytho
 ## Maps
 
 A column can hold a **map** — `type="{}int64"` is a map from text to `int64`. The
-cell reads `key:value` pairs, separated the same way a list's elements are:
+cell reads `key:value` pairs, separated the same way a list's elements are (a list with
+`separator=""` is refused here, since no seam is left between the pairs):
 
 ```xml
 <data name="gauges" type="{}int64|null">cpu:${{Cpu}},mem:${{Mem}}</data>

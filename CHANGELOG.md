@@ -533,6 +533,35 @@ file at "…"`, as the run does. `format a.tdc b.tdc` formatted the first and ig
   drawn**, and a name of the run was accepted there although a pool never sees it.
 - **C# refused a `${{…}}` in a `<data>` under another marker** (`inject="[%]"`), where it is text to
   print.
+- **A pack with shares, named by a column (`value="common.demo.tone_${{K}}"`), came out near its
+  shares and not on them.** Each row drew for itself, so a list weighted 60/30/10 only averaged
+  those numbers. The rows that come to one address are now a column of their own, numbered down the
+  file: every hundred of them holds the pack's shares exactly, on every engine, with `--jobs`, and
+  inside a `parent=`, an `if=` branch, a `<case>` and a pool. The same holds for a pack with
+  `percent=` in its body. With `repeat=`, `lengths=` is a share of all the rows of the column, and
+  the elements of each address are counted one after another. The price of `distinct="true"` in a
+  list is the one it has with a fixed address: a list without repeats bends the shares. **Values of
+  a column whose address holds `${{…}}` change once.**
+- **A config whose address can name a pack only engine 1 builds now runs on engine 1**, and `check`
+  names it: a pack that keeps shares and also rejects values with its own `<valid>`, or one with a
+  weighted choice `(?%{…})`. With a fixed address it already did.
+- **A parameter no pack takes was ignored on an address with a column in it.** `decimals="2"` on
+  `value="person.${{Gender}}.firstName"` did nothing and said nothing. It is now the error `TDC072`
+  a fixed address gives, with the parameters the packs behind the address take. A parameter that at
+  least one of them takes is accepted.
+- **A pool or a record read as a column was taken for a word.** `if="count(Doctors) == 1"` counted
+  the word `Doctors`, one on every row, and the branch was always taken; `sum(Doctors.age)` in the
+  `if=` of a line or in an `<assert>` had no row to read. The same went for the members of a
+  per-row pool that read a record of the row by its bare name, and for `filter="count(Lines) > 1"`.
+  Each is now the error `TDC215`. A name standing as a word (`Role == Doctors`) still is one.
+- **An emoji in a list with `separator=""` came apart into two broken characters.** Such a list is
+  read back from its text, one character at a time, and TypeScript, Java and C# cut an emoji in
+  half: `<line each="L">` printed it as two lines. All five now cut between whole characters, as
+  `split(L, '')` and `len()` count them, and a Parquet list column does the same.
+- **A Parquet `{}` column fed by a list with `separator=""` wrote a wrong pair in C#**: the key `a`
+  with the value `1b:2`. It is refused, as in the other four.
+- **`<assert each=>` beside a Parquet list column stopped the run in Rust** on a config `check` had
+  passed.
 
 ### Changed
 

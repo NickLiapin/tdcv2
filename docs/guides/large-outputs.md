@@ -77,12 +77,13 @@ engine**, whose memory grows with the row count.
 | A [`<uniq>`](../constructs/unique-values.md#top) group over [references to a pool](../pools/linking.md#top) | The group decides which member of the pool each row gets, and that takes all the rows at once. |
 | A [running total](../generators/running.md#top) or a [statistic](../generators/stat.md#top) | A running total adds up the rows before its own, and a statistic is computed over every row of the run. |
 | A weighted choice `(?%{…})` in [`advanced_regex`](../generators/advanced-regex.md#top) — in the column itself, in one part of a composed value, in an `if=` branch, a `<mix>` or a `<switch>` | The share is a quota over the rows that **reach** the choice, and which rows those are is known only once the pattern has been walked for every row. |
-| A pack that both keeps exact shares and rejects values with its own [`<valid>`](../compute/conditionals.md#valid--reject-and-retry) | The shares are counted over the whole column, and a rejected row is drawn again after that. |
+| A pack that both keeps exact shares and rejects values with its own [`<valid>`](../compute/conditionals.md#valid--reject-and-retry) | The shares are counted over the whole column, and a rejected row is drawn again after that. An address with `${{…}}` counts as every pack it can name. |
 | `mode="sequential"` on `<env>`, which [`prev()`](../reference/expressions.md#top) needs | Each row may read the one before it, so the rows are built strictly in order and held. |
 
 A formula, a date measured from another column, and a template whose address reads another
-column are not on the list. Each reads only its own row, and its draw, if it has one, is
-keyed by the row, so each streams like any other column.
+column are not on the list. A formula and a date read only their own row. The rows of such a
+template are counted address by address, the way the rows of a `<switch>` case are. Each
+streams like any other column.
 
 Whatever is left that asks about the finished column goes to the exact on-disk engine, and
 everything else streams.
@@ -576,7 +577,9 @@ you why. The output is correct either way.
 A config that calls a web service ([`type="http"`](../generators/http.md#top)) and picks rows by
 something other than a plain list — by the service's answer, by a number, or by an `if=`
 condition — does not split either. To learn a row's number in its group, a worker would have to
-ask the service again for every row above its own.
+ask the service again for every row above its own. The same goes for such a config with a
+template whose address reads a column, unless that is one plain list and the template has no
+`repeat=`, `parent=` or `if=` and stands in no case.
 
 **Nor does it below 100,000 rows.** Under that, spawning the threads and joining the
 pieces costs more than the split saves, so auto stays on one. The number is worth knowing

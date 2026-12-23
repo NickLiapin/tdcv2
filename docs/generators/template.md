@@ -313,7 +313,8 @@ the places inside one country.
 The three `…ByCountry` paths end in the name of a country, spelled as `geo.country` spells it:
 `geo.capitalByCountry.Argentina` gives `Buenos Aires`. To follow a drawn country, put its
 sequence there: `value="geo.capitalByCountry.${{Country}}"`
-([Coherent data](../guides/coherent-data.md#top)).
+([Coherent data](../guides/coherent-data.md#top)). Such an address takes every attribute a fixed
+one takes.
 
 Not every language pack has the five language-pack rows: `en` and `ru` do, `es` does not. Ask
 for `geo.country` under `local="es"` and the run stops with TDC217, naming the locales that do
@@ -719,7 +720,8 @@ Country generators take their own parameters — a tax-office code, a `sex`, a p
 and the check digit is always recomputed to stay valid. Which parameters a given path
 accepts is defined by the [data pack](../data-packs/overview.md#top) behind it: each local
 `<sequence name="…">` in the pack is one parameter. A wrong parameter is a clear error
-(`TDC072`), never silent — TDC tells you what a path actually accepts.
+(`TDC072`), never silent — TDC tells you what a path actually accepts. With `${{…}}` in the
+address, a parameter is refused when none of the packs it can name takes it.
 
 > [!NOTE]
 > **Digits only**

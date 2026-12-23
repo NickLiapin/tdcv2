@@ -20,7 +20,8 @@ una lista venga de donde venga, y menos ejecuciones grandes guardan todo en memo
 cambian una vez**: donde una proporción o un contador está dentro de un grupo (`parent=`, una rama
 `if=`, `<mix>` o `<switch>`), en listas con proporciones bajo `repeat=`, en grupos `<uniq>` con
 columnas que dependen de otras, en columnas con `noise_correlation`, en rangos de fechas con hora de
-más de 49 días, en rangos de números de más de 4 mil millones y en los packs nombrados abajo.
+más de 49 días, en rangos de números de más de 4 mil millones, en plantillas cuya dirección lee una
+columna y en los packs nombrados abajo.
 
 **Datos**
 
@@ -31,6 +32,10 @@ más de 49 días, en rangos de números de más de 4 mil millones y en los packs
   1, 2, 3 en orden. Lo mismo vale para las ramas sobre un campo de una secuencia compuesta
   (`on="P.g"`). ([#70](https://github.com/NickLiapin/tdcv2/issues/70), [#74](https://github.com/NickLiapin/tdcv2/issues/74))
   → [Dentro de un subconjunto](./core-concepts/determinism.mdx#dentro-de-un-subconjunto--percent-con-un-padre)
+- **Un pack nombrado por una columna mantiene sus proporciones.** Con
+  `value="common.vehicle.model.${{Brand}}"`, las proporciones del pack solo cuadraban en una ejecución
+  larga. Ahora son exactas en cada cien filas que nombran un mismo pack.
+  → [Datos coherentes](./guides/coherent-data.mdx#cosas-que-conviene-recordar)
 - **`count`, `sum`, `at` y las demás funciones de listas ven la lista en todas partes.** Antes, `count(A)`
   respondía 1 para `a;b;c` cuando la lista venía de un campo con nombre, una rama `if=`, un `<mix>`, un
   `<switch>` o un pool, o cuando la pregunta estaba en `filter=`, `missing_when=`, `<assert>`, un

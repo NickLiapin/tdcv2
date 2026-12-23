@@ -133,7 +133,8 @@ campo que se llama como una columna de la fila se rechaza (`TDC320`).
 - **`${{Lines._length}}`** es cuántos miembros tiene la fila.
 - **Las funciones de listas la leen como lista.** `sum(Lines.total)`, `count(Lines.qty)`,
   `max(Lines.qty)` y `at(Lines.qty, 0)` reciben los valores de los miembros, sin `split()`.
-  Un valor con una coma dentro, una calle como `Main St, 5`, sigue siendo un solo elemento.
+  Un valor con una coma dentro, una calle como `Main St, 5`, sigue siendo un solo elemento. El
+  pool mismo no es una lista: `count(Lines)` es un error (`TDC215`); escriba `Lines._length`.
 
 `_item_id` en un `each` sobre el pool es único en toda la ejecución. Cada fila recibe un bloque
 del tamaño del mayor número posible de miembros (3 con `count="1..3"`), así que las claves suben

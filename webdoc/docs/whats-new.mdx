@@ -19,7 +19,8 @@ comes from, and fewer large runs hold everything in memory. **Some values change
 share or a counter stands inside a group (`parent=`, an `if=` branch, `<mix>` or `<switch>`), in
 lists with shares under `repeat=`, in `<uniq>` groups with columns that depend on others, in
 columns with `noise_correlation`, in date ranges with a time that are longer than 49 days, in
-number ranges wider than 4 billion, and in the packs named below.
+number ranges wider than 4 billion, in templates whose address reads a column, and in the packs
+named below.
 
 **Data**
 
@@ -30,6 +31,10 @@ number ranges wider than 4 billion, and in the packs named below.
   group goes 1, 2, 3 in order. The same holds for branches on a field of a compound sequence
   (`on="P.g"`). ([#70](https://github.com/NickLiapin/tdcv2/issues/70), [#74](https://github.com/NickLiapin/tdcv2/issues/74))
   → [Inside a subset](./core-concepts/determinism.mdx#inside-a-subset--percent-with-a-parent)
+- **A pack named by a column keeps its shares.** With `value="common.vehicle.model.${{Brand}}"`, the
+  shares of the pack only evened out over a long run. Now every hundred rows that name one pack
+  hold them exactly.
+  → [Coherent data](./guides/coherent-data.mdx#things-to-remember)
 - **`count`, `sum`, `at` and the other list functions see a list everywhere.** Before, `count(A)`
   answered 1 for `a;b;c` when the list came from a named field, an `if=` branch, a `<mix>`, a
   `<switch>` or a pool, or when the question stood in `filter=`, `missing_when=`, `<assert>`, a

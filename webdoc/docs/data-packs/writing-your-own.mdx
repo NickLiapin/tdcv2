@@ -244,7 +244,8 @@ Ruiz`}
 </Terminal>
 
 Over 100 rows, exactly 60 carry two surnames and 40 carry one: the split is dealt in
-windows of 100 rows, like any `percent`, rather than left to chance.
+windows of 100 rows, like any `percent`, rather than left to chance. When the address of a
+pack holds `${{…}}`, the windows are counted over the rows that name that pack.
 
 **Engine note.** The streaming engine deals that share row by row like any other, so a
 config using this pack streams. The exception is a pack that has shares **and** a `<valid>`

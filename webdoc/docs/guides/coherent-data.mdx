@@ -46,11 +46,11 @@ with `${{Brand}}`:
 ```
 
 <Terminal title="tdcv2 showroom.tdc">
-{`Subaru Ascent
-Chevrolet Corvette
+{`Subaru Legacy
 Chevrolet Tahoe
-Kia Telluride
-BMW X5`}
+Chevrolet Trailblazer
+Kia Sorento
+BMW i4`}
 </Terminal>
 
 Every model belongs to its brand. And `common.vehicle.brand` is a **weighted** pack
@@ -133,8 +133,11 @@ sets ship for car makes, `food.cuisine`, `medical.specialtyCoherent`,
 - **Every parent value needs a matching child file**, or the address won't resolve and
   you get an error. That's why the parent list usually holds exactly the values that
   have files (like `common.vehicle.brand`).
-- **Engine.** A config like this streams. A row builds the address from its own parent value
-  and needs nothing from the other rows, so memory does not grow with `count`.
+- **Engine.** A config like this streams. The rows that name one address are numbered down
+  the file, and memory does not grow with `count`.
+- **The shares of the child file hold too.** If `tone_warm.txt` is weighted 60/30/10, every
+  hundred rows that name it hold exactly 60, 30 and 10. The hundreds are counted over the
+  rows of one address, not over the whole column.
 
 ## The CSV cousin — `row` + `weight`
 

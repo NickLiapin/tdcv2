@@ -210,6 +210,11 @@ a,c,e        a | c | e`}
 encajar en una columna de CSV, en una lista en línea estilo JSON o en una línea legible
 para una persona.
 
+Con `separator=""` nada marca dónde termina un valor, así que la lista se vuelve a leer carácter
+por carácter: en [`each=`](../core-concepts/output-formatting.mdx), en las funciones de listas y en
+una columna de lista de Parquet. Un emoji es un solo carácter. Un valor de dos letras se separa en
+dos.
+
 ## `accumulate=` — un total acumulado a lo largo de la lista
 
 Muchas veces los valores de una celda son pasos de una misma cosa, no tres sorteos

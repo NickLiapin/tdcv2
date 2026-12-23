@@ -82,12 +82,13 @@ pequeño en memoria**, cuya memoria crece con la cantidad de filas.
 | Un grupo [`<uniq>`](../constructs/unique-values.md#top) sobre [referencias a un pool](../pools/linking.md#top) | El grupo decide qué miembro del pool le toca a cada fila, y para eso hacen falta todas las filas a la vez. |
 | Un [total acumulado](../generators/running.md#top) o un [estadístico](../generators/stat.md#top) | Un total acumulado suma las filas anteriores a la suya, y un estadístico se calcula sobre todas las filas de la ejecución. |
 | Una elección ponderada `(?%{…})` en [`advanced_regex`](../generators/advanced-regex.md#top) — en la columna misma, en una parte de un valor compuesto, en una rama `if=`, un `<mix>` o un `<switch>` | La proporción es una cuota sobre las filas que **llegan** a la elección, y cuáles son esas filas solo se sabe cuando el patrón se ha recorrido para cada fila. |
-| Un paquete que mantiene proporciones exactas y además rechaza valores con su propio [`<valid>`](../compute/conditionals.md#valid--rechazar-y-reintentar) | Las proporciones se cuentan sobre la columna entera, y una fila rechazada se vuelve a sortear después de eso. |
+| Un paquete que mantiene proporciones exactas y además rechaza valores con su propio [`<valid>`](../compute/conditionals.md#valid--rechazar-y-reintentar) | Las proporciones se cuentan sobre la columna entera, y una fila rechazada se vuelve a sortear después de eso. Una dirección con `${{…}}` cuenta como cada paquete que puede nombrar. |
 | `mode="sequential"` en `<env>`, que [`prev()`](../reference/expressions.md#top) necesita | Cada fila puede leer la anterior, así que las filas se construyen estrictamente en orden y se retienen. |
 
 Una fórmula, una fecha medida desde otra columna y una plantilla cuya dirección lee otra columna
-no están en la lista. Cada una lee solo su propia fila, y su sorteo, si lo tiene, va ligado a la
-fila, así que cada una va en flujo como cualquier otra columna.
+no están en la lista. Una fórmula y una fecha leen solo su propia fila. Las filas de una plantilla
+así se cuentan dirección por dirección, como las de un caso de `<switch>`. Cada una va en flujo
+como cualquier otra columna.
 
 Todo lo demás que pregunte por la columna terminada va al motor exacto en disco, y el
 resto corre en streaming.
@@ -599,7 +600,9 @@ Tampoco se reparte una configuración que llama a un servicio web
 ([`type="http"`](../generators/http.md#top)) y elige filas por algo que no es una lista corriente:
 por la respuesta del servicio, por un número o por una condición `if=`. Para saber el número de
 una fila en su grupo, un worker tendría que volver a pedir al servicio todas las filas
-anteriores a la suya.
+anteriores a la suya. Lo mismo vale para una configuración así con una plantilla cuya dirección
+lee una columna, salvo que sea una sola lista corriente y la plantilla no tenga `repeat=`,
+`parent=` ni `if=` ni esté dentro de un caso.
 
 **Tampoco entra por debajo de 100 000 filas.** Por debajo de esa cifra levantar los hilos y
 unir las piezas cuesta más de lo que ahorra el reparto, así que auto se queda en uno. Vale

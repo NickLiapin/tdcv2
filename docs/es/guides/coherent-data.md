@@ -51,11 +51,11 @@ elegida) y la interpola en la dirección de la
 `tdcv2 showroom.tdc`
 
 ```
-Subaru Ascent
-Chevrolet Corvette
+Subaru Legacy
 Chevrolet Tahoe
-Kia Telluride
-BMW X5
+Chevrolet Trailblazer
+Kia Sorento
+BMW i4
 ```
 
 Cada modelo pertenece a su marca. Y `common.vehicle.brand` es un pack **ponderado**
@@ -148,8 +148,11 @@ coherentes para marcas de autos, `food.cuisine`, `medical.specialtyCoherent`,
 - **Cada valor del padre necesita un archivo hijo que le corresponda**, o la dirección
   no se resolverá y saldrá un error. Por eso la lista del padre suele contener
   exactamente los valores que tienen archivo (como `common.vehicle.brand`).
-- **Motor.** Una configuración así va en flujo. Una fila arma la dirección con el valor de su
-  propio padre y no necesita nada de las demás, así que la memoria no crece con `count`.
+- **Motor.** Una configuración así va en flujo. Las filas que nombran una misma dirección se
+  numeran de arriba abajo en el archivo, y la memoria no crece con `count`.
+- **Las proporciones del archivo hijo también se cumplen.** Si `tone_warm.txt` tiene pesos
+  60/30/10, cada cien filas que lo nombran llevan exactamente 60, 30 y 10. Las centenas se
+  cuentan sobre las filas de una dirección, no sobre la columna entera.
 
 ## El pariente CSV — `row` + `weight`
 

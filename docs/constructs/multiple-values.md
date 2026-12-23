@@ -217,6 +217,10 @@ a,c,e        a | c | e
 **Why:** the joined cell is just text, so the separator is how you make it fit a
 CSV column, a JSON-ish inline list, or a human-readable line.
 
+With `separator=""` nothing marks where one value ends, so the list is read back one character
+at a time — by [`each=`](../core-concepts/output-formatting.md#top), by the list functions and by a
+Parquet list column. An emoji is one character. A value of two letters comes apart into two.
+
 ## `accumulate=` — a running total across the list
 
 The values in a cell are often steps of one thing rather than three unrelated draws: the
