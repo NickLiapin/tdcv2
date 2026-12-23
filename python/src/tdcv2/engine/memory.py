@@ -51,7 +51,7 @@ from ..sequence import assertions, list_items, settled_cells, uniq_simple
 from ..sequence import instants as instants_mod
 from ..sequence import pool as pool_mod
 from ..sequence import uniq as uniq_lib
-from ..sequence.bound_columns import bound_columns, bound_columns_of_group
+from ..sequence.bound_columns import bound_columns
 from ..sequence.cell_notes import CellNotes, move_note, notes_like, notes_of
 from ..sequence.composed import (
     composes_own_value,
@@ -62,6 +62,7 @@ from ..sequence.composed import (
 )
 from ..sequence.distinct_repair import cell_gens, missing_text_of, settle
 from ..sequence.instants import DateKeeper
+from ..sequence.uniq_blocks import UniqBlocks, blocks_by
 from ..stats import dist_params, timeseries
 from ..stats import distribution as dist
 from . import (
@@ -1261,7 +1262,7 @@ def _composed(
     if applicable > 0 and spec.distinct_groups is not None:
         _enforce_distinct(spec, produced, rows, run, dates.fields)
     if applicable > 0 and uniq_fields(spec):
-        _enforce_uniq(spec, produced, applicable, run, dates.fields)
+        _enforce_uniq(spec, produced, rows, columns, run, dates.fields)
 
     dates.publish(rows, count)
     if composes_own_value(spec.items):
@@ -1301,7 +1302,7 @@ def _compound(
     if applicable > 0 and spec.distinct_groups is not None:
         _enforce_distinct(spec, produced, rows, run, dates.fields)
     if applicable > 0 and spec.uniq:
-        _enforce_uniq(spec, produced, applicable, run, dates.fields)
+        _enforce_uniq(spec, produced, rows, columns, run, dates.fields)
 
     dates.publish(rows, count)
     for f in spec.fields:
@@ -2203,7 +2204,7 @@ class _UniqInfeasibleError(Exception):
 
 
 def _arrange_unique(
-    spec: SequenceSpec, produced, count: int, dates: dict[str, list[Instant]]
+    spec: SequenceSpec, produced, count: int, dates: dict[str, list[Instant]], ties: UniqBlocks
 ) -> None:
     fields = uniq_fields(spec)
     columns = [produced[f.name] for f in fields]
@@ -2224,14 +2225,7 @@ def _arrange_unique(
     if not collided:
         return
 
-    column_counts = [uniq_lib.value_counts(c) for c in columns]
-
-    # The cheap bound first: it cannot be reached, so there is no point building anything.
-    upper = uniq_lib.upper_bound(column_counts)
-    if count > upper:
-        raise _UniqInfeasibleError(upper)
-
-    arranged = uniq_lib.arrange(columns)
+    arranged = ties.arrange(columns)
     if arranged.distinct < count:
         raise _UniqInfeasibleError(arranged.distinct)
     for i, f in enumerate(fields):
@@ -2247,7 +2241,12 @@ def _arrange_unique(
 
 
 def _enforce_uniq(
-    spec: SequenceSpec, produced, count: int, run: _Run, dates: dict[str, list[Instant]]
+    spec: SequenceSpec,
+    produced,
+    rows: list[int],
+    columns,
+    run: _Run,
+    dates: dict[str, list[Instant]],
 ) -> None:
     """``uniq="true"``, and a fresh draw when the first one happened to be unarrangeable.
 
@@ -2262,8 +2261,13 @@ def _enforce_uniq(
     multiset in a different order and cannot help; that is detected after one attempt and reported
     as what it is, rather than retried seven more times for nothing.
     """
+    count = len(rows)
+    # A field that reads a column belongs to the rows that agree on it, and drawn again it reads it
+    # on the rows of the record.
+    ties = UniqBlocks.of_record(uniq_fields(spec), rows, columns)
+    again = replace(run, rows=rows)
     try:
-        _arrange_unique(spec, produced, count, dates)
+        _arrange_unique(spec, produced, count, dates, ties)
         return
     except _UniqInfeasibleError:
         pass
@@ -2274,7 +2278,7 @@ def _enforce_uniq(
         for f in uniq_fields(spec):
             made: list[Instant] | None = [] if f.name in dates else None
             produced[f.name] = _finish(
-                _generate(f.gen, count, run, made),
+                _generate(f.gen, count, again, made),
                 f.gen.attrs,
                 run.prng,
                 [False] * count,
@@ -2287,7 +2291,7 @@ def _enforce_uniq(
         # produce this multiset again.
         quota_fixed = attempt == 0 and _uniq_signature(spec, produced) == first_signature
         try:
-            _arrange_unique(spec, produced, count, dates)
+            _arrange_unique(spec, produced, count, dates, ties)
             return
         except _UniqInfeasibleError as e:
             best = max(best, e.achievable)
@@ -2458,74 +2462,24 @@ def _enforce_env_uniq(
             continue
 
         label = " × ".join(members)
-        by_row: dict[int, list[str]] = {}
-
-        bound = {name: bound_columns(by_name[name], config.inject) for name in members}
-        subjects = bound_columns_of_group(members, by_name, columns.__contains__, config.inject)
-        blocks = _partition_rows(rows, subjects, columns)
-        block_sizes = [len(b) for b in blocks]
-        # Dealt before any block is looked at, so each one gets a fair share of every value
-        # rather than whichever ones fell into it.
-        #
-        # TWO kinds of member are held back, for two different reasons. A `<switch>` answers the
-        # subject of its own row (and see `bound_columns` for what else does), so moving it would
-        # put a male name in a female row. And the SUBJECT itself is what the blocks were cut by:
-        # deal it and the block no longer describes the rows in it. One block means nothing was
-        # cut and the deal is skipped — it is NOT a no-op there, it regroups the column by value
-        # and so changes the arrangement.
-        dealt: list[list[list[str]] | None] = [
-            _deal_across_blocks([columns[name][i] for i in rows], block_sizes)
-            if len(blocks) > 1 and not bound[name] and name not in subjects
-            else None
-            for name in members
+        # What each member answers to in its row, and so which rows may trade with which. A member
+        # that another one reads is held back too: the blocks were cut by its values.
+        read = [
+            bound_columns(by_name[name], config.inject, columns.__contains__) for name in members
         ]
-
-        # Every block is measured BEFORE any of them is refused, because the number the refusal
-        # carries has to describe the run the user asked for. Refusing inside the loop reported
-        # one block's ceiling against the whole run's count, which halves the answer on a
-        # two-subject group: a shape that renders 23 rows was refused at 24 saying "at most 11",
-        # 11 being what one of its two blocks holds. The reach of a cut group is the SUM over
-        # its blocks, so that is what gets reported.
-        grids = [
-            [
-                dealt[m][bi] if dealt[m] is not None else [columns[name][row] for row in block]
-                for m, name in enumerate(members)
-            ]
-            for bi, block in enumerate(blocks)
-        ]
-
-        # Cheap: value counts, no arrangement. So every block can be measured before any of
-        # them is refused.
-        uppers = [
-            uniq_lib.upper_bound([uniq_lib.value_counts(column) for column in grid])
-            for grid in grids
-        ]
-        if any(len(block) > uppers[bi] for bi, block in enumerate(blocks)):
-            raise EngineError(_uniq_group_message(label, len(rows), sum(uppers)))
-
-        arrangements = [uniq_lib.arrange(grid) for grid in grids]
-        if any(a.distinct < len(blocks[bi]) for bi, a in enumerate(arrangements)):
-            raise EngineError(
-                _uniq_group_message(label, len(rows), sum(a.distinct for a in arrangements))
-            )
-
-        for bi, block in enumerate(blocks):
-            arranged = arrangements[bi]
-            for k, row in enumerate(block):
-                by_row[row] = [arranged.columns[m][k] for m in range(len(members))]
-
-        # Blocks are made unique on their own; two of them could still meet on the same tuple
-        # when the subjects share a value (a name in both lists). Rare, but silence here would
-        # be a broken promise, so it is counted and refused.
-        seen = {tuple(by_row[row]) for row in rows}
-        if len(seen) < len(rows):
-            raise EngineError(_uniq_group_message(label, len(rows), len(seen)))
+        subjects = dict.fromkeys(name for names in read for name in names)
+        arranged = UniqBlocks(
+            blocks_by(rows, subjects, columns),
+            [not read[m] and name not in subjects for m, name in enumerate(members)],
+        ).arrange([[columns[name][i] for i in rows] for name in members])
+        if arranged.distinct < len(rows):
+            raise EngineError(_uniq_group_message(label, len(rows), arranged.distinct))
 
         for m, name in enumerate(members):
             before = columns[name]
             after = list(before)
-            for row in rows:
-                after[row] = by_row[row][m]
+            for row, value in zip(rows, arranged.columns[m], strict=True):
+                after[row] = value
             columns[name] = after
             # What stands beside a cell moves with it.
             source = settled_cells.source_of(
@@ -2620,86 +2574,6 @@ def _uniq_group_message(label: str, need: int, available: int) -> str:
         f"these sequences allow at most {available} distinct rows. Add more values to a member "
         "(more distinct names, wider ranges…) or lower the count."
     )
-
-
-def _deal_across_blocks(column: list[str], block_sizes: list[int]) -> list[list[str]]:
-    """Spread one member's values across the blocks before anything is arranged inside them.
-
-    Two phases, both global. FLOORS first: value v owes block b ``floor(want*size/total)``, and
-    the floors of one block can never exceed its size, because the exact shares of one block sum
-    to the size itself. Then the LEFTOVER UNITS: every claim a value holds on a block — its
-    fractional remainder there — goes into one list, sorted by remainder, ties by value order
-    then block order, and the walk assigns a unit wherever the value still has copies to place
-    and the block still has room.
-
-    Assigning per VALUE was tried twice and starved a block both times. With equal blocks every
-    remainder is a tie, and "ties to block 0" filled it before the last value arrived — [1,4]
-    where a fair split is [2,3]. A room tie-break cured the ties and left the non-ties: an ODD
-    count cuts blocks 13/12, every value's remainder favours the 13 (.6 against .4), block 0
-    filled after four values again, and the fifth landed [1,4] — measured, the whole difference
-    between "count 25 collects" and "at most 24". The global walk cannot starve anyone: it hands
-    out exactly each block's deficit, and a filled block simply stops winning claims.
-    """
-    order: list[str] = []
-    counts: dict[str, int] = {}
-    for value in column:
-        if value not in counts:
-            order.append(value)
-        counts[value] = counts.get(value, 0) + 1
-
-    total = len(column)
-    if total == 0:
-        return [[] for _ in block_sizes]
-
-    floors: list[list[int]] = []
-    leftover: list[int] = []
-    room = list(block_sizes)
-    for value in order:
-        want = counts[value]
-        row: list[int] = []
-        placed = 0
-        for b, size in enumerate(block_sizes):
-            f = math.floor(want * size / total)
-            row.append(f)
-            placed += f
-            room[b] -= f
-        floors.append(row)
-        leftover.append(want - placed)
-
-    claims: list[tuple[float, int, int]] = []
-    for v, value in enumerate(order):
-        want = counts[value]
-        for b, size in enumerate(block_sizes):
-            claims.append((-(want * size / total - floors[v][b]), v, b))
-    claims.sort()
-    for _neg_rem, v, b in claims:
-        if leftover[v] > 0 and room[b] > 0:
-            floors[v][b] += 1
-            leftover[v] -= 1
-            room[b] -= 1
-
-    out: list[list[str]] = [[] for _ in block_sizes]
-    for b in range(len(block_sizes)):
-        for v, value in enumerate(order):
-            out[b].extend([value] * floors[v][b])
-    return out
-
-
-def _partition_rows(rows: list[int], subjects: list[str], columns) -> list[list[int]]:
-    """Split the rows into blocks that may be shuffled among themselves.
-
-    With no switch member there is one block holding every row — the old behaviour, bit for
-    bit. With one, rows are grouped by the value of its subject, so male rows only ever trade
-    with male rows: a switch's value answers the subject of ITS row. A row with no subject and a
-    row with an empty one take the same case, so they share a block.
-    """
-    if not subjects:
-        return [list(rows)]
-    blocks: dict[tuple, list[int]] = {}
-    for row in rows:
-        key = tuple((columns[s][row] or "") if s in columns else "" for s in subjects)
-        blocks.setdefault(key, []).append(row)
-    return list(blocks.values())
 
 
 def _scalar_members(group: list[str], by_name, columns) -> list[str]:

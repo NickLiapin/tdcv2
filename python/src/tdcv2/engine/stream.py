@@ -55,7 +55,7 @@ from ..prng.prng import create
 from ..sequence import assertions, list_items, settled_cells
 from ..sequence import instants as instants_mod
 from ..sequence import pool as pool_mod
-from ..sequence.bound_columns import bound_columns_of_group
+from ..sequence.bound_columns import bound_columns
 from ..sequence.composed import composes_own_value, field_gens, uniq_fields, uniq_needs_column
 from ..sequence.distinct_repair import (
     cell_gens,
@@ -2160,8 +2160,14 @@ class StreamEngine:
 
         # The columns the members answer to. Empty for an ordinary group, and then every row may
         # trade with every other.
-        subjects = bound_columns_of_group(
-            members, by_name, self.columns.__contains__, self.config.inject
+        subjects = list(
+            dict.fromkeys(
+                column
+                for name in members
+                for column in bound_columns(
+                    by_name.get(name), self.config.inject, self.columns.__contains__
+                )
+            )
         )
         carrier = next(
             (name for name in members if can_be_empty(name) and name not in subjects), None

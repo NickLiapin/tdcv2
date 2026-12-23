@@ -16,7 +16,7 @@ from __future__ import annotations
 import pytest
 
 from tdcv2 import TDC
-from tdcv2.engine.memory import _deal_across_blocks as deal
+from tdcv2.sequence.uniq_blocks import deal
 
 # Measured against the reference implementation, not derived by hand.
 SHAPES = [

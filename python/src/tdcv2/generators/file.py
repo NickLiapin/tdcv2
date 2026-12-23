@@ -414,6 +414,25 @@ def _skips_header(attrs: dict[str, str], column: str) -> bool:
     return _parse_header_flag(attrs.get("header")) or not _NUMBERED.match(column)
 
 
+def csv_reading(attrs: dict[str, str]) -> tuple[str, bool] | None:
+    """How a generator cuts its file: the delimiter, and whether the first line is skipped.
+
+    What two members of a ``row=`` link have to agree on to be reading one record. ``None`` when
+    ``header=``, ``delimiter=`` or ``column=`` is not a value the run accepts, which is reported on
+    its own.
+    """
+    column = _trim_to_none(attrs.get("column"))
+    if column is None and "column" in attrs:
+        return None
+    try:
+        delimiter = parse_delimiter(attrs.get("delimiter"))
+        return delimiter, _parse_header_flag(attrs.get("header")) or (
+            column is None or _skips_header(attrs, column)
+        )
+    except ValueError:
+        return None
+
+
 class UnreadableError(ValueError):
     """The operating system would not hand the file over, in words of its own."""
 

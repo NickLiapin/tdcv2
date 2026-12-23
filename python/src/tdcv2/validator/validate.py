@@ -18,6 +18,7 @@ import dataclasses
 import math
 import re
 import time
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import urlparse
@@ -76,7 +77,7 @@ from ..sequence import uniq_simple
 from ..sequence.row_pool_count import ROW_POOL_MAX_MEMBERS, declares_lifetime, parse_row_pool_count
 from ..stats import dist_params
 from ..stats import distribution as dist
-from . import checks, expr_reads, json_lists
+from . import checks, expr_reads, json_lists, read_above, row_links
 from .checks import ROW_BUILTIN_ORDER as _ROW_BUILTIN_ORDER
 from .compute_check import ComputeCheck
 
@@ -1112,6 +1113,7 @@ class _Validator:
         "base_dir",
         "count_override",
         "current_sequence",
+        "custom_inject",
         "declared_above",
         "declared_above_listed",
         "declared_fields",
@@ -1127,6 +1129,7 @@ class _Validator:
         "expr_scope",
         "expression_extra",
         "expression_withheld",
+        "fields_read",
         "finite_values",
         "group_members",
         "in_memory",
@@ -1136,10 +1139,11 @@ class _Validator:
         "lists_in_reach",
         "locale",
         "locale_override",
+        "member_references",
         "packs",
         "pending_case_data",
         "pending_expressions",
-        "pending_pool_filters",
+        "pending_filters",
         "pool_field_values",
         "pool_fields",
         "pool_member_nodes",
@@ -1156,6 +1160,7 @@ class _Validator:
         "sequential",
         "template_paths",
         "valueless_names",
+        "walked_pool",
     )
 
     def __init__(
@@ -1230,7 +1235,17 @@ class _Validator:
         #: Every ``<gen>`` carrying a ``row=``, wherever it sits. A link is checked once the
         #: whole ``<env>`` has been walked because its members are free to live in different
         #: sequences — which is exactly the case a per-sequence check misses.
-        self.row_link_gens: list[tuple[dict[str, str], object]] = []
+        self.row_link_gens: list[row_links.Member] = []
+        #: ``<env inject="…">`` names a marker other than ``${{%}}``: a ``${{…}}`` in a ``<data>``
+        #: is then text to print, and nothing in it is a name to look up.
+        self.custom_inject = False
+        #: The pool whose members are being walked, by name.
+        self.walked_pool: str | None = None
+        #: Per pool, those of its members that draw a member of another pool.
+        self.member_references: dict[str, set[str]] = {}
+        #: The fields of the body being walked, declared once all of them are checked: the fields
+        #: of one record are built together, so none of them is above another.
+        self.fields_read: list[str] = []
         # The compounds: every <gen> named, so the sequence is a group of fields
         # and produces no value of its own — which is what parent= filters on.
         self.valueless_names: set[str] = set()
@@ -1258,10 +1273,9 @@ class _Validator:
                 str,
             ]
         ] = []
-        # Every `<data>` written inside a `<case>`, held back for the same reason: a case body
-        # may name a column declared BELOW it, and the run resolves that happily.
-        # Inside a pool it is what a member may read, declared above the case, that counts.
-        self.pending_case_data: list[tuple[int, str, int, int, tuple[str, ...] | None]] = []
+        # Every `<data>` written inside a `<case>`, held back until every name is known: only then
+        # is a name declared BELOW the case told apart from one nobody declared.
+        self.pending_case_data: list[tuple[int, str, int, int, read_above.Scope]] = []
         # The names a deferred expression may see, where they are NOT the run's. A <pool> member
         # reads its own pool and nothing else: the table is built before any row exists, so a
         # condition naming an env column is constant-false on every member. None means the run's
@@ -1301,12 +1315,9 @@ class _Validator:
         # condition was refused; a list IS a sequence, so `Orders._last` read as "is this order the
         # word _last", which is never true, and the line vanished without a word.
         self.expression_withheld: frozenset[str] = frozenset()
-        # Every filter= seen, held back for the same reason: the column it compares against may
-        # be declared BELOW the reference, and the run resolves that happily.
-        # (at, expression, pool, field, other, line, column, enclosing pool, other is quoted)
-        self.pending_pool_filters: list[
-            tuple[int, str, str, str, str, int, int, str | None, bool]
-        ] = []
+        # What is asked about a filter= once every name is known, and where its complaint belongs in
+        # the report. `None` back means there is nothing to complain about.
+        self.pending_filters: list[tuple[int, Callable[[], Diagnostic | None]]] = []
         # The pools built again for every row (`per="row"`), and — once the walk reaches each —
         # the row's columns declared above it, which its members may read besides its fields.
         self.row_pools: dict[str, _RowPoolInfo] = {}
@@ -1381,7 +1392,7 @@ class _Validator:
         # pool pass first is what makes the two independent — an expression's recorded position
         # is relative to the walk, and re-splicing it after another pass has inserted would need
         # that pass's shifts as well.
-        self._run_pending_pool_filters()
+        self._run_pending_filters()
 
         # Now that every name is known, the expressions can be checked — and each complaint goes
         # back where its attribute was, so the report stays in source order.
@@ -1439,25 +1450,7 @@ class _Validator:
                 self.diagnostics.insert(at_index + shift + offset, diagnostic)
             shift += len(found)
 
-        # Now every declaration is known, so a `<data>` inside a `<case>` can have its names
-        # answered — spliced back where the tag stood, so the report still reads top to bottom.
-        # After the expressions, and shifted only by its own insertions, as the reference's pass
-        # is: a case's names and a condition recorded at the same place come out in that order.
-        pending_data, self.pending_case_data = self.pending_case_data, []
-        data_shift = 0
-        for at_index, text, line, column, scope in pending_data:
-            before = len(self.diagnostics)
-            outer = self.declared_names
-            if scope is not None:
-                self.declared_names = dict.fromkeys(scope)
-            self._check_interpolation_refs(text, line, column)
-            self.declared_names = outer
-            found = self.diagnostics[before:]
-            if found:
-                del self.diagnostics[before:]
-                for offset, diag in enumerate(found):
-                    self.diagnostics.insert(at_index + data_shift + offset, diag)
-                data_shift += len(found)
+        self._run_pending_case_data()
 
         # Last, over the whole document in order: an entity prints the same wherever a <data>
         # stands, so the pass does not care where that is.
@@ -1836,6 +1829,9 @@ class _Validator:
         # BOTH sides. Counting the `%` alone let "%%" and "%x" through: they have one, they
         # cannot be split, and the renderer quietly stopped interpolating.
         inject = env_attrs.get("inject")
+        self.custom_inject = inject is not None and inject != interpolate.DEFAULT_INJECT
+        if self.custom_inject:
+            self.list_separators = {}
         if inject is not None:
             fault = interpolate.inject_fault(inject)
             if fault is not None:
@@ -1946,6 +1942,7 @@ class _Validator:
             # the run's, and the two see different names.
             self.expr_scope = self.pool_member_scope.get(id(open_el))
             of_pool = self.pool_member_pool.get(id(open_el))
+            self.walked_pool = (of_pool or "") if id(open_el) in self.pool_member_nodes else None
             self.lists_in_reach = lists.in_reach(of_pool, of_pool in self.row_pools)
             attrs = _attrs(open_el.attr())
             name = attrs.get("name")
@@ -2087,6 +2084,9 @@ class _Validator:
                         self._declare(entry, field=True)
                 for inner in _elements(open_el):
                     self._check_gens_in(inner, shape, owner=owner)
+                for entry in self.fields_read:
+                    self._declare(entry, field=True)
+                self.fields_read = []
                 self._check_walk_is_long_enough(open_el)
             if shape == "conditional":
                 # After the branches' own checks, as the reference orders it: a bad branch is
@@ -2143,8 +2143,11 @@ class _Validator:
                 self._declare(flag)
         # Once, at the end: a row= link is free to span sequences, so its members are only all in
         # view now.
-        self._row_link_source()
+        for p in row_links.check(self.row_link_gens):
+            line, column = _at(p.gen, p.attr)
+            self._error(p.code, p.message, p.hint, line, column)
         self.expr_scope = None
+        self.walked_pool = None
 
     def _register_pool_reference(self, sequence, name: str) -> None:
         """Publish ``Ref.field`` for a ``<gen type="pool">``, and check what it names."""
@@ -2211,7 +2214,7 @@ class _Validator:
                 continue
             fields = self.pool_fields[pool_name]
             self._check_pool_filter(
-                gen, pool_name, fields, attrs, self.pool_member_pool.get(id(sequence))
+                gen, pool_name, fields, attrs, name, self.pool_member_pool.get(id(sequence))
             )
             for field_name in fields:
                 self.declared_names[f"{name}.{field_name}"] = None
@@ -2222,6 +2225,8 @@ class _Validator:
             # The reference itself is a record, not a value: it has nothing to print.
             self.valueless_names.add(name)
             self.pool_references.add(name)
+            if self.walked_pool is not None:
+                self.member_references.setdefault(self.walked_pool, set()).add(name)
 
     def _fields_of(self, root: str) -> list[str]:
         """The fields of ``root`` in scope, as the reference lists them in a note.
@@ -2256,7 +2261,13 @@ class _Validator:
         return dot > 0 and path[:dot] in declared and path in self.declared_names
 
     def _check_pool_filter(
-        self, gen, pool_name: str, fields: list[str], attrs, enclosing: str | None = None
+        self,
+        gen,
+        pool_name: str,
+        fields: list[str],
+        attrs,
+        owner: str,
+        enclosing: str | None = None,
     ) -> None:
         """What ``filter=`` may name.
 
@@ -2318,6 +2329,17 @@ class _Validator:
                 _column(gen),
             )
 
+        # The reference's own name is not above itself: a filter reading the member it is choosing
+        # has no answer.
+        here = self._names_here(owner)
+        for read in read_above.filter_reads(expression, pool_name, fields):
+            self.pending_filters.append(
+                (
+                    len(self.diagnostics),
+                    lambda read=read: self._read_below(read, here, "filter=", line, column),
+                )
+            )
+
         # `field == Something` — the one filter shape a check can decide, recognised the same way
         # the engine's fast path recognises it, by looking at the text rather than a parsed tree,
         # so what the reader sees and what is checked are the same thing.
@@ -2329,18 +2351,8 @@ class _Validator:
         # was read here, so a filter that could never match passed the check and stopped the run.
         for field, literal in ((left, _quoted_text(right)), (right, _quoted_text(left))):
             if literal is not None and field in fields:
-                self.pending_pool_filters.append(
-                    (
-                        len(self.diagnostics),
-                        expression.strip(),
-                        pool_name,
-                        field,
-                        literal,
-                        _line(gen),
-                        _column(gen),
-                        enclosing,
-                        True,
-                    )
+                self._defer_never_matches(
+                    gen, expression, pool_name, field, literal, enclosing, True
                 )
                 return
         if not _PLAIN_NAME.fullmatch(left) or not _PLAIN_NAME.fullmatch(right):
@@ -2350,22 +2362,132 @@ class _Validator:
         if left_is_field == right_is_field:
             return
         field, other = (left, right) if left_is_field else (right, left)
-        self.pending_pool_filters.append(
+        self._defer_never_matches(gen, expression, pool_name, field, other, enclosing, False)
+
+    def _defer_never_matches(
+        self,
+        gen,
+        expression: str,
+        pool_name: str,
+        field: str,
+        other: str,
+        enclosing: str | None,
+        quoted: bool,
+    ) -> None:
+        """Ask :meth:`_never_matches` once every column is known."""
+        self.pending_filters.append(
             (
                 len(self.diagnostics),
-                expression.strip(),
-                pool_name,
-                field,
-                other,
-                _line(gen),
-                _column(gen),
-                enclosing,
-                False,
+                lambda: self._never_matches(
+                    expression.strip(),
+                    pool_name,
+                    field,
+                    other,
+                    _line(gen),
+                    _column(gen),
+                    enclosing,
+                    quoted,
+                ),
             )
         )
 
-    def _run_pending_pool_filters(self) -> None:
-        """The put-aside filters, decided now that every column is known.
+    def _names_here(self, but: str | None = None) -> read_above.Scope:
+        """The names readable where the walk stands: in a pool its own members above this one, and —
+        in a pool with a lifetime — the row's columns above the pool; otherwise the run's. ``but``
+        is a sequence to leave out with its fields."""
+        above = tuple(
+            name
+            for name in self.declared_order
+            if but is None or not (name == but or name.startswith(f"{but}."))
+        )
+        pool = self.walked_pool
+        if pool is None:
+            return read_above.Scope(above)
+        return read_above.Scope(
+            above,
+            (*self.row_pool_columns.get(pool, []), *self.pool_fields.get(pool, [])),
+            self.member_references.setdefault(pool, set()),
+        )
+
+    def _read_below(
+        self, name: str, scope: read_above.Scope, where: str, line: int, column: int
+    ) -> Diagnostic | None:
+        """TDC240 when ``name``, read at ``where``, is declared but not built yet."""
+        below = read_above.declared_below(name, scope, self.declared_order)
+        if below is None:
+            return None
+        return Diagnostic.error(
+            "TDC240",
+            f'"{below}" in {where} is not a sequence declared above this one',
+            f"Declared above: {_candidates(scope.above)}."
+            if scope.above
+            else "It is read while this column is being built, so the column it names has to come "
+            "first.",
+            line,
+            column,
+        )
+
+    def _run_pending_case_data(self) -> None:
+        """The ``${{…}}`` of every ``<data>`` inside a ``<case>``, spliced back where the tag stood,
+        so a reader gets them in the order the file reads.
+
+        A case is built with its column, so a name declared below it is refused as surely as one
+        nobody declared: the in-memory engine printed the braces. Inside a ``<pool>`` the names are
+        the pool's own.
+        """
+        pending, self.pending_case_data = self.pending_case_data, []
+        shift = 0
+        for at_index, text, line, column, scope in pending:
+            before = len(self.diagnostics)
+            self._check_case_data_names(text, line, column, scope)
+            everything = self.declared_order if scope.all is None else scope.all
+            for name in [] if self.custom_inject else read_above.address_columns(text):
+                if name not in everything:
+                    continue
+                below = self._read_below(name, scope, "<data>", line, column)
+                if below is not None:
+                    self.diagnostics.append(below)
+            found = self.diagnostics[before:]
+            del self.diagnostics[before:]
+            self.diagnostics[at_index + shift : at_index + shift] = found
+            shift += len(found)
+
+    def _check_case_data_names(
+        self, text: str, line: int, column: int, scope: read_above.Scope
+    ) -> None:
+        """The names of one such ``<data>``: a pool's own, where it stands in one."""
+        if scope.all is None:
+            self._check_interpolation_refs(text, line, column)
+            return
+        run = self.declared_names, self.declared_fields, self.pool_references
+        self.declared_names = dict.fromkeys(scope.all)
+        self.declared_fields = [name for name in scope.all if "." in name]
+        self.pool_references = set(scope.pool_references)
+        self._check_interpolation_refs(text, line, column)
+        self.declared_names, self.declared_fields, self.pool_references = run
+
+    def _run_pending_filters(self) -> None:
+        """The put-aside filters, decided now that every column is known."""
+        pending, self.pending_filters = self.pending_filters, []
+        shift = 0
+        for at_index, decide in pending:
+            problem = decide()
+            if problem is not None:
+                self.diagnostics.insert(at_index + shift, problem)
+                shift += 1
+
+    def _never_matches(
+        self,
+        expression: str,
+        pool_name: str,
+        field: str,
+        other: str,
+        line: int,
+        column: int,
+        enclosing: str | None,
+        quoted: bool,
+    ) -> Diagnostic | None:
+        """TDC225: a ``field == other`` filter no member can pass, or ``None``.
 
         What can be said before a single value exists: the member's field and the other side of
         the ``==`` each draw from a set the config writes down, and when those two sets do not
@@ -2378,72 +2500,55 @@ class _Validator:
         never draws that value at all. The run-time message names the value that matched nobody,
         which is the honest place to say it.
         """
-        pending, self.pending_pool_filters = self.pending_pool_filters, []
-        shift = 0
-        for (
-            at_index,
-            expression,
-            pool_name,
-            field,
-            other,
+        field_values = self.pool_field_values.get(pool_name, {}).get(field)
+        if not field_values:
+            return None
+        # A name no sequence has is a bare word, and the expression language reads a bare word
+        # as its own text — that is how filter="clinic == North" says "northern only". So it
+        # is a set of exactly one value.
+        #
+        # Inside a pool the names are the pool's own; at the top level they are the run's,
+        # which a pool's fields are not. Read among every name, a field of a pool beside the
+        # reference was a column wherever the filter stood.
+        if enclosing is not None and other in self.row_pool_columns.get(enclosing, []):
+            # A per-row pool's member reads a column of its row like any filter at the top.
+            is_column = True
+            column_values = self.finite_values.get(other)
+        elif enclosing is not None:
+            is_column = other in self.pool_fields.get(enclosing, [])
+            column_values = self.pool_field_values.get(enclosing, {}).get(other)
+        else:
+            pool_only = any(other in names for names in self.pool_fields.values())
+            is_column = other in self.env_names or (other in self.declared_names and not pool_only)
+            column_values = self.finite_values.get(other)
+        # In quotes it is a word whatever the columns are called.
+        is_column = is_column and not quoted
+        other_values = column_values if is_column else [other]
+        if not other_values:
+            return None
+        # Compared the way `==` compares two texts, so the check cannot refuse a config
+        # the run would have answered. Raw text refused `code == Want` where the members
+        # hold 01,02,03 and the column produces 1,2,3 — the same question written with
+        # one extra term matched every row.
+        field_keys = {match_key(v) for v in field_values}
+        if any(match_key(value) in field_keys for value in other_values):
+            return None
+        listed = ", ".join(field_values)
+        produced = f'"{other}" produces: {", ".join(other_values)}. ' if is_column else ""
+        return Diagnostic.error(
+            "TDC225",
+            (
+                f'filter="{expression}" can never match — no value "{other}" produces is a '
+                f'"{field}" any member of pool "{pool_name}" could hold'
+                if is_column
+                else f'filter="{expression}" can never match — no member of pool '
+                f'"{pool_name}" holds "{field}" = "{other}"'
+            ),
+            f'"{field}" is drawn from: {listed}. {produced}A filter narrows the members '
+            "a row may draw from, and every row would be left with none.",
             line,
             column,
-            enclosing,
-            quoted,
-        ) in pending:
-            field_values = self.pool_field_values.get(pool_name, {}).get(field)
-            if not field_values:
-                continue
-            # A name no sequence has is a bare word, and the expression language reads a bare word
-            # as its own text — that is how filter="clinic == North" says "northern only". So it
-            # is a set of exactly one value.
-            #
-            # Inside a pool the names are the pool's own; at the top level they are the run's,
-            # which a pool's fields are not. Read among every name, a field of a pool beside the
-            # reference was a column wherever the filter stood.
-            if enclosing is not None and other in self.row_pool_columns.get(enclosing, []):
-                # A per-row pool's member reads a column of its row like any filter at the top.
-                is_column = True
-                column_values = self.finite_values.get(other)
-            elif enclosing is not None:
-                is_column = other in self.pool_fields.get(enclosing, [])
-                column_values = self.pool_field_values.get(enclosing, {}).get(other)
-            else:
-                pool_only = any(other in names for names in self.pool_fields.values())
-                is_column = other in self.env_names or (
-                    other in self.declared_names and not pool_only
-                )
-                column_values = self.finite_values.get(other)
-            # In quotes it is a word whatever the columns are called.
-            is_column = is_column and not quoted
-            other_values = column_values if is_column else [other]
-            if not other_values:
-                continue
-            # Compared the way `==` compares two texts, so the check cannot refuse a config
-            # the run would have answered. Raw text refused `code == Want` where the members
-            # hold 01,02,03 and the column produces 1,2,3 — the same question written with
-            # one extra term matched every row.
-            field_keys = {match_key(v) for v in field_values}
-            if any(match_key(value) in field_keys for value in other_values):
-                continue
-            listed = ", ".join(field_values)
-            produced = f'"{other}" produces: {", ".join(other_values)}. ' if is_column else ""
-            diagnostic = Diagnostic.error(
-                "TDC225",
-                (
-                    f'filter="{expression}" can never match — no value "{other}" produces is a '
-                    f'"{field}" any member of pool "{pool_name}" could hold'
-                    if is_column
-                    else f'filter="{expression}" can never match — no member of pool '
-                    f'"{pool_name}" holds "{field}" = "{other}"'
-                ),
-                f'"{field}" is drawn from: {listed}. {produced}A filter narrows the members '
-                "a row may draw from, and every row would be left with none.",
-                line,
-                column,
-            )
-            self.diagnostics.insert(at_index + shift, diagnostic)
-            shift += 1
+        )
 
     def _collect_pool_fields(self, env) -> None:
         """Field names per pool, gathered before the members are walked.
@@ -3630,10 +3735,6 @@ class _Validator:
                         gens.append(_attrs(gen.attr()))
                         gen_nodes.append(gen)
 
-        for gen_attrs, gen_node in zip(gens, gen_nodes, strict=True):
-            if (gen_attrs.get("row") or "").strip():
-                self.row_link_gens.append((gen_attrs, gen_node))
-
         label = name if name is not None else "?"
         if has_compute and gens:
             # One <sequence>, two producers. The engine cannot honour both, and the five
@@ -3738,7 +3839,6 @@ class _Validator:
         self._uniq_draw(open_el, label, gens)
         self._uniq_drops_gen_attrs(open_el, label, gens, gen_nodes)
         self._uniq_with_distinct(open_el, label)
-        self._row_link_order(gens, gen_nodes)
 
         # Three readings, and the body says which: every gen named is a compound (several
         # columns, no value of its own), one unnamed gen alone is a simple sequence, and anything
@@ -3961,79 +4061,6 @@ class _Validator:
             column,
         )
 
-    def _row_link_order(self, gens, gen_nodes) -> None:
-        """``order="sequential"`` on SOME members of a ``row=`` link.
-
-        ``row="k"`` exists to keep a record together: every generator carrying the key reads the
-        SAME line of the CSV. ``order="sequential"`` picks a line too, by the row's position. Two
-        rules choosing the same line, and only one can win. Measured on the files guide's own
-        users.csv with one member sequential, John was paired with Johnson — John is Smith.
-
-        Narrow on purpose: when EVERY member is sequential they agree (both pick by position) and
-        the records hold. Only a MIXED link is proof of a contradiction.
-        """
-        links: dict[str, list[int]] = {}
-        for index, gen in enumerate(gens):
-            key = (gen.get("row") or "").strip()
-            if key:
-                links.setdefault(key, []).append(index)
-        for key, indexes in links.items():
-            if len(indexes) < 2:
-                continue
-            walking = [i for i in indexes if (gens[i].get("order") or "").strip() == "sequential"]
-            if not walking or len(walking) == len(indexes):
-                continue
-            plain = len(indexes) - len(walking)
-            line, column = _at(gen_nodes[walking[0]], "order")
-            self._error(
-                "TDC282",
-                f'order="sequential" on part of the row="{key}" link: {len(walking)} of '
-                f"{len(indexes)} members walk the file in order and {plain} pick a line per "
-                "record, so they stop reading the same line",
-                "row= exists to keep the fields of one record together. Either give every member "
-                'of the link order="sequential", so they walk in step, or drop it from this one.',
-                line,
-                column,
-            )
-
-    def _row_link_source(self) -> None:
-        """Members of one ``row=`` link that read DIFFERENT files.
-
-        One line of one file is what a link is, so two files under one key is not a request the
-        engine can grant — and the two engines did not agree on how to fail it. The in-memory
-        engine threw ``row link "k" cannot mix different file sources``: no code, no line, no file.
-        The streaming engine granted it, pairing the two files by proportion, which for a 3-row
-        file and a 2-row file gave ann/10, ann/10, ann/10, cal/20 — a join nobody asked for,
-        printed as data.
-
-        One config, two answers, and the wrong one is the silent one. Only ``src`` is compared:
-        two members legitimately read different columns of one file, and a link is exactly what
-        makes that a record.
-        """
-        links: dict[str, list[tuple[dict[str, str], object]]] = {}
-        for gen_attrs, gen_node in self.row_link_gens:
-            key = (gen_attrs.get("row") or "").strip()
-            links.setdefault(key, []).append((gen_attrs, gen_node))
-        for key, members in links.items():
-            if len(members) < 2:
-                continue
-            first_src = (members[0][0].get("src") or "").strip()
-            for gen_attrs, gen_node in members[1:]:
-                src = (gen_attrs.get("src") or "").strip()
-                if src == first_src:
-                    continue
-                line, column = _at(gen_node, "src")
-                self._error(
-                    "TDC298",
-                    f'row="{key}" links two different files: this one reads "{src}" and another '
-                    f'member reads "{first_src}"',
-                    "A link is one LINE of one file, so there is no line that belongs to both. "
-                    "Point every member of the link at the same src=, or give this one its own "
-                    "row= key.",
-                    line,
-                    column,
-                )
-
     def _uniq_with_distinct(self, open_el, label: str) -> None:
         """``<distinct>`` inside a ``uniq="true"`` sequence.
 
@@ -4148,6 +4175,16 @@ class _Validator:
             return
         spec = SimpleNamespace(type=gen.get("type", ""), attrs=gen)
         reason = uniq_simple.unsupported(spec)
+        if reason is None and spec.type == "template" and "${{" in gen.get("value", ""):
+            self._uniq_unsupported(
+                open_el,
+                label,
+                "the pack it draws from is named by another column, so the rows draw from "
+                "different lists and there is no one list to draw without replacement",
+                "Wrap the sequences whose combination must not repeat in <uniq>…</uniq>: the group "
+                "keeps each value on a row that names its pack.",
+            )
+            return
         if reason is None and spec.type == "template":
             path = gen.get("value", "").strip()
             locale = gen.get("local", "").strip() or self.locale
@@ -4447,7 +4484,7 @@ class _Validator:
         ``<case>`` is not reached from here: the case body judges it where it stands.
 
         ``owner`` is the sequence's name, when it has one: a field is declared as ``Owner.field``
-        right after its gen is judged, so the next gen already sees it.
+        once the whole body is judged, because the fields of a record are built together.
         """
         # `<gen …></gen>` is the same generator as `<gen …/>`: walked into as if it were a
         # container, it was never checked as a generator at all.
@@ -4470,7 +4507,7 @@ class _Validator:
             self._check_gen(gen, place)
             field = attrs.get("name")
             if place == "field" and owner is not None and field is not None and field.strip():
-                self._declare(f"{owner}.{field}", field=True)
+                self.fields_read.append(f"{owner}.{field}")
             return
         open_el = element.openCloseElement()
         # Only into a <distinct>, which holds generators where they stand — a tag that does not
@@ -4488,6 +4525,8 @@ class _Validator:
             self._check_children(gen.content(), "gen", GEN_CHILDREN, placement=False)
         attrs = _attrs(gen.attr())
         type_ = attrs.get("type")
+        if (attrs.get("row") or "").strip():
+            self.row_link_gens.append(row_links.Member(self.walked_pool, gen, attrs))
 
         # First, as in the reference: `repeat` and its companions apply to every type, and a
         # repeat= that cannot be read is said even where the value is refused for another reason.
@@ -7075,9 +7114,6 @@ class _Validator:
         """
         if place == "sequence":
             return
-        if type_ == "template" and "${{" in (attrs.get("value") or ""):
-            self._check_row_address_place(gen, attrs, place)
-            return
         if not _is_derived(type_, attrs):
             return
         whole_run = type_ in ("running", "stat") or (
@@ -7781,19 +7817,14 @@ class _Validator:
             data = child.dataElement()
             if data is not None:
                 self._check_data(data, False, frozenset(), _line(data), _column(data))
-                # A `${{Name}}` here reads the row the case is on. Put aside rather than
-                # answered now: a case may name a column declared BELOW it, and mid-walk that
-                # column does not exist yet.
-                # Inside a pool only what a member may read, declared above this case: a pool is
-                # filled in declaration order by every engine, so a name below reached the output
-                # as the text ${{Name}}.
+                # A `${{Name}}` here reads the row the case is on.
                 self.pending_case_data.append(
                     (
                         len(self.diagnostics),
                         _data_text(data),
                         _line(data),
                         _column(data),
-                        None if self.expr_scope is None else tuple(self.declared_order),
+                        self._names_here(),
                     )
                 )
                 continue
@@ -8312,6 +8343,8 @@ class _Validator:
         data. Checked after the filters of the same ``<data>``, as the reference checks them — the
         filters while the walk passes, the names once every name is known.
         """
+        if self.custom_inject:
+            return
         for m in _INTERPOLATION.finditer(text):
             parts = m.group(1).split("|")
             name = parts[0].strip()
@@ -8397,6 +8430,8 @@ class _Validator:
         An unknown filter is simply ignored, so the value comes out unformatted and correct enough
         to pass a glance.
         """
+        if self.custom_inject:
+            return
         for m in _INTERPOLATION.finditer(text):
             parts = m.group(1).split("|")
             for filter_text in parts[1:]:
@@ -9407,28 +9442,6 @@ class _Validator:
                 column,
             )
 
-    def _check_row_address_place(self, gen, attrs: dict[str, str], place: str) -> None:
-        """A template whose address reads another column — ``common.vehicle.model.${{Brand}}`` —
-        anywhere but as a whole ``<sequence>``.
-
-        It looks its pack up row by row, which only a whole sequence does. Anywhere else every
-        engine stopped the run, from a config ``check`` had called valid.
-        """
-        line, column = _at(gen, "value")
-        where = "carry if=" if place == "branch" and "if" in attrs else _PLACE_WHERE[place]
-        self._error(
-            "TDC295",
-            f"a template whose address holds ${{{{…}}}} picks its pack for each row, so it cannot "
-            f"{where}",
-            "Declare it as a <sequence> of its own and put it into the record where the record is "
-            "printed: <data>${{Model}}</data>."
-            if place in ("part", "field")
-            else "Declare it as a <sequence> of its own, above this one, and use it by name in a "
-            "<case>: <case><data>${{Model}}</data></case>.",
-            line,
-            column,
-        )
-
     def _check_address_names(self, gen, address: str) -> None:
         """The columns named inside an address: declared above, as a formula's are.
 
@@ -9436,11 +9449,26 @@ class _Validator:
         ``common.vehicle.model.${{Brand}}``. A column declared below had two answers: the streaming
         engine found it and the in-memory one did not.
         """
-        for m in _INTERPOLATION.finditer(address):
-            name = m.group(1).split("|")[0].strip()
-            if not name or name in self.declared_order or checks.is_row_builtin(name):
+        line, column = _at(gen, "value")
+        for name in read_above.address_columns(address):
+            is_above = name in self.declared_order
+            if is_above and name in self.valueless_names:
+                fields = [
+                    f"${{{{{field}}}}}"
+                    for field in self.declared_order
+                    if field.startswith(f"{name}.")
+                ]
+                self._error(
+                    "TDC229",
+                    f'"{name}" in value= is a record of several fields — it has no value of its '
+                    "own to put in an address",
+                    f"Name one of its fields: {', '.join(fields)}.",
+                    line,
+                    column,
+                )
                 continue
-            line, column = _at(gen, "value")
+            if is_above or checks.is_row_builtin(name):
+                continue
             self._error(
                 "TDC240",
                 f'"{name}" in value= is not a sequence declared above this one',

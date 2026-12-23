@@ -342,15 +342,21 @@ def repair(
     for m, row in enumerate(pool):
         blocks.setdefault("" if block_of is None else block_of(row), []).append(m)
 
+    # What the blocks before it were given is taken too: two blocks can hold the same values, and
+    # arranged without a word of each other they handed out one record twice.
+    placed: set[str] = set()
+    taken = _TakenToo(forbidden, placed)
     override: dict[int, list[str]] = {}
     try:
         for positions in blocks.values():
             columns = [[column[m] for m in positions] for column in pool_columns]
-            arranged = _arrange_avoiding(columns, forbidden, len(positions), report)
+            arranged = _arrange_avoiding(columns, taken, len(positions), report)
             if arranged is None:
                 raise RepairNeededError(len(excess), label)
             for at, m in enumerate(positions):
                 override[pool[m]] = [column[at] for column in arranged]
+                if len(blocks) > 1:
+                    placed.add(JOIN.join(override[pool[m]]))
     finally:
         if ledger is not None:
             ledger.close()
@@ -383,6 +389,17 @@ class Membership(Protocol):
     """Anything that can answer "is this tuple taken?" — an exact set, or the disk ledger."""
 
     def has(self, key: str) -> bool: ...
+
+
+class _TakenToo:
+    """What the run already holds, and what the repair has handed out so far."""
+
+    def __init__(self, held: Membership, placed: set[str]) -> None:
+        self._held = held
+        self._placed = placed
+
+    def has(self, key: str) -> bool:
+        return key in self._placed or self._held.has(key)
 
 
 class _ExactMembership:

@@ -243,7 +243,7 @@ def _wrapped_sequences(wrapper, sequences: list[SequenceSpec]) -> list[str]:
     A ``<mix>`` is a member like any other: a group rearranges whole columns between rows, and a
     mix keeps its value multiset whatever the order, so its percentages survive the move. A
     ``<switch>`` joins too, but the group may only move its value between rows that share a
-    subject — see ``_partition_rows`` in the engine.
+    subject — see ``sequence/uniq_blocks.py``.
     """
     names: list[str] = []
     for inner in wrapper.content().element():
