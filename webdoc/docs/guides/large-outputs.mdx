@@ -135,8 +135,8 @@ repeats a given config actually produces follows the birthday formula closely â€
 groups where the formula predicts about 20,000 â€” but what that costs does not. Run it and
 watch `--progress`.
 
-[`TDC299`](../reference/errors.mdx) warns about every `uniq="true"` except a counter's, from
-100,000 rows up.
+[`TDC299`](../reference/errors.mdx) warns about every `uniq="true"` that is held in memory, from
+100,000 rows up. A counter and a compound of text lists laid out on disk do not raise it.
 
 **Apart from a counter, no form of `uniq` is sent to the fast streaming engine.** Name that
 engine yourself, and it refuses `uniq="true"` on a sequence rather than hand you data that

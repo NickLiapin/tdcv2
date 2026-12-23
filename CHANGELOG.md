@@ -162,6 +162,377 @@ page — is tracked in that implementation's own changelog:
 - **`--help` gave one memory figure for `--jobs` as if it held for every config**
   ([#73](https://github.com/NickLiapin/tdcv2/issues/73)). It says that the figure depends on
   the config.
+- **`ireland.tax.vat`, `denmark.tax.vat` and `netherlands.tax.vat` gave numbers that a VAT check
+  refuses.** The last digit or letter was random. They now carry the real check: an Irish number
+  has the control letter of the PPS number, a Danish one is a valid CVR number, a Dutch one is
+  built on a valid RSIN.
+- **`canada.tax.bn`, `canada.tax.program_account` and `canada.tax.gst` failed the Luhn check** in
+  nine cases out of ten. Every business number now passes it.
+- **`guatemala.docs.cui`, `guatemala.tax.nit` and `el_salvador.tax.nit` had the wrong shape and no
+  check digit.** The CUI now has its check digit in the ninth place and ends in a real department and
+  municipality. The Guatemalan NIT is a serial of six to eight digits and a check digit or `K`,
+  not a copy of the CUI. The Salvadoran NIT is 14 digits: municipality, date, serial, check
+  digit.
+- **Sixteen more identifiers had a random digit where the real number has a check digit.** They
+  now compute it: `azerbaijan.tax.voen` and `azerbaijan.tax.vat`, `belarus.docs.unp`,
+  `ghana.tax.tin` and `ghana.tax.tinCorporate`, `kuwait.docs.civilId`, `mauritius.docs.nid`,
+  `montenegro.docs.jmbg`, `mozambique.docs.nuit`, `new_zealand.docs.nhi` and
+  `new_zealand.finance.account`, `portugal.docs.cc`, `singapore.tax.uen` and `singapore.tax.vat`,
+  `south_africa.tax.taxRef`, `united_kingdom.tax.utr`.
+- **`france.phone`, `germany.phone` and `ireland.phone` gave numbers that could belong to
+  somebody.** They now come only from the ranges the French, German and Irish regulators set aside
+  for films: 10,000, 5,200 and 1,000 different numbers. The French and German numbers in
+  `common.phone.e164` come from the same ranges.
+- **After `tdcv2 pack add puerto_rico` without the `usa` pack, every config stopped with
+  `TDC170`,** even one that only asked for `puerto_rico.phone`. Two of its files borrowed from
+  `usa`. They no longer do, and the pack works alone.
+- **`europe.tax.vat` was documented and no pack contained it,** so an installed copy could not use
+  it. `tdcv2 pack add europe` now installs it.
+- **`noise_correlation` near 1 came out far too weak.** The noise remembered 64 rows and forgot
+  the rest, so `noise_correlation="0.999"` gave neighbouring rows a correlation of 0.98 and rows
+  32 apart 0.50 where the attribute promises 0.968; at `0.99` rows 32 apart had 0.47 for 0.725.
+  Now rows h apart correlate at `noise_correlation` to the power h, at every distance, for every
+  value between −1 and 1, and every row has the spread `noise=` names. The value of a row still
+  comes from its number alone: all engines and `--jobs` print the same rows, whatever `count` is,
+  and a run costs one draw a row, about half of what it cost before. **Values of a column with
+  `noise_correlation` change once.** A column without it keeps its values.
+- **`mode="density"` with `interp="step"` put values where no bar stands.** The jump between two
+  bars was read as a slope one grid cell wide: `points="0,0 50,100 100,100"` gave 364 of 200,000
+  values below 50, where nothing is drawn. A bar now starts and ends exactly where it is drawn
+  and takes exactly its share. The same holds for a vertical line in any `interp`. A drawing that
+  lies on the floor from end to end is a uniform spread even when its points stand unevenly;
+  before, half the values fell between the first two points of `0,0 1,0 100,0`.
+- **`sin`, `cos` and `tan` lost digits on large arguments.** `sin(1000000000)` printed
+  0.5458434962682148 for 0.5458434494486996, `sin(1000000000000000)` was wrong in its second digit,
+  and past about 1e155 there was no answer at all. Whole turns are now taken off exactly for an
+  angle of any size, and all three are within 3 ulp of the true value everywhere, next to their
+  zeros and poles too.
+- **`gamma`, `lgamma`, `digamma`, `beta`, `zeta`, `erfc`, `pow` and `gauss` keep every digit.**
+  `zeta(0.0000000000001)` printed -0.49984457573488617 for -0.5000000000000919, `digamma` and
+  `lgamma` lost most of their digits near a zero or a pole on the negative side, `beta(871431,
+0.0000073)` lost ten, `pow` drifted by hundreds of ulp as the exponent grew, and `sinh` and
+  `cosh` lost three digits above 709. Every function of the expression language is now within
+  4 ulp of the true value. The last digits of a formula that prints all of them can change. In a
+  generated column (`distribution=`, a seasonal wave) only a value printed to its 16th digit can.
+- **The hints for `peak_at` were a day off.** `TDC252` and the hint for `phase=` said that
+  `peak_at="182"` over `period="365"` is the first of July. Rows count from 0, so it is 181, and
+  both now say so, as does the example in `TDC304`.
+- **A date measured from another date read the printed text of its source, unless the source was a
+  plain date column.** `<gen type="date" of="…" plus="…"/>` measured from a field of a record, a
+  `<gen if="…">` branch, a case of a `<switch>` or a `<mix>`, a field of a pool, a member of an
+  env-level `<uniq>` or `<distinct>`, or a pack that prints a date (`person.b_day`, `date.range`, a
+  pack of your own). `format="DD.MM.YYYY"` on such a source stopped the run, and a format that
+  prints no time lost the time without a word: `plus="6h"` counted from midnight. An offset now
+  works from the date TDC generated in all of them, with any `format` and any `local`, in all five
+  implementations, on every engine and over `--jobs`. When `<distinct>` draws a date again or
+  `<uniq>` moves it to another row, the offset follows the date that ended up in the row.
+  **Offsets from these sources change where the printed text had lost a part of the date.** Text
+  that TDC did not generate as a date — a file, a text list, a web service — is still read as text
+  and has to be `YYYY-MM-DD`.
+- **An offset from a source with `missing_as="N/A"` in a branch, a case or a record stopped the
+  run** on the first blanked row. The row now gets no date, as it does for a plain column.
+- **`of=` naming a list is refused by `check`, wherever the list is.** A date with `repeat=` in a
+  field, a case or a pool was found out by the run only; it is `TDC240` now. A column that has the
+  same name as a repeating field of some pool is no longer refused by mistake.
+- **`spread=` pushed values of a `pattern` past `y_range`.** With `y_range="0..100"` and
+  `spread="20"`, a curve printed -20 at its floor and 106 at its top. A value that would leave the
+  range now takes the end of it. Values inside the range do not change.
+- **`fit=` outside `y_range=` is refused** (`TDC300`), by `check` and by the run. It put the whole
+  drawing outside the axis it is placed on.
+- **`weekdays=` on a range that holds no such day printed a date outside the range.**
+  `range="2026-01-05..2026-01-06" order="sequential" weekdays="sat"` answered 10 January. `check`
+  refuses it (`TDC250`), and a range only the clock knows, `value="today"`, stops the run. The same
+  for a step that never lands on the day.
+- **`weekdays=` and `precision=` beside `of=` were ignored.** They are refused with `TDC264`, like
+  the other attributes that place a date's own draw.
+- **A `pattern` with two drawings used one and dropped the other.** `points=` beside
+  `upper=`/`lower=`, or either beside `src=`, is refused by `check` (`TDC244`).
+- **`check` passed drawings the run refused:** `spread=` with `mode="density"`, an `ink_threshold=`
+  outside 0 to 1, a `y_range=` that is not two numbers, and a file with nothing to read in it.
+  They are `TDC285`, in the words the run uses.
+- **`date.range` with a range that ends before it starts drew from the range turned round.** It is
+  `TDC281`, like every other date range.
+- **The note under `TDC089` names the parameters of the distribution you asked for.** It listed
+  four of the nine, whichever one was wrong.
+- **`${{_total}}` in a pack whose address is chosen by the row said 1 in TypeScript and C#.** With
+  `value="common.${{Kind}}.code"` the pack's own text counted a run of one, while the same pack under
+  a fixed address, and the other three implementations, gave the number of rows. It is the number of
+  rows everywhere now.
+- **`check` called configs valid that the run then refused.** Each of these is now an error with a
+  code and a place, before the run:
+  - an engine the config names that cannot build it: `engine="2"` beside a running total, a
+    statistic, a unique column, a weighted choice, or anything else that engine does not take
+    (`TDC342`, in the run's own sentence);
+  - an `engine=` or `mode=` that does not exist, and `engine="2"` or `"3"` beside
+    `mode="sequential"` (`TDC338`);
+  - a list walked with `cycle="false"` that is shorter than the run (`TDC340`);
+  - a `<uniq>` group whose members cannot make enough different rows (`TDC341`);
+  - `prev()` inside a `<pool>` (`TDC331`);
+  - a pool member that names a column it cannot see, in any attribute: a formula, `of=`, `parent=`,
+    `on=`, `mean=`, a checksum, a pack address;
+  - a pack address naming a column nobody declared, or one declared below it (`TDC240`);
+  - `base=`, `trend=`, `noise=`, `period=`, `amplitude=` or `anomaly_factor=` that is not a number,
+    and a negative `noise=` or `period=` (`TDC090`);
+  - `count="1e3"`, `count="0x10"` and `count=""`: TypeScript read them, the others refused them
+    (`TDC020`);
+  - `Orders._last`, `Orders._first` and `Orders._item` in the `if=` of the very line or group that
+    walks `Orders` (`TDC215`). They were accepted and never held.
+- **`uniq="yes"` printed repeats, and `cycle="no"` started again.** An attribute that takes `true` or
+  `false` refuses every other word (`TDC289`): `uniq=`, `cycle=` and `anomaly=` on a `<case>`, as
+  `distinct=` already did.
+- **`<line/>` disappeared from the output.** `check` accepted it and the run dropped it. It is now
+  `<line></line>`, an empty line, and every other container written self-closed (`<group/>`,
+  `<case/>`, `<default/>`, `<mix/>`, `<pool/>`) is the empty one too. `<assert that="…"></assert>` was not
+  asserted at all; it is now.
+- **An attribute in single quotes was not read by every check.** `type='number'` made `mean=` and
+  `step=` unknown attributes, and a pack whose parameters were declared in single quotes had none.
+- **A quoted value a column never holds went unnoticed.** `if="Gender == 'Mael'"` warns as
+  `Gender == Mael` does (`TDC216`), and `filter="city == 'Pariss'"` is refused (`TDC225`).
+- **A second `<tdc>` was ignored in silence**, with everything in it. It is `TDC270`, as a second
+  `<env>` is, and any other tag outside `<tdc>` is `TDC013`.
+- **`parent="Group."` was accepted** and read as the whole column. It is `TDC034`.
+- **Four messages advised what does not work.** `TDC269` sent the reader to `<case if="…">`, which is
+  refused; it now says to declare the `<gen>` as a sequence and name it in the case. `TDC263` said
+  braces work only in a `<line>`; they work in a `<case>` too. `TDC281` told what an old version did.
+  `TDC299` warned of memory for a `uniq` record of text lists, which is laid out on disk.
+- **`--mode` did not always win over the config.** Beside `engine=` in the config `--mode disk` was
+  ignored in some of the five.
+- **`--engine 3` handed a run to the in-memory engine without a word** when the reason came up while
+  the columns were being built. It says so every time now.
+- **`--count` and `--jobs` take digits only, in all five.** TypeScript read `--count 1e3` as 1000 and
+  `--count 0x10` as 16.
+- **`check` and `format` on a file that is not there printed the system's error.** They say `no config
+file at "…"`, as the run does. `format a.tdc b.tdc` formatted the first and ignored the second; it
+  names the second and stops. Every message of `format` begins with `tdcv2: format:`.
+- **`--progress` could go back in Java**, from 60 percent to 55, when a run was split.
+- **`--progress` announced a repair of repeated rows on a config with no `<uniq>` group**, in
+  TypeScript.
+- **`--help` in the ports was out of date.** `check` takes `--brief`, `pack` without a name opens the
+  picker, and `tdcv2.config.json` is looked for from the config's folder up.
+- **A number printed in one language did not always match the other four.** `pow(2, 63)` came out as
+  9223372036854775807 in Rust, large and tiny values were written `1E+21` in C# and `1.0E21` in
+  Java, and Java 17 printed some values with a digit too many. All five now follow one rule, that of
+  JavaScript: the shortest digits that read back as the same number, an exponent only from 1e21 up
+  and below 1e-6. A shared table of 478 values checks each language.
+- **A counter with a fractional step printed `1.4900000000000002`, and a price lost its zeros.**
+  `<gen type="decrement" value="9.99" step="0.50"/>` now counts in hundredths and always prints two decimals: `9.99`,
+  `9.49`, `8.99`. The number of decimals is the longer of `value=` and `step=` as written, so
+  an increment from `value="1.00"` prints `1.00, 2.00`.
+- **Counters and ranges above 2^53 skipped and repeated numbers in TypeScript.** `value="9007199254740993"`
+  counted 9007199254740992, 9007199254740994. Both are now exact up to the signed 64-bit limits, and
+  `check` refuses a bound or a step past them. A column with `uniq="true"` over such a range printed
+  rounded numbers, `7480769696661242000`; it prints the number it drew.
+- **A range of more than 2^32 numbers could not give most of them.** One draw has 2^32 values, so
+  `1..9223372036854775807` was an even number on every row, `1..8589934592` an odd one, and
+  `1000000000..9999999999` could never print more than half of its numbers. Such a range now takes a
+  second draw, and every number in it can appear. The same holds for `decimals=` when the range has
+  that many steps (`0..99` at `decimals="9"`), for `include=` and `exclude=`, for `uniq="true"`, for
+  a date with a time in a stretch of more than 49 days (milliseconds: one in seven could appear in
+  a year), and for a ranged `plus=` of that many steps. **The values of these columns change once,**
+  in their last digits (a `uniq="true"` column entirely); a range of up to 2^32 numbers, a date without a time, and everything else
+  keep their values. Six packs are such ranges: `zambia.tax.tpin`, `ethiopia.tax.tin`,
+  `ethiopia.docs.fayda`, `ethiopia.finance.account`, `afghanistan.tax.tin` and
+  `trinidad_and_tobago.docs.nationalId`.
+- **`uniq="true"` on a range past 64 bits stopped `check` in C# and Java with an internal error.** It is
+  reported like any other range it cannot read, and the whole 64-bit range is accepted.
+- **`length=` padded a negative number before the minus.** `-45` at `length="4"` came out `0-45`; it
+  is now `-045`. The width is counted in characters, the minus included. A range written with leading
+  zeros keeps its width below zero too: `value="-05..05"` gives `-03` and `05`.
+- **`group` counted the minus as a digit.** `-123` came out `-,123`, and is now `-123`.
+- **A mask such as `w[1..-1]` printed a one-word value it was meant to leave out.** When the end
+  counted from the back lies before the start there is nothing between them, and the slice is empty.
+  A range written backwards on purpose, `x[3..0]`, still reverses.
+- **`compact` left an integer above 2^53 as it was.** It now converts any signed 64-bit integer.
+- **`starts_with(Pan, 4)`, `len(10)` and `contains(D, 10)` answered as if the number were empty in
+  TypeScript.** A string function reads a number by its digits: `len(10)` is 2.
+- **`Text + 5.5` stopped the run where `Text + 5` joined the two.** Both now join.
+- **`max`, `min`, `mean`, `median` and `stddev` of an empty list stopped the run.** In a formula and
+  in a distribution parameter they now leave the cell empty, as a blank operand does.
+- **`trim`, `title` and a mask's `w` disagreed about what a space is.** One definition in all five:
+  it includes the no-break space and the byte-order mark a spreadsheet leaves behind. The items of a
+  `<gen type="text" value="a, b">` list are trimmed by the same rule.
+- **`upper` in C# left `ß` and `ı` as they were, and case in Java followed the language of the
+  machine.** `straße` is `STRASSE` everywhere, and a Turkish locale no longer changes the output.
+- **`--engine 3`, `--stream` and, in TypeScript and C#, `--mode disk` on a config with
+  `mode="sequential"` failed with the advice to add `mode="sequential"`.** An engine named beside it
+  is refused with a sentence that names both; `--mode disk` leaves the order of the rows alone.
+- **`--mode` did nothing in Rust.** `--mode memory` now picks the in-memory engine, and either value
+  overrides an `engine=` in the config, as in the others.
+- **A remainder by zero in an `if=` was worded differently per language**, and so was a failed
+  `<assert each>` on an absent value. The first says "the right side of % must not be zero", the
+  second shows `(empty)`; each column is listed once.
+- **Logarithms, powers and gamma functions at their edges stopped the run in Python** (`log10(0)`,
+  `pow(0, -1)`, `lgamma(-1/0)`). They are an infinity or a NaN to compare, as in the others. On
+  Python 3.12 and later `sum` and `mean` of a list also gave another last digit; fixed.
+- **A text column was read as a number in different ways.** `0b101` and `0o17` counted as text in C#,
+  and the word `infinity` as a number. All five read what JavaScript reads.
+- **`<at default="…">` stopped the run on an index past 32 bits in Java and C#.** It gives the default.
+- **`abs(-9223372036854775807 - 1)` in Python left the 64-bit range.** It is refused as an overflow, as
+  in the others.
+- **`hash` and `noise` gave another value for a zero that came out of `0 * -1.5`.** Minus zero reads
+  as zero.
+- **`<multiply>` could wrap around in Rust** on a product past 128 bits; it is now refused as any
+  overflow is.
+- **A column of the run was refused, or warned about, because a pool has a member of the same name.**
+  `parent="color.3"` failed when a pool's own `color` was a list of words.
+- **`file:`, `column:`, `weight:` and `inject:` in a pack header were read by TypeScript alone.**
+  Python, Java and C# answered `has no values`, or printed `<<s.env>>` as text. All five read every
+  header key, and the delimiter names `tab`, `semicolon` and `pipe`, the same way. A key may be
+  written in any case, the header may hold blank lines and `#` comments, and the lines of a plain
+  list are trimmed.
+- **`address:` in a pack of your own did not replace the built-in pack at that address** outside
+  TypeScript. It always wins now, and a file with an `address:` is no longer also found by its path.
+  An `address:` may open a namespace of its own, as a folder does.
+- **Two pack files at one address: one of them won in silence** outside TypeScript. This is `TDC170`
+  in all five and names both files. So is a file whose `address:` is the place of another file.
+- **A weighted pack with a negative, fractional, empty or non-numeric count was read as something
+  else.** Each is `TDC170` and names the value and the count. A count of `0` still excludes the
+  value.
+- **A broken pack is reported where it is asked for.** `check` and the run point at the `value=`
+  that names the pack, with the file and the reason (`TDC170`). A broken file nobody asks for stops
+  no config. A pack that draws from itself, from an unknown address, or from a list its locale does
+  not have is reported this way too, and `check` finds it before the run.
+- **A name that a pack does not declare was printed as `${{Name}}` in the data.** It is refused,
+  in the output and in a `<case>` (`TDC170`). The bare name of a compound sequence is refused as
+  well, and the message lists its fields.
+- **`order=` and `uniq=` on a `<gen>` inside a pack were ignored.** They are refused, as they are on
+  a `<sequence>` there.
+- **A pack could declare a parameter that never arrived.** `missing_when`, `repeat`, `separator`,
+  `distinct`, `lengths`, `accumulate`, `parent`, `count`, `flag` and `phase` are read by the engine
+  from the calling `<gen>`, so a pack sequence with such a name is refused (`TDC170`).
+- **A pack that `check` accepted could stop the run**, or draw every row from the largest share: a
+  body with a `<switch>`, a `<mix>`, `if=` branches, a compound sequence, a joined value or a child
+  of another sequence. Such a body is built as the same tags are in a config, on every engine that
+  runs it, and a parameter may replace any of them.
+- **`<valid>` in a pack beside a share.** `<mix percent=…>`, a weighted list, a `<switch>`, `if=`
+  branches or a compound sequence next to `<valid>` either stopped the run or lost the share. The
+  pack works, and the share is exact over the values that pass. Only what the condition reads is
+  drawn again. **Four shipped packs give other values once:** `finance.accountNumber` and
+  `finance.iban` for Czechia and for Slovakia.
+- **A weighted choice in the `advanced_regex` of a pack kept no shares.** It keeps them, and a config
+  that uses such a pack runs on the in-memory engine.
+- **An address made of a column that leads to no pack had five different messages.** All five print
+  `sequence: template value "…${{Brand}}" resolved to unknown address "…Ford"`. When the address
+  leads to a generator, each row is a separate value; Python, Java, C# and Rust repeated one.
+- **`--locale`, and `locale` in `tdcv2.config.json`, did not reach the check that runs before the
+  data is built.** An address that has no data in that locale is `TDC217` now, before the run, and
+  the date warning (`TDC272`) names the locale in use rather than `<env local=…>`.
+- **Quick API: a wrong address and a wrong parameter are told apart.** A misspelled parameter is
+  named as a parameter (`TDC072`), an address of a pack you have not installed names the command
+  that installs it, and a misspelled address proposes the nearest one.
+- **Rust: packs from `packs_dir` were unknown to the check**, which refused a config the run could
+  build.
+- `vietnam.tax.mstBranch`: the parameter that sets the head office's code is `head`; it was
+  `parent`, which the engine reads itself, so it never reached the pack. The values are the same.
+- **A Parquet column lost the leading zeros the config asked for.** `value="0000..9999"`,
+  `value="007..012"`, `value="-05..05"` and a `length="6"` whose values can be shorter print a fixed width, and the
+  column they fed was inferred as `INT64`, so `0970` was written as `970`. Such a column is now
+  text, as CSV already printed it. An explicit `type=` still decides. A sum of such a column
+  (`stat op="sum"`, `running` with `accumulate="sum"`) stays a number.
+- **A Parquet run stopped with "empty value in a required column" on a config that allowed the
+  blank.** Only `missing=`, `parent=` and an `if=` with no fallback made a column nullable. Now
+  every column the config can leave empty is: a `<mix>` or `<switch>` case that can be blank, a
+  `<switch>` with no `<default>` for some value, a `formula`, `running`, `stat` or date `of=` that
+  reads a column with blanks, a formula that asks `max`, `min`, `mean`, `median` or `stddev` of a
+  list that may hold nothing, a field of a pool with a lifetime on a row where the pool has no
+  members, an empty item in a list, a pattern that can match nothing. The answer comes from the
+  config, before the first row, so the schema does not depend on the rows drawn. A column that
+  cannot be blank stays required.
+- **A Parquet run stopped at `"3,1" is not an integer` when a branch repeats.** A `<mix>` case or
+  an `if=` branch with `repeat=` puts a list in the cell, and the column was typed by what one value
+  would be. It is text now.
+- **A Parquet run stopped on the `anomaly_flag` of a generator that repeats**, at
+  `"false,false,false" is not a boolean`. The column is a list of booleans now, one for each element
+  of the value beside it, whatever `separator=` joins them.
+- **A Parquet run stopped on the `anomaly_flag` of an `if=` branch where no branch was taken**:
+  outside `parent=`, or in a sequence with no fallback branch. The flag is a nullable `BOOLEAN`
+  there. It was text before; it is text still when a branch that writes it repeats.
+- **`${{Lines._length}}` and `${{Shelf._renewed}}` came out of Parquet as lists of strings.** The
+  first is `INT64`, the second `BOOLEAN`.
+- **A mask printed its punctuation over a blank cell.** With `mask="(xxx) xxx-xxxx"` a value that
+  `missing=` took away came out as `() -`, in every output format and on every engine, and in
+  Parquet it was a text rather than a `null`. `mask=` and `case=` on a generator now leave an empty
+  cell empty. A `missing_as=` marker is a text and is formatted like any other value, as before.
+- **A Parquet `timestamp` cut everything past the millisecond without a word.** The run now stops
+  and names the value, as `decimal(p,s)` does for a digit it cannot hold. Zeros past the third
+  digit lose nothing and pass. The accepted shape is now one in all five implementations: a day,
+  then `T` or a space and a clock, then `Z` or an offset with or without its colon; a day or an
+  hour that does not exist is refused. TypeScript moved `2023-02-30` to 2 March, Java refused a
+  space in place of `T`, and C# accepted any date .NET could read.
+- **Rename left half the config behind.** It followed `${{Name}}` and `parent=` only, so a renamed
+  sequence was still called by its old name in `if=`, `on=`, `expr=`, `of=`, `reset=`, `plus=`,
+  `filter=`, `count=`, `<assert>`, a compute `<field>` and the text of a `<case>`, and the config
+  stopped passing `check`. Rename and find references now follow every place that reads a name:
+  sequences, their fields, pools and pool members. A quoted word and a plain value are left alone.
+  A rename that would change what the config says is refused, with the reason.
+- **The language server underlined files and packs that `check` had no trouble with.** A relative
+  `src=`, an `@data/` path and the packs of a project's `tdcv2.config.json` were looked for from
+  the folder the server was started in. They are now looked for from the document's own folder,
+  as a run of it would. A syntax error carries its code, `TDC001`.
+- **A share under `repeat=` was exact for `text` and approximate for everything else.** A weighted
+  choice in `advanced_regex`, `percent=` over the lengths of a `number`, and a pack whose own body
+  keeps a share were drawn anew for each element. The elements are now numbered down the file, and
+  every hundred of them holds the share exactly. **Values in these lists change once.**
+- **`<distinct>` gave blanks away.** Two blank cells on a row counted as a collision, so with
+  `missing="0.6"` on two members the first came out blank on 60% of the rows and the second on 28%,
+  and two members blank under the same `parent=` stopped the run. A blank is not a value: it never
+  collides, wherever it came from (`missing=`, `missing_when=`, `parent=`, a `<switch>` with no
+  match, with or without a `mask=`), and a redraw keeps the share of `missing=`. The same holds for
+  the elements of a `distinct="true"` list. **Rows of a `<distinct>` that hold a blank change
+  once.**
+- **A `<distinct>` member with an `if=` that reads another member overflowed the stack** on the disk
+  engines, in TypeScript and Java.
+- **A pack address with a column in it works wherever a `<gen>` does.**
+  `value="common.vehicle.model.${{Brand}}"` was read in a sequence of its own; as a field, a part of
+  a composed value, inside a `<case>`, in an `if=` branch or under `repeat=` it passed `check` and
+  stopped the run. It now works in all of them and on every engine, streams, and splits over
+  `--jobs`. With `repeat="3"` each element is a draw of its own from the pack the row names.
+- **A pack that builds its values printed one of its parts the same on every row** when a column
+  picked it: `common.internet.${{Kind}}` gave every address of the run one domain. **Those values
+  change once.**
+- **`uniq` moved a value to a row it did not fit.** Making the records different rearranges the
+  values between rows, and only a column under a `<switch>` stayed on the rows it was drawn for. With
+  `Age` drawn from its `Group` and both in a `<uniq>`, half the rows held an age outside the group.
+  A value now trades places only among the rows that agree on what it was drawn from: a column named
+  in a distribution's parameter, a formula, a `filter=`, a pack address, `of=`, a `<switch>` nested
+  in a `<case>` or a `${{Name}}` printed there. With `missing_when=` they only have to agree on
+  whether the condition holds, so under `missing_when="Id % 2 == 0"` the even rows trade among
+  themselves and the odd ones among themselves; a condition on `_value` still asks for the same
+  values in the other columns it names. The same holds for the fields of a `uniq="true"` record. Rows
+  that agree may hold too few combinations: the run then stops and says how many there are, where it
+  used to break the tie in silence. **Groups and records with such a column change once.**
+- **`uniq` tore a `row=` link apart.** With the first and the last name of one line in a `<uniq>`, or
+  one of them inside and the other outside, most rows held the first name of one person beside the
+  last name of another. A column that belongs to its own row now stays where it is, and the columns
+  beside it do the moving: a linked column, a list or date with `order="sequential"`, a `timeseries`,
+  a `pattern`, an `increment` and a `decrement`. In a `uniq="true"` record such a field is not drawn
+  again either. When nothing beside it can make the rows different, the run stops and says so.
+  **Groups and records with such a column change once.**
+- **A `<uniq>` cut into many blocks could print an empty value.** When a column was dealt over
+  three blocks or more, a value could find no room where it was owed and was lost.
+- **The disk engines refused a `<uniq>` whose blocks are small, although the rows could be made
+  different.** They now also trade a value with a row of another block wherever the column allows it.
+- **The disk engine could hand one record to two rows** when a `<uniq>` was cut into blocks, by a
+  `<switch>` for one, and two blocks drew the same values.
+- **`uniq="true"` on a sequence whose pack each row names did nothing.** It is refused (`TDC218`):
+  there is no one list to draw from without replacement. On a record with such a field it works.
+- **A character outside the basic plane was cut in two in `regex` and `advanced_regex`**, in
+  TypeScript, Java and C#: `[😀😂]` drew half a character, and `😀{3}` repeated a half. A pattern is
+  now read by character in all five, and an offset in an error message counts characters.
+- **`\a` in a pattern printed the letter `a`.** Without a name after it, it is refused like every
+  other unknown escape; `\a{NAME}` is an alphabet, as before.
+- **A `row=` link was checked one sequence at a time.** `order="sequential"` on one member and not on
+  another is now found when they stand in different sequences or in the cases of a `<mix>`
+  (`TDC282`), and so are two files under one key (`TDC298`).
+- **A `row=` link whose members read the file differently gave a record made of two.** A column named
+  by its heading skips the first line; `column="2"` without `header="true"` counts it, so the first
+  name of one person stood beside the last name of the next. `check` refuses members that disagree
+  about the heading line or the `delimiter=` (`TDC298`). One key used inside a pool and in the run
+  is two links, and is not refused.
+- **A `<data>` in a `<case>` inside a `<pool>` could not print a field of a member the pool had
+  drawn**, and a name of the run was accepted there although a pool never sees it.
+- **C# refused a `${{…}}` in a `<data>` under another marker** (`inject="[%]"`), where it is text to
+  print.
 
 ### Changed
 
@@ -172,10 +543,46 @@ page — is tracked in that implementation's own changelog:
 - **Java takes one thread per 25,000 rows on a run it splits by itself**
   ([#66](https://github.com/NickLiapin/tdcv2/issues/66)), up to every core but one. `--jobs` is
   taken as written, and the output does not depend on it.
+- **Values and some parameters of these packs change once.** With the same seed the packs above
+  print other values than before. These parameters are gone, because the part they set no longer
+  exists on its own: `body` of `guatemala.docs.cui`, `guatemala.tax.nit`, `el_salvador.tax.nit`
+  and `new_zealand.finance.account`, `serial` of `netherlands.tax.vat`, `digits` of
+  `mauritius.docs.nid`, `prefix` and `sub` of `germany.phone`.
+- **Descriptions of five `common` packs say what the pack does.** `common.payment.card.pan` is not
+  a published test card, `common.finance.iban` is always German, and `common.security.api_key`,
+  `otp` and `totp_secret` have one fixed form.
+- **Building the VS Code extension takes one command.** `npm run build` in `editor/vscode/` builds
+  the language server first. On a clean clone it used to stop with "No compiled server", and after
+  a change in `typescript/` it packed the old one.
+- **`bench/cli_bench.py` runs on any machine.** It installs the published packages itself, skips
+  and names a registry whose tools are missing, and reads GNU `time` as well as BSD `time`. New
+  options: `--only`, `--version`, `--command`, `--work`, `--results`.
+- **A name a column reads while it is being built has to be declared above it.** `filter=` on a pool
+  reference, a pack address (`value="person.${{Sex}}.firstName"`) and a `<data>` inside a `<case>`
+  could name a column declared below. The disk engines ran such a config; the in-memory one stopped
+  on the first row, or printed the braces. Two filters that read each other ran until the stack was
+  full. `check` now refuses all of it with `TDC240`, on every engine, as it does for `of=` and a
+  formula. An address that names a whole record is `TDC229`.
+- **The fields of one record do not see each other.** `mean="K.a"` on another field of `K` passed
+  `check` and stopped the in-memory engine. It is `TDC240`.
 
 ### Added
 
 - **`TDC329`** (warning): `anomaly_factor="1"` leaves every value as it was.
+- **TDC330 (warning): a bare word one slip away from a column.** `N > 5 ? Pricee : 0` prints the word
+  "Pricee". The warning names the column and says to quote the word if it is meant as text. A quoted
+  word never warns.
+- **TDC331: `prev()` where no row comes before.** Without `mode="sequential"`, in a condition and in
+  a distribution parameter, `check` now says what the run said.
+- **TDC215 covers formulas and distribution parameters.** `LP.zz` where the pool, record or
+  compound has no such field, and `LP` alone, were read as text: `count(LP.zz)` was 1.
+- **TDC259 covers `split()` used as a single value.** `split(X, ",") == "a"` could never be true.
+- **TDC188 covers `<pad width>`, `<slice from>` and `<slice to>`** that are not whole numbers.
+- **TDC277 covers `decimals=` on `value="bit"`**, which turned the flag into a fraction such as 0.78.
+- **TDC279 looks at the lower bound of a range too**, and no longer proposes a range that cannot exist.
+- **TDC090 is reported for a blank `value=` or `step=`, for `0x10`, and for a number past 64 bits.**
+- **TDC087 in C# is reported for a list `include=` or `exclude=` cannot be read from, and for a set
+  with nothing left.** Only the run said so.
 
 ## [0.6.0] — 2026-12-16
 

@@ -139,8 +139,9 @@ cumpleaños — una corrida de 6.000.000 de filas sobre 900.000.000 de pares pos
 verificador 19.851 grupos candidatos donde la fórmula predice unos 20.000 —, pero lo que eso
 cuesta en tiempo no. Ejecútelo y mire `--progress`.
 
-[`TDC299`](../reference/errors.md#top) avisa de todo `uniq="true"`, salvo el de un contador, a
-partir de 100.000 filas.
+[`TDC299`](../reference/errors.md#top) avisa de todo `uniq="true"` que se guarda en memoria, a
+partir de 100.000 filas. Un contador y una secuencia compuesta de listas de texto dispuesta en disco no
+lo provocan.
 
 **Salvo un contador, ninguna forma de `uniq` va al motor rápido de streaming.** Si usted mismo
 nombra ese motor, rechaza `uniq="true"` sobre una secuencia en vez de entregarle datos que se
