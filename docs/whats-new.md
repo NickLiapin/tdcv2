@@ -15,6 +15,132 @@ now works differently — newest first, each with a link to where the docs expla
 Changes inside the engine that alter nothing you write or read are left out; every change is
 in the [changelog](https://github.com/NickLiapin/tdcv2/blob/main/CHANGELOG.md).
 
+## 23 December 2026 — version 0.7.0
+
+Shares inside groups are now exact in every hundred rows, list functions see a list wherever it
+comes from, and fewer large runs hold everything in memory. **Some values change once**: where a
+share or a counter stands inside a group (`parent=`, an `if=` branch, `<mix>` or `<switch>`), in
+lists with shares under `repeat=`, in `<uniq>` groups with columns that depend on others, in
+columns with `noise_correlation`, in date ranges with a time that are longer than 49 days, in
+number ranges wider than 4 billion, and in the packs named below.
+
+**Data**
+
+- **Shares inside a group are exact in every hundred of its rows.** Before, a share under
+  `parent=` or in a branch only evened out over a long stretch: with `33,33,34`, one hundred rows
+  of the group could come out 29/39/32, and an `if=` branch could miss over the whole file. Now
+  the rows of a group are counted down the file, and every hundred is exact. A counter inside a
+  group goes 1, 2, 3 in order. The same holds for branches on a field of a compound sequence
+  (`on="P.g"`). ([#70](https://github.com/NickLiapin/tdcv2/issues/70), [#74](https://github.com/NickLiapin/tdcv2/issues/74))
+  → [Inside a subset](./core-concepts/determinism.md#inside-a-subset--percent-with-a-parent)
+- **`count`, `sum`, `at` and the other list functions see a list everywhere.** Before, `count(A)`
+  answered 1 for `a;b;c` when the list came from a named field, an `if=` branch, a `<mix>`, a
+  `<switch>` or a pool, or when the question stood in `filter=`, `missing_when=`, `<assert>`, a
+  distribution parameter or a `<pool per="row">`. Now it answers 3.
+  → [Lists inside one row](./reference/expressions.md#lists-inside-one-row)
+- **`uniq` no longer tears linked columns apart.** To make rows different, `uniq` swaps values
+  between them. Before, a name chosen for Spain could land on a row that says France, and a first
+  and a last name from one CSV line could part. Now a value trades places only where what it was
+  drawn from is the same. When there are not enough different combinations, the run stops and says
+  how many there are.
+  → [A `<switch>` in the group](./constructs/unique-values.md#a-switch-in-the-group-cuts-it-into-blocks)
+- **`uniq` and `<distinct>` no longer let repeats through in silence.** A column with text beside its
+  `<gen>` (`<data>x</data>`), or with `if=` on the `<gen>`, dropped out of the check. Now it takes
+  part. **What to do:** nothing, but a config without enough different values now says so.
+  → [Unique values](./constructs/unique-values.md#top)
+- **`<distinct>` repairs a repeat the same way on every engine.** Before, the in-memory engine picked
+  the replacement differently from the streaming one. Values change in the rows that had a repeat.
+  → [Different within a row](./constructs/unique-values.md#distinct--different-within-a-row)
+- **An empty cell in `<distinct>` is not a value.** Before, two empty cells in a row counted as a
+  repeat, and the share of blanks slipped: 28% instead of 60%. Now the share holds.
+  → [How it works](./constructs/unique-values.md#how-it-works-and-the-details)
+- **A date can be measured from any source.** Before, `of=` on a date from a record, a pool, a branch
+  or a pack read the printed text: `format="DD.MM.YYYY"` stopped the run, and the time was lost. Now
+  the distance is counted from the date itself, in any format.
+  → [An interval](./generators/date.md#an-interval-a-date-measured-from-another-date)
+- **Counters and large numbers are exact to the last digit.** `9.99` with a step of `0.50` used to
+  reach `1.4900000000000002`; now it always has two decimals. Counters and ranges are exact up to 64
+  bits. → [Fractional steps](./generators/counters.md#fractional-steps)
+- **Math in formulas is accurate over the whole range.** `sin(1000000000)` was wrong in the eighth
+  digit, and `zeta` and `lgamma` lost most of theirs near special points. Now every function is
+  within 4 units of the last place, with one exception that the page names.
+  → [Expressions](./reference/expressions.md#why-tdc-computes-its-own-transcendentals)
+- **`noise_correlation` keeps the link it promises.** At `0.999`, rows 32 apart were linked at 0.50
+  instead of 0.97.
+  → [Noise that remembers](./generators/timeseries.md#noise-that-remembers--noise_correlation)
+- **25 tax and personal numbers now carry the right check digit** (VAT for Ireland, Denmark and the
+  Netherlands, the Canadian business number and others), and phone numbers for France, Germany and
+  Ireland come only from the ranges set aside for films.
+  → [National numbers](./reference/identifiers.md#national-tax-and-document-numbers)
+- **`anomaly_flag` is `true` only where the value changed.** Before, it could stand beside a `0` that
+  the spike does not move. `anomaly_factor="1"` now gets a warning, `TDC329`. ([#68](https://github.com/NickLiapin/tdcv2/issues/68))
+  → [The ground-truth column](./guides/anomalies.md#the-ground-truth-column--anomaly_flag)
+
+**Large runs**
+
+- **More configs stream, with constant memory.** A share in any branch, `parent=` on any column, a
+  pool reference with `parent=`, `uniq="true"` on a counter, and `<distinct>` with a `<mix>` or a
+  `<switch>` inside. A counter with `uniq="true"` over 4 million rows used to need 1 GB; 64 MB is
+  enough now.
+  → [Which engine runs your config](./guides/large-outputs.md#which-engine-runs-your-config)
+- **npm starts faster when many packs are installed.** Before, every worker read every file of every
+  pack; now it reads the ones it needs. With 33,000 files, one row takes 0.6 s instead of 2.3, and
+  200,000 rows on eleven workers take 1.1 s instead of 5.2. ([#59](https://github.com/NickLiapin/tdcv2/issues/59)) Java takes fewer workers on short
+  runs and finishes sooner. ([#66](https://github.com/NickLiapin/tdcv2/issues/66))
+  → [Parallelism — automatic](./guides/large-outputs.md#parallelism--automatic)
+
+**Checks**
+
+- **`check` names the engine that really runs the config.** Before, it named the wrong one for some
+  forms of `uniq` and for a weighted choice in `advanced_regex`, and Python, Java and C# stopped with
+  an error when they split such a run. Now it goes through. ([#67](https://github.com/NickLiapin/tdcv2/issues/67))
+  → [`tdcv2 check`](./reference/cli.md#tdcv2-check)
+- **`check` finds what used to stop the run.** A `<uniq>` group without enough values (`TDC341`), a list
+  shorter than the run with `cycle="false"` (`TDC340`), an engine that cannot build the config
+  (`TDC342`), `prev()` where there is no previous row (`TDC331`), and a broken pack, reported at the
+  place that asks for it. → [`tdcv2 check`](./reference/cli.md#tdcv2-check)
+- **A typo in a column name no longer passes in silence.** `Pirce` beside a column `Price` was printed
+  as a word; now it is the warning `TDC330`. → [Values](./reference/expressions.md#values)
+- **A name that a column reads is declared above it.** This covers `filter=`, a pack address with a
+  column in it, and the `<data>` of a `<case>`. **What to do:** move the column it reads higher.
+  → [The order rule](./pools/linking.md#the-order-rule)
+- **`parent=` compares the value that was drawn, not the printed one.** `Kind.ALPHA` with `case="upper"`
+  worked on one engine and gave an empty column on another. Write `Kind.alpha`; `check` warns about
+  the old spelling (`TDC216`).
+  → [Dependent sequences](./core-concepts/sequences.md#dependent-sequences-parent)
+- **Date tokens from other tools are an error, not letters in the file.** `DD.MM.yyyy` used to print
+  `28.11.yyyy` on every row. Now `TDC152` suggests `YYYY`. The same goes for `Do`, `Q`, `w` and other
+  tokens from Moment, Java and .NET. ([#69](https://github.com/NickLiapin/tdcv2/issues/69))
+  → [Formatting the output](./generators/date.md#formatting-the-output)
+- **`true`, `false`, and nothing else.** `uniq="yes"` used to print repeats in silence; now it is the
+  error `TDC289`. → [Errors](./reference/errors.md#top)
+- **Pack parameters whose names the engine already uses are refused** (`count`, `parent`, `flag`,
+  `repeat` and others): such a parameter never reached the pack. **What to do:** rename it.
+  → [Parameters](./compute/overview.md#parameters)
+- **Clearer messages.** For `and` and `or` in a condition, the error suggests `&&` and `||`. ([#71](https://github.com/NickLiapin/tdcv2/issues/71)) All
+  five languages say when `--jobs` cannot help, and Java checks dates the way the others do. ([#72](https://github.com/NickLiapin/tdcv2/issues/72))
+  `--help` explains that memory with `--jobs` depends on the config. ([#73](https://github.com/NickLiapin/tdcv2/issues/73))
+  → [Errors](./reference/errors.md#top)
+
+**Parquet, the editor and the Quick API**
+
+- **Leading zeros stay in Parquet.** `0007` was written as the number `7`; now the column is text.
+  **What to do:** if you want the number, write `type="int64"`.
+  → [Where inference is skipped](./guides/typed-output-parquet.md#four-cases-where-inference-is-deliberately-skipped)
+- **A column that can be empty becomes nullable by itself**, under a `<switch>` with no `<default>`, in
+  a formula and in a list too. Before, the run stopped at the first empty cell.
+  → [You can skip `type=`](./guides/typed-output-parquet.md#you-can-skip-type--tdc-infers-it)
+- **Renaming in the editor changes the name everywhere**: in conditions, formulas, filters and pools,
+  not only in `${{Name}}`. → [What you get](./getting-started/editor-support.md#what-you-get)
+- **The Quick API in Java and Rust takes the long address** `country.usa.geo.city`, as the other three
+  languages do. ([#58](https://github.com/NickLiapin/tdcv2/issues/58)) → [Quick API](./getting-started/quick-api.md#top)
+- **In the docs** there is a new page, [Three engines](./core-concepts/engines.md#top), ([#60](https://github.com/NickLiapin/tdcv2/issues/60)) and the table
+  of shapes that are computed in memory is now one complete table. ([#61](https://github.com/NickLiapin/tdcv2/issues/61))
+- **Fixed:** `check` missed an error in the `renew=` condition; a distribution parameter could not read
+  a per-row pool; `uniq="true"` on a counter with `step="0"` printed one number on every row (now
+  `TDC218`); a spike rounded to zero printed `-0` in Java, C# and Rust; `parent=` inside a per-row pool
+  compared the printed text; the language server's test no longer depends on `npx`. ([#62](https://github.com/NickLiapin/tdcv2/issues/62))
+
 ## 16 December 2026 — version 0.6.0
 
 A short run is now the start of a long one, and `--jobs` streams instead of writing temp

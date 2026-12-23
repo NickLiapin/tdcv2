@@ -13,6 +13,131 @@ donde la documentación lo explica ahora. Los cambios dentro del motor que no al
 que usted escribe o lee quedan fuera; todos los cambios están en el
 [registro de cambios](https://github.com/NickLiapin/tdcv2/blob/main/CHANGELOG.md).
 
+## 23 de diciembre de 2026 — versión 0.7.0
+
+Las proporciones dentro de un grupo son ahora exactas en cada cien filas, las funciones de listas ven
+una lista venga de donde venga, y menos ejecuciones grandes guardan todo en memoria. **Algunos valores
+cambian una vez**: donde una proporción o un contador está dentro de un grupo (`parent=`, una rama
+`if=`, `<mix>` o `<switch>`), en listas con proporciones bajo `repeat=`, en grupos `<uniq>` con
+columnas que dependen de otras, en columnas con `noise_correlation`, en rangos de fechas con hora de
+más de 49 días, en rangos de números de más de 4 mil millones y en los packs nombrados abajo.
+
+**Datos**
+
+- **Las proporciones dentro de un grupo son exactas en cada cien de sus filas.** Antes, una proporción
+  bajo `parent=` o en una rama solo cuadraba en un tramo largo: con `33,33,34`, cien filas del grupo
+  podían salir 29/39/32, y una rama `if=` podía fallar en todo el archivo. Ahora las filas de un grupo
+  se cuentan de arriba abajo en el archivo, y cada cien es exacta. Un contador dentro de un grupo va
+  1, 2, 3 en orden. Lo mismo vale para las ramas sobre un campo de una secuencia compuesta
+  (`on="P.g"`). ([#70](https://github.com/NickLiapin/tdcv2/issues/70), [#74](https://github.com/NickLiapin/tdcv2/issues/74))
+  → [Dentro de un subconjunto](./core-concepts/determinism.mdx#dentro-de-un-subconjunto--percent-con-un-padre)
+- **`count`, `sum`, `at` y las demás funciones de listas ven la lista en todas partes.** Antes, `count(A)`
+  respondía 1 para `a;b;c` cuando la lista venía de un campo con nombre, una rama `if=`, un `<mix>`, un
+  `<switch>` o un pool, o cuando la pregunta estaba en `filter=`, `missing_when=`, `<assert>`, un
+  parámetro de distribución o un `<pool per="row">`. Ahora responde 3.
+  → [Listas dentro de una fila](./reference/expressions.mdx#listas-dentro-de-una-fila)
+- **`uniq` ya no separa columnas enlazadas.** Para que las filas sean distintas, `uniq` intercambia
+  valores entre ellas. Antes, un nombre elegido para España podía caer en una fila que dice Francia, y el
+  nombre y el apellido de una misma línea de CSV podían separarse. Ahora un valor solo cambia de lugar
+  donde coincide aquello de lo que salió. Si no hay bastantes combinaciones distintas, la ejecución se
+  detiene y dice cuántas hay.
+  → [Un `<switch>` en el grupo](./constructs/unique-values.mdx#un-switch-en-el-grupo-lo-corta-en-bloques)
+- **`uniq` y `<distinct>` ya no dejan pasar repeticiones en silencio.** Una columna con texto junto a su
+  `<gen>` (`<data>x</data>`), o con `if=` en el `<gen>`, quedaba fuera de la comprobación. Ahora participa.
+  **Qué hacer:** nada, pero una configuración sin bastantes valores distintos ahora lo dice.
+  → [Valores únicos](./constructs/unique-values.mdx)
+- **`<distinct>` repara una repetición igual en todos los motores.** Antes, el motor en memoria elegía el
+  reemplazo de otra manera que el de streaming. Los valores cambian en las filas que tenían una repetición.
+  → [Distintos dentro de una fila](./constructs/unique-values.mdx#distinct--distintos-dentro-de-una-fila)
+- **Una celda vacía en `<distinct>` no es un valor.** Antes, dos celdas vacías en una fila contaban como
+  repetición, y la proporción de vacíos se desviaba: 28 % en vez de 60 %. Ahora se mantiene.
+  → [Cómo funciona](./constructs/unique-values.mdx#cómo-funciona-y-los-detalles)
+- **Una fecha se puede medir desde cualquier origen.** Antes, `of=` sobre una fecha de un registro, un pool,
+  una rama o un pack leía el texto impreso: `format="DD.MM.YYYY"` detenía la ejecución, y la hora se perdía.
+  Ahora la distancia se cuenta desde la fecha misma, en cualquier formato.
+  → [Un intervalo](./generators/date.mdx#un-intervalo-una-fecha-medida-desde-otra-fecha)
+- **Los contadores y los números grandes son exactos hasta el último dígito.** `9.99` con un paso de `0.50`
+  llegaba a `1.4900000000000002`; ahora siempre lleva dos decimales. Los contadores y los rangos son exactos
+  hasta 64 bits. → [Pasos fraccionarios](./generators/counters.mdx#pasos-fraccionarios)
+- **Las matemáticas de las fórmulas son precisas en todo el rango.** `sin(1000000000)` fallaba en el octavo
+  dígito, y `zeta` y `lgamma` perdían casi todos cerca de puntos especiales. Ahora cada función queda a no más
+  de 4 unidades del último dígito, con una excepción que la página nombra.
+  → [Expresiones](./reference/expressions.mdx#por-qué-tdc-calcula-sus-propias-funciones-trascendentes)
+- **`noise_correlation` mantiene el vínculo que promete.** Con `0.999`, las filas separadas por 32 estaban
+  vinculadas a 0,50 en vez de 0,97.
+  → [Ruido con memoria](./generators/timeseries.mdx#ruido-con-memoria--noise_correlation)
+- **25 números fiscales y personales llevan ahora el dígito de control correcto** (el IVA de Irlanda,
+  Dinamarca y los Países Bajos, el número de empresa de Canadá y otros), y los teléfonos de Francia, Alemania
+  e Irlanda salen solo de los rangos reservados para películas.
+  → [Números nacionales](./reference/identifiers.mdx#números-fiscales-y-de-documentos-por-país)
+- **`anomaly_flag` es `true` solo donde el valor cambió.** Antes podía estar junto a un `0` que el pico no
+  mueve. `anomaly_factor="1"` recibe ahora una advertencia, `TDC329`. ([#68](https://github.com/NickLiapin/tdcv2/issues/68))
+  → [La columna de referencia](./guides/anomalies.mdx#la-columna-de-verdad-de-referencia--anomaly_flag)
+
+**Ejecuciones grandes**
+
+- **Más configuraciones van en streaming, con memoria constante.** Una proporción en cualquier rama,
+  `parent=` sobre cualquier columna, una referencia a un pool con `parent=`, `uniq="true"` en un contador y
+  `<distinct>` con un `<mix>` o un `<switch>` dentro. Un contador con `uniq="true"` de 4 millones de filas
+  pedía 1 GB; ahora bastan 64 MB.
+  → [Qué motor corre su configuración](./guides/large-outputs.mdx#qué-motor-corre-su-configuración)
+- **npm arranca más rápido con muchos packs instalados.** Antes, cada hilo leía todos los archivos de todos
+  los packs; ahora lee los que necesita. Con 33.000 archivos, una fila tarda 0,6 s en vez de 2,3, y 200.000
+  filas en once hilos tardan 1,1 s en vez de 5,2. ([#59](https://github.com/NickLiapin/tdcv2/issues/59)) Java usa menos hilos en ejecuciones cortas y termina
+  antes. ([#66](https://github.com/NickLiapin/tdcv2/issues/66))
+  → [Paralelismo — automático](./guides/large-outputs.mdx#paralelismo--automático)
+
+**Comprobaciones**
+
+- **`check` nombra el motor que de verdad ejecuta la configuración.** Antes nombraba otro para algunas formas
+  de `uniq` y para una elección ponderada en `advanced_regex`, y Python, Java y C# se detenían con un error al
+  dividir esa ejecución. Ahora termina bien. ([#67](https://github.com/NickLiapin/tdcv2/issues/67))
+  → [`tdcv2 check`](./reference/cli.mdx#tdcv2-check)
+- **`check` encuentra lo que antes detenía la ejecución.** Un grupo `<uniq>` sin bastantes valores (`TDC341`),
+  una lista más corta que la ejecución con `cycle="false"` (`TDC340`), un motor que no puede construir la
+  configuración (`TDC342`), `prev()` donde no hay fila anterior (`TDC331`) y un pack roto, señalado en el lugar
+  que lo pide. → [`tdcv2 check`](./reference/cli.mdx#tdcv2-check)
+- **Una errata en el nombre de una columna ya no pasa en silencio.** `Pirce` junto a una columna `Price` se
+  imprimía como palabra; ahora es la advertencia `TDC330`. → [Valores](./reference/expressions.mdx#valores)
+- **Un nombre que lee una columna se declara encima de ella.** Vale para `filter=`, para una dirección de pack
+  con una columna dentro y para el `<data>` de un `<case>`. **Qué hacer:** suba la columna que se lee.
+  → [La regla del orden](./pools/linking.mdx#la-regla-del-orden)
+- **`parent=` compara el valor sorteado, no el impreso.** `Kind.ALPHA` con `case="upper"` funcionaba en un motor
+  y daba una columna vacía en otro. Escriba `Kind.alpha`; `check` avisa de la forma antigua (`TDC216`).
+  → [Secuencias dependientes](./core-concepts/sequences.mdx#secuencias-dependientes-parent)
+- **Los tokens de fecha de otras herramientas son un error, no letras en el archivo.** `DD.MM.yyyy` imprimía
+  `28.11.yyyy` en cada fila. Ahora `TDC152` sugiere `YYYY`. Lo mismo vale para `Do`, `Q`, `w` y otros tokens de
+  Moment, Java y .NET. ([#69](https://github.com/NickLiapin/tdcv2/issues/69))
+  → [Formato de la salida](./generators/date.mdx#formato-de-la-salida)
+- **`true`, `false` y nada más.** `uniq="yes"` imprimía repeticiones en silencio; ahora es el error `TDC289`.
+  → [Errores](./reference/errors.mdx)
+- **Se rechazan los parámetros de un pack cuyo nombre ya usa el motor** (`count`, `parent`, `flag`, `repeat` y
+  otros): un parámetro así nunca llegaba al pack. **Qué hacer:** cámbiele el nombre.
+  → [Parámetros](./compute/overview.mdx#parámetros)
+- **Mensajes más claros.** Ante `and` y `or` en una condición, el error sugiere `&&` y `||`. ([#71](https://github.com/NickLiapin/tdcv2/issues/71)) Los cinco
+  lenguajes dicen cuándo `--jobs` no puede ayudar, y Java comprueba las fechas como los demás. ([#72](https://github.com/NickLiapin/tdcv2/issues/72)) `--help`
+  explica que la memoria con `--jobs` depende de la configuración. ([#73](https://github.com/NickLiapin/tdcv2/issues/73))
+  → [Errores](./reference/errors.mdx)
+
+**Parquet, el editor y la Quick API**
+
+- **Los ceros a la izquierda se conservan en Parquet.** `0007` se escribía como el número `7`; ahora la columna
+  es texto. **Qué hacer:** si quiere el número, escriba `type="int64"`.
+  → [Cuándo se omite la inferencia](./guides/typed-output-parquet.mdx#cuatro-casos-donde-la-inferencia-se-omite-a-propósito)
+- **Una columna que puede quedar vacía se vuelve nullable por sí sola**, también bajo un `<switch>` sin
+  `<default>`, en una fórmula y en una lista. Antes, la ejecución se detenía en la primera celda vacía.
+  → [Puede omitir `type=`](./guides/typed-output-parquet.mdx#puede-omitir-type--tdc-lo-infiere)
+- **Renombrar en el editor cambia el nombre en todas partes**: en condiciones, fórmulas, filtros y pools, no
+  solo en `${{Name}}`. → [Qué obtiene](./getting-started/editor-support.mdx#qué-obtiene)
+- **La Quick API en Java y Rust acepta la dirección larga** `country.usa.geo.city`, como los otros tres
+  lenguajes. ([#58](https://github.com/NickLiapin/tdcv2/issues/58)) → [Quick API](./getting-started/quick-api.mdx)
+- **En la documentación** hay una página nueva, [Tres motores](./core-concepts/engines.mdx), ([#60](https://github.com/NickLiapin/tdcv2/issues/60)) y la tabla de
+  formas que se calculan en memoria es ahora una sola y completa. ([#61](https://github.com/NickLiapin/tdcv2/issues/61))
+- **Corregido:** `check` no veía un error en la condición `renew=`; un parámetro de distribución no podía leer un
+  pool por fila; `uniq="true"` en un contador con `step="0"` imprimía un mismo número en todas las filas (ahora
+  `TDC218`); un pico redondeado a cero imprimía `-0` en Java, C# y Rust; `parent=` dentro de un pool por fila
+  comparaba el texto impreso; la prueba del servidor de lenguaje ya no depende de `npx`. ([#62](https://github.com/NickLiapin/tdcv2/issues/62))
+
 ## 16 de diciembre de 2026 — versión 0.6.0
 
 Una ejecución corta es ahora el principio de una larga, y `--jobs` va en flujo, sin archivos
