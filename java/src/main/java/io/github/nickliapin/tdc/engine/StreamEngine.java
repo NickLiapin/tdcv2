@@ -727,21 +727,14 @@ public final class StreamEngine {
     // The private tuple rides on one member that can be empty — never on a switch subject,
     // because a switch reads its subject back from the registry while the row is being asked
     // about, and the subject would then ask about the row again.
-    List<String> subjects =
-        members.stream()
-            .flatMap(
-                name ->
-                    BoundColumns.of(byName.get(name), config.inject(), columns::containsKey)
-                        .stream())
-            .distinct()
-            .toList();
+    GroupTies ties = GroupTies.of(members, byName, config.inject(), columns::containsKey);
     String carrier = null;
     // The columns as drawn, captured before the repaired ones replace them.
     List<Column> drawn = new ArrayList<>();
     for (String name : members) {
       if (canBeEmpty(byName.get(name))) {
         drawn.add(columns.get(name));
-        if (carrier == null && !subjects.contains(name)) {
+        if (carrier == null && !ties.read().contains(name)) {
           carrier = name;
         }
       }
@@ -765,40 +758,25 @@ public final class StreamEngine {
       resolvers.add(
           row -> {
             if (carries && outside.test(row)) {
-              return PRIVATE + row;
+              return ExactUniq.OUTSIDE_BLOCK + row;
             }
             String value = column.valueAt(row);
             return value == null ? "" : value;
           });
     }
 
-    // The columns the members answer to. Empty for an ordinary group, and then every row may trade
-    // with every other.
-    List<Column> keyed = subjects.stream().map(columns::get).toList();
-    IntFunction<String> blockOf = null;
-    if (!keyed.isEmpty()) {
-      blockOf =
-          row -> {
-            // Any injective key groups the same rows; the separator cannot appear in a value.
-            StringBuilder key = new StringBuilder();
-            for (Column column : keyed) {
-              if (key.length() > 0) {
-                key.append(ExactUniq.JOIN);
-              }
-              String value = column.valueAt(row);
-              key.append(value == null ? "" : value);
-            }
-            return key.toString();
-          };
-    }
+    // What the members answer to (`BoundColumns`), asked of what they drew: a member is replaced
+    // below. Nothing for an ordinary group, and then every row may trade with every other.
+    MemoryEngine.Siblings before = live.beforeTheGroup(members).siblings();
+    RowTies.Answer key = ties.key(before);
+    IntFunction<String> blockOf = key == null ? null : row -> key.of(row, row);
     if (outside != null) {
-      IntFunction<String> subjectOf = blockOf;
       blockOf =
           row -> {
             if (outside.test(row)) {
-              return PRIVATE;
+              return ExactUniq.OUTSIDE_BLOCK;
             }
-            return subjectOf == null ? "" : subjectOf.apply(row);
+            return key == null ? "" : key.of(row, row);
           };
     }
 
@@ -819,7 +797,16 @@ public final class StreamEngine {
             });
     Map<String, ExactUniq.Resolver> repaired =
         ExactUniq.repair(
-            members, resolvers, count, "\"" + label + "\"", baseDir, blockOf, onProgress, plan);
+            members,
+            resolvers,
+            count,
+            "\"" + label + "\"",
+            baseDir,
+            blockOf,
+            onProgress,
+            plan,
+            0,
+            key == null ? null : ties.eachKey(before));
     for (String name : members) {
       ExactUniq.Resolver resolver = repaired.get(name);
       Column original = columns.get(name);
@@ -832,7 +819,7 @@ public final class StreamEngine {
             row -> {
               String value = resolver.valueAt(row);
               boolean own =
-                  value != null && (value.isEmpty() ? outside.test(row) : value.startsWith(PRIVATE));
+                  value != null && (value.isEmpty() ? outside.test(row) : value.startsWith(ExactUniq.OUTSIDE_BLOCK));
               return own ? original.valueAt(row) : value;
             };
       }
@@ -855,9 +842,6 @@ public final class StreamEngine {
           dates == null ? null : row -> dates.apply(sourceOf.applyAsInt(row)));
     }
   }
-
-  /** The prefix of a tuple no generated value can take: a row outside a uniq group carries it. */
-  private static final String PRIVATE = "\u0000";
 
   /** Can this member of a uniq group have no value on a row? */
   private boolean canBeEmpty(Config.SequenceSpec spec) {
@@ -3091,6 +3075,10 @@ public final class StreamEngine {
         throw unsupported(
             "uniq field \"" + field.name() + "\" of type \"" + gen.type() + "\" (only text lists)",
             spec.name());
+      }
+      if ("sequential".equals(gen.attr("order", ""))) {
+        throw unsupported(
+            "uniq field \"" + field.name() + "\" with order=\"sequential\"", spec.name());
       }
       List<String> values =
           new ArrayList<>(new LinkedHashSet<>(MemoryEngine.splitText(gen.attrs().getOrDefault("value", ""))));

@@ -48,7 +48,6 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -1927,21 +1926,15 @@ public final class MemoryEngine {
 
       // What each member answers to in its row, and so which rows may trade with which. A member
       // that another one reads is held back too: the blocks were cut by its values.
-      List<Set<String>> read = new ArrayList<>();
-      Set<String> subjects = new LinkedHashSet<>();
-      for (String name : members) {
-        read.add(BoundColumns.of(byName.get(name), config.inject(), columns::containsKey));
-        subjects.addAll(read.get(read.size() - 1));
-      }
-      List<Boolean> free = new ArrayList<>();
+      Siblings registry = Siblings.of(columns);
+      GroupTies ties = GroupTies.of(members, byName, config.inject(), registry.has());
       List<List<String>> drawn = new ArrayList<>();
       for (int m = 0; m < members.size(); m++) {
         String[] column = columns.get(members.get(m));
-        free.add(read.get(m).isEmpty() && !subjects.contains(members.get(m)));
         drawn.add(rows.stream().map(row -> column[row]).toList());
       }
       Uniq.Arrangement traded =
-          new UniqBlocks(UniqBlocks.by(rows, subjects, columns), free).arrange(drawn);
+          UniqBlocks.cut(rows, ties.key(registry), ties.eachKey(registry)).arrange(drawn);
       if (traded.distinct() < rows.size()) {
         throw new IllegalStateException(uniqGroupMessage(label, rows.size(), traded.distinct()));
       }
@@ -2394,9 +2387,11 @@ public final class MemoryEngine {
       Map<String, RowLinkPlan> rowLinks,
       RunColumns columns,
       List<Integer> rows) {
-    // A field that reads a column belongs to the rows that agree on it.
-    UniqBlocks ties = UniqBlocks.ofRecord(spec.fields(), rows, columns);
+    // A field that reads a column belongs to the rows that agree on it. One that belongs to its own
+    // row is not drawn again: half of a `row=` link would leave the other half, and a list walked
+    // from its start again is the same list.
     Siblings siblings = Siblings.of(columns);
+    UniqBlocks ties = UniqBlocks.ofRecord(spec.fields(), rows, siblings, produced);
     try {
       arrangeUnique(spec, produced, dates, count, ties);
       return;
@@ -2407,7 +2402,11 @@ public final class MemoryEngine {
     String firstSignature = uniqSignature(spec, produced);
     int best = 0;
     for (int attempt = 0; attempt < UNIQ_REDRAW_ATTEMPTS; attempt++) {
-      for (Config.Field field : spec.fields()) {
+      for (int c = 0; c < spec.fields().size(); c++) {
+        if (ties.kept().get(c)) {
+          continue;
+        }
+        Config.Field field = spec.fields().get(c);
         List<Long> drawn = Instants.collect(dates.containsKey(field.name()));
         produced.put(
             field.name(),

@@ -3,90 +3,136 @@ package io.github.nickliapin.tdc.engine;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.sequence.Uniq;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Making records unique when a value may not go to every row.
  *
  * <p>{@link Uniq#arrange} deals whole columns afresh, so it needs every value to be as good on one
- * row as on another. A value that answers a column of its row ({@link BoundColumns}) is not: rows
- * may trade it only when they agree on that column. So the rows are cut into blocks that agree on
- * every column asked about, each block is arranged on its own, and what still repeats — between two
- * blocks, or in one too small to arrange — trades a value nothing binds with any other row.
+ * row as on another. A value that answers to something on its row ({@link BoundColumns}) is not: rows
+ * may trade it only when they give the same answer. So the rows are cut into blocks that agree on
+ * everything asked about, and each block is arranged on its own.
+ *
+ * <p>What still repeats — between two blocks, or in one too small to arrange — trades one column at
+ * a time. A column asks less than the block does: only what it answers to itself. Beside a list that
+ * is walked down the file every block is one value of the list, while a number drawn around {@code
+ * M} may stand on any row of the same {@code M}, and a column nothing binds on any row at all. The
+ * blocks a column may cross are its CLASS.
  *
  * <p>Both kinds of {@code uniq} come here: a config-level {@code <uniq>} group and {@code
  * uniq="true"} on a record of several fields.
  *
- * @param blocks positions of the rows that agree on every column asked about, in order of first
+ * @param blocks positions of the rows that agree on everything asked about, in order of first
  *     appearance
- * @param free whether each column may also go to a row of another block
+ * @param classes for each column, the class of each block: a value may go to any block of the same
+ *     class
+ * @param kept whether each column of a record belongs to its row, and is not drawn again either;
+ *     {@code null} for a group, which draws nothing again
  */
-record UniqBlocks(List<List<Integer>> blocks, List<Boolean> free) {
+record UniqBlocks(List<List<Integer>> blocks, List<List<Integer>> classes, List<Boolean> kept) {
 
   /** The most values × blocks a column is spread over; past it a value hardly repeats anyway. */
   private static final long DEAL_LIMIT = 4_000_000;
 
-  /** Cut {@code rows} by the values they hold in {@code subjects}. No subject, one block. */
-  static List<List<Integer>> by(
-      List<Integer> rows, Set<String> subjects, Map<String, String[]> columns) {
-    Map<List<String>, List<Integer>> blocks = new LinkedHashMap<>();
+  /**
+   * Cut {@code rows} by the key they all have to agree on, and say how far each column may go.
+   *
+   * @param each one key for a column, a part of the whole one; a column without a key goes anywhere
+   */
+  static UniqBlocks cut(List<Integer> rows, RowTies.Answer key, List<RowTies.Answer> each) {
+    Map<String, List<Integer>> byKey = new LinkedHashMap<>();
     for (int k = 0; k < rows.size(); k++) {
-      List<String> key = new ArrayList<>(subjects.size());
-      for (String subject : subjects) {
-        // A row the subject has no value on takes the branch an empty subject takes, so the two
-        // stand in one block.
-        String value = columns.get(subject)[rows.get(k)];
-        key.add(value == null ? "" : value);
-      }
-      blocks.computeIfAbsent(key, unused -> new ArrayList<>()).add(k);
+      String name = key == null ? "" : key.of(rows.get(k), k);
+      byKey.computeIfAbsent(name, unused -> new ArrayList<>()).add(k);
     }
-    return new ArrayList<>(blocks.values());
+    List<List<Integer>> blocks = new ArrayList<>(byKey.values());
+    List<List<Integer>> classes = new ArrayList<>();
+    for (RowTies.Answer ofColumn : each) {
+      Map<String, Integer> ids = new HashMap<>();
+      List<Integer> ofBlock = new ArrayList<>(blocks.size());
+      for (List<Integer> block : blocks) {
+        int k = block.get(0);
+        String name = ofColumn == null ? "" : ofColumn.of(rows.get(k), k);
+        ids.putIfAbsent(name, ids.size());
+        ofBlock.add(ids.get(name));
+      }
+      classes.add(ofBlock);
+    }
+    return new UniqBlocks(blocks, classes, null);
   }
 
-  /** The blocks of a record with {@code uniq="true"}: by what its own fields read above it. */
+  /** The blocks of a record with {@code uniq="true"}: by what its fields answer to above it. */
   static UniqBlocks ofRecord(
-      List<Config.Field> fields, List<Integer> rows, Map<String, String[]> columns) {
-    Set<String> subjects = new LinkedHashSet<>();
-    List<Boolean> free = new ArrayList<>();
+      List<Config.Field> fields,
+      List<Integer> rows,
+      MemoryEngine.Siblings registry,
+      Map<String, List<String>> produced) {
+    List<RowTies> ties = new ArrayList<>();
+    List<Boolean> kept = new ArrayList<>();
+    List<RowTies.Answer> own = new ArrayList<>();
+    List<RowTies.Answer> each = new ArrayList<>();
     for (Config.Field field : fields) {
-      List<String> read = BoundColumns.readBy(field.gen(), columns::containsKey);
-      subjects.addAll(read);
-      free.add(read.isEmpty());
+      RowTies tie = BoundColumns.ofGen(field.gen(), registry.has(), name -> false);
+      // The record is not in the registry yet, so a field that belongs to its row is asked here.
+      List<String> drawn = produced.get(field.name());
+      List<RowTies.Answer> itself =
+          tie.own() ? List.of((row, k) -> k < drawn.size() ? drawn.get(k) : "") : List.of();
+      ties.add(tie);
+      kept.add(tie.own());
+      own.addAll(itself);
+      each.add(tie.key(registry, itself));
     }
-    return new UniqBlocks(by(rows, subjects, columns), free);
+    UniqBlocks cut = cut(rows, RowTies.merged(ties).key(registry, own), each);
+    return new UniqBlocks(cut.blocks, cut.classes, kept);
   }
 
   /**
-   * Rearrange {@code columns} so that no record repeats, each value staying where its block lets
+   * Rearrange {@code columns} so that no record repeats, each value staying where its class lets
    * it. {@code distinct} is how many different records there are, or — short of all — how many the
    * values allow.
+   *
+   * <p>From a fair deal first. A fair share can be more than a block has a use for — beside one value
+   * of a walked list it is one of a kind — so a deal that does not come out is followed by the values
+   * where they were drawn.
    */
   Uniq.Arrangement arrange(List<List<String>> columns) {
     int size = columns.isEmpty() ? 0 : columns.get(0).size();
-    List<List<Integer>> counts = countsOf(columns);
-    // One block means nothing was cut, and spreading anyway is NOT a no-op: it regroups the column
-    // by value, a different order for the arrangement to work from. Many small blocks are left as
-    // drawn too: a block of three rows has no share of two hundred values to be fair about.
-    boolean spread = blocks.size() > 1 && blocks.size() * 8L <= Math.max(size, 64);
-    List<Integer> sizes = blocks.stream().map(List::size).toList();
-    List<List<List<String>>> inBlock = new ArrayList<>();
-    blocks.forEach(block -> inBlock.add(new ArrayList<>()));
+    List<List<List<String>>> asDrawn = new ArrayList<>();
+    List<List<List<String>>> dealt = new ArrayList<>();
+    boolean moved = false;
     for (int c = 0; c < columns.size(); c++) {
       List<String> column = columns.get(c);
-      List<List<String>> dealt =
-          spread && free.get(c) && (long) counts.get(c).size() * blocks.size() <= DEAL_LIMIT
-              ? deal(column, sizes)
-              : null;
-      for (int b = 0; b < blocks.size(); b++) {
-        inBlock
-            .get(b)
-            .add(dealt != null ? dealt.get(b) : blocks.get(b).stream().map(column::get).toList());
+      List<List<String>> parts = new ArrayList<>();
+      blocks.forEach(block -> parts.add(block.stream().map(column::get).toList()));
+      asDrawn.add(parts);
+      List<List<String>> fair = new ArrayList<>(parts);
+      moved |= dealByClass(column, classes.get(c), fair);
+      dealt.add(fair);
+    }
+    Uniq.Arrangement fair = arrangeFrom(columns, dealt);
+    if (fair.distinct() == size || !moved) {
+      return fair;
+    }
+    Uniq.Arrangement drawn = arrangeFrom(columns, asDrawn);
+    return drawn.distinct() > fair.distinct() ? drawn : fair;
+  }
+
+  /** {@link #arrange} from one start: {@code parts} is the values of each column in each block. */
+  private Uniq.Arrangement arrangeFrom(
+      List<List<String>> columns, List<List<List<String>>> parts) {
+    int size = columns.isEmpty() ? 0 : columns.get(0).size();
+    List<List<List<String>>> inBlock = new ArrayList<>();
+    for (int b = 0; b < blocks.size(); b++) {
+      List<List<String>> cells = new ArrayList<>();
+      for (List<List<String>> ofColumn : parts) {
+        cells.add(ofColumn.get(b));
       }
+      inBlock.add(cells);
     }
 
     // Every block is measured before any of them is refused, because the number the refusal carries
@@ -96,8 +142,17 @@ record UniqBlocks(List<List<Integer>> blocks, List<Boolean> free) {
     for (List<List<String>> cells : inBlock) {
       reach += Uniq.upperBound(countsOf(cells));
     }
-    boolean canTrade = blocks.size() > 1 && free.contains(true);
-    if (reach < size && (!canTrade || Uniq.upperBound(counts) < size)) {
+    // The columns that may leave their block first: they have the most rows to choose from.
+    List<Integer> order = new ArrayList<>();
+    int crossing = 0;
+    for (int c = 0; c < classes.size(); c++) {
+      if (new HashSet<>(classes.get(c)).size() < blocks.size()) {
+        order.add(crossing++, c);
+      } else {
+        order.add(c);
+      }
+    }
+    if (reach < size && (crossing == 0 || Uniq.upperBound(countsOf(columns)) < size)) {
       return new Uniq.Arrangement(List.of(), reach);
     }
 
@@ -115,7 +170,7 @@ record UniqBlocks(List<List<Integer>> blocks, List<Boolean> free) {
       }
     }
 
-    int distinct = tradeFree(records);
+    int distinct = tradeRepeats(records, order);
     List<List<String>> out = new ArrayList<>();
     for (int c = 0; c < columns.size(); c++) {
       List<String> column = new ArrayList<>(size);
@@ -132,6 +187,41 @@ record UniqBlocks(List<List<Integer>> blocks, List<Boolean> free) {
     return columns.stream().map(Uniq::valueCounts).toList();
   }
 
+  /**
+   * Spread one column fairly over the blocks of each class, into {@code parts}; a block it leaves
+   * alone keeps what was drawn on it. Says whether anything was spread.
+   *
+   * <p>One block means nothing was cut, and spreading anyway is NOT a no-op: it regroups the column
+   * by value, a different order for the arrangement to work from. Many small blocks are left as drawn
+   * too: a block of three rows has no share of two hundred values to be fair about.
+   */
+  private boolean dealByClass(
+      List<String> column, List<Integer> classOf, List<List<String>> parts) {
+    Map<Integer, List<Integer>> held = new LinkedHashMap<>();
+    for (int b = 0; b < classOf.size(); b++) {
+      held.computeIfAbsent(classOf.get(b), unused -> new ArrayList<>()).add(b);
+    }
+    boolean moved = false;
+    for (List<Integer> members : held.values()) {
+      List<Integer> rows =
+          members.stream().flatMap(b -> blocks.get(b).stream()).sorted().toList();
+      if (members.size() < 2 || members.size() * 8L > Math.max(rows.size(), 64)) {
+        continue;
+      }
+      List<String> values = rows.stream().map(column::get).toList();
+      if ((long) Uniq.valueCounts(values).size() * members.size() > DEAL_LIMIT) {
+        continue;
+      }
+      List<List<String>> dealt =
+          deal(values, members.stream().map(b -> blocks.get(b).size()).toList());
+      for (int at = 0; at < members.size(); at++) {
+        parts.set(members.get(at), dealt.get(at));
+      }
+      moved = true;
+    }
+    return moved;
+  }
+
   /** NUL joins the cells: a generated value cannot contain it. */
   private static String keyOf(String[] record) {
     return String.join("\0", record);
@@ -143,28 +233,50 @@ record UniqBlocks(List<List<Integer>> blocks, List<Boolean> free) {
     return changed;
   }
 
+  /** The rows of one class of one column, and where the last search among them stopped. */
+  private static final class Mates {
+    private final List<Integer> rows = new ArrayList<>();
+    private int next;
+  }
+
   /**
-   * Give each repeated record a value from another row, wherever that row stands, and that row its
-   * own — only values nothing binds, and only when both records come out new. Says how many
-   * different records there are in the end.
+   * Give each repeated record a value from another row of the column's class, and that row its own —
+   * only when both records come out new. {@code order} is the columns, the first to be tried first.
+   * Says how many different records there are in the end.
    *
    * <p>The number of rows looked at is bounded: past it the values are spent, and the search would
    * only confirm it.
    */
-  private int tradeFree(String[][] records) {
+  private int tradeRepeats(String[][] records, List<Integer> order) {
     int size = records.length;
     Map<String, Integer> held = new HashMap<>();
     for (String[] record : records) {
       count(held, keyOf(record), 1);
     }
+    if (held.size() == size) {
+      return size;
+    }
+    int[] blockAt = new int[size];
+    for (int b = 0; b < blocks.size(); b++) {
+      for (int k : blocks.get(b)) {
+        blockAt[k] = b;
+      }
+    }
+    List<Map<Integer, Mates>> mates = new ArrayList<>();
+    for (List<Integer> ofBlock : classes) {
+      Map<Integer, Mates> byClass = new HashMap<>();
+      for (int k = 0; k < size; k++) {
+        byClass.computeIfAbsent(ofBlock.get(blockAt[k]), unused -> new Mates()).rows.add(k);
+      }
+      mates.add(byClass);
+    }
     long[] tries = {64L * size + 100_000};
-    int[] next = {0};
-    for (int i = 0; i < size && held.size() < size; i++) {
+    for (int i = 0; i < size; i++) {
       if (held.getOrDefault(keyOf(records[i]), 0) < 2) {
         continue;
       }
-      for (int c = 0; c < free.size(); c++) {
-        if (free.get(c) && trade(records, i, c, held, tries, next)) {
+      for (int c : order) {
+        if (trade(records, i, c, held, tries, mates.get(c).get(classes.get(c).get(blockAt[i])))) {
           break;
         }
       }
@@ -173,11 +285,12 @@ record UniqBlocks(List<List<Integer>> blocks, List<Boolean> free) {
   }
 
   private static boolean trade(
-      String[][] records, int i, int c, Map<String, Integer> held, long[] tries, int[] next) {
-    int size = records.length;
+      String[][] records, int i, int c, Map<String, Integer> held, long[] tries, Mates among) {
+    int size = among.rows.size();
     String[] mine = records[i];
     for (int step = 0; step < size && tries[0] > 0; step++) {
-      int j = (int) (((long) next[0] + step) % size);
+      int at = (int) (((long) among.next + step) % size);
+      int j = among.rows.get(at);
       String[] theirs = records[j];
       tries[0]--;
       if (theirs[c].equals(mine[c])) {
@@ -196,7 +309,7 @@ record UniqBlocks(List<List<Integer>> blocks, List<Boolean> free) {
       count(held, otherKey, 1);
       records[i] = one;
       records[j] = other;
-      next[0] = (j + 1) % size;
+      among.next = (at + 1) % size;
       return true;
     }
     return false;
@@ -294,11 +407,16 @@ record UniqBlocks(List<List<Integer>> blocks, List<Boolean> free) {
           int byValue = Integer.compare(a.v(), c.v());
           return byValue != 0 ? byValue : Integer.compare(a.b(), c.b());
         });
-    for (Claim claim : claims) {
-      if (leftover[claim.v()] > 0 && room[claim.b()] > 0) {
-        floors[claim.v()][claim.b()]++;
-        leftover[claim.v()]--;
-        room[claim.b()]--;
+    // Walked again while anything is left: a claim takes one unit at a time, and with many blocks a
+    // value can be owed several and find every block but one full. What was left over used to be
+    // dropped, and the rows it belonged to came out empty.
+    while (Arrays.stream(leftover).anyMatch(units -> units > 0)) {
+      for (Claim claim : claims) {
+        if (leftover[claim.v()] > 0 && room[claim.b()] > 0) {
+          floors[claim.v()][claim.b()]++;
+          leftover[claim.v()]--;
+          room[claim.b()]--;
+        }
       }
     }
 

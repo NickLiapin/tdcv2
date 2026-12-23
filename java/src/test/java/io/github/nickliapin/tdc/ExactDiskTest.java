@@ -123,18 +123,21 @@ class ExactDiskTest {
         "unhelpful message: " + e.getMessage());
   }
 
-  /** A group the bounded repair cannot finish: eight of its 25 rows find no place. */
+  /**
+   * A group the bounded repair cannot finish: the four rows of F need all four letters, and the one
+   * {@code d} stands on a row it does not look at.
+   */
   private static final String TIGHT =
       """
-      <tdc><env count="25" seed="blocks" local="en"><uniq>\
-      <sequence name="G"><gen type="text" value="M,F" percent="50,50"/></sequence>\
-      <switch name="F" on="G"><case is="M"><gen type="text" value="m1,m2,m3"/></case>\
-      <case is="F"><gen type="text" value="f1,f2,f3"/></case></switch>\
-      <sequence name="L"><gen type="text" value="a,b,c,d,e"/></sequence></uniq></env>\
+      <tdc><env count="50" seed="pool" local="en"><uniq>\
+      <sequence name="G"><gen type="text" value="M,F" percent="92,8"/></sequence>\
+      <switch name="F" on="G"><case is="M"><gen type="number" value="1..900"/></case>\
+      <case is="F"><gen type="text" value="f1"/></case></switch>\
+      <sequence name="L"><gen type="text" value="a,b,c,d" percent="32,32,34,2"/></sequence></uniq></env>\
       <block><line><data>${{G}}|${{F}}|${{L}}</data></line></block></tdc>""";
 
   private static final String TIGHT_NOTE =
-      "uniq \"G × F × L\" is too tight to repair without holding the whole table (5 row(s)"
+      "uniq \"G × F × L\" is too tight to repair without holding the whole table (1 row(s)"
           + " couldn't be placed), so engine 1 (in memory) runs it and its memory grows with the"
           + " row count";
 

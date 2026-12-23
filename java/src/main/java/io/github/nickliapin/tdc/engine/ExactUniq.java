@@ -43,6 +43,9 @@ final class ExactUniq {
   /** Separates a tuple's columns. Control characters cannot appear in a generated value. */
   static final char JOIN = 1;
 
+  /** The block of the rows that are not in the group at all: they give nothing and take nothing. */
+  static final String OUTSIDE_BLOCK = "\u0000";
+
   /** Separates a key from its row index in a sortable record. NUL sorts below everything. */
   private static final char SEP = 0;
 
@@ -272,7 +275,7 @@ final class ExactUniq {
       IntFunction<String> blockOf,
       Progress onProgress,
       Plan plan) {
-    return repair(ids, resolvers, count, label, tmpDir, blockOf, onProgress, plan, 0);
+    return repair(ids, resolvers, count, label, tmpDir, blockOf, onProgress, plan, 0, null);
   }
 
   /**
@@ -283,6 +286,9 @@ final class ExactUniq {
    * the whole on-disk duplicate hunt, the part engine 3 leans on for exactly the runs nobody can
    * hold in memory, with no test at all in this port. The reference has carried the same knob for
    * the same reason since the carrier was written.
+   *
+   * @param each with {@code blockOf}, what two rows of different blocks must agree on to trade each
+   *     column; {@code null} when every value stays in its block
    */
   static Map<String, Resolver> repair(
       List<String> ids,
@@ -293,7 +299,8 @@ final class ExactUniq {
       IntFunction<String> blockOf,
       Progress onProgress,
       Plan plan,
-      int fingerprintBuckets) {
+      int fingerprintBuckets,
+      List<RowTies.Answer> each) {
     // Told rather than worked out: the whole point of a plan. Nothing below this line runs.
     if (plan != null && plan.preset() != null) {
       return applyOverride(ids, resolvers, plan.preset());
@@ -345,13 +352,10 @@ final class ExactUniq {
     java.util.Collections.sort(excess);
     int donorTarget = Math.min(count - excess.size(), 8 * excess.size() + 24);
     Set<Integer> inPool = new HashSet<>(excess);
-    List<Integer> pool = new ArrayList<>(excess);
     if (donorTarget > 0 && blockOf == null) {
       int stride = Math.max(1, count / donorTarget);
-      for (int i = 0; i < count && pool.size() - excess.size() < donorTarget; i += stride) {
-        if (inPool.add(i)) {
-          pool.add(i);
-        }
+      for (int i = 0; i < count && inPool.size() - excess.size() < donorTarget; i += stride) {
+        inPool.add(i);
       }
     } else if (donorTarget > 0) {
       // Donors have to come from the row's OWN block, or they arrive holding values it is not
@@ -375,107 +379,38 @@ final class ExactUniq {
         }
         wanted.put(block, left - 1);
         inPool.add(i);
-        pool.add(i);
       }
     }
-    java.util.Collections.sort(pool);
 
-    int k = resolvers.size();
-    report.step(pool.size());
-    List<List<String>> poolColumns = new ArrayList<>();
-    List<Set<String>> poolSpace = new ArrayList<>();
-    for (int j = 0; j < k; j++) {
-      List<String> column = new ArrayList<>(pool.size());
-      for (int row : pool) {
-        column.add(resolvers.get(j).valueAt(row));
-      }
-      poolColumns.add(column);
-      poolSpace.add(new HashSet<>(column));
-    }
-
-    // "Is this tuple taken?" — answered one of two ways.
-    //
-    // Large run: no structure at all. The sorted fingerprint piles on disk ARE the ledger, and a
-    // query is a binary search. Small run: derive every row's tuple once more and hold the ones
-    // inside the pool's value space in an exact set, exactly as before.
-    Membership forbidden;
-    Fingerprint.Ledger ledger = null;
-    if (scan != null) {
-      ledger = new Fingerprint.Ledger(scan.sortedPaths(), inPool);
-      forbidden = ledger;
-    } else {
-      Set<String> exact = new HashSet<>();
-      for (int i = 0; i < count; i++) {
-        if (inPool.contains(i)) {
-          continue;
-        }
-        StringBuilder key = new StringBuilder();
-        boolean inSpace = true;
-        for (int j = 0; j < k; j++) {
-          String value = resolvers.get(j).valueAt(i);
-          if (!poolSpace.get(j).contains(value)) {
-            inSpace = false;
-            break;
-          }
-          if (j > 0) {
-            key.append(JOIN);
-          }
-          key.append(value);
-        }
-        if (inSpace) {
-          exact.add(key.toString());
-        }
-      }
-      forbidden = new ExactMembership(exact);
-    }
-
-    // The pool is arranged one block at a time: a value only ever lands on a row that was allowed
-    // to hold it. One block, keyed by the empty string, is the ordinary case.
-    Map<String, List<Integer>> blocks = new LinkedHashMap<>();
-    for (int m = 0; m < pool.size(); m++) {
-      String block = blockOf == null ? "" : blockOf.apply(pool.get(m));
-      blocks.computeIfAbsent(block, unused -> new ArrayList<>()).add(m);
-    }
-
-    // What the blocks before it were given is taken too: two blocks can hold the same values, and
-    // arranged without a word of each other they handed out one record twice.
-    Set<String> placed = new HashSet<>();
-    Membership held = forbidden;
-    Membership taken = key -> placed.contains(key) || held.has(key);
-    Map<Integer, List<String>> override = new HashMap<>();
+    Map<Integer, List<String>> override;
     try {
-      for (List<Integer> positions : blocks.values()) {
-        List<List<String>> columns = new ArrayList<>(k);
-        for (List<String> column : poolColumns) {
-          List<String> slice = new ArrayList<>(positions.size());
-          for (int m : positions) {
-            slice.add(column.get(m));
-          }
-          columns.add(slice);
-        }
-        List<List<String>> arranged =
-            arrangeAvoiding(columns, taken, positions.size(), report);
-        if (arranged == null) {
-          throw new RepairNeeded(excess.size(), label);
-        }
-        for (int at = 0; at < positions.size(); at++) {
-          List<String> tuple = new ArrayList<>(k);
-          for (List<String> column : arranged) {
-            tuple.add(column.get(at));
-          }
-          override.put(pool.get(positions.get(at)), tuple);
-          if (blocks.size() > 1) {
-            placed.add(keyOf(tuple));
+      override = settle(UniqPool::eachBlock, resolvers, count, inPool, blockOf, scan, report);
+      if (override == null && blockOf != null && each != null) {
+        // The rows of a block have nothing left to trade, and a column may ask less than the block
+        // does: its value may come from any row of its class. Every row is looked at when the even
+        // walk does not meet enough of them: the children of one parent value can be a few rows of
+        // thousands.
+        int stride = Math.max(1, count / Math.max(1, donorTarget));
+        int left = donorTarget;
+        for (int first = 0; first < stride && left > 0; first++) {
+          for (int i = first; i < count && left > 0; i += stride) {
+            if (!inPool.contains(i) && !OUTSIDE_BLOCK.equals(blockOf.apply(i))) {
+              inPool.add(i);
+              left--;
+            }
           }
         }
+        override =
+            settle(
+                UniqPool.acrossBlocks(each), resolvers, count, inPool, blockOf, scan, report);
       }
     } finally {
-      if (ledger != null) {
-        ledger.close();
-      }
       if (scan != null) {
         scan.drop();
       }
+    }
+    if (override == null) {
+      throw new RepairNeeded(excess.size(), label);
     }
 
     report.finish();
@@ -483,6 +418,88 @@ final class ExactUniq {
       plan.onComputed().accept(override);
     }
     return applyOverride(ids, resolvers, override);
+  }
+
+  /** The new values of the pool's rows, or {@code null} when no arrangement was found. */
+  private static Map<Integer, List<String>> settle(
+      UniqPool.Arranger arranger,
+      List<Resolver> resolvers,
+      int count,
+      Set<Integer> inPool,
+      IntFunction<String> blockOf,
+      FingerprintScan scan,
+      RepairReport report) {
+    List<Integer> pool = new ArrayList<>(inPool);
+    java.util.Collections.sort(pool);
+    report.step(pool.size());
+    List<List<String>> poolColumns = new ArrayList<>();
+    for (Resolver resolver : resolvers) {
+      List<String> column = new ArrayList<>(pool.size());
+      for (int row : pool) {
+        column.add(resolver.valueAt(row));
+      }
+      poolColumns.add(column);
+    }
+
+    // "Is this tuple taken?" — answered one of two ways.
+    //
+    // Large run: no structure at all. The sorted fingerprint piles on disk ARE the ledger, and a
+    // query is a binary search. Small run: derive every row's tuple once more and hold the ones
+    // inside the pool's value space in an exact set, exactly as before.
+    List<List<String>> arranged;
+    if (scan == null) {
+      Membership taken = takenOutside(resolvers, count, inPool, poolColumns);
+      arranged = arranger.arrange(poolColumns, pool, blockOf, taken, report);
+    } else {
+      Fingerprint.Ledger ledger = new Fingerprint.Ledger(scan.sortedPaths(), inPool);
+      try {
+        arranged = arranger.arrange(poolColumns, pool, blockOf, ledger, report);
+      } finally {
+        ledger.close();
+      }
+    }
+    if (arranged == null) {
+      return null;
+    }
+    Map<Integer, List<String>> moved = new HashMap<>();
+    for (int m = 0; m < pool.size(); m++) {
+      List<String> record = new ArrayList<>(arranged.size());
+      for (List<String> column : arranged) {
+        record.add(column.get(m));
+      }
+      moved.put(pool.get(m), record);
+    }
+    return moved;
+  }
+
+  /** The records of the rows outside the pool that the pool's own values could make, held exactly. */
+  private static Membership takenOutside(
+      List<Resolver> resolvers, int count, Set<Integer> inPool, List<List<String>> poolColumns) {
+    List<Set<String>> poolSpace = new ArrayList<>();
+    poolColumns.forEach(column -> poolSpace.add(new HashSet<>(column)));
+    Set<String> exact = new HashSet<>();
+    for (int i = 0; i < count; i++) {
+      if (inPool.contains(i)) {
+        continue;
+      }
+      StringBuilder key = new StringBuilder();
+      boolean inSpace = true;
+      for (int j = 0; j < resolvers.size(); j++) {
+        String value = resolvers.get(j).valueAt(i);
+        if (!poolSpace.get(j).contains(value)) {
+          inSpace = false;
+          break;
+        }
+        if (j > 0) {
+          key.append(JOIN);
+        }
+        key.append(value);
+      }
+      if (inSpace) {
+        exact.add(key.toString());
+      }
+    }
+    return new ExactMembership(exact);
   }
 
   /**
@@ -779,142 +796,4 @@ final class ExactUniq {
       }
     };
   }
-
-  /**
-   * Rearrange the pool's columns so its tuples are distinct and none is already taken.
-   *
-   * <p>Each column is permuted within itself, never added to or taken from, so the pool's totals
-   * survive the pass. What changes is which values meet each other.
-   */
-  private static List<List<String>> arrangeAvoiding(
-      List<List<String>> columns, Membership forbidden, int size, RepairReport report) {
-    int k = columns.size();
-    if (size == 0 || k == 0) {
-      return new ArrayList<>(columns);
-    }
-
-    // Said BEFORE the first deal: Uniq.arrange below is itself seconds of work on a large pool,
-    // and a watcher that only heard from the sweep loop would sit on a stale "uniq-sort"
-    // throughout it. The phase NAME is the part that answers "what is it doing".
-    report.step(size);
-    List<List<String>> arranged = Uniq.arrange(columns).columns();
-    List<List<String>> rows = new ArrayList<>(size);
-    for (int i = 0; i < size; i++) {
-      List<String> row = new ArrayList<>(k);
-      for (List<String> column : arranged) {
-        row.add(column.get(i));
-      }
-      rows.add(row);
-    }
-
-    int reportEvery = Math.max(1, size / 200);
-    for (int sweep = 0; sweep < 32; sweep++) {
-      // Each sweep is another `size` units taken on, so the scale grows with the work instead of
-      // the counter restarting inside the phase.
-      if (sweep > 0) {
-        report.step(size);
-      }
-      Map<String, Integer> tally = new HashMap<>();
-      for (List<String> row : rows) {
-        tally.merge(keyOf(row), 1, Integer::sum);
-      }
-      boolean improved = false;
-
-      for (int i = 0; i < size; i++) {
-        if (i % reportEvery == 0) {
-          report.at(i);
-        }
-        List<String> ri = rows.get(i);
-        String keyI = keyOf(ri);
-        if (tally.getOrDefault(keyI, 0) <= 1 && !forbidden.has(keyI)) {
-          continue;
-        }
-        boolean done = false;
-        for (int col = 0; col < k && !done; col++) {
-          for (int j = 0; j < size && !done; j++) {
-            List<String> rj = rows.get(j);
-            if (j == i || ri.get(col).equals(rj.get(col))) {
-              continue;
-            }
-            List<String> ni = new ArrayList<>(ri);
-            List<String> nj = new ArrayList<>(rj);
-            ni.set(col, rj.get(col));
-            nj.set(col, ri.get(col));
-            String keyJ = keyOf(rj);
-            String newI = keyOf(ni);
-            String newJ = keyOf(nj);
-
-            // Row i is known bad — that is why a partner is being looked for at all.
-            int before = 1 + (isBad(tally, forbidden, keyJ) ? 1 : 0);
-            // A swap moves two rows, so only four tallies can change. Computing the delta beats
-            // copying the whole table inside the innermost loop, which is what makes a large
-            // pool finish rather than hang.
-            int after =
-                (isBadAfter(tally, forbidden, newI, keyI, keyJ, newI, newJ) ? 1 : 0)
-                    + (isBadAfter(tally, forbidden, newJ, keyI, keyJ, newI, newJ) ? 1 : 0);
-            if (after < before) {
-              rows.set(i, ni);
-              rows.set(j, nj);
-              tally.merge(keyI, -1, Integer::sum);
-              tally.merge(keyJ, -1, Integer::sum);
-              tally.merge(newI, 1, Integer::sum);
-              tally.merge(newJ, 1, Integer::sum);
-              improved = true;
-              done = true;
-            }
-          }
-        }
-      }
-      if (!improved) {
-        break;
-      }
-    }
-
-    Map<String, Integer> finalTally = new HashMap<>();
-    for (List<String> row : rows) {
-      finalTally.merge(keyOf(row), 1, Integer::sum);
-    }
-    for (List<String> row : rows) {
-      if (isBad(finalTally, forbidden, keyOf(row))) {
-        return null;
-      }
-    }
-
-    List<List<String>> out = new ArrayList<>(k);
-    for (int j = 0; j < k; j++) {
-      List<String> column = new ArrayList<>(size);
-      for (List<String> row : rows) {
-        column.add(row.get(j));
-      }
-      out.add(column);
-    }
-    return out;
-  }
-
-  private static boolean isBad(Map<String, Integer> tally, Membership forbidden, String key) {
-    return tally.getOrDefault(key, 0) > 1 || forbidden.has(key);
-  }
-
-  /** The verdict on {@code key} as it would stand after the two rows swapped. */
-  private static boolean isBadAfter(
-      Map<String, Integer> tally,
-      Membership forbidden,
-      String key,
-      String oldI,
-      String oldJ,
-      String newI,
-      String newJ) {
-    int after =
-        tally.getOrDefault(key, 0)
-            + (key.equals(newI) ? 1 : 0)
-            + (key.equals(newJ) ? 1 : 0)
-            - (key.equals(oldI) ? 1 : 0)
-            - (key.equals(oldJ) ? 1 : 0);
-    return after > 1 || forbidden.has(key);
-  }
-
-  private static String keyOf(List<String> row) {
-    return String.join(String.valueOf(JOIN), row);
-  }
-
 }

@@ -2,6 +2,7 @@ package io.github.nickliapin.tdc.engine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import io.github.nickliapin.tdc.sequence.Uniq;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -47,6 +48,11 @@ class BlockDealTest {
                 List.of("p", "p", "q", "q", "r"),
                 List.of("p", "q", "r", "r"),
                 List.of("p", "q", "r"))),
+        // A value owed two copies finds one block with room for both.
+        new Shape(
+            List.of("a", "a", "b", "b", "c", "c"),
+            List.of(2, 2, 2),
+            List.of(List.of("a", "b"), List.of("a", "b"), List.of("c", "c"))),
         new Shape(List.of(), List.of(0), List.of(List.of())),
         new Shape(
             List.of("z", "z", "z"), List.of(0, 3), List.of(List.of(), List.of("z", "z", "z"))));
@@ -134,5 +140,29 @@ class BlockDealTest {
       assertEquals(5, a + b, value);
       assertEquals(1, Math.abs(a - b), value);
     }
+  }
+
+  private static final List<String> WALKED = List.of("1", "1", "2", "2");
+  private static final List<String> DRAWN = List.of("p", "p", "q", "q");
+
+  private static Uniq.Arrangement inTwoBlocks(List<Integer> classesOfDrawn) {
+    return new UniqBlocks(
+            List.of(List.of(0, 1), List.of(2, 3)), List.of(List.of(0, 1), classesOfDrawn), null)
+        .arrange(List.of(WALKED, DRAWN));
+  }
+
+  @Test
+  @DisplayName("a repeated record takes a value from another block of the column's class")
+  void aRepeatedRecordTakesAValueFromItsClass() {
+    Uniq.Arrangement made = inTwoBlocks(List.of(0, 0));
+    assertEquals(4, made.distinct());
+    assertEquals(WALKED, made.columns().get(0));
+    assertEquals(DRAWN, made.columns().get(1).stream().sorted().toList());
+  }
+
+  @Test
+  @DisplayName("and nothing from a block of another class")
+  void andNothingFromAnotherClass() {
+    assertEquals(2, inTwoBlocks(List.of(0, 1)).distinct());
   }
 }

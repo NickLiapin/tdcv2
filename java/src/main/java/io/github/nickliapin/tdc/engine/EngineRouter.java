@@ -267,10 +267,11 @@ public final class EngineRouter {
    *
    * <p>A single drawn value — alone or with literals glued to it — is taken from a pool without
    * replacement, and the pool and the taken-set span the whole column. A compound is laid out on
-   * disk from its lists of values, so a field that is not a {@code text} list and a compound under
-   * a {@code parent=} have nothing to lay out from. Both used to be named for the exact engine,
-   * whose build refused them and handed the run to this one in silence — and past the row count
-   * where a run splits itself into threads there was nothing to hand it to.
+   * disk from its lists of values, so a field that is not a {@code text} list, one that walks its
+   * list down the file and a compound under a {@code parent=} have nothing to lay out from. The
+   * first and the last used to be named for the exact engine, whose build refused them and handed
+   * the run to this one in silence — and past the row count where a run splits itself into threads
+   * there was nothing to hand it to.
    */
   private static String memoryUniq(Config config) {
     for (Config.SequenceSpec spec : config.sequences()) {
@@ -288,6 +289,11 @@ public final class EngineRouter {
       for (Config.Field field : fields) {
         if (!"text".equals(field.gen().type())) {
           return uniq + ", whose field \"" + field.name() + "\" is not a text list";
+        }
+      }
+      for (Config.Field field : fields) {
+        if ("sequential".equals(field.gen().attr("order", ""))) {
+          return uniq + ", whose field \"" + field.name() + "\" is walked in order";
         }
       }
     }

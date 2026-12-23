@@ -1,10 +1,10 @@
 package io.github.nickliapin.tdc.engine;
 
 import io.github.nickliapin.tdc.format.Interpolate;
+import io.github.nickliapin.tdc.generators.Imperfections;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.stats.DistParams;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -12,7 +12,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The columns a cell answers to: move the cell to another row and it no longer fits there.
+ * What a cell answers to on its row: move the cell to another row and it no longer fits there.
  *
  * <p>{@code uniq} makes its records unique by trading values between rows. A {@code <switch>}
  * answers the subject of its own row, so it may only trade with rows of the same subject — and so
@@ -21,53 +21,116 @@ import java.util.regex.Pattern;
  * a man's name beside {@code female}, and a number drawn around {@code mean="Base"} is drawn around
  * the Base of a row it no longer stands on.
  *
+ * <p>Two things are not answered by the value of a column:
+ *
+ * <ul>
+ *   <li><b>The row itself.</b> A cell of a {@code row=} link is one cell of a line, a walked list
+ *       and a time series are a course down the file, and a counter counts the rows. Such a column
+ *       answers to itself: it never changes place, and the columns beside it do the moving.
+ *   <li><b>A {@code missing_when=}.</b> All that matters is whether the condition holds, so the rows
+ *       where it does may trade, whatever the columns it reads say. By their values, {@code Id % 2 ==
+ *       0} left every row with nobody to trade with, and a run that has a solution stopped.
+ * </ul>
+ *
  * <p>The conditions of {@code if=} are not here: a branch tests its row, and a group takes only the
  * rows where the branch gave a value.
  */
 final class BoundColumns {
 
-  private BoundColumns() {}
+  private final String inject;
+  private final Predicate<String> isColumn;
+  private final Predicate<String> moves;
+  private final List<RowTies> found = new ArrayList<>();
 
-  /** The names, in the order the spec reads them, without repeats. */
-  static Set<String> of(Config.SequenceSpec spec, String inject, Predicate<String> isColumn) {
-    Set<String> found = new LinkedHashSet<>();
-    if (spec == null) {
-      return found;
+  private BoundColumns(String inject, Predicate<String> isColumn, Predicate<String> moves) {
+    this.inject = inject;
+    this.isColumn = isColumn;
+    this.moves = moves;
+  }
+
+  /**
+   * What a scalar column answers to, in all the places its value can come from.
+   *
+   * @param moves names the columns the same uniq rearranges
+   */
+  static RowTies of(
+      Config.SequenceSpec spec,
+      String inject,
+      Predicate<String> isColumn,
+      Predicate<String> moves) {
+    BoundColumns walk = new BoundColumns(inject, isColumn, moves);
+    if (spec != null) {
+      walk.inSwitch(spec.switchSpec());
+      walk.inMix(spec.mix());
+      walk.inGen(spec.gen());
+      if (spec.items() != null) {
+        spec.items().forEach(item -> walk.inGen(item.gen()));
+      }
+      if (spec.branches() != null) {
+        spec.branches().forEach(branch -> walk.inGen(branch.gen()));
+      }
     }
-    inSwitch(spec.switchSpec(), inject, isColumn, found);
-    inMix(spec.mix(), inject, isColumn, found);
-    inGen(spec.gen(), isColumn, found);
-    if (spec.items() != null) {
-      spec.items().forEach(item -> inGen(item.gen(), isColumn, found));
+    return RowTies.merged(walk.found);
+  }
+
+  /** What one generator answers to. {@code moves} names the columns the same uniq rearranges. */
+  static RowTies ofGen(Config.Gen gen, Predicate<String> isColumn, Predicate<String> moves) {
+    List<String> columns = readBy(gen, isColumn);
+    boolean own = belongsToItsRow(gen);
+    Imperfections.Missing missing = Imperfections.parseMissing(gen.attrs());
+    if (missing == null || missing.probability() <= 0 || missing.when() == null) {
+      return new RowTies(columns, List.of(), List.of(), own);
     }
-    if (spec.branches() != null) {
-      spec.branches().forEach(branch -> inGen(branch.gen(), isColumn, found));
+    List<String> tested = columnsIn(missing.when(), isColumn);
+    // `_value` is the cell itself, so the truth is about the pair of them, and only the same values
+    // beside it keep it. A fellow column that moves too keeps the truth by its value, unless it is
+    // the only thing the condition reads: then the truth goes with it.
+    boolean byValue =
+        !columnsIn(missing.when(), Imperfections.MISSING_VALUE_NAME::equals).isEmpty();
+    if (byValue) {
+      columns.addAll(tested);
+    } else if (tested.stream().distinct().count() > 1) {
+      tested.stream().filter(moves).forEach(columns::add);
     }
-    found.removeIf(isColumn.negate());
-    return found;
+    boolean asked = !tested.isEmpty() && !byValue;
+    return new RowTies(columns, asked ? List.of(missing.when()) : List.of(), tested, own);
+  }
+
+  /** The types {@code order="sequential"} walks. */
+  private static final Set<String> WALKED = Set.of("text", "file", "date");
+
+  /** The types that say something about the order of the rows. */
+  private static final Set<String> COURSES =
+      Set.of("timeseries", "pattern", "increment", "decrement");
+
+  /** Is what this generator makes decided by the row it stands on? */
+  private static boolean belongsToItsRow(Config.Gen gen) {
+    return ("file".equals(gen.type()) && !gen.attr("row", "").isBlank())
+        || (WALKED.contains(gen.type()) && "sequential".equals(gen.attr("order", "")))
+        || COURSES.contains(gen.type());
   }
 
   /** The attributes that hold an expression over the columns of the row, whatever the type. */
-  private static final List<String> EXPRESSIONS = List.of("expr", "filter", "missing_when");
+  private static final List<String> EXPRESSIONS = List.of("expr", "filter");
 
   /** The columns one generator reads on its row, and the flag column that describes its value. */
-  static List<String> readBy(Config.Gen gen, Predicate<String> isColumn) {
+  private static List<String> readBy(Config.Gen gen, Predicate<String> isColumn) {
     List<String> found = new ArrayList<>();
     if ("template".equals(gen.type())) {
       found.addAll(Interpolate.namesIn(gen.attr("value", ""), null));
     }
     if (gen.attrs().containsKey("distribution")) {
       for (String name : DistParams.expressionParams(gen.attrs())) {
-        columnsIn(gen.attr(name, ""), isColumn, found);
+        found.addAll(columnsIn(gen.attr(name, ""), isColumn));
       }
     }
     for (String name : EXPRESSIONS) {
-      columnsIn(gen.attr(name, ""), isColumn, found);
+      found.addAll(columnsIn(gen.attr(name, ""), isColumn));
     }
     // `plus="Term days"` names its column first, and `plus="3 days"` names none.
     if (gen.attrs().containsKey("of")) {
-      columnsIn(gen.attr("of", ""), isColumn, found);
-      columnsIn(gen.attr("plus", ""), isColumn, found);
+      found.addAll(columnsIn(gen.attr("of", ""), isColumn));
+      found.addAll(columnsIn(gen.attr("plus", ""), isColumn));
     }
     found.add(gen.attr("anomaly_flag", "").trim());
     found.removeIf(isColumn.negate());
@@ -79,53 +142,58 @@ final class BoundColumns {
       Pattern.compile("[\\p{L}_][\\p{L}\\p{N}_]*(?:\\.[\\p{L}_][\\p{L}\\p{N}_]*)*");
 
   /** The columns an expression names: {@code Doctor.dept}, and {@code Gender} of a {@code Gender.Male}. */
-  private static void columnsIn(
-      String expression, Predicate<String> isColumn, List<String> found) {
+  private static List<String> columnsIn(String expression, Predicate<String> isColumn) {
+    List<String> found = new ArrayList<>();
     Matcher names = NAME.matcher(QUOTED.matcher(expression).replaceAll(" "));
     while (names.find()) {
       String name = names.group();
       while (!isColumn.test(name) && name.indexOf('.') >= 0) {
         name = name.substring(0, name.lastIndexOf('.'));
       }
-      found.add(name);
+      if (isColumn.test(name)) {
+        found.add(name);
+      }
     }
+    return found;
   }
 
-  private static void inGen(Config.Gen gen, Predicate<String> isColumn, Set<String> found) {
+  private void read(List<String> names) {
+    found.add(
+        new RowTies(names.stream().filter(isColumn).toList(), List.of(), List.of(), false));
+  }
+
+  private void inGen(Config.Gen gen) {
     if (gen != null) {
-      found.addAll(readBy(gen, isColumn));
+      found.add(ofGen(gen, isColumn, moves));
     }
   }
 
-  private static void inMix(
-      Config.Mix mix, String inject, Predicate<String> isColumn, Set<String> found) {
+  private void inMix(Config.Mix mix) {
     if (mix != null) {
       // The flag says which case the row took, so the case stays beside it.
-      found.add(mix.flag() == null ? "" : mix.flag().trim());
-      mix.cases().forEach(body -> inCase(body, inject, isColumn, found));
+      read(List.of(mix.flag() == null ? "" : mix.flag().trim()));
+      mix.cases().forEach(this::inCase);
     }
   }
 
-  private static void inSwitch(
-      Config.Switch sw, String inject, Predicate<String> isColumn, Set<String> found) {
+  private void inSwitch(Config.Switch sw) {
     if (sw != null) {
-      found.add(sw.on());
-      sw.entries().forEach(entry -> inCase(entry.value(), inject, isColumn, found));
-      inCase(sw.fallback(), inject, isColumn, found);
+      read(List.of(sw.on()));
+      sw.entries().forEach(entry -> inCase(entry.value()));
+      inCase(sw.fallback());
     }
   }
 
-  private static void inCase(
-      Config.Case body, String inject, Predicate<String> isColumn, Set<String> found) {
+  private void inCase(Config.Case body) {
     if (body == null) {
       return;
     }
     for (Config.CasePart part : body.parts()) {
-      inGen(part.gen(), isColumn, found);
-      inMix(part.mix(), inject, isColumn, found);
-      inSwitch(part.switchSpec(), inject, isColumn, found);
+      inGen(part.gen());
+      inMix(part.mix());
+      inSwitch(part.switchSpec());
       if (part.text() != null) {
-        found.addAll(Interpolate.namesIn(part.text(), inject));
+        read(new ArrayList<>(Interpolate.namesIn(part.text(), inject)));
       }
     }
   }
