@@ -7488,6 +7488,511 @@
         "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
       }
     ],
+    "mutations.json/expr--split-as-a-value--drop-attribute": [
+      {
+        "code": "TDC309",
+        "message": "<env> has no seed=, so every run draws a different file",
+        "hint": "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, in all five implementations. Leave it out only when fresh data each time is the point."
+      },
+      {
+        "code": "TDC259",
+        "message": "split() makes a list, and a single value is read here",
+        "hint": "Take one part with at(split(Items, \",\"), 0), count them with count(split(Items, \",\")), or write them back as text with join(split(Items, \",\"), \" \"). On the right of \"in\" it is the list to look in."
+      }
+    ],
+    "mutations.json/expr--split-compared-with-a-text--garble-value": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC259",
+        "message": "split() makes a list, and a single value is read here",
+        "hint": "Take one part with at(split(Items, \",\"), 0), count them with count(split(Items, \",\")), or write them back as text with join(split(Items, \",\"), \" \"). On the right of \"in\" it is the list to look in."
+      }
+    ],
+    "mutations.json/expr--split-inside-a-string-function--garble-value": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC259",
+        "message": "split() makes a list, and a single value is read here",
+        "hint": "Take one part with at(split(Items, \",\"), 0), count them with count(split(Items, \",\")), or write them back as text with join(split(Items, \",\"), \" \"). On the right of \"in\" it is the list to look in."
+      }
+    ],
+    "mutations.json/expr--split-among-the-values-of-max--stray-attribute": [
+      {
+        "code": "TDC289",
+        "message": "\"uniq\" takes true or false, not \"maybe\"",
+        "hint": "uniq=\"true\" gives every row a value no other row has. Omit it, or write uniq=\"false\"."
+      },
+      {
+        "code": "TDC259",
+        "message": "split() makes a list, and a single value is read here",
+        "hint": "Take one part with at(split(Items, \",\"), 0), count them with count(split(Items, \",\")), or write them back as text with join(split(Items, \",\"), \" \"). On the right of \"in\" it is the list to look in."
+      }
+    ],
+    "mutations.json/expr--split-where-a-list-is-read--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<line> has no \"uniq\" attribute",
+        "hint": "Attributes of <line>: comment, each, if.",
+        "suggestion": "did you mean \"if\"?"
+      }
+    ],
+    "mutations.json/expr--prev-without-the-mode-that-gives-rows-an-order--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"cuont\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"count\"?"
+      },
+      {
+        "code": "TDC331",
+        "message": "prev() needs rows computed in order — add mode=\"sequential\" to <env>. Without it the engine may compute any row without the one before it."
+      }
+    ],
+    "mutations.json/expr--prev-with-the-mode--garble-value": [
+      {
+        "code": "TDC294",
+        "message": "expr=\"?? 1..x\" is not an expression: Unexpected \"?\" at character 0",
+        "hint": "The same little language as if= — see the expressions reference."
+      }
+    ],
+    "mutations.json/expr--prev-in-a-condition--drop-attribute": [
+      {
+        "code": "TDC331",
+        "message": "prev() cannot be read from a condition — an if=, filter= or assert is answered per row and the engine may take the rows in any order. Compute the lookback in a <gen type=\"formula\"> and test that column instead."
+      },
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
+    "mutations.json/expr--prev-in-a-distribution-parameter--drop-attribute": [
+      {
+        "code": "TDC089",
+        "message": "distribution \"normal\": \"mean\" is required and must be a number",
+        "hint": "Distributions: normal (mean, sd), lognormal (meanlog, sdlog), exponential (rate), pareto (alpha, xmin). Optional: decimals, min, max."
+      }
+    ],
+    "mutations.json/expr--a-word-near-a-column-in-a-ternary-branch--drop-attribute": [
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      },
+      {
+        "code": "TDC330",
+        "message": "\"Pricee\" in expr= names no column, so it is read as the text \"Pricee\"",
+        "hint": "For the column, write Price. If the word itself is meant, quote it — 'Pricee' — and this warning goes away.",
+        "suggestion": "did you mean \"Price\"?"
+      }
+    ],
+    "mutations.json/expr--a-word-near-a-column-beside-equals--move-sequence-last": [
+      {
+        "code": "TDC308",
+        "message": "\"Owner\" is not declared above this one, and the condition is answered before it exists",
+        "hint": "Declared above: Price."
+      },
+      {
+        "code": "TDC330",
+        "message": "\"Pirce\" in if= names no column, so it is read as the text \"Pirce\"",
+        "hint": "For the column, write Price. If the word itself is meant, quote it — 'Pirce' — and this warning goes away.",
+        "suggestion": "did you mean \"Price\"?"
+      }
+    ],
+    "mutations.json/expr--a-word-near-a-column-inside-a-function--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"Owner\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC330",
+        "message": "\"Ownr\" in if= names no column, so it is read as the text \"Ownr\"",
+        "hint": "For the column, write Owner. If the word itself is meant, quote it — 'Ownr' — and this warning goes away.",
+        "suggestion": "did you mean \"Owner\"?"
+      }
+    ],
+    "mutations.json/expr--a-word-near-a-builtin--move-sequence-last": [
+      {
+        "code": "TDC240",
+        "message": "\"Price\" in expr= is not a sequence declared above this one",
+        "hint": "A formula is computed from columns that already exist, so the columns it reads have to come first."
+      },
+      {
+        "code": "TDC330",
+        "message": "\"_cuont\" in expr= names no column, so it is read as the text \"_cuont\"",
+        "hint": "For the column, write _count. If the word itself is meant, quote it — '_cuont' — and this warning goes away.",
+        "suggestion": "did you mean \"_count\"?"
+      }
+    ],
+    "mutations.json/expr--a-quoted-word-near-a-column--move-sequence-last": [
+      {
+        "code": "TDC308",
+        "message": "\"Price\" is not declared above this one, and the condition is answered before it exists",
+        "hint": "Declared above: F."
+      }
+    ],
+    "mutations.json/expr--a-label-far-from-every-column--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"percnt\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"percent\"?"
+      }
+    ],
+    "mutations.json/expr--a-word-the-compared-column-produces--drop-attribute": [
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
+    "mutations.json/expr--a-missing-field-of-a-per-row-pool-in-a-formula--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"n\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"LP.zz\" in expr= is not a field of \"LP\"",
+        "hint": "Fields of \"LP\": n, _length.",
+        "suggestion": "did you mean \"LP.n\"?"
+      }
+    ],
+    "mutations.json/expr--a-per-row-pool-named-without-a-field--stray-attribute": [
+      {
+        "code": "TDC215",
+        "message": "\"LP\" in expr= has no value of its own — it is a group of fields",
+        "hint": "Read one of them: LP.n, LP._length."
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      }
+    ],
+    "mutations.json/expr--a-missing-field-of-a-group-pool-in-a-formula--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"uniq\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"if\"?"
+      },
+      {
+        "code": "TDC215",
+        "message": "\"LP.nn\" in expr= is not a field of \"LP\"",
+        "hint": "Fields of \"LP\": n, _length, _renewed.",
+        "suggestion": "did you mean \"LP.n\"?"
+      }
+    ],
+    "mutations.json/expr--a-missing-field-of-a-per-row-pool-in-a-parameter--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"n\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"LP.zz\" in mean= is not a field of \"LP\"",
+        "hint": "Fields of \"LP\": n, _length.",
+        "suggestion": "did you mean \"LP.n\"?"
+      }
+    ],
+    "mutations.json/expr--a-per-row-pool-named-without-a-field-in-a-parameter--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<pool> has no \"uniq\" attribute",
+        "hint": "Attributes of <pool>: comment, count, name, per, renew."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"LP\" in mean= has no value of its own — it is a group of fields",
+        "hint": "Read one of them: LP.n, LP._length."
+      }
+    ],
+    "mutations.json/expr--a-missing-field-of-a-per-row-pool-inside-a-function--garble-value": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC215",
+        "message": "\"LP.zz\" in if= is not a field of \"LP\"",
+        "hint": "Fields of \"LP\": n, _length.",
+        "suggestion": "did you mean \"LP.n\"?"
+      }
+    ],
+    "mutations.json/expr--a-missing-field-of-a-pool-record-in-a-formula--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"percnt\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"percent\"?"
+      },
+      {
+        "code": "TDC215",
+        "message": "\"R.zz\" in expr= is not a field of \"R\"",
+        "hint": "Fields of \"R\": n.",
+        "suggestion": "did you mean \"R.n\"?"
+      }
+    ],
+    "mutations.json/expr--a-missing-field-of-a-compound-in-a-ternary-branch--garble-value": [
+      {
+        "code": "TDC294",
+        "message": "expr=\"?? 1..x\" is not an expression: Unexpected \"?\" at character 0",
+        "hint": "The same little language as if= — see the expressions reference."
+      }
+    ],
+    "mutations.json/expr--a-record-without-a-field-in-a-condition--garble-value": [
+      {
+        "code": "TDC215",
+        "message": "\"C\" in if= has no value of its own — it is a group of fields",
+        "hint": "Read one of them: C.a, C.b."
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"?? 1..x\": Unexpected \"?\" at character 0",
+        "hint": "See the operator table: https://nickliapin.github.io/tdcv2/docs/core-concepts/output-formatting"
+      }
+    ],
+    "mutations.json/expr--the-fields-of-a-record-in-every-place--garble-value": [
+      {
+        "code": "TDC223",
+        "message": "<pool> count \"?? 1..x\" is not a whole number of members",
+        "hint": "Use a whole number of at least 1 — a pool of nothing has no member to hand out."
+      }
+    ],
+    "mutations.json/expr--a-pad-width-that-is-not-a-number--double-sequence": [
+      {
+        "code": "TDC188",
+        "message": "<pad width=\"abc\"> is not a whole number of characters",
+        "hint": "Write the length the value should reach, e.g. <pad width=\"6\" fill=\"0\">. A longer value is left as it is."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"F\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC188",
+        "message": "<pad width=\"abc\"> is not a whole number of characters",
+        "hint": "Write the length the value should reach, e.g. <pad width=\"6\" fill=\"0\">. A longer value is left as it is."
+      }
+    ],
+    "mutations.json/expr--a-pad-width-with-a-fraction--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"T\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC188",
+        "message": "<pad width=\"2.5\"> is not a whole number of characters",
+        "hint": "Write the length the value should reach, e.g. <pad width=\"6\" fill=\"0\">. A longer value is left as it is."
+      }
+    ],
+    "mutations.json/expr--a-slice-from-a-fraction--garble-value": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC188",
+        "message": "<slice from=\"1.5\"> is not a whole number",
+        "hint": "Positions are whole numbers counted from zero, and to= is not included: <slice from=\"0\" to=\"3\"> keeps three characters. A negative one counts from the end. Leave to= out to keep the rest."
+      }
+    ],
+    "mutations.json/expr--a-slice-with-both-ends-wrong--stray-attribute": [
+      {
+        "code": "TDC188",
+        "message": "<slice from=\"a\"> is not a whole number",
+        "hint": "Positions are whole numbers counted from zero, and to= is not included: <slice from=\"0\" to=\"3\"> keeps three characters. A negative one counts from the end. Leave to= out to keep the rest."
+      },
+      {
+        "code": "TDC188",
+        "message": "<slice to=\"\"> is not a whole number",
+        "hint": "Positions are whole numbers counted from zero, and to= is not included: <slice from=\"0\" to=\"3\"> keeps three characters. A negative one counts from the end. Leave to= out to keep the rest."
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      }
+    ],
+    "mutations.json/expr--a-slice-with-whole-ends--misspell-tag": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <sequence>: \"<gne>\"",
+        "hint": "Allowed inside <sequence>: compute, data, distinct, gen.",
+        "suggestion": "did you mean \"<gen>\"?"
+      }
+    ],
+    "mutations.json/expr--decimals-on-a-bit--drop-attribute": [
+      {
+        "code": "TDC277",
+        "message": "decimals=\"2\" has nothing to round — value=\"bit\" is a 0 or a 1",
+        "hint": "Drop decimals= to keep the flag. For a fraction between the two, name the range: value=\"0..1\" decimals=\"2\"."
+      }
+    ],
+    "mutations.json/expr--decimals-zero-on-a-bit--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"coutn\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"count\"?"
+      }
+    ],
+    "mutations.json/expr--a-range-bound-past-64-bits--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"F\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/expr--a-range-of-the-whole-64-bit-domain--misspell-tag": [],
+    "mutations.json/expr--first-zero-false-that-negative-values-satisfy--garble-value": [
+      {
+        "code": "TDC081",
+        "message": "invalid number range \"?? 1..x\"",
+        "hint": "Expected \"bit\", a single number like \"50\", a list like \"10,20,35\", a range \"MIN..MAX\", or a mix of those: \"0,10..20,99\"."
+      }
+    ],
+    "mutations.json/expr--first-zero-false-that-no-value-satisfies--drop-attribute": [
+      {
+        "code": "TDC279",
+        "message": "first_zero=\"false\" cannot be honoured — no value in \"-50..50\" reaches 4 digits, so every draw has to be padded",
+        "hint": "The widest value the range offers is -50. Widen the range — value=\"1000..9999\" — or drop length=, or allow the zero."
+      }
+    ],
+    "mutations.json/expr--first-zero-false-wider-than-any-range--drop-attribute": [],
+    "mutations.json/expr--a-counter-that-is-not-a-number--garble-value": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC090",
+        "message": "invalid value \"0x10\" — expected a number"
+      },
+      {
+        "code": "TDC090",
+        "message": "invalid step \"abc\" — expected a number"
+      }
+    ],
+    "mutations.json/expr--a-counter-past-64-bits--drop-attribute": [
+      {
+        "code": "TDC309",
+        "message": "<env> has no seed=, so every run draws a different file",
+        "hint": "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, in all five implementations. Leave it out only when fresh data each time is the point."
+      },
+      {
+        "code": "TDC090",
+        "message": "value \"9223372036854775808\" has more digits than a counter can hold",
+        "hint": "A counter counts in units of its last decimal place — the longer of value= and step= — and that number has to fit a signed 64-bit integer: 9223372036854775807 for a whole counter, 92233720368547758.07 for one with two decimals."
+      }
+    ],
+    "mutations.json/expr--a-fractional-counter-past-64-bits--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"loacl\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"local\"?"
+      },
+      {
+        "code": "TDC090",
+        "message": "value \"9000000000000000000\" has more digits than a counter can hold",
+        "hint": "A counter counts in units of its last decimal place — the longer of value= and step= — and that number has to fit a signed 64-bit integer: 9223372036854775807 for a whole counter, 92233720368547758.07 for one with two decimals."
+      }
+    ],
+    "mutations.json/expr--a-counter-written-with-an-exponent--misspell-tag": [
+      {
+        "code": "TDC013",
+        "message": "<lnie> is not allowed directly inside <block>",
+        "hint": "Allowed inside <block>: group, line."
+      }
+    ],
+    "mutations.json/expr--an-include-that-is-no-list--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<data> has no \"colour\" attribute",
+        "hint": "Attributes of <data>: comment, if, name, pair, type."
+      },
+      {
+        "code": "TDC087",
+        "message": "number generator: invalid include \"abc\"",
+        "hint": "Use integers or ranges, e.g. exclude=\"3\" or exclude=\"3,7,40..60\"."
+      }
+    ],
+    "mutations.json/expr--an-exclude-range-the-wrong-way-round--drop-attribute": [
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
+    "mutations.json/expr--an-exclude-that-leaves-nothing--double-sequence": [
+      {
+        "code": "TDC087",
+        "message": "number generator: the range is empty after include/exclude",
+        "hint": "Make sure include/exclude do not remove every value from the range."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"F\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC087",
+        "message": "number generator: the range is empty after include/exclude",
+        "hint": "Make sure include/exclude do not remove every value from the range."
+      }
+    ],
+    "mutations.json/expr--a-pool-member-reads-a-field-its-reference-lacks--double-sequence": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"sku\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"product.price\" in expr= is not a field of \"product\"",
+        "hint": "Fields of \"product\": sku, sku."
+      }
+    ],
+    "mutations.json/expr--a-column-named-like-a-pool-reference-inside-a-pool--move-sequence-last": [
+      {
+        "code": "TDC193",
+        "message": "\"R.product.sku\" — \"R\" has no fields, so this would be printed literally",
+        "hint": "Reference it as ${{R}}. Only a compound or composed <sequence> has fields to address after a dot — a <mix>, a <switch> and a built-in have none."
+      }
+    ],
+    "mutations.json/expr--a-column-named-like-a-pool-member-has-its-own-values--double-sequence": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"color\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      }
+    ],
+    "mutations.json/expr--a-pool-member-named-like-a-column-of-the-run--misspell-tag": [],
+    "mutations.json/expr--a-unique-range-outside-64-bits--drop-attribute": [
+      {
+        "code": "TDC218",
+        "message": "uniq=\"true\" is not allowed on <sequence name=\"A\">: its values cannot be enumerated (type=\"\") — uniq on a simple sequence supports text lists, template packs, file columns, plain integer ranges, regex and advanced_regex patterns",
+        "hint": "A counter never repeats, so build the value around one instead of asking for uniq=: <sequence name=\"Email\"><data>user</data><gen type=\"increment\"/><data>@example.test</data></sequence>. Or draw from something that lists its values — a text list, a value-list pack, a file column, a plain integer range, a regex."
+      },
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
     "mutations.json/expressions--each-names-nothing--misspell-attribute": [
       {
         "code": "TDC015",
@@ -9266,6 +9771,253 @@
       }
     ],
     "mutations.json/imperfections--a-negative-factor-is-not-warned--drop-attribute": [],
+    "mutations.json/list-columns--at-on-a-list-from-a-field--move-sequence-last": [
+      {
+        "code": "TDC240",
+        "message": "\"N\" in expr= is not a sequence declared above this one",
+        "hint": "Declared above: G.",
+        "suggestion": "did you mean \"G\"?"
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-list-from-a-if-branches--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"tpye\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"type\"?"
+      },
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-list-from-a-mix-case--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"percnt\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"percent\"?"
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-list-from-a-nested-case--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"spearator\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"separator\"?"
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-list-from-a-switch-branch--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"cuont\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"count\"?"
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-list-from-a-pool-member--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<mix> has no \"precent\" attribute",
+        "hint": "Attributes of <mix>: comment, flag, name, parent, percent.",
+        "suggestion": "did you mean \"percent\"?"
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-list-from-a-pool-two-down--garble-value": [
+      {
+        "code": "TDC231",
+        "message": "pool \"Q\" is never drawn from",
+        "hint": "A pool is built in full before the first row and kept in memory for the whole run, so an unread one costs its members for nothing. Read it with <gen type=\"pool\" value=\"Q\"/>, or remove it."
+      },
+      {
+        "code": "TDC236",
+        "message": "pool \"P\" draws from \"?? 1..x\", which is not declared above it",
+        "hint": "Pools are built in declaration order, so a pool can only read the pools above it. Move \"?? 1..x\" above \"P\". That order is also why a cycle between pools cannot be written down."
+      },
+      {
+        "code": "TDC224",
+        "message": "<gen type=\"pool\"> draws from \"?? 1..x\", which is not a declared pool",
+        "hint": "Declared pools: Q, P."
+      },
+      {
+        "code": "TDC260",
+        "message": "at() needs a list, and this argument is a single value",
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"R.q.t\" in expr= is not a field of \"R\"",
+        "hint": "Fields of \"R\": q.",
+        "suggestion": "did you mean \"R.q\"?"
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-list-from-a-group-pool-member--drop-attribute": [
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-list-from-a-distinct-member--garble-value": [
+      {
+        "code": "TDC195",
+        "message": "repeat: minimum of \"?? 1..x\" must be a whole number",
+        "hint": "Use repeat=\"3\" for a fixed count or repeat=\"1..5\" for a range (0 to 64)."
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-list-from-a-distinct-field--drop-attribute": [
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-field-without-repeat--garble-value": [
+      {
+        "code": "TDC195",
+        "message": "repeat: minimum of \"?? 1..x\" must be a whole number",
+        "hint": "Use repeat=\"3\" for a fixed count or repeat=\"1..5\" for a range (0 to 64)."
+      },
+      {
+        "code": "TDC260",
+        "message": "at() needs a list, and this argument is a single value",
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-mix-with-text-around-the-list--drop-attribute": [
+      {
+        "code": "TDC309",
+        "message": "<env> has no seed=, so every run draws a different file",
+        "hint": "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, in all five implementations. Leave it out only when fresh data each time is the point."
+      },
+      {
+        "code": "TDC260",
+        "message": "at() needs a list, and this argument is a single value",
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-glued-value--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"percnt\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"percent\"?"
+      },
+      {
+        "code": "TDC260",
+        "message": "at() needs a list, and this argument is a single value",
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-case-with-an-empty-literal--drop-gen": [
+      {
+        "code": "TDC260",
+        "message": "at() needs a list, and this argument is a single value",
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
+      }
+    ],
+    "mutations.json/list-columns--at-in-a-distribution-parameter--drop-attribute": [
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      }
+    ],
+    "mutations.json/list-columns--a-distribution-parameter-reads-a-per-row-pool--drop-attribute": [],
+    "mutations.json/list-columns--at-in-a-pool-filter--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"t\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC260",
+        "message": "at() needs a list, and this argument is a single value",
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
+      }
+    ],
+    "mutations.json/list-columns--at-in-a-pool-filter-on-a-single-value--double-sequence": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"t\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC260",
+        "message": "at() needs a list, and this argument is a single value",
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
+      }
+    ],
+    "mutations.json/list-columns--renew-with-an-unknown-function--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"G\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC257",
+        "message": "unknown function \"cuont\" in a renew= expression",
+        "hint": "Available: abs, acos, acosh, asin, asinh, at, atan, atan2, atanh, beta, cbrt, ceil, clamp, contains, cos, cosh, count, degrees, digamma, ends_with, erf, erfc, exp, expm1, floor, gamma, gauss, hash, hypot, is_empty, join, len, lerp, lgamma, log, log10, log1p, log2, lower, max, mean, median, min, noise, pow, prev, radians, round, sign, sin, sinh, split, sqrt, starts_with, stddev, sum, tan, tanh, trunc, upper, zeta.",
+        "suggestion": "did you mean \"count\"?"
+      }
+    ],
+    "mutations.json/list-columns--renew-that-does-not-parse--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"valeu\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"value\"?"
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid renew= expression \"G ==== 1\": Expected expression after === at character 5",
+        "hint": "See the operator table: https://nickliapin.github.io/tdcv2/docs/core-concepts/output-formatting"
+      },
+      {
+        "code": "TDC050",
+        "message": "<gen type=\"text\"> requires a \"value\" attribute",
+        "hint": "Provide comma-separated values, e.g. value=\"Male,Female\"."
+      }
+    ],
+    "mutations.json/list-columns--renew-with-at-on-a-single-value--drop-gen": [
+      {
+        "code": "TDC260",
+        "message": "at() needs a list, and this argument is a single value",
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
+      },
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"v\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/list-columns--renew-with-at-on-a-list--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"v\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/list-columns--a-list-field-of-a-row-pool-member-from-a-mix--drop-gen": [
+      {
+        "code": "TDC321",
+        "message": "${{P.t}} can be a list on one member of \"P\", so outside an each over the pool it is a list of lists",
+        "hint": "Print it inside <line each=\"P\">, where it is one member's list."
+      }
+    ],
+    "mutations.json/list-columns--a-named-list-field-of-a-row-pool-member--stray-attribute": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      },
+      {
+        "code": "TDC321",
+        "message": "${{P.s.a}} can be a list on one member of \"P\", so outside an each over the pool it is a list of lists",
+        "hint": "Print it inside <line each=\"P\">, where it is one member's list."
+      }
+    ],
     "mutations.json/misplaced-attrs--parent-on-a-gen-instead-of-its-sequence--misspell-tag": [
       {
         "code": "TDC015",
@@ -10597,6 +11349,34 @@
         "hint": "A walked row draws nothing — its values are decided by its position — so there is no draw for distinct= to make without replacement. Remove distinct=, or remove order=\"sequential\" so the row draws its values."
       }
     ],
+    "mutations.json/series--peak-at-hint-counts-rows-from-0--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"paek_at\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"peak_at\"?"
+      }
+    ],
+    "mutations.json/series--phase-hint-counts-rows-from-0--drop-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"phase\" attribute",
+        "hint": "A seasonal wave is shifted with peak_at=, which names the ROW the wave peaks on, counted from 0, rather than an angle: peak_at=\"181\" over period=\"365\" puts the peak at the first of July."
+      }
+    ],
+    "mutations.json/series--two-waves-one-peak-hint-counts-rows-from-0--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"amlpitude\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"amplitude\"?"
+      },
+      {
+        "code": "TDC304",
+        "message": "peak_at=\"5\" has 1 entries and period= has 2 — they describe the same waves",
+        "hint": "One peak_at per period: period=\"7,365\" peak_at=\"5,181\"."
+      }
+    ],
     "mutations.json/shares--share-below-one-row-in-a-switch-branch--garble-value": [
       {
         "code": "TDC051",
@@ -11582,6 +12362,1179 @@
         "code": "TDC218",
         "message": "uniq=\"true\" is not allowed on <sequence name=\"A\">: it holds a service's answer (type=\"http\"), which can be neither drawn again nor moved to another row",
         "hint": "Write uniq=\"true\" on an http sequence of its own — the run then checks every answer and stops at the first repeat — and build the composed value from it."
+      }
+    ],
+    "mutations.json/uniq-draw--a-uniq-counter-that-never-moves--move-sequence-last": [
+      {
+        "code": "TDC218",
+        "message": "uniq=\"true\" is not allowed on <sequence name=\"B\">: a counter with step=\"0\" gives every row the same number",
+        "hint": "Give the counter a step other than zero, or drop uniq=."
+      },
+      {
+        "code": "TDC218",
+        "message": "uniq=\"true\" is not allowed on <sequence name=\"A\">: a counter with step=\"0\" gives every row the same number",
+        "hint": "Give the counter a step other than zero, or drop uniq=."
+      }
+    ],
+    "mutations.json/uniq-draw--a-uniq-counter-holds-no-column--drop-gen": [
+      {
+        "code": "TDC299",
+        "message": "uniq on \"B\" costs about 477 MB at 2,000,000 rows — memory that follows the row count",
+        "hint": "Never repeating a value means remembering every one taken, so this sequence runs in memory whatever mode= asks for. About 250 bytes a value, measured; a compound measures higher. A compound whose fields are all type=\"text\" is the exception: it is laid out on disk."
+      },
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"B\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/validator--single-quoted-attributes-are-the-same-attributes--move-sequence-last": [],
+    "mutations.json/validator--a-single-quoted-type-still-owns-its-attributes--double-sequence": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"step\" attribute",
+        "hint": "\"step\" belongs to type=\"date\", type=\"decrement\", type=\"increment\" — a type=\"text\" generator ignores it."
+      },
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"step\" attribute",
+        "hint": "\"step\" belongs to type=\"date\", type=\"decrement\", type=\"increment\" — a type=\"text\" generator ignores it."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      }
+    ],
+    "mutations.json/validator--a-self-closed-line-is-an-empty-line--garble-value": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      }
+    ],
+    "mutations.json/validator--a-self-closed-group-holds-no-lines--drop-attribute": [
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
+    "mutations.json/validator--self-closed-branches-are-empty-branches--garble-value": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      }
+    ],
+    "mutations.json/validator--a-self-closed-mix-has-no-cases--drop-attribute": [
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      },
+      {
+        "code": "TDC120",
+        "message": "<mix> has no <case> children",
+        "hint": "Add at least one <case>...</case> inside <mix>."
+      }
+    ],
+    "mutations.json/validator--a-self-closed-mix-inside-a-case-has-no-cases--drop-attribute": [
+      {
+        "code": "TDC309",
+        "message": "<env> has no seed=, so every run draws a different file",
+        "hint": "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, in all five implementations. Leave it out only when fresh data each time is the point."
+      },
+      {
+        "code": "TDC120",
+        "message": "<mix> has no <case> children",
+        "hint": "Add at least one <case>...</case> inside <mix>."
+      }
+    ],
+    "mutations.json/validator--a-self-closed-switch-has-no-entries--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"N\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC135",
+        "message": "<switch> has no entries",
+        "hint": "Add a <map>KEY:VALUE, …</map> table and/or <case is=\"…\">…</case> entries."
+      }
+    ],
+    "mutations.json/validator--self-closed-groups-of-sequences-wrap-nothing--drop-attribute": [
+      {
+        "code": "TDC309",
+        "message": "<env> has no seed=, so every run draws a different file",
+        "hint": "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, in all five implementations. Leave it out only when fresh data each time is the point."
+      },
+      {
+        "code": "TDC221",
+        "message": "<uniq> wraps no sequences — a group constrains its members against each other, so it does nothing here",
+        "hint": "Put at least two <sequence> members in it, or drop the wrapper and write uniq=\"true\" on the one sequence — that draws without replacement."
+      },
+      {
+        "code": "TDC221",
+        "message": "<distinct> wraps no sequences — a group constrains its members against each other, so it does nothing here",
+        "hint": "Put at least two <sequence> members in it, or drop the wrapper: there is nothing for a single value to differ from."
+      }
+    ],
+    "mutations.json/validator--a-self-closed-pool-is-never-drawn-from--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<pool> has no \"conut\" attribute",
+        "hint": "Attributes of <pool>: comment, count, name, per, renew.",
+        "suggestion": "did you mean \"count\"?"
+      },
+      {
+        "code": "TDC222",
+        "message": "<pool name=\"P\"> has no count",
+        "hint": "count is how many members the table holds — thirty doctors for two thousand patients: count=\"30\"."
+      },
+      {
+        "code": "TDC231",
+        "message": "pool \"P\" is never drawn from",
+        "hint": "A pool is built in full before the first row and kept in memory for the whole run, so an unread one costs its members for nothing. Read it with <gen type=\"pool\" value=\"P\"/>, or remove it."
+      }
+    ],
+    "mutations.json/validator--an-assert-with-a-closing-tag-is-checked--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"N\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC266",
+        "message": "<assert that=\"N == 7\"> has no message — says= is required",
+        "hint": "When this fails, says= is what the reader is told. An expression alone leaves them to work out what it was for, months later, in a CI log."
+      }
+    ],
+    "mutations.json/validator--an-assert-holds-nothing--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"N\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC010",
+        "message": "unknown child of <assert>: \"<line>\"",
+        "hint": "<assert> holds nothing: its condition goes in that= or each=, its message in says=."
+      }
+    ],
+    "mutations.json/validator--uniq-takes-true-or-false--drop-attribute": [
+      {
+        "code": "TDC309",
+        "message": "<env> has no seed=, so every run draws a different file",
+        "hint": "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, in all five implementations. Leave it out only when fresh data each time is the point."
+      },
+      {
+        "code": "TDC289",
+        "message": "\"uniq\" takes true or false, not \"yes\"",
+        "hint": "uniq=\"true\" gives every row a value no other row has. Omit it, or write uniq=\"false\"."
+      }
+    ],
+    "mutations.json/validator--uniq-is-read-in-any-case--double-sequence": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"B\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      }
+    ],
+    "mutations.json/validator--uniq-with-nothing-in-it--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"tpye\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"type\"?"
+      },
+      {
+        "code": "TDC289",
+        "message": "\"uniq\" takes true or false, not \"\"",
+        "hint": "uniq=\"true\" gives every row a value no other row has. Omit it, or write uniq=\"false\"."
+      },
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
+    "mutations.json/validator--cycle-takes-true-or-false--drop-attribute": [
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC289",
+        "message": "\"cycle\" takes true or false, not \"no\"",
+        "hint": "cycle=\"false\" stops the run when an order=\"sequential\" list has no value left; cycle=\"true\", which is also what leaving it out means, starts the list again."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"A\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/validator--cycle-on-a-date-takes-true-or-false--drop-attribute": [
+      {
+        "code": "TDC289",
+        "message": "\"cycle\" takes true or false, not \"False\"",
+        "hint": "cycle=\"false\" stops the run when an order=\"sequential\" list has no value left; cycle=\"true\", which is also what leaving it out means, starts the list again."
+      }
+    ],
+    "mutations.json/validator--a-case-marked-anomalous-takes-true-or-false--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<mix> has no \"if\" attribute",
+        "hint": "Attributes of <mix>: comment, flag, name, parent, percent."
+      },
+      {
+        "code": "TDC289",
+        "message": "\"anomaly\" takes true or false, not \"yes\"",
+        "hint": "anomaly=\"true\" on a <case> marks its rows in the column flag= names. Omit it, or write anomaly=\"false\"."
+      }
+    ],
+    "mutations.json/validator--timeseries-levels-are-numbers--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<line> has no \"colour\" attribute",
+        "hint": "Attributes of <line>: comment, each, if."
+      },
+      {
+        "code": "TDC090",
+        "message": "invalid base \"x\" — expected a number"
+      },
+      {
+        "code": "TDC090",
+        "message": "invalid trend \"up\" — expected a number"
+      },
+      {
+        "code": "TDC090",
+        "message": "invalid noise \"some\" — expected a number"
+      }
+    ],
+    "mutations.json/validator--timeseries-waves-are-numbers--drop-attribute": [
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC090",
+        "message": "invalid period \"7,x\" — expected numbers separated by commas"
+      },
+      {
+        "code": "TDC193",
+        "message": "\"A\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/validator--a-timeseries-amplitude-is-a-number--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"A\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/validator--timeseries-noise-is-not-negative--stray-attribute": [
+      {
+        "code": "TDC090",
+        "message": "invalid noise \"-1\" — expected a number, zero or more"
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      }
+    ],
+    "mutations.json/validator--a-timeseries-period-is-not-negative--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<line> has no \"uniq\" attribute",
+        "hint": "Attributes of <line>: comment, each, if.",
+        "suggestion": "did you mean \"if\"?"
+      },
+      {
+        "code": "TDC090",
+        "message": "invalid period \"-5\" — expected a number, zero or more"
+      }
+    ],
+    "mutations.json/validator--blank-timeseries-levels-are-defaults--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"bsae\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"base\"?"
+      }
+    ],
+    "mutations.json/validator--anomaly-factor-is-a-number--drop-attribute": [
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC090",
+        "message": "invalid anomaly_factor \"x\" — expected a number"
+      },
+      {
+        "code": "TDC193",
+        "message": "\"A\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/validator--an-unknown-engine--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<data> has no \"percnt\" attribute",
+        "hint": "Attributes of <data>: comment, if, name, pair, type."
+      },
+      {
+        "code": "TDC338",
+        "message": "invalid engine \"4\" — expected \"1\" (in-memory), \"2\" (streaming), or \"3\" (exact-on-disk)",
+        "hint": "Leave engine= out and the run picks one from the config."
+      }
+    ],
+    "mutations.json/validator--an-unknown-mode--misspell-tag": [
+      {
+        "code": "TDC338",
+        "message": "invalid mode \"fast\" — expected \"memory\", \"disk\" or \"sequential\"",
+        "hint": "disk is the default and picks an engine from the config. memory holds the whole run at once; sequential computes rows strictly in order, which is what prev() needs."
+      },
+      {
+        "code": "TDC010",
+        "message": "unknown child of <sequence>: \"<gne>\"",
+        "hint": "Allowed inside <sequence>: compute, data, distinct, gen.",
+        "suggestion": "did you mean \"<gen>\"?"
+      }
+    ],
+    "mutations.json/validator--a-mode-is-read-as-written--garble-value": [
+      {
+        "code": "TDC338",
+        "message": "invalid mode \"Memory\" — expected \"memory\", \"disk\" or \"sequential\"",
+        "hint": "disk is the default and picks an engine from the config. memory holds the whole run at once; sequential computes rows strictly in order, which is what prev() needs."
+      },
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      }
+    ],
+    "mutations.json/validator--an-engine-that-cannot-keep-the-order--double-sequence": [
+      {
+        "code": "TDC338",
+        "message": "engine=\"2\" contradicts mode=\"sequential\"",
+        "hint": "Rows must be computed in order, and only engine 1 does that. Drop one of the two."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"N\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      }
+    ],
+    "mutations.json/validator--blank-engine-and-mode-are-absent--misspell-tag": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <sequence>: \"<gne>\"",
+        "hint": "Allowed inside <sequence>: compute, data, distinct, gen.",
+        "suggestion": "did you mean \"<gen>\"?"
+      }
+    ],
+    "mutations.json/validator--prev-inside-a-pool--double-sequence": [
+      {
+        "code": "TDC331",
+        "message": "prev() cannot be read inside a <pool> — a member of a pool has no row before it",
+        "hint": "Compute the lookback in a <sequence> of <env>, outside the pool, where mode=\"sequential\" gives every row the one before it."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"R\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      }
+    ],
+    "mutations.json/validator--prev-inside-a-per-row-pool--misspell-tag": [],
+    "mutations.json/validator--a-formula-in-a-group-pool-sees-only-the-key--garble-value": [
+      {
+        "code": "TDC240",
+        "message": "\"Oth\" in expr= is not a sequence declared above this one",
+        "hint": "Declared above: Day."
+      }
+    ],
+    "mutations.json/validator--a-formula-in-a-pool-sees-no-column--stray-attribute": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"Oth\" in expr= is not a sequence declared above this one",
+        "hint": "A formula is computed from columns that already exist, so the columns it reads have to come first."
+      }
+    ],
+    "mutations.json/validator--a-switch-in-a-group-pool-sees-only-the-key--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<switch> has no \"naem\" attribute",
+        "hint": "Attributes of <switch>: comment, name, on.",
+        "suggestion": "did you mean \"name\"?"
+      },
+      {
+        "code": "TDC030",
+        "message": "<switch> is missing a required \"name\" attribute",
+        "hint": "Every switch needs a unique name for interpolation, e.g. <switch name=\"Gender\">."
+      },
+      {
+        "code": "TDC134",
+        "message": "<switch on=\"Oth\"> refers to an unknown sequence",
+        "hint": "The `on` subject must be a sequence declared earlier in the same <env>."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"G.x\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/validator--a-switch-in-a-pool-sees-no-column--misspell-tag": [],
+    "mutations.json/validator--a-date-offset-in-a-group-pool-sees-only-the-key--misspell-tag": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <sequence>: \"<gne>\"",
+        "hint": "Allowed inside <sequence>: compute, data, distinct, gen.",
+        "suggestion": "did you mean \"<gen>\"?"
+      },
+      {
+        "code": "TDC240",
+        "message": "of=\"Dt\" is not a sequence declared above this one",
+        "hint": "Declared above: Day.",
+        "suggestion": "did you mean \"Day\"?"
+      }
+    ],
+    "mutations.json/validator--a-date-offset-in-a-pool-sees-no-column--misspell-tag": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <sequence>: \"<gne>\"",
+        "hint": "Allowed inside <sequence>: compute, data, distinct, gen.",
+        "suggestion": "did you mean \"<gen>\"?"
+      },
+      {
+        "code": "TDC240",
+        "message": "of=\"Dt\" is not a sequence declared above this one",
+        "hint": "A date is measured from a column that already exists, so the column it reads has to come first."
+      }
+    ],
+    "mutations.json/validator--a-parent-in-a-group-pool-sees-only-the-key--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<line> has no \"colour\" attribute",
+        "hint": "Attributes of <line>: comment, each, if."
+      },
+      {
+        "code": "TDC035",
+        "message": "parent sequence \"Oth\" is not declared before this sequence",
+        "hint": "Parent sequences must be declared earlier in the same <env>. Forward references and cycles are not supported."
+      }
+    ],
+    "mutations.json/validator--a-parent-in-a-pool-sees-no-column--drop-attribute": [
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC035",
+        "message": "parent sequence \"Oth\" is not declared before this sequence",
+        "hint": "Parent sequences must be declared earlier in the same <env>. Forward references and cycles are not supported."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"R.x\" — \"R\" has no fields, so this would be printed literally",
+        "hint": "Reference it as ${{R}}. Only a compound or composed <sequence> has fields to address after a dot — a <mix>, a <switch> and a built-in have none."
+      }
+    ],
+    "mutations.json/validator--a-distribution-parameter-in-a-group-pool-sees-only-the-key--double-sequence": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"Dt\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"Oth\" in mean= is not a sequence declared above this one",
+        "hint": "Declared above: Day."
+      }
+    ],
+    "mutations.json/validator--a-distribution-parameter-in-a-pool-sees-no-column--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"Oth\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"Oth\" in mean= is not a sequence declared above this one",
+        "hint": "A parameter reads columns that already exist, so the columns it reads have to come first."
+      }
+    ],
+    "mutations.json/validator--a-checksum-in-a-group-pool-sees-only-the-key--double-sequence": [
+      {
+        "code": "TDC182",
+        "message": "<field name=\"Oth\"> refers to a value that is not in scope"
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"x\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC182",
+        "message": "<field name=\"Oth\"> refers to a value that is not in scope"
+      }
+    ],
+    "mutations.json/validator--a-checksum-in-a-pool-sees-no-column--garble-value": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC182",
+        "message": "<field name=\"Oth\"> refers to a value that is not in scope"
+      }
+    ],
+    "mutations.json/validator--an-address-in-a-group-pool-sees-only-the-key--double-sequence": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"Dt\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"Oth\" in value= is not a sequence declared above this one",
+        "hint": "Declared above: Day."
+      }
+    ],
+    "mutations.json/validator--an-address-in-a-pool-sees-no-column--garble-value": [
+      {
+        "code": "TDC081",
+        "message": "invalid number range \"?? 1..x\"",
+        "hint": "Expected \"bit\", a single number like \"50\", a list like \"10,20,35\", a range \"MIN..MAX\", or a mix of those: \"0,10..20,99\"."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"Oth\" in value= is not a sequence declared above this one",
+        "hint": "An address is looked up with the values of columns that already exist, so the columns it reads have to come first."
+      }
+    ],
+    "mutations.json/validator--a-case-in-a-group-pool-sees-only-the-key--misspell-tag": [
+      {
+        "code": "TDC193",
+        "message": "\"Oth\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      },
+      {
+        "code": "TDC013",
+        "message": "<lnie> is not allowed directly inside <block>",
+        "hint": "Allowed inside <block>: group, line."
+      }
+    ],
+    "mutations.json/validator--a-case-in-a-pool-sees-no-column--garble-value": [
+      {
+        "code": "TDC081",
+        "message": "invalid number range \"?? 1..x\"",
+        "hint": "Expected \"bit\", a single number like \"50\", a list like \"10,20,35\", a range \"MIN..MAX\", or a mix of those: \"0,10..20,99\"."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"Oth\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/validator--members-of-a-group-pool-read-its-key--drop-attribute": [
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
+    "mutations.json/validator--members-of-a-per-row-pool-read-the-row--double-sequence": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"Dt\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      }
+    ],
+    "mutations.json/validator--a-case-in-a-pool-reads-the-members-above--garble-value": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC193",
+        "message": "\"y\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/validator--an-address-of-a-column-nobody-declared--drop-attribute": [
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      },
+      {
+        "code": "TDC263",
+        "message": "${{…}} in value= is not expanded — the braces are literal text here",
+        "hint": "Interpolation reaches the text inside the <data> of a <line>, a <case> or a <default>, and <gen type=\"template\" value=>. To make one column depend on another, read it in an if= condition, or build the value in a <compute> sequence."
+      }
+    ],
+    "mutations.json/validator--an-address-of-a-column-declared-below--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"naem\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq.",
+        "suggestion": "did you mean \"name\"?"
+      },
+      {
+        "code": "TDC240",
+        "message": "\"Brand\" in value= is not a sequence declared above this one",
+        "hint": "An address is looked up with the values of columns that already exist, so the columns it reads have to come first."
+      },
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"Brand\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/validator--the-if-of-an-each-line-cannot-read-last--drop-attribute": [
+      {
+        "code": "TDC050",
+        "message": "<gen type=\"text\"> requires a \"value\" attribute",
+        "hint": "Provide comma-separated values, e.g. value=\"Male,Female\"."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"Orders._last\" cannot be read here — it counts the elements this if= lets through",
+        "hint": "Read it in the <data> of the line, or in the if= of a <line> inside <group each=\"Orders\">."
+      }
+    ],
+    "mutations.json/validator--the-if-of-an-each-line-cannot-read-first--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"vlaue\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"value\"?"
+      },
+      {
+        "code": "TDC050",
+        "message": "<gen type=\"text\"> requires a \"value\" attribute",
+        "hint": "Provide comma-separated values, e.g. value=\"Male,Female\"."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"Orders._first\" cannot be read here — it counts the elements this if= lets through",
+        "hint": "Read it in the <data> of the line, or in the if= of a <line> inside <group each=\"Orders\">."
+      }
+    ],
+    "mutations.json/validator--the-if-of-an-each-line-cannot-read-item--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"if\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"Orders._item\" cannot be read here — it counts the elements this if= lets through",
+        "hint": "Read it in the <data> of the line, or in the if= of a <line> inside <group each=\"Orders\">."
+      }
+    ],
+    "mutations.json/validator--the-if-of-an-each-group-cannot-read-last--double-sequence": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"Orders\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"Orders._last\" cannot be read here — it counts the elements this if= lets through",
+        "hint": "Read it in the <data> of the line, or in the if= of a <line> inside <group each=\"Orders\">."
+      }
+    ],
+    "mutations.json/validator--a-quoted-value-that-never-comes-up--garble-value": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"?? 1..x\": Unexpected \"?\" at character 0",
+        "hint": "See the operator table: https://nickliapin.github.io/tdcv2/docs/core-concepts/output-formatting"
+      },
+      {
+        "code": "TDC216",
+        "message": "\"G\" never produces \"Mal\", so this branch is taken on no row",
+        "hint": "\"G\" produces: Male, Female.",
+        "suggestion": "did you mean \"Male\"?"
+      }
+    ],
+    "mutations.json/validator--a-quoted-value-on-the-left--misspell-tag": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <env>: \"<sqeuence>\"",
+        "hint": "Allowed inside <env>: after, after_block, after_line, assert, before, before_block, … (9 more).",
+        "suggestion": "did you mean \"<sequence>\"?"
+      },
+      {
+        "code": "TDC193",
+        "message": "\"G\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/validator--a-quoted-value-never-equal-is-every-row--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"cuont\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"count\"?"
+      },
+      {
+        "code": "TDC216",
+        "message": "\"G\" never produces \"Mal\", so this branch is taken on every row",
+        "hint": "\"G\" produces: Male, Female.",
+        "suggestion": "did you mean \"Male\"?"
+      }
+    ],
+    "mutations.json/validator--a-quoted-value-that-comes-up--garble-value": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"?? 1..x\": Unexpected \"?\" at character 0",
+        "hint": "See the operator table: https://nickliapin.github.io/tdcv2/docs/core-concepts/output-formatting"
+      }
+    ],
+    "mutations.json/validator--an-empty-pair-of-quotes-asks-for-a-blank-cell--double-sequence": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"G\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      }
+    ],
+    "mutations.json/validator--a-quoted-number-is-compared-as-the-operator-does--double-sequence": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"I\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC216",
+        "message": "\"I\" never produces \"01\", so this branch is taken on no row",
+        "hint": "\"I\" produces: 1, 2.",
+        "suggestion": "did you mean \"1\"?"
+      }
+    ],
+    "mutations.json/validator--a-filter-on-a-quoted-value-no-member-holds--misspell-tag": [
+      {
+        "code": "TDC225",
+        "message": "filter=\"f == 'West'\" can never match — no member of pool \"P\" holds \"f\" = \"West\"",
+        "hint": "\"f\" is drawn from: North, South. A filter narrows the members a row may draw from, and every row would be left with none."
+      },
+      {
+        "code": "TDC013",
+        "message": "<lnie> is not allowed directly inside <block>",
+        "hint": "Allowed inside <block>: group, line."
+      }
+    ],
+    "mutations.json/validator--a-filter-with-the-quoted-value-first--garble-value": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC225",
+        "message": "filter=\"'West' == f\" can never match — no member of pool \"P\" holds \"f\" = \"West\"",
+        "hint": "\"f\" is drawn from: North, South. A filter narrows the members a row may draw from, and every row would be left with none."
+      }
+    ],
+    "mutations.json/validator--a-quoted-value-is-never-a-column--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"vaule\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"value\"?"
+      },
+      {
+        "code": "TDC050",
+        "message": "<gen type=\"text\"> requires a \"value\" attribute",
+        "hint": "Provide comma-separated values, e.g. value=\"Male,Female\"."
+      }
+    ],
+    "mutations.json/validator--a-filter-on-a-quoted-value-a-member-may-hold--misspell-tag": [
+      {
+        "code": "TDC013",
+        "message": "<lnie> is not allowed directly inside <block>",
+        "hint": "Allowed inside <block>: group, line."
+      }
+    ],
+    "mutations.json/validator--a-parent-with-nothing-after-the-dot--drop-gen": [
+      {
+        "code": "TDC034",
+        "message": "invalid parent reference \"G.\"",
+        "hint": "Syntax: parent=\"ParentName\" or parent=\"ParentName.Value\"."
+      },
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"A\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/validator--an-empty-tdc-before-the-real-one--misspell-tag": [],
+    "mutations.json/validator--an-env-outside-tdc--double-sequence": [
+      {
+        "code": "TDC013",
+        "message": "<env> stands outside <tdc>, where nothing reads it",
+        "hint": "A file holds one <tdc>, with everything inside it. Move <env> into it."
+      }
+    ],
+    "mutations.json/validator--a-uniq-record-of-text-lists-holds-no-column--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"valeu\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"value\"?"
+      },
+      {
+        "code": "TDC050",
+        "message": "<gen type=\"text\"> requires a \"value\" attribute",
+        "hint": "Provide comma-separated values, e.g. value=\"Male,Female\"."
+      }
+    ],
+    "mutations.json/validator--a-uniq-record-in-the-memory-engine-holds-its-column--double-sequence": [
+      {
+        "code": "TDC299",
+        "message": "uniq on \"A\" costs about 48 MB at 200,000 rows — memory that follows the row count",
+        "hint": "The in-memory engine was asked for, and it holds the whole column. About 250 bytes a value, measured; a compound measures higher. Without mode= and engine= this compound is laid out on disk, in memory that does not follow the row count."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC299",
+        "message": "uniq on \"A\" costs about 48 MB at 200,000 rows — memory that follows the row count",
+        "hint": "The in-memory engine was asked for, and it holds the whole column. About 250 bytes a value, measured; a compound measures higher. Without mode= and engine= this compound is laid out on disk, in memory that does not follow the row count."
+      }
+    ],
+    "mutations.json/validator--a-uniq-record-with-a-number-holds-its-column--double-sequence": [
+      {
+        "code": "TDC299",
+        "message": "uniq on \"A\" costs about 48 MB at 200,000 rows — memory that follows the row count",
+        "hint": "Never repeating a value means remembering every one taken, so this sequence runs in memory whatever mode= asks for. About 250 bytes a value, measured; a compound measures higher. A compound whose fields are all type=\"text\" is the exception: it is laid out on disk."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC299",
+        "message": "uniq on \"A\" costs about 48 MB at 200,000 rows — memory that follows the row count",
+        "hint": "Never repeating a value means remembering every one taken, so this sequence runs in memory whatever mode= asks for. About 250 bytes a value, measured; a compound measures higher. A compound whose fields are all type=\"text\" is the exception: it is laid out on disk."
+      }
+    ],
+    "mutations.json/validator--a-walk-that-ends-before-the-rows-do--drop-attribute": [
+      {
+        "code": "TDC309",
+        "message": "<env> has no seed=, so every run draws a different file",
+        "hint": "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, in all five implementations. Leave it out only when fresh data each time is the point."
+      },
+      {
+        "code": "TDC340",
+        "message": "cycle=\"false\" ends the walk after 3 values, so row 4 of 200000 has none",
+        "hint": "Ask for 3 with count=, lengthen the list, or drop cycle=\"false\" and the walk starts again from the first value."
+      }
+    ],
+    "mutations.json/validator--a-walk-as-long-as-the-run--drop-attribute": [
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
+    "mutations.json/validator--a-walk-that-may-start-again--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"odrer\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"order\"?"
+      }
+    ],
+    "mutations.json/validator--a-walk-under-a-repeat-takes-several-a-row--misspell-tag": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <env>: \"<sqeuence>\"",
+        "hint": "Allowed inside <env>: after, after_block, after_line, assert, before, before_block, … (9 more).",
+        "suggestion": "did you mean \"<sequence>\"?"
+      },
+      {
+        "code": "TDC193",
+        "message": "\"A\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/validator--a-walk-of-a-date-range-that-ends-early--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"vlaue\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"value\"?"
+      }
+    ],
+    "mutations.json/validator--a-walk-of-an-open-date-range-never-ends--drop-attribute": [],
+    "mutations.json/validator--a-walk-in-a-record-ends-as-early--drop-gen": [
+      {
+        "code": "TDC340",
+        "message": "cycle=\"false\" ends the walk after 2 values, so row 3 of 4 has none",
+        "hint": "Ask for 2 with count=, lengthen the list, or drop cycle=\"false\" and the walk starts again from the first value."
+      }
+    ],
+    "mutations.json/validator--a-walk-in-a-composed-value-ends-as-early--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"A\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/validator--a-walk-under-a-parent-is-left-to-the-run--move-sequence-last": [
+      {
+        "code": "TDC035",
+        "message": "parent sequence \"G\" is not declared before this sequence",
+        "hint": "Parent sequences must be declared earlier in the same <env>. Forward references and cycles are not supported."
+      }
+    ],
+    "mutations.json/validator--a-walk-in-a-pool-is-as-long-as-the-pool--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<pool> has no \"percnt\" attribute",
+        "hint": "Attributes of <pool>: comment, count, name, per, renew.",
+        "suggestion": "did you mean \"per\"?"
+      },
+      {
+        "code": "TDC340",
+        "message": "cycle=\"false\" ends the walk after 3 values, so member 4 of 5 has none",
+        "hint": "Ask for 3 with count=, lengthen the list, or drop cycle=\"false\" and the walk starts again from the first value."
+      }
+    ],
+    "mutations.json/validator--a-walk-in-a-small-pool-of-a-long-run--drop-attribute": [
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"A.n\" — \"A\" has no fields, so this would be printed literally",
+        "hint": "Reference it as ${{A}}. Only a compound or composed <sequence> has fields to address after a dot — a <mix>, a <switch> and a built-in have none."
+      }
+    ],
+    "mutations.json/validator--a-walk-without-a-count-has-ten-rows--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"A\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/validator--a-uniq-group-that-cannot-reach-the-count--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"A\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/validator--a-uniq-group-that-just-reaches-the-count--stray-attribute": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      }
+    ],
+    "mutations.json/validator--a-uniq-group-over-a-range--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"percnt\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"percent\"?"
+      }
+    ],
+    "mutations.json/validator--a-uniq-group-that-cannot-be-counted--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<line> has no \"colour\" attribute",
+        "hint": "Attributes of <line>: comment, each, if."
+      }
+    ],
+    "mutations.json/validator--an-address-with-a-column-in-it-cannot-be-a-field-of-a-record--drop-attribute": [
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC295",
+        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot be a field of a compound <sequence>",
+        "hint": "Declare it as a <sequence> of its own and put it into the record where the record is printed: <data>${{Model}}</data>."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"B\" in value= is not a sequence declared above this one",
+        "hint": "An address is looked up with the values of columns that already exist, so the columns it reads have to come first."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"B\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output.",
+        "suggestion": "did you mean \"A\"?"
+      }
+    ],
+    "mutations.json/validator--an-address-with-a-column-in-it-cannot-be-a-part-of-a-value--garble-value": [
+      {
+        "code": "TDC071",
+        "message": "unknown template path \"?? 1..x\"",
+        "hint": "Known paths: person.male.firstName, person.female.firstName, person.lastName, person.male.diagnosis, person.female.diagnosis, person.gender, … (3 more)."
+      }
+    ],
+    "mutations.json/validator--an-address-with-a-column-in-it-cannot-be-an-if-branch--drop-attribute": [
+      {
+        "code": "TDC295",
+        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot carry if=",
+        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
+      },
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
+    "mutations.json/validator--an-address-with-a-column-in-it-cannot-be-the-fallback-branch--misspell-tag": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <env>: \"<sqeuence>\"",
+        "hint": "Allowed inside <env>: after, after_block, after_line, assert, before, before_block, … (9 more).",
+        "suggestion": "did you mean \"<sequence>\"?"
+      },
+      {
+        "code": "TDC295",
+        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot be the fallback branch of a conditional sequence",
+        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"B\" in value= is not a sequence declared above this one",
+        "hint": "An address is looked up with the values of columns that already exist, so the columns it reads have to come first."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"B\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output.",
+        "suggestion": "did you mean \"A\"?"
+      }
+    ],
+    "mutations.json/validator--an-address-with-a-column-in-it-cannot-be-a-case-of-a-mix--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"B\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC295",
+        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot sit inside a <case>",
+        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
+      }
+    ],
+    "mutations.json/validator--an-address-with-a-column-in-it-cannot-be-a-default-of-a-switch--garble-value": [
+      {
+        "code": "TDC134",
+        "message": "<switch on=\"?? 1..x\"> refers to an unknown sequence",
+        "hint": "The `on` subject must be a sequence declared earlier in the same <env>."
+      },
+      {
+        "code": "TDC295",
+        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot sit inside a <case>",
+        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
+      }
+    ],
+    "mutations.json/validator--a-column-of-its-own-may-have-one-and-a-case-reads-it--double-sequence": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"B\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      }
+    ],
+    "mutations.json/validator--a-count-in-powers-of-ten-is-not-a-whole-number--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"sede\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"seed\"?"
+      },
+      {
+        "code": "TDC020",
+        "message": "invalid count \"1e3\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC309",
+        "message": "<env> has no seed=, so every run draws a different file",
+        "hint": "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, in all five implementations. Leave it out only when fresh data each time is the point."
+      }
+    ],
+    "mutations.json/validator--a-count-in-hexadecimal-is-not-a-whole-number--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<data> has no \"uniq\" attribute",
+        "hint": "Attributes of <data>: comment, if, name, pair, type.",
+        "suggestion": "did you mean \"if\"?"
+      },
+      {
+        "code": "TDC020",
+        "message": "invalid count \"0x10\" — expected a non-negative integer"
+      }
+    ],
+    "mutations.json/validator--a-count-with-a-decimal-point-is-not-a-whole-number--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<data> has no \"uniq\" attribute",
+        "hint": "Attributes of <data>: comment, if, name, pair, type.",
+        "suggestion": "did you mean \"if\"?"
+      },
+      {
+        "code": "TDC020",
+        "message": "invalid count \"5.0\" — expected a non-negative integer"
+      }
+    ],
+    "mutations.json/validator--a-count-left-empty-is-not-a-whole-number--drop-gen": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"N\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/validator--a-count-in-other-digits-is-not-a-whole-number--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"uniq\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"if\"?"
+      },
+      {
+        "code": "TDC020",
+        "message": "invalid count \"٥\" — expected a non-negative integer"
+      }
+    ],
+    "mutations.json/validator--a-count-with-spaces-around-it-is-read--double-sequence": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"N\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
       }
     ],
     "mutations.json/wording--an-undeclared-parent-suggests-a-declared-name--misspell-tag": [],
@@ -16208,6 +18161,548 @@
         "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
       }
     ],
+    "mutations.json/expr--split-as-a-value--stray-attribute--2": [
+      {
+        "code": "TDC259",
+        "message": "split() makes a list, and a single value is read here",
+        "hint": "Take one part with at(split(Items, \",\"), 0), count them with count(split(Items, \",\")), or write them back as text with join(split(Items, \",\"), \" \"). On the right of \"in\" it is the list to look in."
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      }
+    ],
+    "mutations.json/expr--split-compared-with-a-text--double-sequence--2": [
+      {
+        "code": "TDC259",
+        "message": "split() makes a list, and a single value is read here",
+        "hint": "Take one part with at(split(Items, \",\"), 0), count them with count(split(Items, \",\")), or write them back as text with join(split(Items, \",\"), \" \"). On the right of \"in\" it is the list to look in."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"F\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC259",
+        "message": "split() makes a list, and a single value is read here",
+        "hint": "Take one part with at(split(Items, \",\"), 0), count them with count(split(Items, \",\")), or write them back as text with join(split(Items, \",\"), \" \"). On the right of \"in\" it is the list to look in."
+      }
+    ],
+    "mutations.json/expr--split-inside-a-string-function--drop-attribute--2": [
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
+    "mutations.json/expr--split-among-the-values-of-max--double-sequence--2": [
+      {
+        "code": "TDC259",
+        "message": "split() makes a list, and a single value is read here",
+        "hint": "Take one part with at(split(Items, \",\"), 0), count them with count(split(Items, \",\")), or write them back as text with join(split(Items, \",\"), \" \"). On the right of \"in\" it is the list to look in."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"F\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC259",
+        "message": "split() makes a list, and a single value is read here",
+        "hint": "Take one part with at(split(Items, \",\"), 0), count them with count(split(Items, \",\")), or write them back as text with join(split(Items, \",\"), \" \"). On the right of \"in\" it is the list to look in."
+      }
+    ],
+    "mutations.json/expr--split-where-a-list-is-read--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"nmae\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq.",
+        "suggestion": "did you mean \"name\"?"
+      },
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"F\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/expr--prev-without-the-mode-that-gives-rows-an-order--double-sequence--2": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"Price\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC331",
+        "message": "prev() needs rows computed in order — add mode=\"sequential\" to <env>. Without it the engine may compute any row without the one before it."
+      }
+    ],
+    "mutations.json/expr--prev-with-the-mode--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"colour\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"column\"?"
+      }
+    ],
+    "mutations.json/expr--prev-in-a-condition--drop-gen--2": [
+      {
+        "code": "TDC331",
+        "message": "prev() cannot be read from a condition — an if=, filter= or assert is answered per row and the engine may take the rows in any order. Compute the lookback in a <gen type=\"formula\"> and test that column instead."
+      }
+    ],
+    "mutations.json/expr--prev-in-a-distribution-parameter--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"percnt\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq.",
+        "suggestion": "did you mean \"parent\"?"
+      },
+      {
+        "code": "TDC331",
+        "message": "prev() cannot be read from a distribution parameter — a draw is made per row and the engine may take the rows in any order. Compute the lookback in a <gen type=\"formula\"> and name that column here."
+      }
+    ],
+    "mutations.json/expr--a-word-near-a-column-in-a-ternary-branch--misspell-tag--2": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <sequence>: \"<gne>\"",
+        "hint": "Allowed inside <sequence>: compute, data, distinct, gen.",
+        "suggestion": "did you mean \"<gen>\"?"
+      },
+      {
+        "code": "TDC330",
+        "message": "\"Pricee\" in expr= names no column, so it is read as the text \"Pricee\"",
+        "hint": "For the column, write Price. If the word itself is meant, quote it — 'Pricee' — and this warning goes away.",
+        "suggestion": "did you mean \"Price\"?"
+      }
+    ],
+    "mutations.json/expr--a-word-near-a-column-beside-equals--double-sequence--2": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"Owner\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC330",
+        "message": "\"Pirce\" in if= names no column, so it is read as the text \"Pirce\"",
+        "hint": "For the column, write Price. If the word itself is meant, quote it — 'Pirce' — and this warning goes away.",
+        "suggestion": "did you mean \"Price\"?"
+      }
+    ],
+    "mutations.json/expr--a-word-near-a-column-inside-a-function--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"percnt\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"percent\"?"
+      },
+      {
+        "code": "TDC330",
+        "message": "\"Ownr\" in if= names no column, so it is read as the text \"Ownr\"",
+        "hint": "For the column, write Owner. If the word itself is meant, quote it — 'Ownr' — and this warning goes away.",
+        "suggestion": "did you mean \"Owner\"?"
+      }
+    ],
+    "mutations.json/expr--a-word-near-a-builtin--double-sequence--2": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"Price\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC330",
+        "message": "\"_cuont\" in expr= names no column, so it is read as the text \"_cuont\"",
+        "hint": "For the column, write _count. If the word itself is meant, quote it — '_cuont' — and this warning goes away.",
+        "suggestion": "did you mean \"_count\"?"
+      }
+    ],
+    "mutations.json/expr--a-quoted-word-near-a-column--drop-attribute--2": [
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"F\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output.",
+        "suggestion": "did you mean \"G\"?"
+      }
+    ],
+    "mutations.json/expr--a-label-far-from-every-column--misspell-tag--2": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <sequence>: \"<gne>\"",
+        "hint": "Allowed inside <sequence>: compute, data, distinct, gen.",
+        "suggestion": "did you mean \"<gen>\"?"
+      }
+    ],
+    "mutations.json/expr--a-word-the-compared-column-produces--misspell-tag--2": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <env>: \"<sqeuence>\"",
+        "hint": "Allowed inside <env>: after, after_block, after_line, assert, before, before_block, … (9 more).",
+        "suggestion": "did you mean \"<sequence>\"?"
+      },
+      {
+        "code": "TDC193",
+        "message": "\"F\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output.",
+        "suggestion": "did you mean \"G\"?"
+      }
+    ],
+    "mutations.json/expr--a-missing-field-of-a-per-row-pool-in-a-formula--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<data> has no \"percnt\" attribute",
+        "hint": "Attributes of <data>: comment, if, name, pair, type."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"LP.zz\" in expr= is not a field of \"LP\"",
+        "hint": "Fields of \"LP\": n, _length.",
+        "suggestion": "did you mean \"LP.n\"?"
+      }
+    ],
+    "mutations.json/expr--a-per-row-pool-named-without-a-field--drop-attribute--2": [
+      {
+        "code": "TDC223",
+        "message": "<pool> count \"1..2\" is not a whole number of members",
+        "hint": "Use a whole number of at least 1 — a pool of nothing has no member to hand out."
+      },
+      {
+        "code": "TDC231",
+        "message": "pool \"LP\" is never drawn from",
+        "hint": "A pool is built in full before the first row and kept in memory for the whole run, so an unread one costs its members for nothing. Read it with <gen type=\"pool\" value=\"LP\"/>, or remove it."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"LP\" in expr= is not a sequence declared above this one",
+        "hint": "A formula is computed from columns that already exist, so the columns it reads have to come first."
+      }
+    ],
+    "mutations.json/expr--a-missing-field-of-a-group-pool-in-a-formula--drop-attribute--2": [
+      {
+        "code": "TDC050",
+        "message": "<gen type=\"text\"> requires a \"value\" attribute",
+        "hint": "Provide comma-separated values, e.g. value=\"Male,Female\"."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"LP.nn\" in expr= is not a field of \"LP\"",
+        "hint": "Fields of \"LP\": n, _length, _renewed.",
+        "suggestion": "did you mean \"LP.n\"?"
+      }
+    ],
+    "mutations.json/expr--a-missing-field-of-a-per-row-pool-in-a-parameter--drop-attribute--2": [
+      {
+        "code": "TDC089",
+        "message": "distribution \"normal\": \"mean\" is required and must be a number",
+        "hint": "Distributions: normal (mean, sd), lognormal (meanlog, sdlog), exponential (rate), pareto (alpha, xmin). Optional: decimals, min, max."
+      }
+    ],
+    "mutations.json/expr--a-per-row-pool-named-without-a-field-in-a-parameter--move-sequence-last--2": [
+      {
+        "code": "TDC215",
+        "message": "\"LP\" in mean= has no value of its own — it is a group of fields",
+        "hint": "Read one of them: LP._length."
+      }
+    ],
+    "mutations.json/expr--a-missing-field-of-a-per-row-pool-inside-a-function--double-sequence--2": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"n\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"LP.zz\" in if= is not a field of \"LP\"",
+        "hint": "Fields of \"LP\": n, n, _length.",
+        "suggestion": "did you mean \"LP.n\"?"
+      }
+    ],
+    "mutations.json/expr--a-missing-field-of-a-pool-record-in-a-formula--garble-value--2": [
+      {
+        "code": "TDC081",
+        "message": "invalid number range \"?? 1..x\"",
+        "hint": "Expected \"bit\", a single number like \"50\", a list like \"10,20,35\", a range \"MIN..MAX\", or a mix of those: \"0,10..20,99\"."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"R.zz\" in expr= is not a field of \"R\"",
+        "hint": "Fields of \"R\": n.",
+        "suggestion": "did you mean \"R.n\"?"
+      }
+    ],
+    "mutations.json/expr--a-missing-field-of-a-compound-in-a-ternary-branch--move-sequence-last--2": [],
+    "mutations.json/expr--a-record-without-a-field-in-a-condition--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"nmae\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq.",
+        "suggestion": "did you mean \"name\"?"
+      },
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"C\" in if= has no value of its own — it is a group of fields",
+        "hint": "Read one of them: C.a, C.b."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"C\" in if= has no value of its own — it is a group of fields",
+        "hint": "Read one of them: C.a, C.b."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"F\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output.",
+        "suggestion": "did you mean \"C\"?"
+      }
+    ],
+    "mutations.json/expr--the-fields-of-a-record-in-every-place--garble-value--2": [
+      {
+        "code": "TDC318",
+        "message": "count=\"?? 1..x\" is not a number of members for one row",
+        "hint": "A per-row pool takes count=\"3\", count=\"1..4\" (the smaller bound first) or the name of a column declared above it, whose whole number sizes each row — from 0 to 10,000."
+      }
+    ],
+    "mutations.json/expr--a-pad-width-that-is-not-a-number--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"uniq\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"if\"?"
+      },
+      {
+        "code": "TDC188",
+        "message": "<pad width=\"abc\"> is not a whole number of characters",
+        "hint": "Write the length the value should reach, e.g. <pad width=\"6\" fill=\"0\">. A longer value is left as it is."
+      }
+    ],
+    "mutations.json/expr--a-pad-width-with-a-fraction--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"cuont\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"count\"?"
+      },
+      {
+        "code": "TDC188",
+        "message": "<pad width=\"2.5\"> is not a whole number of characters",
+        "hint": "Write the length the value should reach, e.g. <pad width=\"6\" fill=\"0\">. A longer value is left as it is."
+      }
+    ],
+    "mutations.json/expr--a-slice-from-a-fraction--garble-value--2": [
+      {
+        "code": "TDC188",
+        "message": "<slice from=\"1.5\"> is not a whole number",
+        "hint": "Positions are whole numbers counted from zero, and to= is not included: <slice from=\"0\" to=\"3\"> keeps three characters. A negative one counts from the end. Leave to= out to keep the rest."
+      }
+    ],
+    "mutations.json/expr--a-slice-with-both-ends-wrong--double-sequence--2": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"T\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC188",
+        "message": "<slice from=\"a\"> is not a whole number",
+        "hint": "Positions are whole numbers counted from zero, and to= is not included: <slice from=\"0\" to=\"3\"> keeps three characters. A negative one counts from the end. Leave to= out to keep the rest."
+      },
+      {
+        "code": "TDC188",
+        "message": "<slice to=\"\"> is not a whole number",
+        "hint": "Positions are whole numbers counted from zero, and to= is not included: <slice from=\"0\" to=\"3\"> keeps three characters. A negative one counts from the end. Leave to= out to keep the rest."
+      }
+    ],
+    "mutations.json/expr--a-slice-with-whole-ends--move-sequence-last--2": [
+      {
+        "code": "TDC182",
+        "message": "<field name=\"T\"> refers to a value that is not in scope"
+      }
+    ],
+    "mutations.json/expr--decimals-on-a-bit--misspell-tag--2": [
+      {
+        "code": "TDC277",
+        "message": "decimals=\"2\" has nothing to round — value=\"bit\" is a 0 or a 1",
+        "hint": "Drop decimals= to keep the flag. For a fraction between the two, name the range: value=\"0..1\" decimals=\"2\"."
+      },
+      {
+        "code": "TDC013",
+        "message": "<lnie> is not allowed directly inside <block>",
+        "hint": "Allowed inside <block>: group, line."
+      }
+    ],
+    "mutations.json/expr--decimals-zero-on-a-bit--drop-attribute--2": [
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"F\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/expr--a-range-bound-past-64-bits--misspell-tag--2": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <sequence>: \"<gne>\"",
+        "hint": "Allowed inside <sequence>: compute, data, distinct, gen.",
+        "suggestion": "did you mean \"<gen>\"?"
+      }
+    ],
+    "mutations.json/expr--a-range-of-the-whole-64-bit-domain--stray-attribute--2": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      }
+    ],
+    "mutations.json/expr--an-excluded-value-past-64-bits--garble-value--2": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC087",
+        "message": "number generator: invalid exclude \"99999999999999999999\"",
+        "hint": "Use integers or ranges, e.g. exclude=\"3\" or exclude=\"3,7,40..60\"."
+      }
+    ],
+    "mutations.json/expr--first-zero-false-that-negative-values-satisfy--double-sequence--2": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"F\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      }
+    ],
+    "mutations.json/expr--first-zero-false-that-no-value-satisfies--drop-attribute--2": [
+      {
+        "code": "TDC279",
+        "message": "first_zero=\"false\" cannot be honoured — no value in \"-50..50\" reaches 4 digits, so every draw has to be padded",
+        "hint": "The widest value the range offers is -50. Widen the range — value=\"1000..9999\" — or drop length=, or allow the zero."
+      }
+    ],
+    "mutations.json/expr--first-zero-false-wider-than-any-range--drop-attribute--2": [],
+    "mutations.json/expr--a-counter-that-is-not-a-number--drop-attribute--2": [
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC090",
+        "message": "invalid value \"0x10\" — expected a number"
+      },
+      {
+        "code": "TDC090",
+        "message": "invalid step \"abc\" — expected a number"
+      },
+      {
+        "code": "TDC193",
+        "message": "\"F\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/expr--a-counter-past-64-bits--drop-attribute--2": [
+      {
+        "code": "TDC090",
+        "message": "value \"9223372036854775808\" has more digits than a counter can hold",
+        "hint": "A counter counts in units of its last decimal place — the longer of value= and step= — and that number has to fit a signed 64-bit integer: 9223372036854775807 for a whole counter, 92233720368547758.07 for one with two decimals."
+      }
+    ],
+    "mutations.json/expr--a-fractional-counter-past-64-bits--misspell-tag--2": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <sequence>: \"<gne>\"",
+        "hint": "Allowed inside <sequence>: compute, data, distinct, gen.",
+        "suggestion": "did you mean \"<gen>\"?"
+      }
+    ],
+    "mutations.json/expr--a-counter-written-with-an-exponent--misspell-tag--2": [],
+    "mutations.json/expr--an-include-that-is-no-list--misspell-tag--2": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <sequence>: \"<gne>\"",
+        "hint": "Allowed inside <sequence>: compute, data, distinct, gen.",
+        "suggestion": "did you mean \"<gen>\"?"
+      }
+    ],
+    "mutations.json/expr--an-exclude-range-the-wrong-way-round--double-sequence--2": [
+      {
+        "code": "TDC087",
+        "message": "number generator: exclude range \"4..2\" is reversed",
+        "hint": "Use integers or ranges, e.g. exclude=\"3\" or exclude=\"3,7,40..60\"."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"F\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC087",
+        "message": "number generator: exclude range \"4..2\" is reversed",
+        "hint": "Use integers or ranges, e.g. exclude=\"3\" or exclude=\"3,7,40..60\"."
+      }
+    ],
+    "mutations.json/expr--a-pool-member-reads-a-field-its-reference-lacks--drop-attribute--2": [
+      {
+        "code": "TDC231",
+        "message": "pool \"Products\" is never drawn from",
+        "hint": "A pool is built in full before the first row and kept in memory for the whole run, so an unread one costs its members for nothing. Read it with <gen type=\"pool\" value=\"Products\"/>, or remove it."
+      },
+      {
+        "code": "TDC236",
+        "message": "pool \"Lines\" draws from \"\", which is not declared above it",
+        "hint": "Pools are built in declaration order, so a pool can only read the pools above it. Move \"\" above \"Lines\". That order is also why a cycle between pools cannot be written down."
+      },
+      {
+        "code": "TDC224",
+        "message": "<gen type=\"pool\"> draws from \"\", which is not a declared pool",
+        "hint": "Declared pools: Products, Lines."
+      }
+    ],
+    "mutations.json/expr--a-column-named-like-a-pool-reference-inside-a-pool--double-sequence--2": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"R\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      }
+    ],
+    "mutations.json/expr--a-column-named-like-a-pool-member-has-its-own-values--move-sequence-last--2": [],
+    "mutations.json/expr--a-pool-member-named-like-a-column-of-the-run--garble-value--2": [],
+    "mutations.json/expr--a-unique-range-outside-64-bits--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<line> has no \"colour\" attribute",
+        "hint": "Attributes of <line>: comment, each, if."
+      },
+      {
+        "code": "TDC218",
+        "message": "uniq=\"true\" is not allowed on <sequence name=\"A\">: its values are not a plain integer range — uniq supports value=\"a..b\" without decimals=, distribution=, include=, exclude= or first_zero=",
+        "hint": "A counter never repeats, so build the value around one instead of asking for uniq=: <sequence name=\"Email\"><data>user</data><gen type=\"increment\"/><data>@example.test</data></sequence>. Or draw from something that lists its values — a text list, a value-list pack, a file column, a plain integer range, a regex."
+      },
+      {
+        "code": "TDC081",
+        "message": "invalid number range \"1..99999999999999999999\"",
+        "hint": "Expected \"bit\", a single number like \"50\", a list like \"10,20,35\", a range \"MIN..MAX\", or a mix of those: \"0,10..20,99\"."
+      }
+    ],
     "mutations.json/expressions--each-names-nothing--garble-value--2": [
       {
         "code": "TDC020",
@@ -18039,6 +20534,257 @@
         "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
       }
     ],
+    "mutations.json/list-columns--at-on-a-list-from-a-field--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"percnt\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq.",
+        "suggestion": "did you mean \"parent\"?"
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-list-from-a-if-branches--garble-value--2": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"?? 1..x\": Unexpected \"?\" at character 0",
+        "hint": "See the operator table: https://nickliapin.github.io/tdcv2/docs/core-concepts/output-formatting"
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-list-from-a-mix-case--misspell-tag--2": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <env>: \"<sqeuence>\"",
+        "hint": "Allowed inside <env>: after, after_block, after_line, assert, before, before_block, … (9 more).",
+        "suggestion": "did you mean \"<sequence>\"?"
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-list-from-a-nested-case--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<mix> has no \"colour\" attribute",
+        "hint": "Attributes of <mix>: comment, flag, name, parent, percent."
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-list-from-a-switch-branch--misspell-tag--2": [],
+    "mutations.json/list-columns--at-on-a-list-from-a-pool-member--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"nmae\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq.",
+        "suggestion": "did you mean \"name\"?"
+      },
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC260",
+        "message": "at() needs a list, and this argument is a single value",
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"R\" in expr= is not a sequence declared above this one",
+        "hint": "Declared above: G.",
+        "suggestion": "did you mean \"G\"?"
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-list-from-a-pool-two-down--move-sequence-last--2": [],
+    "mutations.json/list-columns--at-on-a-list-from-a-group-pool-member--double-sequence--2": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"V\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-list-from-a-distinct-member--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<mix> has no \"naem\" attribute",
+        "hint": "Attributes of <mix>: comment, flag, name, parent, percent.",
+        "suggestion": "did you mean \"name\"?"
+      },
+      {
+        "code": "TDC030",
+        "message": "<mix> is missing a required \"name\" attribute",
+        "hint": "Every mix needs a unique name for interpolation, e.g. <mix name=\"Gender\">."
+      },
+      {
+        "code": "TDC260",
+        "message": "at() needs a list, and this argument is a single value",
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"A\" in expr= is not a sequence declared above this one",
+        "hint": "Declared above: G, B.",
+        "suggestion": "did you mean \"G\"?"
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-list-from-a-distinct-field--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"naem\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq.",
+        "suggestion": "did you mean \"name\"?"
+      },
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-field-without-repeat--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"colour\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"column\"?"
+      },
+      {
+        "code": "TDC260",
+        "message": "at() needs a list, and this argument is a single value",
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-mix-with-text-around-the-list--drop-gen--2": [
+      {
+        "code": "TDC260",
+        "message": "at() needs a list, and this argument is a single value",
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-glued-value--move-sequence-last--2": [
+      {
+        "code": "TDC260",
+        "message": "at() needs a list, and this argument is a single value",
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"A\" in expr= is not a sequence declared above this one",
+        "hint": "A formula is computed from columns that already exist, so the columns it reads have to come first."
+      }
+    ],
+    "mutations.json/list-columns--at-on-a-case-with-an-empty-literal--misspell-tag--2": [
+      {
+        "code": "TDC124",
+        "message": "unknown child of <mix>: \"<csae>\"",
+        "hint": "Allowed inside <mix>: case.",
+        "suggestion": "did you mean \"<case>\"?"
+      },
+      {
+        "code": "TDC121",
+        "message": "percent has 2 entries but value has 1",
+        "hint": "The mix percent mask must have no more entries than there are <case> children."
+      }
+    ],
+    "mutations.json/list-columns--at-in-a-distribution-parameter--move-sequence-last--2": [
+      {
+        "code": "TDC240",
+        "message": "\"A\" in mean= is not a sequence declared above this one",
+        "hint": "A parameter reads columns that already exist, so the columns it reads have to come first."
+      }
+    ],
+    "mutations.json/list-columns--a-distribution-parameter-reads-a-per-row-pool--move-sequence-last--2": [
+      {
+        "code": "TDC215",
+        "message": "\"P.n\" in mean= is not a field of \"P\"",
+        "hint": "Fields of \"P\": _length."
+      }
+    ],
+    "mutations.json/list-columns--at-in-a-pool-filter--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<pool> has no \"colour\" attribute",
+        "hint": "Attributes of <pool>: comment, count, name, per, renew."
+      }
+    ],
+    "mutations.json/list-columns--at-in-a-pool-filter-on-a-single-value--stray-attribute--2": [
+      {
+        "code": "TDC289",
+        "message": "\"uniq\" takes true or false, not \"maybe\"",
+        "hint": "uniq=\"true\" gives every row a value no other row has. Omit it, or write uniq=\"false\"."
+      },
+      {
+        "code": "TDC260",
+        "message": "at() needs a list, and this argument is a single value",
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
+      }
+    ],
+    "mutations.json/list-columns--renew-with-an-unknown-function--double-sequence--2": [
+      {
+        "code": "TDC257",
+        "message": "unknown function \"cuont\" in a renew= expression",
+        "hint": "Available: abs, acos, acosh, asin, asinh, at, atan, atan2, atanh, beta, cbrt, ceil, clamp, contains, cos, cosh, count, degrees, digamma, ends_with, erf, erfc, exp, expm1, floor, gamma, gauss, hash, hypot, is_empty, join, len, lerp, lgamma, log, log10, log1p, log2, lower, max, mean, median, min, noise, pow, prev, radians, round, sign, sin, sinh, split, sqrt, starts_with, stddev, sum, tan, tanh, trunc, upper, zeta.",
+        "suggestion": "did you mean \"count\"?"
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"v\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      }
+    ],
+    "mutations.json/list-columns--renew-that-does-not-parse--drop-attribute--2": [
+      {
+        "code": "TDC050",
+        "message": "<gen type=\"text\"> requires a \"value\" attribute",
+        "hint": "Provide comma-separated values, e.g. value=\"Male,Female\"."
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid renew= expression \"G ==== 1\": Expected expression after === at character 5",
+        "hint": "See the operator table: https://nickliapin.github.io/tdcv2/docs/core-concepts/output-formatting"
+      }
+    ],
+    "mutations.json/list-columns--renew-with-at-on-a-single-value--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<line> has no \"percnt\" attribute",
+        "hint": "Attributes of <line>: comment, each, if."
+      },
+      {
+        "code": "TDC260",
+        "message": "at() needs a list, and this argument is a single value",
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
+      }
+    ],
+    "mutations.json/list-columns--renew-with-at-on-a-list--drop-gen--2": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"A\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC260",
+        "message": "at() needs a list, and this argument is a single value",
+        "hint": "Only what repeat= makes is a list. Cut a single value into one first: at(split(Items, \",\"), 1)."
+      }
+    ],
+    "mutations.json/list-columns--a-list-field-of-a-row-pool-member-from-a-mix--drop-attribute--2": [
+      {
+        "code": "TDC050",
+        "message": "<gen type=\"text\"> requires a \"value\" attribute",
+        "hint": "Provide comma-separated values, e.g. value=\"Male,Female\"."
+      },
+      {
+        "code": "TDC321",
+        "message": "${{P.t}} can be a list on one member of \"P\", so outside an each over the pool it is a list of lists",
+        "hint": "Print it inside <line each=\"P\">, where it is one member's list."
+      }
+    ],
+    "mutations.json/list-columns--a-named-list-field-of-a-row-pool-member--double-sequence--2": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"s\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC321",
+        "message": "${{P.s.a}} can be a list on one member of \"P\", so outside an each over the pool it is a list of lists",
+        "hint": "Print it inside <line each=\"P\">, where it is one member's list."
+      }
+    ],
     "mutations.json/misplaced-attrs--parent-on-a-gen-instead-of-its-sequence--garble-value--2": [
       {
         "code": "TDC015",
@@ -19456,6 +22202,46 @@
       }
     ],
     "mutations.json/sequences--a-walked-row-draws-nothing-so-distinct-decides-nothing--drop-attribute--2": [],
+    "mutations.json/series--peak-at-hint-counts-rows-from-0--garble-value--2": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC252",
+        "message": "peak_at=\"July\" is not a number",
+        "hint": "peak_at is the row the seasonal wave peaks on, in the same rows as period= and counted from 0 — peak_at=\"181\" over period=\"365\" puts the peak at the first of July. One entry per period=, so period=\"7,365\" takes peak_at=\"5,181\"."
+      }
+    ],
+    "mutations.json/series--phase-hint-counts-rows-from-0--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"phase\" attribute",
+        "hint": "A seasonal wave is shifted with peak_at=, which names the ROW the wave peaks on, counted from 0, rather than an angle: peak_at=\"181\" over period=\"365\" puts the peak at the first of July."
+      },
+      {
+        "code": "TDC015",
+        "message": "<data> has no \"percnt\" attribute",
+        "hint": "Attributes of <data>: comment, if, name, pair, type."
+      }
+    ],
+    "mutations.json/series--two-waves-one-peak-hint-counts-rows-from-0--drop-attribute--2": [
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC304",
+        "message": "peak_at=\"5\" has 1 entries and period= has 2 — they describe the same waves",
+        "hint": "One peak_at per period: period=\"7,365\" peak_at=\"5,181\"."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"G\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
     "mutations.json/shares--share-that-covers-a-whole-row--garble-value--2": [
       {
         "code": "TDC216",
@@ -20365,6 +23151,1133 @@
         "code": "TDC218",
         "message": "uniq=\"true\" is not allowed on <sequence name=\"A\">: it holds a service's answer (type=\"http\"), which can be neither drawn again nor moved to another row",
         "hint": "Write uniq=\"true\" on an http sequence of its own — the run then checks every answer and stops at the first repeat — and build the composed value from it."
+      }
+    ],
+    "mutations.json/uniq-draw--a-uniq-counter-that-never-moves--double-sequence--2": [
+      {
+        "code": "TDC218",
+        "message": "uniq=\"true\" is not allowed on <sequence name=\"A\">: a counter with step=\"0\" gives every row the same number",
+        "hint": "Give the counter a step other than zero, or drop uniq=."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC218",
+        "message": "uniq=\"true\" is not allowed on <sequence name=\"A\">: a counter with step=\"0\" gives every row the same number",
+        "hint": "Give the counter a step other than zero, or drop uniq=."
+      },
+      {
+        "code": "TDC218",
+        "message": "uniq=\"true\" is not allowed on <sequence name=\"B\">: a counter with step=\"0\" gives every row the same number",
+        "hint": "Give the counter a step other than zero, or drop uniq=."
+      }
+    ],
+    "mutations.json/uniq-draw--a-uniq-counter-holds-no-column--drop-attribute--2": [],
+    "mutations.json/validator--single-quoted-attributes-are-the-same-attributes--garble-value--2": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      }
+    ],
+    "mutations.json/validator--a-single-quoted-type-still-owns-its-attributes--drop-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"step\" attribute",
+        "hint": "\"step\" belongs to type=\"date\", type=\"decrement\", type=\"increment\" — a type=\"text\" generator ignores it."
+      },
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"A\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/validator--a-self-closed-group-holds-no-lines--garble-value--2": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      }
+    ],
+    "mutations.json/validator--self-closed-branches-are-empty-branches--drop-attribute--2": [],
+    "mutations.json/validator--a-self-closed-mix-has-no-cases--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<mix> has no \"percnt\" attribute",
+        "hint": "Attributes of <mix>: comment, flag, name, parent, percent.",
+        "suggestion": "did you mean \"percent\"?"
+      },
+      {
+        "code": "TDC120",
+        "message": "<mix> has no <case> children",
+        "hint": "Add at least one <case>...</case> inside <mix>."
+      }
+    ],
+    "mutations.json/validator--a-self-closed-mix-inside-a-case-has-no-cases--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"cuont\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"count\"?"
+      },
+      {
+        "code": "TDC120",
+        "message": "<mix> has no <case> children",
+        "hint": "Add at least one <case>...</case> inside <mix>."
+      }
+    ],
+    "mutations.json/validator--a-self-closed-switch-has-no-entries--garble-value--2": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC135",
+        "message": "<switch> has no entries",
+        "hint": "Add a <map>KEY:VALUE, …</map> table and/or <case is=\"…\">…</case> entries."
+      }
+    ],
+    "mutations.json/validator--self-closed-groups-of-sequences-wrap-nothing--drop-attribute--2": [
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      },
+      {
+        "code": "TDC221",
+        "message": "<uniq> wraps no sequences — a group constrains its members against each other, so it does nothing here",
+        "hint": "Put at least two <sequence> members in it, or drop the wrapper and write uniq=\"true\" on the one sequence — that draws without replacement."
+      },
+      {
+        "code": "TDC221",
+        "message": "<distinct> wraps no sequences — a group constrains its members against each other, so it does nothing here",
+        "hint": "Put at least two <sequence> members in it, or drop the wrapper: there is nothing for a single value to differ from."
+      }
+    ],
+    "mutations.json/validator--a-self-closed-pool-is-never-drawn-from--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<data> has no \"percnt\" attribute",
+        "hint": "Attributes of <data>: comment, if, name, pair, type."
+      },
+      {
+        "code": "TDC231",
+        "message": "pool \"P\" is never drawn from",
+        "hint": "A pool is built in full before the first row and kept in memory for the whole run, so an unread one costs its members for nothing. Read it with <gen type=\"pool\" value=\"P\"/>, or remove it."
+      }
+    ],
+    "mutations.json/validator--an-assert-with-a-closing-tag-is-checked--garble-value--2": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC266",
+        "message": "<assert that=\"N == 7\"> has no message — says= is required",
+        "hint": "When this fails, says= is what the reader is told. An expression alone leaves them to work out what it was for, months later, in a CI log."
+      }
+    ],
+    "mutations.json/validator--an-assert-holds-nothing--garble-value--2": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC010",
+        "message": "unknown child of <assert>: \"<line>\"",
+        "hint": "<assert> holds nothing: its condition goes in that= or each=, its message in says=."
+      }
+    ],
+    "mutations.json/validator--uniq-takes-true-or-false--drop-gen--2": [
+      {
+        "code": "TDC289",
+        "message": "\"uniq\" takes true or false, not \"yes\"",
+        "hint": "uniq=\"true\" gives every row a value no other row has. Omit it, or write uniq=\"false\"."
+      },
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"A\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/validator--uniq-is-read-in-any-case--misspell-tag--2": [],
+    "mutations.json/validator--uniq-with-nothing-in-it--double-sequence--2": [
+      {
+        "code": "TDC289",
+        "message": "\"uniq\" takes true or false, not \"\"",
+        "hint": "uniq=\"true\" gives every row a value no other row has. Omit it, or write uniq=\"false\"."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC289",
+        "message": "\"uniq\" takes true or false, not \"\"",
+        "hint": "uniq=\"true\" gives every row a value no other row has. Omit it, or write uniq=\"false\"."
+      }
+    ],
+    "mutations.json/validator--cycle-takes-true-or-false--double-sequence--2": [
+      {
+        "code": "TDC289",
+        "message": "\"cycle\" takes true or false, not \"no\"",
+        "hint": "cycle=\"false\" stops the run when an order=\"sequential\" list has no value left; cycle=\"true\", which is also what leaving it out means, starts the list again."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC289",
+        "message": "\"cycle\" takes true or false, not \"no\"",
+        "hint": "cycle=\"false\" stops the run when an order=\"sequential\" list has no value left; cycle=\"true\", which is also what leaving it out means, starts the list again."
+      }
+    ],
+    "mutations.json/validator--cycle-on-a-date-takes-true-or-false--garble-value--2": [
+      {
+        "code": "TDC289",
+        "message": "\"cycle\" takes true or false, not \"False\"",
+        "hint": "cycle=\"false\" stops the run when an order=\"sequential\" list has no value left; cycle=\"true\", which is also what leaving it out means, starts the list again."
+      },
+      {
+        "code": "TDC151",
+        "message": "date: invalid date \"?? 1\" (expected YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss)",
+        "hint": "Examples: value=\"2020-01-01..2025-12-31\", value=\"birth\", value=\"today\", or value=\"now\"."
+      }
+    ],
+    "mutations.json/validator--a-case-marked-anomalous-takes-true-or-false--drop-attribute--2": [
+      {
+        "code": "TDC309",
+        "message": "<env> has no seed=, so every run draws a different file",
+        "hint": "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, in all five implementations. Leave it out only when fresh data each time is the point."
+      },
+      {
+        "code": "TDC289",
+        "message": "\"anomaly\" takes true or false, not \"yes\"",
+        "hint": "anomaly=\"true\" on a <case> marks its rows in the column flag= names. Omit it, or write anomaly=\"false\"."
+      }
+    ],
+    "mutations.json/validator--timeseries-levels-are-numbers--double-sequence--2": [
+      {
+        "code": "TDC090",
+        "message": "invalid base \"x\" — expected a number"
+      },
+      {
+        "code": "TDC090",
+        "message": "invalid trend \"up\" — expected a number"
+      },
+      {
+        "code": "TDC090",
+        "message": "invalid noise \"some\" — expected a number"
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC090",
+        "message": "invalid base \"x\" — expected a number"
+      },
+      {
+        "code": "TDC090",
+        "message": "invalid trend \"up\" — expected a number"
+      },
+      {
+        "code": "TDC090",
+        "message": "invalid noise \"some\" — expected a number"
+      }
+    ],
+    "mutations.json/validator--timeseries-waves-are-numbers--misspell-tag--2": [],
+    "mutations.json/validator--a-timeseries-amplitude-is-a-number--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"colour\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"column\"?"
+      },
+      {
+        "code": "TDC090",
+        "message": "invalid amplitude \"tall\" — expected a number"
+      }
+    ],
+    "mutations.json/validator--timeseries-noise-is-not-negative--misspell-tag--2": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <sequence>: \"<gne>\"",
+        "hint": "Allowed inside <sequence>: compute, data, distinct, gen.",
+        "suggestion": "did you mean \"<gen>\"?"
+      }
+    ],
+    "mutations.json/validator--a-timeseries-period-is-not-negative--double-sequence--2": [
+      {
+        "code": "TDC090",
+        "message": "invalid period \"-5\" — expected a number, zero or more"
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC090",
+        "message": "invalid period \"-5\" — expected a number, zero or more"
+      }
+    ],
+    "mutations.json/validator--blank-timeseries-levels-are-defaults--double-sequence--2": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      }
+    ],
+    "mutations.json/validator--anomaly-factor-is-a-number--double-sequence--2": [
+      {
+        "code": "TDC090",
+        "message": "invalid anomaly_factor \"x\" — expected a number"
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC090",
+        "message": "invalid anomaly_factor \"x\" — expected a number"
+      }
+    ],
+    "mutations.json/validator--an-unknown-engine--garble-value--2": [
+      {
+        "code": "TDC338",
+        "message": "invalid engine \"4\" — expected \"1\" (in-memory), \"2\" (streaming), or \"3\" (exact-on-disk)",
+        "hint": "Leave engine= out and the run picks one from the config."
+      },
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      }
+    ],
+    "mutations.json/validator--an-unknown-mode--garble-value--2": [
+      {
+        "code": "TDC338",
+        "message": "invalid mode \"fast\" — expected \"memory\", \"disk\" or \"sequential\"",
+        "hint": "disk is the default and picks an engine from the config. memory holds the whole run at once; sequential computes rows strictly in order, which is what prev() needs."
+      },
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      }
+    ],
+    "mutations.json/validator--a-mode-is-read-as-written--misspell-tag--2": [
+      {
+        "code": "TDC338",
+        "message": "invalid mode \"Memory\" — expected \"memory\", \"disk\" or \"sequential\"",
+        "hint": "disk is the default and picks an engine from the config. memory holds the whole run at once; sequential computes rows strictly in order, which is what prev() needs."
+      },
+      {
+        "code": "TDC010",
+        "message": "unknown child of <sequence>: \"<gne>\"",
+        "hint": "Allowed inside <sequence>: compute, data, distinct, gen.",
+        "suggestion": "did you mean \"<gen>\"?"
+      }
+    ],
+    "mutations.json/validator--an-engine-that-cannot-keep-the-order--stray-attribute--2": [
+      {
+        "code": "TDC338",
+        "message": "engine=\"2\" contradicts mode=\"sequential\"",
+        "hint": "Rows must be computed in order, and only engine 1 does that. Drop one of the two."
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      }
+    ],
+    "mutations.json/validator--blank-engine-and-mode-are-absent--double-sequence--2": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"N\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      }
+    ],
+    "mutations.json/validator--prev-inside-a-pool--drop-gen--2": [
+      {
+        "code": "TDC331",
+        "message": "prev() cannot be read inside a <pool> — a member of a pool has no row before it",
+        "hint": "Compute the lookback in a <sequence> of <env>, outside the pool, where mode=\"sequential\" gives every row the one before it."
+      },
+      {
+        "code": "TDC231",
+        "message": "pool \"P\" is never drawn from",
+        "hint": "A pool is built in full before the first row and kept in memory for the whole run, so an unread one costs its members for nothing. Read it with <gen type=\"pool\" value=\"P\"/>, or remove it."
+      },
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"R\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"R.x\" — \"R\" has no fields, so this would be printed literally",
+        "hint": "Reference it as ${{R}}. Only a compound or composed <sequence> has fields to address after a dot — a <mix>, a <switch> and a built-in have none."
+      }
+    ],
+    "mutations.json/validator--prev-inside-a-per-row-pool--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<pool> has no \"colour\" attribute",
+        "hint": "Attributes of <pool>: comment, count, name, per, renew."
+      },
+      {
+        "code": "TDC331",
+        "message": "prev() cannot be read inside a <pool> — a member of a pool has no row before it",
+        "hint": "Compute the lookback in a <sequence> of <env>, outside the pool, where mode=\"sequential\" gives every row the one before it."
+      }
+    ],
+    "mutations.json/validator--a-formula-in-a-group-pool-sees-only-the-key--move-sequence-last--2": [
+      {
+        "code": "TDC240",
+        "message": "\"Oth\" in expr= is not a sequence declared above this one",
+        "hint": "Declared above: Day."
+      }
+    ],
+    "mutations.json/validator--a-formula-in-a-pool-sees-no-column--drop-attribute--2": [
+      {
+        "code": "TDC240",
+        "message": "\"Oth\" in expr= is not a sequence declared above this one",
+        "hint": "A formula is computed from columns that already exist, so the columns it reads have to come first."
+      },
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"R.x\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/validator--a-switch-in-a-group-pool-sees-only-the-key--drop-attribute--2": [
+      {
+        "code": "TDC318",
+        "message": "count=\"\" is not a number of members for one row",
+        "hint": "A per-row pool takes count=\"3\", count=\"1..4\" (the smaller bound first) or the name of a column declared above it, whose whole number sizes each row — from 0 to 10,000."
+      },
+      {
+        "code": "TDC134",
+        "message": "<switch on=\"Oth\"> refers to an unknown sequence",
+        "hint": "The `on` subject must be a sequence declared earlier in the same <env>."
+      }
+    ],
+    "mutations.json/validator--a-switch-in-a-pool-sees-no-column--double-sequence--2": [
+      {
+        "code": "TDC134",
+        "message": "<switch on=\"Oth\"> refers to an unknown sequence",
+        "hint": "The `on` subject must be a sequence declared earlier in the same <env>."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"R\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      }
+    ],
+    "mutations.json/validator--a-date-offset-in-a-group-pool-sees-only-the-key--double-sequence--2": [
+      {
+        "code": "TDC240",
+        "message": "of=\"Dt\" is not a sequence declared above this one",
+        "hint": "Declared above: Day.",
+        "suggestion": "did you mean \"Day\"?"
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"x\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC240",
+        "message": "of=\"Dt\" is not a sequence declared above this one",
+        "hint": "Declared above: Day, x.",
+        "suggestion": "did you mean \"Day\"?"
+      }
+    ],
+    "mutations.json/validator--a-date-offset-in-a-pool-sees-no-column--move-sequence-last--2": [
+      {
+        "code": "TDC240",
+        "message": "of=\"Dt\" is not a sequence declared above this one",
+        "hint": "A date is measured from a column that already exists, so the column it reads has to come first."
+      }
+    ],
+    "mutations.json/validator--a-parent-in-a-group-pool-sees-only-the-key--garble-value--2": [
+      {
+        "code": "TDC035",
+        "message": "parent sequence \"Oth\" is not declared before this sequence",
+        "hint": "Parent sequences must be declared earlier in the same <env>. Forward references and cycles are not supported."
+      }
+    ],
+    "mutations.json/validator--a-parent-in-a-pool-sees-no-column--drop-gen--2": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"Day\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC035",
+        "message": "parent sequence \"Oth\" is not declared before this sequence",
+        "hint": "Parent sequences must be declared earlier in the same <env>. Forward references and cycles are not supported."
+      }
+    ],
+    "mutations.json/validator--a-distribution-parameter-in-a-group-pool-sees-only-the-key--drop-attribute--2": [
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
+    "mutations.json/validator--a-distribution-parameter-in-a-pool-sees-no-column--double-sequence--2": [
+      {
+        "code": "TDC240",
+        "message": "\"Oth\" in mean= is not a sequence declared above this one",
+        "hint": "A parameter reads columns that already exist, so the columns it reads have to come first."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"R\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      }
+    ],
+    "mutations.json/validator--a-checksum-in-a-group-pool-sees-only-the-key--misspell-tag--2": [
+      {
+        "code": "TDC182",
+        "message": "<field name=\"Oth\"> refers to a value that is not in scope"
+      },
+      {
+        "code": "TDC013",
+        "message": "<lnie> is not allowed directly inside <block>",
+        "hint": "Allowed inside <block>: group, line."
+      }
+    ],
+    "mutations.json/validator--a-checksum-in-a-pool-sees-no-column--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"naem\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq.",
+        "suggestion": "did you mean \"name\"?"
+      },
+      {
+        "code": "TDC182",
+        "message": "<field name=\"Oth\"> refers to a value that is not in scope"
+      },
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"R.x\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/validator--an-address-in-a-group-pool-sees-only-the-key--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"if\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"Oth\" in value= is not a sequence declared above this one",
+        "hint": "Declared above: Day."
+      }
+    ],
+    "mutations.json/validator--an-address-in-a-pool-sees-no-column--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<pool> has no \"cuont\" attribute",
+        "hint": "Attributes of <pool>: comment, count, name, per, renew.",
+        "suggestion": "did you mean \"count\"?"
+      },
+      {
+        "code": "TDC222",
+        "message": "<pool name=\"G\"> has no count",
+        "hint": "count is how many members the table holds — thirty doctors for two thousand patients: count=\"30\"."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"Oth\" in value= is not a sequence declared above this one",
+        "hint": "An address is looked up with the values of columns that already exist, so the columns it reads have to come first."
+      }
+    ],
+    "mutations.json/validator--a-case-in-a-group-pool-sees-only-the-key--garble-value--2": [
+      {
+        "code": "TDC081",
+        "message": "invalid number range \"?? 1..x\"",
+        "hint": "Expected \"bit\", a single number like \"50\", a list like \"10,20,35\", a range \"MIN..MAX\", or a mix of those: \"0,10..20,99\"."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"Oth\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/validator--a-case-in-a-pool-sees-no-column--drop-gen--2": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"Oth\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"Oth\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/validator--members-of-a-group-pool-read-its-key--drop-gen--2": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"Dt\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/validator--members-of-a-per-row-pool-read-the-row--move-sequence-last--2": [],
+    "mutations.json/validator--a-case-in-a-pool-reads-the-members-above--garble-value--2": [
+      {
+        "code": "TDC193",
+        "message": "\"y\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/validator--an-address-of-a-column-nobody-declared--misspell-tag--2": [
+      {
+        "code": "TDC240",
+        "message": "\"Brnd\" in value= is not a sequence declared above this one",
+        "hint": "Declared above: Brand.",
+        "suggestion": "did you mean \"Brand\"?"
+      },
+      {
+        "code": "TDC013",
+        "message": "<lnie> is not allowed directly inside <block>",
+        "hint": "Allowed inside <block>: group, line."
+      }
+    ],
+    "mutations.json/validator--an-address-of-a-column-declared-below--stray-attribute--2": [
+      {
+        "code": "TDC240",
+        "message": "\"Brand\" in value= is not a sequence declared above this one",
+        "hint": "An address is looked up with the values of columns that already exist, so the columns it reads have to come first."
+      }
+    ],
+    "mutations.json/validator--the-if-of-an-each-line-cannot-read-last--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<data> has no \"uniq\" attribute",
+        "hint": "Attributes of <data>: comment, if, name, pair, type.",
+        "suggestion": "did you mean \"if\"?"
+      },
+      {
+        "code": "TDC215",
+        "message": "\"Orders._last\" cannot be read here — it counts the elements this if= lets through",
+        "hint": "Read it in the <data> of the line, or in the if= of a <line> inside <group each=\"Orders\">."
+      }
+    ],
+    "mutations.json/validator--the-if-of-an-each-line-cannot-read-first--garble-value--2": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"?? 1..x\": Unexpected \"?\" at character 0",
+        "hint": "See the operator table: https://nickliapin.github.io/tdcv2/docs/core-concepts/output-formatting"
+      }
+    ],
+    "mutations.json/validator--the-if-of-an-each-line-cannot-read-item--double-sequence--2": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"Orders\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"Orders._item\" cannot be read here — it counts the elements this if= lets through",
+        "hint": "Read it in the <data> of the line, or in the if= of a <line> inside <group each=\"Orders\">."
+      }
+    ],
+    "mutations.json/validator--the-if-of-an-each-group-cannot-read-last--drop-gen--2": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"Orders\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC207",
+        "message": "each=\"Orders\" — that sequence holds one value, not a list",
+        "hint": "Add repeat= to its <gen>, e.g. <gen … repeat=\"1..5\"/>, or drop each=."
+      },
+      {
+        "code": "TDC215",
+        "message": "\"Orders._last\" cannot be read here — it counts the elements this if= lets through",
+        "hint": "Read it in the <data> of the line, or in the if= of a <line> inside <group each=\"Orders\">."
+      }
+    ],
+    "mutations.json/validator--a-line-inside-an-each-group-reads-its-positions--drop-gen--2": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"Orders\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC207",
+        "message": "each=\"Orders\" — that sequence holds one value, not a list",
+        "hint": "Add repeat= to its <gen>, e.g. <gen … repeat=\"1..5\"/>, or drop each=."
+      }
+    ],
+    "mutations.json/validator--a-quoted-value-that-never-comes-up--drop-attribute--2": [
+      {
+        "code": "TDC216",
+        "message": "\"G\" never produces \"Mal\", so this branch is taken on no row",
+        "hint": "\"G\" produces: Male, Female.",
+        "suggestion": "did you mean \"Male\"?"
+      }
+    ],
+    "mutations.json/validator--a-quoted-value-on-the-left--drop-gen--2": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"G\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/validator--a-quoted-value-never-equal-is-every-row--drop-gen--2": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"G\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/validator--a-quoted-value-that-comes-up--stray-attribute--2": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      }
+    ],
+    "mutations.json/validator--an-empty-pair-of-quotes-asks-for-a-blank-cell--garble-value--2": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"?? 1..x\": Unexpected \"?\" at character 0",
+        "hint": "See the operator table: https://nickliapin.github.io/tdcv2/docs/core-concepts/output-formatting"
+      }
+    ],
+    "mutations.json/validator--a-quoted-number-is-compared-as-the-operator-does--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<line> has no \"uniq\" attribute",
+        "hint": "Attributes of <line>: comment, each, if.",
+        "suggestion": "did you mean \"if\"?"
+      },
+      {
+        "code": "TDC216",
+        "message": "\"I\" never produces \"01\", so this branch is taken on no row",
+        "hint": "\"I\" produces: 1, 2.",
+        "suggestion": "did you mean \"1\"?"
+      }
+    ],
+    "mutations.json/validator--a-filter-on-a-quoted-value-no-member-holds--drop-gen--2": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"f\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/validator--a-filter-with-the-quoted-value-first--move-sequence-last--2": [
+      {
+        "code": "TDC225",
+        "message": "filter=\"'West' == f\" can never match — no member of pool \"P\" holds \"f\" = \"West\"",
+        "hint": "\"f\" is drawn from: North, South. A filter narrows the members a row may draw from, and every row would be left with none."
+      }
+    ],
+    "mutations.json/validator--a-quoted-value-is-never-a-column--move-sequence-last--2": [
+      {
+        "code": "TDC193",
+        "message": "\"R.f\" is not a field of \"R\" — it would be printed literally",
+        "hint": "Fields of \"R\": n.",
+        "suggestion": "did you mean \"R.n\"?"
+      }
+    ],
+    "mutations.json/validator--a-filter-on-a-quoted-value-a-member-may-hold--garble-value--2": [
+      {
+        "code": "TDC225",
+        "message": "filter=\"n == '01'\" can never match — no member of pool \"P\" holds \"n\" = \"01\"",
+        "hint": "\"n\" is drawn from: ?? 1..x. A filter narrows the members a row may draw from, and every row would be left with none."
+      }
+    ],
+    "mutations.json/validator--a-parent-with-nothing-after-the-dot--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"conut\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"count\"?"
+      },
+      {
+        "code": "TDC034",
+        "message": "invalid parent reference \"G.\"",
+        "hint": "Syntax: parent=\"ParentName\" or parent=\"ParentName.Value\"."
+      }
+    ],
+    "mutations.json/validator--an-empty-tdc-before-the-real-one--misspell-tag--2": [
+      {
+        "code": "TDC270",
+        "message": "the file holds more than one <tdc> — only one is read, and this one is discarded whole",
+        "hint": "Put it in a file of its own, or move its columns and lines into the other <tdc>."
+      },
+      {
+        "code": "TDC013",
+        "message": "<lnie> is not allowed directly inside <block>",
+        "hint": "Allowed inside <block>: group, line."
+      }
+    ],
+    "mutations.json/validator--an-env-outside-tdc--misspell-tag--2": [
+      {
+        "code": "TDC013",
+        "message": "<env> stands outside <tdc>, where nothing reads it",
+        "hint": "A file holds one <tdc>, with everything inside it. Move <env> into it."
+      },
+      {
+        "code": "TDC013",
+        "message": "<lnie> is not allowed directly inside <block>",
+        "hint": "Allowed inside <block>: group, line."
+      }
+    ],
+    "mutations.json/validator--a-uniq-record-of-text-lists-holds-no-column--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"vaule\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"value\"?"
+      },
+      {
+        "code": "TDC050",
+        "message": "<gen type=\"text\"> requires a \"value\" attribute",
+        "hint": "Provide comma-separated values, e.g. value=\"Male,Female\"."
+      }
+    ],
+    "mutations.json/validator--a-uniq-record-in-the-memory-engine-holds-its-column--misspell-tag--2": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <env>: \"<sqeuence>\"",
+        "hint": "Allowed inside <env>: after, after_block, after_line, assert, before, before_block, … (9 more).",
+        "suggestion": "did you mean \"<sequence>\"?"
+      },
+      {
+        "code": "TDC193",
+        "message": "\"A.x\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/validator--a-uniq-record-with-a-number-holds-its-column--drop-gen--2": [
+      {
+        "code": "TDC299",
+        "message": "uniq on \"A\" costs about 48 MB at 200,000 rows — memory that follows the row count",
+        "hint": "Never repeating a value means remembering every one taken, so this sequence runs in memory whatever mode= asks for. About 250 bytes a value, measured; a compound measures higher. A compound whose fields are all type=\"text\" is the exception: it is laid out on disk."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"A.x\" is not a field of \"A\" — it would be printed literally",
+        "hint": "Fields of \"A\": y.",
+        "suggestion": "did you mean \"A.y\"?"
+      }
+    ],
+    "mutations.json/validator--a-walk-that-ends-before-the-rows-do--misspell-tag--2": [],
+    "mutations.json/validator--a-walk-as-long-as-the-run--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"if\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq."
+      }
+    ],
+    "mutations.json/validator--a-walk-that-may-start-again--misspell-tag--2": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <sequence>: \"<gne>\"",
+        "hint": "Allowed inside <sequence>: compute, data, distinct, gen.",
+        "suggestion": "did you mean \"<gen>\"?"
+      }
+    ],
+    "mutations.json/validator--a-walk-under-a-repeat-takes-several-a-row--double-sequence--2": [
+      {
+        "code": "TDC340",
+        "message": "cycle=\"false\" ends the walk after 5 values, so row 3 of 4 has none",
+        "hint": "Ask for 2 with count=, lengthen the list, or drop cycle=\"false\" and the walk starts again from the first value."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC340",
+        "message": "cycle=\"false\" ends the walk after 5 values, so row 3 of 4 has none",
+        "hint": "Ask for 2 with count=, lengthen the list, or drop cycle=\"false\" and the walk starts again from the first value."
+      }
+    ],
+    "mutations.json/validator--a-walk-of-a-date-range-that-ends-early--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<line> has no \"percnt\" attribute",
+        "hint": "Attributes of <line>: comment, each, if."
+      },
+      {
+        "code": "TDC340",
+        "message": "cycle=\"false\" ends the walk after 3 values, so row 4 of 4 has none",
+        "hint": "Ask for 3 with count=, lengthen the range, or drop cycle=\"false\" and the walk starts again from the first value."
+      }
+    ],
+    "mutations.json/validator--a-walk-of-an-open-date-range-never-ends--stray-attribute--2": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      }
+    ],
+    "mutations.json/validator--a-walk-in-a-record-ends-as-early--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"colour\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"column\"?"
+      },
+      {
+        "code": "TDC340",
+        "message": "cycle=\"false\" ends the walk after 2 values, so row 3 of 4 has none",
+        "hint": "Ask for 2 with count=, lengthen the list, or drop cycle=\"false\" and the walk starts again from the first value."
+      }
+    ],
+    "mutations.json/validator--a-walk-in-a-composed-value-ends-as-early--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"tyep\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"type\"?"
+      },
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
+    "mutations.json/validator--a-walk-under-a-parent-is-left-to-the-run--garble-value--2": [
+      {
+        "code": "TDC035",
+        "message": "parent sequence \"?? 1\" is not declared before this sequence",
+        "hint": "Parent sequences must be declared earlier in the same <env>. Forward references and cycles are not supported."
+      }
+    ],
+    "mutations.json/validator--a-walk-in-a-pool-is-as-long-as-the-pool--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"tyep\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"type\"?"
+      },
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
+    "mutations.json/validator--a-walk-in-a-small-pool-of-a-long-run--double-sequence--2": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"n\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      }
+    ],
+    "mutations.json/validator--a-walk-without-a-count-has-ten-rows--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"valeu\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"value\"?"
+      },
+      {
+        "code": "TDC050",
+        "message": "<gen type=\"text\"> requires a \"value\" attribute",
+        "hint": "Provide comma-separated values, e.g. value=\"Male,Female\"."
+      }
+    ],
+    "mutations.json/validator--a-uniq-group-that-cannot-reach-the-count--garble-value--2": [
+      {
+        "code": "TDC341",
+        "message": "uniq: group \"A × B\" cannot produce 20 unique combinations — the values drawn for these sequences allow at most 3 distinct rows. Add more values to a member (more distinct names, wider ranges…) or lower the count."
+      }
+    ],
+    "mutations.json/validator--a-uniq-group-that-just-reaches-the-count--drop-attribute--2": [
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"B\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output.",
+        "suggestion": "did you mean \"A\"?"
+      }
+    ],
+    "mutations.json/validator--a-uniq-group-over-a-range--double-sequence--2": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      }
+    ],
+    "mutations.json/validator--a-uniq-group-that-cannot-be-counted--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<line> has no \"percnt\" attribute",
+        "hint": "Attributes of <line>: comment, each, if."
+      }
+    ],
+    "mutations.json/validator--an-address-with-a-column-in-it-cannot-be-a-field-of-a-record--drop-attribute--2": [
+      {
+        "code": "TDC295",
+        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot be one part of a composed <sequence>",
+        "hint": "Declare it as a <sequence> of its own and put it into the record where the record is printed: <data>${{Model}}</data>."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"A.m\" is not a field of \"A\" — it would be printed literally",
+        "hint": "Fields of \"A\": n.",
+        "suggestion": "did you mean \"A.n\"?"
+      }
+    ],
+    "mutations.json/validator--an-address-with-a-column-in-it-cannot-be-a-part-of-a-value--drop-attribute--2": [
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC295",
+        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot be one part of a composed <sequence>",
+        "hint": "Declare it as a <sequence> of its own and put it into the record where the record is printed: <data>${{Model}}</data>."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"A\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output.",
+        "suggestion": "did you mean \"B\"?"
+      }
+    ],
+    "mutations.json/validator--an-address-with-a-column-in-it-cannot-be-an-if-branch--move-sequence-last--2": [
+      {
+        "code": "TDC295",
+        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot carry if=",
+        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
+      },
+      {
+        "code": "TDC240",
+        "message": "\"B\" in value= is not a sequence declared above this one",
+        "hint": "An address is looked up with the values of columns that already exist, so the columns it reads have to come first."
+      }
+    ],
+    "mutations.json/validator--an-address-with-a-column-in-it-cannot-be-the-fallback-branch--double-sequence--2": [
+      {
+        "code": "TDC295",
+        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot be the fallback branch of a conditional sequence",
+        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"A\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC295",
+        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot be the fallback branch of a conditional sequence",
+        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
+      }
+    ],
+    "mutations.json/validator--an-address-with-a-column-in-it-cannot-be-a-case-of-a-mix--drop-attribute--2": [
+      {
+        "code": "TDC070",
+        "message": "<gen type=\"template\"> requires a \"value\" attribute",
+        "hint": "Use a known template path, e.g. person.male.firstName, person.female.firstName, person.lastName, … (6 more)."
+      },
+      {
+        "code": "TDC295",
+        "message": "a template whose address holds ${{…}} picks its pack for each row, so it cannot sit inside a <case>",
+        "hint": "Declare it as a <sequence> of its own, above this one, and use it by name in a <case>: <case><data>${{Model}}</data></case>."
+      }
+    ],
+    "mutations.json/validator--a-column-of-its-own-may-have-one-and-a-case-reads-it--double-sequence--2": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"M\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      }
+    ],
+    "mutations.json/validator--a-count-in-powers-of-ten-is-not-a-whole-number--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"if\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq."
+      },
+      {
+        "code": "TDC020",
+        "message": "invalid count \"1e3\" — expected a non-negative integer"
+      }
+    ],
+    "mutations.json/validator--a-count-in-hexadecimal-is-not-a-whole-number--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<line> has no \"uniq\" attribute",
+        "hint": "Attributes of <line>: comment, each, if.",
+        "suggestion": "did you mean \"if\"?"
+      },
+      {
+        "code": "TDC020",
+        "message": "invalid count \"0x10\" — expected a non-negative integer"
+      }
+    ],
+    "mutations.json/validator--a-count-with-a-decimal-point-is-not-a-whole-number--misspell-tag--2": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"5.0\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC013",
+        "message": "<lnie> is not allowed directly inside <block>",
+        "hint": "Allowed inside <block>: group, line."
+      }
+    ],
+    "mutations.json/validator--a-count-left-empty-is-not-a-whole-number--double-sequence--2": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"N\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      }
+    ],
+    "mutations.json/validator--a-count-with-spaces-around-it-is-read--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"sede\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"seed\"?"
+      },
+      {
+        "code": "TDC309",
+        "message": "<env> has no seed=, so every run draws a different file",
+        "hint": "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, in all five implementations. Leave it out only when fresh data each time is the point."
       }
     ],
     "mutations.json/wording--an-undeclared-parent-suggests-a-declared-name--stray-attribute--2": [
