@@ -1,6 +1,7 @@
 package io.github.nickliapin.tdc.stats;
 
 import io.github.nickliapin.tdc.expr.Evaluate;
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.lib.Numbers;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -47,16 +48,7 @@ public final class DistParams {
 
   /** Digits, a point, a sign, an exponent — anything a plain number can be. */
   public static boolean isPlainNumber(String text) {
-    String body = text.trim();
-    if (body.isEmpty()) {
-      return false;
-    }
-    try {
-      double value = Double.parseDouble(body);
-      return !Double.isNaN(value) && !Double.isInfinite(value);
-    } catch (NumberFormatException e) {
-      return false;
-    }
+    return !Whitespace.trim(text).isEmpty() && Double.isFinite(Evaluate.jsNumber(text));
   }
 
   /** The parameters this generator wrote as an expression rather than a number. */
@@ -64,7 +56,7 @@ public final class DistParams {
     List<String> out = new ArrayList<>();
     for (String name : PARAMS) {
       String raw = attrs.get(name);
-      if (raw != null && !raw.trim().isEmpty() && !isPlainNumber(raw)) {
+      if (raw != null && !Whitespace.trim(raw).isEmpty() && !isPlainNumber(raw)) {
         out.add(name);
       }
     }
@@ -122,7 +114,7 @@ public final class DistParams {
         // A bare column reference resolves to the cell's TEXT — `mean="M"` where M holds "100".
         // Arithmetic would have produced a number, but naming a column and nothing else is the
         // simplest way to write this and must work too.
-        written = text.trim();
+        written = Whitespace.trim(text);
       }
 
       if (written != null) {
@@ -172,6 +164,23 @@ public final class DistParams {
     }
 
     @Override
+    public void emptyList() {
+      empty = true;
+    }
+
+    // Refused even with mode="sequential": the reader is not told to add an attribute the config
+    // carries.
+    @Override
+    public boolean hasPrevious() {
+      return true;
+    }
+
+    @Override
+    public String previous(String name) {
+      throw new IllegalArgumentException(Evaluate.PREV_NOT_IN_PARAMETER);
+    }
+
+    @Override
     public boolean has(String name) {
       return "_count".equals(name) || hasColumn.test(name);
     }
@@ -186,7 +195,7 @@ public final class DistParams {
         cell = "";
       }
       if (hasColumn.test(name)) {
-        if (cell.trim().isEmpty()) {
+        if (Whitespace.trim(cell).isEmpty()) {
           empty = true;
         } else if (textColumn == null && !isPlainNumber(cell)) {
           textColumn = name;

@@ -353,14 +353,10 @@ public final class Validator {
           "A <data> joins the value of the <line>, <sequence> or <case> it sits in — on its "
               + "own there is nothing for it to join.");
 
-  /** The binary operators the evaluator implements. Anything else is refused, not ignored. */
-  /** Operators whose right side may be a bare word rather than a name. */
-  private static final List<String> COMPARISON_OPERATORS =
-      List.of("==", "!=", "===", "!==", "<", ">", "<=", ">=");
-
   /** The four that ask whether a column IS a value — the only ones a list of values can judge. */
   private static final List<String> EQUALITY_OPERATORS = List.of("==", "!=", "===", "!==");
 
+  /** The binary operators the evaluator implements. Anything else is refused, not ignored. */
   private static final List<String> SUPPORTED_BINARY_OPERATORS =
       // `%` is EUCLIDEAN, matching <mod>: -3 % 2 is 1 here and -1 in Java's own %.
       List.of(
@@ -468,6 +464,13 @@ public final class Validator {
    * second joins, it goes here and the check stays put.
    */
   private static final List<String> LIST_RETURNING_FUNCTIONS = List.of("split");
+
+  /** The functions whose first argument is a list. */
+  private static final List<String> LIST_READING_FUNCTIONS =
+      List.of("at", "count", "join", "mean", "median", "stddev", "sum");
+
+  /** These range over a list given alone, and over loose values otherwise. */
+  private static final List<String> LIST_OR_VALUES_FUNCTIONS = List.of("max", "min");
 
   private static final List<String> SUPPORTED_UNARY_OPERATORS = List.of("!", "-", "+");
 
@@ -795,8 +798,41 @@ public final class Validator {
    * {@code parent="Kind.alpha"} is a question about the draw.
    */
   private final Map<String, List<String>> drawnValues = new LinkedHashMap<>();
-  /** What the column a {@code per="Day"} pool is shared by drew, while the walk is inside it. */
-  private Map<String, List<String>> keyDrew = Map.of();
+
+  /**
+   * What the walk knows of the names so far: which are records, which values they take.
+   *
+   * <p>It is kept under the name, and a pool's names are its own. Past the pool, {@code color}
+   * drawn from "red,blue" inside it refused {@code parent="color.3"} on the run's own {@code
+   * color}, a number.
+   */
+  private record NameFacts(
+      Set<String> records,
+      Set<String> references,
+      Map<String, List<String>> finite,
+      Map<String, List<String>> drawn) {
+    static final NameFacts NONE = new NameFacts(Set.of(), Set.of(), Map.of(), Map.of());
+  }
+
+  private NameFacts knownNames() {
+    return new NameFacts(
+        new LinkedHashSet<>(valuelessNames),
+        new LinkedHashSet<>(poolReferences),
+        new LinkedHashMap<>(finiteValues),
+        new LinkedHashMap<>(drawnValues));
+  }
+
+  /** Puts {@link NameFacts} in force, as a pool begins and when it ends. */
+  private void knowNames(NameFacts facts) {
+    valuelessNames.clear();
+    valuelessNames.addAll(facts.records());
+    poolReferences.clear();
+    poolReferences.addAll(facts.references());
+    finiteValues.clear();
+    finiteValues.putAll(facts.finite());
+    drawnValues.clear();
+    drawnValues.putAll(facts.drawn());
+  }
 
   /**
    * Every {@code if=} seen, where its complaint belongs in the report, and whether the builtins of
@@ -816,7 +852,8 @@ public final class Validator {
       String extra,
       List<String> declaredAbove,
       Set<String> published,
-      Set<String> withheld) {}
+      Set<String> withheld,
+      String attribute) {}
 
   /**
    * The names a deferred expression may see, where they are NOT the run's.
@@ -841,7 +878,7 @@ public final class Validator {
    */
   private List<String> declaredAbove = null;
 
-  /** The one name the language provides for the expression being checked — see deferExpression. */
+  /** The one name the language provides for the expression being checked: {@code _value}. */
   private String expressionBuiltin = null;
 
   /** Which pool each member belongs to: a filter written on one reads that pool's fields. */
@@ -872,23 +909,11 @@ public final class Validator {
    * walk, and checking one of their conditions against the run's names got it wrong in both
    * directions — a sibling field read as undeclared, and an env column read as fine.
    */
-  private void deferExpression(String expression, int line, int column, boolean each) {
-    deferExpression(expression, line, column, each, null);
-  }
-
-  /**
-   * The same, with ONE extra name the language provides for this expression alone.
-   *
-   * <p>{@code missing_when=} is the only caller: {@code _value} is the value being hidden, and it
-   * is a builtin there and nowhere else. Adding it to the run's names outright would have made
-   * {@code if="_value > 5"} pass {@code check} and then read as a bare word at run time.
-   */
-  private void deferExpression(
-      String expression, int line, int column, boolean each, String extra) {
+  private void deferExpression(String expression, int line, int column, String attribute) {
     pendingExpressions.add(
         new Pending(
-            diagnostics.size(), expression, line, column, each, exprScope, extra, null, Set.of(),
-            Set.of()));
+            diagnostics.size(), expression, line, column, false, exprScope, null, null, Set.of(),
+            Set.of(), attribute));
   }
 
   /**
@@ -905,7 +930,7 @@ public final class Validator {
     pendingExpressions.add(
         new Pending(
             diagnostics.size(), expression, line, column, each, exprScope, null, null, published,
-            withheld));
+            withheld, "if"));
   }
 
   /**
@@ -915,8 +940,14 @@ public final class Validator {
    * {@link #declaredAbove} for the two answers the engines gave before this existed. Snapshotted
    * rather than read at the end: {@code declaredOrder} keeps growing, and this sequence's own
    * name is not on it yet, which is exactly the line the rule draws.
+   *
+   * <p>{@code extra} is ONE name the language provides for this expression alone. {@code
+   * missing_when=} is the only caller: {@code _value} is the value being hidden, and it is a
+   * builtin there and nowhere else. Adding it to the run's names outright would have made {@code
+   * if="_value > 5"} pass {@code check} and then read as a bare word at run time.
    */
-  private void deferBuildCondition(String expression, int line, int column, String extra) {
+  private void deferBuildCondition(
+      String expression, int line, int column, String extra, String attribute) {
     // The one list, as the walk has it here: a pool's members are on it as P.m, never bare. A
     // pool member's own condition is answered by its pool's scope instead, which ignores this.
     List<String> above = new ArrayList<>(declaredOrder);
@@ -931,7 +962,8 @@ public final class Validator {
             extra,
             above,
             Set.of(),
-            Set.of()));
+            Set.of(),
+            attribute));
   }
 
   private final List<Pending> pendingExpressions = new ArrayList<>();
@@ -1118,7 +1150,10 @@ public final class Validator {
       expressionExtra = item.published();
       expressionWithheld = item.withheld();
       expressionScoped = item.scope() != null;
-      checkExpressionNames(item.expression(), item.line(), item.column(), item.each());
+      checkExpressionNames(
+          item.expression(),
+          item.each(),
+          new ExprReads.Site(item.attribute(), item.line(), item.column()));
       expressionScoped = false;
       expressionExtra = Set.of();
       expressionWithheld = Set.of();
@@ -1801,10 +1836,13 @@ public final class Validator {
    * members have been walked: a duplicate name, "never drawn from".
    */
   private void walkPool(TDCParser.OpenCloseElementContext pool) {
+    NameFacts runFacts = knownNames();
     boolean lived = RowPool.declaresLifetime(attributes(pool.attr()));
     if (lived) {
       openRowPool = pool;
       enterRowPool(pool);
+    } else {
+      knowNames(NameFacts.NONE);
     }
     checkPool(pool);
     checkPoolMemberRefs(pool, poolsAbove);
@@ -1834,6 +1872,7 @@ public final class Validator {
       }
     }
     leavePool();
+    knowNames(runFacts);
 
     String declaredPool = attributes(pool.attr()).get("name");
     if (declaredPool != null && !declaredPool.isBlank()) {
@@ -2082,6 +2121,9 @@ public final class Validator {
         // the pool's own members may read, such as the subject of a
         // <switch on="payer.payer_no">.
         for (String drawn : checkPoolReferences(open, poolMemberPool.get(open))) {
+          // A record, not a value, for as long as the pool is walked: its own members read it by a
+          // field.
+          valuelessNames.add(name);
           for (String field : poolFields.get(drawn)) {
             declare(name + "." + field);
           }
@@ -2850,7 +2892,7 @@ public final class Validator {
       Set<String> scope = exprScope;
       exprScope = null;
       checkExpressionAt(renew.trim(), where[0], where[1], "renew= expression", "a");
-      deferBuildCondition(renew.trim(), where[0], where[1], null);
+      deferBuildCondition(renew.trim(), where[0], where[1], null, "renew");
       exprScope = scope;
     }
     checkRowPoolFieldNames(pool, poolName, rowColumns);
@@ -2867,8 +2909,6 @@ public final class Validator {
 
   /** The walk is past a per-row pool's members: the row reads it, by its fields, from here on. */
   private void leaveRowPool(TDCParser.OpenCloseElementContext pool) {
-    drawnValues.putAll(keyDrew);
-    keyDrew = Map.of();
     String poolName = attributes(pool.attr()).getOrDefault("name", "").trim();
     RowPoolInfo info = rowPools.get(poolName);
     if (info == null) {
@@ -2915,15 +2955,13 @@ public final class Validator {
 
   /**
    * Inside a {@code per="Day"} pool {@code parent="Day.…"} is asked about the Day the rows share,
-   * which is the one they print, so TDC216 looks at the printed values there. What Day drew is put
-   * aside in {@link #keyDrew} until the walk leaves the pool.
+   * which is the one they print, so TDC216 looks at the printed values there. What Day drew comes
+   * back when the walk leaves the pool.
    */
   private void readKeyAsPrinted(String per) {
-    List<String> drew = per == null ? null : drawnValues.remove(per);
-    if (drew == null) {
+    if (per == null || drawnValues.remove(per) == null) {
       return;
     }
-    keyDrew = Map.of(per, drew);
     List<String> printed = finiteValues.get(per);
     if (printed != null) {
       drawnValues.put(per, printed);
@@ -3654,7 +3692,7 @@ public final class Validator {
    * registry answers it and the in-memory one does not — so one config would mean two datasets.
    */
   private void checkParamNames(
-      TDCParser.SelfClosingElementContext gen, String param, String source) {
+      TDCParser.SelfClosingElementContext gen, String param, String source, String place) {
     // The little language itself. The name loop below is about which COLUMNS a parameter reads
     // and says nothing about whether the expression is one the evaluator can run.
     int[] site = at(gen, param);
@@ -3668,25 +3706,34 @@ public final class Validator {
     } catch (RuntimeException e) {
       return; // Not an expression at all — TDC089 reports it.
     }
-    // In the order they are written, as the reference reports them.
-    java.util.Set<String> names = new LinkedHashSet<>();
-    collectIdentifiers(parsed, names);
+    if ("expr".equals(param) && !sequentialMode && "sequence".equals(place) && callsPrev(parsed)) {
+      // Inside a branch or a record TDC295 has the whole story, whatever the mode.
+      error("TDC331", io.github.nickliapin.tdc.expr.Evaluate.PREV_NEEDS_ORDER, "", site[0], site[1]);
+    }
     // A column may read its OWN previous row — that is what prev() is for — so its own name is
     // exempt HERE and nowhere else. Everything else still answers to the declared-above rule.
     java.util.Set<String> prevTargets = new java.util.HashSet<>();
     collectPrevTargets(parsed, prevTargets);
     String own =
         currentSequence != null && prevTargets.contains(currentSequence) ? currentSequence : null;
-    for (String name : names) {
-      if (Checks.isRowBuiltin(name) || declaredOrder.contains(name) || name.equals(own)) {
+    ExprReads.VisibleNames visible =
+        new ExprReads.VisibleNames(declaredOrder, valuelessNames, finiteValues);
+    ExprReads.Site where = new ExprReads.Site(param, site[0], site[1]);
+    // In the order they are written, as the reference reports them.
+    ExprReads.Reads reads = ExprReads.in(parsed);
+    Set<String> reported = new java.util.HashSet<>();
+    for (ExprReads.Read read : reads.names()) {
+      String name = read.root();
+      if (Checks.isRowBuiltin(name) || name.equals(own)) {
         continue;
       }
-      // A per-row pool is read by its fields only — `Lines.total` — so the pool's own name is
-      // declared through them rather than on its own.
-      if (declaredOrder.stream().anyMatch(d -> d.startsWith(name + "."))) {
+      ExprReads.Outcome outcome = ExprReads.settle(read, visible, where);
+      if (outcome.complaint() != null) {
+        diagnostics.add(outcome.complaint());
+      }
+      if (outcome.settled() || declaredOrder.contains(name) || !reported.add(name)) {
         continue;
       }
-      int[] at = at(gen, param);
       // The sentence follows what this attribute IS. `expr=` is the formula itself, and calling
       // it "a parameter" described something else entirely — the note is the half a reader acts
       // on, so it has to be about the thing in front of them.
@@ -3700,71 +3747,25 @@ public final class Validator {
                   : "A parameter reads columns that already exist, so the columns it reads have "
                       + "to come first.")
               : "Declared above: " + candidates(declaredOrder, 6) + ".",
-          at[0], at[1], Diagnostic.closestMatch(name, declaredOrder));
+          site[0], site[1], Diagnostic.closestMatch(name, declaredOrder));
+    }
+    for (ExprReads.Read word : reads.words()) {
+      checkWord(word, visible, where);
     }
   }
 
-  private static void collectIdentifiers(
-      io.github.nickliapin.tdc.expr.Expr node, java.util.Set<String> found) {
-    collectIdentifiers(node, found, false);
-  }
-
   /**
-   * Every COLUMN name an expression reads, the root of a dotted path included.
-   *
-   * <p>Most identifiers in a formula are columns: the whole expression is arithmetic whose
-   * answer is printed, so a name that is not a column is a typo rather than a word.
-   *
-   * <p>Two places are the exception, and they are the same two {@code if=} has. The right-hand
-   * side of a COMPARISON may be a bare word — {@code Gender == Male} — and so may both branches
-   * of a TERNARY, which is how a formula writes a LABEL rather than a number:
-   * {@code expr="BMI > 25 ? over : normal"}. Collecting those as columns refused the formula
-   * page's own headline example with TDC240, on a config the reference runs.
+   * A word that stands where text may be meant: a record's name or a field it lacks is refused
+   * there too, and a word one slip away from a column is worth a warning.
    */
-  private static void collectIdentifiers(
-      io.github.nickliapin.tdc.expr.Expr node,
-      java.util.Set<String> found,
-      boolean bareWordsAllowed) {
-    if (node instanceof io.github.nickliapin.tdc.expr.Expr.Name n) {
-      if (!bareWordsAllowed) {
-        found.add(n.value());
-      }
-    } else if (node instanceof io.github.nickliapin.tdc.expr.Expr.Member m) {
-      // `Person.Age` — the ROOT is the column; the tail is its field, and a field cannot be
-      // known from the config alone.
-      if (!bareWordsAllowed) {
-        found.add(m.dotted().split("\\.", 2)[0]);
-      }
-    } else if (node instanceof io.github.nickliapin.tdc.expr.Expr.Unary u) {
-      collectIdentifiers(u.operand(), found, bareWordsAllowed);
-    } else if (node instanceof io.github.nickliapin.tdc.expr.Expr.Binary b) {
-      if ("&&".equals(b.op()) || "||".equals(b.op())) {
-        collectIdentifiers(b.left(), found, bareWordsAllowed);
-        collectIdentifiers(b.right(), found, bareWordsAllowed);
-      } else {
-        // The right of a comparison may be a bare word, the same reading `if=` gives it.
-        // Arithmetic has no such case: both sides are numbers.
-        boolean compare =
-            switch (b.op()) {
-              case "==", "!=", "===", "!==", "<", ">", "<=", ">=" -> true;
-              default -> false;
-            };
-        collectIdentifiers(b.left(), found, false);
-        collectIdentifiers(b.right(), found, compare || bareWordsAllowed);
-      }
-    } else if (node instanceof io.github.nickliapin.tdc.expr.Expr.Conditional t) {
-      collectIdentifiers(t.test(), found, false);
-      // Both branches may be labels — see the note above.
-      collectIdentifiers(t.consequent(), found, true);
-      collectIdentifiers(t.alternate(), found, true);
-    } else if (node instanceof io.github.nickliapin.tdc.expr.Expr.Call c) {
-      for (io.github.nickliapin.tdc.expr.Expr arg : c.args()) {
-        collectIdentifiers(arg, found, false);
-      }
-    } else if (node instanceof io.github.nickliapin.tdc.expr.Expr.Arr a) {
-      for (io.github.nickliapin.tdc.expr.Expr item : a.items()) {
-        collectIdentifiers(item, found, true);
-      }
+  private void checkWord(ExprReads.Read word, ExprReads.VisibleNames visible, ExprReads.Site site) {
+    ExprReads.Outcome outcome = ExprReads.settle(word, visible, site);
+    Diagnostic complaint =
+        outcome.settled()
+            ? outcome.complaint()
+            : ExprReads.nearColumnWarning(word, visible, site);
+    if (complaint != null) {
+      diagnostics.add(complaint);
     }
   }
 
@@ -3772,8 +3773,7 @@ public final class Validator {
    * Every column named as the FIRST argument of a {@code prev(...)} call.
    *
    * <p>Read off the tree rather than the text, so {@code prevention} and a quoted "prev(" inside
-   * a string are not mistaken for the form. The traversal mirrors {@link #collectIdentifiers}
-   * exactly: a node shape it forgets is a prev() the exemption would silently miss.
+   * a string are not mistaken for the form.
    */
   private static void collectPrevTargets(
       io.github.nickliapin.tdc.expr.Expr node, java.util.Set<String> found) {
@@ -3804,7 +3804,7 @@ public final class Validator {
 
   /** {@code expr=} is what a formula IS, and every name in it must be declared above. */
   private void checkFormula(
-      TDCParser.SelfClosingElementContext gen, Map<String, String> attrs, String type) {
+      TDCParser.SelfClosingElementContext gen, Map<String, String> attrs, String type, String place) {
     if (!"formula".equals(type)) {
       return;
     }
@@ -3856,7 +3856,7 @@ public final class Validator {
           "decimals= rounds the answer. Without it the value prints in full.",
           where[0], where[1]);
     }
-    checkParamNames(gen, "expr", source);
+    checkParamNames(gen, "expr", source, place);
   }
 
   /** {@code 0} to {@code 10}, written as a number — what a formula's decimals= may be. */
@@ -5016,7 +5016,7 @@ public final class Validator {
     checkHttp(gen, attrs, type);
     checkRunning(gen, attrs, type);
     checkStat(gen, attrs, type);
-    checkFormula(gen, attrs, type);
+    checkFormula(gen, attrs, type, place);
     checkPrevInPool(gen, attrs, type, place);
     checkCounter(gen, attrs, type);
     checkDateTemplates(gen, attrs, type);
@@ -5027,7 +5027,7 @@ public final class Validator {
     if (condition != null) {
       int[] where = at(gen.attr(), "if", line(gen), column(gen));
       checkIfExpression(condition, where[0], where[1]);
-      deferBuildCondition(condition, where[0], where[1], null);
+      deferBuildCondition(condition, where[0], where[1], null, "if");
     }
 
     // missing_when= is a condition like any other — syntax now, names in the deferred pass —
@@ -5037,7 +5037,8 @@ public final class Validator {
     if (!when.isEmpty()) {
       int[] where = at(gen.attr(), "missing_when", line(gen), column(gen));
       checkIfExpression(when, where[0], where[1]);
-      deferBuildCondition(when, where[0], where[1], Imperfections.MISSING_VALUE_NAME);
+      deferBuildCondition(
+          when, where[0], where[1], Imperfections.MISSING_VALUE_NAME, "missing_when");
     }
   }
 
@@ -6443,7 +6444,7 @@ public final class Validator {
       // value finally exists, with this same message.
       List<String> dynamicParams = io.github.nickliapin.tdc.stats.DistParams.expressionParams(attrs);
       for (String param : dynamicParams) {
-        checkParamNames(gen, param, attrs.getOrDefault(param, ""));
+        checkParamNames(gen, param, attrs.getOrDefault(param, ""), "sequence");
       }
       Map<String, String> forCheck = new java.util.LinkedHashMap<>(attrs);
       for (String param : dynamicParams) {
@@ -6592,6 +6593,16 @@ public final class Validator {
           at(gen, "decimals")[0], at(gen, "decimals")[1]);
       return;
     }
+    // A bit is one of two whole numbers. `decimals=` turned it into the range 0..1 without a word,
+    // so a flag column came out holding 0.78 and 0.59.
+    if ("bit".equals(range)) {
+      error("TDC277",
+          "decimals=\"" + decimals + "\" has nothing to round — value=\"bit\" is a 0 or a 1",
+          "Drop decimals= to keep the flag. For a fraction between the two, name the range: "
+              + "value=\"0..1\" decimals=\"2\".",
+          at(gen, "decimals")[0], at(gen, "decimals")[1]);
+      return;
+    }
     String length = attrs.getOrDefault("length", "").trim();
     if (!length.isEmpty()) {
       error("TDC278",
@@ -6622,41 +6633,48 @@ public final class Validator {
       return;
     }
     java.util.List<Integer> widths = new java.util.ArrayList<>();
-    long biggest;
+    // Every value lies between the bounds, so none is printed wider than one of them. The sign
+    // counts, as it does in `length`: -50 fills three characters.
+    String widest = "";
     try {
       for (io.github.nickliapin.tdc.generators.NumberGen.LengthChoice choice : io.github.nickliapin.tdc.generators.NumberGen.parseLengthChoices(length)) {
         for (int w = choice.min(); w <= choice.max(); w++) {
           widths.add(w);
         }
       }
-      long found = Long.MIN_VALUE;
       for (io.github.nickliapin.tdc.generators.NumberGen.Range r : io.github.nickliapin.tdc.generators.NumberGen.parseRanges(range)) {
-        found = Math.max(found, r.max());
+        for (long bound : new long[] {r.max(), r.min()}) {
+          String text = Long.toString(bound);
+          if (text.length() > widest.length()) {
+            widest = text;
+          }
+        }
       }
-      biggest = found;
     } catch (RuntimeException e) {
       return; // a malformed range or length is already reported above
     }
-    // A value renders without a leading zero at width W only if it has at least W digits of
-    // its own, which needs max >= 10^(W-1).
-    java.util.List<Integer> unreachable = new java.util.ArrayList<>();
+    // A value renders without a leading zero at width W only if it fills W on its own.
+    int width = 0;
     for (int w : widths) {
-      if (w > 1 && biggest < Math.pow(10, w - 1)) {
-        unreachable.add(w);
+      if (w > 1 && widest.length() < w && (width == 0 || w < width)) {
+        width = w;
       }
     }
-    if (unreachable.isEmpty()) {
+    if (width == 0) {
       return;
     }
-    int smallest = java.util.Collections.min(unreachable);
-    String digits = unreachable.size() == 1 ? unreachable.get(0) + " digits" : smallest + " digits";
-    long low = (long) Math.pow(10, smallest - 1);
-    long high = (long) Math.pow(10, smallest) - 1;
+    // Written out digit by digit, and only while such a range exists: nineteen nines are past the
+    // 64-bit bounds a range may have.
+    String wider =
+        width > 18
+            ? "Drop"
+            : "Widen the range — value=\"1" + "0".repeat(width - 1) + ".." + "9".repeat(width)
+                + "\" — or drop";
     error("TDC279",
         "first_zero=\"false\" cannot be honoured — no value in \"" + range + "\" reaches "
-            + digits + ", so every draw has to be padded",
-        "The widest value the range offers is " + biggest + ". Widen the range — value=\"" + low
-            + ".." + high + "\" — or drop length=, or allow the zero.",
+            + width + " digits, so every draw has to be padded",
+        "The widest value the range offers is " + widest + ". " + wider
+            + " length=, or allow the zero.",
         at(gen, "first_zero")[0], at(gen, "first_zero")[1]);
   }
 
@@ -7600,20 +7618,18 @@ public final class Validator {
     if (!"increment".equals(type) && !"decrement".equals(type)) {
       return;
     }
-    for (String name : new String[] {"value", "step"}) {
-      String raw = attrs.get(name);
-      if (raw == null) {
-        continue;
-      }
-      try {
-        double v = Double.parseDouble(raw.trim());
-        if (!Double.isFinite(v)) {
-          throw new NumberFormatException();
-        }
-      } catch (NumberFormatException e) {
-        error("TDC090", "invalid " + name + " \"" + raw + "\" — expected a number", "",
-            at(gen, name)[0], at(gen, name)[1]);
-      }
+    // The generator's own reading, so `check` and the run cannot disagree about what a number is.
+    // Blank is not one: a start that names nothing used to count 0 1 2.
+    for (io.github.nickliapin.tdc.generators.Counter.Fault fault :
+        io.github.nickliapin.tdc.generators.Counter.faults(attrs.get("value"), attrs.get("step"))) {
+      error("TDC090", fault.message(),
+          fault.tooLong()
+              ? "A counter counts in units of its last decimal place — the longer of value= and "
+                  + "step= — and that number has to fit a signed 64-bit integer: "
+                  + "9223372036854775807 for a whole counter, 92233720368547758.07 for one with "
+                  + "two decimals."
+              : "",
+          at(gen, fault.attribute())[0], at(gen, fault.attribute())[1]);
     }
   }
 
@@ -8890,32 +8906,63 @@ public final class Validator {
    * a compound, {@code Gender.Male} asks whether Gender came out {@code Male}. So the root must
    * always exist, and the tail is checked only where the root is a compound.
    */
-  private void checkExpressionNames(String expression, int line, int column, boolean each) {
+  private void checkExpressionNames(String expression, boolean each, ExprReads.Site site) {
     io.github.nickliapin.tdc.expr.Expr parsed;
     try {
       parsed = io.github.nickliapin.tdc.expr.Expr.parse(expression);
     } catch (RuntimeException e) {
       return; // Already reported as TDC100; there is no tree to walk.
     }
-    walkExpressionNames(parsed, line, column, each, true);
+    // What the place itself provides: a line's own names, `_value` in a missing_when.
+    Set<String> provided = new LinkedHashSet<>(expressionExtra);
+    if (each) {
+      provided.addAll(List.of("_item", "_item_id"));
+    }
+    if (expressionBuiltin != null) {
+      provided.add(expressionBuiltin);
+    }
+    walkExpressionNames(parsed, new ConditionSite(each, provided, site), true, null);
   }
 
+  /** A condition being read: where its complaints go, and the names its place gives it. */
+  private record ConditionSite(boolean each, Set<String> provided, ExprReads.Site site) {}
+
+  /**
+   * {@code asName} says whether an identifier here is a reference or a bare word; {@code beside} is
+   * the column a word is compared with.
+   */
   private void walkExpressionNames(
-      io.github.nickliapin.tdc.expr.Expr node, int line, int column, boolean each, boolean asName) {
-    if (node instanceof io.github.nickliapin.tdc.expr.Expr.Name name) {
-      if (asName) {
-        checkExpressionName(name.value(), line, column, each);
+      io.github.nickliapin.tdc.expr.Expr node, ConditionSite place, boolean asName, String beside) {
+    ExprReads.Read read = ExprReads.of(node, beside);
+    if (read != null) {
+      if (!asName) {
+        checkConditionWord(read, place);
+        return;
+      }
+      String path = read.text();
+      checkExpressionName(path, place.site().line(), place.site().column(), place.each());
+      // A record compared or tested on its own was its own name as text on every row.
+      if (!expressionScoped
+          && valuelessNames.contains(path)
+          && (declaredAbove == null || declaredAbove.contains(path))) {
+        checkConditionWord(read, place);
       }
       return;
     }
-    if (node instanceof io.github.nickliapin.tdc.expr.Expr.Member member) {
-      if (asName) {
-        checkExpressionName(member.dotted(), line, column, each);
+    if (node instanceof io.github.nickliapin.tdc.expr.Expr.Call call) {
+      for (io.github.nickliapin.tdc.expr.Expr arg : call.args()) {
+        walkExpressionNames(arg, place, false, null);
       }
+      return;
+    }
+    if (node instanceof io.github.nickliapin.tdc.expr.Expr.Conditional ternary) {
+      walkExpressionNames(ternary.test(), place, true, null);
+      walkExpressionNames(ternary.consequent(), place, false, null);
+      walkExpressionNames(ternary.alternate(), place, false, null);
       return;
     }
     if (node instanceof io.github.nickliapin.tdc.expr.Expr.Unary unary) {
-      walkExpressionNames(unary.operand(), line, column, each, asName);
+      walkExpressionNames(unary.operand(), place, asName, null);
       return;
     }
     if (node instanceof io.github.nickliapin.tdc.expr.Expr.Binary binary) {
@@ -8923,13 +8970,38 @@ public final class Validator {
       // meaningless, so both sides are names there; on a comparison the right side may be the
       // word to match.
       boolean logical = "&&".equals(binary.op()) || "||".equals(binary.op());
-      boolean comparison = COMPARISON_OPERATORS.contains(binary.op());
-      walkExpressionNames(binary.left(), line, column, each, true);
+      boolean comparison = ExprReads.isComparison(binary.op());
+      walkExpressionNames(binary.left(), place, true, null);
       if (!logical) {
-        checkEqualityValue(binary, line, column, each);
+        checkEqualityValue(binary, place.site().line(), place.site().column(), place.each());
       }
-      walkExpressionNames(binary.right(), line, column, each, logical || !comparison);
+      walkExpressionNames(
+          binary.right(),
+          place,
+          logical || !comparison,
+          comparison ? ExprReads.comparedColumn(binary.left()) : null);
     }
+  }
+
+  /** The right of a comparison, a function's argument, a ternary's branch: see checkWord. */
+  private void checkConditionWord(ExprReads.Read read, ConditionSite place) {
+    if (place.provided().contains(read.text())) {
+      return;
+    }
+    // In the order declared: the first of two equally near names is the one offered.
+    Set<String> known = new LinkedHashSet<>(declaredOrder);
+    known.retainAll(declaredNames);
+    known.addAll(declaredNames);
+    known.addAll(BUILTIN_ORDER);
+    known.addAll(place.provided());
+    // A pool's fields: what the run's columns produce or hold says nothing about them.
+    checkWord(
+        read,
+        new ExprReads.VisibleNames(
+            new ArrayList<>(known),
+            expressionScoped ? Set.of() : valuelessNames,
+            expressionScoped ? Map.of() : finiteValues),
+        place.site());
   }
 
   /**
@@ -9242,7 +9314,21 @@ public final class Validator {
       }
       return;
     }
-    checkExprNode(parsed, line, column, label, article);
+    String noPrev =
+        label.endsWith("parameter")
+            ? io.github.nickliapin.tdc.expr.Evaluate.PREV_NOT_IN_PARAMETER
+            : label.startsWith("expr=")
+                ? null
+                : io.github.nickliapin.tdc.expr.Evaluate.PREV_NOT_IN_CONDITION;
+    checkExprNode(
+        parsed,
+        line,
+        column,
+        new ExprSite(
+            label,
+            article,
+            noPrev,
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>())));
   }
 
   /**
@@ -9251,32 +9337,38 @@ public final class Validator {
    * <p>A parser that is more permissive than the evaluator is a trap: the config is accepted, and
    * the operator it asked for is quietly not the operator it gets.
    */
-  private void checkExprNode(io.github.nickliapin.tdc.expr.Expr node, int line, int column, String label, String article) {
+  private void checkExprNode(
+      io.github.nickliapin.tdc.expr.Expr node, int line, int column, ExprSite site) {
+    String label = site.label();
+    String article = site.article();
     if (node instanceof io.github.nickliapin.tdc.expr.Expr.Arr array) {
       // Reached only when nothing marked it as an `in` right-hand side: the Binary branch
       // checks its own right operand before recursing.
       error("TDC259", "a [list] is only allowed on the right of \"in\"",
           "Write Country in [US, CA, MX]. A list has no meaning on its own.", line, column);
       for (io.github.nickliapin.tdc.expr.Expr item : array.items()) {
-        checkExprNode(item, line, column, label, article);
+        checkExprNode(item, line, column, site);
       }
       return;
     }
     if (node instanceof io.github.nickliapin.tdc.expr.Expr.Conditional ternary) {
-      checkExprNode(ternary.test(), line, column, label, article);
-      checkExprNode(ternary.consequent(), line, column, label, article);
-      checkExprNode(ternary.alternate(), line, column, label, article);
+      checkExprNode(ternary.test(), line, column, site);
+      checkExprNode(ternary.consequent(), line, column, site);
+      checkExprNode(ternary.alternate(), line, column, site);
       return;
     }
     if (node instanceof io.github.nickliapin.tdc.expr.Expr.Binary binary) {
       if (binary.op().equals("in")
           && binary.right() instanceof io.github.nickliapin.tdc.expr.Expr.Arr members) {
         // The one place a list belongs: check its items, not the list itself.
-        checkExprNode(binary.left(), line, column, label, article);
+        checkExprNode(binary.left(), line, column, site);
         for (io.github.nickliapin.tdc.expr.Expr item : members.items()) {
-          checkExprNode(item, line, column, label, article);
+          checkExprNode(item, line, column, site);
         }
         return;
+      }
+      if (binary.op().equals("in")) {
+        markListPlace(binary.right(), site.listPlaces());
       }
       if (!SUPPORTED_BINARY_OPERATORS.contains(binary.op())) {
         String nearOp = Diagnostic.closestMatch(binary.op(), SUPPORTED_BINARY_OPERATORS);
@@ -9289,8 +9381,8 @@ public final class Validator {
                 + "produces is what if= then compares.",
             line, column, nearOp.equals(binary.op()) ? "" : nearOp);
       }
-      checkExprNode(binary.left(), line, column, label, article);
-      checkExprNode(binary.right(), line, column, label, article);
+      checkExprNode(binary.left(), line, column, site);
+      checkExprNode(binary.right(), line, column, site);
       return;
     }
     if (node instanceof io.github.nickliapin.tdc.expr.Expr.Call call) {
@@ -9331,18 +9423,34 @@ public final class Validator {
                 + ", got " + given,
             "", line, column);
       }
+      if (LIST_RETURNING_FUNCTIONS.contains(call.callee()) && !site.listPlaces().contains(call)) {
+        error("TDC259", call.callee() + "() makes a list, and a single value is read here",
+            "Take one part with at(split(Items, \",\"), 0), count them with "
+                + "count(split(Items, \",\")), or write them back as text with "
+                + "join(split(Items, \",\"), \" \"). On the right of \"in\" it is the list to look "
+                + "in.",
+            line, column);
+      }
+      if ("prev".equals(call.callee()) && site.noPrev() != null) {
+        error("TDC331", site.noPrev(), "", line, column);
+      }
       if ("at".equals(call.callee())) {
         checkAtCall(call, line, column);
       }
+      if (!call.args().isEmpty()
+          && (LIST_READING_FUNCTIONS.contains(call.callee())
+              || (LIST_OR_VALUES_FUNCTIONS.contains(call.callee()) && call.args().size() == 1))) {
+        markListPlace(call.args().get(0), site.listPlaces());
+      }
       for (io.github.nickliapin.tdc.expr.Expr arg : call.args()) {
-        checkExprNode(arg, line, column, label, article);
+        checkExprNode(arg, line, column, site);
       }
       return;
     }
     if (node instanceof io.github.nickliapin.tdc.expr.Expr.Computed computed) {
       error("TDC103", "computed member access is not supported in " + article + " " + label,
           "Use plain dotted access like Gender.Male or Person.FirstName.", line, column);
-      checkExprNode(computed.object(), line, column, label, article);
+      checkExprNode(computed.object(), line, column, site);
       return;
     }
     if (node instanceof io.github.nickliapin.tdc.expr.Expr.Unary unary) {
@@ -9351,7 +9459,31 @@ public final class Validator {
             "Supported unary operators: " + String.join(" ", SUPPORTED_UNARY_OPERATORS) + ".",
             line, column);
       }
-      checkExprNode(unary.operand(), line, column, label, article);
+      checkExprNode(unary.operand(), line, column, site);
+    }
+  }
+
+  /**
+   * Where an expression stands, and what may stand where inside it.
+   *
+   * @param noPrev why {@code prev()} cannot be read here, when it cannot. A formula answers for
+   *     itself.
+   * @param listPlaces the nodes, by identity, a list MADE by a function may stand at — see {@link
+   *     #markListPlace}
+   */
+  private record ExprSite(
+      String label,
+      String article,
+      String noPrev,
+      Set<io.github.nickliapin.tdc.expr.Expr> listPlaces) {}
+
+  /** {@code node} may be a list — and, when it is a ternary, so may either of its branches. */
+  private static void markListPlace(
+      io.github.nickliapin.tdc.expr.Expr node, Set<io.github.nickliapin.tdc.expr.Expr> places) {
+    places.add(node);
+    if (node instanceof io.github.nickliapin.tdc.expr.Expr.Conditional ternary) {
+      markListPlace(ternary.consequent(), places);
+      markListPlace(ternary.alternate(), places);
     }
   }
 
@@ -9433,9 +9565,7 @@ public final class Validator {
 
   /** A double as a person wrote it: whole numbers without a point, as JavaScript prints. */
   private static String literalText(double value) {
-    return value == Math.floor(value) && !Double.isInfinite(value)
-        ? String.valueOf((long) value)
-        : String.valueOf(value);
+    return io.github.nickliapin.tdc.lib.Numbers.toText(value);
   }
 
   // ── placement ────────────────────────────────────────────────────────────────────────────
@@ -9616,7 +9746,7 @@ public final class Validator {
       }
       int[] where = at(tag, attrName, line, column);
       checkIfExpression(written, where[0], where[1]);
-      deferExpression(written, where[0], where[1], false);
+      deferExpression(written, where[0], where[1], attrName);
     }
   }
 
