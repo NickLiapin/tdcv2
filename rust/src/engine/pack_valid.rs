@@ -206,7 +206,7 @@ impl Redraw<'_, '_> {
             seed,
             self.env.config.inject.as_deref().unwrap_or_default(),
         );
-        let env = Env::for_body(&config, self.specs, self.env);
+        let env = Env::for_body(&config, self.specs, self.env.measured.clone(), self.env);
         // Every column but those being built, cut down to the rows: what they may read.
         let above = Standing {
             columns: self.cut_down(only, &self.standing.columns, rows),
@@ -231,6 +231,7 @@ impl Redraw<'_, '_> {
             above: Some(above),
         };
         let mut built = memory::build_columns_into(&env, Some(&BTreeMap::new()), None, part)?;
+        built.instants = env.dates();
         built.lists = env.cuts();
         Ok(built)
     }

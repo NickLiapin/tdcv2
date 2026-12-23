@@ -319,6 +319,8 @@ struct Validator {
     /// Names that can hold a list, which the list functions read as elements, so `at()` may take
     /// them without `split()` (TDC260) — see [`list_names`].
     list_columns: BTreeSet<String>,
+    /// The same lists, told apart by where the walk stands.
+    lists: list_names::ListNames,
 }
 
 /// What the walk knows of the names it has passed.
@@ -1909,7 +1911,7 @@ impl Validator {
     /// The per-row pools of an `<env>` and every name that can hold a list, gathered before the
     /// walk so every check sees them.
     fn collect_row_pools(&mut self, env: &Element) {
-        let pool_lists = list_names::pool_list_fields(env);
+        self.lists = list_names::ListNames::of(env);
         for child in &env.children {
             if !is_row_pool_node(child) {
                 continue;
@@ -1920,12 +1922,12 @@ impl Validator {
             }
             let info = RowPoolInfo {
                 fields: self.pool_fields.get(&name).cloned().unwrap_or_default(),
-                list_fields: pool_lists.get(&name).cloned().unwrap_or_default(),
+                list_fields: self.lists.by_pool.get(&name).cloned().unwrap_or_default(),
                 group: is_group_pool_node(child),
             };
             self.row_pools.insert(name, info);
         }
-        self.list_columns = list_names::list_columns(env, &self.row_pools, &pool_lists);
+        self.list_columns = self.lists.anywhere(&self.row_pools);
     }
 
     /// Where a pool with a lifetime opens in the walk: its `per=`, `renew=` and `count=`, and its
@@ -4701,7 +4703,16 @@ impl Validator {
         // once `of=` has placed it relative to another column. Listed by name
         // because ignoring them is exactly the failure this exists to prevent.
         for name in [
-            "value", "from", "to", "range", "oldest", "youngest", "order", "step",
+            "value",
+            "from",
+            "to",
+            "range",
+            "oldest",
+            "youngest",
+            "precision",
+            "order",
+            "step",
+            "weekdays",
         ] {
             if !attrs.contains_key(name) {
                 continue;
@@ -4722,7 +4733,7 @@ impl Validator {
         // DATE. The run said so in the worst possible words — it quoted the joined
         // text and blamed the format, sending the reader to look for a `format=`
         // mistake that was never there. The cause is the repetition, so name it.
-        if !of.is_empty() && self.repeating_names.contains(&of) {
+        if self.is_list_here(&of) {
             self.error(
                 "TDC240",
                 format!(
@@ -4757,12 +4768,19 @@ impl Validator {
         self.check_date_format(gen, attrs);
     }
 
+    /// Is `name` a list, read from the declaration being walked?
+    fn is_list_here(&self, name: &str) -> bool {
+        let sees_row = self.row_columns.is_some();
+        let pool = self.current_pool.as_deref();
+        self.lists.in_reach(name, pool, sees_row)
+    }
+
     /// `plus="Dur m"` reads a column, and the same two rules hold for it as for
     /// `of=`: it has to exist ABOVE this one, since the offset is built in
     /// declaration order, and it has to hold one number per row rather than a
     /// `repeat=` list. Both are TDC240, as they are for `of=`.
     fn check_distance_column(&mut self, gen: &Element, column: &str, plus: &str) {
-        if self.repeating_names.contains(column) {
+        if self.is_list_here(column) {
             self.error(
                 "TDC240",
                 format!(
@@ -5290,7 +5308,70 @@ impl Validator {
                  request, and it is not what this attribute does.",
                 at,
             );
+            return;
         }
+        // An unreadable y_range has its own complaint.
+        let y_range = attrs.get("y_range").map_or("", |v| v.trim());
+        let Ok(axis) = crate::pattern::read_y_range(y_range) else {
+            return;
+        };
+        if low >= axis[0].min(axis[1]) && high <= axis[0].max(axis[1]) {
+            return;
+        }
+        self.error(
+            "TDC300",
+            format!("fit=\"{raw}\" goes outside y_range=\"{y_range}\""),
+            "fit= places the drawing on the value axis, and y_range= is that axis: nothing \
+             leaves it. Keep both ends of fit= inside y_range, or widen y_range.",
+            at,
+        );
+    }
+
+    /// Two drawings on one gen.
+    ///
+    /// `upper=`/`lower=` was read before `points=`, and `points=` before `src=`, so the
+    /// second one was drawn, exported, typed in — and left out without a word.
+    fn check_one_drawing(&mut self, gen: &Element, attrs: &Attrs) {
+        let given = |name: &str| trim_to_none(attrs.get(name)).is_some();
+        let mut drawings: Vec<String> = Vec::new();
+        if given("points") {
+            drawings.push("points=".to_string());
+        }
+        let edges: Vec<String> = ["upper", "lower"]
+            .into_iter()
+            .filter(|name| given(name))
+            .map(|name| format!("{name}="))
+            .collect();
+        if !edges.is_empty() {
+            drawings.push(edges.join("/"));
+        }
+        if given("src") {
+            drawings.push("src=".to_string());
+        }
+        if drawings.len() < 2 {
+            return;
+        }
+        let last = drawings.pop().unwrap_or_default();
+        self.error(
+            "TDC244",
+            format!(
+                "<gen type=\"pattern\"> carries {} and {last} — a pattern reads one drawing",
+                drawings.join(", ")
+            ),
+            "Keep one: points= for a line, upper= with an optional lower= for a band, or src= \
+             for a drawing in a file.",
+            gen.pos,
+        );
+    }
+
+    /// What the generator said about one drawing attribute, said by `check` in the same words.
+    fn refused_drawing(&mut self, gen: &Element, name: &str, message: &str) {
+        self.error(
+            "TDC285",
+            message.to_string(),
+            "Every drawing attribute is checked before the run, so `check` and the run agree.",
+            gen.at(name),
+        );
     }
 
     /// A `src=` that names a file nobody can read.
@@ -5301,8 +5382,10 @@ impl Validator {
         if gen_type != Some("file") && gen_type != Some("pattern") {
             return;
         }
+        let before = self.diagnostics.len();
         if gen_type == Some("pattern") {
             self.check_fit(gen, attrs);
+            self.check_one_drawing(gen, attrs);
         }
         // `y_range=` is the value axis a drawing is brought into, and a drawing
         // has no scale of its own. The generator refuses without it, but a
@@ -5339,19 +5422,30 @@ impl Validator {
             );
             return;
         }
-        // `mode=`, `interp=`, `spread=` and `decimals=` — the four drawing attributes whose
-        // value is a fixed word or a number. They used to be read only by the generator, so
-        // `check` called mode="banana" valid and the run then refused it with a bare sentence
-        // and no code. The GENERATOR's own readers are called here rather than their rules
-        // repeated: a second copy is a second thing to keep in step, and drifting apart is
-        // exactly the failure being closed.
+        // The drawing attributes whose value is a fixed word, a number or a list of points. They
+        // used to be read only by the generator, so `check` called mode="banana" valid and the run
+        // then refused it with a bare sentence and no code. The GENERATOR's own readers are called
+        // here rather than their rules repeated: a second copy is a second thing to keep in step,
+        // and drifting apart is exactly the failure being closed.
         if gen_type == Some("pattern") {
             // The three that carry a DRAWING go through the same reader the run uses, so a
             // `;` that becomes one curve and points with no width are caught before the run.
             for name in [
-                "points", "upper", "lower", "mode", "interp", "spread", "decimals",
+                "points",
+                "upper",
+                "lower",
+                "mode",
+                "interp",
+                "spread",
+                "ink_threshold",
+                "decimals",
+                "y_range",
             ] {
                 let Some(raw) = attrs.get(name) else { continue };
+                // A blank y_range is TDC293: the axis is missing, not misspelt.
+                if name == "y_range" && raw.trim().is_empty() {
+                    continue;
+                }
                 let problem = match name {
                     "points" | "upper" | "lower" => crate::pattern::points(raw)
                         .and_then(|pts| {
@@ -5366,17 +5460,26 @@ impl Validator {
                         .err(),
                     "mode" => crate::pattern::read_mode(raw).err(),
                     "interp" => crate::pattern::read_interp(raw).err(),
-                    "spread" => crate::pattern::read_spread(raw).err(),
+                    "spread" => {
+                        let density = attrs
+                            .get("mode")
+                            .is_some_and(|m| m.trim().to_lowercase() == "density");
+                        crate::pattern::read_spread(raw)
+                            .and_then(|spread| {
+                                if density {
+                                    crate::pattern::refuse_spread_in_density(spread)
+                                } else {
+                                    Ok(())
+                                }
+                            })
+                            .err()
+                    }
+                    "ink_threshold" => crate::pattern::read_ink_threshold(raw).err(),
+                    "y_range" => crate::pattern::read_y_range(raw).err(),
                     _ => crate::pattern::read_decimals(raw).err(),
                 };
                 if let Some(err) = problem {
-                    self.error(
-                        "TDC285",
-                        err.to_string(),
-                        "Every drawing attribute is checked before the run, so `check` and \
-                         the run agree.",
-                        gen.at(name),
-                    );
+                    self.refused_drawing(gen, name, &err.to_string());
                 }
             }
         }
@@ -5400,6 +5503,19 @@ impl Validator {
                 &file::format_attempts(&file::attempts(src, self.base_dir.as_deref(), &roots)),
                 gen.at("src"),
             );
+            return;
+        }
+
+        if gen_type == Some("pattern") {
+            // Read it as the run will, once nothing else is wrong with the gen: a picture with
+            // no ink and an interlaced PNG are refused only by looking inside.
+            if self.diagnostics.len() == before {
+                if let Err(e) =
+                    crate::pattern::PatternGen::of(attrs, self.base_dir.as_deref(), &roots)
+                {
+                    self.refused_drawing(gen, "src", &e.to_string());
+                }
+            }
             return;
         }
 
@@ -6184,8 +6300,7 @@ impl Validator {
                 self.error(
                     "TDC089",
                     e.message().to_string(),
-                    "Distributions: normal (mean, sd), lognormal (meanlog, sdlog), exponential \
-                     (rate), pareto (alpha, xmin). Optional: decimals, min, max.",
+                    &distribution::hint(attrs.get("distribution").map_or("", String::as_str)),
                     gen.at("distribution"),
                 );
             }
@@ -6694,7 +6809,17 @@ impl Validator {
                     },
                     gen.at("weekdays"),
                 );
+                return;
             }
+        }
+
+        if walks_no_such_day(attrs) {
+            self.error(
+                "TDC250",
+                date::gen::no_day_kept(raw),
+                date::gen::NO_DAY_KEPT_HINT,
+                gen.at("weekdays"),
+            );
         }
     }
 
@@ -7150,17 +7275,20 @@ impl Validator {
             if date::to_epoch_millis(start.value) <= date::to_epoch_millis(end.value) {
                 continue;
             }
-            self.error(
-                "TDC281",
-                format!(
-                    "the range ends before it starts — \"{end_raw}\" is earlier than \"{start_raw}\""
-                ),
-                &format!(
-                    "Write the earlier bound first: \"{end_raw}\"..\"{start_raw}\"."
-                ),
-                gen.at(where_),
-            );
+            let fixed = format!("\"{end_raw}\"..\"{start_raw}\"");
+            self.reversed_range(gen.at(where_), &start_raw, &end_raw, &fixed);
         }
+    }
+
+    /// The one complaint about a range written backwards; `fixed` is the range the right way
+    /// round.
+    fn reversed_range(&mut self, at: Pos, start: &str, end: &str, fixed: &str) {
+        self.error(
+            "TDC281",
+            format!("the range ends before it starts — \"{end}\" is earlier than \"{start}\""),
+            &format!("Write the earlier bound first: {fixed}."),
+            at,
+        );
     }
 
     /// The dates themselves parse.
@@ -7293,7 +7421,16 @@ impl Validator {
                 return;
             };
             match date::parse::legacy_range(range) {
-                Ok(_) => self.check_date_common_attrs(gen, attrs),
+                Ok(bounds) => {
+                    self.check_date_common_attrs(gen, attrs);
+                    let (start, end) = (bounds.start.value, bounds.end.value);
+                    if date::to_epoch_millis(start) > date::to_epoch_millis(end) {
+                        let (first, last) = range.split_once('-').unwrap_or((range, ""));
+                        let (first, last) = (first.trim(), last.trim());
+                        let fixed = format!("\"{last} - {first}\"");
+                        self.reversed_range(gen.at("range"), first, last, &fixed);
+                    }
+                }
                 Err(e) => self.error(
                     "TDC073",
                     e.message().to_string(),
@@ -10174,6 +10311,21 @@ fn primary_date_attr(attrs: &Attrs) -> &'static str {
         }
     }
     "value"
+}
+
+/// Does the walk, as written, hold none of the days `weekdays=` keeps?
+///
+/// Asked only of dates written out in the config. `today`, `birth` and a date with no range at
+/// all depend on the clock, so the run answers for them; a range that does not read or runs
+/// backwards has its own diagnostic.
+fn walks_no_such_day(attrs: &Attrs) -> bool {
+    let value = attrs.get("value").map_or("", |v| v.trim());
+    if matches!(value, "today" | "now" | "birth")
+        || (value.is_empty() && !attrs.contains_key("from") && !attrs.contains_key("range"))
+    {
+        return false;
+    }
+    date::gen::date_axis(attrs, Some("en"), 0).is_ok_and(|axis| axis.size == Some(0))
 }
 
 /// What is wrong with the dates a `<gen type="date">` names, or `None`.

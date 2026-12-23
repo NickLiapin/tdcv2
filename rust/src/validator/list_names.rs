@@ -13,7 +13,7 @@ use crate::parser::ast::{constant_field_name, Element, Kind};
 /// Per pool, the fields that hold a list on one member: `tags`, `product.tags`.
 pub(super) type PoolListFields = BTreeMap<String, BTreeSet<String>>;
 
-pub(super) fn pool_list_fields(env: &Element) -> PoolListFields {
+fn pool_list_fields(env: &Element) -> PoolListFields {
     // Pools stand in declaration order and a member draws from a pool above, so one pass settles
     // what each pool hands to a reference.
     let mut by_pool = PoolListFields::new();
@@ -28,28 +28,53 @@ pub(super) fn pool_list_fields(env: &Element) -> PoolListFields {
     by_pool
 }
 
-/// Every name in the config that is a list, read from the row, from a pool or inside one.
-pub(super) fn list_columns(
-    env: &Element,
-    row_pools: &BTreeMap<String, RowPoolInfo>,
-    by_pool: &PoolListFields,
-) -> BTreeSet<String> {
-    let mut lists = BTreeSet::new();
-    for (pool, info) in row_pools {
-        lists.extend(info.fields.iter().map(|field| format!("{pool}.{field}")));
+/// The names that are lists, by who reads them.
+#[derive(Default)]
+pub(super) struct ListNames {
+    /// What each pool hands to a reference.
+    pub by_pool: PoolListFields,
+    /// The lists among the columns of the rows, under the names the rows read them by.
+    in_rows: BTreeSet<String>,
+}
+
+impl ListNames {
+    pub fn of(env: &Element) -> Self {
+        let by_pool = pool_list_fields(env);
+        let columns = pool_member_nodes(env);
+        let in_rows = columns.iter().flat_map(|c| names_of_lists(c, &by_pool));
+        let in_rows = in_rows.collect();
+        Self { by_pool, in_rows }
     }
-    // A member is read by its bare name inside the pool and in a filter, and as `Pool.member`
-    // inside an `each` over it.
-    for (pool, fields) in by_pool {
-        for field in fields {
-            lists.insert(field.clone());
-            lists.insert(format!("{pool}.{field}"));
+
+    /// Every name in the config that is a list, read from the row, from a pool or inside one.
+    pub fn anywhere(&self, row_pools: &BTreeMap<String, RowPoolInfo>) -> BTreeSet<String> {
+        let mut lists = self.in_rows.clone();
+        for (pool, info) in row_pools {
+            lists.extend(info.fields.iter().map(|field| format!("{pool}.{field}")));
         }
+        // A member is read by its bare name inside the pool and in a filter, and as `Pool.member`
+        // inside an `each` over it.
+        for (pool, fields) in &self.by_pool {
+            for field in fields {
+                lists.insert(field.clone());
+                lists.insert(format!("{pool}.{field}"));
+            }
+        }
+        lists
     }
-    for column in pool_member_nodes(env) {
-        lists.extend(names_of_lists(column, by_pool));
+
+    /// Can a gen name the list `name` from where it stands: in the rows, or among the members of
+    /// `pool` — which see the row's own only when it has one?
+    ///
+    /// Exact, where [`ListNames::anywhere`] only lets a name through: outside its pool, the bare
+    /// name of a member that repeats is another column's.
+    pub fn in_reach(&self, name: &str, pool: Option<&str>, sees_row: bool) -> bool {
+        let Some(pool) = pool else {
+            return self.in_rows.contains(name);
+        };
+        self.by_pool.get(pool).is_some_and(|m| m.contains(name))
+            || (sees_row && self.in_rows.contains(name))
     }
-    lists
 }
 
 /// The names of one column that are lists, the record of a pool it draws included.

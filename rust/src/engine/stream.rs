@@ -34,8 +34,7 @@ use std::sync::Arc;
 use super::drawn_values::{drawn_gen, drawn_name, GroupsToSettle};
 use super::memory::{self, Env, DISTINCT_FUSE};
 use super::pack_generator;
-use super::per_row;
-use super::redraw::{Cell, Drawn};
+use super::redraw::Cell;
 use super::row_pool;
 use super::stream_domain::{
     dealt_partition, domain_of, parent_of, Domain, LaidDeck, ParentCapable, ParentQuestion,
@@ -54,7 +53,8 @@ use crate::expr::evaluate;
 use crate::expr::match_key::match_key;
 use crate::format::interpolate::{self, Lookup};
 use crate::format::transforms;
-use crate::generators::{date_offset, file, formula, imperfections, number, quantile, repeat};
+use crate::generators::date_offset::{self, Instant, NO_DATE};
+use crate::generators::{file, formula, imperfections, number, quantile, repeat};
 use crate::model::{
     Branch, Case, CasePart, Config, ConstantField, Field, Gen, Item, Line, Mix, RowPoolSpec,
     SequenceSpec, Source, Switch,
@@ -66,10 +66,10 @@ use crate::parser::config_builder::DEFAULT_INJECT;
 use crate::pattern::PatternGen;
 use crate::prng::seekable;
 use crate::sequence::composed::{composes_own_value, named_fields, uniq_fields, uniq_needs_column};
-use crate::sequence::list_items::{
-    items_of_cell, list_separator, sole_item, sole_part, source_rows, Separator,
-};
+use crate::sequence::instants;
+use crate::sequence::list_items::{items_of_cell, list_separator, sole_item, sole_part, Separator};
 use crate::sequence::pool::{self, PoolTable};
+use crate::sequence::settled_cells::{source_rows, Drawn};
 use crate::stats::timeseries;
 
 /// What an env-level `<uniq>` hands a row that is not in the group: a control character no
@@ -402,6 +402,8 @@ enum Column {
         columns: Overlay,
         output: String,
         inject: std::rc::Rc<str>,
+        /// The one column the body prints with nothing around it: its dates are this one's.
+        printed: Option<String>,
         /// The seed the nested engine BUILT these columns with. Carried because they are
         /// evaluated by the outer engine, which has a different one — see `scopes`.
         seed: std::rc::Rc<str>,
@@ -426,6 +428,9 @@ enum Column {
     EnvUniq {
         base: Box<Column>,
         overrides: std::rc::Rc<BTreeMap<i32, String>>,
+        /// The row each moved cell came from, for a column that keeps something beside its text;
+        /// a row not here holds its own.
+        from: std::rc::Rc<HashMap<usize, usize>>,
         /// Every member as it was drawn: what `base` reads by a fellow member's name.
         drawn: Overlay,
     },
@@ -527,8 +532,6 @@ struct Offset {
 struct Shelf {
     columns: BTreeMap<String, Column>,
     lists: BTreeMap<String, Cut>,
-    /// Those of the columns that keep the instant behind their date.
-    instant_sources: std::collections::BTreeSet<String>,
 }
 
 type Overlay = std::rc::Rc<Shelf>;
@@ -680,9 +683,6 @@ pub struct StreamEngine<'a> {
     /// member. Replayed per row rather than materialised, because a pick is a
     /// pure function of the row and bounded memory is the whole point here.
     pool_groups: BTreeMap<String, std::rc::Rc<Vec<PoolRefParams>>>,
-    /// The date columns some offset measures from, which answer their instants row by row —
-    /// see [`StreamEngine::instant_at`].
-    instant_sources: std::collections::BTreeSet<String>,
     /// The first failure a lookup swallowed, waiting to be re-raised.
     ///
     /// Interpolation and the expression layer cannot return a `Result` — they
@@ -999,7 +999,6 @@ impl<'a> StreamEngine<'a> {
             .into_iter()
             .map(|(k, v)| (k, std::rc::Rc::new(v)))
             .collect(),
-            instant_sources: instant_sources(config),
             failure: RefCell::new(None),
         })
     }
@@ -2543,8 +2542,10 @@ impl StreamEngine<'_> {
                 }
                 moved.insert(*row, values[j].clone());
             }
-            // An element list moves with its cell.
-            if let Some(before) = self.lists.get(name).cloned() {
+            // What stands beside a cell moves with it: the elements of its list, its date.
+            let mut from = std::rc::Rc::new(HashMap::new());
+            let before = self.lists.get(name).cloned();
+            if before.is_some() || self.env.measures(name) {
                 let mut held = HashMap::new();
                 for row in moved.keys() {
                     let cell = self.within(Scope::Fellows(as_drawn.clone()), || {
@@ -2553,14 +2554,16 @@ impl StreamEngine<'_> {
                     held.insert(*row as usize, cell.unwrap_or_default());
                 }
                 let rows: Vec<usize> = moved.keys().map(|row| *row as usize).collect();
-                let from = source_rows(
+                from = std::rc::Rc::new(source_rows(
                     &rows,
-                    |row| held[&row].clone(),
-                    |row| moved[&(row as i32)].clone(),
-                );
+                    |row| held[&row].as_str(),
+                    |row| moved[&(row as i32)].as_str(),
+                ));
+            }
+            if let Some(before) = before {
                 let cut = Cut::Moved {
                     before: Box::new(before),
-                    from: std::rc::Rc::new(from),
+                    from: from.clone(),
                     drawn: as_drawn.clone(),
                 };
                 self.keep_cut(name, Some(cut));
@@ -2571,6 +2574,7 @@ impl StreamEngine<'_> {
                 Column::EnvUniq {
                     base: Box::new(base),
                     overrides: std::rc::Rc::new(moved),
+                    from,
                     drawn: as_drawn.clone(),
                 },
             );
@@ -2587,7 +2591,6 @@ impl StreamEngine<'_> {
         std::rc::Rc::new(Shelf {
             columns: of(names, &self.columns),
             lists: of(names, &self.lists),
-            instant_sources: std::collections::BTreeSet::new(),
         })
     }
 
@@ -3073,10 +3076,11 @@ impl StreamEngine<'_> {
         let columns = std::rc::Rc::new(Shelf {
             columns: inner.columns,
             lists: inner.lists,
-            instant_sources: inner.instant_sources,
         });
+        let printed = interpolate::sole_reference(&plan.output, Some(&plan.inject));
         let inject: std::rc::Rc<str> = std::rc::Rc::from(plan.inject.as_str());
         let body = |modifier: Option<Modifier>| Column::PackBody {
+            printed: printed.clone(),
             domain: domain.clone(),
             columns: columns.clone(),
             output: plan.output.clone(),
@@ -3614,16 +3618,7 @@ impl StreamEngine<'_> {
                 let Some(r) = self.pop_index_at(domain, row)? else {
                     return Ok(None);
                 };
-                // An OPEN axis has no size and never wraps: row r is simply the
-                // r-th step.
-                let value = match axis.size {
-                    None => axis.at(i64::from(r))?,
-                    Some(size) => axis.at(memory::sequential_index(
-                        size as usize,
-                        r as usize,
-                        *cycle,
-                    )? as i64)?,
-                };
+                let value = axis.at(walked_step(axis, r, *cycle)?)?;
                 self.modify(modifier, row, Some(value), 0)
             }
 
@@ -3924,6 +3919,7 @@ impl StreamEngine<'_> {
                 base,
                 overrides,
                 drawn,
+                ..
             } => match overrides.get(&row) {
                 Some(replaced) => Ok(Some(replaced.clone())),
                 None => self.within(Scope::Fellows(drawn.clone()), || self.value_of(base, row)),
@@ -3942,6 +3938,7 @@ impl StreamEngine<'_> {
                 inject,
                 seed,
                 modifier,
+                ..
             } => {
                 // Read at the row's number among the column's rows, counted down the file — the
                 // index the in-memory engine reads the body at too — so the body's own built-ins
@@ -3949,25 +3946,10 @@ impl StreamEngine<'_> {
                 let Some(r) = self.pop_index_at(domain, row)? else {
                     return Ok(None);
                 };
-                // The body's own seed for as long as its columns are being read, then off again:
-                // everything inside was keyed by it when the nested engine planned it, and the
-                // draws it left until value time have to agree with that.
-                let scope = Scope::Body {
-                    seed: seed.clone(),
-                    inject: inject.clone(),
-                    columns: columns.clone(),
-                };
-                let lookup = BodyLookup {
-                    engine: self,
-                    columns: &columns.columns,
-                    row: r,
-                };
-                let result = self.within(scope, || {
-                    self.settled(interpolate::apply(output, Some(inject), &lookup))
-                });
+                let text = self.pack_text(columns, output, inject, seed, r)?;
                 // Only now, with the body's seed off again: the modifier belongs to the column
                 // that NAMED the pack, and draws on that column's keyed streams.
-                self.modify(modifier, row, Some(result?), 0)
+                self.modify(modifier, row, Some(text), 0)
             }
 
             Column::DateOffset(offset) => {
@@ -3997,6 +3979,7 @@ impl StreamEngine<'_> {
                     &StreamLookup { engine: self, row },
                     &self.drawing_seed(),
                     &self.env,
+                    None,
                 );
                 self.settled(value).map(Some)
             }
@@ -4046,101 +4029,187 @@ impl StreamEngine<'_> {
         Ok(landed)
     }
 
-    /// Row `row`'s instant of column `name`: `Some(kept)` when the column keeps instants —
-    /// `kept` being `None` on a row with no date — and `None` when it keeps only its text.
+    /// The date behind row `row`'s cell of column `name` (see `sequence::instants`), `None` when
+    /// its text is all there is.
+    fn instant_at(&self, name: &str, row: i32) -> EngineResult<Instant> {
+        let overlay = self.overlay_of(name);
+        let columns = overlay.as_ref().map_or(&self.columns, |s| &s.columns);
+        match columns.get(name) {
+            Some(column) => self.date_of(column, row),
+            None => Ok(None),
+        }
+    }
+
+    /// The date behind a cell.
     ///
-    /// The in-memory engine keeps them in an array beside the text. A streaming column has no
-    /// array, so it answers row by row: an offset reports where it landed, a drawn date rebuilds
-    /// the row's draw with the dates kept, a walked axis reads its own step. A cell `missing=`
-    /// blanked has no date, as in memory.
-    fn instant_at(&self, name: &str, row: i32) -> EngineResult<Option<Option<i64>>> {
-        let body = self.body_scope(|_, _, columns| columns.clone());
-        let (columns, sources) = match &body {
-            Some(shelf) => (&shelf.columns, &shelf.instant_sources),
-            None => (&self.columns, &self.instant_sources),
-        };
-        let Some(column) = columns.get(name) else {
-            return Ok(None);
-        };
-        if let Column::DateOffset(offset) = column {
-            return Ok(Some(
-                self.offset_landed(offset, row)?.map(date::to_epoch_millis),
-            ));
-        }
-        if !sources.contains(name) {
-            return Ok(None);
-        }
-        let blank = |engine: &Self| -> EngineResult<bool> {
-            Ok(engine.value_at(name, row)?.unwrap_or_default().is_empty())
-        };
+    /// The in-memory engine keeps the dates in an array beside the text. A streaming column has no
+    /// array, so it answers a row at a time, and only when an offset asks: a drawn date rebuilds
+    /// the row's draw with the date kept, a walked axis reads its own step, and every column made
+    /// of others asks the one that made the row — by the same choice [`StreamEngine::value_of`]
+    /// makes for the text.
+    fn date_of(&self, column: &Column, row: i32) -> EngineResult<Instant> {
         match column {
+            Column::DateOffset(offset) => {
+                let landed = self.offset_landed(offset, row)?;
+                Ok(Some(landed.map_or(NO_DATE, date::to_epoch_millis)))
+            }
             Column::WalkedDate {
                 domain,
                 axis,
                 cycle,
-                ..
+                modifier,
             } => {
-                if blank(self)? {
-                    return Ok(Some(None));
-                }
                 let Some(r) = self.pop_index_at(domain, row)? else {
-                    return Ok(Some(None));
+                    return Ok(None);
                 };
-                let k = match axis.size {
-                    None => i64::from(r),
-                    Some(size) => {
-                        memory::sequential_index(size as usize, r as usize, *cycle)? as i64
-                    }
-                };
-                Ok(Some(Some(date::to_epoch_millis(axis.value_at(k)?))))
+                let step = walked_step(axis, r, *cycle)?;
+                let date = date::to_epoch_millis(axis.value_at(step)?);
+                self.unless_blanked(modifier, row, axis.at(step)?, date)
             }
-            Column::Plain { gen, stream, .. } if gen.gen_type == "date" => {
-                if blank(self)? {
-                    return Ok(Some(None));
+            // A template is asked as well: a pack may print a date, and only its build knows.
+            Column::Plain {
+                domain,
+                gen,
+                stream,
+            } if matches!(gen.gen_type.as_str(), "date" | "template") => {
+                if !self.has_row(domain, row)? {
+                    return Ok(None);
                 }
-                Ok(Some(self.drawn_instant(gen, stream, row)?))
+                let mut dates = Vec::new();
+                self.dated_value(gen, stream, row, Some(&mut dates))?;
+                Ok(instants::only(&dates))
+            }
+            Column::DynamicTemplate { domain, gen, name } => {
+                if !self.has_row(domain, row)? {
+                    return Ok(None);
+                }
+                let mut dates = Vec::new();
+                self.settled(memory::dynamic_template_at(
+                    gen,
+                    name,
+                    row.max(0) as usize,
+                    &StreamLookup { engine: self, row },
+                    &self.drawing_seed(),
+                    &self.env,
+                    Some(&mut dates),
+                ))?;
+                Ok(instants::only(&dates))
+            }
+            // A body that prints one column and nothing else prints that column's date.
+            Column::PackBody {
+                domain,
+                columns,
+                output,
+                inject,
+                printed: Some(printed),
+                seed,
+                modifier,
+            } => {
+                let Some(r) = self.pop_index_at(domain, row)? else {
+                    return Ok(None);
+                };
+                let scope = Scope::Body {
+                    seed: seed.clone(),
+                    inject: inject.clone(),
+                    columns: columns.clone(),
+                };
+                let Some(date) = self.within(scope, || self.instant_at(printed, r))? else {
+                    return Ok(None);
+                };
+                let raw = self.pack_text(columns, output, inject, seed, r)?;
+                self.unless_blanked(modifier, row, raw, date)
+            }
+            Column::Composed { parts, .. } => match parts.as_slice() {
+                [Part::Column(whole)] => self.date_of(whole, row),
+                _ => Ok(None),
+            },
+            Column::Cases { rows, cases } => {
+                let taken = self.part_at(rows, row)?.and_then(|part| cases.get(part));
+                match taken.and_then(|parts| whole_part(parts)) {
+                    Some(whole) => self.date_of(whole, row),
+                    None => Ok(None),
+                }
+            }
+            Column::Branches { rows, branches } => {
+                match self.part_at(rows, row)?.and_then(|part| branches.get(part)) {
+                    Some(branch) => self.date_of(branch, row),
+                    None => Ok(None),
+                }
+            }
+            // A row the group drew again was printed from the new draw's date.
+            Column::Distinct { group, at } => {
+                match self.repaired_row(group, row)?.into_iter().nth(*at) {
+                    Some(Repaired::Redrawn(drawn)) => Ok(drawn.instant),
+                    _ => self.as_drawn(group, || self.date_of(&group.members[*at].base, row)),
+                }
+            }
+            // A cell the group moved brought its date along.
+            Column::EnvUniq {
+                base, from, drawn, ..
+            } => {
+                let held = from.get(&(row.max(0) as usize)).map_or(row, |r| *r as i32);
+                self.within(Scope::Fellows(drawn.clone()), || self.date_of(base, held))
+            }
+            // A member's own date, whatever the pool printed it as.
+            Column::PoolField {
+                table,
+                reference,
+                field,
+                filter,
+                equality,
+                buckets,
+                domain,
+            } if table.instants.contains_key(field) => {
+                if !self.has_row(domain, row)? {
+                    return Ok(None);
+                }
+                let m = self.pool_member(table, reference, filter, equality, buckets, row)?;
+                Ok(table.instant(field, m))
+            }
+            Column::GroupPoolField {
+                pool,
+                reference,
+                field,
+                filter,
+                pick,
+                domain,
+            } if pool.dates.kept.contains(field) => {
+                if !self.has_row(domain, row)? {
+                    return Ok(None);
+                }
+                let member = self.group_member(pool, reference, filter, pick, row)?;
+                Ok(member.and_then(|(table, m)| table.instant(field, m)))
             }
             _ => Ok(None),
         }
     }
 
-    /// The date behind row `row` of a drawn date column, from the very build [`one_value`]
-    /// makes — same stream, same row — so the instant an offset measures from is the date whose
-    /// text the row printed.
+    /// What a pack body prints at its row `r`.
     ///
-    /// [`one_value`]: StreamEngine::one_value
-    fn drawn_instant(&self, gen: &Gen, stream_id: &str, row: i32) -> EngineResult<Option<i64>> {
-        let seed = self.drawing_seed();
-        let mut prng = seekable::generator(&seed, stream_id, row);
-        let here = [row.max(0) as usize];
-        let scope = memory::SiblingScope {
-            rows: &here,
-            siblings: self,
+    /// The body's own seed for as long as its columns are being read, then off again: everything
+    /// inside was keyed by it when the nested engine planned it, and the draws it left until value
+    /// time have to agree with that.
+    fn pack_text(
+        &self,
+        columns: &Overlay,
+        output: &str,
+        inject: &std::rc::Rc<str>,
+        seed: &std::rc::Rc<str>,
+        r: i32,
+    ) -> EngineResult<String> {
+        let scope = Scope::Body {
+            seed: seed.clone(),
+            inject: inject.clone(),
+            columns: columns.clone(),
         };
-        let mut instants: Vec<Option<i64>> = Vec::new();
-        let one = per_row::Stream::for_row(&seed, stream_id, here[0]);
-        let drawn = memory::generate_in_column(
-            gen,
-            1,
-            &mut prng,
-            &self.env,
-            Some(&mut instants),
-            Some(&scope),
-            Some(&one),
-        )?;
-        let mut spiked = [false];
-        memory::finish_into(
-            drawn,
-            &gen.attrs,
-            &mut prng,
-            Some(&mut spiked),
-            Some(&mut instants),
-            Some(memory::Neighbours {
-                siblings: self,
-                rows: &here,
-            }),
-        )?;
-        self.settled(Ok(instants.first().copied().flatten()))
+        let lookup = BodyLookup {
+            engine: self,
+            columns: &columns.columns,
+            row: r,
+        };
+        self.within(scope, || {
+            self.settled(interpolate::apply(output, Some(inject), &lookup))
+        })
     }
 
     /// The whole group's values for one row, with collisions redrawn.
@@ -4385,6 +4454,18 @@ impl StreamEngine<'_> {
     /// the engine that owns the body, and a pack the body names takes its own seed from this
     /// column's identity.
     fn one_value(&self, gen: &Gen, stream_id: &str, row: i32) -> EngineResult<(String, bool)> {
+        self.dated_value(gen, stream_id, row, None)
+    }
+
+    /// The same cell, and the date it was printed from when `dates` asks: from the very build that
+    /// made the text — same stream, same row — so an offset measures from the date the row shows.
+    fn dated_value(
+        &self,
+        gen: &Gen,
+        stream_id: &str,
+        row: i32,
+        dates: Option<&mut Vec<Instant>>,
+    ) -> EngineResult<(String, bool)> {
         let cell = Cell {
             seed: &self.drawing_seed(),
             stream_id,
@@ -4392,7 +4473,7 @@ impl StreamEngine<'_> {
             env: &self.env,
             siblings: self,
         };
-        self.settled(cell.of_gen(gen, &mut cell.generator()))
+        self.settled(cell.of_gen(gen, &mut cell.generator(), dates))
     }
 
     /// The per-row passes an inline-built value still needs.
@@ -4411,44 +4492,77 @@ impl StreamEngine<'_> {
         let (Some(modifier), Some(mut result)) = (modifier, value.clone()) else {
             return Ok(value);
         };
-        if let Some(anomaly) = &modifier.anomaly {
-            let u = seekable::uniforms(
-                &self.drawing_seed(),
-                &format!("{}#anom", modifier.stream),
-                row,
-                modifier.element_draws,
-            );
-            if u[element] < anomaly.probability {
-                if let Some(outlier) = imperfections::spike_of(&result, anomaly.factor) {
-                    result = outlier;
-                }
-            }
+        if let Some(outlier) = self.spike(modifier, row, &result, element) {
+            result = outlier;
         }
-        if let Some(missing) = &modifier.missing {
-            // The eligibility test comes BEFORE the draw and reads the SPIKED value, both
-            // exactly as the in-memory pass does — see `apply_missing`.
-            let here = [row.max(0) as usize];
-            let eligible = self.settled(memory::missing_row_eligible(
-                missing.when.as_deref(),
-                Some(memory::Neighbours {
-                    siblings: self,
-                    rows: &here,
-                }),
-                here[0],
-                &result,
-            ))?;
-            let u = seekable::uniforms(
-                &self.drawing_seed(),
-                &format!("{}#miss", modifier.stream),
-                row,
-                modifier.element_draws,
-            );
-            if eligible && u[element] < missing.probability {
-                result = missing.token.clone();
-            }
+        if let Some(missing) = self.blanking(modifier, row, &result, element)? {
+            result = missing.token.clone();
         }
         transforms::format_cell(modifier.mask.as_deref(), modifier.case.as_deref(), result)
             .map(Some)
+    }
+
+    /// What `anomaly=` made of a value, `None` when it left it alone.
+    fn spike(&self, modifier: &Modifier, row: i32, value: &str, element: usize) -> Option<String> {
+        let anomaly = modifier.anomaly.as_ref()?;
+        let u = seekable::uniforms(
+            &self.drawing_seed(),
+            &format!("{}#anom", modifier.stream),
+            row,
+            modifier.element_draws,
+        );
+        (u[element] < anomaly.probability)
+            .then(|| imperfections::spike_of(value, anomaly.factor))
+            .flatten()
+    }
+
+    /// The `missing=` that blanks a value, `None` when the row keeps it.
+    fn blanking<'m>(
+        &self,
+        modifier: &'m Modifier,
+        row: i32,
+        value: &str,
+        element: usize,
+    ) -> EngineResult<Option<&'m imperfections::Missing>> {
+        let Some(missing) = &modifier.missing else {
+            return Ok(None);
+        };
+        // The eligibility test comes BEFORE the draw and reads the SPIKED value, both
+        // exactly as the in-memory pass does — see `apply_missing`.
+        let here = [row.max(0) as usize];
+        let eligible = self.settled(memory::missing_row_eligible(
+            missing.when.as_deref(),
+            Some(memory::Neighbours {
+                siblings: self,
+                rows: &here,
+            }),
+            here[0],
+            value,
+        ))?;
+        let u = seekable::uniforms(
+            &self.drawing_seed(),
+            &format!("{}#miss", modifier.stream),
+            row,
+            modifier.element_draws,
+        );
+        Ok((eligible && u[element] < missing.probability).then_some(missing))
+    }
+
+    /// The date behind a cell printed from `date`, once the modifiers ran over its text: a cell
+    /// `missing=` blanked holds none.
+    fn unless_blanked(
+        &self,
+        modifier: &Option<Modifier>,
+        row: i32,
+        raw: String,
+        date: i64,
+    ) -> EngineResult<Instant> {
+        let Some(modifier) = modifier else {
+            return Ok(Some(date));
+        };
+        let value = self.spike(modifier, row, &raw, 0).unwrap_or(raw);
+        let blanked = self.blanking(modifier, row, &value, 0)?.is_some();
+        Ok(Some(if blanked { NO_DATE } else { date }))
     }
 }
 
@@ -4691,14 +4805,8 @@ impl row_pool::Rows for LiveRows<'_, '_> {
         self.engine.value_at(name, row as i32)
     }
 
-    fn instant(&self, name: &str, row: usize) -> Option<Option<i64>> {
-        match self.engine.instant_at(name, row as i32) {
-            Ok(kept) => kept,
-            Err(e) => {
-                self.engine.remember(e);
-                None
-            }
-        }
+    fn instant(&self, name: &str, row: usize) -> EngineResult<Instant> {
+        self.engine.instant_at(name, row as i32)
     }
 
     fn list(&self, name: &str, row: usize) -> EngineResult<Option<Vec<String>>> {
@@ -4753,6 +4861,13 @@ impl memory::Siblings for StreamEngine<'_> {
 
     fn list(&self, name: &str, row: usize) -> Option<Vec<String>> {
         self.list_at(name, row as i32)
+    }
+
+    fn instant(&self, name: &str, row: usize) -> Instant {
+        self.instant_at(name, row as i32).unwrap_or_else(|e| {
+            self.remember(e);
+            None
+        })
     }
 }
 
@@ -4852,22 +4967,25 @@ fn trim_to_none(value: Option<&str>) -> Option<&str> {
     (!trimmed.is_empty()).then_some(trimmed)
 }
 
-/// The drawn or walked date columns some offset measures from — a simple `<sequence>` holding
-/// one `<gen type="date">`. What the in-memory engine keeps instants for, and so what answers
-/// them here; anything else is read back from its ISO text, on both engines.
-fn instant_sources(config: &Config) -> std::collections::BTreeSet<String> {
-    let sources = super::branch_derived::offset_sources(&config.sequences);
-    config
-        .sequences
+/// The step of a walked date axis that row `r` of the column takes. An OPEN axis has no size and
+/// never wraps: row r is simply the r-th step.
+fn walked_step(axis: &date::gen::Axis, r: i32, cycle: bool) -> EngineResult<i64> {
+    Ok(match axis.size {
+        None => i64::from(r),
+        Some(size) => memory::sequential_index(size as usize, r as usize, cycle)? as i64,
+    })
+}
+
+/// The part of a `<case>` that makes the whole of its value, when there is one. A `<data>` with no
+/// text adds nothing to it.
+fn whole_part(parts: &[Column]) -> Option<&Column> {
+    let mut own = parts
         .iter()
-        .filter(|spec| {
-            !spec.uniq
-                && sources.contains(&spec.name)
-                && matches!(&spec.source, Source::Gen(gen)
-                    if gen.gen_type == "date" && !date_offset::is_offset(&gen.gen_type, &gen.attrs))
-        })
-        .map(|spec| spec.name.clone())
-        .collect()
+        .filter(|part| !matches!(part, Column::Text(text) if text.is_empty()));
+    match (own.next(), own.next()) {
+        (Some(part), None) => Some(part),
+        _ => None,
+    }
 }
 
 /// A candidate member's fields first, then the row's columns — for a filter the

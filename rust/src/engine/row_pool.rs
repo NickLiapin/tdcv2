@@ -46,8 +46,10 @@ use std::rc::Rc;
 
 use super::memory;
 use super::{EngineError, EngineResult};
+use crate::generators::date_offset::Instant;
 use crate::model::{Config, GroupLifetime, RowPoolSpec};
 use crate::packs::DataPacks;
+use crate::sequence::instants::PoolDates;
 use crate::sequence::list_items::Cuts;
 use crate::sequence::pool::{self, PoolTable};
 use crate::sequence::row_pool;
@@ -60,7 +62,8 @@ use crate::sequence::row_pool;
 #[derive(Default)]
 pub(super) struct Outer {
     pub columns: BTreeMap<String, Vec<Option<String>>>,
-    pub instants: BTreeMap<String, Vec<Option<i64>>>,
+    /// Only of the columns a member measures a date from.
+    pub instants: BTreeMap<String, Vec<Instant>>,
     pub lists: BTreeMap<String, Vec<String>>,
 }
 
@@ -81,8 +84,8 @@ pub(super) struct Reach<'r> {
 pub(super) trait Rows {
     /// A column's value on `row`; `None` for a blank cell or no such column.
     fn cell(&self, name: &str, row: usize) -> EngineResult<Option<String>>;
-    /// The instant a date column kept on `row` — `None` for a column that keeps none.
-    fn instant(&self, name: &str, row: usize) -> Option<Option<i64>>;
+    /// The date behind a column's text on `row` (see `sequence::instants`).
+    fn instant(&self, name: &str, row: usize) -> EngineResult<Instant>;
     /// The elements a column that can hold a list has on `row` — `None` for any other column.
     fn list(&self, name: &str, row: usize) -> EngineResult<Option<Vec<String>>>;
     /// A `renew=` condition, asked of `row` as an `if=` is.
@@ -105,9 +108,7 @@ fn empty(name: &str) -> PoolTable {
     PoolTable {
         name: name.to_string(),
         count: 0,
-        fields: Vec::new(),
-        columns: BTreeMap::new(),
-        lists: BTreeMap::new(),
+        ..PoolTable::default()
     }
 }
 
@@ -131,6 +132,8 @@ pub(super) struct Access {
     pub fields: Vec<String>,
     /// The fields that can hold a list on ONE member; every field is a list over all of them.
     pub list_fields: BTreeSet<String>,
+    /// The dates the members and the rows measure from in each other.
+    pub dates: PoolDates,
     /// The last table built and whose it was. A row reads its pool's fields several times, and
     /// the rows of one group follow each other — so one build serves them all.
     last: RefCell<Option<(Key, Rc<PoolTable>)>>,
@@ -170,6 +173,7 @@ impl Access {
             max_members: row_pool::max_members(spec, &run.sequences),
             fields: row_pool::fields_of(spec, &tables),
             list_fields: row_pool::list_fields_of(spec, &tables),
+            dates: PoolDates::of_row_pool(spec, run),
             spec: spec.clone(),
             tables,
             above,
@@ -292,8 +296,9 @@ impl Access {
         if size > 0 {
             for column in &self.above {
                 let value = rows.cell(column, read_row)?;
-                if let Some(kept) = rows.instant(column, read_row) {
-                    outer.instants.insert(column.clone(), vec![kept; size]);
+                if self.dates.measured.contains(column) {
+                    let instant = rows.instant(column, read_row)?;
+                    outer.instants.insert(column.clone(), vec![instant; size]);
                 }
                 if let Some(items) = rows.list(column, read_row)? {
                     outer.lists.insert(column.clone(), items);
@@ -314,6 +319,7 @@ impl Access {
                 &self.spec.pool,
                 &self.tables,
                 Some(&outer),
+                &self.dates,
             )
         };
         let table = match built {
@@ -345,6 +351,8 @@ pub struct Built {
     pub list_fields: BTreeSet<String>,
     /// Shared by a group of rows — see [`Access::is_group`].
     pub group: bool,
+    /// The fields the rows measure a date from.
+    pub measured: BTreeSet<String>,
 }
 
 /// Which columns can hold a list, and where a row's elements come from: the cuts of its own
@@ -414,7 +422,6 @@ pub(super) fn register(
     spec: &RowPoolSpec,
     env: &memory::Env,
     columns: &mut BTreeMap<String, Vec<Option<String>>>,
-    instants: &BTreeMap<String, Vec<Option<i64>>>,
     tables: &BTreeMap<String, PoolTable>,
     count: usize,
 ) -> EngineResult<Rc<Built>> {
@@ -427,11 +434,7 @@ pub(super) fn register(
         seed: &env.config.seed,
     };
     let (built, renewed) = {
-        let rows = Materialized {
-            env,
-            columns,
-            instants,
-        };
+        let rows = Materialized { env, columns };
         let mut built: Vec<Rc<PoolTable>> = Vec::with_capacity(count);
         for row in 0..count {
             built.push(access.table_at(row, &reach, &rows)?);
@@ -473,6 +476,7 @@ pub(super) fn register(
         fields: access.fields.clone(),
         list_fields: access.list_fields.clone(),
         group: access.is_group(),
+        measured: access.dates.kept.clone(),
     }))
 }
 
@@ -480,7 +484,6 @@ pub(super) fn register(
 struct Materialized<'r, 'e> {
     env: &'r memory::Env<'e>,
     columns: &'r BTreeMap<String, Vec<Option<String>>>,
-    instants: &'r BTreeMap<String, Vec<Option<i64>>>,
 }
 
 impl Rows for Materialized<'_, '_> {
@@ -492,10 +495,8 @@ impl Rows for Materialized<'_, '_> {
             .flatten())
     }
 
-    fn instant(&self, name: &str, row: usize) -> Option<Option<i64>> {
-        self.instants
-            .get(name)
-            .map(|c| c.get(row).copied().flatten())
+    fn instant(&self, name: &str, row: usize) -> EngineResult<Instant> {
+        Ok(self.env.instant_at(name, row))
     }
 
     fn list(&self, name: &str, row: usize) -> EngineResult<Option<Vec<String>>> {

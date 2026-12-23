@@ -19,10 +19,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::branch_derived;
+use super::date_keeper::{DateKeeper, FieldDates};
 use super::drawn_values::{drawn_gen, drawn_name, is_kept_beside};
 use super::pack_generator;
 use super::per_row;
-use super::redraw::{Cell, Drawn};
+use super::redraw::Cell;
 use super::row_pool;
 use super::switch_branches::{bodies, Branches};
 use super::{invalid, not_ported, EngineError, EngineResult, RowSource};
@@ -36,7 +37,7 @@ use crate::expr::match_key::match_key;
 use crate::format::interpolate::{self, Lookup};
 use crate::format::{transforms, whitespace};
 use crate::generators::accumulate;
-use crate::generators::date_offset;
+use crate::generators::date_offset::{self, Instant, NO_DATE};
 use crate::generators::formula;
 use crate::generators::stat;
 use crate::generators::{
@@ -50,13 +51,16 @@ use crate::packs::{template_paths, DataPacks};
 use crate::parser::ast::Element;
 use crate::pattern;
 use crate::prng::{self, seekable, Sfc32};
+use crate::sequence::cell_notes::CellNotes;
 use crate::sequence::composed::{
     composes_own_value, is_scalar, named_fields, uniq_fields, uniq_needs_column,
 };
+use crate::sequence::instants::{self, PoolDates};
 use crate::sequence::list_items::{
     self, branches_hold_list, list_separator, sole_item, sole_part, Cuts, Separator,
 };
 use crate::sequence::pool::{self, PoolTable};
+use crate::sequence::settled_cells::{source_rows, Drawn};
 use crate::sequence::uniq;
 use crate::stats::{dist_params, distribution, timeseries};
 
@@ -135,10 +139,18 @@ pub struct Env<'a> {
     /// Safe because TDC240 already refuses a parameter that names a column not declared
     /// ABOVE it: whatever it reads is finished by the time this column is built.
     siblings: RefCell<BTreeMap<String, Vec<Option<String>>>>,
-    /// The instants behind the date columns some offset measures from — what a date offset
-    /// inside a `<case>` or an `if=` branch reads, since the branch is built far from the
-    /// registry that holds them.
-    offset_instants: RefCell<BTreeMap<String, Vec<Option<i64>>>>,
+    /// The columns some date offset measures from: only these keep their instants, so a config
+    /// with no offset in it pays nothing.
+    pub(super) measured: Arc<BTreeSet<String>>,
+    /// The REAL value behind a date cell's text, for those columns.
+    ///
+    /// A date cell holds a PRESENTATION: `02/03/2026` in an en locale, `03.02.2026` in a ru one,
+    /// `March 2` under format="MMMM D". Reading a date back out of that is guesswork at best and
+    /// impossible at worst — the last form has thrown the year away. So the column that produced
+    /// it keeps what it actually generated, and an offset measures from THAT. Here rather than
+    /// beside the columns, because an offset inside a `<case>` or an `if=` branch is built far
+    /// from the registry that holds them.
+    instants: RefCell<BTreeMap<String, Arc<Vec<Instant>>>>,
     /// The run's http columns. A `type="http"` generator asks it for its column
     /// and waits for the batches it needs, right where the column is built — so a
     /// column declared below reads the real answer.
@@ -155,6 +167,19 @@ impl<'a> Env<'a> {
         now_millis: i64,
         base_dir: Option<&'a str>,
     ) -> Self {
+        let measured = Arc::new(instants::measured(&config.sequences));
+        Self::measuring(config, packs, now_millis, base_dir, measured)
+    }
+
+    /// The same, told which columns are measured from: a pool's are asked about from outside its
+    /// own config too.
+    fn measuring(
+        config: &'a Config,
+        packs: &'a DataPacks,
+        now_millis: i64,
+        base_dir: Option<&'a str>,
+        measured: Arc<BTreeSet<String>>,
+    ) -> Self {
         Self {
             config,
             readers: &config.sequences,
@@ -163,7 +188,8 @@ impl<'a> Env<'a> {
             base_dir,
             row_links: RefCell::new(BTreeMap::new()),
             siblings: RefCell::new(BTreeMap::new()),
-            offset_instants: RefCell::new(BTreeMap::new()),
+            measured,
+            instants: RefCell::new(BTreeMap::new()),
             // A column checked for repeats is read twice — once to check, once to write —
             // and the service must be asked once, so then its answers are kept on disk.
             http: crate::generators::http_column::HttpSession::keeping(
@@ -174,16 +200,32 @@ impl<'a> Env<'a> {
     }
 
     /// The build of a pack body inside `outer`, or of a part of one: a registry of its own, over the
-    /// same packs. `readers` is the whole body.
+    /// same packs. `readers` is the whole body, `measured` the columns it or somebody outside it
+    /// measures a date from.
     pub(super) fn for_body(
         config: &'a Config,
         readers: &'a [SequenceSpec],
+        measured: Arc<BTreeSet<String>>,
         outer: &Env<'a>,
     ) -> Self {
         Self {
             readers,
-            ..Self::new(config, outer.packs, outer.now_millis, outer.base_dir)
+            ..Self::measuring(
+                config,
+                outer.packs,
+                outer.now_millis,
+                outer.base_dir,
+                measured,
+            )
         }
+    }
+
+    /// The instants of every column built here that keeps them.
+    pub(super) fn dates(&self) -> BTreeMap<String, Vec<Instant>> {
+        let kept = self.instants.borrow();
+        kept.iter()
+            .map(|(name, dates)| (name.clone(), dates.to_vec()))
+            .collect()
     }
 
     /// Where every column built here that can hold a list is cut.
@@ -230,25 +272,31 @@ impl<'a> Env<'a> {
         })
     }
 
-    /// Keep the instants of a column some offset measures from.
-    pub(super) fn remember_instants(&self, name: &str, instants: &[Option<i64>]) {
-        if self.offset_instants.borrow().contains_key(name) {
-            return;
-        }
-        self.offset_instants
+    /// Does some date offset measure from this column?
+    pub(super) fn measures(&self, name: &str) -> bool {
+        self.measured.contains(name)
+    }
+
+    /// Keep a column's instants, one per row of the run; again when its group settles it.
+    pub(super) fn keep_instants(&self, name: &str, instants: Vec<Instant>) {
+        self.instants
             .borrow_mut()
-            .insert(name.to_string(), instants.to_vec());
+            .insert(name.to_string(), Arc::new(instants));
     }
 
-    /// Forget a column's instants: they are the dates it DREW, and its group has changed the cells.
-    /// A date offset below then measures from the cell itself.
-    fn forget_instants(&self, name: &str) {
-        self.offset_instants.borrow_mut().remove(name);
+    /// The instants a column keeps, or `None` for a column that keeps none.
+    fn instants_of(&self, name: &str) -> Option<Arc<Vec<Instant>>> {
+        self.instants.borrow().get(name).cloned()
     }
 
-    /// The instants a kept column carries, or `None` for a column that keeps none.
-    pub(super) fn sibling_instants(&self, name: &str) -> Option<Vec<Option<i64>>> {
-        self.offset_instants.borrow().get(name).cloned()
+    /// The date behind a column's text on `row`.
+    pub(super) fn instant_at(&self, name: &str, row: usize) -> Instant {
+        self.instants
+            .borrow()
+            .get(name)?
+            .get(row)
+            .copied()
+            .flatten()
     }
 
     /// Is this column kept for the expressions that read it?
@@ -297,6 +345,10 @@ impl Siblings for Env<'_> {
     fn list(&self, name: &str, row: usize) -> Option<Vec<String>> {
         self.list_at(name, row)
     }
+
+    fn instant(&self, name: &str, row: usize) -> Instant {
+        self.instant_at(name, row)
+    }
 }
 
 /// A listed column's values and the integer weights of the deck it is dealt from.
@@ -317,6 +369,8 @@ pub(super) trait Siblings {
     fn at(&self, name: &str, row: usize) -> Option<String>;
     /// The elements a column that can hold a list has on `row`; `None` for any other column.
     fn list(&self, name: &str, row: usize) -> Option<Vec<String>>;
+    /// The date behind a column's text on `row`, for a column some offset measures from.
+    fn instant(&self, name: &str, row: usize) -> Instant;
 }
 
 /// The columns beside a `<case>` body, whichever engine holds them: what a `${{Name}}` in its text
@@ -624,16 +678,12 @@ fn formula_column(
 
 /// A date measured from another date. Reads a sibling column, so it lives here
 /// beside `running` and `stat` rather than in the generator dispatch.
-#[allow(clippy::too_many_arguments)]
 fn date_offset_column(
     spec: &SequenceSpec,
     gen: &Gen,
     columns: &mut BTreeMap<String, Vec<Option<String>>>,
-    instants: &mut BTreeMap<String, Vec<Option<i64>>>,
-    wants_instant: &BTreeSet<String>,
     count: usize,
-    seed: &str,
-    locale: Option<&str>,
+    env: &Env,
     mask: &[bool],
 ) -> EngineResult<()> {
     let of = date_offset::source_of(&gen.attrs).to_string();
@@ -643,15 +693,16 @@ fn date_offset_column(
     // `parent=` blanks the rows its parent did not pick — AFTER the build. Each row's draw is
     // keyed by the row, so the picked rows keep their dates whichever rows are blanked.
     let kept_row = |row: usize| mask.get(row).copied().unwrap_or(true);
+    let instants = env.instants_of(&of);
     let (values, own) = date_offset::build(
         &spec.name,
         &gen.attrs,
         &source,
-        instants.get(&of),
+        instants.as_ref().map(|kept| kept.as_slice()),
         count,
-        seed,
-        locale,
-        wants_instant.contains(&spec.name),
+        &env.config.seed,
+        env.config.locale.as_deref(),
+        env.measures(&spec.name),
         columns,
         &kept_row,
     )?;
@@ -662,12 +713,12 @@ fn date_offset_column(
         .collect();
     columns.insert(spec.name.clone(), values);
     if let Some(kept) = own {
-        let kept: Vec<Option<i64>> = kept
+        let kept: Vec<Instant> = kept
             .into_iter()
             .enumerate()
             .map(|(row, t)| if kept_row(row) { t } else { None })
             .collect();
-        instants.insert(spec.name.clone(), kept);
+        env.keep_instants(&spec.name, kept);
     }
     Ok(())
 }
@@ -708,6 +759,7 @@ fn running_column(
 
 pub fn build_pool_tables(env: &Env) -> EngineResult<BTreeMap<String, PoolTable>> {
     let mut tables: BTreeMap<String, PoolTable> = BTreeMap::new();
+    let mut measured = instants::measured_pool_fields(env.config);
     for spec in &env.config.pools {
         if spec.name.is_empty() || spec.count < 1 {
             continue; // the validator already said so
@@ -726,6 +778,10 @@ pub fn build_pool_tables(env: &Env) -> EngineResult<BTreeMap<String, PoolTable>>
             spec,
             &tables,
             None,
+            &PoolDates::new(
+                &spec.sequences,
+                measured.remove(&spec.name).unwrap_or_default(),
+            ),
         )?;
         tables.insert(spec.name.clone(), table);
     }
@@ -753,6 +809,7 @@ pub(super) fn pool_config(run: &Config, spec: &PoolSpec) -> Config {
 /// Shared by the run-wide pools above and by a per-row pool, which calls it once per row with
 /// that row's size, a seed keyed by the row and the row's own columns as `outer` — so the two
 /// kinds of pool cannot drift apart in what a member may hold.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn build_pool_table(
     inner: &Config,
     packs: &DataPacks,
@@ -761,22 +818,21 @@ pub(super) fn build_pool_table(
     spec: &PoolSpec,
     tables: &BTreeMap<String, PoolTable>,
     outer: Option<&row_pool::Outer>,
+    dates: &PoolDates,
 ) -> EngineResult<PoolTable> {
     if inner.count < 1 {
         return Ok(PoolTable {
             name: spec.name.clone(),
-            count: 0,
-            fields: Vec::new(),
-            columns: BTreeMap::new(),
-            lists: BTreeMap::new(),
+            ..PoolTable::default()
         });
     }
-    let inner_env = Env::new(inner, packs, now_millis, base_dir);
+    let inner_env = Env::measuring(inner, packs, now_millis, base_dir, dates.measured.clone());
     let built = build_columns_with(&inner_env, Some(tables), outer)?;
 
     let mut fields: Vec<String> = Vec::new();
     let mut columns: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut lists: BTreeMap<String, Cuts> = BTreeMap::new();
+    let mut instants: BTreeMap<String, Vec<Instant>> = BTreeMap::new();
     for member in &spec.sequences {
         // A member that references another pool publishes ONLY `name.field`
         // — a record has no value of its own — which is why the dotted keys
@@ -793,6 +849,12 @@ pub(super) fn build_pool_table(
             if let Some(cuts) = inner_env.lists.borrow().cuts(key) {
                 lists.insert(key.clone(), cuts.clone());
             }
+            if let Some(kept) = inner_env
+                .instants_of(key)
+                .filter(|_| dates.kept.contains(key))
+            {
+                instants.insert(key.clone(), kept.to_vec());
+            }
             columns.insert(
                 key.clone(),
                 values
@@ -808,6 +870,7 @@ pub(super) fn build_pool_table(
         fields,
         columns,
         lists,
+        instants,
     })
 }
 
@@ -1235,6 +1298,11 @@ fn group_pool_reference(
         .iter()
         .map(|field| (field.as_str(), vec![None; count]))
         .collect();
+    let mut dates: BTreeMap<&str, Vec<Instant>> = built
+        .measured
+        .iter()
+        .map(|field| (field.as_str(), vec![None; count]))
+        .collect();
     for (row, table) in built.tables.iter().enumerate() {
         if !mask.get(row).copied().unwrap_or(false) || table.count < 1 {
             continue;
@@ -1279,6 +1347,12 @@ fn group_pool_reference(
         for (field, rows) in &mut separators {
             rows[row] = table.lists.get(*field).and_then(|c| c.separator_at(m));
         }
+        for (field, rows) in &mut dates {
+            rows[row] = table.instant(field, m);
+        }
+    }
+    for (field, rows) in dates {
+        env.keep_instants(&format!("{}.{field}", spec.name), rows);
     }
     for (field, rows) in separators {
         env.keep_cuts(&format!("{}.{field}", spec.name), Some(Cuts::Rows(rows)));
@@ -1315,6 +1389,10 @@ fn publish_members(
             &name,
             table.lists.get(field).map(|cuts| cuts.taken(members)),
         );
+        if env.measures(&name) {
+            let taken = |m: &isize| table.instant(field, usize::try_from(*m).ok()?);
+            env.keep_instants(&name, members.iter().map(taken).collect());
+        }
         columns.insert(name, values);
     }
 }
@@ -1428,8 +1506,9 @@ fn build_columns_with(
 #[derive(Clone, Debug, Default)]
 pub(super) struct Standing {
     pub columns: BTreeMap<String, Vec<Option<String>>>,
-    pub instants: BTreeMap<String, Vec<Option<i64>>>,
-    /// Filled by who needs it: the registry keeps them ([`Env::cuts`]).
+    /// Filled by who needs them, as the cuts are: the registry keeps both ([`Env::dates`],
+    /// [`Env::cuts`]).
+    pub instants: BTreeMap<String, Vec<Instant>>,
     pub lists: BTreeMap<String, Cuts>,
 }
 
@@ -1469,22 +1548,10 @@ pub(super) fn build_columns_into(
     // at once, the first time any of them is reached: a later member needs the
     // picks of the ones before it, and a pick is not a column to read back.
     let mut pool_group_picks: BTreeMap<String, Vec<isize>> = BTreeMap::new();
-    // The REAL value behind a date column's text, for the columns some offset reads.
-    //
-    // A date cell holds a PRESENTATION: `02/03/2026` in an en locale, `03.02.2026`
-    // in a ru one, `March 2` under format="MMMM D". Reading a date back out of that
-    // is guesswork at best and impossible at worst — the last form has thrown the
-    // year away. So the column that produced it keeps what it actually generated,
-    // and an offset measures from THAT. Only the columns named by some `of=` are
-    // kept, so a config with no offset in it pays nothing.
     // Before a single row exists: can the uniq groups cover `count` at all? The
     // post-build check asks the same question over the finished columns, which means
     // reaching it costs the allocation this refusal is meant to save.
     check_env_uniq_capacity(env.config, count)?;
-
-    let mut instants: BTreeMap<String, Vec<Option<i64>>> = BTreeMap::new();
-    // An offset inside a `<case>` or an `if=` branch counts too.
-    let wants_instant: BTreeSet<String> = branch_derived::offset_sources(env.readers);
 
     // Built-ins first. They are positional, consume no randomness, and are
     // therefore identical for a given count no matter what else the config does.
@@ -1509,7 +1576,7 @@ pub(super) fn build_columns_into(
             columns.insert(name.clone(), values.clone());
         }
         for (name, kept) in &outer.instants {
-            instants.insert(name.clone(), kept.clone());
+            env.keep_instants(name, kept.clone());
         }
         for (name, items) in &outer.lists {
             env.keep_cuts(name, Some(Cuts::Exact(items.clone())));
@@ -1518,7 +1585,9 @@ pub(super) fn build_columns_into(
 
     if let Some(above) = above {
         columns.extend(above.columns);
-        instants.extend(above.instants);
+        for (name, kept) in above.instants {
+            env.keep_instants(&name, kept);
+        }
         for (name, cuts) in above.lists {
             env.keep_cuts(&name, Some(cuts));
         }
@@ -1542,7 +1611,7 @@ pub(super) fn build_columns_into(
     // earlier moves no other column.
     let mut groups = PendingGroups::of(env.config);
     for (index, &spec) in specs.iter().enumerate() {
-        groups.settle(env, &mut columns, &mut instants, count, index)?;
+        groups.settle(env, &mut columns, count, index)?;
         // Everything published so far, kept only if an expression somewhere can name it.
         // At the TOP of the iteration rather than the bottom: several shapes below finish
         // with `continue`, and one place every path passes through cannot forget a column.
@@ -1550,15 +1619,11 @@ pub(super) fn build_columns_into(
         for (name, column) in columns.iter() {
             env.remember_sibling(name, column);
         }
-        for (name, kept) in instants.iter() {
-            env.remember_instants(name, kept);
-        }
 
         // A per-row pool: every row's table, built at this place among the columns, so it
         // reads the columns above it and the ones below read it.
         if let Source::RowPool(row_pool_spec) = &spec.source {
-            let built =
-                row_pool::register(row_pool_spec, env, &mut columns, &instants, &tables, count)?;
+            let built = row_pool::register(row_pool_spec, env, &mut columns, &tables, count)?;
             env.lists.borrow_mut().add(built);
             continue;
         }
@@ -1653,17 +1718,7 @@ pub(super) fn build_columns_into(
             // A date measured from another date, for the same reason and by the
             // same rule: it reads a column that already exists.
             if date_offset::is_offset(&gen.gen_type, &gen.attrs) {
-                date_offset_column(
-                    spec,
-                    gen,
-                    &mut columns,
-                    &mut instants,
-                    &wants_instant,
-                    count,
-                    &env.config.seed,
-                    env.config.locale.as_deref(),
-                    &mask,
-                )?;
+                date_offset_column(spec, gen, &mut columns, count, env, &mask)?;
                 continue;
             }
         }
@@ -1672,6 +1727,7 @@ pub(super) fn build_columns_into(
             env.keep_cuts(&spec.name, Some(Cuts::Same(separator)));
         }
 
+        let mut dates = DateKeeper::new(env, &spec.name);
         match &spec.source {
             // `common.vehicle.model.${{Brand}}` — the pack to draw from is
             // decided by another column, so the address is not known until the
@@ -1686,7 +1742,8 @@ pub(super) fn build_columns_into(
                     lists: None,
                 };
                 let mut values = Vec::with_capacity(rows.len());
-                for &row in &rows {
+                let mut kept = dates.of_value();
+                for (at, &row) in rows.iter().enumerate() {
                     values.push(dynamic_template_at(
                         gen,
                         &spec.name,
@@ -1694,9 +1751,15 @@ pub(super) fn build_columns_into(
                         &lookup(row),
                         &env.config.seed,
                         env,
+                        kept.as_deref_mut(),
                     )?);
+                    // A row whose address named a list has a text and no date.
+                    if let Some(kept) = kept.as_deref_mut() {
+                        instants::fill(kept, at + 1);
+                    }
                 }
                 columns.insert(spec.name.clone(), spread(&rows, values, count));
+                dates.publish(&rows, count);
             }
 
             // A single column cannot be both proportional and unique, so —
@@ -1748,46 +1811,22 @@ pub(super) fn build_columns_into(
                         repeat_flags = collected;
                         built
                     }
-                    None => {
-                        // A column some `<gen type="date" of="…">` measures from keeps the
-                        // instant it generated beside the text it renders. Nothing else asks,
-                        // so nothing else allocates.
-                        let mut collected: Option<Vec<Option<i64>>> = (gen.gen_type == "date"
-                            && wants_instant.contains(&spec.name))
-                        .then(Vec::new);
-                        let built = column_values_into(
-                            gen,
-                            applicable,
-                            prng,
-                            env,
-                            Some(&stream),
-                            Some(&mut anomaly_flags),
-                            collected.as_mut(),
-                            Some(Neighbours {
-                                siblings: env,
-                                rows: &[],
-                            }),
-                        )?;
-                        // Attach the instants only if the build actually filled them for
-                        // every row. A sink that was asked for and left empty is NOT "this
-                        // column has no date on any row" — it is "this build never wrote
-                        // one", and the two answers are opposite. Refusing to attach gives
-                        // the text reading, which either works or names the problem out loud.
-                        if let Some(drawn) = collected.filter(|d| d.len() == applicable) {
-                            // Laid over the real rows exactly as the values are: a filtered
-                            // column builds compacted and is spread afterwards, so the two must
-                            // be spread the same way or an offset would measure row 3 from
-                            // row 1's date.
-                            let mut over = vec![None; count];
-                            for (i, row) in rows.iter().enumerate() {
-                                over[*row] = drawn.get(i).copied().flatten();
-                            }
-                            instants.insert(spec.name.clone(), over);
-                        }
-                        built
-                    }
+                    None => column_values_into(
+                        gen,
+                        applicable,
+                        prng,
+                        env,
+                        Some(&stream),
+                        Some(&mut anomaly_flags),
+                        dates.of_value(),
+                        Some(Neighbours {
+                            siblings: env,
+                            rows: &[],
+                        }),
+                    )?,
                 };
                 columns.insert(spec.name.clone(), spread(&rows, values, count));
+                dates.publish(&rows, count);
                 // A child compares what this column drew, so a column whose cells print
                 // something else is built a second time without what happens after the draw.
                 if let Some(drawn) = drawn_gen(spec, env.readers) {
@@ -1831,8 +1870,8 @@ pub(super) fn build_columns_into(
                 // The '#switch' suffix is a stable historical key: the streaming engine
                 // spells it that way so a <mix> keeps the values of the <switch> it replaced.
                 let stream = column_stream(&format!("{}#switch", spec.name));
-                let mut separators =
-                    list_items::mix_holds_list(mix).then(|| vec![None; applicable]);
+                let lists = list_items::mix_holds_list(mix);
+                let mut notes = CellNotes::of(applicable, lists, env.measures(&spec.name));
                 let values = mix_values(
                     mix,
                     applicable,
@@ -1844,16 +1883,10 @@ pub(super) fn build_columns_into(
                         columns: &columns,
                         siblings: env,
                     },
-                    separators.as_deref_mut(),
+                    notes.as_mut(),
                 )?;
                 columns.insert(spec.name.clone(), spread(&rows, values, count));
-                if let Some(separators) = separators {
-                    let mut by_row = vec![None; count];
-                    for (&row, separator) in rows.iter().zip(separators) {
-                        by_row[row] = separator;
-                    }
-                    env.keep_cuts(&spec.name, Some(Cuts::Rows(by_row)));
-                }
+                keep_notes(env, &spec.name, notes, &rows, count);
 
                 if let Some(flag_name) =
                     mix.flag.as_deref().map(str::trim).filter(|f| !f.is_empty())
@@ -1877,7 +1910,8 @@ pub(super) fn build_columns_into(
 
             Source::Switch(sw) => {
                 let mut values = vec![None; count];
-                let mut separators = list_items::switch_holds_list(sw).then(|| vec![None; count]);
+                let lists = list_items::switch_holds_list(sw);
+                let mut notes = CellNotes::of(applicable, lists, env.measures(&spec.name));
                 fill_branches(
                     sw,
                     &column_stream(&spec.name),
@@ -1888,15 +1922,11 @@ pub(super) fn build_columns_into(
                         columns: &columns,
                         siblings: env,
                     },
-                    |at, value, separator| {
-                        values[rows[at]] = Some(value);
-                        if let Some(separators) = &mut separators {
-                            separators[rows[at]] = separator;
-                        }
-                    },
+                    notes.as_mut(),
+                    |at, value| values[rows[at]] = Some(value),
                 )?;
                 columns.insert(spec.name.clone(), values);
-                env.keep_cuts(&spec.name, separators.map(Cuts::Rows));
+                keep_notes(env, &spec.name, notes, &rows, count);
             }
 
             Source::Compute(tree) => {
@@ -1928,6 +1958,7 @@ pub(super) fn build_columns_into(
                 // Unnamed parts are numbered among ALL parts, literals included, because that
                 // is how the streaming engine numbers them.
                 let mut unnamed = 0usize;
+                let sole = sole_item(items);
 
                 for item in items {
                     match item {
@@ -1945,13 +1976,14 @@ pub(super) fn build_columns_into(
                             let part = column_stream(&format!("{}.{}", spec.name, field.name));
                             produced.push((
                                 field.name.clone(),
-                                column_values(
+                                column_values_into(
                                     &field.gen,
                                     applicable,
                                     prng,
                                     env,
                                     Some(&part),
                                     None,
+                                    dates.of_field(&field.name),
                                     Some(Neighbours {
                                         siblings: env,
                                         rows: &[],
@@ -1972,13 +2004,15 @@ pub(super) fn build_columns_into(
                                     &part,
                                 )?
                             } else {
-                                column_values(
+                                let whole = sole.is_some_and(|s| std::ptr::eq(s, gen));
+                                column_values_into(
                                     gen,
                                     applicable,
                                     prng,
                                     env,
                                     Some(&part),
                                     None,
+                                    dates.of_value().filter(|_| whole),
                                     Some(Neighbours {
                                         siblings: env,
                                         rows: &[],
@@ -1994,7 +2028,9 @@ pub(super) fn build_columns_into(
 
                 let fields: Vec<&Field> = named_fields(items).collect();
                 if !spec.distinct_groups.is_empty() {
-                    enforce_distinct(spec, &fields, &mut produced, &env.config.seed, env, &rows)?;
+                    let seed = &env.config.seed;
+                    let kept = &mut dates.fields;
+                    enforce_distinct(spec, &fields, &mut produced, seed, env, &rows, kept)?;
                 }
                 // The fields alone: a constant has nothing to rearrange, and every row holding it
                 // takes no combination away.
@@ -2003,7 +2039,15 @@ pub(super) fn build_columns_into(
                     let (mut arranged, constants) = produced
                         .into_iter()
                         .partition::<Vec<_>, _>(|(name, _)| uniq.iter().any(|f| f.name == *name));
-                    enforce_uniq_redrawing(spec, &uniq, &mut arranged, applicable, prng, env)?;
+                    enforce_uniq_redrawing(
+                        spec,
+                        &uniq,
+                        &mut arranged,
+                        applicable,
+                        prng,
+                        env,
+                        &mut dates.fields,
+                    )?;
                     produced = arranged.into_iter().chain(constants).collect();
                 }
                 // Only when something unnamed actually composed it. A body of
@@ -2014,6 +2058,7 @@ pub(super) fn build_columns_into(
                     columns.insert(spec.name.clone(), spread(&rows, composed, count));
                 }
                 keep_field_cuts(env, spec, &fields);
+                dates.publish(&rows, count);
                 for (field_name, values) in produced {
                     columns.insert(
                         format!("{}.{field_name}", spec.name),
@@ -2033,13 +2078,14 @@ pub(super) fn build_columns_into(
                     let stream = column_stream(&format!("{}.{}", spec.name, field.name));
                     produced.push((
                         field.name.clone(),
-                        column_values(
+                        column_values_into(
                             &field.gen,
                             applicable,
                             prng,
                             env,
                             Some(&stream),
                             None,
+                            dates.of_field(&field.name),
                             Some(Neighbours {
                                 siblings: env,
                                 rows: &[],
@@ -2052,11 +2098,22 @@ pub(super) fn build_columns_into(
                 // Both run over FINISHED fields: a group's members must all
                 // exist before the constraint between them means anything.
                 if !spec.distinct_groups.is_empty() {
-                    enforce_distinct(spec, &fields, &mut produced, &env.config.seed, env, &rows)?;
+                    let seed = &env.config.seed;
+                    let kept = &mut dates.fields;
+                    enforce_distinct(spec, &fields, &mut produced, seed, env, &rows, kept)?;
                 }
                 if spec.uniq {
-                    enforce_uniq_redrawing(spec, &fields, &mut produced, applicable, prng, env)?;
+                    enforce_uniq_redrawing(
+                        spec,
+                        &fields,
+                        &mut produced,
+                        applicable,
+                        prng,
+                        env,
+                        &mut dates.fields,
+                    )?;
                 }
+                dates.publish(&rows, count);
                 for (name, values) in produced {
                     columns.insert(
                         format!("{}.{name}", spec.name),
@@ -2076,6 +2133,9 @@ pub(super) fn build_columns_into(
                 )?;
                 columns.insert(spec.name.clone(), built.values);
                 env.keep_cuts(&spec.name, built.cuts);
+                if let Some(kept) = built.instants {
+                    env.keep_instants(&spec.name, kept);
+                }
                 for (flag_name, flag_values) in built.flags {
                     columns.insert(flag_name, flag_values);
                 }
@@ -2098,11 +2158,10 @@ pub(super) fn build_columns_into(
     }
 
     // Whatever is left: a group whose last member is the last sequence.
-    groups.settle(env, &mut columns, &mut instants, count, specs.len())?;
+    groups.settle(env, &mut columns, count, specs.len())?;
     Ok(Standing {
         columns,
-        instants,
-        lists: BTreeMap::new(),
+        ..Standing::default()
     })
 }
 
@@ -2113,6 +2172,23 @@ fn own_generator(spec: &SequenceSpec) -> Option<&Gen> {
         Source::Gen(gen) => Some(gen),
         Source::Items(items) => sole_item(items),
         _ => None,
+    }
+}
+
+/// Keep what a column built over `rows` says of its cells beside the text.
+fn keep_notes(env: &Env, name: &str, notes: Option<CellNotes>, rows: &[usize], count: usize) {
+    let Some(notes) = notes else {
+        return;
+    };
+    if let Some(separators) = notes.separators {
+        let mut by_row = vec![None; count];
+        for (&row, separator) in rows.iter().zip(separators) {
+            by_row[row] = separator;
+        }
+        env.keep_cuts(name, Some(Cuts::Rows(by_row)));
+    }
+    if let Some(dates) = notes.instants {
+        env.keep_instants(name, instants::over(rows, &dates, count));
     }
 }
 
@@ -2162,7 +2238,6 @@ impl PendingGroups {
         &mut self,
         env: &Env,
         columns: &mut BTreeMap<String, Vec<Option<String>>>,
-        instants: &mut BTreeMap<String, Vec<Option<i64>>>,
         count: usize,
         index: usize,
     ) -> EngineResult<()> {
@@ -2179,10 +2254,10 @@ impl PendingGroups {
             columns.remove(&drawn_name(name));
         }
         if !distinct.is_empty() {
-            enforce_env_distinct(env, columns, instants, count, &distinct)?;
+            enforce_env_distinct(env, columns, count, &distinct)?;
         }
         if !uniq.is_empty() {
-            enforce_env_uniq(env, columns, instants, count, &uniq)?;
+            enforce_env_uniq(env, columns, count, &uniq)?;
         }
         for name in distinct.iter().chain(uniq.iter()).flatten() {
             if let Some(column) = columns.get(name) {
@@ -2223,6 +2298,8 @@ fn enforce_distinct(
     seed: &str,
     env: &Env,
     rows: &[usize],
+    // The dates behind the fields measured from: a field drawn again takes the new draw's.
+    dates: &mut FieldDates,
 ) -> EngineResult<()> {
     for group in &spec.distinct_groups {
         let members: Vec<(usize, &Field)> = group
@@ -2259,7 +2336,12 @@ fn enforce_distinct(
                         env,
                         siblings: env,
                     };
-                    value = cell.of_gen(&field.gen, &mut cell.generator())?.0;
+                    let mut own = Vec::new();
+                    let prng = &mut cell.generator();
+                    value = cell.of_gen(&field.gen, prng, Some(&mut own))?.0;
+                    if let Some(kept) = dates.get_mut(&field.name) {
+                        kept[i] = instants::only(&own);
+                    }
                 }
                 produced[slot].1[i] = value.clone();
                 seen.push(value);
@@ -2275,7 +2357,11 @@ fn enforce_distinct(
 /// share comes through untouched. Uniqueness and an exact distribution are not a
 /// trade here. Checked before any output: a cheap upper bound first, then the
 /// builder's own answer.
-fn arrange_unique(produced: &mut [(String, Vec<String>)], count: usize) -> Result<(), usize> {
+fn arrange_unique(
+    produced: &mut [(String, Vec<String>)],
+    count: usize,
+    dates: &mut FieldDates,
+) -> Result<(), usize> {
     let columns: Vec<Vec<String>> = produced.iter().map(|(_, v)| v.clone()).collect();
 
     // Already unique as drawn? Then there is nothing to rearrange, and moving values anyway
@@ -2309,9 +2395,23 @@ fn arrange_unique(produced: &mut [(String, Vec<String>)], count: usize) -> Resul
     }
 
     for (slot, column) in produced.iter_mut().zip(arranged.columns) {
+        // A date moves with the cell printed from it.
+        if let Some(kept) = dates.get_mut(&slot.0) {
+            let rows: Vec<usize> = (0..count).collect();
+            let from = source_rows(&rows, |row| &slot.1[row], |row| &column[row]);
+            *kept = moved(kept, &from);
+        }
         slot.1 = column;
     }
     Ok(())
+}
+
+/// The same dates with the cells they stand beside moved between rows: row `to` holds what row
+/// `from[to]` held.
+fn moved(kept: &[Instant], from: &std::collections::HashMap<usize, usize>) -> Vec<Instant> {
+    (0..kept.len())
+        .map(|row| kept[from.get(&row).copied().unwrap_or(row)])
+        .collect()
 }
 
 /// `uniq="true"`, and a fresh draw when the first one happened to be
@@ -2336,8 +2436,9 @@ fn enforce_uniq_redrawing(
     count: usize,
     prng: &mut Sfc32,
     env: &Env,
+    dates: &mut FieldDates,
 ) -> EngineResult<()> {
-    if arrange_unique(produced, count).is_ok() {
+    if arrange_unique(produced, count, dates).is_ok() {
         return Ok(());
     }
 
@@ -2360,15 +2461,27 @@ fn enforce_uniq_redrawing(
                 "text" | "file" | "template" | "number"
             )
             .then_some(&over_the_run);
-            let drawn =
-                generate_in_column(&field.gen, count, prng, env, None, Some(&beside), dealt)?;
-            slot.1 = finish(drawn, &field.gen.attrs, prng, None, None)?;
+            let mut own = dates.contains_key(&field.name).then(Vec::new);
+            let drawn = generate_in_column(
+                &field.gen,
+                count,
+                prng,
+                env,
+                own.as_mut(),
+                Some(&beside),
+                dealt,
+            )?;
+            slot.1 = finish_into(drawn, &field.gen.attrs, prng, None, own.as_mut(), None)?;
+            if let Some(mut own) = own {
+                instants::fill(&mut own, count);
+                dates.insert(field.name.clone(), own);
+            }
         }
 
         // The same value frequencies mean the draw is quota-fixed: every further
         // attempt would produce this multiset again.
         let quota_fixed = attempt == 0 && uniq_signature(produced) == first_signature;
-        match arrange_unique(produced, count) {
+        match arrange_unique(produced, count, dates) {
             Ok(()) => return Ok(()),
             Err(achievable) => {
                 best = best.max(achievable);
@@ -2418,7 +2531,6 @@ fn uniq_signature(produced: &[(String, Vec<String>)]) -> String {
 fn enforce_env_distinct(
     env: &Env,
     columns: &mut BTreeMap<String, Vec<Option<String>>>,
-    instants: &mut BTreeMap<String, Vec<Option<i64>>>,
     count: usize,
     groups: &[Vec<String>],
 ) -> EngineResult<()> {
@@ -2434,8 +2546,8 @@ fn enforce_env_distinct(
             .iter()
             .map(|name| columns.get(name).cloned().unwrap_or_default())
             .collect();
-        // For a member that can hold a list: the rows drawn again, and what joins each new draw.
-        let mut redrawn: Vec<Vec<(usize, Option<Separator>)>> = vec![Vec::new(); members.len()];
+        // Each member's rows drawn again.
+        let mut redrawn: Vec<Vec<(usize, Drawn)>> = vec![Vec::new(); members.len()];
         for i in 0..count {
             let mut seen: Vec<String> = Vec::new();
             for ((name, values), again) in members.iter().zip(&mut repaired).zip(&mut redrawn) {
@@ -2445,7 +2557,7 @@ fn enforce_env_distinct(
                     continue;
                 };
                 let mut value = drawn.clone();
-                let mut separator = None;
+                let mut last = None;
                 let mut attempts = 0usize;
                 while seen.contains(&value) {
                     if attempts >= DISTINCT_FUSE {
@@ -2465,20 +2577,31 @@ fn enforce_env_distinct(
                         env,
                         siblings: env,
                     };
-                    Drawn { value, separator } = cell.of_sequence(spec, columns)?;
+                    let mut drawn = cell.of_sequence(spec, columns)?;
+                    value = std::mem::take(&mut drawn.value);
+                    last = Some(drawn);
                 }
-                if attempts > 0 {
-                    again.push((i, separator));
+                if let Some(drawn) = last {
+                    again.push((i, drawn));
                 }
                 values[i] = Some(value.clone());
                 seen.push(value);
             }
         }
         for ((name, values), again) in members.into_iter().zip(repaired).zip(redrawn) {
-            instants.remove(&name);
-            env.forget_instants(&name);
+            if let Some(kept) = env.instants_of(&name) {
+                let mut kept = kept.to_vec();
+                for (row, drawn) in &again {
+                    kept[*row] = drawn.instant;
+                }
+                env.keep_instants(&name, kept);
+            }
             let before = env.lists.borrow().cuts(&name).cloned();
-            env.keep_cuts(&name, before.map(|cuts| cuts.redrawn(count, again)));
+            let joined = again.into_iter().map(|(row, drawn)| (row, drawn.separator));
+            env.keep_cuts(
+                &name,
+                before.map(|cuts| cuts.redrawn(count, joined.collect())),
+            );
             columns.insert(name, values);
         }
     }
@@ -2490,7 +2613,6 @@ fn enforce_env_distinct(
 fn enforce_env_uniq(
     env: &Env,
     columns: &mut BTreeMap<String, Vec<Option<String>>>,
-    instants: &mut BTreeMap<String, Vec<Option<i64>>>,
     count: usize,
     groups: &[Vec<String>],
 ) -> EngineResult<()> {
@@ -2634,16 +2756,22 @@ fn enforce_env_uniq(
         }
 
         for (m, name) in members.iter().enumerate() {
-            instants.remove(name);
-            env.forget_instants(name);
-            let before = env.lists.borrow().cuts(name).cloned();
-            if let (Some(cuts), Some(column)) = (before, columns.get(name)) {
-                let from = list_items::source_rows(
+            // What stands beside a cell moves with it.
+            let cuts = env.lists.borrow().cuts(name).cloned();
+            let kept = env.instants_of(name);
+            if let Some(column) = columns
+                .get(name)
+                .filter(|_| cuts.is_some() || kept.is_some())
+            {
+                let from = source_rows(
                     &rows,
-                    |row| column[row].clone().unwrap_or_default(),
-                    |row| by_row.get(&row).map_or_else(String::new, |v| v[m].clone()),
+                    |row| column[row].as_deref().unwrap_or(""),
+                    |row| by_row.get(&row).map_or("", |v| v[m].as_str()),
                 );
-                env.keep_cuts(name, Some(cuts.moved(count, &from)));
+                env.keep_cuts(name, cuts.map(|cuts| cuts.moved(count, &from)));
+                if let Some(kept) = kept {
+                    env.keep_instants(name, moved(&kept, &from));
+                }
             }
             if let Some(column) = columns.get_mut(name) {
                 for row in &rows {
@@ -2956,7 +3084,7 @@ pub(super) fn finish_into(
     attrs: &BTreeMap<String, String>,
     prng: &mut Sfc32,
     mut anomaly_flags: Option<&mut [bool]>,
-    instants: Option<&mut Vec<Option<i64>>>,
+    instants: Option<&mut Vec<Instant>>,
     cols: ColumnsView<'_>,
 ) -> EngineResult<Vec<String>> {
     if let Some(anomaly) = imperfections::parse_anomaly(attrs)? {
@@ -2972,7 +3100,7 @@ pub(super) fn finish_into(
         if let Some(sink) = instants {
             for i in 0..values.len().min(sink.len()) {
                 if values[i] != before[i] {
-                    sink[i] = None;
+                    sink[i] = sink[i].map(|_| NO_DATE);
                 }
             }
         }
@@ -3026,7 +3154,7 @@ fn finish_with(
     attrs: &BTreeMap<String, String>,
     prng: &mut Sfc32,
     mut anomaly_flags: Option<&mut [bool]>,
-    mut instants: Option<&mut Vec<Option<i64>>>,
+    mut instants: Option<&mut Vec<Instant>>,
     stream: Option<&per_row::Stream>,
     cols: ColumnsView<'_>,
 ) -> EngineResult<Vec<String>> {
@@ -3068,7 +3196,7 @@ fn finish_with(
                         *value = missing.token.clone();
                         if let Some(slot) = instants.as_deref_mut().and_then(|sink| sink.get_mut(i))
                         {
-                            *slot = None;
+                            *slot = slot.map(|_| NO_DATE);
                         }
                         // A blanked cell has no spike left to label. `anomaly_flag` is the
                         // ground truth an outlier detector is scored against, and the
@@ -3100,7 +3228,7 @@ fn finish_with(
                 if let Some(sink) = instants {
                     for i in 0..values.len().min(sink.len()) {
                         if values[i] != before[i] {
-                            sink[i] = None;
+                            sink[i] = sink[i].map(|_| NO_DATE);
                         }
                     }
                 }
@@ -3443,7 +3571,8 @@ fn walked_repeat_values(
     Ok(built)
 }
 
-/// `column_values`, also keeping the instants behind a date column some offset reads.
+/// `column_values`, and the date behind each value when `instants` asks: exactly one instant per
+/// value, whichever build answered.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn column_values_into(
     gen: &Gen,
@@ -3452,13 +3581,33 @@ pub(super) fn column_values_into(
     env: &Env,
     stream: Option<&per_row::Stream>,
     anomaly_flags: Option<&mut [bool]>,
-    mut instants: Option<&mut Vec<Option<i64>>>,
+    mut instants: Option<&mut Vec<Instant>>,
+    cols: ColumnsView<'_>,
+) -> EngineResult<Vec<String>> {
+    let sink = instants.as_deref_mut();
+    let values = column_cells(gen, count, prng, env, stream, anomaly_flags, sink, cols)?;
+    if let Some(sink) = instants {
+        instants::fill(sink, count);
+    }
+    Ok(values)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn column_cells(
+    gen: &Gen,
+    count: usize,
+    prng: &mut Sfc32,
+    env: &Env,
+    stream: Option<&per_row::Stream>,
+    anomaly_flags: Option<&mut [bool]>,
+    mut instants: Option<&mut Vec<Instant>>,
     cols: ColumnsView<'_>,
 ) -> EngineResult<Vec<String>> {
     // A formula or a date offset in a branch reads the row's own columns; it has nothing to
     // lay out and nothing of the per-row draw below to share.
     if branch_derived::is_row_local(gen) {
-        return branch_derived::values(gen, count, prng, env, stream, instants);
+        let siblings = cols.map_or(env as &dyn Siblings, |view| view.siblings);
+        return branch_derived::values(gen, count, prng, env, stream, siblings, instants);
     }
     if let Some(repeat_spec) = repeat::parse(&gen.attrs)? {
         return repeat_values(gen, &repeat_spec, count, prng, env, stream, None, env);
@@ -3532,7 +3681,7 @@ pub(super) fn column_values_into(
             let mut row_prng = per_row::row_generator(stream, stream.row_at(i));
             // One row's instant lands in its own scratch: the inner call knows nothing of `i`,
             // and a later `missing=` pass has to line up with the values it just blanked.
-            let mut scratch: Option<Vec<Option<i64>>> = instants.as_ref().map(|_| Vec::new());
+            let mut scratch: Option<Vec<Instant>> = instants.as_ref().map(|_| Vec::new());
             let here = [stream.row_at(i)];
             let scope = SiblingScope {
                 rows: &here,
@@ -3567,7 +3716,7 @@ pub(super) fn column_values_into(
                 store[i] = one[0];
             }
             if let (Some(sink), Some(row)) = (instants.as_deref_mut(), scratch) {
-                sink.push(row.into_iter().next().flatten());
+                sink.push(instants::only(&row));
             }
         }
         return Ok(out);
@@ -3842,7 +3991,7 @@ fn finish_keyed(
     gen: &Gen,
     prng: &mut Sfc32,
     anomaly_flags: Option<&mut [bool]>,
-    instants: Option<&mut Vec<Option<i64>>>,
+    instants: Option<&mut Vec<Instant>>,
     stream: Option<&per_row::Stream>,
     cols: ColumnsView<'_>,
 ) -> EngineResult<Vec<String>> {
@@ -3928,15 +4077,6 @@ fn plain_listed_values(gen: &Gen, env: &Env) -> EngineResult<Option<Vec<String>>
     Ok(None)
 }
 
-pub(super) fn generate(
-    gen: &Gen,
-    count: usize,
-    prng: &mut Sfc32,
-    env: &Env,
-) -> EngineResult<Vec<String>> {
-    generate_into(gen, count, prng, env, None, None)
-}
-
 /// One generator's values, optionally keeping the instants behind a date column.
 ///
 /// `instants` is threaded rather than derived afterwards because a date's cell is
@@ -3951,7 +4091,7 @@ pub(super) fn generate_into(
     count: usize,
     prng: &mut Sfc32,
     env: &Env,
-    instants: Option<&mut Vec<Option<i64>>>,
+    instants: Option<&mut Vec<Instant>>,
     scope: Option<&SiblingScope>,
 ) -> EngineResult<Vec<String>> {
     generate_in_column(gen, count, prng, env, instants, scope, None)
@@ -3969,7 +4109,7 @@ pub(super) fn generate_in_column(
     count: usize,
     prng: &mut Sfc32,
     env: &Env,
-    instants: Option<&mut Vec<Option<i64>>>,
+    instants: Option<&mut Vec<Instant>>,
     scope: Option<&SiblingScope>,
     // The column this build belongs to, when it has one: what a layout is keyed by, what a
     // counter or a walk numbers its rows by, and — on a one-row build — the row a pack body is
@@ -4061,7 +4201,7 @@ pub(super) fn generate_in_column(
             let row_at = |i| stream.map_or(i, |s| s.row_at(i));
             timeseries::generate(&gen.attrs, count, row_at, prng)
         }
-        "template" => template_values(gen, count, prng, env, stream),
+        "template" => template_values(gen, count, prng, env, stream, instants),
         // The build waits here for the service, exactly where the column is built,
         // so everything declared below — an if= that reads the answer, a second
         // http with in= on it, a case that prints it — sees the real value. Row i
@@ -4312,8 +4452,8 @@ fn linked_file_values(
 /// hold a generator and every draw that generator makes is part of the shared
 /// stream — whether or not the branch it belongs to is the one that wins.
 ///
-/// `separators`, one for each of the `count` positions, is for a column that can hold a list: a
-/// case that is one repeating `<gen>` and nothing else says there what joins its list.
+/// `notes`, when given, records what is known of each cell beside its text: only a part that is
+/// the whole of the value can make it a list or a date.
 pub(super) fn case_values(
     case: &Case,
     count: usize,
@@ -4321,16 +4461,16 @@ pub(super) fn case_values(
     env: &Env,
     stream: Option<&per_row::Stream>,
     around: Around<'_>,
-    mut separators: Option<&mut [Option<Separator>]>,
+    mut notes: Option<&mut CellNotes>,
 ) -> EngineResult<Vec<String>> {
     let mut parts: Vec<String> = vec![String::new(); count];
-    let sole = separators.as_ref().and_then(|_| sole_part(case));
+    let sole = notes.as_ref().and_then(|_| sole_part(case));
     // Parts are numbered among ALL of them, literals included: the streaming engine numbers
     // them off the same list, and a different count here would key the same part under a
     // different name.
     for (p, part) in case.parts.iter().enumerate() {
         let sub = stream.map(|s| s.named(&format!("{}#p{p}", s.id)));
-        let own = separators.as_deref_mut().filter(|_| sole == Some(p));
+        let own = notes.as_deref_mut().filter(|_| sole == Some(p));
         let values: Vec<String> = match part {
             // `${{Name}}` in a case body reads the row the case is on — the same
             // seam a nested `<switch>` finds its subject through. A generator
@@ -4352,21 +4492,25 @@ pub(super) fn case_values(
                 built
             }
             CasePart::Gen(gen) => {
-                if let Some(own) = own {
-                    own.fill(list_separator(gen));
-                }
-                column_values(
+                let mut dates = Vec::new();
+                let dated = own.as_ref().is_some_and(|notes| notes.instants.is_some());
+                let values = column_values_into(
                     gen,
                     count,
                     prng,
                     env,
                     sub.as_ref(),
                     None,
+                    dated.then_some(&mut dates),
                     sub.as_ref().map(|_| Neighbours {
                         siblings: around.siblings,
                         rows: &[],
                     }),
-                )?
+                )?;
+                if let Some(own) = own {
+                    own.made(gen, dates);
+                }
+                values
             }
             CasePart::Mix(mix) => {
                 mix_values(mix, count, prng, None, env, sub.as_ref(), around, own)?
@@ -4389,7 +4533,7 @@ pub(super) fn case_values(
 /// case for every row and throwing most away would produce the same column and a
 /// different stream — so the count handed to each case is what makes this agree.
 ///
-/// `separators` is as in [`case_values`].
+/// `notes` is as in [`case_values`].
 #[allow(clippy::too_many_arguments)]
 fn mix_values(
     mix: &Mix,
@@ -4399,7 +4543,7 @@ fn mix_values(
     env: &Env,
     stream: Option<&per_row::Stream>,
     around: Around<'_>,
-    mut separators: Option<&mut [Option<Separator>]>,
+    mut notes: Option<&mut CellNotes>,
 ) -> EngineResult<Vec<String>> {
     if count == 0 {
         return Ok(Vec::new());
@@ -4428,7 +4572,7 @@ fn mix_values(
                 positions.iter().map(|&i| s.row_at(i)).collect(),
             )
         });
-        let mut own = separators.as_ref().map(|_| vec![None; positions.len()]);
+        let mut own = notes.as_ref().map(|notes| notes.like(positions.len()));
         let values = case_values(
             case,
             positions.len(),
@@ -4436,11 +4580,11 @@ fn mix_values(
             env,
             sub.as_ref().or(stream),
             around,
-            own.as_deref_mut(),
+            own.as_mut(),
         )?;
-        if let (Some(separators), Some(own)) = (separators.as_deref_mut(), own) {
-            for (&position, separator) in positions.iter().zip(own) {
-                separators[position] = separator;
+        if let (Some(notes), Some(own)) = (notes.as_deref_mut(), own) {
+            for (i, &position) in positions.iter().enumerate() {
+                notes.take(position, &own, i);
             }
         }
         for (position, value) in positions.into_iter().zip(values) {
@@ -4488,7 +4632,8 @@ fn deal_cases(
 /// that is said. Writing `""` would claim it had one that happened to be blank.
 ///
 /// `rows` are the rows being split — every one, or those of the `<case>` a nested switch sits in —
-/// and `place` is told the position in that list, the value, and what joins it when it is a list.
+/// `notes` has a cell for each of them, and `place` is told the position in that list and the value.
+#[allow(clippy::too_many_arguments)]
 fn fill_branches(
     sw: &Switch,
     stream: &per_row::Stream,
@@ -4496,9 +4641,9 @@ fn fill_branches(
     prng: &mut Sfc32,
     env: &Env,
     around: Around<'_>,
-    mut place: impl FnMut(usize, String, Option<Separator>),
+    mut notes: Option<&mut CellNotes>,
+    mut place: impl FnMut(usize, String),
 ) -> EngineResult<()> {
-    let holds_list = list_items::switch_holds_list(sw);
     let branches = Branches::of(sw);
     let mut taken: Vec<Vec<usize>> = vec![Vec::new(); branches.count()];
     for (at, &row) in rows.iter().enumerate() {
@@ -4519,7 +4664,7 @@ fn fill_branches(
             &format!("{}#{id}", stream.id),
             own.iter().map(|&at| rows[at]).collect(),
         );
-        let mut separators = holds_list.then(|| vec![None; own.len()]);
+        let mut of_branch = notes.as_ref().map(|notes| notes.like(own.len()));
         let values = case_values(
             case,
             own.len(),
@@ -4527,11 +4672,13 @@ fn fill_branches(
             env,
             Some(&sub),
             around,
-            separators.as_deref_mut(),
+            of_branch.as_mut(),
         )?;
-        let mut separators = separators.into_iter().flatten();
-        for (at, value) in own.into_iter().zip(values) {
-            place(at, value, separators.next().flatten());
+        for (i, (at, value)) in own.into_iter().zip(values).enumerate() {
+            if let (Some(notes), Some(of_branch)) = (notes.as_deref_mut(), &of_branch) {
+                notes.take(at, of_branch, i);
+            }
+            place(at, value);
         }
     }
     Ok(())
@@ -4549,7 +4696,7 @@ fn nested_switch_values(
     env: &Env,
     stream: Option<&per_row::Stream>,
     around: Around<'_>,
-    mut separators: Option<&mut [Option<Separator>]>,
+    notes: Option<&mut CellNotes>,
 ) -> EngineResult<Vec<String>> {
     let nameless;
     let stream = match stream {
@@ -4561,20 +4708,9 @@ fn nested_switch_values(
     };
     let rows: Vec<usize> = (0..count).map(|i| stream.row_at(i)).collect();
     let mut out = vec![String::new(); count];
-    fill_branches(
-        sw,
-        stream,
-        &rows,
-        prng,
-        env,
-        around,
-        |at, value, separator| {
-            out[at] = value;
-            if let Some(separators) = separators.as_deref_mut() {
-                separators[at] = separator;
-            }
-        },
-    )?;
+    fill_branches(sw, stream, &rows, prng, env, around, notes, |at, value| {
+        out[at] = value
+    })?;
     Ok(out)
 }
 
@@ -4655,7 +4791,10 @@ fn distributed(
 /// The row draws from the column's own stream keyed by the row — `seed | column | row` — like
 /// every other drawn column: its value does not depend on how many draws the columns above it
 /// made, and the streaming engines build row `row` alone, with the same bytes. `lookup` is the
-/// row's other columns, which the address is interpolated against.
+/// row's other columns, which the address is interpolated against. A pack with sequences of its
+/// own is built as one row of the column, exactly as it is under a fixed address.
+///
+/// `instants` receives the date the value was printed from, when the pack made one.
 pub(super) fn dynamic_template_at(
     gen: &Gen,
     column: &str,
@@ -4663,6 +4802,7 @@ pub(super) fn dynamic_template_at(
     lookup: &dyn interpolate::Lookup,
     seed: &str,
     env: &Env,
+    instants: Option<&mut Vec<Instant>>,
 ) -> EngineResult<String> {
     let template = gen.attr_or("value", "");
     let locale = pack_locale(gen, env.config).to_string();
@@ -4707,7 +4847,7 @@ pub(super) fn dynamic_template_at(
     // The body of a pack that ships a rule is seeded by the column and the row, like any body built
     // for one row. Without them every row that named the same pack got the same value.
     let one = per_row::Stream::for_row(seed, column, row);
-    let built = template_values(&resolved, 1, &mut prng, env, Some(&one))?;
+    let built = template_values(&resolved, 1, &mut prng, env, Some(&one), instants)?;
     Ok(built.into_iter().next().unwrap_or_default())
 }
 
@@ -4808,6 +4948,8 @@ struct Conditional {
     flags: Vec<(String, Vec<Option<String>>)>,
     /// Where its cells are cut, when some branch makes a list.
     cuts: Option<Cuts>,
+    /// The date behind each cell, when somebody measures from the sequence.
+    instants: Option<Vec<Instant>>,
 }
 
 /// A conditional sequence: the first branch whose condition holds wins.
@@ -4859,6 +5001,7 @@ fn conditional(
     let mut result = vec![None; count];
     // The branch a row took says whether the row holds a list, and what joins it.
     let mut separators = branches_hold_list(branches).then(|| vec![None; count]);
+    let mut instants = env.measures(&stream.id).then(|| vec![None; count]);
     for (k, (branch, rows)) in branches.iter().zip(won).enumerate() {
         if rows.is_empty() {
             continue;
@@ -4872,7 +5015,14 @@ fn conditional(
         // streaming engine gives them.
         let own = stream.with_subset(&format!("{}#if{k}", stream.id), rows.clone());
         let flag_name = flag_of(branch);
-        let (values, labels) = labelled_values(&branch.gen, rows.len(), prng, env, &own)?;
+        let mut made = instants.as_ref().map(|_| Vec::new());
+        let (values, labels) =
+            labelled_values(&branch.gen, rows.len(), prng, env, &own, made.as_mut())?;
+        if let (Some(instants), Some(made)) = (&mut instants, made) {
+            for (&row, instant) in rows.iter().zip(made) {
+                instants[row] = instant;
+            }
+        }
         for (name, column) in &mut flag_columns {
             // A covered row always has an answer. `false` — not empty — when the branch that
             // produced it cannot spike at all, because "no outlier" is the truth about that row
@@ -4891,6 +5041,7 @@ fn conditional(
         values: result,
         flags: flag_columns,
         cuts: separators.map(Cuts::Rows),
+        instants,
     })
 }
 
@@ -4902,6 +5053,7 @@ fn labelled_values(
     prng: &mut Sfc32,
     env: &Env,
     stream: &per_row::Stream,
+    instants: Option<&mut Vec<Instant>>,
 ) -> EngineResult<(Vec<String>, Vec<String>)> {
     if !branch_derived::is_row_local(gen) {
         if let Some(spec) = repeat::parse(&gen.attrs)? {
@@ -4917,13 +5069,14 @@ fn labelled_values(
         siblings: env,
         rows: &[],
     };
-    let values = column_values(
+    let values = column_values_into(
         gen,
         count,
         prng,
         env,
         Some(stream),
         Some(&mut spiked),
+        instants,
         Some(beside),
     )?;
     Ok((values, spiked.iter().map(bool::to_string).collect()))
@@ -5085,6 +5238,7 @@ fn template_values(
     prng: &mut Sfc32,
     env: &Env,
     stream: Option<&per_row::Stream>,
+    mut instants: Option<&mut Vec<Instant>>,
 ) -> EngineResult<Vec<String>> {
     let path = gen.attr_or("value", "");
 
@@ -5098,6 +5252,7 @@ fn template_values(
                     env.config.locale.as_deref(),
                     env.now_millis,
                     prng,
+                    instants.as_deref_mut(),
                 )
             })
             .collect();
@@ -5109,6 +5264,7 @@ fn template_values(
             env.now_millis,
             count,
             prng,
+            instants,
         );
     }
 
@@ -5157,6 +5313,7 @@ fn template_values(
             env,
             &body_seed,
             column_row.is_some(),
+            instants,
         );
     }
 

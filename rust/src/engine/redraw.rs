@@ -6,16 +6,21 @@
 //! because a generator may read other columns there — `missing_when=`, a distribution's
 //! parameter, a `${{Name}}` in a case — and it is the redrawn row's cells it has to read.
 
+use super::branch_derived;
 use super::memory::{self, Around, Beside, BesideRow, Env, Neighbours, SiblingScope, Siblings};
 use super::per_row::{self, Stream};
 use super::switch_branches::Branches;
 use super::EngineResult;
 use crate::distribution::deck;
 use crate::format::interpolate;
+use crate::generators::date_offset::Instant;
 use crate::generators::repeat;
 use crate::model::{Case, CasePart, Gen, Item, Mix, SequenceSpec, Source, Switch};
 use crate::prng::{seekable, Sfc32};
-use crate::sequence::list_items::{list_separator, sole_item, sole_part, Separator};
+use crate::sequence::cell_notes::CellNotes;
+use crate::sequence::instants;
+use crate::sequence::list_items::{list_separator, sole_item, sole_part};
+use crate::sequence::settled_cells::Drawn;
 
 /// The cell being built: the stream it draws from, its row, and where it reads the columns
 /// beside it.
@@ -25,13 +30,6 @@ pub(super) struct Cell<'a, 'e> {
     pub row: usize,
     pub env: &'a Env<'e>,
     pub siblings: &'a dyn Siblings,
-}
-
-/// One value drawn afresh, and what joins it when it is a list.
-#[derive(Default)]
-pub(super) struct Drawn {
-    pub value: String,
-    pub separator: Option<Separator>,
 }
 
 impl Cell<'_, '_> {
@@ -45,12 +43,22 @@ impl Cell<'_, '_> {
     /// The value and the modifiers come off the same generator, in that order, because that is
     /// the order a column built row by row takes them in. A `repeat=` makes the cell a LIST,
     /// lengths and all; one boolean cannot say which element spiked, so it says whether the
-    /// first did.
-    pub fn of_gen(&self, gen: &Gen, prng: &mut Sfc32) -> EngineResult<(String, bool)> {
+    /// first did. `dates` receives the date the cell was printed from, if it is one.
+    pub fn of_gen(
+        &self,
+        gen: &Gen,
+        prng: &mut Sfc32,
+        mut dates: Option<&mut Vec<Instant>>,
+    ) -> EngineResult<(String, bool)> {
         let here = [self.row];
         // The COLUMN's name and row travel with the build: a pack generator's body is seeded
         // from them.
         let one = Stream::for_row(self.seed, self.stream_id, self.row);
+        if branch_derived::is_row_local(gen) {
+            let (env, siblings) = (self.env, self.siblings);
+            let built = branch_derived::values(gen, 1, prng, env, Some(&one), siblings, dates)?;
+            return Ok((first(built), false));
+        }
         if let Some(spec) = repeat::parse(&gen.attrs)? {
             let mut labels: Vec<String> = Vec::new();
             let built = memory::repeat_values(
@@ -72,14 +80,22 @@ impl Cell<'_, '_> {
             rows: &here,
             siblings: self.siblings,
         };
-        let drawn =
-            memory::generate_in_column(gen, 1, prng, self.env, None, Some(&scope), Some(&one))?;
+        let drawn = memory::generate_in_column(
+            gen,
+            1,
+            prng,
+            self.env,
+            dates.as_deref_mut(),
+            Some(&scope),
+            Some(&one),
+        )?;
         let mut spiked = [false];
         let beside = Neighbours {
             siblings: self.siblings,
             rows: &here,
         };
-        let done = memory::finish(drawn, &gen.attrs, prng, Some(&mut spiked), Some(beside))?;
+        let flags = Some(&mut spiked[..]);
+        let done = memory::finish_into(drawn, &gen.attrs, prng, flags, dates, Some(beside))?;
         Ok((first(done), spiked[0]))
     }
 
@@ -89,7 +105,7 @@ impl Cell<'_, '_> {
     pub fn of_sequence(&self, spec: &SequenceSpec, columns: &dyn Beside) -> EngineResult<Drawn> {
         let mut prng = self.generator();
         match &spec.source {
-            Source::Gen(gen) => self.of_list_gen(gen, &mut prng),
+            Source::Gen(gen) => self.of_sole_gen(gen, &mut prng),
             Source::Mix(mix) => self.of_mix(mix, &mut prng, columns),
             Source::Switch(sw) => match branch_on_row(sw, columns, self.row) {
                 Some((_, case)) => self.of_case(case, &mut prng, columns),
@@ -98,29 +114,39 @@ impl Cell<'_, '_> {
             // A group takes one generator per member (TDC129), so there is one branch, and a row
             // that holds a value to redraw is a row it took.
             Source::Branches(branches, _) => match branches.first() {
-                Some(branch) => self.of_list_gen(&branch.gen, &mut prng),
+                Some(branch) => self.of_sole_gen(&branch.gen, &mut prng),
                 None => Ok(Drawn::default()),
             },
             Source::Items(items) => {
+                if let Some(sole) = sole_item(items) {
+                    return self.of_sole_gen(sole, &mut prng);
+                }
                 let mut value = String::new();
                 for item in items {
                     match item {
                         Item::Text(text) => value.push_str(text),
-                        Item::Gen(gen) => value.push_str(&self.of_gen(gen, &mut prng)?.0),
+                        Item::Gen(gen) => value.push_str(&self.of_gen(gen, &mut prng, None)?.0),
                         Item::Field(_) | Item::Constant { .. } => {}
                     }
                 }
-                let separator = sole_item(items).and_then(list_separator);
-                Ok(Drawn { value, separator })
+                Ok(Drawn {
+                    value,
+                    ..Drawn::default()
+                })
             }
             Source::Fields(_) | Source::Compute(_) | Source::RowPool(_) => Ok(Drawn::default()),
         }
     }
 
-    fn of_list_gen(&self, gen: &Gen, prng: &mut Sfc32) -> EngineResult<Drawn> {
-        let (value, _) = self.of_gen(gen, prng)?;
-        let separator = list_separator(gen);
-        Ok(Drawn { value, separator })
+    /// One value `gen` alone makes.
+    fn of_sole_gen(&self, gen: &Gen, prng: &mut Sfc32) -> EngineResult<Drawn> {
+        let mut dates = Vec::new();
+        let (value, _) = self.of_gen(gen, prng, Some(&mut dates))?;
+        Ok(Drawn {
+            value,
+            separator: list_separator(gen),
+            instant: instants::only(&dates),
+        })
     }
 
     /// The case a draw picks, and its value. One card of a deck keyed by that draw is an exactly
@@ -148,16 +174,17 @@ impl Cell<'_, '_> {
                     let inject = self.env.config.inject.as_deref();
                     Drawn {
                         value: interpolate::apply(literal, inject, &beside)?,
-                        separator: None,
+                        ..Drawn::default()
                     }
                 }
-                CasePart::Gen(gen) => self.of_list_gen(gen, prng)?,
+                CasePart::Gen(gen) => self.of_sole_gen(gen, prng)?,
                 CasePart::Mix(mix) => self.of_mix(mix, prng, columns)?,
                 CasePart::Switch(sw) => self.of_nested_switch(sw, prng, columns)?,
             };
             drawn.value.push_str(&made.value);
             if sole == Some(p) {
                 drawn.separator = made.separator;
+                drawn.instant = made.instant;
             }
         }
         Ok(drawn)
@@ -174,7 +201,7 @@ impl Cell<'_, '_> {
             return Ok(Drawn::default());
         };
         let one = Some(Stream::for_row(self.seed, &format!("#{id}"), self.row));
-        let mut separators = [None];
+        let mut notes = CellNotes::of(1, true, true);
         let values = memory::case_values(
             case,
             1,
@@ -185,12 +212,13 @@ impl Cell<'_, '_> {
                 columns,
                 siblings: self.siblings,
             },
-            Some(&mut separators),
+            notes.as_mut(),
         )?;
-        let [separator] = separators;
+        let (separators, instants) = notes.map_or((None, None), |n| (n.separators, n.instants));
         Ok(Drawn {
             value: first(values),
-            separator,
+            separator: separators.and_then(|s| s.into_iter().next()).flatten(),
+            instant: instants::only(&instants.unwrap_or_default()),
         })
     }
 }

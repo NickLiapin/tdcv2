@@ -9,14 +9,17 @@
 
 use std::borrow::Cow;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use super::memory::{self, Env, Part, RowLookup};
 use super::{pack_valid, per_row, EngineResult};
 use crate::format::interpolate;
+use crate::generators::date_offset::Instant;
 use crate::model::{Config, Gen, Item, SequenceSpec, Source};
 use crate::packs::pack_body::ENGINE_ATTRIBUTES;
 use crate::packs::Entry;
 use crate::prng::Sfc32;
+use crate::sequence::instants;
 
 /// The name a lone `<gen>` gets when it has to be built as a column.
 pub(super) const SINGLE_NAME: &str = "value";
@@ -26,7 +29,9 @@ pub(super) const SINGLE_NAME: &str = "value";
 /// `seed` is what the body is seeded with. A body gets a seed and a stream identity like every other
 /// sequence: without them a weighted pack column MOVED when an unrelated sequence was added in front
 /// of it, and the same pack in two columns drew alike. The ROW is part of it when the body is built
-/// for one row, or every row would draw the same.
+/// for one row, or every row would draw the same. `instants`, when given, receives the date behind
+/// each value of a body that prints one column and nothing else.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn values(
     entry: &Entry,
     caller: &Gen,
@@ -35,6 +40,7 @@ pub(super) fn values(
     outer: &Env,
     seed: &str,
     one_row: bool,
+    mut instants: Option<&mut Vec<Instant>>,
 ) -> EngineResult<Vec<String>> {
     let Some(body) = &entry.body else {
         return Ok(Vec::new());
@@ -43,11 +49,11 @@ pub(super) fn values(
     // never the way the config does.
     let config = body_config(outer.config, seed.to_string(), &body.inject);
     if let Some(single) = &body.single {
-        let env = Env::for_body(&config, &[], outer);
+        let env = Env::for_body(&config, &[], Arc::default(), outer);
         if !memory::pack_needs_whole_column(caller, outer) {
             // Built with no stream at all, so what it lays out is dealt under a key drawn from the
             // generator.
-            return memory::generate(single, count, prng, &env);
+            return memory::generate_into(single, count, prng, &env, instants, None);
         }
         // One that keeps a share over the whole column is the one-sequence body the streaming engine
         // builds from it: a sequence whose one unnamed part composes its value, so the part is keyed
@@ -56,11 +62,26 @@ pub(super) fn values(
         if one_row {
             stream = stream.for_one_row();
         }
-        return memory::column_values(single, count, prng, &env, Some(&stream), None, None);
+        return memory::column_values_into(
+            single,
+            count,
+            prng,
+            &env,
+            Some(&stream),
+            None,
+            instants,
+            None,
+        );
     }
 
     let pinned = pin(&body.sequences, &caller.attrs);
-    let env = Env::for_body(&config, &pinned.specs, outer);
+    let printed = instants
+        .is_some()
+        .then(|| interpolate::sole_reference(&body.output, Some(&body.inject)))
+        .flatten();
+    let mut measured = instants::measured(&pinned.specs);
+    measured.extend(printed.clone());
+    let env = Env::for_body(&config, &pinned.specs, Arc::new(measured), outer);
     let every: Vec<&SequenceSpec> = pinned.specs.iter().collect();
     let part = Part {
         specs: &every,
@@ -70,9 +91,17 @@ pub(super) fn values(
         above: None,
     };
     let mut standing = memory::build_columns_into(&env, Some(&BTreeMap::new()), None, part)?;
+    if printed.is_some() || body.validate.is_some() {
+        standing.instants = env.dates();
+    }
     if let Some(guard) = &body.validate {
         standing.lists = env.cuts();
         pack_valid::enforce(guard, &pinned, &mut standing, count, prng, one_row, &env)?;
+    }
+
+    let made = printed.and_then(|name| standing.instants.remove(&name));
+    if let (Some(sink), Some(made)) = (instants.as_deref_mut(), made) {
+        sink.extend(made);
     }
 
     (0..count)

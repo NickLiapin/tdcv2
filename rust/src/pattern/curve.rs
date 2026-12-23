@@ -211,11 +211,16 @@ impl Curve {
             (y - self.y_min) / vspan
         };
         let scaled = range[0] + yn * (range[1] - range[0]);
-        // A drawn point is inside its canvas by construction, so this catches
-        // only what is added AFTER the mapping — a spread's scatter and a band's
-        // width.
-        scaled.clamp(range[0].min(range[1]), range[0].max(range[1]))
+        // A drawn point is inside its canvas by construction, so this only takes
+        // off the last bit of a double. What `spread` adds comes later: see
+        // `PatternGen::value_at`.
+        within_axis(scaled, range)
     }
+}
+
+/// `v`, or the end of the value axis it went past.
+pub fn within_axis(v: f64, axis: [f64; 2]) -> f64 {
+    v.clamp(axis[0].min(axis[1]), axis[0].max(axis[1]))
 }
 
 /// Fritsch–Carlson tangents: the slope at a point is a weighted harmonic mean of

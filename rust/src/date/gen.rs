@@ -93,8 +93,10 @@ pub fn birth_day(
     locale: Option<&str>,
     now_millis: i64,
     prng: &mut Sfc32,
+    instants: Option<&mut Vec<Option<i64>>>,
 ) -> EngineResult<String> {
-    Ok(generate(&birth_attrs(attrs), locale, now_millis, 1, prng)?.remove(0))
+    let attrs = birth_attrs(attrs);
+    Ok(generate_into(&attrs, locale, now_millis, 1, prng, instants)?.remove(0))
 }
 
 /// `date.range` — a date generator addressed as a pack path, taking the older
@@ -109,6 +111,7 @@ pub fn legacy_range(
     now_millis: i64,
     count: usize,
     prng: &mut Sfc32,
+    instants: Option<&mut Vec<Option<i64>>>,
 ) -> EngineResult<Vec<String>> {
     let raw = attrs.get("range").map(String::as_str).unwrap_or("");
     let Ok(range) = parse::legacy_range(raw) else {
@@ -127,7 +130,7 @@ pub fn legacy_range(
     );
     copy(attrs, &mut rewritten, "format");
     copy(attrs, &mut rewritten, "local");
-    generate(&rewritten, locale, now_millis, count, prng)
+    generate_into(&rewritten, locale, now_millis, count, prng, instants)
 }
 
 fn serialize(v: PlainDateTime) -> String {
@@ -349,7 +352,8 @@ fn range_plan(
 /// `size` is `None` for an OPEN axis — `from=` with no end. Requiring an end
 /// meant working out what date the millionth day falls on in order to write it
 /// down, when the end is simply `start + count x step`. Such an axis never wraps,
-/// because there is nothing to wrap at.
+/// because there is nothing to wrap at. It is `Some(0)` when `weekdays=` keeps no
+/// date at all.
 ///
 /// The range is never expanded into a list. A century stepped by the second is
 /// three billion values and the streaming engine promises bounded memory whatever
@@ -370,7 +374,18 @@ pub struct Axis {
     /// `from=` and `step=` as the walk was written, for the refusal when it leaves the
     /// calendar. `None` for a fixed date, which does not walk anywhere.
     walk: Option<(String, String)>,
+    /// `weekdays=` as written, when the walk holds none of those days: what a row that asks
+    /// for a date is refused with.
+    no_day: Option<String>,
 }
+
+/// Said by `check` when the range is written out, and by the run when only it knows the dates.
+pub fn no_day_kept(weekdays: &str) -> String {
+    format!("weekdays=\"{weekdays}\" keeps no date of this walk — it never lands on such a day")
+}
+
+pub const NO_DAY_KEPT_HINT: &str =
+    "Widen the range until it holds one of these days, name a day it does hold, or change step=.";
 
 impl Axis {
     /// The k-th value of the axis, rendered.
@@ -389,6 +404,12 @@ impl Axis {
     /// end — and it walks for as many rows as the run asks for, so where it runs out is a
     /// property of the count, and is refused on the row that gets there.
     pub fn value_at(&self, k: i64) -> EngineResult<PlainDateTime> {
+        if let Some(weekdays) = &self.no_day {
+            return invalid(&format!(
+                "date walk: {}. {NO_DAY_KEPT_HINT}",
+                no_day_kept(weekdays)
+            ));
+        }
         let value = if self.offsets.is_empty() {
             calendar::add_step(self.start, self.step, k)
         } else {
@@ -429,10 +450,12 @@ pub fn date_axis(
     let keep = calendar::parse_weekdays(attrs.get("weekdays").map(String::as_str));
     let plan = build_plan(attrs, locale, now_millis)?;
     format::check_format(&plan.format)?;
+    let no_day = || Some(attrs.get("weekdays").map_or("", |w| w.trim()).to_string());
 
     if let Some(fixed) = plan.fixed {
+        let kept = keep.is_none_or(|keep| keep[calendar::weekday_of(fixed)]);
         return Ok(Axis {
-            size: Some(1),
+            size: Some(i64::from(kept)),
             start: fixed,
             step: calendar::DEFAULT_STEP,
             offsets: Vec::new(),
@@ -440,6 +463,7 @@ pub fn date_axis(
             format: plan.format,
             locale: plan.locale,
             walk: None,
+            no_day: if kept { None } else { no_day() },
         });
     }
 
@@ -462,19 +486,21 @@ pub fn date_axis(
         }
     }
 
-    let size = if plan.open_end {
+    let size = if keep.is_some() && offsets.is_empty() {
+        // Days the steps never land on: step="84h" from a Monday walks Mondays and Thursdays.
+        Some(0)
+    } else if plan.open_end {
         None
     } else {
         let candidates = calendar::steps_between(plan.start, plan.end, step);
         Some(if offsets.is_empty() {
             candidates
         } else {
-            (candidates / per_cycle * offsets.len() as i64
+            candidates / per_cycle * offsets.len() as i64
                 + offsets
                     .iter()
                     .filter(|o| **o < candidates % per_cycle)
-                    .count() as i64)
-                .max(1)
+                    .count() as i64
         })
     };
 
@@ -493,6 +519,7 @@ pub fn date_axis(
                 written => written.to_string(),
             },
         )),
+        no_day: if size == Some(0) { no_day() } else { None },
     })
 }
 

@@ -11,7 +11,8 @@
 //!
 //! `spread="N"` widens a single line into a tunnel of ±N without drawing its
 //! edges by hand, which is the usual way to turn a clean trend into something
-//! that looks measured.
+//! that looks measured. It scatters INSIDE the axis: a row the band would carry
+//! past `y_range` takes the end of the range.
 //!
 //! Like the counters, a signal's value comes from the absolute row index rather
 //! than from the row before it.
@@ -23,7 +24,7 @@ pub mod svg;
 
 use std::collections::BTreeMap;
 
-use curve::{Curve, Interp};
+use curve::{within_axis, Curve, Interp};
 use density::Density;
 use svg::Envelope;
 
@@ -43,6 +44,9 @@ pub struct PatternGen {
     kind: Kind,
     spread: f64,
     decimals: usize,
+    /// `y_range`, which holds whatever `spread` adds. Not `fit`: that one says where the
+    /// drawing lands and leaves `spread` the rest.
+    axis: [f64; 2],
 }
 
 /// `count` values off `prng`, the drawing stretched over a run of `span` rows: value i reads it
@@ -113,7 +117,7 @@ impl PatternGen {
                 // `y_range`. Typed points already carry the 0..100 board, which
                 // is why `fit=` is refused beside them (TDC300).
                 let target = read_fit(get("fit"), y_range)?;
-                from_file(
+                let drawn = from_file(
                     src,
                     base_dir,
                     roots,
@@ -122,13 +126,18 @@ impl PatternGen {
                     decimals,
                     interp,
                     spread,
-                )?
+                )?;
+                PatternGen {
+                    axis: y_range,
+                    ..drawn
+                }
             } else {
-                let c = Curve::of(&points(points_raw)?, y_range, decimals, None, interp)?;
+                let c = Curve::of(&points(points_raw)?, Some(y_range), decimals, None, interp)?;
                 PatternGen {
                     kind: Kind::Signal(c),
                     spread,
                     decimals,
+                    axis: y_range,
                 }
             }
         };
@@ -137,12 +146,7 @@ impl PatternGen {
             return Ok(gen);
         }
 
-        if spread > 0.0 {
-            return invalid(
-                "pattern: \"spread\" has no meaning with mode=\"density\" — the drawing itself \
-                 sets the scatter",
-            );
-        }
+        refuse_spread_in_density(spread)?;
 
         // A band contributes its top edge: the outline is the distribution,
         // whatever its floor does.
@@ -155,6 +159,7 @@ impl PatternGen {
             kind: Kind::Density(Density::of(source)),
             spread: 0.0,
             decimals,
+            axis: y_range,
         })
     }
 
@@ -180,14 +185,17 @@ impl PatternGen {
                 } else {
                     v
                 };
-                numbers::to_fixed(v, self.decimals)
+                numbers::to_fixed(within_axis(v, self.axis), self.decimals)
             }
             Kind::Corridor { lower, upper } => {
                 let a = lower.value_at(t);
                 let b = upper.value_at(t);
                 let low = a.min(b) - self.spread;
                 let high = a.max(b) + self.spread;
-                numbers::to_fixed(low + u * (high - low), self.decimals)
+                numbers::to_fixed(
+                    within_axis(low + u * (high - low), self.axis),
+                    self.decimals,
+                )
             }
         }
     }
@@ -205,7 +213,7 @@ fn from_file(
     base_dir: Option<&str>,
     roots: &[String],
     ink_threshold: &str,
-    y_range: Option<[f64; 2]>,
+    y_range: [f64; 2],
     decimals: usize,
     interp: Interp,
     spread: f64,
@@ -237,7 +245,7 @@ fn from_file(
 /// otherwise.
 fn from_envelope(
     envelope: &Envelope,
-    y_range: Option<[f64; 2]>,
+    y_range: [f64; 2],
     decimals: usize,
     interp: Interp,
     spread: f64,
@@ -266,24 +274,32 @@ fn from_envelope(
         .any(|(a, b)| (a[1] - b[1]).abs() > 1e-9);
     if !banded {
         return Ok(PatternGen {
-            kind: Kind::Signal(Curve::of(top, y_range, decimals, Some(extent), interp)?),
+            kind: Kind::Signal(Curve::of(
+                top,
+                Some(y_range),
+                decimals,
+                Some(extent),
+                interp,
+            )?),
             spread,
             decimals,
+            axis: y_range,
         });
     }
 
     Ok(PatternGen {
         kind: Kind::Corridor {
-            lower: Curve::of(bottom, y_range, decimals, Some(extent), interp)?,
-            upper: Curve::of(top, y_range, decimals, Some(extent), interp)?,
+            lower: Curve::of(bottom, Some(y_range), decimals, Some(extent), interp)?,
+            upper: Curve::of(top, Some(y_range), decimals, Some(extent), interp)?,
         },
         spread,
         decimals,
+        axis: y_range,
     })
 }
 
 /// `ink_threshold` — how dark counts as a line, on an opaque background.
-fn read_ink_threshold(raw: &str) -> EngineResult<f64> {
+pub fn read_ink_threshold(raw: &str) -> EngineResult<f64> {
     if raw.trim().is_empty() {
         return Ok(0.5);
     }
@@ -301,7 +317,7 @@ fn read_ink_threshold(raw: &str) -> EngineResult<f64> {
 fn corridor(
     upper_pts: &[[f64; 2]],
     lower_pts: Option<&[[f64; 2]]>,
-    y_range: Option<[f64; 2]>,
+    y_range: [f64; 2],
     decimals: usize,
     interp: Interp,
     spread: f64,
@@ -319,15 +335,15 @@ fn corridor(
     let (lo, hi) = curve::vector_canvas(raw_lo, raw_hi);
     let extent = [lo, hi];
 
-    let upper = Curve::of(upper_pts, y_range, decimals, Some(extent), interp)?;
+    let upper = Curve::of(upper_pts, Some(y_range), decimals, Some(extent), interp)?;
     let lower = match lower_pts {
-        Some(pts) => Curve::of(pts, y_range, decimals, Some(extent), interp)?,
+        Some(pts) => Curve::of(pts, Some(y_range), decimals, Some(extent), interp)?,
         None => {
             let x0 = upper_pts[0][0];
             let xn = upper_pts[upper_pts.len() - 1][0];
             Curve::of(
                 &[[x0, lo], [xn, lo]],
-                y_range,
+                Some(y_range),
                 decimals,
                 Some(extent),
                 interp,
@@ -339,6 +355,7 @@ fn corridor(
         kind: Kind::Corridor { lower, upper },
         spread,
         decimals,
+        axis: y_range,
     })
 }
 
@@ -431,7 +448,7 @@ fn numbers_in(raw: &str) -> Vec<f64> {
 /// which way is up. So its own lowest and highest point are the only two things
 /// that can be measured, and `fit=` says what they become. Absent, they become
 /// the ends of `y_range` — the drawing fills the axis.
-pub fn read_fit(raw: &str, y_range: Option<[f64; 2]>) -> EngineResult<Option<[f64; 2]>> {
+pub fn read_fit(raw: &str, y_range: [f64; 2]) -> EngineResult<[f64; 2]> {
     if raw.trim().is_empty() {
         return Ok(y_range);
     }
@@ -451,14 +468,25 @@ pub fn read_fit(raw: &str, y_range: Option<[f64; 2]>) -> EngineResult<Option<[f6
         (Ok(a), Ok(b)) if a.is_finite() && b.is_finite() && a > b => invalid(&format!(
             "pattern: fit \"{raw}\" counts down — write the lower number first"
         )),
-        (Ok(a), Ok(b)) if a.is_finite() && b.is_finite() => Ok(Some([a, b])),
+        (Ok(a), Ok(b))
+            if a.is_finite()
+                && b.is_finite()
+                && [a, b].iter().any(|v| within_axis(*v, y_range) != *v) =>
+        {
+            invalid(&format!(
+                "pattern: fit \"{raw}\" goes outside y_range \"{}..{}\"",
+                numbers::to_text(y_range[0]),
+                numbers::to_text(y_range[1])
+            ))
+        }
+        (Ok(a), Ok(b)) if a.is_finite() && b.is_finite() => Ok([a, b]),
         _ => invalid(&format!(
             "pattern: fit \"{raw}\" must be \"low..high\" with two numbers"
         )),
     }
 }
 
-pub fn read_y_range(raw: &str) -> EngineResult<Option<[f64; 2]>> {
+pub fn read_y_range(raw: &str) -> EngineResult<[f64; 2]> {
     if raw.trim().is_empty() {
         return invalid(
             "pattern: y_range is required — it is the value axis a drawing is brought into, \
@@ -475,7 +503,7 @@ pub fn read_y_range(raw: &str) -> EngineResult<Option<[f64; 2]>> {
         parts[0].trim().parse::<f64>(),
         parts[1].trim().parse::<f64>(),
     ) {
-        (Ok(a), Ok(b)) if a.is_finite() && b.is_finite() => Ok(Some([a, b])),
+        (Ok(a), Ok(b)) if a.is_finite() && b.is_finite() => Ok([a, b]),
         _ => invalid(&format!(
             "pattern: y_range \"{raw}\" must be \"min..max\" with two numbers"
         )),
@@ -515,6 +543,17 @@ pub fn read_spread(raw: &str) -> EngineResult<f64> {
         Ok(s) if s.is_finite() && s >= 0.0 => Ok(s),
         _ => invalid("pattern: \"spread\" must be a non-negative number"),
     }
+}
+
+/// `spread=` beside `mode="density"`: refused by the run and by `check`, in one sentence.
+pub fn refuse_spread_in_density(spread: f64) -> EngineResult<()> {
+    if spread > 0.0 {
+        return invalid(
+            "pattern: \"spread\" has no meaning with mode=\"density\" — the drawing itself \
+             sets the scatter",
+        );
+    }
+    Ok(())
 }
 
 pub fn read_decimals(raw: &str) -> EngineResult<usize> {

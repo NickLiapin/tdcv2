@@ -35,9 +35,18 @@ pub fn is_offset(gen_type: &str, attrs: &BTreeMap<String, String>) -> bool {
     gen_type == "date" && !source_of(attrs).is_empty()
 }
 
+/// The date behind a cell: its instant, [`NO_DATE`], or `None` when no date generator made the cell
+/// and its text is all there is to read.
+pub type Instant = Option<i64>;
+
+/// The cell came from a date generator and holds no date: `missing=` blanked it. Not the same as
+/// no instant at all: `missing_as="N/A"` prints a word nobody may mistake for a date that TDC
+/// failed to read. No date has this value: it lies outside every calendar.
+pub const NO_DATE: i64 = i64::MIN;
+
 /// An offset column: the rendered cells, and the instants behind them when a
 /// third column measures from this one.
-pub type OffsetColumn = (Vec<Option<String>>, Option<Vec<Option<i64>>>);
+pub type OffsetColumn = (Vec<Option<String>>, Option<Vec<Instant>>);
 
 /// The offset column, and its own instants when a third column measures from it.
 ///
@@ -55,7 +64,7 @@ pub fn build(
     name: &str,
     attrs: &BTreeMap<String, String>,
     source: &[Option<String>],
-    instants: Option<&Vec<Option<i64>>>,
+    instants: Option<&[Instant]>,
     count: usize,
     seed: &str,
     locale: Option<&str>,
@@ -85,7 +94,7 @@ pub fn build(
     // An offset is itself a date this engine produced, so it keeps its own value
     // when a THIRD column measures from it — signed, expires a year later, remind
     // a month before that.
-    let mut own: Option<Vec<Option<i64>>> = keep_instants.then(|| vec![None; count]);
+    let mut own: Option<Vec<Instant>> = keep_instants.then(|| vec![None; count]);
 
     for (i, cell) in values.iter_mut().enumerate().take(count) {
         let Some(text) = source.get(i).and_then(Option::as_deref) else {
@@ -94,7 +103,8 @@ pub fn build(
         if text.trim().is_empty() {
             continue;
         }
-        let Some(start) = start_of_row(name, attrs, instants, i, text)? else {
+        let instant = instants.and_then(|kept| kept.get(i).copied().flatten());
+        let Some(start) = start_of_row(name, attrs, instant, text)? else {
             continue;
         };
         let landed = match (&by_column, distance, parsed) {
@@ -138,48 +148,35 @@ pub fn outside_the_calendar<T>(column: &str, i: usize) -> EngineResult<T> {
     ))
 }
 
-/// The date row `i` is measured FROM, or `None` when the row has none.
+/// The date a row is measured FROM, or `None` when the row has none.
 ///
 /// Three readings, in this order:
 ///
-/// 1. **The instant the source column kept.** A `<gen type="date">` this engine
-///    built remembers what it generated, so the offset works from the value and
-///    `format=` is free to be anything at all — the cell may read `March 2` or
-///    `02.03.2026` and the arithmetic is the same either way.
-/// 2. **No instant on a column that carries them.** `missing="0.1"` blanked that
-///    cell: the column HAS a date for other rows and none for this one. The
-///    offset has nothing to measure and the cell stays empty.
-/// 3. **The text, read as ISO.** A date that came from a file or a pack has only
-///    its spelling left. The ISO form has one reading in every locale, so it is
-///    accepted; anything else is refused rather than guessed at, because
-///    `02/03/2026` is the 2nd of March in one locale and the 3rd of February in
-///    another.
+/// 1. **The instant the cell was printed from.** A date this engine generated is
+///    remembered, so the offset works from the value and `format=` is free to be
+///    anything at all — the cell may read `March 2` or `02.03.2026` and the
+///    arithmetic is the same either way.
+/// 2. **A date generator's cell with no date in it** ([`NO_DATE`]). `missing="0.1"`
+///    blanked it, perhaps with a word (`missing_as="N/A"`). The offset has nothing
+///    to measure and the cell stays empty.
+/// 3. **The text, read as ISO.** A cell no date generator made — a line of a file, a
+///    word of a list — has only its spelling. The ISO form has one reading in every
+///    locale, so it is accepted; anything else is refused rather than guessed at,
+///    because `02/03/2026` is the 2nd of March in one locale and the 3rd of February
+///    in another.
+///
+/// Asked cell by cell, because one column can hold both kinds: one `<case>` draws a date and the
+/// other prints a fixed one.
 pub fn start_of_row(
     name: &str,
     attrs: &BTreeMap<String, String>,
-    instants: Option<&Vec<Option<i64>>>,
-    i: usize,
+    instant: Instant,
     text: &str,
 ) -> EngineResult<Option<PlainDateTime>> {
-    start_from(
-        name,
-        attrs,
-        instants.map(|kept| kept.get(i).copied().flatten()),
-        text,
-    )
-}
-
-/// The same reading, handed the row's instant directly: `Some(kept)` when the source column
-/// keeps instants — `kept` being this row's, or `None` where `missing=` blanked it — and `None`
-/// when it keeps none and only its text is left. What a streaming column answers row by row.
-pub fn start_from(
-    name: &str,
-    attrs: &BTreeMap<String, String>,
-    instant: Option<Option<i64>>,
-    text: &str,
-) -> EngineResult<Option<PlainDateTime>> {
-    if let Some(kept) = instant {
-        return Ok(kept.map(from_epoch_millis));
+    match instant {
+        Some(NO_DATE) => return Ok(None),
+        Some(millis) => return Ok(Some(from_epoch_millis(millis))),
+        None => {}
     }
     match parse::date_time(text.trim()) {
         Ok(parsed) => Ok(Some(parsed.value)),
@@ -253,9 +250,9 @@ pub fn offset_steps(offset: OffsetSpec, seed: &str, column: &str, i: usize) -> i
 ///
 /// `name` is the column the messages name, `stream` the one a ranged `plus=` draws from (the
 /// column itself, or a branch's own stream). `read` is a sibling's text on this row, `None`
-/// for a column that does not exist or has no value here; `instant` is `Some(kept)` for a
-/// column that keeps instants and `None` for one that keeps only its text. `None` back means
-/// the row has no date — no source, no distance, or a `plus=` the validator reports.
+/// for a column that does not exist or has no value here; `instant` is the date behind that text.
+/// `None` back means the row has no date — no source, no distance, or a `plus=` the validator
+/// reports.
 #[allow(clippy::too_many_arguments)]
 pub fn landed_at(
     name: &str,
@@ -264,7 +261,7 @@ pub fn landed_at(
     seed: &str,
     row: usize,
     read: &dyn Fn(&str) -> EngineResult<Option<String>>,
-    instant: &dyn Fn(&str) -> EngineResult<Option<Option<i64>>>,
+    instant: &dyn Fn(&str) -> EngineResult<Instant>,
 ) -> EngineResult<Option<PlainDateTime>> {
     let of = source_of(attrs);
     let plus = attrs.get("plus").map(String::as_str);
@@ -283,7 +280,7 @@ pub fn landed_at(
     if text.trim().is_empty() {
         return Ok(None);
     }
-    let Some(start) = start_from(name, attrs, instant(of)?, &text)? else {
+    let Some(start) = start_of_row(name, attrs, instant(of)?, &text)? else {
         return Ok(None);
     };
     let landed = match (&by_column, parsed) {

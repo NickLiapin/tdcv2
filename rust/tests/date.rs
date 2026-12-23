@@ -284,6 +284,7 @@ fn the_older_range_spelling_still_works() {
         NOON,
         20,
         &mut prng,
+        None,
     )
     .expect("generates");
     for value in &values {

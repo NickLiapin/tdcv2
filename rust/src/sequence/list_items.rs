@@ -119,25 +119,6 @@ impl Cuts {
     }
 }
 
-/// Which row each moved cell came from, when a `<uniq>` rearranged the cells of `rows`.
-///
-/// Between them the column holds the same texts as before, so each row takes the first row, not
-/// taken yet, that held its text. Two equal texts are two equal cells, so which of the two is
-/// taken does not matter.
-pub fn source_rows(
-    rows: &[usize],
-    before: impl Fn(usize) -> String,
-    after: impl Fn(usize) -> String,
-) -> HashMap<usize, usize> {
-    let mut holders: HashMap<String, std::collections::VecDeque<usize>> = HashMap::new();
-    for &row in rows {
-        holders.entry(before(row)).or_default().push_back(row);
-    }
-    rows.iter()
-        .filter_map(|&row| Some((row, holders.get_mut(&after(row))?.pop_front()?)))
-        .collect()
-}
-
 /// The generator that makes the whole of a composed sequence's own value, when there is just one.
 pub fn sole_item(items: &[Item]) -> Option<&Gen> {
     let mut own = items
@@ -258,22 +239,5 @@ mod tests {
     fn a_list_joined_with_nothing_is_cut_into_its_characters() {
         assert_eq!(items_of_cell(Some("a1é"), Some("")), ["a", "1", "é"]);
         assert!(items_of_cell(Some(""), Some("")).is_empty());
-    }
-
-    #[test]
-    fn a_moved_cell_takes_its_separator_along() {
-        // Rows 0 and 2 held the same text, one of them as a list: the first row that asks for the
-        // text gets the first row that held it, and the next one gets the next.
-        let before = ["a;b", "c", "a;b"];
-        let after = ["c", "a;b", "a;b"];
-        let from = source_rows(
-            &[0, 1, 2],
-            |row| before[row].to_string(),
-            |row| after[row].to_string(),
-        );
-        let cuts = Cuts::Rows(vec![Some(Separator::from(";")), None, None]).moved(3, &from);
-        assert_eq!(cuts.items(0, Some(after[0])), ["c"]);
-        assert_eq!(cuts.items(1, Some(after[1])), ["a", "b"]);
-        assert_eq!(cuts.items(2, Some(after[2])), ["a;b"]);
     }
 }

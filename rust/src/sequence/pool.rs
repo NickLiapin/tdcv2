@@ -13,6 +13,7 @@
 use std::collections::BTreeMap;
 
 use crate::expr::match_key::match_key;
+use crate::generators::date_offset::Instant;
 use crate::prng::seekable;
 use crate::sequence::list_items::Cuts;
 
@@ -34,9 +35,16 @@ pub struct PoolTable {
     pub columns: BTreeMap<String, Vec<String>>,
     /// field → where each member's value is cut, for the fields that can hold a list.
     pub lists: BTreeMap<String, Cuts>,
+    /// field → the date behind each member's value, for the fields somebody measures from.
+    pub instants: BTreeMap<String, Vec<Instant>>,
 }
 
 impl PoolTable {
+    /// The date one member's `field` was printed from, `None` when its text is all there is.
+    pub fn instant(&self, field: &str, member: usize) -> Instant {
+        self.instants.get(field)?.get(member).copied().flatten()
+    }
+
     /// One member's elements of `field`, or `None` when the field never holds a list.
     pub fn items(&self, field: &str, member: usize) -> Option<Vec<String>> {
         let cell = self.columns.get(field).and_then(|c| c.get(member));

@@ -40,6 +40,37 @@ pub struct Spec {
     pub table: Option<Vec<f64>>,
 }
 
+/// The parameters each distribution reads, in the order they are written about.
+const PARAMS_OF: [(&str, &str); 9] = [
+    ("normal", "mean, sd"),
+    ("lognormal", "meanlog, sdlog"),
+    ("exponential", "rate"),
+    ("pareto", "alpha, xmin"),
+    ("weibull", "shape, scale"),
+    ("poisson", "lambda"),
+    ("zipf", "n, s"),
+    ("gamma", "shape, scale"),
+    ("beta", "alpha, beta"),
+];
+
+/// What to write for the distribution `name`; for a name nobody knows, what there is to choose.
+pub fn hint(name: &str) -> String {
+    if let Some((_, params)) = PARAMS_OF.iter().find(|(known, _)| *known == name) {
+        return format!(
+            "{name} takes {}. Optional: decimals, min, max.",
+            params.replace(", ", " and ")
+        );
+    }
+    let listed: Vec<String> = PARAMS_OF
+        .iter()
+        .map(|(known, params)| format!("{known} ({params})"))
+        .collect();
+    format!(
+        "Distributions: {}. Optional: decimals, min, max.",
+        listed.join(", ")
+    )
+}
+
 pub fn parse(attrs: &BTreeMap<String, String>) -> EngineResult<Spec> {
     let get = |key: &str| attrs.get(key).map(String::as_str);
 

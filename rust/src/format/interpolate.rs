@@ -167,6 +167,16 @@ fn erases(arg: &str) -> bool {
     !arg.contains(',') || arg.ends_with(',')
 }
 
+/// The name `text` prints when it is one reference and nothing else, or `None`.
+///
+/// Filters change the spelling of a value, not which column it comes from.
+pub fn sole_reference(text: &str, inject: Option<&str>) -> Option<String> {
+    let (prefix, suffix) = split_inject(inject)?;
+    let start = text.starts_with(prefix).then_some(prefix.len())?;
+    let end = find_close(text, start, suffix)?;
+    (end + suffix.len() == text.len()).then(|| parse_reference(&text[start..end]).name)
+}
+
 /// Where the name ends: the FIRST `suffix` at least one character along, with no
 /// newline in between.
 ///
