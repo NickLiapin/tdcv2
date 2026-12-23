@@ -193,6 +193,9 @@ pub struct Options {
     /// may COST instead, and a config that says that may still be handed to
     /// another engine.
     pub engine: Option<u8>,
+    /// `memory` or `disk`: what the run may cost, over what the config says. `engine` wins over it,
+    /// and a config that asks for rows in order keeps them so.
+    pub mode: Option<String>,
     /// Called as the run advances — see [`ProgressHook`].
     pub on_progress: Option<ProgressHook>,
     /// Told what the person running the config should know — see [`NoteHook`].
@@ -489,6 +492,8 @@ impl Tdc {
             );
         if let Some(engine) = options.engine {
             config = config.with_engine(engine.to_string());
+        } else if let Some(mode) = &options.mode {
+            config = config.with_mode(mode);
         }
 
         // Nothing named a seed, so one is invented — and USED, which is the

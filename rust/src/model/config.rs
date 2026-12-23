@@ -398,6 +398,16 @@ impl Config {
         self
     }
 
+    /// The run is asked for `memory` or `disk`, whatever engine the config names. The order of the
+    /// rows is not the caller's to change, so `mode="sequential"` stays.
+    pub fn with_mode(mut self, mode: impl Into<String>) -> Self {
+        if !self.in_order() {
+            self.mode = Some(mode.into());
+            self.engine = None;
+        }
+        self
+    }
+
     /// Whether rows are computed one after another, so `prev()` has a row to read.
     pub fn in_order(&self) -> bool {
         self.mode.as_deref().map(str::trim) == Some("sequential")
