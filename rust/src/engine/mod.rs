@@ -36,6 +36,7 @@ pub mod stream;
 mod stream_domain;
 mod stream_partitions;
 mod switch_branches;
+mod uniq_pool;
 pub mod uniq_simple;
 
 use crate::model::Config;

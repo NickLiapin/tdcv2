@@ -66,18 +66,14 @@ use crate::parser::ast::Element;
 use crate::parser::config_builder::DEFAULT_INJECT;
 use crate::pattern::PatternGen;
 use crate::prng::seekable;
-use crate::sequence::bound_columns::{bound_columns, without_repeats};
 use crate::sequence::composed::{composes_own_value, named_fields, uniq_fields, uniq_needs_column};
 use crate::sequence::distinct_repair::{cell_gens, redraw_until_fresh_at, settle, MissingText};
 use crate::sequence::instants;
 use crate::sequence::list_items::{items_of_cell, list_separator, sole_item, sole_part, Separator};
 use crate::sequence::pool::{self, PoolTable};
 use crate::sequence::settled_cells::{source_rows, Drawn};
+use crate::sequence::uniq_blocks::{GroupTies, RowKey, RowReader};
 use crate::stats::timeseries;
-
-/// What an env-level `<uniq>` hands a row that is not in the group: a control character no
-/// generated value can hold, so the row's tuple and block are its own.
-const PRIVATE: char = '\u{0}';
 
 // ── the pieces a column is made of ───────────────────────────────────────────
 
@@ -2333,6 +2329,10 @@ impl StreamEngine<'_> {
                     &spec.name,
                 );
             }
+            if gen.attr_or("order", "") == "sequential" {
+                let what = format!("uniq field \"{}\" with order=\"sequential\"", field.name);
+                return here(&what, &spec.name);
+            }
 
             // Deduplicated in first-seen order, as the streaming pool is: a
             // repeated value would let two slots mean the same thing.
@@ -2411,14 +2411,6 @@ impl StreamEngine<'_> {
         }
         let label = members.join(" \u{d7} ");
 
-        // The columns the members answer to. Empty for an ordinary group, and then every row may
-        // trade with every other.
-        let is_column = |name: &str| self.columns.contains_key(name);
-        let inject = self.env.config.inject.as_deref();
-        let subjects = without_repeats(members.iter().flat_map(|name| {
-            bound_columns(by_name.get(name.as_str()).copied(), inject, &is_column)
-        }));
-
         // A row where some member has no value — outside a `parent=` child's rows, or where no
         // branch fired — is not in the group at all, exactly as the in-memory engine leaves it
         // (it takes only the rows every member fills). Such a row is given a tuple of its own,
@@ -2436,9 +2428,25 @@ impl StreamEngine<'_> {
                     || matches!(spec.source, Source::Branches(..) | Source::Switch(_))
             })
         };
+        // What the members answer to (`bound_columns`). Nothing for an ordinary group, and then every
+        // row may trade with every other.
+        //
+        // A column here can fail where a quota walk cannot — these are ordinary
+        // sequences, and one of them may be a compute tree over a bad
+        // expression. The repair asks for a string, so the first failure is put
+        // aside and raised the moment it returns, rather than silently becoming
+        // an empty value that changes which tuples collide.
+        let failure: std::cell::RefCell<Option<EngineError>> = std::cell::RefCell::new(None);
+        let read = AsDrawn {
+            engine: self,
+            failure: &failure,
+        };
+        let spec_of = |name: &str| by_name.get(name).copied();
+        let inject = self.env.config.inject.as_deref();
+        let ties = GroupTies::of(&members, spec_of, inject, &read);
         let carrier: Option<String> = members
             .iter()
-            .find(|name| can_be_empty(name) && !subjects.contains(name))
+            .find(|name| can_be_empty(name) && !ties.read.contains(*name))
             .cloned();
         // The members that can be empty, as drawn — read before the repaired columns replace
         // them.
@@ -2455,19 +2463,12 @@ impl StreamEngine<'_> {
             .base_dir
             .map_or_else(std::env::temp_dir, std::path::PathBuf::from);
 
-        // A column here can fail where a quota walk cannot — these are ordinary
-        // sequences, and one of them may be a compute tree over a bad
-        // expression. The repair asks for a string, so the first failure is put
-        // aside and raised the moment it returns, rather than silently becoming
-        // an empty value that changes which tuples collide.
-        let failure: std::cell::RefCell<Option<EngineError>> = std::cell::RefCell::new(None);
         let repaired = {
             // Shared, not moved: a closure that took `self` would take the
             // engine's `&mut` with it and nothing after this block could touch
             // it. Both of these are plain references, which copy.
             let engine: &StreamEngine<'_> = self;
             let held = &failure;
-            let keyed = &subjects;
             let drawn = &drawn;
             let carrier = carrier.as_deref();
             let outside = move |row: i32| -> bool {
@@ -2481,38 +2482,33 @@ impl StreamEngine<'_> {
                     let carries = carrier == Some(name.as_str());
                     Box::new(move |row: i32| {
                         if carries && outside(row) {
-                            format!("{PRIVATE}{row}")
+                            format!("{}{row}", exact_uniq::OUTSIDE_BLOCK)
                         } else {
                             engine.value_or_note(name, row, held)
                         }
                     }) as exact_uniq::Source<'_>
                 })
                 .collect();
-            // Any injective key groups the same rows; the separator cannot appear in a value.
-            let subject_of = move |row: i32| -> String {
-                keyed
-                    .iter()
-                    .map(|name| engine.value_or_note(name, row, held))
-                    .collect::<Vec<String>>()
-                    .join(&exact_uniq::JOIN.to_string())
+            let key = ties.all.key(&read, Vec::new());
+            let each = key.as_ref().map(|_| ties.each_key(&read));
+            let block_of = |row: i32| -> String {
+                if carrier.is_some() && outside(row) {
+                    return exact_uniq::OUTSIDE_BLOCK.to_string();
+                }
+                let own = |key: &RowKey<'_>| key(row as usize, row as usize);
+                key.as_ref().map_or_else(String::new, own)
             };
-            let block: Option<Box<dyn Fn(i32) -> String + '_>> = match (carrier, keyed.is_empty()) {
-                (None, true) => None,
-                (None, false) => Some(Box::new(subject_of)),
-                (Some(_), _) => Some(Box::new(move |row: i32| {
-                    if outside(row) {
-                        PRIVATE.to_string()
-                    } else {
-                        subject_of(row)
-                    }
-                })),
+            let blocks = exact_uniq::Blocks {
+                block_of: &block_of,
+                each: each.as_deref(),
             };
+            let cut = carrier.is_some() || key.is_some();
             exact_uniq::repair(
                 &sources,
                 self.count,
                 &format!("\"{label}\""),
                 &tmp,
-                block.as_deref(),
+                cut.then_some(&blocks),
                 self.on_progress,
             )
         };
@@ -2530,7 +2526,7 @@ impl StreamEngine<'_> {
             for (row, values) in &overrides {
                 // The carrier hands an outside row its own value back in place of the private
                 // tuple — the only rows that hold one, since a unique tuple is never moved.
-                if values[j].starts_with(PRIVATE) {
+                if values[j].starts_with(exact_uniq::OUTSIDE_BLOCK) {
                     continue;
                 }
                 moved.insert(*row, values[j].clone());
@@ -4886,6 +4882,34 @@ impl Lookup for StreamLookup<'_, '_> {
 /// A forward reference cannot arrive here — TDC240 refuses a parameter naming a column
 /// declared below it — so this never asks the registry to build a column that is asking
 /// for this one.
+/// The columns before an env-level `<uniq>` moves its members, as the group asks about them.
+struct AsDrawn<'a, 'e> {
+    engine: &'a StreamEngine<'e>,
+    failure: &'a RefCell<Option<EngineError>>,
+}
+
+impl RowReader for AsDrawn<'_, '_> {
+    fn is_column(&self, name: &str) -> bool {
+        self.engine.columns.contains_key(name)
+    }
+
+    fn value(&self, name: &str, row: usize) -> String {
+        self.engine.value_or_note(name, row as i32, self.failure)
+    }
+
+    fn holds(&self, when: &str, row: usize) -> bool {
+        let beside = memory::Neighbours {
+            siblings: self.engine,
+            rows: &[row],
+        };
+        let answer = memory::missing_row_eligible(Some(when), Some(beside), row, "");
+        self.engine.settled(answer).unwrap_or_else(|error| {
+            self.failure.borrow_mut().get_or_insert(error);
+            false
+        })
+    }
+}
+
 impl memory::Siblings for StreamEngine<'_> {
     fn has(&self, name: &str) -> bool {
         self.has_column(name)

@@ -25,14 +25,32 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use super::uniq_pool::{arrange_across_blocks, arrange_each_block, PoolRows};
 use super::{external_sort, fingerprint};
 use crate::distribution::deck::{self, Deck};
 use crate::engine::{invalid, EngineError, EngineResult};
 use crate::sequence::uniq;
+use crate::sequence::uniq_blocks::RowKey;
 
 /// Separates a tuple's columns. Control characters cannot appear in a generated
 /// value.
 pub const JOIN: char = '\u{1}';
+
+/// The block of the rows that are not in the group at all: they give nothing and take nothing. A
+/// control character no generated value can hold, so such a row's tuple is its own as well.
+pub const OUTSIDE_BLOCK: &str = "\u{0}";
+
+/// Which rows may trade values with each other.
+///
+/// A `<switch>` member draws from a different list depending on another column, so a male row's
+/// first name is not a value a female row is allowed to hold; without this the repair would keep the
+/// tuple unique and stop the record making sense.
+pub struct Blocks<'a> {
+    pub block_of: &'a dyn Fn(i32) -> String,
+    /// What two rows of different blocks must agree on to trade each column; `None` when every value
+    /// stays in its block.
+    pub each: Option<&'a [Option<RowKey<'a>>]>,
+}
 
 /// Separates a key from its row index in a sortable record. NUL sorts below
 /// everything.
@@ -58,19 +76,6 @@ impl Membership for BTreeSet<String> {
 impl Membership for fingerprint::Ledger {
     fn has(&mut self, key: &str) -> bool {
         fingerprint::Ledger::has(self, key)
-    }
-}
-
-/// What the run already holds, and what the repair has handed out so far: two blocks can hold the
-/// same values, and arranged without a word of each other they handed out one record twice.
-struct TakenToo<'a> {
-    held: &'a mut dyn Membership,
-    placed: HashSet<String>,
-}
-
-impl Membership for TakenToo<'_> {
-    fn has(&mut self, key: &str) -> bool {
-        self.placed.contains(key) || self.held.has(key)
     }
 }
 
@@ -242,21 +247,17 @@ fn named(fields: &[Field], resolvers: Vec<Resolver>) -> Vec<(String, Resolver)> 
 /// the percentages exact: a value only ever changes hands between two rows of
 /// the pool, so every column ends the pass with the multiset it started with.
 ///
-/// `block_of` names which rows may trade values with each other. A `<switch>`
-/// member draws from a different list depending on another column, so a male
-/// row's first name is not a value a female row is allowed to hold; without
-/// this the repair would keep the tuple unique and stop the record making
-/// sense. `None` means one block holding everything, which is the ordinary
-/// case.
+/// `blocks` names which rows may trade values with each other. `None` means one
+/// block holding everything, which is the ordinary case.
 pub fn repair(
     sources: &[Source<'_>],
     count: i32,
     label: &str,
     tmp_dir: &Path,
-    block_of: Option<&dyn Fn(i32) -> String>,
+    blocks: Option<&Blocks<'_>>,
     on_progress: crate::engine::Watch<'_>,
 ) -> EngineResult<Overrides> {
-    repair_with_buckets(sources, count, label, tmp_dir, block_of, on_progress, 0)
+    repair_with_buckets(sources, count, label, tmp_dir, blocks, on_progress, 0)
 }
 
 /// The same, with the pile count named instead of worked out from `count`.
@@ -271,7 +272,7 @@ pub fn repair_with_buckets(
     count: i32,
     label: &str,
     tmp_dir: &Path,
-    block_of: Option<&dyn Fn(i32) -> String>,
+    blocks: Option<&Blocks<'_>>,
     on_progress: crate::engine::Watch<'_>,
     fingerprint_buckets: usize,
 ) -> EngineResult<Overrides> {
@@ -325,26 +326,23 @@ pub fn repair_with_buckets(
     // without letting any value leave the pool.
     let donor_target = ((count as usize).saturating_sub(excess.len())).min(8 * excess.len() + 24);
     let mut in_pool: BTreeSet<i32> = excess.iter().copied().collect();
-    let mut pool: Vec<i32> = excess.clone();
-    match block_of {
+    match blocks {
         _ if donor_target == 0 => {}
         None => {
             let stride = (count as usize / donor_target).max(1) as i32;
             let mut i = 0i32;
-            while i < count && pool.len() - excess.len() < donor_target {
-                if in_pool.insert(i) {
-                    pool.push(i);
-                }
+            while i < count && in_pool.len() - excess.len() < donor_target {
+                in_pool.insert(i);
                 i += stride;
             }
         }
-        Some(block) => {
+        Some(Blocks { block_of, .. }) => {
             // Donors have to come from the row's OWN block, or they arrive
             // holding values it is not allowed to take. Wanted per block, in
             // proportion to how many of its rows have to move.
             let mut wanted: BTreeMap<String, usize> = BTreeMap::new();
             for row in &excess {
-                *wanted.entry(block(*row)).or_insert(0) += 8;
+                *wanted.entry(block_of(*row)).or_insert(0) += 8;
             }
             for left in wanted.values_mut() {
                 *left += 24;
@@ -353,11 +351,10 @@ pub fn repair_with_buckets(
             let mut i = 0i32;
             while i < count {
                 if !in_pool.contains(&i) {
-                    if let Some(left) = wanted.get_mut(&block(i)) {
+                    if let Some(left) = wanted.get_mut(&block_of(i)) {
                         if *left > 0 {
                             *left -= 1;
                             in_pool.insert(i);
-                            pool.push(i);
                         }
                     }
                 }
@@ -365,17 +362,52 @@ pub fn repair_with_buckets(
             }
         }
     }
-    pool.sort_unstable();
 
-    let k = sources.len();
-    report.step(pool.len());
-    let mut pool_columns: Vec<Vec<String>> = Vec::with_capacity(k);
-    let mut pool_space: Vec<BTreeSet<String>> = Vec::with_capacity(k);
-    for source in sources {
-        let column: Vec<String> = pool.iter().map(|row| source(*row)).collect();
-        pool_space.push(column.iter().cloned().collect());
-        pool_columns.push(column);
+    let mut settled = settle(sources, count, &in_pool, blocks, None, &scan, &mut report);
+    if let (Ok(None), Some(Blocks { block_of, each })) = (&settled, blocks) {
+        if each.is_some() {
+            // The rows of a block have nothing left to trade, and a column may ask less than the
+            // block does: its value may come from any row of its class. Every row is looked at when
+            // the even walk does not meet enough of them: the children of one parent value can be a
+            // few rows of thousands.
+            let stride = (count as usize / donor_target.max(1)).max(1);
+            let outside: Vec<i32> = (0..stride)
+                .flat_map(|first| (first..count as usize).step_by(stride))
+                .map(|i| i as i32)
+                .filter(|i| !in_pool.contains(i) && block_of(*i) != OUTSIDE_BLOCK)
+                .take(donor_target)
+                .collect();
+            in_pool.extend(outside);
+            settled = settle(sources, count, &in_pool, blocks, *each, &scan, &mut report);
+        }
     }
+    if let Some(found) = &scan {
+        found.drop_files();
+    }
+    let Some(overrides) = settled? else {
+        return Err(repair_needed(excess.len(), label));
+    };
+    report.finish();
+    Ok(overrides)
+}
+
+/// The new values of the pool's rows, or `None` when no arrangement was found: block by block, or
+/// across them when `each` says how far a column may go.
+fn settle(
+    sources: &[Source<'_>],
+    count: i32,
+    in_pool: &BTreeSet<i32>,
+    blocks: Option<&Blocks<'_>>,
+    each: Option<&[Option<RowKey<'_>>]>,
+    scan: &Option<FingerprintScan>,
+    report: &mut RepairReport<'_>,
+) -> EngineResult<Option<Overrides>> {
+    let rows: Vec<usize> = in_pool.iter().map(|row| *row as usize).collect();
+    report.step(rows.len());
+    let pool_columns: Vec<Vec<String>> = sources
+        .iter()
+        .map(|source| in_pool.iter().map(|row| source(*row)).collect())
+        .collect();
 
     // "Is this tuple taken?" — answered one of two ways.
     //
@@ -383,94 +415,66 @@ pub fn repair_with_buckets(
     // the ledger, and a query is a binary search. Small run: derive every row's
     // tuple once more and hold the ones inside the pool's value space in an
     // exact set, exactly as before.
-    let mut forbidden: Box<dyn Membership> = match &scan {
+    let mut taken: Box<dyn Membership> = match scan {
         Some(found) => {
-            let moving: HashSet<usize> = in_pool.iter().map(|row| *row as usize).collect();
+            let moving: HashSet<usize> = rows.iter().copied().collect();
             Box::new(
                 fingerprint::Ledger::open(&found.sorted_paths, moving).map_err(|e| {
                     EngineError::Unsupported(format!("uniq fingerprint ledger: {e}"))
                 })?,
             )
         }
-        None => {
-            let mut exact: BTreeSet<String> = BTreeSet::new();
-            for i in 0..count {
-                if in_pool.contains(&i) {
-                    continue;
-                }
-                let mut key = String::new();
-                let mut in_space = true;
-                for (j, source) in sources.iter().enumerate() {
-                    let value = source(i);
-                    if !pool_space[j].contains(&value) {
-                        in_space = false;
-                        break;
-                    }
-                    if j > 0 {
-                        key.push(JOIN);
-                    }
-                    key.push_str(&value);
-                }
-                if in_space {
-                    exact.insert(key);
-                }
-            }
-            Box::new(exact)
-        }
+        None => Box::new(taken_outside(sources, count, in_pool, &pool_columns)),
     };
-
-    // The pool is arranged one block at a time: a value only ever lands on a row
-    // that was allowed to hold it. One block, keyed by the empty string, is the
-    // ordinary case.
-    let mut order: Vec<String> = Vec::new();
-    let mut blocks: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-    for (m, row) in pool.iter().enumerate() {
-        let key = block_of.map_or_else(String::new, |block| block(*row));
-        let positions = blocks.entry(key.clone()).or_insert_with(|| {
-            order.push(key);
-            Vec::new()
-        });
-        positions.push(m);
-    }
-
-    let mut overrides = Overrides::new();
-    let mut taken = TakenToo {
-        held: forbidden.as_mut(),
-        placed: HashSet::new(),
+    let pool = PoolRows {
+        rows: &rows,
+        block_of: blocks.map(|blocks| blocks.block_of),
     };
-    let mut failed = false;
-    for key in &order {
-        let positions = &blocks[key];
-        let columns: Vec<Vec<String>> = pool_columns
+    let arranged = match each {
+        None => arrange_each_block(&pool_columns, &pool, taken.as_mut(), report),
+        Some(each) => arrange_across_blocks(&pool_columns, &pool, each, taken.as_mut(), report),
+    };
+    Ok(arranged.map(|columns| {
+        let record = |m: usize| columns.iter().map(|column| column[m].clone()).collect();
+        in_pool
             .iter()
-            .map(|column| positions.iter().map(|m| column[*m].clone()).collect())
-            .collect();
-        match arrange_avoiding(&columns, &mut taken, positions.len(), &mut report) {
-            Some(arranged) => {
-                for (at, m) in positions.iter().enumerate() {
-                    let record: Vec<String> =
-                        arranged.iter().map(|column| column[at].clone()).collect();
-                    if order.len() > 1 {
-                        taken.placed.insert(record.join(&JOIN.to_string()));
-                    }
-                    overrides.insert(pool[*m], record);
-                }
-            }
-            None => {
-                failed = true;
+            .enumerate()
+            .map(|(m, row)| (*row, record(m)))
+            .collect()
+    }))
+}
+
+/// The records of the rows outside the pool that the pool's own values could make, held exactly.
+fn taken_outside(
+    sources: &[Source<'_>],
+    count: i32,
+    in_pool: &BTreeSet<i32>,
+    pool_columns: &[Vec<String>],
+) -> BTreeSet<String> {
+    let pool_space: Vec<BTreeSet<&String>> = pool_columns
+        .iter()
+        .map(|column| column.iter().collect())
+        .collect();
+    let mut exact: BTreeSet<String> = BTreeSet::new();
+    for i in (0..count).filter(|i| !in_pool.contains(i)) {
+        let mut key = String::new();
+        let mut in_space = true;
+        for (j, source) in sources.iter().enumerate() {
+            let value = source(i);
+            if !pool_space[j].contains(&value) {
+                in_space = false;
                 break;
             }
+            if j > 0 {
+                key.push(JOIN);
+            }
+            key.push_str(&value);
+        }
+        if in_space {
+            exact.insert(key);
         }
     }
-    drop(forbidden);
-    if let Some(found) = &scan {
-        found.drop_files();
-    }
-    if failed {
-        return Err(repair_needed(excess.len(), label));
-    }
-    report.finish();
-    Ok(overrides)
+    exact
 }
 
 /// The groups of rows whose tuples are identical, in bounded memory.
@@ -740,145 +744,6 @@ fn push_group(
         *current = key;
     }
     group.push(index);
-}
-
-/// Rearrange the pool's columns so its tuples are distinct and none is already
-/// taken.
-///
-/// Each column is permuted within itself, never added to or taken from, so the
-/// pool's totals survive the pass. What changes is which values meet each other.
-fn arrange_avoiding(
-    columns: &[Vec<String>],
-    forbidden: &mut dyn Membership,
-    size: usize,
-    report: &mut RepairReport<'_>,
-) -> Option<Vec<Vec<String>>> {
-    let k = columns.len();
-    if size == 0 || k == 0 {
-        return Some(columns.to_vec());
-    }
-
-    // Said BEFORE the first deal: `uniq::arrange` below is itself seconds of work
-    // on a large pool, and a watcher that only heard from the sweep loop would sit
-    // on a stale `uniq-sort` throughout it. The phase NAME answers "what is it
-    // doing".
-    report.step(size);
-    let arranged = uniq::arrange(columns).columns;
-    let mut rows: Vec<Vec<String>> = (0..size)
-        .map(|i| arranged.iter().map(|column| column[i].clone()).collect())
-        .collect();
-
-    let report_every = (size / 200).max(1);
-    for sweep in 0..32 {
-        // Each sweep is another `size` units taken on, so the scale grows with the
-        // work instead of the counter restarting inside the phase.
-        if sweep > 0 {
-            report.step(size);
-        }
-        let mut tally: BTreeMap<String, i32> = BTreeMap::new();
-        for row in &rows {
-            *tally.entry(key_of(row)).or_insert(0) += 1;
-        }
-
-        let mut improved = false;
-        for i in 0..size {
-            if i % report_every == 0 {
-                report.at(i);
-            }
-            let key_i = key_of(&rows[i]);
-            if !is_bad(&tally, forbidden, &key_i) {
-                continue;
-            }
-
-            let mut done = false;
-            for col in 0..k {
-                if done {
-                    break;
-                }
-                for j in 0..size {
-                    if done || j == i || rows[i][col] == rows[j][col] {
-                        continue;
-                    }
-                    let mut ni = rows[i].clone();
-                    let mut nj = rows[j].clone();
-                    ni[col] = rows[j][col].clone();
-                    nj[col] = rows[i][col].clone();
-                    let key_j = key_of(&rows[j]);
-                    let new_i = key_of(&ni);
-                    let new_j = key_of(&nj);
-
-                    // Row i is known bad — that is why a partner is being looked
-                    // for at all.
-                    let before = 1 + i32::from(is_bad(&tally, forbidden, &key_j));
-                    // A swap moves two rows, so only four tallies can change.
-                    // Computing the delta beats copying the whole table inside
-                    // the innermost loop, which is what makes a large pool
-                    // finish rather than hang.
-                    let after = i32::from(is_bad_after(
-                        &tally, forbidden, &new_i, &key_i, &key_j, &new_i, &new_j,
-                    )) + i32::from(is_bad_after(
-                        &tally, forbidden, &new_j, &key_i, &key_j, &new_i, &new_j,
-                    ));
-                    if after < before {
-                        rows[i] = ni;
-                        rows[j] = nj;
-                        *tally.entry(key_i.clone()).or_insert(0) -= 1;
-                        *tally.entry(key_j).or_insert(0) -= 1;
-                        *tally.entry(new_i).or_insert(0) += 1;
-                        *tally.entry(new_j).or_insert(0) += 1;
-                        improved = true;
-                        done = true;
-                    }
-                }
-            }
-        }
-
-        if !improved {
-            break;
-        }
-    }
-
-    let mut final_tally: BTreeMap<String, i32> = BTreeMap::new();
-    for row in &rows {
-        *final_tally.entry(key_of(row)).or_insert(0) += 1;
-    }
-    if rows
-        .iter()
-        .any(|row| is_bad(&final_tally, forbidden, &key_of(row)))
-    {
-        return None;
-    }
-
-    Some(
-        (0..k)
-            .map(|j| rows.iter().map(|row| row[j].clone()).collect())
-            .collect(),
-    )
-}
-
-fn is_bad(tally: &BTreeMap<String, i32>, forbidden: &mut dyn Membership, key: &str) -> bool {
-    tally.get(key).copied().unwrap_or(0) > 1 || forbidden.has(key)
-}
-
-/// The verdict on `key` as it would stand after the two rows swapped.
-fn is_bad_after(
-    tally: &BTreeMap<String, i32>,
-    forbidden: &mut dyn Membership,
-    key: &str,
-    old_i: &str,
-    old_j: &str,
-    new_i: &str,
-    new_j: &str,
-) -> bool {
-    let after =
-        tally.get(key).copied().unwrap_or(0) + i32::from(key == new_i) + i32::from(key == new_j)
-            - i32::from(key == old_i)
-            - i32::from(key == old_j);
-    after > 1 || forbidden.has(key)
-}
-
-fn key_of(row: &[String]) -> String {
-    row.join(&JOIN.to_string())
 }
 
 #[cfg(test)]

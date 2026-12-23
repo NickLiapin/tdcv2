@@ -53,7 +53,6 @@ use crate::parser::ast::Element;
 use crate::parser::config_builder::DEFAULT_INJECT;
 use crate::pattern;
 use crate::prng::{self, seekable, Sfc32};
-use crate::sequence::bound_columns::{bound_columns, without_repeats};
 use crate::sequence::cell_notes::CellNotes;
 use crate::sequence::composed::{
     composes_own_value, is_scalar, named_fields, uniq_fields, uniq_needs_column,
@@ -66,7 +65,7 @@ use crate::sequence::list_items::{
 use crate::sequence::pool::{self, PoolTable};
 use crate::sequence::settled_cells::{source_rows, Drawn};
 use crate::sequence::uniq;
-use crate::sequence::uniq_blocks::{blocks_by, UniqBlocks};
+use crate::sequence::uniq_blocks::{GroupTies, RowReader, UniqBlocks};
 use crate::stats::{dist_params, distribution, timeseries};
 
 /// Every column already built; text is rendered on demand from those same values.
@@ -2418,8 +2417,12 @@ fn enforce_uniq_redrawing(
 ) -> EngineResult<()> {
     let count = rows.len();
     // A field that reads a column belongs to the rows that agree on it, and drawn again it reads
-    // it on the rows of the record.
-    let ties = UniqBlocks::of_record(fields, rows, columns);
+    // it on the rows of the record. One that belongs to its own row is not drawn again: half of a
+    // `row=` link would leave the other half, and a list walked from its start again is the same
+    // list.
+    let ties = Finished::ask(env, columns, |read| {
+        UniqBlocks::of_record(fields, rows, read, produced)
+    })?;
     if arrange_unique(produced, count, dates, &ties).is_ok() {
         return Ok(());
     }
@@ -2435,7 +2438,10 @@ fn enforce_uniq_redrawing(
     let first_signature = uniq_signature(produced);
     let mut best = 0usize;
     for attempt in 0..UNIQ_REDRAW_ATTEMPTS {
-        for (slot, field) in produced.iter_mut().zip(fields) {
+        for ((slot, field), kept) in produced.iter_mut().zip(fields).zip(&ties.kept) {
+            if *kept {
+                continue;
+            }
             // The generators that deal a list; the others read nothing but the PRNG here.
             let dealt = matches!(
                 field.gen.gen_type.as_str(),
@@ -2592,6 +2598,50 @@ fn enforce_env_distinct(
     Ok(())
 }
 
+/// The finished columns of this engine, as a `uniq` asks about them.
+struct Finished<'a> {
+    columns: &'a BTreeMap<String, Vec<Option<String>>>,
+    lists: &'a row_pool::Lists,
+    failure: RefCell<Option<EngineError>>,
+}
+
+impl Finished<'_> {
+    /// What `question` makes of the columns, unless a condition it asked about could not be read.
+    fn ask<T>(
+        env: &Env,
+        columns: &BTreeMap<String, Vec<Option<String>>>,
+        question: impl FnOnce(&dyn RowReader) -> T,
+    ) -> EngineResult<T> {
+        let read = Finished {
+            columns,
+            lists: &env.lists.borrow(),
+            failure: RefCell::new(None),
+        };
+        let answer = question(&read);
+        match read.failure.into_inner() {
+            Some(error) => Err(error),
+            None => Ok(answer),
+        }
+    }
+}
+
+impl RowReader for Finished<'_> {
+    fn is_column(&self, name: &str) -> bool {
+        self.columns.contains_key(name)
+    }
+
+    fn value(&self, name: &str, row: usize) -> String {
+        cell_text(self.columns, name, row).unwrap_or_default()
+    }
+
+    fn holds(&self, when: &str, row: usize) -> bool {
+        condition_at(when, self.columns, row, self.lists).unwrap_or_else(|error| {
+            self.failure.borrow_mut().get_or_insert(error);
+            false
+        })
+    }
+}
+
 /// Env-level `<uniq>`: no two rows carry the same tuple across the wrapped
 /// sequences.
 fn enforce_env_uniq(
@@ -2627,22 +2677,13 @@ fn enforce_env_uniq(
         let label = members.join(" × ");
         // What each member answers to in its row, and so which rows may trade with which. A member
         // that another one reads is held back too: the blocks were cut by its values.
-        let read: Vec<Vec<String>> = members
-            .iter()
-            .map(|name| {
-                let is_column = |name: &str| columns.contains_key(name);
-                bound_columns(config.sequence(name), config.inject.as_deref(), &is_column)
-            })
-            .collect();
-        let subjects = without_repeats(read.iter().flatten().cloned());
-        let ties = UniqBlocks {
-            blocks: blocks_by(&rows, &subjects, columns),
-            free: members
-                .iter()
-                .zip(&read)
-                .map(|(name, read)| read.is_empty() && !subjects.contains(name))
-                .collect(),
-        };
+        let blocks = Finished::ask(env, columns, |read| {
+            let spec_of = |name: &str| config.sequence(name);
+            let ties = GroupTies::of(&members, spec_of, config.inject.as_deref(), read);
+            let key = ties.all.key(read, Vec::new());
+            let each = ties.each_key(read);
+            UniqBlocks::cut(&rows, key.as_deref(), &each)
+        })?;
         let cells: Vec<Vec<String>> = members
             .iter()
             .map(|name| {
@@ -2652,7 +2693,7 @@ fn enforce_env_uniq(
                     .collect()
             })
             .collect();
-        let arranged = ties.arrange(&cells);
+        let arranged = blocks.arrange(&cells);
         if arranged.distinct < rows.len() {
             return invalid(&uniq_group_message(&label, rows.len(), arranged.distinct));
         }

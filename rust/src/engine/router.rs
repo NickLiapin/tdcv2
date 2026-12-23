@@ -277,9 +277,10 @@ fn pack_of<'p>(
 ///
 /// A single drawn value — alone or with literals glued to it — is taken from a pool WITHOUT
 /// REPLACEMENT, and the pool and the taken-set span the whole column. A compound is laid out on
-/// disk from its lists of values, so a field that is not a `text` list and a compound under a
-/// `parent=` have nothing to lay out from. Both used to be named for the exact engine, whose
-/// build refused them and handed the run to the in-memory one in silence.
+/// disk from its lists of values, so a field that is not a `text` list, one that walks its list
+/// down the file and a compound under a `parent=` have nothing to lay out from. The first and the
+/// last used to be named for the exact engine, whose build refused them and handed the run to the
+/// in-memory one in silence.
 fn memory_uniq(config: &Config) -> Option<String> {
     for spec in config
         .sequences
@@ -298,6 +299,15 @@ fn memory_uniq(config: &Config) -> Option<String> {
             return Some(format!(
                 "{on}, whose field \"{}\" is not a text list",
                 other.name
+            ));
+        }
+        if let Some(walked) = fields
+            .iter()
+            .find(|field| field.gen.attr_or("order", "") == "sequential")
+        {
+            return Some(format!(
+                "{on}, whose field \"{}\" is walked in order",
+                walked.name
             ));
         }
     }
