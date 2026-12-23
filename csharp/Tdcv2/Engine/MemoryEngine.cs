@@ -108,7 +108,10 @@ public static class MemoryEngine
         BodyBuild? Body = null,
         // Set while building ONE ELEMENT of a repeating pattern with weighted choices: the
         // element's branches are dealt by the column, not by this one-value build.
-        Func<Sfc32, string>? ElementWalk = null)
+        Func<Sfc32, string>? ElementWalk = null,
+        // The rows of the run behind the positions of a build with no stream of its own: a record
+        // drawn again for uniq="true" under a parent= stands on these, and reads its columns here.
+        IReadOnlyList<int>? Rows = null)
     {
         /// <summary>The row of the run behind position <paramref name="i"/> of this build.</summary>
         /// <remarks>
@@ -116,7 +119,7 @@ public static class MemoryEngine
         /// again — still stands on a row, and what it reads beside itself is that row's.
         /// </remarks>
         internal int RowOf(PerRow.Stream? stream, int i) =>
-            stream?.RowAt(i) ?? (OneRow && ColumnRow is { } only ? only + i : i);
+            stream?.RowAt(i) ?? (OneRow && ColumnRow is { } only ? only + i : Rows?[i] ?? i);
 
         internal int RegexMax => Config.RegexMaxLength;
 
@@ -1630,7 +1633,8 @@ public static class MemoryEngine
                 if (uniqFields.Count > 0 && applicable > 0)
                 {
                     EnforceUniqRedrawing(
-                        spec with { Fields = uniqFields }, built, applicable, prng, ctx, dates.Fields);
+                        spec with { Fields = uniqFields }, built, applicable, prng, ctx, dates.Fields,
+                        rows);
                 }
 
                 // Only when something unnamed actually composed it. A body of nothing but named
@@ -1681,7 +1685,8 @@ public static class MemoryEngine
 
                 if (spec.Uniq)
                 {
-                    EnforceUniqRedrawing(spec, produced, applicable, prng, ctx, dates.Fields);
+                    EnforceUniqRedrawing(
+                        spec, produced, applicable, prng, ctx, dates.Fields, rows);
                 }
 
                 foreach (Field field in spec.Fields!)
@@ -2567,7 +2572,7 @@ public static class MemoryEngine
     /// </remarks>
     private static void ArrangeUnique(
         SequenceSpec spec, Dictionary<string, List<string>> produced, int count,
-        Dictionary<string, List<long?>> instants)
+        Dictionary<string, List<long?>> instants, UniqBlocks ties)
     {
         var columns = new List<IReadOnlyList<string>>();
         foreach (Field field in spec.Fields!)
@@ -2593,20 +2598,7 @@ public static class MemoryEngine
             return;
         }
 
-        var columnCounts = new List<IReadOnlyList<int>>();
-        foreach (IReadOnlyList<string> column in columns)
-        {
-            columnCounts.Add(Uniq.ValueCounts(column));
-        }
-
-        // The cheap bound first: it cannot be reached, so there is no point building anything.
-        int upper = Uniq.UpperBound(columnCounts);
-        if (count > upper)
-        {
-            throw new UniqInfeasible(upper);
-        }
-
-        Uniq.Arrangement arranged = Uniq.Arrange(columns);
+        UniqBlocks.Arrangement arranged = ties.Arrange(columns);
         if (arranged.Distinct < count)
         {
             throw new UniqInfeasible(arranged.Distinct);
@@ -2653,11 +2645,14 @@ public static class MemoryEngine
     /// </remarks>
     private static void EnforceUniqRedrawing(
         SequenceSpec spec, Dictionary<string, List<string>> produced, int count, Sfc32 prng,
-        Ctx ctx, Dictionary<string, List<long?>> instants)
+        Ctx ctx, Dictionary<string, List<long?>> instants, IReadOnlyList<int> rows)
     {
+        // A field that reads a column belongs to the rows that agree on it.
+        UniqBlocks ties = UniqBlocks.OfRecord(spec.Fields!, rows, ctx.Columns!);
+        Ctx again = ctx with { Rows = rows };
         try
         {
-            ArrangeUnique(spec, produced, count, instants);
+            ArrangeUnique(spec, produced, count, instants, ties);
             return;
         }
         catch (UniqInfeasible)
@@ -2672,9 +2667,8 @@ public static class MemoryEngine
             foreach (Field field in spec.Fields!)
             {
                 List<long?>? dates = instants.ContainsKey(field.Name) ? new List<long?>(count) : null;
-                produced[field.Name] = Finish(
-                    Generate(field.Gen, count, prng, ctx, dates), field.Gen.Attrs, prng, null,
-                    dates).ToList();
+                produced[field.Name] = ColumnValues(
+                    field.Gen, count, prng, again, null, null, dates).ToList();
                 if (dates is not null)
                 {
                     Instants.Fill(dates, count);
@@ -2687,7 +2681,7 @@ public static class MemoryEngine
             bool quotaFixed = attempt == 0 && UniqSignature(spec, produced) == firstSignature;
             try
             {
-                ArrangeUnique(spec, produced, count, instants);
+                ArrangeUnique(spec, produced, count, instants, ties);
                 return;
             }
             catch (UniqInfeasible e)
@@ -2881,128 +2875,25 @@ public static class MemoryEngine
             }
 
             string label = string.Join(" × ", members);
-            var byRow = new Dictionary<int, string[]>();
 
+            // What each member answers to in its row, and so which rows may trade with which. A
+            // member that another one reads is held back too: the blocks were cut by its values.
+            List<IReadOnlyList<string>> read = members.ConvertAll(
+                name => BoundColumns.Of(byName[name], ctx.Config.Inject, columns.ContainsKey));
             List<string> subjects =
-                BoundColumns.OfGroup(members, byName, columns.ContainsKey, ctx.Config.Inject);
-            List<List<int>> blocks = PartitionRows(rows, subjects, columns);
-            List<int> blockSizes = blocks.Select(b => b.Count).ToList();
-
-            /*
-             * Dealt before any block is looked at, so each one gets a fair share of every value
-             * rather than whichever ones fell into it.
-             *
-             * TWO kinds of member are held back, for two different reasons. A `<switch>` answers the
-             * subject of its own row (and see BoundColumns for what else does), so moving it would
-             * put a male name in a female row. And the SUBJECT itself is what the blocks were cut
-             * by: deal it and the block no longer describes the rows in it. One block means nothing
-             * was cut and the deal is skipped — it is NOT a no-op there, it regroups the column by
-             * value and so changes the arrangement.
-             */
-            var dealt = new List<List<List<string>>?>();
-            foreach (string name in members)
-            {
-                bool free = byName.TryGetValue(name, out SequenceSpec? spec)
-                    && BoundColumns.Of(spec, ctx.Config.Inject).Count == 0
-                    && !subjects.Contains(name, StringComparer.Ordinal);
-                dealt.Add(blocks.Count > 1 && free
-                    ? DealAcrossBlocks(rows.Select(row => columns[name][row]).ToList(), blockSizes)
-                    : null);
-            }
-
-            /*
-             * Every block is measured BEFORE any of them is refused, because the number the
-             * refusal carries has to describe the run the user asked for. Refusing inside the
-             * loop reported one block's ceiling against the whole run's count, which halves the
-             * answer on a two-subject group: a shape that renders 23 rows was refused at 24
-             * saying "at most 11", 11 being what one of its two blocks holds. The reach of a cut
-             * group is the SUM over its blocks, so that is what gets reported.
-             */
-            var grids = new List<List<IReadOnlyList<string>>>();
-            for (int bi = 0; bi < blocks.Count; bi++)
-            {
-                List<int> block = blocks[bi];
-                var grid = new List<IReadOnlyList<string>>();
-                for (int m = 0; m < members.Count; m++)
-                {
-                    string name = members[m];
-                    grid.Add(dealt[m] is { } d
-                        ? d[bi]
-                        : block.Select(row => columns[name][row]).ToList());
-                }
-
-                grids.Add(grid);
-            }
-
-            // Cheap: value counts, no arrangement. So every block can be measured before any of
-            // them is refused.
-            int reach = 0;
-            bool tooTight = false;
-            for (int bi = 0; bi < blocks.Count; bi++)
-            {
-                var counts = new List<IReadOnlyList<int>>();
-                foreach (IReadOnlyList<string> column in grids[bi])
-                {
-                    counts.Add(Uniq.ValueCounts(column));
-                }
-
-                int upper = Uniq.UpperBound(counts);
-                reach += upper;
-                if (blocks[bi].Count > upper)
-                {
-                    tooTight = true;
-                }
-            }
-
-            if (tooTight)
-            {
-                throw new InvalidOperationException(UniqGroupMessage(label, rows.Count, reach));
-            }
-
-            var arrangements = new List<Uniq.Arrangement>();
-            int reached = 0;
-            bool shortOfIt = false;
-            for (int bi = 0; bi < blocks.Count; bi++)
-            {
-                Uniq.Arrangement arranged = Uniq.Arrange(grids[bi]);
-                arrangements.Add(arranged);
-                reached += arranged.Distinct;
-                if (arranged.Distinct < blocks[bi].Count)
-                {
-                    shortOfIt = true;
-                }
-            }
-
-            if (shortOfIt)
-            {
-                throw new InvalidOperationException(UniqGroupMessage(label, rows.Count, reached));
-            }
-
-            for (int bi = 0; bi < blocks.Count; bi++)
-            {
-                List<int> block = blocks[bi];
-                Uniq.Arrangement arranged = arrangements[bi];
-                for (int k = 0; k < block.Count; k++)
-                {
-                    var tuple = new string[members.Count];
-                    for (int m = 0; m < members.Count; m++)
-                    {
-                        tuple[m] = arranged.Columns[m][k];
-                    }
-
-                    byRow[block[k]] = tuple;
-                }
-            }
-
-            // Blocks are made unique on their own; two of them could still meet on the same tuple
-            // when the subjects share a value (a name in both lists). Rare, but silence here would
-            // be a broken promise, so it is counted and refused.
-            var seen = new HashSet<string>(
-                rows.Select(row => string.Join("\u0000", byRow[row])), StringComparer.Ordinal);
-            if (seen.Count < rows.Count)
+                read.SelectMany(names => names).Distinct(StringComparer.Ordinal).ToList();
+            UniqBlocks.Arrangement arranged = new UniqBlocks(
+                UniqBlocks.By(rows, subjects, columns),
+                members
+                    .Select((name, m) => read[m].Count == 0
+                        && !subjects.Contains(name, StringComparer.Ordinal))
+                    .ToList())
+                .Arrange(members.ConvertAll(
+                    name => (IReadOnlyList<string>)rows.ConvertAll(row => columns[name][row])));
+            if (arranged.Distinct < rows.Count)
             {
                 throw new InvalidOperationException(
-                    UniqGroupMessage(label, rows.Count, seen.Count));
+                    UniqGroupMessage(label, rows.Count, arranged.Distinct));
             }
 
             for (int m = 0; m < members.Count; m++)
@@ -3010,9 +2901,9 @@ public static class MemoryEngine
                 string name = members[m];
                 string[] before = columns[name];
                 var values = (string[])before.Clone();
-                foreach (int row in rows)
+                for (int k = 0; k < rows.Count; k++)
                 {
-                    values[row] = byRow[row][m];
+                    values[rows[k]] = arranged.Columns[m][k];
                 }
 
                 columns[name] = values;
@@ -3169,171 +3060,6 @@ public static class MemoryEngine
         $"uniq: group \"{label}\" cannot produce {need} unique combinations — the values drawn for "
         + $"these sequences allow at most {available} distinct rows. Add more values to a member "
         + "(more distinct names, wider ranges…) or lower the count.";
-
-    /// <summary>
-    /// Spread one member's values across the blocks before anything is arranged inside them.
-    /// </summary>
-    /// <remarks>
-    /// <para>A <c>text</c> list is laid out in exact shares over the WHOLE column, and then a
-    /// <c>&lt;switch&gt;</c> cuts the rows into blocks — so a block gets whichever values happened
-    /// to fall there, not a fair share of them. Measured on a group of four over 29 rows: the male
-    /// block came out <c>[7,3,4]</c> and <c>[6,5,3]</c> where an even deal is <c>[5,5,4]</c> and
-    /// <c>[5,5,4]</c>, and that is the difference between 13 achievable tuples and 14. The run was
-    /// refused for want of data it had.</para>
-    /// <para>Each value is split over the blocks in proportion to their sizes, largest remainder
-    /// first, clamped to the room a block has left. The MULTISET is untouched — the same values in
-    /// the same numbers, only distributed — so every declared percentage survives exactly.</para>
-    /// <para>Internal rather than private so <c>BlockDealTest</c> can pin the rule itself. The
-    /// arrangement IS the output, so it deserves a test that names the values it expects rather
-    /// than only the shapes that happen to exercise it.</para>
-    /// </remarks>
-    internal static List<List<string>> DealAcrossBlocks(
-        IReadOnlyList<string> column, IReadOnlyList<int> sizes)
-    {
-        var order = new List<string>();
-        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (string value in column)
-        {
-            if (!counts.ContainsKey(value))
-            {
-                order.Add(value);
-            }
-
-            counts[value] = counts.GetValueOrDefault(value) + 1;
-        }
-
-        int total = column.Count;
-        var outp = new List<List<string>>();
-        for (int i = 0; i < sizes.Count; i++)
-        {
-            outp.Add(new List<string>());
-        }
-
-        if (total == 0)
-        {
-            return outp;
-        }
-
-        /*
-         * Two phases, both global. FLOORS first: value v owes block b floor(want·size/total),
-         * and the floors of one block can never exceed its size, because the exact shares of
-         * one block sum to the size itself. Then the LEFTOVER UNITS: every claim a value holds
-         * on a block — its fractional remainder there — goes into one list, sorted by
-         * remainder, ties by value order then block order, and the walk assigns a unit
-         * wherever the value still has copies to place and the block still has room.
-         *
-         * Assigning per VALUE was tried twice and starved a block both times. With equal
-         * blocks every remainder is a tie, and "ties to block 0" filled it before the last
-         * value arrived — [1,4] where a fair split is [2,3]. A room tie-break cured the ties
-         * and left the non-ties: an ODD count cuts blocks 13/12, every value's remainder
-         * favours the 13, and the fifth value landed [1,4] again — the whole difference
-         * between "count 25 collects" and "at most 24". The global walk cannot starve anyone:
-         * it hands out exactly each block's deficit, and a filled block simply stops winning
-         * claims.
-         */
-        int valueCount = order.Count;
-        int blockCount = sizes.Count;
-        int[][] floors = new int[valueCount][];
-        int[] leftover = new int[valueCount];
-        int[] room = new int[blockCount];
-        for (int b = 0; b < blockCount; b++)
-        {
-            room[b] = sizes[b];
-        }
-
-        for (int v = 0; v < valueCount; v++)
-        {
-            int want = counts.GetValueOrDefault(order[v]);
-            floors[v] = new int[blockCount];
-            int placed = 0;
-            for (int b = 0; b < blockCount; b++)
-            {
-                int f = (int)Math.Floor((double)want * sizes[b] / total);
-                floors[v][b] = f;
-                placed += f;
-                room[b] -= f;
-            }
-
-            leftover[v] = want - placed;
-        }
-
-        var claims = new List<(double Rem, int V, int B)>(valueCount * blockCount);
-        for (int v = 0; v < valueCount; v++)
-        {
-            int want = counts.GetValueOrDefault(order[v]);
-            for (int b = 0; b < blockCount; b++)
-            {
-                claims.Add((((double)want * sizes[b] / total) - floors[v][b], v, b));
-            }
-        }
-
-        claims.Sort((a, c) =>
-        {
-            int byRem = c.Rem.CompareTo(a.Rem);
-            if (byRem != 0)
-            {
-                return byRem;
-            }
-
-            int byValue = a.V.CompareTo(c.V);
-            return byValue != 0 ? byValue : a.B.CompareTo(c.B);
-        });
-        foreach ((double _, int v, int b) in claims)
-        {
-            if (leftover[v] > 0 && room[b] > 0)
-            {
-                floors[v][b]++;
-                leftover[v]--;
-                room[b]--;
-            }
-        }
-
-        for (int b = 0; b < blockCount; b++)
-        {
-            for (int v = 0; v < valueCount; v++)
-            {
-                for (int k = 0; k < floors[v][b]; k++)
-                {
-                    outp[b].Add(order[v]);
-                }
-            }
-        }
-
-        return outp;
-    }
-
-    /// <summary>
-    /// Split the rows into blocks that may be shuffled among themselves. With no switch member
-    /// there is one block holding every row — the old behaviour, bit for bit. With one, rows are
-    /// grouped by the value of its subject, so male rows only ever trade with male rows.
-    /// </summary>
-    private static List<List<int>> PartitionRows(
-        List<int> rows, List<string> subjects, IReadOnlyDictionary<string, string[]> columns)
-    {
-        if (subjects.Count == 0)
-        {
-            return new List<List<int>> { rows };
-        }
-
-        var blocks = new Dictionary<string, List<int>>(StringComparer.Ordinal);
-        var order = new List<string>();
-        foreach (int row in rows)
-        {
-            string key = string.Join(
-                "\u0000",
-                subjects.Select(s => columns.TryGetValue(s, out string[]? c) ? c[row] : string.Empty));
-            if (!blocks.TryGetValue(key, out List<int>? block))
-            {
-                block = new List<int>();
-                blocks[key] = block;
-                order.Add(key);
-            }
-
-            block.Add(row);
-        }
-
-        return order.Select(k => blocks[k]).ToList();
-    }
 
     private static List<string> ScalarMembers(
         IReadOnlyList<string> group, IReadOnlyDictionary<string, SequenceSpec> byName,
@@ -4231,8 +3957,8 @@ public static class MemoryEngine
         if (stream is null)
         {
             return Finish(
-                Generate(gen, count, prng, ctx, instants), gen.Attrs, prng, anomalyFlags,
-                instants, ctx);
+                Generate(gen, count, prng, ctx, instants, i => ctx.RowOf(null, i)), gen.Attrs, prng,
+                anomalyFlags, instants, ctx, i => ctx.RowOf(null, i));
         }
 
         // A LISTED column — a text list, a weighted file column, a pack, a plain file — is dealt

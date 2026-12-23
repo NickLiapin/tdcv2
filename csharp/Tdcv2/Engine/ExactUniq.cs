@@ -50,6 +50,21 @@ internal static class ExactUniq
         bool Has(string key);
     }
 
+    /// <summary>What the run already holds, and what the repair has handed out so far.</summary>
+    private sealed class TakenToo : IMembership
+    {
+        private readonly IMembership _held;
+        private readonly HashSet<string> _placed;
+
+        internal TakenToo(IMembership held, HashSet<string> placed)
+        {
+            _held = held;
+            _placed = placed;
+        }
+
+        public bool Has(string key) => _placed.Contains(key) || _held.Has(key);
+    }
+
     /// <summary>The small-run answer: every in-space tuple, held exactly.</summary>
     private sealed class ExactMembership : IMembership
     {
@@ -414,6 +429,10 @@ internal static class ExactUniq
             positions.Add(m);
         }
 
+        // What the blocks before it were given is taken too: two blocks can hold the same values,
+        // and arranged without a word of each other they handed out one record twice.
+        var placed = new HashSet<string>(StringComparer.Ordinal);
+        var taken = new TakenToo(forbidden, placed);
         var overrides = new Dictionary<int, List<string>>();
         try
         {
@@ -424,7 +443,7 @@ internal static class ExactUniq
                     .Select(column => (IReadOnlyList<string>)positions.Select(m => column[m]).ToList())
                     .ToList();
                 List<List<string>>? arranged =
-                    ArrangeAvoiding(columns, forbidden, positions.Count, report);
+                    ArrangeAvoiding(columns, taken, positions.Count, report);
                 if (arranged is null)
                 {
                     throw new RepairNeeded(excess.Count, label);
@@ -433,8 +452,12 @@ internal static class ExactUniq
                 for (int at = 0; at < positions.Count; at++)
                 {
                     int index = at;
-                    overrides[pool[positions[at]]] =
-                        arranged.Select(column => column[index]).ToList();
+                    List<string> record = arranged.Select(column => column[index]).ToList();
+                    overrides[pool[positions[at]]] = record;
+                    if (blockOrder.Count > 1)
+                    {
+                        placed.Add(string.Join(Join, record));
+                    }
                 }
             }
         }

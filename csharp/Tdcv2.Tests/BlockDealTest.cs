@@ -85,7 +85,7 @@ public class BlockDealTest
     public void TheDealIsTheArrangementTheReferenceMakes(
         List<string> column, List<int> sizes, List<List<string>> want)
     {
-        Assert.Equal(want, MemoryEngine.DealAcrossBlocks(column, sizes));
+        Assert.Equal(want, UniqBlocks.Deal(column, sizes));
     }
 
     [Theory]
@@ -94,7 +94,7 @@ public class BlockDealTest
         List<string> column, List<int> sizes, List<List<string>> want)
     {
         _ = want;
-        Assert.Equal(sizes, MemoryEngine.DealAcrossBlocks(column, sizes).Select(b => b.Count));
+        Assert.Equal(sizes, UniqBlocks.Deal(column, sizes).Select(b => b.Count));
     }
 
     [Theory]
@@ -105,7 +105,7 @@ public class BlockDealTest
         _ = want;
         Assert.Equal(
             column.OrderBy(v => v, System.StringComparer.Ordinal),
-            MemoryEngine.DealAcrossBlocks(column, sizes)
+            UniqBlocks.Deal(column, sizes)
                 .SelectMany(b => b)
                 .OrderBy(v => v, System.StringComparer.Ordinal));
     }
@@ -124,7 +124,7 @@ public class BlockDealTest
                 new() { "x", "x" },
                 new() { "x", "y" },
             },
-            MemoryEngine.DealAcrossBlocks(
+            UniqBlocks.Deal(
                 new List<string> { "x", "x", "x", "y" }, new List<int> { 2, 2 }));
     }
 
@@ -142,7 +142,7 @@ public class BlockDealTest
                 new() { "a" },
                 new() { "a", "b", "b" },
             },
-            MemoryEngine.DealAcrossBlocks(
+            UniqBlocks.Deal(
                 new List<string> { "a", "a", "b", "b" }, new List<int> { 1, 3 }));
     }
 
@@ -160,7 +160,7 @@ public class BlockDealTest
             column.Add("v" + (i % 5));
         }
 
-        List<List<string>> dealt = MemoryEngine.DealAcrossBlocks(column, new List<int> { 13, 12 });
+        List<List<string>> dealt = UniqBlocks.Deal(column, new List<int> { 13, 12 });
         for (int v = 0; v < 5; v++)
         {
             string value = "v" + v;

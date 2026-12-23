@@ -12202,14 +12202,6 @@ public sealed partial class Validator
 
         var drawn = gens.Where(g => !g.ContainsKey("name")).ToList();
 
-        // uniq= trades the fields of a compound between rows, and a field that takes its pack from
-        // a column of its row belongs to that row: a man's name would land beside `female`.
-        if (drawn.Count == 0 && gens.Any(NamesItsPackPerRow))
-        {
-            UniqUnsupported(open, name, DynamicAddress, DynamicAddressHint);
-            return;
-        }
-
         if (drawn.Count != 1)
         {
             return;

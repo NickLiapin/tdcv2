@@ -1198,7 +1198,11 @@ public sealed partial class StreamEngine
         // The columns the members answer to. Empty for an ordinary group, and then every row may
         // trade with every other.
         List<string> subjects =
-            BoundColumns.OfGroup(members, byName, _columns.ContainsKey, _config.Inject);
+            members
+                .SelectMany(name => BoundColumns.Of(
+                    byName.GetValueOrDefault(name), _config.Inject, _columns.ContainsKey))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
         string? carrier = members.FirstOrDefault(
             name => CanBeEmpty(name) && !subjects.Contains(name, StringComparer.Ordinal));
         // The columns as drawn, captured before the repaired ones replace them.
