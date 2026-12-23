@@ -255,10 +255,11 @@ que lee. En una máquina con RAM, tómelos; en una que no la tiene, un solo hilo
 
 ## Repetirlo usted mismo
 
-El arnés, `bench/cli_bench.py`, está en el repositorio. No instala nada: ejecuta las líneas de
-comandos que usted ya instaló. Dónde buscarlas lo dicen las constantes `INSTALLS` y `COMMANDS` al
-principio del archivo, así que ponga ahí primero sus propias rutas. El tiempo y la memoria los toma
-de `/usr/bin/time -l`, tal como viene en macOS. Después:
+El arnés, `bench/cli_bench.py`, está en el repositorio. Instala los
+paquetes publicados en una carpeta de trabajo propia (`--work`) y se salta los registros cuyas
+herramientas no están en la máquina, diciendo cuáles. `--only npm,pypi` elige registros, `--version` una
+versión publicada y `--command "crates.io=/ruta/a/tdcv2"` mide un comando suyo. El tiempo y la memoria
+salen del `time` del sistema, GNU o BSD:
 
 ```bash
 python3 bench/cli_bench.py --config customers --tier all --repeats 3

@@ -111,7 +111,7 @@ poner a prueba un detector de anomalías.
 | `double`         | flotante de 8 bytes     | `3.14`, `1e3`                             |
 | `string`         | texto UTF-8             | tal cual                                  |
 | `date`           | fecha de calendario     | `2020-05-14`                              |
-| `timestamp`      | instante en el tiempo   | ISO-8601                                  |
+| `timestamp`      | instante en el tiempo   | ISO-8601: `2020-05-14T10:20:30.123Z`      |
 | `decimal(p,s)`   | decimal exacto (dinero) | `123.45` — **sin redondeo**. Precisión `1`–`18`, escala `0`–precisión: los valores viajan en un INT64, así que 18 dígitos es el techo (`TDC194`) |
 | `uuid`           | UUID como 16 bytes      | forma canónica                            |
 | `json`           | JSON                    | tal cual                                  |
@@ -126,6 +126,12 @@ gratis: si una columna no debería quedar vacía, TDC se lo dice.
 
 :::note[`decimal` nunca redondea en silencio]
 `decimal(18,2)` con el valor `123.456` es un **error**, no un centavo perdido.
+:::
+
+:::note[`timestamp` guarda milisegundos]
+Un valor más fino, como `10:20:30.123456Z`, también es un error, no un recorte. Para conservar los
+microsegundos, declare la columna `type="string"`. El valor puede terminar en `Z` o en un desfase como
+`+02:00`; sin ninguno de los dos se lee como UTC. Un día que no existe, como `2023-02-30`, se rechaza.
 :::
 
 :::note[Los flotantes angostos pierden precisión a propósito]
@@ -189,7 +195,10 @@ quedó como `OPTIONAL`).
 Lo mismo hace todo lo demás que, según la configuración, puede dejar una celda vacía: un
 [`parent=`](../core-concepts/sequences.mdx#secuencias-dependientes-parent) o una
 [secuencia condicional](../core-concepts/sequences.mdx#una-secuencia-condicional) sin rama de
-respaldo. Esas filas salen como `null`, no como un error sobre una columna obligatoria.
+respaldo. También un `<switch>` sin `<default>`, un elemento vacío en una lista (`value="a,,b"`), un
+patrón que puede no coincidir con nada y una columna calculada que lee cualquiera de estos. Esas filas
+salen como `null`, no como un error sobre una columna obligatoria. El esquema sale solo de la
+configuración, así que no cambia con las filas sorteadas.
 
 **Las columnas calculadas también reciben tipo**, por el mismo razonamiento: lo que pueden
 producir se sabe antes de que exista una sola fila.
@@ -202,9 +211,10 @@ producir se sabe antes de que exista una sola fila.
 | [`formula`](../generators/formula.mdx) | entero o decimal **cuando se da `decimals=`**, texto en caso contrario |
 | [`file` con `read="quantile"`](../generators/file.mdx) | decimal, o entero con `decimals="0"` |
 | [`increment` / `decrement`](../generators/counters.mdx) | entero, o decimal cuando `value=` o `step=` es fraccionario |
-| [`<mix>`](../constructs/mix.mdx) | el tipo compartido cuando **cada** rama es un solo `<gen>` que deriva a él; `string` ante cualquier desacuerdo, o cuando una rama tiene texto literal. Una columna `<mix flag=>` es booleana |
+| [`<mix>`](../constructs/mix.mdx) | el tipo compartido cuando **cada** rama es un solo `<gen>` que deriva a él; `string` ante cualquier desacuerdo, o cuando una rama tiene texto literal o `repeat=`. Una columna `<mix flag=>` es booleana |
 | ramas [`<gen if>`](../core-concepts/sequences.mdx#una-secuencia-condicional) | el tipo compartido, con la misma regla que `<mix>` |
 | un campo: [`${{Seen.room}}`](../pools/linking.mdx), [`${{Address.city}}`](../core-concepts/sequences.mdx#una-secuencia-compuesta) | el tipo del campo que lee, a través de cualquier número de enlaces entre pools |
+| `${{Lines._length}}` de un pool [por fila](../pools/per-row.mdx) o [por grupo](../pools/per-group.mdx), `${{Shelf._renewed}}` | entero; booleano |
 
 La fila de la fórmula se sale a propósito. `expr="A + 1"` es un número entero,
 `expr="A / 2"` ya no lo es, y `expr="A > 5 ? over : under"` es una PALABRA — así que
@@ -237,7 +247,7 @@ escrito como `31.0` no pierde nada, mientras que el texto pierde el tipo entero:
 `amount` sale como `DOUBLE` y `age` como `INT64`. Declare `type=` a mano si quiere algo más
 estrecho.
 
-### Tres casos donde la inferencia se omite a propósito
+### Cuatro casos donde la inferencia se omite a propósito
 
 - **Un [`date`](../generators/date.mdx) sin `format="YYYY-MM-DD"`.** Por omisión una
   fecha se imprime como `05/25/1996`, que no es ISO — declararla como `date` sería
@@ -246,8 +256,10 @@ estrecho.
   Estos reescriben el texto, así que un número deja de ser un número.
 - **[`missing_as`](missing-data.mdx) en el generador.** Un valor ausente se imprime como una
   palabra, por ejemplo `NULL`, así que la columna contiene texto.
+- **Un [`number`](../generators/number.mdx) con ceros a la izquierda**, como `value="0000..9999"`. Una
+  columna de enteros los perdería.
 
-En los tres casos ponga `type=` a mano si sabe lo que está haciendo.
+En los cuatro casos ponga `type=` a mano si sabe lo que está haciendo.
 
 ## Cuando un valor no cabe en su tipo
 

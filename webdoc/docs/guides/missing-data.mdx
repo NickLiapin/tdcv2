@@ -103,7 +103,8 @@ the column name, not by the marker); only what fills the hole changes:
 
 `mask=` and `case=` run **after** the hole is filled, so they reshape the marker too:
 `missing_as="n/a" case="upper"` writes `N/A`. Write the marker as you want it to appear,
-and if a mask would mangle it, put the formatting on a separate sequence.
+and if a mask would mangle it, put the formatting on a separate sequence. An empty cell stays empty:
+there is nothing in it to format.
 
 :::
 

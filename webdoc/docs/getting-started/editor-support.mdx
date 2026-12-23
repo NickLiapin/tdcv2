@@ -22,9 +22,9 @@ implementation to drift.
 | **Live errors**        | Red underlines as you type, at the exact position, with the same `TDC…` codes and "did you mean…" suggestions as [`check`](../reference/cli.mdx) |
 | **Completion**         | Tags, attributes and values — generator types, sequence names for `parent=`, compute tags inside a `<compute>`, and **pack addresses with their `description:` text** |
 | **Hover**              | A short description on a tag or an attribute; on `${{Name}}`, which sequence it is and whether it is declared |
-| **Go to definition**   | Ctrl/Cmd-click `${{Name}}` or `parent="Name"` and land on `<sequence name="Name">` |
-| **Find references**    | Every use of a sequence in the file                                               |
-| **Rename**             | Rename a sequence and every reference follows                                      |
+| **Go to definition**   | Ctrl/Cmd-click a name — in `${{Name}}`, `parent=`, `if=`, `of=`, `expr=`, `filter=` — and land on its declaration |
+| **Find references**    | Every use of a sequence, a field or a pool in the file                            |
+| **Rename**             | Rename a sequence, a field or a pool and every reference follows. Values are drawn by name, so a renamed random column gets new ones |
 | **Format**             | The same pretty-printer as [`tdcv2 format`](../reference/cli.mdx)                  |
 
 Completion triggers on `<`, a space, `"` and `.` — so typing a dot inside
@@ -85,12 +85,11 @@ completion, with no restart, each with the `description:` line from its file hea
 ## VS Code
 
 The extension in the repository's `editor/vscode/` folder carries the highlighting, the
-language server and the starter packs, and installs **locally, without the marketplace**. The
-server is bundled from the `typescript/` build, so that one runs first:
+language server and the starter packs, and installs **locally, without the marketplace**. One
+command builds the language server and the extension:
 
 ```bash
-cd typescript && npm install && npm run build
-cd ../editor/vscode && npm install && npm run build
+cd editor/vscode && npm install && npm run build
 ```
 
 Then either open that folder in VS Code and press **F5** to try it in a second window, or
