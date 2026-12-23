@@ -1222,18 +1222,13 @@ public sealed partial class StreamEngine
             }
         }
 
-        // The columns as they stand now: a member is replaced below, and its block has to be asked of
-        // what it drew.
-        var before = new Dictionary<string, Column>(_columns, StringComparer.Ordinal);
-        var lists = new Dictionary<string, Func<int, IReadOnlyList<string>>>(
-            _lists, StringComparer.Ordinal);
-        string? ValueBefore(string name, int row) => before[name](row);
+        // A member is replaced below, and its block has to be asked of what it drew.
+        var before = new Reads(this, members);
         var reader = new RowReader(
-            before.ContainsKey,
-            ValueBefore,
+            before.Has,
+            before.ValueAt,
             (when, row) => MemoryEngine.MissingRowEligible(
-                when, before.ContainsKey, ValueBefore,
-                (name, at) => lists.GetValueOrDefault(name)?.Invoke(at), row, string.Empty));
+                when, before.Has, before.ValueAt, before.ItemsAt, row, string.Empty));
         RowAnswer? key = reader.KeyOf(ties.All);
         Func<int, string>? blockOf = key is null ? null : row => key(row, row);
         if (outside is not null)
