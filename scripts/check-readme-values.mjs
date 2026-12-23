@@ -57,7 +57,7 @@ const READMES = [
 ].map((file) => join(REPO, file));
 
 /** What's new shows the values of the release it describes, not of this one. */
-const HISTORY = /\/whats-new\.mdx$/;
+const HISTORY = /\/whats-new(-archive)?\.mdx$/;
 
 /** The docs pages draw their unseeded examples under this seed; quick-api.mdx says so. */
 const PAGE_SEED = "demo";

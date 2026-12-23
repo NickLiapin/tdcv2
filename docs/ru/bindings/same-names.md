@@ -4,7 +4,7 @@
 
 📖 **[Открыть на сайте документации →](https://nickliapin.github.io/tdcv2/ru/docs/bindings/same-names)**
 
-← Назад: [Rust](./rust.md#top) · **[Оглавление](../README.md#top)**
+← Назад: [Rust](./rust.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Что нового: прошлые версии](../whats-new-archive.md#top) →
 
 ---
 
@@ -75,6 +75,6 @@
 
 ---
 
-← Назад: [Rust](./rust.md#top) · **[Оглавление](../README.md#top)**
+← Назад: [Rust](./rust.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Что нового: прошлые версии](../whats-new-archive.md#top) →
 
 📖 **[Открыть на сайте документации →](https://nickliapin.github.io/tdcv2/ru/docs/bindings/same-names)**

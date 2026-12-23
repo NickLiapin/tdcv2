@@ -4,7 +4,7 @@
 
 📖 **[Abrir en el sitio de documentación →](https://nickliapin.github.io/tdcv2/es/docs/bindings/same-names)**
 
-← Anterior: [Rust](./rust.md#top) · **[Contenido](../README.md#top)**
+← Anterior: [Rust](./rust.md#top) · **[Contenido](../README.md#top)** · Siguiente: [Novedades: versiones anteriores](../whats-new-archive.md#top) →
 
 ---
 
@@ -76,6 +76,6 @@ en **los cinco**.
 
 ---
 
-← Anterior: [Rust](./rust.md#top) · **[Contenido](../README.md#top)**
+← Anterior: [Rust](./rust.md#top) · **[Contenido](../README.md#top)** · Siguiente: [Novedades: versiones anteriores](../whats-new-archive.md#top) →
 
 📖 **[Abrir en el sitio de documentación →](https://nickliapin.github.io/tdcv2/es/docs/bindings/same-names)**

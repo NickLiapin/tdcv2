@@ -74,7 +74,7 @@ const DSL_VERSION = /<tdc\s+version=|TDC document version|newer than this runtim
  * performance page's measurements, and What's new, which names the version each
  * change shipped in.
  */
-const HISTORICAL = /guides[/\\]performance\.mdx$|whats-new\.mdx$/;
+const HISTORICAL = /guides[/\\]performance\.mdx$|whats-new(-archive)?\.mdx$/;
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {

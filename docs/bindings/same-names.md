@@ -4,7 +4,7 @@
 
 📖 **[Read this on the documentation site →](https://nickliapin.github.io/tdcv2/docs/bindings/same-names)**
 
-← Previous: [Rust](./rust.md#top) · **[Contents](../README.md#top)**
+← Previous: [Rust](./rust.md#top) · **[Contents](../README.md#top)** · Next: [What's new: earlier versions](../whats-new-archive.md#top) →
 
 ---
 
@@ -76,6 +76,6 @@ being there in **all five**.
 
 ---
 
-← Previous: [Rust](./rust.md#top) · **[Contents](../README.md#top)**
+← Previous: [Rust](./rust.md#top) · **[Contents](../README.md#top)** · Next: [What's new: earlier versions](../whats-new-archive.md#top) →
 
 📖 **[Read this on the documentation site →](https://nickliapin.github.io/tdcv2/docs/bindings/same-names)**
