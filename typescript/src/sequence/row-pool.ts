@@ -16,9 +16,10 @@
  */
 
 import { fieldGens } from './composed.js';
+import { measuredColumns } from './instants.js';
 import { listSeparator, specHoldsList } from './list-items.js';
 import { sequenceInstantAt, sequenceValueAt } from './types.js';
-import type { Sequence, SequenceSpec } from './types.js';
+import type { CellInstant, Sequence, SequenceSpec } from './types.js';
 import type { PoolSpec, PoolTable, PoolTables } from './pool.js';
 import type { SequenceBuildOptions } from './build.js';
 import { buildPoolTable, poolSeed } from './pool-build.js';
@@ -108,19 +109,16 @@ export function buildRowPool(
 /**
  * One of the row's columns as a column of the pool: the row's one value on every member.
  *
- * A date keeps its instant beside its text, so a member measuring from the row's date measures
- * from the value and not from whatever format the row printed it in. A list keeps its elements,
- * so a member that counts them counts the row's list and not one piece of text.
+ * A date some member measures from (`dated`) keeps its instant beside its text, so the member
+ * measures from the value and not from whatever format the row printed it in. A list keeps its
+ * elements, so a member that counts them counts the row's list and not one piece of text.
  */
-export function outerColumn(seq: Sequence, row: number, size: number): Sequence {
+export function outerColumn(seq: Sequence, row: number, size: number, dated: boolean): Sequence {
   const items = seq.items?.(row);
-  const instant = sequenceInstantAt(seq, row);
   return {
     name: seq.name,
     values: new Array<string | undefined>(size).fill(sequenceValueAt(seq, row)),
-    ...(seq.instants || seq.instantAt
-      ? { instants: new Array<number | undefined>(size).fill(instant) }
-      : {}),
+    ...(dated ? { instants: new Array<CellInstant>(size).fill(sequenceInstantAt(seq, row)) } : {}),
     ...(items ? { items: () => items } : {}),
   };
 }
@@ -134,6 +132,8 @@ export interface RowPoolAccess {
   readonly fields: readonly string[];
   /** The fields that can hold a list on ONE member; every field is a list over all of them. */
   readonly listFields: ReadonlySet<string>;
+  /** The fields some date offset measures from, through a reference to a group pool. */
+  readonly measured?: ReadonlySet<string>;
   /**
    * Set for a pool shared by a group of rows (group-pool.ts). Such a pool has one table for
    * every row of the group, so a `<gen type="pool">` may draw one member from it; a per-row
@@ -222,6 +222,7 @@ export function rowPoolAccess(
   const pools = options.pools ?? {};
   // Builtins stay out: a member has its own, and `_count` inside the pool is the member's place.
   const above = Object.keys(registry).filter((n) => !n.startsWith('_') && !registry[n]?.rowPool);
+  const measured = measuredColumns(spec.specs);
   const memberOptions: SequenceBuildOptions = {
     regexMaxLength: options.regexMaxLength,
     dataSources: options.dataSources,
@@ -243,7 +244,7 @@ export function rowPoolAccess(
       const outer: Record<string, Sequence> = {};
       for (const name of above) {
         const seq = registry[name];
-        if (seq) outer[name] = outerColumn(seq, row, size);
+        if (seq) outer[name] = outerColumn(seq, row, size, measured.has(name));
       }
       try {
         cached = buildRowPool(spec, seed, row, size, outer, pools, locale, now, memberOptions);

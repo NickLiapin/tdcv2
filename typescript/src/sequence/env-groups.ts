@@ -26,10 +26,13 @@ import { composesOwnValue } from './composed.js';
 import type { SequenceBuildContext } from './context.js';
 import { buildCaseValues, buildMixValues } from './mix-values.js';
 import { redrawCtx } from './per-row.js';
-import { listSeparator, movedItems, redrawnItems, type Separator, soleItem } from './list-items.js';
+import type { CellNotes } from './cell-notes.js';
+import { listSeparator, type Separator, soleItem } from './list-items.js';
+import { type DrawnCell, keepsInstants, movedCells, redrawnCells } from './settled-cells.js';
 import { arrangeUnique, uniqGroupMessage, uniqUpperBound, valueCounts } from './uniq.js';
 import {
   type CaseSpec,
+  type CellInstant,
   type GenSpec,
   type Sequence,
   type SequenceSpec,
@@ -332,7 +335,7 @@ export function enforceEnvUniq(
       const values = [...(registry[name]?.values ?? [])];
       for (const row of rows) values[row] = arrangedByRow.get(row)?.[m] ?? '';
       const before = registry[name];
-      if (before) registry[name] = movedItems(before, { name, values }, () => rows);
+      if (before) registry[name] = movedCells(before, { name, values }, () => rows);
     });
   }
 }
@@ -376,9 +379,12 @@ export function enforceEnvDistinct(
     // Mutable working copies of each member's values.
     const arrays = new Map<string, (string | undefined)[]>();
     for (const name of members) arrays.set(name, [...(registry[name]?.values ?? [])]);
-    // For a member that can hold a list: what joins it on each row drawn again.
-    const redrawn = new Map<string, Map<number, { readonly separator: Separator }>>();
-    for (const name of members) if (registry[name]?.items) redrawn.set(name, new Map());
+    // For a member that keeps something beside its text: each row drawn again.
+    const redrawn = new Map<string, Map<number, DrawnCell>>();
+    for (const name of members) {
+      const column = registry[name];
+      if (column?.items !== undefined || keepsInstants(column)) redrawn.set(name, new Map());
+    }
 
     for (let i = 0; i < count; i++) {
       const seen = new Set<string>();
@@ -415,14 +421,14 @@ export function enforceEnvDistinct(
       const before = registry[name];
       const after = { name, values: arrays.get(name) ?? [] };
       const again = redrawn.get(name);
-      if (before) registry[name] = redrawnItems(before, after, (row) => again?.get(row));
+      if (before) registry[name] = redrawnCells(before, after, (row) => again?.get(row));
     }
   }
 }
 
 /**
- * Draw one fresh scalar value for a member of a `<distinct>` group, whatever its shape, and say
- * what joins it when it is a list. One function for both engines: the streaming one calls it with
+ * Draw one fresh scalar value for a member of a `<distinct>` group, whatever its shape, with what
+ * is known of it beside the text. One function for both engines: the streaming one calls it with
  * the same stream and the same row.
  *
  * A switch needs the ROW, which the other two do not: its branch is chosen by
@@ -443,35 +449,45 @@ export function produceOneScalar(
   ctx: SequenceBuildContext,
   registry: Record<string, Sequence>,
   row: number,
-): { readonly value: string; readonly separator: Separator } {
+): DrawnCell {
   // One row, so the build must not reach for a whole-column plan — `perRow`
   // is the same mark the streaming engines put on their one-row contexts.
   const oneRow = { ...ctx, perRow: true };
-  const fromGen = (gen: GenSpec): string =>
-    buildGenValues(gen, 1, prng, locale, now, oneRow)[0] ?? '';
-  if (spec.gen) return { value: fromGen(spec.gen), separator: listSeparator(spec.gen) };
   const separators: Separator[] = [];
+  const instants: CellInstant[] = [];
+  const notes: CellNotes = { separators, instants };
+  const fromGen = (gen: GenSpec, dates?: CellInstant[]): string =>
+    buildGenValues(gen, 1, prng, locale, now, oneRow, undefined, dates)[0] ?? '';
+  const alone = (gen: GenSpec): DrawnCell => {
+    const value = fromGen(gen, instants);
+    return { value, separator: listSeparator(gen), instant: instants[0] };
+  };
+  const drawnAs = (values: readonly string[]): DrawnCell => ({
+    value: values[0] ?? '',
+    separator: separators[0],
+    instant: instants[0],
+  });
+  if (spec.gen) return alone(spec.gen);
   if (spec.mixSpec) {
-    const drawn = buildMixValues(spec.mixSpec, 1, prng, locale, now, oneRow, undefined, separators);
-    return { value: drawn[0] ?? '', separator: separators[0] };
+    return drawnAs(buildMixValues(spec.mixSpec, 1, prng, locale, now, oneRow, undefined, notes));
   }
   if (spec.switchSpec) {
     const drawn = switchCase(spec.switchSpec, registry, row);
-    if (!drawn) return { value: '', separator: undefined };
-    const values = buildCaseValues(drawn, 1, prng, locale, now, ctx, separators);
-    return { value: values[0] ?? '', separator: separators[0] };
+    if (!drawn) return drawnAs([]);
+    return drawnAs(buildCaseValues(drawn, 1, prng, locale, now, ctx, notes));
   }
   // A group takes one generator per member (TDC129), so there is one branch, and a row that holds
   // a value to redraw is a row it took.
   const branch = spec.conditional?.[0];
-  if (branch) return { value: fromGen(branch.gen), separator: listSeparator(branch.gen) };
+  if (branch) return alone(branch.gen);
+  const sole = soleItem(spec.items ?? []);
+  if (sole) return alone(sole);
   let text = '';
   for (const item of spec.items ?? []) {
     if (item.kind === 'text') text += item.text;
     else if (item.kind === 'gen') text += fromGen(item.gen);
   }
-  const sole = soleItem(spec.items ?? []);
-  return { value: text, separator: sole && listSeparator(sole) };
+  return drawnAs([text]);
 }
 
 /**

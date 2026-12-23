@@ -43,8 +43,9 @@ import type { ColumnOffset, OffsetSpec } from '../date/calendar.js';
 import { parentRowFilter } from './assemble.js';
 import { drawIndex } from '../prng/random.js';
 import { seekableGen } from '../prng/seekable.js';
+import { measuredFrom, NO_DATE } from './instants.js';
 import { sequenceInstantAt, sequenceValueAt } from './types.js';
-import type { Sequence, SequenceSpec } from './types.js';
+import type { CellInstant, Sequence, SequenceSpec } from './types.js';
 
 /** A source column an offset cannot read. */
 export class DateOffsetError extends Error {
@@ -53,12 +54,12 @@ export class DateOffsetError extends Error {
 
 /** The column this date is measured from, or `''` when the generator did not say. */
 export function offsetOf(spec: SequenceSpec): string {
-  return (spec.gen?.attrs['of'] ?? '').trim();
+  return measuredFrom(spec.gen);
 }
 
 /** True when this `<gen type="date">` is an offset rather than a draw. */
 export function isDateOffset(spec: SequenceSpec): boolean {
-  return spec.gen?.type === 'date' && offsetOf(spec) !== '';
+  return offsetOf(spec) !== '';
 }
 
 /**
@@ -101,8 +102,8 @@ export function registerDateOffset(
   // a month before that. Without this the chain would break at the second link,
   // and break by reading the text of a cell whose format the config chose for a
   // human to read.
-  const instants: (number | undefined)[] | undefined = instantColumns?.has(spec.name)
-    ? new Array<number | undefined>(count).fill(undefined)
+  const instants = instantColumns?.has(spec.name)
+    ? new Array<CellInstant>(count).fill(undefined)
     : undefined;
 
   const keep = parentRowFilter(spec, registry);
@@ -157,34 +158,35 @@ export function registerDateOffset(
  *
  * Three readings, in this order:
  *
- *   1. **The instant the source column kept.** A `<gen type="date">` this engine
- *      built remembers what it generated, so the offset works from the value and
- *      `format=` is free to be anything at all — the cell may read `March 2` or
- *      `02.03.2026` and the arithmetic is the same either way. This is the whole
- *      point of keeping the value beside its rendering.
- *   2. **No instant on a column that carries them.** `missing="0.1"` blanked
- *      that cell: the source column HAS a date for other rows and none for this
- *      one. The offset has nothing to measure and the cell stays empty — the
- *      same answer a parent filter gets, and the reason this is worth
- *      distinguishing from a text it cannot read.
- *   3. **The text, read as ISO.** A date that came from a file, a pack, or a
- *      construct that does not carry an instant has only its spelling left. The
- *      ISO form has one reading in every locale, so it is accepted; anything
- *      else is refused rather than guessed at, because `02/03/2026` is the 2nd
- *      of March in one locale and the 3rd of February in another, and picking
- *      one silently would put a wrong date in a column that looks right.
+ *   1. **The instant the cell was printed from.** A date this engine generated
+ *      is remembered, so the offset works from the value and `format=` is free
+ *      to be anything at all — the cell may read `March 2` or `02.03.2026` and
+ *      the arithmetic is the same either way. This is the whole point of keeping
+ *      the value beside its rendering.
+ *   2. **A date generator's cell with no date in it.** `missing="0.1"` blanked
+ *      it, perhaps with a word (`missing_as="N/A"`). The offset has nothing to
+ *      measure and the cell stays empty — the same answer a parent filter gets,
+ *      and the reason this is worth distinguishing from a text it cannot read.
+ *   3. **The text, read as ISO.** A cell no date generator made — a line of a
+ *      file, a word of a list — has only its spelling. The ISO form has one
+ *      reading in every locale, so it is accepted; anything else is refused
+ *      rather than guessed at, because `02/03/2026` is the 2nd of March in one
+ *      locale and the 3rd of February in another, and picking one silently
+ *      would put a wrong date in a column that looks right.
+ *
+ * Asked cell by cell, because one column can hold both kinds: one `<case>` draws a date and the
+ * other prints a fixed one.
  */
 export function startOfRow(
   column: string,
   of: string,
-  instantAt: ((row: number) => number | undefined) | undefined,
+  instantAt: ((row: number) => CellInstant) | undefined,
   i: number,
   from: string,
 ): PlainDateTime | undefined {
-  if (instantAt) {
-    const instant = instantAt(i);
-    return instant === undefined ? undefined : fromEpochMillis(instant);
-  }
+  const instant = instantAt?.(i);
+  if (instant === NO_DATE) return undefined;
+  if (instant !== undefined) return fromEpochMillis(instant);
   try {
     return parseDateTimeStrict(from.trim()).value;
   } catch {
@@ -198,7 +200,7 @@ export function startOfRow(
 }
 
 /** Row `i`'s instant, when `source` kept them — the first reading `startOfRow` tries. */
-export function instantReader(source: Sequence): ((row: number) => number | undefined) | undefined {
+export function instantReader(source: Sequence): ((row: number) => CellInstant) | undefined {
   return source.instants || source.instantAt ? (row) => sequenceInstantAt(source, row) : undefined;
 }
 

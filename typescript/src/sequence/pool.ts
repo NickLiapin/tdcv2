@@ -31,7 +31,7 @@ import { contentElements, elementKind, elementName, extractAttrs } from '../proc
 import { seekableInt } from '../prng/seekable.js';
 import { declaresLifetime } from './row-pool-count.js';
 import { extractEnvDistinctGroups, extractEnvUniqGroups, extractSequenceSpecs } from './extract.js';
-import type { SequenceSpec } from './types.js';
+import type { CellInstant, SequenceSpec } from './types.js';
 
 /** A pool declaration: how many members, and how each one is built. */
 export interface PoolSpec {
@@ -96,6 +96,8 @@ export interface PoolTable {
   readonly columns: Readonly<Record<string, readonly string[]>>;
   /** field → one member's elements, for the fields that can hold a list (see `list-items.ts`). */
   readonly lists?: Readonly<Record<string, (member: number) => readonly string[] | undefined>>;
+  /** field → the date one member's cell was printed from, for the fields measured from. */
+  readonly instants?: Readonly<Record<string, (member: number) => CellInstant>>;
 }
 
 /** Every computed pool, by name. */

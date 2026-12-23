@@ -1,0 +1,8 @@
+---
+address: common.demo.by_row_mail
+generator: tdc
+---
+<sequence name="user"><gen type="regex" value="[a-z]{4}"/></sequence>
+<sequence name="note"><gen type="text" value="p,q,r" missing="0.4"/></sequence>
+<sequence name="host"><gen type="template" value="common.demo.by_row_code"/></sequence>
+<data>${{user}}@${{host}}[${{note}}] of ${{_total}}</data>

@@ -1,0 +1,7 @@
+---
+address: common.demo.by_row_code
+generator: tdc
+---
+<sequence name="digits"><gen type="regex" value="[0-9]{4}"/></sequence>
+<sequence name="letter"><gen type="text" value="x,y,z"/></sequence>
+<data>${{digits}}-${{letter}}</data>

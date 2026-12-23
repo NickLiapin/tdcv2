@@ -236,6 +236,13 @@ export type CasePart =
    */
   | { readonly kind: 'switch'; readonly switchSpec: SwitchSpec };
 
+/**
+ * The date a cell was printed from, in epoch milliseconds; `NO_DATE` (`instants.ts`) for a cell of
+ * a date generator that `missing=` blanked; `undefined` when no date generator made the cell, and
+ * its text is all there is to read.
+ */
+export type CellInstant = number | undefined;
+
 /** A materialized sequence ready for per-iteration lookup. */
 export interface Sequence {
   readonly name: string;
@@ -247,8 +254,7 @@ export interface Sequence {
    */
   readonly resolve?: (i: number) => string | undefined;
   /**
-   * The REAL value behind the text, for a date column another column measures
-   * from — epoch milliseconds, row by row.
+   * The REAL value behind the text, row by row, for a column another column measures from.
    *
    * `values[i]` holds a date's PRESENTATION: `02/03/2026` in an en locale,
    * `03.02.2026` in a ru one, `March 2` under `format="MMMM D"`. Reading a date
@@ -258,16 +264,16 @@ export interface Sequence {
    * holds the value, the cell shows a rendering of it.
    *
    * Present only when some `<gen type="date" of="…">` names this column, so a
-   * config that uses no offset pays nothing. Everything else — a date read from
-   * a file or a pack, or built by a construct this does not reach yet — has no
-   * instant, and the offset falls back to reading ISO text.
+   * config that uses no offset pays nothing. A cell TDC did not generate as a date — one read
+   * from a file, a word in a list — has no instant, and the offset reads its text as ISO.
+   * See `instants.ts`.
    */
-  readonly instants?: readonly (number | undefined)[];
+  readonly instants?: readonly CellInstant[];
   /**
-   * The same instants for a STREAMING column, row by row: what a date measured from this one
-   * reads when there is no array to read. See `stream-instants.ts`.
+   * The same instants worked out when asked: for a STREAMING column, which has no array, and for
+   * a column that takes them from another one — a pool's member, a cell a group moved.
    */
-  readonly instantAt?: (i: number) => number | undefined;
+  readonly instantAt?: (i: number) => CellInstant;
   /** A per-row pool's own entry: the table each row built — see `row-pool.ts`. */
   readonly rowPool?: RowPoolAccess;
   /**
@@ -284,7 +290,7 @@ export function sequenceValueAt(seq: Sequence, i: number): string | undefined {
 }
 
 /** The instant behind row `i`'s text, when this column kept one. */
-export function sequenceInstantAt(seq: Sequence, i: number): number | undefined {
+export function sequenceInstantAt(seq: Sequence, i: number): CellInstant {
   return seq.instantAt ? seq.instantAt(i) : seq.instants?.[i];
 }
 

@@ -160,7 +160,7 @@ import {
   type RowPoolInfo,
 } from './row-pool.js';
 import { enterPool } from './pool-scope.js';
-import { collectListColumns, collectPoolListFields } from './list-names.js';
+import { collectListColumns, ListNames } from './list-names.js';
 
 export interface ValidationResult {
   readonly diagnostics: readonly Diagnostic[];
@@ -411,6 +411,9 @@ class Ctx {
   /** Names that are lists — a repeating sequence, a per-row pool's field (TDC260). */
   public listColumns: ReadonlySet<string> = new Set();
 
+  /** The same lists, told apart by where the walk stands — see `ListNames`. */
+  public lists = new ListNames(undefined);
+
   /** The pools built again for every row (`per="row"`) — see `row-pool.ts`. */
   public rowPools: ReadonlyMap<string, RowPoolInfo> = new Map();
 
@@ -595,9 +598,9 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
   ctx.poolFields = collectPoolFields(envEl);
   ctx.poolCounts = collectPoolCounts(envEl);
   ctx.poolFieldValues = collectPoolFieldValues(envEl);
-  const poolLists = collectPoolListFields(envEl);
-  ctx.rowPools = collectRowPools(envEl, ctx.poolFields, poolLists);
-  ctx.listColumns = collectListColumns(envEl, ctx.rowPools, poolLists);
+  ctx.lists = new ListNames(envEl);
+  ctx.rowPools = collectRowPools(envEl, ctx.poolFields, ctx.lists.byPool);
+  ctx.listColumns = collectListColumns(envEl, ctx.rowPools, ctx.lists.byPool);
   const poolsRead = collectPoolReferences(envEl);
   for (const printed of ctx.eachPools) poolsRead.add(printed);
 

@@ -31,11 +31,12 @@ import { drawSteps, outsideTheCalendar, startOfRow, stepsFromColumn } from './da
 import { columnScope, formulaDecimals, renderFormulaValue } from './formula.js';
 import type { ColumnsRead } from './formula.js';
 import { absoluteRow } from './per-row.js';
-import type { CasePart, GenSpec, SequenceSpec } from './types.js';
+import { measuredFrom } from './instants.js';
+import type { CellInstant, GenSpec } from './types.js';
 
 /** A formula, or a date measured from another column: the two that read only their row. */
 export function isRowLocalDerived(gen: GenSpec): boolean {
-  return gen.type === 'formula' || (gen.type === 'date' && (gen.attrs['of'] ?? '').trim() !== '');
+  return gen.type === 'formula' || measuredFrom(gen) !== '';
 }
 
 /**
@@ -57,7 +58,7 @@ export function rowLocalDerivedValues(
   prng: () => number,
   locale: string,
   ctx: SequenceBuildContext,
-  instantsOut?: (number | undefined)[],
+  instantsOut?: CellInstant[],
 ): string[] {
   return gen.type === 'formula'
     ? branchFormula(gen, count, ctx)
@@ -105,10 +106,10 @@ function branchDateOffset(
   prng: () => number,
   locale: string,
   ctx: SequenceBuildContext,
-  instantsOut?: (number | undefined)[],
+  instantsOut?: CellInstant[],
 ): string[] {
   const out = new Array<string>(count).fill('');
-  const of = (gen.attrs['of'] ?? '').trim();
+  const of = measuredFrom(gen);
   const parsed = parseOffset(gen.attrs['plus']);
   const byColumn = parsed.ok ? undefined : parseColumnOffset(gen.attrs['plus']);
   // An unknown column or a bad plus= is a diagnostic, not a crash.
@@ -143,42 +144,4 @@ function branchDateOffset(
     out[i] = formatDateTime(landed, format, printIn);
   }
   return out;
-}
-
-/**
- * Every column some date offset measures from, wherever the offset stands — a
- * whole column, a `<case>` at any depth, an `if=` branch.
- *
- * Those columns keep the instant they generated beside the text, so the offset
- * works from the value whatever `format=` spelled it as.
- */
-export function offsetSources(specs: readonly SequenceSpec[]): Set<string> {
-  const sources = new Set<string>();
-  const visit = (gen: GenSpec | undefined): void => {
-    if (gen?.type === 'date') {
-      const of = (gen.attrs['of'] ?? '').trim();
-      if (of !== '') sources.add(of);
-    }
-  };
-  const visitParts = (parts: readonly CasePart[]): void => {
-    for (const part of parts) {
-      if (part.kind === 'gen') visit(part.gen);
-      else if (part.kind === 'mix') for (const c of part.mixSpec.cases) visitParts(c.parts);
-      else if (part.kind === 'switch') {
-        for (const e of part.switchSpec.entries) visitParts(e.value.parts);
-        if (part.switchSpec.fallback) visitParts(part.switchSpec.fallback.parts);
-      }
-    }
-  };
-  for (const spec of specs) {
-    visit(spec.gen);
-    for (const branch of spec.conditional ?? []) visit(branch.gen);
-    for (const c of spec.mixSpec?.cases ?? []) visitParts(c.parts);
-    for (const e of spec.switchSpec?.entries ?? []) visitParts(e.value.parts);
-    if (spec.switchSpec?.fallback) visitParts(spec.switchSpec.fallback.parts);
-    // A member of a per-row pool may measure from a column of its row — the visit after the
-    // patient's own admission — so that column has to keep its instants too.
-    if (spec.rowPool) for (const source of offsetSources(spec.rowPool.specs)) sources.add(source);
-  }
-  return sources;
 }

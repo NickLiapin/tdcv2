@@ -1,0 +1,9 @@
+---
+address: common.demo.date_dealt
+generator: tdc
+---
+<mix name="D" percent="60,40">
+  <case><gen type="date" from="2026-01-01T00:00" to="2026-03-01T00:00" format="MMMM D"/></case>
+  <case><gen type="date" from="2027-01-01T00:00" to="2027-03-01T00:00" format="MMMM D"/></case>
+</mix>
+<data>${{D}}</data>

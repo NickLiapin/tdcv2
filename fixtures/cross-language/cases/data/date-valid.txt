@@ -1,0 +1,8 @@
+---
+address: common.demo.date_valid
+generator: tdc
+---
+<sequence name="D"><gen type="date" from="2026-01-01T00:00" to="2026-03-01T00:00" format="D"/></sequence>
+<sequence name="M"><compute><result><mod><to_number><field name="D"/></to_number><int v="3"/></mod></result></compute></sequence>
+<valid><greater_than><field name="M"/><int v="1"/></greater_than></valid>
+<data>${{D}}</data>

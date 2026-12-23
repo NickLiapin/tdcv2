@@ -24,6 +24,7 @@ import { callsPrev, checkGenFormula } from './formula.js';
 import { isDynamicTemplateValue } from './known.js';
 import { checkPrevInPool } from './prev-in-pool.js';
 import { checkGenHttp, type HttpCheckContext } from './http.js';
+import type { ListNames } from './list-names.js';
 import { checkGenNumber } from './number.js';
 import { checkGenRegex, type RegexValidationContext } from './regex.js';
 import { checkGenRunning } from './running.js';
@@ -54,8 +55,9 @@ export type GenTypeCtx = FileValidationContext &
     readonly sequential: boolean;
     /** The sequence this gen belongs to, for `prev()` naming its own column. */
     readonly currentSequence?: string | undefined;
-    /** Of those, the ones whose `<gen>` repeats — a LIST in one cell. */
-    readonly repeatingSequences: readonly string[];
+    /** Of those, the ones some cell of which is a LIST, asked with where this gen stands. */
+    readonly lists: ListNames;
+    readonly rowColumns?: readonly string[] | undefined;
     /** Names that are lists — a repeating sequence, a per-row pool's field. */
     readonly listColumns?: ReadonlySet<string> | undefined;
     readonly locale: string;
@@ -248,7 +250,13 @@ export function checkGenByType(
       checkGenSymbol(gen, ctx.diagnostics);
       break;
     case 'date':
-      checkGenDate(gen, ctx.declaredSequences, ctx.diagnostics, ctx.locale, ctx.repeatingSequences);
+      checkGenDate(
+        gen,
+        ctx.declaredSequences,
+        ctx.diagnostics,
+        ctx.locale,
+        ctx.lists.inReach(ctx.currentPool, ctx.rowColumns !== undefined),
+      );
       break;
     case 'timeseries':
       checkGenTimeseries(gen, ctx.diagnostics);

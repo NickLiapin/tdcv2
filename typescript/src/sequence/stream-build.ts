@@ -33,7 +33,7 @@
 
 import { applyEnvUniq } from './stream-uniq.js';
 import { categoryAt, percentWeights } from '../distribution/deck.js';
-import { interpolate } from '../processor/interpolate.js';
+import { interpolate, soleReference } from '../processor/interpolate.js';
 import { patternGenDraws, patternGenValue } from '../generators/pattern.js';
 import {
   formatTimeseries,
@@ -55,17 +55,15 @@ import {
   branchesHoldList,
   isSolePart,
   itemsOfCell,
-  redrawnItems,
-  type Separator,
   soleItem,
   switchHoldsList,
   withGenItems,
 } from './list-items.js';
-import { withLazyInstants } from './stream-instants.js';
+import { type DrawnCell, redrawnCells } from './settled-cells.js';
+import { datedColumn, printsDate } from './stream-instants.js';
 import { isDynamicTemplateGen, lazyDynamicTemplate } from './dynamic-template.js';
 import { instantReader, isDateOffset, lazyDateOffset } from './date-offset.js';
 import { parentRowFilter } from './assemble.js';
-import { offsetSources } from './branch-derived.js';
 import {
   DISTINCT_FUSE,
   distinctFuseError,
@@ -87,8 +85,13 @@ import {
   type SequenceBuildOptions,
 } from './build.js';
 import { caseDataReader } from '../processor/interpolate.js';
+import { toEpochMillis } from '../date/index.js';
 import { dateAxis } from '../generators/date.js';
-import { resolveGenAnomalyFlagTextAt, resolveGenValueAt } from './gen-resolve.js';
+import {
+  resolveGenAnomalyFlagTextAt,
+  resolveGenInstantAt,
+  resolveGenValueAt,
+} from './gen-resolve.js';
 import { weightColumnOf } from '../generators/weighted.js';
 import { joinPartsOpt, parseRepeat, repeatDeal, withoutRepeat } from './repeat.js';
 import {
@@ -134,6 +137,7 @@ import {
 import { beforeTheGroup, drawnName, drawnSequence, groupsToSettle } from './drawn-values.js';
 import type {
   CaseSpec,
+  CellInstant,
   CondBranch,
   GenSpec,
   Sequence,
@@ -172,8 +176,6 @@ export function buildLazyRegistry(
   // through this instead — lazily, so the column it names need only exist by the
   // time a row is asked for.
   const runOptions = readingFrom({ ...baseOptions, total: count }, registry);
-  // Columns some date offset measures from, which answer their instants row by row.
-  const sources = offsetSources(specs);
 
   const specByName = new Map(specs.map((s) => [s.name, s]));
 
@@ -328,8 +330,11 @@ export function buildLazyRegistry(
       // Composed sequence: the body in declaration order, each part on a stream
       // of its own so the row stays a function of its index.
       const fieldParents = new Map<string, ParentCapable>();
+      const sole = soleItem(spec.items);
+      let instantAt: Sequence['instantAt'];
       const part: BuildPart = (id, item) => {
         const built = build(id, item.gen, domain, seed, locale, now, options);
+        if (item.gen === sole) instantAt = built.sequence.instantAt;
         // Only a named field has a name a `<switch on=…>` can give.
         if (item.kind === 'field' && built.parentCapable) fieldParents.set(id, built.parentCapable);
         return built.sequence;
@@ -343,7 +348,10 @@ export function buildLazyRegistry(
       for (const [fieldName, seq] of fields) registry[`${spec.name}.${fieldName}`] = seq;
       advertiseFields(spec, fieldParents, parents);
       if (composesOwnValue(spec.items)) {
-        registry[spec.name] = withGenItems(soleItem(spec.items), sequence);
+        registry[spec.name] = {
+          ...withGenItems(sole, sequence),
+          ...(instantAt ? { instantAt } : {}),
+        };
       }
       continue;
     }
@@ -370,16 +378,7 @@ export function buildLazyRegistry(
         parentCapable,
         flag: builtFlag,
       } = build(spec.name, spec.gen, domain, seed, locale, now, options);
-      registry[spec.name] = withLazyInstants(
-        spec,
-        sequence,
-        sources,
-        domain,
-        seed,
-        locale,
-        now,
-        options,
-      );
+      registry[spec.name] = sequence;
       if (parentCapable) parents.set(spec.name, parentCapable);
       const drawn = drawnSequence(
         spec,
@@ -485,10 +484,15 @@ function buildConditionalSeq(
     const w = built[winnerAt(i)];
     return w ? sequenceValueAt(w.seq, i) : undefined;
   });
-  // The branch a row took says whether the row holds a list, and what joins it.
-  const sequence = branchesHoldList(branches)
-    ? { ...value, items: (i: number) => elementsAt(built[winnerAt(i)]?.seq, i) }
-    : value;
+  // The branch a row took says whether the row holds a list, and what joins it, and which date
+  // the row was printed from.
+  const sequence: Sequence = {
+    ...value,
+    ...(branchesHoldList(branches)
+      ? { items: (i: number) => elementsAt(built[winnerAt(i)]?.seq, i) }
+      : {}),
+    instantAt: (i) => built[winnerAt(i)]?.seq.instantAt?.(i),
+  };
 
   // One column per distinct `anomaly_flag` name; branches sharing a name share
   // the column. See `materializeConditional` in build.ts for the masking rule —
@@ -538,10 +542,13 @@ function buildSwitchSeq(
 ): Sequence {
   const rows = switchPartition(switchSpec, registry, parents, count, wholeRun);
   const resolvers = switchResolvers(switchSpec, name, rows, seed, locale, now, options);
-  const value = lazy(name, (i) => resolvers[rows.partAt(i)]?.valueAt(i));
-  return switchHoldsList(switchSpec)
-    ? { ...value, items: (i) => resolvers[rows.partAt(i)]?.itemsAt(i) ?? [] }
-    : value;
+  return {
+    ...lazy(name, (i) => resolvers[rows.partAt(i)]?.valueAt(i)),
+    ...(switchHoldsList(switchSpec)
+      ? { items: (i: number) => resolvers[rows.partAt(i)]?.itemsAt(i) ?? [] }
+      : {}),
+    instantAt: (i) => resolvers[rows.partAt(i)]?.instantAt(i),
+  };
 }
 
 /** The elements of row `i` of a branch: its list, or its single value as a list of one. */
@@ -637,6 +644,9 @@ function buildValueSequence(
     raw.at = resolve;
     return lazy(streamId, mod ? (i) => mod(i, resolve(i)) : resolve);
   };
+  /** A column built here with the date of its `r`-th value, blanked where `missing=` blanks. */
+  const dated = (seq: Sequence, dateOf: ((r: number) => CellInstant) | undefined): Sequence =>
+    dateOf ? datedColumn(seq, gen, seed, streamId, options, popIndexAt, raw.at, dateOf) : seq;
 
   /*
    * A pack whose BODY apportions a share over the whole column — the shape that
@@ -661,8 +671,12 @@ function buildValueSequence(
       inject: packBody.inject,
     });
     return {
-      sequence: wrapLazy((i) =>
-        atRow(popIndexAt(i), (r) => interpolate(packBody.output, packBody.inject, r, inner)),
+      sequence: dated(
+        wrapLazy((i) =>
+          atRow(popIndexAt(i), (r) => interpolate(packBody.output, packBody.inject, r, inner)),
+        ),
+        // A body that prints one column and nothing else prints that column's date.
+        inner[soleReference(packBody.output, packBody.inject) ?? '']?.instantAt,
       ),
     };
   }
@@ -699,13 +713,14 @@ function buildValueSequence(
   if (gen.type === 'date' && gen.attrs['order'] === 'sequential') {
     const axis = dateAxis(gen.attrs, locale, now);
     const cycle = gen.attrs['cycle'] !== 'false';
+    // An OPEN axis has no size and never wraps.
+    const stepAt = (r: number): number =>
+      axis.size === undefined ? r : sequentialIndex(axis.size, r, cycle);
     return {
-      sequence: wrapLazy((i) => {
-        const r = popIndexAt(i);
-        if (r === undefined) return undefined;
-        // An OPEN axis has no size and never wraps.
-        return axis.size === undefined ? axis.at(r) : axis.at(sequentialIndex(axis.size, r, cycle));
-      }),
+      sequence: dated(
+        wrapLazy((i) => atRow(popIndexAt(i), (r) => axis.at(stepAt(r)))),
+        (r) => toEpochMillis(axis.valueAt(stepAt(r))),
+      ),
     };
   }
 
@@ -880,17 +895,23 @@ function buildValueSequence(
       },
     };
   }
+  const sequence = lazy(streamId, (i) =>
+    has(i) ? resolveGenValueAt(gen, i, seed, streamId, locale, now, options) : undefined,
+  );
+  if (!printsDate(gen)) return { sequence };
   return {
-    sequence: lazy(streamId, (i) =>
-      has(i) ? resolveGenValueAt(gen, i, seed, streamId, locale, now, options) : undefined,
-    ),
+    sequence: {
+      ...sequence,
+      instantAt: (i) => resolveGenInstantAt(gen, i, seed, streamId, locale, now, options),
+    },
   };
 }
 
-/** One `<case>` over its rows: the value it gives row `i`, and the elements in it. */
+/** One `<case>` over its rows: the value it gives row `i`, the elements in it, and its date. */
 export interface CaseResolver {
   readonly valueAt: (i: number) => string;
   readonly itemsAt: (i: number) => readonly string[];
+  readonly instantAt: (i: number) => CellInstant;
 }
 
 /** Assemble one `<case>`'s parts (data / gen / nested mix) into a value(i). */
@@ -904,6 +925,7 @@ export function buildCaseResolver(
   options: SequenceBuildOptions,
 ): CaseResolver {
   let soleItems: ((i: number) => readonly string[] | undefined) | undefined;
+  let soleInstant: ((i: number) => CellInstant) | undefined;
   const partResolvers = caseSpec.parts.map((part, p): ((i: number) => string) => {
     if (part.kind === 'data') {
       // `${{Name}}` here reads the row this case is on, through the same reader
@@ -920,7 +942,10 @@ export function buildCaseResolver(
       const rows = nestedSwitchPartition(switchSpec, caseDomain, options);
       const id = `${streamId}#p${String(p)}`;
       const resolvers = switchResolvers(switchSpec, id, rows, seed, locale, now, options);
-      if (isSolePart(caseSpec, part)) soleItems = (i) => resolvers[rows.partAt(i)]?.itemsAt(i);
+      if (isSolePart(caseSpec, part)) {
+        soleItems = (i) => resolvers[rows.partAt(i)]?.itemsAt(i);
+        soleInstant = (i) => resolvers[rows.partAt(i)]?.instantAt(i);
+      }
       return (i) => resolvers[rows.partAt(i)]?.valueAt(i) ?? '';
     }
     const sub =
@@ -939,11 +964,18 @@ export function buildCaseResolver(
             now,
             options,
           ).sequence;
-    if (isSolePart(caseSpec, part)) soleItems = (i) => elementsAt(sub, i);
+    if (isSolePart(caseSpec, part)) {
+      soleItems = (i) => elementsAt(sub, i);
+      soleInstant = sub.instantAt;
+    }
     return (i) => sequenceValueAt(sub, i) ?? '';
   });
   const valueAt = (i: number): string => partResolvers.map((r) => r(i)).join('');
-  return { valueAt, itemsAt: (i) => soleItems?.(i) ?? itemsOfCell(valueAt(i), undefined) };
+  return {
+    valueAt,
+    itemsAt: (i) => soleItems?.(i) ?? itemsOfCell(valueAt(i), undefined),
+    instantAt: (i) => soleInstant?.(i),
+  };
 }
 
 /**
@@ -972,8 +1004,11 @@ function applyDistinct(
 
   let cachedRow = -1;
   let cached = new Map<string, string | undefined>();
+  // The stream each field drawn again on the cached row was drawn from.
+  const redrawnOn = new Map<string, string>();
   const repairedRow = (i: number): Map<string, string | undefined> => {
     if (i === cachedRow) return cached;
+    redrawnOn.clear();
     const values = new Map<string, string | undefined>();
     for (const [name, seq] of base) values.set(name, sequenceValueAt(seq, i));
     for (const group of groups) {
@@ -988,6 +1023,7 @@ function applyDistinct(
           const gen = genByField.get(fieldName);
           const key = `${spec.name}.${fieldName}#d${String(attempt)}`;
           value = gen ? resolveGenValueAt(gen, i, seed, key, locale, now, options) : value;
+          redrawnOn.set(fieldName, key);
         }
         values.set(fieldName, value);
         seen.add(value);
@@ -1001,8 +1037,17 @@ function applyDistinct(
   const out = new Map(base);
   for (const fieldName of new Set(groups.flat())) {
     const id = `${spec.name}.${fieldName}`;
+    const gen = genByField.get(fieldName);
+    const drawn = base.get(fieldName)?.instantAt;
+    const instantAt = (i: number): CellInstant => {
+      repairedRow(i);
+      const key = redrawnOn.get(fieldName);
+      return gen && key !== undefined
+        ? resolveGenInstantAt(gen, i, seed, key, locale, now, options)
+        : drawn?.(i);
+    };
     const repaired = lazy(id, (i) => repairedRow(i).get(fieldName));
-    out.set(fieldName, withGenItems(genByField.get(fieldName), repaired));
+    out.set(fieldName, withGenItems(gen, drawn ? { ...repaired, instantAt } : repaired));
   }
   return out;
 }
@@ -1038,8 +1083,8 @@ function applyEnvDistinct(
 
   let cachedRow = -1;
   let cached = new Map<string, string | undefined>();
-  // What each member drawn again on the cached row is joined with, when it is a list.
-  const redrawn = new Map<string, { readonly separator: Separator }>();
+  // Each member drawn again on the cached row.
+  const redrawn = new Map<string, DrawnCell>();
   const repairedRow = (i: number): Map<string, string | undefined> => {
     if (i === cachedRow) return cached;
     redrawn.clear();
@@ -1075,7 +1120,7 @@ function applyEnvDistinct(
 
   for (const [name, before] of base) {
     const settled = lazy(name, (i) => repairedRow(i).get(name));
-    registry[name] = redrawnItems(before, settled, (i) => {
+    registry[name] = redrawnCells(before, settled, (i) => {
       repairedRow(i);
       return redrawn.get(name);
     });

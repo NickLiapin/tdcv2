@@ -7,12 +7,13 @@
  */
 
 import { computeParentMask, rowsIn } from './assemble.js';
+import { type CellNotes, freshNotes, moveNote } from './cell-notes.js';
 import type { SequenceBuildContext } from './context.js';
 import { type Separator, switchHoldsList, withItems } from './list-items.js';
 import { buildCaseValues } from './mix-values.js';
 import { absoluteRow, withRows } from './per-row.js';
 import { branchCount, branchOf } from './switch-branches.js';
-import type { Sequence, SequenceRegistry, SequenceSpec, SwitchSpec } from './types.js';
+import type { CellInstant, Sequence, SequenceRegistry, SequenceSpec, SwitchSpec } from './types.js';
 import { sequenceValueAt } from './types.js';
 
 /**
@@ -41,6 +42,9 @@ export function materializeSwitch(
   const subject = registry[switchSpec.on];
   const values = new Array<string | undefined>(count).fill(undefined);
   const separators = switchHoldsList(switchSpec) ? new Map<number, Separator>() : undefined;
+  const instants = ctx.instantColumns?.has(spec.name)
+    ? new Array<CellInstant>(count).fill(undefined)
+    : undefined;
   fillBranches(
     switchSpec,
     spec.name,
@@ -50,12 +54,14 @@ export function materializeSwitch(
     locale,
     now,
     ctx,
-    (row, value, separator) => {
+    { separators: separators && [], instants: instants && [] },
+    (row, value, notes, i) => {
       values[row] = value;
-      separators?.set(row, separator);
+      separators?.set(row, notes?.separators?.[i]);
+      if (instants) instants[row] = notes?.instants?.[i];
     },
   );
-  const column = { name: spec.name, values };
+  const column: Sequence = { name: spec.name, values, ...(instants ? { instants } : {}) };
   return separators ? withItems(column, (row) => separators.get(row)) : column;
 }
 
@@ -74,7 +80,7 @@ export function buildNestedSwitchValues(
   locale: string,
   now: number,
   ctx: SequenceBuildContext,
-  separatorsOut?: Separator[],
+  notesOut?: CellNotes,
 ): string[] {
   const rows = Array.from({ length: count }, (_, i) => absoluteRow(ctx, i));
   const at = new Map(rows.map((row, i) => [row, i]));
@@ -88,16 +94,20 @@ export function buildNestedSwitchValues(
     locale,
     now,
     ctx,
-    (row, value, separator) => {
-      const i = at.get(row) ?? -1;
-      out[i] = value;
-      if (separatorsOut) separatorsOut[i] = separator;
+    notesOut,
+    (row, value, notes, i) => {
+      const position = at.get(row) ?? -1;
+      out[position] = value;
+      moveNote(notes, i, notesOut, position);
     },
   );
   return out;
 }
 
-/** Split `rows` by branch, build each branch over its own, and hand every row its value. */
+/**
+ * Split `rows` by branch, build each branch over its own, and hand every row its value and the
+ * notes its branch made — the kinds `asked` asks for — with the row's place in them.
+ */
 function fillBranches(
   switchSpec: SwitchSpec,
   streamId: string,
@@ -107,7 +117,8 @@ function fillBranches(
   locale: string,
   now: number,
   ctx: SequenceBuildContext,
-  place: (row: number, value: string, separator: Separator) => void,
+  asked: CellNotes | undefined,
+  place: (row: number, value: string, notes: CellNotes | undefined, i: number) => void,
 ): void {
   const branch = branchOf(switchSpec);
   const taken = Array.from({ length: branchCount(switchSpec) }, (): number[] => []);
@@ -119,11 +130,11 @@ function fillBranches(
     // A branch no row chose draws nothing at all.
     if (!body || own.length === 0) return;
     const id = `${streamId}#${entry ? `sw${String(k)}` : 'swdef'}`;
-    const separators: Separator[] = [];
+    const notes = freshNotes(asked);
     const over = withRows(ctx, id, own);
-    const built = buildCaseValues(body, own.length, prng, locale, now, over, separators);
+    const built = buildCaseValues(body, own.length, prng, locale, now, over, notes);
     own.forEach((row, i) => {
-      place(row, built[i] ?? '', separators[i]);
+      place(row, built[i] ?? '', notes, i);
     });
   });
 }

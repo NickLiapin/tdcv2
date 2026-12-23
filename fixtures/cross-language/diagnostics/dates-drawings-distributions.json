@@ -1,0 +1,161 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "weekdays-beside-an-offset",
+      "demonstrates": "TDC264",
+      "description": "weekdays= filters a walked range. A date measured from another column walks nothing, so the filter was read by nobody.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\"/></sequence><sequence name=\"V\"><gen type=\"date\" of=\"A\" plus=\"1d\" weekdays=\"mon..fri\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC264 1:185"]
+    },
+    {
+      "name": "precision-beside-an-offset",
+      "demonstrates": "TDC264",
+      "description": "precision= says how finely a date is drawn. An offset draws no date, and its own unit says how fine the distance is.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\"/></sequence><sequence name=\"V\"><gen type=\"date\" of=\"A\" plus=\"1d\" precision=\"second\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC264 1:186"]
+    },
+    {
+      "name": "an-offset-from-a-field-that-repeats",
+      "demonstrates": "TDC240",
+      "description": "A field that repeats holds two dates in one cell. The run stopped at the first row; `check` said nothing.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"R\"><gen name=\"p\" type=\"text\" value=\"x,y\"/><gen name=\"d\" type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\" repeat=\"2\"/></sequence><sequence name=\"V\"><gen type=\"date\" of=\"R.d\" plus=\"1d\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC240 1:221"]
+    },
+    {
+      "name": "an-offset-from-a-pool-field-that-repeats",
+      "demonstrates": "TDC240",
+      "description": "The same list, reached through a pool.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"P\" count=\"3\"><sequence name=\"d\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\" repeat=\"2\"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"V\"><gen type=\"date\" of=\"Q.d\" plus=\"1d\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC240 1:263"]
+    },
+    {
+      "name": "an-offset-from-a-case-that-repeats",
+      "demonstrates": "TDC240",
+      "description": "One case of the two is a list, so some rows hold no single date.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><mix name=\"A\" percent=\"50,50\"><case><gen type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\" repeat=\"2\"/></case><case><gen type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\"/></case></mix><sequence name=\"V\"><gen type=\"date\" of=\"A\" plus=\"1d\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC240 1:257"]
+    },
+    {
+      "name": "a-pool-field-of-the-same-name-that-repeats",
+      "description": "The control: a pool has a field `A` that repeats, and the rows have a column `A` that does not. The offset reads the column of the rows.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"P\" count=\"3\"><sequence name=\"A\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\" repeat=\"2\"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"A\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\"/></sequence><sequence name=\"V\"><gen type=\"date\" of=\"A\" plus=\"1d\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-range-without-the-weekday-asked-for",
+      "demonstrates": "TDC250",
+      "description": "A Monday and a Tuesday hold no Saturday. The walk used to answer with the Saturday after the range on every row.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"date\" range=\"2026-01-05..2026-01-06\" order=\"sequential\" weekdays=\"sat\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC250 1:136"]
+    },
+    {
+      "name": "a-single-date-that-is-another-weekday",
+      "demonstrates": "TDC250",
+      "description": "One date is a range of one day, and this one is a Monday.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"date\" value=\"2026-01-05\" order=\"sequential\" weekdays=\"sat\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC250 1:124"]
+    },
+    {
+      "name": "a-step-that-never-lands-on-the-weekday",
+      "demonstrates": "TDC250",
+      "description": "84 hours from a Monday is a Thursday, and 84 more a Monday again. The range has no end and still never reaches a Tuesday.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"date\" from=\"2026-01-05\" step=\"84h\" order=\"sequential\" weekdays=\"tue\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC250 1:134"]
+    },
+    {
+      "name": "a-range-that-holds-the-weekday-once",
+      "description": "The control: six days with one Saturday among them. Every row prints it.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"date\" range=\"2026-01-05..2026-01-10\" order=\"sequential\" weekdays=\"sat\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-date-range-template-written-backwards",
+      "demonstrates": "TDC281",
+      "description": "`date.range` drew between the two ends whichever came first, so a typo produced dates from a range nobody wrote. The same typo as from= after to=.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"template\" value=\"date.range\" range=\"2020.12.01 - 2020.01.01\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC281 1:106"]
+    },
+    {
+      "name": "two-drawings-points-and-a-band",
+      "demonstrates": "TDC244",
+      "description": "A line and a band on one gen. The band was drawn and the line was left out without a word.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" points=\"0,0 100,100\" upper=\"0,50 100,60\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC244 1:59"]
+    },
+    {
+      "name": "two-drawings-points-and-a-file",
+      "demonstrates": "TDC244",
+      "description": "Points typed in and a file named. The points were read and the file was not opened.",
+      "dataPath": "data",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" points=\"0,0 100,100\" src=\"curve.svg\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC244 1:59"]
+    },
+    {
+      "name": "two-drawings-a-file-and-a-lower-edge",
+      "demonstrates": "TDC244",
+      "description": "A lower edge beside a file: a file brings its own edges, and this one was ignored.",
+      "dataPath": "data",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" lower=\"0,0 100,20\" src=\"curve.svg\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC244 1:59"]
+    },
+    {
+      "name": "fit-outside-the-value-axis",
+      "demonstrates": "TDC300",
+      "description": "fit= places the drawing on the axis y_range= declares, and this place is above it.",
+      "dataPath": "data",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"curve.svg\" fit=\"200..300\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC300 1:100"]
+    },
+    {
+      "name": "fit-inside-the-value-axis",
+      "description": "The control: the same file, placed between the ends of the axis.",
+      "dataPath": "data",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"curve.svg\" fit=\"20..100\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-drawing-file-with-no-drawing-in-it",
+      "demonstrates": "TDC285",
+      "description": "The file is there and has nothing to read a curve from. Only looking inside tells, so `check` looks, as the run does.",
+      "dataPath": "data",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"blank.svg\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC285 1:84"]
+    },
+    {
+      "name": "spread-beside-a-distribution-drawing",
+      "demonstrates": "TDC285",
+      "description": "A drawing read as a distribution sets the scatter itself. The run refused it and `check` did not.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" points=\"0,0 50,100 100,0\" mode=\"density\" spread=\"5\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC285 1:128"]
+    },
+    {
+      "name": "an-ink-threshold-outside-its-bounds",
+      "demonstrates": "TDC285",
+      "description": "ink_threshold= is a share of brightness, so 1 and above count every pixel as ink.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" points=\"0,0 100,100\" ink_threshold=\"1\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC285 1:115"]
+    },
+    {
+      "name": "a-value-axis-that-is-not-two-numbers",
+      "demonstrates": "TDC285",
+      "description": "y_range= was looked at only for being there. The run refused this one and `check` did not.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" points=\"0,0 100,100\" y_range=\"high\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC285 1:109"]
+    },
+    {
+      "name": "a-poisson-without-its-parameter",
+      "demonstrates": "TDC089",
+      "description": "The note names what a poisson needs, and nothing about the other eight.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" distribution=\"poisson\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC089 1:92"]
+    },
+    {
+      "name": "a-distribution-nobody-knows",
+      "demonstrates": "TDC089",
+      "description": "For a name that is not a distribution the note lists all nine with their parameters.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" distribution=\"cauchy\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC089 1:92"]
+    }
+  ]
+}

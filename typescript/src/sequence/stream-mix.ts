@@ -69,13 +69,16 @@ export function buildMixSeq(
     ),
   );
 
-  const value = lazy(streamId, (i) => {
-    const c = dealt.partAt(i);
-    return c < 0 ? undefined : (caseResolvers[c]?.valueAt(i) ?? '');
-  });
-  const sequence = mixHoldsList(mixSpec)
-    ? { ...value, items: (i: number) => caseResolvers[dealt.partAt(i)]?.itemsAt(i) ?? [] }
-    : value;
+  const sequence: Sequence = {
+    ...lazy(streamId, (i) => {
+      const c = dealt.partAt(i);
+      return c < 0 ? undefined : (caseResolvers[c]?.valueAt(i) ?? '');
+    }),
+    ...(mixHoldsList(mixSpec)
+      ? { items: (i: number) => caseResolvers[dealt.partAt(i)]?.itemsAt(i) ?? [] }
+      : {}),
+    instantAt: (i) => caseResolvers[dealt.partAt(i)]?.instantAt(i),
+  };
   if (flagName === undefined) return { sequence };
 
   // The label reads the SAME deal the value does, so the two cannot disagree on

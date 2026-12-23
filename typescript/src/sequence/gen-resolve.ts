@@ -7,7 +7,7 @@
 import { seekableGen } from '../prng/seekable.js';
 import { buildGenValues, streamCtx, type SequenceBuildOptions } from './build.js';
 import type { SequenceBuildContext } from './context.js';
-import type { GenSpec } from './types.js';
+import type { CellInstant, GenSpec } from './types.js';
 
 /**
  * The context of the one-row build behind row `i` of a column — one definition, because the
@@ -97,7 +97,7 @@ export function resolveGenAnomalyFlagTextAt(
 }
 
 /**
- * The date behind row `i` of a date column, from the very build `resolveGenValueAt` makes —
+ * The date behind row `i` of a column that prints dates, from the very build `resolveGenValueAt` makes —
  * same stream, same row — so the instant an offset measures from is the date whose text the row
  * printed.
  */
@@ -109,9 +109,9 @@ export function resolveGenInstantAt(
   locale: string,
   now: number,
   options: SequenceBuildOptions = {},
-): number | undefined {
+): CellInstant {
   const ctx = oneRowCtx(options, i, seed, streamId);
-  const instants: (number | undefined)[] = [];
+  const instants: CellInstant[] = [];
   buildGenValues(gen, 1, seekableGen(seed, streamId, i), locale, now, ctx, undefined, instants);
   return instants[0];
 }

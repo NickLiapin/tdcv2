@@ -12,20 +12,6 @@ import type { GenSpec } from './types.js';
 import type { SequenceBuildContext } from './context.js';
 import { createPrng } from '../prng/prng.js';
 
-/** Put each drawn instant on the row its value landed on. */
-export function spreadInstants(
-  rows: readonly number[],
-  instants: readonly (number | undefined)[],
-  count: number,
-): (number | undefined)[] {
-  const out = new Array<number | undefined>(count).fill(undefined);
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i];
-    if (row !== undefined) out[row] = instants[i];
-  }
-  return out;
-}
-
 /**
  * `anomaly=`, `missing=` and the formatting layer applied to ONE element of a
  * repeating listed column. The two probability draws come off the row's `#anom`

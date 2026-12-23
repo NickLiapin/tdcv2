@@ -22,7 +22,7 @@
 import type { GeneratorBody } from '../data-pack/generator.js';
 import { resolvePackAddress } from '../data-pack/index.js';
 import type { PackRegistry } from '../data-pack/index.js';
-import { interpolate } from '../processor/interpolate.js';
+import { interpolate, soleReference } from '../processor/interpolate.js';
 import { equalWeights, percentWeights } from '../distribution/deck.js';
 import { type DataSourceOptions } from '../data-source/index.js';
 import type { HttpSession } from '../generators/http-column.js';
@@ -74,8 +74,8 @@ import { pickSequential, sequentialIndex, sequentialList } from './sequential.js
 import { genFormatter } from '../format/transforms.js';
 import type { AttrMap } from '../processor/attrs.js';
 
-import type { GenSpec, Sequence, SequenceRegistry, SequenceSpec } from './types.js';
-import { sequenceValueAt } from './types.js';
+import type { CellInstant, GenSpec, Sequence, SequenceRegistry, SequenceSpec } from './types.js';
+import { sequenceInstantAt, sequenceValueAt } from './types.js';
 import {
   composesOwnValue,
   drawComposed,
@@ -99,17 +99,18 @@ import {
   buildKeyedRepeatLayout,
   buildWalkedRepeat,
 } from './repeat-keyed.js';
-import { ownStream, spreadInstants } from './build-elements.js';
+import { ownStream } from './build-elements.js';
+import { DateKeeper, measuredColumns, NO_DATE, withInstants } from './instants.js';
 import { registerLivedPool } from './group-pool.js';
 import { soleItem, withGenItems } from './list-items.js';
-import { enforceUniqRedrawing } from './enforce-uniq.js';
+import { enforceUniqRedrawing, type Redraw } from './enforce-uniq.js';
 import { enforceEnvDistinct, enforceEnvUniq } from './env-groups.js';
 import { checkEnvUniqCapacity } from './uniq-capacity.js';
 import { poolRefName, type PoolTables } from './pool.js';
 import { poolGroupPicks } from './pool-member.js';
 import { registerPoolRef } from './pool-ref.js';
 import { instantReader } from './date-offset.js';
-import { isRowLocalDerived, offsetSources, rowLocalDerivedValues } from './branch-derived.js';
+import { isRowLocalDerived, rowLocalDerivedValues } from './branch-derived.js';
 import { registerDerivedColumn } from './derived.js';
 import { distributionColumn } from './dist-params.js';
 import { enforceValid } from './pack-valid.js';
@@ -216,8 +217,12 @@ export interface SequenceBuildOptions {
   /** A list column's elements at an absolute row. See `SequenceBuildContext.itemsOf`. */
   readonly itemsOf?: ((name: string, row: number) => readonly string[] | undefined) | undefined;
   /** A sibling column's instants, read lazily — what an offset inside a `<case>` measures from. */
-  readonly instantsOf?:
-    ((name: string) => ((row: number) => number | undefined) | undefined) | undefined;
+  readonly instantsOf?: ((name: string) => ((row: number) => CellInstant) | undefined) | undefined;
+  /**
+   * Columns of this build that somebody outside it measures a date from: a pool's fields, the
+   * column a pack prints. They keep their instants, as the ones measured from inside do.
+   */
+  readonly measured?: ReadonlySet<string> | undefined;
   /** The document's `${{…}}` marker, for a `<data>` written inside a `<case>`. */
   readonly inject?: string | undefined;
   /** Is this name a column? See `SequenceBuildContext.hasColumn`. */
@@ -352,40 +357,38 @@ export function runGenerator(
   locale: string,
   now: number,
   options: SequenceBuildOptions = {},
+  instantsOut?: CellInstant[],
 ): string[] {
   if (body.kind === 'single') {
-    return buildGenValues(body.gen, count, prng, locale, now, {
+    const alone: SequenceBuildContext = {
       regexMaxLength: options.regexMaxLength,
       dataSources: options.dataSources ?? {},
       packs: options.packs,
       fileRowLinks: new Map<string, LinkedFileRowPlan>(),
       perRow: options.perRow,
-    });
+    };
+    return buildGenValues(body.gen, count, prng, locale, now, alone, undefined, instantsOut);
   }
 
+  // A body that prints one column and nothing else prints that column's date.
+  const dated = instantsOut && soleReference(body.output, body.inject);
   // The pack's own marker, for the texts of its cases as for its output: never the config's.
-  const own = { ...options, inject: body.inject };
+  const own = {
+    ...options,
+    inject: body.inject,
+    measured: dated === undefined ? undefined : new Set([dated]),
+  };
   const registry = buildSequences(body.sequences, count, prng, locale, now, own);
   enforceValid(body, registry, count, prng, locale, now, own);
   const out: string[] = new Array<string>(count);
   for (let i = 0; i < count; i++) {
     out[i] = interpolate(body.output, body.inject, i, registry);
   }
+  const printed = dated === undefined ? undefined : registry[dated];
+  for (let i = 0; instantsOut && printed && i < count; i++) {
+    instantsOut[i] = sequenceInstantAt(printed, i);
+  }
   return out;
-}
-
-/**
- * The date columns some offset measures from, by name.
- *
- * A date's cell holds a RENDERING — `02/03/2026` in an en locale, `03.02.2026`
- * in a ru one — and reading a date back out of that is a guess. So a column
- * another one is measured from keeps what it actually generated, and the offset
- * works from the value rather than from its spelling. Only the named columns do:
- * a config with no offset in it allocates nothing extra. An offset inside a
- * `<case>` or an `if=` branch counts too — see `offsetSources`.
- */
-function instantColumnsOf(specs: readonly SequenceSpec[]): ReadonlySet<string> {
-  return offsetSources(specs);
 }
 
 export function buildSequences(
@@ -420,7 +423,10 @@ export function buildSequences(
       return seq ? instantReader(seq) : undefined;
     },
     inject: options.inject,
-    instantColumns: instantColumnsOf(options.siblings ?? specs),
+    instantColumns: new Set([
+      ...measuredColumns(options.siblings ?? specs),
+      ...(options.measured ?? []),
+    ]),
   };
 
   // Before a single row exists: can the uniq groups cover `count` at all? The
@@ -555,6 +561,8 @@ export function buildSequences(
       // counted among the unnamed ones only. Numbering them any other way keys
       // the same cell differently in the two engines.
       let unnamed = 0;
+      const dates = new DateKeeper(ctx.instantColumns, spec.name);
+      const sole = soleItem(spec.items);
       const { composed, fields: produced } = drawComposed(
         spec.items,
         applicableCount,
@@ -572,28 +580,42 @@ export function buildSequences(
                 locale,
                 withRows(specCtx, streamId, rows),
               )
-            : buildGenValues(item.gen, n, prng, locale, now, withRows(specCtx, streamId, rows));
+            : buildGenValues(
+                item.gen,
+                n,
+                prng,
+                locale,
+                now,
+                withRows(specCtx, streamId, rows),
+                undefined,
+                item.kind === 'field'
+                  ? dates.ofField(item.name)
+                  : item.gen === sole
+                    ? dates.ofValue()
+                    : undefined,
+              );
         },
       );
 
       if (spec.distinctGroups && applicableCount > 0) {
-        enforceDistinct(spec, produced, rows, prng, locale, now, specCtx);
+        enforceDistinct(spec, produced, rows, prng, locale, now, specCtx, dates.fields);
       }
 
       if (uniqFields(spec).length > 0 && applicableCount > 0) {
-        enforceUniqRedrawing(spec, produced, applicableCount, (gen, n) =>
-          buildGenValues(gen, n, prng, locale, now, specCtx),
-        );
+        const redraw: Redraw = (gen, n, kept) =>
+          buildGenValues(gen, n, prng, locale, now, specCtx, undefined, kept);
+        enforceUniqRedrawing(spec, produced, applicableCount, redraw, dates.fields);
       }
 
       if (composesOwnValue(spec.items)) {
         const own = assembleAt(spec.name, rows, composed, count);
-        registry[spec.name] = withGenItems(soleItem(spec.items), own);
+        registry[spec.name] = withInstants(withGenItems(sole, own), rows, dates.value);
       }
       const gens = fieldGens(spec);
       for (const [fieldName, values] of produced) {
         const key = `${spec.name}.${fieldName}`;
-        registry[key] = withGenItems(gens.get(fieldName), assembleAt(key, rows, values, count));
+        const column = withGenItems(gens.get(fieldName), assembleAt(key, rows, values, count));
+        registry[key] = withInstants(column, rows, dates.fields.get(fieldName));
       }
       continue;
     }
@@ -606,6 +628,7 @@ export function buildSequences(
       const rows = rowsIn(mask);
       const applicableCount = rows.length;
       const produced = new Map<string, string[]>();
+      const dates = new DateKeeper(ctx.instantColumns, spec.name);
       for (const field of spec.gens) {
         produced.set(
           field.name,
@@ -618,25 +641,28 @@ export function buildSequences(
                 locale,
                 now,
                 withRows(specCtx, `${spec.name}.${field.name}`, rows),
+                undefined,
+                dates.ofField(field.name),
               ),
         );
       }
       // `<distinct>` groups: repair collisions per row (see enforceDistinct).
       // Runs after all initial draws so the base PRNG stream is unchanged.
       if (spec.distinctGroups && applicableCount > 0) {
-        enforceDistinct(spec, produced, rows, prng, locale, now, specCtx);
+        enforceDistinct(spec, produced, rows, prng, locale, now, specCtx, dates.fields);
       }
       // `uniq="true"`: rearrange the field columns so every row's tuple is
       // unique across the dataset. Errors before output if infeasible.
       if (spec.uniq && applicableCount > 0) {
-        enforceUniqRedrawing(spec, produced, applicableCount, (gen, n) =>
-          buildGenValues(gen, n, prng, locale, now, specCtx),
-        );
+        const redraw: Redraw = (gen, n, kept) =>
+          buildGenValues(gen, n, prng, locale, now, specCtx, undefined, kept);
+        enforceUniqRedrawing(spec, produced, applicableCount, redraw, dates.fields);
       }
       for (const field of spec.gens) {
         const key = `${spec.name}.${field.name}`;
         const values = produced.get(field.name) ?? [];
-        registry[key] = withGenItems(field.gen, assembleAt(key, rows, values, count));
+        const column = withGenItems(field.gen, assembleAt(key, rows, values, count));
+        registry[key] = withInstants(column, rows, dates.fields.get(field.name));
       }
       continue;
     }
@@ -682,6 +708,7 @@ export function buildSequences(
         const rows = rowsIn(mask);
         const applicableCount = rows.length;
         const flags: string[] = [];
+        const dates = new DateKeeper(ctx.instantColumns, spec.name);
         const produced =
           applicableCount === 0
             ? []
@@ -693,9 +720,10 @@ export function buildSequences(
                 now,
                 withRows(specCtx, spec.name, rows),
                 flags,
+                dates.ofValue(),
               );
         const column = assembleAt(spec.name, rows, produced, count);
-        registry[spec.name] = withGenItems(spec.gen, column);
+        registry[spec.name] = withInstants(withGenItems(spec.gen, column), rows, dates.value);
         registry[flagName] = assembleAt(flagName, rows, flags, count);
       } else {
         registry[spec.name] = withGenItems(
@@ -795,12 +823,14 @@ function materializeSimple(
   const mask = computeParentMask(spec, registry, count);
   const rows = rowsIn(mask);
   const applicableCount = rows.length;
+  const dates = new DateKeeper(ctx.instantColumns, spec.name);
 
   // A template whose `value` interpolates a sibling field (`common.vehicle.model.${{Brand}}`)
   // resolves its address per row from the registry — the child pack is the one the
   // parent named on that row. Each row draws from its own keyed stream, so the streaming
   // engines build the same row the same way.
   if (gen.type === 'template' && isDynamicTemplateValue(gen.attrs['value'] ?? '')) {
+    const instants = dates.ofValue();
     const produced = buildDynamicTemplateValues(
       gen,
       spec.name,
@@ -810,8 +840,9 @@ function materializeSimple(
       locale,
       now,
       ctx,
+      instants,
     );
-    return assembleAt(spec.name, rows, produced, count);
+    return withInstants(assembleAt(spec.name, rows, produced, count), rows, instants);
   }
 
   // `uniq="true"` on a simple sequence: a draw WITHOUT REPLACEMENT. A single
@@ -835,12 +866,9 @@ function materializeSimple(
     return assembleAt(spec.name, rows, produced, count);
   }
 
-  // A column some `<gen type="date" of="…">` measures from keeps the instant it
-  // generated beside the text it renders. Nothing else asks, so nothing else
-  // allocates — and the array is built in the compacted order `produced` is in,
-  // then spread over the real rows by `assembleAt`, exactly like the values.
-  const wantsInstants = gen.type === 'date' && ctx.instantColumns?.has(spec.name) === true;
-  const instants: (number | undefined)[] | undefined = wantsInstants ? [] : undefined;
+  // Built in the compacted order `produced` is in, then spread over the real rows,
+  // exactly like the values.
+  const instants = dates.ofValue();
 
   const produced =
     applicableCount === 0
@@ -856,17 +884,7 @@ function materializeSimple(
           instants,
         );
 
-  const sequence = assembleAt(spec.name, rows, produced, count);
-  // Attach the instants only if the build actually filled them for every row.
-  //
-  // A sink that was asked for and left empty is NOT "this column has no date on any row" —
-  // it is "this build never wrote one", and the two answers are opposite. Reading an empty
-  // sink as the first gave a silent empty column for a walked axis and for a repeating date,
-  // from configs that were right; refusing to attach gives the text reading instead, which
-  // either works or names the problem out loud. Any path added later that forgets the sink
-  // now degrades the same safe way.
-  const filled = instants?.length === applicableCount;
-  return filled ? { ...sequence, instants: spreadInstants(rows, instants, count) } : sequence;
+  return withInstants(assembleAt(spec.name, rows, produced, count), rows, instants);
 }
 
 /**
@@ -898,6 +916,8 @@ function enforceDistinct(
   locale: string,
   now: number,
   ctx: SequenceBuildContext,
+  /** The dates behind the fields measured from; a field drawn again takes the new draw's. */
+  instants: ReadonlyMap<string, CellInstant[]>,
 ): void {
   // Keyed by the seed alone: a compound column has no stream of its own to name, and each
   // attempt below names one for its field.
@@ -932,7 +952,10 @@ function enforceDistinct(
           const stream = `${spec.name}.${fieldName}#d${String(attempts)}`;
           const draw = keyed ? seekableGen(keyed.seed, stream, row) : prng;
           const oneRow = keyed ? redrawCtx(ctx, row, stream) : ctx;
-          value = buildGenValues(gen, 1, draw, locale, now, oneRow)[0] ?? '';
+          const dates = instants.get(fieldName);
+          const one: CellInstant[] | undefined = dates && [];
+          value = buildGenValues(gen, 1, draw, locale, now, oneRow, undefined, one)[0] ?? '';
+          if (dates) dates[i] = one?.[0];
         }
         values[i] = value;
         seen.add(value);
@@ -995,7 +1018,7 @@ export function buildGenValues(
   now: number,
   ctx: SequenceBuildContext,
   flagTextOut?: string[],
-  instantsOut?: (number | undefined)[],
+  instantsOut?: CellInstant[],
 ): string[] {
   // A formula or a date offset in a branch reads the row's own columns; it has
   // nothing to lay out and nothing of the per-row draw below to share.
@@ -1017,7 +1040,7 @@ export function buildGenValues(
       // One row's instant lands at index 0 of its own scratch: the recursive
       // call knows nothing of `i`, and reusing `instantsOut` here would have
       // every row overwrite slot 0 before it was copied out.
-      const one: (number | undefined)[] | undefined = instantsOut ? [] : undefined;
+      const one: CellInstant[] | undefined = instantsOut ? [] : undefined;
       const row = ctx.rows ? (ctx.rows[i] ?? i) : i;
       // The one-row build carries the row it IS. Without this the inner call
       // sees the whole `rows` array and reads position 0 out of it, so anything
@@ -1100,7 +1123,7 @@ function buildGenValuesOnce(
   ctx: SequenceBuildContext,
   anomalyFlagsOut?: boolean[],
   rowKeyed = false,
-  instantsOut?: (number | undefined)[],
+  instantsOut?: CellInstant[],
 ): string[] {
   const values = buildGenValuesRaw(gen, count, prng, locale, now, ctx, instantsOut);
   // A column built whole — an inline type, a pack, a file, a body's share — keys its two
@@ -1152,7 +1175,7 @@ function buildGenValuesOnce(
   if (beforeMissing) {
     for (let i = 0; i < count; i++) {
       if (withMissing[i] === beforeMissing[i]) continue;
-      if (instantsOut) instantsOut[i] = undefined;
+      if (instantsOut?.[i] !== undefined) instantsOut[i] = NO_DATE;
       if (anomalyFlagsOut) anomalyFlagsOut[i] = false;
     }
   }
@@ -1168,7 +1191,7 @@ function buildGenValuesRaw(
   locale: string,
   now: number,
   ctx: SequenceBuildContext,
-  instantsOut?: (number | undefined)[],
+  instantsOut?: CellInstant[],
 ): string[] {
   // order="sequential": emit list/file values in order (looping), ignoring the
   // random pick and any `percent`. Row i → element i mod N.
@@ -1274,7 +1297,7 @@ function buildGenValuesRaw(
         const columnStream = ctx.columnStreamId ?? ctx.streamId ?? '';
         const bodySeed =
           `${columnSeed}|${columnStream}` + (bodyRow === undefined ? '' : `|${String(bodyRow)}`);
-        return packBodyValues(gen, packEntry.generator, count, prng, locale, now, ctx, {
+        const body: SequenceBuildOptions = {
           regexMaxLength: ctx.regexMaxLength,
           dataSources: ctx.dataSources,
           packs: ctx.packs,
@@ -1285,7 +1308,9 @@ function buildGenValuesRaw(
           // a body that planned per row on top of that would draw from a
           // different stream than the salt intends.
           perRow: ctx.perRow,
-        });
+        };
+        const { generator } = packEntry;
+        return packBodyValues(gen, generator, count, prng, locale, now, ctx, body, instantsOut);
       }
       if (packEntry?.values) {
         // A WEIGHTED pack is drawn to an exact Hamilton quota — the same path
@@ -1310,7 +1335,9 @@ function buildGenValuesRaw(
       }
       const out: string[] = [];
       for (let i = 0; i < count; i++) {
-        out.push(source(prng, gen.attrs, locale, now));
+        const one: CellInstant[] | undefined = instantsOut && [];
+        out.push(source(prng, gen.attrs, locale, now, one));
+        if (instantsOut) instantsOut[i] = one?.[0];
       }
       return out;
     }

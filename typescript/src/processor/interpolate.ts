@@ -143,6 +143,15 @@ export function hasInterpolation(text: string, inject: string): boolean {
   return segments.some((s) => typeof s !== 'string');
 }
 
+/**
+ * The one column `text` prints and nothing else — `${{Name}}`, filters and all — or undefined when
+ * it holds anything more.
+ */
+export function soleReference(text: string, inject: string): string | undefined {
+  const [only, ...more] = compileTemplate(text, inject);
+  return more.length === 0 && typeof only === 'object' ? only.name : undefined;
+}
+
 /** A `NAME | filter | filter…` reference inside `${{…}}`. */
 interface Filter {
   readonly kind: string;

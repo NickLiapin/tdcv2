@@ -17,16 +17,19 @@ import { caseDataReader } from '../processor/interpolate.js';
 import { assembleAt, computeParentMask, rowsIn } from './assemble.js';
 import { buildGenValues } from './build.js';
 import type { SequenceBuildContext } from './context.js';
-import {
-  isSolePart,
-  listSeparator,
-  mixHoldsList,
-  type Separator,
-  withItems,
-} from './list-items.js';
+import { type CellNotes, freshNotes, moveNote, noteSeparators, partNotes } from './cell-notes.js';
+import { withInstants } from './instants.js';
+import { mixHoldsList, type Separator, withItems } from './list-items.js';
 
 import { absoluteRow, layoutDeck, layoutDraws, withRows } from './per-row.js';
-import type { CaseSpec, MixSpec, Sequence, SequenceRegistry, SequenceSpec } from './types.js';
+import type {
+  CaseSpec,
+  CellInstant,
+  MixSpec,
+  Sequence,
+  SequenceRegistry,
+  SequenceSpec,
+} from './types.js';
 import { buildNestedSwitchValues } from './switch-build.js';
 
 /**
@@ -51,6 +54,7 @@ export function materializeMixSequence(
   const flagName = mixSpec.attrs['flag'];
   const flags: boolean[] | undefined = flagName ? [] : undefined;
   const separators: Separator[] | undefined = mixHoldsList(mixSpec) ? [] : undefined;
+  const instants: CellInstant[] | undefined = ctx.instantColumns?.has(spec.name) ? [] : undefined;
 
   const produced =
     applicableCount === 0
@@ -66,10 +70,10 @@ export function materializeMixSequence(
           // `<switch>` it replaced. Both engines must spell it the same way.
           withRows(ctx, `${spec.name}#switch`, rows),
           flags,
-          separators,
+          { separators, instants },
         );
 
-  const values = assembleAt(spec.name, rows, produced, count);
+  const values = withInstants(assembleAt(spec.name, rows, produced, count), rows, instants);
   const separatorOf = new Map(separators && rows.map((row, i) => [row, separators[i]]));
   const sequence = separators ? withItems(values, (row) => separatorOf.get(row)) : values;
   if (flagName === undefined || flags === undefined) return { sequence };
@@ -127,14 +131,14 @@ function buildKeyedMixValues(
   now: number,
   ctx: SequenceBuildContext,
   flagsOut: boolean[] | undefined,
-  separatorsOut: Separator[] | undefined,
+  notesOut: CellNotes | undefined,
 ): string[] {
   const out = new Array<string>(mixRows.length).fill('');
   const dealt = dealCases(mixSpec, mixRows.length, { seed, streamId }, ctx, flagsOut);
   mixSpec.cases.forEach((caseSpec, c) => {
     const positions = dealt[c] ?? [];
     if (positions.length === 0) return;
-    const separators: Separator[] | undefined = separatorsOut && [];
+    const notes = freshNotes(notesOut);
     const values = buildKeyedCaseValues(
       caseSpec,
       positions.map((i) => mixRows[i] ?? i),
@@ -144,11 +148,11 @@ function buildKeyedMixValues(
       locale,
       now,
       ctx,
-      separators,
+      notes,
     );
     positions.forEach((position, local) => {
       out[position] = values[local] ?? '';
-      if (separatorsOut) separatorsOut[position] = separators?.[local];
+      moveNote(notes, local, notesOut, position);
     });
   });
   return out;
@@ -164,7 +168,7 @@ function buildKeyedCaseValues(
   locale: string,
   now: number,
   ctx: SequenceBuildContext,
-  separatorsOut: Separator[] | undefined,
+  notesOut: CellNotes | undefined,
 ): string[] {
   const size = rows.length;
   const out = new Array<string>(size).fill('');
@@ -173,14 +177,16 @@ function buildKeyedCaseValues(
   // key the same part under a different name.
   caseSpec.parts.forEach((part, p) => {
     const id = `${streamId}#p${String(p)}`;
-    // Only a part that is the whole value can make it a list.
-    const separators = isSolePart(caseSpec, part) ? separatorsOut : undefined;
+    // Only a part that is the whole value can say what the value is.
+    const notes = partNotes(notesOut, caseSpec, part);
     let values: readonly string[];
     if (part.kind === 'data') {
       values = dataPartValues(part.text, ctx, size, (i) => rows[i] ?? i);
     } else if (part.kind === 'gen') {
-      values = buildGenValues(part.gen, size, prng, locale, now, withRows(ctx, id, rows));
-      for (let i = 0; separators && i < size; i++) separators[i] = listSeparator(part.gen);
+      const over = withRows(ctx, id, rows);
+      const dates = notes?.instants;
+      values = buildGenValues(part.gen, size, prng, locale, now, over, undefined, dates);
+      noteSeparators(notes, part.gen, size);
     } else if (part.kind === 'mix') {
       values = buildKeyedMixValues(
         part.mixSpec,
@@ -192,7 +198,7 @@ function buildKeyedCaseValues(
         now,
         ctx,
         undefined,
-        separators,
+        notes,
       );
     } else {
       // A nested <switch> reads its subject over the rows of the case it sits
@@ -204,7 +210,7 @@ function buildKeyedCaseValues(
         locale,
         now,
         withRows(ctx, id, rows),
-        separators,
+        notes,
       );
     }
     for (let i = 0; i < size; i++) out[i] = `${out[i] ?? ''}${values[i] ?? ''}`;
@@ -216,7 +222,7 @@ function buildKeyedCaseValues(
  * `flagsOut`, when given, records for each row whether the case selected for it
  * carries `anomaly="true"` — the ground-truth label behind `<mix flag="NAME">`.
  * It reflects the SELECTION, so the label and the value can never disagree.
- * `separatorsOut`, when given, records what joins the list each row got (see `list-items.ts`).
+ * `notesOut`, when given, records what else is known of each row's value (see `cell-notes.ts`).
  */
 export function buildMixValues(
   mixSpec: MixSpec,
@@ -226,7 +232,7 @@ export function buildMixValues(
   now: number,
   ctx: SequenceBuildContext,
   flagsOut?: boolean[],
-  separatorsOut?: Separator[],
+  notesOut?: CellNotes,
 ): string[] {
   if (count === 0) return [];
   const cases = mixSpec.cases;
@@ -250,7 +256,7 @@ export function buildMixValues(
       now,
       ctx,
       flagsOut,
-      separatorsOut,
+      notesOut,
     );
   }
 
@@ -260,11 +266,11 @@ export function buildMixValues(
     const indexes = dealt[c] ?? [];
     if (indexes.length === 0) return;
     const n = indexes.length;
-    const separators: Separator[] | undefined = separatorsOut && [];
-    const caseValues = buildCaseValues(currentCase, n, prng, locale, now, ctx, separators);
+    const notes = freshNotes(notesOut);
+    const caseValues = buildCaseValues(currentCase, n, prng, locale, now, ctx, notes);
     indexes.forEach((targetIndex, i) => {
       out[targetIndex] = caseValues[i] ?? '';
-      if (separatorsOut) separatorsOut[targetIndex] = separators?.[i];
+      moveNote(notes, i, notesOut, targetIndex);
     });
   });
   return out;
@@ -277,11 +283,11 @@ export function buildCaseValues(
   locale: string,
   now: number,
   ctx: SequenceBuildContext,
-  separatorsOut?: Separator[],
+  notesOut?: CellNotes,
 ): string[] {
   const out: string[] = new Array<string>(count).fill('');
   caseSpec.parts.forEach((part, p) => {
-    const separators = isSolePart(caseSpec, part) ? separatorsOut : undefined;
+    const notes = partNotes(notesOut, caseSpec, part);
     // Each part draws on a stream of its own, numbered among ALL the parts —
     // literals included, because the streaming engine numbers them off the same
     // array. A case with no column name of its own (an inline mix inside a pack
@@ -292,14 +298,15 @@ export function buildCaseValues(
     if (part.kind === 'data') {
       values = dataPartValues(part.text, ctx, count, (i) => absoluteRow(ctx, i));
     } else if (part.kind === 'gen') {
-      values = buildGenValues(part.gen, count, prng, locale, now, partCtx);
-      for (let i = 0; separators && i < count; i++) separators[i] = listSeparator(part.gen);
+      const dates = notes?.instants;
+      values = buildGenValues(part.gen, count, prng, locale, now, partCtx, undefined, dates);
+      noteSeparators(notes, part.gen, count);
     } else if (part.kind === 'mix') {
       const { mixSpec } = part;
-      values = buildMixValues(mixSpec, count, prng, locale, now, partCtx, undefined, separators);
+      values = buildMixValues(mixSpec, count, prng, locale, now, partCtx, undefined, notes);
     } else {
       const { switchSpec } = part;
-      values = buildNestedSwitchValues(switchSpec, count, prng, locale, now, partCtx, separators);
+      values = buildNestedSwitchValues(switchSpec, count, prng, locale, now, partCtx, notes);
     }
 
     for (let i = 0; i < count; i++) {

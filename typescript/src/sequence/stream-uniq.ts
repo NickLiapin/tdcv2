@@ -8,7 +8,7 @@
 
 import { repairExactUniq } from './exact-uniq.js';
 import { sequenceValueAt } from './index.js';
-import { movedItems } from './list-items.js';
+import { movedCells } from './settled-cells.js';
 import type { UniqArrangement } from './build.js';
 import type { Sequence, SequenceBuildOptions, SequenceSpec } from './index.js';
 
@@ -167,7 +167,7 @@ export function applyEnvUniq(
             },
           }
         : seq;
-    registry[name] = movedItems(original, settled, () =>
+    registry[name] = movedCells(original, settled, () =>
       Object.keys(moved)
         .map(Number)
         .sort((a, b) => a - b),

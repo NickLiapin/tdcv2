@@ -13,7 +13,7 @@ import { computeParentMask, parentRowFilter } from './assemble.js';
 import { memberPicker } from './pool-member.js';
 import { type PoolTables } from './pool.js';
 import type { RowPoolAccess } from './row-pool.js';
-import type { Sequence, SequenceSpec } from './types.js';
+import type { CellInstant, Sequence, SequenceSpec } from './types.js';
 import type { MemberPicker } from './pool-member.js';
 import type { PoolTable } from './pool.js';
 
@@ -54,6 +54,9 @@ export function registerPoolRef(
         ...(lived.listFields.has(field)
           ? { items: (i: number) => (mask[i] ? memberAt(i, field)?.items() : undefined) ?? [] }
           : {}),
+        ...(lived.measured?.has(field) === true
+          ? { instantAt: (i: number) => (mask[i] ? memberAt(i, field)?.instant() : undefined) }
+          : {}),
       };
     }
     return;
@@ -83,11 +86,15 @@ export function registerPoolRef(
     }
     const key = `${spec.name}.${field}`;
     const list = table.lists?.[field];
+    const instantOf = table.instants?.[field];
     registry[key] = {
       name: key,
       values,
       ...(list
         ? { items: (i: number) => (mask[i] ? list(members[i] ?? -1) : undefined) ?? [] }
+        : {}),
+      ...(instantOf
+        ? { instantAt: (i: number) => (mask[i] ? instantOf(members[i] ?? -1) : undefined) }
         : {}),
     };
   }
@@ -121,11 +128,14 @@ export function lazyPoolRefColumns(
     key: string,
     at: (i: number) => string | undefined,
     items: ((i: number) => readonly string[] | undefined) | undefined,
+    instantAt: ((i: number) => CellInstant) | undefined,
   ): Sequence => ({
     name: key,
     values: [],
     resolve: keep ? (i: number) => (keep(i) ? at(i) : undefined) : at,
     ...(items ? { items: (i: number) => (keep?.(i) === false ? undefined : items(i)) ?? [] } : {}),
+    // A row outside the parent's rows prints nothing, and an offset asks for its date no more.
+    ...(instantAt ? { instantAt } : {}),
   });
   const lived = registry[poolName]?.rowPool;
   if (lived?.group === true) {
@@ -137,6 +147,7 @@ export function lazyPoolRefColumns(
         key,
         (i) => memberAt(i, field)?.value,
         lived.listFields.has(field) ? (i) => memberAt(i, field)?.items() : undefined,
+        lived.measured?.has(field) === true ? (i) => memberAt(i, field)?.instant() : undefined,
       );
     }
     return columns;
@@ -150,10 +161,12 @@ export function lazyPoolRefColumns(
   for (const field of table.fields) {
     const key = `${spec.name}.${field}`;
     const list = table.lists?.[field];
+    const instantOf = table.instants?.[field];
     columns[key] = columnOf(
       key,
       (i) => table.columns[field]?.[memberAt(i)] ?? '',
       list && ((i) => list(memberAt(i))),
+      instantOf && ((i) => instantOf(memberAt(i))),
     );
   }
   return columns;
@@ -204,10 +217,11 @@ function distinctMembers(
   }
 }
 
-/** One field of the member a row took: its text, and its elements when it holds a list. */
+/** One field of the member a row took: its text, its elements when it holds a list, its date. */
 interface MemberCell {
   readonly value: string;
   readonly items: () => readonly string[] | undefined;
+  readonly instant: () => CellInstant;
 }
 
 /**
@@ -245,6 +259,10 @@ function groupMemberAt(
     }
     if (last === undefined) return undefined;
     const { table, m } = last;
-    return { value: table.columns[field]?.[m] ?? '', items: () => table.lists?.[field]?.(m) };
+    return {
+      value: table.columns[field]?.[m] ?? '',
+      items: () => table.lists?.[field]?.(m),
+      instant: () => table.instants?.[field]?.(m),
+    };
   };
 }

@@ -13,7 +13,7 @@ import { buildGenValues } from './build.js';
 import type { SequenceBuildContext } from './context.js';
 import { branchesHoldList, listSeparator, withItems } from './list-items.js';
 import { withRows } from './per-row.js';
-import type { CondBranch, Sequence, SequenceRegistry, SequenceSpec } from './types.js';
+import type { CellInstant, CondBranch, Sequence, SequenceRegistry, SequenceSpec } from './types.js';
 
 /**
  * Conditional sequence (in-memory / Engine 1): per row pick the FIRST branch
@@ -55,6 +55,9 @@ export function materializeConditional(
     winners[i] = k;
     if (k >= 0) won[k]?.push(i);
   }
+  const instants = ctx.instantColumns?.has(spec.name)
+    ? new Array<CellInstant>(count).fill(undefined)
+    : undefined;
   const built = branches.map((b, k) => {
     const flagName = (b.gen.attrs['anomaly_flag'] ?? '').trim();
     const rows = won[k] ?? [];
@@ -62,6 +65,7 @@ export function materializeConditional(
     const flags = new Map<number, string>();
     if (rows.length > 0) {
       const flagTexts: string[] | undefined = flagName === '' ? undefined : [];
+      const drawn: CellInstant[] | undefined = instants && [];
       const produced = buildGenValues(
         b.gen,
         rows.length,
@@ -70,9 +74,11 @@ export function materializeConditional(
         now,
         withRows(ctx, `${spec.name}#if${String(k)}`, rows),
         flagTexts,
+        drawn,
       );
       rows.forEach((row, i) => {
         values.set(row, produced[i] ?? '');
+        if (instants) instants[row] = drawn?.[i];
         if (flagTexts) flags.set(row, flagTexts[i] ?? 'false');
       });
     }
@@ -105,7 +111,7 @@ export function materializeConditional(
     }
   }
 
-  const column: Sequence = { name: spec.name, values };
+  const column: Sequence = { name: spec.name, values, ...(instants ? { instants } : {}) };
   const separators = branches.map((b) => listSeparator(b.gen));
   return {
     // The branch a row took says whether the row holds a list, and what joins it.

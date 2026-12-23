@@ -17,12 +17,16 @@ import type { AttrMap } from '../processor/attrs.js';
 /**
  * Given a dotted template path + runtime attributes, produce the string
  * value for one cell. Clock injection lets tests freeze dates.
+ *
+ * A source that prints a date puts the instant it printed at index 0 of `instantsOut`, when one is
+ * given, so that a date offset measures from the date and not from its spelling.
  */
 export type TemplateSource = (
   prng: () => number,
   attrs: AttrMap,
   locale: string,
   now: number,
+  instantsOut?: (number | undefined)[],
 ) => string;
 
 /**

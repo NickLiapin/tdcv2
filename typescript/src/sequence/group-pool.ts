@@ -28,6 +28,7 @@
 import { evaluateIf } from '../expr/evaluate.js';
 import { seekableInt } from '../prng/seekable.js';
 import type { SequenceBuildOptions } from './build.js';
+import { measuredColumns, measuredFields } from './instants.js';
 import { buildPoolTable } from './pool-build.js';
 import { PoolUniqError } from './pool-ref.js';
 import type { PoolTable } from './pool.js';
@@ -98,6 +99,9 @@ export function groupPoolAccess(
 ): GroupPoolAccess {
   const seed = options.seed ?? '';
   const pools = options.pools ?? {};
+  // What the members measure from in the row, and what the rows measure from in a member.
+  const read = measuredColumns(spec.specs);
+  const measured = measuredFields(spec.name, specs, measuredColumns(specs));
   const memberOptions: SequenceBuildOptions = {
     regexMaxLength: options.regexMaxLength,
     dataSources: options.dataSources,
@@ -167,7 +171,7 @@ export function groupPoolAccess(
     for (const name of above) {
       const seq = registry[name];
       if (!seq) continue;
-      outer[name] = outerColumn(seq, row, size);
+      outer[name] = outerColumn(seq, row, size, read.has(name));
     }
     return outer;
   };
@@ -188,6 +192,7 @@ export function groupPoolAccess(
         ...memberOptions,
         pools,
         outer: outerAt(readRow, size),
+        measured,
       });
     } catch (error) {
       if (!(error instanceof PoolUniqError)) throw error;
@@ -202,6 +207,7 @@ export function groupPoolAccess(
     maxMembers: rowPoolMaxMembers(spec, specs),
     fields: rowPoolFields(spec, pools),
     listFields: rowPoolListFields(spec, pools),
+    measured,
     tableAt,
     // Asked of the row itself, not by comparing two keys: under renew= that would walk back to
     // the previous row's group start and spoil the forward walk `startOf` keeps.

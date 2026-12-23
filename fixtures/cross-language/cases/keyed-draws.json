@@ -42,6 +42,22 @@
         "Carlow/MI",
         "Carlow/MI"
       ]
+    },
+    {
+      "name": "a-pack-chosen-by-the-row-draws-its-own-value",
+      "description": "The address comes from another column, and the pack behind it computes its value from sequences of its own, one of them a second pack. Every row is a draw of its own: the same address on two rows is not the same value twice, inside the second pack either. Column `Same` names one of the packs directly and is there for comparison.",
+      "dataPath": "data",
+      "config": "<tdc><env count=\"8\" seed=\"demo\" local=\"en\" mode=\"memory\"><sequence name=\"K\"><gen type=\"text\" value=\"code,mail\"/></sequence><sequence name=\"A\"><gen type=\"template\" value=\"common.demo.by_row_${{K}}\"/></sequence><sequence name=\"Same\"><gen type=\"template\" value=\"common.demo.by_row_mail\"/></sequence></env><block><line><data>${{A}} | ${{Same}}</data></line></block></tdc>",
+      "expected": [
+        "3404-x | eert@3156-y[p] of 8",
+        "btrr@3654-z[] of 8 | jvyg@7775-x[p] of 8",
+        "2270-z | euye@5075-z[q] of 8",
+        "9308-x | mpth@6939-x[r] of 8",
+        "3914-z | eycy@6128-y[q] of 8",
+        "ubid@0627-x[] of 8 | aade@9564-z[r] of 8",
+        "vqzg@5983-x[q] of 8 | fida@4280-x[q] of 8",
+        "rssw@7365-y[r] of 8 | auyq@6463-y[r] of 8"
+      ]
     }
   ]
 }

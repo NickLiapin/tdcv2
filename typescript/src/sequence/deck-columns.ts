@@ -27,7 +27,7 @@ import { runGenerator, type SequenceBuildOptions } from './build.js';
 import type { SequenceBuildContext } from './context.js';
 import { absoluteRow, keyedDraws, layoutDeck, layoutDraws } from './per-row.js';
 import { pinLength, wholeColumnPackBody } from './stream-weighted.js';
-import type { GenSpec } from './types.js';
+import type { CellInstant, GenSpec } from './types.js';
 
 /**
  * An `increment`/`decrement` column. Inside a group it counts the group's rows as
@@ -166,11 +166,11 @@ export function packBodyValues(
   now: number,
   ctx: SequenceBuildContext,
   options: SequenceBuildOptions,
+  instantsOut?: CellInstant[],
 ): string[] {
   const whole = body.kind === 'single' ? wholeColumnPackBody(gen, ctx.packs, locale) : undefined;
   // The body's `_total` and `_last` speak for the run, however few rows it is built over.
-  return runGenerator(whole ? { kind: 'composed', ...whole } : body, count, prng, locale, now, {
-    ...options,
-    runTotal: ctx.total ?? count,
-  });
+  const parts = whole ? { kind: 'composed' as const, ...whole } : body;
+  const inRun = { ...options, runTotal: ctx.total ?? count };
+  return runGenerator(parts, count, prng, locale, now, inRun, instantsOut);
 }

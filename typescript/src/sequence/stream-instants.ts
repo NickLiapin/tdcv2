@@ -2,47 +2,43 @@
  * The instants of a streaming date column that another column measures from.
  *
  * The in-memory engine keeps them in an array beside the text. A streaming column has no array,
- * so it answers row by row: a drawn date rebuilds the row's draw with the dates kept, a walked
- * axis reads its own step. A cell `missing=` blanked has no date, as in memory.
+ * so it answers row by row and only when asked: a drawn date rebuilds the row's draw with the date
+ * kept (`resolveGenInstantAt`), a walked axis reads its own step, a pack body asks the column it
+ * prints. Most columns are never asked, and then this costs a closure.
  */
 
-import { dateAxis } from '../generators/date.js';
-import { toEpochMillis } from '../date/index.js';
-import { resolveGenInstantAt } from './gen-resolve.js';
-import { sequentialIndex } from './sequential.js';
 import type { SequenceBuildOptions } from './build.js';
-import { sequenceValueAt, type Sequence, type SequenceSpec } from './types.js';
+import { NO_DATE } from './instants.js';
+import { blankedRow, type RawAt } from './stream-anomaly.js';
+import type { CellInstant, GenSpec, Sequence } from './types.js';
 
-/** `seq` with `instantAt` when it is a date column one of `sources` names; unchanged otherwise. */
-export function withLazyInstants(
-  spec: SequenceSpec,
+/** Can a cell of this generator be a date: a drawn one, or a template that prints one? */
+export function printsDate(gen: GenSpec): boolean {
+  return gen.type === 'date' || gen.type === 'template';
+}
+
+/**
+ * `seq`, a column whose rows read their value by population index, with the date of its rows
+ * beside it. `rawAt` is the row's text before `missing=` had its say, which decides the same way
+ * here as it does for the cell.
+ */
+export function datedColumn(
   seq: Sequence,
-  sources: ReadonlySet<string>,
-  domain: { readonly popIndexAt: (i: number) => number | undefined },
+  gen: GenSpec,
   seed: string,
-  locale: string,
-  now: number,
+  streamId: string,
   options: SequenceBuildOptions,
+  popIndexAt: (i: number) => number | undefined,
+  rawAt: RawAt | undefined,
+  dateOf: (r: number) => CellInstant,
 ): Sequence {
-  const gen = spec.gen;
-  if (gen?.type !== 'date' || !sources.has(spec.name) || seq.instantAt) return seq;
-  const blank = (i: number): boolean => (sequenceValueAt(seq, i) ?? '') === '';
-  if (gen.attrs['order'] === 'sequential') {
-    const axis = dateAxis(gen.attrs, locale, now);
-    const cycle = gen.attrs['cycle'] !== 'false';
-    return {
-      ...seq,
-      instantAt: (i) => {
-        const r = blank(i) ? undefined : domain.popIndexAt(i);
-        if (r === undefined) return undefined;
-        const k = axis.size === undefined ? r : sequentialIndex(axis.size, r, cycle);
-        return toEpochMillis(axis.valueAt(k));
-      },
-    };
-  }
+  const blanked = blankedRow(gen, seed, streamId, options);
   return {
     ...seq,
-    instantAt: (i) =>
-      blank(i) ? undefined : resolveGenInstantAt(gen, i, seed, spec.name, locale, now, options),
+    instantAt: (i) => {
+      const r = popIndexAt(i);
+      const date = r === undefined ? undefined : dateOf(r);
+      return date !== undefined && blanked?.(i, rawAt?.(i) ?? '') === true ? NO_DATE : date;
+    },
   };
 }

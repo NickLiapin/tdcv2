@@ -118,7 +118,7 @@ export function anomalyFlagSequence(
   const anomaly = parseAnomaly(gen.attrs);
   if (!anomaly) return null;
   const { has } = domain;
-  const p = anomaly.p;
+  const spike = spikedRow(gen, seed, streamId);
   // Independent gens resolve the label as TEXT, because with `repeat` it is a
   // LIST parallel to the value list — a single boolean could not say which
   // element of the batch spiked. Inline types never carry `repeat` (the
@@ -144,18 +144,7 @@ export function anomalyFlagSequence(
   // the same condition or it goes back to disagreeing with the value on every row
   // the condition excludes. The condition sees the value AFTER the spike, exactly
   // as the in-memory pass does.
-  const missing = parseMissing(gen.attrs);
-  const eligible = missingEligibility(
-    missing?.when,
-    (name) => options.hasColumn?.(name) === true,
-    (name, row) => options.valueAt?.(name, row) ?? '',
-    options.itemsOf,
-  );
-  const blanked = (i: number, value: string): boolean =>
-    missing !== undefined &&
-    missing.p > 0 &&
-    (eligible === undefined || eligible(i, value)) &&
-    (seekableUniforms(seed, `${streamId}#miss`, i, 1)[0] ?? 1) < missing.p;
+  const blanked = blankedRow(gen, seed, streamId, options);
   // A column whose value went through `missingAnomalyMod` — every one that published its raw
   // value, not only the inline types — was spiked on the keyed `#anom` stream, so its flag
   // is decided off that same draw. Asking the one-row build instead read the generator's own
@@ -165,19 +154,52 @@ export function anomalyFlagSequence(
     INLINE_ANOMALY_TYPES.has(gen.type) || rawAt !== undefined
       ? (i: number): string => {
           const raw = rawAt ? rawAt(i) : undefined;
-          const outlier =
-            raw !== undefined && (seekableUniforms(seed, `${streamId}#anom`, i, 1)[0] ?? 1) < p
-              ? spikeOf(raw, anomaly.factor)
-              : undefined;
-          // What the row would hold going into the blanking pass, which is what
-          // `_value` means there.
-          const value = outlier ?? raw ?? '';
-          return outlier !== undefined && !blanked(i, value) ? 'true' : 'false';
+          const spiked = raw !== undefined && spike(i, raw) !== undefined;
+          return spiked && blanked?.(i, raw) !== true ? 'true' : 'false';
         }
       : (i: number): string =>
           resolveGenAnomalyFlagTextAt(gen, i, seed, streamId, locale, now, options);
   const sequence = lazy(name, (i) => (has(i) ? decide(i) : undefined));
   return { name, sequence };
+}
+
+/** What `anomaly=` made of row `i`'s value `raw`, off the keyed draw; undefined when nothing. */
+function spikedRow(
+  gen: GenSpec,
+  seed: string,
+  streamId: string,
+): (i: number, raw: string) => string | undefined {
+  const anomaly = parseAnomaly(gen.attrs);
+  if (!anomaly) return () => undefined;
+  return (i, raw) =>
+    (seekableUniforms(seed, `${streamId}#anom`, i, 1)[0] ?? 1) < anomaly.p
+      ? spikeOf(raw, anomaly.factor)
+      : undefined;
+}
+
+/**
+ * Whether `missing=` blanked row `i`, whose generator made `raw` — for a column that went through
+ * `missingAnomalyMod`, off the same draws. Undefined when the generator has no `missing=`.
+ */
+export function blankedRow(
+  gen: GenSpec,
+  seed: string,
+  streamId: string,
+  options: SequenceBuildOptions,
+): ((i: number, raw: string) => boolean) | undefined {
+  const missing = parseMissing(gen.attrs);
+  if (!missing || missing.p <= 0) return undefined;
+  const spike = spikedRow(gen, seed, streamId);
+  const eligible = missingEligibility(
+    missing.when,
+    (name) => options.hasColumn?.(name) === true,
+    (name, row) => options.valueAt?.(name, row) ?? '',
+    options.itemsOf,
+  );
+  // `_value` is what the row holds going into the blanking pass: the value, spiked or not.
+  return (i, raw) =>
+    (eligible === undefined || eligible(i, spike(i, raw) ?? raw)) &&
+    (seekableUniforms(seed, `${streamId}#miss`, i, 1)[0] ?? 1) < missing.p;
 }
 
 /**

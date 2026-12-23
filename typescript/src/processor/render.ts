@@ -582,7 +582,14 @@ export function prepareRender(
   };
   // Pools are computed BEFORE anything else, off a derived seed, so a run that
   // gains a pool keeps every other column exactly where it was.
-  const pools = buildPoolTables(extractPoolSpecs(envEl), env.seed, env.locale, now, packOptions);
+  const pools = buildPoolTables(
+    extractPoolSpecs(envEl),
+    env.seed,
+    env.locale,
+    now,
+    packOptions,
+    sequenceSpecs,
+  );
   const buildOptions = {
     ...packOptions,
     ...(options.uniqPlan !== undefined ? { uniqPlan: options.uniqPlan } : {}),

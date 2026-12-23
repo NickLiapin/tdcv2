@@ -18,7 +18,10 @@
 import { buildSequences, type SequenceBuildOptions } from './build.js';
 import { createPrng } from '../prng/prng.js';
 import type { PoolSpec, PoolTable, PoolTables } from './pool.js';
-import type { Sequence } from './types.js';
+import { measuredPoolFields } from './instants.js';
+import { keepsInstants } from './settled-cells.js';
+import { sequenceInstantAt } from './types.js';
+import type { CellInstant, Sequence, SequenceSpec } from './types.js';
 
 /** The seed a pool's own values are drawn from. Part of the cross-language contract. */
 export function poolSeed(seed: string, poolName: string): string {
@@ -39,7 +42,10 @@ export function buildPoolTables(
   locale: string,
   now: number,
   options: SequenceBuildOptions = {},
+  /** The run's own sequences: a date they measure from a member has to be kept beside its text. */
+  readers: readonly SequenceSpec[] = [],
 ): PoolTables {
+  const measured = measuredPoolFields(pools, readers);
   const tables: Record<string, PoolTable> = {};
   for (const pool of pools) {
     if (pool.name === '' || pool.count < 1) continue; // the validator already said so
@@ -50,6 +56,7 @@ export function buildPoolTables(
     tables[pool.name] = buildPoolTable(pool, pool.count, poolSeed(seed, pool.name), locale, now, {
       ...options,
       pools: tables,
+      measured: measured.get(pool.name),
     });
   }
   return tables;
@@ -83,10 +90,12 @@ export function buildPoolTable(
   const fields: string[] = [];
   const columns: Record<string, readonly string[]> = {};
   const lists: Record<string, (member: number) => readonly string[] | undefined> = {};
+  const instants: Record<string, (member: number) => CellInstant> = {};
   const publish = (field: string, column: Sequence): void => {
     fields.push(field);
     columns[field] = column.values.map((v) => v ?? '');
     if (column.items) lists[field] = column.items;
+    if (keepsInstants(column)) instants[field] = (member) => sequenceInstantAt(column, member);
   };
   for (const spec of pool.specs) {
     const column = registry[spec.name];
@@ -100,5 +109,5 @@ export function buildPoolTable(
       if (key.startsWith(`${spec.name}.`)) publish(key, seq);
     }
   }
-  return { name: pool.name, count, fields, columns, lists };
+  return { name: pool.name, count, fields, columns, lists, instants };
 }

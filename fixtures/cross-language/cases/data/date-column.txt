@@ -1,0 +1,7 @@
+---
+address: common.demo.date_column
+generator: tdc
+---
+<sequence name="K"><gen type="text" value="a,b"/></sequence>
+<sequence name="D"><gen type="date" from="2026-01-01T00:00" to="2026-03-01T00:00" format="MMMM D"/></sequence>
+<data>${{D}}</data>

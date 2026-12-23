@@ -1542,6 +1542,142 @@
       }
     ],
     "date-offset.json/plus-reads-a-column-of-whole-numbers": [],
+    "dates-drawings-distributions.json/weekdays-beside-an-offset": [
+      {
+        "code": "TDC264",
+        "message": "weekdays= is not read when the date is measured from of=\"A\"",
+        "hint": "An offset lands wherever A plus the offset lands — weekdays= would have to contradict that to mean anything. Drop it, or drop of= and bound the draw itself."
+      }
+    ],
+    "dates-drawings-distributions.json/precision-beside-an-offset": [
+      {
+        "code": "TDC264",
+        "message": "precision= is not read when the date is measured from of=\"A\"",
+        "hint": "An offset lands wherever A plus the offset lands — precision= would have to contradict that to mean anything. Drop it, or drop of= and bound the draw itself."
+      }
+    ],
+    "dates-drawings-distributions.json/an-offset-from-a-field-that-repeats": [
+      {
+        "code": "TDC240",
+        "message": "of=\"R.d\" repeats, so each cell holds a LIST of dates rather than one date",
+        "hint": "An offset measures from a single date. Drop repeat= on that column, or measure from one that does not repeat."
+      }
+    ],
+    "dates-drawings-distributions.json/an-offset-from-a-pool-field-that-repeats": [
+      {
+        "code": "TDC240",
+        "message": "of=\"Q.d\" repeats, so each cell holds a LIST of dates rather than one date",
+        "hint": "An offset measures from a single date. Drop repeat= on that column, or measure from one that does not repeat."
+      }
+    ],
+    "dates-drawings-distributions.json/an-offset-from-a-case-that-repeats": [
+      {
+        "code": "TDC240",
+        "message": "of=\"A\" repeats, so each cell holds a LIST of dates rather than one date",
+        "hint": "An offset measures from a single date. Drop repeat= on that column, or measure from one that does not repeat."
+      }
+    ],
+    "dates-drawings-distributions.json/a-pool-field-of-the-same-name-that-repeats": [],
+    "dates-drawings-distributions.json/a-range-without-the-weekday-asked-for": [
+      {
+        "code": "TDC250",
+        "message": "weekdays=\"sat\" keeps no date of this walk — it never lands on such a day",
+        "hint": "Widen the range until it holds one of these days, name a day it does hold, or change step=."
+      }
+    ],
+    "dates-drawings-distributions.json/a-single-date-that-is-another-weekday": [
+      {
+        "code": "TDC250",
+        "message": "weekdays=\"sat\" keeps no date of this walk — it never lands on such a day",
+        "hint": "Widen the range until it holds one of these days, name a day it does hold, or change step=."
+      }
+    ],
+    "dates-drawings-distributions.json/a-step-that-never-lands-on-the-weekday": [
+      {
+        "code": "TDC250",
+        "message": "weekdays=\"tue\" keeps no date of this walk — it never lands on such a day",
+        "hint": "Widen the range until it holds one of these days, name a day it does hold, or change step=."
+      }
+    ],
+    "dates-drawings-distributions.json/a-range-that-holds-the-weekday-once": [],
+    "dates-drawings-distributions.json/a-date-range-template-written-backwards": [
+      {
+        "code": "TDC281",
+        "message": "the range ends before it starts — \"2020.01.01\" is earlier than \"2020.12.01\"",
+        "hint": "Write the smaller bound first: \"2020.01.01 - 2020.12.01\". A reversed range used to be swapped silently, which meant drawing from a range nobody wrote."
+      }
+    ],
+    "dates-drawings-distributions.json/two-drawings-points-and-a-band": [
+      {
+        "code": "TDC244",
+        "message": "<gen type=\"pattern\"> carries points= and upper= — a pattern reads one drawing",
+        "hint": "Keep one: points= for a line, upper= with an optional lower= for a band, or src= for a drawing in a file."
+      }
+    ],
+    "dates-drawings-distributions.json/two-drawings-points-and-a-file": [
+      {
+        "code": "TDC244",
+        "message": "<gen type=\"pattern\"> carries points= and src= — a pattern reads one drawing",
+        "hint": "Keep one: points= for a line, upper= with an optional lower= for a band, or src= for a drawing in a file."
+      }
+    ],
+    "dates-drawings-distributions.json/two-drawings-a-file-and-a-lower-edge": [
+      {
+        "code": "TDC244",
+        "message": "<gen type=\"pattern\"> carries lower= and src= — a pattern reads one drawing",
+        "hint": "Keep one: points= for a line, upper= with an optional lower= for a band, or src= for a drawing in a file."
+      }
+    ],
+    "dates-drawings-distributions.json/fit-outside-the-value-axis": [
+      {
+        "code": "TDC300",
+        "message": "fit=\"200..300\" goes outside y_range=\"0..100\"",
+        "hint": "fit= places the drawing on the value axis, and y_range= is that axis: nothing leaves it. Keep both ends of fit= inside y_range, or widen y_range."
+      }
+    ],
+    "dates-drawings-distributions.json/fit-inside-the-value-axis": [],
+    "dates-drawings-distributions.json/a-drawing-file-with-no-drawing-in-it": [
+      {
+        "code": "TDC285",
+        "message": "pattern: the SVG has no <path>/<polyline>/<polygon>/<line>/<rect>/<circle>/<ellipse> to read a curve from",
+        "hint": "Every drawing attribute is checked before the run, so `check` and the run agree."
+      }
+    ],
+    "dates-drawings-distributions.json/spread-beside-a-distribution-drawing": [
+      {
+        "code": "TDC285",
+        "message": "pattern: \"spread\" has no meaning with mode=\"density\" — the drawing itself sets the scatter",
+        "hint": "Every drawing attribute is checked before the run, so `check` and the run agree."
+      }
+    ],
+    "dates-drawings-distributions.json/an-ink-threshold-outside-its-bounds": [
+      {
+        "code": "TDC285",
+        "message": "pattern: \"ink_threshold\" must be a number strictly between 0 and 1",
+        "hint": "Every drawing attribute is checked before the run, so `check` and the run agree."
+      }
+    ],
+    "dates-drawings-distributions.json/a-value-axis-that-is-not-two-numbers": [
+      {
+        "code": "TDC285",
+        "message": "pattern: y_range \"high\" must be \"min..max\" with two numbers",
+        "hint": "Every drawing attribute is checked before the run, so `check` and the run agree."
+      }
+    ],
+    "dates-drawings-distributions.json/a-poisson-without-its-parameter": [
+      {
+        "code": "TDC089",
+        "message": "distribution \"poisson\": \"lambda\" is required and must be a number",
+        "hint": "poisson takes lambda. Optional: decimals, min, max."
+      }
+    ],
+    "dates-drawings-distributions.json/a-distribution-nobody-knows": [
+      {
+        "code": "TDC089",
+        "message": "distribution: unknown distribution \"cauchy\" — expected normal, lognormal, exponential, pareto, weibull, poisson, zipf, gamma, or beta",
+        "hint": "Distributions: normal (mean, sd), lognormal (meanlog, sdlog), exponential (rate), pareto (alpha, xmin), weibull (shape, scale), poisson (lambda), zipf (n, s), gamma (shape, scale), beta (alpha, beta). Optional: decimals, min, max."
+      }
+    ],
     "dates.json/from-without-to": [
       {
         "code": "TDC150",
@@ -3291,7 +3427,7 @@
       {
         "code": "TDC089",
         "message": "distribution \"normal\": \"sd\" must be a positive number (got -1)",
-        "hint": "Distributions: normal (mean, sd), lognormal (meanlog, sdlog), exponential (rate), pareto (alpha, xmin). Optional: decimals, min, max."
+        "hint": "normal takes mean and sd. Optional: decimals, min, max."
       }
     ],
     "generators.json/named-column-in-an-each-line": [
@@ -3558,7 +3694,7 @@
       {
         "code": "TDC089",
         "message": "distribution: \"decimals\" must be a whole number from 0 to 10 (got \"17\")",
-        "hint": "Distributions: normal (mean, sd), lognormal (meanlog, sdlog), exponential (rate), pareto (alpha, xmin). Optional: decimals, min, max."
+        "hint": "lognormal takes meanlog and sdlog. Optional: decimals, min, max."
       }
     ],
     "generators.json/decimals-of-ten-is-accepted-everywhere": [],
@@ -9175,7 +9311,7 @@
       {
         "code": "TDC089",
         "message": "distribution \"normal\": \"sd\" must be a positive number (got -1)",
-        "hint": "Distributions: normal (mean, sd), lognormal (meanlog, sdlog), exponential (rate), pareto (alpha, xmin). Optional: decimals, min, max."
+        "hint": "normal takes mean and sd. Optional: decimals, min, max."
       }
     ],
     "mutations.json/generators--named-column-in-an-each-line--garble-value": [
@@ -23153,7 +23289,7 @@
       {
         "code": "TDC089",
         "message": "distribution \"normal\": \"mean\" is required and must be a number",
-        "hint": "Distributions: normal (mean, sd), lognormal (meanlog, sdlog), exponential (rate), pareto (alpha, xmin). Optional: decimals, min, max."
+        "hint": "normal takes mean and sd. Optional: decimals, min, max."
       }
     ],
     "mutations.json/uniq-draw--a-value-list-pack-is-drawn-uniquely--garble-value--2": [

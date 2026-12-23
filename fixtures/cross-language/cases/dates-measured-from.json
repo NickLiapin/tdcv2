@@ -1,0 +1,350 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "a-field-of-a-compound",
+      "description": "A date that is one field of a sequence prints `January 19`, with no year and no time, and the column one hour after it still knows both: the offset measures from the date TDC drew, not from what the cell says. Reading the text back would refuse it, and an ISO date without a time would be measured from midnight.",
+      "config": "<tdc><env count=\"6\" seed=\"demo\" local=\"en\" mode=\"memory\"><sequence name=\"R\"><gen name=\"p\" type=\"text\" value=\"x,y\"/><gen name=\"d\" type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-03-01T00:00\" format=\"MMMM D\"/></sequence><sequence name=\"Out\"><gen type=\"date\" of=\"R.d\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{R.d}} | ${{Out}}</data></line></block></tdc>",
+      "expected": [
+        "January 19 | 2026-01-19 08:50",
+        "February 27 | 2026-02-27 01:30",
+        "February 12 | 2026-02-12 06:57",
+        "January 25 | 2026-01-25 12:48",
+        "January 23 | 2026-01-23 07:51",
+        "January 22 | 2026-01-22 09:46"
+      ]
+    },
+    {
+      "name": "a-walked-field-of-a-compound",
+      "description": "The same for a field that walks: every row is seven hours after the last, and the printed day hides the hour.",
+      "config": "<tdc><env count=\"6\" seed=\"demo\" local=\"en\" mode=\"memory\"><sequence name=\"R\"><gen name=\"p\" type=\"text\" value=\"x,y\"/><gen name=\"d\" type=\"date\" from=\"2026-01-01T05:00\" step=\"7h\" order=\"sequential\" format=\"MMMM D\"/></sequence><sequence name=\"Out\"><gen type=\"date\" of=\"R.d\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{R.d}} | ${{Out}}</data></line></block></tdc>",
+      "expected": [
+        "January 1 | 2026-01-01 06:00",
+        "January 1 | 2026-01-01 13:00",
+        "January 1 | 2026-01-01 20:00",
+        "January 2 | 2026-01-02 03:00",
+        "January 2 | 2026-01-02 10:00",
+        "January 2 | 2026-01-02 17:00"
+      ]
+    },
+    {
+      "name": "the-value-of-a-sequence-that-is-one-date",
+      "description": "A sequence with named fields whose own value is a single unnamed date: that value is the date, so it can be measured from.",
+      "config": "<tdc><env count=\"6\" seed=\"demo\" local=\"en\" mode=\"memory\"><sequence name=\"R\"><gen name=\"p\" type=\"text\" value=\"x,y\"/><gen type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-03-01T00:00\" format=\"MMMM D\"/></sequence><sequence name=\"Out\"><gen type=\"date\" of=\"R\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{R}} | ${{Out}}</data></line></block></tdc>",
+      "expected": [
+        "January 20 | 2026-01-20 23:23",
+        "February 24 | 2026-02-24 08:48",
+        "January 20 | 2026-01-20 21:33",
+        "January 2 | 2026-01-02 22:13",
+        "February 10 | 2026-02-10 22:09",
+        "January 11 | 2026-01-11 07:45"
+      ]
+    },
+    {
+      "name": "a-field-drawn-again-by-distinct",
+      "description": "Two weekdays in a `<distinct>` that have to differ. The second is drawn again where they met, and the offset measures from the draw that is in the file, not from the one the group threw away.",
+      "config": "<tdc><env count=\"8\" seed=\"demo\" local=\"en\" mode=\"memory\"><sequence name=\"R\"><distinct><gen name=\"a\" type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-01-03T00:00\" format=\"ddd\"/><gen name=\"d\" type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-01-03T00:00\" format=\"ddd\"/></distinct></sequence><sequence name=\"Out\"><gen type=\"date\" of=\"R.d\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{R.d}} | ${{Out}}</data></line></block></tdc>",
+      "expected": [
+        "Thu | 2026-01-01 15:54",
+        "Thu | 2026-01-01 18:18",
+        "Fri | 2026-01-02 11:22",
+        "Thu | 2026-01-01 20:55",
+        "Fri | 2026-01-02 20:16",
+        "Thu | 2026-01-01 18:22",
+        "Thu | 2026-01-01 16:24",
+        "Thu | 2026-01-01 15:43"
+      ]
+    },
+    {
+      "name": "a-field-moved-by-uniq",
+      "description": "`uniq=\"true\"` moves the cells of a field to other rows, and each date goes with its cell: the day in the first column is always the day of the second.",
+      "config": "<tdc><env count=\"10\" seed=\"demo\" local=\"en\" mode=\"memory\"><sequence name=\"R\" uniq=\"true\"><gen name=\"p\" type=\"text\" value=\"x,y,z,w\"/><gen name=\"d\" type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-01-05T00:00\" format=\"MMMM D\"/></sequence><sequence name=\"Out\"><gen type=\"date\" of=\"R.d\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{R.d}} | ${{Out}}</data></line></block></tdc>",
+      "expected": [
+        "January 1 | 2026-01-01 06:10",
+        "January 1 | 2026-01-02 00:46",
+        "January 3 | 2026-01-03 08:17",
+        "January 1 | 2026-01-01 10:50",
+        "January 1 | 2026-01-01 10:41",
+        "January 4 | 2026-01-04 11:24",
+        "January 4 | 2026-01-04 09:07",
+        "January 2 | 2026-01-02 02:46",
+        "January 2 | 2026-01-02 03:18",
+        "January 4 | 2026-01-04 01:24"
+      ]
+    },
+    {
+      "name": "a-branch-of-an-if",
+      "description": "Two branches with two formats, one drawn and one walked, and a row no branch took: it has no date, so the column measured from it is empty there.",
+      "config": "<tdc><env count=\"9\" seed=\"demo\" local=\"en\" mode=\"memory\"><sequence name=\"K\"><gen type=\"text\" value=\"a,b,c\"/></sequence><sequence name=\"A\"><gen if=\"K == a\" type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-03-01T00:00\" format=\"MMMM D\"/><gen if=\"K == b\" type=\"date\" from=\"2027-01-01T03:00\" order=\"sequential\" step=\"5h\" format=\"ddd, D MMM\"/></sequence><sequence name=\"Out\"><gen type=\"date\" of=\"A\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{A}} | ${{Out}}</data></line></block></tdc>",
+      "expected": [
+        "Fri, 1 Jan | 2027-01-01 04:00",
+        " | ",
+        "Fri, 1 Jan | 2027-01-01 09:00",
+        " | ",
+        "February 20 | 2026-02-20 18:24",
+        "Fri, 1 Jan | 2027-01-01 14:00",
+        " | ",
+        " | ",
+        " | "
+      ]
+    },
+    {
+      "name": "a-case-of-a-mix",
+      "description": "A drawn case, a walked case and an empty one. Each cell measures from the date its own case made, and the empty case gives an empty cell.",
+      "config": "<tdc><env count=\"10\" seed=\"demo\" local=\"en\" mode=\"memory\"><mix name=\"A\" percent=\"50,30,20\"><case><gen type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-03-01T00:00\" format=\"MMMM D\"/></case><case><gen type=\"date\" from=\"2020-01-01T03:00\" order=\"sequential\" step=\"5h\" format=\"dddd\"/></case><case><data></data></case></mix><sequence name=\"Out\"><gen type=\"date\" of=\"A\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{A}} | ${{Out}}</data></line></block></tdc>",
+      "expected": [
+        "Wednesday | 2020-01-01 04:00",
+        " | ",
+        "February 3 | 2026-02-03 21:20",
+        "January 15 | 2026-01-15 12:14",
+        "February 17 | 2026-02-17 18:39",
+        " | ",
+        "Wednesday | 2020-01-01 09:00",
+        "January 27 | 2026-01-27 16:26",
+        "February 18 | 2026-02-18 14:29",
+        " | "
+      ]
+    },
+    {
+      "name": "a-case-that-is-plain-text",
+      "description": "One case draws a date and the other prints a fixed one. The drawn cells measure from the date behind them, the fixed text is read as it is written.",
+      "config": "<tdc><env count=\"8\" seed=\"demo\" local=\"en\" mode=\"memory\"><mix name=\"A\" percent=\"50,50\"><case><gen type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-03-01T00:00\" format=\"MMMM D\"/></case><case><data>2020-02-03</data></case></mix><sequence name=\"Out\"><gen type=\"date\" of=\"A\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{A}} | ${{Out}}</data></line></block></tdc>",
+      "expected": [
+        "2020-02-03 | 2020-02-03 01:00",
+        "2020-02-03 | 2020-02-03 01:00",
+        "February 3 | 2026-02-03 21:20",
+        "January 15 | 2026-01-15 12:14",
+        "February 17 | 2026-02-17 18:39",
+        "2020-02-03 | 2020-02-03 01:00",
+        "2020-02-03 | 2020-02-03 01:00",
+        "January 27 | 2026-01-27 16:26"
+      ]
+    },
+    {
+      "name": "a-case-of-a-switch-nested",
+      "description": "A date in a `<case>`, in a `<mix>` inside a case, in a `<switch>` inside that mix, and in `<default>`: at every depth the cell keeps the date it was printed from.",
+      "config": "<tdc><env count=\"12\" seed=\"demo\" local=\"en\" mode=\"memory\"><sequence name=\"K\"><gen type=\"text\" value=\"a,b,c\"/></sequence><switch name=\"A\" on=\"K\"><case is=\"a\"><gen type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-03-01T00:00\" format=\"MMMM D\"/></case><case is=\"b\"><mix percent=\"50,50\"><case><gen type=\"date\" from=\"2026-01-01T05:00\" step=\"7h\" order=\"sequential\" format=\"MMMM D\"/></case><case><switch on=\"K\"><case is=\"b\"><gen type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-03-01T00:00\" format=\"MMMM D\"/></case></switch></case></mix></case><default><gen type=\"date\" value=\"2025-05-05T07:08\" format=\"D MMMM\"/></default></switch><sequence name=\"Out\"><gen type=\"date\" of=\"A\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{A}} | ${{Out}}</data></line></block></tdc>",
+      "expected": [
+        "January 1 | 2026-01-01 06:00",
+        "5 May | 2025-05-05 08:08",
+        "February 19 | 2026-02-19 16:45",
+        "5 May | 2025-05-05 08:08",
+        "January 26 | 2026-01-26 08:48",
+        "January 28 | 2026-01-28 06:46",
+        "5 May | 2025-05-05 08:08",
+        "5 May | 2025-05-05 08:08",
+        "5 May | 2025-05-05 08:08",
+        "5 May | 2025-05-05 08:08",
+        "January 23 | 2026-01-23 17:21",
+        "5 May | 2025-05-05 08:08"
+      ]
+    },
+    {
+      "name": "a-field-of-a-pool",
+      "description": "A pool of five members, each with its date. Two rows that take the same member measure from the same date.",
+      "config": "<tdc><env count=\"7\" seed=\"demo\" local=\"en\" mode=\"memory\"><pool name=\"P\" count=\"5\"><sequence name=\"d\"><gen type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-03-01T00:00\" format=\"MMMM D\"/></sequence><sequence name=\"n\"><gen type=\"increment\" value=\"1\"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"Out\"><gen type=\"date\" of=\"Q.d\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{Q.d}} | ${{Out}}</data></line></block></tdc>",
+      "expected": [
+        "February 28 | 2026-03-01 00:13",
+        "January 12 | 2026-01-12 13:34",
+        "January 12 | 2026-01-12 13:34",
+        "February 24 | 2026-02-24 22:31",
+        "February 28 | 2026-03-01 00:13",
+        "January 4 | 2026-01-04 11:24",
+        "February 24 | 2026-02-24 22:31"
+      ]
+    },
+    {
+      "name": "a-pool-that-takes-from-a-pool",
+      "description": "A date two pools away: a member of the first, taken by a member of the second, taken by the row. The second pool measures from it as well, and that column is one hour later again.",
+      "config": "<tdc><env count=\"6\" seed=\"demo\" local=\"en\" mode=\"memory\"><pool name=\"P\" count=\"5\"><sequence name=\"r\"><gen name=\"d\" type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-03-01T00:00\" format=\"MMMM D\"/></sequence></pool><pool name=\"P2\" count=\"4\"><sequence name=\"m\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"e\"><gen type=\"date\" of=\"m.r.d\" plus=\"1h\" format=\"MMMM D\"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\"P2\"/></sequence><sequence name=\"FromD\"><gen type=\"date\" of=\"Q.m.r.d\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence><sequence name=\"FromE\"><gen type=\"date\" of=\"Q.e\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{Q.m.r.d}} | ${{FromD}} | ${{FromE}}</data></line></block></tdc>",
+      "expected": [
+        "January 29 | 2026-01-29 17:20 | 2026-01-29 18:20",
+        "January 9 | 2026-01-09 01:27 | 2026-01-09 02:27",
+        "January 9 | 2026-01-09 01:27 | 2026-01-09 02:27",
+        "January 9 | 2026-01-09 01:27 | 2026-01-09 02:27",
+        "January 29 | 2026-01-29 17:20 | 2026-01-29 18:20",
+        "January 9 | 2026-01-09 01:27 | 2026-01-09 02:27"
+      ]
+    },
+    {
+      "name": "a-field-of-a-pool-of-a-group",
+      "description": "A pool built again for each day. The row takes a member of its own day and measures from that member's date.",
+      "config": "<tdc><env count=\"7\" seed=\"demo\" local=\"en\" mode=\"memory\"><sequence name=\"Day\"><gen type=\"text\" value=\"mon,tue\"/></sequence><pool name=\"P\" per=\"Day\" count=\"3\"><sequence name=\"d\"><gen type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-03-01T00:00\" format=\"MMMM D\"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"Out\"><gen type=\"date\" of=\"Q.d\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{Q.d}} | ${{Out}}</data></line></block></tdc>",
+      "expected": [
+        "January 24 | 2026-01-24 06:56",
+        "January 16 | 2026-01-16 19:28",
+        "February 14 | 2026-02-14 05:12",
+        "February 8 | 2026-02-08 18:58",
+        "January 5 | 2026-01-05 01:09",
+        "February 14 | 2026-02-14 05:12",
+        "January 8 | 2026-01-08 20:03"
+      ]
+    },
+    {
+      "name": "a-field-of-a-pool-that-renews",
+      "description": "A pool built again every three rows, measured from in the same way.",
+      "config": "<tdc><env count=\"7\" seed=\"demo\" local=\"en\" mode=\"memory\"><pool name=\"P\" renew=\"_count % 3 == 1\" count=\"3\"><sequence name=\"d\"><gen type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-03-01T00:00\" format=\"MMMM D\"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"Out\"><gen type=\"date\" of=\"Q.d\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{Q.d}} | ${{Out}}</data></line></block></tdc>",
+      "expected": [
+        "February 9 | 2026-02-09 22:22",
+        "February 27 | 2026-02-27 05:55",
+        "February 27 | 2026-02-27 05:55",
+        "January 1 | 2026-01-01 13:06",
+        "January 20 | 2026-01-20 19:33",
+        "February 16 | 2026-02-16 18:52",
+        "January 9 | 2026-01-09 22:56"
+      ]
+    },
+    {
+      "name": "inside-a-pool-of-the-row",
+      "description": "A pool built for each row measures from a field of the row, and from a field of its own member. Both keep the time their format leaves out.",
+      "config": "<tdc><env count=\"4\" seed=\"demo\" local=\"en\" mode=\"memory\"><sequence name=\"R\"><gen name=\"p\" type=\"text\" value=\"x,y\"/><gen name=\"d\" type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-03-01T00:00\" format=\"MMMM D\"/></sequence><pool name=\"L\" per=\"row\" count=\"2\"><sequence name=\"own\"><gen name=\"q\" type=\"text\" value=\"x,y\"/><gen name=\"d\" type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-03-01T00:00\" format=\"MMMM D\"/></sequence><sequence name=\"outer\"><gen type=\"date\" of=\"R.d\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence><sequence name=\"inner\"><gen type=\"date\" of=\"own.d\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></pool></env><block><line><data>${{R.d}}</data></line><line each=\"L\"><data>  ${{L.outer}} | ${{L.own.d}} | ${{L.inner}}</data></line></block></tdc>",
+      "expected": [
+        "January 19",
+        "  2026-01-19 08:50 | February 26 | 2026-02-26 11:29",
+        "  2026-01-19 08:50 | January 12 | 2026-01-12 07:51",
+        "February 27",
+        "  2026-02-27 01:30 | January 22 | 2026-01-22 09:14",
+        "  2026-02-27 01:30 | January 13 | 2026-01-13 18:54",
+        "February 12",
+        "  2026-02-12 06:57 | January 21 | 2026-01-21 12:25",
+        "  2026-02-12 06:57 | February 7 | 2026-02-07 23:54",
+        "January 25",
+        "  2026-01-25 12:48 | January 11 | 2026-01-11 06:32",
+        "  2026-01-25 12:48 | February 16 | 2026-02-16 05:53"
+      ]
+    },
+    {
+      "name": "a-member-of-a-uniq-group",
+      "description": "A `<uniq>` over the run rearranges its columns after they are drawn. The date moves with its cell, so the day of the second column is the day of the first on every row.",
+      "config": "<tdc><env count=\"10\" seed=\"demo\" local=\"en\" mode=\"memory\"><uniq><sequence name=\"A\"><gen type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-01-06T00:00\" format=\"MMMM D\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"x,y,z,w\"/></sequence></uniq><sequence name=\"Out\"><gen type=\"date\" of=\"A\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{A}} | ${{Out}}</data></line></block></tdc>",
+      "expected": [
+        "January 4 | 2026-01-04 05:15",
+        "January 4 | 2026-01-04 13:44",
+        "January 3 | 2026-01-03 18:50",
+        "January 4 | 2026-01-04 11:26",
+        "January 3 | 2026-01-03 14:58",
+        "January 3 | 2026-01-03 04:26",
+        "January 5 | 2026-01-05 06:11",
+        "January 1 | 2026-01-01 01:27",
+        "January 2 | 2026-01-02 04:04",
+        "January 1 | 2026-01-01 22:01"
+      ]
+    },
+    {
+      "name": "a-member-of-a-distinct-group",
+      "description": "The second date of a `<distinct>` over the run is a mix of two ranges, and is drawn again where it met the first. The offset measures from the date that stayed.",
+      "config": "<tdc><env count=\"10\" seed=\"demo\" local=\"en\" mode=\"memory\"><distinct><sequence name=\"B\"><gen type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-01-03T00:00\" format=\"ddd\"/></sequence><mix name=\"A\" percent=\"60,40\"><case><gen type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-01-03T00:00\" format=\"ddd\"/></case><case><gen type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-01-04T00:00\" format=\"ddd\"/></case></mix></distinct><sequence name=\"Out\"><gen type=\"date\" of=\"A\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{A}} | ${{Out}}</data></line></block></tdc>",
+      "expected": [
+        "Thu | 2026-01-02 00:16",
+        "Fri | 2026-01-02 23:33",
+        "Thu | 2026-01-01 03:11",
+        "Sat | 2026-01-03 03:29",
+        "Sat | 2026-01-03 11:33",
+        "Thu | 2026-01-01 03:29",
+        "Thu | 2026-01-01 03:20",
+        "Thu | 2026-01-01 22:40",
+        "Sat | 2026-01-03 14:18",
+        "Sat | 2026-01-03 22:31"
+      ]
+    },
+    {
+      "name": "a-birthday-and-a-date-range-template",
+      "description": "`person.b_day` and `date.range` print dates like any date generator, so they can be measured from in any format.",
+      "now": "2026-12-22T00:00:00Z",
+      "config": "<tdc><env count=\"6\" seed=\"demo\" local=\"en\" mode=\"memory\"><sequence name=\"Born\"><gen type=\"template\" value=\"person.b_day\" format=\"MMMM D\"/></sequence><sequence name=\"Hired\"><gen type=\"template\" value=\"date.range\" range=\"2020.01.01 - 2020.12.01\" format=\"MMMM D\"/></sequence><sequence name=\"A\"><gen type=\"date\" of=\"Born\" plus=\"18y\" format=\"YYYY-MM-DD HH:mm\"/></sequence><sequence name=\"B\"><gen type=\"date\" of=\"Hired\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{Born}} | ${{A}} | ${{Hired}} | ${{B}}</data></line></block></tdc>",
+      "expected": [
+        "September 5 | 2005-09-05 00:32 | February 5 | 2020-02-05 01:00",
+        "September 17 | 2030-09-17 09:44 | January 28 | 2020-01-28 01:00",
+        "January 8 | 1989-01-08 23:44 | February 11 | 2020-02-11 01:00",
+        "September 27 | 1997-09-27 03:00 | July 11 | 2020-07-11 01:00",
+        "June 27 | 1968-06-27 06:07 | November 11 | 2020-11-11 01:00",
+        "June 18 | 2023-06-18 01:42 | October 17 | 2020-10-17 01:00"
+      ]
+    },
+    {
+      "name": "a-pack-that-prints-a-date",
+      "description": "Three packs: one generator, a body that prints one of its columns, and one whose shares are dealt over the whole column. Whatever builds it, a pack that prints one date can be measured from.",
+      "dataPath": "data",
+      "config": "<tdc><env count=\"6\" seed=\"demo\" local=\"en\" mode=\"memory\"><sequence name=\"A\"><gen type=\"template\" value=\"common.demo.date_single\"/></sequence><sequence name=\"AOut\"><gen type=\"date\" of=\"A\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence><sequence name=\"B\"><gen type=\"template\" value=\"common.demo.date_column\"/></sequence><sequence name=\"BOut\"><gen type=\"date\" of=\"B\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence><sequence name=\"C\"><gen type=\"template\" value=\"common.demo.date_dealt\"/></sequence><sequence name=\"COut\"><gen type=\"date\" of=\"C\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{A}} | ${{AOut}} | ${{B}} | ${{BOut}} | ${{C}} | ${{COut}}</data></line></block></tdc>",
+      "expected": [
+        "January 1 | 2026-01-01 06:22 | January 13 | 2026-01-13 09:47 | February 19 | 2027-02-19 10:03",
+        "February 11 | 2026-02-11 17:02 | February 6 | 2026-02-06 19:46 | January 24 | 2026-01-24 06:16",
+        "February 7 | 2026-02-07 12:47 | January 17 | 2026-01-17 22:09 | January 6 | 2027-01-06 21:16",
+        "February 2 | 2026-02-02 10:00 | January 9 | 2026-01-09 17:48 | January 4 | 2027-01-04 15:48",
+        "January 31 | 2026-01-31 12:14 | February 24 | 2026-02-24 01:39 | January 12 | 2026-01-12 01:24",
+        "February 10 | 2026-02-10 13:54 | January 23 | 2026-01-23 03:07 | February 18 | 2027-02-18 03:19"
+      ]
+    },
+    {
+      "name": "a-pack-that-rejects-some-dates",
+      "description": "The pack keeps only the days its `<valid>` accepts and draws the others again. The offset measures from the date that was kept.",
+      "dataPath": "data",
+      "config": "<tdc><env count=\"8\" seed=\"demo\" local=\"en\" mode=\"memory\"><sequence name=\"A\"><gen type=\"template\" value=\"common.demo.date_valid\"/></sequence><sequence name=\"Out\"><gen type=\"date\" of=\"A\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{A}} | ${{Out}}</data></line></block></tdc>",
+      "expected": [
+        "11 | 2026-01-11 11:44",
+        "11 | 2026-02-11 17:02",
+        "14 | 2026-01-14 21:18",
+        "2 | 2026-02-02 10:00",
+        "23 | 2026-01-23 01:20",
+        "20 | 2026-01-20 23:13",
+        "26 | 2026-01-26 08:06",
+        "11 | 2026-02-12 00:32"
+      ]
+    },
+    {
+      "name": "a-template-chosen-by-the-row",
+      "description": "The address of the pack comes from another column, and the date is still the one the row printed.",
+      "dataPath": "data",
+      "config": "<tdc><env count=\"6\" seed=\"demo\" local=\"en\" mode=\"memory\"><sequence name=\"K\"><gen type=\"text\" value=\"single,column\"/></sequence><sequence name=\"A\"><gen type=\"template\" value=\"common.demo.date_${{K}}\"/></sequence><sequence name=\"Out\"><gen type=\"date\" of=\"A\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{A}} | ${{Out}}</data></line></block></tdc>",
+      "expected": [
+        "January 1 | 2026-01-01 06:22",
+        "January 3 | 2026-01-03 18:14",
+        "February 7 | 2026-02-07 12:47",
+        "February 2 | 2026-02-02 10:00",
+        "January 31 | 2026-01-31 12:14",
+        "February 16 | 2026-02-16 17:44"
+      ]
+    },
+    {
+      "name": "a-blanked-date-gives-an-empty-cell",
+      "description": "`missing=` with a word in place of the value, on a drawn date, a walked one and a field. A cell that says N/A holds no date, so the column measured from it is empty there and nowhere else.",
+      "config": "<tdc><env count=\"8\" seed=\"demo\" local=\"en\" mode=\"memory\"><sequence name=\"A\"><gen type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-03-01T00:00\" format=\"MMMM D\" missing=\"0.4\" missing_as=\"N/A\"/></sequence><sequence name=\"W\"><gen type=\"date\" from=\"2026-01-01T05:00\" step=\"7h\" order=\"sequential\" format=\"MMMM D\" missing=\"0.4\" missing_as=\"N/A\"/></sequence><sequence name=\"R\"><gen name=\"p\" type=\"text\" value=\"x,y\"/><gen name=\"d\" type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-03-01T00:00\" format=\"MMMM D\" missing=\"0.4\" missing_as=\"N/A\"/></sequence><sequence name=\"AOut\"><gen type=\"date\" of=\"A\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence><sequence name=\"WOut\"><gen type=\"date\" of=\"W\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence><sequence name=\"ROut\"><gen type=\"date\" of=\"R.d\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{A}} | ${{AOut}} | ${{W}} | ${{WOut}} | ${{R.d}} | ${{ROut}}</data></line></block></tdc>",
+      "expected": [
+        "N/A |  | January 1 | 2026-01-01 06:00 | N/A | ",
+        "N/A |  | N/A |  | N/A | ",
+        "N/A |  | N/A |  | N/A | ",
+        "February 2 | 2026-02-02 10:00 | N/A |  | January 25 | 2026-01-25 12:48",
+        "N/A |  | January 2 | 2026-01-02 10:00 | January 23 | 2026-01-23 07:51",
+        "February 10 | 2026-02-10 13:54 | January 2 | 2026-01-02 17:00 | January 22 | 2026-01-22 09:46",
+        "January 26 | 2026-01-26 08:06 | January 2 | 2026-01-03 00:00 | N/A | ",
+        "February 19 | 2026-02-19 19:09 | January 3 | 2026-01-03 07:00 | February 6 | 2026-02-06 15:30"
+      ]
+    },
+    {
+      "name": "a-field-only-some-rows-have",
+      "description": "A compound built only under one parent value: the other rows have no date and no offset.",
+      "config": "<tdc><env count=\"8\" seed=\"demo\" local=\"en\" mode=\"memory\"><sequence name=\"K\"><gen type=\"text\" value=\"a,b\"/></sequence><sequence name=\"R\" parent=\"K.a\"><gen name=\"p\" type=\"text\" value=\"x,y\"/><gen name=\"d\" type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-03-01T00:00\" format=\"MMMM D\"/></sequence><sequence name=\"Out\"><gen type=\"date\" of=\"R.d\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{R.d}} | ${{Out}}</data></line></block></tdc>",
+      "expected": [
+        "January 19 | 2026-01-19 08:50",
+        " | ",
+        "February 12 | 2026-02-12 06:57",
+        "January 25 | 2026-01-25 12:48",
+        "January 23 | 2026-01-23 07:51",
+        " | ",
+        " | ",
+        " | "
+      ]
+    },
+    {
+      "name": "a-column-that-copies-a-date-is-text",
+      "description": "A case that prints another column is a text: in ISO form it is read as the text says, from midnight, because the text is all it holds.",
+      "config": "<tdc><env count=\"4\" seed=\"demo\" local=\"en\" mode=\"memory\"><sequence name=\"A\"><gen type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-03-01T00:00\" format=\"YYYY-MM-DD\"/></sequence><mix name=\"Copy\" percent=\"100\"><case><data>${{A}}</data></case></mix><sequence name=\"Out\"><gen type=\"date\" of=\"Copy\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{Copy}} | ${{Out}}</data></line></block></tdc>",
+      "expected": [
+        "2026-01-01 | 2026-01-01 01:00",
+        "2026-02-11 | 2026-02-11 01:00",
+        "2026-02-07 | 2026-02-07 01:00",
+        "2026-02-02 | 2026-02-02 01:00"
+      ]
+    }
+  ]
+}

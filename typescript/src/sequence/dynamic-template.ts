@@ -18,7 +18,7 @@ import { seekableGen } from '../prng/seekable.js';
 import { paramOverrides, runGenerator, streamCtx, type SequenceBuildOptions } from './build.js';
 import { isDynamicTemplateValue } from '../validator/known.js';
 import type { SequenceBuildContext } from './context.js';
-import type { GenSpec, Sequence, SequenceRegistry, SequenceSpec } from './types.js';
+import type { CellInstant, GenSpec, Sequence, SequenceRegistry, SequenceSpec } from './types.js';
 
 /**
  * Build the values for a dynamic-address template gen. For each applicable row
@@ -37,11 +37,13 @@ export function buildDynamicTemplateValues(
   locale: string,
   now: number,
   ctx: SequenceBuildContext,
+  instantsOut?: CellInstant[],
 ): string[] {
   const template = gen.attrs['value'] ?? '';
   const localeAttr = gen.attrs['local'] ?? locale;
   const out: string[] = [];
   for (const i of rows) {
+    const one: CellInstant[] | undefined = instantsOut && [];
     // Keyed by the row, like every other drawn column: a row's name does not depend on how
     // many draws the columns above it made, and the streaming engines can build row i alone.
     const prng = ctx.seed === undefined ? fallback : seekableGen(ctx.seed, column, i);
@@ -52,17 +54,18 @@ export function buildDynamicTemplateValues(
       ctx.packs && packEntry ? packFault(ctx.packs, packEntry.address, locale) : undefined;
     if (fault !== undefined) throw new Error(fault);
     if (packEntry?.generator) {
-      out.push(
-        runGenerator(packEntry.generator, 1, prng, locale, now, {
-          regexMaxLength: ctx.regexMaxLength,
-          dataSources: ctx.dataSources,
-          packs: ctx.packs,
-          overrides: paramOverrides(gen.attrs),
-          // The seed any pack body built for one row has: the column's, with the row in it.
-          seed: `${ctx.seed ?? ''}|${column}|${String(i)}`,
-          perRow: true,
-        })[0] ?? '',
-      );
+      const body: SequenceBuildOptions = {
+        regexMaxLength: ctx.regexMaxLength,
+        dataSources: ctx.dataSources,
+        packs: ctx.packs,
+        overrides: paramOverrides(gen.attrs),
+        // The seed any pack body built for one row has: the column's, with the row in it.
+        seed: `${ctx.seed ?? ''}|${column}|${String(i)}`,
+        perRow: true,
+        runTotal: ctx.total,
+      };
+      out.push(runGenerator(packEntry.generator, 1, prng, locale, now, body, one)[0] ?? '');
+      if (instantsOut) instantsOut[out.length - 1] = one?.[0];
       continue;
     }
     if (packEntry?.values) {
@@ -86,7 +89,8 @@ export function buildDynamicTemplateValues(
         `sequence: template value "${template}" resolved to unknown address "${address}"`,
       );
     }
-    out.push(source(prng, gen.attrs, locale, now));
+    out.push(source(prng, gen.attrs, locale, now, one));
+    if (instantsOut) instantsOut[out.length - 1] = one?.[0];
   }
   return out;
 }
@@ -130,22 +134,30 @@ export function lazyDynamicTemplate(
 ): Sequence {
   const gen = spec.gen;
   const rowCtx: SequenceBuildContext = { ...streamCtx(options), seed };
+  const none = (): number => 0;
+  const row = (i: number, instant?: CellInstant[]): string | undefined =>
+    gen === undefined || !domain.has(i)
+      ? undefined
+      : buildDynamicTemplateValues(
+          gen,
+          spec.name,
+          [i],
+          registry,
+          none,
+          locale,
+          now,
+          rowCtx,
+          instant,
+        )[0];
   return {
     name: spec.name,
     values: [],
-    resolve: (i) =>
-      gen === undefined || !domain.has(i)
-        ? undefined
-        : buildDynamicTemplateValues(
-            gen,
-            spec.name,
-            [i],
-            registry,
-            () => 0,
-            locale,
-            now,
-            rowCtx,
-          )[0],
+    resolve: (i) => row(i),
+    instantAt: (i) => {
+      const instant: CellInstant[] = [];
+      row(i, instant);
+      return instant[0];
+    },
   };
 }
 

@@ -25,7 +25,7 @@ type ListPaths = readonly string[];
 /** Per pool, the fields that hold a list on one member: `tags`, `product.tags`. */
 export type PoolListFields = ReadonlyMap<string, ListPaths>;
 
-export function collectPoolListFields(env: OpenCloseElementContext | undefined): PoolListFields {
+function collectPoolListFields(env: OpenCloseElementContext | undefined): PoolListFields {
   // Pools stand in declaration order and a member draws from a pool above, so one pass settles
   // what each pool hands to a reference.
   const byPool = new Map<string, ListPaths>();
@@ -52,9 +52,38 @@ export function collectListColumns(
   // A member is read by its bare name inside the pool and in a filter, and as `Pool.member`
   // inside an `each` over it.
   for (const [pool, fields] of byPool) for (const f of fields) lists.add(f).add(`${pool}.${f}`);
-  if (!env) return lists;
-  for (const column of memberNodes(env)) for (const n of namesOfLists(column, byPool)) lists.add(n);
+  for (const name of rowLists(env, byPool)) lists.add(name);
   return lists;
+}
+
+/**
+ * The lists a gen can name from where it stands. Exact, where the set above only lets a name
+ * through: outside its pool, the bare name of a member that repeats is another column's.
+ */
+export class ListNames {
+  /** What each pool hands to a reference. */
+  public readonly byPool: PoolListFields;
+  private readonly inRows: readonly string[];
+
+  public constructor(env: OpenCloseElementContext | undefined) {
+    this.byPool = collectPoolListFields(env);
+    this.inRows = rowLists(env, this.byPool);
+  }
+
+  /** In the rows, or among the members of `pool` — which see the row's own only when it has one. */
+  public inReach(pool: string | undefined, seesRow: boolean): readonly string[] {
+    if (pool === undefined) return this.inRows;
+    const members = this.byPool.get(pool) ?? [];
+    return seesRow ? [...members, ...this.inRows] : members;
+  }
+}
+
+/** The lists among the columns of the rows, under the names the rows read them by. */
+function rowLists(
+  env: OpenCloseElementContext | undefined,
+  byPool: PoolListFields,
+): readonly string[] {
+  return env ? [...memberNodes(env)].flatMap((column) => namesOfLists(column, byPool)) : [];
 }
 
 /** The names of one column that are lists, the record of a pool it draws included. */

@@ -9,6 +9,7 @@
 import type { DataSourceOptions } from '../data-source/index.js';
 import type { HttpSession } from '../generators/http-column.js';
 import type { PackRegistry } from '../data-pack/index.js';
+import type { CellInstant } from './types.js';
 
 /**
  * The row choices behind one `row="K"` link: which CSV line each output row reads,
@@ -134,8 +135,8 @@ export interface SequenceBuildContext {
    */
   readonly inject?: string | undefined;
   /**
-   * Date columns that must keep their instant beside their text, because some
-   * `<gen type="date" of="…">` measures from them.
+   * Columns that must keep the instant beside the text of a date, because some
+   * `<gen type="date" of="…">` measures from them — `Name`, or `Name.field`.
    *
    * Collected once, before any column is built, so the cost of remembering the
    * real value falls only on the columns a config actually reads back — every
@@ -147,6 +148,5 @@ export interface SequenceBuildContext {
    * that keeps none. What a date offset inside a `<case>` or an `if=` branch
    * measures from; the top-level offset reads the registry directly.
    */
-  readonly instantsOf?:
-    ((name: string) => ((row: number) => number | undefined) | undefined) | undefined;
+  readonly instantsOf?: ((name: string) => ((row: number) => CellInstant) | undefined) | undefined;
 }
