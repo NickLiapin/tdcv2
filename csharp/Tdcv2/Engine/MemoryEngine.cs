@@ -2480,13 +2480,12 @@ public static class MemoryEngine
             ["value"] = address,
             ["local"] = locale ?? "",
         };
-        // A body built for one row of an address only the row knows: it counts its own run of one,
-        // as the reference's build of it does, and is seeded by the column and the row like any body
-        // built for one row. Without them every row that named the same pack got the same value.
+        // A body built for one row of an address only the row knows is seeded by the column and the
+        // row, like any body built for one row. Without them every row that named the same pack got
+        // the same value.
         IReadOnlyList<string> built = Template(
             new Gen("template", attrs), 1, prng,
-            ctx with { Total = null, ColumnStreamId = column, ColumnRow = row, OneRow = true }, null,
-            instants);
+            ctx with { ColumnStreamId = column, ColumnRow = row, OneRow = true }, null, instants);
         return built.Count == 0 ? "" : built[0];
     }
 

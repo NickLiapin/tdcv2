@@ -1668,6 +1668,127 @@
       "expected": ["error TDC013 1:517"]
     },
     {
+      "name": "dates-drawings-distributions--weekdays-beside-an-offset--stray-attribute",
+      "demonstrates": "",
+      "description": "stray-attribute applied to dates-drawings-distributions.json / weekdays-beside-an-offset",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\"/></sequence><sequence name=\"V\"><gen type=\"date\" of=\"A\" plus=\"1d\" weekdays=\"mon..fri\"/></sequence></env><block><line><data uniq=\"maybe\">${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:238", "error TDC264 1:185"]
+    },
+    {
+      "name": "dates-drawings-distributions--precision-beside-an-offset--drop-attribute",
+      "demonstrates": "",
+      "description": "drop-attribute applied to dates-drawings-distributions.json / precision-beside-an-offset",
+      "config": "<tdc><env seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\"/></sequence><sequence name=\"V\"><gen type=\"date\" of=\"A\" plus=\"1d\" precision=\"second\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC264 1:176"]
+    },
+    {
+      "name": "dates-drawings-distributions--an-offset-from-a-field-that-repeats--double-sequence",
+      "demonstrates": "",
+      "description": "double-sequence applied to dates-drawings-distributions.json / an-offset-from-a-field-that-repeats",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"R\"><gen name=\"p\" type=\"text\" value=\"x,y\"/><gen name=\"d\" type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\" repeat=\"2\"/></sequence><sequence name=\"R\"><gen name=\"p\" type=\"text\" value=\"x,y\"/><gen name=\"d\" type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\" repeat=\"2\"/></sequence><sequence name=\"V\"><gen type=\"date\" of=\"R.d\" plus=\"1d\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC032 1:197", "error TDC240 1:362"]
+    },
+    {
+      "name": "dates-drawings-distributions--an-offset-from-a-pool-field-that-repeats--misspell-attribute",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to dates-drawings-distributions.json / an-offset-from-a-pool-field-that-repeats",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"P\" count=\"3\"><sequence name=\"d\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\" repeat=\"2\"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" vlaue=\"P\"/></sequence><sequence name=\"V\"><gen type=\"date\" of=\"Q.d\" plus=\"1d\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 1:208",
+        "warning TDC231 1:40",
+        "error TDC224 1:184",
+        "error TDC240 1:263"
+      ]
+    },
+    {
+      "name": "dates-drawings-distributions--an-offset-from-a-case-that-repeats--drop-gen",
+      "demonstrates": "",
+      "description": "drop-gen applied to dates-drawings-distributions.json / an-offset-from-a-case-that-repeats",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><mix name=\"A\" percent=\"50,50\"><case><gen type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\" repeat=\"2\"/></case><case><gen type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\"/></case></mix><sequence name=\"V\"></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC036 1:217"]
+    },
+    {
+      "name": "dates-drawings-distributions--a-pool-field-of-the-same-name-that-repeats--misspell-attribute",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to dates-drawings-distributions.json / a-pool-field-of-the-same-name-that-repeats",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"P\" count=\"3\"><sequence name=\"A\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\" repeat=\"2\"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"A\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\"/></sequence><sequence naem=\"V\"><gen type=\"date\" of=\"A\" plus=\"1d\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 1:321",
+        "error TDC030 1:305",
+        "error TDC193 1:389"
+      ]
+    },
+    {
+      "name": "dates-drawings-distributions--a-range-without-the-weekday-asked-for--drop-attribute",
+      "demonstrates": "",
+      "description": "drop-attribute applied to dates-drawings-distributions.json / a-range-without-the-weekday-asked-for",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"V\"><gen type=\"date\" range=\"2026-01-05..2026-01-06\" order=\"sequential\" weekdays=\"sat\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC250 1:125"]
+    },
+    {
+      "name": "dates-drawings-distributions--a-single-date-that-is-another-weekday--garble-value",
+      "demonstrates": "",
+      "description": "garble-value applied to dates-drawings-distributions.json / a-single-date-that-is-another-weekday",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"date\" value=\"?? 1..x\" order=\"sequential\" weekdays=\"sat\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC151 1:83"]
+    },
+    {
+      "name": "dates-drawings-distributions--a-step-that-never-lands-on-the-weekday--garble-value",
+      "demonstrates": "",
+      "description": "garble-value applied to dates-drawings-distributions.json / a-step-that-never-lands-on-the-weekday",
+      "config": "<tdc><env count=\"?? 1..x\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"date\" from=\"2026-01-05\" step=\"84h\" order=\"sequential\" weekdays=\"tue\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC020 1:17", "error TDC250 1:140"]
+    },
+    {
+      "name": "dates-drawings-distributions--a-range-that-holds-the-weekday-once--stray-attribute",
+      "demonstrates": "",
+      "description": "stray-attribute applied to dates-drawings-distributions.json / a-range-that-holds-the-weekday-once",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence colour=\"red\" name=\"V\"><gen type=\"date\" range=\"2026-01-05..2026-01-10\" order=\"sequential\" weekdays=\"sat\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:58"]
+    },
+    {
+      "name": "dates-drawings-distributions--a-date-range-template-written-backwards--misspell-tag",
+      "demonstrates": "",
+      "description": "misspell-tag applied to dates-drawings-distributions.json / a-date-range-template-written-backwards",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"template\" value=\"date.range\" range=\"2020.12.01 - 2020.01.01\"/></sequence></env><block><lnie><data>${{V}}</data></lnie></block></tdc>",
+      "expected": ["error TDC281 1:106", "error TDC013 1:156"]
+    },
+    {
+      "name": "dates-drawings-distributions--two-drawings-points-and-a-band--drop-gen",
+      "demonstrates": "",
+      "description": "drop-gen applied to dates-drawings-distributions.json / two-drawings-points-and-a-band",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC036 1:40"]
+    },
+    {
+      "name": "dates-drawings-distributions--spread-beside-a-distribution-drawing--stray-attribute",
+      "demonstrates": "",
+      "description": "stray-attribute applied to dates-drawings-distributions.json / spread-beside-a-distribution-drawing",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence colour=\"red\" name=\"V\"><gen type=\"pattern\" points=\"0,0 50,100 100,0\" mode=\"density\" spread=\"5\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:58", "error TDC285 1:141"]
+    },
+    {
+      "name": "dates-drawings-distributions--an-ink-threshold-outside-its-bounds--stray-attribute",
+      "demonstrates": "",
+      "description": "stray-attribute applied to dates-drawings-distributions.json / an-ink-threshold-outside-its-bounds",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" points=\"0,0 100,100\" ink_threshold=\"1\" y_range=\"0..100\"/></sequence></env><block><line><data percnt=\"50\">${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:180", "error TDC285 1:115"]
+    },
+    {
+      "name": "dates-drawings-distributions--a-value-axis-that-is-not-two-numbers--drop-attribute",
+      "demonstrates": "",
+      "description": "drop-attribute applied to dates-drawings-distributions.json / a-value-axis-that-is-not-two-numbers",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" points=\"0,0 100,100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC293 1:59"]
+    },
+    {
+      "name": "dates-drawings-distributions--a-poisson-without-its-parameter--stray-attribute",
+      "demonstrates": "",
+      "description": "stray-attribute applied to dates-drawings-distributions.json / a-poisson-without-its-parameter",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence if=\"\" name=\"V\"><gen type=\"number\" distribution=\"poisson\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:54", "error TDC089 1:98"]
+    },
+    {
       "name": "dates--from-without-to--misspell-tag",
       "demonstrates": "",
       "description": "misspell-tag applied to dates.json / from-without-to",
@@ -9255,6 +9376,138 @@
       "description": "double-sequence applied to date-offset.json / plus-reads-a-column-of-whole-numbers",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"R\" count=\"2\"><sequence name=\"gap\"><gen type=\"number\" value=\"1..5\"/></sequence></pool><sequence name=\"Ref\"><gen type=\"pool\" value=\"R\"/></sequence><sequence name=\"Start\"><gen type=\"date\" from=\"2026-03-02\" to=\"2026-03-09\"/></sequence><sequence name=\"Dur\"><gen type=\"number\" value=\"10..60\"/></sequence><sequence name=\"End\"><gen type=\"date\" of=\"Start\" plus=\"-Dur h\"/></sequence><sequence name=\"Next\"><gen type=\"date\" of=\"Start\" plus=\"Ref.gap w\"/></sequence><sequence name=\"Next\"><gen type=\"date\" of=\"Start\" plus=\"Ref.gap w\"/></sequence></env><block><line><data>${{End}} ${{Next}}</data></line></block></tdc>",
       "expected": ["error TDC032 1:520"]
+    },
+    {
+      "name": "dates-drawings-distributions--weekdays-beside-an-offset--stray-attribute--2",
+      "demonstrates": "",
+      "description": "stray-attribute applied to dates-drawings-distributions.json / weekdays-beside-an-offset",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\"/></sequence><sequence name=\"V\"><gen type=\"date\" of=\"A\" plus=\"1d\" weekdays=\"mon..fri\"/></sequence></env><block><line><data if=\"\">${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC264 1:185", "error TDC100 1:236"]
+    },
+    {
+      "name": "dates-drawings-distributions--precision-beside-an-offset--drop-gen--2",
+      "demonstrates": "",
+      "description": "drop-gen applied to dates-drawings-distributions.json / precision-beside-an-offset",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"A\"></sequence><sequence name=\"V\"><gen type=\"date\" of=\"A\" plus=\"1d\" precision=\"second\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC036 1:40", "error TDC264 1:134"]
+    },
+    {
+      "name": "dates-drawings-distributions--an-offset-from-a-field-that-repeats--misspell-tag--2",
+      "demonstrates": "",
+      "description": "misspell-tag applied to dates-drawings-distributions.json / an-offset-from-a-field-that-repeats",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"R\"><gen name=\"p\" type=\"text\" value=\"x,y\"/><gne name=\"d\" type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\" repeat=\"2\"/></sequence><sequence name=\"V\"><gen type=\"date\" of=\"R.d\" plus=\"1d\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC010 1:98",
+        "error TDC240 1:221",
+        "error TDC240 1:221"
+      ]
+    },
+    {
+      "name": "dates-drawings-distributions--an-offset-from-a-pool-field-that-repeats--misspell-attribute--2",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to dates-drawings-distributions.json / an-offset-from-a-pool-field-that-repeats",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool naem=\"P\" count=\"3\"><sequence name=\"d\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\" repeat=\"2\"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"V\"><gen type=\"date\" of=\"Q.d\" plus=\"1d\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 1:52",
+        "error TDC222 1:40",
+        "error TDC224 1:184",
+        "error TDC240 1:263"
+      ]
+    },
+    {
+      "name": "dates-drawings-distributions--an-offset-from-a-case-that-repeats--stray-attribute--2",
+      "demonstrates": "",
+      "description": "stray-attribute applied to dates-drawings-distributions.json / an-offset-from-a-case-that-repeats",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><mix name=\"A\" percent=\"50,50\"><case><gen type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\" repeat=\"2\"/></case><case><gen type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\"/></case></mix><sequence name=\"V\"><gen type=\"date\" of=\"A\" plus=\"1d\"/></sequence></env><block><line><data uniq=\"maybe\">${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:313", "error TDC240 1:257"]
+    },
+    {
+      "name": "dates-drawings-distributions--a-pool-field-of-the-same-name-that-repeats--drop-attribute--2",
+      "demonstrates": "",
+      "description": "drop-attribute applied to dates-drawings-distributions.json / a-pool-field-of-the-same-name-that-repeats",
+      "config": "<tdc><env seed=\"s\" local=\"en\"><pool name=\"P\" count=\"3\"><sequence name=\"A\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\" repeat=\"2\"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"A\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-02-01\"/></sequence><sequence name=\"V\"><gen type=\"date\" of=\"A\" plus=\"1d\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "dates-drawings-distributions--a-range-without-the-weekday-asked-for--misspell-attribute--2",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to dates-drawings-distributions.json / a-range-without-the-weekday-asked-for",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"date\" rnage=\"2026-01-05..2026-01-06\" order=\"sequential\" weekdays=\"sat\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:83"]
+    },
+    {
+      "name": "dates-drawings-distributions--a-single-date-that-is-another-weekday--misspell-attribute--2",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to dates-drawings-distributions.json / a-single-date-that-is-another-weekday",
+      "config": "<tdc><env count=\"4\" seed=\"s\" locla=\"en\"><sequence name=\"V\"><gen type=\"date\" value=\"2026-01-05\" order=\"sequential\" weekdays=\"sat\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:36", "error TDC250 1:124"]
+    },
+    {
+      "name": "dates-drawings-distributions--a-range-that-holds-the-weekday-once--drop-attribute--2",
+      "demonstrates": "",
+      "description": "drop-attribute applied to dates-drawings-distributions.json / a-range-that-holds-the-weekday-once",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"date\" order=\"sequential\" weekdays=\"sat\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "dates-drawings-distributions--a-date-range-template-written-backwards--misspell-tag--2",
+      "demonstrates": "",
+      "description": "misspell-tag applied to dates-drawings-distributions.json / a-date-range-template-written-backwards",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"template\" value=\"date.range\" range=\"2020.12.01 - 2020.01.01\"/></sequence></env><block><line><dtaa>${{V}}</dtaa></line></block></tdc>",
+      "expected": [
+        "error PARSE 1:168",
+        "error PARSE 1:169",
+        "error PARSE 1:170",
+        "error PARSE 1:172",
+        "error PARSE 1:173",
+        "error PARSE 1:171"
+      ]
+    },
+    {
+      "name": "dates-drawings-distributions--two-drawings-points-and-a-band--misspell-tag--2",
+      "demonstrates": "",
+      "description": "misspell-tag applied to dates-drawings-distributions.json / two-drawings-points-and-a-band",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" points=\"0,0 100,100\" upper=\"0,50 100,60\" y_range=\"0..100\"/></sequence></env><block><lnie><data>${{V}}</data></lnie></block></tdc>",
+      "expected": ["error TDC244 1:59", "error TDC013 1:162"]
+    },
+    {
+      "name": "dates-drawings-distributions--spread-beside-a-distribution-drawing--stray-attribute--2",
+      "demonstrates": "",
+      "description": "stray-attribute applied to dates-drawings-distributions.json / spread-beside-a-distribution-drawing",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" points=\"0,0 50,100 100,0\" mode=\"density\" spread=\"5\" y_range=\"0..100\"/></sequence></env><block><line colour=\"red\"><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:187", "error TDC285 1:128"]
+    },
+    {
+      "name": "dates-drawings-distributions--an-ink-threshold-outside-its-bounds--garble-value--2",
+      "demonstrates": "",
+      "description": "garble-value applied to dates-drawings-distributions.json / an-ink-threshold-outside-its-bounds",
+      "config": "<tdc><env count=\"?? 1..x\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" points=\"0,0 100,100\" ink_threshold=\"1\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC020 1:17", "error TDC285 1:121"]
+    },
+    {
+      "name": "dates-drawings-distributions--a-value-axis-that-is-not-two-numbers--misspell-tag--2",
+      "demonstrates": "",
+      "description": "misspell-tag applied to dates-drawings-distributions.json / a-value-axis-that-is-not-two-numbers",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gne type=\"pattern\" points=\"0,0 100,100\" y_range=\"high\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC010 1:59"]
+    },
+    {
+      "name": "dates-drawings-distributions--a-poisson-without-its-parameter--misspell-attribute--2",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to dates-drawings-distributions.json / a-poisson-without-its-parameter",
+      "config": "<tdc><env count=\"4\" sede=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" distribution=\"poisson\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 1:26",
+        "warning TDC309 1:6",
+        "error TDC089 1:92"
+      ]
+    },
+    {
+      "name": "dates-drawings-distributions--a-distribution-nobody-knows--garble-value--2",
+      "demonstrates": "",
+      "description": "garble-value applied to dates-drawings-distributions.json / a-distribution-nobody-knows",
+      "config": "<tdc><env count=\"?? 1..x\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" distribution=\"cauchy\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC020 1:17", "error TDC089 1:98"]
     },
     {
       "name": "dates--from-without-to--stray-attribute--2",

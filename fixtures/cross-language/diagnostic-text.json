@@ -1604,7 +1604,7 @@
       {
         "code": "TDC281",
         "message": "the range ends before it starts — \"2020.01.01\" is earlier than \"2020.12.01\"",
-        "hint": "Write the smaller bound first: \"2020.01.01 - 2020.12.01\". A reversed range used to be swapped silently, which meant drawing from a range nobody wrote."
+        "hint": "Write the earlier bound first: \"2020.01.01 - 2020.12.01\"."
       }
     ],
     "dates-drawings-distributions.json/two-drawings-points-and-a-band": [
@@ -6407,6 +6407,182 @@
         "hint": "Allowed inside <block>: group, line."
       }
     ],
+    "mutations.json/dates-drawings-distributions--weekdays-beside-an-offset--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<data> has no \"uniq\" attribute",
+        "hint": "Attributes of <data>: comment, if, name, pair, type.",
+        "suggestion": "did you mean \"if\"?"
+      },
+      {
+        "code": "TDC264",
+        "message": "weekdays= is not read when the date is measured from of=\"A\"",
+        "hint": "An offset lands wherever A plus the offset lands — weekdays= would have to contradict that to mean anything. Drop it, or drop of= and bound the draw itself."
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--precision-beside-an-offset--drop-attribute": [
+      {
+        "code": "TDC264",
+        "message": "precision= is not read when the date is measured from of=\"A\"",
+        "hint": "An offset lands wherever A plus the offset lands — precision= would have to contradict that to mean anything. Drop it, or drop of= and bound the draw itself."
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--an-offset-from-a-field-that-repeats--double-sequence": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"R\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC240",
+        "message": "of=\"R.d\" repeats, so each cell holds a LIST of dates rather than one date",
+        "hint": "An offset measures from a single date. Drop repeat= on that column, or measure from one that does not repeat."
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--an-offset-from-a-pool-field-that-repeats--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"vlaue\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"value\"?"
+      },
+      {
+        "code": "TDC231",
+        "message": "pool \"P\" is never drawn from",
+        "hint": "A pool is built in full before the first row and kept in memory for the whole run, so an unread one costs its members for nothing. Read it with <gen type=\"pool\" value=\"P\"/>, or remove it."
+      },
+      {
+        "code": "TDC224",
+        "message": "<gen type=\"pool\"> draws from \"\", which is not a declared pool",
+        "hint": "Declared pools: P."
+      },
+      {
+        "code": "TDC240",
+        "message": "of=\"Q.d\" is not a sequence declared above this one",
+        "hint": "Declared above: Q.",
+        "suggestion": "did you mean \"Q\"?"
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--an-offset-from-a-case-that-repeats--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"V\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--a-pool-field-of-the-same-name-that-repeats--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"naem\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq.",
+        "suggestion": "did you mean \"name\"?"
+      },
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"V\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output.",
+        "suggestion": "did you mean \"Q\"?"
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--a-range-without-the-weekday-asked-for--drop-attribute": [
+      {
+        "code": "TDC250",
+        "message": "weekdays=\"sat\" keeps no date of this walk — it never lands on such a day",
+        "hint": "Widen the range until it holds one of these days, name a day it does hold, or change step=."
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--a-single-date-that-is-another-weekday--garble-value": [
+      {
+        "code": "TDC151",
+        "message": "date: invalid date \"?? 1\" (expected YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss)",
+        "hint": "Examples: value=\"2020-01-01..2025-12-31\", value=\"birth\", value=\"today\", or value=\"now\"."
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--a-step-that-never-lands-on-the-weekday--garble-value": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC250",
+        "message": "weekdays=\"tue\" keeps no date of this walk — it never lands on such a day",
+        "hint": "Widen the range until it holds one of these days, name a day it does hold, or change step=."
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--a-range-that-holds-the-weekday-once--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"colour\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq."
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--a-date-range-template-written-backwards--misspell-tag": [
+      {
+        "code": "TDC281",
+        "message": "the range ends before it starts — \"2020.01.01\" is earlier than \"2020.12.01\"",
+        "hint": "Write the earlier bound first: \"2020.01.01 - 2020.12.01\"."
+      },
+      {
+        "code": "TDC013",
+        "message": "<lnie> is not allowed directly inside <block>",
+        "hint": "Allowed inside <block>: group, line."
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--two-drawings-points-and-a-band--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"V\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--spread-beside-a-distribution-drawing--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"colour\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq."
+      },
+      {
+        "code": "TDC285",
+        "message": "pattern: \"spread\" has no meaning with mode=\"density\" — the drawing itself sets the scatter",
+        "hint": "Every drawing attribute is checked before the run, so `check` and the run agree."
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--an-ink-threshold-outside-its-bounds--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<data> has no \"percnt\" attribute",
+        "hint": "Attributes of <data>: comment, if, name, pair, type."
+      },
+      {
+        "code": "TDC285",
+        "message": "pattern: \"ink_threshold\" must be a number strictly between 0 and 1",
+        "hint": "Every drawing attribute is checked before the run, so `check` and the run agree."
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--a-value-axis-that-is-not-two-numbers--drop-attribute": [
+      {
+        "code": "TDC293",
+        "message": "<gen type=\"pattern\"> needs y_range — a drawing has no scale of its own",
+        "hint": "y_range=\"min..max\" is the value axis the picture is brought into: its floor is the minimum, its top is the maximum, and nothing leaves the range. Without it the drawing would be measured against its own ink, so a flat line halfway up would come out at the floor. Write y_range=\"0..100\" for a percentage canvas, or the units you actually mean."
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--a-poisson-without-its-parameter--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"if\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq."
+      },
+      {
+        "code": "TDC089",
+        "message": "distribution \"poisson\": \"lambda\" is required and must be a number",
+        "hint": "poisson takes lambda. Optional: decimals, min, max."
+      }
+    ],
     "mutations.json/dates--from-without-to--misspell-tag": [
       {
         "code": "TDC010",
@@ -7725,7 +7901,7 @@
       {
         "code": "TDC089",
         "message": "distribution \"normal\": \"mean\" is required and must be a number",
-        "hint": "Distributions: normal (mean, sd), lognormal (meanlog, sdlog), exponential (rate), pareto (alpha, xmin). Optional: decimals, min, max."
+        "hint": "normal takes mean and sd. Optional: decimals, min, max."
       }
     ],
     "mutations.json/expr--a-word-near-a-column-in-a-ternary-branch--drop-attribute": [
@@ -17107,6 +17283,182 @@
         "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
       }
     ],
+    "mutations.json/dates-drawings-distributions--weekdays-beside-an-offset--stray-attribute--2": [
+      {
+        "code": "TDC264",
+        "message": "weekdays= is not read when the date is measured from of=\"A\"",
+        "hint": "An offset lands wherever A plus the offset lands — weekdays= would have to contradict that to mean anything. Drop it, or drop of= and bound the draw itself."
+      },
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--precision-beside-an-offset--drop-gen--2": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"A\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC264",
+        "message": "precision= is not read when the date is measured from of=\"A\"",
+        "hint": "An offset lands wherever A plus the offset lands — precision= would have to contradict that to mean anything. Drop it, or drop of= and bound the draw itself."
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--an-offset-from-a-field-that-repeats--misspell-tag--2": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <sequence>: \"<gne>\"",
+        "hint": "Allowed inside <sequence>: compute, data, distinct, gen.",
+        "suggestion": "did you mean \"<gen>\"?"
+      },
+      {
+        "code": "TDC240",
+        "message": "of=\"R.d\" repeats, so each cell holds a LIST of dates rather than one date",
+        "hint": "An offset measures from a single date. Drop repeat= on that column, or measure from one that does not repeat."
+      },
+      {
+        "code": "TDC240",
+        "message": "of=\"R.d\" is not a sequence declared above this one",
+        "hint": "Declared above: R.p, R.",
+        "suggestion": "did you mean \"R.p\"?"
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--an-offset-from-a-pool-field-that-repeats--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<pool> has no \"naem\" attribute",
+        "hint": "Attributes of <pool>: comment, count, name, per, renew.",
+        "suggestion": "did you mean \"name\"?"
+      },
+      {
+        "code": "TDC222",
+        "message": "<pool> has no name",
+        "hint": "A pool is read by name: <pool name=\"Doctors\" count=\"30\">, then <gen type=\"pool\" value=\"Doctors\"/>."
+      },
+      {
+        "code": "TDC224",
+        "message": "<gen type=\"pool\"> draws from \"P\", which is not a declared pool",
+        "hint": "Declare it first: <pool name=\"…\" count=\"…\"> inside the same <env>."
+      },
+      {
+        "code": "TDC240",
+        "message": "of=\"Q.d\" is not a sequence declared above this one",
+        "hint": "Declared above: Q.",
+        "suggestion": "did you mean \"Q\"?"
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--an-offset-from-a-case-that-repeats--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<data> has no \"uniq\" attribute",
+        "hint": "Attributes of <data>: comment, if, name, pair, type.",
+        "suggestion": "did you mean \"if\"?"
+      },
+      {
+        "code": "TDC240",
+        "message": "of=\"A\" repeats, so each cell holds a LIST of dates rather than one date",
+        "hint": "An offset measures from a single date. Drop repeat= on that column, or measure from one that does not repeat."
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--a-pool-field-of-the-same-name-that-repeats--drop-attribute--2": [],
+    "mutations.json/dates-drawings-distributions--a-range-without-the-weekday-asked-for--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"rnage\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"name\"?"
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--a-single-date-that-is-another-weekday--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"locla\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"local\"?"
+      },
+      {
+        "code": "TDC250",
+        "message": "weekdays=\"sat\" keeps no date of this walk — it never lands on such a day",
+        "hint": "Widen the range until it holds one of these days, name a day it does hold, or change step=."
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--a-range-that-holds-the-weekday-once--drop-attribute--2": [],
+    "mutations.json/dates-drawings-distributions--a-date-range-template-written-backwards--misspell-tag--2": [],
+    "mutations.json/dates-drawings-distributions--two-drawings-points-and-a-band--misspell-tag--2": [
+      {
+        "code": "TDC244",
+        "message": "<gen type=\"pattern\"> carries points= and upper= — a pattern reads one drawing",
+        "hint": "Keep one: points= for a line, upper= with an optional lower= for a band, or src= for a drawing in a file."
+      },
+      {
+        "code": "TDC013",
+        "message": "<lnie> is not allowed directly inside <block>",
+        "hint": "Allowed inside <block>: group, line."
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--spread-beside-a-distribution-drawing--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<line> has no \"colour\" attribute",
+        "hint": "Attributes of <line>: comment, each, if."
+      },
+      {
+        "code": "TDC285",
+        "message": "pattern: \"spread\" has no meaning with mode=\"density\" — the drawing itself sets the scatter",
+        "hint": "Every drawing attribute is checked before the run, so `check` and the run agree."
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--an-ink-threshold-outside-its-bounds--garble-value--2": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC285",
+        "message": "pattern: \"ink_threshold\" must be a number strictly between 0 and 1",
+        "hint": "Every drawing attribute is checked before the run, so `check` and the run agree."
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--a-value-axis-that-is-not-two-numbers--misspell-tag--2": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <sequence>: \"<gne>\"",
+        "hint": "Allowed inside <sequence>: compute, data, distinct, gen.",
+        "suggestion": "did you mean \"<gen>\"?"
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--a-poisson-without-its-parameter--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"sede\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"seed\"?"
+      },
+      {
+        "code": "TDC309",
+        "message": "<env> has no seed=, so every run draws a different file",
+        "hint": "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, in all five implementations. Leave it out only when fresh data each time is the point."
+      },
+      {
+        "code": "TDC089",
+        "message": "distribution \"poisson\": \"lambda\" is required and must be a number",
+        "hint": "poisson takes lambda. Optional: decimals, min, max."
+      }
+    ],
+    "mutations.json/dates-drawings-distributions--a-distribution-nobody-knows--garble-value--2": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC089",
+        "message": "distribution: unknown distribution \"cauchy\" — expected normal, lognormal, exponential, pareto, weibull, poisson, zipf, gamma, or beta",
+        "hint": "Distributions: normal (mean, sd), lognormal (meanlog, sdlog), exponential (rate), pareto (alpha, xmin), weibull (shape, scale), poisson (lambda), zipf (n, s), gamma (shape, scale), beta (alpha, beta). Optional: decimals, min, max."
+      }
+    ],
     "mutations.json/dates--from-without-to--stray-attribute--2": [
       {
         "code": "TDC015",
@@ -18574,7 +18926,7 @@
       {
         "code": "TDC089",
         "message": "distribution \"normal\": \"mean\" is required and must be a number",
-        "hint": "Distributions: normal (mean, sd), lognormal (meanlog, sdlog), exponential (rate), pareto (alpha, xmin). Optional: decimals, min, max."
+        "hint": "normal takes mean and sd. Optional: decimals, min, max."
       }
     ],
     "mutations.json/expr--a-per-row-pool-named-without-a-field-in-a-parameter--move-sequence-last--2": [
