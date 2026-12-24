@@ -83,6 +83,8 @@ const config = {
           // After the defaults, which give each heading its id and make the table of contents.
           remarkPlugins: [remarkReleasePages],
         },
+        // Turning the blog on needs a newer cheerio first: only the blog's feed loads it, and
+        // the copy Docusaurus brings cannot run on the css-select that package.json pins.
         blog: false,
         theme: {
           customCss: './src/css/custom.css',
