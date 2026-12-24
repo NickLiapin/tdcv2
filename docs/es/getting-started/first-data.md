@@ -63,7 +63,7 @@ npx tdcv2 demo.tdc
 
 Después de `pip install tdcv2`, `cargo install tdcv2` o
 `dotnet tool install --global Tdcv2.Cli`, el mismo comando es simplemente
-`tdcv2 demo.tdc`. En Java es `java -jar tdcv2-0.6.0-cli.jar demo.tdc`.
+`tdcv2 demo.tdc`. En Java es `java -jar tdcv2-0.7.0-cli.jar demo.tdc`.
 
 En el resto del sitio el comando aparece en su forma corta, `tdcv2 demo.tdc`. Con npm,
 anteponga `npx`. [Formas de usar TDC](ways-to-use.md#top) muestra cómo obtener las mismas filas desde

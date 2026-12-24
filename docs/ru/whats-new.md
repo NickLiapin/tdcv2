@@ -4,7 +4,7 @@
 
 📖 **[Открыть на сайте документации →](https://nickliapin.github.io/tdcv2/ru/docs/whats-new)**
 
-← Назад: [Введение](./intro.md#top) · **[Оглавление](./README.md#top)** · Вперёд: [Установка](./getting-started/installation.md#top) →
+**[Оглавление](./README.md#top)** · Вперёд: [Что нового: прошлые версии](./whats-new-archive.md#top) →
 
 ---
 
@@ -430,6 +430,6 @@
 
 ---
 
-← Назад: [Введение](./intro.md#top) · **[Оглавление](./README.md#top)** · Вперёд: [Установка](./getting-started/installation.md#top) →
+**[Оглавление](./README.md#top)** · Вперёд: [Что нового: прошлые версии](./whats-new-archive.md#top) →
 
 📖 **[Открыть на сайте документации →](https://nickliapin.github.io/tdcv2/ru/docs/whats-new)**

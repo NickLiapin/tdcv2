@@ -4,7 +4,7 @@
 
 📖 **[Read this on the documentation site →](https://nickliapin.github.io/tdcv2/docs/getting-started/installation)**
 
-← Previous: [What's new](../whats-new.md#top) · **[Contents](../README.md#top)** · Next: [Ways to use TDC](./ways-to-use.md#top) →
+← Previous: [Introduction](../intro.md#top) · **[Contents](../README.md#top)** · Next: [Ways to use TDC](./ways-to-use.md#top) →
 
 ---
 
@@ -22,7 +22,7 @@ Each one also carries the same command line, so nothing needs another
 language's toolchain to run a config.
 
 All five are published: **0.7.0** on npm, PyPI, NuGet and crates.io, and
-**0.6.0** on Maven Central — usually the same number, occasionally one
+**0.7.0** on Maven Central — usually the same number, occasionally one
 behind, because Central caps how many releases it accepts from a project each month
 (see [the Java page](../bindings/java.md#top)). Equal version numbers are not a
 coincidence: where they match, `tdcv2 0.7.0` from any of them answers a
@@ -109,14 +109,14 @@ The library is one dependency:
 <dependency>
   <groupId>io.github.nickliapin</groupId>
   <artifactId>tdcv2</artifactId>
-  <version>0.6.0</version>
+  <version>0.7.0</version>
 </dependency>
 ```
 
 Gradle, in `build.gradle.kts`:
 
 ```kotlin
-implementation("io.github.nickliapin:tdcv2:0.6.0")
+implementation("io.github.nickliapin:tdcv2:0.7.0")
 ```
 
 A starter set of data packs travels inside the jar, so the example above runs
@@ -129,8 +129,8 @@ nothing but a JDK. It sits under the same coordinates as the library, told apart
 by the `cli` classifier:
 
 ```bash
-curl -LO https://repo1.maven.org/maven2/io/github/nickliapin/tdcv2/0.6.0/tdcv2-0.6.0-cli.jar
-java -jar tdcv2-0.6.0-cli.jar init
+curl -LO https://repo1.maven.org/maven2/io/github/nickliapin/tdcv2/0.7.0/tdcv2-0.7.0-cli.jar
+java -jar tdcv2-0.7.0-cli.jar init
 ```
 
 Worth an alias: `alias tdcv2='java -jar /path/to/tdcv2-cli.jar'`, after which
@@ -237,7 +237,7 @@ equivalent of npm's `bin`, so for those the command line is a second artefact:
 | Python         | `tdcv2 demo.tdc`                                                                      |
 | Rust           | `tdcv2 demo.tdc`, after `cargo install tdcv2`                                         |
 | C#             | `tdcv2 demo.tdc`, after `dotnet tool install --global Tdcv2.Cli`                                           |
-| Java           | `java -jar tdcv2-0.6.0-cli.jar demo.tdc` — the `cli` classifier of the library's own coordinates            |
+| Java           | `java -jar tdcv2-0.7.0-cli.jar demo.tdc` — the `cli` classifier of the library's own coordinates            |
 
 From the repository root, `./run demo.tdc` is the shortest of them all.
 
@@ -406,6 +406,6 @@ full workflow (the config file, pack shadowing, removing packs) is covered in
 
 ---
 
-← Previous: [What's new](../whats-new.md#top) · **[Contents](../README.md#top)** · Next: [Ways to use TDC](./ways-to-use.md#top) →
+← Previous: [Introduction](../intro.md#top) · **[Contents](../README.md#top)** · Next: [Ways to use TDC](./ways-to-use.md#top) →
 
 📖 **[Read this on the documentation site →](https://nickliapin.github.io/tdcv2/docs/getting-started/installation)**

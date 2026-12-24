@@ -4,7 +4,7 @@
 
 📖 **[Abrir en el sitio de documentación →](https://nickliapin.github.io/tdcv2/es/docs/whats-new-archive)**
 
-← Anterior: [Los mismos nombres en todas partes](./bindings/same-names.md#top) · **[Contenido](./README.md#top)**
+← Anterior: [Novedades](./whats-new.md#top) · **[Contenido](./README.md#top)**
 
 ---
 
@@ -894,6 +894,6 @@ otros lenguajes: Python llegó en la 0.1.2, y Java, C# y Rust en la 0.1.3.
 
 ---
 
-← Anterior: [Los mismos nombres en todas partes](./bindings/same-names.md#top) · **[Contenido](./README.md#top)**
+← Anterior: [Novedades](./whats-new.md#top) · **[Contenido](./README.md#top)**
 
 📖 **[Abrir en el sitio de documentación →](https://nickliapin.github.io/tdcv2/es/docs/whats-new-archive)**

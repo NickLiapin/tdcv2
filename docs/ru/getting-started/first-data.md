@@ -63,7 +63,7 @@ npx tdcv2 demo.tdc
 
 После `pip install tdcv2`, `cargo install tdcv2` или
 `dotnet tool install --global Tdcv2.Cli` та же команда — просто `tdcv2 demo.tdc`. В Java
-это `java -jar tdcv2-0.6.0-cli.jar demo.tdc`.
+это `java -jar tdcv2-0.7.0-cli.jar demo.tdc`.
 
 Дальше на сайте команда записана коротко: `tdcv2 demo.tdc`. С npm перед ней ставится
 `npx`. Как получить те же строки из

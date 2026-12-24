@@ -4,7 +4,7 @@
 
 📖 **[Открыть на сайте документации →](https://nickliapin.github.io/tdcv2/ru/docs/whats-new-archive)**
 
-← Назад: [Одни и те же имена везде](./bindings/same-names.md#top) · **[Оглавление](./README.md#top)**
+← Назад: [Что нового](./whats-new.md#top) · **[Оглавление](./README.md#top)**
 
 ---
 
@@ -789,6 +789,6 @@
 
 ---
 
-← Назад: [Одни и те же имена везде](./bindings/same-names.md#top) · **[Оглавление](./README.md#top)**
+← Назад: [Что нового](./whats-new.md#top) · **[Оглавление](./README.md#top)**
 
 📖 **[Открыть на сайте документации →](https://nickliapin.github.io/tdcv2/ru/docs/whats-new-archive)**

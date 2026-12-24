@@ -4,7 +4,7 @@
 
 📖 **[Read this on the documentation site →](https://nickliapin.github.io/tdcv2/docs/whats-new-archive)**
 
-← Previous: [The same names everywhere](./bindings/same-names.md#top) · **[Contents](./README.md#top)**
+← Previous: [What's new](./whats-new.md#top) · **[Contents](./README.md#top)**
 
 ---
 
@@ -842,6 +842,6 @@ C#, and Rust in 0.1.3.
 
 ---
 
-← Previous: [The same names everywhere](./bindings/same-names.md#top) · **[Contents](./README.md#top)**
+← Previous: [What's new](./whats-new.md#top) · **[Contents](./README.md#top)**
 
 📖 **[Read this on the documentation site →](https://nickliapin.github.io/tdcv2/docs/whats-new-archive)**

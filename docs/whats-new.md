@@ -4,7 +4,7 @@
 
 📖 **[Read this on the documentation site →](https://nickliapin.github.io/tdcv2/docs/whats-new)**
 
-← Previous: [Introduction](./intro.md#top) · **[Contents](./README.md#top)** · Next: [Installation](./getting-started/installation.md#top) →
+**[Contents](./README.md#top)** · Next: [What's new: earlier versions](./whats-new-archive.md#top) →
 
 ---
 
@@ -431,6 +431,6 @@ third items below need a change on the service's side, which is why the version 
 
 ---
 
-← Previous: [Introduction](./intro.md#top) · **[Contents](./README.md#top)** · Next: [Installation](./getting-started/installation.md#top) →
+**[Contents](./README.md#top)** · Next: [What's new: earlier versions](./whats-new-archive.md#top) →
 
 📖 **[Read this on the documentation site →](https://nickliapin.github.io/tdcv2/docs/whats-new)**

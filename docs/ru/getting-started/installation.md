@@ -4,7 +4,7 @@
 
 📖 **[Открыть на сайте документации →](https://nickliapin.github.io/tdcv2/ru/docs/getting-started/installation)**
 
-← Назад: [Что нового](../whats-new.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Способы работы с TDC](./ways-to-use.md#top) →
+← Назад: [Введение](../intro.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Способы работы с TDC](./ways-to-use.md#top) →
 
 ---
 
@@ -22,7 +22,7 @@ TDC задуман для пяти экосистем — **npm** (Node.js / Typ
 чужого языка.
 
 Все пять опубликованы: **0.7.0** в npm, PyPI, NuGet и crates.io и
-**0.6.0** в Maven Central. Обычно номер один и тот же, изредка Java отстаёт
+**0.7.0** в Maven Central. Обычно номер один и тот же, изредка Java отстаёт
 на один выпуск: Central ограничивает, сколько выпусков проекта он принимает в месяц
 (см. [страницу Java](../bindings/java.md#top)). Совпадение номеров не случайно: где они
 совпадают, `tdcv2 0.7.0` из любого реестра отвечает на конфиг одинаково, вплоть
@@ -106,14 +106,14 @@ DSL и поведение идентичны npm-версии: тот же `.tdc
 <dependency>
   <groupId>io.github.nickliapin</groupId>
   <artifactId>tdcv2</artifactId>
-  <version>0.6.0</version>
+  <version>0.7.0</version>
 </dependency>
 ```
 
 Gradle, в `build.gradle.kts`:
 
 ```kotlin
-implementation("io.github.nickliapin:tdcv2:0.6.0")
+implementation("io.github.nickliapin:tdcv2:0.7.0")
 ```
 
 Стартовый набор паков едет внутри jar, так что пример выше работает без всякой
@@ -125,8 +125,8 @@ implementation("io.github.nickliapin:tdcv2:0.6.0")
 Лежит он по тем же координатам, что и библиотека, и отличается классификатором `cli`:
 
 ```bash
-curl -LO https://repo1.maven.org/maven2/io/github/nickliapin/tdcv2/0.6.0/tdcv2-0.6.0-cli.jar
-java -jar tdcv2-0.6.0-cli.jar init
+curl -LO https://repo1.maven.org/maven2/io/github/nickliapin/tdcv2/0.7.0/tdcv2-0.7.0-cli.jar
+java -jar tdcv2-0.7.0-cli.jar init
 ```
 
 Стоит завести алиас: `alias tdcv2='java -jar /path/to/tdcv2-cli.jar'` — после этого
@@ -233,7 +233,7 @@ tdcv2 tdcv2-examples/01-starter.tdc
 | Python  | `tdcv2 demo.tdc`                                                                                                |
 | Rust    | `tdcv2 demo.tdc`, после `cargo install tdcv2`                                                                   |
 | C#      | `tdcv2 demo.tdc`, после `dotnet tool install --global Tdcv2.Cli`                                                |
-| Java    | `java -jar tdcv2-0.6.0-cli.jar demo.tdc` — классификатор `cli` у координат самой библиотеки                     |
+| Java    | `java -jar tdcv2-0.7.0-cli.jar demo.tdc` — классификатор `cli` у координат самой библиотеки                     |
 
 Из корня репозитория короче всех — `./run demo.tdc`.
 
@@ -402,6 +402,6 @@ Available data packs:
 
 ---
 
-← Назад: [Что нового](../whats-new.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Способы работы с TDC](./ways-to-use.md#top) →
+← Назад: [Введение](../intro.md#top) · **[Оглавление](../README.md#top)** · Вперёд: [Способы работы с TDC](./ways-to-use.md#top) →
 
 📖 **[Открыть на сайте документации →](https://nickliapin.github.io/tdcv2/ru/docs/getting-started/installation)**

@@ -4,7 +4,7 @@
 
 📖 **[Abrir en el sitio de documentación →](https://nickliapin.github.io/tdcv2/es/docs/intro)**
 
-**[Contenido](./README.md#top)** · Siguiente: [Novedades](./whats-new.md#top) →
+**[Contenido](./README.md#top)** · Siguiente: [Instalación](./getting-started/installation.md#top) →
 
 ---
 
@@ -430,7 +430,7 @@ misma configuración y la misma semilla.
 | **[Python](bindings/python.md#top)**         | PyPI          | `pip install tdcv2`          | 0.7.0      |
 | **[Rust](bindings/rust.md#top)**             | crates.io     | `cargo add tdcv2`            | 0.7.0      |
 | **[C#](bindings/csharp.md#top)**             | NuGet         | `dotnet add package Tdcv2`   | 0.7.0      |
-| **[Java](bindings/java.md#top)**             | Maven Central | `io.github.nickliapin:tdcv2` | 0.6.0 |
+| **[Java](bindings/java.md#top)**             | Maven Central | `io.github.nickliapin:tdcv2` | 0.7.0 |
 
 Cada paquete publicado lleva un juego inicial de paquetes de datos, así que funciona sin
 instalar nada más; los otros 95 idiomas y 198 paquetes de país están
@@ -462,6 +462,6 @@ llamando `tdcv2`.
 
 ---
 
-**[Contenido](./README.md#top)** · Siguiente: [Novedades](./whats-new.md#top) →
+**[Contenido](./README.md#top)** · Siguiente: [Instalación](./getting-started/installation.md#top) →
 
 📖 **[Abrir en el sitio de documentación →](https://nickliapin.github.io/tdcv2/es/docs/intro)**

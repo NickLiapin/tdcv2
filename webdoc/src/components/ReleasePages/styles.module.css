@@ -1,0 +1,10 @@
+.pages {
+  display: flex;
+  justify-content: center;
+  margin-top: 2rem;
+}
+
+/* The site spaces list items apart, which drops every item but the first one lower. */
+.pages li + li {
+  margin-top: 0;
+}

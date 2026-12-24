@@ -108,7 +108,7 @@ npx tdcv2 customers.tdc | head -n 3            # в другую програм�
 
 `npx` нужен для пакета из npm. После `pip install`, `cargo install` или
 `dotnet tool install` команда называется просто `tdcv2`, а в Java это
-`java -jar tdcv2-0.6.0-cli.jar`. Параметры во всех пяти одинаковые.
+`java -jar tdcv2-0.7.0-cli.jar`. Параметры во всех пяти одинаковые.
 Остальное — на страницах [Установка](installation.md#top) и [CLI](../reference/cli.md#top).
 
 ## Из кода: строки как объекты

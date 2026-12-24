@@ -299,6 +299,8 @@ function readTree(dir, relPath = "") {
           ? Number(data.sidebar_position)
           : Infinity,
         file: name,
+        prev: data.pagination_prev,
+        next: data.pagination_next,
         relPath: relPath ? `${relPath}/${name}` : name,
         outRelBase: `${childRel.replace(/\.mdx?$/, "")}.md`,
       });
@@ -586,6 +588,20 @@ function nav(outRel, code, home, prev, next) {
   return parts.join(" · ");
 }
 
+/**
+ * The page before or after this one. `pagination_prev` and `pagination_next` in the front
+ * matter override the sidebar order, as they do on the site: `null` is no link, anything
+ * else is a page id. The news pages use it, so that they lead only to each other.
+ */
+function neighbour(id, pageBy, inOrder) {
+  if (id === undefined) return inOrder;
+  if (id === "null") return undefined;
+  const page = pageBy.get(`${id}.mdx`);
+  if (!page)
+    throw new Error(`pagination names a page that is not there: ${id}`);
+  return page;
+}
+
 /** The table of contents a reader lands on when opening the folder. */
 function contents(items, code, outRel, siblings) {
   const lines = [
@@ -706,7 +722,13 @@ for (const { locale, tree, home, pages, pageBy } of built) {
       code,
       siblings((b) => b.pageBy.get(page.relPath)),
     );
-    const bar = nav(page.outRel, code, home, pages[i - 1], pages[i + 1]);
+    const bar = nav(
+      page.outRel,
+      code,
+      home,
+      neighbour(page.prev, pageBy, pages[i - 1]),
+      neighbour(page.next, pageBy, pages[i + 1]),
+    );
     const live = siteLink(page.outRel, code);
     const dest = join(OUT, page.outRel);
     mkdirSync(dirname(dest), { recursive: true });

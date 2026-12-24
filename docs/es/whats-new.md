@@ -4,7 +4,7 @@
 
 📖 **[Abrir en el sitio de documentación →](https://nickliapin.github.io/tdcv2/es/docs/whats-new)**
 
-← Anterior: [Introducción](./intro.md#top) · **[Contenido](./README.md#top)** · Siguiente: [Instalación](./getting-started/installation.md#top) →
+**[Contenido](./README.md#top)** · Siguiente: [Novedades: versiones anteriores](./whats-new-archive.md#top) →
 
 ---
 
@@ -443,6 +443,6 @@ segundo y el tercer punto de abajo piden un cambio en el servicio; por eso la ve
 
 ---
 
-← Anterior: [Introducción](./intro.md#top) · **[Contenido](./README.md#top)** · Siguiente: [Instalación](./getting-started/installation.md#top) →
+**[Contenido](./README.md#top)** · Siguiente: [Novedades: versiones anteriores](./whats-new-archive.md#top) →
 
 📖 **[Abrir en el sitio de documentación →](https://nickliapin.github.io/tdcv2/es/docs/whats-new)**

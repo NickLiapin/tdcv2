@@ -6,6 +6,7 @@ import {themes as prismThemes} from 'prism-react-renderer';
 // The released version is substituted into every page at build time, so no page
 // carries it and none can drift. See plugins/remark-version.mjs.
 import remarkVersion, { TOKENS, VERSION } from './plugins/remark-version.mjs';
+import remarkReleasePages from './plugins/remark-release-pages.mjs';
 
 /** @type {import('@docusaurus/types').Config} */
 const config = {
@@ -79,6 +80,8 @@ const config = {
           // Before the defaults, so the token is already a number by the time
           // anything else looks at a code block.
           beforeDefaultRemarkPlugins: [remarkVersion],
+          // After the defaults, which give each heading its id and make the table of contents.
+          remarkPlugins: [remarkReleasePages],
         },
         blog: false,
         theme: {

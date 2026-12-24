@@ -4,7 +4,7 @@
 
 📖 **[Открыть на сайте документации →](https://nickliapin.github.io/tdcv2/ru/docs/intro)**
 
-**[Оглавление](./README.md#top)** · Вперёд: [Что нового](./whats-new.md#top) →
+**[Оглавление](./README.md#top)** · Вперёд: [Установка](./getting-started/installation.md#top) →
 
 ---
 
@@ -418,7 +418,7 @@ for (const user of users) {
 | **[Python](bindings/python.md#top)**         | PyPI          | `pip install tdcv2`          | 0.7.0      |
 | **[Rust](bindings/rust.md#top)**             | crates.io     | `cargo add tdcv2`            | 0.7.0      |
 | **[C#](bindings/csharp.md#top)**             | NuGet         | `dotnet add package Tdcv2`   | 0.7.0      |
-| **[Java](bindings/java.md#top)**             | Maven Central | `io.github.nickliapin:tdcv2` | 0.6.0 |
+| **[Java](bindings/java.md#top)**             | Maven Central | `io.github.nickliapin:tdcv2` | 0.7.0 |
 
 Каждый опубликованный пакет несёт стартовый набор паков, поэтому работает без всего
 остального; пакеты остальных 95 языков и 198 стран —
@@ -448,6 +448,6 @@ for (const user of users) {
 
 ---
 
-**[Оглавление](./README.md#top)** · Вперёд: [Что нового](./whats-new.md#top) →
+**[Оглавление](./README.md#top)** · Вперёд: [Установка](./getting-started/installation.md#top) →
 
 📖 **[Открыть на сайте документации →](https://nickliapin.github.io/tdcv2/ru/docs/intro)**
