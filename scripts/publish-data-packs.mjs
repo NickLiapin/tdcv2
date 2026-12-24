@@ -53,7 +53,19 @@ function countsOf(index) {
     sets: bundles.length,
     countries,
     languages: bundles.filter((b) => b.locale).length,
+    // Neither a language nor a country, so the sentence names each one: left out,
+    // the numbers in it stop adding up to the total beside them.
+    named: bundles.filter((b) => !b.country && !b.locale).map((b) => b.id),
   };
+}
+
+/** The catalogue sentence, word for word as the README carries it. */
+function catalogueSentence(counts) {
+  const named = counts.named.map((id) => `\`${id}\``).join(", ");
+  return (
+    `**${String(counts.sets)} bundles: ${named}, ${String(counts.languages)} languages, ` +
+    `${String(counts.countries)} countries.**`
+  );
 }
 
 /**
@@ -62,7 +74,7 @@ function countsOf(index) {
  * are rewritten rather than trusted.
  */
 const CATALOGUE =
-  /\*\*\d+ bundles: `common`, \d+ languages, \d+ countries\.\*\*/;
+  /\*\*\d+ bundles: (?:`[a-z_]+`, )+\d+ languages, \d+ countries\.\*\*/;
 
 function rewriteReadme(text, counts) {
   if (!CATALOGUE.test(text)) {
@@ -73,11 +85,7 @@ function rewriteReadme(text, counts) {
         "or update the pattern here — but do not leave it typed by hand.",
     );
   }
-  return text.replace(
-    CATALOGUE,
-    `**${String(counts.sets)} bundles: \`common\`, ${String(counts.languages)} languages, ` +
-      `${String(counts.countries)} countries.**`,
-  );
+  return text.replace(CATALOGUE, catalogueSentence(counts));
 }
 
 async function check() {
@@ -89,25 +97,15 @@ async function check() {
     }),
   );
   const counts = countsOf(JSON.parse(indexText));
-  const said =
-    /\*\*(\d+) bundles: `common`, (\d+) languages, (\d+) countries\.\*\*/.exec(
-      readme,
-    );
+  const said = CATALOGUE.exec(readme)?.[0];
   if (!said) {
     console.error("the published README has no catalogue sentence to check.");
     process.exit(1);
   }
-  const [, sets, languages, countries] = said;
-  const ok =
-    Number(sets) === counts.sets &&
-    Number(languages) === counts.languages &&
-    Number(countries) === counts.countries;
-  console.log(
-    `published index : ${String(counts.sets)} sets, ${String(counts.languages)} languages, ${String(counts.countries)} countries`,
-  );
-  console.log(
-    `published README: ${sets} sets, ${languages} languages, ${countries} countries`,
-  );
+  const expected = catalogueSentence(counts);
+  const ok = said === expected;
+  console.log(`published index : ${expected}`);
+  console.log(`published README: ${said}`);
   if (!ok) {
     console.error(
       "\nThe README beside the bundles describes a different catalogue than the one\n" +
