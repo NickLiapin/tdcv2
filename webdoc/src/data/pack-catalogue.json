@@ -1,5 +1,5 @@
 {
-  "releasedTag": "v0.6.0",
+  "releasedTag": "v0.7.0",
   "generated": "node webdoc/scripts/build-pack-catalogue.mjs",
   "common": [
     {
