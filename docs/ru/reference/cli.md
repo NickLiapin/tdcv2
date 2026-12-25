@@ -70,15 +70,15 @@ tdcv2 <input.tdc> [options]
 
 ```
 Id,City,Status
-1,Moscow,new
+1,Moscow,active
 2,Berlin,closed
-3,Paris,closed
+3,Paris,new
 4,Moscow,active
-5,Berlin,active
+5,Berlin,new
 6,Paris,closed
-7,Moscow,closed
-8,Berlin,new
-9,Paris,new
+7,Moscow,active
+8,Berlin,closed
+9,Paris,active
 10,Moscow,new
 ```
 
@@ -92,7 +92,8 @@ Id,City,Status
 
 `--count 4` отрисует четыре строки, и это первые четыре строки из десяти выше: каждый
 столбец, включая `Status`, продолжает тот же ряд при любом количестве. Доли вроде
-`percent` точны в каждом полном окне строк — 100 строк для целых процентов. С количеством
+`percent` точны в каждом полном окне строк: 10 строк для целых десятков, 100 для любых
+целых процентов. С количеством
 меняется то, что описывает весь прогон: `uniq`, `stat`, `pattern`, растянутый на весь
 прогон, и встроенные последовательности вроде `_total` и `_last`. См.
 [Детерминизм и пропорции](../core-concepts/determinism.md#длинный-прогон-начинается-с-короткого).

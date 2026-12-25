@@ -56,9 +56,9 @@ once, above every record, whether `count` is 3 or 3 million.
 
 ```
 id,name,category
-1,Notebook,Office
-2,Mug,Office
-3,Pen,Kitchen
+1,Pen,Kitchen
+2,Mug,Kitchen
+3,Notebook,Kitchen
 ```
 
 Putting the header in `<block>` would repeat it on every row; putting it in `<before>`
@@ -186,9 +186,9 @@ flag — so the JSON closes cleanly:
 
 ```
 [
-  {"id": 1, "name": "Michael"},
-  {"id": 2, "name": "Marcus"},
-  {"id": 3, "name": "Phillip"}
+  {"id": 1, "name": "Austin"},
+  {"id": 2, "name": "Eduardo"},
+  {"id": 3, "name": "William"}
 ]
 ```
 
@@ -302,7 +302,7 @@ JSONDecodeError: Expecting value: line 1 column 20
 (In CSV that same emptiness is correct — an empty cell means "no value". Formats differ.)
 
 **Tool.** Write the literal word `null` as one branch of a [`<mix>`](../reference/tags.md#top),
-which also makes the share **exact**: every 100 rows hold exactly 20 nulls, so on 50,000
+which also makes the share **exact**: every 10 rows hold exactly 2 nulls, so on 50,000
 rows you get precisely 10,000, not "about 20%":
 
 ```xml
@@ -397,8 +397,7 @@ goes on every element but the last, and the walked list says which one that is:
 ```
 [
   { "order": 5001, "lines": [
-    { "sku": "SKU-3547", "qty": 1 },
-    { "sku": "SKU-8121", "qty": 2 }
+    { "sku": "SKU-3547", "qty": 1 }
   ] }
   ,
   { "order": 5002, "lines": [
@@ -467,9 +466,9 @@ level down: `${{Doctors.dept.id}}`.
     {"id": 2, "name": "Neurology"}
   ],
   "doctors": [
-    {"id": 1, "name": "Gilbert", "dept": 2, "languages": ["English", "Polish"]},
-    {"id": 2, "name": "Villalobos", "dept": 2, "languages": ["English", "Polish"]},
-    {"id": 3, "name": "Jones", "dept": 1, "languages": ["English", "Polish"]}
+    {"id": 1, "name": "Garcia", "dept": 2, "languages": ["English"]},
+    {"id": 2, "name": "Martinez", "dept": 2, "languages": ["English", "Polish"]},
+    {"id": 3, "name": "Hill", "dept": 1, "languages": ["English"]}
   ]
 }
 ```
@@ -627,9 +626,9 @@ CREATE TABLE customers (
   name  TEXT NOT NULL,
   city  TEXT NOT NULL
 );
-INSERT INTO customers VALUES (1, 'Dylan Johnson', 'Chicago');
-INSERT INTO customers VALUES (2, 'William Smith', 'Denver');
-INSERT INTO customers VALUES (3, 'Russell Thomas', 'Denver');
+INSERT INTO customers VALUES (1, 'Max French', 'Denver');
+INSERT INTO customers VALUES (2, 'Steven Valdez', 'Austin');
+INSERT INTO customers VALUES (3, 'Christopher Cook', 'Austin');
 ```
 
 ### Wrap it in one transaction

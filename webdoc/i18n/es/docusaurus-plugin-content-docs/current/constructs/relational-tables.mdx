@@ -101,7 +101,7 @@ INSERT INTO orders VALUES (18, 4, 7950);`}
 </Terminal>
 
 La línea del pedido está escrita **una sola vez** en la configuración, y sin embargo se
-imprime tantas veces como pedidos tenga el cliente. El cliente 4 (`Melitón`) sacó **cero**
+imprime tantas veces como pedidos tenga el cliente. El cliente 3 (`Daniel`) sacó **cero**
 pedidos, así que no hay ninguna fila de pedido para ese cliente, y tampoco queda un hueco vacío de
 relleno. El cliente `VIP` saca de `VipOrders` y los clientes `normal` de `StdOrders`,
 y en cada fila se recorre la lista correcta porque
@@ -374,9 +374,8 @@ emiten las líneas del camino elegido:
 </Terminal>
 
 Cada pedido toma un camino **legal** — uno enviado se pagó primero, uno cancelado nunca se
-envió. Cada 100 pedidos contienen los desenlaces exactamente en las proporciones que
-declaró `<mix>`; los 20 pedidos de aquí son el comienzo de una centena así, por lo que
-salen cercanos (14 / 4 / 2). El número de paso se escribe en la línea en vez de contarse,
+envió. Cada 10 pedidos contienen los desenlaces exactamente en las proporciones que
+declaró `<mix>`, así que los 20 pedidos de aquí se reparten exactamente 14 / 4 / 2. El número de paso se escribe en la línea en vez de contarse,
 porque las líneas de un camino ya se conocen cuando se escribe el config.
 
 :::note[La forma corta, y cuándo es la correcta]

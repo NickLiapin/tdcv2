@@ -76,9 +76,9 @@ Como `seed="demo"` fija la aleatoriedad, la salida es la misma en cada ejecució
 `tdcv2 demo.tdc`
 
 ```
-Diego, edad 59
-Diego, edad 18
-Ana, edad 53
+Beatriz, edad 59
+Carlos, edad 18
+Elena, edad 53
 ```
 
 > [!IMPORTANT]
@@ -101,10 +101,10 @@ npx tdcv2 demo.tdc --count 5 --seed alt
 
 ```
 Elena, edad 20
-Elena, edad 48
-Elena, edad 65
+Ana, edad 48
+Beatriz, edad 65
 Carlos, edad 22
-Elena, edad 22
+Diego, edad 22
 ```
 
 Una semilla nueva da un conjunto distinto, pero igual de reproducible: vuelva a
@@ -146,19 +146,19 @@ el nombre se toma de una lista masculina o femenina según el género (el atribu
 `tdcv2 people.tdc`
 
 ```
-1. Hombre — Andrew, edad 74
-2. Mujer — Anna, edad 18
-3. Mujer — Christie, edad 52
-4. Mujer — Beverly, edad 29
-5. Hombre — Gene, edad 28
+1. Mujer — Shirley, edad 74
+2. Hombre — Richard, edad 18
+3. Mujer — Mary, edad 52
+4. Mujer — Natalia, edad 29
+5. Hombre — Hunter, edad 28
 ```
 
 Aquí hay dos cosas nuevas:
 
 - [`percent="50,50"`](../generators/text.md#top) hace que el generador
   [`text`](../generators/text.md#top) reparta las filas entre `Hombre` y `Mujer`
-  exactamente mitad y mitad en cada 100 filas, en lugar de elegir al azar. Cinco filas
-  son una muestra de ese reparto: aquí, tres y dos. Una ejecución pequeña es el comienzo
+  exactamente mitad y mitad, 5 y 5 en cada 10 filas, en lugar de elegir al azar. Cinco
+  filas son la mitad de esa decena, así que aquí son tres y dos. Una ejecución pequeña es el comienzo
   de una grande, así que `--count 1000` empieza con estas mismas cinco filas.
 - [`type="template"`](../generators/template.md#top) con `value="person.male.firstName"`
   saca un nombre de pila real de los datos integrados `person.*`, resueltos según el

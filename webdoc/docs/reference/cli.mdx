@@ -86,7 +86,8 @@ seed, so only `Status` changes.
 
 `--count 4` renders four rows, and they are the first four rows of the ten above: every
 column, `Status` included, continues the same series whatever the count. Shares such as
-`percent` are exact in every full window of rows, 100 for whole-number percents. What
+`percent` are exact in every full window of rows: 10 for shares in whole tens, 100 for any
+whole-number percents. What
 describes the whole run does change with the count: `uniq`, a `stat`, a `pattern` stretched
 over the run, and built-ins such as `_total` and `_last`. See
 [Determinism & proportions](../core-concepts/determinism.mdx#a-long-run-starts-with-the-short-one).

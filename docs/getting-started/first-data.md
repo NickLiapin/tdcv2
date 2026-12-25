@@ -75,9 +75,9 @@ Because `seed="demo"` fixes the randomness, the output is the same on every run:
 `tdcv2 demo.tdc`
 
 ```
-David, age 59
-David, age 18
-Alice, age 53
+Bob, age 59
+Carol, age 18
+Emma, age 53
 ```
 
 > [!IMPORTANT]
@@ -99,10 +99,10 @@ npx tdcv2 demo.tdc --count 5 --seed alt
 
 ```
 Emma, age 20
-Emma, age 48
-Emma, age 65
+Alice, age 48
+Bob, age 65
 Carol, age 22
-Emma, age 22
+David, age 22
 ```
 
 A new seed gives you a different set that's just as reproducible: rerun with
@@ -144,19 +144,19 @@ list, depending on the gender the row landed on. That is what the `parent` attri
 `tdcv2 people.tdc`
 
 ```
-1. Male — Andrew, age 74
-2. Female — Anna, age 18
-3. Female — Christie, age 52
-4. Female — Beverly, age 29
-5. Male — Gene, age 28
+1. Female — Shirley, age 74
+2. Male — Richard, age 18
+3. Female — Mary, age 52
+4. Female — Natalia, age 29
+5. Male — Hunter, age 28
 ```
 
 Two things are new here:
 
 - [`percent="50,50"`](../generators/text.md#top) makes the [`text`](../generators/text.md#top)
-  generator split the rows between `Male` and `Female` exactly in half in every 100
-  rows, instead of picking at random. Five rows are a sample of that: here, three and
-  two. A small run is the beginning of a big one, so `--count 1000` opens with these
+  generator split the rows between `Male` and `Female` exactly in half, 5 and
+  5 in every 10 rows, instead of picking at random. Five rows are half of such a ten, so
+  here they are three and two. A small run is the beginning of a big one, so `--count 1000` opens with these
   same five rows.
 - [`type="template"`](../generators/template.md#top) with `value="person.male.firstName"`
   pulls a real first name from the built-in `person.*` data, resolved for the

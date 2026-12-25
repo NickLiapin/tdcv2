@@ -98,10 +98,10 @@ npx tdcv2 demo.tdc --count 5 --seed alt
 
 <Terminal title="tdcv2 demo.tdc --count 5 --seed alt">
 {`Elena, edad 20
-Elena, edad 48
-Elena, edad 65
+Ana, edad 48
+Beatriz, edad 65
 Carlos, edad 22
-Elena, edad 22`}
+Diego, edad 22`}
 </Terminal>
 
 Una semilla nueva da un conjunto distinto, pero igual de reproducible: vuelva a
@@ -152,8 +152,8 @@ Aquí hay dos cosas nuevas:
 
 - [`percent="50,50"`](../generators/text.mdx) hace que el generador
   [`text`](../generators/text.mdx) reparta las filas entre `Hombre` y `Mujer`
-  exactamente mitad y mitad en cada 100 filas, en lugar de elegir al azar. Cinco filas
-  son una muestra de ese reparto: aquí, tres y dos. Una ejecución pequeña es el comienzo
+  exactamente mitad y mitad, 5 y 5 en cada 10 filas, en lugar de elegir al azar. Cinco
+  filas son la mitad de esa decena, así que aquí son tres y dos. Una ejecución pequeña es el comienzo
   de una grande, así que `--count 1000` empieza con estas mismas cinco filas.
 - [`type="template"`](../generators/template.mdx) con `value="person.male.firstName"`
   saca un nombre de pila real de los datos integrados `person.*`, resueltos según el

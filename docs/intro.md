@@ -21,7 +21,7 @@ random values that contradict each other is worse than no data at all.
 > [!IMPORTANT]
 > **This documentation**
 >
-> Covers TDC **0.7.0**, last updated **23 December 2026** — the date of the newest
+> Covers TDC **0.7.0**, last updated **24 December 2026** — the date of the newest
 > change to any page, not the date this site was built.
 
 ## Three steps: start the way you would with Faker, go further when you need to
@@ -41,12 +41,12 @@ tdc.person.lastName(); // a different surname on every run
 // …or pin a seed, and the same values come back every time:
 const demo = tdc.seed("demo");
 
-demo.person.lastName(); // 'Price'
-demo.person.female.firstName(); // 'Martha'
-demo.country.usa.geo.city(); // 'Tulsa'
-demo.commerce.department(); // 'Kids'
+demo.person.lastName(); // 'Harris'
+demo.person.female.firstName(); // 'Crystal'
+demo.country.usa.geo.city(); // 'Lincoln'
+demo.commerce.department(); // 'Furniture'
 demo.gen.number("18..80"); // '66'
-demo.person.lastName.many(3); // [ 'Vargas', 'Jones', 'Waller' ]
+demo.person.lastName.many(3); // [ 'Hall', 'Matthews', 'Mathews' ]
 ```
 
 The same from Python: `from tdcv2 import tdc`, then the same calls with the same results.
@@ -94,11 +94,11 @@ once, and `<block>` lays out every row: `${{First}}` inserts a column, and
 
 ```
 id,name,email,gender,plan
-1,Samuel Butler,samuel.butler@example.com,Male,pro
-2,Jaclyn James,jaclyn.james@example.com,Female,free
-3,Randolph Foley,randolph.foley@example.com,Male,free
-4,Kara Miranda,kara.miranda@example.com,Female,free
-5,Nicholas Henry,nicholas.henry@example.com,Male,free
+1,Alexander Reed,alexander.reed@example.com,Male,pro
+2,Kimberly Moss,kimberly.moss@example.com,Female,free
+3,Albert Schmidt,albert.schmidt@example.com,Male,free
+4,Max Ortega,max.ortega@example.com,Male,free
+5,Emily Anderson,emily.anderson@example.com,Female,free
 ```
 
 Every first name matches its row's gender, and every email is built from that row's name.
@@ -114,8 +114,8 @@ cut -d, -f4 customers.csv | tail -n +2 | sort | uniq -c
  400 Male
 ```
 
-`percent="60,40"` over 1,000 rows gives 600 and 400 on every run: TDC deals exactly 60 and
-40 in every 100 rows instead of relying on independent random draws. Replace
+`percent="60,40"` over 1,000 rows gives 600 and 400 on every run: TDC deals exactly 6 and
+4 in every 10 rows instead of relying on independent random draws. Replace
 the `<block>`, and the same rows come out as [CSV, JSON, SQL, or another
 format](guides/output-formats.md#top).
 
@@ -128,7 +128,7 @@ every value is text. From Python:
 from tdcv2 import TDC
 
 rows = list(TDC("customers.tdc"))
-rows[0]  # {'Id': '1', 'Gender': 'Male', 'First': 'Samuel', 'Last': 'Butler', 'Plan': 'pro'}
+rows[0]  # {'Id': '1', 'Gender': 'Male', 'First': 'Alexander', 'Last': 'Reed', 'Plan': 'pro'}
 ```
 
 From TypeScript:
@@ -137,7 +137,7 @@ From TypeScript:
 import { TDC } from "tdcv2";
 
 const rows = new TDC({ configFile: "customers.tdc" }).toArray();
-rows[0]; // { Id: '1', Gender: 'Male', First: 'Samuel', Last: 'Butler', Plan: 'pro' }
+rows[0]; // { Id: '1', Gender: 'Male', First: 'Alexander', Last: 'Reed', Plan: 'pro' }
 ```
 
 <details>
@@ -145,17 +145,17 @@ rows[0]; // { Id: '1', Gender: 'Male', First: 'Samuel', Last: 'Butler', Plan: 'p
 
 ```java
 List<TDC.Row> rows = new TDC("customers.tdc").toArray();
-rows.get(0); // {Id=1, Gender=Male, First=Samuel, Last=Butler, Plan=pro}
+rows.get(0); // {Id=1, Gender=Male, First=Alexander, Last=Reed, Plan=pro}
 ```
 
 ```csharp
 var rows = new Tdc("customers.tdc").ToArray();
-Console.WriteLine(rows[0]); // {Id=1, Gender=Male, First=Samuel, Last=Butler, Plan=pro}
+Console.WriteLine(rows[0]); // {Id=1, Gender=Male, First=Alexander, Last=Reed, Plan=pro}
 ```
 
 ```rust
 let data = tdcv2::Tdc::from_file("customers.tdc")?;
-data.get_at(0).unwrap().get("First"); // Some("Samuel")
+data.get_at(0).unwrap().get("First"); // Some("Alexander")
 ```
 
 </details>
@@ -181,10 +181,10 @@ const users = new TDC({
 });
 
 users.toArray();
-// [ { Gender: 'Female', Name: 'Linda',    Age: '59' },
-//   { Gender: 'Male',   Name: 'Gage',     Age: '18' },
-//   { Gender: 'Female', Name: 'Lorraine', Age: '53' },
-//   { Gender: 'Male',   Name: 'Enrique',  Age: '24' } ]
+// [ { Gender: 'Male',   Name: 'Adolfo',   Age: '59' },
+//   { Gender: 'Male',   Name: 'Timothy',  Age: '18' },
+//   { Gender: 'Male',   Name: 'William',  Age: '53' },
+//   { Gender: 'Female', Name: 'Diana',    Age: '24' } ]
 ```
 
 Inside a JavaScript template literal, write `\${{` rather than `${{`. Otherwise JavaScript
@@ -313,7 +313,7 @@ exactly what lets a config emit JSON, SQL or HTML without fighting an escaping l
 ## What TDC does
 
 - **Deterministic allocation.** [`percent="60,40"`](reference/attributes.md#top) deals
-  exactly 60 and 40 in every 100 rows instead of relying on independent random draws, and
+  exactly 6 and 4 in every 10 rows instead of relying on independent random draws, and
   a short run is the beginning of a long one.
 
 - **[Hierarchical dependencies](guides/hierarchical-dependencies.md#top).** A field can

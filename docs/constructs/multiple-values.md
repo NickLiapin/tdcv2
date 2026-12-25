@@ -45,7 +45,7 @@ nothing to join.
 > **A range is a quota, not a coin flip**
 >
 > `repeat="1..4"` does **not** roll a die per row. TDC deals the lengths the same way
-> [`percent`](../generators/text.md#top) deals values: in windows of 100 rows, each length 25
+> [`percent`](../generators/text.md#top) deals values: in windows of 20 rows, each length 5
 > times per window. So 200 rows come out 50 / 50 / 50 / 50. Row 201 opens the next window,
 > and the [seed](../core-concepts/determinism.md#top) decides which length it gets, so 201 rows
 > come out 51 / 50 / 50 / 50 in some order. Because the lengths are dealt, the value
@@ -76,14 +76,14 @@ spaces:
 `tdcv2 basket.tdc (count=8)`
 
 ```
-order 1: SKU-5365 SKU-2241
-order 2: SKU-2033 SKU-3412 SKU-3799
-order 3: SKU-3278
-order 4: SKU-3984
-order 5: SKU-5351 SKU-5903 SKU-8925
-order 6: SKU-3412 SKU-7443 SKU-6282
-order 7: SKU-0258
-order 8: SKU-3205 SKU-4821 SKU-3618 SKU-2450
+order 1: SKU-5365 SKU-2241 SKU-0758
+order 2: SKU-2033
+order 3: SKU-3278 SKU-9914
+order 4: SKU-3984 SKU-4578 SKU-0867
+order 5: SKU-5351
+order 6: SKU-3412 SKU-7443 SKU-6282 SKU-9579
+order 7: SKU-0258 SKU-3326
+order 8: SKU-3205 SKU-4821 SKU-3618
 ```
 
 Basket size varies from one item to four, the way real orders do. **Why:** any field
@@ -146,8 +146,8 @@ real data shape, and `0..n` models it without a second sequence.
 
 Without it every length gets an equal share of the rows, and the share is **exact** in every
 full window. `repeat="0..5"` has six possible lengths, and six equal shares fit exactly into
-300 rows, so each length gets 50 rows out of every 300. A run that stops partway through a
-window comes out close to equal.
+30 rows, so each length gets 5 rows out of every 30. A run that stops partway through a
+window is a row or two away from equal.
 
 Real one-to-many data never looks like that. Orders per customer, visits per patient,
 transactions per account: most parents have one or two children, a few have twenty.
@@ -334,20 +334,20 @@ The most common list is a set of tags, and `repeat` works straight on the
 `tdcv2 tags.tdc (count=6)`
 
 ```
-article 1: [food]
-article 2: [tech, news]
-article 3: [news, tech, travel]
-article 4: [sport, tech]
-article 5: [travel, travel, news]
-article 6: [sport]
+article 1: [food, news]
+article 2: [food, sport, tech]
+article 3: [sport, travel, travel]
+article 4: [news]
+article 5: [tech, food]
+article 6: [travel]
 ```
 
 Here's the subtle part. [`text`](../generators/text.md#top) lays its values out to
 **exact** proportions via a [`percent`](../generators/text.md#top) list, not
 approximate ones — and that guarantee **survives** `repeat`, for both a fixed
 count and a range. The same holds for a weighted choice in
-[`advanced_regex`](../generators/advanced-regex.md#top) and for a pack that keeps a share: exact on
-every hundred elements, counted down the file.
+[`advanced_regex`](../generators/advanced-regex.md#top) and for a pack that keeps a share: the
+windows are counted over the elements, down the file.
 
 It works because the **lengths are dealt too**, window by window, and the values fill
 the slots those lengths leave. Every row knows where its slots start from its own row

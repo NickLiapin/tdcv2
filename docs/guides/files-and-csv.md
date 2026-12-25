@@ -85,9 +85,8 @@ Denver
 Austin
 ```
 
-Every line gets an equal share: five lines come out 20 times each in every 100 rows, in
-shuffled order. A short run is a sample of that, so a line can repeat (`Denver` came up
-twice). Empty lines are skipped. For strict file order instead, add
+Every line gets an equal share: five lines come out twice each in every 10 rows, in
+shuffled order. So even among five rows a line can repeat (`Denver` came up twice). Empty lines are skipped. For strict file order instead, add
 `order="sequential"` — it emits the lines in exactly the order they appear in (see
 [Masks & case](masks-and-case.md#top)).
 
@@ -109,10 +108,10 @@ Name the column from the header line:
 `tdcv2 example.tdc --data-path ./data`
 
 ```
+emma.brown@example.com
+emma.brown@example.com
 john.smith@example.com
 james.williams@example.com
-john.smith@example.com
-mary.johnson@example.com
 john.smith@example.com
 ```
 
@@ -133,11 +132,11 @@ Address the column by position instead. `column="2"` is the **second** column
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-Johnson
+Brown
+Brown
 Smith
 Williams
 Smith
-Brown
 ```
 
 The same file with `column="3" header="true"` reads the third column, `email` — the same
@@ -197,10 +196,10 @@ With `delimiter="semicolon"` (or `delimiter=";"`) the cells split correctly:
 `tdcv2 example.tdc --data-path ./data`
 
 ```
+emma.brown@example.com
+emma.brown@example.com
 john.smith@example.com
 james.williams@example.com
-john.smith@example.com
-mary.johnson@example.com
 ```
 
 `delimiter` accepts a single character or a name alias — `comma` (the default),
@@ -231,11 +230,11 @@ Smith's last name, James in the wrong city):
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-Mary Smith — Denver
-John Williams — Austin
-Emma Brown — Boston
-James Johnson — Seattle
-John Brown — Austin
+Emma Johnson — Boston
+John Brown — Seattle
+Mary Johnson — Boston
+Mary Williams — Austin
+Emma Brown — Denver
 ```
 
 **With a shared `row="user"`** — every generator with that key reads the **same** chosen
@@ -272,9 +271,9 @@ uniformly — an item at its actual sales rate, with its own price and category 
 along for the ride. Add [`weight="column"`](../generators/file.md#top) to one field of the
 group and the line is drawn by a weighted quota from that column, while the other fields
 still read from the same chosen line. Like a [`percent`](../generators/text.md#top) split, the
-quota is exact over a window of rows; with real-world counts that window is usually longer
-than the run, and each row then behaves like a weighted draw
-([how long the window is](../generators/file.md#weighted-rows--row--weight)). Say `data/catalog.csv` looks like this:
+quota is exact over a window of rows. With real-world counts that window is usually longer
+than the run, but the shares hold inside it too: each count is within a row or two of its
+frequency ([how long the window is](../generators/file.md#weighted-rows--row--weight)). Say `data/catalog.csv` looks like this:
 
 ```text
 name,category,price,sales

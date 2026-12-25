@@ -88,18 +88,18 @@ CSV — и не хочется переносить их в конфиг рук�
 tdcv2 example.tdc --data-path ./data
 ```
 
-**Результат.** Каждой строке файла достаётся равная доля: пять строк выходят по 20 раз
-на каждые 100 строк вывода, в перемешанном порядке. Короткий прогон — выборка из этого,
-поэтому строка может повториться (`Казань` выпала дважды):
+**Результат.** Каждой строке файла достаётся равная доля: пять строк выходят по 2 раза
+на каждые 10 строк вывода, в перемешанном порядке. Поэтому и среди пяти строк одна может
+повториться (`Казань` выпала дважды):
 
 `tdcv2 example.tdc --data-path ./data --seed s`
 
 ```
+Омск
 Москва
 Казань
-Казань
-Пермь
 Тверь
+Казань
 ```
 
 Пустые строки в режиме списка пропускаются. Пустая ЯЧЕЙКА в колоночном режиме — это другое, и она отвергается: пропустить её значит убрать всю строку из пула, и пропорции самого файла перестанут быть пропорциями прогона. Заполните её, удалите строку или наведите `column=` на полную колонку. Чтобы получить строгий порядок файла
@@ -148,11 +148,11 @@ first_name,last_name,email,city
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-anna.orlova@example.com
 grigori.ivanov@example.com
-anna.orlova@example.com
+vera.sidorova@example.com
 boris.petrov@example.com
-anna.orlova@example.com
+boris.petrov@example.com
+grigori.ivanov@example.com
 ```
 
 ## `column` — по имени или по номеру
@@ -174,10 +174,10 @@ anna.orlova@example.com
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-anna.orlova@example.com
+grigori.ivanov@example.com
 grigori.ivanov@example.com
 anna.orlova@example.com
-boris.petrov@example.com
+vera.sidorova@example.com
 anna.orlova@example.com
 ```
 
@@ -196,10 +196,10 @@ anna.orlova@example.com
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-Сидорова
-Петров
-Петров
+Иванов
+Иванов
 Орлова
+Сидорова
 Орлова
 ```
 
@@ -215,10 +215,10 @@ anna.orlova@example.com
 `tdcv2 example.tdc (column="3" header="true")`
 
 ```
-vera.sidorova@example.com
-boris.petrov@example.com
-boris.petrov@example.com
+grigori.ivanov@example.com
+grigori.ivanov@example.com
 anna.orlova@example.com
+vera.sidorova@example.com
 anna.orlova@example.com
 ```
 
@@ -288,10 +288,10 @@ note: For CSV files, use a header name like column="email" or a 1-based index li
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-anna.orlova@example.com
+grigori.ivanov@example.com
 grigori.ivanov@example.com
 anna.orlova@example.com
-boris.petrov@example.com
+vera.sidorova@example.com
 ```
 
 ### Вертикальная черта
@@ -305,8 +305,8 @@ boris.petrov@example.com
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-boris.petrov@example.com
-boris.petrov@example.com
+grigori.ivanov@example.com
+grigori.ivanov@example.com
 anna.orlova@example.com
 ```
 
@@ -322,8 +322,8 @@ anna.orlova@example.com
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-anna.orlova@example.com
-boris.petrov@example.com
+grigori.ivanov@example.com
+grigori.ivanov@example.com
 anna.orlova@example.com
 ```
 
@@ -348,10 +348,10 @@ anna.orlova@example.com
 `tdcv2 example.tdc --data-path ./data`
 
 ```
+Григорий
+Григорий
+Анна
 Борис
-Борис
-Борис
-first_name
 first_name
 ```
 
@@ -365,10 +365,10 @@ first_name
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-Вера
-Борис
-Борис
+Григорий
+Григорий
 Анна
+Вера
 Анна
 ```
 
@@ -391,8 +391,8 @@ first_name
 двумя разными файлами `check` отклоняет: связка — это строка ОДНОГО файла, поэтому строки,
 принадлежащей обоим, не существует.
 
-**Без `row`** — три независимых генератора, поэтому записи не сходятся (Вера с
-фамилией Петров из Москвы, Борис — с фамилией Сидорова):
+**Без `row`** — три независимых генератора, поэтому записи не сходятся (Григорий с
+фамилией Петров, Анна — с фамилией Иванов):
 
 ```xml
 <sequence name="User">
@@ -407,11 +407,11 @@ first_name
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-Вера Петров — Москва
-Анна Орлова — Казань
-Борис Сидорова — Омск
-Борис Иванов — Казань
-Борис Петров — Омск
+Григорий Петров — Пермь
+Анна Иванов — Омск
+Борис Петров — Пермь
+Борис Сидорова — Москва
+Григорий Иванов — Казань
 ```
 
 **С `row="user"`** — все три поля берутся из одной строки, поэтому каждая запись
@@ -474,10 +474,10 @@ name,category,price,sales
 ```
 
 Квота точна в окне строк, длину которого задают веса. Если сократить `500,1200,80` до
-наименьших целых, получится `25,60,4` — в сумме 89, поэтому окно длиной 8 900 строк:
-каждые 8 900 строк содержат ровно 2 500 `Ручка`, 6 000 `Кофе` и 400 `Рюкзак`.
-Настоящие количества обычно делают окно намного длиннее прогона, и тогда каждая строка
-ведёт себя как взвешенный случайный выбор.
+наименьших целых, получится `25,60,4` — в сумме 89, поэтому окно длиной 890 строк:
+каждые 890 строк содержат ровно 250 `Ручка`, 600 `Кофе` и 40 `Рюкзак`.
+Настоящие количества обычно делают окно намного длиннее прогона, но доли держатся и внутри
+него: сколько раз выпала строка, расходится с её весом на одну-две строки.
 
 **Про движок.** Без `weight` связанная группа работает на любом движке. **С
 `weight`** такой конфиг всегда считает движок в памяти: потоковый не может

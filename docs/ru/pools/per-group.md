@@ -40,17 +40,17 @@
 `tdcv2 duty.tdc`
 
 ```
-1 Mon: on duty Sandoval,Myers, seen by Myers
-2 Tue: on duty Santiago,Myers, seen by Myers
-3 Wed: on duty Smith,Harris, seen by Harris
-4 Mon: on duty Sandoval,Myers, seen by Myers
-5 Tue: on duty Santiago,Myers, seen by Santiago
-6 Wed: on duty Smith,Harris, seen by Harris
+1 Mon: on duty Cole,Nguyen, seen by Nguyen
+2 Tue: on duty Ho,Nguyen, seen by Nguyen
+3 Wed: on duty Carr,Walker, seen by Walker
+4 Mon: on duty Cole,Nguyen, seen by Nguyen
+5 Tue: on duty Ho,Nguyen, seen by Ho
+6 Wed: on duty Carr,Walker, seen by Walker
 ```
 
 `per="Day"` называет колонку, объявленную выше пула. Все строки с одинаковым Day получают одну и
 ту же таблицу, где бы они ни стояли в прогоне: строки 1 и 4 — обе понедельник, и в обеих
-дежурят Sandoval и Myers. `SeenBy` берёт одного из врачей своего дня.
+дежурят Cole и Nguyen. `SeenBy` берёт одного из врачей своего дня.
 
 Строка с пустым Day — такое оставляют [`missing=`](../guides/missing-data.md#top) или `parent=` —
 не входит ни в какую группу: из пула она ничего не читает.

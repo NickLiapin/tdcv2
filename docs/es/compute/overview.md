@@ -108,9 +108,9 @@ Esta es la forma entera en su tamaño mínimo — un login hecho con un nombre y
 `tdcv2 login.tdc`
 
 ```
-Andrew West → awest
-James Dyer → jdyer
-Colin Espinosa → cespinosa
+Mike Bailey → mbailey
+Edward Brown → ebrown
+James Fowler → jfowler
 ```
 
 Tres operaciones, evaluadas de adentro hacia afuera: `<slice>` toma la primera letra,

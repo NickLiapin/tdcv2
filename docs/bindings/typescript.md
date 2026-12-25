@@ -49,10 +49,10 @@ can put them back to back and still print a single name.
 
 ```
 Gender,Name
-Female,Norma
-Male,John
-Female,Ashley
-Male,Franklin
+Male,Theodore
+Male,Albert
+Male,James
+Female,Heather
 ```
 
 Overriding from code — these take precedence over `<env>`:
@@ -164,24 +164,24 @@ const tdc = new TDC({
   </tdc>`,
 });
 
-console.log(tdc.getAt(0)); // a Female row
-console.log(tdc.getAt(1)); // a Male row
+console.log(tdc.getAt(0)); // a Male row
+console.log(tdc.getAt(3)); // a Female row
 ```
 
 `node objects.js`
 
 ```
 {
-  Gender: 'Female',
+  Gender: 'Male',
   Person: { Code: '7541' },
-  MaleName: undefined,
-  FemaleName: 'Norma'
+  MaleName: 'Theodore',
+  FemaleName: undefined
 }
 {
-  Gender: 'Male',
-  Person: { Code: '1506' },
-  MaleName: 'John',
-  FemaleName: undefined
+  Gender: 'Female',
+  Person: { Code: '0945' },
+  MaleName: undefined,
+  FemaleName: 'Heather'
 }
 ```
 
@@ -205,8 +205,8 @@ a config reads — no file, no `<env>`, one call:
 ```ts
 import { tdc } from "tdcv2";
 
-tdc.person.lastName(); // Price
-tdc.country.usa.finance.aba_routing(); // 119939949, with its real check digit
+tdc.person.lastName(); // Harris
+tdc.country.usa.finance.aba_routing(); // 229939949, with its real check digit
 tdc.person.lastName.many(5); // five of them
 tdc.seed("demo").locale("ru").person.lastName(); // pinned and in Russian
 ```

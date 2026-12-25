@@ -248,9 +248,9 @@ id=3
 `tdcv2 names.tdc   (запуск 1  |  запуск 2)`
 
 ```
-Michael    Michael
-Marcus     Marcus
-Phillip    Phillip
+Austin     Austin
+Eduardo    Eduardo
+William    William
 ```
 
 Смените сид — получите другой, но столь же стабильный набор. Полная история, включая
@@ -271,9 +271,9 @@ Phillip    Phillip
 `tdcv2 names.tdc  (local=en)`
 
 ```
-Michael
-Marcus
-Phillip
+Austin
+Eduardo
+William
 ```
 
 Переключение локали — вот что заставляет тот же макет выдавать данные на другом языке:
@@ -284,9 +284,9 @@ Phillip
 `tdcv2 names.tdc  (local=ru)`
 
 ```
-Владимир
-Сергей
-Степан
+Владислав
+Александр
+Иван
 ```
 
 Меняются только _данные_ — структура, поведение сида и всё остальное остаётся тем же.

@@ -60,8 +60,8 @@ a config reads — no file, no `<env>`, one call:
 ```python
 from tdcv2 import tdc
 
-tdc.person.lastName()                             # Price
-tdc.country.usa.finance.aba_routing()             # 119939949, with its real check digit
+tdc.person.lastName()                             # Harris
+tdc.country.usa.finance.aba_routing()             # 229939949, with its real check digit
 tdc.person.lastName.many(5)                       # five of them
 tdc.seed("demo").locale("ru").person.lastName()   # pinned and in Russian
 ```

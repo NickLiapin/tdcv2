@@ -86,9 +86,9 @@ Puebla
 Monterrey`}
 </Terminal>
 
-Cada línea recibe una parte igual: cinco líneas salen 20 veces cada una en cada 100 filas, en
-orden barajado. Una corrida corta es una parte de esa centena, así que una línea puede
-repetirse (`Tijuana` salió dos veces). Las líneas vacías se omiten. Para respetar el orden
+Cada línea recibe una parte igual: cinco líneas salen 2 veces cada una en cada 10 filas, en
+orden barajado. Por eso incluso entre cinco filas una línea puede repetirse (`Puebla` salió
+dos veces). Las líneas vacías se omiten. Para respetar el orden
 estricto del archivo, agregue
 `order="sequential"` — emite las líneas exactamente en
 el orden en que aparecen (vea [Máscaras y mayúsculas](masks-and-case.mdx)).
@@ -262,9 +262,9 @@ de forma uniforme — un artículo según su tasa real de ventas, arrastrando co
 propio precio y categoría. Agregue [`weight="column"`](../generators/file.mdx) a uno de
 los campos del grupo y la línea se saca por una cuota ponderada de esa columna, mientras
 los demás campos siguen leyendo de la misma línea elegida. Como en un reparto con
-[`percent`](../generators/text.mdx), la cuota es exacta en una ventana de filas; con
-frecuencias reales esa ventana suele ser más larga que la ejecución, y cada fila se
-comporta entonces como un sorteo ponderado
+[`percent`](../generators/text.mdx), la cuota es exacta en una ventana de filas. Con
+frecuencias reales esa ventana suele ser más larga que la ejecución, pero las proporciones
+también se mantienen dentro de ella: cada conteo se aparta de su frecuencia en una o dos filas
 ([qué largo tiene la ventana](../generators/file.mdx#filas-ponderadas--row--weight)). Sea `data/catalog.csv`:
 
 ```text

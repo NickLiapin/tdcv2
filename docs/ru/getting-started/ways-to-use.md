@@ -55,7 +55,7 @@ TDC — это прежде всего библиотека. Из кода за�
 ```typescript
 import { tdc } from "tdcv2";
 
-tdc.person.lastName(); // Price
+tdc.person.lastName(); // Harris
 ```
 
 #### Python
@@ -63,7 +63,7 @@ tdc.person.lastName(); // Price
 ```python
 from tdcv2 import tdc
 
-tdc.person.lastName()  # Price
+tdc.person.lastName()  # Harris
 ```
 
 #### Java
@@ -72,7 +72,7 @@ tdc.person.lastName()  # Price
 import io.github.nickliapin.tdc.quick.Quick;
 
 Quick tdc = Quick.tdc();
-tdc.get("person.lastName");  // Price
+tdc.get("person.lastName");  // Harris
 ```
 
 #### C#
@@ -81,7 +81,7 @@ tdc.get("person.lastName");  // Price
 using Tdcv2.Quick;
 
 dynamic tdc = Quick.Tdc;
-tdc.person.lastName();  // Price
+tdc.person.lastName();  // Harris
 ```
 
 #### Rust
@@ -90,7 +90,7 @@ tdc.person.lastName();  // Price
 use tdcv2::quick::Quick;
 
 let mut tdc = Quick::new();
-tdc.get("person.lastName")?;  // Price
+tdc.get("person.lastName")?;  // Harris
 ```
 
 Всё, что можно попросить, перечислено на странице [Quick API](quick-api.md#top).
@@ -124,8 +124,8 @@ import { TDC } from "tdcv2";
 
 const rows = new TDC({ configFile: "customers.tdc" }).toArray();
 
-rows[0];       // { Id: '1', Gender: 'Male', First: 'Samuel', Last: 'Butler', Plan: 'pro' }
-rows[0].First; // 'Samuel'
+rows[0];       // { Id: '1', Gender: 'Male', First: 'Alexander', Last: 'Reed', Plan: 'pro' }
+rows[0].First; // 'Alexander'
 ```
 
 #### Python
@@ -135,8 +135,8 @@ from tdcv2 import TDC
 
 rows = list(TDC("customers.tdc"))
 
-rows[0]           # {'Id': '1', 'Gender': 'Male', 'First': 'Samuel', 'Last': 'Butler', 'Plan': 'pro'}
-rows[0]["First"]  # 'Samuel'
+rows[0]           # {'Id': '1', 'Gender': 'Male', 'First': 'Alexander', 'Last': 'Reed', 'Plan': 'pro'}
+rows[0]["First"]  # 'Alexander'
 ```
 
 #### Java
@@ -147,8 +147,8 @@ import java.util.List;
 
 List<TDC.Row> rows = new TDC("customers.tdc").toArray();
 
-rows.get(0);               // {Id=1, Gender=Male, First=Samuel, Last=Butler, Plan=pro}
-rows.get(0).get("First");  // "Samuel"
+rows.get(0);               // {Id=1, Gender=Male, First=Alexander, Last=Reed, Plan=pro}
+rows.get(0).get("First");  // "Alexander"
 ```
 
 #### C#
@@ -158,8 +158,8 @@ using Tdcv2;
 
 var rows = new Tdc("customers.tdc").ToArray();
 
-Console.WriteLine(rows[0]);           // {Id=1, Gender=Male, First=Samuel, Last=Butler, Plan=pro}
-Console.WriteLine(rows[0]["First"]);  // Samuel
+Console.WriteLine(rows[0]);           // {Id=1, Gender=Male, First=Alexander, Last=Reed, Plan=pro}
+Console.WriteLine(rows[0]["First"]);  // Alexander
 ```
 
 #### Rust
@@ -170,7 +170,7 @@ use tdcv2::Tdc;
 let data = Tdc::from_file("customers.tdc")?;
 let rows = data.to_array();
 
-rows[0].get("First");  // Some("Samuel")
+rows[0].get("First");  // Some("Alexander")
 ```
 
 Колонка, которая к строке не относится (например, объявленная с `parent=`), не имеет
@@ -203,10 +203,10 @@ const users = new TDC({
 });
 
 users.toArray();
-// [ { Gender: 'Female', Name: 'Linda',    Age: '59' },
-//   { Gender: 'Male',   Name: 'Gage',     Age: '18' },
-//   { Gender: 'Female', Name: 'Lorraine', Age: '53' },
-//   { Gender: 'Male',   Name: 'Enrique',  Age: '24' } ]
+// [ { Gender: 'Male',   Name: 'Adolfo',   Age: '59' },
+//   { Gender: 'Male',   Name: 'Timothy',  Age: '18' },
+//   { Gender: 'Male',   Name: 'William',  Age: '53' },
+//   { Gender: 'Female', Name: 'Diana',    Age: '24' } ]
 ```
 
 В шаблонной строке JavaScript пишите `\${{`, а не `${{`. Иначе JavaScript прочитает
@@ -232,10 +232,10 @@ config = """
 """
 
 TDC(config_string=config).to_array()
-# [{'Gender': 'Female', 'Name': 'Linda', 'Age': '59'},
-#  {'Gender': 'Male', 'Name': 'Gage', 'Age': '18'},
-#  {'Gender': 'Female', 'Name': 'Lorraine', 'Age': '53'},
-#  {'Gender': 'Male', 'Name': 'Enrique', 'Age': '24'}]
+# [{'Gender': 'Male', 'Name': 'Adolfo', 'Age': '59'},
+#  {'Gender': 'Male', 'Name': 'Timothy', 'Age': '18'},
+#  {'Gender': 'Male', 'Name': 'William', 'Age': '53'},
+#  {'Gender': 'Female', 'Name': 'Diana', 'Age': '24'}]
 ```
 
 #### Java
@@ -258,8 +258,8 @@ String config = """
     """;
 
 TDC.options().configString(config).build().toArray();
-// [{Gender=Female, Name=Linda, Age=59}, {Gender=Male, Name=Gage, Age=18},
-//  {Gender=Female, Name=Lorraine, Age=53}, {Gender=Male, Name=Enrique, Age=24}]
+// [{Gender=Male, Name=Adolfo, Age=59}, {Gender=Male, Name=Timothy, Age=18},
+//  {Gender=Male, Name=William, Age=53}, {Gender=Female, Name=Diana, Age=24}]
 ```
 
 #### C#
@@ -282,8 +282,8 @@ var config = """
     """;
 
 new Tdc(new Tdc.Options { ConfigString = config }).ToArray();
-// {Gender=Female, Name=Linda, Age=59}, {Gender=Male, Name=Gage, Age=18},
-// {Gender=Female, Name=Lorraine, Age=53}, {Gender=Male, Name=Enrique, Age=24}
+// {Gender=Male, Name=Adolfo, Age=59}, {Gender=Male, Name=Timothy, Age=18},
+// {Gender=Male, Name=William, Age=53}, {Gender=Female, Name=Diana, Age=24}
 ```
 
 Сырая строка `"""` требует C# 11 — он включён по умолчанию начиная с .NET 7 SDK.
@@ -307,7 +307,7 @@ let config = r#"
 </tdc>"#;
 
 let users = Tdc::from_string(config)?;
-users.get_at(0).unwrap().get("Name");  // Some("Linda")
+users.get_at(0).unwrap().get("Name");  // Some("Adolfo")
 ```
 
 Относительный `src=` в файле конфига читается из папки этого файла. У конфига,

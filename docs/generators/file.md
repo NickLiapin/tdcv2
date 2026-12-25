@@ -88,18 +88,18 @@ Pass the data folder at run time with `--data-path`:
 tdcv2 example.tdc --data-path ./data
 ```
 
-**Result.** Every line gets an equal share: five lines come out 20 times each in every
-100 rows, in shuffled order. A short run is a sample of that, so a line can repeat
-(`Austin` came up twice):
+**Result.** Every line gets an equal share: five lines come out twice each in every
+10 rows, in shuffled order. So even among five rows a line can repeat (`Austin` came up
+twice):
 
 `tdcv2 example.tdc --data-path ./data --seed s`
 
 ```
+Boston
 Chicago
 Austin
-Austin
-Denver
 Seattle
+Austin
 ```
 
 Empty lines are skipped in list mode. A blank CELL in column mode is a different thing and is refused: skipping it would take the whole row out of the pool, so the file's own proportions would stop being the run's. Fill it in, remove the row, or point `column=` at a column that is complete. For strict file order instead of random
@@ -148,11 +148,11 @@ output; values come only from the `email` column:
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-john.smith@example.com
+emma.brown@example.com
 james.williams@example.com
-john.smith@example.com
 mary.johnson@example.com
-john.smith@example.com
+mary.johnson@example.com
+emma.brown@example.com
 ```
 
 ## `column` — by name or number
@@ -174,10 +174,10 @@ values start from the second line:
 `tdcv2 example.tdc --data-path ./data`
 
 ```
+emma.brown@example.com
+emma.brown@example.com
 john.smith@example.com
 james.williams@example.com
-john.smith@example.com
-mary.johnson@example.com
 john.smith@example.com
 ```
 
@@ -196,11 +196,11 @@ add [`header="true"`](../reference/attributes.md#top) to skip the header line (`
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-Johnson
+Brown
+Brown
 Smith
 Williams
 Smith
-Brown
 ```
 
 The same file with `column="3"` reads the third column, `email` — identical data to
@@ -215,11 +215,11 @@ recognize, and without it the word `email` itself gets drawn as a value.
 `tdcv2 example.tdc (column="3" header="true")`
 
 ```
+emma.brown@example.com
+emma.brown@example.com
+john.smith@example.com
 james.williams@example.com
 john.smith@example.com
-john.smith@example.com
-mary.johnson@example.com
-mary.johnson@example.com
 ```
 
 ### Edge cases
@@ -288,10 +288,10 @@ note: For CSV files, use a header name like column="email" or a 1-based index li
 `tdcv2 example.tdc --data-path ./data`
 
 ```
+emma.brown@example.com
+emma.brown@example.com
 john.smith@example.com
 james.williams@example.com
-john.smith@example.com
-mary.johnson@example.com
 ```
 
 ### Pipe
@@ -305,8 +305,8 @@ A file whose columns are separated by `|` reads with `delimiter="pipe"`:
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-mary.johnson@example.com
-mary.johnson@example.com
+emma.brown@example.com
+emma.brown@example.com
 john.smith@example.com
 ```
 
@@ -321,8 +321,8 @@ A tab-separated file reads with `delimiter="tab"` (or `delimiter="\t"`):
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-john.smith@example.com
-james.williams@example.com
+emma.brown@example.com
+emma.brown@example.com
 john.smith@example.com
 ```
 
@@ -347,10 +347,10 @@ and shows up in the output:
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-John
-John
-first_name
 Emma
+Emma
+John
+Mary
 first_name
 ```
 
@@ -363,11 +363,11 @@ first_name
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-Mary
+Emma
+Emma
 John
 James
 John
-Emma
 ```
 
 ### When `header` isn't needed
@@ -389,7 +389,7 @@ values read different cells from it. A key over two different files is refused b
 a link is one line of ONE file, so there is no line that belongs to both.
 
 **Without `row`** — three independent generators, so the records don't line up
-(Mary with Smith's last name, James in the wrong city):
+(Emma with Johnson's last name, John in the wrong city):
 
 ```xml
 <sequence name="User">
@@ -404,11 +404,11 @@ a link is one line of ONE file, so there is no line that belongs to both.
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-Mary Smith — Denver
-John Williams — Austin
-Emma Brown — Boston
-James Johnson — Seattle
-John Brown — Austin
+Emma Johnson — Boston
+John Brown — Seattle
+Mary Johnson — Boston
+Mary Williams — Austin
+Emma Brown — Denver
 ```
 
 **With `row="user"`** — all three fields come from one line, so every record is
@@ -472,9 +472,9 @@ Coffee | Drinks | 4.50
 
 The quota is exact over a window of rows that the weights decide. Reduced to their
 smallest whole numbers, `500,1200,80` become `25,60,4`, which add up to 89, so the window
-is 8,900 rows: every 8,900 rows hold exactly 2,500 `Pen`, 6,000 `Coffee` and 400
-`Backpack`. Real-world counts usually make the window far longer than the run, and then
-each row behaves like a weighted draw.
+is 890 rows: every 890 rows hold exactly 250 `Pen`, 600 `Coffee` and 40 `Backpack`.
+Real-world counts usually make the window far longer than the run, but the shares hold
+inside it too: the number of times a line comes up is within a row or two of its weight.
 
 **Engine note.** Without `weight`, a linked group runs on any engine. **With
 `weight`**, the config always runs on the in-memory engine: a streaming engine can't

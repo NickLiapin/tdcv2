@@ -282,13 +282,13 @@ flag says whether element _k_ of the value was spiked.
 `tdcv2 amounts.tdc`
 
 ```
-10,10,200 | false,false,true
-200,2000,10 | false,true,false
-2000,20,20 | true,false,false
-200,200,200 | false,true,true
+20,20,100 | false,false,true
+200,2000,20 | false,true,false
+2000,10,10 | true,false,false
+10,2000,200 | false,true,true
 ```
 
-On row 4, the first `200` was drawn as it is; the other two are spiked `20`s. Only the
+On row 2, the first `200` was drawn as it is; the `200` on row 4 is a spiked `20`. Only the
 flag tells them apart. The list form holds for every repeating column: a
 text list, a pack, a file, or a drawn value. Before 0.6.0, a repeating text, pack, or file
 column printed no flag on the in-memory engine and a single `false` on the streaming
@@ -356,15 +356,15 @@ Columns are `id`, `temp`, `bad`:
 1,23,false
 2,21,false
 3,22,false
-4,21,false
+4,96,true
 5,24,false
-6,23,false
-7,93,true
+6,92,true
+7,21,false
 8,20,false
-9,90,true
-10,97,true
-11,95,true
-12,24,false
+9,20,false
+10,23,false
+11,21,false
+12,98,true
 ```
 
 Four of twelve rows take the outlier branch, and `bad` is `true` on every one of them. The

@@ -45,8 +45,8 @@ El límite superior es **64**. `separator` sin `repeat` es un error — no hay n
 
 :::note[Un rango es una cuota, no un volado]
 `repeat="1..4"` **no** tira un dado por fila. TDC reparte las longitudes igual que
-[`percent`](../generators/text.mdx) reparte los valores: por ventanas de 100 filas, cada
-longitud 25 veces por ventana. Así que 200 filas salen 50 / 50 / 50 / 50. La fila 201 abre
+[`percent`](../generators/text.mdx) reparte los valores: por ventanas de 20 filas, cada
+longitud 5 veces por ventana. Así que 200 filas salen 50 / 50 / 50 / 50. La fila 201 abre
 la ventana siguiente, y la [semilla](../core-concepts/determinism.mdx) decide qué longitud
 le toca, así que 201 filas salen 51 / 50 / 50 / 50 en algún orden. Como las longitudes se
 reparten, también las proporciones de los valores se mantienen exactas (vea «Listas de
@@ -143,8 +143,8 @@ una forma real de los datos, y `0..n` la modela sin una segunda secuencia.
 
 Sin él cada longitud recibe la misma parte de las filas, y esa parte es **exacta** en cada
 ventana completa. `repeat="0..5"` tiene seis longitudes posibles, y seis partes iguales caben
-justo en 300 filas, así que cada longitud recibe 50 filas de cada 300. Una corrida que se
-detiene a mitad de una ventana sale cerca de lo igual.
+justo en 30 filas, así que cada longitud recibe 5 filas de cada 30. Una corrida que se
+detiene a mitad de una ventana se aparta de lo igual en una o dos filas.
 
 Los datos reales de uno-a-muchos nunca se ven así. Pedidos por cliente, visitas por
 paciente, transacciones por cuenta: la mayoría de los padres tienen uno o dos hijos, unos
@@ -333,7 +333,7 @@ proporciones **exactas** mediante una máscara [`percent`](../generators/text.md
 aproximadas — y esa garantía **sobrevive** a `repeat`, tanto con una cantidad fija como con
 un rango. Lo mismo vale para una elección ponderada en
 [`advanced_regex`](../generators/advanced-regex.mdx) y para un pack que mantiene una proporción:
-exacta en cada cien elementos, contados de arriba abajo en el archivo.
+las ventanas se cuentan sobre los elementos, de arriba abajo en el archivo.
 
 Funciona porque **las longitudes también se reparten**, ventana por ventana, y los valores
 llenan las ranuras que esas longitudes dejan. Cada fila sabe dónde empiezan sus ranuras a

@@ -266,7 +266,7 @@ M,8
 >
 > Change `count="1000000000"` to `count="8"` to see it quickly, and you get exactly the
 > eight rows above: with the same seed, a short run is the beginning of a long one. The
-> shares are exact in every 100 rows, so eight rows are only a sample of 70/30 — here six
+> 70/30 shares are exact in every 10 rows, and eight rows already come close to them: here six
 > `M` and two `F`. A small `count` checks the format, that the fields agree, and which value
 > lands on row 5 of the real run. Only combinations kept unique by `uniq` and whatever
 > describes the whole run, such as `_total`, change with the count; see
@@ -274,7 +274,7 @@ M,8
 
 TDC uses the fast streaming engine here (no heavy uniq). It does **not** materialize a
 registry — each row's value is computed from its number, so memory is **O(fields)**, not
-O(rows), and the percentages stay **exact** (precisely 70/30 in every 100 rows, with no
+O(rows), and the percentages stay **exact** (precisely 70/30 in every 10 rows, with no
 array held anywhere). The result is deterministic.
 
 **The fast engine handles almost everything:** simple and compound
@@ -340,7 +340,7 @@ is blank — `Male` is empty on female rows, `Female` on male rows.
 
 The parent can be any column: a list, a number, a pack, a file, a
 [formula](../generators/formula.md#top), a `<mix>`, or a `<switch>`. Its rows are counted down the
-file, and the share is exact in every hundred of them.
+file, and the share is counted over them just as over a whole file.
 
 ### Uniqueness across the whole dataset (`uniq`)
 

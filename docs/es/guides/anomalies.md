@@ -289,14 +289,14 @@ elemento _k_ de la bandera dice si el elemento _k_ del valor recibió un pico.
 `tdcv2 amounts.tdc`
 
 ```
-10,10,200 | false,false,true
-200,2000,10 | false,true,false
-2000,20,20 | true,false,false
-200,200,200 | false,true,true
+20,20,100 | false,false,true
+200,2000,20 | false,true,false
+2000,10,10 | true,false,false
+10,2000,200 | false,true,true
 ```
 
-En la fila 4, el primer `200` se sorteó tal cual; los otros dos son `20` con pico. Solo la
-bandera los distingue. La forma de lista vale para toda
+En la fila 2, el primer `200` se sorteó tal cual; el `200` de la fila 4 es un `20` con pico.
+Solo la bandera los distingue. La forma de lista vale para toda
 columna que se repite: una lista de texto, un pack, un archivo o un valor sorteado. Antes
 de 0.6.0, una columna repetida de lista de texto, pack o archivo no imprimía bandera en el
 motor en memoria e imprimía un solo `false` en los motores de streaming, incluso junto a
@@ -360,15 +360,15 @@ Las columnas son `id`, `temp`, `bad`:
 1,23,false
 2,21,false
 3,22,false
-4,21,false
+4,96,true
 5,24,false
-6,23,false
-7,93,true
+6,92,true
+7,21,false
 8,20,false
-9,90,true
-10,97,true
-11,95,true
-12,24,false
+9,20,false
+10,23,false
+11,21,false
+12,98,true
 ```
 
 Cuatro de doce filas toman la rama del valor atípico, y `bad` está en `true` en todas

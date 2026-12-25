@@ -80,10 +80,10 @@ the output is identical, byte for byte:
 
 ```
 run 1                  run 2
-Michael #2004          Michael #2004
-Marcus #2900           Marcus #2900
-Phillip #2771          Phillip #2771
-Christopher #5951      Christopher #5951
+Austin #2004           Austin #2004
+Eduardo #2900          Eduardo #2900
+William #2771          William #2771
+Melvin #5951           Melvin #5951
 ```
 
 Nothing drifts. Same seed, same config, same result — that's determinism.
@@ -96,10 +96,10 @@ reproducible. Same config, only now `seed="alpha"`:
 `tdcv2 demo.tdc  (seed=alpha)`
 
 ```
-Louis #1695
-Stanley #8152
-Parker #8337
-Roy #3363
+Daniel #1695
+Benjamin #8152
+Tanner #8337
+Jacob #3363
 ```
 
 That's how you keep several independent but reproducible datasets side by side:
@@ -130,9 +130,9 @@ after it:
 
 ```
 --now 2026-04-23      --now 2027-04-23
-Michael 1959-02-24    Michael 1960-02-24
-Marcus 2008-09-22     Marcus 2009-09-22
-Phillip 1960-04-09    Phillip 1961-04-09
+Austin 1959-02-24     Austin 1960-02-24
+Eduardo 2008-09-22    Eduardo 2009-09-22
+William 1960-04-09    William 1961-04-09
 ```
 
 The names are identical — a name comes from the seed alone. The birthdays moved, because
@@ -176,12 +176,12 @@ first three rows of `count="3"` are exactly the first three rows of `count="6"`:
 
 ```
 count=3        count=6
-Michael        Michael
-Marcus         Marcus
-Phillip        Phillip
+Austin         Austin
+Eduardo        Eduardo
+William        William
+               Melvin
+               Albert
                Christopher
-               Harrison
-               Nicholas
 ```
 
 `count` doesn't _shift_ the data; it just continues the same series. So you can debug
@@ -192,18 +192,20 @@ on `count="3"` knowing those first records will be identical at `count="1000"`.
 With the same seed, a run of 1,000 rows is exactly the first 1,000 rows of a run of a
 million. If you debug a config on 10 rows, the big run opens with the same 10 rows.
 
-**How the shares stay exact.** TDC deals values in windows of rows.
+**How the shares stay exact.** TDC deals values in windows. A window is a run of
+consecutive rows that holds the shares exactly, in a shuffled order.
 
-- For whole-number percents the window is 100 rows. Every 100 rows hold the shares
-  exactly: with `percent="60,40"` that is exactly 60 and 40, in a shuffled order inside
-  the window.
-- A list of three values without `percent` has a window of 300 rows, and each value
-  appears 100 times in it.
-- When `count` is a multiple of the window, the shares are exact. When it is not, they
-  are approximate in the last, partial window. The `Gender` column
-  [below](#percent--exact-proportions) asks for 60 and 40; with `seed="demo"`, 250 rows
-  come out 147 and 103 instead of 150 and 100, and the first six rows are three and
-  three — simply a random sample.
+- For shares in whole tens the window is 10 rows: with `percent="60,40"`, every 10 rows
+  hold exactly 6 and 4.
+- For shares that are multiples of five it is 20 rows: with `percent="75,25"`, that is 15
+  and 5.
+- For any other whole-number percents it is 100 rows. Inside the hundred the shares hold
+  too: after every ten rows they are about one row off, and never more than two.
+- A list of three values without `percent` has a window of 30 rows, 10 for each value.
+
+Only the last part of a run, shorter than ten rows, is left to chance. The `Gender` column
+[below](#percent--exact-proportions) asks for 60 and 40: 250 rows are exactly 150 and 100,
+and out of 255 the seed decides how the last five are split.
 
 You can see the prefix in the rows. With `percent="34,33,33"` and `seed="demo"`, a
 four-row run is the start of an eight-row run:
@@ -211,12 +213,14 @@ four-row run is the start of an eight-row run:
 `tdcv2 grade.tdc  —  count=4 and count=8`
 
 ```
-count=4:   B C A A
-count=8:   B C A A C C C B
+count=4:   A A C B
+count=8:   A A C B A B C B
 ```
 
-**Names and cities with frequencies from packs.** Their window is huge, so in practice
-this is a random choice by weight: common names come up more often.
+**Names and cities with frequencies from packs.** Their window is huge, often longer than
+the whole run, but the shares hold inside it too. Over 10,000 rows, a common name comes out
+within a row or two of its share. A name whose share of such a run is less than one row may
+appear or not: the seed decides.
 
 **Two kinds of exception depend on `count` by definition:**
 
@@ -238,12 +242,12 @@ current row number, does not. Here's the same config rendered as
 
 ```
 count=3            count=6
-1/3: Michael       1/6: Michael
-2/3: Marcus        2/6: Marcus
-3/3: Phillip       3/6: Phillip
-                   4/6: Christopher
-                   5/6: Harrison
-                   6/6: Nicholas
+1/3: Austin        1/6: Austin
+2/3: Eduardo       2/6: Eduardo
+3/3: William       3/6: William
+                   4/6: Melvin
+                   5/6: Albert
+                   6/6: Christopher
 ```
 
 `_total` correctly reports `3` in one run and `6` in the other — by definition it
@@ -252,8 +256,8 @@ describes the whole run.
 ## `percent` — exact proportions
 
 Add `percent` to a [`text`](../generators/text.md#top) generator (or to a `<mix>`) and the
-shares land **exactly**: every window of 100 rows holds each value exactly as many times
-as its percent says. The only randomness left is in the _order_ of the rows.
+shares land **exactly**. Shares in whole tens are exact in every 10 rows, any whole-number
+percents in every 100. The only randomness left is in the _order_ of the rows.
 
 ```xml
 <sequence name="Gender">
@@ -266,10 +270,10 @@ With `seed="demo"`, the first rows come out interleaved (the order depends on th
 `tdcv2 gender.tdc  —  first rows`
 
 ```
-Female
+Male
+Male
 Male
 Female
-Male
 Female
 Male
 ```
@@ -283,9 +287,9 @@ Male     60
 Female   40
 ```
 
-Exactly 60 and 40 — not "about 60%". Every further 100 rows repeat the split, so 1,000
-rows are 600 and 400. The first six rows above, three and three, show what a run shorter
-than the window is: a sample of it.
+Exactly 60 and 40 — not "about 60%". Every 10 rows hold that split, so 50 rows are 30 and
+20, and 1,000 are 600 and 400. Only a part of a ten is left to chance: the first six rows
+above are four men and two women.
 
 ### Partial lists — `percent` can be shorter than the values
 
@@ -308,30 +312,29 @@ shared out across the blanks.
 
 ### Shares that don't divide evenly
 
-Three equal grades come to 33.33% each, and a third of 100 isn't a whole number. So the
-window grows until every share is whole: three equal shares repeat every 300 rows, 100
-each.
+Three equal grades come to 33.33% each, and a third of 10 isn't a whole number. So the
+window grows until every share is whole: three equal shares repeat every 30 rows, 10 each.
 
 ```xml
 <sequence name="Grade"><gen type="text" value="A,B,C" percent=",,"/></sequence>
 ```
 
-`tdcv2 grade.tdc  (count=300)`
+`tdcv2 grade.tdc  (count=30)`
 
 ```
-A   100
-B   100
-C   100
+A   10
+B   10
+C   10
 ```
 
-At 100 rows that window is only a third full, so the counts are approximate: 31, 38 and
-31 with `seed="demo"`. If you need an exact split in every 100 rows, write whole numbers:
-`percent="34,33,33"` gives 34, 33 and 33.
+100 rows do not divide by three, so there the counts are 33, 34 and 33 with `seed="demo"`.
+One of the three values gets the extra row, and the seed decides which. To choose it
+yourself, write whole numbers: `percent="34,33,33"` gives 34, 33 and 33 under every seed.
 
 The general rule: TDC reduces the shares to the smallest whole numbers with the same
 ratio. If those add up to 100 or less, the window is the least common multiple of their
-sum and 100; otherwise it is the sum itself. `percent="12.5,87.5"` is 1 to 7, so its
-window is 200 rows.
+sum and 10; otherwise it is the sum itself. `percent="12.5,87.5"` is 1 to 7, which add up
+to 8, so its window is 40 rows.
 
 Explicit whole-number shares are taken just as literally:
 
@@ -347,12 +350,13 @@ silver    30
 bronze    20
 ```
 
-### Small counts — a sample of the window
+### Small counts
 
-A run shorter than the window is a sample from it. With `percent="50,50"` on the `Gender`
-column and `count="3"`, most seeds give two of one value and one of the other, and some
-give all three the same, as `seed="3"` does. The share settles as the run grows, and it
-is exact again at every multiple of 100 rows.
+A short file holds the shares as well as a long one: 20 rows with `percent="50,30,20"` are
+exactly 10, 6 and 4. Only a run shorter than ten rows can come out lopsided, because it is
+a part of one ten. With `percent="50,50"` on the `Gender` column and `count="3"`, most
+seeds give two of one value and one of the other, and about one in six gives all three the
+same, as `seed="3"` does.
 
 ### Inside a subset — `percent` with a parent
 
@@ -364,9 +368,9 @@ _of that parent's rows_, computed independently for each group. That's the found
 A share inside an `if=` branch, a `<switch>` case, or a `<case>` of a `<mix>` is counted the
 same way, over the rows that branch takes.
 
-The rows of a group are counted down the file, and the shares are exact in **every hundred of
-them**: the first 100 rows of the group, the next 100, and so on. With `percent="33,33,34"`,
-any such hundred holds exactly 33, 33, and 34, however many rows of the file it spans.
+The rows of a group are counted down the file, and the rules are the same as for a whole
+file: `70,30` is exact in every 10 rows of the group and `33,33,34` in every 100, however
+many rows of the file they span.
 
 ### On `<mix>`
 

@@ -113,7 +113,7 @@ En esa tabla conviven generadores de dos clases, y responden de forma distinta a
 frecuencia aparece cada valor?». Vale la pena saber cuál tiene en la mano.
 
 **Declaró las proporciones — las obtiene exactas.** TDC reparte las partes por ventanas de
-filas y baraja el orden dentro de cada ventana. `percent="30,70"` es 30 y 70 en cada 100 filas, no «más o menos».
+filas y baraja el orden dentro de cada ventana. `percent="30,70"` es 3 y 7 en cada 10 filas, no «más o menos».
 Si no las indica, son iguales, y iguales también es exacto:
 
 `10 valores sobre 1000 filas`
@@ -126,7 +126,7 @@ Eso cubre [`text`](text.md#top) y [`<mix>`](../constructs/mix.md#top),
 [`number`](number.md#top) **cuando su `percent` reparte grupos de `length`** —`length="2,3"
 percent="70,30"` sobre mil filas da exactamente 700 y 300— y una lista simple de
 [`file`](file.md#top), cuyas líneas cuentan como partes iguales. Una ejecución que se corta a
-mitad de una ventana obtiene partes aproximadas en esa última ventana; vea
+mitad de una ventana se aparta de las partes en una o dos filas; vea
 [Determinismo y proporciones](../core-concepts/determinism.md#una-ejecución-larga-empieza-por-la-corta).
 
 > [!CAUTION]
@@ -166,8 +166,8 @@ qué frecuencia se vende cada artículo lo dice en una columna, y
 [`weight="sales"`](../guides/coherent-data.md#top) hace que las filas la sigan, repartidas
 por ventanas como con `percent`. Ese es el lugar honesto para los números: un catálogo de
 3.000 artículos tiene sus frecuencias en el archivo, no en su configuración. Cuando los
-pesos suman un número grande, la ventana es igual de larga, y en la práctica el resultado
-es una elección aleatoria por peso.
+pesos suman un número grande, la ventana es igual de larga, pero las partes también se
+mantienen dentro de ella: cada conteo se aparta de su peso en una o dos filas.
 
 ## Dar formato al valor generado
 

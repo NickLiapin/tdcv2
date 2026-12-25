@@ -209,9 +209,10 @@ el tamaño y la semilla desde el código, y pruebas.
   ciudad del país, un diagnóstico de la edad. Faker produce cada campo por separado, así que
   mantener una fila coherente es código que usted escribe.
 - **Proporciones exactas.** `percent="60,40"` sobre 1000 filas da 600 y 400 en cada
-  ejecución: cada 100 filas llevan exactamente 60 y 40. Una última parte de menos de 100 filas
-  queda cerca de las proporciones, y la semilla decide hacia qué lado. Las proporciones se
-  anidan: un 30 % dentro de las filas masculinas es exacto en cada 100 filas masculinas.
+  ejecución, y sobre 20 filas da 12 y 8: cada 10 filas llevan exactamente 6 y 4. Proporciones
+  como `37,63` son exactas en cada 100 filas y se desvían una o dos filas dentro de ellas. Las
+  proporciones se anidan: un 30 % dentro de las filas masculinas es exacto en cada 10 filas
+  masculinas.
 - **El mismo archivo, siempre.** La semilla fija cada valor. Las cinco implementaciones
   producen bytes idénticos, y un conjunto de pruebas compartido en
   [`fixtures/cross-language/`](fixtures/cross-language/) lo comprueba en cada cambio. Un

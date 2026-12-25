@@ -109,9 +109,9 @@ mod-97.
 `tdcv2 login.tdc`
 
 ```
-Andrew West → awest
-James Dyer → jdyer
-Colin Espinosa → cespinosa
+Mike Bailey → mbailey
+Edward Brown → ebrown
+James Fowler → jfowler
 ```
 
 Три операции, считаются изнутри наружу: `<slice>` берёт первую букву, `<concat>`

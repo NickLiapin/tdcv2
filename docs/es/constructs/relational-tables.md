@@ -88,20 +88,20 @@ ponga `each` en la línea del pedido para que se dispare una vez por pedido:
 `tdcv2 each-demo.tdc`
 
 ```
-INSERT INTO customers VALUES (1, 'Alonso', 'normal');
-INSERT INTO orders VALUES (4, 1, 233);
+INSERT INTO customers VALUES (1, 'Alonso', 'VIP');
+INSERT INTO orders VALUES (1, 1, 7023);
+INSERT INTO orders VALUES (2, 1, 1498);
 INSERT INTO customers VALUES (2, 'Julio', 'normal');
 INSERT INTO orders VALUES (9, 2, 283);
-INSERT INTO orders VALUES (10, 2, 282);
-INSERT INTO customers VALUES (3, 'Daniel', 'VIP');
-INSERT INTO orders VALUES (11, 3, 2132);
-INSERT INTO orders VALUES (12, 3, 9627);
-INSERT INTO orders VALUES (13, 3, 7493);
-INSERT INTO customers VALUES (4, 'Melitón', 'normal');
+INSERT INTO customers VALUES (3, 'Daniel', 'normal');
+INSERT INTO customers VALUES (4, 'Melitón', 'VIP');
+INSERT INTO orders VALUES (16, 4, 9497);
+INSERT INTO orders VALUES (17, 4, 6958);
+INSERT INTO orders VALUES (18, 4, 7950);
 ```
 
 La línea del pedido está escrita **una sola vez** en la configuración, y sin embargo se
-imprime tantas veces como pedidos tenga el cliente. El cliente 4 (`Melitón`) sacó **cero**
+imprime tantas veces como pedidos tenga el cliente. El cliente 3 (`Daniel`) sacó **cero**
 pedidos, así que no hay ninguna fila de pedido para ese cliente, y tampoco queda un hueco vacío de
 relleno. El cliente `VIP` saca de `VipOrders` y los clientes `normal` de `StdOrders`,
 y en cada fila se recorre la lista correcta porque
@@ -205,9 +205,9 @@ filas:
 `tdcv2 visits.tdc`
 
 ```
-INSERT INTO doctors VALUES (1, 'Bennett');
-INSERT INTO doctors VALUES (2, 'White');
-INSERT INTO doctors VALUES (3, 'Harris');
+INSERT INTO doctors VALUES (1, 'Hudson');
+INSERT INTO doctors VALUES (2, 'Smith');
+INSERT INTO doctors VALUES (3, 'Blackwell');
 INSERT INTO visits VALUES (1, 1);
 INSERT INTO visits VALUES (2, 3);
 INSERT INTO visits VALUES (3, 2);
@@ -364,29 +364,28 @@ emiten las líneas del camino elegido:
 
 ```
 1000,1,created
-1000,2,paid
-1000,3,shipped
-1000,4,delivered
+1000,2,cancelled
 1001,1,created
 1001,2,paid
 1001,3,shipped
 1001,4,delivered
 1002,1,created
 1002,2,paid
-1002,3,refunded
+1002,3,shipped
+1002,4,delivered
 1003,1,created
-1003,2,cancelled
+1003,2,paid
+1003,3,shipped
+1003,4,delivered
 1004,1,created
 1004,2,paid
 1004,3,shipped
 1004,4,delivered
-1005,1,created
 ```
 
 Cada pedido toma un camino **legal** — uno enviado se pagó primero, uno cancelado nunca se
-envió. Cada 100 pedidos contienen los desenlaces exactamente en las proporciones que
-declaró `<mix>`; los 20 pedidos de aquí son el comienzo de una centena así, por lo que
-salen cercanos (14 / 4 / 2). El número de paso se escribe en la línea en vez de contarse,
+envió. Cada 10 pedidos contienen los desenlaces exactamente en las proporciones que
+declaró `<mix>`, así que los 20 pedidos de aquí se reparten exactamente 14 / 4 / 2. El número de paso se escribe en la línea en vez de contarse,
 porque las líneas de un camino ya se conocen cuando se escribe el config.
 
 > [!NOTE]

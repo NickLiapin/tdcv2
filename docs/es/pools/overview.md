@@ -44,14 +44,14 @@ existen antes de que exista el primer paciente. `<pool>` es esa tabla.
 `tdcv2 clinic.tdc`
 
 ```
-Blanca -> Dr. Travis Stewart, room 100
-Alison -> Dr. Thomas Lin, room 186
-Lora -> Dr. Abraham Mitchell, room 148
-Phyllis -> Dr. Wesley Henderson, room 154
-Hannah -> Dr. Thomas Lin, room 186
-Linda -> Dr. Thomas Lin, room 186
-Helene -> Dr. Wesley Henderson, room 154
-Cynthia -> Dr. Travis Stewart, room 100
+Patsy -> Dr. Louis King, room 100
+Carissa -> Dr. Frank Chambers, room 186
+Christine -> Dr. Morgan Wagner, room 148
+Kathryn -> Dr. Thomas Lopez, room 154
+Hazel -> Dr. Frank Chambers, room 186
+Juanita -> Dr. Frank Chambers, room 186
+Lori -> Dr. Thomas Lopez, room 154
+Rebecca -> Dr. Louis King, room 100
 ```
 
 > [!NOTE]
@@ -191,9 +191,8 @@ cirujanos:
 </pool>
 ```
 
-La proporción se aplica a los **miembros**, no a las filas. Es exacta en cada centenar de ellos,
-así que aquí treinta médicos son cirujanos. Un pool de diez es solo una muestra de la misma
-proporción: tiene tres cirujanos en promedio, y dos o cinco con otra semilla. Con qué frecuencia se
+La proporción se aplica a los **miembros**, no a las filas. Es exacta en cada 10 de ellos,
+así que aquí treinta médicos son cirujanos, y en un pool de diez serían exactamente tres. Con qué frecuencia se
 visita a los cirujanos depende de cómo sorteen las filas — y de [`filter`](filter.md#top), que es lo
 que convierte «treinta de los médicos son cirujanos» en «los pacientes que necesitan un cirujano
 reciben uno».

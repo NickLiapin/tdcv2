@@ -86,8 +86,8 @@ Las ramas se reparten en ventanas de filas, igual que
 [`percent` en `text`](text.mdx#proporciones-exactas-con-percent): cada 100 filas que
 llegan a la elección contienen exactamente 70 / 20 / 10, en orden revuelto. La rama de una
 fila nunca depende de `count`, así que una ejecución de 10 filas es exactamente el
-comienzo de una de 1 000. Una ejecución que se detiene a mitad de una centena sale cerca
-de las proporciones, no exacta: 250 filas dan 173 / 48 / 29.
+comienzo de una de 1 000. Las proporciones en decenas enteras ya son exactas en cada 10
+filas: 250 filas dan exactamente 175 / 50 / 25.
 
 Para contar las filas que llegan a cada elección, el motor recorre la columna en orden de
 filas y construye **toda la columna de una vez**. Lo hace automáticamente en cuanto
@@ -224,8 +224,8 @@ DB-6071`}
 participaciones exactas entre distintas escrituras. Aquí el 70% de los códigos toma un
 prefijo cirílico y el 30% uno latino — un ejemplo deliberado de
 Unicode/localización, que muestra que la maquinaria de porcentajes exactos es
-independiente de la escritura. Diez filas son el comienzo de una centena, así que muestran
-una muestra del reparto: 8 y 2 con esta semilla:
+independiente de la escritura. En diez filas hay exactamente 7 prefijos cirílicos y 3
+latinos:
 
 ```xml
 <gen type="advanced_regex" value="(?%{70:\a{cyrillic.ru.upper}{2};30:\a{latin.upper}{2}})-[0-9]{4}"/>
@@ -262,8 +262,8 @@ B   100`}
 </Terminal>
 
 El 80% de las 100 filas `A` son 80 `AX`; el 20% son 20 `AY`. El reparto interno es exacto
-en cada 100 filas que llegan a él. Con `count="100"` solo llegan 50, y se reparten
-35 / 15. Este comportamiento de
+en cada 10 filas que llegan a él: con `count="100"` llegan 50, y se reparten
+40 / 10. Este comportamiento de
 «porcentajes dentro de un subconjunto» coincide exactamente con la filosofía de
 [jerarquía de secuencias](../core-concepts/sequences.mdx) de TDC.
 
@@ -312,7 +312,7 @@ M-B    60`}
 </Terminal>
 
 El reparto 40/60 se mide contra las **100 filas filtradas**, no contra las 200
-completas, y es exacto en cada centena de ellas.
+completas, y es exacto en cada 10 de ellas.
 
 ## Capturas y retrorreferencias
 
@@ -459,7 +459,7 @@ code=A-4173`}
 </Terminal>
 
 El orden de las filas se baraja de forma determinista según el `seed`; los totales son
-exactos en cada centena completa.
+exactos en cada 10 filas.
 
 ## Ejemplos prácticos
 

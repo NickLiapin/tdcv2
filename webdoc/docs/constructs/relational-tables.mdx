@@ -100,7 +100,7 @@ INSERT INTO orders VALUES (18, 4, 7950);`}
 </Terminal>
 
 The order line is written **once** in the config, yet it prints as many times as the
-customer has orders. Customer 4 (`Lawrence`) drew **zero** orders, so there are no
+customer has orders. Customer 3 (`Leslie`) drew **zero** orders, so there are no
 order rows for that customer at all and no empty placeholder left behind. The `VIP`
 customer draws from `VipOrders` and the standard customers from `StdOrders`, and each
 row iterates the right list because
@@ -370,9 +370,8 @@ lines of the chosen path fire:
 </Terminal>
 
 Every order takes a **legal** path — a shipped order was paid first, a cancelled one
-never shipped. Every 100 orders hold the outcomes in exactly the proportions `<mix>`
-declared; the 20 orders here are the start of such a hundred, so they come out close
-(14 / 4 / 2). The step number is written into the line rather than counted, because the
+never shipped. Every 10 orders hold the outcomes in exactly the proportions `<mix>`
+declared, so the 20 orders here split exactly 14 / 4 / 2. The step number is written into the line rather than counted, because the
 lines of one path are known when the config is written.
 
 :::note[The shorter spelling, and when it is the right one]

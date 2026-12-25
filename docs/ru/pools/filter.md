@@ -36,16 +36,16 @@
 `tdcv2 clinic.tdc`
 
 ```
-South | Blanca -> Dr. Myers (South)
-South | Alison -> Dr. Myers (South)
-North | Lora -> Dr. Santiago (North)
-South | Phyllis -> Dr. Myers (South)
-North | Hannah -> Dr. Smith (North)
-South | Linda -> Dr. Myers (South)
-South | Helene -> Dr. Myers (South)
-North | Cynthia -> Dr. Malone (North)
-South | Lynn -> Dr. Myers (South)
-North | Doris -> Dr. Harris (North)
+North | Patsy -> Dr. Cole (North)
+South | Carissa -> Dr. Thomas (South)
+North | Christine -> Dr. Ho (North)
+South | Kathryn -> Dr. Walker (South)
+North | Hazel -> Dr. Carr (North)
+North | Juanita -> Dr. Carr (North)
+South | Lori -> Dr. Walker (South)
+South | Rebecca -> Dr. Thomas (South)
+South | Piper -> Dr. Walker (South)
+North | Margaret -> Dr. Nguyen (North)
 ```
 
 Клиника пациента и клиника врача совпадают в каждой строке.

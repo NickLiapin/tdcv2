@@ -56,9 +56,9 @@ CSV — самая дружелюбная цель: заголовок один 
 
 ```
 id,name,category
-1,Блокнот,Офис
-2,Кружка,Офис
-3,Ручка,Кухня
+1,Ручка,Кухня
+2,Кружка,Кухня
+3,Блокнот,Кухня
 ```
 
 Заголовок в `<block>` повторился бы на каждой строке; в `<before>` он печатается один раз.
@@ -186,9 +186,9 @@ JSONDecodeError: Expecting value: line 17 column 1
 
 ```
 [
-  {"id": 1, "name": "Владимир"},
-  {"id": 2, "name": "Сергей"},
-  {"id": 3, "name": "Степан"}
+  {"id": 1, "name": "Владислав"},
+  {"id": 2, "name": "Александр"},
+  {"id": 3, "name": "Иван"}
 ]
 ```
 
@@ -301,7 +301,7 @@ JSONDecodeError: Expecting value: line 1 column 20
 разные.)
 
 **Инструмент.** Напишите слово `null` явно, как одну из веток [`<mix>`](../reference/tags.md#top),
-которая заодно делает долю **точной**: каждые 100 строк содержат ровно 20 `null`, поэтому на
+которая заодно делает долю **точной**: каждые 10 строк содержат ровно 2 `null`, поэтому на
 50 000 строк вы получите ровно 10 000, а не «примерно 20%»:
 
 ```xml
@@ -422,8 +422,7 @@ JSONDecodeError: Expecting ',' delimiter
 ```
 [
   { "order": 5001, "lines": [
-    { "sku": "SKU-3547", "qty": 1 },
-    { "sku": "SKU-8121", "qty": 2 }
+    { "sku": "SKU-3547", "qty": 1 }
   ] }
   ,
   { "order": 5002, "lines": [
@@ -491,9 +490,9 @@ JSON-документ со справочниками — отделения и 
     {"id": 2, "name": "Neurology"}
   ],
   "doctors": [
-    {"id": 1, "name": "Gilbert", "dept": 2, "languages": ["English", "Polish"]},
-    {"id": 2, "name": "Villalobos", "dept": 2, "languages": ["English", "Polish"]},
-    {"id": 3, "name": "Jones", "dept": 1, "languages": ["English", "Polish"]}
+    {"id": 1, "name": "Garcia", "dept": 2, "languages": ["English"]},
+    {"id": 2, "name": "Martinez", "dept": 2, "languages": ["English", "Polish"]},
+    {"id": 3, "name": "Hill", "dept": 1, "languages": ["English"]}
   ]
 }
 ```
@@ -623,9 +622,9 @@ CREATE TABLE customers (
   name  TEXT NOT NULL,
   city  TEXT NOT NULL
 );
-INSERT INTO customers VALUES (1, 'Владимир Киселёв', 'Москва');
-INSERT INTO customers VALUES (2, 'Николай Дмитриев', 'Берлин');
-INSERT INTO customers VALUES (3, 'Валерий Васильев', 'Берлин');
+INSERT INTO customers VALUES (1, 'Виталий Михайлов', 'Берлин');
+INSERT INTO customers VALUES (2, 'Алексей Попов', 'Париж');
+INSERT INTO customers VALUES (3, 'Сергей Матвеев', 'Париж');
 ```
 
 ### Обернуть в одну транзакцию

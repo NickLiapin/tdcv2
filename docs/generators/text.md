@@ -57,25 +57,24 @@ options to draw from; the generator picks one at random for each row.
 `tdcv2 color.tdc (count=6)`
 
 ```
-red
-green
-green
 blue
+green
 red
+red
+green
 red
 ```
 
 With no `percent`, the options are shared out **evenly**, and evenly means exact counts,
 not a die rolled for each row. TDC deals the values in **windows**: with three options,
-every 300 rows hold each value exactly 100 times, in an order shuffled by the `seed`. The
+every 30 rows hold each value exactly 10 times, in an order shuffled by the `seed`. The
 same `seed` always reproduces the same sequence. Values may repeat freely from row to row
 (`green` twice above); if you need every row to differ, see
 [Unique values](../constructs/unique-values.md#top).
 
 A row's value never depends on `count`. With the same `seed`, a 6-row run is exactly the
-first six rows of a 6,000-row run, so a short trial shows you how the long run begins. The
-cost is in the last window: a run that stops partway through one comes out close to even,
-not exactly even. See [Determinism](../core-concepts/determinism.md#top).
+first six rows of a 6,000-row run, so a short trial shows you how the long run begins. A run
+that stops partway through a window is a row or two away from an even split. See [Determinism](../core-concepts/determinism.md#top).
 
 For strict list order instead of random picks, add
 `order="sequential"` — see [Generators overview](overview.md#top).
@@ -91,10 +90,10 @@ For strict list order instead of random picks, add
 
 ## Exact proportions with `percent`
 
-This is what sets `text` apart from a plain random picker. Add `percent` and every
-100 rows hold the values in exactly those proportions. The randomness is only in the
-_order_ inside each hundred — which is why `percent` and `order="sequential"` exclude each
-other (`TDC271`): walking the list in order already fixes which value each row gets,
+This is what sets `text` apart from a plain random picker. Add `percent` and the
+values land in exactly those proportions: shares in whole tens are exact in every 10 rows,
+any whole-number percents in every 100. The randomness is only in the _order_ of the
+rows — which is why `percent` and `order="sequential"` exclude each other (`TDC271`): walking the list in order already fixes which value each row gets,
 leaving no share to apportion.
 
 ```xml
@@ -109,14 +108,14 @@ The rows come out shuffled:
 
 ```
 Male
-Female
+Male
 Male
 Female
-Male
 Female
+Male
 ```
 
-…but count a whole hundred of them and the split is exact. Over `count="100"`:
+…but count them and the split is exact. Over `count="100"`:
 
 `tdcv2 gender.tdc (count=100, tallied)`
 
@@ -125,24 +124,19 @@ Male     60
 Female   40
 ```
 
-Exactly 60 `Male` and 40 `Female` — not "about 60%", but 60. Every full hundred holds the
-same split, so 1,000 rows give 600 and 400, and 1,000,000 rows give 600,000 and 400,000.
-Only the order depends on the seed.
+Exactly 60 `Male` and 40 `Female` — not "about 60%", but 60. Every ten rows hold the same
+split, so 50 rows give 30 and 20, 250 rows give 150 and 100, and 1,000,000 rows give
+600,000 and 400,000. Only the order depends on the seed.
 
-Between two full hundreds the split is close, not exact: 250 rows give 149 `Male` and
-101 `Female`. The first 200 rows hold 120 and 80, and the last 50 rows are half of the
-next hundred.
-
-Before 0.6.0, the split was exact at any `count`, because the shares were laid out over
-the whole run. That made every row depend on `count`: changing it reshuffled the column
-from the first row. Now a short run is the start of a long one, and the split is exact in
-every full hundred.
+Shares that are multiples of five are exact in every 20 rows. Other whole-number percents,
+such as `percent="37,63"`, are exact in every 100, and inside the hundred, after every ten
+rows, they are about one row off, two at the most.
 
 ### Shares that don't divide evenly
 
-Three equal shares are 33.33% each, and no block of 100 rows can hold that exactly. So
+Three equal shares are 33.33% each, and no block of 10 rows can hold that exactly. So
 the window grows until every share fits as a whole number of rows. For three equal
-shares the window is 300 rows, and each value takes exactly 100 of them:
+shares the window is 30 rows, and each value takes exactly 10 of them:
 
 ```xml
 <sequence name="Grade">
@@ -150,25 +144,26 @@ shares the window is 300 rows, and each value takes exactly 100 of them:
 </sequence>
 ```
 
-`tdcv2 grade.tdc (count=300, tallied)`
+`tdcv2 grade.tdc (count=30, tallied)`
 
 ```
-A   100
-B   100
-C   100
+A   10
+B   10
+C   10
 ```
 
-The same config over 100 rows gives 38 / 32 / 30, because 100 rows are a third of a
-window. If you need an exact split in every hundred, write the shares as whole
-percentages: `percent="34,33,33"` gives exactly 34 / 33 / 33 over 100 rows.
+100 rows do not divide by three, so there the same config gives 33 / 34 / 33: one of the
+values gets the extra row, and the seed decides which. To choose it yourself, write the
+shares as whole percentages: `percent="34,33,33"` gives exactly 34 / 33 / 33 under every
+seed.
 
 > [!NOTE]
 > **How long a window is**
 >
 > Reduce the shares to the smallest whole numbers with the same ratio, and add them up:
 > `60,40` becomes `3,2` (sum 5), three equal shares become `1,1,1` (sum 3). If the sum is
-> 100 or less, the window is the smallest multiple of 100 that the sum divides: 100 rows for
-> `60,40`, 300 for three equal shares. If the sum is more than 100, the window is the sum
+> 100 or less, the window is the smallest multiple of 10 that the sum divides: 10 rows for
+> `60,40`, 30 for three equal shares. If the sum is more than 100, the window is the sum
 > itself: `percent="46,"` over five values means `46` and four shares of `13.5`, and the
 > window is 200 rows.
 
@@ -190,25 +185,25 @@ bronze   20
 
 ### Small counts
 
-A run shorter than one window is a sample of that window, and a sample can be lopsided.
-With `percent="50,50"` and `count="3"`, the three rows are the first three of a shuffled
-hundred that holds 50 of each value:
+A short file holds the shares as well as a long one: 20 rows with `percent="50,30,20"` are
+exactly 10, 6 and 4. A run shorter than ten rows can come out lopsided, because it is a
+part of one ten. With `percent="50,50"` and `count="3"`, the three rows are the first three
+of a shuffled ten that holds 5 of each value:
 
 `tdcv2 coin.tdc (value=Heads,Tails percent=50,50 count=3)`
 
 ```
 Heads
-Tails
 Heads
+Tails
 ```
 
-Here the split is `2 + 1`. Under other seeds it is `1 + 2`, and in about one run in four
+Here the split is `2 + 1`. Under other seeds it is `1 + 2`, and in about one run in six
 all three rows carry the same value.
 
-The sample matters most when a share is **small**. `percent="10"` over 5 rows asks for
-half a row. Across 2,000 seeds, the rare value was missing from 57% of the runs, appeared
-once in 34%, and twice or more in the rest. A rare option can vanish from a short run
-entirely while the config looks correct. Multiply the share by the number of rows before
+This matters most when a share is **small**. `percent="10"` over 5 rows asks for half a
+row, and the rare value appears in only half of the runs. A rare option can vanish from a
+short run entirely while the config looks correct. Multiply the share by the number of rows before
 you trust it, and see
 [A share smaller than one record](../constructs/mix.md#a-share-smaller-than-one-record)
 for the worked example.
@@ -250,8 +245,8 @@ filled numbers must sum to **at most** 100.
 ## Proportions inside a subset
 
 When the sequence has a [`parent`](../core-concepts/sequences.md#top), the percentages
-are counted among the rows of the **filtered subset**, not the whole run: every 100 rows
-of the subset hold the shares exactly. That's the key to hierarchical dependencies — a
+are counted among the rows of the **filtered subset**, not the whole run, and they are as
+exact there as in a whole file: `70,30` in every 10 rows of the subset. That's the key to hierarchical dependencies — a
 "70% Private / 30% Captain" split that applies only to the men, for example. See
 **[Hierarchical dependencies](../guides/hierarchical-dependencies.md#top)**.
 

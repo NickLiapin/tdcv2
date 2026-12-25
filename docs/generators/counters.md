@@ -49,13 +49,13 @@ the outputs on this page are exact, not just illustrative.
 > `tdcv2 demo.tdc`
 >
 > ```
-> F
 > M 1
-> F
 > M 2
-> F
 > M 3
+> F
+> F
 > M 4
+> F
 > F
 > ```
 

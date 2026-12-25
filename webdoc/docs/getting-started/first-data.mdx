@@ -96,10 +96,10 @@ npx tdcv2 demo.tdc --count 5 --seed alt
 
 <Terminal title="tdcv2 demo.tdc --count 5 --seed alt">
 {`Emma, age 20
-Emma, age 48
-Emma, age 65
+Alice, age 48
+Bob, age 65
 Carol, age 22
-Emma, age 22`}
+David, age 22`}
 </Terminal>
 
 A new seed gives you a different set that's just as reproducible: rerun with
@@ -149,9 +149,9 @@ list, depending on the gender the row landed on. That is what the `parent` attri
 Two things are new here:
 
 - [`percent="50,50"`](../generators/text.mdx) makes the [`text`](../generators/text.mdx)
-  generator split the rows between `Male` and `Female` exactly in half in every 100
-  rows, instead of picking at random. Five rows are a sample of that: here, three and
-  two. A small run is the beginning of a big one, so `--count 1000` opens with these
+  generator split the rows between `Male` and `Female` exactly in half, 5 and
+  5 in every 10 rows, instead of picking at random. Five rows are half of such a ten, so
+  here they are three and two. A small run is the beginning of a big one, so `--count 1000` opens with these
   same five rows.
 - [`type="template"`](../generators/template.mdx) with `value="person.male.firstName"`
   pulls a real first name from the built-in `person.*` data, resolved for the

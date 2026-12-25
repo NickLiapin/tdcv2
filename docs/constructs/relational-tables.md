@@ -87,20 +87,20 @@ Give the orders their own [`repeat`](../reference/attributes.md#top) list, then 
 `tdcv2 each-demo.tdc`
 
 ```
-INSERT INTO customers VALUES (1, 'Raymond', 'standard');
-INSERT INTO orders VALUES (4, 1, 233);
-INSERT INTO customers VALUES (2, 'Brett', 'standard');
+INSERT INTO customers VALUES (1, 'Christopher', 'VIP');
+INSERT INTO orders VALUES (1, 1, 7023);
+INSERT INTO orders VALUES (2, 1, 1498);
+INSERT INTO customers VALUES (2, 'Malachi', 'standard');
 INSERT INTO orders VALUES (9, 2, 283);
-INSERT INTO orders VALUES (10, 2, 282);
-INSERT INTO customers VALUES (3, 'Logan', 'VIP');
-INSERT INTO orders VALUES (11, 3, 2132);
-INSERT INTO orders VALUES (12, 3, 9627);
-INSERT INTO orders VALUES (13, 3, 7493);
-INSERT INTO customers VALUES (4, 'Lawrence', 'standard');
+INSERT INTO customers VALUES (3, 'Leslie', 'standard');
+INSERT INTO customers VALUES (4, 'Hunter', 'VIP');
+INSERT INTO orders VALUES (16, 4, 9497);
+INSERT INTO orders VALUES (17, 4, 6958);
+INSERT INTO orders VALUES (18, 4, 7950);
 ```
 
 The order line is written **once** in the config, yet it prints as many times as the
-customer has orders. Customer 4 (`Lawrence`) drew **zero** orders, so there are no
+customer has orders. Customer 3 (`Leslie`) drew **zero** orders, so there are no
 order rows for that customer at all and no empty placeholder left behind. The `VIP`
 customer draws from `VipOrders` and the standard customers from `StdOrders`, and each
 row iterates the right list because
@@ -203,9 +203,9 @@ the rows' foreign keys point at:
 `tdcv2 visits.tdc`
 
 ```
-INSERT INTO doctors VALUES (1, 'Bennett');
-INSERT INTO doctors VALUES (2, 'White');
-INSERT INTO doctors VALUES (3, 'Harris');
+INSERT INTO doctors VALUES (1, 'Hudson');
+INSERT INTO doctors VALUES (2, 'Smith');
+INSERT INTO doctors VALUES (3, 'Blackwell');
 INSERT INTO visits VALUES (1, 1);
 INSERT INTO visits VALUES (2, 3);
 INSERT INTO visits VALUES (3, 2);
@@ -360,29 +360,28 @@ lines of the chosen path fire:
 
 ```
 1000,1,created
-1000,2,paid
-1000,3,shipped
-1000,4,delivered
+1000,2,cancelled
 1001,1,created
 1001,2,paid
 1001,3,shipped
 1001,4,delivered
 1002,1,created
 1002,2,paid
-1002,3,refunded
+1002,3,shipped
+1002,4,delivered
 1003,1,created
-1003,2,cancelled
+1003,2,paid
+1003,3,shipped
+1003,4,delivered
 1004,1,created
 1004,2,paid
 1004,3,shipped
 1004,4,delivered
-1005,1,created
 ```
 
 Every order takes a **legal** path — a shipped order was paid first, a cancelled one
-never shipped. Every 100 orders hold the outcomes in exactly the proportions `<mix>`
-declared; the 20 orders here are the start of such a hundred, so they come out close
-(14 / 4 / 2). The step number is written into the line rather than counted, because the
+never shipped. Every 10 orders hold the outcomes in exactly the proportions `<mix>`
+declared, so the 20 orders here split exactly 14 / 4 / 2. The step number is written into the line rather than counted, because the
 lines of one path are known when the config is written.
 
 > [!NOTE]

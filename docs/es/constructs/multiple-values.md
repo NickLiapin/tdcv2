@@ -46,8 +46,8 @@ El límite superior es **64**. `separator` sin `repeat` es un error — no hay n
 > **Un rango es una cuota, no un volado**
 >
 > `repeat="1..4"` **no** tira un dado por fila. TDC reparte las longitudes igual que
-> [`percent`](../generators/text.md#top) reparte los valores: por ventanas de 100 filas, cada
-> longitud 25 veces por ventana. Así que 200 filas salen 50 / 50 / 50 / 50. La fila 201 abre
+> [`percent`](../generators/text.md#top) reparte los valores: por ventanas de 20 filas, cada
+> longitud 5 veces por ventana. Así que 200 filas salen 50 / 50 / 50 / 50. La fila 201 abre
 > la ventana siguiente, y la [semilla](../core-concepts/determinism.md#top) decide qué longitud
 > le toca, así que 201 filas salen 51 / 50 / 50 / 50 en algún orden. Como las longitudes se
 > reparten, también las proporciones de los valores se mantienen exactas (vea «Listas de
@@ -78,14 +78,14 @@ por espacios:
 `tdcv2 basket.tdc (count=8)`
 
 ```
-order 1: SKU-5365 SKU-2241
-order 2: SKU-2033 SKU-3412 SKU-3799
-order 3: SKU-3278
-order 4: SKU-3984
-order 5: SKU-5351 SKU-5903 SKU-8925
-order 6: SKU-3412 SKU-7443 SKU-6282
-order 7: SKU-0258
-order 8: SKU-3205 SKU-4821 SKU-3618 SKU-2450
+order 1: SKU-5365 SKU-2241 SKU-0758
+order 2: SKU-2033
+order 3: SKU-3278 SKU-9914
+order 4: SKU-3984 SKU-4578 SKU-0867
+order 5: SKU-5351
+order 6: SKU-3412 SKU-7443 SKU-6282 SKU-9579
+order 7: SKU-0258 SKU-3326
+order 8: SKU-3205 SKU-4821 SKU-3618
 ```
 
 El tamaño de la canasta se mueve entre uno y cuatro artículos — como en los pedidos
@@ -149,8 +149,8 @@ una forma real de los datos, y `0..n` la modela sin una segunda secuencia.
 
 Sin él cada longitud recibe la misma parte de las filas, y esa parte es **exacta** en cada
 ventana completa. `repeat="0..5"` tiene seis longitudes posibles, y seis partes iguales caben
-justo en 300 filas, así que cada longitud recibe 50 filas de cada 300. Una corrida que se
-detiene a mitad de una ventana sale cerca de lo igual.
+justo en 30 filas, así que cada longitud recibe 5 filas de cada 30. Una corrida que se
+detiene a mitad de una ventana se aparta de lo igual en una o dos filas.
 
 Los datos reales de uno-a-muchos nunca se ven así. Pedidos por cliente, visitas por
 paciente, transacciones por cuenta: la mayoría de los padres tienen uno o dos hijos, unos
@@ -342,12 +342,12 @@ generador [`text`](../generators/text.md#top):
 `tdcv2 tags.tdc (count=6)`
 
 ```
-article 1: [food]
-article 2: [tech, news]
-article 3: [news, tech, travel]
-article 4: [sport, tech]
-article 5: [travel, travel, news]
-article 6: [sport]
+article 1: [food, news]
+article 2: [food, sport, tech]
+article 3: [sport, travel, travel]
+article 4: [news]
+article 5: [tech, food]
+article 6: [travel]
 ```
 
 Aquí viene la parte sutil. [`text`](../generators/text.md#top) acomoda sus valores en
@@ -355,7 +355,7 @@ proporciones **exactas** mediante una máscara [`percent`](../generators/text.md
 aproximadas — y esa garantía **sobrevive** a `repeat`, tanto con una cantidad fija como con
 un rango. Lo mismo vale para una elección ponderada en
 [`advanced_regex`](../generators/advanced-regex.md#top) y para un pack que mantiene una proporción:
-exacta en cada cien elementos, contados de arriba abajo en el archivo.
+las ventanas se cuentan sobre los elementos, de arriba abajo en el archivo.
 
 Funciona porque **las longitudes también se reparten**, ventana por ventana, y los valores
 llenan las ranuras que esas longitudes dejan. Cada fila sabe dónde empiezan sus ranuras a

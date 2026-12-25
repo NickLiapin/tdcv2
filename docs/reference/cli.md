@@ -70,15 +70,15 @@ The examples below all use this `demo.tdc`:
 
 ```
 Id,City,Status
-1,Moscow,new
+1,Moscow,active
 2,Berlin,closed
-3,Paris,closed
+3,Paris,new
 4,Moscow,active
-5,Berlin,active
+5,Berlin,new
 6,Paris,closed
-7,Moscow,closed
-8,Berlin,new
-9,Paris,new
+7,Moscow,active
+8,Berlin,closed
+9,Paris,active
 10,Moscow,new
 ```
 
@@ -92,7 +92,8 @@ seed, so only `Status` changes.
 
 `--count 4` renders four rows, and they are the first four rows of the ten above: every
 column, `Status` included, continues the same series whatever the count. Shares such as
-`percent` are exact in every full window of rows, 100 for whole-number percents. What
+`percent` are exact in every full window of rows: 10 for shares in whole tens, 100 for any
+whole-number percents. What
 describes the whole run does change with the count: `uniq`, a `stat`, a `pattern` stretched
 over the run, and built-ins such as `_total` and `_last`. See
 [Determinism & proportions](../core-concepts/determinism.md#a-long-run-starts-with-the-short-one).

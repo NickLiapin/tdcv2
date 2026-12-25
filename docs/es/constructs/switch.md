@@ -43,12 +43,12 @@ Eso es `<switch>`. Para cada fila toma el valor de una
 ```
 US -> USD
 FR -> EUR
+US -> USD
 DE -> EUR
-DE -> EUR
+JP -> JPY
 FR -> EUR
 US -> USD
-FR -> EUR
-US -> USD
+DE -> EUR
 ```
 
 > [!NOTE]
@@ -367,21 +367,21 @@ sea cual sea la proporción de la ejecución que resulte masculina.
 ```
 female -> influenza
 male -> influenza
+male -> influenza
+male -> influenza
 female -> influenza
 male -> influenza
 female -> influenza
 female -> influenza
-male -> influenza
-female -> influenza
-female -> influenza
+male -> prostatitis
 female -> influenza
 ```
 
-Tres registros son masculinos, y ninguno de ellos lleva el diagnóstico masculino. La
-proporción es exacta en cada centena de registros masculinos, y tres registros son solo
-el comienzo de esa centena. Suba el `count` hasta que la rama capture centenas completas
-y la proporción es exacta: el 20% de los registros masculinos, sea cual sea el tamaño de
-la ejecución.
+Cinco registros son masculinos, y uno de ellos lleva el diagnóstico masculino: el veinte por
+ciento de cinco. La proporción tiene que ser exacta en cada 10 registros masculinos, y cinco
+son la mitad de esa decena, así que con otra semilla pueden salir dos o ninguno. Suba el
+`count` hasta que los registros masculinos sumen decenas completas y la proporción es exacta:
+con `count="20"` son 10, y exactamente dos reciben el diagnóstico. Lo mismo sobre 200 filas:
 
 `tdcv2 clinic.tdc (count=200, recuento)`
 
@@ -397,11 +397,11 @@ contienen exactamente 100 registros masculinos.
 > [!CAUTION]
 > **El denominador es pequeño, así que una proporción chica puede desaparecer**
 >
-> Con `count="10"` la rama captura solo un puñado de registros, y esos registros son el
-> comienzo de una centena revuelta. Pueden no llevar ninguno de sus veinte valores
-> `prostatitis`, o llevar varios. En 1 000 semillas de la configuración de arriba,
-> `prostatitis` faltó en el 34 % de las ejecuciones. Escriba `10 %` en su lugar y falta en
-> el 58 %, y la ejecución se ve como si la configuración nunca hubiera funcionado.
+> Con `count="10"` la rama captura solo un puñado de registros, y esos registros son una parte
+> de una decena revuelta. Pueden no llevar ninguno de sus dos valores `prostatitis`, o llevar
+> los dos. En 2 000 semillas de la configuración de arriba, `prostatitis` faltó en el 22 % de
+> las ejecuciones. Escriba `10 %` en su lugar y falta en la mitad, y la ejecución se ve como si
+> la configuración nunca hubiera funcionado.
 >
 > Multiplique la proporción por la cantidad de filas que capturará esa rama. Por
 > debajo de 1, la columna es una lotería — y esa multiplicación la hace `check` por
@@ -476,14 +476,14 @@ cuya forma depende del sexo y, para un sexo solamente, de la región.
 `tdcv2 ids.tdc`
 
 ```
-male/north -> M-156
-female/south -> FS-340
-male/north -> M-177
-male/north -> M-129
-female/south -> FS-371
+female/north -> FN-223
+female/north -> FN-213
+female/north -> FN-221
+male/south -> M-129
+female/north -> FN-262
 male/south -> M-148
-male/south -> M-176
-female/north -> FN-257
+female/south -> FS-358
+male/north -> M-132
 ```
 
 Un registro masculino nunca llega al switch interior. Uno femenino lee `Region` y toma la rama

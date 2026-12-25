@@ -240,9 +240,9 @@ tdcv2 tdcv2-examples/01-starter.tdc
 `tdcv2 demo.tdc`
 
 ```
-Дмитрий, возраст 59
-Дмитрий, возраст 18
-Анна, возраст 53
+Борис, возраст 59
+Клара, возраст 18
+Елена, возраст 53
 ```
 
 > [!IMPORTANT]
@@ -268,10 +268,10 @@ tdcv2 demo.tdc --count 20 --seed alt
 ```typescript
 import { tdc } from 'tdcv2';
 
-tdc.person.lastName(); // Price
-tdc.person.male.firstName(); // Mark
+tdc.person.lastName(); // Harris
+tdc.person.male.firstName(); // Arthur
 tdc.common.finance.iban(); // DE62299399441396459682
-tdc.country.usa.finance.aba_routing(); // 119939949 — с настоящей контрольной цифрой
+tdc.country.usa.finance.aba_routing(); // 229939949 — с настоящей контрольной цифрой
 tdc.lang.ru.person.lastName(); // после `tdcv2 pack add ru`
 ```
 
@@ -280,10 +280,10 @@ tdc.lang.ru.person.lastName(); // после `tdcv2 pack add ru`
 ```python
 from tdcv2 import tdc
 
-tdc.person.lastName()                  # Price
-tdc.person.male.firstName()            # Mark
+tdc.person.lastName()                  # Harris
+tdc.person.male.firstName()            # Arthur
 tdc.common.finance.iban()              # DE62299399441396459682
-tdc.country.usa.finance.aba_routing()  # 119939949 — с настоящей контрольной цифрой
+tdc.country.usa.finance.aba_routing()  # 229939949 — с настоящей контрольной цифрой
 tdc.lang.ru.person.lastName()          # после `tdcv2 pack add ru`
 ```
 
@@ -294,10 +294,10 @@ import io.github.nickliapin.tdc.quick.Quick;
 
 Quick tdc = Quick.tdc();
 
-tdc.get("person.lastName");          // Price
-tdc.get("person.male.firstName");    // Mark
+tdc.get("person.lastName");          // Harris
+tdc.get("person.male.firstName");    // Arthur
 tdc.get("common.finance.iban");      // DE62299399441396459682
-tdc.get("usa.finance.aba_routing");  // 119939949 — с настоящей контрольной цифрой
+tdc.get("usa.finance.aba_routing");  // 229939949 — с настоящей контрольной цифрой
 tdc.get("ru.person.lastName");       // после `java -jar tdcv2-cli.jar pack add ru`
 ```
 
@@ -308,10 +308,10 @@ using Tdcv2.Quick;
 
 dynamic tdc = Quick.Tdc;
 
-tdc.person.lastName();                  // Price
-tdc.person.male.firstName();            // Mark
+tdc.person.lastName();                  // Harris
+tdc.person.male.firstName();            // Arthur
 tdc.common.finance.iban();              // DE62299399441396459682
-tdc.country.usa.finance.aba_routing();  // 119939949 — с настоящей контрольной цифрой
+tdc.country.usa.finance.aba_routing();  // 229939949 — с настоящей контрольной цифрой
 tdc.lang.ru.person.lastName();          // после `tdcv2 pack add ru`
 ```
 
@@ -322,10 +322,10 @@ use tdcv2::quick::Quick;
 
 let mut tdc = Quick::new();
 
-tdc.get("person.lastName")?;          // Price
-tdc.get("person.male.firstName")?;    // Mark
+tdc.get("person.lastName")?;          // Harris
+tdc.get("person.male.firstName")?;    // Arthur
 tdc.get("common.finance.iban")?;      // DE62299399441396459682
-tdc.get("usa.finance.aba_routing")?;  // 119939949 — с настоящей контрольной цифрой
+tdc.get("usa.finance.aba_routing")?;  // 229939949 — с настоящей контрольной цифрой
 tdc.get("ru.person.lastName")?;       // после `tdcv2 pack add ru`
 ```
 

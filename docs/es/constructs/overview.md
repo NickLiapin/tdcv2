@@ -78,17 +78,16 @@ de pago:
 `tdcv2 tour.tdc`
 
 ```
-1 free $0 [cli]
-2 pro $12 [db;api;cli] paid
-3 pro $12 [web;web] paid
-4 pro $12 [api] paid
-5 pro $12 [db;db] paid
-6 pro $12 [api;cli;cli] paid
+1 team $40 [db] paid
+2 free $0 [web;db]
+3 pro $12 [cli;api] paid
+4 free $0 [cli]
+5 pro $12 [api;web;cli] paid
+6 free $0 [web;db;db]
 ```
 
-Compare la salida con el config y cada construcción se ve: solo la primera de las seis
-filas es `free` — el `50` de `percent` fija una proporción, y seis filas son muy pocas para
-mostrarla; `$12` nunca aparece junto a `free`, porque `Price` no se sortea solo
+Compare la salida con el config y cada construcción se ve: exactamente tres de las seis
+filas son `free` — es el `50` de `percent`; `$12` nunca aparece junto a `free`, porque `Price` no se sortea solo
 sino que se deduce de `Plan`; la cantidad de etiquetas cambia por fila; y `paid` falta
 exactamente donde el precio es cero.
 

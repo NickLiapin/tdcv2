@@ -84,9 +84,8 @@ nothing on.
 The branches are dealt in windows of rows, the same way as
 [`percent` on `text`](text.md#exact-proportions-with-percent): every 100 rows that
 reach the choice hold exactly 70 / 20 / 10, in shuffled order. A row's branch never
-depends on `count`, so a 10-row run is exactly the start of a 1,000-row run. A run that
-stops partway through a hundred comes out close to the shares rather than exact: 250
-rows give 173 / 48 / 29.
+depends on `count`, so a 10-row run is exactly the start of a 1,000-row run. Shares in
+whole tens are already exact in every 10 rows: 250 rows give exactly 175 / 50 / 25.
 
 To count the rows that reach each choice, the engine works through the column in row
 order and builds the **whole column at once**. It does this automatically the moment a
@@ -218,9 +217,9 @@ A simple weighted split over plain Latin codes:
 `tdcv2 mixed.tdc`
 
 ```
-FZ-3994
-YHZ-8189
-LR-5860
+FZY-9944
+YH-4818
+LRG-8608
 YA-9009
 WTR-3189
 BB-9487
@@ -231,8 +230,7 @@ DB-6071
 [named alphabets](symbol.md#named-alphabets-with-alphabet), you can hold exact
 shares across scripts. Here 70% of the codes take a Cyrillic prefix and 30% take a
 Latin one — a deliberate Unicode/localization example, showing that the exact-percentage
-machinery is script-agnostic. Ten rows are the start of a hundred, so they show a
-sample of the split, 8 and 2 under this seed:
+machinery is script-agnostic. Ten rows hold exactly 7 Cyrillic prefixes and 3 Latin ones:
 
 ```xml
 <gen type="advanced_regex" value="(?%{70:\a{cyrillic.ru.upper}{2};30:\a{latin.upper}{2}})-[0-9]{4}"/>
@@ -241,9 +239,9 @@ sample of the split, 8 and 2 under this seed:
 `tdcv2 unicode.tdc (count=10)`
 
 ```
-ЁЯ-3994
-YH-4818
-НФ-5860
+FZ-3994
+ЮИ-4818
+LR-5860
 ЮА-9009
 WT-8318
 ВВ-9487
@@ -273,8 +271,8 @@ B   100
 ```
 
 80% of the 100 `A` rows gives 80 `AX`; the other 20% gives 20 `AY`. The inner split is
-exact in every 100 rows that reach it. At `count="100"` only 50 rows do, and they split
-35 / 15. This
+exact in every 10 rows that reach it: at `count="100"` 50 rows do, and they split
+40 / 10. This
 "percentages within a subset" behavior matches TDC's
 [sequence-hierarchy](../core-concepts/sequences.md#top) philosophy exactly.
 
@@ -326,7 +324,7 @@ M-B    60
 ```
 
 The 40/60 split is measured against the **100 filtered rows**, not the full 200, and it
-is exact in every 100 of them.
+is exact in every 10 of them.
 
 ## Captures and backreferences
 
@@ -374,13 +372,13 @@ choice either repeats the captured two letters or prints the fixed `XX` (`count=
 
 ```
 EW-XX
-VG-XX
-KP-KP
-WA-XX
+VG-VG
+KP-XX
+WA-WA
 TR-XX
 BB-BB
-DA-DA
-HG-XX
+DA-XX
+HG-HG
 ```
 
 **A backreference can live inside a branch.** Where the `(A[0-9])` branch was taken,
@@ -395,12 +393,12 @@ HG-XX
 
 ```
 B-
+A5-A5
 B-
-A8-A8
-B-
+A5-A5
 B-
 A4-A4
-A1-A1
+B-
 ```
 
 It isn't a full `if`, but it's already a useful logical link: one part of a string
@@ -419,9 +417,9 @@ literal text in a branch, escape them (`count="6"`):
 
 ```
 B
-B
 A;}:
 B
+A;}:
 B
 A;}:
 ```
@@ -474,16 +472,16 @@ The first few rows, with the 100-row run splitting exactly 70 `A` / 30 `B`:
 `tdcv2 code.tdc (first rows of 100)`
 
 ```
-code=B-1270
+code=A-1270
 code=B-3982
-code=B-7621
+code=A-7621
 code=A-1633
 code=A-3561
 code=A-4173
 ```
 
 The row order is shuffled deterministically by `seed`; the totals are exact in every
-full hundred.
+10 rows.
 
 ## Practical examples
 
@@ -609,10 +607,10 @@ instead.
 `tdcv2 titles.tdc (count=8, seed=titles)`
 
 ```
+male/Mr
 female/Ms
 male/Mr
 male/Mr
-female/Ms
 male/Mr
 female/Ms
 female/Ms
@@ -637,16 +635,16 @@ conditionals nest inside it:
 `tdcv2 plates.tdc (count=10, seed=plates)`
 
 ```
-RU-683
-US-NGS
-DE-ZQ5
-US-VNS
-RU-867
-RU-722
-RU-372
-RU-890
-US-SEA
-RU-589
+RU-415
+RU-420
+DE-NU6
+RU-771
+US-LEJ
+RU-554
+RU-302
+US-DMD
+RU-956
+US-MAB
 ```
 
 `*` is the branch that matches **everything else** — the `DE` rows here. Without

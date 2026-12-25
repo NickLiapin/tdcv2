@@ -74,7 +74,7 @@ cualquier parte del diseño. Se declara una vez en `<env>` y se lee con `${{City
 Monterrey
 Guadalajara
 Monterrey
-Guadalajara
+Monterrey
 Monterrey
 ```
 
@@ -99,7 +99,7 @@ proporciones exactas:
 ```
 
 Con `count=100` esto produce exactamente 60 `Hombre` y 40 `Mujer`: `percent` es un
-reparto exacto en cada 100 filas, no una probabilidad por fila. Vea
+reparto exacto, aquí ya en cada 10 filas, no una probabilidad por fila. Vea
 [Determinismo y proporciones](determinism.md#top) para saber cómo se hace valer `percent`.
 
 `tdcv2 gender.tdc (count=100)`
@@ -302,7 +302,8 @@ En 200 filas:
 Una elección ponderada `(?%{…})` de `advanced_regex` dentro de una rama se cuenta igual.
 
 La condición de la rama puede ser un valor de una lista, `Age > 60`, dos columnas a la vez o
-ninguna: la proporción es exacta en cada centenar de filas que toma la rama, y la ejecución va
+ninguna: la proporción se cuenta sobre las filas que toma la rama, con las mismas reglas que en
+un archivo entero, y la ejecución va
 en flujo.
 
 Un `<gen>` junto a ramas `if=` no lleva `name=` (`TDC015`): la secuencia tiene un solo valor, el
@@ -363,12 +364,12 @@ entidad agrupada, y el subconjunto masculino lleva un campo `Rank` adicional:
 `tdcv2 ranks.tdc (count=6, seed=demo, local=es)`
 
 ```
+H: Isaac Valbuena (Soldado)
+H: Gabriel Zavala (Capitán)
+H: Hermenegildo Bejarano (Soldado)
 M: Francisca Zorrilla
-H: Isaac Valbuena (Capitán)
 M: Sonsoles Ibarra
-H: Gabriel Zavala (Soldado)
-M: Matilde Castañeda
-H: Hermenegildo Bejarano (Capitán)
+H: Sebastián Muñiz (Soldado)
 ```
 
 Lo que esto garantiza:
@@ -377,8 +378,8 @@ Lo que esto garantiza:
   femeninas quedan vacíos (y viceversa).
 - `Male.Rank` se reparte `70% Soldado, 30% Capitán` **dentro del subconjunto masculino**:
   los porcentajes se cuentan contra el número de hombres, no contra el `count` total. El
-  reparto es exacto en cada 100 hombres; los tres hombres de arriba son una muestra de él,
-  y con `count="200"` los 100 hombres tienen exactamente 70 `Soldado` y 30 `Capitán`.
+  reparto es exacto en cada 10 hombres; los cuatro hombres de arriba son una parte de esa
+  decena, y con `count="200"` los 100 hombres tienen exactamente 70 `Soldado` y 30 `Capitán`.
 
 ## Determinismo y orden de los campos
 

@@ -51,11 +51,11 @@ elegida) y la interpola en la dirección de la
 `tdcv2 showroom.tdc`
 
 ```
-Subaru Legacy
-Chevrolet Tahoe
-Chevrolet Trailblazer
-Kia Sorento
-BMW i4
+Honda Odyssey
+Lexus LC
+Hyundai Accent
+Chevrolet Traverse
+Jeep Wrangler
 ```
 
 Cada modelo pertenece a su marca. Y `common.vehicle.brand` es un pack **ponderado**
@@ -151,7 +151,7 @@ coherentes para marcas de autos, `food.cuisine`, `medical.specialtyCoherent`,
 - **Motor.** Una configuración así va en flujo. Las filas que nombran una misma dirección se
   numeran de arriba abajo en el archivo, y la memoria no crece con `count`.
 - **Las proporciones del archivo hijo también se cumplen.** Si `tone_warm.txt` tiene pesos
-  60/30/10, cada cien filas que lo nombran llevan exactamente 60, 30 y 10. Las centenas se
+  60/30/10, cada 10 filas que lo nombran llevan exactamente 6, 3 y 1. Las decenas se
   cuentan sobre las filas de una dirección, no sobre la columna entera.
 
 ## El pariente CSV — `row` + `weight`

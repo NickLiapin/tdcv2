@@ -441,10 +441,10 @@ empty cell is an empty list:
 `tdcv2 qty.tdc`
 
 ```
-retail | 2 | 1 | 2
-bulk | 72;89 | 2 | 161
-bulk | 83;42;58;40 | 4 | 223
-retail | 4 | 1 | 4
+bulk | 69;87;34;77 | 4 | 267
+bulk | 72;89;79 | 3 | 240
+retail | 9 | 1 | 9
+bulk | 80;62 | 2 | 142
 ```
 
 A value glued together from several parts is text, even when one of the parts is a list. To

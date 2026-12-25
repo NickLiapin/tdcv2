@@ -101,7 +101,7 @@ una columna y `${{First|lower}}` la inserta en minúsculas.
 2,Kimberly Moss,kimberly.moss@example.com,Female,free
 3,Albert Schmidt,albert.schmidt@example.com,Male,free
 4,Max Ortega,max.ortega@example.com,Male,free
-5,Emily Anderson,emily.anderson@example.com,Female,free
+5,Emily Anderson,emily.anderson@example.com,Female,free`}
 </Terminal>
 
 Cada nombre coincide con el sexo de su fila, y cada correo se forma con el nombre de esa
@@ -118,8 +118,8 @@ cut -d, -f4 customers.csv | tail -n +2 | sort | uniq -c
 ```
 
 `percent="60,40"` sobre 1000 filas da 600 y 400 en cada ejecución: TDC reparte exactamente
-60 y 40 en cada 100 filas, en lugar de depender de sorteos aleatorios independientes. Cambie el `<block>`, y las mismas filas salen como [CSV, JSON, SQL
-u otro formato](guides/output-formats.mdx).
+6 y 4 en cada 10 filas, en lugar de depender de sorteos aleatorios independientes. Cambie el
+`<block>`, y las mismas filas salen como [CSV, JSON, SQL u otro formato](guides/output-formats.mdx).
 
 ### 3. La misma configuración desde el código
 
@@ -344,7 +344,7 @@ revisión de errores en vivo, autocompletado y navegación. Vea
 ## Qué hace TDC
 
 - **Reparto determinista.** [`percent="60,40"`](reference/attributes.mdx) reparte
-  exactamente 60 y 40 en cada 100 filas, en lugar de depender de sorteos independientes,
+  exactamente 6 y 4 en cada 10 filas, en lugar de depender de sorteos independientes,
   y una ejecución corta es el comienzo de una larga.
 
 - **[Dependencias jerárquicas](guides/hierarchical-dependencies.mdx).** Un campo puede

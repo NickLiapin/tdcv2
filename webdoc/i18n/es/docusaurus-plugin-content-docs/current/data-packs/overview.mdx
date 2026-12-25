@@ -319,8 +319,9 @@ Un paquete no se limita a una lista plana. También puede ser:
 
 - una lista **ponderada** — cada valor sale tan a menudo como dice su frecuencia real,
   repartido por ventanas de filas como con [`percent`](../generators/text.mdx). Con pesos
-  del tamaño de un censo la ventana es tan larga que en la práctica es una elección
-  aleatoria por peso;
+  del tamaño de un censo la ventana es más larga que cualquier ejecución normal, pero las
+  proporciones también se mantienen dentro de ella: cada conteo se aparta de su frecuencia en
+  una o dos filas;
 - un pequeño **generador** en el DSL — una plantilla de
   [`regex`](../generators/regex.mdx), un nombre armado a partir de listas vecinas, o un
   [`<mix>`](../reference/tags.mdx) que reparte por porcentaje exacto.

@@ -684,9 +684,9 @@ se mide desde su propia fecha.
 
 ```
 23 de marzo | mensajería | 27 de marzo
-6 de marzo | mensajería | 11 de marzo
+6 de marzo | recogida | el mismo día, en el mostrador
 13 de marzo | recogida | el mismo día, en el mostrador
-21 de marzo | mensajería | 23 de marzo
+21 de marzo | recogida | el mismo día, en el mostrador
 7 de marzo | mensajería | 10 de marzo
 17 de marzo | recogida | el mismo día, en el mostrador
 ```

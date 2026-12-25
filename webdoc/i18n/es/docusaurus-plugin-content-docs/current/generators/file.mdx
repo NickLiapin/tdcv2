@@ -88,9 +88,9 @@ Pase la carpeta de datos al ejecutar, con `--data-path`:
 tdcv2 example.tdc --data-path ./data
 ```
 
-**Resultado.** Cada línea recibe una parte igual: cinco líneas salen 20 veces cada una
-en cada 100 filas, en orden barajado. Una ejecución corta es una muestra de eso, así que
-una línea puede repetirse (`Monterrey` salió dos veces):
+**Resultado.** Cada línea recibe una parte igual: cinco líneas salen 2 veces cada una
+en cada 10 filas, en orden barajado. Por eso incluso entre cinco filas una línea puede
+repetirse (`Monterrey` salió dos veces):
 
 <Terminal title="tdcv2 example.tdc --data-path ./data --seed s">
 {`Mérida
@@ -372,8 +372,8 @@ y distintos valores de `column` leen distintas celdas de esa línea. Una clave s
 archivos distintos la rechaza `check`: un enlace es una línea de UN archivo, así que no hay
 línea que pertenezca a ambos.
 
-**Sin `row`** — tres generadores independientes, así que los registros no cuadran (María
-con el apellido de Juan, Lucía en la ciudad de otro):
+**Sin `row`** — tres generadores independientes, así que los registros no cuadran (Lucía
+con el apellido Rodríguez, Juan en la ciudad de otro):
 
 ```xml
 <sequence name="User">
@@ -450,10 +450,10 @@ Café | Bebidas | 4.50`}
 
 La cuota es exacta en una ventana de filas cuya longitud deciden los pesos. Reducidos a
 sus menores números enteros, `500,1200,80` quedan en `25,60,4`, que suman 89, así que la
-ventana es de 8 900 filas: cada 8 900 filas contienen exactamente 2 500 `Bolígrafo`,
-6 000 `Café` y 400 `Mochila`. Los recuentos reales suelen hacer la ventana mucho más
-larga que la ejecución, y entonces cada fila se comporta como una elección aleatoria
-ponderada.
+ventana es de 890 filas: cada 890 filas contienen exactamente 250 `Bolígrafo`, 600 `Café` y
+40 `Mochila`. Los recuentos reales suelen hacer la ventana mucho más larga que la ejecución,
+pero las proporciones también se mantienen dentro de ella: las veces que sale una línea se
+apartan de su peso en una o dos filas.
 
 **Nota sobre el motor.** Sin `weight`, un grupo ligado corre en cualquier motor. **Con
 `weight`**, la configuración siempre corre en el motor en memoria: un motor de streaming

@@ -246,9 +246,9 @@ Run it twice — byte for byte identical:
 `tdcv2 names.tdc   (run 1  |  run 2)`
 
 ```
-Michael    Michael
-Marcus     Marcus
-Phillip    Phillip
+Austin     Austin
+Eduardo    Eduardo
+William    William
 ```
 
 Change the seed and you get a different set that's just as stable. The full story,
@@ -270,9 +270,9 @@ the examples above produce English names with no extra configuration.
 `tdcv2 names.tdc  (local=en)`
 
 ```
-Michael
-Marcus
-Phillip
+Austin
+Eduardo
+William
 ```
 
 Switching the locale is how you get the same layout in another language, which makes it
@@ -283,9 +283,9 @@ the Russian name pack instead:
 `tdcv2 names.tdc  (local=ru)`
 
 ```
-Владимир
-Сергей
-Степан
+Владислав
+Александр
+Иван
 ```
 
 Only the _data_ changes — the structure, the seed behavior, and everything else stay

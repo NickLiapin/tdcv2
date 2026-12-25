@@ -77,17 +77,16 @@ a variable number of tags in one cell, and a word that appears only on paid rows
 `tdcv2 tour.tdc`
 
 ```
-1 free $0 [cli]
-2 pro $12 [db;api;cli] paid
-3 pro $12 [web;web] paid
-4 pro $12 [api] paid
-5 pro $12 [db;db] paid
-6 pro $12 [api;cli;cli] paid
+1 team $40 [db] paid
+2 free $0 [web;db]
+3 pro $12 [cli;api] paid
+4 free $0 [cli]
+5 pro $12 [api;web;cli] paid
+6 free $0 [web;db;db]
 ```
 
-Read the output against the config and every construct is visible in it. Only the first of
-the six rows is `free`: the `50` in `percent` is a share, and six rows are too few to show
-it. No `free` row carries `$12`, because
+Read the output against the config and every construct is visible in it. Exactly three
+of the six rows are `free`: that is the `50` in `percent`. No `free` row carries `$12`, because
 `Price` is derived from `Plan` rather than drawn on its own. The tag count changes from row
 to row. And `paid` is missing on exactly the rows where the price is zero.
 

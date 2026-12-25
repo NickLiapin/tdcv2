@@ -74,7 +74,7 @@ the layout. Declare it once in `<env>`, then read it with `${{City}}`:
 Denver
 Austin
 Denver
-Austin
+Denver
 Denver
 ```
 
@@ -98,7 +98,7 @@ exact proportions:
 ```
 
 Over `count=100` that gives you exactly 60 `Male` and 40 `Female` — `percent` is an
-exact split in every 100 rows, not a per-row probability. See
+exact split, here already in every 10 rows, not a per-row probability. See
 [Determinism & proportions](determinism.md#top) for how it's enforced.
 
 `tdcv2 gender.tdc (count=100)`
@@ -297,7 +297,8 @@ Over 200 rows:
 A weighted choice `(?%{…})` in `advanced_regex` inside a branch is counted the same way.
 
 The condition can be one value of a list, `Age > 60`, two columns at once, or no `if=` at all:
-the share is exact in every hundred rows the branch takes, and the run streams.
+the share is counted over the rows the branch takes, by the same rules as for a whole file,
+and the run streams.
 
 A `<gen>` beside `if=` branches takes no `name=` (`TDC015`): the sequence has one value, the
 branch that fired, not a field per branch.
@@ -357,12 +358,12 @@ gets its own grouped entity, and the male subset carries an extra `Rank` field:
 `tdcv2 ranks.tdc (count=6, seed=demo)`
 
 ```
-F: Hannah Weaver
-M: Brad Haynes (Captain)
-F: Kelly Maldonado
-M: Preston Salgado (Private)
-F: Lillie Villa
-M: Jeffrey White (Captain)
+M: John Armstrong (Private)
+M: Michael Alexander (Captain)
+M: Carson Taylor (Private)
+F: Mary Schneider
+F: Myrtle Mckenzie
+M: Justin Delarosa (Private)
 ```
 
 What this guarantees:
@@ -371,7 +372,7 @@ What this guarantees:
   female ones (and vice versa).
 - `Male.Rank` is split `70% Private, 30% Captain` **within the male subset** — the
   percentages are measured against the number of men, not the total `count`. The split
-  is exact in every 100 men; the three men above are a sample of it, and at
+  is exact in every 10 men; the four men above are a part of such a ten, and at
   `count="200"` the 100 men hold exactly 70 `Private` and 30 `Captain`.
 
 ## Determinism & field order

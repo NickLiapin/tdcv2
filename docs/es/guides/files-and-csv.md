@@ -81,15 +81,15 @@ sin poner — cada línea no vacía se vuelve un valor:
 
 ```
 Puebla
+Guadalajara
 Mérida
-Tijuana
-Tijuana
+Puebla
 Monterrey
 ```
 
-Cada línea recibe una parte igual: cinco líneas salen 20 veces cada una en cada 100 filas, en
-orden barajado. Una corrida corta es una parte de esa centena, así que una línea puede
-repetirse (`Tijuana` salió dos veces). Las líneas vacías se omiten. Para respetar el orden
+Cada línea recibe una parte igual: cinco líneas salen 2 veces cada una en cada 10 filas, en
+orden barajado. Por eso incluso entre cinco filas una línea puede repetirse (`Puebla` salió
+dos veces). Las líneas vacías se omiten. Para respetar el orden
 estricto del archivo, agregue
 `order="sequential"` — emite las líneas exactamente en
 el orden en que aparecen (vea [Máscaras y mayúsculas](masks-and-case.md#top)).
@@ -112,11 +112,11 @@ Nombre la columna tal como aparece en la línea de encabezado:
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-carlos.fernandez@example.com
+lucia.martinez@example.com
 lucia.martinez@example.com
 juan.garcia@example.com
-lucia.martinez@example.com
-maria.rodriguez@example.com
+carlos.fernandez@example.com
+juan.garcia@example.com
 ```
 
 El encabezado (`first_name,last_name,email,city`) nunca aparece en la salida — se
@@ -139,9 +139,9 @@ encabezado que reconocer, así que agregue
 ```
 Martínez
 Martínez
-Martínez
-Rodríguez
-Rodríguez
+García
+Fernández
+García
 ```
 
 El mismo archivo con `column="3" header="true"` lee la tercera columna, `email` — datos
@@ -201,10 +201,10 @@ Con `delimiter="semicolon"` (o `delimiter=";"`) las celdas se parten correctamen
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-carlos.fernandez@example.com
+lucia.martinez@example.com
 lucia.martinez@example.com
 juan.garcia@example.com
-lucia.martinez@example.com
+carlos.fernandez@example.com
 ```
 
 `delimiter` acepta un solo carácter o un alias con nombre — `comma` (el valor por
@@ -235,11 +235,11 @@ con el apellido de Juan, Lucía en la ciudad de otro):
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-María García — Mérida
-Lucía Fernández — Monterrey
-Carlos Rodríguez — Puebla
-Carlos Fernández — Monterrey
-Carlos Rodríguez — Mérida
+Lucía Rodríguez — Puebla
+Juan Martínez — Mérida
+María Rodríguez — Puebla
+María Fernández — Guadalajara
+Lucía Martínez — Monterrey
 ```
 
 **Con un `row="user"` compartido** — cada generador que lleva esa misma clave lee la
@@ -277,9 +277,9 @@ de forma uniforme — un artículo según su tasa real de ventas, arrastrando co
 propio precio y categoría. Agregue [`weight="column"`](../generators/file.md#top) a uno de
 los campos del grupo y la línea se saca por una cuota ponderada de esa columna, mientras
 los demás campos siguen leyendo de la misma línea elegida. Como en un reparto con
-[`percent`](../generators/text.md#top), la cuota es exacta en una ventana de filas; con
-frecuencias reales esa ventana suele ser más larga que la ejecución, y cada fila se
-comporta entonces como un sorteo ponderado
+[`percent`](../generators/text.md#top), la cuota es exacta en una ventana de filas. Con
+frecuencias reales esa ventana suele ser más larga que la ejecución, pero las proporciones
+también se mantienen dentro de ella: cada conteo se aparta de su frecuencia en una o dos filas
 ([qué largo tiene la ventana](../generators/file.md#filas-ponderadas--row--weight)). Sea `data/catalog.csv`:
 
 ```text
@@ -303,8 +303,8 @@ Mochila,Bolsos,45.00,80
 
 ```
 Café | Bebidas | 4.50
-Café | Bebidas | 4.50
 Bolígrafo | Oficina | 1.10
+Café | Bebidas | 4.50
 ```
 
 Café (sales 1200) sale más seguido, Mochila (sales 80) rara vez — y el precio y la

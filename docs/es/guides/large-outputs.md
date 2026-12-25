@@ -279,8 +279,8 @@ M,8
 >
 > Cambie `count="1000000000"` por `count="8"` para verlo rápido y obtendrá exactamente las
 > ocho filas de arriba: con la misma semilla, una corrida corta es el comienzo de una larga.
-> Las partes son exactas en cada 100 filas, así que ocho filas son solo una muestra de
-> 70/30: aquí, seis `M` y dos `F`. Un `count` pequeño comprueba el formato, que los campos
+> Las partes 70/30 son exactas en cada 10 filas, y ocho filas ya se acercan mucho a ellas:
+> aquí, seis `M` y dos `F`. Un `count` pequeño comprueba el formato, que los campos
 > concuerden y qué valor caerá en la fila 5 de la corrida real. Solo cambian con el conteo las
 > combinaciones que `uniq` mantiene únicas y todo lo que describe la ejecución entera, como
 > `_total`; vea
@@ -289,7 +289,7 @@ M,8
 Aquí TDC usa el motor rápido de streaming (no hay uniq pesado). **No** materializa un
 registro — el valor de cada fila se calcula a partir de su número, así que la memoria es
 **O(campos)**, no O(filas), y los porcentajes se mantienen **exactos** (precisamente
-70/30 en cada 100 filas, sin ningún arreglo guardado). El resultado es determinista.
+70/30 en cada 10 filas, sin ningún arreglo guardado). El resultado es determinista.
 
 **El motor rápido resuelve casi todo:** [`<sequence>`](../core-concepts/sequences.md#top)
 simples y compuestas, generadores independientes
@@ -357,7 +357,7 @@ de 700), y dentro de las 300 mujeres, exactamente 180/120 (60/40 de 300). En las
 
 El padre puede ser cualquier columna: una lista, un número, un pack, un archivo, una
 [fórmula](../generators/formula.md#top), un `<mix>` o un `<switch>`. Sus filas se cuentan de arriba
-abajo en el archivo, y la proporción es exacta en cada centenar de ellas.
+abajo en el archivo, y la proporción se cuenta sobre ellas igual que sobre un archivo entero.
 
 ### Unicidad en todo el conjunto de datos (`uniq`)
 

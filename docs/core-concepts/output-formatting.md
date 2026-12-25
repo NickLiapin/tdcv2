@@ -238,8 +238,8 @@ CREATE TABLE customers (
   name  TEXT NOT NULL,
   city  TEXT NOT NULL
 );
-INSERT INTO customers VALUES (1, 'Douglas', 'Berlin');
-INSERT INTO customers VALUES (2, 'Jeremy', 'Paris');
+INSERT INTO customers VALUES (1, 'Christopher', 'Paris');
+INSERT INTO customers VALUES (2, 'Gage', 'Paris');
 ```
 
 The extra spaces after `id` and `name` are doing alignment work — nothing lines the

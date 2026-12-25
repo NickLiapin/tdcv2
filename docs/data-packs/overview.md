@@ -280,10 +280,10 @@ generator. Pull the parts you want into named
 `tdcv2 people.tdc (4 rows)`
 
 ```
-Justin Reyes
-David Pratt
-Chase Wheeler
-Cayden Campbell
+Brandon Jarvis
+Seth Kennedy
+Joseph Suarez
+James Jensen
 ```
 
 The address `person.lastName` is just the file `en/person/lastName.txt` in the data
@@ -327,7 +327,8 @@ A pack isn't limited to a flat list. It can also be:
 
 - a **weighted** list — each value comes up as often as its real-world frequency says,
   dealt in windows of rows like [`percent`](../generators/text.md#top). With census-sized
-  weights the window is so long that in practice it is a random choice by weight;
+  weights the window is longer than any ordinary run, but the shares hold inside it too:
+  each count is within a row or two of its frequency;
 - a small **generator** written in the DSL — a [`regex`](../generators/regex.md#top)
   pattern, a name assembled from neighboring lists, or a
   [`<mix>`](../reference/tags.md#top) that splits by exact percentage.

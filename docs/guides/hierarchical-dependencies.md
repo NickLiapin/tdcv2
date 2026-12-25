@@ -50,15 +50,15 @@ declared independently:
 ```
 Russia: Moscow
 France: Moscow
+Russia: Paris
 France: Paris
-France: Paris
-France: Paris
+France: Moscow
+Russia: Paris
 Russia: Moscow
 France: Paris
-Russia: Paris
 ```
 
-Each field rolls its own dice. Rows 2 and 8 are the problem: **France: Moscow
+Each field rolls its own dice. Rows 2, 3, 5 and 6 are the problem: **France: Moscow
 and Russia: Paris** — Moscow in France, Paris in Russia. For a test that checks that
 the city belongs to its country, that data is garbage, and the more rows you generate,
 the more impossible pairs you get.
@@ -82,12 +82,12 @@ Now a city is chosen **only** on the rows where the country matches:
 ```
 Russia: Moscow
 France: Lyon
-France: Paris
-France: Paris
-France: Paris
 Russia: Kazan
 France: Lyon
+France: Lyon
 Russia: Moscow
+Russia: Kazan
+France: Paris
 ```
 
 The `Country` column is unchanged (same [`seed`](../core-concepts/determinism.md#top)),
@@ -155,20 +155,19 @@ under its own `parent`, can:
 `tdcv2 demo.tdc`
 
 ```
-Female: Michelle
-Male: Derek
-Female: Lisa
-Male: Edward
-Male: Xavier
-Male: Zackary
-Male: Ian
-Female: Monica
+Female: Therese
+Female: Tanya
+Male: Louis
+Male: William
+Male: Wyatt
+Male: Zachary
+Female: Betty
+Male: Joseph
 ```
 
-- `Gender` at `count="8"` yields 5 `Male` + 3 `Female`. Eight rows are the start of a
-  window of 100 that holds exactly 60 + 40, so a short run comes out close to 60/40
-  rather than exact — see [`percent`](../core-concepts/determinism.md#top). At
-  `count="100"` it is exactly 60 + 40.
+- `Gender` at `count="8"` yields 5 `Male` + 3 `Female`. A 60/40 split is exact in every 10
+  rows, 6 + 4, and eight rows are a part of such a ten — see
+  [`percent`](../core-concepts/determinism.md#top).
 - `MaleName` is filled **only** on male rows (the `person.male.firstName` template
   draws from the male dictionary); on female rows it's empty.
 - `FemaleName` works symmetrically: it's filled only on female rows.
@@ -192,16 +191,16 @@ Female: Monica
 `tdcv2 demo.tdc  (first 10 rows)`
 
 ```
-RU -> [Yes]
-US -> []
-US -> []
-US -> []
-US -> []
 RU -> [No]
 US -> []
 RU -> [No]
 US -> []
+US -> []
+RU -> [No]
+RU -> [No]
+US -> []
 RU -> [Yes]
+US -> []
 ```
 
 On US rows `FootballFan` is empty — the generator never fires there. Counting all 200
@@ -214,9 +213,9 @@ rows, column by column:
 | `FootballFan` among **US** rows | 100 empty          |
 
 The 30/70 split was measured against the **100** RU rows — "30% of Russians are fans",
-not "30% of all 200 rows" (which would be 60 `Yes`). The split is exact in every 100 RU
-rows. At `count="100"` there are 50 RU rows, half of such a window, and they come out
-close instead: 17 `Yes` + 33 `No`.
+not "30% of all 200 rows" (which would be 60 `Yes`). The split is exact in every 10 RU
+rows, so it holds in a short run too: at `count="100"` there are 50 RU rows, and they are
+exactly 15 `Yes` + 35 `No`.
 
 ### Variation — a different split, same subset
 
@@ -291,12 +290,12 @@ form:
 ```
 US | New York 78249
 UK |
+US | New York 57932
 UK |
 UK |
+US | Chicago 53976
+US | New York 41341
 UK |
-US | New York 53976
-UK |
-US | Chicago 19038
 ```
 
 `USZip` fires on every US row and nowhere else — `parent="USCity.New York"` would have
@@ -333,7 +332,7 @@ and empty is false. So a condition on a child column automatically excludes the 
 where that child never fired, without an explicit parent check:
 
 ```xml
-<env count="8" seed="demo">
+<env count="10" seed="demo">
     <sequence name="Country"><gen type="text" value="RU,US" percent="50,50"/></sequence>
     <sequence name="FootballFan" parent="Country.RU"><gen type="text" value="Yes,No" percent="30,70"/></sequence>
 </env>
@@ -346,14 +345,16 @@ where that child never fired, without an explicit parent check:
 `tdcv2 demo.tdc`
 
 ```
+RU No
+US
+RU No
+US
+US
+RU No
+RU No
+US
 RU Yes BUY
 US
-US
-US
-US
-RU No
-US
-RU No
 ```
 
 The ` BUY` tag is printed only where `FootballFan == Yes`. US rows have an empty
@@ -382,7 +383,7 @@ outside the parent's rows takes no branch, not even the one without a condition:
 ```
 RU South
 US
-US
+RU South
 US
 US
 RU North
@@ -429,16 +430,16 @@ its own**:
 `tdcv2 tree.tdc`
 
 ```
-1,0,Hernandez
-2,1,Burgess
-3,1,Logan
-4,1,Lee
-5,3,Garrett
-6,5,Davenport
-7,5,Crawford
-8,7,Harris
-9,7,Davila
-10,7,Knight
+1,0,Thomas
+2,1,Castro
+3,1,Martinez
+4,1,Patrick
+5,3,Arnold
+6,5,Enriquez
+7,5,Ramirez
+8,7,Wood
+9,7,Bowers
+10,7,Franklin
 ```
 
 Read it as `id, parent_id, author`. `Back` is how far up the tree this record attaches —

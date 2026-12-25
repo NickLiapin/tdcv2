@@ -112,8 +112,8 @@ Two kinds of generator sit side by side in that table, and they answer "how ofte
 each value appear?" differently. It is worth knowing which one you are holding.
 
 **You declared the shares — you get them exactly.** TDC deals the shares in windows of
-rows and shuffles the order inside each window. `percent="30,70"` is 30 and 70 in every
-100 rows, not "about". Left unset, the shares are equal, and equal is exact too:
+rows and shuffles the order inside each window. `percent="30,70"` is 3 and 7 in every
+10 rows, not "about". Left unset, the shares are equal, and equal is exact too:
 
 `10 values over 1000 rows`
 
@@ -125,7 +125,7 @@ That covers [`text`](text.md#top) and [`<mix>`](../constructs/mix.md#top),
 [`number`](number.md#top) **when its `percent` splits `length` groups** — `length="2,3"
 percent="70,30"` over a thousand rows is 700 and 300 exactly — and a plain
 [`file`](file.md#top) list, whose lines count as equal shares. A run that stops partway
-through a window gets approximate shares in that last window; see
+through a window is a row or two away from the shares; see
 [Determinism & proportions](../core-concepts/determinism.md#a-long-run-starts-with-the-short-one).
 
 > [!CAUTION]
@@ -165,8 +165,8 @@ often each item sells says so in a column, and
 [`weight="sales"`](../guides/coherent-data.md#top) makes the rows follow it, dealt in
 windows like `percent`. That is the honest place for the numbers: a catalog of 3,000
 items has its frequencies in the file, not in your config. When the weights add up to a
-large number, the window is that long too, and in practice the result is a weighted random
-choice.
+large number, the window is that long too, but the shares hold inside it as well: each
+count is within a row or two of its weight.
 
 ## Formatting a generated value
 

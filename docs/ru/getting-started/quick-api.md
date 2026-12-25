@@ -23,7 +23,7 @@
 ```typescript
 import { tdc } from 'tdcv2';
 
-tdc.person.lastName(); // Price
+tdc.person.lastName(); // Harris
 ```
 
 #### Python
@@ -31,7 +31,7 @@ tdc.person.lastName(); // Price
 ```python
 from tdcv2 import tdc
 
-tdc.person.lastName()  # Price
+tdc.person.lastName()  # Harris
 ```
 
 #### Java
@@ -41,7 +41,7 @@ import io.github.nickliapin.tdc.quick.Quick;
 
 Quick tdc = Quick.tdc();
 
-tdc.get("person.lastName");  // Price
+tdc.get("person.lastName");  // Harris
 ```
 
 #### C#
@@ -51,7 +51,7 @@ using Tdcv2.Quick;
 
 dynamic tdc = Quick.Tdc;
 
-tdc.person.lastName();  // Price
+tdc.person.lastName();  // Harris
 ```
 
 #### Rust
@@ -61,7 +61,7 @@ use tdcv2::quick::Quick;
 
 let mut tdc = Quick::new();
 
-tdc.get("person.lastName")?;  // Price
+tdc.get("person.lastName")?;  // Harris
 ```
 
 Это весь API. Всё, что ниже, — тот же вызов с чем-нибудь впереди.
@@ -86,56 +86,56 @@ tdc.get("person.lastName")?;  // Price
 #### TypeScript
 
 ```typescript
-tdc.person.lastName(); // Price
-tdc.person.male.firstName(); // Mark
-tdc.person.female.firstName(); // Martha
-tdc.company.industry(); // Healthcare
-tdc.color.name(); // Crimson
-tdc.food.dish(); // Mushroom Risotto
+tdc.person.lastName(); // Harris
+tdc.person.male.firstName(); // Arthur
+tdc.person.female.firstName(); // Crystal
+tdc.company.industry(); // Logistics
+tdc.color.name(); // Rose
+tdc.food.dish(); // Burrito
 ```
 
 #### Python
 
 ```python
-tdc.person.lastName()          # Price
-tdc.person.male.firstName()    # Mark
-tdc.person.female.firstName()  # Martha
-tdc.company.industry()         # Healthcare
-tdc.color.name()               # Crimson
-tdc.food.dish()                # Mushroom Risotto
+tdc.person.lastName()          # Harris
+tdc.person.male.firstName()    # Arthur
+tdc.person.female.firstName()  # Crystal
+tdc.company.industry()         # Logistics
+tdc.color.name()               # Rose
+tdc.food.dish()                # Burrito
 ```
 
 #### Java
 
 ```java
-tdc.get("person.lastName");          // Price
-tdc.get("person.male.firstName");    // Mark
-tdc.get("person.female.firstName");  // Martha
-tdc.get("company.industry");         // Healthcare
-tdc.get("color.name");               // Crimson
-tdc.get("food.dish");                // Mushroom Risotto
+tdc.get("person.lastName");          // Harris
+tdc.get("person.male.firstName");    // Arthur
+tdc.get("person.female.firstName");  // Crystal
+tdc.get("company.industry");         // Logistics
+tdc.get("color.name");               // Rose
+tdc.get("food.dish");                // Burrito
 ```
 
 #### C#
 
 ```csharp
-tdc.person.lastName();          // Price
-tdc.person.male.firstName();    // Mark
-tdc.person.female.firstName();  // Martha
-tdc.company.industry();         // Healthcare
-tdc.color.name();               // Crimson
-tdc.food.dish();                // Mushroom Risotto
+tdc.person.lastName();          // Harris
+tdc.person.male.firstName();    // Arthur
+tdc.person.female.firstName();  // Crystal
+tdc.company.industry();         // Logistics
+tdc.color.name();               // Rose
+tdc.food.dish();                // Burrito
 ```
 
 #### Rust
 
 ```rust
-tdc.get("person.lastName")?;          // Price
-tdc.get("person.male.firstName")?;    // Mark
-tdc.get("person.female.firstName")?;  // Martha
-tdc.get("company.industry")?;         // Healthcare
-tdc.get("color.name")?;               // Crimson
-tdc.get("food.dish")?;                // Mushroom Risotto
+tdc.get("person.lastName")?;          // Harris
+tdc.get("person.male.firstName")?;    // Arthur
+tdc.get("person.female.firstName")?;  // Crystal
+tdc.get("company.industry")?;         // Logistics
+tdc.get("color.name")?;               // Rose
+tdc.get("food.dish")?;                // Burrito
 ```
 
 Сегменты пишутся так, как их пишут пакеты, включая camelCase, — и в Python, и в C#
@@ -178,60 +178,60 @@ tdc.get("food.dish")?;                // Mushroom Risotto
 
 ```typescript
 tdc.common.id.uuid(); // 3ff6ff76-6ea7-4fad-8b99-3075a14cc7e9
-tdc.common.internet.email(); // u99o89qpeo@atlas-qu8y3h.test
+tdc.common.internet.email(); // u99o89qpeo@alpha-qu8y3h.example
 tdc.common.finance.iban(); // DE62299399441396459682
-tdc.common.finance.currency(); // Brazilian Real
+tdc.common.finance.currency(); // Norwegian Krone
 
 tdc.country.usa.docs.ssn(); // 699209702
-tdc.country.usa.finance.aba_routing(); // 119939949
+tdc.country.usa.finance.aba_routing(); // 229939949
 ```
 
 #### Python
 
 ```python
 tdc.common.id.uuid()                   # 3ff6ff76-6ea7-4fad-8b99-3075a14cc7e9
-tdc.common.internet.email()            # u99o89qpeo@atlas-qu8y3h.test
+tdc.common.internet.email()            # u99o89qpeo@alpha-qu8y3h.example
 tdc.common.finance.iban()              # DE62299399441396459682
-tdc.common.finance.currency()          # Brazilian Real
+tdc.common.finance.currency()          # Norwegian Krone
 
 tdc.country.usa.docs.ssn()             # 699209702
-tdc.country.usa.finance.aba_routing()  # 119939949
+tdc.country.usa.finance.aba_routing()  # 229939949
 ```
 
 #### Java
 
 ```java
 tdc.get("common.id.uuid");              // 3ff6ff76-6ea7-4fad-8b99-3075a14cc7e9
-tdc.get("common.internet.email");       // u99o89qpeo@atlas-qu8y3h.test
+tdc.get("common.internet.email");       // u99o89qpeo@alpha-qu8y3h.example
 tdc.get("common.finance.iban");         // DE62299399441396459682
-tdc.get("common.finance.currency");     // Brazilian Real
+tdc.get("common.finance.currency");     // Norwegian Krone
 
 tdc.get("usa.docs.ssn");                // 699209702
-tdc.get("usa.finance.aba_routing");     // 119939949
+tdc.get("usa.finance.aba_routing");     // 229939949
 ```
 
 #### C#
 
 ```csharp
 tdc.common.id.uuid();                   // 3ff6ff76-6ea7-4fad-8b99-3075a14cc7e9
-tdc.common.internet.email();            // u99o89qpeo@atlas-qu8y3h.test
+tdc.common.internet.email();            // u99o89qpeo@alpha-qu8y3h.example
 tdc.common.finance.iban();              // DE62299399441396459682
-tdc.common.finance.currency();          // Brazilian Real
+tdc.common.finance.currency();          // Norwegian Krone
 
 tdc.country.usa.docs.ssn();             // 699209702
-tdc.country.usa.finance.aba_routing();  // 119939949
+tdc.country.usa.finance.aba_routing();  // 229939949
 ```
 
 #### Rust
 
 ```rust
 tdc.get("common.id.uuid")?;             // 3ff6ff76-6ea7-4fad-8b99-3075a14cc7e9
-tdc.get("common.internet.email")?;      // u99o89qpeo@atlas-qu8y3h.test
+tdc.get("common.internet.email")?;      // u99o89qpeo@alpha-qu8y3h.example
 tdc.get("common.finance.iban")?;        // DE62299399441396459682
-tdc.get("common.finance.currency")?;    // Brazilian Real
+tdc.get("common.finance.currency")?;    // Norwegian Krone
 
 tdc.get("usa.docs.ssn")?;               // 699209702
-tdc.get("usa.finance.aba_routing")?;    // 119939949
+tdc.get("usa.finance.aba_routing")?;    // 229939949
 ```
 
 У IBAN и у банковского номера `aba_routing` настоящие контрольные цифры, те же, что выдал
@@ -306,35 +306,35 @@ tdc.get("ru.person.lastName");
 
 ```typescript
 tdc.person.lastName.many(5);
-// [ 'Price', 'Vargas', 'Jones', 'Waller', 'Martinez' ]
+// [ 'Harris', 'Hall', 'Matthews', 'Mathews', 'Snyder' ]
 ```
 
 #### Python
 
 ```python
 tdc.person.lastName.many(5)
-# ['Price', 'Vargas', 'Jones', 'Waller', 'Martinez']
+# ['Harris', 'Hall', 'Matthews', 'Mathews', 'Snyder']
 ```
 
 #### Java
 
 ```java
 List<String> names = tdc.many("person.lastName", 5);
-// [Price, Vargas, Jones, Waller, Martinez]
+// [Harris, Hall, Matthews, Mathews, Snyder]
 ```
 
 #### C#
 
 ```csharp
 IReadOnlyList<string> names = tdc.person.lastName.many(5);
-// Price, Vargas, Jones, Waller, Martinez
+// Harris, Hall, Matthews, Mathews, Snyder
 ```
 
 #### Rust
 
 ```rust
 let names = tdc.many("person.lastName", 5)?;
-// ["Price", "Vargas", "Jones", "Waller", "Martinez"]
+// ["Harris", "Hall", "Matthews", "Mathews", "Snyder"]
 ```
 
 ## Чтобы повторялось
@@ -349,60 +349,60 @@ let names = tdc.many("person.lastName", 5)?;
 
 ```typescript
 const t = tdc.seed('demo');
-t.person.lastName(); // Price — при каждом запуске
+t.person.lastName(); // Harris — при каждом запуске
 
 const ru = tdc.seed('fixtures').locale('ru');
 const en = tdc.seed('fixtures').locale('en');
-ru.person.lastName(); // Ткаченко
-en.person.lastName(); // Torres
+ru.person.lastName(); // Сегал
+en.person.lastName(); // Thomas
 ```
 
 #### Python
 
 ```python
 t = tdc.seed("demo")
-t.person.lastName()   # Price — при каждом запуске
+t.person.lastName()   # Harris — при каждом запуске
 
 ru = tdc.seed("fixtures").locale("ru")
 en = tdc.seed("fixtures").locale("en")
-ru.person.lastName()  # Ткаченко
-en.person.lastName()  # Torres
+ru.person.lastName()  # Сегал
+en.person.lastName()  # Thomas
 ```
 
 #### Java
 
 ```java
 Quick t = Quick.seeded("demo");
-t.get("person.lastName");   // Price — при каждом запуске
+t.get("person.lastName");   // Harris — при каждом запуске
 
 Quick ru = Quick.seeded("fixtures").locale("ru");
 Quick en = Quick.seeded("fixtures").locale("en");
-ru.get("person.lastName");  // Ткаченко
-en.get("person.lastName");  // Torres
+ru.get("person.lastName");  // Сегал
+en.get("person.lastName");  // Thomas
 ```
 
 #### C#
 
 ```csharp
 dynamic t = Quick.Seed("demo");
-t.person.lastName();   // Price — при каждом запуске
+t.person.lastName();   // Harris — при каждом запуске
 
 dynamic ru = Quick.Seed("fixtures").locale("ru");
 dynamic en = Quick.Seed("fixtures").locale("en");
-ru.person.lastName();  // Ткаченко
-en.person.lastName();  // Torres
+ru.person.lastName();  // Сегал
+en.person.lastName();  // Thomas
 ```
 
 #### Rust
 
 ```rust
 let mut t = Quick::seeded("demo");
-t.get("person.lastName")?;   // Price — при каждом запуске
+t.get("person.lastName")?;   // Harris — при каждом запуске
 
 let mut ru = Quick::seeded("fixtures").locale("ru");
 let mut en = Quick::seeded("fixtures").locale("en");
-ru.get("person.lastName")?;  // Ткаченко
-en.get("person.lastName")?;  // Torres
+ru.get("person.lastName")?;  // Сегал
+en.get("person.lastName")?;  // Thomas
 ```
 
 ## Генераторы без пакета

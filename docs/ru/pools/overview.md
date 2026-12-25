@@ -43,14 +43,14 @@
 `tdcv2 clinic.tdc`
 
 ```
-Blanca -> Dr. Travis Stewart, room 100
-Alison -> Dr. Thomas Lin, room 186
-Lora -> Dr. Abraham Mitchell, room 148
-Phyllis -> Dr. Wesley Henderson, room 154
-Hannah -> Dr. Thomas Lin, room 186
-Linda -> Dr. Thomas Lin, room 186
-Helene -> Dr. Wesley Henderson, room 154
-Cynthia -> Dr. Travis Stewart, room 100
+Patsy -> Dr. Louis King, room 100
+Carissa -> Dr. Frank Chambers, room 186
+Christine -> Dr. Morgan Wagner, room 148
+Kathryn -> Dr. Thomas Lopez, room 154
+Hazel -> Dr. Frank Chambers, room 186
+Juanita -> Dr. Frank Chambers, room 186
+Lori -> Dr. Thomas Lopez, room 154
+Rebecca -> Dr. Louis King, room 100
 ```
 
 > [!NOTE]
@@ -190,9 +190,8 @@ note: Read a field: ${{Seen.name}}.
 </pool>
 ```
 
-Доля считается от **членов**, а не от строк. Она точна на каждой их сотне, поэтому хирургов
-здесь тридцать. Пул из десяти — лишь выборка из той же доли: хирургов в нём в среднем трое, а с
-другим сидом выйдет двое или пятеро. Как часто к хирургам попадают, зависит от того, как
+Доля считается от **членов**, а не от строк. Она точна на каждых 10 членах, поэтому хирургов
+здесь тридцать, а в пуле из десяти врачей их было бы ровно трое. Как часто к хирургам попадают, зависит от того, как
 разыгрываются строки, и от [`filter`](filter.md#top), который превращает «тридцать из врачей —
 хирурги» в «пациент, которому нужен хирург, к хирургу и попадает».
 

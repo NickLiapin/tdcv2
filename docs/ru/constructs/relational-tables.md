@@ -88,20 +88,20 @@
 `tdcv2 each-demo.tdc`
 
 ```
-INSERT INTO customers VALUES (1, 'Яков', 'обычный');
-INSERT INTO orders VALUES (4, 1, 233);
-INSERT INTO customers VALUES (2, 'Гавриил', 'обычный');
+INSERT INTO customers VALUES (1, 'Олег', 'VIP');
+INSERT INTO orders VALUES (1, 1, 7023);
+INSERT INTO orders VALUES (2, 1, 1498);
+INSERT INTO customers VALUES (2, 'Дмитрий', 'обычный');
 INSERT INTO orders VALUES (9, 2, 283);
-INSERT INTO orders VALUES (10, 2, 282);
-INSERT INTO customers VALUES (3, 'Александр', 'VIP');
-INSERT INTO orders VALUES (11, 3, 2132);
-INSERT INTO orders VALUES (12, 3, 9627);
-INSERT INTO orders VALUES (13, 3, 7493);
-INSERT INTO customers VALUES (4, 'Максим', 'обычный');
+INSERT INTO customers VALUES (3, 'Андрей', 'обычный');
+INSERT INTO customers VALUES (4, 'Александр', 'VIP');
+INSERT INTO orders VALUES (16, 4, 9497);
+INSERT INTO orders VALUES (17, 4, 6958);
+INSERT INTO orders VALUES (18, 4, 7950);
 ```
 
 Строка с заказом написана в конфиге **один раз**, а печатается столько раз, сколько
-заказов у клиента. У клиента №4 (`Максим`) выпало **ноль** заказов — поэтому строк
+заказов у клиента. У клиента №3 (`Андрей`) выпало **ноль** заказов — поэтому строк
 с его заказами нет вовсе, и никакой пустой заглушки не осталось. `VIP`-клиент
 берёт заказы из `VipOrders`, обычные — из `StdOrders`, и на каждой строке обходится
 именно нужный список, потому что [`parent`](../guides/hierarchical-dependencies.md#top) уже отобрал,
@@ -203,9 +203,9 @@ INSERT INTO customers VALUES (4, 'Максим', 'обычный');
 `tdcv2 visits.tdc`
 
 ```
-INSERT INTO doctors VALUES (1, 'Bennett');
-INSERT INTO doctors VALUES (2, 'White');
-INSERT INTO doctors VALUES (3, 'Harris');
+INSERT INTO doctors VALUES (1, 'Hudson');
+INSERT INTO doctors VALUES (2, 'Smith');
+INSERT INTO doctors VALUES (3, 'Blackwell');
 INSERT INTO visits VALUES (1, 1);
 INSERT INTO visits VALUES (2, 3);
 INSERT INTO visits VALUES (3, 2);
@@ -361,29 +361,28 @@ INSERT INTO visits VALUES (4, 2);
 
 ```
 1000,1,created
-1000,2,paid
-1000,3,shipped
-1000,4,delivered
+1000,2,cancelled
 1001,1,created
 1001,2,paid
 1001,3,shipped
 1001,4,delivered
 1002,1,created
 1002,2,paid
-1002,3,refunded
+1002,3,shipped
+1002,4,delivered
 1003,1,created
-1003,2,cancelled
+1003,2,paid
+1003,3,shipped
+1003,4,delivered
 1004,1,created
 1004,2,paid
 1004,3,shipped
 1004,4,delivered
-1005,1,created
 ```
 
 Каждый заказ проходит **допустимый** путь — отгруженный был сначала оплачен, отменённый
-не отгружался. Каждые 100 заказов содержат исходы ровно в тех долях, которые объявил
-`<mix>`; 20 заказов здесь — начало такой сотни, поэтому доли выходят близкими
-(14 / 4 / 2). Номер шага записан прямо в строке, а не считается, потому что строки одного
+не отгружался. Каждые 10 заказов содержат исходы ровно в тех долях, которые объявил
+`<mix>`, поэтому 20 заказов здесь делятся ровно 14 / 4 / 2. Номер шага записан прямо в строке, а не считается, потому что строки одного
 пути известны уже когда пишется конфиг.
 
 > [!NOTE]

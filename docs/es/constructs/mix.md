@@ -61,11 +61,11 @@ la muestra:
 
 ```
 B
-A
-A
-A
+B
 A
 B
+B
+A
 ```
 
 Cuente las 100 filas y el reparto es exacto:
@@ -162,9 +162,9 @@ mid    100
 high   100
 ```
 
-Tres proporciones iguales caben exactas en 300 filas, no en 100, así que el reparto es
-exacto en cada 300 filas. Sobre 99 filas el mismo bloque da 30 / 32 / 37: cerca de partes
-iguales, no exacto. Cuánto mide una ventana lo explica
+Tres proporciones iguales caben en 30 filas, así que el reparto es exacto en cada 30 filas.
+Sobre 100 filas el mismo bloque da 33 / 33 / 34: la fila que sobra le toca a una de las
+ramas. Cuánto mide una ventana lo explica
 [`percent` en `text`](../generators/text.md#proporciones-que-no-dividen-parejo).
 
 Cuando sí se da una máscara, esta sigue la **misma gramática** que
@@ -177,7 +177,7 @@ deja que la tercera rama absorba el resto.
 ## Una fila conserva su rama cuando cambia `count`
 
 `percent` es una cantidad exacta en cada ventana de filas, no una moneda al aire por fila.
-Pida 15% y cada 100 filas contienen exactamente 15 filas de esa rama. Qué rama recibe una
+Pida 15% y cada 20 filas contienen exactamente 3 filas de esa rama. Qué rama recibe una
 fila no depende de `count`, así que subir `count` agrega filas al final y deja en paz las
 anteriores.
 
@@ -193,30 +193,24 @@ Ejecútelo con `count="10"`, luego con `count="100"`, y compare las primeras die
 `tdcv2 temp.tdc — las primeras diez filas, la misma semilla`
 
 ```
-count=10    -1.76  3.70  -0.44  0.96  4.33  0.21  2.18  2.20  -3.16  668.59
-count=100   -1.76  3.70  -0.44  0.96  4.33  0.21  2.18  2.20  -3.16  668.59
+count=10    -1.76  3.70  -0.44  0.96  4.33  0.21  2.18  2.20  684.27  0.69
+count=100   -1.76  3.70  -0.44  0.96  4.33  0.21  2.18  2.20  684.27  0.69
 ```
 
-Las filas son idénticas, incluido el pico de la fila diez. Con la misma semilla, la
+Las filas son idénticas, incluido el pico de la fila nueve. Con la misma semilla, la
 ejecución de 10 filas es exactamente el comienzo de la de 100 filas, y también de una de
 1 000 000.
 
-La proporción es exacta en cada centena completa. Una ejecución que se detiene a mitad
-de una centena recibe los picos que caen en su parte:
+La proporción es exacta en cada 20 filas completas. Una ejecución que se detiene antes se
+aparta de ella menos de una fila:
 
 | `count` | filas con pico | 15% de `count` |
 | ------: | -------------: | -------------: |
 | 10      | 1              | 1.5            |
-| 20      | 2              | 3.0            |
+| 20      | 3              | 3.0            |
 | 100     | 15             | 15.0           |
 | 1000    | 150            | 150.0          |
-| 1050    | 157            | 157.5          |
-
-Antes de 0.6.0, las proporciones se acomodaban sobre toda la ejecución. Una proporción era
-exacta con cualquier `count`, pero la rama de una fila dependía de `count`: con
-`count="10"` la fila dos era una lectura normal, y con `count="100"` se volvía un pico.
-Ahora las filas se quedan en su lugar cuando cambia `count`, y la proporción es exacta en
-cada centena completa.
+| 1050    | 158            | 157.5          |
 
 [`anomaly`](../generators/number.md#top) en un generador es la otra manera de agregar valores
 atípicos. Decide cada fila por su cuenta, así que su proporción es aproximada con
@@ -253,9 +247,9 @@ Platinum    30
 ```
 
 `180 + 90 + 30 = 300` — todo el subconjunto de paga, y no un porcentaje del total de
-1 000. Cada 100 filas de paga contienen exactamente 60 / 30 / 10. Con `count="100"` hay
-solo 30 filas de paga, menos de una ventana, así que el reparto sale cercano y no exacto
-(15 / 9 / 6). Este es el corazón del modelo jerárquico; el tratamiento completo, con
+1 000. Cada 10 filas de paga contienen exactamente 6 / 3 / 1, así que las proporciones son
+exactas también en una ejecución corta: con `count="100"` hay 30 filas de paga, y se reparten
+18 / 9 / 3. Este es el corazón del modelo jerárquico; el tratamiento completo, con
 niveles anidados, está en
 **[Dependencias jerárquicas](../guides/hierarchical-dependencies.md#top)**.
 
@@ -299,8 +293,9 @@ error/fatal    330
 ```
 
 `2 310 + 660 + 330 = 3 300` — exactamente el subconjunto de errores. El reparto interno es
-exacto en cada 100 filas de error, así que necesita una ejecución con centenas completas
-de ellas: con `count="100"` hay 33 filas de error, y se reparten 24 / 4 / 5.
+exacto en cada 10 filas de error. Con `count="100"` hay 33, y se reparten 24 / 6 / 3: las
+tres decenas completas contienen exactamente 21 / 6 / 3, y las tres últimas filas le tocaron
+a la primera rama.
 
 Lo mismo vale un nivel más arriba: un `<mix>` escrito dentro de una rama de
 [`<switch>`](./switch.md#una-proporción-dentro-de-una-rama) cuenta sus proporciones
@@ -311,15 +306,16 @@ entre las filas que esa rama capturó, no sobre la ejecución completa.
 La regla del subconjunto tiene un borde que conviene conocer de antemano. Un
 porcentaje es una proporción de **las filas que llegan a la rama**, no una
 probabilidad que se tira para cada fila, y es exacto en cada ventana completa de esas
-filas. Cuando llegan a la rama muchas menos filas de las que caben en una ventana, la
-proporción se vuelve una muestra: la rama puede producir más de lo que le toca, o nada.
+filas. Para proporciones en decenas enteras la ventana es de 10 filas. Cuando llegan a la
+rama menos filas de las que caben en una ventana, una proporción pequeña puede no producir
+nada.
 
 Esta configuración le da un diagnóstico a cada registro. El diez por ciento de
 cada sexo recibe un diagnóstico específico de ese sexo, y el resto recibe uno
 general:
 
 ```xml
-<env count="10" seed="hospital-3" local="en">
+<env count="10" seed="hospital-2" local="en">
     <sequence name="Gender">
         <gen type="text" value="Male,Female" percent="50,50"/>
     </sequence>
@@ -340,40 +336,36 @@ general:
 </env>
 ```
 
-`tdcv2 diagnosis.tdc (count=10, seed=hospital-3)`
+`tdcv2 diagnosis.tdc (count=10, seed=hospital-2)`
 
 ```
-Male,Otitis Media
-Male,Generalized Anxiety Disorder
-Female,Acne Vulgaris
-Male,Urethral Stricture
-Female,Social Anxiety Disorder
-Female,Rheumatoid Arthritis
-Female,Schizophrenia
-Female,Diabetic Retinopathy
-Male,Alcohol Use Disorder
-Male,Prostatic Abscess
+Male,Abdominal Aortic Aneurysm
+Female,Chronic Sinusitis
+Female,Psoriasis
+Male,Peyronie Disease
+Female,Guillain-Barré Syndrome
+Female,Bladder Cancer
+Male,Dengue Fever
+Male,Contact Dermatitis
+Female,Obesity
+Male,Sepsis
 ```
 
-El lado masculino salió cargado: `Urethral Stricture` en la fila 4 y `Prostatic Abscess`
-en la fila 10 vienen de `medical.diagnosisMale`, así que dos de las cinco filas masculinas llevan
-un diagnóstico masculino específico. Del lado femenino no aparece nada de
-`medical.diagnosisFemale` — las cinco filas femeninas llevan condiciones generales.
+El lado masculino recibió un diagnóstico específico: `Peyronie Disease` en la fila 4 viene de
+`medical.diagnosisMale`. De `medical.diagnosisFemale` no vino nada — las cinco filas
+femeninas llevan condiciones generales.
 
 Los datos son correctos, la configuración es correcta y el reparto también.
 Cuente las filas de cada lado: son **cinco**. El diez por ciento de cinco filas es
-**media fila**, y la ejecución le dio dos a un lado y ninguna al otro.
+**media fila**, y media fila no existe. A un lado le tocó una, al otro ninguna.
 
 > [!CAUTION]
-> **Una proporción sobre unas pocas filas es una muestra, no una cuenta**
+> **Una proporción menor que una fila es una lotería**
 >
-> `percent="10"` es exacto en cada 100 filas que llegan a la rama: 10 diagnósticos
-> específicos y 90 generales, en orden revuelto. Cinco filas son el comienzo de esa
-> centena revuelta, así que pueden contener ninguno de los diez, uno o varios, y lo decide
-> únicamente el `seed`. La ejecución de arriba no tuvo mala suerte. Deje la configuración
-> igual y cambie solo la semilla: en 1 000 semillas, el diagnóstico masculino específico
-> faltó en el 56 % de las ejecuciones, apareció una vez en el 35 %, y dos o más veces en el
-> 9 %.
+> `percent="10"` es exacto en cada 10 filas que llegan a la rama: un diagnóstico específico y
+> nueve generales, en orden revuelto. Cinco filas son la mitad de esa decena, así que el
+> diagnóstico específico cae en ellas o no cae, y lo decide únicamente el `seed`. En 2 000
+> semillas estuvo justo en la mitad de las ejecuciones, y nunca dos veces.
 >
 > Cada vez que una proporción sea pequeña, multiplíquela por la cantidad de filas
 > que realmente llegarán a ella. Por debajo de 1, la columna es una lotería.
@@ -391,36 +383,30 @@ records`.
 
 ### La proporción fija las probabilidades, no la cuenta
 
-La misma configuración, con un número cambiado; medido sobre 1 000 semillas por fila. Las
+La misma configuración, con un número cambiado; medido sobre 2 000 semillas por fila. Las
 filas pedidas son de cinco, el promedio de filas masculinas en diez:
 
 | `percent` | Filas pedidas | Sin diagnóstico masculino específico | Uno | Dos o más |
 | :-------- | :------------ | -----------------------------------: | --: | --------: |
-| `5`       | 0.25          | 76%                                  | 21% | 3%        |
-| `9`       | 0.45          | 60%                                  | 33% | 7%        |
-| `10`      | 0.5           | 56%                                  | 35% | 9%        |
-| `11`      | 0.55          | 52%                                  | 37% | 11%       |
-| `16`      | 0.8           | 40%                                  | 39% | 21%       |
-| `20`      | 1.0           | 32%                                  | 39% | 30%       |
+| `5`       | 0.25          | 75%                                  | 25% | 0%        |
+| `9`       | 0.45          | 54%                                  | 46% | 0%        |
+| `10`      | 0.5           | 50%                                  | 50% | 0%        |
+| `11`      | 0.55          | 48%                                  | 50% | 2%        |
+| `16`      | 0.8           | 33%                                  | 52% | 15%       |
+| `20`      | 1.0           | 22%                                  | 54% | 24%       |
 
-Las probabilidades se mueven de forma gradual con la proporción, y ninguna proporción
-vuelve segura una ejecución corta. Incluso `percent="20"`, que pide exactamente una de
-cinco filas, falla en más o menos un tercio de las ejecuciones. Las filas masculinas son
-el comienzo de una ventana revuelta de cien, y esa ventana puede colocar sus diagnósticos
-específicos en cualquier lugar.
-
-Antes de 0.6.0, las proporciones se acomodaban sobre las filas de la ejecución, así que
-una proporción menor que una fila era todo o nada: la mayoría daba 0 o 1 con cada
-semilla, y solo una proporción de exactamente media fila dependía de la semilla. Ahora
-cada ejecución corta es una muestra de una ventana completa, así que toda proporción
-pequeña depende de la semilla.
+Las probabilidades se mueven de forma gradual con la proporción. Incluso `percent="20"`, que
+pide exactamente una de cinco filas, falla en más o menos una de cada cinco ejecuciones: a
+diez filas masculinas les tocan dos diagnósticos específicos, y los dos pueden caer en la
+segunda mitad de la decena.
 
 ### Cómo volverlo seguro
 
-Déle a la rama una ventana completa. Una proporción de 10 % es exacta en cada 100 filas
-que llegan a ella, así que el lado masculino necesita 100 filas. Con `count="200"` el
-reparto 50/50 da exactamente 100 filas masculinas, y la rama del diagnóstico masculino
-específico se lleva exactamente 10 de ellas, con cada semilla:
+Déle a la rama una ventana completa. Una proporción de 10 % es exacta en cada 10 filas que
+llegan a ella, así que el lado masculino necesita 10 filas. Con `count="20"` el reparto 50/50
+da exactamente 10 filas masculinas, y exactamente una de ellas recibe el diagnóstico
+masculino específico, con cualquier semilla. De ahí en adelante la proporción sigue igual de
+exacta:
 
 `tdcv2 diagnosis.tdc (count=200, con conteo por rama)`
 
@@ -432,9 +418,8 @@ Female, general      90
 ```
 
 Una proporción mayor por sí sola no vuelve segura una ejecución corta; solo mejora las
-probabilidades. Con `percent="20,80"` y `count="10"`, el diagnóstico masculino específico
-todavía falta en más o menos un tercio de las semillas. Si un valor tiene que aparecer,
-asegúrese de que las filas que llegan a su rama sumen ventanas completas.
+probabilidades. Si un valor tiene que aparecer, asegúrese de que las filas que llegan a su
+rama sumen ventanas completas.
 
 ## Ramas compuestas
 
@@ -458,17 +443,17 @@ salida — para eso vea
 `tdcv2 charge.tdc (primeras 8 filas)`
 
 ```
-31
-32
-24
-36
-reembolso: 4
-contracargo: 16
+57 (marcado)
+contracargo: 11
+reembolso: 8
+81 (marcado)
+34
+82 (marcado)
 43 (marcado)
-58 (marcado)
+21
 ```
 
-Cada rama armó su propia forma: `reembolso: 4` es el literal `reembolso: ` más un
+Cada rama armó su propia forma: `reembolso: 8` es el literal `reembolso: ` más un
 [`number`](../generators/number.md#top) en `1..10`; `43 (marcado)` es un número en
 `41..100` seguido del literal ` (marcado)`; la tercera rama es un número pelado sin
 ningún envoltorio. Agrupe las 100 filas por rama y las proporciones siguen siendo

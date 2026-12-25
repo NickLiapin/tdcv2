@@ -204,14 +204,14 @@ name (no blanks), a phone (`missing="0.3"`, marker `N/A`), and an income
 `tdcv2 record.tdc (count=8, seed=s)`
 
 ```
-Cody | phone: +1 (555) 089-7092 | income: 36224
-Patrick | phone: N/A | income:
-Kayden | phone: +1 (555) 282-4014 | income: 31892
-Michael | phone: N/A | income: 81167
-Harold | phone: +1 (555) 875-8296 | income: 48098
-Joshua | phone: +1 (555) 280-1932 | income:
-Donnie | phone: +1 (555) 921-5736 | income:
-Louis | phone: +1 (555) 807-0083 | income: 54117
+Anthony | phone: +1 (555) 089-7092 | income: 36224
+Matthew | phone: N/A | income:
+Braxton | phone: +1 (555) 282-4014 | income: 31892
+Chad | phone: N/A | income: 81167
+Jerry | phone: +1 (555) 875-8296 | income: 48098
+Samuel | phone: +1 (555) 280-1932 | income:
+Dalton | phone: +1 (555) 921-5736 | income:
+Clarence | phone: +1 (555) 807-0083 | income: 54117
 ```
 
 Rows 2 and 4 have `N/A` for the phone; rows 2, 6, and 7 have an empty income (the default

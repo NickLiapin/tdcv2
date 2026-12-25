@@ -77,8 +77,8 @@ import io.github.nickliapin.tdc.quick.Quick;
 
 Quick tdc = Quick.tdc();
 
-tdc.get("person.lastName");              // Price
-tdc.get("usa.finance.aba_routing");      // 119939949, con su dígito de control real
+tdc.get("person.lastName");              // Harris
+tdc.get("usa.finance.aba_routing");      // 229939949, con su dígito de control real
 tdc.many("person.lastName", 5);          // cinco de ellos
 Quick.seeded("demo").locale("ru").get("person.lastName");  // fijado y en ruso
 ```

@@ -60,9 +60,9 @@ millones.
 
 ```
 id,name,category
-1,Cuaderno,Oficina
-2,Taza,Oficina
-3,Bolígrafo,Cocina
+1,Bolígrafo,Cocina
+2,Taza,Cocina
+3,Cuaderno,Cocina
 ```
 
 Poner el encabezado en `<block>` lo repetiría en cada fila; ponerlo en `<before>` lo
@@ -317,7 +317,7 @@ formatos difieren.)
 
 **Herramienta.** Escriba la palabra literal `null` como una rama de un
 [`<mix>`](../reference/tags.md#top), lo cual además hace que la proporción sea **exacta**:
-cada 100 filas contienen exactamente 20 nulls, así que en 50 000 filas se obtienen
+cada 10 filas contienen exactamente 2 nulls, así que en 50 000 filas se obtienen
 precisamente 10 000, no «como un 20 %»:
 
 ```xml
@@ -440,8 +440,7 @@ en cada elemento menos el último, y la propia lista recorrida dice cuál es: `S
 ```
 [
   { "order": 5001, "lines": [
-    { "sku": "SKU-3547", "qty": 1 },
-    { "sku": "SKU-8121", "qty": 2 }
+    { "sku": "SKU-3547", "qty": 1 }
   ] }
   ,
   { "order": 5002, "lines": [
@@ -509,9 +508,9 @@ se lee un nivel más abajo: `${{Doctors.dept.id}}`.
     {"id": 2, "name": "Neurology"}
   ],
   "doctors": [
-    {"id": 1, "name": "Gilbert", "dept": 2, "languages": ["English", "Polish"]},
-    {"id": 2, "name": "Villalobos", "dept": 2, "languages": ["English", "Polish"]},
-    {"id": 3, "name": "Jones", "dept": 1, "languages": ["English", "Polish"]}
+    {"id": 1, "name": "Garcia", "dept": 2, "languages": ["English"]},
+    {"id": 2, "name": "Martinez", "dept": 2, "languages": ["English", "Polish"]},
+    {"id": 3, "name": "Hill", "dept": 1, "languages": ["English"]}
   ]
 }
 ```
@@ -645,9 +644,9 @@ CREATE TABLE customers (
   name  TEXT NOT NULL,
   city  TEXT NOT NULL
 );
-INSERT INTO customers VALUES (1, 'Sabino Quintero', 'Guadalajara');
-INSERT INTO customers VALUES (2, 'Elías Vidal', 'Mérida');
-INSERT INTO customers VALUES (3, 'Pancracio Gallardo', 'Mérida');
+INSERT INTO customers VALUES (1, 'Sabino Quintero', 'Mérida');
+INSERT INTO customers VALUES (2, 'Elías Vidal', 'Monterrey');
+INSERT INTO customers VALUES (3, 'Pancracio Gallardo', 'Monterrey');
 ```
 
 ### Envuélvalo en una sola transacción

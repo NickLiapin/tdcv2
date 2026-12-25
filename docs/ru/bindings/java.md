@@ -76,8 +76,8 @@ import io.github.nickliapin.tdc.quick.Quick;
 
 Quick tdc = Quick.tdc();
 
-tdc.get("person.lastName");              // Price
-tdc.get("usa.finance.aba_routing");      // 119939949, с настоящей контрольной цифрой
+tdc.get("person.lastName");              // Harris
+tdc.get("usa.finance.aba_routing");      // 229939949, с настоящей контрольной цифрой
 tdc.many("person.lastName", 5);          // сразу пять
 Quick.seeded("demo").locale("ru").get("person.lastName");  // закреплено и по-русски
 ```

@@ -69,15 +69,15 @@ En los ejemplos de abajo se usa este `demo.tdc`:
 
 ```
 Id,City,Status
-1,Moscow,new
+1,Moscow,active
 2,Berlin,closed
-3,Paris,closed
+3,Paris,new
 4,Moscow,active
-5,Berlin,active
+5,Berlin,new
 6,Paris,closed
-7,Moscow,closed
-8,Berlin,new
-9,Paris,new
+7,Moscow,active
+8,Berlin,closed
+9,Paris,active
 10,Moscow,new
 ```
 
@@ -91,8 +91,8 @@ archivo. `--seed` lo sobrescribe: las columnas de contador (`Id`) y de recorrido
 
 `--count 4` renderiza cuatro filas, y son las cuatro primeras de las diez de arriba:
 cada columna, `Status` incluida, continúa la misma serie sea cual sea el conteo. Las
-partes como `percent` son exactas en cada ventana completa de filas, 100 para porcentajes
-enteros. Lo que describe toda la ejecución sí cambia con el conteo: `uniq`, un `stat`, un
+partes como `percent` son exactas en cada ventana completa de filas: 10 para decenas enteras,
+100 para cualquier porcentaje entero. Lo que describe toda la ejecución sí cambia con el conteo: `uniq`, un `stat`, un
 `pattern` estirado sobre la ejecución y los nombres integrados como `_total` y `_last`. Vea
 [Determinismo y proporciones](../core-concepts/determinism.md#una-ejecución-larga-empieza-por-la-corta).
 

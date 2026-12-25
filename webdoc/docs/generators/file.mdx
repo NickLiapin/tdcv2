@@ -88,9 +88,9 @@ Pass the data folder at run time with `--data-path`:
 tdcv2 example.tdc --data-path ./data
 ```
 
-**Result.** Every line gets an equal share: five lines come out 20 times each in every
-100 rows, in shuffled order. A short run is a sample of that, so a line can repeat
-(`Austin` came up twice):
+**Result.** Every line gets an equal share: five lines come out twice each in every
+10 rows, in shuffled order. So even among five rows a line can repeat (`Austin` came up
+twice):
 
 <Terminal title="tdcv2 example.tdc --data-path ./data --seed s">
 {`Boston
@@ -366,7 +366,7 @@ values read different cells from it. A key over two different files is refused b
 a link is one line of ONE file, so there is no line that belongs to both.
 
 **Without `row`** — three independent generators, so the records don't line up
-(Mary with Smith's last name, James in the wrong city):
+(Emma with Johnson's last name, John in the wrong city):
 
 ```xml
 <sequence name="User">
@@ -443,9 +443,9 @@ Coffee | Drinks | 4.50`}
 
 The quota is exact over a window of rows that the weights decide. Reduced to their
 smallest whole numbers, `500,1200,80` become `25,60,4`, which add up to 89, so the window
-is 8,900 rows: every 8,900 rows hold exactly 2,500 `Pen`, 6,000 `Coffee` and 400
-`Backpack`. Real-world counts usually make the window far longer than the run, and then
-each row behaves like a weighted draw.
+is 890 rows: every 890 rows hold exactly 250 `Pen`, 600 `Coffee` and 40 `Backpack`.
+Real-world counts usually make the window far longer than the run, but the shares hold
+inside it too: the number of times a line comes up is within a row or two of its weight.
 
 **Engine note.** Without `weight`, a linked group runs on any engine. **With
 `weight`**, the config always runs on the in-memory engine: a streaming engine can't

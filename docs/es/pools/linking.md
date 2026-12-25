@@ -52,14 +52,14 @@ clínicas:
 `tdcv2 clinics.tdc`
 
 ```
-Dr. Watson @ East (tel 825)
-Dr. Watson @ East (tel 825)
-Dr. Lewis @ North (tel 997)
-Dr. Johnson @ South (tel 415)
-Dr. Johnson @ South (tel 415)
-Dr. Lewis @ North (tel 997)
-Dr. Myers @ North (tel 997)
-Dr. Lewis @ North (tel 997)
+Dr. Acosta @ East (tel 825)
+Dr. Acosta @ East (tel 825)
+Dr. Vazquez @ North (tel 997)
+Dr. Harris @ South (tel 415)
+Dr. Harris @ South (tel 415)
+Dr. Vazquez @ North (tel 997)
+Dr. Ward @ North (tel 997)
+Dr. Vazquez @ North (tel 997)
 ```
 
 > [!NOTE]
@@ -147,14 +147,14 @@ de la fila:
 `tdcv2 team.tdc`
 
 ```
-Dr. Malone (East) + nurse Virginia (East)
-Dr. Smith (North) + nurse Nancy (North)
-Dr. Santiago (East) + nurse Mildred (East)
-Dr. Harris (South) + nurse Victoria (South)
-Dr. Smith (North) + nurse Nancy (North)
-Dr. Smith (North) + nurse Nancy (North)
-Dr. Myers (North) + nurse Andrea (North)
-Dr. Malone (East) + nurse Savannah (East)
+Dr. Thomas (East) + nurse Delilah (East)
+Dr. Carr (North) + nurse Natalie (North)
+Dr. Ho (East) + nurse Delilah (East)
+Dr. Walker (South) + nurse Madison (South)
+Dr. Carr (North) + nurse Natalie (North)
+Dr. Carr (North) + nurse Natalie (North)
+Dr. Nguyen (North) + nurse Kennedy (North)
+Dr. Thomas (East) + nurse Cindy (East)
 ```
 
 El filtro atraviesa dos enlaces en una sola expresión: `Seen.at.city` es la ciudad de la
@@ -201,16 +201,16 @@ necesita una especialidad y le atiende un médico que la tiene.
 `tdcv2 clinic.tdc`
 
 ```
-Blanca needs a therapist -> Dr. Lang, East clinic, tel 233
-Alison needs a therapist -> Dr. Malone, East clinic, tel 233
-Lora needs a therapist -> Dr. Santiago, East clinic, tel 233
-Phyllis needs a therapist -> Dr. Smith, North clinic, tel 255
-Hannah needs a surgeon -> Dr. Sandoval, South clinic, tel 233
-Linda needs a therapist -> Dr. Malone, East clinic, tel 233
-Helene needs a surgeon -> Dr. Myers, North clinic, tel 255
-Cynthia needs a therapist -> Dr. Lang, East clinic, tel 233
-Lynn needs a therapist -> Dr. Santiago, East clinic, tel 233
-Doris needs a therapist -> Dr. Smith, North clinic, tel 255
+Patsy needs a therapist -> Dr. Brown, East clinic, tel 233
+Carissa needs a therapist -> Dr. Carr, North clinic, tel 255
+Christine needs a surgeon -> Dr. Thomas, East clinic, tel 233
+Kathryn needs a therapist -> Dr. Walker, South clinic, tel 233
+Hazel needs a therapist -> Dr. Cole, South clinic, tel 233
+Juanita needs a surgeon -> Dr. Thomas, East clinic, tel 233
+Lori needs a therapist -> Dr. Nguyen, North clinic, tel 255
+Rebecca needs a surgeon -> Dr. Thomas, East clinic, tel 233
+Piper needs a therapist -> Dr. Ho, East clinic, tel 233
+Margaret needs a therapist -> Dr. Walker, South clinic, tel 233
 ```
 
 Cada restricción de esa configuración se cumple en todas las filas, y ninguna se escribió
@@ -218,22 +218,20 @@ dos veces:
 
 - Dos de los ocho médicos son cirujanos, porque `percent="25,75"` se aplica a los
   **miembros**.
-- Dos de los diez pacientes necesitan un cirujano, porque `percent="30,70"` se aplica a
-  las **filas**. Son poblaciones distintas, y cada proporción es exacta en cada centena
-  propia: 100 miembros, 100 filas. Ocho miembros y diez filas son solo el comienzo de una
-  centena así, por lo que las dos proporciones aquí son muestras: dos de ocho es la
-  proporción, dos de diez se acerca a ella.
+- Tres de los diez pacientes necesitan un cirujano, porque `percent="30,70"` se aplica a
+  las **filas**. Son poblaciones distintas, y cada proporción se cuenta sobre la suya:
+  `25,75` es exacta en cada 20 miembros, `30,70` en cada 10 filas.
 - Un paciente que necesita un cirujano recibe uno, porque `filter="role == Needs"` acota
   los candidatos.
 - El teléfono siempre pertenece a la ciudad nombrada, porque la clínica es un registro que
   el médico lleva consigo.
 
-Un pool pequeño es una muestra de su ventana, así que otra semilla puede volver cirujano
-a un médico, a tres o a ninguno. Si es a ninguno, el primer paciente que necesita un
-cirujano no tiene candidato, y la ejecución se detiene con un error que nombra esa fila.
-Con `seed="s5"` esta configuración se detiene en la fila 3: _pool "Doctors": no member
-satisfies filter="role == Needs" for row 3_. Un pool de 100 médicos contiene exactamente
-25 cirujanos con cualquier semilla.
+Ocho médicos son una parte de una ventana de 20, así que otra semilla puede volver cirujano
+a un médico o a tres y, más o menos con una semilla de cada cien, a ninguno. Entonces el
+primer paciente que necesita un cirujano no tiene candidato, y la ejecución se detiene con un
+error que nombra esa fila. Con `seed="s221"` esta configuración se detiene en la fila 1:
+_pool "Doctors": no member satisfies filter="role == Needs" for row 1_. Un pool de 20 médicos
+contiene exactamente cinco cirujanos con cualquier semilla.
 
 Añada un cuarto nivel — una región a la que pertenece cada clínica — y la forma de la
 configuración no cambia. De eso trata la construcción.
@@ -248,7 +246,7 @@ configuración no cambia. De eso trata la construcción.
   arriba.
 - **Pesos en los miembros.** Un pool no tiene peso por miembro. Use un
   [`<mix>`](../constructs/mix.md#top) dentro del pool — es lo mismo dicho en el idioma que el
-  pool ya habla, y es exacto en cada centena de miembros.
+  pool ya habla, y sus proporciones son exactas entre los miembros.
 
 ## Relacionado
 

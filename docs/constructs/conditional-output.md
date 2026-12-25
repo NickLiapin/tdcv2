@@ -489,12 +489,12 @@ Combine `==`, `&&`, `>=`, and `!(…)` in one line:
 `tdcv2 combined.tdc (6 rows)`
 
 ```
-Dorothy (Female, 36) — not male
-Tanner (Male, 10)
-Emily (Female, 32) — not male
-James (Male, 14)
-Regina (Female, 16) — not male
-Manuel (Male, 20) — adult male
+Joseph (Male, 36) — adult male
+Larry (Male, 10)
+Cornelius (Male, 32) — adult male
+Sandra (Female, 14) — not male
+Nicole (Female, 16) — not male
+Phillip (Male, 20) — adult male
 ```
 
 The `adult male` tag shows only when both conditions are true (`Gender == Male` and

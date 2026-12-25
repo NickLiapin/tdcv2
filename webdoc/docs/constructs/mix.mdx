@@ -153,9 +153,9 @@ mid    100
 high   100`}
 </Terminal>
 
-Three equal shares fit exactly into 300 rows, not into 100, so the split is exact in
-every 300 rows. Over 99 rows the same block gives 30 / 32 / 37: close to even, not
-exact. [`percent` on `text`](../generators/text.mdx#shares-that-dont-divide-evenly)
+Three equal shares fit into 30 rows, so the split is exact in every 30 rows. Over 100 rows
+the same block gives 33 / 33 / 34: one of the branches gets the extra row.
+[`percent` on `text`](../generators/text.mdx#shares-that-dont-divide-evenly)
 explains how long a window is.
 
 When you do supply one, it follows the **same grammar** as
@@ -168,7 +168,7 @@ leaves the third branch to soak up the remainder.
 ## A row keeps its branch when `count` changes
 
 `percent` is an exact count in every window of rows, not a coin flip per row. Ask for
-15% and every 100 rows hold exactly 15 rows from that branch. Which branch a row gets
+15% and every 20 rows hold exactly 3 rows from that branch. Which branch a row gets
 does not depend on `count`, so raising `count` adds rows at the end and leaves the
 earlier rows alone.
 
@@ -182,28 +182,25 @@ earlier rows alone.
 Run it at `count="10"`, then again at `count="100"`, and compare the first ten rows:
 
 <Terminal title="tdcv2 temp.tdc — the first ten rows, same seed">
-{`count=10    -1.76  3.70  -0.44  0.96  4.33  0.21  2.18  2.20  -3.16  668.59
-count=100   -1.76  3.70  -0.44  0.96  4.33  0.21  2.18  2.20  -3.16  668.59`}
+{`count=10    -1.76  3.70  -0.44  0.96  4.33  0.21  2.18  2.20  684.27  0.69
+count=100   -1.76  3.70  -0.44  0.96  4.33  0.21  2.18  2.20  684.27  0.69`}
 </Terminal>
 
-The rows are identical, including the spike in row ten. With the same seed, the 10-row
+The rows are identical, including the spike in row nine. With the same seed, the 10-row
 run is exactly the start of the 100-row run, and of a 1,000,000-row run too.
 
-The share is exact in every full hundred. A run that stops partway through a hundred gets
-the spikes that happen to fall in its part:
+The share is exact in every full 20 rows. A run that stops earlier is less than one row
+away from it:
 
 | `count` | spike rows | 15% of `count` |
 | ------: | ---------: | -------------: |
 | 10      | 1          | 1.5            |
-| 20      | 2          | 3.0            |
+| 20      | 3          | 3.0            |
 | 100     | 15         | 15.0           |
 | 1000    | 150        | 150.0          |
-| 1050    | 157        | 157.5          |
+| 1050    | 158        | 157.5          |
 
-Before 0.6.0, the shares were laid out over the whole run. A share was exact at any
-`count`, but a row's branch depended on `count`: at `count="10"` row two was a plain
-reading, and at `count="100"` it became a spike. Now the rows stay put when `count`
-changes, and the share is exact in every full hundred.
+
 
 [`anomaly`](../generators/number.mdx) on a generator is the other way to add outliers. It
 decides each row on its own, so its share is approximate at every `count`.
@@ -237,9 +234,8 @@ Platinum    30`}
 </Terminal>
 
 `180 + 90 + 30 = 300` — the whole paid subset, not a percentage of the full 1,000.
-Every 100 paid rows hold exactly 60 / 30 / 10. At `count="100"` there are only 30 paid
-rows, less than one window, so the split comes out close rather than exact
-(15 / 9 / 6). This is the heart of the hierarchical model; the full treatment, with
+Every 10 paid rows hold exactly 6 / 3 / 1, so the shares are exact in a short run too: at
+`count="100"` there are 30 paid rows, and they split 18 / 9 / 3. This is the heart of the hierarchical model; the full treatment, with
 nested levels, is in
 **[Hierarchical dependencies](../guides/hierarchical-dependencies.mdx)**.
 
@@ -280,8 +276,8 @@ error/fatal    330`}
 </Terminal>
 
 `2,310 + 660 + 330 = 3,300` — exactly the error subset. The inner split is exact in every
-100 error rows, so it needs a run with whole hundreds of them: at `count="100"` there are
-33 error rows, and they split 24 / 4 / 5.
+10 error rows. At `count="100"` there are 33 of them, and they split 24 / 6 / 3: the three
+full tens hold exactly 21 / 6 / 3, and the last three rows went to the first branch.
 
 The same holds one level out: a `<mix>` written inside a
 [`<switch>`](./switch.mdx#a-share-inside-a-branch) branch counts its shares among the rows
@@ -291,15 +287,15 @@ that branch matched, not over the run.
 
 The subset rule has an edge worth knowing before it costs you an afternoon. A
 percentage is a share of **the rows that reach the branch**, not a chance rolled
-for each row, and it is exact in every full window of those rows. When far fewer rows
-reach the branch than one window holds, the share becomes a sample: the branch may
-produce more than its share, or nothing at all.
+for each row, and it is exact in every full window of those rows. For shares in whole
+tens the window is 10 rows. When fewer rows reach the branch than one window holds, a
+small share may produce nothing at all.
 
 This config gives every record a diagnosis. Ten percent of each sex gets a
 diagnosis specific to that sex, and the rest get a general one:
 
 ```xml
-<env count="10" seed="hospital-3" local="en">
+<env count="10" seed="hospital-2" local="en">
     <sequence name="Gender">
         <gen type="text" value="Male,Female" percent="50,50"/>
     </sequence>
@@ -320,35 +316,32 @@ diagnosis specific to that sex, and the rest get a general one:
 </env>
 ```
 
-<Terminal title="tdcv2 diagnosis.tdc (count=10, seed=hospital-3)">
-{`Male,Otitis Media
-Male,Generalized Anxiety Disorder
-Female,Acne Vulgaris
-Male,Urethral Stricture
-Female,Social Anxiety Disorder
-Female,Rheumatoid Arthritis
-Female,Schizophrenia
-Female,Diabetic Retinopathy
-Male,Alcohol Use Disorder
-Male,Prostatic Abscess`}
+<Terminal title="tdcv2 diagnosis.tdc (count=10, seed=hospital-2)">
+{`Male,Abdominal Aortic Aneurysm
+Female,Chronic Sinusitis
+Female,Psoriasis
+Male,Peyronie Disease
+Female,Guillain-Barré Syndrome
+Female,Bladder Cancer
+Male,Dengue Fever
+Male,Contact Dermatitis
+Female,Obesity
+Male,Sepsis`}
 </Terminal>
 
-The male side came out heavy: `Urethral Stricture` on row 4 and `Prostatic Abscess` on
-row 10 come from `medical.diagnosisMale`, so two of the five male rows carry a male-specific
-diagnosis. The female side shows nothing from `medical.diagnosisFemale` — all five
-female rows carry general conditions.
+The male side got one specific diagnosis: `Peyronie Disease` on row 4 comes from
+`medical.diagnosisMale`. Nothing came from `medical.diagnosisFemale` — all five female rows
+carry general conditions.
 
 The data is right, the config is right, and the split is right. Count the rows on each
-side: **five**. Ten percent of five rows is **half a row**, and the run gave one side
-two and the other side none.
+side: **five**. Ten percent of five rows is **half a row**, and there is no such thing as
+half a row. One side got one, the other got none.
 
-:::danger[A share over a handful of rows is a sample, not a count.]
-`percent="10"` is exact in every 100 rows that reach the branch: 10 specific diagnoses,
-90 general ones, in shuffled order. Five rows are the start of that shuffled hundred, so
-they can hold none of the ten, one, or several, and the `seed` alone decides which. The
-run above is not unlucky. Keep the config and change only the seed: across 1,000 seeds,
-the male-specific diagnosis was missing from 56% of the runs, appeared once in 35%, and
-two or more times in 9%.
+:::danger[A share below one row is a lottery]
+`percent="10"` is exact in every 10 rows that reach the branch: one specific diagnosis and
+nine general ones, in shuffled order. Five rows are half of such a ten, so the specific
+diagnosis either falls in them or does not, and the `seed` alone decides. Across 2,000
+seeds it was in exactly half of the runs, and never there twice.
 
 Whenever a share is small, multiply it by the number of rows that will actually
 reach it. Below 1, the column is a lottery.
@@ -367,33 +360,28 @@ records`.
 
 ### The share sets the odds, not the count
 
-The same config, one number changed, measured over 1,000 seeds each. The rows requested
+The same config, one number changed, measured over 2,000 seeds each. The rows requested
 are out of five, the average number of male rows in ten:
 
 | `percent` | Rows requested | No male-specific diagnosis | One | Two or more |
 | :-------- | :------------- | -------------------------: | --: | ----------: |
-| `5`       | 0.25           | 76%                        | 21% | 3%          |
-| `9`       | 0.45           | 60%                        | 33% | 7%          |
-| `10`      | 0.5            | 56%                        | 35% | 9%          |
-| `11`      | 0.55           | 52%                        | 37% | 11%         |
-| `16`      | 0.8            | 40%                        | 39% | 21%         |
-| `20`      | 1.0            | 32%                        | 39% | 30%         |
+| `5`       | 0.25           | 75%                        | 25% | 0%          |
+| `9`       | 0.45           | 54%                        | 46% | 0%          |
+| `10`      | 0.5            | 50%                        | 50% | 0%          |
+| `11`      | 0.55           | 48%                        | 50% | 2%          |
+| `16`      | 0.8            | 33%                        | 52% | 15%         |
+| `20`      | 1.0            | 22%                        | 54% | 24%         |
 
-The odds move smoothly with the share, and no share makes a short run certain. Even
-`percent="20"`, which asks for exactly one of five rows, misses in about a third of the
-runs. The male rows are the start of a shuffled window of a hundred, and that window can
-put its specific diagnoses anywhere in it.
-
-Before 0.6.0, the shares were laid out over the rows of the run, so a share below one
-row was all or nothing: most shares gave 0 or 1 under every seed, and only a share of
-exactly half a row depended on the seed. Now every short run is a sample of a full
-window, so every small share depends on the seed.
+The odds move smoothly with the share. Even `percent="20"`, which asks for exactly one of
+five rows, misses in about one run in five: ten male rows hold two specific diagnoses, and
+both can fall in the second half of the ten.
 
 ### How to make it certain
 
-Give the branch a full window. A 10% share is exact in every 100 rows that reach it, so
-the male side needs 100 rows. At `count="200"` the 50/50 split gives exactly 100 male
-rows, and the male-specific branch takes exactly 10 of them, under every seed:
+Give the branch a full window. A 10% share is exact in every 10 rows that reach it, so
+the male side needs 10 rows. At `count="20"` the 50/50 split gives exactly 10 male rows,
+and exactly one of them gets the male-specific diagnosis, under every seed. The share stays
+just as exact from there on:
 
 <Terminal title="tdcv2 diagnosis.tdc (count=200, tallied by branch)">
 {`Male, specific        10
@@ -402,10 +390,8 @@ Female, specific      10
 Female, general       90`}
 </Terminal>
 
-A larger share alone does not make a short run certain; it only improves the odds. With
-`percent="20,80"` at `count="10"`, the male-specific diagnosis is still missing in about
-a third of the seeds. If a value must appear, make sure the rows that reach its branch add
-up to whole windows.
+A larger share alone does not make a short run certain; it only improves the odds. If a
+value must appear, make sure the rows that reach its branch add up to whole windows.
 
 ## Compound branches
 
@@ -436,7 +422,7 @@ refund: 8
 21`}
 </Terminal>
 
-Each branch built its own shape: `refund: 4` is the literal `refund: ` plus a
+Each branch built its own shape: `refund: 8` is the literal `refund: ` plus a
 [`number`](../generators/number.mdx) in `1..10`; `43 (flagged)` is a number in
 `41..100` followed by the literal ` (flagged)`; the third branch is a bare number
 with no wrapper at all. Fold the 100 rows by branch and the shares are still exact:

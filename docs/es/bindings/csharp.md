@@ -109,8 +109,8 @@ using Tdcv2.Quick;
 
 dynamic tdc = Quick.Tdc;
 
-tdc.person.lastName();                              // Price
-tdc.country.usa.finance.aba_routing();              // 119939949, con su dígito de control real
+tdc.person.lastName();                              // Harris
+tdc.country.usa.finance.aba_routing();              // 229939949, con su dígito de control real
 tdc.person.lastName.many(5);                        // cinco de ellos
 Quick.Seed("demo").locale("ru").person.lastName();  // fijado y en ruso
 ```

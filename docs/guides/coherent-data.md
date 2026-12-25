@@ -51,11 +51,11 @@ with `${{Brand}}`:
 `tdcv2 showroom.tdc`
 
 ```
-Subaru Legacy
-Chevrolet Tahoe
-Chevrolet Trailblazer
-Kia Sorento
-BMW i4
+Honda Odyssey
+Lexus LC
+Hyundai Accent
+Chevrolet Traverse
+Jeep Wrangler
 ```
 
 Every model belongs to its brand. And `common.vehicle.brand` is a **weighted** pack
@@ -145,7 +145,7 @@ sets ship for car makes, `food.cuisine`, `medical.specialtyCoherent`,
 - **Engine.** A config like this streams. The rows that name one address are numbered down
   the file, and memory does not grow with `count`.
 - **The shares of the child file hold too.** If `tone_warm.txt` is weighted 60/30/10, every
-  hundred rows that name it hold exactly 60, 30 and 10. The hundreds are counted over the
+  10 rows that name it hold exactly 6, 3 and 1. The tens are counted over the
   rows of one address, not over the whole column.
 
 ## The CSV cousin — `row` + `weight`

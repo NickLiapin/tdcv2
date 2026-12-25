@@ -57,17 +57,17 @@ las opciones de dónde tomar valores; el generador elige una al azar para cada f
 `tdcv2 color.tdc (count=6)`
 
 ```
-red
-green
-green
 blue
+green
 red
+red
+green
 red
 ```
 
 Sin `percent`, las opciones se reparten **por partes iguales**, y por partes iguales
 significa cantidades exactas, no un dado por fila. TDC reparte los valores en
-**ventanas**: con tres opciones, cada 300 filas contienen cada valor exactamente 100 veces,
+**ventanas**: con tres opciones, cada 30 filas contienen cada valor exactamente 10 veces,
 en un orden revuelto según el `seed`. El mismo `seed` siempre reproduce la misma
 secuencia. Los valores pueden repetirse libremente de una fila a otra (`green` dos veces
 arriba); si necesita que cada fila sea distinta, vea
@@ -75,8 +75,8 @@ arriba); si necesita que cada fila sea distinta, vea
 
 El valor de una fila nunca depende de `count`. Con la misma semilla, una ejecución de 6
 filas es exactamente las primeras seis filas de una de 6 000, así que una prueba corta le
-muestra cómo empieza la ejecución larga. El costo está en la última ventana: una ejecución
-que se detiene a mitad de una sale cerca de partes iguales, no exactamente igual. Vea
+muestra cómo empieza la ejecución larga. Una ejecución que se detiene a mitad de una ventana
+se aparta de las partes iguales en una o dos filas. Vea
 [Determinismo](../core-concepts/determinism.md#top).
 
 ¿Quiere las opciones en el orden estricto de la lista en vez de al azar? Agregue
@@ -95,9 +95,9 @@ que se detiene a mitad de una sale cerca de partes iguales, no exactamente igual
 ## Proporciones exactas con `percent`
 
 Esto es lo que distingue a `text` de un simple selector aleatorio. Agregue `percent` y
-cada 100 filas contienen los valores exactamente en esas proporciones. Lo aleatorio es
-solo el _orden_ dentro de cada centena — por eso `percent` y `order="sequential"` se
-excluyen (`TDC271`): recorrer la lista en orden ya fija qué valor recibe cada fila, y no
+los valores caen exactamente en esas proporciones: las que van en decenas enteras son exactas
+en cada 10 filas, y cualquier porcentaje entero, en cada 100. Lo aleatorio es solo el _orden_
+de las filas — por eso `percent` y `order="sequential"` se excluyen (`TDC271`): recorrer la lista en orden ya fija qué valor recibe cada fila, y no
 queda proporción que repartir.
 
 ```xml
@@ -112,14 +112,14 @@ Las filas salen revueltas:
 
 ```
 Hombre
-Mujer
+Hombre
 Hombre
 Mujer
-Hombre
 Mujer
+Hombre
 ```
 
-…pero cuente una centena completa y el reparto es exacto. Sobre `count="100"`:
+…pero cuéntelas y el reparto es exacto. Sobre `count="100"`:
 
 `tdcv2 gender.tdc (count=100, tallied)`
 
@@ -128,25 +128,20 @@ Hombre   60
 Mujer    40
 ```
 
-Exactamente 60 `Hombre` y 40 `Mujer` — no «como 60 %», sino 60. Cada centena completa
-contiene el mismo reparto, así que 1 000 filas dan 600 y 400, y 1 000 000 de filas dan
-600 000 y 400 000. Solo el orden depende de la semilla.
+Exactamente 60 `Hombre` y 40 `Mujer` — no «como 60 %», sino 60. Cada diez filas mantienen el
+mismo reparto, así que 50 filas dan 30 y 20, 250 filas dan 150 y 100, y 1 000 000 de filas
+dan 600 000 y 400 000. Solo el orden depende de la semilla.
 
-Entre dos centenas completas el reparto es cercano, no exacto: 250 filas dan 149 `Hombre`
-y 101 `Mujer`. Las primeras 200 filas contienen 120 y 80, y las últimas 50 son la mitad de
-la centena siguiente.
-
-Antes de 0.6.0, el reparto era exacto con cualquier `count`, porque las proporciones se
-acomodaban sobre toda la ejecución. Eso hacía que cada fila dependiera de `count`:
-cambiarlo revolvía la columna desde la primera fila. Ahora una ejecución corta es el
-comienzo de una larga, y el reparto es exacto en cada centena completa.
+Las proporciones múltiplos de cinco son exactas en cada 20 filas. Los demás porcentajes
+enteros, como `percent="37,63"`, son exactos en cada 100, y dentro de la centena, después de
+cada diez filas, se desvían más o menos una fila, dos como máximo.
 
 ### Proporciones que no dividen parejo
 
-Tres proporciones iguales son 33.33 % cada una, y ningún bloque de 100 filas puede
+Tres proporciones iguales son 33.33 % cada una, y ningún bloque de 10 filas puede
 contener eso exactamente. Así que la ventana crece hasta que cada proporción cabe en un
-número entero de filas. Para tres proporciones iguales la ventana es de 300 filas, y cada
-valor ocupa exactamente 100 de ellas:
+número entero de filas. Para tres proporciones iguales la ventana es de 30 filas, y cada
+valor ocupa exactamente 10 de ellas:
 
 ```xml
 <sequence name="Grade">
@@ -154,25 +149,26 @@ valor ocupa exactamente 100 de ellas:
 </sequence>
 ```
 
-`tdcv2 grade.tdc (count=300, tallied)`
+`tdcv2 grade.tdc (count=30, tallied)`
 
 ```
-A   100
-B   100
-C   100
+A   10
+B   10
+C   10
 ```
 
-La misma configuración sobre 100 filas da 38 / 32 / 30, porque 100 filas son un tercio de
-la ventana. Si necesita un reparto exacto en cada centena, escriba las proporciones como
-porcentajes enteros: `percent="34,33,33"` da exactamente 34 / 33 / 33 sobre 100 filas.
+100 filas no se dividen entre tres, así que ahí la misma configuración da 33 / 34 / 33: la
+fila que sobra le toca a uno de los valores, y la semilla decide a cuál. Para elegirlo usted,
+escriba las proporciones como porcentajes enteros: `percent="34,33,33"` da exactamente
+34 / 33 / 33 con cualquier semilla.
 
 > [!NOTE]
 > **Cuánto mide una ventana**
 >
 > Reduzca las proporciones a los enteros más pequeños con la misma razón y súmelos: `60,40`
 > se vuelve `3,2` (suma 5), tres proporciones iguales se vuelven `1,1,1` (suma 3). Si la suma
-> es 100 o menos, la ventana es el múltiplo de 100 más pequeño que la suma divide: 100 filas
-> para `60,40`, 300 para tres proporciones iguales. Si la suma pasa de 100, la ventana es la
+> es 100 o menos, la ventana es el múltiplo de 10 más pequeño que la suma divide: 10 filas
+> para `60,40`, 30 para tres proporciones iguales. Si la suma pasa de 100, la ventana es la
 > suma misma: `percent="46,"` sobre cinco valores significa `46` y cuatro proporciones de
 > `13.5`, y la ventana es de 200 filas.
 
@@ -194,24 +190,24 @@ bronze   20
 
 ### Cantidades pequeñas
 
-Una ejecución más corta que una ventana es una muestra de esa ventana, y una muestra puede
-salir desbalanceada. Con `percent="50,50"` y `count="3"`, las tres filas son las primeras
-tres de una centena revuelta que contiene 50 de cada valor:
+Un archivo corto mantiene las proporciones igual que uno largo: 20 filas con
+`percent="50,30,20"` son exactamente 10, 6 y 4. Una ejecución de menos de diez filas sí puede
+salir desbalanceada, porque es una parte de una decena. Con `percent="50,50"` y `count="3"`,
+las tres filas son las primeras tres de una decena revuelta que contiene 5 de cada valor:
 
 `tdcv2 coin.tdc (value=Heads,Tails percent=50,50 count=3)`
 
 ```
 Heads
-Tails
 Heads
+Tails
 ```
 
 Aquí el reparto es `2 + 1`. Con otras semillas es `1 + 2`, y en más o menos una ejecución
-de cada cuatro las tres filas llevan el mismo valor.
+de cada seis las tres filas llevan el mismo valor.
 
-La muestra importa sobre todo cuando la proporción es **pequeña**. `percent="10"` sobre 5
-filas pide media fila. En 2 000 semillas, el valor raro faltó en el 57 % de las
-ejecuciones, apareció una vez en el 34 %, y dos veces o más en el resto. Una opción rara
+Esto importa sobre todo cuando la proporción es **pequeña**. `percent="10"` sobre 5 filas
+pide media fila, y el valor raro aparece solo en la mitad de las ejecuciones. Una opción rara
 puede desaparecer por completo de una ejecución corta mientras la configuración se ve
 correcta. Multiplique la proporción por la cantidad de filas antes de confiar en ella; el
 ejemplo resuelto está en
@@ -256,7 +252,8 @@ vacías, los números que sí están deben sumar **a lo más** 100.
 
 Cuando la secuencia tiene un [`parent`](../core-concepts/sequences.md#top), los
 porcentajes se cuentan entre las filas del **subconjunto filtrado**, no de toda la
-ejecución: cada 100 filas del subconjunto contienen las proporciones exactas. Esa es la
+ejecución, y ahí son tan exactos como en un archivo entero: `70,30` en cada 10 filas del
+subconjunto. Esa es la
 clave de las dependencias jerárquicas — un reparto de «70 % Soldado / 30 % Capitán» que
 aplica solo a los hombres, por ejemplo. Vea
 **[Dependencias jerárquicas](../guides/hierarchical-dependencies.md#top)**.

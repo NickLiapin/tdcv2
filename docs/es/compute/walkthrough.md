@@ -60,8 +60,8 @@ productos y elija el último dígito para que el total caiga en un múltiplo de 
 `tdcv2 routing.tdc`
 
 ```
-057718756
-116763299
+087718755
+056763294
 013800336
 102259746
 ```

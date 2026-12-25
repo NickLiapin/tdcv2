@@ -42,12 +42,12 @@ returns the value stored under that key. Unlike
 ```
 US -> USD
 FR -> EUR
+US -> USD
 DE -> EUR
-DE -> EUR
+JP -> JPY
 FR -> EUR
 US -> USD
-FR -> EUR
-US -> USD
+DE -> EUR
 ```
 
 > [!NOTE]
@@ -354,20 +354,21 @@ of the male records, whatever share of the run turns out to be male.
 ```
 female -> influenza
 male -> influenza
+male -> influenza
+male -> influenza
 female -> influenza
 male -> influenza
 female -> influenza
 female -> influenza
-male -> influenza
-female -> influenza
-female -> influenza
+male -> prostatitis
 female -> influenza
 ```
 
-Three records are male, and none of them carries the male-specific diagnosis. The share is
-exact in every 100 male records, and three records are only the start of that hundred.
-Raise the count until the branch matches whole hundreds, and the ratio is exact — 20% of
-the male records, whatever the run size:
+Five records are male, and one of them carries the male-specific diagnosis — twenty percent
+of five. The share has to be exact in every 10 male records, and five are half of a ten, so
+another seed can give two or none. Raise the count until the male records add up to whole
+tens, and the ratio is exact: at `count="20"` there are 10 of them, and exactly two get the
+diagnosis. The same over 200 rows:
 
 `tdcv2 clinic.tdc (count=200, tallied)`
 
@@ -383,11 +384,11 @@ Not "about twenty" — the count is the same on every seed, because 200 rows hol
 > [!CAUTION]
 > **The denominator is small, so a small share can vanish**
 >
-> At `count="10"` the branch matches only a handful of records, and those records are the
-> start of a shuffled hundred. They can carry none of its twenty `prostatitis` values, or
-> several. Across 1,000 seeds of the config above, `prostatitis` was missing from 34% of
-> the runs. Write `10%` instead and it is missing from 58%, and the run looks like the
-> config never worked.
+> At `count="10"` the branch matches only a handful of records, and those records are a part
+> of a shuffled ten. They can carry neither of its two `prostatitis` values, or both. Across
+> 2,000 seeds of the config above, `prostatitis` was missing from 22% of the runs. Write
+> `10%` instead and it is missing from half of them, and the run looks like the config never
+> worked.
 >
 > Multiply the share by the number of rows the branch will match. Below 1, the column is
 > a lottery — and `check` does that multiplication for you, warning with
@@ -459,14 +460,14 @@ the sex, and for one sex only, on the region.
 `tdcv2 ids.tdc`
 
 ```
-male/north -> M-156
-female/south -> FS-340
-male/north -> M-177
-male/north -> M-129
-female/south -> FS-371
+female/north -> FN-223
+female/north -> FN-213
+female/north -> FN-221
+male/south -> M-129
+female/north -> FN-262
 male/south -> M-148
-male/south -> M-176
-female/north -> FN-257
+female/south -> FS-358
+male/north -> M-132
 ```
 
 A male record never reaches the inner switch. A female one reads `Region` and takes the

@@ -81,9 +81,8 @@ nothing on.
 The branches are dealt in windows of rows, the same way as
 [`percent` on `text`](text.mdx#exact-proportions-with-percent): every 100 rows that
 reach the choice hold exactly 70 / 20 / 10, in shuffled order. A row's branch never
-depends on `count`, so a 10-row run is exactly the start of a 1,000-row run. A run that
-stops partway through a hundred comes out close to the shares rather than exact: 250
-rows give 173 / 48 / 29.
+depends on `count`, so a 10-row run is exactly the start of a 1,000-row run. Shares in
+whole tens are already exact in every 10 rows: 250 rows give exactly 175 / 50 / 25.
 
 To count the rows that reach each choice, the engine works through the column in row
 order and builds the **whole column at once**. It does this automatically the moment a
@@ -217,8 +216,7 @@ DB-6071`}
 [named alphabets](symbol.mdx#named-alphabets-with-alphabet), you can hold exact
 shares across scripts. Here 70% of the codes take a Cyrillic prefix and 30% take a
 Latin one — a deliberate Unicode/localization example, showing that the exact-percentage
-machinery is script-agnostic. Ten rows are the start of a hundred, so they show a
-sample of the split, 8 and 2 under this seed:
+machinery is script-agnostic. Ten rows hold exactly 7 Cyrillic prefixes and 3 Latin ones:
 
 ```xml
 <gen type="advanced_regex" value="(?%{70:\a{cyrillic.ru.upper}{2};30:\a{latin.upper}{2}})-[0-9]{4}"/>
@@ -255,8 +253,8 @@ B   100`}
 </Terminal>
 
 80% of the 100 `A` rows gives 80 `AX`; the other 20% gives 20 `AY`. The inner split is
-exact in every 100 rows that reach it. At `count="100"` only 50 rows do, and they split
-35 / 15. This
+exact in every 10 rows that reach it: at `count="100"` 50 rows do, and they split
+40 / 10. This
 "percentages within a subset" behavior matches TDC's
 [sequence-hierarchy](../core-concepts/sequences.mdx) philosophy exactly.
 
@@ -304,7 +302,7 @@ M-B    60`}
 </Terminal>
 
 The 40/60 split is measured against the **100 filtered rows**, not the full 200, and it
-is exact in every 100 of them.
+is exact in every 10 of them.
 
 ## Captures and backreferences
 
@@ -449,7 +447,7 @@ code=A-4173`}
 </Terminal>
 
 The row order is shuffled deterministically by `seed`; the totals are exact in every
-full hundred.
+10 rows.
 
 ## Practical examples
 

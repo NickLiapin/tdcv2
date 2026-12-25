@@ -283,10 +283,10 @@ Llame a una dirección como a cualquier generador
 `tdcv2 people.tdc (4 filas)`
 
 ```
-Justin Reyes
-David Pratt
-Chase Wheeler
-Cayden Campbell
+Brandon Jarvis
+Seth Kennedy
+Joseph Suarez
+James Jensen
 ```
 
 La dirección `person.lastName` es simplemente el archivo `en/person/lastName.txt` dentro
@@ -331,8 +331,9 @@ Un paquete no se limita a una lista plana. También puede ser:
 
 - una lista **ponderada** — cada valor sale tan a menudo como dice su frecuencia real,
   repartido por ventanas de filas como con [`percent`](../generators/text.md#top). Con pesos
-  del tamaño de un censo la ventana es tan larga que en la práctica es una elección
-  aleatoria por peso;
+  del tamaño de un censo la ventana es más larga que cualquier ejecución normal, pero las
+  proporciones también se mantienen dentro de ella: cada conteo se aparta de su frecuencia en
+  una o dos filas;
 - un pequeño **generador** en el DSL — una plantilla de
   [`regex`](../generators/regex.md#top), un nombre armado a partir de listas vecinas, o un
   [`<mix>`](../reference/tags.md#top) que reparte por porcentaje exacto.

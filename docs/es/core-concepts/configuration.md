@@ -248,9 +248,9 @@ Ejecútelo dos veces: idéntico byte por byte.
 `tdcv2 names.tdc   (run 1  |  run 2)`
 
 ```
-Michael    Michael
-Marcus     Marcus
-Phillip    Phillip
+Austin     Austin
+Eduardo    Eduardo
+William    William
 ```
 
 Cambie la semilla para obtener un conjunto distinto pero igual de estable. La historia
@@ -272,9 +272,9 @@ anteriores producen nombres en inglés sin configuración adicional.
 `tdcv2 names.tdc  (local=en)`
 
 ```
-Michael
-Marcus
-Phillip
+Austin
+Eduardo
+William
 ```
 
 Cambiar el locale es lo que hace que el mismo diseño produzca datos en otro idioma: una

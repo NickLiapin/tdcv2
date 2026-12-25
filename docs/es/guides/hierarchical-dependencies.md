@@ -53,15 +53,15 @@ declaradas de forma independiente:
 ```
 Russia: Moscow
 France: Moscow
+Russia: Paris
 France: Paris
-France: Paris
-France: Paris
+France: Moscow
+Russia: Paris
 Russia: Moscow
 France: Paris
-Russia: Paris
 ```
 
-Cada campo tira su propio dado. Las filas 2 y 8 son el problema: **France: Moscow
+Cada campo tira su propio dado. Las filas 2, 3, 5 y 6 son el problema: **France: Moscow
 y Russia: Paris** — Moscú en Francia, París en Rusia. Para una prueba que verifica que
 «la ciudad pertenece al país», esos datos son basura, y entre más filas, más pares
 imposibles.
@@ -86,12 +86,12 @@ corresponde:
 ```
 Russia: Moscow
 France: Lyon
-France: Paris
-France: Paris
-France: Paris
 Russia: Kazan
 France: Lyon
+France: Lyon
 Russia: Moscow
+Russia: Kazan
+France: Paris
 ```
 
 La columna `Country` es la misma (mismo [`seed`](../core-concepts/determinism.md#top)),
@@ -159,20 +159,19 @@ género de la fila. Dos generadores de nombres, cada uno bajo su propio `parent`
 `tdcv2 demo.tdc`
 
 ```
-Mujer: Michelle
-Hombre: Derek
-Mujer: Lisa
-Hombre: Edward
-Hombre: Xavier
-Hombre: Zackary
-Hombre: Ian
-Mujer: Monica
+Mujer: Therese
+Mujer: Tanya
+Hombre: Louis
+Hombre: William
+Hombre: Wyatt
+Hombre: Zachary
+Mujer: Betty
+Hombre: Joseph
 ```
 
-- `Gender` con `count="8"` produce 5 `Hombre` + 3 `Mujer`. Ocho filas son el comienzo de
-  una ventana de 100 que contiene exactamente 60 + 40, así que una ejecución corta sale
-  cerca de 60/40 en vez de exacta — vea [`percent`](../core-concepts/determinism.md#top).
-  Con `count="100"` son exactamente 60 + 40.
+- `Gender` con `count="8"` produce 5 `Hombre` + 3 `Mujer`. Un reparto 60/40 es
+  exacto en cada 10 filas, 6 + 4, y ocho filas son una parte de esa decena — vea
+  [`percent`](../core-concepts/determinism.md#top).
 - `MaleName` se llena **solo** en las filas masculinas (la plantilla
   `person.male.firstName` toma valores del diccionario masculino); en las filas
   femeninas queda vacío.
@@ -198,16 +197,16 @@ aplicará a las filas filtradas:
 `tdcv2 demo.tdc  (first 10 rows)`
 
 ```
-RU -> [Yes]
-US -> []
-US -> []
-US -> []
-US -> []
 RU -> [No]
 US -> []
 RU -> [No]
 US -> []
+US -> []
+RU -> [No]
+RU -> [No]
+US -> []
 RU -> [Yes]
+US -> []
 ```
 
 En las filas US, `FootballFan` queda vacío — el generador nunca se dispara ahí.
@@ -221,8 +220,8 @@ Contando las 200 filas, columna por columna:
 
 El reparto 30/70 se midió contra las **100** filas RU — «el 30 % de los rusos son
 aficionados», no «el 30 % de las 200 filas» (lo cual daría 60 `Yes`). El reparto es
-exacto en cada 100 filas RU. Con `count="100"` hay 50 filas RU, la mitad de una ventana
-así, y salen cercanas en vez de exactas: 17 `Yes` + 33 `No`.
+exacto en cada 10 filas RU, así que se mantiene también en una ejecución corta: con
+`count="100"` hay 50 filas RU, y son exactamente 15 `Yes` + 35 `No`.
 
 ### Variación — otro reparto, el mismo subconjunto
 
@@ -297,12 +296,12 @@ usa la forma sin valor:
 ```
 US | New York 78249
 UK |
+US | New York 57932
 UK |
 UK |
+US | Chicago 53976
+US | New York 41341
 UK |
-US | New York 53976
-UK |
-US | Chicago 19038
 ```
 
 `USZip` se dispara en cada fila US y en ninguna otra — `parent="USCity.New York"` lo
@@ -341,7 +340,7 @@ automáticamente las filas donde ese hijo nunca se disparó, sin ninguna verific
 explícita del padre:
 
 ```xml
-<env count="8" seed="demo">
+<env count="10" seed="demo">
     <sequence name="Country"><gen type="text" value="RU,US" percent="50,50"/></sequence>
     <sequence name="FootballFan" parent="Country.RU"><gen type="text" value="Yes,No" percent="30,70"/></sequence>
 </env>
@@ -354,14 +353,16 @@ explícita del padre:
 `tdcv2 demo.tdc`
 
 ```
+RU No
+US
+RU No
+US
+US
+RU No
+RU No
+US
 RU Yes BUY
 US
-US
-US
-US
-RU No
-US
-RU No
 ```
 
 La marca ` BUY` se imprime solo donde `FootballFan == Yes`. Las filas US tienen un
@@ -390,7 +391,7 @@ padre no toma ninguna rama, ni siquiera la que no tiene condición:
 ```
 RU South
 US
-US
+RU South
 US
 US
 RU North
@@ -439,16 +440,16 @@ menor que el suyo**:
 `tdcv2 tree.tdc`
 
 ```
-1,0,Hernandez
-2,1,Burgess
-3,1,Logan
-4,1,Lee
-5,3,Garrett
-6,5,Davenport
-7,5,Crawford
-8,7,Harris
-9,7,Davila
-10,7,Knight
+1,0,Thomas
+2,1,Castro
+3,1,Martinez
+4,1,Patrick
+5,3,Arnold
+6,5,Enriquez
+7,5,Ramirez
+8,7,Wood
+9,7,Bowers
+10,7,Franklin
 ```
 
 Se lee como `id, parent_id, autor`. `Back` es cuántas filas hacia arriba se engancha este

@@ -45,10 +45,10 @@ Un paquete plano se elige de manera **uniforme**: `Smith` tan seguido como `Zabr
 La vida real no es así: más de 2,4 millones de estadounidenses se apellidan `Smith`. Un
 paquete ponderado arregla esto: cada valor sale en proporción a su peso, repartido por
 ventanas de filas igual que
-[`percent`](../generators/text.md#proporciones-exactas-con-percent). Con los conteos de
-un censo la ventana es tan larga como la suma de los pesos, así que en la práctica es una
-elección aleatoria por peso. Pesos pequeños como `60` y `40` se repiten exactos
-cada 100 filas. Hay dos maneras de suministrar los pesos.
+[`percent`](../generators/text.md#proporciones-exactas-con-percent). Pesos pequeños
+como `60` y `40` son exactos en cada 10 filas. Con los conteos de un censo la ventana es tan
+larga como la suma de los pesos, pero las proporciones también se mantienen dentro de ella:
+cada conteo se aparta de su frecuencia en una o dos filas. Hay dos maneras de suministrar los pesos.
 
 ### Cuerpo integrado — `weighted: true`
 
@@ -82,8 +82,8 @@ unas 2000 veces, el 2,02 % que su peso representa entre esas mil:
 `tdcv2 surnames.tdc --seed beta (100 000 filas)`
 
 ```
-Smith      1999
-Johnson    1573
+Smith      2020
+Johnson    1601
 Williams   1345
 ```
 
@@ -237,7 +237,7 @@ Este no es un ejemplo inventado: es el paquete que trae TDC en
 ### Porcentajes exactos dentro de un generador — `<mix>` + `percent`
 
 Un [`<mix>`](../reference/tags.md#distribuciones-y-selección) con `percent` funciona
-dentro de un generador, y el reparto es **exacto** en cada 100 filas. Por ejemplo, el
+dentro de un generador, y el reparto es **exacto**. Por ejemplo, el
 60 % de las personas recibe **dos** apellidos y el 40 % recibe **uno**:
 
 ```text
@@ -269,7 +269,7 @@ Ruiz
 ```
 
 A lo largo de 100 filas, exactamente 60 llevan dos apellidos y 40 llevan uno: la
-proporción se reparte por ventanas de 100 filas, como cualquier `percent`, no al azar. Cuando la
+proporción se reparte por ventanas, como cualquier `percent`, no al azar. Cuando la
 dirección de un paquete lleva `${{…}}`, las ventanas se cuentan sobre las filas que nombran ese
 paquete.
 

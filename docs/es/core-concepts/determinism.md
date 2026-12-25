@@ -80,10 +80,10 @@ veces seguidas**: la salida es idéntica, byte por byte.
 
 ```
 ejecución 1            ejecución 2
-Michael #2004          Michael #2004
-Marcus #2900           Marcus #2900
-Phillip #2771          Phillip #2771
-Christopher #5951      Christopher #5951
+Austin #2004           Austin #2004
+Eduardo #2900          Eduardo #2900
+William #2771          William #2771
+Melvin #5951           Melvin #5951
 ```
 
 Nada se corre de lugar. Misma semilla, misma configuración, mismo resultado: eso es
@@ -97,10 +97,10 @@ reproducible. La misma configuración, solo con `seed="alpha"`:
 `tdcv2 demo.tdc  (seed=alpha)`
 
 ```
-Louis #1695
-Stanley #8152
-Parker #8337
-Roy #3363
+Daniel #1695
+Benjamin #8152
+Tanner #8337
+Jacob #3363
 ```
 
 Así es como se mantienen lado a lado varios conjuntos de datos independientes pero
@@ -132,9 +132,9 @@ reproduce dentro del mismo día y se corre de lugar después:
 
 ```
 --now 2026-04-23      --now 2027-04-23
-Michael 1959-02-24    Michael 1960-02-24
-Marcus 2008-09-22     Marcus 2009-09-22
-Phillip 1960-04-09    Phillip 1961-04-09
+Austin 1959-02-24     Austin 1960-02-24
+Eduardo 2008-09-22    Eduardo 2009-09-22
+William 1960-04-09    William 1961-04-09
 ```
 
 Los nombres son idénticos: un nombre sale solo de la semilla. Los cumpleaños se movieron,
@@ -181,12 +181,12 @@ primeras de `count="6"`:
 
 ```
 count=3        count=6
-Michael        Michael
-Marcus         Marcus
-Phillip        Phillip
+Austin         Austin
+Eduardo        Eduardo
+William        William
+               Melvin
+               Albert
                Christopher
-               Harrison
-               Nicholas
 ```
 
 `count` no _desplaza_ los datos, solo continúa la misma serie. Así que puede depurar con
@@ -198,18 +198,20 @@ Con la misma semilla, una ejecución de 1000 filas equivale exactamente a las pr
 filas de una ejecución de un millón. Si depura una configuración con 10 filas, la ejecución
 grande empieza con esas mismas 10 filas.
 
-**Cómo se mantienen las partes.** TDC reparte los valores por ventanas de filas.
+**Cómo se mantienen las partes.** TDC reparte los valores por ventanas. Una ventana son
+varias filas seguidas que contienen las partes exactas, en un orden mezclado.
 
-- Con porcentajes enteros la ventana es de 100 filas. Cada 100 filas contienen las partes
-  exactas: con `percent="60,40"` son exactamente 60 y 40, en un orden mezclado dentro de
-  la ventana.
-- Una lista de tres valores sin `percent` tiene una ventana de 300 filas, y cada valor
-  aparece 100 veces en ella.
-- Si `count` es múltiplo de la ventana, las partes son exactas. Si no lo es, en la última
-  ventana, incompleta, son aproximadas. La columna `Gender`
-  [de más abajo](#percent--proporciones-exactas) pide 60 y 40; con `seed="demo"`, 250
-  filas salen 147 y 103 en lugar de 150 y 100, y las seis primeras son tres y tres: una
-  simple muestra aleatoria.
+- Con partes en decenas enteras la ventana es de 10 filas: con `percent="60,40"`, cada 10
+  filas contienen exactamente 6 y 4.
+- Con partes múltiplos de cinco es de 20 filas: con `percent="75,25"` son 15 y 5.
+- Con los demás porcentajes enteros es de 100 filas. Dentro de esa centena las partes
+  también se mantienen: después de cada diez filas se desvían más o menos una fila, y nunca
+  más de dos.
+- Una lista de tres valores sin `percent` tiene una ventana de 30 filas, 10 para cada valor.
+
+Solo queda al azar la última parte de la ejecución, la que tiene menos de diez filas. La
+columna `Gender` [de más abajo](#percent--proporciones-exactas) pide 60 y 40: 250 filas son
+exactamente 150 y 100, y de 255 la semilla decide cómo se reparten las cinco últimas.
 
 El prefijo se ve en las propias filas. Con `percent="34,33,33"` y `seed="demo"`, una
 ejecución de cuatro filas es el comienzo de una de ocho:
@@ -217,12 +219,14 @@ ejecución de cuatro filas es el comienzo de una de ocho:
 `tdcv2 grade.tdc  —  count=4 y count=8`
 
 ```
-count=4:   B C A A
-count=8:   B C A A C C C B
+count=4:   A A C B
+count=8:   A A C B A B C B
 ```
 
-**Nombres y ciudades con frecuencias de los packs.** Su ventana es enorme, así que en la
-práctica es una elección aleatoria por peso: los nombres frecuentes salen más a menudo.
+**Nombres y ciudades con frecuencias de los packs.** Su ventana es enorme, a menudo más larga
+que toda la ejecución, pero las partes también se mantienen dentro de ella. En 10 000 filas,
+un nombre frecuente sale con una o dos filas de diferencia respecto a su parte. Un nombre al
+que en una ejecución así le toca menos de una fila puede aparecer o no: lo decide la semilla.
 
 **Las excepciones dependen de `count` por definición:**
 
@@ -244,12 +248,12 @@ de la fila actual, no. La misma configuración renderizada como
 
 ```
 count=3            count=6
-1/3: Michael       1/6: Michael
-2/3: Marcus        2/6: Marcus
-3/3: Phillip       3/6: Phillip
-                   4/6: Christopher
-                   5/6: Harrison
-                   6/6: Nicholas
+1/3: Austin        1/6: Austin
+2/3: Eduardo       2/6: Eduardo
+3/3: William       3/6: William
+                   4/6: Melvin
+                   5/6: Albert
+                   6/6: Christopher
 ```
 
 `_total` reporta honestamente `3` frente a `6`: por definición, se trata de toda la
@@ -258,8 +262,9 @@ ejecución.
 ## `percent` — proporciones exactas
 
 Agregue `percent` a un generador [`text`](../generators/text.md#top) (o a un `<mix>`) y las
-partes caen **exactamente**: cada ventana de 100 filas contiene cada valor justo tantas
-veces como dice su porcentaje. La aleatoriedad queda solo en el _orden_ de las filas.
+partes caen **exactamente**. Las partes en decenas enteras son exactas en cada 10 filas, y
+cualquier porcentaje entero, en cada 100. La aleatoriedad queda solo en el _orden_ de las
+filas.
 
 ```xml
 <sequence name="Gender">
@@ -273,10 +278,10 @@ semilla):
 `tdcv2 gender.tdc  —  first rows`
 
 ```
-Mujer
+Hombre
+Hombre
 Hombre
 Mujer
-Hombre
 Mujer
 Hombre
 ```
@@ -290,9 +295,9 @@ Hombre   60
 Mujer    40
 ```
 
-Exactamente 60 y 40, no «como 60 %». Cada 100 filas más repiten el reparto, así que
-1000 filas son 600 y 400. Las seis primeras filas de arriba, tres y tres, muestran lo que
-es una ejecución más corta que la ventana: una muestra de ella.
+Exactamente 60 y 40, no «como 60 %». Cada 10 filas mantienen ese reparto, así que 50 filas
+son 30 y 20, y 1000 son 600 y 400. Solo queda al azar una parte de la decena: entre las seis
+primeras filas de arriba hay cuatro hombres y dos mujeres.
 
 ### Máscaras cortas — la lista de porcentajes puede ser más corta que la de valores
 
@@ -315,30 +320,30 @@ reparte entre los espacios en blanco).
 
 ### Partes que no se dividen de forma pareja
 
-Tres calificaciones iguales son 33.33 % cada una, y un tercio de 100 no es un número
+Tres calificaciones iguales son 33.33 % cada una, y un tercio de 10 no es un número
 entero. Por eso la ventana crece hasta que cada parte es entera: tres partes iguales se
-repiten cada 300 filas, 100 cada una.
+repiten cada 30 filas, 10 cada una.
 
 ```xml
 <sequence name="Grade"><gen type="text" value="A,B,C" percent=",,"/></sequence>
 ```
 
-`tdcv2 grade.tdc  (count=300)`
+`tdcv2 grade.tdc  (count=30)`
 
 ```
-A   100
-B   100
-C   100
+A   10
+B   10
+C   10
 ```
 
-Con 100 filas esa ventana solo está llena en un tercio, así que los conteos son
-aproximados: 31, 38 y 31 con `seed="demo"`. Si necesita un reparto exacto en cada 100
-filas, escriba números enteros: `percent="34,33,33"` da 34, 33 y 33.
+100 filas no se dividen entre tres, así que ahí salen 33, 34 y 33 con `seed="demo"`. La fila
+que sobra le toca a uno de los tres valores, y la semilla decide a cuál. Para elegirlo usted,
+escriba números enteros: `percent="34,33,33"` da 34, 33 y 33 con cualquier semilla.
 
 La regla general: TDC reduce las partes a los enteros más pequeños con la misma
 proporción. Si suman 100 o menos, la ventana es el mínimo común múltiplo de esa suma y
-100; si suman más, la ventana es la propia suma. `percent="12.5,87.5"` es 1 a 7, así que
-su ventana es de 200 filas.
+10; si suman más, la ventana es la propia suma. `percent="12.5,87.5"` es 1 a 7, que suman 8,
+así que su ventana es de 40 filas.
 
 Las partes enteras explícitas se comportan igual de literalmente:
 
@@ -354,12 +359,13 @@ silver    30
 bronze    20
 ```
 
-### Conteos pequeños — una muestra de la ventana
+### Conteos pequeños
 
-Una ejecución más corta que la ventana es una muestra de ella. Con `percent="50,50"` en la
-columna `Gender` y `count="3"`, la mayoría de las semillas dan dos de un valor y uno del
-otro, y algunas dan los tres iguales, como `seed="3"`. La parte se asienta a medida que la
-ejecución crece, y vuelve a ser exacta en cada múltiplo de 100 filas.
+Un archivo corto mantiene las partes igual que uno largo: 20 filas con `percent="50,30,20"`
+son exactamente 10, 6 y 4. Solo una ejecución de menos de diez filas puede salir
+desequilibrada, porque es una parte de una decena. Con `percent="50,50"` en la columna
+`Gender` y `count="3"`, la mayoría de las semillas dan dos de un valor y uno del otro, y más
+o menos una de cada seis da los tres iguales, como `seed="3"`.
 
 ### Dentro de un subconjunto — `percent` con un padre
 
@@ -372,10 +378,9 @@ por grupo. Ese es el fundamento de las
 Las proporciones dentro de una rama `if=`, de un `<case>` de `<switch>` o de un `<case>` de
 `<mix>` se cuentan igual, sobre las filas que toma esa rama.
 
-Las filas de un grupo se cuentan de arriba abajo en el archivo, y las proporciones son exactas
-en **cada centenar seguido**: las primeras 100 filas del grupo, las 100 siguientes, y así
-sucesivamente. Con `percent="33,33,34"`, cualquiera de esos centenares contiene exactamente 33,
-33 y 34, sin importar cuántas filas del archivo abarque.
+Las filas de un grupo se cuentan de arriba abajo en el archivo, y las reglas son las mismas
+que para un archivo entero: `70,30` es exacto en cada 10 filas del grupo y `33,33,34` en cada
+100, sin importar cuántas filas del archivo abarquen.
 
 ### En `<mix>`
 

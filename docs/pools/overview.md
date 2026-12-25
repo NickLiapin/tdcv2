@@ -44,14 +44,14 @@ them exist before the first patient does. `<pool>` is that table.
 `tdcv2 clinic.tdc`
 
 ```
-Blanca -> Dr. Travis Stewart, room 100
-Alison -> Dr. Thomas Lin, room 186
-Lora -> Dr. Abraham Mitchell, room 148
-Phyllis -> Dr. Wesley Henderson, room 154
-Hannah -> Dr. Thomas Lin, room 186
-Linda -> Dr. Thomas Lin, room 186
-Helene -> Dr. Wesley Henderson, room 154
-Cynthia -> Dr. Travis Stewart, room 100
+Patsy -> Dr. Louis King, room 100
+Carissa -> Dr. Frank Chambers, room 186
+Christine -> Dr. Morgan Wagner, room 148
+Kathryn -> Dr. Thomas Lopez, room 154
+Hazel -> Dr. Frank Chambers, room 186
+Juanita -> Dr. Frank Chambers, room 186
+Lori -> Dr. Thomas Lopez, room 154
+Rebecca -> Dr. Louis King, room 100
 ```
 
 > [!NOTE]
@@ -188,9 +188,8 @@ as it does at the top level. Thirty percent of the doctors are surgeons:
 </pool>
 ```
 
-The share applies to the **members**, not to the rows. It is exact in every hundred of them,
-so thirty of these doctors are surgeons. A pool of ten is only a sample of the same share: it
-holds three surgeons on average, two or five with another seed. How often the surgeons are
+The share applies to the **members**, not to the rows. It is exact in every 10 of them,
+so thirty of these doctors are surgeons, and a pool of ten would hold exactly three. How often the surgeons are
 seen depends on how the rows draw — and on [`filter`](filter.md#top), which is what turns "thirty
 of the doctors are surgeons" into "patients who need a surgeon get one".
 

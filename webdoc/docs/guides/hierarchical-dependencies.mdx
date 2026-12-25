@@ -59,7 +59,7 @@ Russia: Moscow
 France: Paris`}
 </Terminal>
 
-Each field rolls its own dice. Rows 2 and 8 are the problem: **France: Moscow
+Each field rolls its own dice. Rows 2, 3, 5 and 6 are the problem: **France: Moscow
 and Russia: Paris** — Moscow in France, Paris in Russia. For a test that checks that
 the city belongs to its country, that data is garbage, and the more rows you generate,
 the more impossible pairs you get.
@@ -161,10 +161,9 @@ Female: Betty
 Male: Joseph`}
 </Terminal>
 
-- `Gender` at `count="8"` yields 5 `Male` + 3 `Female`. Eight rows are the start of a
-  window of 100 that holds exactly 60 + 40, so a short run comes out close to 60/40
-  rather than exact — see [`percent`](../core-concepts/determinism.mdx). At
-  `count="100"` it is exactly 60 + 40.
+- `Gender` at `count="8"` yields 5 `Male` + 3 `Female`. A 60/40 split is exact in every 10
+  rows, 6 + 4, and eight rows are a part of such a ten — see
+  [`percent`](../core-concepts/determinism.mdx).
 - `MaleName` is filled **only** on male rows (the `person.male.firstName` template
   draws from the male dictionary); on female rows it's empty.
 - `FemaleName` works symmetrically: it's filled only on female rows.
@@ -208,9 +207,9 @@ rows, column by column:
 | `FootballFan` among **US** rows | 100 empty          |
 
 The 30/70 split was measured against the **100** RU rows — "30% of Russians are fans",
-not "30% of all 200 rows" (which would be 60 `Yes`). The split is exact in every 100 RU
-rows. At `count="100"` there are 50 RU rows, half of such a window, and they come out
-close instead: 17 `Yes` + 33 `No`.
+not "30% of all 200 rows" (which would be 60 `Yes`). The split is exact in every 10 RU
+rows, so it holds in a short run too: at `count="100"` there are 50 RU rows, and they are
+exactly 15 `Yes` + 35 `No`.
 
 ### Variation — a different split, same subset
 

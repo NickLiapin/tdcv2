@@ -178,10 +178,10 @@ rows.get(0).get("First"); // "Alexander"
 - **Fields that agree.** A column can depend on another: a first name on the gender, a city
   on the country, a diagnosis on the age. Faker produces each field on its own, so keeping a
   row consistent is code you write yourself.
-- **Exact shares.** `percent="60,40"` over 1,000 rows gives 600 and 400 on every run: every
-  100 rows hold exactly 60 and 40. A last part shorter than 100 rows comes close to the
-  shares, and the seed decides which way. Shares nest: a 30% split inside the male rows is
-  exact in every 100 male rows.
+- **Exact shares.** `percent="60,40"` over 1,000 rows gives 600 and 400 on every run, and over
+  20 rows it gives 12 and 8: every 10 rows hold exactly 6 and 4. Shares such as `37,63` are
+  exact in every 100 rows and a row or two off inside them. Shares nest: a 30% split inside
+  the male rows is exact in every 10 male rows.
 - **The same file, every time.** The seed fixes every value. All five implementations
   produce identical bytes, and a shared test suite in
   [`fixtures/cross-language/`](https://github.com/NickLiapin/tdcv2/tree/main/fixtures/cross-language)

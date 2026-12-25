@@ -59,8 +59,8 @@ data.write_file("users.csv")
 ```python
 from tdcv2 import tdc
 
-tdc.person.lastName()                             # Price
-tdc.country.usa.finance.aba_routing()             # 119939949, с настоящей контрольной цифрой
+tdc.person.lastName()                             # Harris
+tdc.country.usa.finance.aba_routing()             # 229939949, с настоящей контрольной цифрой
 tdc.person.lastName.many(5)                       # сразу пять
 tdc.seed("demo").locale("ru").person.lastName()   # закреплено и по-русски
 ```

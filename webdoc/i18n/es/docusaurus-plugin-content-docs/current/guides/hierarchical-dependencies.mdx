@@ -62,7 +62,7 @@ Russia: Moscow
 France: Paris`}
 </Terminal>
 
-Cada campo tira su propio dado. Las filas 2 y 8 son el problema: **France: Moscow
+Cada campo tira su propio dado. Las filas 2, 3, 5 y 6 son el problema: **France: Moscow
 y Russia: Paris** — Moscú en Francia, París en Rusia. Para una prueba que verifica que
 «la ciudad pertenece al país», esos datos son basura, y entre más filas, más pares
 imposibles.
@@ -165,10 +165,9 @@ Mujer: Betty
 Hombre: Joseph`}
 </Terminal>
 
-- `Gender` con `count="8"` produce 5 `Hombre` + 3 `Mujer`. Ocho filas son el comienzo de
-  una ventana de 100 que contiene exactamente 60 + 40, así que una ejecución corta sale
-  cerca de 60/40 en vez de exacta — vea [`percent`](../core-concepts/determinism.mdx).
-  Con `count="100"` son exactamente 60 + 40.
+- `Gender` con `count="8"` produce 5 `Hombre` + 3 `Mujer`. Un reparto 60/40 es
+  exacto en cada 10 filas, 6 + 4, y ocho filas son una parte de esa decena — vea
+  [`percent`](../core-concepts/determinism.mdx).
 - `MaleName` se llena **solo** en las filas masculinas (la plantilla
   `person.male.firstName` toma valores del diccionario masculino); en las filas
   femeninas queda vacío.
@@ -215,8 +214,8 @@ Contando las 200 filas, columna por columna:
 
 El reparto 30/70 se midió contra las **100** filas RU — «el 30 % de los rusos son
 aficionados», no «el 30 % de las 200 filas» (lo cual daría 60 `Yes`). El reparto es
-exacto en cada 100 filas RU. Con `count="100"` hay 50 filas RU, la mitad de una ventana
-así, y salen cercanas en vez de exactas: 17 `Yes` + 33 `No`.
+exacto en cada 10 filas RU, así que se mantiene también en una ejecución corta: con
+`count="100"` hay 50 filas RU, y son exactamente 15 `Yes` + 35 `No`.
 
 ### Variación — otro reparto, el mismo subconjunto
 

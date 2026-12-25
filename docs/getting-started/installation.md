@@ -244,9 +244,9 @@ From the repository root, `./run demo.tdc` is the shortest of them all.
 `tdcv2 demo.tdc`
 
 ```
-David, age 59
-David, age 18
-Alice, age 53
+Bob, age 59
+Carol, age 18
+Emma, age 53
 ```
 
 > [!IMPORTANT]
@@ -272,10 +272,10 @@ value, the way a faker does — no file, no `<env>`, one call:
 ```typescript
 import { tdc } from 'tdcv2';
 
-tdc.person.lastName(); // Price
-tdc.person.male.firstName(); // Mark
+tdc.person.lastName(); // Harris
+tdc.person.male.firstName(); // Arthur
 tdc.common.finance.iban(); // DE62299399441396459682
-tdc.country.usa.finance.aba_routing(); // 119939949 — with its real check digit
+tdc.country.usa.finance.aba_routing(); // 229939949 — with its real check digit
 tdc.lang.ru.person.lastName(); // after `tdcv2 pack add ru`
 ```
 
@@ -284,10 +284,10 @@ tdc.lang.ru.person.lastName(); // after `tdcv2 pack add ru`
 ```python
 from tdcv2 import tdc
 
-tdc.person.lastName()                  # Price
-tdc.person.male.firstName()            # Mark
+tdc.person.lastName()                  # Harris
+tdc.person.male.firstName()            # Arthur
 tdc.common.finance.iban()              # DE62299399441396459682
-tdc.country.usa.finance.aba_routing()  # 119939949 — with its real check digit
+tdc.country.usa.finance.aba_routing()  # 229939949 — with its real check digit
 tdc.lang.ru.person.lastName()          # after `tdcv2 pack add ru`
 ```
 
@@ -298,10 +298,10 @@ import io.github.nickliapin.tdc.quick.Quick;
 
 Quick tdc = Quick.tdc();
 
-tdc.get("person.lastName");          // Price
-tdc.get("person.male.firstName");    // Mark
+tdc.get("person.lastName");          // Harris
+tdc.get("person.male.firstName");    // Arthur
 tdc.get("common.finance.iban");      // DE62299399441396459682
-tdc.get("usa.finance.aba_routing");  // 119939949 — with its real check digit
+tdc.get("usa.finance.aba_routing");  // 229939949 — with its real check digit
 tdc.get("ru.person.lastName");       // after `java -jar tdcv2-cli.jar pack add ru`
 ```
 
@@ -312,10 +312,10 @@ using Tdcv2.Quick;
 
 dynamic tdc = Quick.Tdc;
 
-tdc.person.lastName();                  // Price
-tdc.person.male.firstName();            // Mark
+tdc.person.lastName();                  // Harris
+tdc.person.male.firstName();            // Arthur
 tdc.common.finance.iban();              // DE62299399441396459682
-tdc.country.usa.finance.aba_routing();  // 119939949 — with its real check digit
+tdc.country.usa.finance.aba_routing();  // 229939949 — with its real check digit
 tdc.lang.ru.person.lastName();          // after `tdcv2 pack add ru`
 ```
 
@@ -326,10 +326,10 @@ use tdcv2::quick::Quick;
 
 let mut tdc = Quick::new();
 
-tdc.get("person.lastName")?;          // Price
-tdc.get("person.male.firstName")?;    // Mark
+tdc.get("person.lastName")?;          // Harris
+tdc.get("person.male.firstName")?;    // Arthur
 tdc.get("common.finance.iban")?;      // DE62299399441396459682
-tdc.get("usa.finance.aba_routing")?;  // 119939949 — with its real check digit
+tdc.get("usa.finance.aba_routing")?;  // 229939949 — with its real check digit
 tdc.get("ru.person.lastName")?;       // after `tdcv2 pack add ru`
 ```
 

@@ -15,6 +15,22 @@ page — is tracked in that implementation's own changelog:
 
 ## [Unreleased]
 
+### Fixed
+
+- **Shares were far off in files shorter than 100 rows**
+  ([#78](https://github.com/NickLiapin/tdcv2/issues/78)). A share was exact on every hundred
+  rows and a random sample inside it, so 20 rows of `percent="50,50"` could come out 13 and 7.
+  Now shares in whole tens are exact in every 10 rows, multiples of five in every 20, three
+  equal shares in every 30, and any whole-number percents in every 100, where every ten rows
+  in between are about one row off and two at the most. The same holds for `text`, `<mix>`,
+  a `file` list, `weight=`, the lengths of `repeat=`, a pack that keeps shares, a weighted
+  choice in `advanced_regex`, the members of a pool, and every share inside a group or a
+  branch. A weighted pack such as names or cities, whose counts add up to more than any run,
+  strayed by up to 35 rows in 10,000 for a common value; now it is within two or three. A run
+  is still the start of a longer one. **Values of columns with shares change once.**
+- **Python: `anomaly_flag` on a repeating column whose row drew no values** printed `false` on
+  the streaming engines, where the other four print nothing. Values are unchanged.
+
 ## [0.7.0] — 2026-12-23
 
 ### Fixed

@@ -88,18 +88,18 @@ Pase la carpeta de datos al ejecutar, con `--data-path`:
 tdcv2 example.tdc --data-path ./data
 ```
 
-**Resultado.** Cada línea recibe una parte igual: cinco líneas salen 20 veces cada una
-en cada 100 filas, en orden barajado. Una ejecución corta es una muestra de eso, así que
-una línea puede repetirse (`Monterrey` salió dos veces):
+**Resultado.** Cada línea recibe una parte igual: cinco líneas salen 2 veces cada una
+en cada 10 filas, en orden barajado. Por eso incluso entre cinco filas una línea puede
+repetirse (`Monterrey` salió dos veces):
 
 `tdcv2 example.tdc --data-path ./data --seed s`
 
 ```
+Mérida
 Guadalajara
 Monterrey
-Monterrey
-Puebla
 Tijuana
+Monterrey
 ```
 
 Las líneas vacías se omiten en modo lista. Una CELDA vacía en modo columna es otra cosa y se rechaza: omitirla sacaría la fila entera del conjunto, así que las proporciones del propio archivo dejarían de ser las de la corrida. Rellénela, quite la fila o apunte `column=` a una columna completa. Para respetar el orden estricto del archivo
@@ -149,11 +149,11 @@ los valores vienen solo de la columna `email`:
 `tdcv2 example.tdc --data-path ./data`
 
 ```
+lucia.martinez@example.com
 carlos.fernandez@example.com
-lucia.martinez@example.com
-juan.garcia@example.com
-lucia.martinez@example.com
 maria.rodriguez@example.com
+maria.rodriguez@example.com
+lucia.martinez@example.com
 ```
 
 ## `column` — por nombre o por número
@@ -175,11 +175,11 @@ automáticamente y los valores empiezan desde la segunda línea:
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-carlos.fernandez@example.com
+lucia.martinez@example.com
 lucia.martinez@example.com
 juan.garcia@example.com
-lucia.martinez@example.com
-maria.rodriguez@example.com
+carlos.fernandez@example.com
+juan.garcia@example.com
 ```
 
 ### Por número (empezando en 1)
@@ -200,9 +200,9 @@ para omitir la línea de encabezado:
 ```
 Martínez
 Martínez
-Martínez
-Rodríguez
-Rodríguez
+García
+Fernández
+García
 ```
 
 El mismo archivo con `column="3"` lee la tercera columna, `email` — los mismos datos que
@@ -217,11 +217,11 @@ encabezado que reconocer, y sin eso la palabra `email` misma se sortea como un v
 `tdcv2 example.tdc (column="3" header="true")`
 
 ```
-carlos.fernandez@example.com
+lucia.martinez@example.com
 lucia.martinez@example.com
 juan.garcia@example.com
-lucia.martinez@example.com
-maria.rodriguez@example.com
+carlos.fernandez@example.com
+juan.garcia@example.com
 ```
 
 ### Casos límite
@@ -293,10 +293,10 @@ correctamente:
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-carlos.fernandez@example.com
+lucia.martinez@example.com
 lucia.martinez@example.com
 juan.garcia@example.com
-lucia.martinez@example.com
+carlos.fernandez@example.com
 ```
 
 ### Barra vertical
@@ -310,7 +310,7 @@ Un archivo cuyas columnas se separan con `|` se lee con `delimiter="pipe"`:
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-carlos.fernandez@example.com
+lucia.martinez@example.com
 lucia.martinez@example.com
 juan.garcia@example.com
 ```
@@ -326,7 +326,7 @@ Un archivo separado por tabuladores se lee con `delimiter="tab"` (o `delimiter="
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-carlos.fernandez@example.com
+lucia.martinez@example.com
 lucia.martinez@example.com
 juan.garcia@example.com
 ```
@@ -353,11 +353,11 @@ aparece en la salida:
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-first_name
 Lucía
-María
 Lucía
 Juan
+María
+first_name
 ```
 
 **Con `header="true"`** — la primera línea se descarta y quedan solo valores reales:
@@ -369,11 +369,11 @@ Juan
 `tdcv2 example.tdc --data-path ./data`
 
 ```
+Lucía
+Lucía
 Juan
-Lucía
-María
-Lucía
-María
+Carlos
+Juan
 ```
 
 ### Cuándo no hace falta `header`
@@ -395,8 +395,8 @@ y distintos valores de `column` leen distintas celdas de esa línea. Una clave s
 archivos distintos la rechaza `check`: un enlace es una línea de UN archivo, así que no hay
 línea que pertenezca a ambos.
 
-**Sin `row`** — tres generadores independientes, así que los registros no cuadran (María
-con el apellido de Juan, Lucía en la ciudad de otro):
+**Sin `row`** — tres generadores independientes, así que los registros no cuadran (Lucía
+con el apellido Rodríguez, Juan en la ciudad de otro):
 
 ```xml
 <sequence name="User">
@@ -411,11 +411,11 @@ con el apellido de Juan, Lucía en la ciudad de otro):
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-María García — Mérida
-Lucía Fernández — Monterrey
-Carlos Rodríguez — Puebla
-Carlos Fernández — Monterrey
-Carlos Rodríguez — Mérida
+Lucía Rodríguez — Puebla
+Juan Martínez — Mérida
+María Rodríguez — Puebla
+María Fernández — Guadalajara
+Lucía Martínez — Monterrey
 ```
 
 **Con `row="user"`** — los tres campos vienen de una misma línea, así que cada registro
@@ -473,16 +473,16 @@ Mochila,Bolsos,45.00,80
 
 ```
 Café | Bebidas | 4.50
-Café | Bebidas | 4.50
 Bolígrafo | Oficina | 1.10
+Café | Bebidas | 4.50
 ```
 
 La cuota es exacta en una ventana de filas cuya longitud deciden los pesos. Reducidos a
 sus menores números enteros, `500,1200,80` quedan en `25,60,4`, que suman 89, así que la
-ventana es de 8 900 filas: cada 8 900 filas contienen exactamente 2 500 `Bolígrafo`,
-6 000 `Café` y 400 `Mochila`. Los recuentos reales suelen hacer la ventana mucho más
-larga que la ejecución, y entonces cada fila se comporta como una elección aleatoria
-ponderada.
+ventana es de 890 filas: cada 890 filas contienen exactamente 250 `Bolígrafo`, 600 `Café` y
+40 `Mochila`. Los recuentos reales suelen hacer la ventana mucho más larga que la ejecución,
+pero las proporciones también se mantienen dentro de ella: las veces que sale una línea se
+apartan de su peso en una o dos filas.
 
 **Nota sobre el motor.** Sin `weight`, un grupo ligado corre en cualquier motor. **Con
 `weight`**, la configuración siempre corre en el motor en memoria: un motor de streaming

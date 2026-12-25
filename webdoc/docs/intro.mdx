@@ -98,7 +98,7 @@ once, and `<block>` lays out every row: `${{First}}` inserts a column, and
 2,Kimberly Moss,kimberly.moss@example.com,Female,free
 3,Albert Schmidt,albert.schmidt@example.com,Male,free
 4,Max Ortega,max.ortega@example.com,Male,free
-5,Emily Anderson,emily.anderson@example.com,Female,free
+5,Emily Anderson,emily.anderson@example.com,Female,free`}
 </Terminal>
 
 Every first name matches its row's gender, and every email is built from that row's name.
@@ -114,8 +114,8 @@ cut -d, -f4 customers.csv | tail -n +2 | sort | uniq -c
  400 Male
 ```
 
-`percent="60,40"` over 1,000 rows gives 600 and 400 on every run: TDC deals exactly 60 and
-40 in every 100 rows instead of relying on independent random draws. Replace
+`percent="60,40"` over 1,000 rows gives 600 and 400 on every run: TDC deals exactly 6 and
+4 in every 10 rows instead of relying on independent random draws. Replace
 the `<block>`, and the same rows come out as [CSV, JSON, SQL, or another
 format](guides/output-formats.mdx).
 
@@ -336,7 +336,7 @@ error checking, completion and navigation. See
 ## What TDC does
 
 - **Deterministic allocation.** [`percent="60,40"`](reference/attributes.mdx) deals
-  exactly 60 and 40 in every 100 rows instead of relying on independent random draws, and
+  exactly 6 and 4 in every 10 rows instead of relying on independent random draws, and
   a short run is the beginning of a long one.
 
 - **[Hierarchical dependencies](guides/hierarchical-dependencies.mdx).** A field can

@@ -206,22 +206,20 @@ dos veces:
 
 - Dos de los ocho médicos son cirujanos, porque `percent="25,75"` se aplica a los
   **miembros**.
-- Dos de los diez pacientes necesitan un cirujano, porque `percent="30,70"` se aplica a
-  las **filas**. Son poblaciones distintas, y cada proporción es exacta en cada centena
-  propia: 100 miembros, 100 filas. Ocho miembros y diez filas son solo el comienzo de una
-  centena así, por lo que las dos proporciones aquí son muestras: dos de ocho es la
-  proporción, dos de diez se acerca a ella.
+- Tres de los diez pacientes necesitan un cirujano, porque `percent="30,70"` se aplica a
+  las **filas**. Son poblaciones distintas, y cada proporción se cuenta sobre la suya:
+  `25,75` es exacta en cada 20 miembros, `30,70` en cada 10 filas.
 - Un paciente que necesita un cirujano recibe uno, porque `filter="role == Needs"` acota
   los candidatos.
 - El teléfono siempre pertenece a la ciudad nombrada, porque la clínica es un registro que
   el médico lleva consigo.
 
-Un pool pequeño es una muestra de su ventana, así que otra semilla puede volver cirujano
-a un médico, a tres o a ninguno. Si es a ninguno, el primer paciente que necesita un
-cirujano no tiene candidato, y la ejecución se detiene con un error que nombra esa fila.
-Con `seed="s5"` esta configuración se detiene en la fila 3: _pool "Doctors": no member
-satisfies filter="role == Needs" for row 3_. Un pool de 100 médicos contiene exactamente
-25 cirujanos con cualquier semilla.
+Ocho médicos son una parte de una ventana de 20, así que otra semilla puede volver cirujano
+a un médico o a tres y, más o menos con una semilla de cada cien, a ninguno. Entonces el
+primer paciente que necesita un cirujano no tiene candidato, y la ejecución se detiene con un
+error que nombra esa fila. Con `seed="s221"` esta configuración se detiene en la fila 1:
+_pool "Doctors": no member satisfies filter="role == Needs" for row 1_. Un pool de 20 médicos
+contiene exactamente cinco cirujanos con cualquier semilla.
 
 Añada un cuarto nivel — una región a la que pertenece cada clínica — y la forma de la
 configuración no cambia. De eso trata la construcción.
@@ -236,7 +234,7 @@ configuración no cambia. De eso trata la construcción.
   arriba.
 - **Pesos en los miembros.** Un pool no tiene peso por miembro. Use un
   [`<mix>`](../constructs/mix.mdx) dentro del pool — es lo mismo dicho en el idioma que el
-  pool ya habla, y es exacto en cada centena de miembros.
+  pool ya habla, y sus proporciones son exactas entre los miembros.
 
 ## Relacionado
 

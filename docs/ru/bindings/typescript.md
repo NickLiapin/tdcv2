@@ -48,10 +48,10 @@ console.log(tdc.toString());
 
 ```
 Пол,Имя
-Женщина,Людмила
-Мужчина,Андрей
-Женщина,Вера
-Мужчина,Игорь
+Мужчина,Анатолий
+Мужчина,Артём
+Мужчина,Ефим
+Женщина,Александра
 ```
 
 Переопределение из кода — эти значения бьют `<env>`:
@@ -162,24 +162,24 @@ const tdc = new TDC({
   </tdc>`,
 });
 
-console.log(tdc.getAt(0)); // женская строка
-console.log(tdc.getAt(1)); // мужская строка
+console.log(tdc.getAt(0)); // мужская строка
+console.log(tdc.getAt(3)); // женская строка
 ```
 
 `node objects.js`
 
 ```
 {
-  Gender: 'Женщина',
+  Gender: 'Мужчина',
   Person: { Code: '7541' },
-  MaleName: undefined,
-  FemaleName: 'Людмила'
+  MaleName: 'Анатолий',
+  FemaleName: undefined
 }
 {
-  Gender: 'Мужчина',
-  Person: { Code: '1506' },
-  MaleName: 'Андрей',
-  FemaleName: undefined
+  Gender: 'Женщина',
+  Person: { Code: '0945' },
+  MaleName: undefined,
+  FemaleName: 'Александра'
 }
 ```
 
@@ -203,8 +203,8 @@ console.log(tdc.getAt(1)); // мужская строка
 ```ts
 import { tdc } from "tdcv2";
 
-tdc.person.lastName(); // Price
-tdc.country.usa.finance.aba_routing(); // 119939949, с настоящей контрольной цифрой
+tdc.person.lastName(); // Harris
+tdc.country.usa.finance.aba_routing(); // 229939949, с настоящей контрольной цифрой
 tdc.person.lastName.many(5); // сразу пять
 tdc.seed("demo").locale("ru").person.lastName(); // закреплено и по-русски
 ```

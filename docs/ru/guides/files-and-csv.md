@@ -80,16 +80,16 @@ tdcv2 example.tdc --data-path ./data
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-Omsk
-Moscow
 Perm
+Moscow
+Omsk
 Perm
 Kazan
 ```
 
-У каждой строки равная доля: пять строк выходят по 20 раз в каждой сотне, в перемешанном
-порядке. Короткий прогон — это часть такой сотни, поэтому строка может повториться (`Perm`
-выпал дважды). Пустые строки пропускаются. Чтобы читать строго в порядке файла, добавьте
+У каждой строки равная доля: пять строк выходят по 2 раза в каждых 10 строках вывода, в
+перемешанном порядке. Поэтому и среди пяти строк одна может повториться (`Perm` выпал
+дважды). Пустые строки пропускаются. Чтобы читать строго в порядке файла, добавьте
 `order="sequential"` — тогда строки выдаются ровно в том порядке, в каком идут в
 файле (см. [Маски и регистр](masks-and-case.md#top)).
 
@@ -111,10 +111,10 @@ Kazan
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-anna.orlova@example.com
+grigori.ivanov@example.com
 grigori.ivanov@example.com
 anna.orlova@example.com
-boris.petrov@example.com
+vera.sidorova@example.com
 anna.orlova@example.com
 ```
 
@@ -136,10 +136,10 @@ anna.orlova@example.com
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-Sidorova
-Petrov
-Petrov
+Ivanov
+Ivanov
 Orlova
+Sidorova
 Orlova
 ```
 
@@ -199,10 +199,10 @@ note: For CSV files, use a header name like column="email" or a 1-based index li
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-anna.orlova@example.com
+grigori.ivanov@example.com
 grigori.ivanov@example.com
 anna.orlova@example.com
-boris.petrov@example.com
+vera.sidorova@example.com
 ```
 
 `delimiter` принимает один символ или имя-алиас — `comma` (по умолчанию),
@@ -233,11 +233,11 @@ CSV. Этот шаг пропускают чаще всего. Независи�
 `tdcv2 example.tdc --data-path ./data`
 
 ```
-Vera Petrov — Moscow
-Anna Orlova — Kazan
-Boris Sidorova — Omsk
-Boris Ivanov — Kazan
-Boris Petrov — Omsk
+Grigori Petrov — Perm
+Anna Ivanov — Omsk
+Boris Petrov — Perm
+Boris Sidorova — Moscow
+Grigori Ivanov — Kazan
 ```
 
 **С общим `row="user"`** — каждый генератор с этим же ключом читает **одну и ту
@@ -275,9 +275,9 @@ Anna Orlova — Moscow
 приходят вместе с ним. Добавьте [`weight="колонка"`](../generators/file.md#top) на
 одно из полей группы — и строка выбирается взвешенным жребием по этой колонке, а
 остальные поля по-прежнему читают из той же выбранной строки. Как и разбивка
-[`percent`](../generators/text.md#top), квота точна в окне строк; при реальных частотах это
-окно обычно длиннее запуска, и тогда каждая строка ведёт себя как взвешенный жребий
-([какой длины окно](../generators/file.md#взвешенные-строки--row--weight)). Пусть `data/catalog.csv` будет:
+[`percent`](../generators/text.md#top), квота точна в окне строк. При реальных частотах это
+окно обычно длиннее запуска, но доли держатся и внутри него: количество расходится с
+частотой на одну-две строки ([какой длины окно](../generators/file.md#взвешенные-строки--row--weight)). Пусть `data/catalog.csv` будет:
 
 ```text
 name,category,price,sales

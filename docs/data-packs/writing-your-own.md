@@ -45,10 +45,10 @@ A plain pack is drawn from **uniformly**: `Smith` comes up as often as `Zabrowsk
 Real life isn't like that — over 2.4 million Americans are named `Smith`. A weighted
 pack fixes that: each value comes up in proportion to its weight, dealt in windows of
 rows the same way as
-[`percent`](../generators/text.md#exact-proportions-with-percent). With census counts
-the window is as long as the sum of the weights, so in practice this is a random choice
-by weight. Small weights such as `60` and `40` repeat exactly every 100
-rows. There are two ways to supply the weights.
+[`percent`](../generators/text.md#exact-proportions-with-percent). Small weights such as
+`60` and `40` are exact in every 10 rows. With census counts the window is as long as the
+sum of the weights, but the shares hold inside it too: each count is within a row or two of
+its frequency. There are two ways to supply the weights.
 
 ### Inline body — `weighted: true`
 
@@ -82,8 +82,8 @@ Across 100,000 rows, each surname shows up in proportion to its weight — `Smit
 `tdcv2 surnames.tdc --seed beta (100,000 rows)`
 
 ```
-Smith      1999
-Johnson    1573
+Smith      2020
+Johnson    1601
 Williams   1345
 ```
 
@@ -225,7 +225,7 @@ collide and hand you `Juan Juan`.
 ### Exact percentages inside a generator — `<mix>` + `percent`
 
 A [`<mix>`](../reference/tags.md#distributions-and-choice) with `percent` works inside
-a generator, and the split is **exact** in every 100 rows. Say 60% of people get **two**
+a generator, and the split is **exact**. Say 60% of people get **two**
 surnames and 40% get **one**:
 
 ```text
@@ -257,7 +257,7 @@ Ruiz
 ```
 
 Over 100 rows, exactly 60 carry two surnames and 40 carry one: the split is dealt in
-windows of 100 rows, like any `percent`, rather than left to chance. When the address of a
+windows, like any `percent`, rather than left to chance. When the address of a
 pack holds `${{…}}`, the windows are counted over the rows that name that pack.
 
 **Engine note.** The streaming engine deals that share row by row like any other, so a

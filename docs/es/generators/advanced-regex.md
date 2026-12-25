@@ -89,8 +89,8 @@ Las ramas se reparten en ventanas de filas, igual que
 [`percent` en `text`](text.md#proporciones-exactas-con-percent): cada 100 filas que
 llegan a la elección contienen exactamente 70 / 20 / 10, en orden revuelto. La rama de una
 fila nunca depende de `count`, así que una ejecución de 10 filas es exactamente el
-comienzo de una de 1 000. Una ejecución que se detiene a mitad de una centena sale cerca
-de las proporciones, no exacta: 250 filas dan 173 / 48 / 29.
+comienzo de una de 1 000. Las proporciones en decenas enteras ya son exactas en cada 10
+filas: 250 filas dan exactamente 175 / 50 / 25.
 
 Para contar las filas que llegan a cada elección, el motor recorre la columna en orden de
 filas y construye **toda la columna de una vez**. Lo hace automáticamente en cuanto
@@ -224,9 +224,9 @@ Un reparto ponderado simple sobre códigos latinos:
 `tdcv2 mixed.tdc`
 
 ```
-FZ-3994
-YHZ-8189
-LR-5860
+FZY-9944
+YH-4818
+LRG-8608
 YA-9009
 WTR-3189
 BB-9487
@@ -238,8 +238,8 @@ DB-6071
 participaciones exactas entre distintas escrituras. Aquí el 70% de los códigos toma un
 prefijo cirílico y el 30% uno latino — un ejemplo deliberado de
 Unicode/localización, que muestra que la maquinaria de porcentajes exactos es
-independiente de la escritura. Diez filas son el comienzo de una centena, así que muestran
-una muestra del reparto: 8 y 2 con esta semilla:
+independiente de la escritura. En diez filas hay exactamente 7 prefijos cirílicos y 3
+latinos:
 
 ```xml
 <gen type="advanced_regex" value="(?%{70:\a{cyrillic.ru.upper}{2};30:\a{latin.upper}{2}})-[0-9]{4}"/>
@@ -248,9 +248,9 @@ una muestra del reparto: 8 y 2 con esta semilla:
 `tdcv2 unicode.tdc (count=10)`
 
 ```
-ЁЯ-3994
-YH-4818
-НФ-5860
+FZ-3994
+ЮИ-4818
+LR-5860
 ЮА-9009
 WT-8318
 ВВ-9487
@@ -280,8 +280,8 @@ B   100
 ```
 
 El 80% de las 100 filas `A` son 80 `AX`; el 20% son 20 `AY`. El reparto interno es exacto
-en cada 100 filas que llegan a él. Con `count="100"` solo llegan 50, y se reparten
-35 / 15. Este comportamiento de
+en cada 10 filas que llegan a él: con `count="100"` llegan 50, y se reparten
+40 / 10. Este comportamiento de
 «porcentajes dentro de un subconjunto» coincide exactamente con la filosofía de
 [jerarquía de secuencias](../core-concepts/sequences.md#top) de TDC.
 
@@ -334,7 +334,7 @@ M-B    60
 ```
 
 El reparto 40/60 se mide contra las **100 filas filtradas**, no contra las 200
-completas, y es exacto en cada centena de ellas.
+completas, y es exacto en cada 10 de ellas.
 
 ## Capturas y retrorreferencias
 
@@ -383,13 +383,13 @@ imprime el fijo `XX` (`count="8"`):
 
 ```
 EW-XX
-VG-XX
-KP-KP
-WA-XX
+VG-VG
+KP-XX
+WA-WA
 TR-XX
 BB-BB
-DA-DA
-HG-XX
+DA-XX
+HG-HG
 ```
 
 **Una retrorreferencia puede vivir dentro de una rama.** Donde se tomó la rama
@@ -404,12 +404,12 @@ HG-XX
 
 ```
 B-
+A5-A5
 B-
-A8-A8
-B-
+A5-A5
 B-
 A4-A4
-A1-A1
+B-
 ```
 
 No es un `if` completo, pero ya es un vínculo lógico útil: una parte del string puede
@@ -428,9 +428,9 @@ como texto literal en una rama, hay que escaparlos (`count="6"`):
 
 ```
 B
-B
 A;}:
 B
+A;}:
 B
 A;}:
 ```
@@ -484,16 +484,16 @@ Primeras filas, con la corrida de 100 filas repartida exactamente en 70 `A` / 30
 `tdcv2 code.tdc (primeras filas de 100)`
 
 ```
-code=B-1270
+code=A-1270
 code=B-3982
-code=B-7621
+code=A-7621
 code=A-1633
 code=A-3561
 code=A-4173
 ```
 
 El orden de las filas se baraja de forma determinista según el `seed`; los totales son
-exactos en cada centena completa.
+exactos en cada 10 filas.
 
 ## Ejemplos prácticos
 
@@ -621,10 +621,10 @@ caracteres antes. Si la elección depende de otra columna, use un
 `tdcv2 titles.tdc (count=8, seed=titles)`
 
 ```
+male/Mr
 female/Ms
 male/Mr
 male/Mr
-female/Ms
 male/Mr
 female/Ms
 female/Ms
@@ -649,16 +649,16 @@ elecciones ponderadas y más condicionales:
 `tdcv2 plates.tdc (count=10, seed=plates)`
 
 ```
-RU-683
-US-NGS
-DE-ZQ5
-US-VNS
-RU-867
-RU-722
-RU-372
-RU-890
-US-SEA
-RU-589
+RU-415
+RU-420
+DE-NU6
+RU-771
+US-LEJ
+RU-554
+RU-302
+US-DMD
+RU-956
+US-MAB
 ```
 
 `*` es la rama que coincide con **todo lo demás** — aquí las filas `DE`. Sin ella, una

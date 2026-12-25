@@ -234,8 +234,8 @@ CREATE TABLE customers (
   name  TEXT NOT NULL,
   city  TEXT NOT NULL
 );
-INSERT INTO customers VALUES (1, 'Douglas', 'Berlin');
-INSERT INTO customers VALUES (2, 'Jeremy', 'Paris');
+INSERT INTO customers VALUES (1, 'Christopher', 'Paris');
+INSERT INTO customers VALUES (2, 'Gage', 'Paris');
 ```
 
 Лишние пробелы после `id` и `name` работают на выравнивание — никто не выровняет за

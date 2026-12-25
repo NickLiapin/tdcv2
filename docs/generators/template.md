@@ -77,12 +77,12 @@ final line is assembled in a [`<data>`](../core-concepts/output-formatting.md#to
 `tdcv2 person.tdc`
 
 ```
-Female: Christina Jackson, 19.08.1987
-Male: Steven Cabrera, 28.02.1990
-Female: Esther Smith, 02.12.1979
-Male: Melvin Evans, 26.07.1960
-Female: Mary Wright, 07.08.1993
-Male: Alexander Reyes, 28.07.1970
+Male: Scott Mahoney, 27.08.1986
+Male: Cory Brown, 09.03.1989
+Male: Antonio Santiago, 11.12.1978
+Female: Annie Vazquez, 05.08.1959
+Female: Krystal Rice, 16.08.1992
+Male: Junior Collins, 06.08.1969
 ```
 
 Male rows get male names, female rows female names — and none of it is written by
