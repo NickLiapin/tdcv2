@@ -6,16 +6,16 @@
       "description": "The case that was reported: a formula in one branch of a <mix>. Each row the branch holds is computed from that row — Y * 2 + X — and the mix split is the mix's own deal. It used to pass check and stop the run with `gen type \"formula\" not yet supported`.",
       "config": "<tdc><env count=\"12\" seed=\"br\" local=\"en\" mode=\"memory\"><sequence name=\"X\"><gen type=\"number\" value=\"0..3\"/></sequence><sequence name=\"Y\"><gen type=\"number\" value=\"10..20\"/></sequence><mix name=\"C\" percent=\"40,60\"><case><data>-</data></case><case><gen type=\"formula\" expr=\"Y * 2 + X\"/></case></mix></env><block><line><data>${{X}} ${{Y}} ${{C}}</data></line></block></tdc>",
       "expected": [
-        "0 10 -",
-        "3 13 29",
-        "0 18 36",
-        "2 12 -",
+        "0 10 20",
+        "3 13 -",
+        "0 18 -",
+        "2 12 26",
         "2 15 32",
         "3 19 -",
-        "0 16 -",
-        "1 10 -",
+        "0 16 32",
         "1 10 21",
-        "2 17 36",
+        "1 10 21",
+        "2 17 -",
         "3 16 -",
         "3 18 39"
       ]
@@ -63,16 +63,16 @@
       "description": "Two levels down: a <switch> inside a <mix> case, with the formula in its <default>. Only the rows both levels keep are computed.",
       "config": "<tdc><env count=\"12\" seed=\"br\" local=\"en\" mode=\"memory\"><sequence name=\"X\"><gen type=\"number\" value=\"0..3\"/></sequence><mix name=\"C\" percent=\"30,70\"><case><data>none</data></case><case><data>[</data><switch on=\"X\"><case is=\"0\"><data>zero</data></case><default><gen type=\"formula\" expr=\"12 / X\"/></default></switch><data>]</data></case></mix></env><block><line><data>${{X}} ${{C}}</data></line></block></tdc>",
       "expected": [
-        "0 none",
-        "3 [4]",
         "0 [zero]",
+        "3 none",
+        "0 [zero]",
+        "2 [6]",
+        "2 [6]",
+        "3 none",
+        "0 [zero]",
+        "1 [12]",
+        "1 [12]",
         "2 none",
-        "2 [6]",
-        "3 [4]",
-        "0 [zero]",
-        "1 [12]",
-        "1 [12]",
-        "2 [6]",
         "3 none",
         "3 [4]"
       ]
@@ -100,7 +100,7 @@
       "name": "a-formula-in-a-branch-counts-the-row-it-lands-on",
       "description": "_count inside a branch is the row the value lands on, as it is everywhere else — not the value’s place among the rows the branch holds.",
       "config": "<tdc><env count=\"8\" seed=\"br\" local=\"en\" mode=\"memory\"><sequence name=\"X\"><gen type=\"number\" value=\"0..3\"/></sequence><mix name=\"C\"><case><data>-</data></case><case><gen type=\"formula\" expr=\"_count * 10\"/></case></mix></env><block><line><data>${{_count}} ${{C}}</data></line></block></tdc>",
-      "expected": ["1 -", "2 20", "3 30", "4 -", "5 50", "6 -", "7 -", "8 -"]
+      "expected": ["1 10", "2 -", "3 -", "4 40", "5 50", "6 -", "7 70", "8 80"]
     },
     {
       "name": "a-formula-in-a-branch-over-an-empty-cell",
@@ -122,14 +122,14 @@
       "description": "The silent half of the report: a date offset in a <case> dropped of= and plus= and drew an unrelated date — `D=2020-03-05 C=1975-09-23` — from a config check called valid. Every measured row is now its own D plus one day.",
       "config": "<tdc><env count=\"8\" seed=\"br\" local=\"en\" mode=\"memory\"><sequence name=\"D\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-12-31\" format=\"YYYY-MM-DD\"/></sequence><mix name=\"C\" percent=\"50\"><case><data>-</data></case><case><gen type=\"date\" of=\"D\" plus=\"1d\" format=\"YYYY-MM-DD\"/></case></mix></env><block><line><data>${{D}} ${{C}}</data></line></block></tdc>",
       "expected": [
-        "2026-03-12 -",
-        "2026-10-01 2026-10-02",
-        "2026-05-16 2026-05-17",
-        "2026-06-22 -",
+        "2026-03-12 2026-03-13",
+        "2026-10-01 -",
+        "2026-05-16 -",
+        "2026-06-22 2026-06-23",
         "2026-09-25 2026-09-26",
         "2026-04-19 -",
-        "2026-11-10 -",
-        "2026-08-22 -"
+        "2026-11-10 2026-11-11",
+        "2026-08-22 2026-08-23"
       ]
     },
     {
@@ -152,16 +152,16 @@
       "description": "A ranged plus= draws its step from the row’s own stream, so the step a row gets does not depend on which other rows the branch holds. The expected lines pin the exact dates.",
       "config": "<tdc><env count=\"10\" seed=\"br\" local=\"en\" mode=\"memory\"><sequence name=\"D\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-12-31\" format=\"YYYY-MM-DD\"/></sequence><mix name=\"C\" percent=\"40,60\"><case><data>-</data></case><case><gen type=\"date\" of=\"D\" plus=\"3..10d\" format=\"YYYY-MM-DD\"/></case></mix></env><block><line><data>${{D}} ${{C}}</data></line></block></tdc>",
       "expected": [
-        "2026-03-12 -",
-        "2026-10-01 2026-10-05",
-        "2026-05-16 2026-05-23",
-        "2026-06-22 -",
+        "2026-03-12 2026-03-22",
+        "2026-10-01 -",
+        "2026-05-16 -",
+        "2026-06-22 2026-06-25",
         "2026-09-25 2026-09-29",
         "2026-04-19 -",
-        "2026-11-10 -",
-        "2026-08-22 -",
+        "2026-11-10 2026-11-20",
+        "2026-08-22 2026-08-28",
         "2026-08-22 2026-08-25",
-        "2026-06-30 2026-07-09"
+        "2026-06-30 -"
       ]
     },
     {
@@ -233,16 +233,16 @@
       "description": "Two levels down, the offset still measures from its own row's date, and the source keeps its instant because the offset reads it from inside the case.",
       "config": "<tdc><env count=\"10\" seed=\"br\" local=\"en\" mode=\"memory\"><sequence name=\"D\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-12-31\" format=\"DD.MM.YYYY\"/></sequence><sequence name=\"X\"><gen type=\"number\" value=\"0..3\"/></sequence><mix name=\"C\" percent=\"30,70\"><case><data>-</data></case><case><switch on=\"X\"><case is=\"0\"><data>zero</data></case><default><gen type=\"date\" of=\"D\" plus=\"2d\" format=\"YYYY-MM-DD\"/></default></switch></case></mix></env><block><line><data>${{D}} ${{X}} ${{C}}</data></line></block></tdc>",
       "expected": [
-        "12.03.2026 0 -",
-        "01.10.2026 3 2026-10-03",
+        "12.03.2026 0 zero",
+        "01.10.2026 3 -",
         "16.05.2026 0 zero",
-        "22.06.2026 2 -",
+        "22.06.2026 2 2026-06-24",
         "25.09.2026 2 2026-09-27",
-        "19.04.2026 3 2026-04-21",
+        "19.04.2026 3 -",
         "10.11.2026 0 zero",
         "22.08.2026 1 2026-08-24",
         "22.08.2026 1 2026-08-24",
-        "30.06.2026 2 2026-07-02"
+        "30.06.2026 2 -"
       ]
     },
     {
@@ -250,14 +250,14 @@
       "description": "The same column offset inside a <switch> branch: the branch reads the distance column on its own rows, and only there.",
       "config": "<tdc><env count=\"8\" seed=\"br-plus\" local=\"en\" mode=\"memory\"><sequence name=\"Kind\"><gen type=\"text\" value=\"visit,call\"/></sequence><sequence name=\"Start\"><gen type=\"date\" from=\"2026-03-02T08:00\" to=\"2026-03-02T17:00\" format=\"HH:mm\"/></sequence><sequence name=\"Dur\"><gen type=\"text\" value=\"10,20,40\"/></sequence><switch name=\"End\" on=\"Kind\"><case is=\"visit\"><gen type=\"date\" of=\"Start\" plus=\"Dur m\" format=\"HH:mm\"/></case><case is=\"call\"><data>-</data></case></switch></env><block><line><data>${{Kind}} ${{Start}} ${{Dur}} ${{End}}</data></line></block></tdc>",
       "expected": [
-        "visit 15:14 20 15:34",
-        "visit 15:30 10 15:40",
-        "call 14:14 40 -",
-        "visit 13:03 40 13:43",
-        "visit 14:41 20 15:01",
-        "visit 15:17 40 15:57",
+        "call 15:14 40 -",
+        "visit 15:30 40 16:10",
+        "visit 14:14 20 14:34",
+        "call 13:03 40 -",
+        "visit 14:41 10 14:51",
+        "visit 15:17 20 15:37",
         "call 14:29 20 -",
-        "visit 12:17 40 12:57"
+        "call 12:17 40 -"
       ]
     },
     {
@@ -265,10 +265,10 @@
       "description": "The offset inside a <mix> case is built by the branch builder, not the column one, so its local= is read there too: half the rows print the day after the source in German while the environment says en.",
       "config": "<tdc><env count=\"6\" seed=\"br\" local=\"en\" mode=\"memory\"><sequence name=\"D\"><gen type=\"date\" from=\"2026-01-01\" to=\"2026-12-31\" format=\"YYYY-MM-DD\"/></sequence><mix name=\"C\" percent=\"50\"><case><data>-</data></case><case><gen type=\"date\" of=\"D\" plus=\"1d\" format=\"dddd D MMMM\" local=\"de\"/></case></mix></env><block><line><data>${{D}} ${{C}}</data></line></block></tdc>",
       "expected": [
-        "2026-03-12 -",
-        "2026-10-01 Freitag 2 Oktober",
-        "2026-05-16 Sonntag 17 Mai",
-        "2026-06-22 -",
+        "2026-03-12 Freitag 13 März",
+        "2026-10-01 -",
+        "2026-05-16 -",
+        "2026-06-22 Dienstag 23 Juni",
         "2026-09-25 Samstag 26 September",
         "2026-04-19 -"
       ]

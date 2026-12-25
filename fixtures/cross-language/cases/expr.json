@@ -198,18 +198,18 @@
       "description": "The branch counts its own rows, and prints as the column does.",
       "config": "<tdc><env count=\"12\" seed=\"ex\" local=\"en\" mode=\"memory\"><mix name=\"M\" percent=\"50,50\"><case><gen type=\"increment\" value=\"0.10\" step=\"0.10\"/></case><case><gen type=\"text\" value=\"-\"/></case></mix></env><block><line><data>${{M}}</data></line></block></tdc>",
       "expected": [
+        "-",
         "0.10",
-        "-",
-        "-",
         "0.20",
-        "-",
         "-",
         "0.30",
         "0.40",
         "-",
         "-",
         "-",
-        "-"
+        "0.50",
+        "-",
+        "0.60"
       ]
     },
     {
@@ -437,8 +437,8 @@
       "expected": [
         "[new york] [a] [s]",
         "[rome] [b] [p]",
-        "[oslo] [a] [r]",
-        "[new york] [a] [q]"
+        "[oslo] [b] [r]",
+        "[new york] [b] [q]"
       ]
     }
   ]

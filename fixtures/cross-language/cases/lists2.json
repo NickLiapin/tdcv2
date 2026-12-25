@@ -5,19 +5,19 @@
       "name": "a-list-joined-with-nothing-keeps-an-emoji-whole",
       "description": "With separator=\"\" the joined text is all that is left of the list, and it comes apart into its characters. A character is a whole code point, as split(L, '') and len() count it. Three implementations cut by UTF-16 units: the line was printed four times instead of two, with half a character on each.",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"L\"><gen type=\"text\" value=\"😀,é\" repeat=\"2\" separator=\"\"/></sequence><sequence name=\"N\"><gen type=\"formula\" expr=\"count(L)\"/></sequence><sequence name=\"S\"><gen type=\"formula\" expr=\"count(split(L, ''))\"/></sequence></env><block><line each=\"L\"><data>${{L}} ${{N}} ${{S}} ${{_item}}</data></line></block></tdc>",
-      "expected": ["😀 2 2 1", "😀 2 2 2", "é 2 2 1", "é 2 2 2"]
+      "expected": ["é 2 2 1", "é 2 2 2", "😀 2 2 1", "😀 2 2 2"]
     },
     {
       "name": "the-same-list-in-memory",
       "description": "The in-memory engine reads the elements through a road of its own.",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"L\"><gen type=\"text\" value=\"😀,é\" repeat=\"2\" separator=\"\"/></sequence><sequence name=\"N\"><gen type=\"formula\" expr=\"count(L)\"/></sequence><sequence name=\"S\"><gen type=\"formula\" expr=\"count(split(L, ''))\"/></sequence></env><block><line each=\"L\"><data>${{L}} ${{N}} ${{S}} ${{_item}}</data></line></block></tdc>",
-      "expected": ["😀 2 2 1", "😀 2 2 2", "é 2 2 1", "é 2 2 2"]
+      "expected": ["é 2 2 1", "é 2 2 2", "😀 2 2 1", "😀 2 2 2"]
     },
     {
       "name": "a-list-joined-with-nothing-behind-a-pool-reference",
       "description": "The same list as a field of a pool member. An element of two letters comes apart into two: nothing in the text says where it ended.",
-      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"P\" count=\"3\"><sequence name=\"t\"><gen type=\"text\" value=\"😀,é,ab\" repeat=\"1..3\" separator=\"\"/></sequence></pool><sequence name=\"D\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"N\"><gen type=\"formula\" expr=\"count(D.t)\"/></sequence><sequence name=\"A\"><gen type=\"formula\" expr=\"at(D.t, 0)\"/></sequence></env><block><line><data>${{D.t}} ${{N}} ${{A}}</data></line></block></tdc>",
-      "expected": ["ab 2 a", "ab😀 3 a", "ab 2 a", "ab😀 3 a"]
+      "config": "<tdc><env count=\"4\" seed=\"s-3\" local=\"en\"><pool name=\"P\" count=\"3\"><sequence name=\"t\"><gen type=\"text\" value=\"😀,é,ab\" repeat=\"1..3\" separator=\"\"/></sequence></pool><sequence name=\"D\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"N\"><gen type=\"formula\" expr=\"count(D.t)\"/></sequence><sequence name=\"A\"><gen type=\"formula\" expr=\"at(D.t, 0)\"/></sequence></env><block><line><data>${{D.t}} ${{N}} ${{A}}</data></line></block></tdc>",
+      "expected": ["ab😀 3 a", "ab 2 a", "ab 2 a", "😀😀ab 4 😀"]
     }
   ]
 }

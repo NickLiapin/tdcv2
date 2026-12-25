@@ -23,7 +23,7 @@
       "name": "dotted-value-test",
       "description": "Gender.Male reads as \"is Gender currently Male\"",
       "config": "<tdc><env count=\"6\" seed=\"unit-test\" local=\"en\" mode=\"memory\"><sequence name=\"Gender\"><gen type=\"text\" value=\"Male,Female\" percent=\"50,50\"/></sequence></env><block><line><data>${{Gender}}</data><data if=\"Gender.Male\">!</data></line></block></tdc>",
-      "expected": ["Male!", "Male!", "Male!", "Female", "Female", "Female"]
+      "expected": ["Male!", "Female", "Female", "Male!", "Male!", "Male!"]
     },
     {
       "name": "parent-filter",
@@ -31,11 +31,11 @@
       "config": "<tdc><env count=\"6\" seed=\"unit-test\" local=\"en\" mode=\"memory\"><sequence name=\"Gender\"><gen type=\"text\" value=\"Male,Female\" percent=\"50,50\"/></sequence><sequence name=\"M\" parent=\"Gender.Male\"><gen type=\"text\" value=\"m\"/></sequence><sequence name=\"F\" parent=\"Gender.Female\"><gen type=\"text\" value=\"f\"/></sequence></env><block><line><data>${{Gender}},${{M}},${{F}}</data></line></block></tdc>",
       "expected": [
         "Male,m,",
-        "Male,m,",
-        "Male,m,",
         "Female,,f",
         "Female,,f",
-        "Female,,f"
+        "Male,m,",
+        "Male,m,",
+        "Male,m,"
       ]
     },
     {
@@ -64,12 +64,13 @@
       "description": "repeat makes a list, each walks it into one line per element",
       "config": "<tdc><env count=\"4\" seed=\"each-demo\" local=\"en\" mode=\"memory\"><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Tags\"><gen type=\"text\" value=\"a,b,c\" repeat=\"0..3\" separator=\";\"/></sequence></env><block><line><data>card ${{Id}}: ${{Tags}}</data></line><line each=\"Tags\"><data>  ${{_item_id}}/${{_item}} ${{Tags}}</data></line></block></tdc>",
       "expected": [
-        "card 1: ",
-        "card 2: ",
-        "card 3: c",
-        "  7/1 c",
-        "card 4: a",
-        "  10/1 a"
+        "card 1: c",
+        "  1/1 c",
+        "card 2: c;a",
+        "  4/1 c",
+        "  5/2 a",
+        "card 3: ",
+        "card 4: "
       ]
     },
     {
@@ -111,7 +112,7 @@
         "Female:51",
         "Male:76",
         "Male:42",
-        "Female:61",
+        "Male:61",
         "Female:31",
         "Male:14",
         "Male:16"
@@ -128,12 +129,12 @@
       "description": "a template whose pack address interpolates a sibling — the model list follows the make",
       "config": "<tdc><env mode=\"memory\" count=\"6\" seed=\"showroom\" local=\"en\"><sequence name=\"Brand\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><sequence name=\"Model\" parent=\"Brand\"><gen type=\"template\" value=\"common.vehicle.model.${{Brand}}\"/></sequence></env><block><line><data>${{Brand}} ${{Model}}</data></line></block></tdc>",
       "expected": [
-        "Subaru Legacy",
-        "Chevrolet Tahoe",
-        "Chevrolet Trailblazer",
-        "Kia Sorento",
-        "BMW i4",
-        "Jeep Wagoneer"
+        "Honda HR-V",
+        "Lexus LC",
+        "Hyundai Accent",
+        "Chevrolet Blazer",
+        "Jeep Wrangler",
+        "Mitsubishi Mirage"
       ]
     },
     {
@@ -155,13 +156,13 @@
       "name": "composed-sequence-joins-its-unnamed-gens",
       "description": "unnamed <gen>s and the <data> literals between them concatenate into the sequence's own value",
       "config": "<tdc><env count=\"6\" seed=\"composed\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"text\" value=\"a,b\"/><data>-</data><gen type=\"number\" value=\"10..99\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
-      "expected": ["b-31", "a-26", "a-67", "b-41", "b-13", "a-49"]
+      "expected": ["a-31", "b-26", "a-67", "a-41", "b-13", "a-49"]
     },
     {
       "name": "composed-sequence-keeps-named-gens-as-fields",
       "description": "a named <gen> beside unnamed ones is a field, not part of the value",
       "config": "<tdc><env count=\"6\" seed=\"composed\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"text\" value=\"a,b\"/><data>-</data><gen name=\"f\" type=\"text\" value=\"x,y\"/><gen type=\"number\" value=\"10..99\"/></sequence></env><block><line><data>${{V}}|${{V.f}}</data></line></block></tdc>",
-      "expected": ["b-31|y", "a-26|x", "a-67|y", "b-41|y", "b-13|y", "a-49|y"]
+      "expected": ["a-31|y", "b-26|y", "a-67|x", "a-41|x", "b-13|x", "a-49|y"]
     },
     {
       "name": "named-data-is-a-constant-field",
@@ -169,10 +170,10 @@
       "config": "<tdc><env count=\"5\" seed=\"constant\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen name=\"g\" type=\"text\" value=\"a,b\"/><data name=\"c\">F</data></sequence></env><block><line><data>${{V.g}}/${{V.c}}/[${{V}}]</data></line></block></tdc>",
       "expected": [
         "b/F/[${{V}}]",
+        "a/F/[${{V}}]",
         "b/F/[${{V}}]",
-        "b/F/[${{V}}]",
-        "b/F/[${{V}}]",
-        "a/F/[${{V}}]"
+        "a/F/[${{V}}]",
+        "b/F/[${{V}}]"
       ]
     },
     {
@@ -262,13 +263,13 @@
       "name": "composed-sequence-with-a-literal-at-each-end",
       "description": "two literals and two gens: the count of literals must not be mistaken for the count of gens",
       "config": "<tdc><env count=\"5\" seed=\"composed\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"text\" value=\"a,b\"/><data>-</data><gen type=\"text\" value=\"c,d\"/><data>!</data></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
-      "expected": ["b-d!", "a-c!", "a-c!", "b-d!", "b-c!"]
+      "expected": ["a-c!", "b-c!", "a-c!", "a-c!", "b-c!"]
     },
     {
       "name": "composed-value-of-a-literals-only-body",
       "description": "every <gen> named and a bare <data> beside them: the sequence's own value is the literals, on every engine",
       "config": "<tdc><env count=\"5\" seed=\"composed\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen name=\"f\" type=\"text\" value=\"a,b\"/><data>-LIT-</data></sequence></env><block><line><data>${{V}}|${{V.f}}</data></line></block></tdc>",
-      "expected": ["-LIT-|b", "-LIT-|a", "-LIT-|b", "-LIT-|b", "-LIT-|b"]
+      "expected": ["-LIT-|b", "-LIT-|b", "-LIT-|a", "-LIT-|a", "-LIT-|a"]
     },
     {
       "name": "fields-beside-a-literal-are-a-parent-by-that-literal",
@@ -284,9 +285,9 @@
         "Female|[]",
         "Male|[-LIT-]",
         "Male|[-LIT-]",
+        "Male|[-LIT-]",
         "Female|[]",
-        "Female|[]",
-        "Male|[-LIT-]"
+        "Female|[]"
       ]
     },
     {
@@ -347,27 +348,21 @@
       "description": "On a line walking a list, Tags._item, Tags._first and Tags._last count the printed elements, and every if= on the line — the line's own and each <data>'s — is asked of the element, not of the whole row: Tags == b is true on the line printing b, whatever else the row's list holds.",
       "config": "<tdc><env count=\"5\" seed=\"each-list-pos\" local=\"en\" mode=\"memory\"><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Tags\"><gen type=\"text\" value=\"a,b,c\" repeat=\"0..4\" separator=\";\"/></sequence></env><block><line><data>card ${{Id}}: ${{Tags}}</data></line><line each=\"Tags\" if=\"Tags != c\"><data>  ${{Tags._item}}:${{Tags}}</data><data if=\"Tags == b\"> (bee)</data><data if=\"Tags._first\"> first</data><data if=\"!Tags._last\">,</data></line></block></tdc>",
       "expected": [
-        "card 1: c;c;c",
-        "card 2: b;a;a;c",
-        "  1:b (bee) first,",
-        "  2:a,",
-        "  3:a",
-        "card 3: a;a;c;a",
-        "  1:a first,",
-        "  2:a,",
-        "  3:a",
+        "card 1: c;b",
+        "  1:b (bee) first",
+        "card 2: ",
+        "card 3: c;c;a",
+        "  1:a first",
         "card 4: a",
         "  1:a first",
-        "card 5: b;b",
-        "  1:b (bee) first,",
-        "  2:b (bee)"
+        "card 5: "
       ]
     },
     {
       "name": "each-in-a-fixture-splits-on-the-list-separator",
       "description": "A fixture line walking a list splits it on the list's own separator and keys its elements the way a block line does. Four ports handed fixture lines no list information at all, so a list joined with ; came out as one element and _item_id took another stride.",
       "config": "<tdc><env count=\"2\" seed=\"each-fixture-sep\" local=\"en\" mode=\"memory\"><sequence name=\"Tags\"><gen type=\"text\" value=\"a,b,c\" repeat=\"2..3\" separator=\";\"/></sequence><before><line each=\"Tags\"><data>head ${{_item_id}}:${{Tags}}</data></line></before></env><block><line><data>row ${{Tags}}</data></line></block></tdc>",
-      "expected": ["head 1:c", "head 2:c", "row c;c", "row a;a;c"]
+      "expected": ["head 1:b", "head 2:b", "row b;b", "row a;b"]
     },
     {
       "name": "group-each-nests-one-pool-inside-another",
@@ -389,7 +384,7 @@
         "    {\"id\": 4, \"name\": \"Davis\",",
         "     \"langs\": [\"es\", \"pl\"], \"n\": 3},",
         "    {\"id\": 5, \"name\": \"Evans\",",
-        "     \"langs\": [\"pl\"], \"n\": 4}",
+        "     \"langs\": [\"pl\", \"es\"], \"n\": 4}",
         "  ]}",
         "]"
       ]
@@ -400,44 +395,41 @@
       "config": "<tdc><env count=\"4\" seed=\"group-list\" local=\"en\" mode=\"memory\"><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Tags\"><gen type=\"text\" value=\"a,b,c\" repeat=\"0..3\" separator=\";\"/></sequence></env><block><line><data>card ${{Id}}</data></line><group each=\"Tags\"><line><data>  begin ${{_item_id}}/${{Tags._item}} ${{Tags}}</data></line><line><data>  end ${{Tags}}</data><data if=\"Tags._last\"> (last)</data></line></group></block></tdc>",
       "expected": [
         "card 1",
-        "  begin 1/1 a",
-        "  end a",
-        "  begin 2/2 a",
-        "  end a",
-        "  begin 3/3 b",
-        "  end b (last)",
+        "  begin 1/1 b",
+        "  end b",
+        "  begin 2/2 c",
+        "  end c (last)",
         "card 2",
-        "  begin 4/1 c",
-        "  end c (last)",
         "card 3",
-        "  begin 7/1 a",
-        "  end a",
-        "  begin 8/2 b",
+        "  begin 7/1 b",
         "  end b",
-        "  begin 9/3 c",
-        "  end c (last)",
+        "  begin 8/2 a",
+        "  end a (last)",
         "card 4",
-        "  begin 10/1 c",
+        "  begin 10/1 a",
+        "  end a",
+        "  begin 11/2 c",
         "  end c",
-        "  begin 11/2 b",
-        "  end b",
-        "  begin 12/3 b",
-        "  end b (last)"
+        "  begin 12/3 a",
+        "  end a (last)"
       ]
     },
     {
       "name": "group-if-keeps-or-drops-its-lines-together",
       "description": "<group if=\"…\"> without each= decides all its lines at once, in the scope around it — one condition instead of the same one on every line. A group inside a group each= reads the element; a line inside a group keeps its own if=.",
-      "config": "<tdc><env count=\"5\" seed=\"group-if\" local=\"en\" mode=\"memory\"><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Kind\"><gen type=\"text\" value=\"visit,call\"/></sequence><sequence name=\"Tags\"><gen type=\"text\" value=\"x,y\" repeat=\"1..2\" separator=\";\"/></sequence></env><block><line><data>#${{Id}} ${{Kind}}</data></line><group if=\"Kind == visit\"><line><data>  room</data></line><line><data>  doctor</data></line><group each=\"Tags\"><group if=\"Tags == y\"><line><data>  tag ${{Tags}}</data></line></group></group><line if=\"Id > 3\"><data>  late</data></line></group></block></tdc>",
+      "config": "<tdc><env count=\"5\" seed=\"group-if-2\" local=\"en\" mode=\"memory\"><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Kind\"><gen type=\"text\" value=\"visit,call\"/></sequence><sequence name=\"Tags\"><gen type=\"text\" value=\"x,y\" repeat=\"1..2\" separator=\";\"/></sequence></env><block><line><data>#${{Id}} ${{Kind}}</data></line><group if=\"Kind == visit\"><line><data>  room</data></line><line><data>  doctor</data></line><group each=\"Tags\"><group if=\"Tags == y\"><line><data>  tag ${{Tags}}</data></line></group></group><line if=\"Id > 3\"><data>  late</data></line></group></block></tdc>",
       "expected": [
         "#1 visit",
         "  room",
         "  doctor",
+        "#2 visit",
+        "  room",
+        "  doctor",
         "  tag y",
-        "#2 call",
         "#3 visit",
         "  room",
         "  doctor",
+        "  tag y",
         "#4 call",
         "#5 visit",
         "  room",
@@ -492,12 +484,12 @@
       "description": "A named <data> belongs to its sequence: under parent= it is blank on the rows the parent leaves out, as the drawn fields and the composed value are. Without a parent it stands on every row, also where no if= branch fired. The streaming engine used to print it everywhere.",
       "config": "<tdc><env count=\"6\" seed=\"k1\" local=\"en\">\n<sequence name=\"S\"><gen type=\"text\" value=\"x,y\"/></sequence>\n<sequence name=\"A\" parent=\"S.x\"><gen name=\"f\" type=\"text\" value=\"p,q\"/><data name=\"c\">kk</data></sequence>\n<sequence name=\"B\" parent=\"S.x\"><data>b-</data><gen type=\"text\" value=\"p,q\"/><data name=\"c\">bb</data></sequence>\n<sequence name=\"C\"><gen if=\"S == 'x'\" type=\"text\" value=\"1,2\"/><data name=\"c\">cc</data></sequence>\n<mix name=\"D\"><case><data>d</data></case></mix>\n</env><block><line><data>S=${{S}} A=${{A.f}}/${{A.c}} B=${{B}}/${{B.c}} C=${{C}}/${{C.c}} D=${{D}}</data></line></block></tdc>\n",
       "expected": [
-        "S=x A=p/kk B=b-q/bb C=2/cc D=d",
-        "S=x A=p/kk B=b-q/bb C=1/cc D=d",
-        "S=x A=q/kk B=b-p/bb C=2/cc D=d",
-        "S=x A=q/kk B=b-p/bb C=2/cc D=d",
         "S=y A=/ B=/ C=/cc D=d",
-        "S=y A=/ B=/ C=/cc D=d"
+        "S=y A=/ B=/ C=/cc D=d",
+        "S=x A=p/kk B=b-p/bb C=1/cc D=d",
+        "S=y A=/ B=/ C=/cc D=d",
+        "S=y A=/ B=/ C=/cc D=d",
+        "S=x A=p/kk B=b-q/bb C=1/cc D=d"
       ]
     },
     {
@@ -505,12 +497,12 @@
       "description": "missing= blanks the field it is on, not the literal text beside it: lit stays on the row. Only a parent= that leaves the row out makes the whole value blank.",
       "config": "<tdc><env count=\"6\" seed=\"k1\" local=\"en\">\n<sequence name=\"S\"><gen type=\"text\" value=\"x,y\"/></sequence>\n<sequence name=\"B\"><data>lit</data><gen name=\"f\" type=\"text\" value=\"p,q\" missing=\"0.5\"/></sequence>\n<sequence name=\"C\" parent=\"S.y\"><data>lit</data><gen name=\"f\" type=\"text\" value=\"p,q\" missing=\"0.5\"/><data name=\"c\">cc</data></sequence>\n</env><block><line><data>S=${{S}} B=${{B}}/${{B.f}} C=${{C}}/${{C.f}}/${{C.c}}</data></line></block></tdc>\n",
       "expected": [
+        "S=y B=lit/ C=lit/q/cc",
+        "S=y B=lit/ C=lit/p/cc",
         "S=x B=lit/ C=//",
-        "S=x B=lit/ C=//",
-        "S=x B=lit/ C=//",
-        "S=x B=lit/q C=//",
-        "S=y B=lit/q C=lit/p/cc",
-        "S=y B=lit/p C=lit/p/cc"
+        "S=y B=lit/p C=lit/q/cc",
+        "S=y B=lit/p C=lit/p/cc",
+        "S=x B=lit/p C=//"
       ]
     }
   ]

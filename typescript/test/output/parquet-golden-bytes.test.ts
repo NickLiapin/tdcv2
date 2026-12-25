@@ -73,7 +73,7 @@ const FLAT = `<tdc><env count="7" seed="golden-flat" inject="\${{%}}">
 </line></block></tdc>`;
 
 const GOLDEN_SIZE = 1191;
-const GOLDEN_SHA256 = '6779463547f90969d24dff38dd33903a806a380b4e7cf20748d16fca5c529f0b';
+const GOLDEN_SHA256 = '621d55e27229b734b7d7f41f3ef81d87f2d72b4fddd9d9b2534da9596df63c3e';
 
 const build = (): Uint8Array => renderParquet(parseStrict(FLAT), { now: NOW });
 

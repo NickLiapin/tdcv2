@@ -128,7 +128,8 @@ describe('uk.person', () => {
 
   it('carries a patronymic, as Ukrainian full names do', () => {
     for (const v of render('uk.person.male.patronymic', 20)) {
-      expect(v, v).toMatch(/(ович|ич)$/);
+      // Most end in -ович; the few old ones, Ілліч and Кузьмич among them, only in -ч.
+      expect(v, v).toMatch(/(ович|[иі]ч)$/);
     }
     for (const v of render('uk.person.female.patronymic', 20)) {
       expect(v, v).toMatch(/(івна|ївна|ична)$/);

@@ -48,7 +48,7 @@
       "name": "the-exact-sweep-covers-the-distribution",
       "description": "sample=\"exact\" throws no dice for WHERE a row reads: row i takes stratum s, its card in a deck of a hundred equal strata keyed by the column, and reads probability (s + U) / 100, U the row's own jitter. Every hundred rows sweep the whole ruler once; the column is scattered rather than sorted, and every engine lands on the same scatter.",
       "config": "<tdc><env count=\"10\" seed=\"sweep\" local=\"en\"><sequence name=\"OUT\"><gen type=\"file\" src=\"sample-ages.txt\" read=\"quantile\" sample=\"exact\"/></sequence></env><block><line><data>${{OUT}}</data></line></block></tdc>",
-      "expected": ["38", "28", "30", "29", "25", "52", "41", "52", "41", "23"],
+      "expected": ["45", "32", "41", "25", "35", "41", "29", "40", "52", "38"],
       "dataPath": "data"
     },
     {
@@ -56,14 +56,14 @@
       "description": "The same sweep over the amounts file, so the two precisions are pinned on both paths.",
       "config": "<tdc><env count=\"8\" seed=\"sweep\" local=\"en\"><sequence name=\"OUT\"><gen type=\"file\" src=\"sample-amounts.txt\" read=\"quantile\" sample=\"exact\" decimals=\"2\"/></sequence></env><block><line><data>${{OUT}}</data></line></block></tdc>",
       "expected": [
-        "15.92",
+        "30.96",
+        "10.91",
+        "22.13",
         "7.05",
-        "7.31",
+        "13.80",
+        "24.62",
         "7.05",
-        "7.05",
-        "44.00",
-        "25.47",
-        "44.00"
+        "18.15"
       ],
       "dataPath": "data"
     },
@@ -73,20 +73,20 @@
       "config": "<tdc><env count=\"16\" seed=\"picks\" local=\"en\"><sequence name=\"OUT\"><gen type=\"file\" src=\"sample-ages.txt\"/></sequence></env><block><line><data>${{OUT}}</data></line></block></tdc>",
       "expected": [
         "41",
+        "47",
+        "31",
+        "41",
+        "34",
         "23",
+        "52",
         "29",
+        "38",
+        "41",
+        "34",
+        "23",
+        "41",
+        "41",
         "29",
-        "41",
-        "38",
-        "52",
-        "41",
-        "38",
-        "31",
-        "41",
-        "52",
-        "52",
-        "41",
-        "31",
         "41"
       ],
       "dataPath": "data"

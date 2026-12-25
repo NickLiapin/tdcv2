@@ -20,14 +20,14 @@
       "description": "A <gen type=\"pool\"> below a group pool takes one member of the row's own group, with filter= over that group only; a patient seen on Tuesday gets one of Tuesday's doctors in ward B.",
       "config": "<tdc><env count=\"8\" seed=\"clinic\" local=\"en\" mode=\"memory\"><pool name=\"Doctors\" count=\"6\"><sequence name=\"name\"><gen type=\"regex\" value=\"Dr [A-Z][a-z]{4}\"/></sequence><sequence name=\"ward\"><gen type=\"text\" value=\"A,B\" order=\"sequential\"/></sequence></pool><sequence name=\"Day\"><gen type=\"text\" value=\"Mon,Tue\" percent=\"50,50\"/></sequence><pool name=\"OnDuty\" per=\"Day\" count=\"4\"><sequence name=\"doc\" uniq=\"true\"><gen type=\"pool\" value=\"Doctors\"/></sequence><sequence name=\"ward\"><gen type=\"text\" value=\"A,B\" percent=\"50,50\"/></sequence></pool><sequence name=\"Seen\"><gen type=\"pool\" value=\"OnDuty\" filter=\"ward == 'B'\"/></sequence></env><block><line><data>${{Day}} ${{Seen.doc.name}} ${{Seen.ward}} of [${{OnDuty.doc.name}}] [${{OnDuty.ward}}]</data></line></block></tdc>",
       "expected": [
-        "Tue Dr Xpljn B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,A,B]",
-        "Tue Dr Xpljn B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,A,B]",
-        "Mon Dr Hesaq B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,B,A]",
-        "Mon Dr Hesaq B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,B,A]",
-        "Tue Dr Xpljn B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,A,B]",
-        "Tue Dr Xpljn B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,B,A,B]",
-        "Mon Dr Hesaq B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,B,A]",
-        "Mon Dr Xpljn B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,A,B,A]"
+        "Mon Dr Humsw B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,B,B,B]",
+        "Tue Dr Xpljn B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,A,B,B]",
+        "Tue Dr Hesaq B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,A,B,B]",
+        "Mon Dr Dfsfw B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,B,B,B]",
+        "Tue Dr Xpljn B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,A,B,B]",
+        "Tue Dr Xpljn B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,A,B,B]",
+        "Mon Dr Dfsfw B of [Dr Hesaq,Dr Dfsfw,Dr Xpljn,Dr Humsw] [B,B,B,B]",
+        "Tue Dr Xpljn B of [Dr Yjrkx,Dr Dfsfw,Dr Hesaq,Dr Xpljn] [A,A,B,B]"
       ]
     },
     {
@@ -63,16 +63,16 @@
       "description": "Row 1 and every restock row start a new shelf. Its size is Batch on the group's first row, and a member reads that row's Supplier; the rows after it, until the next restock, share the shelf and sell from it.",
       "config": "<tdc><env count=\"10\" seed=\"shop\" local=\"en\" mode=\"memory\"><sequence name=\"Event\"><gen type=\"text\" value=\"sale,restock\" percent=\"70,30\"/></sequence><sequence name=\"Batch\"><gen type=\"number\" value=\"1..3\"/></sequence><sequence name=\"Supplier\"><gen type=\"text\" value=\"Acme,Zeta\" percent=\"50,50\"/></sequence><pool name=\"Shelf\" renew=\"Event == 'restock'\" count=\"Batch\"><sequence name=\"sku\" uniq=\"true\"><gen type=\"regex\" value=\"SKU-[0-9]{3}\"/></sequence><sequence name=\"from\"><gen type=\"formula\" expr=\"Supplier\"/></sequence></pool><sequence name=\"Sold\"><gen type=\"pool\" value=\"Shelf\"/></sequence></env><block><line><data>${{_count}} ${{Event}} ${{Batch}} ${{Supplier}} | [${{Shelf.sku}}] from ${{Shelf.from}} | sold ${{Sold.sku}} | new=${{Shelf._renewed}}</data></line></block></tdc>",
       "expected": [
-        "1 restock 3 Zeta | [SKU-049,SKU-842,SKU-740] from Zeta,Zeta,Zeta | sold SKU-049 | new=true",
-        "2 sale 1 Zeta | [SKU-049,SKU-842,SKU-740] from Zeta,Zeta,Zeta | sold SKU-842 | new=false",
-        "3 sale 3 Acme | [SKU-049,SKU-842,SKU-740] from Zeta,Zeta,Zeta | sold SKU-842 | new=false",
-        "4 sale 2 Acme | [SKU-049,SKU-842,SKU-740] from Zeta,Zeta,Zeta | sold SKU-740 | new=false",
-        "5 sale 2 Acme | [SKU-049,SKU-842,SKU-740] from Zeta,Zeta,Zeta | sold SKU-842 | new=false",
+        "1 sale 3 Acme | [SKU-049,SKU-842,SKU-740] from Acme,Acme,Acme | sold SKU-049 | new=true",
+        "2 sale 1 Zeta | [SKU-049,SKU-842,SKU-740] from Acme,Acme,Acme | sold SKU-842 | new=false",
+        "3 sale 3 Zeta | [SKU-049,SKU-842,SKU-740] from Acme,Acme,Acme | sold SKU-842 | new=false",
+        "4 restock 2 Zeta | [SKU-212,SKU-285] from Zeta,Zeta | sold SKU-285 | new=true",
+        "5 sale 2 Acme | [SKU-212,SKU-285] from Zeta,Zeta | sold SKU-285 | new=false",
         "6 restock 1 Acme | [SKU-829] from Acme | sold SKU-829 | new=true",
-        "7 sale 3 Zeta | [SKU-829] from Acme | sold SKU-829 | new=false",
-        "8 sale 1 Zeta | [SKU-829] from Acme | sold SKU-829 | new=false",
-        "9 sale 3 Acme | [SKU-829] from Acme | sold SKU-829 | new=false",
-        "10 sale 1 Zeta | [SKU-829] from Acme | sold SKU-829 | new=false"
+        "7 restock 3 Zeta | [SKU-129,SKU-048,SKU-454] from Zeta,Zeta,Zeta | sold SKU-048 | new=true",
+        "8 sale 1 Acme | [SKU-129,SKU-048,SKU-454] from Zeta,Zeta,Zeta | sold SKU-129 | new=false",
+        "9 sale 3 Zeta | [SKU-129,SKU-048,SKU-454] from Zeta,Zeta,Zeta | sold SKU-129 | new=false",
+        "10 sale 1 Acme | [SKU-129,SKU-048,SKU-454] from Zeta,Zeta,Zeta | sold SKU-454 | new=false"
       ]
     },
     {
@@ -82,15 +82,13 @@
       "expected": [
         "  stock 1 SKU-405",
         "  stock 2 SKU-177",
-        "1 restock",
+        "1 sale",
         "2 sale",
-        "  stock 5 SKU-182",
-        "  stock 6 SKU-486",
-        "3 restock",
-        "4 sale",
-        "  stock 9 SKU-445",
-        "  stock 10 SKU-786",
-        "5 restock",
+        "3 sale",
+        "  stock 7 SKU-075",
+        "  stock 8 SKU-685",
+        "4 restock",
+        "5 sale",
         "  stock 11 SKU-626",
         "  stock 12 SKU-100",
         "6 restock"

@@ -38,7 +38,7 @@
  * numbers, a sample written to the cent gives cents. `decimals=` overrides it.
  */
 
-import { deckOf, equalWeights, slotAt } from '../distribution/deck.js';
+import { evenSlotAt } from '../distribution/even-deal.js';
 import { permuteKey } from '../prng/permute.js';
 import { seekableFloat } from '../prng/seekable.js';
 import { toFixedText } from '../lib/fixed.js';
@@ -137,8 +137,8 @@ export function renderQuantile(value: number, decimals: number): string {
   return toFixedText(value, decimals);
 }
 
-/** The hundred equal strata of the exact sweep — one array, so its deck shape is worked out once. */
-const STRATA: readonly number[] = equalWeights(100);
+/** The equal strata of the exact sweep. */
+const STRATA = 100;
 
 /**
  * The EXACT sweep: rows are spread evenly over the ruler rather than thrown at it.
@@ -152,9 +152,10 @@ const STRATA: readonly number[] = equalWeights(100);
  *
  * Nothing here reads the run's length: row `idx` reads the same point in a run of
  * a hundred rows and in a run of ten million, and every full hundred covers the
- * distribution once over, one row per percentile band. What used to be an exact
- * sweep over the whole run (`(slot + 0.5) / count`) moved every row whenever the
- * run grew.
+ * distribution once over, one row per percentile band. Every ten rows hold one row
+ * of each tenth of it, so a short file already has its shape. What used to be an
+ * exact sweep over the whole run (`(slot + 0.5) / count`) moved every row whenever
+ * the run grew.
  *
  * `idx` is the row's population index — inside a `parent=` filter, its rank in the
  * parent's deck — which both engines hand in alike.
@@ -166,7 +167,7 @@ export function exactQuantileAt(
   streamId: string,
   idx: number,
 ): string {
-  const deck = deckOf(STRATA, permuteKey(seed, streamId));
-  const u = (slotAt(deck, idx) + seekableFloat(seed, `${streamId}#qj`, idx)) / STRATA.length;
+  const stratum = evenSlotAt(idx, STRATA, permuteKey(seed, streamId));
+  const u = (stratum + seekableFloat(seed, `${streamId}#qj`, idx)) / STRATA;
   return renderQuantile(quantileAt(source.sorted, u), decimals);
 }

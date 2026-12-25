@@ -7,17 +7,17 @@
       "config": "<tdc><env count=\"12\" seed=\"masked-blank\" local=\"en\"><sequence name=\"Code\"><gen type=\"text\" value=\"abcd,wxyz\" missing=\"0.5\" mask=\"x[0]-x[1..2]\"/></sequence><sequence name=\"Phone\"><gen type=\"number\" value=\"2000000..9999999\" missing=\"0.4\" mask=\"(xxx) xxxx\"/></sequence><sequence name=\"Item\"><gen type=\"text\" value=\"ab,,cd\" mask=\"x/x\" case=\"upper\"/></sequence><sequence name=\"Born\"><gen type=\"date\" from=\"2020-01-01\" to=\"2020-12-31\" format=\"YYYYMMDD\" missing=\"0.4\" mask=\"xxxx/xx/xx\"/></sequence></env><block><line><data>${{Code}}|${{Phone}}|${{Item}}|${{Born}}</data></line></block></tdc>",
       "expected": [
         "|(304) 9696|A/B|2020/01/07",
-        "w-xy||A/B|2020/06/22",
-        "a-bc||C/D|2020/08/25",
-        "|||",
-        "|(969) 5419|C/D|",
+        "a-bc|||2020/06/22",
+        "a-bc|||2020/08/25",
+        "||C/D|",
+        "|(969) 5419||",
         "|(969) 4250|C/D|",
-        "w-xy|||2020/03/07",
-        "w-xy|(862) 2817|C/D|2020/03/26",
-        "|(338) 8212||2020/10/01",
-        "a-bc|(955) 1472||2020/02/07",
-        "a-bc|(598) 6549|C/D|",
-        "|(597) 6208|A/B|"
+        "w-xy||A/B|2020/03/07",
+        "a-bc|(862) 2817|A/B|2020/03/26",
+        "|(338) 8212|A/B|2020/10/01",
+        "a-bc|(955) 1472|C/D|2020/02/07",
+        "w-xy|(598) 6549||",
+        "|(597) 6208|C/D|"
       ]
     },
     {
@@ -30,9 +30,9 @@
         "UNK.",
         "UNK.",
         "UNK.",
+        "MAR.",
         "PAV.",
-        "PAV.",
-        "MAR."
+        "PAV."
       ]
     },
     {
@@ -42,12 +42,12 @@
       "expected": [
         ",,[e-f]",
         ",,",
-        "[a-b],[c-d],[a-b]",
-        ",[e-f],[a-b]",
+        "[e-f],[e-f],[a-b]",
+        ",[c-d],[e-f]",
         ",,",
         ",,",
         "[a-b],,",
-        ",[e-f],[c-d]"
+        ",[e-f],[e-f]"
       ]
     },
     {
@@ -55,16 +55,16 @@
       "description": "The same rule for a generator inside a <mix> case, a conditional sequence and a field of a compound sequence, which each build their values on a path of their own.",
       "config": "<tdc><env count=\"10\" seed=\"masked-branch\" local=\"en\"><mix name=\"M\" percent=\"50,50\"><case><gen type=\"text\" value=\"ab,cd\" missing=\"0.5\" mask=\"x-x\"/></case><case><data>none</data></case></mix><sequence name=\"Age\"><gen type=\"number\" value=\"10..30\"/></sequence><sequence name=\"Card\"><gen type=\"text\" value=\"ab,cd\" missing=\"0.5\" mask=\"x-x\" if=\"Age > 18\"/><gen type=\"text\" value=\"minor\"/></sequence><sequence name=\"P\"><gen name=\"a\" type=\"text\" value=\"ab,cd\" missing=\"0.5\" mask=\"x-x\"/><gen name=\"b\" type=\"text\" value=\"x,y\"/></sequence></env><block><line><data>${{M}}|${{Card}}|${{P.a}}|${{P.b}}</data></line></block></tdc>",
       "expected": [
-        "none|minor||x",
-        "|c-d|c-d|y",
-        "a-b|a-b|c-d|y",
-        "|c-d||x",
-        "none|minor||x",
-        "c-d|minor|c-d|x",
-        "|c-d||x",
+        "|minor||x",
+        "none|a-b|a-b|y",
+        "c-d|a-b|c-d|y",
+        "none|c-d||y",
+        "a-b|minor||y",
+        "c-d|minor|a-b|x",
+        "none|c-d||y",
         "|minor|a-b|x",
-        "a-b|a-b||y",
-        "a-b|minor|c-d|x"
+        "none|c-d||x",
+        "none|minor|a-b|x"
       ]
     }
   ]

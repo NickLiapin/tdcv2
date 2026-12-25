@@ -53,12 +53,12 @@ describe('<assert> — the run checks itself', () => {
       '<sequence name="Tier"><gen type="text" value="gold,plain" percent="60,40"/></sequence>';
     const amount =
       '<sequence name="Amount" parent="Kind.a"><gen type="number" value="1..100" if="Tier == \'gold\'"/></sequence>';
-    // Amount is drawn on the rows that are both Kind.a (its parent) and gold: 412 of 1000
+    // Amount is drawn on the rows that are both Kind.a (its parent) and gold: 402 of 1000
     // with this seed. It used to read 600, every gold row of the run, because parent= on a
     // sequence with if= branches was ignored.
     expect(() =>
       run(`${KIND}${tier}${amount}${ROWS}<assert that="Rows == 700" says="…"/>`),
-    ).toThrow(/Rows = 412/);
+    ).toThrow(/Rows = 402/);
   });
 
   it('reads more than one name, and reports every one it read', () => {

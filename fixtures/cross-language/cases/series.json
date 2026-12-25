@@ -115,18 +115,18 @@
       "description": "A child of one group, a mix case and a switch branch read the noise of their own rows, so the rows of the run between them still count as distance",
       "config": "<tdc><env count=\"12\" seed=\"series\" local=\"en\" mode=\"memory\"><sequence name=\"K\"><gen type=\"text\" value=\"a,b\"/></sequence><sequence name=\"C\" parent=\"K.a\"><gen type=\"timeseries\" base=\"0\" noise=\"1\" noise_correlation=\"0.95\" decimals=\"6\"/></sequence><mix name=\"M\" percent=\"50,50\"><case><gen type=\"timeseries\" base=\"0\" noise=\"1\" noise_correlation=\"0.95\" decimals=\"6\"/></case><case><data>x</data></case></mix><switch name=\"S\" on=\"K\"><case is=\"a\"><gen type=\"timeseries\" base=\"0\" noise=\"1\" noise_correlation=\"0.95\" decimals=\"6\"/></case><default><gen type=\"text\" value=\"y\"/></default></switch></env><block><line><data>${{K}} ${{C}} ${{M}} ${{S}}</data></line></block></tdc>",
       "expected": [
+        "b  -0.358880 y",
+        "a -0.863831 -0.426514 -2.399220",
+        "a -0.938284 x -2.179340",
         "b  x y",
-        "b  -0.426514 y",
-        "b  x y",
-        "a -0.389380 -0.472895 -2.063125",
         "a -0.259383 x -1.960164",
-        "a -0.246526 x -1.223158",
-        "b  -0.397196 y",
-        "b  -0.316550 y",
-        "a 0.219619 -0.063358 -0.059788",
+        "b  x y",
+        "a -0.600042 -0.397196 -1.026180",
+        "b  x y",
+        "b  -0.063358 y",
         "a 0.240307 -0.759844 0.170773",
-        "a 0.654362 x -0.060173",
-        "a 0.817766 x 0.064880"
+        "b  -0.594528 y",
+        "b  x y"
       ]
     },
     {

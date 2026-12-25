@@ -34,8 +34,8 @@
       "description": "repeat=\"1..4\" deals the list length from a deck of the four lengths, and the accumulation simply follows whatever length a row got — including a row of one, where the total is the element itself.",
       "config": "<tdc><env count=\"6\" seed=\"var\" local=\"en\" mode=\"memory\"><sequence name=\"R\"><gen type=\"number\" value=\"10..99\" repeat=\"1..4\" separator=\",\" accumulate=\"sum\"/></sequence></env><block><line><data>${{R}}</data></line></block></tdc>",
       "expected": [
-        "45,117",
-        "73,93,137",
+        "45,117,172",
+        "73,93",
         "47,140",
         "59,110",
         "26,49,119",

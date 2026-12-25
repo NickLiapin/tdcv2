@@ -40,19 +40,20 @@ describe('<switch> — deterministic lookup by subject', () => {
   it('resolves a <map> table with a <default>, in every engine', () => {
     const dsl = config(
       '<map>US:USD, FR:EUR, DE:EUR, JP:JPY</map><default><data>OTHER</data></default>',
+      30,
     );
     const lookup: Record<string, string> = { US: 'USD', FR: 'EUR', DE: 'EUR', JP: 'JPY' };
     for (const [label, opts] of ENGINES) {
       const rows = pairs(dsl, opts);
-      expect(rows, label).toHaveLength(25);
+      expect(rows, label).toHaveLength(30);
       for (const [country, currency] of rows) {
         expect(currency, `${label}: ${country}`).toBe(lookup[country] ?? 'OTHER');
       }
-      // 20% of 25 = 5 unmatched ZZ rows, all → OTHER.
+      // 20% of 30 = 6 unmatched ZZ rows, all → OTHER.
       expect(
         rows.filter(([, c]) => c === 'OTHER'),
         label,
-      ).toHaveLength(5);
+      ).toHaveLength(6);
     }
   });
 

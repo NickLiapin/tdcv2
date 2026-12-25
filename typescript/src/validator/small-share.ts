@@ -234,8 +234,8 @@ function reportIfThin(
       'fewer than one, so the seed decides how many appear',
     hint:
       'Shares are exact in every full window of rows — 100 for whole-number percents — and a ' +
-      'shorter run holds a sample of that window, so a share below one row may come out zero times ' +
-      'or more than once. Raise the share, or raise count= to a whole window.',
+      'shorter run is dealt evenly from that window. A share below one row may still come out zero ' +
+      'times or more than once. Raise the share, or raise count= to a whole window.',
     code: 'TDC251',
   });
 }

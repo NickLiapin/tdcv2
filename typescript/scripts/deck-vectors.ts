@@ -28,6 +28,7 @@ import {
   windowKey,
   type Deck,
 } from '../src/distribution/deck.js';
+import { evenSlot } from '../src/distribution/even-deal.js';
 import { deckTally } from '../src/distribution/tally.js';
 import { permuteKey } from '../src/prng/permute.js';
 import { repeatDeal } from '../src/sequence/repeat.js';
@@ -102,6 +103,28 @@ const RESCALE: readonly (readonly number[])[] = [
   [1_000_000_007, 999_999_937, 3, 0],
 ];
 
+/*
+ * One window dealt evenly: every place of the small ones, and of the large ones the places on
+ * either side of a ten, a hundred and a thousand, and the last rows, which take the odd cards.
+ * A size that divides into tenths all the way (1,000), at no level (1,237), only at the first
+ * (250); the heaviest window; and keys with the top bit set and clear.
+ */
+const EVEN_SLOTS = [
+  { n: 100, key: 0 },
+  { n: 100, key: 0xffffffff },
+  { n: 125, key: 123456789 },
+  { n: 250, key: 0x9e3779b1 },
+  { n: 1000, key: 7 },
+  { n: 1237, key: 0x80000001 },
+  { n: 1_000_003, key: 42 },
+  { n: 2 ** 30, key: 0xdeadbeef },
+].map(({ n, key }) => {
+  const near = [0, 1, 9, 10, 11, 19, 20, 99, 100, 101, 999, 1000, 1001, n >> 1, n - 11, n - 4];
+  const rows = n <= 125 ? Array.from({ length: n }, (_, o) => o) : [...near, n - 3, n - 2, n - 1];
+  const places = [...new Set(rows)].filter((o) => o < n).sort((x, y) => x - y);
+  return { n, key, places, slots: places.map((o) => evenSlot(o, n, key)) };
+});
+
 const DECKS: readonly { weights: readonly number[]; seed: string; stream: string }[] = [
   { weights: maskWeights('50,30,20', 3), seed: 'deck', stream: 'Gender' },
   { weights: maskWeights('12.5,', 2), seed: 'deck', stream: 'Share' },
@@ -110,6 +133,9 @@ const DECKS: readonly { weights: readonly number[]; seed: string; stream: string
   { weights: decimalWeights([0.5, 1.25]), seed: '7', stream: 'City' },
   { weights: [13, 7, 1], seed: 'pack', stream: 'Name' },
   { weights: [2 ** 40, 2 ** 41 + 1, 7], seed: 'big', stream: 'Heavy' },
+  // Dealt evenly: a second card of one value is enough. Shuffled whole: no value has one.
+  { weights: [2, ...equalWeights(148)], seed: 's', stream: 'Almost' },
+  { weights: equalWeights(150), seed: 's', stream: 'Long' },
 ];
 
 const rowsOf = (W: number): number[] => [0, 1, W - 1, W, 7 * W + 3, 10_000_000 + 11];
@@ -238,7 +264,9 @@ const document = {
     'Deck layouts, as the TypeScript reference computes them. Regenerate with ' +
     '`npx tsx scripts/deck-vectors.ts`. `windowKey` and `permuteKey` are the two keys; ' +
     '`weights` turns each kind of share into integers and gives the deck shape {a, S, W, q}; ' +
-    '`rescale` is the shape of decks heavier than 2^30 seats; `deals` is what a deck deals at ' +
+    '`rescale` is the shape of decks heavier than 2^30 seats; `evenSlots` is the card each place ' +
+    'of one window of n cards is dealt under a key (`evenSlot`), the order of every deck in which ' +
+    'some value has a second card — any other is permuted; `deals` is what a deck deals at ' +
     'rows chosen to sit on window boundaries (slot, category, and rank: how many earlier rows were ' +
     'dealt the same value — left out where counting them would walk a very long window); ' +
     '`tallies` counts rows by group, several values to one count or none; ' +
@@ -251,6 +279,7 @@ const document = {
   permuteKey: KEYS,
   weights: WEIGHTS,
   rescale: RESCALE.map((weights) => ({ weights, shape: shapeOf(weights) })),
+  evenSlots: EVEN_SLOTS,
   deals: DEALS,
   tallies: TALLIES,
   repeats: REPEATS,

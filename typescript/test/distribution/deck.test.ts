@@ -11,7 +11,7 @@ import {
   windowKey,
 } from '../../src/distribution/deck.js';
 import { PercentMaskError } from '../../src/distribution/percent-mask.js';
-import { permuteKey } from '../../src/prng/permute.js';
+import { permute, permuteKey } from '../../src/prng/permute.js';
 
 const KEY = permuteKey('deck-seed', 'Column');
 
@@ -154,5 +154,88 @@ describe('a deck dealt over rows', () => {
     // thing to check is that a row far out is reachable without its predecessors.
     const far = 10_000_000 + 11;
     expect(categoryAt(deck, far)).toBe(categoryAt(deck, far));
+  });
+});
+
+describe('a deck dealt over a short file', () => {
+  const SEEDS = Array.from({ length: 300 }, (_, s) => permuteKey(`short-${String(s)}`, 'Column'));
+
+  /** The furthest any value is from its share after `rows` rows, over every seed. */
+  const worstAt = (weights: readonly number[], rows: number): number => {
+    const { a, S } = deckShape(weights);
+    let worst = 0;
+    for (const key of SEEDS) {
+      const deck = deckOf(weights, key);
+      const counts = a.map(() => 0);
+      for (let i = 0; i < rows; i++) {
+        const v = categoryAt(deck, i);
+        counts[v] = (counts[v] ?? 0) + 1;
+      }
+      for (const [v, c] of counts.entries()) {
+        worst = Math.max(worst, Math.abs(c - ((a[v] ?? 0) * rows) / S));
+      }
+    }
+    return worst;
+  };
+
+  it('holds shares in tenths exactly in every ten rows', () => {
+    for (const weights of [
+      [50, 30, 20],
+      [50, 50],
+      [90, 10],
+    ]) {
+      for (const rows of [10, 20, 30, 70, 100, 250]) expect(worstAt(weights, rows)).toBe(0);
+    }
+  });
+
+  it('holds shares in twentieths exactly in every twenty rows', () => {
+    for (const weights of [
+      [60, 25, 10, 5],
+      [1, 1, 1, 1],
+      [15, 85],
+    ]) {
+      for (const rows of [20, 40, 60, 80, 120]) expect(worstAt(weights, rows)).toBe(0);
+    }
+  });
+
+  it('keeps any other share within three rows at every ten', () => {
+    for (const weights of [
+      [33, 33, 34],
+      [37, 41, 22],
+      [1, 1, 1],
+      [1, 7],
+      [333, 333, 334],
+    ]) {
+      for (const rows of [10, 20, 30, 50, 90]) expect(worstAt(weights, rows)).toBeLessThan(3);
+    }
+  });
+
+  it('keeps the shares of a long window at every hundred rows', () => {
+    // 1,000 cards: before the window ends only the hundreds inside it can hold the shares.
+    for (const rows of [100, 200, 500]) expect(worstAt([333, 333, 334], rows)).toBeLessThan(3);
+  });
+
+  it('gives every card the same chance in every place', () => {
+    // 125 cards do not divide into tens, so the first hundred rows leave 25 of them out.
+    const deck = deckShape([1, 124]);
+    const seen = new Array<number>(deck.W).fill(0);
+    const deals = 20_000;
+    for (let s = 0; s < deals; s++) {
+      const dealt = deckOf([1, 124], permuteKey(`fair-${String(s)}`, 'Column'));
+      for (let o = 0; o < 10; o++) {
+        const slot = slotAt(dealt, o);
+        seen[slot] = (seen[slot] ?? 0) + 1;
+      }
+    }
+    const each = (deals * 10) / deck.W;
+    for (const n of seen) expect(Math.abs(n / each - 1)).toBeLessThan(0.15);
+  });
+
+  it('leaves a long list of equal values shuffled as a whole: it has no share to keep', () => {
+    const deck = deckOf(equalWeights(150), KEY);
+    for (const idx of [0, 1, 99, 149, 150, 1007]) {
+      const w = Math.floor(idx / 150);
+      expect(slotAt(deck, idx)).toBe(permute(idx - w * 150, 150, windowKey(KEY, w)));
+    }
   });
 });

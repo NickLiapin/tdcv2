@@ -30,7 +30,7 @@
       "name": "a-formula-leaves-an-empty-source-empty",
       "description": "A cell a parent= filter switched off is not a zero, so the formula that reads it answers with nothing rather than with 0. Both engines, same rule.",
       "config": "<tdc><env count=\"8\" seed=\"mask\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"S\" parent=\"G.M\"><gen type=\"number\" value=\"7..7\"/></sequence><sequence name=\"OUT\"><gen type=\"formula\" expr=\"S * 2\"/></sequence></env><block><line><data>${{G}} ${{OUT}}</data></line></block></tdc>",
-      "expected": ["M 14", "F ", "M 14", "F ", "M 14", "M 14", "M 14", "M 14"]
+      "expected": ["M 14", "F ", "M 14", "M 14", "F ", "F ", "M 14", "F "]
     },
     {
       "name": "a-fan-out-with-a-declared-shape",
@@ -41,10 +41,10 @@
         "1",
         "4;5;1",
         "9;9",
+        "3;3",
+        "8;6",
         "3",
-        "8;6;2",
-        "3;6;4",
-        "4",
+        "4;3;5",
         "3",
         "9"
       ]
@@ -83,7 +83,7 @@
       "name": "a-distribution-parameter-that-reads-an-empty-cell",
       "description": "Nothing to draw from, so nothing is drawn: the row comes out empty, the way a formula answers the same input. The skipped row still spends the uniforms a drawn row would, so blanking a cell cannot slide the rest of the column.",
       "config": "<tdc><env count=\"8\" seed=\"pfilter\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"H\" parent=\"G.M\"><gen type=\"number\" value=\"5..5\"/></sequence><sequence name=\"OUT\"><gen type=\"number\" distribution=\"poisson\" lambda=\"H\"/></sequence></env><block><line><data>${{G}} ${{OUT}}</data></line></block></tdc>",
-      "expected": ["F ", "M 3", "F ", "M 3", "M 2", "F ", "F ", "F "]
+      "expected": ["F ", "F ", "F ", "M 3", "F ", "M 5", "M 4", "M 3"]
     },
     {
       "name": "a-formula-under-parent-leaves-the-other-rows-empty",
@@ -92,13 +92,13 @@
       "expected": [
         "paid F=9 N=7 FC=5 NC=5",
         "pending F= N= FC=5 NC=5",
+        "paid F=9 N=3 FC=5 NC=5",
         "pending F= N= FC=5 NC=5",
-        "paid F=2 N=7 FC=5 NC=5",
-        "pending F= N= FC=5 NC=5",
+        "paid F=9 N=1 FC=5 NC=5",
         "paid F=9 N=7 FC=5 NC=5",
-        "paid F=5 N=7 FC=5 NC=5",
         "pending F= N= FC=5 NC=5",
-        "paid F=6 N=7 FC=5 NC=5",
+        "paid F=4 N=5 FC=5 NC=5",
+        "pending F= N= FC=5 NC=5",
         "pending F= N= FC=5 NC=5"
       ]
     },
@@ -109,12 +109,12 @@
       "expected": [
         "paid 1 109",
         "pending  ",
-        "pending  ",
-        "paid 2 102",
+        "paid 2 109",
         "pending  ",
         "paid 3 109",
-        "paid 2 105",
-        "pending  "
+        "paid 3 109",
+        "pending  ",
+        "paid 2 104"
       ]
     },
     {
@@ -124,12 +124,12 @@
       "expected": [
         "paid 2026-11-28 2026-12-07 938",
         "pending 2026-02-15  622",
-        "pending 2026-03-27  785",
-        "paid 2026-04-09 2026-04-19 552",
-        "pending 2026-01-04  582",
+        "paid 2026-03-27 2026-03-30 785",
+        "pending 2026-04-09  552",
+        "paid 2026-01-04 2026-01-09 582",
         "paid 2026-11-30 2026-12-10 200",
-        "paid 2026-01-07 2026-01-17 780",
-        "pending 2026-11-04  434"
+        "pending 2026-01-07  780",
+        "paid 2026-11-04 2026-11-13 434"
       ]
     },
     {
@@ -139,12 +139,12 @@
       "expected": [
         "paid 9 18",
         "pending 5 ",
-        "pending 9 ",
-        "paid 2 4",
-        "pending 9 ",
         "paid 9 18",
-        "paid 5 10",
-        "pending 4 "
+        "pending 2 ",
+        "paid 9 18",
+        "paid 9 18",
+        "pending 5 ",
+        "paid 4 8"
       ]
     }
   ]

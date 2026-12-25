@@ -5,7 +5,7 @@
       "name": "a-pool-hands-a-whole-member-to-a-row",
       "description": "A <pool> is a small table computed once, before the rows. A sequence draws ONE member per row through <gen type=\"pool\">, and every field of that member is read as ${{Ref.field}}. The point is what cannot happen: two fields in a row always come from the same member, because a reference is one sequence and a sequence holds one value per row.",
       "config": "<tdc><env count=\"6\" seed=\"pool\" local=\"en\" mode=\"memory\"><pool name=\"P\" count=\"3\"><sequence name=\"a\"><gen type=\"text\" value=\"x,y,z\"/></sequence><sequence name=\"b\"><gen type=\"text\" value=\"1,2,3\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence></env><block><line><data>${{R.a}}${{R.b}}</data></line></block></tdc>",
-      "expected": ["x3", "x3", "x1", "z1", "x1", "z1"]
+      "expected": ["x1", "x1", "z3", "x3", "z3", "x3"]
     },
     {
       "name": "a-pool-is-drawn-from-a-derived-seed",
@@ -18,21 +18,21 @@
       "description": "filter= narrows WHICH members a row may draw from — here to those whose c equals the row's own C. Unlike if=, it never leaves a cell empty: it substitutes a matching member, and no match at all is an error rather than a gap. The pool's c uses percent, and its six members are the head of that deck: on this seed both values are present, which every row needs to find a match.",
       "config": "<tdc><env count=\"8\" seed=\"filt\" local=\"en\" mode=\"memory\"><pool name=\"P\" count=\"6\"><sequence name=\"c\"><gen type=\"text\" value=\"N,S\" percent=\"50,50\"/></sequence><sequence name=\"who\"><gen type=\"text\" value=\"p,q,r,s,t,u\" order=\"sequential\"/></sequence></pool><sequence name=\"C\"><gen type=\"text\" value=\"N,S\" percent=\"50,50\"/></sequence><sequence name=\"R\"><gen type=\"pool\" value=\"P\" filter=\"c == C\"/></sequence></env><block><line><data>${{C}}:${{R.c}}${{R.who}}</data></line></block></tdc>",
       "expected": [
+        "S:Sr",
         "N:Np",
-        "S:Sr",
-        "S:Sr",
-        "S:Sr",
-        "S:Sr",
-        "S:Sr",
-        "S:Sr",
-        "N:Ns"
+        "N:Nq",
+        "N:Np",
+        "S:St",
+        "N:Nu",
+        "S:Ss",
+        "N:Nq"
       ]
     },
     {
       "name": "a-pool-filter-is-an-expression-not-a-pair-of-names",
       "description": "filter= takes the same expression language as if=, so !=, <, >, && and || all work. A bare word stays a string literal exactly as it does in if=, which this case relies on: `c != S` compares against the literal S, not against a column.",
       "config": "<tdc><env count=\"8\" seed=\"expr\" local=\"en\" mode=\"memory\"><pool name=\"P\" count=\"8\"><sequence name=\"c\"><gen type=\"text\" value=\"N,S\" percent=\"50,50\"/></sequence><sequence name=\"k\"><gen type=\"text\" value=\"1,2,3,4,5,6,7,8\" order=\"sequential\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"P\" filter=\"c != S\"/></sequence></env><block><line><data>${{R.c}}${{R.k}}</data></line></block></tdc>",
-      "expected": ["N8", "N7", "N1", "N8", "N6", "N4", "N7", "N8"]
+      "expected": ["N8", "N8", "N1", "N8", "N2", "N2", "N8", "N8"]
     },
     {
       "name": "uniq-inside-a-pool-makes-the-members-differ",
@@ -65,7 +65,7 @@
       "name": "a-pool-member-draws-from-another-pool",
       "description": "A member of one pool draws a whole member of another, declared above it. The inner reference publishes no bare column — only `at.k` and `at.t` — so a row reads `${{R.at.k}}` and the clinic a doctor works at is fixed per MEMBER, not per row. The inner pool is built off its own derived seed, which is why the same pair travels together everywhere the doctor appears.",
       "config": "<tdc><env count=\"6\" seed=\"pool\" local=\"en\"><pool name=\"C\" count=\"2\"><sequence name=\"k\" uniq=\"true\"><gen type=\"text\" value=\"n,s\"/></sequence><sequence name=\"t\"><gen type=\"text\" value=\"1,2\"/></sequence></pool><pool name=\"D\" count=\"3\"><sequence name=\"a\"><gen type=\"text\" value=\"x,y,z\"/></sequence><sequence name=\"at\"><gen type=\"pool\" value=\"C\"/></sequence></pool><sequence name=\"R\"><gen type=\"pool\" value=\"D\"/></sequence></env><block><line><data>${{R.a}}${{R.at.k}}${{R.at.t}}</data></line></block></tdc>",
-      "expected": ["zs1", "zs1", "xn1", "yn1", "xn1", "yn1"]
+      "expected": ["zs2", "zs2", "yn2", "xn2", "yn2", "xn2"]
     },
     {
       "name": "a-filter-compares-the-way-loose-equality-does",
@@ -91,16 +91,16 @@
     {
       "name": "distinct-over-references-composes-with-filter",
       "description": "The repair draws from the candidates a filter= leaves standing, so both promises hold at once: every row's two doctors are different people AND both are in the department the row asked for. That is why the candidate SET is what the group works with, not just the pick.",
-      "config": "<tdc><env count=\"8\" seed=\"clinic\" local=\"en\" mode=\"memory\"><pool name=\"Doctors\" count=\"6\"><sequence name=\"name\" uniq=\"true\"><gen type=\"text\" value=\"Adams,Brooks,Chase,Dunn,Ellis,Frost\"/></sequence><sequence name=\"dept\"><gen type=\"text\" value=\"cardio,neuro\" order=\"sequential\"/></sequence></pool><sequence name=\"Want\"><gen type=\"text\" value=\"cardio,neuro\"/></sequence><distinct><sequence name=\"A\"><gen type=\"pool\" value=\"Doctors\" filter=\"dept == Want\"/></sequence><sequence name=\"B\"><gen type=\"pool\" value=\"Doctors\" filter=\"dept == Want\"/></sequence></distinct></env><block><line><data>${{Want}}|${{A.name}}|${{B.name}}</data></line></block></tdc>",
+      "config": "<tdc><env count=\"8\" seed=\"clinic-2\" local=\"en\" mode=\"memory\"><pool name=\"Doctors\" count=\"6\"><sequence name=\"name\" uniq=\"true\"><gen type=\"text\" value=\"Adams,Brooks,Chase,Dunn,Ellis,Frost\"/></sequence><sequence name=\"dept\"><gen type=\"text\" value=\"cardio,neuro\" order=\"sequential\"/></sequence></pool><sequence name=\"Want\"><gen type=\"text\" value=\"cardio,neuro\"/></sequence><distinct><sequence name=\"A\"><gen type=\"pool\" value=\"Doctors\" filter=\"dept == Want\"/></sequence><sequence name=\"B\"><gen type=\"pool\" value=\"Doctors\" filter=\"dept == Want\"/></sequence></distinct></env><block><line><data>${{Want}}|${{A.name}}|${{B.name}}</data></line></block></tdc>",
       "expected": [
-        "neuro|Frost|Dunn",
-        "cardio|Adams|Brooks",
-        "neuro|Dunn|Ellis",
-        "neuro|Dunn|Ellis",
-        "neuro|Ellis|Dunn",
-        "neuro|Dunn|Frost",
-        "cardio|Adams|Chase",
-        "neuro|Ellis|Dunn"
+        "neuro|Chase|Frost",
+        "neuro|Frost|Adams",
+        "cardio|Brooks|Ellis",
+        "cardio|Brooks|Ellis",
+        "neuro|Adams|Frost",
+        "cardio|Ellis|Dunn",
+        "cardio|Dunn|Brooks",
+        "neuro|Adams|Chase"
       ]
     },
     {
@@ -123,11 +123,11 @@
       "description": "A pool member's repeated template of a plain pack with distinct=\"true\". A plain pack is a list, dealt from a deck of equal weights like a text list — the streaming engine's road. The reference's in-memory engine drew each element instead, and in a pool, where no per-row path had narrowed the build to one row, every retry drew the same allergy and the run refused. Rust, Java and C# already laid it out; Python had copied the reference.",
       "config": "<tdc><env count=\"5\" seed=\"r6\" local=\"en\"><pool name=\"Pats\" count=\"20\"><sequence name=\"pid\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"allg\"><gen type=\"template\" value=\"medical.allergy\" repeat=\"1..3\" separator=\"; \" distinct=\"true\"/></sequence></pool><sequence name=\"P\"><gen type=\"pool\" value=\"Pats\" filter=\"pid == _count\"/></sequence></env><block><line><data>${{P.pid}}: ${{P.allg}}</data></line></block></tdc>",
       "expected": [
-        "1: Shellfish",
-        "2: Pollen; Sulfa Drugs; Shellfish",
-        "3: Shellfish",
-        "4: Peanuts; Penicillin; Iodine",
-        "5: Wheat"
+        "1: Shellfish; Wheat; Pollen",
+        "2: Pollen",
+        "3: Shellfish; Soy",
+        "4: Peanuts; Penicillin",
+        "5: Wheat; Pet Dander; Iodine"
       ]
     },
     {
@@ -148,9 +148,9 @@
       "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"Days\" count=\"5\"><sequence name=\"di\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"ddate\"><gen type=\"date\" from=\"2024-01-01\" order=\"sequential\" step=\"1d\" format=\"YYYY-MM-DD\"/></sequence></pool><sequence name=\"K\"><gen type=\"text\" value=\"1,2,3,4,5\"/></sequence><sequence name=\"D\"><gen type=\"pool\" value=\"Days\" filter=\"di == K\"/></sequence><sequence name=\"B\"><gen type=\"date\" of=\"D.ddate\" plus=\"-3..-1d\" format=\"YYYY-MM-DD\"/></sequence><assert each=\"D.di == K\" says=\"x\"/></env><block><line><data>${{D.ddate}} ${{B}}</data></line></block></tdc>",
       "expected": [
         "2024-01-04 2024-01-02",
-        "2024-01-01 2023-12-29",
-        "2024-01-01 2023-12-31",
-        "2024-01-02 2023-12-31"
+        "2024-01-03 2023-12-31",
+        "2024-01-05 2024-01-04",
+        "2024-01-05 2024-01-03"
       ]
     },
     {

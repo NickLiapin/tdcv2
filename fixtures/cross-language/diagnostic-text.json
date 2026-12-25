@@ -4326,7 +4326,7 @@
       {
         "code": "TDC251",
         "message": "percent=\"20\" over 3 rows asks for 0.6 records — fewer than one, so the seed decides how many appear",
-        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run holds a sample of that window, so a share below one row may come out zero times or more than once. Raise the share, or raise count= to a whole window."
+        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run is dealt evenly from that window. A share below one row may still come out zero times or more than once. Raise the share, or raise count= to a whole window."
       }
     ],
     "mutations.json/accumulate--accumulate-without-a-list--misspell-tag": [
@@ -11316,7 +11316,7 @@
       {
         "code": "TDC251",
         "message": "percent=\"20\" over 3 rows asks for 0.6 records — fewer than one, so the seed decides how many appear",
-        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run holds a sample of that window, so a share below one row may come out zero times or more than once. Raise the share, or raise count= to a whole window."
+        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run is dealt evenly from that window. A share below one row may still come out zero times or more than once. Raise the share, or raise count= to a whole window."
       },
       {
         "code": "TDC032",
@@ -12631,14 +12631,14 @@
       {
         "code": "TDC251",
         "message": "percent=\"1\" over 50 rows asks for 0.5 records — fewer than one, so the seed decides how many appear",
-        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run holds a sample of that window, so a share below one row may come out zero times or more than once. Raise the share, or raise count= to a whole window."
+        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run is dealt evenly from that window. A share below one row may still come out zero times or more than once. Raise the share, or raise count= to a whole window."
       }
     ],
     "mutations.json/shares--share-below-one-row-on-a-text-generator--misspell-tag": [
       {
         "code": "TDC251",
         "message": "percent=\"2\" over 10 rows asks for 0.2 records — fewer than one, so the seed decides how many appear",
-        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run holds a sample of that window, so a share below one row may come out zero times or more than once. Raise the share, or raise count= to a whole window."
+        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run is dealt evenly from that window. A share below one row may still come out zero times or more than once. Raise the share, or raise count= to a whole window."
       },
       {
         "code": "TDC013",
@@ -12656,7 +12656,7 @@
       {
         "code": "TDC251",
         "message": "percent=\"2\" over 30 rows asks for 0.6 records — fewer than one, so the seed decides how many appear",
-        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run holds a sample of that window, so a share below one row may come out zero times or more than once. Raise the share, or raise count= to a whole window."
+        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run is dealt evenly from that window. A share below one row may still come out zero times or more than once. Raise the share, or raise count= to a whole window."
       },
       {
         "code": "TDC030",
@@ -22705,7 +22705,7 @@
       {
         "code": "TDC251",
         "message": "percent=\"20\" over 3 rows asks for 0.6 records — fewer than one, so the seed decides how many appear",
-        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run holds a sample of that window, so a share below one row may come out zero times or more than once. Raise the share, or raise count= to a whole window."
+        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run is dealt evenly from that window. A share below one row may still come out zero times or more than once. Raise the share, or raise count= to a whole window."
       }
     ],
     "mutations.json/names--underscore-name--misspell-tag--2": [
@@ -24118,7 +24118,7 @@
       {
         "code": "TDC251",
         "message": "percent=\"2\" over 10 rows asks for 0.2 records — fewer than one, so the seed decides how many appear",
-        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run holds a sample of that window, so a share below one row may come out zero times or more than once. Raise the share, or raise count= to a whole window."
+        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run is dealt evenly from that window. A share below one row may still come out zero times or more than once. Raise the share, or raise count= to a whole window."
       }
     ],
     "mutations.json/shares--share-below-one-row-inside-a-parent-subset--drop-gen--2": [
@@ -27644,7 +27644,7 @@
       {
         "code": "TDC251",
         "message": "percent=\"10\" over 5 rows asks for 0.5 records — fewer than one, so the seed decides how many appear",
-        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run holds a sample of that window, so a share below one row may come out zero times or more than once. Raise the share, or raise count= to a whole window."
+        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run is dealt evenly from that window. A share below one row may still come out zero times or more than once. Raise the share, or raise count= to a whole window."
       }
     ],
     "shares.json/share-that-covers-a-whole-row": [],
@@ -27653,21 +27653,21 @@
       {
         "code": "TDC251",
         "message": "percent=\"1\" over 50 rows asks for 0.5 records — fewer than one, so the seed decides how many appear",
-        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run holds a sample of that window, so a share below one row may come out zero times or more than once. Raise the share, or raise count= to a whole window."
+        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run is dealt evenly from that window. A share below one row may still come out zero times or more than once. Raise the share, or raise count= to a whole window."
       }
     ],
     "shares.json/share-below-one-row-on-a-text-generator": [
       {
         "code": "TDC251",
         "message": "percent=\"2\" over 10 rows asks for 0.2 records — fewer than one, so the seed decides how many appear",
-        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run holds a sample of that window, so a share below one row may come out zero times or more than once. Raise the share, or raise count= to a whole window."
+        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run is dealt evenly from that window. A share below one row may still come out zero times or more than once. Raise the share, or raise count= to a whole window."
       }
     ],
     "shares.json/share-below-one-row-inside-a-parent-subset": [
       {
         "code": "TDC251",
         "message": "percent=\"2\" over 30 rows asks for 0.6 records — fewer than one, so the seed decides how many appear",
-        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run holds a sample of that window, so a share below one row may come out zero times or more than once. Raise the share, or raise count= to a whole window."
+        "hint": "Shares are exact in every full window of rows — 100 for whole-number percents — and a shorter run is dealt evenly from that window. A share below one row may still come out zero times or more than once. Raise the share, or raise count= to a whole window."
       }
     ],
     "shares.json/multi-key-branch-adds-the-shares-it-matches": [],

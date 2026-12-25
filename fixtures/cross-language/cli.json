@@ -72,11 +72,11 @@
     "atPastTheList": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"Qty\"><gen type=\"text\" value=\"1|2,3|4\" order=\"sequential\"/></sequence><sequence name=\"Price\"><gen type=\"text\" value=\"10|20,30\" order=\"sequential\"/></sequence><sequence name=\"Total\"><compute><result><reduce><over><split sep=\"|\"><field name=\"Qty\"/></split></over><init><int v=\"0\"/></init><do><add><acc/><multiply><to_number><current/></to_number><to_number><at><in><split sep=\"|\"><field name=\"Price\"/></split></in><index><current_index/></index></at></to_number></multiply></add></do></reduce></result></compute></sequence></env><block><line><data>${{Qty}} @ ${{Price}} -> ${{Total}}</data></line></block></tdc>",
     "repeatOnPool": "<tdc><env count=\"2\" seed=\"p\" local=\"en\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence></pool><sequence name=\"Items\"><gen type=\"pool\" value=\"Products\" repeat=\"1..3\"/></sequence></env><block><line><data>${{Items.sku}}</data></line></block></tdc>",
     "repeatOnRunning": "<tdc><env count=\"2\" seed=\"p\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"T\"><gen type=\"running\" of=\"N\" repeat=\"2\"/></sequence></env><block><line><data>${{T}}</data></line></block></tdc>",
-    "offsetPastYear9999InAMixCase": "<tdc><env count=\"6\" seed=\"br\" local=\"en\"><sequence name=\"D\"><gen type=\"date\" from=\"9999-12-01\" to=\"9999-12-31\" format=\"YYYY-MM-DD\"/></sequence><mix name=\"C\" percent=\"50\"><case><data>-</data></case><case><gen type=\"date\" of=\"D\" plus=\"60d\" format=\"YYYY-MM-DD\"/></case></mix></env><block><line><data>${{D}} ${{C}}</data></line></block></tdc>",
+    "offsetPastYear9999InAMixCase": "<tdc><env count=\"6\" seed=\"br-7\" local=\"en\"><sequence name=\"D\"><gen type=\"date\" from=\"9999-12-01\" to=\"9999-12-31\" format=\"YYYY-MM-DD\"/></sequence><mix name=\"C\" percent=\"50\"><case><data>-</data></case><case><gen type=\"date\" of=\"D\" plus=\"60d\" format=\"YYYY-MM-DD\"/></case></mix></env><block><line><data>${{D}} ${{C}}</data></line></block></tdc>",
     "atPastTheListInMemory": "<tdc><env count=\"3\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"Qty\"><gen type=\"text\" value=\"1|2,3|4\" order=\"sequential\"/></sequence><sequence name=\"Price\"><gen type=\"text\" value=\"10|20,30\" order=\"sequential\"/></sequence><sequence name=\"Total\"><compute><result><reduce><over><split sep=\"|\"><field name=\"Qty\"/></split></over><init><int v=\"0\"/></init><do><add><acc/><multiply><to_number><current/></to_number><to_number><at><in><split sep=\"|\"><field name=\"Price\"/></split></in><index><current_index/></index></at></to_number></multiply></add></do></reduce></result></compute></sequence></env><block><line><data>${{Qty}} @ ${{Price}} -> ${{Total}}</data></line></block></tdc>",
     "rowPoolOrders": "<tdc><env count=\"12\" seed=\"shop\" local=\"en\"><pool name=\"Products\" count=\"5\"><sequence name=\"sku\" uniq=\"true\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Size\"><gen type=\"number\" value=\"0..3\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"Size\"><sequence name=\"product\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence><sequence name=\"total\"><gen type=\"formula\" expr=\"qty * product.price\"/></sequence></pool></env><block><line><data>${{Id}} size=${{Size}} qty=[${{Lines.qty}}] total=[${{Lines.total}}] n=${{Lines._length}}</data></line></block></tdc>",
     "rowPoolUniqTooFew": "<tdc><env count=\"2\" seed=\"shop\" local=\"en\"><pool name=\"Products\" count=\"3\"><sequence name=\"sku\" uniq=\"true\"><gen type=\"regex\" value=\"SKU-[0-9]{4}\"/></sequence><sequence name=\"price\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><pool name=\"Lines\" per=\"row\" count=\"4\"><sequence name=\"product\" uniq=\"true\"><gen type=\"pool\" value=\"Products\"/></sequence><sequence name=\"qty\"><gen type=\"number\" value=\"1..5\"/></sequence></pool></env><block><line><data>${{Id}}: ${{Lines.product.sku}}</data></line></block></tdc>",
-    "offsetPastYear9999InAMixCaseInMemory": "<tdc><env count=\"6\" seed=\"br\" local=\"en\" mode=\"memory\"><sequence name=\"D\"><gen type=\"date\" from=\"9999-12-01\" to=\"9999-12-31\" format=\"YYYY-MM-DD\"/></sequence><mix name=\"C\" percent=\"50\"><case><data>-</data></case><case><gen type=\"date\" of=\"D\" plus=\"60d\" format=\"YYYY-MM-DD\"/></case></mix></env><block><line><data>${{D}} ${{C}}</data></line></block></tdc>",
+    "offsetPastYear9999InAMixCaseInMemory": "<tdc><env count=\"6\" seed=\"br-7\" local=\"en\" mode=\"memory\"><sequence name=\"D\"><gen type=\"date\" from=\"9999-12-01\" to=\"9999-12-31\" format=\"YYYY-MM-DD\"/></sequence><mix name=\"C\" percent=\"50\"><case><data>-</data></case><case><gen type=\"date\" of=\"D\" plus=\"60d\" format=\"YYYY-MM-DD\"/></case></mix></env><block><line><data>${{D}} ${{C}}</data></line></block></tdc>",
     "offsetPastYear9999OnRow3": "<tdc><env count=\"5\" seed=\"dates\" local=\"en\"><sequence name=\"D\"><gen type=\"date\" from=\"9999-12-27\" step=\"1d\" order=\"sequential\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Due\"><gen type=\"date\" of=\"D\" plus=\"3d\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data>${{D}};${{Due}}</data></line></block></tdc>",
     "framedOffsetPastYear9999OnRow3": "<tdc><env count=\"5\" seed=\"dates\" local=\"en\"><sequence name=\"D\"><gen type=\"date\" from=\"9999-12-27\" step=\"1d\" order=\"sequential\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Due\"><gen type=\"date\" of=\"D\" plus=\"3d\" format=\"YYYY-MM-DD\"/></sequence><before><line><data>[</data></line></before><after><line><data>]</data></line></after><before_block><line><data>  {</data></line></before_block><after_block><line><data>  }</data></line></after_block><delimiter_block><line><data>  ,</data></line></delimiter_block></env><block><line><data>    \"due\": \"${{Due}}\"</data></line></block></tdc>",
     "rowLocalUnderSwitch": "<tdc><env count=\"6\" seed=\"m\" local=\"en\"><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Dx\"><gen type=\"text\" value=\"a,b,c\" percent=\"50,25,25\"/></sequence><switch name=\"HasB\" on=\"Dx\"><map>a:N, b:Y, c:Y</map></switch><sequence name=\"Adm\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"BAdm\" parent=\"HasB.Y\"><gen type=\"date\" of=\"Adm\" plus=\"1..9d\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Twice\" parent=\"HasB.Y\"><gen type=\"formula\" expr=\"Id * 2\"/></sequence></env><block><line><data>${{Id}}|${{Dx}}|${{HasB}}|${{Adm}}|${{BAdm}}|${{Twice}}</data></line></block></tdc>",
@@ -568,7 +568,7 @@
       },
       "argv": ["{dir}/a.tdc"],
       "exit": 0,
-      "stdout": "1|b|Y|2025-01-12|2025-01-14|2\n2|c|Y|2025-11-10|2025-11-16|4\n3|a|N|2025-01-01||\n4|b|Y|2025-08-26|2025-08-27|8\n5|a|N|2025-07-13||\n6|a|N|2025-01-02||\n"
+      "stdout": "1|a|N|2025-01-12||\n2|a|N|2025-11-10||\n3|a|N|2025-01-01||\n4|c|Y|2025-08-26|2025-08-27|8\n5|a|N|2025-07-13||\n6|a|N|2025-01-02||\n"
     },
     {
       "name": "check sends a listed child under a <switch> parent to the streaming engine",
@@ -1203,7 +1203,7 @@
       "exit": 1,
       "stderrContains": [
         "the 50% (branch 2 of 2) share of the pattern",
-        "is 17 rows, and it can make at most 10 different strings"
+        "is 15 rows, and it can make at most 10 different strings"
       ],
       "note": "30 strings in all, 30 asked for; the c share is the head of a 50/50 deck — 17 of these 30 rows — from 10."
     },
@@ -1243,7 +1243,7 @@
       },
       "argv": ["{dir}/a.tdc", "--data-path", "{dir}/mypacks"],
       "exit": 0,
-      "stdout": "Toaster / Grinder\nKettle / Blender\nToaster / Blender\n"
+      "stdout": "Kettle / Blender\nToaster / Grinder\nKettle / Grinder\n"
     },
     {
       "name": "a pack file that lands at no address is named, not merely missed",
@@ -1416,7 +1416,7 @@
       },
       "argv": ["{dir}/dyntemplate.tdc", "--engine", "2"],
       "exit": 0,
-      "stdout": "Johnnie\nWilliam\n"
+      "stdout": "Alex\nMichael\n"
     },
     {
       "name": "weight= combined with row= is refused unprefixed",
@@ -1588,7 +1588,7 @@
       },
       "argv": ["{dir}/a.tdc"],
       "exit": 0,
-      "stdout": "Cara\nAnn\nAnn\nCara\nCara\n"
+      "stdout": "Bob\nCara\nCara\nDmitri\nBob\n"
     },
     {
       "name": "a CSV column read by 1-based number, header skipped",
@@ -1598,7 +1598,7 @@
       },
       "argv": ["{dir}/a.tdc"],
       "exit": 0,
-      "stdout": "Kyiv\nRiga\nOslo\nOslo\nLima\n"
+      "stdout": "Riga\nLima\nOslo\nOslo\nKyiv\n"
     },
     {
       "name": "row= keeps three columns on the same source line",
@@ -1618,7 +1618,7 @@
       },
       "argv": ["{dir}/a.tdc"],
       "exit": 0,
-      "stdout": "Lima\nOslo\nLima\nKyiv\n"
+      "stdout": "Kyiv\nLima\nOslo\nOslo\n"
     },
     {
       "name": "a CSV column that is not in the header row",
@@ -2213,7 +2213,7 @@
       },
       "argv": ["{dir}/m.tdc", "-o", "{dir}/out.parquet"],
       "exit": 1,
-      "stderrContains": ["column \"q\", row 1: map entry \"a\" has no \":\""],
+      "stderrContains": ["column \"q\", row 1: map entry \"b\" has no \":\""],
       "absent": ["out.parquet"]
     },
     {
@@ -2292,7 +2292,7 @@
       },
       "argv": ["{dir}/bad.tdc"],
       "exit": 1,
-      "stdout": "9999-12-06 -\n",
+      "stdout": "9999-12-27 -\n",
       "stderr": "tdcv2: date offset (\"C\"): on row 2 the date lands outside the years 1 to 9999, and a date prints with a four-digit year. Shorten plus=, or keep the column it is measured from further from the edge of the calendar.\n"
     },
     {
@@ -2452,7 +2452,7 @@
       },
       "argv": ["{dir}/split.tdc", "--jobs", "4"],
       "exit": 0,
-      "stdout": "id,g,n\n1,F,364\n2,M,660\n3,F,411\n4,F,995\n5,M,911\n6,F,254\n7,F,411\n8,M,956\n9,F,84\n10,M,936\n11,M,993\n12,M,248\n13,F,359\n14,M,258\n15,M,805\n16,F,607\n17,M,614\n18,M,387\n19,F,729\n20,F,619\n21,M,446\n22,M,593\n23,M,306\n24,F,654\n25,F,806\n26,F,172\n27,F,114\n28,M,126\n29,M,584\n30,M,208\n31,F,694\n32,F,960\n33,F,189\n34,F,740\n35,M,423\n36,F,162\n37,F,479\n38,M,852\n39,M,586\n40,M,226\n",
+      "stdout": "id,g,n\n1,M,364\n2,M,660\n3,F,411\n4,M,995\n5,M,911\n6,F,254\n7,M,411\n8,M,956\n9,F,84\n10,F,936\n11,F,993\n12,F,248\n13,M,359\n14,M,258\n15,F,805\n16,M,607\n17,F,614\n18,M,387\n19,M,729\n20,M,619\n21,F,446\n22,M,593\n23,M,306\n24,M,654\n25,M,806\n26,M,172\n27,F,114\n28,M,126\n29,F,584\n30,F,208\n31,M,694\n32,F,960\n33,F,189\n34,M,740\n35,M,423\n36,F,162\n37,M,479\n38,M,852\n39,M,586\n40,F,226\n",
       "stderr": ""
     },
     {
@@ -2466,7 +2466,7 @@
       },
       "argv": ["{dir}/single.tdc"],
       "exit": 0,
-      "stdout": "AAA\nBBB\nAAA\nBBB\nAAA\nAAA\nAAA\nBBB\nBBB\nAAA\n"
+      "stdout": "AAA\nAAA\nBBB\nAAA\nAAA\nBBB\nAAA\nAAA\nBBB\nAAA\n"
     },
     {
       "name": "a pack body is resolved under the locale each column names",
@@ -2476,7 +2476,7 @@
       },
       "argv": ["{dir}/locales.tdc"],
       "exit": 0,
-      "stdout": "Meggyesi Gábor | Lisandro Amadeo Nieto Holguín\nWesselényi Gyula | Arnaldo Alejandro Sosa Quezada\nKomáromi Tibor | Epifanio Marcelo Vicario Zaldívar\n"
+      "stdout": "Novák Zsombor | Lisandro Amadeo Nieto Holguín\nSzalai Kende | Arnaldo Alejandro Sosa Quezada\nApponyi Bence | Epifanio Marcelo Vicario Zaldívar\n"
     },
     {
       "name": "check names engine 1 for a weighted choice in advanced_regex in the column's own <gen>",
@@ -2533,7 +2533,7 @@
       },
       "argv": ["{dir}/a.tdc", "--jobs", "2"],
       "exit": 0,
-      "stdout": "d \nb y\na x\nb y\nb y\nd \nb y\nd \n"
+      "stdout": "d \nb y\nd \nd \na x\nb y\nc \nc \n"
     },
     {
       "name": "check names engine 1 for a weighted choice in advanced_regex in an if= branch",
@@ -2578,7 +2578,7 @@
       },
       "argv": ["{dir}/w.tdc", "--jobs", "2"],
       "exit": 0,
-      "stdout": "RU-64\nRU-47\nRU-82\nRU-92\nUS-16\n",
+      "stdout": "RU-64\nDE-47\nRU-82\nRU-92\nRU-16\n",
       "note": "Pinned to the single-thread output. Python crashed here (Rendered.records() takes 1 positional argument), Java and C# refused with the streaming engine's \"not supported yet\", and TypeScript and Rust printed the rows only because every worker built the whole run in memory."
     },
     {
@@ -2588,7 +2588,7 @@
       },
       "argv": ["{dir}/w.tdc", "--jobs", "2"],
       "exit": 0,
-      "stdout": "RU-37/2\nRU-73/9\nRU-67/2\nRU-60/6\nUS-92/9\nRU-21/8\n"
+      "stdout": "US-37/2\nRU-73/9\nRU-67/2\nDE-60/6\nRU-92/9\nRU-21/8\n"
     },
     {
       "name": "--jobs prints what one thread prints for a weighted choice in advanced_regex in an if= branch",
@@ -2597,7 +2597,7 @@
       },
       "argv": ["{dir}/w.tdc", "--jobs", "2"],
       "exit": 0,
-      "stdout": "b \na RU-84\na US-62\na DE-02\na US-40\nb \n"
+      "stdout": "b \na RU-84\nb \nb \na RU-40\na RU-54\n"
     },
     {
       "name": "--jobs prints what one thread prints for a weighted choice in advanced_regex in a case of a <mix>",
@@ -2606,7 +2606,7 @@
       },
       "argv": ["{dir}/w.tdc", "--jobs", "2"],
       "exit": 0,
-      "stdout": "RU-44\n-\n-\n-\n-\n-\n"
+      "stdout": "RU-44\nRU-98\n-\nRU-18\nRU-84\n-\n"
     },
     {
       "name": "--jobs prints what one thread prints for a weighted choice in advanced_regex in a branch of a <switch>",
@@ -2615,7 +2615,7 @@
       },
       "argv": ["{dir}/w.tdc", "--jobs", "2"],
       "exit": 0,
-      "stdout": "b -\na DE-17\na RU-38\na RU-02\na DE-36\nb -\n"
+      "stdout": "b -\na RU-17\nb -\nb -\na RU-36\na RU-84\n"
     },
     {
       "name": "check names the engine that builds a pool reference under a parent",
@@ -2636,7 +2636,7 @@
       },
       "argv": ["{dir}/a.tdc", "--jobs", "2"],
       "exit": 0,
-      "stdout": "p y\np x\np y\nq \np w\nq \nq \nq \n"
+      "stdout": "q \nq \nq \np z\nq \np y\np z\np z\n"
     },
     {
       "name": "check names the engine that builds a <distinct> over a <mix>",
@@ -2657,7 +2657,7 @@
       },
       "argv": ["{dir}/a.tdc", "--jobs", "2"],
       "exit": 0,
-      "stdout": "a c\na c\nb a\nb c\nb c\na b\nc b\na b\n"
+      "stdout": "b c\nb a\na b\nc b\na c\nb a\nb a\nc b\n"
     },
     {
       "name": "check names the engine that builds a <distinct> over a <switch>",
@@ -2678,7 +2678,7 @@
       },
       "argv": ["{dir}/a.tdc", "--jobs", "2"],
       "exit": 0,
-      "stdout": "p b c\np b c\np a b\nq b c\np a c\nq b a\nq b c\nq b a\n"
+      "stdout": "q c b\nq b a\nq c b\np a b\nq b c\np a c\np a b\np a b\n"
     },
     {
       "name": "check names the engine that builds a unique counter",
@@ -2762,7 +2762,7 @@
       },
       "argv": ["{dir}/a.tdc", "--jobs", "2"],
       "exit": 0,
-      "stdout": "p n2\np l3\np m4\nq \np k1\nq \nq \nq \n"
+      "stdout": "q \nq \nq \np n2\nq \np l3\np m4\np k1\n"
     },
     {
       "name": "check names the engine that builds a <uniq> over pool references",
@@ -2808,7 +2808,7 @@
       },
       "argv": ["{dir}/a.tdc", "--jobs", "2"],
       "exit": 0,
-      "stdout": "A8\nA2\nA8\nA7\nA1\nA1\nA5\nB7\n"
+      "stdout": "A8\nA2\nA8\nA7\nA1\nB1\nA5\nA7\n"
     },
     {
       "name": "--jobs prints what one thread prints for a pack address named by a column",
@@ -2821,7 +2821,7 @@
       },
       "argv": ["{dir}/a.tdc", "--jobs", "3"],
       "exit": 0,
-      "stdout": "warm red warm red red\nwarm orange warm orange yellow,red,red\nwarm yellow warm red red,red,orange\ncold blue warm orange blue,green\ncold blue warm red blue,blue\ncold blue warm orange blue,grey,grey\ncold blue warm red blue,green,blue\nwarm orange warm orange red\nwarm orange warm orange red,red,yellow\nwarm red warm red yellow,orange\nwarm red warm orange red,red\nwarm red warm red red,red,red\ncold green warm red green,grey\nwarm orange warm red orange,red\nwarm red warm orange yellow\ncold green warm orange grey\nwarm red warm yellow red\nwarm red warm red orange\nwarm orange warm orange orange,red,red\ncold blue warm red grey,green\nwarm red warm yellow red,orange,red\nwarm yellow warm yellow red\nwarm red warm orange orange,orange,orange\nwarm red warm red red,red,red\n"
+      "stdout": "warm red warm red red,red,orange\nwarm red warm orange orange,red,yellow\nwarm orange warm yellow orange\ncold blue warm red blue\nwarm red warm red red,red\ncold blue warm orange grey,blue\nwarm red warm red red,orange\ncold grey warm orange grey,green\ncold blue warm red blue,blue,blue\ncold blue warm red green\ncold green warm red green\nwarm yellow warm red orange,orange\nwarm red warm yellow red\ncold green warm red blue,blue,grey\nwarm orange warm orange red,red,red\ncold green warm orange green,grey\nwarm red warm red yellow,red,red\nwarm orange warm red orange,red,red\ncold blue warm red blue,blue\ncold grey warm orange green\ncold blue warm orange blue,green,blue\ncold blue warm orange blue,grey\nwarm orange warm red red\ncold blue warm red blue,green,blue\n"
     },
     {
       "name": "check names the engine that builds a weighted row beside a literal",
@@ -2844,7 +2844,7 @@
       },
       "argv": ["{dir}/a.tdc", "--jobs", "2"],
       "exit": 0,
-      "stdout": "xOslo 1\nxOslo 1\nxOslo 1\nxOslo 1\nxMoss 3\nxOslo 1\nxMoss 3\nxOslo 1\n"
+      "stdout": "xMoss 3\nxOslo 1\nxBergen 2\nxOslo 1\nxBergen 2\nxOslo 1\nxBergen 2\nxMoss 3\n"
     },
     {
       "name": "check names the engine that builds a weighted row in a named field",
@@ -2867,7 +2867,7 @@
       },
       "argv": ["{dir}/a.tdc", "--jobs", "2"],
       "exit": 0,
-      "stdout": "Oslo 1 b\nOslo 1 a\nOslo 1 b\nOslo 1 a\nMoss 3 a\nOslo 1 b\nMoss 3 a\nOslo 1 a\n"
+      "stdout": "Moss 3 a\nOslo 1 b\nBergen 2 b\nOslo 1 a\nBergen 2 b\nOslo 1 b\nBergen 2 a\nMoss 3 b\n"
     },
     {
       "name": "check names the engine that builds a weighted row in an if= branch",
@@ -2890,7 +2890,7 @@
       },
       "argv": ["{dir}/a.tdc", "--jobs", "2"],
       "exit": 0,
-      "stdout": "p Oslo 1\np Oslo 1\np Oslo 1\nq - 1\np Moss 3\nq - 1\nq - 3\nq - 1\n"
+      "stdout": "q - 3\nq - 1\nq - 2\np Oslo 1\nq - 2\np Oslo 1\np Bergen 2\np Moss 3\n"
     },
     {
       "name": "check names the engine that builds a weighted row in a case of a <mix>",
@@ -2913,7 +2913,7 @@
       },
       "argv": ["{dir}/a.tdc", "--jobs", "2"],
       "exit": 0,
-      "stdout": "- 1\nOslo 1\nOslo 1\n- 1\n- 3\n- 1\n- 3\n- 1\n"
+      "stdout": "Moss 3\n- 1\nBergen 2\nOslo 1\nBergen 2\n- 1\n- 2\n- 3\n"
     },
     {
       "name": "check names the engine that builds a weighted row in a branch of a <switch>",
@@ -2936,7 +2936,7 @@
       },
       "argv": ["{dir}/a.tdc", "--jobs", "2"],
       "exit": 0,
-      "stdout": "p Oslo 1\np Oslo 1\np Oslo 1\nq - 1\np Moss 3\nq - 1\nq - 3\nq - 1\n"
+      "stdout": "q - 3\nq - 1\nq - 2\np Oslo 1\nq - 2\np Oslo 1\np Bergen 2\np Moss 3\n"
     },
     {
       "name": "--jobs says that the in-memory engine cannot be split",
@@ -3420,7 +3420,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "Riverside\nSalem\nRiverside\nRiverside\nRiverside\nRiverside\nSalem\nRiverside\n"
+      "stdout": "Riverside\nSalem\nSalem\nRiverside\nRiverside\nRiverside\nRiverside\nRiverside\n"
     },
     {
       "name": "a pack header may name a plain list file",
@@ -3432,7 +3432,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "B\nB\nA\nA\nA\nA\n"
+      "stdout": "B\nB\nB\nA\nA\nB\n"
     },
     {
       "name": "a pack header that names a file nobody can read says which",
@@ -3479,7 +3479,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "- run: deploy.sh --token ${{ secrets.TOKEN }} --env prod\n- run: deploy.sh --token ${{ secrets.TOKEN }} --env prod\n- run: deploy.sh --token ${{ secrets.TOKEN }} --env prod\n- run: deploy.sh --token ${{ secrets.TOKEN }} --env staging\n"
+      "stdout": "- run: deploy.sh --token ${{ secrets.TOKEN }} --env staging\n- run: deploy.sh --token ${{ secrets.TOKEN }} --env prod\n- run: deploy.sh --token ${{ secrets.TOKEN }} --env staging\n- run: deploy.sh --token ${{ secrets.TOKEN }} --env staging\n"
     },
     {
       "name": "a pack's inject: reaches the text of its cases, and the config's does not",
@@ -3490,7 +3490,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "North ${{s}} [s]\nNorth ${{s}} [s]\nNorth ${{s}} [s]\n"
+      "stdout": "South ${{s}} [s]\nNorth ${{s}} [s]\nSouth ${{s}} [s]\n"
     },
     {
       "name": "a pack's inject: without a hole is refused",
@@ -3517,7 +3517,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "a, b\na, b\na, b\na, b\na, b\nc\n"
+      "stdout": "a, b\nc\nc\na, b\na, b\na, b\n"
     },
     {
       "name": "a weighted pack may name its delimiter in words: semicolon",
@@ -3528,7 +3528,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "a, b\na, b\na, b\na, b\na, b\nc\n"
+      "stdout": "a, b\nc\nc\na, b\na, b\na, b\n"
     },
     {
       "name": "a weighted pack may name its delimiter in words: pipe",
@@ -3539,7 +3539,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "a, b\na, b\na, b\na, b\na, b\nc\n"
+      "stdout": "a, b\nc\nc\na, b\na, b\na, b\n"
     },
     {
       "name": "a weighted pack refuses a delimiter of two signs",
@@ -3563,7 +3563,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "b\nb\na\na\nb\na\nb\na\n"
+      "stdout": "b\nb\nb\na\na\nb\na\nb\n"
     },
     {
       "name": "the lines of a plain list are trimmed",
@@ -3574,7 +3574,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "[b]\n[b]\n[a]\n"
+      "stdout": "[b]\n[b]\n[b]\n"
     },
     {
       "name": "any generator: value makes the pack a generator",
@@ -3585,7 +3585,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "b\nb\nb\n"
+      "stdout": "a\nb\na\n"
     },
     {
       "name": "a weight that is negative is refused",
@@ -3664,7 +3664,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "R\nR\nQ\n"
+      "stdout": "R\nR\nR\n"
     },
     {
       "name": "a pack of yours replaces a built-in one by its address:",
@@ -3676,7 +3676,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "MINE2 MINE3\nMINE2 MINE3\nMINE2 MINE3\n"
+      "stdout": "MINE1 MINE3\nMINE1 MINE3\nMINE1 MINE3\n"
     },
     {
       "name": "two pack files at one address are refused",
@@ -4072,7 +4072,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "b-b-a\na\na\na\nb-a-b\nb\n"
+      "stdout": "b-b\nb\na-a-b\na-a\na\nb-a\n"
     },
     {
       "name": "a pack body may hold a switch",
@@ -4084,7 +4084,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "mB\nmB\nf-\nmC\nmA\nmB\nf-\nmA\nf-\nf-\nf-\nf-\nmB\nmB\nmA\nf-\nmB\nf-\nmC\nmB\n"
+      "stdout": "mA\nmA\nf-\nf-\nmC\nf-\nmB\nf-\nmB\nf-\nf-\nf-\nmA\nmA\nf-\nmA\nmC\nf-\nmB\nf-\n"
     },
     {
       "name": "a pack body may hold a mix",
@@ -4096,7 +4096,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "mC\nmC\nff\nmm\nmA\nmB\nfB\nmm\nfB\nff\nff\nfA\nmm\nmm\nmC\nff\nmA\nfC\nmA\nmB\n"
+      "stdout": "mC\nmm\nfA\nff\nmm\nfB\nmm\nfA\nmA\nfC\nfB\nfA\nmB\nmA\nff\nmA\nmm\nff\nmm\nfA\n"
     },
     {
       "name": "a pack body may hold if= branches",
@@ -4108,7 +4108,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "mA\nmC\nf-\nmA\nmA\nmA\nf-\nmC\nf-\nf-\nf-\nf-\nmB\nmB\nmA\nf-\nmA\nf-\nmA\nmC\n"
+      "stdout": "mC\nmB\nf-\nf-\nmA\nf-\nmA\nf-\nmB\nf-\nf-\nf-\nmA\nmA\nf-\nmC\nmA\nf-\nmB\nf-\n"
     },
     {
       "name": "a pack body may hold a joined value",
@@ -4120,7 +4120,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "mC!7\nmB!1\nfC!3\nmB!4\nmA!6\nmB!3\nfA!6\nmC!2\nfB!6\nfC!3\nfB!6\nfA!7\nmB!6\nmC!8\nmA!7\nfA!3\nmB!6\nfA!9\nmA!2\nmA!5\n"
+      "stdout": "mB!7\nmC!1\nfA!3\nfB!4\nmA!6\nfA!3\nmC!6\nfA!2\nmA!6\nfB!3\nfA!6\nfC!7\nmA!6\nmA!8\nfB!7\nmC!3\nmB!6\nfA!9\nmA!2\nfB!5\n"
     },
     {
       "name": "a pack body may hold a joined value with a share",
@@ -4132,7 +4132,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "mB!\nmA!\nfB!\nmA!\nmA!\nmA!\nfA!\nmB!\nfA!\nfB!\nfA!\nfA!\nmA!\nmB!\nmA!\nfA!\nmA!\nfA!\nmA!\nmA!\n"
+      "stdout": "mA!\nmB!\nfA!\nfA!\nmA!\nfA!\nmB!\nfA!\nmA!\nfA!\nfA!\nfB!\nmA!\nmA!\nfA!\nmB!\nmA!\nfA!\nmA!\nfA!\n"
     },
     {
       "name": "a pack body may hold a child of another sequence",
@@ -4144,7 +4144,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "mA\nmB\nf\nmA\nmB\nmC\nf\nmA\nf\nf\nf\nf\nmC\nmC\nmA\nf\nmB\nf\nmC\nmB\n"
+      "stdout": "mC\nmA\nf\nf\nmB\nf\nmA\nf\nmA\nf\nf\nf\nmB\nmC\nf\nmB\nmA\nf\nmA\nf\n"
     },
     {
       "name": "a weighted list drawn by a bare address keeps its shares inside a pack",
@@ -4156,7 +4156,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "C\nA\nA\nA\nB\nA\nB\nC\nA\nC\n"
+      "stdout": "A\nA\nB\nA\nB\nA\nB\nC\nA\nC\n"
     },
     {
       "name": "a weighted choice in the advanced_regex of a pack keeps its shares",
@@ -4167,7 +4167,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "RU5\nRU3\nRU2\nRU1\nRU2\nUS6\nRU4\nUS8\nRU4\nUS0\nRU9\nRU1\nUS2\nUS5\nRU1\nRU1\nRU6\nRU1\nUS4\nRU0\n"
+      "stdout": "US5\nRU3\nRU2\nRU1\nRU2\nRU6\nRU4\nRU8\nUS4\nUS0\nRU9\nRU1\nRU2\nUS5\nRU1\nUS1\nUS6\nRU1\nRU4\nRU0\n"
     },
     {
       "name": "<valid> keeps the share of a weighted list beside it",
@@ -4178,7 +4178,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "B 4\nA 5\nA 5\nA 6\nB 2\nA 1\nB 6\nB 2\nA 3\nB 4\nA 3\nA 2\nB 3\nA 2\nA 2\nB 0\nA 1\nB 4\nA 5\nA 5\nA 6\nB 4\nA 4\nA 2\nA 0\nA 4\nB 3\nA 0\nB 0\nA 1\nA 6\nB 4\nA 4\nB 2\nA 2\nB 6\nB 6\nA 2\nA 3\nB 2\nB 2\nB 6\nA 4\nA 2\nA 4\nA 2\nA 1\nB 0\nA 1\nA 1\nB 1\nB 5\nA 4\nB 3\nA 0\nB 5\nB 0\nA 6\nA 0\nB 1\nB 1\nA 3\nB 4\nB 3\nA 5\nB 0\nA 5\nA 6\nA 2\nA 3\nA 2\nA 1\nB 2\nA 3\nB 4\nA 5\nA 1\nA 6\nA 6\nA 0\nA 2\nB 3\nB 3\nA 3\nA 6\nA 4\nA 5\nB 3\nB 1\nA 2\nA 6\nA 4\nB 3\nB 1\nA 5\nB 0\nB 0\nA 0\nB 2\nA 1\n"
+      "stdout": "A 4\nA 5\nB 5\nA 6\nA 2\nA 1\nB 6\nB 2\nA 3\nB 4\nA 3\nA 2\nB 3\nB 2\nA 2\nA 0\nA 1\nB 4\nA 5\nB 5\nA 6\nA 4\nA 4\nB 2\nB 0\nB 4\nB 3\nA 0\nA 0\nA 1\nA 6\nB 4\nB 4\nA 2\nB 2\nA 6\nA 6\nB 2\nA 3\nA 2\nB 2\nA 6\nB 4\nA 2\nA 4\nA 2\nB 1\nB 0\nA 1\nA 1\nA 1\nA 5\nA 4\nA 3\nB 0\nB 5\nB 0\nA 6\nA 0\nB 1\nA 1\nA 3\nB 4\nA 3\nB 5\nB 0\nA 5\nA 6\nA 2\nB 3\nA 2\nA 1\nA 2\nB 3\nA 4\nB 5\nB 1\nA 6\nB 6\nA 0\nB 2\nB 3\nA 3\nB 3\nA 6\nA 4\nA 5\nB 3\nA 1\nA 2\nA 6\nB 4\nA 3\nA 1\nA 5\nA 0\nB 0\nA 0\nB 2\nB 1\n"
     },
     {
       "name": "<valid> keeps the share of a mix beside it",
@@ -4189,7 +4189,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "7 4\n5 5\n5 5\n6 6\n5 2\n9 1\n5 6\n5 2\n1 3\n2 4\n5 3\n4 2\n5 3\n5 2\n5 2\n5 0\n9 1\n7 4\n5 5\n5 5\n4 6\n5 4\n5 4\n5 2\n5 0\n5 4\n5 3\n4 0\n5 0\n5 1\n5 6\n8 4\n9 4\n5 2\n9 2\n8 6\n4 6\n5 2\n5 3\n5 2\n6 2\n5 6\n2 4\n5 2\n5 4\n5 2\n8 1\n5 0\n5 1\n5 1\n5 1\n5 5\n5 4\n5 3\n4 0\n5 5\n9 0\n5 6\n5 0\n8 1\n5 1\n8 3\n5 4\n2 3\n5 5\n2 0\n6 5\n5 6\n5 2\n5 3\n7 2\n5 1\n5 2\n9 3\n5 4\n5 5\n5 1\n5 6\n9 6\n9 0\n5 2\n5 3\n5 3\n5 3\n2 6\n8 4\n5 5\n5 3\n5 1\n5 2\n5 6\n5 4\n5 3\n5 1\n5 5\n7 0\n9 0\n8 0\n1 2\n5 1\n"
+      "stdout": "7 4\n5 5\n4 5\n5 6\n5 2\n5 1\n5 6\n8 2\n5 3\n5 4\n5 3\n5 2\n5 3\n9 2\n5 2\n5 0\n9 1\n7 4\n2 5\n5 5\n4 6\n5 4\n5 4\n5 2\n2 0\n5 4\n5 3\n5 0\n1 0\n5 1\n5 6\n5 4\n5 4\n5 2\n9 2\n8 6\n4 6\n5 2\n5 3\n5 2\n5 2\n5 6\n5 4\n7 2\n5 4\n5 2\n8 1\n5 0\n4 1\n6 1\n6 1\n8 5\n4 4\n5 3\n5 0\n5 5\n5 0\n5 6\n5 0\n8 1\n5 1\n5 3\n5 4\n5 3\n5 5\n2 0\n6 5\n3 6\n5 2\n5 3\n7 2\n5 1\n5 2\n5 3\n5 4\n4 5\n7 1\n1 6\n5 6\n5 0\n7 2\n5 3\n5 3\n1 3\n5 6\n8 4\n5 5\n5 3\n5 1\n5 2\n8 6\n5 4\n5 3\n5 1\n6 5\n5 0\n9 0\n8 0\n5 2\n5 1\n"
     },
     {
       "name": "<valid> keeps the share of a switch beside it",
@@ -4200,7 +4200,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "mA 4\nmA 5\nf- 5\nmA 6\nmA 2\nmA 1\nf- 6\nmA 2\nf- 3\nf- 4\nf- 3\nf- 2\nmA 3\nmB 2\nmA 2\nf- 0\nmA 1\nf- 4\nmA 5\nmA 5\nf- 6\nmA 4\nmA 4\nmB 2\nmB 0\nf- 4\nf- 3\nf- 0\nmB 0\nf- 1\nmA 6\nf- 4\nmA 4\nmA 2\nmA 2\nf- 6\nf- 6\nmA 2\nf- 3\nf- 2\nf- 2\nf- 6\nf- 4\nf- 2\nmB 4\nf- 2\nmB 1\nf- 0\nf- 1\nf- 1\nmB 1\nmA 5\nf- 4\nf- 3\nmA 0\nmA 5\nf- 0\nf- 6\nf- 0\nmB 1\nmA 1\nf- 3\nf- 4\nmB 3\nmA 5\nf- 0\nmB 5\nf- 6\nmA 2\nf- 3\nf- 2\nmA 1\nmA 2\nmB 3\nmB 4\nmB 5\nf- 1\nf- 6\nf- 6\nf- 0\nmB 2\nmA 3\nf- 3\nmA 3\nmB 6\nmA 4\nmA 5\nf- 3\nmB 1\nmA 2\nf- 6\nf- 4\nf- 3\nmB 1\nf- 5\nf- 0\nf- 0\nf- 0\nmA 2\nmB 1\n"
+      "stdout": "mB 4\nmA 5\nf- 5\nf- 6\nmB 2\nf- 1\nmA 6\nf- 2\nmA 3\nf- 4\nf- 3\nf- 2\nmB 3\nmA 2\nf- 2\nmA 0\nmB 1\nf- 4\nmA 5\nf- 5\nmA 6\nmB 4\nf- 4\nmB 2\nmA 0\nf- 4\nf- 3\nf- 0\nf- 0\nmB 1\nmA 6\nmA 4\nmA 4\nf- 2\nf- 2\nf- 6\nmB 6\nf- 2\nf- 3\nmA 2\nf- 2\nf- 6\nf- 4\nmB 2\nmA 4\nf- 2\nmA 1\nf- 0\nmA 1\nmA 1\nmB 1\nmA 5\nmB 4\nf- 3\nf- 0\nf- 5\nmA 0\nmB 6\nf- 0\nf- 1\nmB 1\nf- 3\nf- 4\nmA 3\nf- 5\nmA 0\nf- 5\nmB 6\nmA 2\nf- 3\nf- 2\nmB 1\nf- 2\nmA 3\nf- 4\nf- 5\nmB 1\nf- 6\nmA 6\nmA 0\nmB 2\nmA 3\nf- 3\nf- 3\nmB 6\nf- 4\nf- 5\nmA 3\nmA 1\nf- 2\nf- 6\nmA 4\nmA 3\nf- 1\nf- 5\nmA 0\nmB 0\nf- 0\nmB 2\nf- 1\n"
     },
     {
       "name": "<valid> keeps the share of a compound sequence beside it",
@@ -4211,7 +4211,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "Ax 4\nAy 5\nAy 5\nAy 6\nAy 2\nAx 1\nAy 6\nAy 2\nBy 3\nBy 4\nBy 3\nBy 2\nAx 3\nAx 2\nAx 2\nAy 0\nAy 1\nAy 4\nAy 5\nAy 5\nAx 6\nBy 4\nAx 4\nBy 2\nBx 0\nAx 4\nBx 3\nAy 0\nBy 0\nBx 1\nAy 6\nAx 4\nBx 4\nAx 2\nBx 2\nBx 6\nAx 6\nBx 2\nAx 3\nBx 2\nAy 2\nAx 6\nAx 4\nAy 2\nBy 4\nBx 2\nBx 1\nBx 0\nAx 1\nAx 1\nBy 1\nAy 5\nBy 4\nAx 3\nAy 0\nAy 5\nAx 0\nBx 6\nBy 0\nAy 1\nAy 1\nAy 3\nBx 4\nBx 3\nAx 5\nBx 0\nAy 5\nAx 6\nAx 2\nAx 3\nAy 2\nAy 1\nBx 2\nAy 3\nBx 4\nBy 5\nBy 1\nAy 6\nAy 6\nAx 0\nAx 2\nBx 3\nBy 3\nAy 3\nBx 6\nBx 4\nAy 5\nAy 3\nBx 1\nBx 2\nAy 6\nAy 4\nAx 3\nAx 1\nAy 5\nBx 0\nBy 0\nBy 0\nBx 2\nAy 1\n"
+      "stdout": "By 4\nAy 5\nAx 5\nBy 6\nAy 2\nBx 1\nBx 6\nAy 2\nAx 3\nAx 4\nAy 3\nAx 2\nBx 3\nAy 2\nAy 2\nBy 0\nBy 1\nBx 4\nAx 5\nAx 5\nBy 6\nBy 4\nAx 4\nBy 2\nAx 0\nAy 4\nBx 3\nAy 0\nAx 0\nAx 1\nBy 6\nAx 4\nBy 4\nAy 2\nBx 2\nAy 6\nBx 6\nAx 2\nAy 3\nAx 2\nBx 2\nAy 6\nBx 4\nBy 2\nAx 4\nAy 2\nBx 1\nAx 0\nAy 1\nAy 1\nAx 1\nAx 5\nAx 4\nBy 3\nAy 0\nAy 5\nBy 0\nAy 6\nBx 0\nBx 1\nAx 1\nAx 3\nBy 4\nBy 3\nBx 5\nAx 0\nAy 5\nAx 6\nBy 2\nAy 3\nBy 2\nAx 1\nAy 2\nBx 3\nAx 4\nBx 5\nAy 1\nBy 6\nAy 6\nAx 0\nBy 2\nBx 3\nBx 3\nAx 3\nAx 6\nBy 4\nAy 5\nAx 3\nAy 1\nAy 2\nAy 6\nBx 4\nBx 3\nBy 1\nAx 5\nAy 0\nAy 0\nAx 0\nAx 2\nBy 1\n"
     },
     {
       "name": "<valid> keeps the share of if= branches beside it",
@@ -4222,7 +4222,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "mA 4\nmA 5\nf- 5\nmA 6\nmA 2\nmA 1\nf- 6\nmB 2\nf- 3\nf- 4\nf- 3\nf- 2\nmA 3\nmA 2\nmB 2\nf- 0\nmA 1\nf- 4\nmA 5\nmA 5\nf- 6\nmB 4\nmA 4\nmA 2\nmA 0\nf- 4\nf- 3\nf- 0\nmB 0\nf- 1\nmB 6\nf- 4\nmA 4\nmA 2\nmB 2\nf- 6\nf- 6\nmA 2\nf- 3\nf- 2\nf- 2\nf- 6\nf- 4\nf- 2\nmA 4\nf- 2\nmB 1\nf- 0\nf- 1\nf- 1\nmA 1\nmB 5\nf- 4\nf- 3\nmA 0\nmB 5\nf- 0\nf- 6\nf- 0\nmA 1\nmB 1\nf- 3\nf- 4\nmA 3\nmA 5\nf- 0\nmB 5\nf- 6\nmA 2\nf- 3\nf- 2\nmB 1\nmA 2\nmB 3\nmA 4\nmA 5\nf- 1\nf- 6\nf- 6\nf- 0\nmA 2\nmB 3\nf- 3\nmA 3\nmB 6\nmB 4\nmA 5\nf- 3\nmB 1\nmA 2\nf- 6\nf- 4\nf- 3\nmA 1\nf- 5\nf- 0\nf- 0\nf- 0\nmA 2\nmA 1\n"
+      "stdout": "mB 4\nmA 5\nf- 5\nf- 6\nmA 2\nf- 1\nmA 6\nf- 2\nmB 3\nf- 4\nf- 3\nf- 2\nmA 3\nmB 2\nf- 2\nmA 0\nmB 1\nf- 4\nmA 5\nf- 5\nmA 6\nmA 4\nf- 4\nmB 2\nmA 0\nf- 4\nf- 3\nf- 0\nf- 0\nmA 1\nmA 6\nmA 4\nmB 4\nf- 2\nf- 2\nf- 6\nmB 6\nf- 2\nf- 3\nmB 2\nf- 2\nf- 6\nf- 4\nmA 2\nmA 4\nf- 2\nmA 1\nf- 0\nmB 1\nmA 1\nmA 1\nmB 5\nmB 4\nf- 3\nf- 0\nf- 5\nmB 0\nmA 6\nf- 0\nf- 1\nmA 1\nf- 3\nf- 4\nmA 3\nf- 5\nmB 0\nf- 5\nmA 6\nmB 2\nf- 3\nf- 2\nmA 1\nf- 2\nmA 3\nf- 4\nf- 5\nmB 1\nf- 6\nmA 6\nmB 0\nmA 2\nmB 3\nf- 3\nf- 3\nmA 6\nf- 4\nf- 5\nmB 3\nmB 1\nf- 2\nf- 6\nmA 4\nmA 3\nf- 1\nf- 5\nmA 0\nmA 0\nf- 0\nmB 2\nf- 1\n"
     },
     {
       "name": "<valid> keeps the share of a joined value beside it",
@@ -4233,7 +4233,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "A! 4\nB! 5\nA! 5\nA! 6\nB! 2\nA! 1\nA! 6\nB! 2\nA! 3\nA! 4\nA! 3\nA! 2\nA! 3\nA! 2\nB! 2\nA! 0\nA! 1\nB! 4\nA! 5\nA! 5\nB! 6\nA! 4\nA! 4\nB! 2\nA! 0\nB! 4\nA! 3\nB! 0\nB! 0\nA! 1\nB! 6\nA! 4\nB! 4\nA! 2\nA! 2\nA! 6\nB! 6\nA! 2\nB! 3\nA! 2\nA! 2\nA! 6\nB! 4\nA! 2\nB! 4\nA! 2\nB! 1\nB! 0\nA! 1\nB! 1\nA! 1\nA! 5\nA! 4\nB! 3\nB! 0\nA! 5\nA! 0\nA! 6\nB! 0\nA! 1\nA! 1\nB! 3\nB! 4\nA! 3\nB! 5\nB! 0\nA! 5\nA! 6\nA! 2\nA! 3\nB! 2\nB! 1\nB! 2\nB! 3\nA! 4\nA! 5\nA! 1\nB! 6\nA! 6\nA! 0\nA! 2\nA! 3\nA! 3\nA! 3\nA! 6\nA! 4\nB! 5\nA! 3\nA! 1\nB! 2\nA! 6\nA! 4\nB! 3\nB! 1\nB! 5\nB! 0\nA! 0\nB! 0\nB! 2\nB! 1\n"
+      "stdout": "A! 4\nA! 5\nA! 5\nB! 6\nA! 2\nA! 1\nB! 6\nB! 2\nA! 3\nB! 4\nA! 3\nB! 2\nB! 3\nA! 2\nB! 2\nB! 0\nA! 1\nA! 4\nA! 5\nA! 5\nA! 6\nA! 4\nB! 4\nB! 2\nA! 0\nB! 4\nA! 3\nA! 0\nB! 0\nA! 1\nA! 6\nA! 4\nB! 4\nA! 2\nB! 2\nA! 6\nA! 6\nA! 2\nB! 3\nB! 2\nB! 2\nA! 6\nA! 4\nB! 2\nB! 4\nB! 2\nA! 1\nA! 0\nA! 1\nA! 1\nB! 1\nB! 5\nA! 4\nB! 3\nA! 0\nA! 5\nA! 0\nB! 6\nA! 0\nA! 1\nB! 1\nA! 3\nA! 4\nB! 3\nB! 5\nA! 0\nB! 5\nA! 6\nA! 2\nA! 3\nA! 2\nA! 1\nB! 2\nA! 3\nA! 4\nA! 5\nB! 1\nB! 6\nA! 6\nB! 0\nB! 2\nA! 3\nA! 3\nA! 3\nB! 6\nA! 4\nA! 5\nB! 3\nB! 1\nA! 2\nB! 6\nA! 4\nB! 3\nA! 1\nA! 5\nA! 0\nB! 0\nA! 0\nB! 2\nA! 1\n"
     },
     {
       "name": "<valid> that reads the share draws the other sequence again",
@@ -4244,7 +4244,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "740\n505\n593\n661\n527\n975\n560\n527\n134\n246\n538\n426\n538\n527\n527\n582\n975\n740\n560\n571\n492\n549\n549\n571\n505\n571\n571\n470\n505\n516\n560\n841\n942\n527\n920\n863\n492\n527\n593\n527\n694\n560\n246\n527\n549\n527\n896\n505\n516\n516\n516\n582\n582\n538\n404\n527\n909\n593\n505\n819\n516\n830\n549\n290\n549\n202\n650\n560\n527\n538\n729\n516\n527\n997\n582\n538\n516\n582\n964\n909\n527\n538\n538\n538\n268\n874\n505\n538\n582\n527\n571\n549\n538\n516\n571\n707\n909\n808\n123\n516\n"
+      "stdout": "740\n505\n492\n560\n527\n516\n560\n874\n538\n549\n538\n527\n538\n920\n527\n582\n975\n740\n257\n571\n492\n549\n549\n571\n202\n571\n571\n571\n101\n516\n560\n549\n549\n527\n920\n863\n492\n527\n593\n527\n593\n560\n549\n729\n549\n527\n896\n505\n415\n617\n617\n885\n481\n538\n505\n560\n505\n593\n505\n819\n516\n538\n549\n593\n527\n202\n650\n369\n527\n538\n729\n516\n527\n593\n582\n459\n718\n189\n560\n505\n729\n538\n538\n134\n560\n874\n549\n538\n582\n527\n874\n549\n538\n516\n672\n505\n909\n808\n527\n516\n"
     },
     {
       "name": "<valid> that never accepts one value of a share leaves its rows to the others",
@@ -4255,7 +4255,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "2\n1\n1\n1\n2\n1\n2\n1\n1\n2\n1\n1\n1\n1\n1\n2\n1\n2\n1\n1\n1\n2\n1\n1\n1\n1\n2\n1\n2\n1\n1\n2\n1\n1\n1\n2\n2\n1\n1\n2\n2\n2\n1\n1\n1\n1\n1\n2\n1\n1\n2\n2\n1\n2\n1\n2\n2\n1\n1\n2\n2\n1\n2\n1\n1\n2\n1\n1\n1\n1\n1\n1\n2\n1\n2\n1\n1\n1\n1\n1\n1\n2\n1\n1\n1\n1\n1\n2\n2\n1\n1\n1\n2\n2\n1\n1\n2\n1\n2\n1\n"
+      "stdout": "1\n1\n2\n1\n1\n1\n2\n2\n1\n1\n1\n1\n2\n2\n1\n1\n1\n2\n1\n2\n1\n1\n1\n2\n2\n1\n2\n1\n1\n1\n1\n1\n2\n1\n2\n1\n1\n2\n1\n1\n2\n1\n2\n1\n1\n1\n2\n2\n1\n1\n1\n1\n1\n1\n2\n2\n2\n1\n1\n2\n1\n1\n2\n1\n1\n2\n1\n1\n1\n2\n1\n1\n1\n2\n1\n1\n2\n1\n2\n1\n1\n2\n1\n2\n1\n1\n1\n2\n1\n1\n1\n2\n1\n1\n1\n1\n2\n1\n1\n2\n"
     },
     {
       "name": "<valid> brings a sequence that reads a redrawn value up to date",
@@ -4266,7 +4266,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "4 b4 high\n5 a5 high\n5 b5 high\n6 b6 high\n2 a2 low\n1 a1 low\n6 a6 high\n2 a2 low\n3 a3 high\n4 b4 high\n3 b3 high\n2 a2 low\n3 b3 high\n2 a2 low\n2 a2 low\n0 a0 low\n1 b1 low\n4 a4 high\n5 a5 high\n5 a5 high\n6 b6 high\n4 a4 high\n4 a4 high\n2 a2 low\n0 a0 low\n4 b4 high\n3 a3 high\n0 b0 low\n0 b0 low\n1 a1 low\n6 b6 high\n4 a4 high\n4 a4 high\n2 b2 low\n2 b2 low\n6 b6 high\n6 a6 high\n2 a2 low\n3 a3 high\n2 a2 low\n2 b2 low\n6 b6 high\n4 b4 high\n2 b2 low\n4 a4 high\n2 a2 low\n1 a1 low\n0 a0 low\n1 b1 low\n1 a1 low\n1 a1 low\n5 a5 high\n4 b4 high\n3 a3 high\n0 a0 low\n5 a5 high\n0 a0 low\n6 a6 high\n0 a0 low\n1 a1 low\n1 a1 low\n3 a3 high\n4 a4 high\n3 b3 high\n5 a5 high\n0 a0 low\n5 b5 high\n6 b6 high\n2 a2 low\n3 b3 high\n2 a2 low\n1 a1 low\n2 b2 low\n3 a3 high\n4 a4 high\n5 a5 high\n1 b1 low\n6 a6 high\n6 a6 high\n0 b0 low\n2 a2 low\n3 a3 high\n3 a3 high\n3 a3 high\n6 b6 high\n4 b4 high\n5 b5 high\n3 b3 high\n1 b1 low\n2 b2 low\n6 a6 high\n4 b4 high\n3 b3 high\n1 a1 low\n5 b5 high\n0 b0 low\n0 b0 low\n0 a0 low\n2 a2 low\n1 b1 low\n"
+      "stdout": "4 a4 high\n5 b5 high\n5 a5 high\n6 b6 high\n2 a2 low\n1 a1 low\n6 b6 high\n2 a2 low\n3 a3 high\n4 b4 high\n3 a3 high\n2 a2 low\n3 a3 high\n2 a2 low\n2 b2 low\n0 a0 low\n1 b1 low\n4 a4 high\n5 b5 high\n5 b5 high\n6 a6 high\n4 b4 high\n4 b4 high\n2 a2 low\n0 b0 low\n4 b4 high\n3 a3 high\n0 a0 low\n0 a0 low\n1 a1 low\n6 a6 high\n4 a4 high\n4 a4 high\n2 b2 low\n2 b2 low\n6 b6 high\n6 a6 high\n2 a2 low\n3 b3 high\n2 a2 low\n2 a2 low\n6 a6 high\n4 a4 high\n2 a2 low\n4 b4 high\n2 a2 low\n1 a1 low\n0 b0 low\n1 b1 low\n1 b1 low\n1 a1 low\n5 b5 high\n4 b4 high\n3 a3 high\n0 a0 low\n5 a5 high\n0 a0 low\n6 b6 high\n0 a0 low\n1 b1 low\n1 a1 low\n3 b3 high\n4 b4 high\n3 b3 high\n5 a5 high\n0 b0 low\n5 a5 high\n6 a6 high\n2 a2 low\n3 a3 high\n2 a2 low\n1 b1 low\n2 a2 low\n3 a3 high\n4 b4 high\n5 a5 high\n1 b1 low\n6 a6 high\n6 b6 high\n0 a0 low\n2 a2 low\n3 a3 high\n3 a3 high\n3 b3 high\n6 a6 high\n4 b4 high\n5 a5 high\n3 b3 high\n1 a1 low\n2 b2 low\n6 b6 high\n4 a4 high\n3 a3 high\n1 a1 low\n5 a5 high\n0 b0 low\n0 a0 low\n0 b0 low\n2 a2 low\n1 b1 low\n"
     },
     {
       "name": "<valid> keeps a list a list for whoever reads it",
@@ -4288,7 +4288,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "2m3\n8m6\n0m4\n4m2\n7m2\n1m3\n8m0\n0m0\n2m6\n2m2\n2m0\n1m5\n5m5\n2m1\n2m6\n0m3\n0m1\n9m5\n0m0\n0m2\n8m6\n3m4\n6m4\n9m5\n6m5\n0m1\n5m5\n4m2\n3m3\n1m6\n"
+      "stdout": "2m3\n8m4\n5m0\n5m2\n7m2\n1m3\n6m4\n3m4\n8m2\n9m0\n2m2\n2m3\n7m1\n2m1\n0m5\n3m6\n2m2\n1m2\n8m0\n6m5\n8m6\n3m4\n3m2\n5m1\n5m4\n0m0\n5m5\n8m4\n3m3\n1m6\n"
     },
     {
       "name": "<valid> draws again under a parameter it does not read",
@@ -4340,7 +4340,7 @@
       },
       "argv": ["{dir}/run.tdc", "--engine", "2", "--data-path", "{dir}/packs"],
       "exit": 1,
-      "stdout": "",
+      "stdout": "Fiat Tipo\nFiat Panda\n",
       "stderrContains": [
         "sequence: template value \"c.model.${{Brand}}\" resolved to unknown address \"c.model.Ford\""
       ]
@@ -4356,7 +4356,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 1,
-      "stdout": "",
+      "stdout": "Fiat Tipo\nFiat Panda\n",
       "stderrContains": [
         "weighted pack \"en.c.model.Ford\" (",
         "count \"-1\" for \"Focus\" is not a non-negative integer"
@@ -4373,7 +4373,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "Ford Focus\nFord Focus\nFiat Tipo\nFiat Panda\nFiat Panda\nFiat Panda\n"
+      "stdout": "Fiat Tipo\nFiat Panda\nFord Focus\nFord Focus\nFord Focus\nFord Focus\n"
     },
     {
       "name": "an address made of a column that leads to a generator builds each row anew, on engine 1",
@@ -4386,7 +4386,7 @@
       },
       "argv": ["{dir}/run.tdc", "--engine", "1", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "Ford 5\nFord 5\nFiat 3-2C\nFiat 2-1B\nFiat 48-4B\nFiat 78-5C\nFord CPI\nFiat 52-9B\nFiat 92-1B\nFord 5\nFord DBM\nFord 5\n"
+      "stdout": "Fiat 1-1A\nFiat 83-4A\nFord WAK\nFord QGD\nFord 5\nFord 5\nFiat 1-2A\nFord IKN\nFiat 76-5A\nFiat 88-2B\nFord 5\nFord 5\n"
     },
     {
       "name": "an address made of a column that leads to a generator builds each row anew, on engine 2",
@@ -4399,7 +4399,7 @@
       },
       "argv": ["{dir}/run.tdc", "--engine", "2", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "Ford 5\nFord 5\nFiat 3-2C\nFiat 2-1B\nFiat 48-4B\nFiat 78-5C\nFord CPI\nFiat 52-9B\nFiat 92-1B\nFord 5\nFord DBM\nFord 5\n"
+      "stdout": "Fiat 1-1A\nFiat 83-4A\nFord WAK\nFord QGD\nFord 5\nFord 5\nFiat 1-2A\nFord IKN\nFiat 76-5A\nFiat 88-2B\nFord 5\nFord 5\n"
     },
     {
       "name": "a parameter reaches a pack that keeps a share, on engine 1",
@@ -4410,7 +4410,7 @@
       },
       "argv": ["{dir}/run.tdc", "--engine", "1", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "Z7\nZ5\nZ7\nZ7\nZ5\n"
+      "stdout": "Z5\nZ7\nZ5\nZ7\nZ5\n"
     },
     {
       "name": "a parameter may replace a mix of the pack, on engine 1",
@@ -4421,7 +4421,7 @@
       },
       "argv": ["{dir}/run.tdc", "--engine", "1", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "x0\nx0\ny0\ny0\nx0\n"
+      "stdout": "x0\ny0\ny0\ny0\nx0\n"
     },
     {
       "name": "a parameter reaches a pack that keeps a share, on engine 2",
@@ -4432,7 +4432,7 @@
       },
       "argv": ["{dir}/run.tdc", "--engine", "2", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "Z7\nZ5\nZ7\nZ7\nZ5\n"
+      "stdout": "Z5\nZ7\nZ5\nZ7\nZ5\n"
     },
     {
       "name": "a parameter may replace a mix of the pack, on engine 2",
@@ -4443,7 +4443,7 @@
       },
       "argv": ["{dir}/run.tdc", "--engine", "2", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "x0\nx0\ny0\ny0\nx0\n"
+      "stdout": "x0\ny0\ny0\ny0\nx0\n"
     },
     {
       "name": "a pack's bare addresses are read in the locale of the run",
@@ -4512,7 +4512,7 @@
       },
       "argv": ["{dir}/run.tdc", "--locale", "de", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "Kehre\nKehre\nPfad\n"
+      "stdout": "Kehre\nKehre\nKehre\n"
     },
     {
       "name": "the locale of tdcv2.config.json reaches the check as well as the run",
@@ -4524,7 +4524,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "Kehre\nKehre\nPfad\n"
+      "stdout": "Kehre\nKehre\nKehre\n"
     },
     {
       "name": "--locale without the data is refused by the check",

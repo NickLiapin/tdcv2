@@ -11,14 +11,15 @@
  * A deck reads nothing about the run. It is a fixed multiset of `W` cards — the
  * window — holding each value exactly `q_v` times, and it is dealt in a fresh
  * keyed order every `W` rows: row `idx` reads window `w = floor(idx / W)` at
- * position `o = idx mod W`, and gets the card `permute(o, W, windowKey(key, w))`.
+ * position `o = idx mod W`, and gets the card `evenSlot(o, W, windowKey(key, w))`.
  * So a row's value is a function of the weights, the seed, the stream and its own
  * index, and every run is byte for byte the prefix of every longer run.
  *
- * What it costs: a share is exact in every FULL window — at 100, 1,000, 10,000
- * rows for whole-number percents — and approximate in the last partial one, which
- * is the head of a full window, a sample without replacement from the deck. The rows
- * of a group are numbered in file order (`tally.ts`), so the same holds inside one.
+ * A share is exact in every FULL window — at 100, 1,000, 10,000 rows for whole-number
+ * percents. The last partial one is the head of a full window, and a window is dealt
+ * evenly (`even-deal.ts`): shares in 10% are exact at every ten rows of it, shares in 5%
+ * at every twenty, any other within a row or two. The rows of a group are numbered in
+ * file order (`tally.ts`), so the same holds inside one.
  *
  * ── The arithmetic, which every implementation reproduces exactly ────────────
  * Weights are non-negative integers. They are reduced by their gcd; when their sum
@@ -31,8 +32,11 @@
 
 import { permute, permuteKey } from '../prng/permute.js';
 import { createPrng } from '../prng/prng.js';
+import { evenSlotAt, windowKey } from './even-deal.js';
 import { computeCountsPerValue } from './hamilton.js';
 import { expandPercentMask, normalizeMaskParts } from './percent-mask.js';
+
+export { windowKey } from './even-deal.js';
 
 /** The most seats a deck may have; a heavier one is rescaled to exactly this many. */
 const MAX_SEATS = 2n ** 30n;
@@ -50,6 +54,11 @@ export interface DeckShape {
   /** Value `v` owns the window's slots `[lo_v, hi_v)`. */
   readonly lo: readonly number[];
   readonly hi: readonly number[];
+  /**
+   * Whether the window is dealt evenly from its first row on. Not when no value has a second
+   * card in it: a long list of equal values has no share to keep, so it is shuffled whole.
+   */
+  readonly even: boolean;
 }
 
 /** A deck and the key it is dealt with — `permuteKey(seed, streamId)`. */
@@ -113,7 +122,7 @@ function computeShape(weights: readonly number[]): DeckShape {
     acc += c;
     hi.push(acc);
   }
-  return { a, S, W, q, lo, hi };
+  return { a, S, W, q, lo, hi, even: q.some((cards) => cards > 1) };
 }
 
 /**
@@ -193,23 +202,12 @@ export function deckForWholeRun(
     acc += c;
     hi.push(acc);
   }
-  return { a, S, W: n, q, lo, hi, key: permuteKey(seed, streamId) };
+  return { a, S, W: n, q, lo, hi, even: false, key: permuteKey(seed, streamId) };
 }
 
-/**
- * The key window `w` is dealt with: a 32-bit avalanche of the deck's key and the
- * window number, so consecutive windows are shuffled independently. `w + 1` is
- * taken modulo 2^32, as `Math.imul` takes it.
- */
-export function windowKey(key: number, w: number): number {
-  let h = (key ^ Math.imul(w + 1, 0x9e3779b1)) >>> 0;
-  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
-  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
-  return (h ^ (h >>> 16)) >>> 0;
-}
-
-/** The slot of its window that row `idx` is dealt: `permute(idx mod W, W, windowKey(key, w))`. */
+/** The slot of its window that row `idx` is dealt, under `windowKey(key, w)`. */
 export function slotAt(deck: Deck, idx: number): number {
+  if (deck.even) return evenSlotAt(idx, deck.W, deck.key);
   const w = Math.floor(idx / deck.W);
   return permute(idx - w * deck.W, deck.W, windowKey(deck.key, w));
 }
