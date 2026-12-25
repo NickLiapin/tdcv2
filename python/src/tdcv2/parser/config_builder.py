@@ -29,6 +29,7 @@ from ..model.config import (
     Switch,
     SwitchEntry,
 )
+from ..sequence.row_link_scope import mark_group_links
 from ..sequence.row_pool_count import declares_lifetime, parse_row_pool_count
 from . import paired_data
 from .generated.TDCParser import TDCParser
@@ -140,6 +141,7 @@ def build(document: TDCParser.DocumentContext, default_locale: str | None = None
     if block is None:
         raise ValueError("<tdc> has no <block> child — nothing to render")
 
+    mark_group_links(sequences)
     return Config(
         count=count,
         seed=env_attrs.get("seed", ""),
@@ -231,6 +233,7 @@ def _pool_body(node) -> tuple[list[SequenceSpec], list[list[str]], list[list[str
             group = _wrapped_sequences(open_el, sequences)
             if len(group) >= 2:
                 (uniq if tag == "uniq" else distinct).append(group)
+    mark_group_links(sequences)
     return sequences, uniq, distinct
 
 
@@ -558,6 +561,7 @@ def body_sequences(body) -> list[SequenceSpec]:
             sequences.append(_switch_sequence(open_el))
         elif tag in ("uniq", "distinct"):
             sequences.extend(body_sequences(open_el))
+    mark_group_links(sequences)
     return [spec for spec in sequences if spec.name]
 
 

@@ -2214,13 +2214,14 @@ public static class MemoryEngine
                 $"sequence: row link \"{rowKey}\" cannot mix different file sources");
         }
 
-        // No "same row count" rule any more: the plan answers for any row, so a filtered field
-        // holding fewer positions than its sibling reads the very lines the sibling reads on
-        // those rows.
+        // The plan answers for any row, so a filtered field holding fewer positions than its
+        // sibling reads the very lines the sibling reads on those rows. A link that stays in one
+        // group of rows is counted over that group.
+        bool byGroup = RowLinkScope.CountsByGroup(attrs);
         var cells = new string[count];
         for (int i = 0; i < count; i++)
         {
-            cells[i] = FileGen.CellAt(source, plan.LineAt(rowAt(i)));
+            cells[i] = FileGen.CellAt(source, plan.LineAt(byGroup ? i : rowAt(i)));
         }
 
         return cells;
@@ -2229,26 +2230,26 @@ public static class MemoryEngine
     /// <summary>Which line of the file each output row of a <c>row="K"</c> link reads.</summary>
     /// <remarks>
     /// <para>
-    /// With <c>weight=</c> the lines are dealt from a deck of the weight column (every linked
-    /// field then follows those same lines); without it they are uniform. Neither draws from the
-    /// stream the rest of the config shares. A plain link takes each row's line from the link's
-    /// own stream keyed by the row — the very draw the streaming engines make, so all three agree.
-    /// A weighted one deals card <c>row</c> of a deck keyed by a stream of its own, so the columns
-    /// around it do not move it and a longer run deals the same lines to the same rows.
+    /// Either way the lines are dealt from a deck: of the weight column with <c>weight=</c>, of
+    /// equal weights without it, so every line comes up exactly as often as its share says. Row
+    /// <c>r</c> reads card <c>r</c> of a deck keyed by a stream of the link's own, so every field
+    /// on the link follows the same lines, the columns around it do not move it, and a longer run
+    /// deals the same lines to the same rows. The streaming engines read the very same deck of a
+    /// plain link.
     /// </para>
     /// <para>
-    /// Keyed by the ABSOLUTE row, never by a field's position in its subset: a field under
+    /// Asked by the ABSOLUTE row whenever the link reaches over the whole run: a field under
     /// <c>parent=</c> is on the same output row as its unfiltered siblings and must read the same
-    /// line they do. Keyed by position it read other lines than the streaming engines, and could
-    /// not share a link with an unfiltered field at all, because the two held different numbers
-    /// of positions.
+    /// line they do. A link whose fields all stand on one group of rows is asked by the row's
+    /// number in that group, so its lines are shared out over the rows that read them — see
+    /// <see cref="RowLinkScope"/>.
     /// </para>
     /// </remarks>
     private static RowLinkPlan LinkedRowPlan(
         string rowKey, IReadOnlyDictionary<string, string> attrs, FileGen.RowSource source,
         string seed)
     {
-        string linkStream = "filerowlink|" + rowKey;
+        string linkStream = RowLinkStream(rowKey);
         FileGen.Weighted? weighted = FileGen.WeightedRows(attrs, source);
         if (weighted is not null)
         {
@@ -2259,9 +2260,26 @@ public static class MemoryEngine
             return new RowLinkPlan(source.SourceKey, row => lines[deck.CategoryAt(row)]);
         }
 
-        int size = source.Rows.Count;
         return new RowLinkPlan(
-            source.SourceKey, row => Seekable.NextInt(seed, linkStream, row, size));
+            source.SourceKey, PlainLinkLines(seed, linkStream, source.Rows.Count));
+    }
+
+    /// <summary>
+    /// The stream a link's draws are keyed by: the key alone, never a field or a file path.
+    /// </summary>
+    internal static string RowLinkStream(string rowKey) => "filerowlink|" + rowKey;
+
+    /// <summary>
+    /// Which line of a file of <paramref name="size"/> lines each output row of a plain link reads.
+    /// </summary>
+    /// <remarks>
+    /// Dealt from a deck of equal weights, as a plain list of values is, so every line comes up
+    /// equally often. One rule for all three engines, and one deck for every field on the link.
+    /// </remarks>
+    internal static Func<int, int> PlainLinkLines(string seed, string stream, int size)
+    {
+        Deck deck = Deck.Of(Deck.EqualWeights(size), Permute.Key(seed, stream + "|line"));
+        return row => deck.CategoryAt(row);
     }
 
     // ── parent= ──────────────────────────────────────────────────────────────────────────────

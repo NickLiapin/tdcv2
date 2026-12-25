@@ -65,6 +65,7 @@ use crate::sequence::list_items::{
     self, branches_hold_list, list_separator, sole_item, sole_part, Cuts, Separator,
 };
 use crate::sequence::pool::{self, PoolTable};
+use crate::sequence::row_link_scope;
 use crate::sequence::settled_cells::{source_rows, Drawn};
 use crate::sequence::uniq;
 use crate::sequence::uniq_blocks::{GroupTies, RowReader, UniqBlocks};
@@ -441,9 +442,10 @@ impl SiblingScope<'_> {
 
 /// One row link's plan: which line of the file each OUTPUT row reads.
 ///
-/// Asked by the absolute row, never by a field's position in its subset: a field under `parent=`
+/// Asked by the absolute row whenever the link reaches over the whole run: a field under `parent=`
 /// or in a `<mix>` case sits on the same output row as its unfiltered siblings and has to read
-/// the line they read there. Kept as a rule rather than a list of lines for the same reason —
+/// the line they read there. A link whose fields all stand on one group of rows is asked by the
+/// row's number in that group — see `sequence/row_link_scope.rs`. Kept as a rule rather than a list of lines for the same reason —
 /// fields of one link may cover different rows, so no one list of positions fits them all.
 #[derive(Clone, Debug)]
 struct RowLinkPlan {
@@ -453,28 +455,38 @@ struct RowLinkPlan {
 
 #[derive(Clone, Debug)]
 enum RowLinkLines {
-    /// Uniform: row `r` reads the line its own draw on the link's stream picks.
+    /// Equal shares: row `r` reads the line the link's deck of equal weights deals card `r`.
     Plain { stream: String, size: usize },
     /// `weight=`: row `r` reads the line the weight deck deals card `r`.
     Weighted { deck: Deck, lines: Vec<usize> },
 }
 
 impl RowLinkPlan {
-    fn line_at(&self, seed: &str, row: usize) -> usize {
+    fn line_at(&self, seed: &str, row: usize) -> EngineResult<usize> {
         match &self.lines {
-            RowLinkLines::Plain { stream, size } => seekable::next_int(
-                seed,
-                stream,
-                i32::try_from(row).unwrap_or(i32::MAX),
-                *size as i32,
-            )
-            .max(0) as usize,
-            RowLinkLines::Weighted { deck, lines } => lines
+            RowLinkLines::Plain { stream, size } => {
+                Ok(plain_link_deck(seed, stream, *size)?.category_at(row as u64))
+            }
+            RowLinkLines::Weighted { deck, lines } => Ok(lines
                 .get(deck.category_at(row as u64))
                 .copied()
-                .unwrap_or(0),
+                .unwrap_or(0)),
         }
     }
+}
+
+/// The stream a link's draws are keyed by: the key alone, never a field or a file path.
+pub(crate) fn row_link_stream(row_key: &str) -> String {
+    format!("filerowlink|{row_key}")
+}
+
+/// The deck that says which line of a file of `size` lines each output row of a plain link reads.
+///
+/// Equal weights, as a plain list of values is dealt, so every line comes up equally often. One
+/// rule for all three engines, and one deck for every field on the link.
+pub(crate) fn plain_link_deck(seed: &str, stream: &str, size: usize) -> EngineResult<Deck> {
+    let key = deck::permute_key(seed, &format!("{stream}|line"));
+    deck::deck_with(&deck::equal_weights(size), key)
 }
 
 /// Run a config and hold the result.
@@ -4305,12 +4317,13 @@ fn linked_file_values(
             plan
         }
         None => {
-            // Neither draws from the stream the rest of the config shares. A plain link takes
-            // each row's line from the link's own stream keyed by the row — the very draw the
-            // streaming engines make, so all three agree. A weighted one deals card `r` of a deck
-            // keyed by a stream of its own, so the columns around it do not move it and a longer
-            // run deals the same lines to the same rows.
-            let link = format!("filerowlink|{row_key}");
+            // Either way the lines are dealt from a deck: of the weight column with `weight=`, of
+            // equal weights without it, so every line comes up exactly as often as its share
+            // says. Row `r` reads card `r` of a deck keyed by a stream of the link's own, so every
+            // field on the link follows the same lines, the columns around it do not move it, and
+            // a longer run deals the same lines to the same rows. The streaming engines read the
+            // very same deck of a plain link.
+            let link = row_link_stream(row_key);
             let lines = match file::weighted_rows(attrs, &source)? {
                 // With weight=, the shared lines are dealt from a deck of the weight column;
                 // every linked field then reads those same lines.
@@ -4341,12 +4354,17 @@ fn linked_file_values(
         }
     };
 
-    Ok((0..count)
+    // A link that stays in one group of rows is counted over that group.
+    let by_group = row_link_scope::counts_by_group(attrs);
+    (0..count)
         .map(|i| {
-            let row = stream.map_or(i, |s| s.row_at(i));
-            file::cell_at(&source, plan.line_at(seed, row))
+            let row = match stream {
+                Some(s) if !by_group => s.row_at(i),
+                _ => i,
+            };
+            Ok(file::cell_at(&source, plan.line_at(seed, row)?))
         })
-        .collect())
+        .collect()
 }
 
 /// A `<case>` body: its pieces, concatenated, over every row it covers.

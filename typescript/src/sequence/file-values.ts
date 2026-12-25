@@ -20,8 +20,7 @@ import {
 } from '../generators/file.js';
 import { categoryAt, decimalWeights, deckOf, equalWeights } from '../distribution/deck.js';
 import { WeightedFileError, loadWeightedValues, weightColumnOf } from '../generators/weighted.js';
-import { randomInt } from '../prng/random.js';
-import { openUnit, seekableInt } from '../prng/seekable.js';
+import { openUnit } from '../prng/seekable.js';
 import {
   exactQuantileAt,
   quantileAt,
@@ -33,7 +32,8 @@ import { loadFileValues } from '../generators/file.js';
 
 import type { LinkedFileRowPlan, SequenceBuildContext } from './context.js';
 import { absoluteRow, exactTextLayout, keyedDraws } from './per-row.js';
-import { normalizeRowLink } from './row-link.js';
+import { countsByGroup } from './row-link-scope.js';
+import { normalizeRowLink, plainLinkKey, plainLinkLines, rowLinkStream } from './row-link.js';
 import type { GenSpec } from './types.js';
 
 /**
@@ -123,61 +123,51 @@ export function buildFileValues(
   const sourceKey = linkedFileSourceKey(resolvedSrc, source.delimiter, source.skipHeader);
   let plan = ctx.fileRowLinks.get(rowKey);
   if (!plan) {
-    plan = linkedRowPlan(source, sourceKey, rowKey, weightColumn, count, prng, ctx.seed);
+    plan = linkedRowPlan(source, sourceKey, rowKey, weightColumn, prng, ctx.seed);
     ctx.fileRowLinks.set(rowKey, plan);
-  } else {
-    if (plan.sourceKey !== sourceKey) {
-      throw new Error(`sequence: row link "${rowKey}" cannot mix different file sources`);
-    }
-    if (plan.drawn !== undefined && plan.drawn !== count) {
-      throw new Error(`sequence: row link "${rowKey}" cannot be reused with a different row count`);
-    }
+  } else if (plan.sourceKey !== sourceKey) {
+    throw new Error(`sequence: row link "${rowKey}" cannot mix different file sources`);
   }
 
   const { lineAt } = plan;
+  const byGroup = countsByGroup(gen);
   return Array.from({ length: count }, (_, i) =>
-    csvColumnCell(source.rows[lineAt(absoluteRow(ctx, i), i)] ?? [], source.columnIndex),
+    csvColumnCell(source.rows[lineAt(byGroup ? i : absoluteRow(ctx, i))] ?? [], source.columnIndex),
   );
 }
 
 /**
  * Which line of the file each output row of a `row="K"` link reads.
  *
- * With `weight=` the lines are dealt from a deck of the weight column (every linked field then
- * follows those same lines); without it they are uniform. Neither draws from the stream the rest
- * of the config shares. A plain link takes each row's line from the link's own stream keyed by
- * the row — the very draw the streaming engines make, so all three agree. A weighted one deals
- * card `row` of a deck keyed by a stream of its own, so the columns around it do not move it and
- * a longer run deals the same lines to the same rows.
+ * Either way the lines are dealt from a deck: of the weight column with `weight=`, of equal
+ * weights without it, so every line comes up exactly as often as its share says. Row `r` reads
+ * card `r` of a deck keyed by a stream of the link's own, so every field on the link follows the
+ * same lines, the columns around it do not move it, and a longer run deals the same lines to the
+ * same rows. The streaming engines read the very same deck of a plain link.
  *
- * Keyed by the ABSOLUTE row, never by a field's position in its subset: a field under `parent=`
- * is on the same output row as its unfiltered siblings and must read the same line they do.
- * Keyed by position it read other lines than the streaming engines, and could not share a link
- * with an unfiltered field at all, because the two held different numbers of positions.
+ * Asked by the ABSOLUTE row whenever the link reaches over the whole run: a field under `parent=`
+ * is on the same output row as its unfiltered siblings and must read the same line they do. A
+ * link whose fields all stand on one group of rows is asked by the row's number in that group,
+ * so its lines are shared out over the rows that read them — see `row-link-scope.ts`.
  *
- * A build with no seed has nothing to key by and draws the lines off its PRNG, one per position.
+ * A build with no seed has nothing to key the deck by and draws its key off the PRNG.
  */
 function linkedRowPlan(
   source: CsvColumnSource,
   sourceKey: string,
   rowKey: string,
   weightColumn: string | undefined,
-  count: number,
   prng: () => number,
   seed: string | undefined,
 ): LinkedFileRowPlan {
-  const stream = `filerowlink|${rowKey}`;
+  const stream = rowLinkStream(rowKey);
+  const drawnKey = (): number => Math.floor(prng() * 2 ** 32);
   if (weightColumn !== undefined) {
-    const key =
-      seed === undefined ? Math.floor(prng() * 2 ** 32) : permuteKey(seed, `${stream}|weight`);
+    const key = seed === undefined ? drawnKey() : permuteKey(seed, `${stream}|weight`);
     return { sourceKey, lineAt: weightedRowLines(source, weightColumn, key) };
   }
-  const size = source.rows.length;
-  if (seed === undefined) {
-    const lines = Array.from({ length: count }, () => randomInt(prng, 0, size));
-    return { sourceKey, lineAt: (_row, position) => lines[position] ?? 0, drawn: count };
-  }
-  return { sourceKey, lineAt: (row) => seekableInt(seed, stream, row, size) };
+  const key = seed === undefined ? drawnKey() : plainLinkKey(seed, stream);
+  return { sourceKey, lineAt: plainLinkLines(source.rows.length, key) };
 }
 
 /**

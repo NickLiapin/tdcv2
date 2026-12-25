@@ -32,6 +32,7 @@ import io.github.nickliapin.tdc.sequence.Composed;
 import io.github.nickliapin.tdc.sequence.DistinctRepair;
 import io.github.nickliapin.tdc.sequence.ListItems;
 import io.github.nickliapin.tdc.sequence.Pool;
+import io.github.nickliapin.tdc.sequence.RowLinkScope;
 import io.github.nickliapin.tdc.prng.Permute;
 import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.prng.Seekable;
@@ -3906,16 +3907,9 @@ public final class MemoryEngine {
    * One row link's plan: which line of the file each output row reads.
    *
    * <p>{@code lineAt} is asked by the ABSOLUTE row. A field under {@code parent=} or in a {@code
-   * <mix>} case is still on that output row, so it reads the line its siblings read there. {@code
-   * position} is the field's own index, read only by a plan drawn off a PRNG; {@code drawn} is set
-   * then, to the number of positions every field on the link must hold.
+   * <mix>} case is still on that output row, so it reads the line its siblings read there.
    */
-  private record RowLinkPlan(String sourceKey, LineAt lineAt, Integer drawn) {}
-
-  /** The file line of an output row, given the row and the field's own position. */
-  private interface LineAt {
-    int at(int row, int position);
-  }
+  private record RowLinkPlan(String sourceKey, java.util.function.IntUnaryOperator lineAt) {}
 
   /**
    * What {@code missing_when=} reads when it names another column, and which row of the run
@@ -4077,23 +4071,19 @@ public final class MemoryEngine {
     RowLinkPlan plan = rowLinks.get(rowKey);
 
     if (plan == null) {
-      plan = linkedRowPlan(source, rowKey, attrs, count, prng, seed);
+      plan = linkedRowPlan(source, rowKey, attrs, prng, seed);
       rowLinks.put(rowKey, plan);
-    } else {
-      if (!plan.sourceKey().equals(source.sourceKey())) {
-        throw new IllegalStateException(
-            "sequence: row link \"" + rowKey + "\" cannot mix different file sources");
-      }
-      if (plan.drawn() != null && plan.drawn() != count) {
-        throw new IllegalStateException(
-            "sequence: row link \"" + rowKey + "\" cannot be reused with a different row count");
-      }
+    } else if (!plan.sourceKey().equals(source.sourceKey())) {
+      throw new IllegalStateException(
+          "sequence: row link \"" + rowKey + "\" cannot mix different file sources");
     }
 
     List<String> out = new ArrayList<>(count);
+    // A link that stays in one group of rows is counted over that group.
+    boolean byRow = rowAt != null && !RowLinkScope.countsByGroup(attrs);
     for (int i = 0; i < count; i++) {
-      int row = rowAt == null ? i : rowAt.applyAsInt(i);
-      out.add(FileGen.cellAt(source, plan.lineAt().at(row, i)));
+      int row = byRow ? rowAt.applyAsInt(i) : i;
+      out.add(FileGen.cellAt(source, plan.lineAt().applyAsInt(row)));
     }
     return out;
   }
@@ -4101,29 +4091,27 @@ public final class MemoryEngine {
   /**
    * Which line of the file each output row of a {@code row="K"} link reads.
    *
-   * <p>With {@code weight=} the lines are dealt from a deck of the weight column (every linked
-   * field then follows those same lines); without it they are uniform. Neither draws from the
-   * stream the rest of the config shares. A plain link takes each row's line from the link's own
-   * stream keyed by the row — the very draw the streaming engines make, so all three agree. A
-   * weighted one deals card {@code row} of a deck keyed by a stream of its own, so the columns
-   * around it do not move it and a longer run deals the same lines to the same rows.
+   * <p>Either way the lines are dealt from a deck: of the weight column with {@code weight=}, of
+   * equal weights without it, so every line comes up exactly as often as its share says. Row
+   * {@code r} reads card {@code r} of a deck keyed by a stream of the link's own, so every field on
+   * the link follows the same lines, the columns around it do not move it, and a longer run deals
+   * the same lines to the same rows. The streaming engines read the very same deck of a plain link.
    *
-   * <p>Keyed by the ABSOLUTE row, never by a field's position in its subset: a field under {@code
-   * parent=} is on the same output row as its unfiltered siblings and must read the same line they
-   * do. Keyed by position it read other lines than the streaming engines, and could not share a
-   * link with an unfiltered field at all, because the two held different numbers of positions.
+   * <p>Asked by the ABSOLUTE row whenever the link reaches over the whole run: a field under
+   * {@code parent=} is on the same output row as its unfiltered siblings and must read the same
+   * line they do. A link whose fields all stand on one group of rows is asked by the row's number
+   * in that group, so its lines are shared out over the rows that read them — see {@link
+   * RowLinkScope}.
    *
-   * <p>A build with no seed has nothing to key by and draws the lines off its PRNG, one per
-   * position.
+   * <p>A build with no seed has nothing to key the deck by and draws its key off the PRNG.
    */
   private static RowLinkPlan linkedRowPlan(
       FileGen.RowSource source,
       String rowKey,
       Map<String, String> attrs,
-      int count,
       Prng.Sfc32 prng,
       String seed) {
-    String stream = "filerowlink|" + rowKey;
+    String stream = rowLinkStream(rowKey);
     FileGen.Weighted weighted = FileGen.weightedRows(attrs, source);
     if (weighted != null) {
       Deck deck =
@@ -4132,22 +4120,31 @@ public final class MemoryEngine {
               seed == null ? (int) PerRow.drawnKey(prng) : Permute.key(seed, stream + "|weight"));
       List<String> lines = weighted.values();
       return new RowLinkPlan(
-          source.sourceKey(), (row, position) -> Integer.parseInt(lines.get(deck.categoryAt(row))),
-          null);
+          source.sourceKey(), row -> Integer.parseInt(lines.get(deck.categoryAt(row))));
     }
-    int size = source.rows().size();
-    if (seed == null) {
-      int[] lines = new int[count];
-      for (int i = 0; i < count; i++) {
-        lines[i] = io.github.nickliapin.tdc.prng.Random.nextInt(prng, 0, size);
-      }
-      return new RowLinkPlan(
-          source.sourceKey(),
-          (row, position) -> position < lines.length ? lines[position] : 0,
-          count);
-    }
-    return new RowLinkPlan(
-        source.sourceKey(), (row, position) -> Seekable.nextInt(seed, stream, row, size), null);
+    int key = seed == null ? (int) PerRow.drawnKey(prng) : plainLinkKey(seed, stream);
+    return new RowLinkPlan(source.sourceKey(), plainLinkLines(source.rows().size(), key));
+  }
+
+  /** The stream a link's draws are keyed by: the key alone, never a field or a file path. */
+  static String rowLinkStream(String rowKey) {
+    return "filerowlink|" + rowKey;
+  }
+
+  /** The key of a plain link's deck. */
+  static int plainLinkKey(String seed, String stream) {
+    return Permute.key(seed, stream + "|line");
+  }
+
+  /**
+   * Which line of a file of {@code size} lines each output row of a plain link reads.
+   *
+   * <p>Dealt from a deck of equal weights, as a plain list of values is, so every line comes up
+   * equally often. One rule for all three engines, and one deck for every field on the link.
+   */
+  static java.util.function.IntUnaryOperator plainLinkLines(int size, int key) {
+    Deck deck = Deck.of(Deck.equalWeights(size), key);
+    return deck::categoryAt;
   }
 
   private static String trimToNull(String value) {

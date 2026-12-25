@@ -34,6 +34,7 @@ import io.github.nickliapin.tdc.sequence.Composed;
 import io.github.nickliapin.tdc.sequence.DistinctRepair;
 import io.github.nickliapin.tdc.sequence.ListItems;
 import io.github.nickliapin.tdc.sequence.Pool;
+import io.github.nickliapin.tdc.sequence.RowLinkScope;
 import io.github.nickliapin.tdc.stats.CorrelatedNoise;
 import io.github.nickliapin.tdc.stats.Timeseries;
 import java.io.IOException;
@@ -1971,20 +1972,22 @@ public final class StreamEngine {
 
     // A row-linked file: every field on the key must land on the same record for a given row,
     // and a different one per row. The in-memory engine plans that for the whole column; here
-    // the index is re-derived from a stream keyed by the LINK, so the fields agree without one.
+    // the line is read off a deck keyed by the LINK, so the fields agree without one.
     if ("file".equals(type) && weightColumn == null && trimToNull(attrs.get("row")) != null) {
       String rowKey = trimToNull(attrs.get("row"));
       FileGen.RowSource source = FileGen.loadRows(attrs, baseDir, packs.dataRoots());
-      String linkStream = "filerowlink|" + rowKey;
+      java.util.function.IntUnaryOperator lineAt =
+          MemoryEngine.plainLinkLines(
+              source.rows().size(),
+              MemoryEngine.plainLinkKey(seed, MemoryEngine.rowLinkStream(rowKey)));
+      // A link that stays in one group of rows is counted over that group.
+      boolean byGroup = RowLinkScope.countsByGroup(attrs);
       return inlineBuilt(
           mod,
-              row -> {
-                if (!domain.has(row)) {
-                  return null;
-                }
-                int index = Seekable.nextInt(seed, linkStream, row, source.rows().size());
-                return FileGen.cellAt(source, index);
-              },
+          row -> {
+            int at = byGroup ? domain.popIndexAt(row) : domain.has(row) ? row : -1;
+            return at < 0 ? null : FileGen.cellAt(source, lineAt.applyAsInt(at));
+          },
           streamId,
           gen,
           domain);

@@ -11,6 +11,8 @@
 import { resolveExistingDataSourcePath, type DataSourceOptions } from '../data-source/index.js';
 import { csvColumnCell, loadCsvColumnSource } from '../generators/file.js';
 import { weightColumnOf } from '../generators/weighted.js';
+import { categoryAt, deckOf, equalWeights } from '../distribution/deck.js';
+import { permuteKey } from '../prng/permute.js';
 import { StreamUnsupportedError } from './stream-build.js';
 import type { GenSpec } from './types.js';
 
@@ -21,6 +23,27 @@ export function normalizeRowLink(value: string | undefined): string | undefined 
     throw new Error('sequence: file row link must not be empty');
   }
   return trimmed && trimmed.length > 0 ? trimmed : undefined;
+}
+
+/** The stream a link's draws are keyed by: the key alone, never a field or a file path. */
+export function rowLinkStream(rowKey: string): string {
+  return `filerowlink|${rowKey}`;
+}
+
+/**
+ * Which line of a file of `size` lines each output row of a plain link reads.
+ *
+ * Dealt from a deck of equal weights, as a plain list of values is, so every line comes up
+ * equally often. One rule for all three engines, and one deck for every field on the link.
+ */
+export function plainLinkLines(size: number, key: number): (row: number) => number {
+  const deck = deckOf(equalWeights(size), key);
+  return (row) => categoryAt(deck, row);
+}
+
+/** The key of a plain link's deck. */
+export function plainLinkKey(seed: string, stream: string): number {
+  return permuteKey(seed, `${stream}|line`);
 }
 
 /**
@@ -43,12 +66,13 @@ export interface RowLinkedFileSource {
  * field that asks and read by the rest. The streaming engines resolve ONE card at
  * a time, and a plan built per card would be cached on the first card and
  * broadcast to every other one (the whole dataset collapsing to one CSV row).
- * Streaming instead re-derives each card's row index from a SEEKABLE stream keyed
- * by the LINK and read at the absolute row — the same draw engine 1's plan makes
- * for a plain link — giving both properties the plan gives Engine 1:
+ * Streaming instead reads the card's line off a SEEKABLE deck keyed by the LINK, at
+ * the absolute row (or at its number in the group the whole link stands in) — the
+ * same deck engine 1's plan reads for a plain link — giving
+ * both properties the plan gives Engine 1:
  *   - every field sharing `row="K"` lands on the SAME row for a given card
  *     (intra-card column coherence), because they share this `streamId`, and
- *   - the row varies per card, because the draw is keyed by the card index.
+ *   - the row varies per card, because each card of the deck is dealt once.
  * The stream id is derived solely from the (global) row-link key — matching
  * Engine 1, whose `fileRowLinks` plan is also keyed by the link across the whole
  * render, with a rule that forbids one key spanning two sources. Keeping it free
@@ -98,6 +122,6 @@ export function prepareRowLinkedFileSource(
     rows: source.rows,
     columnIndex: source.columnIndex,
     rowCount: source.rows.length,
-    streamId: `filerowlink|${rowKey}`,
+    streamId: rowLinkStream(rowKey),
   };
 }

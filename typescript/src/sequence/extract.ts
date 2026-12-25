@@ -24,6 +24,7 @@ import type { AssertSpec } from './assert.js';
 import type { GroupLifetime } from './group-pool.js';
 import type { RowPoolSpec } from './row-pool.js';
 import { declaresLifetime, parseRowPoolCount } from './row-pool-count.js';
+import { markGroupLinks } from './row-link-scope.js';
 import {
   collectSequenceGens,
   constantFieldName,
@@ -59,6 +60,7 @@ export function extractSequenceSpecs(env: OpenCloseElementContext | undefined): 
     const spec = specFromSequence(node);
     if (spec) specs.push(spec);
   }
+  markGroupLinks(specs);
   return specs;
 }
 

@@ -86,9 +86,10 @@ Austin
 ```
 
 Every line gets an equal share: five lines come out twice each in every 10 rows, in
-shuffled order. So even among five rows a line can repeat (`Denver` came up twice). Empty lines are skipped. For strict file order instead, add
-`order="sequential"` — it emits the lines in exactly the order they appear in (see
-[Masks & case](masks-and-case.md#top)).
+shuffled order. So even among five rows a line can repeat (`Denver` came up twice).
+Empty lines are skipped. For strict file order instead, add `order="sequential"` — it
+emits the lines in exactly the order they appear in (see [Masks &
+case](masks-and-case.md#top)).
 
 ## A CSV column — one field from a table
 
@@ -248,32 +249,35 @@ line, and each column reads its own cell from it. The records hold together:
 </sequence>
 ```
 
-`tdcv2 example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data --seed s`
 
 ```
-Mary Johnson — Denver
-James Williams — Boston
-John Smith — Austin
-John Smith — Austin
 Emma Brown — Seattle
+Mary Johnson — Denver
+John Smith — Austin
+John Smith — Austin
+James Williams — Boston
 ```
 
 Now `first_name`, `last_name`, and `city` always come from the same CSV line — the
 fields can't drift apart. The key can be any non-empty string (`row="user"`), and
 generators link up when they share the same `row`, `src`, `delimiter`, and header mode.
 This works on **any** engine (the default is streaming, so memory doesn't grow with the
-number of rows).
+number of rows). Every line of the file gets an equal share, as in a plain list: the four
+lines of `users.csv` come up 5 times each in every 20 rows.
 
 ### Weighted rows — draw a line by frequency
 
-**Use it when** the linked line should be picked by a real frequency rather than
-uniformly — an item at its actual sales rate, with its own price and category coming
-along for the ride. Add [`weight="column"`](../generators/file.md#top) to one field of the
-group and the line is drawn by a weighted quota from that column, while the other fields
-still read from the same chosen line. Like a [`percent`](../generators/text.md#top) split, the
-quota is exact over a window of rows. With real-world counts that window is usually longer
-than the run, but the shares hold inside it too: each count is within a row or two of its
-frequency ([how long the window is](../generators/file.md#weighted-rows--row--weight)). Say `data/catalog.csv` looks like this:
+**Use it when** the linked line should come up by its real frequency rather than as
+often as any other — an item at its actual sales rate, with its own price and category
+coming along for the ride. Add [`weight="column"`](../generators/file.md#top) to one field
+of the group and the line is drawn by a weighted quota from that column, while the other
+fields still read from the same chosen line. Like a [`percent`](../generators/text.md#top)
+split, the quota is exact over a window of rows. With real-world counts that window is
+usually longer than the run, but the shares hold inside it too: each count is within a
+row or two of its frequency ([how long the window
+is](../generators/file.md#weighted-rows--row--weight)). Say `data/catalog.csv` looks
+like this:
 
 ```text
 name,category,price,sales

@@ -3,6 +3,7 @@ package io.github.nickliapin.tdc.parser;
 import io.github.nickliapin.tdc.generators.RegexGen;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.parser.generated.TDCParser;
+import io.github.nickliapin.tdc.sequence.RowLinkScope;
 import io.github.nickliapin.tdc.sequence.RowPool;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -136,6 +137,7 @@ public final class ConfigBuilder {
       throw new IllegalArgumentException("<tdc> has no <block> child — nothing to render");
     }
 
+    RowLinkScope.markGroupLinks(sequences);
     return new Config(
         count,
         envAttrs.getOrDefault("seed", ""),
@@ -211,6 +213,7 @@ public final class ConfigBuilder {
       }
     }
 
+    RowLinkScope.markGroupLinks(sequences);
     return new Config.PoolSpec(
         attrs.getOrDefault("name", ""), count, sequences, uniq, distinct);
   }
@@ -304,6 +307,7 @@ public final class ConfigBuilder {
         }
       }
     }
+    RowLinkScope.markGroupLinks(sequences);
     sequences.removeIf(spec -> spec.name() == null || spec.name().isEmpty());
     return sequences;
   }

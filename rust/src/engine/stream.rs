@@ -74,6 +74,7 @@ use crate::sequence::distinct_repair::{cell_gens, redraw_until_fresh_at, settle,
 use crate::sequence::instants;
 use crate::sequence::list_items::{items_of_cell, list_separator, sole_item, sole_part, Separator};
 use crate::sequence::pool::{self, PoolTable};
+use crate::sequence::row_link_scope;
 use crate::sequence::settled_cells::{source_rows, Drawn};
 use crate::sequence::uniq_blocks::{GroupTies, RowKey, RowReader};
 use crate::stats::timeseries;
@@ -353,6 +354,8 @@ enum Column {
         domain: Domain,
         source: Box<file::RowSource>,
         stream: String,
+        /// Every field of the link stands in one group of rows, so it is counted over that group.
+        by_group: bool,
         modifier: Option<Modifier>,
     },
     /// A template whose address a column completes: the rows of each address are a column of their
@@ -1928,8 +1931,8 @@ impl StreamEngine<'_> {
 
         // A row-linked file: every field on the key must land on the same record
         // for a given row, and a different one per row. The in-memory engine
-        // plans that for the whole column; here the index is re-derived from a
-        // stream keyed by the LINK, so the fields agree without one.
+        // plans that for the whole column; here the line is read off a deck
+        // keyed by the LINK, so the fields agree without one.
         if gen_type == "file" && quantile::is_quantile(attrs) && quantile::is_exact_sample(attrs) {
             let values = file::load(attrs, self.env.base_dir, self.env.packs.data_roots())?;
             let src = attrs.get("src").map(|s| s.trim()).unwrap_or_default();
@@ -1956,7 +1959,8 @@ impl StreamEngine<'_> {
                 let linked = |modifier: Option<Modifier>| Column::LinkedFile {
                     domain: domain.clone(),
                     source: Box::new(source.clone()),
-                    stream: format!("filerowlink|{row_key}"),
+                    stream: memory::row_link_stream(&row_key),
+                    by_group: row_link_scope::counts_by_group(attrs),
                     modifier,
                 };
                 return self.keyed_built(linked(modifier), linked(None), gen, stream_id, &domain);
@@ -3748,14 +3752,20 @@ impl StreamEngine<'_> {
                 domain,
                 source,
                 stream,
+                by_group,
                 modifier,
             } => {
-                if !self.has_row(domain, row)? {
+                let at = if *by_group {
+                    self.pop_index_at(domain, row)?
+                } else {
+                    self.has_row(domain, row)?.then_some(row)
+                };
+                let Some(at) = at else {
                     return Ok(None);
-                }
-                let index =
-                    seekable::next_int(&self.drawing_seed(), stream, row, source.rows.len() as i32);
-                let value = file::cell_at(source, index.max(0) as usize);
+                };
+                let lines =
+                    memory::plain_link_deck(&self.drawing_seed(), stream, source.rows.len())?;
+                let value = file::cell_at(source, lines.category_at(at as u64));
                 self.modify(modifier, row, Some(value), 0)
             }
 

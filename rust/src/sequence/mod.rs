@@ -9,6 +9,7 @@ pub mod distinct_repair;
 pub mod instants;
 pub mod list_items;
 pub mod pool;
+pub mod row_link_scope;
 pub mod row_pool;
 pub mod settled_cells;
 pub mod uniq;

@@ -422,23 +422,28 @@ coherent:
 </sequence>
 ```
 
-`tdcv2 example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data --seed s`
 
 ```
-Mary Johnson — Denver
-James Williams — Boston
-John Smith — Austin
-John Smith — Austin
 Emma Brown — Seattle
+Mary Johnson — Denver
+John Smith — Austin
+John Smith — Austin
+James Williams — Boston
 ```
 
 Now `first_name`, `last_name`, and `city` always come from one CSV line — the fields
 can't drift apart. This works on **any** engine (the default is streaming, so memory
 doesn't grow with the number of rows).
 
+Every line of the file gets an **equal share**, as in a plain list: the four lines of
+`users.csv` come up 5 times each in every 20 rows, in shuffled order. When all the
+linked fields stand under the same `parent=` or in the same branch, the shares are
+counted over the rows of that group.
+
 ### Weighted rows — `row` + `weight`
 
-By default the linked row is chosen **uniformly**. Add
+By default every line comes up equally often. Add
 [`weight="column"`](../reference/attributes.md#top) to one field in the group and the
 row is drawn by a **weighted quota** from that column (exact, like `percent`), while
 the other fields still read from the same chosen line. That way an item shows up at

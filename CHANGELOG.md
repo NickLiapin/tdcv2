@@ -28,6 +28,13 @@ page — is tracked in that implementation's own changelog:
   branch. A weighted pack such as names or cities, whose counts add up to more than any run,
   strayed by up to 35 rows in 10,000 for a common value; now it is within two or three. A run
   is still the start of a longer one. **Values of columns with shares change once.**
+- **Linked CSV rows did not come out in equal shares**
+  ([#79](https://github.com/NickLiapin/tdcv2/issues/79)). Fields that share `row="K"` picked
+  the line of each row at random: over a file of four lines, 1,000 rows gave 234, 267, 266
+  and 233. Now every line comes up equally often, 250 times each, as in a plain list.
+  When every field of the link stands under one `parent=`, or in one branch, the shares are
+  counted over the rows of that group, with `weight=` too. **Values of linked columns change
+  once.**
 - **Python: `anomaly_flag` on a repeating column whose row drew no values** printed `false` on
   the streaming engines, where the other four print nothing. Values are unchanged.
 

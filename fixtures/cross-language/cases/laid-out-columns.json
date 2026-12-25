@@ -78,20 +78,20 @@
       "expected": [
         "apple||230|true||||false",
         "fig|||false|30||20200102|false",
-        "|Carlow|39|false||IN|20200103|false",
-        "||330|true||IN||false",
+        "|Carlow|39|false||MI|20200103|false",
+        "||330|true||OH||false",
         "plum|Brent|310|true||MI||false",
-        "date|Carlow|290|true|600|MI||false",
-        "|||false|10||20200107|false",
-        "|Avon|520|true||IN|202001080|true",
+        "date|Carlow|290|true|300|IN||false",
+        "|||false|60||20200107|false",
+        "|Avon|520|true||OH|202001080|true",
         "fig|Carlow|41|false|30|IN|20200109|false",
-        "plum|Brent||false|10|OH|20200110|false",
-        "|Carlow||false|30|IN|20200111|false",
+        "plum|Brent||false|30|IN|20200110|false",
+        "|Carlow||false|10|OH|20200111|false",
         "plum||42|false|||20200112|false",
         "fig||41|false|100||202001130|true",
-        "|Carlow||false||OH||false",
+        "|Carlow||false||MI||false",
         "|Avon|26|false|60|MI|20200115|false",
-        "||40|false|60|MI|20200116|false"
+        "||40|false|30|IN|20200116|false"
       ]
     },
     {
@@ -158,16 +158,16 @@
       "dataPath": "data",
       "expected": [
         "b|IN|",
-        "a|MI|Carlow",
+        "a|OH|Avon",
         "a|IN|Brent",
         "b|OH|",
         "a|MI|Carlow",
-        "b|MI|",
-        "b|MI|",
-        "a|MI|Carlow",
-        "a|MI|Carlow",
+        "b|IN|",
         "b|OH|",
-        "b|MI|",
+        "a|MI|Carlow",
+        "a|MI|Carlow",
+        "b|IN|",
+        "b|IN|",
         "a|MI|Carlow"
       ]
     },
@@ -197,18 +197,18 @@
       "config": "<tdc><env count=\"12\" seed=\"link-mix\" local=\"en\" mode=\"memory\"><sequence name=\"S\"><gen type=\"file\" src=\"weighted-cities.csv\" column=\"state\" row=\"K\"/></sequence><mix name=\"V\" percent=\"60,40\"><case><gen type=\"file\" src=\"weighted-cities.csv\" column=\"city\" row=\"K\"/></case><case><gen type=\"text\" value=\"none\"/></case></mix></env><block><line><data>${{S}}|${{V}}</data></line></block></tdc>",
       "dataPath": "data",
       "expected": [
-        "IN|Brent",
+        "MI|Carlow",
         "OH|none",
-        "OH|none",
-        "MI|none",
-        "IN|Brent",
-        "OH|Avon",
-        "OH|Avon",
-        "IN|Brent",
-        "IN|Brent",
         "IN|none",
         "OH|none",
-        "OH|Avon"
+        "MI|Carlow",
+        "OH|Avon",
+        "MI|Carlow",
+        "IN|Brent",
+        "IN|Brent",
+        "OH|none",
+        "MI|none",
+        "MI|Carlow"
       ]
     }
   ]

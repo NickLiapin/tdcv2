@@ -1608,7 +1608,7 @@
       },
       "argv": ["{dir}/a.tdc"],
       "exit": 0,
-      "stdout": "Bob,Lima,PE\nDmitri,Riga,LV\nBob,Lima,PE\nCara,Kyiv,UA\nCara,Kyiv,UA\n"
+      "stdout": "Ann,Oslo,NO\nAnn,Oslo,NO\nCara,Kyiv,UA\nBob,Lima,PE\nDmitri,Riga,LV\n"
     },
     {
       "name": "a tab-delimited source",

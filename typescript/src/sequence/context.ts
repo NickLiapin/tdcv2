@@ -20,16 +20,11 @@ import type { CellInstant } from './types.js';
 export interface LinkedFileRowPlan {
   readonly sourceKey: string;
   /**
-   * The line for an output row, asked by its ABSOLUTE row. A field under `parent=` or in a
-   * `<mix>` case is still on that output row, so it reads the line its siblings read there.
-   * `position` is the field's own index, read only by a plan drawn off a PRNG (see `drawn`).
+   * The line for an output row, asked by its ABSOLUTE row — a field under `parent=` or in a
+   * `<mix>` case is still on that output row, so it reads the line its siblings read there — or
+   * by its number in the group, when every field of the link stands in that one group.
    */
-  readonly lineAt: (row: number, position: number) => number;
-  /**
-   * Set when the build had no seed to key the lines by: they were drawn off the PRNG, one
-   * per position, so every field on the link must hold this many positions.
-   */
-  readonly drawn?: number | undefined;
+  readonly lineAt: (row: number) => number;
 }
 
 export interface SequenceBuildContext {

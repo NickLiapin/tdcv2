@@ -47,7 +47,7 @@ from ..pattern import gen as patterns
 from ..prng import permute, seekable
 from ..prng.prng import Sfc32, create
 from ..prng.seekable import open_unit
-from ..sequence import assertions, list_items, settled_cells, uniq_simple
+from ..sequence import assertions, list_items, row_link_scope, settled_cells, uniq_simple
 from ..sequence import instants as instants_mod
 from ..sequence import pool as pool_mod
 from ..sequence import uniq as uniq_lib
@@ -3110,11 +3110,11 @@ def _linked_file_values(row_key: str, attrs: dict[str, str], count: int, run: _R
     Because only the first draws, adding a second field to an existing link consumes no further
     randomness and leaves every other column exactly where it was.
 
-    The line is asked by the ABSOLUTE row, never by a field's position in its subset: a field
+    The line is asked by the ABSOLUTE row whenever the link reaches over the whole run: a field
     under ``parent=`` or in a ``<mix>`` case is on the same output row as its unfiltered siblings
-    and must read the line they read there. Keyed by position it read other lines than the
-    streaming engines, and could not share a link with an unfiltered field at all, because the
-    two held different numbers of positions.
+    and must read the line they read there. A link whose fields all stand on one group of rows is
+    asked by the row's number in that group, so its lines are shared out over the rows that read
+    them — see ``sequence/row_link_scope.py``.
     """
     source = file_gen.load_rows(attrs, run.base_dir, run.packs.data_roots)
     plan = run.row_links.get(row_key)
@@ -3126,19 +3126,21 @@ def _linked_file_values(row_key: str, attrs: dict[str, str], count: int, run: _R
         raise EngineError(f'sequence: row link "{row_key}" cannot mix different file sources')
 
     line_at = plan[1]
+    if row_link_scope.counts_by_group(attrs):
+        return [file_gen.cell_at(source, line_at(i)) for i in range(count)]
     return [file_gen.cell_at(source, line_at(per_row.absolute_row(run, i))) for i in range(count)]
 
 
 def _linked_row_lines(row_key: str, attrs: dict[str, str], source, seed: str):
     """Which line of the file each output row of a ``row="K"`` link reads.
 
-    Neither form draws from the stream the rest of the config shares. A plain link takes each
-    row's line from the link's own stream keyed by the row — the very draw the streaming engines
-    make, so all three agree. A weighted one deals card ``row`` of a deck keyed by a stream of its
-    own, so the columns around it do not move it and a longer run deals the same lines to the same
-    rows.
+    Either way the lines are dealt from a deck: of the weight column with ``weight=``, of equal
+    weights without it, so every line comes up exactly as often as its share says. Row ``r`` reads
+    card ``r`` of a deck keyed by a stream of the link's own, so every field on the link follows
+    the same lines, the columns around it do not move it, and a longer run deals the same lines to
+    the same rows. The streaming engines read the very same deck of a plain link.
     """
-    stream = f"filerowlink|{row_key}"
+    stream = row_link_stream(row_key)
     weighted = file_gen.weighted_rows(attrs, source)
     if weighted is not None:
         # With weight=, the shared lines are dealt from a deck of the weight column; every
@@ -3146,8 +3148,22 @@ def _linked_row_lines(row_key: str, attrs: dict[str, str], source, seed: str):
         rows_deck = deck.deck_of(weighted.weights, permute.key(seed, f"{stream}|weight"))
         lines = weighted.values
         return lambda row: int(lines[deck.category_at(rows_deck, row)])
-    size = len(source.rows)
-    return lambda row: seekable.next_int(seed, stream, row, size)
+    return plain_link_lines(seed, stream, len(source.rows))
+
+
+def row_link_stream(row_key: str) -> str:
+    """The stream a link's draws are keyed by: the key alone, never a field or a file path."""
+    return f"filerowlink|{row_key}"
+
+
+def plain_link_lines(seed: str, stream: str, size: int) -> Callable[[int], int]:
+    """Which line of a file of ``size`` lines each output row of a plain link reads.
+
+    Dealt from a deck of equal weights, as a plain list of values is, so every line comes up
+    equally often. One rule for all three engines, and one deck for every field on the link.
+    """
+    lines = deck.deck_of(deck.equal_weights(size), permute.key(seed, f"{stream}|line"))
+    return lambda row: deck.category_at(lines, row)
 
 
 def sequential_index(size: int, index: int, cycle: bool) -> int:

@@ -53,7 +53,7 @@ from ..packs.dynamic_address import is_dynamic_template
 from ..pattern import gen as patterns
 from ..prng import permute, seekable
 from ..prng.prng import create
-from ..sequence import assertions, list_items, settled_cells
+from ..sequence import assertions, list_items, row_link_scope, settled_cells
 from ..sequence import instants as instants_mod
 from ..sequence import pool as pool_mod
 from ..sequence.composed import composes_own_value, field_gens, uniq_fields, uniq_needs_column
@@ -1195,17 +1195,22 @@ class StreamEngine:
 
         # A row-linked file: every field on the key must land on the same record for a given row,
         # and a different one per row. The in-memory engine plans that for the whole column; here
-        # the index is re-derived from a stream keyed by the LINK, so the fields agree without one.
+        # the line is read off a deck keyed by the LINK, so the fields agree without one.
         if type_ == "file" and not weight_column and _trim_to_none(attrs.get("row")) is not None:
             row_key = _trim_to_none(attrs.get("row"))
             source = file_gen.load_rows(attrs, self.base_dir, self.packs.data_roots)
-            link_stream = f"filerowlink|{row_key}"
+            line_at = memory.plain_link_lines(
+                self.seed, memory.row_link_stream(row_key), len(source.rows)
+            )
+
+            # A link that stays in one group of rows is counted over that group.
+            by_group = row_link_scope.counts_by_group(attrs)
 
             def linked(row: int) -> str | None:
-                if not domain.has(row):
-                    return None
-                index = seekable.next_int(self.seed, link_stream, row, len(source.rows))
-                return file_gen.cell_at(source, index)
+                if not by_group:
+                    return file_gen.cell_at(source, line_at(row)) if domain.has(row) else None
+                r = domain.pop_index_at(row)
+                return None if r is None else file_gen.cell_at(source, line_at(r))
 
             return self._inline_built(mod, linked, stream_id, gen, domain)
 

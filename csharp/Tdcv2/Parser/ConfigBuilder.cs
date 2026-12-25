@@ -1,5 +1,6 @@
 using Antlr4.Runtime.Tree;
 using Tdcv2.Model;
+using Tdcv2.Sequence;
 
 namespace Tdcv2.Parser;
 
@@ -181,6 +182,7 @@ public static class ConfigBuilder
         TDCParser.OpenCloseElementContext? block = FindElement(tdc.content(), "block")
             ?? throw new ArgumentException("<tdc> has no <block> child — nothing to render");
 
+        RowLinkScope.MarkGroupLinks(sequences);
         return new Config(
             count,
             envAttrs.GetValueOrDefault("seed") ?? "",
@@ -264,6 +266,7 @@ public static class ConfigBuilder
             }
         }
 
+        RowLinkScope.MarkGroupLinks(sequences);
         return new PoolSpec(
             attrs.GetValueOrDefault("name") ?? "",
             count,
@@ -810,6 +813,7 @@ public static class ConfigBuilder
             }
         }
 
+        RowLinkScope.MarkGroupLinks(sequences);
         return sequences.Where(spec => spec.Name.Length > 0).ToList();
     }
 

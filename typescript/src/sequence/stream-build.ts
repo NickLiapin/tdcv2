@@ -750,15 +750,15 @@ function buildValueSequence(
     return { sequence: wrapLazy((i) => atRow(popIndexAt(i), sweep)) };
   }
 
-  // Row-linked file field (`row="K"`): the card's row is re-derived from a
-  // seekable stream keyed by the LINK, so every field sharing it lands on the
-  // same CSV row. See `stream-quantile.ts` for the resolver.
+  // Row-linked file field (`row="K"`): the card's row is read off a deck keyed by
+  // the LINK, so every field sharing it lands on the same CSV row. See
+  // `stream-quantile.ts` for the resolver.
   const linked =
     weightColumn === undefined
-      ? rowLinkedFileValue(gen, options.dataSources ?? {}, seed)
+      ? rowLinkedFileValue(gen, options.dataSources ?? {}, seed, has, popIndexAt)
       : undefined;
   if (linked) {
-    return { sequence: wrapLazy((i) => (has(i) ? linked(i) : undefined)) };
+    return { sequence: wrapLazy(linked) };
   }
 
   if (gen.type === 'increment' || gen.type === 'decrement') {

@@ -21,8 +21,8 @@ import type { DataSourceOptions } from '../data-source/index.js';
 
 import { exactSample } from './file-values.js';
 import { csvColumnCell } from '../generators/file.js';
-import { seekableInt } from '../prng/seekable.js';
-import { prepareRowLinkedFileSource } from './row-link.js';
+import { countsByGroup } from './row-link-scope.js';
+import { plainLinkKey, plainLinkLines, prepareRowLinkedFileSource } from './row-link.js';
 import type { GenSpec } from './types.js';
 
 /**
@@ -67,21 +67,25 @@ export function atRow(row: number | undefined, value: (row: number) => string): 
  *
  * Every field sharing the key must resolve the SAME CSV row for a given card —
  * that is what keeps a name, an email and a city coherent — while the row itself
- * varies per card. The in-memory engine builds a shared plan of `count` indexes;
- * a streaming resolver has no such plan (it answers one card at a time), so it
- * re-derives the card's row from a seekable stream keyed by the LINK, shared
- * across the link's fields and independent of each field's own stream.
+ * varies per card. The in-memory engine shares one plan between the fields; a
+ * streaming resolver has no such plan (it answers one card at a time), so it reads
+ * the card's line off a deck keyed by the LINK, shared across the link's fields and
+ * independent of each field's own stream.
  */
 export function rowLinkedFileValue(
   gen: GenSpec,
   dataSources: DataSourceOptions,
   seed: string,
-): ((card: number) => string) | undefined {
+  has: (card: number) => boolean,
+  popIndexAt: (card: number) => number | undefined,
+): ((card: number) => string | undefined) | undefined {
   if (gen.type !== 'file') return undefined;
   const linked = prepareRowLinkedFileSource(gen, dataSources);
   if (!linked) return undefined;
-  return (card) => {
-    const index = seekableInt(seed, linked.streamId, card, linked.rowCount);
-    return csvColumnCell(linked.rows[index] ?? [], linked.columnIndex);
-  };
+  const lineAt = plainLinkLines(linked.rowCount, plainLinkKey(seed, linked.streamId));
+  const cell = (row: number): string =>
+    csvColumnCell(linked.rows[lineAt(row)] ?? [], linked.columnIndex);
+  // A link that stays in one group of rows is counted over that group.
+  if (countsByGroup(gen)) return (card) => atRow(popIndexAt(card), cell);
+  return (card) => (has(card) ? cell(card) : undefined);
 }

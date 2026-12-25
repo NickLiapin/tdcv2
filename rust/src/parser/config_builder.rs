@@ -13,6 +13,7 @@ use crate::model::{
     SwitchEntry,
 };
 use crate::parser::ast::{constant_field_name, is_gen, Document, Element, Kind};
+use crate::sequence::row_link_scope::mark_group_links;
 use crate::sequence::row_pool;
 
 pub const DEFAULT_COUNT: i32 = 10;
@@ -175,6 +176,7 @@ pub fn build(document: &Document, default_locale: Option<&str>) -> Result<Config
             _ => DEFAULT_LOCALE.to_string(),
         });
 
+    mark_group_links(&mut sequences);
     Ok(Config {
         count,
         seed: env_attrs.get("seed").cloned().unwrap_or_default(),
@@ -235,6 +237,7 @@ fn pool(node: &Element) -> Result<PoolSpec, BuildError> {
         }
     }
 
+    mark_group_links(&mut sequences);
     Ok(PoolSpec {
         name: attrs.get("name").cloned().unwrap_or_default(),
         count,
@@ -693,6 +696,7 @@ pub(crate) fn body_sequences(body: &Element) -> Result<Vec<SequenceSpec>, BuildE
             _ => {}
         }
     }
+    mark_group_links(&mut sequences);
     sequences.retain(|spec| !spec.name.is_empty());
     Ok(sequences)
 }

@@ -429,23 +429,28 @@ es coherente:
 </sequence>
 ```
 
-`tdcv2 example.tdc --data-path ./data`
+`tdcv2 example.tdc --data-path ./data --seed s`
 
 ```
 Lucía Martínez — Mérida
 María Rodríguez — Monterrey
+Juan García — Guadalajara
+Juan García — Guadalajara
 Carlos Fernández — Puebla
-Carlos Fernández — Puebla
-Lucía Martínez — Mérida
 ```
 
 Ahora `first_name`, `last_name` y `city` siempre vienen de una misma línea del CSV — los
 campos ya no se pueden separar. Esto funciona en **cualquier** motor (el de omisión es
 el de streaming, así que la memoria no crece con la cantidad de filas).
 
+Cada línea del archivo recibe una **parte igual**, como en una lista común: las cuatro
+líneas de `users.csv` salen 5 veces cada una en cada 20 filas, en orden barajado. Cuando
+todos los campos ligados están bajo el mismo `parent=` o en la misma rama, las partes se
+cuentan sobre las filas de ese grupo.
+
 ### Filas ponderadas — `row` + `weight`
 
-Por omisión la fila ligada se elige de forma **uniforme**. Agregue
+Por omisión todas las líneas salen con la misma frecuencia. Agregue
 [`weight="column"`](../reference/attributes.md#top) a uno de los campos del grupo y la fila
 se sortea por **cuota ponderada** según esa columna (exacta, igual que `percent`),
 mientras los demás campos siguen leyendo de la misma línea elegida. Así un artículo

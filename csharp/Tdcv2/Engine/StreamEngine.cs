@@ -1830,21 +1830,19 @@ public sealed partial class StreamEngine
 
         // A row-linked file: every field on the key must land on the same record for a given row,
         // and a different one per row. The in-memory engine plans that for the whole column; here
-        // the index is re-derived from a stream keyed by the LINK, so the fields agree without one.
+        // the line is read off a deck keyed by the LINK, so the fields agree without one.
         if (type == "file" && weightColumn is null
             && TrimToNull(attrs.GetValueOrDefault("row")) is { } rowKey)
         {
             FileGen.RowSource source = FileGen.LoadRows(attrs, _baseDir, _packs.DataRoots);
-            string linkStream = "filerowlink|" + rowKey;
+            Func<int, int> lineAt = MemoryEngine.PlainLinkLines(
+                _seed, MemoryEngine.RowLinkStream(rowKey), source.Rows.Count);
+            // A link that stays in one group of rows is counted over that group.
+            bool byGroup = RowLinkScope.CountsByGroup(attrs);
             return InlineBuilt(mod, row =>
             {
-                if (!domain.Has(row))
-                {
-                    return null;
-                }
-
-                int index = Seekable.NextInt(_seed, linkStream, row, source.Rows.Count);
-                return FileGen.CellAt(source, index);
+                int at = byGroup ? domain.PopIndexAt(row) : domain.Has(row) ? row : -1;
+                return at < 0 ? null : FileGen.CellAt(source, lineAt(at));
             }, streamId, gen, domain);
         }
 
