@@ -51,8 +51,8 @@ public class DeckVectorsTest
         Assert.Equal(1, Vectors.Value.RootElement.GetProperty("schemaVersion").GetInt32());
         foreach (string name in new[]
                  {
-                     "windowKey", "permuteKey", "weights", "rescale", "deals", "tallies", "repeats",
-                     "wholeRun",
+                     "windowKey", "evenSlots", "permuteKey", "weights", "rescale", "deals", "tallies",
+                     "repeats", "wholeRun",
                  })
         {
             Assert.True(Section(name).GetArrayLength() > 0, $"{name} is empty");
@@ -66,7 +66,21 @@ public class DeckVectorsTest
         {
             Assert.Equal(
                 v.GetProperty("expected").GetUInt32(),
-                Deck.WindowKey(v.GetProperty("key").GetUInt32(), v.GetProperty("w").GetInt64()));
+                EvenDeal.WindowKey(v.GetProperty("key").GetUInt32(), v.GetProperty("w").GetInt64()));
+        }
+    }
+
+    [Fact]
+    public void AWindowIsDealtEvenlyPlaceByPlace()
+    {
+        foreach (JsonElement v in Section("evenSlots").EnumerateArray())
+        {
+            int n = v.GetProperty("n").GetInt32();
+            uint key = v.GetProperty("key").GetUInt32();
+            var deal = new EvenDeal(n);
+            Assert.Equal(
+                Longs(v.GetProperty("slots")),
+                Longs(v.GetProperty("places")).Select(o => (long)deal.Slot((int)o, key)));
         }
     }
 

@@ -9,12 +9,13 @@ which row got which slot. Both halves read ``count``, so growing the run moved e
 A deck reads nothing about the run. It is a fixed multiset of ``W`` cards — the window — holding
 each value exactly ``q_v`` times, and it is dealt in a fresh keyed order every ``W`` rows: row
 ``idx`` reads window ``w = idx // W`` at position ``o = idx % W`` and gets the card
-``permute(o, W, window_key(key, w))``. So a row's value is a function of the weights, the seed,
+``even_slot(o, W, window_key(key, w))``. So a row's value is a function of the weights, the seed,
 the stream and its own index, and every run is byte for byte the prefix of every longer run.
 
-What it costs: a share is exact in every FULL window — at 100, 1,000, 10,000 rows for
-whole-number percents — and approximate in the last partial one, which is the head of a full
-window, a sample without replacement from the deck.
+A share is exact in every FULL window — at 100, 1,000, 10,000 rows for whole-number percents.
+The last partial one is the head of a full window, and a window is dealt evenly
+(``even_deal.py``): shares in 10% are exact at every ten rows of it, shares in 5% at every
+twenty, any other within a row or two.
 
 A share inside a group — the rows ``parent=`` selects, a ``<mix>`` or ``<switch>`` case, an
 ``if=`` branch — is dealt from a deck of its own, read at the row's number among the group's rows.
@@ -39,6 +40,7 @@ from dataclasses import dataclass
 from ..prng import permute
 from ..prng.prng import MASK, create
 from . import hamilton, percent_mask
+from .even_deal import EvenDeal, even_deal, even_run, even_slot_at, window_key
 
 #: The most seats a deck may have; a heavier one is rescaled to exactly this many.
 MAX_SEATS = 2**30
@@ -59,6 +61,9 @@ class DeckShape:
     #: Value ``v`` owns the window's slots ``[lo[v], hi[v])``.
     lo: tuple[int, ...]
     hi: tuple[int, ...]
+    #: How the window is dealt evenly from its first row on. None when no value has a second card
+    #: in it: a long list of equal values has no share to keep, so it is shuffled whole.
+    even: EvenDeal | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +76,7 @@ class Deck:
     q: tuple[int, ...]
     lo: tuple[int, ...]
     hi: tuple[int, ...]
+    even: EvenDeal | None
     key: int
 
 
@@ -107,7 +113,7 @@ def deck_shape(weights: Sequence[int]) -> DeckShape:
 def deck_of(weights: Sequence[int], key: int) -> Deck:
     """A deck over these weights, dealt with ``key``."""
     s = deck_shape(weights)
-    return Deck(s.a, s.S, s.W, s.q, s.lo, s.hi, key & MASK)
+    return Deck(s.a, s.S, s.W, s.q, s.lo, s.hi, s.even, key & MASK)
 
 
 def _compute_shape(weights: Sequence[int]) -> DeckShape:
@@ -140,7 +146,8 @@ def _compute_shape(weights: Sequence[int]) -> DeckShape:
         lo.append(acc)
         acc += c
         hi.append(acc)
-    return DeckShape(tuple(big), total, window, q, tuple(lo), tuple(hi))
+    even = even_deal(window) if any(cards > 1 for cards in q) else None
+    return DeckShape(tuple(big), total, window, q, tuple(lo), tuple(hi), even)
 
 
 def _whole_weight(w: object) -> int | None:
@@ -214,24 +221,14 @@ def deck_for_whole_run(n: int, weights: Sequence[int], seed: str, stream_id: str
         lo.append(acc)
         acc += c
         hi.append(acc)
-    return Deck(shape.a, shape.S, n, q, tuple(lo), tuple(hi), permute.key(seed, stream_id))
-
-
-def window_key(key: int, w: int) -> int:
-    """The key window ``w`` is dealt with.
-
-    A 32-bit avalanche of the deck's key and the window number, so consecutive windows are
-    shuffled independently. ``w + 1`` is taken modulo 2^32, as JavaScript's ``Math.imul`` takes
-    it, and every product is masked back to 32 bits for the same reason.
-    """
-    h = (key & MASK) ^ (((w + 1) & MASK) * 0x9E3779B1 & MASK)
-    h = (h ^ (h >> 16)) * 0x85EBCA6B & MASK
-    h = (h ^ (h >> 13)) * 0xC2B2AE35 & MASK
-    return h ^ (h >> 16)
+    key = permute.key(seed, stream_id)
+    return Deck(shape.a, shape.S, n, q, tuple(lo), tuple(hi), None, key)
 
 
 def slot_at(deck: Deck, idx: int) -> int:
-    """The slot of its window that row ``idx`` is dealt."""
+    """The slot of its window that row ``idx`` is dealt, under ``window_key(key, w)``."""
+    if deck.even is not None:
+        return even_slot_at(idx, deck.even, deck.key)
     w = idx // deck.W
     return permute.permute(idx - w * deck.W, deck.W, window_key(deck.key, w))
 
@@ -251,7 +248,11 @@ def categories(deck: Deck, start: int, stop: int) -> list[int]:
         w = start // rows
         base = w * rows
         end = min(stop, base + rows)
-        slots = permute.permute_run(start - base, end - base, rows, window_key(deck.key, w))
+        key = window_key(deck.key, w)
+        if deck.even is None:
+            slots = permute.permute_run(start - base, end - base, rows, key)
+        else:
+            slots = even_run(start - base, end - base, deck.even, key)
         out += [bisect_right(hi, slot) for slot in slots]
         start = end
     return out

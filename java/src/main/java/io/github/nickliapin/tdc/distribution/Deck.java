@@ -24,14 +24,15 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>A deck reads nothing about the run. It is a fixed multiset of {@code W} cards — the window —
  * holding each value exactly {@code q_v} times, and it is dealt in a fresh keyed order every
  * {@code W} rows: row {@code idx} reads window {@code w = idx / W} at position {@code o = idx mod
- * W}, and gets the card {@code permute(o, W, windowKey(key, w))}. So a row's value is a function
- * of the weights, the seed, the stream and its own index, and every run is byte for byte the
+ * W}, and gets the card {@code even.slot(o, windowKey(key, w))}. So a row's value is a
+ * function of the weights, the seed, the stream and its own index, and every run is byte for byte the
  * prefix of every longer run.
  *
- * <p>What it costs: a share is exact in every FULL window — at 100, 1,000, 10,000 rows for
- * whole-number percents — and approximate in the last partial one, which is the head of a full
- * window, a sample without replacement from the deck. The rows of a group are numbered in file
- * order ({@link Tally}), so the same holds inside one.
+ * <p>A share is exact in every FULL window — at 100, 1,000, 10,000 rows for whole-number percents.
+ * The last partial one is the head of a full window, and a window is dealt evenly ({@link
+ * EvenDeal}): shares in 10% are exact at every ten rows of it, shares in 5% at every twenty, any
+ * other within a row or two. The rows of a group are numbered in file order ({@link Tally}), so
+ * the same holds inside one.
  *
  * <p><b>The arithmetic, which every implementation reproduces exactly.</b> Weights are
  * non-negative integers. They are reduced by their gcd; when their sum {@code S} is past 2^30 they
@@ -54,9 +55,12 @@ public final class Deck {
   /**
    * A deck's fixed shape: the weights reduced by their gcd ({@code a}, rescaled when too heavy),
    * their sum, the rows per window, how many cards of each value one window holds ({@code q_v = a_v
-   * · W / S}), and the slots {@code [lo_v, hi_v)} each value owns.
+   * · W / S}), the slots {@code [lo_v, hi_v)} each value owns, and how the window is dealt
+   * evenly from its first row on. Null when no value has a second card in it: a long list of equal
+   * values has no share to keep, so it is shuffled whole.
    */
-  public record Shape(int[] a, int sum, int window, int[] q, int[] lo, int[] hi) {}
+  public record Shape(
+      int[] a, int sum, int window, int[] q, int[] lo, int[] hi, EvenDeal even) {}
 
   /**
    * Shapes by the weights array they were computed from — by identity, since an array's equality
@@ -141,7 +145,8 @@ public final class Deck {
       acc += q[i];
       hi[i] = acc;
     }
-    return new Shape(a, s, window, q, lo, hi);
+    EvenDeal even = Arrays.stream(q).anyMatch(cards -> cards > 1) ? EvenDeal.of(window) : null;
+    return new Shape(a, s, window, q, lo, hi, even);
   }
 
   /**
@@ -232,19 +237,8 @@ public final class Deck {
       acc += q[i];
       hi[i] = acc;
     }
-    return new Deck(new Shape(base.a(), base.sum(), n, q, lo, hi), Permute.key(seed, streamId));
-  }
-
-  /**
-   * The key window {@code w} is dealt with: a 32-bit avalanche of the deck's key and the window
-   * number, so consecutive windows are shuffled independently. {@code w + 1} is taken modulo 2^32,
-   * as the reference's {@code Math.imul} takes it; the result is the unsigned key's bits.
-   */
-  public static int windowKey(int key, long w) {
-    int h = key ^ ((int) (w + 1) * 0x9e3779b1);
-    h = (h ^ (h >>> 16)) * 0x85ebca6b;
-    h = (h ^ (h >>> 13)) * 0xc2b2ae35;
-    return h ^ (h >>> 16);
+    return new Deck(
+        new Shape(base.a(), base.sum(), n, q, lo, hi, null), Permute.key(seed, streamId));
   }
 
   /** The key this deck is dealt with. */
@@ -267,11 +261,14 @@ public final class Deck {
     return shape.q().length;
   }
 
-  /** The slot of its window that row {@code idx} is dealt. */
+  /** The slot of its window that row {@code idx} is dealt, under {@code windowKey(key, w)}. */
   public int slotAt(long idx) {
+    if (shape.even() != null) {
+      return shape.even().slotAt(idx, key);
+    }
     long w = idx / shape.window();
     int o = (int) (idx - w * shape.window());
-    return Permute.permute(o, shape.window(), windowKey(key, w));
+    return Permute.permute(o, shape.window(), EvenDeal.windowKey(key, w));
   }
 
   /** The value whose slots {@code [lo_v, hi_v)} hold {@code slot} — never a value with no cards. */

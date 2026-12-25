@@ -25,7 +25,7 @@ class AdvancedRegexTest {
   @DisplayName("a weighted choice matches the reference value for value")
   void weightedChoice() {
     assertEquals(
-        List.of("US", "RU", "RU", "RU", "RU", "RU", "RU", "RU", "US", "US"),
+        List.of("RU", "RU", "RU", "DE", "RU", "RU", "US", "US", "RU", "RU"),
         gen("(?%{70:RU;20:US;10:DE})", 10));
   }
 
@@ -46,10 +46,10 @@ class AdvancedRegexTest {
   @DisplayName("weighted choices compose, side by side and nested")
   void composedChoices() {
     assertEquals(
-        List.of("by", "bx", "bx", "ay", "ax", "bx", "ax", "ay", "by", "by"),
+        List.of("ay", "ax", "by", "bx", "ax", "ay", "bx", "bx", "ay", "by"),
         gen("(?%{50:a;50:b})(?%{50:x;50:y})", 10));
     assertEquals(
-        List.of("b", "b", "b", "ab", "aa", "b", "aa", "ab", "b", "b"),
+        List.of("ab", "aa", "b", "b", "ab", "aa", "b", "b", "aa", "ab"),
         gen("(?%{60:(?%{50:aa;50:ab});40:b})", 10));
   }
 
@@ -57,7 +57,7 @@ class AdvancedRegexTest {
   @DisplayName("a branch is a full pattern, not just a literal")
   void branchesArePatterns() {
     assertEquals(
-        List.of("WY", "GW", "XU", "93", "36", "JU", "05", "56", "VO", "RN"),
+        List.of("35", "06", "XW", "JU", "55", "35", "VU", "RO", "60", "YN"),
         gen("(?%{50:[0-9]{2};50:[A-Z]{2}})", 10));
   }
 

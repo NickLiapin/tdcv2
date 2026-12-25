@@ -36,7 +36,7 @@ def test_an_each_line_walks_a_list_one_branch_makes(engine: str) -> None:
         ' separator=";"/><gen type="text" value="x"/></sequence>'
     )
     block = '<line each="T"><data>${{_count}} ${{T}} ${{_item}} ${{_item_id}}</data></line>'
-    assert run(env, block, 3, engine) == ["1 b 1 1", "1 c 2 2", "2 c 1 3", "2 b 2 4", "3 x 1 5"]
+    assert run(env, block, 3, engine) == ["1 b 1 1", "1 c 2 2", "2 c 1 3", "2 c 2 4", "3 x 1 5"]
 
 
 @pytest.mark.parametrize("engine", ENGINES)

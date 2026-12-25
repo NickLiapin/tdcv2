@@ -20,7 +20,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from ..distribution import deck
+from ..distribution.even_deal import even_deal, even_slot_at
 from ..lib import numbers
 from ..prng import permute as permute_mod
 from ..prng import seekable
@@ -120,8 +120,9 @@ def render(value: float, decimals: int) -> str:
     return numbers.to_fixed(value, decimals)
 
 
-#: The hundred equal strata of the exact sweep — one tuple, so its deck shape is worked out once.
-_STRATA = deck.equal_weights(100)
+#: The equal strata of the exact sweep.
+_STRATA = 100
+_STRATA_DEAL = even_deal(_STRATA)
 
 
 def exact_at(
@@ -137,15 +138,16 @@ def exact_at(
 
     Nothing here reads the run's length: row ``idx`` reads the same point in a run of a hundred
     rows and in a run of ten million, and every full hundred covers the distribution once over.
-    What used to be an exact sweep over the whole run (``(slot + 0.5) / count``) moved every row
+    Every ten rows hold one row of each tenth of it, so a short file already has its shape. What
+    used to be an exact sweep over the whole run (``(slot + 0.5) / count``) moved every row
     whenever the run grew.
 
     ``idx`` is the row's number in its group — inside a ``parent=`` filter, how many of the
     parent's rows stand above it — which every engine hands in alike.
     """
-    strata = deck.deck_of(_STRATA, permute_mod.key(seed, stream_id))
+    stratum = even_slot_at(idx, _STRATA_DEAL, permute_mod.key(seed, stream_id))
     jitter = seekable.next_value(seed, f"{stream_id}#qj", idx)
-    u = (deck.slot_at(strata, idx) + jitter) / len(_STRATA)
+    u = (stratum + jitter) / _STRATA
     return render(at(quantile_source.sorted_values, u), decimals)
 
 

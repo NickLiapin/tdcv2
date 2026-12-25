@@ -40,9 +40,9 @@ class QuickTest {
   @DisplayName("agrees with the TypeScript implementation, value for value")
   void agreesWithTheReference() {
     Quick tdc = demo();
-    assertEquals("Price", tdc.get("person.lastName"));
-    assertEquals("Mark", tdc.get("person.male.firstName"));
-    assertEquals("Healthcare", tdc.get("company.industry"));
+    assertEquals("Harris", tdc.get("person.lastName"));
+    assertEquals("Arthur", tdc.get("person.male.firstName"));
+    assertEquals("Biotechnology", tdc.get("company.industry"));
     assertEquals("3ff6ff76-6ea7-4fad-8b99-3075a14cc7e9", tdc.get("common.id.uuid"));
     assertEquals("DE62299399441396459682", tdc.get("common.finance.iban"));
     assertEquals("699209702", tdc.get("usa.docs.ssn"));
@@ -58,14 +58,14 @@ class QuickTest {
     for (int i = 0; i < 5; i++) {
       drawn.add(tdc.get("person.lastName"));
     }
-    assertEquals(List.of("Price", "Vargas", "Jones", "Waller", "Martinez"), drawn);
+    assertEquals(List.of("Harris", "Hall", "Matthews", "Mathews", "Snyder"), drawn);
   }
 
   @Test
   @DisplayName("many() is the same stream as repeated calls")
   void manyIsTheSameStream() {
     assertEquals(
-        List.of("Price", "Vargas", "Jones", "Waller", "Martinez"),
+        List.of("Harris", "Hall", "Matthews", "Mathews", "Snyder"),
         demo().many("person.lastName", 5));
   }
 
@@ -75,7 +75,7 @@ class QuickTest {
     Quick tdc = demo();
     tdc.get("company.industry");
     tdc.get("company.industry");
-    assertEquals("Price", tdc.get("person.lastName"));
+    assertEquals("Harris", tdc.get("person.lastName"));
   }
 
   @Test
@@ -86,7 +86,7 @@ class QuickTest {
     List<String> many =
         Quick.tdc().seed("batch").locale("en").many("person.lastName", Quick.BATCH_ROWS + 88);
     assertEquals(Quick.BATCH_ROWS + 88, many.size());
-    assertEquals(List.of("Johnson", "Garcia", "Kim", "Delacruz"), many.subList(510, 514));
+    assertEquals(List.of("Middleton", "Jordan", "Villegas", "Brown"), many.subList(510, 514));
   }
 
   @Test

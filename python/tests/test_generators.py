@@ -77,7 +77,7 @@ def test_a_named_alphabet_carries_the_letters_a_range_would_lose() -> None:
         (
             "(?%{70:RU;20:US;10:DE})",
             100,
-            ["US", "RU", "RU", "RU", "RU", "RU", "RU", "RU", "US", "US"],
+            ["RU", "RU", "RU", "DE", "RU", "RU", "US", "US", "RU", "RU"],
             {"RU": 70, "US": 20, "DE": 10},
         ),
         # The inner choice deals over the rows that reach it: a thousand rows send six whole
@@ -85,13 +85,13 @@ def test_a_named_alphabet_carries_the_letters_a_range_would_lose() -> None:
         (
             "(?%{60:(?%{50:aa;50:ab});40:b})",
             1000,
-            ["b", "b", "b", "ab", "aa", "b", "aa", "ab", "b", "b"],
+            ["ab", "aa", "b", "b", "ab", "aa", "b", "b", "aa", "ab"],
             {"aa": 300, "ab": 300, "b": 400},
         ),
         (
             "(?%{50:[0-9]{2};50:[A-Z]{2}})",
             100,
-            ["XZ", "XY", "AQ", "99", "30", "VV", "03", "33", "HZ", "UR"],
+            ["99", "30", "XZ", "XY", "03", "33", "AQ", "VV", "64", "HZ"],
             {"digits": 50, "letters": 50},
         ),
     ],

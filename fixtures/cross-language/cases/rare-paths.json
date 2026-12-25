@@ -21,18 +21,18 @@
       "description": "An address a column completes, reaching a WEIGHTED pack: the rows of one address are dealt from its list, honouring the shares",
       "config": "<tdc><env count=\"12\" seed=\"rare\" local=\"en\" mode=\"memory\"><sequence name=\"Sex\"><gen type=\"text\" value=\"male,female\"/></sequence><sequence name=\"Name\"><gen type=\"template\" value=\"person.${{Sex}}.firstName\"/></sequence></env><block><line><data>${{Sex}} ${{Name}}</data></line></block></tdc>",
       "expected": [
-        "female Brenda",
-        "female Alexa",
-        "male David",
-        "male Joshua",
-        "female Irma",
-        "male Harry",
-        "male Leonardo",
+        "female Katherine",
+        "female Marlene",
+        "male Robert",
+        "male Anthony",
+        "female Maryann",
+        "male Jesse",
+        "male Reed",
         "female Madison",
-        "female Wanda",
-        "male Melvin",
-        "female Susan",
-        "female Joyce"
+        "female Alicia",
+        "male Curtis",
+        "female Helen",
+        "female Martha"
       ]
     },
     {

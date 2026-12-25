@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.nickliapin.tdc.distribution.Deck;
+import io.github.nickliapin.tdc.distribution.EvenDeal;
 import io.github.nickliapin.tdc.distribution.PercentMask;
 import io.github.nickliapin.tdc.distribution.Tally;
 import io.github.nickliapin.tdc.generators.Repeat;
@@ -90,6 +91,7 @@ class DeckVectorsTest {
     for (String section :
         List.of(
             "windowKey",
+            "evenSlots",
             "permuteKey",
             "weights",
             "rescale",
@@ -109,8 +111,20 @@ class DeckVectorsTest {
       long w = v.get("w").asLong();
       assertEquals(
           v.get("expected").asLong(),
-          Integer.toUnsignedLong(Deck.windowKey(key, w)),
+          Integer.toUnsignedLong(EvenDeal.windowKey(key, w)),
           () -> "windowKey(" + v.get("key") + ", " + v.get("w") + ")");
+    }
+  }
+
+  @Test
+  @DisplayName("a window is dealt evenly, place by place")
+  void evenSlots() throws IOException {
+    for (JsonNode v : vectors().get("evenSlots")) {
+      int n = v.get("n").asInt();
+      int key = (int) v.get("key").asLong();
+      EvenDeal deal = EvenDeal.of(n);
+      int[] got = Arrays.stream(ints(v.get("places"))).map(o -> deal.slot(o, key)).toArray();
+      assertArrayEquals(ints(v.get("slots")), got, () -> n + " cards under " + v.get("key"));
     }
   }
 
@@ -311,9 +325,9 @@ class DeckVectorsTest {
   void windowKeysDiffer() {
     Set<Integer> seen = new HashSet<>();
     for (int w = 0; w < 1000; w++) {
-      seen.add(Deck.windowKey(KEY, w));
+      seen.add(EvenDeal.windowKey(KEY, w));
     }
     assertEquals(1000, seen.size());
-    assertNotEquals(Deck.windowKey(KEY, 0), Deck.windowKey(KEY, 1));
+    assertNotEquals(EvenDeal.windowKey(KEY, 0), EvenDeal.windowKey(KEY, 1));
   }
 }

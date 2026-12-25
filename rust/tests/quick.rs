@@ -16,9 +16,9 @@ fn demo() -> Quick {
 #[test]
 fn agrees_with_the_typescript_implementation() {
     let mut tdc = demo();
-    assert_eq!(tdc.get("person.lastName").unwrap(), "Price");
-    assert_eq!(tdc.get("person.male.firstName").unwrap(), "Mark");
-    assert_eq!(tdc.get("company.industry").unwrap(), "Healthcare");
+    assert_eq!(tdc.get("person.lastName").unwrap(), "Harris");
+    assert_eq!(tdc.get("person.male.firstName").unwrap(), "Arthur");
+    assert_eq!(tdc.get("company.industry").unwrap(), "Biotechnology");
     assert_eq!(
         tdc.get("common.id.uuid").unwrap(),
         "3ff6ff76-6ea7-4fad-8b99-3075a14cc7e9"
@@ -40,7 +40,7 @@ fn a_call_takes_the_next_value_rather_than_rerendering_row_one() {
         .collect();
     assert_eq!(
         drawn,
-        vec!["Price", "Vargas", "Jones", "Waller", "Martinez"]
+        vec!["Harris", "Hall", "Matthews", "Mathews", "Snyder"]
     );
 }
 
@@ -49,7 +49,7 @@ fn many_is_the_same_stream_as_repeated_calls() {
     let mut tdc = demo();
     assert_eq!(
         tdc.many("person.lastName", 5).unwrap(),
-        vec!["Price", "Vargas", "Jones", "Waller", "Martinez"]
+        vec!["Harris", "Hall", "Matthews", "Mathews", "Snyder"]
     );
 }
 
@@ -58,7 +58,7 @@ fn two_addresses_are_two_streams() {
     let mut tdc = demo();
     tdc.get("company.industry").unwrap();
     tdc.get("company.industry").unwrap();
-    assert_eq!(tdc.get("person.lastName").unwrap(), "Price");
+    assert_eq!(tdc.get("person.lastName").unwrap(), "Harris");
 }
 
 #[test]
@@ -69,7 +69,10 @@ fn the_stream_continues_past_one_batch() {
     let mut tdc = Quick::seeded("batch").locale("en");
     let many = tdc.many("person.lastName", BATCH_ROWS + 88).unwrap();
     assert_eq!(many.len(), BATCH_ROWS + 88);
-    assert_eq!(&many[510..514], ["Johnson", "Garcia", "Kim", "Delacruz"]);
+    assert_eq!(
+        &many[510..514],
+        ["Middleton", "Jordan", "Villegas", "Brown"]
+    );
 }
 
 #[test]

@@ -104,5 +104,5 @@ def test_a_row_with_no_subject_shares_a_block_with_a_row_whose_subject_is_empty(
         '<sequence name="B"><gen type="text" value="a,b,c,d"/></sequence></uniq></env>'
         "<block><line><data>${{A}} ${{B}}</data></line></block></tdc>"
     )
-    want = ["3 a", "1 b", "4 d", "3 d", "2 b", "1 c", "1 d", "3 c", "1 a"]
+    want = ["3 a", "2 a", "2 c", "3 d", "2 d", "3 b", "1 d", "4 b", "1 c"]
     assert str(TDC(config_string=config)).splitlines() == want

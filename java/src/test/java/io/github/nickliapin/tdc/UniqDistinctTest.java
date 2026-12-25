@@ -197,7 +197,7 @@ class UniqDistinctTest {
             </env><block><line><data>${{A}} ${{B}}</data></line></block></tdc>
             """);
     assertEquals(
-        List.of("3 a", "1 b", "4 d", "3 d", "2 b", "1 c", "1 d", "3 c", "1 a"), rows);
+        List.of("3 a", "2 a", "2 c", "3 d", "2 d", "3 b", "1 d", "4 b", "1 c"), rows);
   }
 
   @Test
@@ -214,7 +214,7 @@ class UniqDistinctTest {
               </sequence>
             </env><block><line><data>${{M}} ${{C.a}} ${{C.b}}</data></line></block></tdc>
             """);
-    assertEquals(List.of("2 3 2", "2 3 1", "3 4 1", "2 2 2", "2 1 2", "2 2 1", "3 4 2"), rows);
+    assertEquals(List.of("3 4 1", "3 4 2", "2 0 1", "2 2 2", "2 1 2", "2 5 1", "3 3 1"), rows);
   }
 
   @Test

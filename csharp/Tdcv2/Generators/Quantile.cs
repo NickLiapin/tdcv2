@@ -114,8 +114,10 @@ internal static class Quantile
     /// <summary>The finished cell: written like the source unless the config said otherwise.</summary>
     internal static string Render(double value, int decimals) => Distributions.ToFixed(value, decimals);
 
-    /// <summary>The hundred equal strata of the exact sweep — one array, so its deck shape is worked out once.</summary>
-    private static readonly double[] Strata = Deck.EqualWeights(100);
+    /// <summary>The equal strata of the exact sweep.</summary>
+    private const int Strata = 100;
+
+    private static readonly EvenDeal StrataDeal = new(Strata);
 
     /// <summary>The EXACT sweep: rows are spread evenly over the ruler rather than thrown at it.</summary>
     /// <remarks>
@@ -128,13 +130,14 @@ internal static class Quantile
     ///
     /// <para>Nothing here reads the run's length: row <c>idx</c> reads the same point in a run of a
     /// hundred rows and in a run of ten million, and every full hundred covers the distribution
-    /// once over. <c>idx</c> is the row's population index — inside a <c>parent=</c> filter, its
+    /// once over. Every ten rows hold one row of each tenth of it, so a short file already has its
+    /// shape. <c>idx</c> is the row's population index — inside a <c>parent=</c> filter, its
     /// number among the parent's rows in file order — which both engines hand in alike.</para>
     /// </remarks>
     internal static string ExactAt(Source source, int decimals, string seed, string streamId, int idx)
     {
-        Deck deck = Deck.Of(Strata, Permute.Key(seed, streamId));
-        double u = (deck.SlotAt(idx) + Seekable.Next(seed, streamId + "#qj", idx)) / Strata.Length;
+        int stratum = StrataDeal.SlotAt(idx, unchecked((uint)Permute.Key(seed, streamId)));
+        double u = (stratum + Seekable.Next(seed, streamId + "#qj", idx)) / Strata;
         return Render(At(source.Sorted, u), decimals);
     }
 

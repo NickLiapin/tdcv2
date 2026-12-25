@@ -32,7 +32,7 @@
 
 import { permute, permuteKey } from '../prng/permute.js';
 import { createPrng } from '../prng/prng.js';
-import { evenSlotAt, windowKey } from './even-deal.js';
+import { evenDeal, evenSlotAt, windowKey, type EvenDeal } from './even-deal.js';
 import { computeCountsPerValue } from './hamilton.js';
 import { expandPercentMask, normalizeMaskParts } from './percent-mask.js';
 
@@ -55,10 +55,10 @@ export interface DeckShape {
   readonly lo: readonly number[];
   readonly hi: readonly number[];
   /**
-   * Whether the window is dealt evenly from its first row on. Not when no value has a second
-   * card in it: a long list of equal values has no share to keep, so it is shuffled whole.
+   * How the window is dealt evenly from its first row on. Null when no value has a second card
+   * in it: a long list of equal values has no share to keep, so it is shuffled whole.
    */
-  readonly even: boolean;
+  readonly even: EvenDeal | null;
 }
 
 /** A deck and the key it is dealt with — `permuteKey(seed, streamId)`. */
@@ -122,7 +122,8 @@ function computeShape(weights: readonly number[]): DeckShape {
     acc += c;
     hi.push(acc);
   }
-  return { a, S, W, q, lo, hi, even: q.some((cards) => cards > 1) };
+  const even = q.some((cards) => cards > 1) ? evenDeal(W) : null;
+  return { a, S, W, q, lo, hi, even };
 }
 
 /**
@@ -202,12 +203,12 @@ export function deckForWholeRun(
     acc += c;
     hi.push(acc);
   }
-  return { a, S, W: n, q, lo, hi, even: false, key: permuteKey(seed, streamId) };
+  return { a, S, W: n, q, lo, hi, even: null, key: permuteKey(seed, streamId) };
 }
 
 /** The slot of its window that row `idx` is dealt, under `windowKey(key, w)`. */
 export function slotAt(deck: Deck, idx: number): number {
-  if (deck.even) return evenSlotAt(idx, deck.W, deck.key);
+  if (deck.even !== null) return evenSlotAt(idx, deck.even, deck.key);
   const w = Math.floor(idx / deck.W);
   return permute(idx - w * deck.W, deck.W, windowKey(deck.key, w));
 }

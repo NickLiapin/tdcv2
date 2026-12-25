@@ -20,8 +20,13 @@ namespace Tdcv2.Distribution;
 /// A deck reads nothing about the run. It is a fixed multiset of <c>W</c> cards — the window —
 /// holding each value exactly <c>q_v</c> times, dealt in a fresh keyed order every <c>W</c> rows:
 /// row <c>idx</c> reads window <c>w = idx / W</c> at position <c>idx mod W</c>, and gets the card
-/// <c>permute(idx mod W, W, windowKey(key, w))</c>. A row's value is therefore a function of the
-/// weights, the seed, the stream and its own index, so every run is the prefix of every longer one.
+/// <see cref="EvenDeal"/> deals there. A row's value is therefore a function of the weights, the
+/// seed, the stream and its own index, so every run is the prefix of every longer one.
+/// </para>
+/// <para>
+/// A share is exact in every FULL window — at 100, 1,000, 10,000 rows for whole-number percents.
+/// The last partial one is the head of a full window, and a window is dealt evenly: shares in 10%
+/// are exact at every ten rows of it, shares in 5% at every twenty, any other within a row or two.
 /// </para>
 /// <para>
 /// The arithmetic is shared with the other four implementations and pinned in
@@ -55,7 +60,7 @@ internal sealed class Deck
 
     private static readonly ConcurrentDictionary<int, double[]> EqualOf = new();
 
-    private Deck(int[] a, int s, int w, int[] q, int[] lo, int[] hi, int key)
+    private Deck(int[] a, int s, int w, int[] q, int[] lo, int[] hi, EvenDeal? even, int key)
     {
         A = a;
         S = s;
@@ -63,6 +68,7 @@ internal sealed class Deck
         Q = q;
         Lo = lo;
         Hi = hi;
+        Even = even;
         Key = key;
     }
 
@@ -83,11 +89,18 @@ internal sealed class Deck
 
     internal int[] Hi { get; }
 
+    /// <summary>How the window is dealt evenly from its first row on.</summary>
+    /// <remarks>
+    /// Null when no value has a second card in it: a long list of equal values has no share to keep,
+    /// so it is shuffled whole.
+    /// </remarks>
+    internal EvenDeal? Even { get; }
+
     /// <summary>The key the deck is dealt with — <c>Permute.Key(seed, streamId)</c> as raw bits.</summary>
     internal int Key { get; }
 
     /// <summary>A deck's fixed shape: everything but the key.</summary>
-    internal sealed record Shape(int[] A, int S, int W, int[] Q, int[] Lo, int[] Hi);
+    internal sealed record Shape(int[] A, int S, int W, int[] Q, int[] Lo, int[] Hi, EvenDeal? Even);
 
     /// <summary>The fixed shape for these weights. Throws when no weight is positive.</summary>
     internal static Shape ShapeOf(double[] weights) =>
@@ -97,7 +110,7 @@ internal sealed class Deck
     internal static Deck Of(double[] weights, int key)
     {
         Shape shape = ShapeOf(weights);
-        return new Deck(shape.A, shape.S, shape.W, shape.Q, shape.Lo, shape.Hi, key);
+        return new Deck(shape.A, shape.S, shape.W, shape.Q, shape.Lo, shape.Hi, shape.Even, key);
     }
 
     /// <summary>
@@ -134,34 +147,20 @@ internal sealed class Deck
             hi[i] = acc;
         }
 
-        return new Deck(shape.A, shape.S, n, q, lo, hi, Permute.Key(seed, streamId));
-    }
-
-    /// <summary>
-    /// The key window <paramref name="w"/> is dealt with: a 32-bit avalanche of the deck's key and
-    /// the window number, so consecutive windows are shuffled independently.
-    /// </summary>
-    /// <remarks>
-    /// Unsigned arithmetic throughout, and <c>w + 1</c> taken modulo 2^32, because that is what the
-    /// reference's <c>Math.imul</c> does; a signed shift here would deal a different order.
-    /// </remarks>
-    internal static uint WindowKey(uint key, long w)
-    {
-        unchecked
-        {
-            uint h = key ^ ((uint)(w + 1) * 0x9e3779b1u);
-            h = (h ^ (h >> 16)) * 0x85ebca6bu;
-            h = (h ^ (h >> 13)) * 0xc2b2ae35u;
-            return h ^ (h >> 16);
-        }
+        return new Deck(shape.A, shape.S, n, q, lo, hi, null, Permute.Key(seed, streamId));
     }
 
     /// <summary>The slot of its window that row <paramref name="idx"/> is dealt.</summary>
     internal int SlotAt(long idx)
     {
+        uint key = unchecked((uint)Key);
+        if (Even is not null)
+        {
+            return Even.SlotAt(idx, key);
+        }
+
         long w = idx / W;
-        return Permute.Apply(
-            (int)(idx - (w * W)), W, unchecked((int)WindowKey(unchecked((uint)Key), w)));
+        return Permute.Apply((int)(idx - (w * W)), W, unchecked((int)EvenDeal.WindowKey(key, w)));
     }
 
     /// <summary>The value row <paramref name="idx"/> is dealt.</summary>
@@ -330,7 +329,8 @@ internal sealed class Deck
             hi[i] = acc;
         }
 
-        return new Shape(a, s, window, q, lo, hi);
+        EvenDeal? even = Array.Exists(q, cards => cards > 1) ? new EvenDeal(window) : null;
+        return new Shape(a, s, window, q, lo, hi, even);
     }
 
     /// <summary>Divide every weight by <paramref name="g"/> in place and return the new sum.</summary>

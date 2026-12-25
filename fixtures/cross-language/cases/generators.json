@@ -133,14 +133,14 @@
       "description": "A weighted pack is laid out to its counts, not sampled",
       "config": "<tdc><env count=\"8\" seed=\"unit-test\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"template\" value=\"person.lastName\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
       "expected": [
-        "Taylor",
-        "Boyd",
-        "Martinez",
-        "Manning",
+        "Robinson",
+        "Ellis",
+        "Wilson",
+        "Roberson",
         "Williams",
-        "Bradley",
-        "Higgins",
-        "Harrell"
+        "Reid",
+        "Bates",
+        "Ahmed"
       ]
     },
     {
@@ -161,12 +161,12 @@
       "description": "A .tdc pack body that DRAWS from a weighted list still varies row to row. The sibling case above draws Polish, whose name lists carry no weights, and it worked; this one draws Hungarian, whose lists do, and it returned \"Nagy Laszlo\" on all six rows in every implementation. A weighted list is an exact quota over the column, the pack body was asked for one row at a time, and a quota computed over a column of one goes to the largest share.",
       "config": "<tdc><env count=\"6\" seed=\"packs\" local=\"hu\" mode=\"memory\"><sequence name=\"V\"><gen type=\"template\" value=\"hu.person.male.fullName\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
       "expected": [
-        "Kertész Dezső",
-        "Békési Hunor",
-        "Széchenyi Rudolf",
-        "Takács Mátyás",
-        "Lőrincz Krisztián",
-        "Erdős György"
+        "Gerencsér Ottó",
+        "Vasvári Gellért",
+        "Bethlen Alfréd",
+        "Takács Oszkár",
+        "Mátyás Dávid",
+        "Bokor Csaba"
       ],
       "now": "2026-04-23T12:00:00Z"
     },
@@ -190,14 +190,14 @@
       "description": "anomaly= multiplies a NUMBER by anomaly_factor and leaves anything else alone. The flag used to record the per-row SELECTION instead of the outcome, on the reasoning that anomaly is numeric-only so selected == spiked — which holds only for the gens whose output is numeric by construction. A template column of surnames is selected like any other and then left untouched, and came out flagged `true` beside an ordinary name, while the docs promise the flag and the spike can never disagree. Half these rows are selected by the draw; none can be spiked, so every flag must be false.",
       "config": "<tdc><env count=\"8\" seed=\"afx\" local=\"en\"><sequence name=\"W\"><gen type=\"template\" value=\"person.lastName\" anomaly=\"0.5\" anomaly_factor=\"10\" anomaly_flag=\"Bad\"/></sequence></env><block><line><data>${{W}},${{Bad}}</data></line></block></tdc>",
       "expected": [
-        "Kelly,false",
-        "Mason,false",
-        "Jimenez,false",
+        "Evans,false",
+        "Hawkins,false",
+        "Gonzales,false",
         "Jones,false",
-        "Harris,false",
-        "Austin,false",
-        "Perez,false",
-        "Solis,false"
+        "Lewis,false",
+        "Sims,false",
+        "Taylor,false",
+        "Adkins,false"
       ]
     },
     {

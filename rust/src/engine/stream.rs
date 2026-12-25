@@ -50,7 +50,7 @@ use super::switch_branches::bodies;
 use super::{invalid, unsupported, EngineError, EngineResult, RowSource};
 use crate::compute;
 use crate::date;
-use crate::distribution::deck::{self, Deck};
+use crate::distribution::deck;
 use crate::engine::exact_uniq;
 use crate::expr::evaluate;
 use crate::expr::match_key::match_key;
@@ -236,7 +236,8 @@ enum Column {
         domain: Domain,
         source: std::rc::Rc<quantile::Source>,
         decimals: usize,
-        strata: Deck,
+        /// The key its strata are dealt with.
+        key: u32,
         stream: String,
         modifier: Option<Modifier>,
     },
@@ -1936,12 +1937,12 @@ impl StreamEngine<'_> {
             let decimals = quantile::decimals_for(attrs, &source);
             // The row's stratum is dealt from the column's deck at its population index.
             let source = std::rc::Rc::new(source);
-            let strata = quantile::exact_strata(&self.seed, stream_id)?;
+            let key = quantile::exact_key(&self.seed, stream_id);
             let sweep = |modifier: Option<Modifier>| Column::QuantileSweep {
                 domain: domain.clone(),
                 source: source.clone(),
                 decimals,
-                strata: strata.clone(),
+                key,
                 stream: stream_id.to_string(),
                 modifier,
             };
@@ -3603,7 +3604,7 @@ impl StreamEngine<'_> {
                 domain,
                 source,
                 decimals,
-                strata,
+                key,
                 stream,
                 modifier,
             } => {
@@ -3615,7 +3616,7 @@ impl StreamEngine<'_> {
                 let value = quantile::exact_at(
                     source,
                     *decimals,
-                    strata,
+                    *key,
                     &self.drawing_seed(),
                     stream,
                     r as u64,

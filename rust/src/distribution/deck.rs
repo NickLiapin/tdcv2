@@ -9,12 +9,13 @@
 //! A deck reads nothing about the run. It is a fixed multiset of `W` cards — the window — holding
 //! each value exactly `q_v` times, and it is dealt in a fresh keyed order every `W` rows: row
 //! `idx` reads window `w = idx / W` at position `o = idx mod W`, and gets the card
-//! `permute(o, W, window_key(key, w))`. So a row's value is a function of the weights, the seed,
+//! `even.slot(o, window_key(key, w))`. So a row's value is a function of the weights, the seed,
 //! the stream and its own index, and every run is byte for byte the prefix of every longer run.
 //!
-//! What it costs: a share is exact in every FULL window — at 100, 1,000, 10,000 rows for
-//! whole-number percents — and approximate in the last partial one, which is the head of a full
-//! window, a sample without replacement from the deck. The rows of a group are numbered in file
+//! A share is exact in every FULL window — at 100, 1,000, 10,000 rows for whole-number percents.
+//! The last partial one is the head of a full window, and a window is dealt evenly
+//! ([`even_deal`](super::even_deal)): shares in 10% are exact at every ten rows of it, shares in
+//! 5% at every twenty, any other within a row or two. The rows of a group are numbered in file
 //! order ([`tally`](super::tally)), so the same holds inside one.
 //!
 //! The arithmetic is the reference's (`typescript/src/distribution/deck.ts`) and is pinned by
@@ -28,6 +29,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+pub use crate::distribution::even_deal::window_key;
+use crate::distribution::even_deal::EvenDeal;
 use crate::distribution::percent_mask;
 use crate::engine::{EngineError, EngineResult};
 use crate::prng::{self, permute};
@@ -50,6 +53,9 @@ pub struct DeckShape {
     /// Value `v` owns the window's slots `[lo_v, hi_v)`.
     pub lo: Vec<u64>,
     pub hi: Vec<u64>,
+    /// How the window is dealt evenly from its first row on. None when no value has a second card
+    /// in it: a long list of equal values has no share to keep, so it is shuffled whole.
+    pub even: Option<EvenDeal>,
 }
 
 /// A deck and the key it is dealt with — `permute::key(seed, stream_id)`, read as unsigned.
@@ -96,7 +102,16 @@ pub fn deck_shape(weights: &[u64]) -> EngineResult<DeckShape> {
         acc += c;
         hi.push(acc);
     }
-    Ok(DeckShape { a, s, w, q, lo, hi })
+    let even = q.iter().any(|&cards| cards > 1).then(|| EvenDeal::of(w));
+    Ok(DeckShape {
+        a,
+        s,
+        w,
+        q,
+        lo,
+        hi,
+        even,
+    })
 }
 
 /// A deck over these weights, dealt with `key`.
@@ -253,6 +268,7 @@ pub fn deck_for_whole_run(
             q,
             lo,
             hi,
+            even: None,
         }),
         key: permute_key(seed, stream_id),
     })
@@ -269,27 +285,20 @@ pub fn drawn_key(draw: f64) -> u32 {
     (draw * 4294967296.0).floor() as u32
 }
 
-/// The key window `w` is dealt with: a 32-bit avalanche of the deck's key and the window number,
-/// so consecutive windows are shuffled independently. `w + 1` is taken modulo 2^32, as the
-/// reference's `Math.imul` takes it.
-pub fn window_key(key: u32, w: u64) -> u32 {
-    let mut h = key ^ (w as u32).wrapping_add(1).wrapping_mul(0x9e37_79b1);
-    h = (h ^ (h >> 16)).wrapping_mul(0x85eb_ca6b);
-    h = (h ^ (h >> 13)).wrapping_mul(0xc2b2_ae35);
-    h ^ (h >> 16)
-}
-
 impl Deck {
     /// Rows per window.
     pub fn window(&self) -> u64 {
         self.shape.w
     }
 
-    /// The slot of its window that row `idx` is dealt: `permute(idx mod W, W, window_key(key, w))`.
+    /// The slot of its window that row `idx` is dealt, under `window_key(key, w)`.
     pub fn slot_at(&self, idx: u64) -> u64 {
         let size = self.shape.w;
         if size == 0 {
             return 0;
+        }
+        if let Some(even) = &self.shape.even {
+            return even.slot_at(idx, self.key);
         }
         let w = idx / size;
         let o = idx - w * size;

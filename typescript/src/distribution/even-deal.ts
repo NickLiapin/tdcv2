@@ -9,13 +9,18 @@
  *
  * So the cards, which lie sorted by value, are cut into tenths, and every ten rows take
  * one card from each. A value that owns three tenths of the cards then gets three rows
- * of every ten. Each tenth is cut into tenths again, and those again, down to single
- * cards; the tenths of a tenth are taken from its two halves in turn. Hence:
+ * of every ten. Each tenth is cut into tenths again, and those once more; the tenths of a
+ * tenth are taken from its two halves in turn. Hence:
  *
  *   - every 10 rows hold one card of each tenth        — shares in 10% are exact;
  *   - every 20 rows hold one of each half of a tenth   — shares in 5% are exact;
  *   - every 100 rows hold one of each hundredth        — shares in 1% are exact;
- *   - every 1,000 rows hold one of each thousandth, and so on.
+ *   - every 1,000 rows hold one of each thousandth.
+ *
+ * A thousandth is met once in a thousand rows. A long window has more than ten cards in it,
+ * and those are walked by one step, close to the golden section of their number: however
+ * many of them are out, they lie evenly over the thousandth. Two or three more levels of
+ * tenths would do the same at twice the price.
  *
  * Any other share ends inside a tenth, a hundredth and so on, and can miss by the card or
  * two dealt from there. Within ten rows the order is a shuffle, so nothing shows a pattern.
@@ -25,7 +30,8 @@
  * With `n = 10·F + T` cards, `T` of the tenths are one card longer. The first `10·F`
  * rows take `F` cards from every tenth, and the last `T` rows take the odd ones. Which
  * cards are odd would then be fixed by arithmetic, and those cards would never come
- * early, so the whole circle of cards is turned by a keyed step.
+ * early, so the whole circle of cards is turned by a keyed step — once, at the first level
+ * that does not divide: under a turned circle no card has a fixed place at any level below.
  *
  * All of it is integer arithmetic on 32-bit keys, pinned in `deck-vectors.json`.
  */
@@ -94,38 +100,82 @@ function longerTenth(t: number, odd: number): number {
   return Math.ceil(((t + 1) * 10) / odd) - 1;
 }
 
-/**
- * The card that place `o` of `n` is dealt. `order` says which tenth each of ten places in a
- * row takes from; inside the tenths it is always `alternate`.
- */
-function deal(
-  o: number,
-  n: number,
-  key: number,
-  order: (at: number, key: number) => number,
-): number {
-  if (n < 10) return shuffleFew(o, n, key);
-  const each = Math.floor(n / 10);
-  const odd = n - 10 * each;
-  const round = Math.min(Math.floor(o / 10), each);
-  const at = o - 10 * round;
-  const j =
-    round < each
-      ? order(at, windowKey(key, round))
-      : longerTenth(shuffleFew(at, odd, (key ^ ODD) >>> 0), odd);
-  const before = Math.floor((j * odd) / 10);
-  const size = each + Math.floor(((j + 1) * odd) / 10) - before;
-  const card = j * each + before + deal(round, size, windowKey((key ^ TENTH) >>> 0, j), alternate);
-  return odd === 0 ? card : (card + (windowKey((key ^ TURN) >>> 0, 0) % n)) % n;
+/** How many times the cards are cut into tenths. */
+const LEVELS = 3;
+
+/** The fixed part of an even deal: how many cards, and how a thousandth of them is walked. */
+export interface EvenDeal {
+  /** Cards in the window. */
+  readonly n: number;
+  /** The smaller of the two sizes a thousandth may have; the other is one card more. */
+  readonly least: number;
+  /** The step each of the two sizes is walked by. */
+  readonly steps: readonly [number, number];
 }
 
-/** The card position `o` of a window of `n` cards is dealt, under the window's key. */
-export function evenSlot(o: number, n: number, key: number): number {
-  return deal(o, n, key, shuffleTen);
+/** Even deals of a window of `n` cards, `n ≤ 2^30`. */
+export function evenDeal(n: number): EvenDeal {
+  const least = Math.floor(n / 1000);
+  return { n, least, steps: [goldenStep(least), goldenStep(least + 1)] };
 }
 
-/** The card row `idx` is dealt from windows of `n` cards, each under a key of its own. */
-export function evenSlotAt(idx: number, n: number, key: number): number {
-  const w = Math.floor(idx / n);
-  return evenSlot(idx - w * n, n, windowKey(key, w));
+/** The first number from the golden section of `m` up that shares no divisor with `m`. */
+function goldenStep(m: number): number {
+  if (m <= 10) return 1; // so few are shuffled, not walked
+  let step = Math.floor((m * 618034) / 1000000);
+  while (gcd(m, step) !== 1) step++;
+  return step;
+}
+
+function gcd(x: number, y: number): number {
+  let p = x;
+  let r = y;
+  while (r !== 0) [p, r] = [r, p % r];
+  return p;
+}
+
+/** The card position `o` of a window is dealt, under the window's key. */
+export function evenSlot(o: number, deal: EvenDeal, key: number): number {
+  let place = o;
+  let n = deal.n;
+  let k = key;
+  let base = 0; // the first of the cards still in question
+  let circle = 0; // the size of the circle that is turned, and its first card
+  let start = 0;
+  let turn = 0;
+  for (let level = 0; level < LEVELS && n >= 10; level++) {
+    const each = Math.floor(n / 10);
+    const odd = n - 10 * each;
+    const round = Math.min(Math.floor(place / 10), each);
+    const at = place - 10 * round;
+    let j: number; // the tenth this place takes its card from
+    if (round === each) j = longerTenth(shuffleFew(at, odd, (k ^ ODD) >>> 0), odd);
+    else if (level === 0) j = shuffleTen(at, windowKey(k, round));
+    else j = alternate(at, windowKey(k, round));
+    if (odd !== 0 && circle === 0) {
+      circle = n;
+      start = base;
+      turn = windowKey((k ^ TURN) >>> 0, 0) % n;
+    }
+    const before = Math.floor((j * odd) / 10);
+    base += j * each + before;
+    place = round;
+    n = each + Math.floor(((j + 1) * odd) / 10) - before;
+    k = windowKey((k ^ TENTH) >>> 0, j);
+  }
+  const card = base + (n <= 10 ? shuffleFew(place, n, k) : walk(place, n, k, deal));
+  return circle === 0 ? card : start + ((card - start + turn) % circle);
+}
+
+/** The card place `o` of a thousandth takes: a keyed start, one step, one of two directions. */
+function walk(o: number, n: number, key: number, deal: EvenDeal): number {
+  const step = n === deal.least ? deal.steps[0] : deal.steps[1];
+  const card = ((key % n) + o * step) % n;
+  return key >>> 31 === 0 ? card : n - 1 - card;
+}
+
+/** The card row `idx` is dealt from windows of `deal.n` cards, each under a key of its own. */
+export function evenSlotAt(idx: number, deal: EvenDeal, key: number): number {
+  const w = Math.floor(idx / deal.n);
+  return evenSlot(idx - w * deal.n, deal, windowKey(key, w));
 }

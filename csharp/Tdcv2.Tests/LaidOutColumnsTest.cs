@@ -67,10 +67,10 @@ public class LaidOutColumnsTest
         Assert.Equal(
             new[]
             {
-                "100,20|true,false",
+                "100,20,300|true,false,true",
                 "30,40,|false,false,false",
-                "20,300,40|false,true,false",
-                "400,300,20|true,true,false",
+                "20,300|false,true",
+                "400,300|true,true",
                 "20,40,30|false,false,false",
                 "20,,10|false,false,false",
                 "40,300|false,true",

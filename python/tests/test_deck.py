@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from tdcv2.distribution import deck, tally
+from tdcv2.distribution import deck, even_deal, tally
 from tdcv2.generators import repeat as repeat_gen
 from tdcv2.prng import permute
 
@@ -39,12 +39,36 @@ def test_the_file_uses_schema_1_and_pins_every_section() -> None:
     assert VECTORS["schemaVersion"] == 1
     for section in ("windowKey", "permuteKey", "weights", "rescale", "deals", "tallies", "repeats"):
         assert VECTORS[section], section
+    assert VECTORS["evenSlots"]
     assert VECTORS["wholeRun"]
 
 
 @pytest.mark.parametrize("v", VECTORS["windowKey"], ids=lambda v: f"{v['key']}-{v['w']}")
 def test_window_key(v: dict) -> None:
     assert deck.window_key(v["key"], v["w"]) == v["expected"]
+
+
+@pytest.mark.parametrize("v", VECTORS["evenSlots"], ids=lambda v: f"{v['n']}-{v['key']}")
+def test_a_window_is_dealt_evenly_place_by_place(v: dict) -> None:
+    dealt = even_deal.even_deal(v["n"])
+    assert [even_deal.even_slot(o, dealt, v["key"]) for o in v["places"]] == v["slots"]
+
+
+@pytest.mark.parametrize("n", [10, 97, 100, 300, 1000, 1237, 12345, 160000])
+def test_a_run_of_rows_reads_the_cards_single_rows_read(n: int) -> None:
+    dealt = even_deal.even_deal(n)
+    rows = min(n, 2500)
+    key = even_deal.window_key(99, 2)
+    single = [even_deal.even_slot(o, dealt, key) for o in range(rows)]
+    assert len(set(single)) == rows
+    for start, stop in ((0, rows), (rows // 3, rows // 2 + 1), (rows - 1, rows), (5, 5)):
+        assert even_deal.even_run(start, stop, dealt, key) == single[start:stop]
+    tail = range(max(0, n - 25), n)
+    assert even_deal.even_run(tail[0], n, dealt, key) == [
+        even_deal.even_slot(o, dealt, key) for o in tail
+    ]
+    # Asked for one after another, the rows come from a block worked out at the second question.
+    assert [even_deal.even_slot_at(2 * n + o, dealt, 99) for o in range(rows)] == single
 
 
 @pytest.mark.parametrize("v", VECTORS["permuteKey"], ids=lambda v: f"{v['seed']}|{v['stream']}")

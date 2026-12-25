@@ -23,9 +23,9 @@ public class QuickTest
     public void AgreesWithTheTypeScriptImplementation()
     {
         dynamic demo = Demo();
-        Assert.Equal("Price", demo.person.lastName());
-        Assert.Equal("Mark", demo.person.male.firstName());
-        Assert.Equal("Healthcare", demo.company.industry());
+        Assert.Equal("Harris", demo.person.lastName());
+        Assert.Equal("Arthur", demo.person.male.firstName());
+        Assert.Equal("Biotechnology", demo.company.industry());
         Assert.Equal("3ff6ff76-6ea7-4fad-8b99-3075a14cc7e9", demo.common.id.uuid());
         Assert.Equal("DE62299399441396459682", demo.common.finance.iban());
         Assert.Equal("699209702", demo.country.usa.docs.ssn());
@@ -43,7 +43,7 @@ public class QuickTest
             drawn.Add(demo.person.lastName());
         }
 
-        Assert.Equal(new[] { "Price", "Vargas", "Jones", "Waller", "Martinez" }, drawn);
+        Assert.Equal(new[] { "Harris", "Hall", "Matthews", "Mathews", "Snyder" }, drawn);
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public class QuickTest
     {
         dynamic demo = Demo();
         IReadOnlyList<string> five = demo.person.lastName.many(5);
-        Assert.Equal(new[] { "Price", "Vargas", "Jones", "Waller", "Martinez" }, five);
+        Assert.Equal(new[] { "Harris", "Hall", "Matthews", "Mathews", "Snyder" }, five);
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public class QuickTest
         dynamic demo = Demo();
         demo.company.industry();
         demo.company.industry();
-        Assert.Equal("Price", demo.person.lastName());
+        Assert.Equal("Harris", demo.person.lastName());
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public class QuickTest
         dynamic batch = Quick.Quick.Seed("batch").locale("en");
         IReadOnlyList<string> many = batch.person.lastName.many(QuickDraw.BatchRows + 88);
         Assert.Equal(QuickDraw.BatchRows + 88, many.Count);
-        Assert.Equal(new[] { "Johnson", "Garcia", "Kim", "Delacruz" }, many.Skip(510).Take(4));
+        Assert.Equal(new[] { "Middleton", "Jordan", "Villegas", "Brown" }, many.Skip(510).Take(4));
     }
 
     [Fact]

@@ -14,6 +14,7 @@ use tdcv2::distribution::deck::{
     self, decimal_weights, deck_for_whole_run, deck_of, deck_shape, equal_weights, mask_weights,
     window_key, Deck,
 };
+use tdcv2::distribution::even_deal::EvenDeal;
 use tdcv2::distribution::tally::Tally;
 use tdcv2::generators::repeat;
 use tdcv2::json::Value;
@@ -98,6 +99,7 @@ fn the_fixture_is_schema_one_and_every_section_is_present() {
     assert_eq!(all.get("schemaVersion").and_then(Value::as_i64), Some(1));
     for name in [
         "windowKey",
+        "evenSlots",
         "permuteKey",
         "weights",
         "rescale",
@@ -119,6 +121,19 @@ fn window_keys_match_the_reference() {
             int(v, "expected"),
             "windowKey({v:?})"
         );
+    }
+}
+
+#[test]
+fn a_window_is_dealt_evenly_place_by_place() {
+    let all = vectors();
+    for v in section(&all, "evenSlots") {
+        let (n, key) = (int(v, "n"), int(v, "key") as u32);
+        let got: Vec<u64> = ints(v, "places")
+            .into_iter()
+            .map(|o| EvenDeal::of(n).slot(o, key))
+            .collect();
+        assert_eq!(got, ints(v, "slots"), "{n} cards under {key}");
     }
 }
 

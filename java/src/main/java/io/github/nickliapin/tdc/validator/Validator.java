@@ -1620,8 +1620,9 @@ public final class Validator {
             + twoPlaces(worst / 100 * rows)
             + " records — fewer than one, so the seed decides how many appear",
         "Shares are exact in every full window of rows — 100 for whole-number percents — "
-            + "and a shorter run holds a sample of that window, so a share below one row may come "
-            + "out zero times or more than once. Raise the share, or raise count= to a whole window.",
+            + "and a shorter run is dealt evenly from that window. A share below one row may still "
+            + "come out zero times or more than once. Raise the share, or raise count= to a whole "
+            + "window.",
         el.getStart().getLine(), el.getStart().getCharPositionInLine());
   }
 

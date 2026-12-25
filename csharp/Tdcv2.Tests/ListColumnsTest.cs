@@ -42,13 +42,19 @@ public class ListColumnsTest
             + "<line each=\"Order\"><data>order ${{_count}} ${{Order}} ${{_item_id}} ${{Order._last}}</data></line>";
         string[] want =
         {
-            "tag 1 a 1", "tag 1 c 2",
-            "order 1 92 3 false", "order 1 68 4 false", "order 1 45 5 true",
-            "tag 2 a 6", "tag 2 b 7",
+            "tag 1 b 1",
+            "tag 1 c 2",
+            "order 1 92 3 false",
+            "order 1 68 4 false",
+            "order 1 45 5 true",
+            "tag 2 b 6",
+            "tag 2 a 7",
             "order 2 5 8 true",
-            "tag 3 b 11",
-            "order 3 83 13 false", "order 3 16 14 false", "order 3 49 15 true",
-            "tag 4 c 16",
+            "tag 3 c 11",
+            "order 3 83 13 false",
+            "order 3 16 14 false",
+            "order 3 49 15 true",
+            "tag 4 b 16",
             "order 4 1 18 true",
         };
 
@@ -68,7 +74,14 @@ public class ListColumnsTest
             "<line each=\"Code\"><data>${{_count}} ${{Code}} ${{N}} ${{_item}}</data></line>";
         string[] want =
         {
-            "1 c 3 1", "1 a 3 2", "1 b 3 3", "2 a 3 1", "2 b 3 2", "2 c 3 3", "3 c 2 1", "3 a 2 2",
+            "1 a 3 1",
+            "1 b 3 2",
+            "1 b 3 3",
+            "2 c 2 1",
+            "2 b 2 2",
+            "3 a 3 1",
+            "3 c 3 2",
+            "3 c 3 3",
         };
 
         Assert.Equal(string.Join("\n", want) + "\n", Rendered(env, block, 3, "joined", mode));

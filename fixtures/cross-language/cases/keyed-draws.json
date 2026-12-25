@@ -7,12 +7,12 @@
       "config": "<tdc><env count=\"6\" seed=\"keyed\" local=\"en\" mode=\"memory\"><sequence name=\"Adm\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Shift\"><gen type=\"date\" of=\"Adm\" plus=\"1..9d\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"G\"><gen type=\"text\" value=\"male,female\"/></sequence><sequence name=\"N\"><gen type=\"template\" value=\"person.${{G}}.firstName\"/></sequence><sequence name=\"U\" uniq=\"true\"><gen type=\"number\" value=\"1..100\"/></sequence><sequence name=\"C\"><gen type=\"file\" src=\"weighted-cities.csv\" column=\"city\" weight=\"pop\" row=\"r\"/></sequence><sequence name=\"S\"><gen type=\"file\" src=\"weighted-cities.csv\" column=\"state\" row=\"r\"/></sequence><sequence name=\"Dis\"><gen type=\"date\" of=\"Adm\" plus=\"1..30d\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data>${{N}} ${{U}} ${{C}}/${{S}} ${{Dis}}</data></line></block></tdc>",
       "dataPath": "data",
       "expected": [
-        "Joshua 76 Brent/IN 2025-10-12",
-        "Jonah 68 Carlow/MI 2025-03-28",
-        "John 88 Carlow/MI 2025-03-26",
-        "Stephanie 48 Avon/OH 2025-07-07",
+        "Steven 76 Brent/IN 2025-10-12",
+        "Tristan 68 Carlow/MI 2025-03-28",
+        "James 88 Carlow/MI 2025-03-26",
+        "Amy 48 Avon/OH 2025-07-07",
         "William 46 Carlow/MI 2025-10-11",
-        "Debra 56 Carlow/MI 2025-09-19"
+        "Martha 56 Carlow/MI 2025-09-19"
       ]
     },
     {
@@ -21,12 +21,12 @@
       "config": "<tdc><env count=\"6\" seed=\"keyed\" local=\"en\" mode=\"memory\"><sequence name=\"Adm\"><gen type=\"date\" from=\"2025-01-01\" to=\"2025-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"G\"><gen type=\"text\" value=\"male,female\"/></sequence><sequence name=\"N\"><gen type=\"template\" value=\"person.${{G}}.firstName\"/></sequence><sequence name=\"U\" uniq=\"true\"><gen type=\"number\" value=\"1..100\"/></sequence><sequence name=\"C\"><gen type=\"file\" src=\"weighted-cities.csv\" column=\"city\" weight=\"pop\" row=\"r\"/></sequence><sequence name=\"S\"><gen type=\"file\" src=\"weighted-cities.csv\" column=\"state\" row=\"r\"/></sequence><sequence name=\"Dis\"><gen type=\"date\" of=\"Adm\" plus=\"1..30d\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data>${{N}} ${{U}} ${{C}}/${{S}} ${{Dis}}</data></line></block></tdc>",
       "dataPath": "data",
       "expected": [
-        "Joshua 76 Brent/IN 2025-10-12",
-        "Jonah 68 Carlow/MI 2025-03-28",
-        "John 88 Carlow/MI 2025-03-26",
-        "Stephanie 48 Avon/OH 2025-07-07",
+        "Steven 76 Brent/IN 2025-10-12",
+        "Tristan 68 Carlow/MI 2025-03-28",
+        "James 88 Carlow/MI 2025-03-26",
+        "Amy 48 Avon/OH 2025-07-07",
         "William 46 Carlow/MI 2025-10-11",
-        "Debra 56 Carlow/MI 2025-09-19"
+        "Martha 56 Carlow/MI 2025-09-19"
       ]
     },
     {

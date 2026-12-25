@@ -1,6 +1,6 @@
 package io.github.nickliapin.tdc.generators;
 
-import io.github.nickliapin.tdc.distribution.Deck;
+import io.github.nickliapin.tdc.distribution.EvenDeal;
 import io.github.nickliapin.tdc.lib.Fixed;
 import io.github.nickliapin.tdc.prng.Permute;
 import io.github.nickliapin.tdc.prng.Seekable;
@@ -125,29 +125,31 @@ public final class Quantile {
     return Fixed.toFixed(value, decimals);
   }
 
-  /** The hundred equal strata of the exact sweep — one array, so its deck shape is worked out once. */
-  private static final long[] STRATA = Deck.equalWeights(100);
+  /** The equal strata of the exact sweep. */
+  private static final int STRATA = 100;
+
+  private static final EvenDeal STRATA_DEAL = EvenDeal.of(STRATA);
 
   /**
    * The EXACT sweep: rows are spread evenly over the ruler rather than thrown at it.
    *
    * <p>The ruler is cut into a hundred strata of equal probability, and the strata are a deck (see
-   * {@link Deck}): every window of a hundred rows takes each stratum once, in a fresh keyed order,
+   * {@link EvenDeal}): every window of a hundred rows takes each stratum once, in a fresh keyed order,
    * and row {@code idx} reads the stratum {@code s} it was dealt. Inside the stratum the row lands
    * at a jitter {@code U} drawn from its own stream, so the point is {@code (s + U) / 100} — without
    * the jitter a column would only ever hold a hundred distinct values.
    *
    * <p>Nothing here reads the run's length: row {@code idx} reads the same point in a run of a
    * hundred rows and in a run of ten million, and every full hundred covers the distribution once
-   * over. A sweep over the whole run moved every row whenever the run grew.
+   * over. Every ten rows hold one row of each tenth of it, so a short file already has its shape. A
+   * sweep over the whole run moved every row whenever the run grew.
    *
    * <p>{@code idx} is the row's population index — inside a {@code parent=} filter, how many of the
    * child's rows stand above it — which every engine hands in alike.
    */
   public static String exactAt(Source source, int decimals, String seed, String streamId, int idx) {
-    Deck deck = Deck.of(STRATA, Permute.key(seed, streamId));
-    double u =
-        (deck.slotAt(idx) + Seekable.next(seed, streamId + "#qj", idx)) / STRATA.length;
+    int stratum = STRATA_DEAL.slotAt(idx, Permute.key(seed, streamId));
+    double u = (stratum + Seekable.next(seed, streamId + "#qj", idx)) / STRATA;
     return render(at(source.sorted(), u), decimals);
   }
 

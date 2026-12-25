@@ -28,7 +28,7 @@ import {
   windowKey,
   type Deck,
 } from '../src/distribution/deck.js';
-import { evenSlot } from '../src/distribution/even-deal.js';
+import { evenDeal, evenSlot } from '../src/distribution/even-deal.js';
 import { deckTally } from '../src/distribution/tally.js';
 import { permuteKey } from '../src/prng/permute.js';
 import { repeatDeal } from '../src/sequence/repeat.js';
@@ -107,7 +107,8 @@ const RESCALE: readonly (readonly number[])[] = [
  * One window dealt evenly: every place of the small ones, and of the large ones the places on
  * either side of a ten, a hundred and a thousand, and the last rows, which take the odd cards.
  * A size that divides into tenths all the way (1,000), at no level (1,237), only at the first
- * (250); the heaviest window; and keys with the top bit set and clear.
+ * (250); thousandths long enough to be walked (from 12,345 up), to the heaviest window; and keys
+ * with the top bit set and clear.
  */
 const EVEN_SLOTS = [
   { n: 100, key: 0 },
@@ -116,13 +117,14 @@ const EVEN_SLOTS = [
   { n: 250, key: 0x9e3779b1 },
   { n: 1000, key: 7 },
   { n: 1237, key: 0x80000001 },
+  { n: 12_345, key: 99 },
   { n: 1_000_003, key: 42 },
   { n: 2 ** 30, key: 0xdeadbeef },
 ].map(({ n, key }) => {
   const near = [0, 1, 9, 10, 11, 19, 20, 99, 100, 101, 999, 1000, 1001, n >> 1, n - 11, n - 4];
   const rows = n <= 125 ? Array.from({ length: n }, (_, o) => o) : [...near, n - 3, n - 2, n - 1];
   const places = [...new Set(rows)].filter((o) => o < n).sort((x, y) => x - y);
-  return { n, key, places, slots: places.map((o) => evenSlot(o, n, key)) };
+  return { n, key, places, slots: places.map((o) => evenSlot(o, evenDeal(n), key)) };
 });
 
 const DECKS: readonly { weights: readonly number[]; seed: string; stream: string }[] = [

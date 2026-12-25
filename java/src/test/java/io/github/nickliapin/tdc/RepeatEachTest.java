@@ -38,12 +38,13 @@ class RepeatEachTest {
     // This one baseline pins the length quota, the element values and the key arithmetic.
     assertEquals(
         """
-        customer 1 tags=
-        customer 2 tags=
-        customer 3 tags=c
-          item 7 pos=1 of 3: c
-        customer 4 tags=a
-          item 10 pos=1 of 4: a
+        customer 1 tags=c
+          item 1 pos=1 of 1: c
+        customer 2 tags=c;a
+          item 4 pos=1 of 2: c
+          item 5 pos=2 of 2: a
+        customer 3 tags=
+        customer 4 tags=
         """,
         tdc.toString());
   }
@@ -51,7 +52,7 @@ class RepeatEachTest {
   @Test
   @DisplayName("an empty list emits no line at all")
   void emptyListEmitsNothing() {
-    // Records 1 and 2 above have no tags and contribute no item line. Splitting an empty cell
+    // Records 3 and 4 above have no tags and contribute no item line. Splitting an empty cell
     // would invent a phantom element and emit an order row for a customer who placed none.
     String out =
         TDC.options()
@@ -65,7 +66,7 @@ class RepeatEachTest {
                 """)
             .build()
             .toString();
-    assertEquals(2, out.lines().count(), out);
+    assertEquals(3, out.lines().count(), out);
   }
 
   @Test
@@ -106,7 +107,7 @@ class RepeatEachTest {
           <line each="T"><data>${{_count}} ${{T}} ${{_item}} ${{_item_id}}</data></line>
         </block></tdc>
         """;
-    String expected = "1 b 1 1\n1 c 2 2\n2 c 1 3\n2 b 2 4\n3 x 1 5\n4 x 1 7\n";
+    String expected = "1 b 1 1\n1 c 2 2\n2 c 1 3\n2 c 2 4\n3 x 1 5\n4 x 1 7\n";
     for (String mode : new String[] {"memory", "disk"}) {
       assertEquals(
           expected, TDC.options().configString(config.formatted(mode)).build().toString(), mode);

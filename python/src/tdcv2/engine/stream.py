@@ -1979,7 +1979,8 @@ class StreamEngine:
                 flag = made[k].flag
                 if owners[k] != flag_name or flag is None:
                     return "false"
-                return flag(row) or "false"
+                label = flag(row)
+                return "false" if label is None else label  # "" labels a list of no elements
 
             self.columns[flag_name] = flag_column
 

@@ -1416,7 +1416,7 @@
       },
       "argv": ["{dir}/dyntemplate.tdc", "--engine", "2"],
       "exit": 0,
-      "stdout": "Alex\nMichael\n"
+      "stdout": "Johnny\nMichael\n"
     },
     {
       "name": "weight= combined with row= is refused unprefixed",
@@ -2476,7 +2476,7 @@
       },
       "argv": ["{dir}/locales.tdc"],
       "exit": 0,
-      "stdout": "Novák Zsombor | Lisandro Amadeo Nieto Holguín\nSzalai Kende | Arnaldo Alejandro Sosa Quezada\nApponyi Bence | Epifanio Marcelo Vicario Zaldívar\n"
+      "stdout": "Bán Gergely | Lisandro Amadeo Nieto Holguín\nPintér Szilveszter | Arnaldo Alejandro Sosa Quezada\nOláh Marcell | Epifanio Marcelo Vicario Zaldívar\n"
     },
     {
       "name": "check names engine 1 for a weighted choice in advanced_regex in the column's own <gen>",

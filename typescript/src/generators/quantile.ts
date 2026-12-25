@@ -38,7 +38,7 @@
  * numbers, a sample written to the cent gives cents. `decimals=` overrides it.
  */
 
-import { evenSlotAt } from '../distribution/even-deal.js';
+import { evenDeal, evenSlotAt } from '../distribution/even-deal.js';
 import { permuteKey } from '../prng/permute.js';
 import { seekableFloat } from '../prng/seekable.js';
 import { toFixedText } from '../lib/fixed.js';
@@ -139,6 +139,7 @@ export function renderQuantile(value: number, decimals: number): string {
 
 /** The equal strata of the exact sweep. */
 const STRATA = 100;
+const STRATA_DEAL = evenDeal(STRATA);
 
 /**
  * The EXACT sweep: rows are spread evenly over the ruler rather than thrown at it.
@@ -167,7 +168,7 @@ export function exactQuantileAt(
   streamId: string,
   idx: number,
 ): string {
-  const stratum = evenSlotAt(idx, STRATA, permuteKey(seed, streamId));
+  const stratum = evenSlotAt(idx, STRATA_DEAL, permuteKey(seed, streamId));
   const u = (stratum + seekableFloat(seed, `${streamId}#qj`, idx)) / STRATA;
   return renderQuantile(quantileAt(source.sorted, u), decimals);
 }

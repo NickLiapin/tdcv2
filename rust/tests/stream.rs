@@ -587,7 +587,7 @@ mod a_branch_keyed_on_a_compounds_field {
 fn a_reader_of_a_cell_that_cannot_be_made_is_told_why() {
     let render = |body: &str, printed: &str| {
         let text = format!(
-            "<tdc><env count=\"6\" seed=\"s\" local=\"en\">\
+            "<tdc><env count=\"6\" seed=\"s1\" local=\"en\">\
              <sequence name=\"S\"><gen type=\"text\" value=\"x,y\"/></sequence>\
              <pool name=\"P\" count=\"2\"><sequence name=\"k\"><gen type=\"text\" value=\"x\"/></sequence>\
              <sequence name=\"n\"><gen type=\"number\" value=\"1..5\"/></sequence>\

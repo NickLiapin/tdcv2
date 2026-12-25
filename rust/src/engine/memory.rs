@@ -3544,19 +3544,12 @@ fn column_cells(
         let src = gen.attrs.get("src").map(|s| s.trim()).unwrap_or_default();
         let source = quantile::source(&values, src)?;
         let decimals = quantile::decimals_for(&gen.attrs, &source);
-        let strata = quantile::exact_strata(&stream.seed, &stream.id)?;
+        let key = quantile::exact_key(&stream.seed, &stream.id);
         let swept: Vec<String> = (0..count)
             .map(|i| {
                 // The row's number in the column, not the absolute row: the strata are dealt to
                 // the rows this column actually has.
-                quantile::exact_at(
-                    &source,
-                    decimals,
-                    &strata,
-                    &stream.seed,
-                    &stream.id,
-                    i as u64,
-                )
+                quantile::exact_at(&source, decimals, key, &stream.seed, &stream.id, i as u64)
             })
             .collect();
         return finish_keyed(swept, gen, prng, anomaly_flags, None, Some(stream), cols);

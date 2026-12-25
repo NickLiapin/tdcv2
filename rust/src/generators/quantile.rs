@@ -20,7 +20,8 @@
 
 use std::collections::BTreeMap;
 
-use crate::distribution::deck::{self, Deck};
+use crate::distribution::deck;
+use crate::distribution::even_deal::EvenDeal;
 use crate::engine::{EngineError, EngineResult};
 use crate::numbers;
 use crate::prng::seekable;
@@ -117,37 +118,36 @@ pub fn render(value: f64, decimals: usize) -> String {
 }
 
 /// How many strata of equal probability the exact sweep cuts the ruler into.
-const STRATA: usize = 100;
+const STRATA: u64 = 100;
 
-/// The deck of strata a column's exact sweep is dealt from, keyed by the column.
-pub fn exact_strata(seed: &str, stream_id: &str) -> EngineResult<Deck> {
-    deck::deck_with(
-        &deck::equal_weights(STRATA),
-        deck::permute_key(seed, stream_id),
-    )
+/// The key a column's strata are dealt with.
+pub fn exact_key(seed: &str, stream_id: &str) -> u32 {
+    deck::permute_key(seed, stream_id)
 }
 
 /// The EXACT sweep: rows are spread evenly over the ruler rather than thrown at it.
 ///
 /// The ruler is cut into a hundred strata of equal probability, and the strata are a deck
-/// ([`exact_strata`]): every window of a hundred rows takes each stratum once, in a fresh keyed
+/// dealt under [`exact_key`]: every window of a hundred rows takes each stratum once, in a fresh keyed
 /// order, and row `idx` reads the stratum `s` it was dealt. Inside the stratum the row lands at a
 /// jitter `U` drawn from its own `#qj` stream, so the point is `(s + U) / 100` — without the
 /// jitter a column would only ever hold a hundred distinct values.
 ///
 /// Nothing here reads the run's length: row `idx` reads the same point in a run of a hundred rows
-/// and in a run of ten million. `idx` is the row's number among the rows the column is built
+/// and in a run of ten million, and every ten rows hold one row of each tenth of the distribution,
+/// so a short file already has its shape. `idx` is the row's number among the rows the column is built
 /// over, counted down the file, which both engines hand in alike.
 pub fn exact_at(
     source: &Source,
     decimals: usize,
-    strata: &Deck,
+    key: u32,
     seed: &str,
     stream_id: &str,
     idx: u64,
 ) -> String {
     let jitter = seekable::next(seed, &format!("{stream_id}#qj"), idx as i32);
-    let u = (strata.slot_at(idx) as f64 + jitter) / STRATA as f64;
+    let stratum = EvenDeal::of(STRATA).slot_at(idx, key);
+    let u = (stratum as f64 + jitter) / STRATA as f64;
     render(at(&source.sorted, u), decimals)
 }
 

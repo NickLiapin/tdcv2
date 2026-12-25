@@ -67,7 +67,7 @@ fn a_pack_whose_body_is_one_share_declaring_gen_streams_on_every_engine() {
             config,
             &roots,
             &[
-                "AAA", "BBB", "AAA", "BBB", "AAA", "AAA", "AAA", "BBB", "BBB", "AAA",
+                "AAA", "AAA", "BBB", "AAA", "AAA", "BBB", "AAA", "AAA", "BBB", "AAA",
             ],
         );
     });
@@ -93,16 +93,16 @@ fn a_word_selected_for_a_spike_is_not_labelled_an_outlier() {
         config,
         &[],
         &[
-            "Spears|false|ytl|false",
-            "Hill|false|ryl|false",
-            "Anthony|false|prp|false",
-            "Miles|false|tai|false",
-            "Luna|false|shf|false",
-            "Robinson|false|qsz|false",
-            "Huang|false|rmp|false",
-            "Ramirez|false|ozu|false",
-            "Gordon|false|gdd|false",
-            "Faulkner|false|pcs|false",
+            "Foster|false|ytl|false",
+            "Schneider|false|ryl|false",
+            "Weaver|false|prp|false",
+            "Watson|false|tai|false",
+            "Patton|false|shf|false",
+            "Rosales|false|qsz|false",
+            "Baker|false|rmp|false",
+            "Miller|false|ozu|false",
+            "Levy|false|gdd|false",
+            "Hernandez|false|pcs|false",
         ],
     );
 }
@@ -121,16 +121,16 @@ fn a_distinct_listed_repeat_labels_the_elements_it_chose() {
         config,
         &[],
         &[
-            "100,20,300|true,false,true",
-            "40,50,,30|false,false,false,false",
+            "100,20,300,|true,false,true,false",
+            "40,50,|false,false,false",
+            "20,300,40|false,true,false",
+            "400,500|true,true",
+            "20,30,40|false,false,false",
+            "30,,10,50|false,false,false,false",
+            "40,500|false,true",
+            "50,10,20,30|false,false,false,false",
             "20,300|false,true",
-            "400,500,30|true,true,false",
-            "20,30,40,50|false,false,false,false",
-            "30,,10|false,false,false",
-            "40,500,10,20|false,true,false,false",
-            "50,10,20|false,false,false",
-            "20,300|false,true",
-            "300,,200,50|true,false,true,false",
+            "300,,200|true,false,true",
         ],
     );
 }
