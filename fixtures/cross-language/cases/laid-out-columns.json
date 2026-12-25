@@ -29,22 +29,22 @@
       "description": "The same rule for a pack that is a list: a plain one, laid out in equal shares, and a weighted one, laid out to its counts. Both are dealt over the column, so their modifiers come off the keyed streams on every engine, not off the PRNG the layout was dealt with.",
       "config": "<tdc><env count=\"16\" seed=\"pack-mods\" local=\"en\" mode=\"memory\"><sequence name=\"A\"><gen type=\"template\" value=\"usa.phoneAreaCode\" missing=\"0.3\" anomaly=\"0.3\" anomaly_factor=\"10\" anomaly_flag=\"F\"/></sequence><sequence name=\"S\"><gen type=\"template\" value=\"usa.geo.state\" missing=\"0.3\"/></sequence></env><block><line><data>${{A}}|${{F}}|${{S}}</data></line></block></tdc>",
       "expected": [
-        "6070|true|Kentucky",
-        "804|false|Oregon",
+        "6070|true|Maryland",
+        "804|false|North Dakota",
         "|false|",
         "|false|",
         "|false|",
-        "2140|true|U.S. Minor Outlying Islands",
+        "2140|true|U.S. Virgin Islands",
         "304|false|Tennessee",
-        "624|false|Nebraska",
+        "624|false|Montana",
         "|false|",
-        "|false|Arkansas",
+        "|false|Alabama",
         "|false|Texas",
-        "3190|true|Illinois",
-        "7320|true|Connecticut",
-        "972|false|Massachusetts",
-        "224|false|Minnesota",
-        "|false|Ohio"
+        "3190|true|Idaho",
+        "7320|true|District of Columbia",
+        "972|false|Louisiana",
+        "224|false|Nebraska",
+        "|false|Rhode Island"
       ]
     },
     {
@@ -63,11 +63,11 @@
         "320|true|26-28",
         "5552|false|76-15",
         "|false|69-07",
-        "1842|false|11-949",
-        "83|false|38-672",
-        "|false|44-563",
-        "87|false|76-66",
-        "|false|92-222"
+        "18|false|11-94",
+        "8337|false|38-672",
+        "|false|44-56",
+        "8747|false|76-662",
+        "|false|92-22"
       ]
     },
     {
@@ -86,11 +86,11 @@
         "|Avon|520|true||IN|202001080|true",
         "fig|Carlow|41|false|30|IN|20200109|false",
         "plum|Brent||false|10|OH|20200110|false",
-        "|Brent||false|30|IN|20200111|false",
-        "pear||42|false|||20200112|false",
-        "pear||41|false|100||202001130|true",
+        "|Carlow||false|30|IN|20200111|false",
+        "plum||42|false|||20200112|false",
+        "fig||41|false|100||202001130|true",
         "|Carlow||false||OH||false",
-        "|Carlow|26|false|60|MI|20200115|false",
+        "|Avon|26|false|60|MI|20200115|false",
         "||40|false|60|MI|20200116|false"
       ]
     },
@@ -103,14 +103,14 @@
         "0125",
         "0146",
         "0799;0320",
-        "0368;0377;0522",
-        "0115;0568;0324",
-        "0594;0172",
-        "0387;0584;0529",
-        "0198;1176",
-        "0565;0131;0522",
-        "0107;0336",
-        "0131"
+        "0368;0377",
+        "0522;0115;0568",
+        "0324;0594",
+        "0172;0387;0584",
+        "0529;0198",
+        "1176;0565;0131",
+        "0522;0107",
+        "0336"
       ]
     },
     {
@@ -123,12 +123,12 @@
         "x|0599;0599;0198",
         "y|",
         "y|",
-        "x|0357;0316",
-        "x|2270",
+        "x|0357;0316;2270",
+        "x|0182",
         "y|",
         "y|",
         "y|",
-        "y|",
+        "x|0562;0387;0396",
         "y|"
       ]
     },
@@ -139,15 +139,15 @@
       "expected": [
         "2596;97;2684",
         "55",
-        "98;87;3257",
-        "7643;5609;11",
-        "1653;87",
-        "4408",
-        "91;80",
+        "98;87",
+        "7643;5609;1105",
+        "16;87",
+        "44;7172",
+        "9109;80",
         "5032",
-        "28;2784;4784",
-        "52",
-        "94;7378;6844",
+        "28;2784;47",
+        "5252",
+        "9421;7378;6844",
         "98;8048"
       ]
     },
@@ -167,8 +167,8 @@
         "a|MI|Carlow",
         "a|MI|Carlow",
         "b|OH|",
-        "a|MI|Carlow",
-        "b|MI|"
+        "b|MI|",
+        "a|MI|Carlow"
       ]
     },
     {
@@ -187,8 +187,8 @@
         "a|MI|Carlow",
         "b|MI|",
         "a|OH|Avon",
-        "a|IN|Brent",
-        "b|MI|"
+        "a|MI|Carlow",
+        "a|IN|Brent"
       ]
     },
     {
@@ -207,7 +207,7 @@
         "IN|Brent",
         "IN|Brent",
         "IN|none",
-        "OH|Avon",
+        "OH|none",
         "OH|Avon"
       ]
     }

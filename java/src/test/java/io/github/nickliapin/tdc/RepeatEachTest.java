@@ -38,8 +38,8 @@ class RepeatEachTest {
     // This one baseline pins the length quota, the element values and the key arithmetic.
     assertEquals(
         """
-        customer 1 tags=c
-          item 1 pos=1 of 1: c
+        customer 1 tags=b
+          item 1 pos=1 of 1: b
         customer 2 tags=c;a
           item 4 pos=1 of 2: c
           item 5 pos=2 of 2: a

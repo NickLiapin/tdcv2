@@ -6,19 +6,32 @@
       "description": "A mod-10 check digit, from a composed pack",
       "config": "<tdc><env count=\"6\" seed=\"packs\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"template\" value=\"usa.finance.aba_routing\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
       "expected": [
-        "692545122",
-        "094135143",
-        "221641222",
+        "672545126",
+        "104135143",
+        "231641225",
         "127481683",
-        "327563039",
-        "048685733"
+        "627563030",
+        "068685739"
       ]
     },
     {
       "name": "compute-ordinal-suffix",
-      "description": "choose picks the right ordinal suffix, including the teens",
-      "config": "<tdc><env count=\"6\" seed=\"packs\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"template\" value=\"usa.geo.streetName\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
-      "expected": ["Birch", "109th", "145th", "Franklin", "120th", "Hillcrest"]
+      "description": "choose picks the right ordinal suffix, including the teens: 11th and 112th beside 61st, 122nd and 33rd",
+      "config": "<tdc><env count=\"12\" seed=\"packs-k\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"template\" value=\"usa.geo.streetName\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "7th",
+        "122nd",
+        "108th",
+        "130th",
+        "46th",
+        "11th",
+        "66th",
+        "61st",
+        "112th",
+        "29th",
+        "47th",
+        "33rd"
+      ]
     },
     {
       "name": "compute-uuid-pack",

@@ -20,17 +20,21 @@ describe('deckShape — integer weights to a fixed window', () => {
     const shape = deckShape([60, 40]);
     expect(shape.a).toEqual([3, 2]);
     expect(shape.S).toBe(5);
-    expect(shape.W).toBe(100);
-    expect(shape.q).toEqual([60, 40]);
-    expect(shape.lo).toEqual([0, 60]);
-    expect(shape.hi).toEqual([60, 100]);
+    expect(shape.W).toBe(10);
+    expect(shape.q).toEqual([6, 4]);
+    expect(shape.lo).toEqual([0, 6]);
+    expect(shape.hi).toEqual([6, 10]);
   });
 
-  it('gives a plain list of three a window of 300', () => {
+  it('gives a plain list of three a window of 30', () => {
     const shape = deckShape([1, 1, 1]);
     expect(shape.S).toBe(3);
-    expect(shape.W).toBe(300);
-    expect(shape.q).toEqual([100, 100, 100]);
+    expect(shape.W).toBe(30);
+    expect(shape.q).toEqual([10, 10, 10]);
+  });
+
+  it('keeps every light window inside a hundred rows when the percents are whole', () => {
+    for (let p = 1; p < 100; p++) expect(100 % deckShape([p, 100 - p]).W).toBe(0);
   });
 
   it('keeps a deck past 100 seats as it is', () => {
@@ -43,8 +47,8 @@ describe('deckShape — integer weights to a fixed window', () => {
   it('keeps a zero weight as a value that never appears', () => {
     const shape = deckShape([0, 5, 0, 5]);
     expect(shape.a).toEqual([0, 1, 0, 1]);
-    expect(shape.q).toEqual([0, 50, 0, 50]);
-    expect(shape.lo).toEqual([0, 0, 50, 50]);
+    expect(shape.q).toEqual([0, 5, 0, 5]);
+    expect(shape.lo).toEqual([0, 0, 5, 5]);
   });
 
   it('refuses a deck in which nothing can be dealt', () => {
@@ -198,12 +202,22 @@ describe('a deck dealt over a short file', () => {
     }
   });
 
+  it('holds a plain list exactly in every ten rows per value', () => {
+    for (const values of [3, 6, 7, 9]) {
+      const rows = deckShape(equalWeights(values)).W;
+      expect(rows).toBe(values === 6 ? 30 : values * 10);
+      for (const n of [rows, 2 * rows, 3 * rows]) expect(worstAt(equalWeights(values), n)).toBe(0);
+    }
+  });
+
   it('keeps any other share within three rows at every ten', () => {
     for (const weights of [
       [33, 33, 34],
       [37, 41, 22],
       [1, 1, 1],
       [1, 7],
+      equalWeights(7),
+      equalWeights(9),
       [333, 333, 334],
     ]) {
       for (const rows of [10, 20, 30, 50, 90]) expect(worstAt(weights, rows)).toBeLessThan(3);

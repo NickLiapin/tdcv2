@@ -47,13 +47,13 @@
       "description": "Eight tax numbers whose check digit used to be drawn at random. Belarus and Azerbaijan redraw a remainder of 10, Mozambique writes it as 1, Ghana as X, and the British UTR keeps its check digit in front.",
       "config": "<tdc><env count=\"8\" seed=\"check-digits\" local=\"en\"><sequence name=\"C1\"><gen type=\"template\" value=\"belarus.docs.unp\"/></sequence><sequence name=\"C2\"><gen type=\"template\" value=\"azerbaijan.tax.voen\"/></sequence><sequence name=\"C3\"><gen type=\"template\" value=\"mozambique.docs.nuit\"/></sequence><sequence name=\"C4\"><gen type=\"template\" value=\"ghana.tax.tin\"/></sequence><sequence name=\"C5\"><gen type=\"template\" value=\"ghana.tax.tinCorporate\"/></sequence><sequence name=\"C6\"><gen type=\"template\" value=\"south_africa.tax.taxRef\"/></sequence><sequence name=\"C7\"><gen type=\"template\" value=\"united_kingdom.tax.utr\"/></sequence><sequence name=\"C8\"><gen type=\"template\" value=\"singapore.tax.uen\"/></sequence></env><block><line><data>${{C1}} | ${{C2}} | ${{C3}} | ${{C4}} | ${{C5}} | ${{C6}} | ${{C7}} | ${{C8}}</data></line></block></tdc>",
       "expected": [
-        "493855345 | 2002647892 | 203261519 | P0022859829 | Q0001790013 | 3685524666 | 3662360380 | 52396834E",
-        "574633870 | 1452817772 | 135110205 | P0062165178 | Q0036411337 | 9522331751 | 2656356901 | 201680692N",
-        "745902540 | 1551701232 | 430086863 | P0092704042 | Q0045564531 | 9055963749 | 3714316055 | 74877225A",
+        "493855345 | 9902647822 | 203261519 | P0022859829 | Q0001790013 | 3685524666 | 3662360380 | 52396834E",
+        "574633870 | 1552817782 | 135110205 | P0062165178 | Q0036411337 | 9522331751 | 2656356901 | 201680692N",
+        "745902540 | 1451701222 | 430086863 | P0092704042 | Q0045564531 | 9055963749 | 3714316055 | 202304894Z",
         "390944834 | 1340741932 | 120672770 | P0061875228 | C0059999640 | 0392234910 | 5795462018 | 17582775C",
-        "682142381 | 2007091512 | 472980777 | P0024088641 | G0043495036 | 1812739272 | 4080965493 | T12FM1445C",
+        "682142381 | 1707091542 | 472980777 | P0024088641 | G0043495036 | 1812739272 | 4080965493 | T12DP1445F",
         "430924089 | 1436878512 | 197288345 | P0061164054 | Q0007238479 | 1835188093 | 7027633479 | 199627707N",
-        "733451326 | 1412097462 | 138924386 | P004628429X | V0072009675 | 1830057194 | 5671309261 | 197862689K",
+        "733451326 | 1312097452 | 138924386 | P004628429X | V0072009675 | 1830057194 | 5671309261 | 197862689K",
         "466374890 | 1414154782 | 413734649 | P0083036032 | G0073378305 | 0482301231 | 2279052560 | 202374171G"
       ]
     },
@@ -62,13 +62,13 @@
       "description": "The date of birth inside a Kuwaiti Civil ID, a Mauritian NID and a Montenegrin JMBG is a real date, and the last character of each is computed; so are both check digits of a Portuguese Citizen Card, both formats of an NHI number and the body of a New Zealand bank account.",
       "config": "<tdc><env count=\"8\" seed=\"check-digits\" local=\"en\"><sequence name=\"C1\"><gen type=\"template\" value=\"kuwait.docs.civilId\"/></sequence><sequence name=\"C2\"><gen type=\"template\" value=\"mauritius.docs.nid\"/></sequence><sequence name=\"C3\"><gen type=\"template\" value=\"montenegro.docs.jmbg\"/></sequence><sequence name=\"C4\"><gen type=\"template\" value=\"portugal.docs.cc\"/></sequence><sequence name=\"C5\"><gen type=\"template\" value=\"new_zealand.docs.nhi\"/></sequence><sequence name=\"C6\"><gen type=\"template\" value=\"new_zealand.finance.account\"/></sequence></env><block><line><data>${{C1}} | ${{C2}} | ${{C3}} | ${{C4}} | ${{C5}} | ${{C6}}</data></line></block></tdc>",
       "expected": [
-        "284040443102 | C281145264781G | 2507948266770 | 22859828 1 WI2 | TBE00EL | 02-6855-0250168-66",
+        "284040443102 | C281145264781G | 2507948266770 | 22859828 1 WI2 | TBE00EL | 01-6855-0250168-66",
         "271062878753 | F1303847329498 | 1901949245110 | 62165172 9 FV1 | MJQ1330 | 12-5223-0357886-75",
-        "316062745906 | Y2706971701289 | 2105008270086 | 92704046 8 RR3 | WMP45JG | 05-0559-0604665-74",
+        "316062745906 | Y2706971701289 | 2105008270086 | 92704046 8 RR3 | WMP45JG | 03-0559-0604665-74",
         "275091790943 | R090399074192G | 1810937250679 | 61875228 5 OT3 | MPX96KR | 08-3922-0377252-91",
-        "305102682142 | N010245709151G | 1508994292983 | 24088648 8 XE6 | PLH5031 | 31-8127-0298293-272",
-        "280070890992 | J2211896878542 | 1703955217289 | 61164051 1 UY7 | DTG1699 | 01-8351-0818337-099",
-        "317071133455 | J0107672097469 | 0510959288923 | 46284291 6 HA3 | PTG9670 | 30-8300-0536495-191",
+        "305102682142 | N010245709151G | 1508994292983 | 24088648 8 XE6 | PLH5031 | 38-8127-0298293-272",
+        "280070890992 | J2211896878542 | 1703955217289 | 61164051 1 UY7 | DTG1699 | 02-8351-0818337-099",
+        "317071133455 | J0107672097469 | 0510959278928 | 46284291 6 HA3 | PTG9670 | 30-8300-0536495-191",
         "277021766373 | X171181415477C | 2410985223735 | 83036030 1 PC6 | CSH8305 | 01-4823-0067300-23"
       ]
     },
@@ -77,11 +77,11 @@
       "description": "French, German and Irish numbers come from the ranges their regulators keep for films, so nobody answers them.",
       "config": "<tdc><env count=\"6\" seed=\"check-digits\" local=\"en\"><sequence name=\"C1\"><gen type=\"template\" value=\"france.phone\"/></sequence><sequence name=\"C2\"><gen type=\"template\" value=\"germany.phone\"/></sequence><sequence name=\"C3\"><gen type=\"template\" value=\"ireland.phone\"/></sequence></env><block><line><data>${{C1}} | ${{C2}} | ${{C3}}</data></line></block></tdc>",
       "expected": [
-        "+33639985938 | +498999998402 | +353890110603",
+        "+33639985938 | +498999998202 | +353890110603",
         "+33639984746 | +498999998607 | +353890110735",
-        "+33639986459 | +494066969451 | +353890110930",
-        "+33639980909 | +493023125740 | +353890110420",
-        "+33639988821 | +492214710807 | +353890110572",
+        "+33639986459 | +494066969051 | +353890110930",
+        "+33639980909 | +493023125940 | +353890110420",
+        "+33639988821 | +492214710707 | +353890110572",
         "+33639980909 | +496990009736 | +353890110897"
       ]
     }

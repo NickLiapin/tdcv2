@@ -258,16 +258,16 @@ class DeckVectorsTest {
   private static final int KEY = Permute.key("deck-seed", "Column");
 
   @Test
-  @DisplayName("a small deck is reduced by its gcd and widened to a multiple of 100")
+  @DisplayName("a small deck is reduced by its gcd and widened to a multiple of 10")
   void smallDeckShape() {
     Deck.Shape shape = Deck.shape(new long[] {60, 40});
     assertArrayEquals(new int[] {3, 2}, shape.a());
     assertEquals(5, shape.sum());
-    assertEquals(100, shape.window());
-    assertArrayEquals(new int[] {60, 40}, shape.q());
-    assertArrayEquals(new int[] {0, 60}, shape.lo());
-    assertArrayEquals(new int[] {60, 100}, shape.hi());
-    assertEquals(300, Deck.shape(new long[] {1, 1, 1}).window());
+    assertEquals(10, shape.window());
+    assertArrayEquals(new int[] {6, 4}, shape.q());
+    assertArrayEquals(new int[] {0, 6}, shape.lo());
+    assertArrayEquals(new int[] {6, 10}, shape.hi());
+    assertEquals(30, Deck.shape(new long[] {1, 1, 1}).window());
     assertEquals(1000, Deck.shape(new long[] {333, 333, 334}).window());
   }
 
@@ -276,8 +276,8 @@ class DeckVectorsTest {
   void zeroWeights() {
     Deck.Shape shape = Deck.shape(new long[] {0, 5, 0, 5});
     assertArrayEquals(new int[] {0, 1, 0, 1}, shape.a());
-    assertArrayEquals(new int[] {0, 50, 0, 50}, shape.q());
-    assertArrayEquals(new int[] {0, 0, 50, 50}, shape.lo());
+    assertArrayEquals(new int[] {0, 5, 0, 5}, shape.q());
+    assertArrayEquals(new int[] {0, 0, 5, 5}, shape.lo());
     IllegalArgumentException none =
         assertThrows(IllegalArgumentException.class, () -> Deck.shape(new long[] {0, 0}));
     assertTrue(none.getMessage().contains("every weight is zero"));

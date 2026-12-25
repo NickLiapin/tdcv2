@@ -6,7 +6,7 @@
       "description": "`mask=` puts its own characters around whatever it is given, and it used to put them around nothing: a value `missing=` took away came out as `-` or `() `, which nothing downstream reads as missing. A blank stays blank now, whatever made it blank: `missing=` on a text, a number and a date, or an empty item in a list.",
       "config": "<tdc><env count=\"12\" seed=\"masked-blank\" local=\"en\"><sequence name=\"Code\"><gen type=\"text\" value=\"abcd,wxyz\" missing=\"0.5\" mask=\"x[0]-x[1..2]\"/></sequence><sequence name=\"Phone\"><gen type=\"number\" value=\"2000000..9999999\" missing=\"0.4\" mask=\"(xxx) xxxx\"/></sequence><sequence name=\"Item\"><gen type=\"text\" value=\"ab,,cd\" mask=\"x/x\" case=\"upper\"/></sequence><sequence name=\"Born\"><gen type=\"date\" from=\"2020-01-01\" to=\"2020-12-31\" format=\"YYYYMMDD\" missing=\"0.4\" mask=\"xxxx/xx/xx\"/></sequence></env><block><line><data>${{Code}}|${{Phone}}|${{Item}}|${{Born}}</data></line></block></tdc>",
       "expected": [
-        "|(304) 9696|A/B|2020/01/07",
+        "|(304) 9696||2020/01/07",
         "a-bc|||2020/06/22",
         "a-bc|||2020/08/25",
         "||C/D|",
@@ -17,7 +17,7 @@
         "|(338) 8212|A/B|2020/10/01",
         "a-bc|(955) 1472|C/D|2020/02/07",
         "w-xy|(598) 6549||",
-        "|(597) 6208|C/D|"
+        "|(597) 6208||"
       ]
     },
     {

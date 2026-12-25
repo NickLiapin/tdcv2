@@ -281,16 +281,16 @@
         "b|8650|true",
         "b|108|false",
         "b|8130|true",
-        "b|172|false",
+        "a||false",
         "b|570|false",
-        "b|926|false",
-        "a||false",
+        "a|926|false",
+        "b|3680|true",
         "b|832|false",
-        "b|931|false",
+        "a|931|false",
+        "b|949|false",
         "a||false",
         "a||false",
-        "a||false",
-        "a|3610|true"
+        "b|3610|true"
       ]
     },
     {
@@ -304,10 +304,10 @@
         "30|false|31|false|217,380|false,false",
         "20,300|false,true|41;52|false;false|412,5170|false,true",
         ",10,|false,false,false|23|false|651,2240|false,true",
-        "30,,|false,false,false|340;410;38|true;true;false|9190,840|true,false",
-        "200|true|410;340;410|true;true;true|740,327|false,false",
-        "300,20,20|true,false,false|47;41;29|false;false;false|645,4400|false,true",
-        "10,20|false,false|230|true|8010,231|true,false",
+        "30,,|false,false,false|340;410;52|true;true;false|9190,840|true,false",
+        "200|true|470;230;290|true;true;true|740,327|false,false",
+        "300,20,20|true,false,false|38;41;41|false;false;false|645,4400|false,true",
+        "10,20|false,false|410;34|true;false|8010,231|true,false",
         "100|true|310|true|5620,9490|true,true"
       ]
     },
@@ -336,7 +336,7 @@
         "[0x10,1e3,0x10] false,false,false",
         "[,120,] false,true,false",
         "[,1e3,120] false,false,true",
-        "[,0x10,1e3] false,false,false"
+        "[,,0x10] false,false,false"
       ]
     },
     {
@@ -445,7 +445,7 @@
       "config": "<tdc><env count=\"12\" seed=\"empty-list\" local=\"en\" mode=\"memory\"><sequence name=\"F\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"Few\"><gen if=\"F > 4\" type=\"number\" value=\"10..20\" repeat=\"0..2\" anomaly=\"0.5\" anomaly_flag=\"FewF\"/><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{F}} [${{Few}}] [${{FewF}}]</data></line></block></tdc>",
       "expected": [
         "5 [190] [true]",
-        "5 [] []",
+        "5 [130] [true]",
         "8 [18] [false]",
         "1 [8] [false]",
         "4 [6] [false]",
@@ -464,7 +464,7 @@
       "config": "<tdc><env count=\"12\" seed=\"empty-list\" local=\"en\" mode=\"disk\"><sequence name=\"F\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"Few\"><gen if=\"F > 4\" type=\"number\" value=\"10..20\" repeat=\"0..2\" anomaly=\"0.5\" anomaly_flag=\"FewF\"/><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>${{F}} [${{Few}}] [${{FewF}}]</data></line></block></tdc>",
       "expected": [
         "5 [190] [true]",
-        "5 [] []",
+        "5 [130] [true]",
         "8 [18] [false]",
         "1 [8] [false]",
         "4 [6] [false]",

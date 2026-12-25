@@ -14,8 +14,8 @@ the stream and its own index, and every run is byte for byte the prefix of every
 
 A share is exact in every FULL window — at 100, 1,000, 10,000 rows for whole-number percents.
 The last partial one is the head of a full window, and a window is dealt evenly
-(``even_deal.py``): shares in 10% are exact at every ten rows of it, shares in 5% at every
-twenty, any other within a row or two.
+(``even_deal.py``): shares in 10% are exact at every ten rows, shares in 5% at every twenty, a
+plain list of three at every thirty, any other share within a row or two.
 
 A share inside a group — the rows ``parent=`` selects, a ``<mix>`` or ``<switch>`` case, an
 ``if=`` branch — is dealt from a deck of its own, read at the row's number among the group's rows.
@@ -25,7 +25,7 @@ window of them: the in-memory engine counts the rows it holds, the streaming one
 **The arithmetic, which every implementation reproduces exactly.** Weights are non-negative
 integers. They are reduced by their gcd; when their sum ``S`` is past 2^30 they are rescaled to
 2^30 seats (largest remainders, ties to the lowest index) and reduced again. The window is
-``lcm(S, 100)`` for ``S <= 100`` and ``S`` otherwise, so whole-number percents are exact at every
+``lcm(S, 10)`` for ``S <= 100`` and ``S`` otherwise, so whole-number percents are exact at every
 hundred rows. Nothing here touches a float except the decimal reading of typed shares, and that is
 pinned in ``fixtures/cross-language/deck-vectors.json``.
 """
@@ -61,8 +61,8 @@ class DeckShape:
     #: Value ``v`` owns the window's slots ``[lo[v], hi[v])``.
     lo: tuple[int, ...]
     hi: tuple[int, ...]
-    #: How the window is dealt evenly from its first row on. None when no value has a second card
-    #: in it: a long list of equal values has no share to keep, so it is shuffled whole.
+    #: How the window is dealt evenly from its first row on. None for a list of more than a
+    #: hundred equal values: it has no share to keep, so it is shuffled whole.
     even: EvenDeal | None
 
 
@@ -134,9 +134,10 @@ def _compute_shape(weights: Sequence[int]) -> DeckShape:
         big = [x // g for x in big]
         total = sum(big)
 
-    # Whole-number percents reduce to a sum dividing 100, so a window of 100 rows makes them
-    # exact at every hundred. A heavier deck is its own window.
-    window = total * 100 // math.gcd(total, 100) if total <= 100 else total
+    # Rows are dealt by tens, so a light deck takes a whole number of tens. Whole-number percents
+    # reduce to a sum dividing 100, and then the window divides 100 too: they are exact at every
+    # hundred. A heavier deck is its own window.
+    window = total * 10 // math.gcd(total, 10) if total <= 100 else total
     per = window // total
     q = tuple(x * per for x in big)
     lo: list[int] = []
@@ -146,7 +147,7 @@ def _compute_shape(weights: Sequence[int]) -> DeckShape:
         lo.append(acc)
         acc += c
         hi.append(acc)
-    even = even_deal(window) if any(cards > 1 for cards in q) else None
+    even = even_deal(window) if total <= 100 or any(cards > 1 for cards in q) else None
     return DeckShape(tuple(big), total, window, q, tuple(lo), tuple(hi), even)
 
 

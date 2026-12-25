@@ -26,12 +26,13 @@ namespace Tdcv2.Distribution;
 /// <para>
 /// A share is exact in every FULL window — at 100, 1,000, 10,000 rows for whole-number percents.
 /// The last partial one is the head of a full window, and a window is dealt evenly: shares in 10%
-/// are exact at every ten rows of it, shares in 5% at every twenty, any other within a row or two.
+/// are exact at every ten rows, shares in 5% at every twenty, a plain list of three at every
+/// thirty, any other share within a row or two.
 /// </para>
 /// <para>
 /// The arithmetic is shared with the other four implementations and pinned in
 /// <c>fixtures/cross-language/deck-vectors.json</c>: integer weights reduced by their gcd, a sum
-/// past 2^30 rescaled to exactly 2^30 seats, and a window of <c>lcm(S, 100)</c> for
+/// past 2^30 rescaled to exactly 2^30 seats, and a window of <c>lcm(S, 10)</c> for
 /// <c>S ≤ 100</c> and <c>S</c> otherwise, so whole-number percents are exact at every hundred rows.
 /// </para>
 /// </remarks>
@@ -91,8 +92,8 @@ internal sealed class Deck
 
     /// <summary>How the window is dealt evenly from its first row on.</summary>
     /// <remarks>
-    /// Null when no value has a second card in it: a long list of equal values has no share to keep,
-    /// so it is shuffled whole.
+    /// Null for a list of more than a hundred equal values: it has no share to keep, so it is
+    /// shuffled whole.
     /// </remarks>
     internal EvenDeal? Even { get; }
 
@@ -313,9 +314,10 @@ internal sealed class Deck
 
         int s = (int)sum;
 
-        // Whole-number percents reduce to a sum dividing 100, so a window of 100 rows makes them
+        // Rows are dealt by tens, so a light deck takes a whole number of tens. Whole-number
+        // percents reduce to a sum dividing 100, and then the window divides 100 too: they are
         // exact at every hundred. A heavier deck is its own window.
-        int window = s <= 100 ? s * 100 / (int)BigInteger.GreatestCommonDivisor(s, 100) : s;
+        int window = s <= 100 ? s * 10 / (int)BigInteger.GreatestCommonDivisor(s, 10) : s;
         int per = window / s;
         var q = new int[a.Length];
         var lo = new int[a.Length];
@@ -329,7 +331,7 @@ internal sealed class Deck
             hi[i] = acc;
         }
 
-        EvenDeal? even = Array.Exists(q, cards => cards > 1) ? new EvenDeal(window) : null;
+        EvenDeal? even = s <= 100 || Array.Exists(q, cards => cards > 1) ? new EvenDeal(window) : null;
         return new Shape(a, s, window, q, lo, hi, even);
     }
 

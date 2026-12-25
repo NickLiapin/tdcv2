@@ -30,14 +30,14 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * <p>A share is exact in every FULL window — at 100, 1,000, 10,000 rows for whole-number percents.
  * The last partial one is the head of a full window, and a window is dealt evenly ({@link
- * EvenDeal}): shares in 10% are exact at every ten rows of it, shares in 5% at every twenty, any
- * other within a row or two. The rows of a group are numbered in file order ({@link Tally}), so
+ * EvenDeal}): shares in 10% are exact at every ten rows, shares in 5% at every twenty, a plain
+ * list of three at every thirty, any other share within a row or two. The rows of a group are numbered in file order ({@link Tally}), so
  * the same holds inside one.
  *
  * <p><b>The arithmetic, which every implementation reproduces exactly.</b> Weights are
  * non-negative integers. They are reduced by their gcd; when their sum {@code S} is past 2^30 they
  * are rescaled to 2^30 seats (largest remainders, ties to the lowest index) and reduced again. The
- * window is {@code lcm(S, 100)} for {@code S <= 100} and {@code S} otherwise, so whole-number
+ * window is {@code lcm(S, 10)} for {@code S <= 100} and {@code S} otherwise, so whole-number
  * percents are exact at every hundred rows. Nothing here touches a float except the decimal
  * reading of typed shares, and that is pinned in {@code deck-vectors.json}.
  */
@@ -56,8 +56,8 @@ public final class Deck {
    * A deck's fixed shape: the weights reduced by their gcd ({@code a}, rescaled when too heavy),
    * their sum, the rows per window, how many cards of each value one window holds ({@code q_v = a_v
    * · W / S}), the slots {@code [lo_v, hi_v)} each value owns, and how the window is dealt
-   * evenly from its first row on. Null when no value has a second card in it: a long list of equal
-   * values has no share to keep, so it is shuffled whole.
+   * evenly from its first row on. Null for a list of more than a hundred equal values: it
+   * has no share to keep, so it is shuffled whole.
    */
   public record Shape(
       int[] a, int sum, int window, int[] q, int[] lo, int[] hi, EvenDeal even) {}
@@ -131,9 +131,10 @@ public final class Deck {
       a[i] = (int) reduced[i];
     }
     int s = sum.intValueExact();
-    // Whole-number percents reduce to a sum dividing 100, so a window of 100 rows makes them
-    // exact at every hundred. A heavier deck is its own window.
-    int window = s <= 100 ? s * 100 / (int) gcd(s, 100) : s;
+    // Rows are dealt by tens, so a light deck takes a whole number of tens. Whole-number percents
+    // reduce to a sum dividing 100, and then the window divides 100 too: they are exact at every
+    // hundred. A heavier deck is its own window.
+    int window = s <= 100 ? s * 10 / (int) gcd(s, 10) : s;
     int per = window / s;
     int[] q = new int[a.length];
     int[] lo = new int[a.length];
@@ -145,7 +146,7 @@ public final class Deck {
       acc += q[i];
       hi[i] = acc;
     }
-    EvenDeal even = Arrays.stream(q).anyMatch(cards -> cards > 1) ? EvenDeal.of(window) : null;
+    EvenDeal even = s <= 100 || Arrays.stream(q).anyMatch(cards -> cards > 1) ? EvenDeal.of(window) : null;
     return new Shape(a, s, window, q, lo, hi, even);
   }
 

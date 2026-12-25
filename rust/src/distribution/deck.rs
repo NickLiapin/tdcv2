@@ -14,14 +14,15 @@
 //!
 //! A share is exact in every FULL window — at 100, 1,000, 10,000 rows for whole-number percents.
 //! The last partial one is the head of a full window, and a window is dealt evenly
-//! ([`even_deal`](super::even_deal)): shares in 10% are exact at every ten rows of it, shares in
-//! 5% at every twenty, any other within a row or two. The rows of a group are numbered in file
-//! order ([`tally`](super::tally)), so the same holds inside one.
+//! ([`even_deal`](super::even_deal)): shares in 10% are exact at every ten rows, shares in 5% at
+//! every twenty, a plain list of three at every thirty, any other share within a row or two. The
+//! rows of a group are numbered in file order ([`tally`](super::tally)), so the same holds inside
+//! one.
 //!
 //! The arithmetic is the reference's (`typescript/src/distribution/deck.ts`) and is pinned by
 //! `fixtures/cross-language/deck-vectors.json`. Weights are non-negative integers. They are
 //! reduced by their gcd; when their sum `S` is past 2^30 they are rescaled to 2^30 seats (largest
-//! remainders, ties to the lowest index) and reduced again. The window is `lcm(S, 100)` for
+//! remainders, ties to the lowest index) and reduced again. The window is `lcm(S, 10)` for
 //! `S <= 100` and `S` otherwise, so whole-number percents are exact at every hundred rows. Nothing
 //! here touches a float except the decimal reading of typed shares.
 
@@ -53,8 +54,8 @@ pub struct DeckShape {
     /// Value `v` owns the window's slots `[lo_v, hi_v)`.
     pub lo: Vec<u64>,
     pub hi: Vec<u64>,
-    /// How the window is dealt evenly from its first row on. None when no value has a second card
-    /// in it: a long list of equal values has no share to keep, so it is shuffled whole.
+    /// How the window is dealt evenly from its first row on. None for a list of more than a
+    /// hundred equal values: it has no share to keep, so it is shuffled whole.
     pub even: Option<EvenDeal>,
 }
 
@@ -89,9 +90,10 @@ pub fn deck_shape(weights: &[u64]) -> EngineResult<DeckShape> {
 
     let a: Vec<u64> = big.iter().map(|&x| x as u64).collect();
     let s = sum as u64;
-    // Whole-number percents reduce to a sum dividing 100, so a window of 100 rows makes them
-    // exact at every hundred. A heavier deck is its own window.
-    let w = if s <= 100 { s * 100 / gcd(s, 100) } else { s };
+    // Rows are dealt by tens, so a light deck takes a whole number of tens. Whole-number percents
+    // reduce to a sum dividing 100, and then the window divides 100 too: they are exact at every
+    // hundred. A heavier deck is its own window.
+    let w = if s <= 100 { s * 10 / gcd(s, 10) } else { s };
     let per = w / s;
     let q: Vec<u64> = a.iter().map(|&x| x * per).collect();
     let mut lo = Vec::with_capacity(q.len());
@@ -102,7 +104,7 @@ pub fn deck_shape(weights: &[u64]) -> EngineResult<DeckShape> {
         acc += c;
         hi.push(acc);
     }
-    let even = q.iter().any(|&cards| cards > 1).then(|| EvenDeal::of(w));
+    let even = (s <= 100 || q.iter().any(|&cards| cards > 1)).then(|| EvenDeal::of(w));
     Ok(DeckShape {
         a,
         s,

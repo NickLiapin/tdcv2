@@ -20,8 +20,8 @@ class RepeatDealTest {
   @Test
   @DisplayName("a window of rows holds each length equally and takes its slots without a gap")
   void slotsRunOn() {
-    // Three equal lengths: a window of 300 rows, a hundred of each length, 600 slots. Read down
-    // the file the values are the deck's cards in order, which is what makes every hundred of them
+    // Three equal lengths: a window of 30 rows, ten of each length, 60 slots. Read down
+    // the file the values are the deck's cards in order, which is what makes every window of them
     // hold each share exactly.
     Repeat.Deal deal = deal(Map.of("repeat", "1..3"));
     long taken = 0;
@@ -30,8 +30,8 @@ class RepeatDealTest {
       assertEquals(new Repeat.Slots(deal.keepAt(p), taken), deal.at(p), "row " + p);
       lengths[deal.keepAt(p)]++;
       taken += deal.keepAt(p);
-      if (p % 300 == 299) {
-        assertEquals((p + 1) / 300 * 600L, taken);
+      if (p % 30 == 29) {
+        assertEquals((p + 1) / 30 * 60L, taken);
         int each = (p + 1) / 3;
         assertArrayEquals(new int[] {0, each, each, each}, lengths);
       }

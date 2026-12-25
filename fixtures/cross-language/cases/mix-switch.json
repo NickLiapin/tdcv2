@@ -3,7 +3,7 @@
   "cases": [
     {
       "name": "mix-exact-percents",
-      "description": "A mix deals its cases from a deck, like percent= elsewhere: exact in every hundred rows, and ten rows are the head of it",
+      "description": "A mix deals its cases from a deck, like percent= elsewhere: the counts are exact and only the order is random",
       "config": "<tdc><env count=\"10\" seed=\"dsl-mix-sequence\" local=\"en\" mode=\"memory\"><mix name=\"Code\" percent=\"30,70\"><case><data>A</data></case><case><data>B</data></case></mix></env><block><line><data>${{Code}}</data></line></block></tdc>",
       "expected": ["B", "A", "B", "A", "B", "B", "B", "B", "B", "A"]
     },
@@ -24,34 +24,34 @@
         "B",
         "AY",
         "B",
+        "AY",
         "B",
+        "AX",
+        "B",
+        "B",
+        "AY",
+        "AY",
+        "B",
+        "B",
+        "B",
+        "AY",
+        "B",
+        "AY",
+        "AY",
+        "B",
+        "AY",
         "B",
         "AY",
         "B",
         "AX",
         "B",
-        "AY",
-        "AY",
-        "AY",
-        "AY",
-        "B",
-        "AY",
-        "AY",
-        "AY",
-        "B",
-        "B",
-        "B",
-        "B",
         "AX",
         "AX",
         "B",
-        "B",
-        "AX",
-        "B",
-        "B",
+        "AY",
         "B",
         "AY",
-        "AY"
+        "B"
       ]
     },
     {
@@ -69,16 +69,16 @@
         "A-NG28",
         "A-SG65",
         "B",
-        "B",
+        "A-LO03",
         "A-QD96",
         "B",
         "A-XZ20",
+        "A-LF39",
         "B",
-        "A-VQ40",
+        "A-LV98",
         "B",
         "B",
-        "A-BM86",
-        "A-BX30"
+        "B"
       ]
     },
     {
@@ -97,15 +97,15 @@
         "A-X",
         "A-Y",
         "B",
+        "B",
+        "B",
+        "B",
         "A-Y",
         "A-Y",
         "B",
         "A-Y",
         "A-X",
-        "A-Y",
-        "B",
-        "B",
-        "B"
+        "A-Y"
       ]
     },
     {
@@ -141,10 +141,10 @@
         "64|false",
         "118|true",
         "59|false",
-        "119|true",
-        "119|true",
-        "61|false",
-        "60|false",
+        "54|false",
+        "52|false",
+        "122|true",
+        "121|true",
         "65|false",
         "61|false",
         "64|false",
@@ -167,21 +167,21 @@
         "JP|JPY",
         "DE|EUR",
         "DE|EUR",
-        "JP|JPY",
-        "DE|EUR",
-        "ZZ|OTHER",
         "US|USD",
+        "DE|EUR",
+        "DE|EUR",
         "JP|JPY",
+        "FR|EUR",
         "FR|EUR",
         "US|USD",
         "ZZ|OTHER",
+        "ZZ|OTHER",
+        "JP|JPY",
+        "ZZ|OTHER",
+        "JP|JPY",
         "DE|EUR",
-        "FR|EUR",
-        "ZZ|OTHER",
-        "JP|JPY",
-        "JP|JPY",
-        "ZZ|OTHER",
-        "DE|EUR"
+        "DE|EUR",
+        "US|USD"
       ]
     },
     {
@@ -218,21 +218,21 @@
         "JP|",
         "DE|",
         "DE|",
-        "JP|",
-        "DE|",
-        "ZZ|",
         "US|USD",
+        "DE|",
+        "DE|",
         "JP|",
+        "FR|EUR",
         "FR|EUR",
         "US|USD",
         "ZZ|",
+        "ZZ|",
+        "JP|",
+        "ZZ|",
+        "JP|",
         "DE|",
-        "FR|EUR",
-        "ZZ|",
-        "JP|",
-        "JP|",
-        "ZZ|",
-        "DE|"
+        "DE|",
+        "US|USD"
       ]
     },
     {
@@ -250,21 +250,21 @@
         "JP|?",
         "DE|?",
         "DE|?",
-        "JP|?",
-        "DE|?",
-        "ZZ|?",
         "US|FROM_MAP",
+        "DE|?",
+        "DE|?",
         "JP|?",
+        "FR|?",
         "FR|?",
         "US|FROM_MAP",
         "ZZ|?",
+        "ZZ|?",
+        "JP|?",
+        "ZZ|?",
+        "JP|?",
         "DE|?",
-        "FR|?",
-        "ZZ|?",
-        "JP|?",
-        "JP|?",
-        "ZZ|?",
-        "DE|?"
+        "DE|?",
+        "US|FROM_MAP"
       ]
     },
     {
@@ -282,21 +282,21 @@
         "JP|?",
         "DE|?",
         "DE|?",
-        "JP|?",
-        "DE|?",
-        "ZZ|?",
         "US|Test : Down",
+        "DE|?",
+        "DE|?",
         "JP|?",
+        "FR|?",
         "FR|?",
         "US|Test : Down",
         "ZZ|?",
+        "ZZ|?",
+        "JP|?",
+        "ZZ|?",
+        "JP|?",
         "DE|?",
-        "FR|?",
-        "ZZ|?",
-        "JP|?",
-        "JP|?",
-        "ZZ|?",
-        "DE|?"
+        "DE|?",
+        "US|Test : Down"
       ]
     },
     {
@@ -314,21 +314,21 @@
         "JP|?",
         "DE|?",
         "DE|?",
-        "JP|?",
-        "DE|?",
-        "ZZ|?",
         "US|WEST",
+        "DE|?",
+        "DE|?",
         "JP|?",
+        "FR|WEST",
         "FR|WEST",
         "US|WEST",
         "ZZ|?",
+        "ZZ|?",
+        "JP|?",
+        "ZZ|?",
+        "JP|?",
         "DE|?",
-        "FR|WEST",
-        "ZZ|?",
-        "JP|?",
-        "JP|?",
-        "ZZ|?",
-        "DE|?"
+        "DE|?",
+        "US|WEST"
       ]
     },
     {
@@ -346,21 +346,21 @@
         "JP|?",
         "DE|?",
         "DE|?",
-        "JP|?",
-        "DE|?",
-        "ZZ|X-706",
         "US|USD",
+        "DE|?",
+        "DE|?",
         "JP|?",
+        "FR|?",
         "FR|?",
         "US|USD",
         "ZZ|X-458",
-        "DE|?",
-        "FR|?",
+        "ZZ|X-722",
+        "JP|?",
         "ZZ|X-206",
         "JP|?",
-        "JP|?",
-        "ZZ|X-869",
-        "DE|?"
+        "DE|?",
+        "DE|?",
+        "US|USD"
       ]
     },
     {
@@ -384,25 +384,25 @@
       "name": "switch-branch-draws-over-its-own-rows",
       "description": "A branch's own list is dealt down the rows that chose it, in the order of the file. Built over the whole run, or numbered any other way, it puts values on the wrong rows, which the counts cannot show and which made engine 1 and engine 3 answer differently from one seed. That is what this case exists to catch, so compare it row for row.",
       "config": "<tdc><env count=\"8\" seed=\"switch-branch-order\" local=\"en\" mode=\"memory\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\" percent=\"50,50\"/></sequence><switch name=\"N\" on=\"G\"><case is=\"M\"><gen type=\"text\" value=\"a,b,c,d\"/></case><case is=\"F\"><gen type=\"text\" value=\"w,x,y,z\"/></case></switch></env><block><line><data>${{G}}-${{N}}</data></line></block></tdc>",
-      "expected": ["F-w", "F-z", "M-b", "M-a", "M-a", "F-y", "M-a", "F-y"]
+      "expected": ["F-w", "F-z", "M-b", "M-a", "M-b", "F-y", "M-a", "F-y"]
     },
     {
       "name": "switch-multi-key-branch-percent-is-exact",
-      "description": "A percentage inside a multi-key branch is a quota over the rows of THAT UNION, counted in the order of the file: 33% of the nine US/CA/MX rows is exactly three. Every engine deals it. The streaming engines used to refuse this branch and the router sent the whole config to memory.",
+      "description": "A percentage inside a multi-key branch is a quota over the rows of THAT UNION, counted in the order of the file: 33% of the ten US/CA/MX rows is three of them. Every engine deals it. The streaming engines used to refuse this branch and the router sent the whole config to memory.",
       "config": "<tdc><env count=\"12\" seed=\"switch-multikey\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"US,CA,MX,DE\" percent=\"25,25,25,25\"/></sequence><switch name=\"D\" on=\"G\"><case is=\"US|CA|MX\"><mix percent=\"33,67\"><case><data>near</data></case><case><data>far</data></case></mix></case><default><data>eu</data></default></switch></env><block><line><data>${{G}}-${{D}}</data></line></block></tdc>",
       "expected": [
         "US-far",
         "MX-far",
         "US-far",
         "DE-eu",
-        "CA-far",
+        "US-far",
         "MX-near",
         "CA-far",
+        "MX-near",
         "DE-eu",
-        "DE-eu",
-        "CA-near",
+        "CA-far",
         "MX-far",
-        "US-far"
+        "US-near"
       ]
     },
     {
@@ -420,8 +420,8 @@
         "female/north=FN",
         "female/north=FN",
         "male/south=M",
-        "female/north=FN",
-        "female/north=FN"
+        "male/south=M",
+        "female/south=FS"
       ]
     },
     {
@@ -439,8 +439,8 @@
         "US|invoice-SalesTax",
         "US|receipt",
         "EU|receipt",
-        "EU|receipt",
-        "EU|invoice-VAT"
+        "EU|invoice-VAT",
+        "EU|receipt"
       ]
     },
     {
@@ -452,7 +452,7 @@
         "GAMMA South",
         "Alpha North",
         "Beta North",
-        "Gamma North",
+        "Beta North",
         "GAMMA South"
       ]
     },
@@ -473,13 +473,13 @@
       "name": "a-repeat-in-a-switch-branch-repeats-on-the-in-memory-engine",
       "description": "A <gen repeat=> inside a <switch> branch, on engine 1. The four ports' in-memory engines applied repeat= only at the top of a sequence and printed one value a row, while their streaming engines and the reference printed the list.",
       "config": "<tdc><env engine=\"1\" count=\"6\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"x,y\"/></sequence><switch name=\"L\" on=\"G\"><case is=\"x\"><gen type=\"text\" value=\"a,b,c,d,e\" repeat=\"1..3\" separator=\";\" distinct=\"true\"/></case><default><gen type=\"text\" value=\"p,q,r,s\" repeat=\"2\" separator=\";\"/></default></switch></env><block><line><data>${{G}} ${{L}}</data></line></block></tdc>",
-      "expected": ["x d;b", "y s;p", "y q;q", "y r;s", "x b", "x c"]
+      "expected": ["x d;b", "y s;p", "y q;p", "y r;s", "x b", "x c"]
     },
     {
       "name": "a-repeat-in-a-mix-case-repeats-on-the-in-memory-engine",
       "description": "The same for a <mix> case.",
       "config": "<tdc><env count=\"5\" seed=\"s\" local=\"en\" engine=\"1\"><mix name=\"L\" percent=\"60,40\"><case><gen type=\"text\" value=\"a,b,c\" repeat=\"2\" separator=\";\"/></case><case><gen type=\"number\" value=\"1..9\" repeat=\"1..3\" separator=\";\"/></case></mix></env><block><line><data>${{L}}</data></line></block></tdc>",
-      "expected": ["b;a", "a;b", "c;a", "5;1", "c;c"]
+      "expected": ["a;a", "a;b", "c;a", "5;1", "c;c"]
     },
     {
       "name": "a-repeat-in-a-switch-branch-inside-a-pool-repeats",
@@ -497,13 +497,13 @@
         "3,110.4,0,true,a,5,20",
         "4,112.0,112.0,false,b,,30",
         "5,110.4,110.4,false,a,5,40",
-        "6,106.0,106.0,false,a,3,x",
+        "6,106.0,0,true,a,3,x",
         "7,100.0,100.0,false,a,0,60",
         "8,94.0,0,true,b,,70",
         "9,89.6,89.6,false,b,,x",
         "10,88.0,88.0,false,a,-6,90",
         "11,89.6,89.6,false,a,-5,100",
-        "12,94.0,94.0,false,b,,110"
+        "12,94.0,94.0,false,b,,x"
       ]
     },
     {

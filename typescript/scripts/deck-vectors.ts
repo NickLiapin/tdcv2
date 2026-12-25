@@ -104,13 +104,23 @@ const RESCALE: readonly (readonly number[])[] = [
 ];
 
 /*
- * One window dealt evenly: every place of the small ones, and of the large ones the places on
- * either side of a ten, a hundred and a thousand, and the last rows, which take the odd cards.
- * A size that divides into tenths all the way (1,000), at no level (1,237), only at the first
- * (250); thousandths long enough to be walked (from 12,345 up), to the heaviest window; and keys
- * with the top bit set and clear.
+ * One window dealt evenly: every place of the small ones, whose last cards come in every number
+ * from one to nine; of the large ones the places on either side of a ten, a hundred and a
+ * thousand, and the last rows, which take the odd cards. A size that divides into tenths all the
+ * way (1,000), at no level (1,237), only at the first (250); thousandths of more than ten cards
+ * (from 12,345 up), to the heaviest window; and keys with the top bit set and clear.
  */
 const EVEN_SLOTS = [
+  { n: 10, key: 11 },
+  { n: 20, key: 12 },
+  { n: 30, key: 0x80000013 },
+  { n: 40, key: 14 },
+  { n: 50, key: 0x80000015 },
+  { n: 60, key: 16 },
+  { n: 70, key: 0x80000017 },
+  { n: 80, key: 18 },
+  { n: 90, key: 19 },
+  { n: 96, key: 20 },
   { n: 100, key: 0 },
   { n: 100, key: 0xffffffff },
   { n: 125, key: 123456789 },
@@ -135,7 +145,7 @@ const DECKS: readonly { weights: readonly number[]; seed: string; stream: string
   { weights: decimalWeights([0.5, 1.25]), seed: '7', stream: 'City' },
   { weights: [13, 7, 1], seed: 'pack', stream: 'Name' },
   { weights: [2 ** 40, 2 ** 41 + 1, 7], seed: 'big', stream: 'Heavy' },
-  // Dealt evenly: a second card of one value is enough. Shuffled whole: no value has one.
+  // Dealt evenly: a second card of one value is enough. Shuffled whole: more than a hundred values, one card each.
   { weights: [2, ...equalWeights(148)], seed: 's', stream: 'Almost' },
   { weights: equalWeights(150), seed: 's', stream: 'Long' },
 ];

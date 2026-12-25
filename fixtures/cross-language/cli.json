@@ -1618,7 +1618,7 @@
       },
       "argv": ["{dir}/a.tdc"],
       "exit": 0,
-      "stdout": "Kyiv\nLima\nOslo\nOslo\n"
+      "stdout": "Kyiv\nOslo\nOslo\nOslo\n"
     },
     {
       "name": "a CSV column that is not in the header row",
@@ -2452,7 +2452,7 @@
       },
       "argv": ["{dir}/split.tdc", "--jobs", "4"],
       "exit": 0,
-      "stdout": "id,g,n\n1,M,364\n2,M,660\n3,F,411\n4,M,995\n5,M,911\n6,F,254\n7,M,411\n8,M,956\n9,F,84\n10,F,936\n11,F,993\n12,F,248\n13,M,359\n14,M,258\n15,F,805\n16,M,607\n17,F,614\n18,M,387\n19,M,729\n20,M,619\n21,F,446\n22,M,593\n23,M,306\n24,M,654\n25,M,806\n26,M,172\n27,F,114\n28,M,126\n29,F,584\n30,F,208\n31,M,694\n32,F,960\n33,F,189\n34,M,740\n35,M,423\n36,F,162\n37,M,479\n38,M,852\n39,M,586\n40,F,226\n",
+      "stdout": "id,g,n\n1,M,364\n2,M,660\n3,F,411\n4,M,995\n5,M,911\n6,F,254\n7,M,411\n8,M,956\n9,F,84\n10,F,936\n11,F,993\n12,M,248\n13,M,359\n14,F,258\n15,M,805\n16,F,607\n17,M,614\n18,F,387\n19,M,729\n20,M,619\n21,F,446\n22,F,593\n23,M,306\n24,M,654\n25,M,806\n26,M,172\n27,M,114\n28,M,126\n29,F,584\n30,F,208\n31,F,694\n32,M,960\n33,F,189\n34,F,740\n35,M,423\n36,M,162\n37,M,479\n38,M,852\n39,F,586\n40,M,226\n",
       "stderr": ""
     },
     {
@@ -2657,7 +2657,7 @@
       },
       "argv": ["{dir}/a.tdc", "--jobs", "2"],
       "exit": 0,
-      "stdout": "b c\nb a\na b\nc b\na c\nb a\nb a\nc b\n"
+      "stdout": "b a\nb a\na b\nc b\na c\nb a\nb a\nc a\n"
     },
     {
       "name": "check names the engine that builds a <distinct> over a <switch>",
@@ -2678,7 +2678,7 @@
       },
       "argv": ["{dir}/a.tdc", "--jobs", "2"],
       "exit": 0,
-      "stdout": "q c b\nq b a\nq c b\np a b\nq b c\np a c\np a b\np a b\n"
+      "stdout": "q c b\nq b a\nq c b\np a b\nq b c\np a b\np a b\np a c\n"
     },
     {
       "name": "check names the engine that builds a unique counter",
@@ -2821,7 +2821,7 @@
       },
       "argv": ["{dir}/a.tdc", "--jobs", "3"],
       "exit": 0,
-      "stdout": "warm red warm red red,red,orange\nwarm red warm orange orange,red,yellow\nwarm orange warm yellow orange\ncold blue warm red blue\nwarm red warm red red,red\ncold blue warm orange grey,blue\nwarm red warm red red,orange\ncold grey warm orange grey,green\ncold blue warm red blue,blue,blue\ncold blue warm red green\ncold green warm red green\nwarm yellow warm red orange,orange\nwarm red warm yellow red\ncold green warm red blue,blue,grey\nwarm orange warm orange red,red,red\ncold green warm orange green,grey\nwarm red warm red yellow,red,red\nwarm orange warm red orange,red,red\ncold blue warm red blue,blue\ncold grey warm orange green\ncold blue warm orange blue,green,blue\ncold blue warm orange blue,grey\nwarm orange warm red red\ncold blue warm red blue,green,blue\n"
+      "stdout": "warm red warm red red,red,orange\nwarm red warm orange orange,red,yellow\nwarm orange warm yellow orange\ncold blue warm red blue\nwarm red warm red red,red\ncold blue warm orange grey,blue\nwarm red warm red red,red\ncold grey warm orange grey,green\ncold blue warm red blue,blue,blue\ncold blue warm red green\nwarm yellow warm red red\nwarm red warm yellow red,orange\ncold green warm orange green\nwarm orange warm red red,yellow,orange\ncold green warm red blue,grey,green\ncold green warm red green,blue\nwarm red warm red red,red,orange\ncold blue warm red grey,blue,green\ncold grey warm orange blue\nwarm orange warm orange red\ncold grey warm red blue,grey,blue\ncold blue warm orange green,green\ncold grey warm red blue\nwarm orange warm red red,orange,yellow\n"
     },
     {
       "name": "check names the engine that builds a weighted row beside a literal",
@@ -3420,7 +3420,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "Riverside\nSalem\nSalem\nRiverside\nRiverside\nRiverside\nRiverside\nRiverside\n"
+      "stdout": "Riverside\nSalem\nRiverside\nRiverside\nRiverside\nRiverside\nRiverside\nRiverside\n"
     },
     {
       "name": "a pack header may name a plain list file",
@@ -4072,7 +4072,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "b-b\nb\na-a-b\na-a\na\nb-a\n"
+      "stdout": "b-b\nb\na-a-b\na-a\na\nb-b\n"
     },
     {
       "name": "a pack body may hold a switch",
@@ -4084,7 +4084,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "mA\nmA\nf-\nf-\nmC\nf-\nmB\nf-\nmB\nf-\nf-\nf-\nmA\nmA\nf-\nmA\nmC\nf-\nmB\nf-\n"
+      "stdout": "mA\nmA\nf-\nf-\nmC\nf-\nmB\nf-\nmB\nf-\nmA\nmA\nf-\nmA\nmC\nmB\nf-\nf-\nf-\nf-\n"
     },
     {
       "name": "a pack body may hold a mix",
@@ -4096,7 +4096,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "mC\nmm\nfA\nff\nmm\nfB\nmm\nfA\nmA\nfC\nfB\nfA\nmB\nmA\nff\nmA\nmm\nff\nmm\nfA\n"
+      "stdout": "mC\nmm\nfA\nff\nmm\nfB\nmm\nfA\nmA\nfC\nmm\nmB\nff\nmA\nmm\nmB\nfA\nff\nfA\nfB\n"
     },
     {
       "name": "a pack body may hold if= branches",
@@ -4108,7 +4108,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "mC\nmB\nf-\nf-\nmA\nf-\nmA\nf-\nmB\nf-\nf-\nf-\nmA\nmA\nf-\nmC\nmA\nf-\nmB\nf-\n"
+      "stdout": "mC\nmB\nf-\nf-\nmA\nf-\nmA\nf-\nmB\nf-\nmA\nmA\nf-\nmC\nmA\nmB\nf-\nf-\nf-\nf-\n"
     },
     {
       "name": "a pack body may hold a joined value",
@@ -4120,7 +4120,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "mB!7\nmC!1\nfA!3\nfB!4\nmA!6\nfA!3\nmC!6\nfA!2\nmA!6\nfB!3\nfA!6\nfC!7\nmA!6\nmA!8\nfB!7\nmC!3\nmB!6\nfA!9\nmA!2\nfB!5\n"
+      "stdout": "mB!7\nmC!1\nfA!3\nfB!4\nmA!6\nfA!3\nmC!6\nfA!2\nmA!6\nfB!3\nmB!6\nmC!7\nfA!6\nmA!8\nmA!7\nmA!3\nfC!6\nfA!9\nfB!2\nfB!5\n"
     },
     {
       "name": "a pack body may hold a joined value with a share",
@@ -4132,7 +4132,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "mA!\nmB!\nfA!\nfA!\nmA!\nfA!\nmB!\nfA!\nmA!\nfA!\nfA!\nfB!\nmA!\nmA!\nfA!\nmB!\nmA!\nfA!\nmA!\nfA!\n"
+      "stdout": "mA!\nmB!\nfA!\nfA!\nmA!\nfA!\nmB!\nfA!\nmA!\nfA!\nmA!\nmB!\nfA!\nmA!\nmA!\nmA!\nfB!\nfA!\nfA!\nfA!\n"
     },
     {
       "name": "a pack body may hold a child of another sequence",
@@ -4144,7 +4144,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "mC\nmA\nf\nf\nmB\nf\nmA\nf\nmA\nf\nf\nf\nmB\nmC\nf\nmB\nmA\nf\nmA\nf\n"
+      "stdout": "mC\nmA\nf\nf\nmB\nf\nmA\nf\nmA\nf\nmB\nmC\nf\nmB\nmA\nmA\nf\nf\nf\nf\n"
     },
     {
       "name": "a weighted list drawn by a bare address keeps its shares inside a pack",
@@ -4167,7 +4167,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "US5\nRU3\nRU2\nRU1\nRU2\nRU6\nRU4\nRU8\nUS4\nUS0\nRU9\nRU1\nRU2\nUS5\nRU1\nUS1\nUS6\nRU1\nRU4\nRU0\n"
+      "stdout": "US5\nRU3\nRU2\nRU1\nRU2\nRU6\nRU4\nRU8\nUS4\nUS0\nRU9\nRU1\nRU2\nRU5\nRU1\nRU1\nUS6\nRU1\nUS4\nUS0\n"
     },
     {
       "name": "<valid> keeps the share of a weighted list beside it",
@@ -4178,7 +4178,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "A 4\nA 5\nB 5\nA 6\nA 2\nA 1\nB 6\nB 2\nA 3\nB 4\nA 3\nA 2\nB 3\nB 2\nA 2\nA 0\nA 1\nB 4\nA 5\nB 5\nA 6\nA 4\nA 4\nB 2\nB 0\nB 4\nB 3\nA 0\nA 0\nA 1\nA 6\nB 4\nB 4\nA 2\nB 2\nA 6\nA 6\nB 2\nA 3\nA 2\nB 2\nA 6\nB 4\nA 2\nA 4\nA 2\nB 1\nB 0\nA 1\nA 1\nA 1\nA 5\nA 4\nA 3\nB 0\nB 5\nB 0\nA 6\nA 0\nB 1\nA 1\nA 3\nB 4\nA 3\nB 5\nB 0\nA 5\nA 6\nA 2\nB 3\nA 2\nA 1\nA 2\nB 3\nA 4\nB 5\nB 1\nA 6\nB 6\nA 0\nB 2\nB 3\nA 3\nB 3\nA 6\nA 4\nA 5\nB 3\nA 1\nA 2\nA 6\nB 4\nA 3\nA 1\nA 5\nA 0\nB 0\nA 0\nB 2\nB 1\n"
+      "stdout": "A 4\nA 5\nB 5\nA 6\nA 2\nA 1\nB 6\nB 2\nA 3\nB 4\nA 3\nB 2\nB 3\nA 2\nA 2\nA 0\nA 1\nB 4\nA 5\nB 5\nA 6\nB 4\nA 4\nB 2\nA 0\nA 4\nA 3\nB 0\nA 0\nB 1\nB 6\nA 4\nA 4\nA 2\nB 2\nA 6\nA 6\nB 2\nA 3\nB 2\nA 2\nA 6\nB 4\nB 2\nB 4\nA 2\nA 1\nA 0\nA 1\nB 1\nB 1\nA 5\nA 4\nB 3\nA 0\nB 5\nB 0\nA 6\nA 0\nA 1\nA 1\nB 3\nB 4\nA 3\nB 5\nA 0\nA 5\nA 6\nA 2\nB 3\nA 2\nB 1\nA 2\nA 3\nA 4\nA 5\nB 1\nB 6\nB 6\nA 0\nA 2\nA 3\nB 3\nB 3\nA 6\nA 4\nA 5\nA 3\nB 1\nB 2\nA 6\nA 4\nB 3\nA 1\nA 5\nB 0\nA 0\nB 0\nA 2\nB 1\n"
     },
     {
       "name": "<valid> keeps the share of a mix beside it",
@@ -4189,7 +4189,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "7 4\n5 5\n4 5\n5 6\n5 2\n5 1\n5 6\n8 2\n5 3\n5 4\n5 3\n5 2\n5 3\n9 2\n5 2\n5 0\n9 1\n7 4\n2 5\n5 5\n4 6\n5 4\n5 4\n5 2\n2 0\n5 4\n5 3\n5 0\n1 0\n5 1\n5 6\n5 4\n5 4\n5 2\n9 2\n8 6\n4 6\n5 2\n5 3\n5 2\n5 2\n5 6\n5 4\n7 2\n5 4\n5 2\n8 1\n5 0\n4 1\n6 1\n6 1\n8 5\n4 4\n5 3\n5 0\n5 5\n5 0\n5 6\n5 0\n8 1\n5 1\n5 3\n5 4\n5 3\n5 5\n2 0\n6 5\n3 6\n5 2\n5 3\n7 2\n5 1\n5 2\n5 3\n5 4\n4 5\n7 1\n1 6\n5 6\n5 0\n7 2\n5 3\n5 3\n1 3\n5 6\n8 4\n5 5\n5 3\n5 1\n5 2\n8 6\n5 4\n5 3\n5 1\n6 5\n5 0\n9 0\n8 0\n5 2\n5 1\n"
+      "stdout": "7 4\n5 5\n4 5\n5 6\n5 2\n5 1\n5 6\n8 2\n5 3\n5 4\n5 3\n5 2\n6 3\n9 2\n5 2\n5 0\n5 1\n5 4\n2 5\n5 5\n5 6\n5 4\n5 4\n3 2\n2 0\n5 4\n5 3\n5 0\n5 0\n6 1\n5 6\n5 4\n9 4\n5 2\n5 2\n5 6\n5 6\n5 2\n5 3\n7 2\n5 2\n5 6\n5 4\n5 2\n8 4\n4 2\n5 1\n5 0\n5 1\n6 1\n6 1\n8 5\n5 4\n5 3\n5 0\n5 5\n9 0\n1 6\n5 0\n5 1\n5 1\n5 3\n5 4\n2 3\n5 5\n5 0\n6 5\n5 6\n2 2\n4 3\n5 2\n6 1\n5 2\n5 3\n5 4\n4 5\n5 1\n1 6\n9 6\n5 0\n7 2\n2 3\n5 3\n5 3\n5 6\n5 4\n2 5\n8 3\n5 1\n5 2\n8 6\n5 4\n5 3\n5 1\n5 5\n5 0\n9 0\n8 0\n1 2\n5 1\n"
     },
     {
       "name": "<valid> keeps the share of a switch beside it",
@@ -4200,7 +4200,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "mB 4\nmA 5\nf- 5\nf- 6\nmB 2\nf- 1\nmA 6\nf- 2\nmA 3\nf- 4\nf- 3\nf- 2\nmB 3\nmA 2\nf- 2\nmA 0\nmB 1\nf- 4\nmA 5\nf- 5\nmA 6\nmB 4\nf- 4\nmB 2\nmA 0\nf- 4\nf- 3\nf- 0\nf- 0\nmB 1\nmA 6\nmA 4\nmA 4\nf- 2\nf- 2\nf- 6\nmB 6\nf- 2\nf- 3\nmA 2\nf- 2\nf- 6\nf- 4\nmB 2\nmA 4\nf- 2\nmA 1\nf- 0\nmA 1\nmA 1\nmB 1\nmA 5\nmB 4\nf- 3\nf- 0\nf- 5\nmA 0\nmB 6\nf- 0\nf- 1\nmB 1\nf- 3\nf- 4\nmA 3\nf- 5\nmA 0\nf- 5\nmB 6\nmA 2\nf- 3\nf- 2\nmB 1\nf- 2\nmA 3\nf- 4\nf- 5\nmB 1\nf- 6\nmA 6\nmA 0\nmB 2\nmA 3\nf- 3\nf- 3\nmB 6\nf- 4\nf- 5\nmA 3\nmA 1\nf- 2\nf- 6\nmA 4\nmA 3\nf- 1\nf- 5\nmA 0\nmB 0\nf- 0\nmB 2\nf- 1\n"
+      "stdout": "mB 4\nmA 5\nf- 5\nf- 6\nmB 2\nf- 1\nmA 6\nf- 2\nmA 3\nf- 4\nmB 3\nmA 2\nf- 3\nmA 2\nmB 2\nmA 0\nf- 1\nf- 4\nf- 5\nf- 5\nmB 6\nmA 4\nmA 4\nf- 2\nmB 0\nf- 4\nmA 3\nf- 0\nf- 0\nf- 1\nmA 6\nf- 4\nf- 4\nmA 2\nf- 2\nf- 6\nmA 6\nf- 2\nmB 3\nmB 2\nf- 2\nmB 6\nf- 4\nmA 2\nmA 4\nf- 2\nmA 1\nf- 0\nf- 1\nmB 1\nmA 1\nmA 5\nmB 4\nmA 3\nf- 0\nmB 5\nf- 0\nf- 6\nf- 0\nf- 1\nmA 1\nmB 3\nmB 4\nf- 3\nmB 5\nf- 0\nf- 5\nf- 6\nf- 2\nmA 3\nmA 2\nmA 1\nf- 2\nf- 3\nf- 4\nf- 5\nmA 1\nf- 6\nmA 6\nmB 0\nf- 2\nmB 3\nf- 3\nf- 3\nf- 6\nmA 4\nmA 5\nmB 3\nf- 1\nmB 2\nf- 6\nmA 4\nmB 3\nf- 1\nf- 5\nmA 0\nf- 0\nf- 0\nmA 2\nmA 1\n"
     },
     {
       "name": "<valid> keeps the share of a compound sequence beside it",
@@ -4211,7 +4211,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "By 4\nAy 5\nAx 5\nBy 6\nAy 2\nBx 1\nBx 6\nAy 2\nAx 3\nAx 4\nAy 3\nAx 2\nBx 3\nAy 2\nAy 2\nBy 0\nBy 1\nBx 4\nAx 5\nAx 5\nBy 6\nBy 4\nAx 4\nBy 2\nAx 0\nAy 4\nBx 3\nAy 0\nAx 0\nAx 1\nBy 6\nAx 4\nBy 4\nAy 2\nBx 2\nAy 6\nBx 6\nAx 2\nAy 3\nAx 2\nBx 2\nAy 6\nBx 4\nBy 2\nAx 4\nAy 2\nBx 1\nAx 0\nAy 1\nAy 1\nAx 1\nAx 5\nAx 4\nBy 3\nAy 0\nAy 5\nBy 0\nAy 6\nBx 0\nBx 1\nAx 1\nAx 3\nBy 4\nBy 3\nBx 5\nAx 0\nAy 5\nAx 6\nBy 2\nAy 3\nBy 2\nAx 1\nAy 2\nBx 3\nAx 4\nBx 5\nAy 1\nBy 6\nAy 6\nAx 0\nBy 2\nBx 3\nBx 3\nAx 3\nAx 6\nBy 4\nAy 5\nAx 3\nAy 1\nAy 2\nAy 6\nBx 4\nBx 3\nBy 1\nAx 5\nAy 0\nAy 0\nAx 0\nAx 2\nBy 1\n"
+      "stdout": "By 4\nAy 5\nAx 5\nBy 6\nAy 2\nBx 1\nBx 6\nAy 2\nAx 3\nAx 4\nAy 3\nAx 2\nAy 3\nAx 2\nBx 2\nBy 0\nBx 1\nAy 4\nBy 5\nAx 5\nBx 6\nBy 4\nAx 4\nAx 2\nAy 0\nAy 4\nBy 3\nAy 0\nBx 0\nAx 1\nBy 6\nAx 4\nAx 4\nBx 2\nAy 2\nAy 6\nAy 6\nBx 2\nAy 3\nBx 2\nAy 2\nBy 6\nBx 4\nAy 2\nAx 4\nAx 2\nBy 1\nAx 0\nAy 1\nBx 1\nBy 1\nBy 5\nAy 4\nAy 3\nAx 0\nAx 5\nAy 0\nAx 6\nBx 0\nBx 1\nBy 1\nBy 3\nAy 4\nBx 3\nBx 5\nAy 0\nAx 5\nAx 6\nAy 2\nAx 3\nBy 2\nAy 1\nAy 2\nAx 3\nAy 4\nAx 5\nBx 1\nBx 6\nAx 6\nBy 0\nAx 2\nAx 3\nBx 3\nAx 3\nAy 6\nBy 4\nBy 5\nAy 3\nAx 1\nBy 2\nBy 6\nAy 4\nAy 3\nBx 1\nAx 5\nBy 0\nBx 0\nAx 0\nAx 2\nAy 1\n"
     },
     {
       "name": "<valid> keeps the share of if= branches beside it",
@@ -4222,7 +4222,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "mB 4\nmA 5\nf- 5\nf- 6\nmA 2\nf- 1\nmA 6\nf- 2\nmB 3\nf- 4\nf- 3\nf- 2\nmA 3\nmB 2\nf- 2\nmA 0\nmB 1\nf- 4\nmA 5\nf- 5\nmA 6\nmA 4\nf- 4\nmB 2\nmA 0\nf- 4\nf- 3\nf- 0\nf- 0\nmA 1\nmA 6\nmA 4\nmB 4\nf- 2\nf- 2\nf- 6\nmB 6\nf- 2\nf- 3\nmB 2\nf- 2\nf- 6\nf- 4\nmA 2\nmA 4\nf- 2\nmA 1\nf- 0\nmB 1\nmA 1\nmA 1\nmB 5\nmB 4\nf- 3\nf- 0\nf- 5\nmB 0\nmA 6\nf- 0\nf- 1\nmA 1\nf- 3\nf- 4\nmA 3\nf- 5\nmB 0\nf- 5\nmA 6\nmB 2\nf- 3\nf- 2\nmA 1\nf- 2\nmA 3\nf- 4\nf- 5\nmB 1\nf- 6\nmA 6\nmB 0\nmA 2\nmB 3\nf- 3\nf- 3\nmA 6\nf- 4\nf- 5\nmB 3\nmB 1\nf- 2\nf- 6\nmA 4\nmA 3\nf- 1\nf- 5\nmA 0\nmA 0\nf- 0\nmB 2\nf- 1\n"
+      "stdout": "mB 4\nmA 5\nf- 5\nf- 6\nmA 2\nf- 1\nmA 6\nf- 2\nmB 3\nf- 4\nmA 3\nmB 2\nf- 3\nmA 2\nmB 2\nmA 0\nf- 1\nf- 4\nf- 5\nf- 5\nmA 6\nmA 4\nmB 4\nf- 2\nmA 0\nf- 4\nmB 3\nf- 0\nf- 0\nf- 1\nmA 6\nf- 4\nf- 4\nmA 2\nf- 2\nf- 6\nmB 6\nf- 2\nmB 3\nmA 2\nf- 2\nmB 6\nf- 4\nmA 2\nmA 4\nf- 2\nmB 1\nf- 0\nf- 1\nmA 1\nmB 1\nmB 5\nmA 4\nmA 3\nf- 0\nmA 5\nf- 0\nf- 6\nf- 0\nf- 1\nmA 1\nmB 3\nmB 4\nf- 3\nmA 5\nf- 0\nf- 5\nf- 6\nf- 2\nmA 3\nmA 2\nmA 1\nf- 2\nf- 3\nf- 4\nf- 5\nmA 1\nf- 6\nmB 6\nmB 0\nf- 2\nmB 3\nf- 3\nf- 3\nf- 6\nmA 4\nmA 5\nmB 3\nf- 1\nmB 2\nf- 6\nmA 4\nmA 3\nf- 1\nf- 5\nmA 0\nf- 0\nf- 0\nmB 2\nmA 1\n"
     },
     {
       "name": "<valid> keeps the share of a joined value beside it",
@@ -4233,7 +4233,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "A! 4\nA! 5\nA! 5\nB! 6\nA! 2\nA! 1\nB! 6\nB! 2\nA! 3\nB! 4\nA! 3\nB! 2\nB! 3\nA! 2\nB! 2\nB! 0\nA! 1\nA! 4\nA! 5\nA! 5\nA! 6\nA! 4\nB! 4\nB! 2\nA! 0\nB! 4\nA! 3\nA! 0\nB! 0\nA! 1\nA! 6\nA! 4\nB! 4\nA! 2\nB! 2\nA! 6\nA! 6\nA! 2\nB! 3\nB! 2\nB! 2\nA! 6\nA! 4\nB! 2\nB! 4\nB! 2\nA! 1\nA! 0\nA! 1\nA! 1\nB! 1\nB! 5\nA! 4\nB! 3\nA! 0\nA! 5\nA! 0\nB! 6\nA! 0\nA! 1\nB! 1\nA! 3\nA! 4\nB! 3\nB! 5\nA! 0\nB! 5\nA! 6\nA! 2\nA! 3\nA! 2\nA! 1\nB! 2\nA! 3\nA! 4\nA! 5\nB! 1\nB! 6\nA! 6\nB! 0\nB! 2\nA! 3\nA! 3\nA! 3\nB! 6\nA! 4\nA! 5\nB! 3\nB! 1\nA! 2\nB! 6\nA! 4\nB! 3\nA! 1\nA! 5\nA! 0\nB! 0\nA! 0\nB! 2\nA! 1\n"
+      "stdout": "A! 4\nA! 5\nA! 5\nB! 6\nA! 2\nA! 1\nB! 6\nB! 2\nA! 3\nB! 4\nB! 3\nA! 2\nA! 3\nA! 2\nA! 2\nB! 0\nA! 1\nB! 4\nA! 5\nB! 5\nA! 6\nA! 4\nB! 4\nA! 2\nA! 0\nA! 4\nB! 3\nA! 0\nB! 0\nB! 1\nA! 6\nB! 4\nA! 4\nA! 2\nB! 2\nA! 6\nB! 6\nA! 2\nB! 3\nA! 2\nA! 2\nB! 6\nA! 4\nA! 2\nB! 4\nB! 2\nA! 1\nA! 0\nA! 1\nB! 1\nA! 1\nA! 5\nB! 4\nA! 3\nA! 0\nA! 5\nA! 0\nB! 6\nB! 0\nB! 1\nB! 1\nA! 3\nA! 4\nB! 3\nA! 5\nA! 0\nB! 5\nA! 6\nB! 2\nA! 3\nA! 2\nA! 1\nA! 2\nB! 3\nA! 4\nB! 5\nB! 1\nA! 6\nA! 6\nB! 0\nB! 2\nA! 3\nB! 3\nB! 3\nA! 6\nA! 4\nA! 5\nA! 3\nA! 1\nB! 2\nA! 6\nA! 4\nB! 3\nA! 1\nB! 5\nB! 0\nB! 0\nA! 0\nA! 2\nA! 1\n"
     },
     {
       "name": "<valid> that reads the share draws the other sequence again",
@@ -4244,7 +4244,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "740\n505\n492\n560\n527\n516\n560\n874\n538\n549\n538\n527\n538\n920\n527\n582\n975\n740\n257\n571\n492\n549\n549\n571\n202\n571\n571\n571\n101\n516\n560\n549\n549\n527\n920\n863\n492\n527\n593\n527\n593\n560\n549\n729\n549\n527\n896\n505\n415\n617\n617\n885\n481\n538\n505\n560\n505\n593\n505\n819\n516\n538\n549\n593\n527\n202\n650\n369\n527\n538\n729\n516\n527\n593\n582\n459\n718\n189\n560\n505\n729\n538\n538\n134\n560\n874\n549\n538\n582\n527\n874\n549\n538\n516\n672\n505\n909\n808\n527\n516\n"
+      "stdout": "740\n505\n492\n560\n527\n516\n560\n874\n538\n549\n538\n527\n639\n920\n527\n582\n516\n549\n257\n571\n593\n549\n549\n358\n202\n571\n571\n571\n505\n617\n560\n549\n942\n527\n527\n560\n593\n527\n593\n729\n593\n560\n549\n527\n841\n426\n593\n505\n516\n617\n617\n885\n582\n538\n505\n560\n909\n123\n505\n516\n516\n538\n549\n290\n549\n505\n650\n560\n224\n437\n527\n617\n527\n593\n582\n459\n516\n189\n964\n505\n729\n235\n538\n538\n560\n571\n257\n830\n582\n527\n874\n549\n538\n516\n571\n505\n909\n808\n123\n516\n"
     },
     {
       "name": "<valid> that never accepts one value of a share leaves its rows to the others",
@@ -4255,7 +4255,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "1\n1\n2\n1\n1\n1\n2\n2\n1\n1\n1\n1\n2\n2\n1\n1\n1\n2\n1\n2\n1\n1\n1\n2\n2\n1\n2\n1\n1\n1\n1\n1\n2\n1\n2\n1\n1\n2\n1\n1\n2\n1\n2\n1\n1\n1\n2\n2\n1\n1\n1\n1\n1\n1\n2\n2\n2\n1\n1\n2\n1\n1\n2\n1\n1\n2\n1\n1\n1\n2\n1\n1\n1\n2\n1\n1\n2\n1\n2\n1\n1\n2\n1\n2\n1\n1\n1\n2\n1\n1\n1\n2\n1\n1\n1\n1\n2\n1\n1\n2\n"
+      "stdout": "1\n1\n2\n1\n1\n1\n2\n2\n1\n1\n1\n2\n2\n1\n1\n1\n1\n2\n1\n2\n1\n2\n1\n1\n1\n1\n1\n2\n1\n2\n1\n1\n1\n1\n2\n1\n1\n2\n1\n2\n1\n1\n2\n2\n2\n1\n1\n1\n1\n2\n2\n1\n1\n2\n1\n2\n2\n1\n1\n1\n1\n2\n1\n1\n2\n1\n1\n1\n1\n2\n1\n2\n1\n1\n1\n1\n2\n2\n1\n1\n1\n1\n2\n2\n1\n1\n1\n1\n1\n2\n1\n1\n2\n1\n1\n1\n1\n2\n1\n2\n"
     },
     {
       "name": "<valid> brings a sequence that reads a redrawn value up to date",
@@ -4266,7 +4266,7 @@
       },
       "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "4 a4 high\n5 b5 high\n5 a5 high\n6 b6 high\n2 a2 low\n1 a1 low\n6 b6 high\n2 a2 low\n3 a3 high\n4 b4 high\n3 a3 high\n2 a2 low\n3 a3 high\n2 a2 low\n2 b2 low\n0 a0 low\n1 b1 low\n4 a4 high\n5 b5 high\n5 b5 high\n6 a6 high\n4 b4 high\n4 b4 high\n2 a2 low\n0 b0 low\n4 b4 high\n3 a3 high\n0 a0 low\n0 a0 low\n1 a1 low\n6 a6 high\n4 a4 high\n4 a4 high\n2 b2 low\n2 b2 low\n6 b6 high\n6 a6 high\n2 a2 low\n3 b3 high\n2 a2 low\n2 a2 low\n6 a6 high\n4 a4 high\n2 a2 low\n4 b4 high\n2 a2 low\n1 a1 low\n0 b0 low\n1 b1 low\n1 b1 low\n1 a1 low\n5 b5 high\n4 b4 high\n3 a3 high\n0 a0 low\n5 a5 high\n0 a0 low\n6 b6 high\n0 a0 low\n1 b1 low\n1 a1 low\n3 b3 high\n4 b4 high\n3 b3 high\n5 a5 high\n0 b0 low\n5 a5 high\n6 a6 high\n2 a2 low\n3 a3 high\n2 a2 low\n1 b1 low\n2 a2 low\n3 a3 high\n4 b4 high\n5 a5 high\n1 b1 low\n6 a6 high\n6 b6 high\n0 a0 low\n2 a2 low\n3 a3 high\n3 a3 high\n3 b3 high\n6 a6 high\n4 b4 high\n5 a5 high\n3 b3 high\n1 a1 low\n2 b2 low\n6 b6 high\n4 a4 high\n3 a3 high\n1 a1 low\n5 a5 high\n0 b0 low\n0 a0 low\n0 b0 low\n2 a2 low\n1 b1 low\n"
+      "stdout": "4 a4 high\n5 b5 high\n5 a5 high\n6 b6 high\n2 a2 low\n1 a1 low\n6 b6 high\n2 a2 low\n3 a3 high\n4 b4 high\n3 a3 high\n2 b2 low\n3 a3 high\n2 a2 low\n2 b2 low\n0 a0 low\n1 b1 low\n4 a4 high\n5 b5 high\n5 a5 high\n6 a6 high\n4 a4 high\n4 b4 high\n2 b2 low\n0 a0 low\n4 b4 high\n3 a3 high\n0 a0 low\n0 b0 low\n1 a1 low\n6 a6 high\n4 b4 high\n4 b4 high\n2 a2 low\n2 a2 low\n6 a6 high\n6 a6 high\n2 a2 low\n3 b3 high\n2 b2 low\n2 b2 low\n6 b6 high\n4 a4 high\n2 b2 low\n4 a4 high\n2 b2 low\n1 a1 low\n0 a0 low\n1 a1 low\n1 a1 low\n1 a1 low\n5 b5 high\n4 b4 high\n3 a3 high\n0 a0 low\n5 b5 high\n0 a0 low\n6 b6 high\n0 a0 low\n1 a1 low\n1 a1 low\n3 a3 high\n4 a4 high\n3 a3 high\n5 b5 high\n0 b0 low\n5 b5 high\n6 a6 high\n2 a2 low\n3 b3 high\n2 a2 low\n1 a1 low\n2 a2 low\n3 a3 high\n4 b4 high\n5 b5 high\n1 a1 low\n6 b6 high\n6 a6 high\n0 b0 low\n2 a2 low\n3 a3 high\n3 a3 high\n3 a3 high\n6 b6 high\n4 b4 high\n5 b5 high\n3 a3 high\n1 a1 low\n2 b2 low\n6 b6 high\n4 a4 high\n3 b3 high\n1 a1 low\n5 a5 high\n0 a0 low\n0 b0 low\n0 a0 low\n2 a2 low\n1 b1 low\n"
     },
     {
       "name": "<valid> keeps a list a list for whoever reads it",
@@ -4386,7 +4386,7 @@
       },
       "argv": ["{dir}/run.tdc", "--engine", "1", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "Fiat 1-1A\nFiat 83-4A\nFord WAK\nFord QGD\nFord 5\nFord 5\nFiat 1-2A\nFord IKN\nFiat 76-5A\nFiat 88-2B\nFord 5\nFord 5\n"
+      "stdout": "Fiat 1-1A\nFiat 83-4A\nFord WAK\nFord QGD\nFord 5\nFord 5\nFiat 1-2A\nFord IKN\nFiat 76-5A\nFiat 88-2B\nFiat 50-5A\nFiat 1-5B\n"
     },
     {
       "name": "an address made of a column that leads to a generator builds each row anew, on engine 2",
@@ -4399,7 +4399,7 @@
       },
       "argv": ["{dir}/run.tdc", "--engine", "2", "--data-path", "{dir}/packs"],
       "exit": 0,
-      "stdout": "Fiat 1-1A\nFiat 83-4A\nFord WAK\nFord QGD\nFord 5\nFord 5\nFiat 1-2A\nFord IKN\nFiat 76-5A\nFiat 88-2B\nFord 5\nFord 5\n"
+      "stdout": "Fiat 1-1A\nFiat 83-4A\nFord WAK\nFord QGD\nFord 5\nFord 5\nFiat 1-2A\nFord IKN\nFiat 76-5A\nFiat 88-2B\nFiat 50-5A\nFiat 1-5B\n"
     },
     {
       "name": "a parameter reaches a pack that keeps a share, on engine 1",

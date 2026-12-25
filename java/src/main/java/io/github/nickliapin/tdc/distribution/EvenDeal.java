@@ -16,10 +16,10 @@ package io.github.nickliapin.tdc.distribution;
  * 20 rows one of each half of a tenth (shares in 5%), every 100 one of each hundredth (shares in
  * 1%), every 1,000 one of each thousandth.
  *
- * <p>A thousandth is met once in a thousand rows. A long window has more than ten cards in it, and
- * those are walked by one step, close to the golden section of their number: however many of them
- * are out, they lie evenly over the thousandth. Two or three more levels of tenths would do the
- * same at twice the price.
+ * <p>What is left after three cuts, or sooner when there are fewer than ten cards, is walked by
+ * one step close to the golden section of its size: however many of those cards are out, they lie
+ * evenly over it. In a long window two or three more levels of tenths would do the same at twice
+ * the price.
  *
  * <p>Any other share ends inside a tenth, a hundredth and so on, and can miss by the card or two
  * dealt from there. Within ten rows the order is a shuffle, so nothing shows a pattern. What the
@@ -44,6 +44,12 @@ public final class EvenDeal {
 
   /** How many times the cards are cut into tenths. */
   private static final int LEVELS = 3;
+
+  /**
+   * The steps at most ten cards are walked by, by their number. None is written for four and six:
+   * every step that visits them all goes from a card to its neighbour, so they are shuffled.
+   */
+  private static final int[] FEW_STEPS = {0, 1, 1, 1, 0, 3, 0, 4, 5, 5, 7};
 
   /** Cards in the window. */
   private final int n;
@@ -71,7 +77,7 @@ public final class EvenDeal {
   /** The first number from the golden section of {@code m} up that shares no divisor with it. */
   private static int goldenStep(int m) {
     if (m <= 10) {
-      return 1; // so few are shuffled, not walked
+      return 1; // FEW_STEPS has theirs
     }
     int step = (int) (m * 618_034L / 1_000_000L);
     while (gcd(m, step) != 1) {
@@ -186,14 +192,17 @@ public final class EvenDeal {
       size = each + (j + 1) * odd / 10 - before;
       k = windowKey(k ^ TENTH, j);
     }
-    int card = base + (size <= 10 ? shuffleFew(place, size, k) : walk(place, size, k));
+    int card = base + walk(place, size, k);
     // A window holds at most 2^30 cards, so the sum of two of its places fits an int.
     return circle == 0 ? card : start + (card - start + turn) % circle;
   }
 
-  /** The card place {@code o} of a thousandth takes: a keyed start, one step, one direction. */
+  /** The card place {@code o} takes of the last few: a keyed start, one step, one direction. */
   private int walk(int o, int size, int key) {
-    long step = size == least ? leastStep : longerStep;
+    long step = size <= 10 ? FEW_STEPS[size] : size == least ? leastStep : longerStep;
+    if (step == 0) {
+      return shuffleFew(o, size, key);
+    }
     int card = (int) ((Integer.remainderUnsigned(key, size) + o * step) % size);
     return key >= 0 ? card : size - 1 - card;
   }

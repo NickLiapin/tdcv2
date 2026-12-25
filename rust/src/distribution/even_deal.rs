@@ -12,10 +12,10 @@
 //! every 20 rows one of each half of a tenth (shares in 5%), every 100 one of each hundredth
 //! (shares in 1%), every 1,000 one of each thousandth.
 //!
-//! A thousandth is met once in a thousand rows. A long window has more than ten cards in it, and
-//! those are walked by one step, close to the golden section of their number: however many of them
-//! are out, they lie evenly over the thousandth. Two or three more levels of tenths would do the
-//! same at twice the price.
+//! What is left after three cuts, or sooner when there are fewer than ten cards, is walked by one
+//! step close to the golden section of its size: however many of those cards are out, they lie
+//! evenly over it. In a long window two or three more levels of tenths would do the same at twice
+//! the price.
 //!
 //! Any other share ends inside a tenth, a hundredth and so on, and can miss by the card or two
 //! dealt from there. Within ten rows the order is a shuffle, so nothing shows a pattern. What the
@@ -103,6 +103,10 @@ fn longer_tenth(t: u64, odd: u64) -> u64 {
 /// How many times the cards are cut into tenths.
 const LEVELS: u32 = 3;
 
+/// The steps at most ten cards are walked by, by their number. None is written for four and six:
+/// every step that visits them all goes from a card to its neighbour, so they are shuffled.
+const FEW_STEPS: [u64; 11] = [0, 1, 1, 1, 0, 3, 0, 4, 5, 5, 7];
+
 /// The fixed part of an even deal: how many cards, and how a thousandth of them is walked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EvenDeal {
@@ -156,21 +160,23 @@ impl EvenDeal {
             k = window_key(k ^ TENTH, j);
             level += 1;
         }
-        let card = base
-            + if n <= 10 {
-                shuffle_few(place, n, k)
-            } else {
-                self.walk(place, n, k)
-            };
+        let card = base + self.walk(place, n, k);
         match circle {
             None => card,
             Some((size, start, turn)) => start + (card - start + turn) % size,
         }
     }
 
-    /// The card place `o` of a thousandth takes: a keyed start, one step, one of two directions.
+    /// The card place `o` takes of the last `n`: a keyed start, one step, one of two directions.
     fn walk(&self, o: u64, n: u64, key: u32) -> u64 {
-        let step = self.steps[usize::from(n != self.least)];
+        let step = if n <= 10 {
+            FEW_STEPS[n as usize]
+        } else {
+            self.steps[usize::from(n != self.least)]
+        };
+        if step == 0 {
+            return shuffle_few(o, n, key);
+        }
         let card = (u64::from(key) % n + o * step) % n;
         if key >> 31 == 0 {
             card
@@ -189,7 +195,7 @@ impl EvenDeal {
 /// The first number from the golden section of `m` up that shares no divisor with `m`.
 fn golden_step(m: u64) -> u64 {
     if m <= 10 {
-        return 1; // so few are shuffled, not walked
+        return 1; // FEW_STEPS has theirs
     }
     let mut step = m * 618_034 / 1_000_000;
     while gcd(m, step) != 1 {

@@ -12,10 +12,9 @@ halves in turn. Hence every 10 rows hold one card of each tenth (shares in 10% a
 20 rows one of each half of a tenth (shares in 5%), every 100 one of each hundredth (shares in
 1%), every 1,000 one of each thousandth.
 
-A thousandth is met once in a thousand rows. A long window has more than ten cards in it, and
-those are walked by one step, close to the golden section of their number: however many of them
-are out, they lie evenly over the thousandth. Two or three more levels of tenths would do the same
-at twice the price.
+What is left after three cuts, or sooner when there are fewer than ten cards, is walked by one step
+close to the golden section of its size: however many of those cards are out, they lie evenly over
+it. In a long window two or three more levels of tenths would do the same at twice the price.
 
 Any other share ends inside a tenth, a hundredth and so on, and can miss by the card or two dealt
 from there. Within ten rows the order is a shuffle, so nothing shows a pattern. What the window
@@ -46,6 +45,10 @@ _ODD = 0x165667B1
 #: How many times the cards are cut into tenths.
 _LEVELS = 3
 
+#: The steps at most ten cards are walked by, by their number. None is written for four and six:
+#: every step that visits them all goes from a card to its neighbour, so they are shuffled.
+_FEW_STEPS = (0, 1, 1, 1, 0, 3, 0, 4, 5, 5, 7)
+
 #: Rows worked out together when single rows are asked for one after another: they share their keys.
 _BLOCK = 1000
 
@@ -75,7 +78,7 @@ def even_deal(n: int) -> EvenDeal:
 def _golden_step(m: int) -> int:
     """The first number from the golden section of ``m`` up that shares no divisor with ``m``."""
     if m <= 10:
-        return 1  # so few are shuffled, not walked
+        return 1  # _FEW_STEPS has theirs
     step = m * 618034 // 1000000
     while math.gcd(m, step) != 1:
         step += 1
@@ -190,12 +193,13 @@ def _slot(o: int, n: int, key: int, level: int, turned: bool, deal: EvenDeal) ->
         n = each + (j + 1) * odd // 10 - before
         key = window_key(key ^ _TENTH, j)
         level += 1
-    if n <= 1:
+    step = _FEW_STEPS[n] if n <= 10 else deal.steps[n - deal.least]
+    if n == 1:
         card = base
-    elif n <= 10:
+    elif step == 0:
         card = base + _shuffle_few(n, key)[o]
     else:
-        inside = (key % n + o * deal.steps[n - deal.least]) % n
+        inside = (key % n + o * step) % n
         card = base + (n - 1 - inside if key >> 31 else inside)
     return start + (card - start + turn) % circle if circle else card
 
@@ -210,10 +214,10 @@ def _run(
     """
     if stop - first < _FEW:
         return [_slot(o, n, key, level, turned, deal) for o in range(first, stop)]
-    if n <= 10 and (n < 10 or level == _LEVELS):
-        return _shuffle_few(n, key)[first:stop]
-    if level == _LEVELS:
-        step = deal.steps[n - deal.least]
+    if n < 10 or level == _LEVELS:
+        step = _FEW_STEPS[n] if n <= 10 else deal.steps[n - deal.least]
+        if step == 0:
+            return _shuffle_few(n, key)[first:stop]
         origin = key % n
         if key >> 31:
             return [n - 1 - (origin + o * step) % n for o in range(first, stop)]

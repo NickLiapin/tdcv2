@@ -41,12 +41,12 @@ class PackBodyModifiersTest {
           "30-Alpha bravo|100|true|(a) 10-charlie Delt|20-ALPHA BRAVO|",
           "NULL|100|true|(o) 10-Alpha brav|30-ALPHA BRAVO|",
           "20-charlie Delta|20|false|(o) 20-Alpha brav|10-CHARLIE DELTA|20-alpha bravo",
-          "20-Alpha bravo|30|false|(o) 20-Alpha brav|20-CHARLIE DELTA|",
-          "10-Alpha bravo|10|false|(o) 30-Alpha brav|20-CHARLIE DELTA|20-charlie delta",
-          "10-charlie Delta|10|false|(a) 30-charlie Delt|30-CHARLIE DELTA|",
-          "10-Alpha bravo|100|true|(a) 10-charlie Delt|10-ALPHA BRAVO|20-charlie delta",
-          "20-Alpha bravo|100|true|(o) 10-Alpha brav|30-ALPHA BRAVO|",
-          "NULL|20|false|(o) 10-Alpha brav|10-ALPHA BRAVO|");
+          "10-Alpha bravo|10|false|(o) 10-Alpha brav|30-CHARLIE DELTA|",
+          "20-charlie Delta|30|false|(o) 20-Alpha brav|10-ALPHA BRAVO|20-charlie delta",
+          "10-charlie Delta|10|false|(a) 10-charlie Delt|20-CHARLIE DELTA|",
+          "30-Alpha bravo|200|true|(a) 20-charlie Delt|20-ALPHA BRAVO|",
+          "10-Alpha bravo|200|true|(a) 30-charlie Delt|30-ALPHA BRAVO|",
+          "NULL|10|false|(o) 10-Alpha brav|10-ALPHA BRAVO|");
 
   private static final String PHRASE = "<gen type=\"template\" value=\"common.demo.phrase\"";
   private static final String AMOUNT = "<gen type=\"template\" value=\"common.demo.amount\"";

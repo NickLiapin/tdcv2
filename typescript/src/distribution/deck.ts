@@ -17,14 +17,14 @@
  *
  * A share is exact in every FULL window — at 100, 1,000, 10,000 rows for whole-number
  * percents. The last partial one is the head of a full window, and a window is dealt
- * evenly (`even-deal.ts`): shares in 10% are exact at every ten rows of it, shares in 5%
- * at every twenty, any other within a row or two. The rows of a group are numbered in
+ * evenly (`even-deal.ts`): shares in 10% are exact at every ten rows, shares in 5% at every
+ * twenty, a plain list of three at every thirty, any other share within a row or two. The rows of a group are numbered in
  * file order (`tally.ts`), so the same holds inside one.
  *
  * ── The arithmetic, which every implementation reproduces exactly ────────────
  * Weights are non-negative integers. They are reduced by their gcd; when their sum
  * `S` is past 2^30 they are rescaled to 2^30 seats (largest remainders, ties to the
- * lowest index) and reduced again. The window is `lcm(S, 100)` for `S ≤ 100` and
+ * lowest index) and reduced again. The window is `lcm(S, 10)` for `S ≤ 100` and
  * `S` otherwise, so whole-number percents are exact at every hundred rows. Nothing
  * here touches a float except the decimal reading of typed shares, and that is
  * pinned in `deck-vectors.json`.
@@ -55,8 +55,8 @@ export interface DeckShape {
   readonly lo: readonly number[];
   readonly hi: readonly number[];
   /**
-   * How the window is dealt evenly from its first row on. Null when no value has a second card
-   * in it: a long list of equal values has no share to keep, so it is shuffled whole.
+   * How the window is dealt evenly from its first row on. Null for a list of more than a
+   * hundred equal values: it has no share to keep, so it is shuffled whole.
    */
   readonly even: EvenDeal | null;
 }
@@ -109,9 +109,10 @@ function computeShape(weights: readonly number[]): DeckShape {
 
   const a = big.map(Number);
   const S = Number(sum);
-  // Whole-number percents reduce to a sum dividing 100, so a window of 100 rows
-  // makes them exact at every hundred. A heavier deck is its own window.
-  const W = S <= 100 ? (S * 100) / Number(gcd(BigInt(S), 100n)) : S;
+  // Rows are dealt by tens, so a light deck takes a whole number of tens. Whole-number percents
+  // reduce to a sum dividing 100, and then the window divides 100 too: they are exact at every
+  // hundred. A heavier deck is its own window.
+  const W = S <= 100 ? (S * 10) / Number(gcd(BigInt(S), 10n)) : S;
   const per = W / S;
   const q = a.map((x) => x * per);
   const lo: number[] = [];
@@ -122,7 +123,7 @@ function computeShape(weights: readonly number[]): DeckShape {
     acc += c;
     hi.push(acc);
   }
-  const even = q.some((cards) => cards > 1) ? evenDeal(W) : null;
+  const even = S <= 100 || q.some((cards) => cards > 1) ? evenDeal(W) : null;
   return { a, S, W, q, lo, hi, even };
 }
 

@@ -37,17 +37,17 @@
         "A",
         "C",
         "97",
+        "C",
+        "A",
+        "C",
+        "C",
+        "A",
+        "A",
+        "C",
         "M",
         "A",
-        "C",
-        "C",
         "A",
-        "A",
-        "C",
-        "58",
-        "A",
-        "A",
-        "C",
+        "83",
         "A",
         "38"
       ]
@@ -72,7 +72,7 @@
       "name": "a-whole-column-pack-with-a-compound-body",
       "description": "The compound branch of a pack body — one column per field — took the same wrong turn in one implementation and not the others, so it is pinned separately from the plain one.",
       "config": "<tdc><env count=\"1\" seed=\"wc\" local=\"en\" mode=\"memory\"><sequence name=\"A\"><gen type=\"template\" value=\"cambodia.vehicle.plate\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
-      "expected": ["ត្បូងឃ្មុំ 4TI-0355"]
+      "expected": ["ប៉ៃលិន 4TI-0355"]
     },
     {
       "name": "a-pack-that-names-another-pack",
@@ -80,8 +80,8 @@
       "config": "<tdc><env count=\"3\" seed=\"pp\" local=\"en\" mode=\"memory\"><sequence name=\"E\"><gen type=\"template\" value=\"common.internet.email\"/></sequence></env><block><line><data>${{E}}</data></line></block></tdc>",
       "expected": [
         "imafud2cvh@demo-ouxo16.invalid",
-        "bxq99b35bv@sandbox-4ouif9.example",
-        "lzkbq624yi@atlas-5z96fy.invalid"
+        "bxq99b35bv@sample-4ouif9.example",
+        "lzkbq624yi@demo-5z96fy.invalid"
       ]
     },
     {
@@ -90,7 +90,7 @@
       "config": "<tdc><env count=\"3\" seed=\"pp\" local=\"en\" mode=\"memory\"><sequence name=\"E\"><gen type=\"template\" value=\"common.internet.email\" domain=\"example.test\"/></sequence><sequence name=\"P\"><gen type=\"template\" value=\"common.internet.email\"/></sequence></env><block><line><data>${{E}} ${{P}}</data></line></block></tdc>",
       "expected": [
         "imafud2cvh@example.test e7uhixew8f@sandbox-7urwgs.test",
-        "bxq99b35bv@example.test yj7txz25i_@demo-zpnva7.test",
+        "bxq99b35bv@example.test yj7txz25i_@fixture-zpnva7.test",
         "lzkbq624yi@example.test x1lkrcqp1u@demo-rvfo3p.test"
       ]
     }

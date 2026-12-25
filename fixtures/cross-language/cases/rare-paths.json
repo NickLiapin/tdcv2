@@ -6,11 +6,11 @@
       "description": "A pack generator's <valid> predicate rejects and redraws until it holds",
       "config": "<tdc><env count=\"8\" seed=\"rare\" local=\"en\" mode=\"memory\"><sequence name=\"P\"><gen type=\"template\" value=\"common.logistics.container_iso6346\"/></sequence></env><block><line><data>${{P}}</data></line></block></tdc>",
       "expected": [
-        "DIUJ4019955",
+        "DIUU4019952",
         "VTYJ7367340",
         "RHDU3206446",
         "LARZ3650063",
-        "PGRZ1100927",
+        "PGRJ1100926",
         "ZCIJ6749072",
         "ZWQZ3127741",
         "SYWU6441672"
@@ -78,11 +78,11 @@
         "4045",
         "6041",
         "1422",
-        "3009",
+        "2009",
         "8166",
         "8256",
-        "1112",
-        "4026",
+        "2112",
+        "3026",
         "2049",
         "8237"
       ]
@@ -103,7 +103,7 @@
         "6212105412911045",
         "7111122002550971",
         "5313091603010250",
-        "0051484467087000"
+        "3571125703849764"
       ]
     }
   ]

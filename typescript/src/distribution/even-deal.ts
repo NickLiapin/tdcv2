@@ -17,10 +17,10 @@
  *   - every 100 rows hold one of each hundredth        — shares in 1% are exact;
  *   - every 1,000 rows hold one of each thousandth.
  *
- * A thousandth is met once in a thousand rows. A long window has more than ten cards in it,
- * and those are walked by one step, close to the golden section of their number: however
- * many of them are out, they lie evenly over the thousandth. Two or three more levels of
- * tenths would do the same at twice the price.
+ * What is left after three cuts, or sooner when there are fewer than ten cards, is walked by
+ * one step close to the golden section of its size: however many of those cards are out,
+ * they lie evenly over it. In a long window two or three more levels of tenths would do the
+ * same at twice the price.
  *
  * Any other share ends inside a tenth, a hundredth and so on, and can miss by the card or
  * two dealt from there. Within ten rows the order is a shuffle, so nothing shows a pattern.
@@ -103,6 +103,12 @@ function longerTenth(t: number, odd: number): number {
 /** How many times the cards are cut into tenths. */
 const LEVELS = 3;
 
+/**
+ * The steps at most ten cards are walked by, by their number. None is written for four and six:
+ * every step that visits them all goes from a card to its neighbour, so they are shuffled.
+ */
+const FEW_STEPS = [0, 1, 1, 1, 0, 3, 0, 4, 5, 5, 7];
+
 /** The fixed part of an even deal: how many cards, and how a thousandth of them is walked. */
 export interface EvenDeal {
   /** Cards in the window. */
@@ -121,7 +127,7 @@ export function evenDeal(n: number): EvenDeal {
 
 /** The first number from the golden section of `m` up that shares no divisor with `m`. */
 function goldenStep(m: number): number {
-  if (m <= 10) return 1; // so few are shuffled, not walked
+  if (m <= 10) return 1; // FEW_STEPS has theirs
   let step = Math.floor((m * 618034) / 1000000);
   while (gcd(m, step) !== 1) step++;
   return step;
@@ -163,13 +169,14 @@ export function evenSlot(o: number, deal: EvenDeal, key: number): number {
     n = each + Math.floor(((j + 1) * odd) / 10) - before;
     k = windowKey((k ^ TENTH) >>> 0, j);
   }
-  const card = base + (n <= 10 ? shuffleFew(place, n, k) : walk(place, n, k, deal));
+  const card = base + walk(place, n, k, deal);
   return circle === 0 ? card : start + ((card - start + turn) % circle);
 }
 
-/** The card place `o` of a thousandth takes: a keyed start, one step, one of two directions. */
+/** The card place `o` takes of the last `n`: a keyed start, one step, one of two directions. */
 function walk(o: number, n: number, key: number, deal: EvenDeal): number {
-  const step = n === deal.least ? deal.steps[0] : deal.steps[1];
+  const step = (n <= 10 ? FEW_STEPS[n] : deal.steps[n - deal.least]) ?? 0;
+  if (step === 0) return shuffleFew(o, n, key);
   const card = ((key % n) + o * step) % n;
   return key >>> 31 === 0 ? card : n - 1 - card;
 }

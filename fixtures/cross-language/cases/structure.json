@@ -64,8 +64,8 @@
       "description": "repeat makes a list, each walks it into one line per element",
       "config": "<tdc><env count=\"4\" seed=\"each-demo\" local=\"en\" mode=\"memory\"><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Tags\"><gen type=\"text\" value=\"a,b,c\" repeat=\"0..3\" separator=\";\"/></sequence></env><block><line><data>card ${{Id}}: ${{Tags}}</data></line><line each=\"Tags\"><data>  ${{_item_id}}/${{_item}} ${{Tags}}</data></line></block></tdc>",
       "expected": [
-        "card 1: c",
-        "  1/1 c",
+        "card 1: b",
+        "  1/1 b",
         "card 2: c;a",
         "  4/1 c",
         "  5/2 a",
@@ -109,7 +109,7 @@
       "config": "<tdc version=\"0.1.0\"><env count=\"8\" seed=\"default-route\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"Male,Female\" percent=\"75,25\"/></sequence><sequence name=\"N\"><gen type=\"number\" value=\"10..99\"/></sequence></env><block><line><data>${{G}}:${{N}}</data></line></block></tdc>",
       "expected": [
         "Male:59",
-        "Female:51",
+        "Male:51",
         "Male:76",
         "Male:42",
         "Male:61",
@@ -129,12 +129,12 @@
       "description": "a template whose pack address interpolates a sibling — the model list follows the make",
       "config": "<tdc><env mode=\"memory\" count=\"6\" seed=\"showroom\" local=\"en\"><sequence name=\"Brand\"><gen type=\"template\" value=\"common.vehicle.brand\"/></sequence><sequence name=\"Model\" parent=\"Brand\"><gen type=\"template\" value=\"common.vehicle.model.${{Brand}}\"/></sequence></env><block><line><data>${{Brand}} ${{Model}}</data></line></block></tdc>",
       "expected": [
-        "Honda HR-V",
+        "Honda Odyssey",
         "Lexus LC",
         "Hyundai Accent",
-        "Chevrolet Blazer",
+        "Chevrolet Traverse",
         "Jeep Wrangler",
-        "Buick Envision"
+        "Buick Encore GX"
       ]
     },
     {
@@ -395,8 +395,8 @@
       "config": "<tdc><env count=\"4\" seed=\"group-list\" local=\"en\" mode=\"memory\"><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"Tags\"><gen type=\"text\" value=\"a,b,c\" repeat=\"0..3\" separator=\";\"/></sequence></env><block><line><data>card ${{Id}}</data></line><group each=\"Tags\"><line><data>  begin ${{_item_id}}/${{Tags._item}} ${{Tags}}</data></line><line><data>  end ${{Tags}}</data><data if=\"Tags._last\"> (last)</data></line></group></block></tdc>",
       "expected": [
         "card 1",
-        "  begin 1/1 b",
-        "  end b",
+        "  begin 1/1 a",
+        "  end a",
         "  begin 2/2 c",
         "  end c (last)",
         "card 2",

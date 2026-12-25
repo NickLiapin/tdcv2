@@ -16,16 +16,16 @@
         "F p",
         "F p",
         "M x",
+        "F q",
         "M z",
-        "F q",
-        "F q",
-        "F p",
         "M y",
         "F q",
-        "M x",
-        "M x",
         "F p",
-        "M z"
+        "M x",
+        "M x",
+        "M z",
+        "F q",
+        "F p"
       ]
     },
     {
@@ -43,16 +43,16 @@
         "F p",
         "F p",
         "M x",
+        "F q",
         "M z",
-        "F q",
-        "F q",
-        "F p",
         "M y",
         "F q",
-        "M x",
-        "M x",
         "F p",
-        "M z"
+        "M x",
+        "M x",
+        "M z",
+        "F q",
+        "F p"
       ]
     },
     {
@@ -70,16 +70,16 @@
         "F p",
         "F p",
         "M x",
+        "F q",
         "M z",
-        "F q",
-        "F q",
-        "F p",
         "M y",
         "F q",
-        "M x",
-        "M x",
         "F p",
-        "M z"
+        "M x",
+        "M x",
+        "M z",
+        "F q",
+        "F p"
       ]
     },
     {
@@ -97,16 +97,16 @@
         "F p",
         "F p",
         "M x",
+        "F q",
         "M z",
-        "F q",
-        "F q",
-        "F p",
         "M y",
         "F q",
-        "M x",
-        "M x",
         "F p",
-        "M z"
+        "M x",
+        "M x",
+        "M z",
+        "F q",
+        "F p"
       ]
     },
     {
@@ -114,10 +114,10 @@
       "description": "Two values of one list: the branch takes the rows of both, counted together in the order of the file, and its share is dealt over them. The fallback branch is dealt over the rows left to it. The streaming engines used to refuse the share, so the run went to memory.",
       "config": "<tdc><env count=\"20\" seed=\"ib2\" local=\"en\" mode=\"memory\"><sequence name=\"X\"><gen type=\"text\" value=\"a,b,c,d\"/></sequence><sequence name=\"D\"><gen type=\"text\" value=\"S,o\" percent=\"20,80\" if=\"X == 'a' || X == 'b'\"/><gen type=\"text\" value=\"k,l\"/></sequence></env><block><line><data>${{X}} ${{D}}</data></line></block></tdc>",
       "expected": [
-        "d k",
+        "c k",
         "c l",
         "b o",
-        "a o",
+        "b o",
         "a o",
         "d k",
         "a S",
@@ -128,12 +128,12 @@
         "a o",
         "c k",
         "b o",
-        "b S",
+        "a S",
         "d k",
         "d l",
         "c l",
         "b o",
-        "c l"
+        "d l"
       ]
     },
     {
@@ -141,10 +141,10 @@
       "description": "Two values of one list: the branch takes the rows of both, counted together in the order of the file, and its share is dealt over them. The fallback branch is dealt over the rows left to it. The streaming engines used to refuse the share, so the run went to memory.",
       "config": "<tdc><env count=\"20\" seed=\"ib2\" local=\"en\" mode=\"disk\"><sequence name=\"X\"><gen type=\"text\" value=\"a,b,c,d\"/></sequence><sequence name=\"D\"><gen type=\"text\" value=\"S,o\" percent=\"20,80\" if=\"X == 'a' || X == 'b'\"/><gen type=\"text\" value=\"k,l\"/></sequence></env><block><line><data>${{X}} ${{D}}</data></line></block></tdc>",
       "expected": [
-        "d k",
+        "c k",
         "c l",
         "b o",
-        "a o",
+        "b o",
         "a o",
         "d k",
         "a S",
@@ -155,12 +155,12 @@
         "a o",
         "c k",
         "b o",
-        "b S",
+        "a S",
         "d k",
         "d l",
         "c l",
         "b o",
-        "c l"
+        "d l"
       ]
     },
     {
@@ -179,15 +179,15 @@
         "F u",
         "M m",
         "F R",
-        "F u",
+        "M m",
+        "M m",
         "M m",
         "M m",
         "F u",
-        "M m",
         "F u",
-        "M m",
-        "M m",
-        "F u"
+        "F u",
+        "F u",
+        "M m"
       ]
     },
     {
@@ -206,15 +206,15 @@
         "F u",
         "M m",
         "F R",
-        "F u",
+        "M m",
+        "M m",
         "M m",
         "M m",
         "F u",
-        "M m",
         "F u",
-        "M m",
-        "M m",
-        "F u"
+        "F u",
+        "F u",
+        "M m"
       ]
     },
     {
@@ -232,16 +232,16 @@
         "My o",
         "Fy ",
         "Mn ",
-        "Fy ",
-        "Mn ",
-        "Fy ",
-        "Mn ",
         "My o",
-        "My o",
-        "Fn ",
+        "Fy ",
         "Fn ",
         "My o",
-        "Fn "
+        "Mn ",
+        "Fn ",
+        "My o",
+        "Mn ",
+        "Fn ",
+        "Fy "
       ]
     },
     {
@@ -259,16 +259,16 @@
         "My o",
         "Fy ",
         "Mn ",
-        "Fy ",
-        "Mn ",
-        "Fy ",
-        "Mn ",
         "My o",
-        "My o",
-        "Fn ",
+        "Fy ",
         "Fn ",
         "My o",
-        "Fn "
+        "Mn ",
+        "Fn ",
+        "My o",
+        "Mn ",
+        "Fn ",
+        "Fy "
       ]
     },
     {
@@ -280,21 +280,21 @@
         "F ",
         "M b",
         "F ",
-        "M c",
+        "M d",
         "M c",
         "F ",
         "F ",
         "M c",
         "M d",
+        "F ",
         "M a",
-        "F ",
         "M d",
+        "F ",
+        "F ",
         "F ",
         "M b",
-        "F ",
-        "F ",
-        "F ",
         "M a",
+        "F ",
         "M b"
       ]
     },
@@ -307,21 +307,21 @@
         "F ",
         "M b",
         "F ",
-        "M c",
+        "M d",
         "M c",
         "F ",
         "F ",
         "M c",
         "M d",
+        "F ",
         "M a",
-        "F ",
         "M d",
+        "F ",
+        "F ",
         "F ",
         "M b",
-        "F ",
-        "F ",
-        "F ",
         "M a",
+        "F ",
         "M b"
       ]
     },
@@ -372,7 +372,7 @@
         "b RU-54",
         "d ",
         "c ",
-        "a RU-36",
+        "b RU-36",
         "a DE-79",
         "d ",
         "a RU-68",
@@ -391,7 +391,7 @@
         "b RU-54",
         "d ",
         "c ",
-        "a RU-36",
+        "b RU-36",
         "a DE-79",
         "d ",
         "a RU-68",
@@ -416,7 +416,7 @@
         "b -",
         "a RU-59",
         "a US-31",
-        "a RU-20",
+        "b -",
         "b -"
       ]
     },
@@ -435,7 +435,7 @@
         "b -",
         "a RU-59",
         "a US-31",
-        "a RU-20",
+        "b -",
         "b -"
       ]
     }

@@ -18,10 +18,10 @@ namespace Tdcv2.Distribution;
 /// 1%), every 1,000 one of each thousandth.
 /// </para>
 /// <para>
-/// A thousandth is met once in a thousand rows. A long window has more than ten cards in it, and
-/// those are walked by one step, close to the golden section of their number: however many of them
-/// are out, they lie evenly over the thousandth. Two or three more levels of tenths would do the
-/// same at twice the price.
+/// What is left after three cuts, or sooner when there are fewer than ten cards, is walked by one
+/// step close to the golden section of its size: however many of those cards are out, they lie
+/// evenly over it. In a long window two or three more levels of tenths would do the same at twice
+/// the price.
 /// </para>
 /// <para>
 /// Any other share ends inside a tenth, a hundredth and so on, and can miss by the card or two
@@ -49,6 +49,12 @@ internal sealed class EvenDeal
 
     /// <summary>How many times the cards are cut into tenths.</summary>
     private const int Levels = 3;
+
+    /// <summary>
+    /// The steps at most ten cards are walked by, by their number. None is written for four and
+    /// six: every step that visits them all goes from a card to its neighbour, so they are shuffled.
+    /// </summary>
+    private static readonly int[] FewSteps = { 0, 1, 1, 1, 0, 3, 0, 4, 5, 5, 7 };
 
     /// <summary>Cards in the window.</summary>
     private readonly int _n;
@@ -78,7 +84,7 @@ internal sealed class EvenDeal
     {
         if (m <= 10)
         {
-            return 1; // so few are shuffled, not walked
+            return 1; // FewSteps has theirs
         }
 
         int step = (int)(m * 618034L / 1000000L);
@@ -214,18 +220,23 @@ internal sealed class EvenDeal
             k = WindowKey(k ^ Tenth, j);
         }
 
-        int card = first + (size <= 10 ? ShuffleFew(place, size, k) : Walk(place, size, k));
+        int card = first + Walk(place, size, k);
 
         // A window holds at most 2^30 cards, so the sum of two of its places fits an int.
         return circle == 0 ? card : start + ((card - start + turn) % circle);
     }
 
     /// <summary>
-    /// The card a place of a thousandth takes: a keyed start, one step, one of two directions.
+    /// The card a place takes of the last few: a keyed start, one step, one of two directions.
     /// </summary>
     private int Walk(int o, int size, uint key)
     {
-        long step = size == _least ? _leastStep : _longerStep;
+        long step = size <= 10 ? FewSteps[size] : size == _least ? _leastStep : _longerStep;
+        if (step == 0)
+        {
+            return ShuffleFew(o, size, key);
+        }
+
         int card = (int)(((key % (uint)size) + (o * step)) % size);
         return key >> 31 == 0 ? card : size - 1 - card;
     }

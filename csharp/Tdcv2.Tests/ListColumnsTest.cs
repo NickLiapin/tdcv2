@@ -54,7 +54,7 @@ public class ListColumnsTest
             "order 3 83 13 false",
             "order 3 16 14 false",
             "order 3 49 15 true",
-            "tag 4 b 16",
+            "tag 4 a 16",
             "order 4 1 18 true",
         };
 
@@ -78,7 +78,7 @@ public class ListColumnsTest
             "1 b 3 2",
             "1 b 3 3",
             "2 c 2 1",
-            "2 b 2 2",
+            "2 c 2 2",
             "3 a 3 1",
             "3 c 3 2",
             "3 c 3 3",

@@ -22,7 +22,7 @@
       "locale": "en",
       "address": "company.industry",
       "count": 2,
-      "expected": ["Biotechnology", "Media"]
+      "expected": ["Logistics", "Consulting"]
     },
     {
       "seed": "demo",

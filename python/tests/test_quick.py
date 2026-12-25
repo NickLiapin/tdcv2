@@ -30,7 +30,7 @@ class TestValues:
     def test_agrees_with_the_typescript_implementation(self, demo) -> None:
         assert demo.person.lastName() == "Harris"
         assert demo.person.male.firstName() == "Arthur"
-        assert demo.company.industry() == "Biotechnology"
+        assert demo.company.industry() == "Logistics"
         assert demo.common.id.uuid() == "3ff6ff76-6ea7-4fad-8b99-3075a14cc7e9"
         assert demo.common.finance.iban() == "DE62299399441396459682"
         assert demo.country.usa.docs.ssn() == "699209702"

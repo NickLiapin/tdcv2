@@ -54,7 +54,7 @@ def test_a_window_is_dealt_evenly_place_by_place(v: dict) -> None:
     assert [even_deal.even_slot(o, dealt, v["key"]) for o in v["places"]] == v["slots"]
 
 
-@pytest.mark.parametrize("n", [10, 97, 100, 300, 1000, 1237, 12345, 160000])
+@pytest.mark.parametrize("n", [10, 30, 40, 60, 70, 97, 100, 300, 1000, 1237, 12345, 160000])
 def test_a_run_of_rows_reads_the_cards_single_rows_read(n: int) -> None:
     dealt = even_deal.even_deal(n)
     rows = min(n, 2500)

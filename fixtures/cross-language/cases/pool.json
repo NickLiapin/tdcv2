@@ -15,7 +15,7 @@
     },
     {
       "name": "a-pool-reference-filtered-by-a-column",
-      "description": "filter= narrows WHICH members a row may draw from — here to those whose c equals the row's own C. Unlike if=, it never leaves a cell empty: it substitutes a matching member, and no match at all is an error rather than a gap. The pool's c uses percent, and its six members are the head of that deck: on this seed both values are present, which every row needs to find a match.",
+      "description": "filter= narrows WHICH members a row may draw from — here to those whose c equals the row's own C. Unlike if=, it never leaves a cell empty: it substitutes a matching member, and no match at all is an error rather than a gap. The pool's c uses percent, so its six members hold both values, which every row needs to find a match.",
       "config": "<tdc><env count=\"8\" seed=\"filt\" local=\"en\" mode=\"memory\"><pool name=\"P\" count=\"6\"><sequence name=\"c\"><gen type=\"text\" value=\"N,S\" percent=\"50,50\"/></sequence><sequence name=\"who\"><gen type=\"text\" value=\"p,q,r,s,t,u\" order=\"sequential\"/></sequence></pool><sequence name=\"C\"><gen type=\"text\" value=\"N,S\" percent=\"50,50\"/></sequence><sequence name=\"R\"><gen type=\"pool\" value=\"P\" filter=\"c == C\"/></sequence></env><block><line><data>${{C}}:${{R.c}}${{R.who}}</data></line></block></tdc>",
       "expected": [
         "S:Sr",

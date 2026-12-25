@@ -50,7 +50,7 @@ fn a_list_made_by_one_branch_is_walked_element_by_element() {
         "order 3 83 13 false",
         "order 3 16 14 false",
         "order 3 49 15 true",
-        "tag 4 b 16",
+        "tag 4 a 16",
         "order 4 1 18 true",
     ];
     for engine in [1, 2] {
@@ -68,7 +68,7 @@ fn a_list_joined_with_nothing_is_its_characters() {
     );
     let block = r#"<line each="Code"><data>${{_count}} ${{Code}} ${{N}} ${{_item}}</data></line>"#;
     let want = [
-        "1 a 3 1", "1 b 3 2", "1 b 3 3", "2 c 2 1", "2 b 2 2", "3 a 3 1", "3 c 3 2", "3 c 3 3",
+        "1 a 3 1", "1 b 3 2", "1 b 3 3", "2 c 2 1", "2 c 2 2", "3 a 3 1", "3 c 3 2", "3 c 3 3",
     ];
     for engine in [1, 2] {
         let text = render(env, block, 3, "joined", engine);
