@@ -80,9 +80,9 @@ sin poner — cada línea no vacía se vuelve un valor:
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
 {`Puebla
+Guadalajara
 Mérida
-Tijuana
-Tijuana
+Puebla
 Monterrey`}
 </Terminal>
 
@@ -109,11 +109,11 @@ Nombre la columna tal como aparece en la línea de encabezado:
 ```
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`carlos.fernandez@example.com
+{`lucia.martinez@example.com
 lucia.martinez@example.com
 juan.garcia@example.com
-lucia.martinez@example.com
-maria.rodriguez@example.com`}
+carlos.fernandez@example.com
+juan.garcia@example.com`}
 </Terminal>
 
 El encabezado (`first_name,last_name,email,city`) nunca aparece en la salida — se
@@ -134,9 +134,9 @@ encabezado que reconocer, así que agregue
 <Terminal title="tdcv2 example.tdc --data-path ./data">
 {`Martínez
 Martínez
-Martínez
-Rodríguez
-Rodríguez`}
+García
+Fernández
+García`}
 </Terminal>
 
 El mismo archivo con `column="3" header="true"` lee la tercera columna, `email` — datos
@@ -190,10 +190,10 @@ Con `delimiter="semicolon"` (o `delimiter=";"`) las celdas se parten correctamen
 ```
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`carlos.fernandez@example.com
+{`lucia.martinez@example.com
 lucia.martinez@example.com
 juan.garcia@example.com
-lucia.martinez@example.com`}
+carlos.fernandez@example.com`}
 </Terminal>
 
 `delimiter` acepta un solo carácter o un alias con nombre — `comma` (el valor por
@@ -222,11 +222,11 @@ con el apellido de Juan, Lucía en la ciudad de otro):
 ```
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`María García — Mérida
-Lucía Fernández — Monterrey
-Carlos Rodríguez — Puebla
-Carlos Fernández — Monterrey
-Carlos Rodríguez — Mérida`}
+{`Lucía Rodríguez — Puebla
+Juan Martínez — Mérida
+María Rodríguez — Puebla
+María Fernández — Guadalajara
+Lucía Martínez — Monterrey`}
 </Terminal>
 
 **Con un `row="user"` compartido** — cada generador que lleva esa misma clave lee la
@@ -286,8 +286,8 @@ Mochila,Bolsos,45.00,80
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
 {`Café | Bebidas | 4.50
-Café | Bebidas | 4.50
-Bolígrafo | Oficina | 1.10`}
+Bolígrafo | Oficina | 1.10
+Café | Bebidas | 4.50`}
 </Terminal>
 
 Café (sales 1200) sale más seguido, Mochila (sales 80) rara vez — y el precio y la

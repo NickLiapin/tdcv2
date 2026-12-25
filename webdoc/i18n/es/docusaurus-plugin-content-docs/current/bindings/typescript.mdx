@@ -45,10 +45,10 @@ fila se rellena exactamente una, así que en la salida van simplemente una junto
 
 <Terminal title="node example.js">
 {`Gender,Name
-Female,Norma
-Male,John
-Female,Ashley
-Male,Franklin`}
+Male,Theodore
+Male,Albert
+Male,James
+Female,Heather`}
 </Terminal>
 
 Anular desde el código — estos le ganan a `<env>`:
@@ -163,22 +163,22 @@ const tdc = new TDC({
   </tdc>`,
 });
 
-console.log(tdc.getAt(0)); // una fila Female
-console.log(tdc.getAt(1)); // una fila Male
+console.log(tdc.getAt(0)); // una fila Male
+console.log(tdc.getAt(3)); // una fila Female
 ```
 
 <Terminal title="node objects.js">
 {`{
-  Gender: 'Female',
+  Gender: 'Male',
   Person: { Code: '7541' },
-  MaleName: undefined,
-  FemaleName: 'Norma'
+  MaleName: 'Theodore',
+  FemaleName: undefined
 }
 {
-  Gender: 'Male',
-  Person: { Code: '1506' },
-  MaleName: 'John',
-  FemaleName: undefined
+  Gender: 'Female',
+  Person: { Code: '0945' },
+  MaleName: undefined,
+  FemaleName: 'Heather'
 }`}
 </Terminal>
 
@@ -201,8 +201,8 @@ datos que lee una configuración: sin archivo, sin `<env>`, una llamada.
 ```ts
 import { tdc } from "tdcv2";
 
-tdc.person.lastName(); // Price
-tdc.country.usa.finance.aba_routing(); // 119939949, con su dígito de control real
+tdc.person.lastName(); // Harris
+tdc.country.usa.finance.aba_routing(); // 229939949, con su dígito de control real
 tdc.person.lastName.many(5); // cinco de ellos
 tdc.seed("demo").locale("ru").person.lastName(); // fijado y en ruso
 ```

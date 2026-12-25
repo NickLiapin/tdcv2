@@ -79,10 +79,10 @@ veces seguidas**: la salida es idéntica, byte por byte.
 
 <Terminal title="tdcv2 demo.tdc  —  two consecutive runs">
 {`ejecución 1            ejecución 2
-Michael #2004          Michael #2004
-Marcus #2900           Marcus #2900
-Phillip #2771          Phillip #2771
-Christopher #5951      Christopher #5951`}
+Austin #2004           Austin #2004
+Eduardo #2900          Eduardo #2900
+William #2771          William #2771
+Melvin #5951           Melvin #5951`}
 </Terminal>
 
 Nada se corre de lugar. Misma semilla, misma configuración, mismo resultado: eso es
@@ -94,10 +94,10 @@ Cambie la semilla por otra palabra y obtiene un conjunto _distinto_ que es igual
 reproducible. La misma configuración, solo con `seed="alpha"`:
 
 <Terminal title="tdcv2 demo.tdc  (seed=alpha)">
-{`Louis #1695
-Stanley #8152
-Parker #8337
-Roy #3363`}
+{`Daniel #1695
+Benjamin #8152
+Tanner #8337
+Jacob #3363`}
 </Terminal>
 
 Así es como se mantienen lado a lado varios conjuntos de datos independientes pero
@@ -126,9 +126,9 @@ reproduce dentro del mismo día y se corre de lugar después:
 
 <Terminal title="tdcv2 people.tdc  —  la misma semilla, con un año de diferencia">
 {`--now 2026-04-23      --now 2027-04-23
-Michael 1959-02-24    Michael 1960-02-24
-Marcus 2008-09-22     Marcus 2009-09-22
-Phillip 1960-04-09    Phillip 1961-04-09`}
+Austin 1959-02-24     Austin 1960-02-24
+Eduardo 2008-09-22    Eduardo 2009-09-22
+William 1960-04-09    William 1961-04-09`}
 </Terminal>
 
 Los nombres son idénticos: un nombre sale solo de la semilla. Los cumpleaños se movieron,
@@ -260,10 +260,10 @@ Con `seed="demo"`, las primeras filas salen entremezcladas (el orden depende de 
 semilla):
 
 <Terminal title="tdcv2 gender.tdc  —  first rows">
-{`Mujer
+{`Hombre
+Hombre
 Hombre
 Mujer
-Hombre
 Mujer
 Hombre`}
 </Terminal>

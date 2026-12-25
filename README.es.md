@@ -47,12 +47,12 @@ tdc.person.lastName(); // un apellido distinto en cada ejecución
 // …o fije una semilla, y los mismos valores vuelven siempre:
 const demo = tdc.seed("demo");
 
-demo.person.lastName(); // 'Price'
-demo.person.female.firstName(); // 'Martha'
-demo.country.usa.geo.city(); // 'Tulsa'
-demo.commerce.department(); // 'Kids'
+demo.person.lastName(); // 'Harris'
+demo.person.female.firstName(); // 'Crystal'
+demo.country.usa.geo.city(); // 'Lincoln'
+demo.commerce.department(); // 'Furniture'
 demo.gen.number("18..80"); // '66'
-demo.person.lastName.many(3); // [ 'Vargas', 'Jones', 'Waller' ]
+demo.person.lastName.many(3); // [ 'Hall', 'Matthews', 'Mathews' ]
 ```
 
 Lo mismo desde Python: `from tdcv2 import tdc`, y después las mismas llamadas con los mismos
@@ -104,11 +104,11 @@ npx tdcv2 customers.tdc -o customers.csv
 
 ```
 id,name,email,gender,plan
-1,Samuel Butler,samuel.butler@example.com,Male,pro
-2,Jaclyn James,jaclyn.james@example.com,Female,free
-3,Randolph Foley,randolph.foley@example.com,Male,free
-4,Kara Miranda,kara.miranda@example.com,Female,free
-5,Nicholas Henry,nicholas.henry@example.com,Male,free
+1,Alexander Reed,alexander.reed@example.com,Male,pro
+2,Kimberly Moss,kimberly.moss@example.com,Female,free
+3,Albert Schmidt,albert.schmidt@example.com,Male,free
+4,Max Ortega,max.ortega@example.com,Male,free
+5,Emily Anderson,emily.anderson@example.com,Female,free
 …
 ```
 
@@ -138,7 +138,7 @@ cada valor es texto. Desde Python:
 from tdcv2 import TDC
 
 rows = list(TDC("customers.tdc"))
-rows[0]  # {'Id': '1', 'Gender': 'Male', 'First': 'Samuel', 'Last': 'Butler', 'Plan': 'pro'}
+rows[0]  # {'Id': '1', 'Gender': 'Male', 'First': 'Alexander', 'Last': 'Reed', 'Plan': 'pro'}
 ```
 
 Desde TypeScript:
@@ -147,7 +147,7 @@ Desde TypeScript:
 import { TDC } from "tdcv2";
 
 const rows = new TDC({ configFile: "customers.tdc" }).toArray();
-rows[0]; // { Id: '1', Gender: 'Male', First: 'Samuel', Last: 'Butler', Plan: 'pro' }
+rows[0]; // { Id: '1', Gender: 'Male', First: 'Alexander', Last: 'Reed', Plan: 'pro' }
 ```
 
 <details>
@@ -155,17 +155,17 @@ rows[0]; // { Id: '1', Gender: 'Male', First: 'Samuel', Last: 'Butler', Plan: 'p
 
 ```java
 List<TDC.Row> rows = new TDC("customers.tdc").toArray();
-rows.get(0); // {Id=1, Gender=Male, First=Samuel, Last=Butler, Plan=pro}
+rows.get(0); // {Id=1, Gender=Male, First=Alexander, Last=Reed, Plan=pro}
 ```
 
 ```csharp
 var rows = new Tdc("customers.tdc").ToArray();
-Console.WriteLine(rows[0]); // {Id=1, Gender=Male, First=Samuel, Last=Butler, Plan=pro}
+Console.WriteLine(rows[0]); // {Id=1, Gender=Male, First=Alexander, Last=Reed, Plan=pro}
 ```
 
 ```rust
 let data = tdcv2::Tdc::from_file("customers.tdc")?;
-data.get_at(0).unwrap().get("First"); // Some("Samuel")
+data.get_at(0).unwrap().get("First"); // Some("Alexander")
 ```
 
 </details>
@@ -192,10 +192,10 @@ const users = new TDC({
 });
 
 users.toArray();
-// [ { Gender: 'Female', Name: 'Linda',    Age: '59' },
-//   { Gender: 'Male',   Name: 'Gage',     Age: '18' },
-//   { Gender: 'Female', Name: 'Lorraine', Age: '53' },
-//   { Gender: 'Male',   Name: 'Enrique',  Age: '24' } ]
+// [ { Gender: 'Male',   Name: 'Adolfo',   Age: '59' },
+//   { Gender: 'Male',   Name: 'Timothy',  Age: '18' },
+//   { Gender: 'Male',   Name: 'William',  Age: '53' },
+//   { Gender: 'Female', Name: 'Diana',    Age: '24' } ]
 ```
 
 Dentro de una plantilla literal de JavaScript, escriba `\${{` en lugar de `${{`. Si no,

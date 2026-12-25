@@ -51,12 +51,12 @@ tdc.person.lastName(); // a different surname on every run
 // …or pin a seed, and the same values come back every time:
 dynamic demo = Quick.Seed("demo");
 
-demo.person.lastName(); // "Price"
-demo.person.female.firstName(); // "Martha"
-demo.country.usa.geo.city(); // "Tulsa"
-demo.commerce.department(); // "Kids"
+demo.person.lastName(); // "Harris"
+demo.person.female.firstName(); // "Crystal"
+demo.country.usa.geo.city(); // "Lincoln"
+demo.commerce.department(); // "Furniture"
 demo.gen.number("18..80"); // "66"
-demo.person.lastName.many(3); // a List<string>: "Vargas", "Jones", "Waller"
+demo.person.lastName.many(3); // a List<string>: "Hall", "Matthews", "Mathews"
 ```
 
 There is no config and no file to write: the data ships with the package. A seed gives the
@@ -106,11 +106,11 @@ tdcv2 customers.tdc -o customers.csv
 
 ```
 id,name,email,gender,plan
-1,Samuel Butler,samuel.butler@example.com,Male,pro
-2,Jaclyn James,jaclyn.james@example.com,Female,free
-3,Randolph Foley,randolph.foley@example.com,Male,free
-4,Kara Miranda,kara.miranda@example.com,Female,free
-5,Nicholas Henry,nicholas.henry@example.com,Male,free
+1,Alexander Reed,alexander.reed@example.com,Male,pro
+2,Kimberly Moss,kimberly.moss@example.com,Female,free
+3,Albert Schmidt,albert.schmidt@example.com,Male,free
+4,Max Ortega,max.ortega@example.com,Male,free
+5,Emily Anderson,emily.anderson@example.com,Female,free
 …
 ```
 
@@ -142,8 +142,8 @@ using Tdcv2;
 
 var rows = new Tdc("customers.tdc").ToArray();
 
-Console.WriteLine(rows[0]); // {Id=1, Gender=Male, First=Samuel, Last=Butler, Plan=pro}
-string? first = rows[0]["First"]; // "Samuel"
+Console.WriteLine(rows[0]); // {Id=1, Gender=Male, First=Alexander, Last=Reed, Plan=pro}
+string? first = rows[0]["First"]; // "Alexander"
 ```
 
 ## Why TDC

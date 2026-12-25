@@ -51,12 +51,12 @@ declared independently:
 <Terminal title="tdcv2 demo.tdc">
 {`Russia: Moscow
 France: Moscow
+Russia: Paris
 France: Paris
-France: Paris
-France: Paris
+France: Moscow
+Russia: Paris
 Russia: Moscow
-France: Paris
-Russia: Paris`}
+France: Paris`}
 </Terminal>
 
 Each field rolls its own dice. Rows 2 and 8 are the problem: **France: Moscow
@@ -81,12 +81,12 @@ Now a city is chosen **only** on the rows where the country matches:
 <Terminal title="tdcv2 demo.tdc">
 {`Russia: Moscow
 France: Lyon
-France: Paris
-France: Paris
-France: Paris
 Russia: Kazan
 France: Lyon
-Russia: Moscow`}
+France: Lyon
+Russia: Moscow
+Russia: Kazan
+France: Paris`}
 </Terminal>
 
 The `Country` column is unchanged (same [`seed`](../core-concepts/determinism.mdx)),
@@ -151,14 +151,14 @@ under its own `parent`, can:
 ```
 
 <Terminal title="tdcv2 demo.tdc">
-{`Female: Michelle
-Male: Derek
-Female: Lisa
-Male: Edward
-Male: Xavier
-Male: Zackary
-Male: Ian
-Female: Monica`}
+{`Female: Therese
+Female: Tanya
+Male: Louis
+Male: William
+Male: Wyatt
+Male: Zachary
+Female: Betty
+Male: Joseph`}
 </Terminal>
 
 - `Gender` at `count="8"` yields 5 `Male` + 3 `Female`. Eight rows are the start of a
@@ -186,16 +186,16 @@ Female: Monica`}
 ```
 
 <Terminal title="tdcv2 demo.tdc  (first 10 rows)">
-{`RU -> [Yes]
-US -> []
-US -> []
-US -> []
+{`RU -> [No]
 US -> []
 RU -> [No]
 US -> []
+US -> []
+RU -> [No]
 RU -> [No]
 US -> []
-RU -> [Yes]`}
+RU -> [Yes]
+US -> []`}
 </Terminal>
 
 On US rows `FootballFan` is empty — the generator never fires there. Counting all 200
@@ -279,12 +279,12 @@ form:
 <Terminal title="tdcv2 demo.tdc">
 {`US | New York 78249
 UK |
+US | New York 57932
 UK |
 UK |
-UK |
-US | New York 53976
-UK |
-US | Chicago 19038`}
+US | Chicago 53976
+US | New York 41341
+UK |`}
 </Terminal>
 
 `USZip` fires on every US row and nowhere else — `parent="USCity.New York"` would have
@@ -320,7 +320,7 @@ and empty is false. So a condition on a child column automatically excludes the 
 where that child never fired, without an explicit parent check:
 
 ```xml
-<env count="8" seed="demo">
+<env count="10" seed="demo">
     <sequence name="Country"><gen type="text" value="RU,US" percent="50,50"/></sequence>
     <sequence name="FootballFan" parent="Country.RU"><gen type="text" value="Yes,No" percent="30,70"/></sequence>
 </env>
@@ -331,14 +331,16 @@ where that child never fired, without an explicit parent check:
 ```
 
 <Terminal title="tdcv2 demo.tdc">
-{`RU Yes BUY
-US
-US
-US
+{`RU No
 US
 RU No
 US
-RU No`}
+US
+RU No
+RU No
+US
+RU Yes BUY
+US`}
 </Terminal>
 
 The ` BUY` tag is printed only where `FootballFan == Yes`. US rows have an empty
@@ -365,7 +367,7 @@ outside the parent's rows takes no branch, not even the one without a condition:
 <Terminal title="tdcv2 demo.tdc">
 {`RU South
 US
-US
+RU South
 US
 US
 RU North`}
@@ -410,16 +412,16 @@ its own**:
 ```
 
 <Terminal title="tdcv2 tree.tdc">
-{`1,0,Hernandez
-2,1,Burgess
-3,1,Logan
-4,1,Lee
-5,3,Garrett
-6,5,Davenport
-7,5,Crawford
-8,7,Harris
-9,7,Davila
-10,7,Knight`}
+{`1,0,Thomas
+2,1,Castro
+3,1,Martinez
+4,1,Patrick
+5,3,Arnold
+6,5,Enriquez
+7,5,Ramirez
+8,7,Wood
+9,7,Bowers
+10,7,Franklin`}
 </Terminal>
 
 Read it as `id, parent_id, author`. `Back` is how far up the tree this record attaches —

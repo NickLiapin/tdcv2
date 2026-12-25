@@ -93,11 +93,11 @@ en cada 100 filas, en orden barajado. Una ejecución corta es una muestra de eso
 una línea puede repetirse (`Monterrey` salió dos veces):
 
 <Terminal title="tdcv2 example.tdc --data-path ./data --seed s">
-{`Guadalajara
+{`Mérida
+Guadalajara
 Monterrey
-Monterrey
-Puebla
-Tijuana`}
+Tijuana
+Monterrey`}
 </Terminal>
 
 Las líneas vacías se omiten en modo lista. Una CELDA vacía en modo columna es otra cosa y se rechaza: omitirla sacaría la fila entera del conjunto, así que las proporciones del propio archivo dejarían de ser las de la corrida. Rellénela, quite la fila o apunte `column=` a una columna completa. Para respetar el orden estricto del archivo
@@ -144,11 +144,11 @@ presencia cambia el generador a modo CSV:
 los valores vienen solo de la columna `email`:
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`carlos.fernandez@example.com
-lucia.martinez@example.com
-juan.garcia@example.com
-lucia.martinez@example.com
-maria.rodriguez@example.com`}
+{`lucia.martinez@example.com
+carlos.fernandez@example.com
+maria.rodriguez@example.com
+maria.rodriguez@example.com
+lucia.martinez@example.com`}
 </Terminal>
 
 ## `column` — por nombre o por número
@@ -168,11 +168,11 @@ automáticamente y los valores empiezan desde la segunda línea:
 ```
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`carlos.fernandez@example.com
+{`lucia.martinez@example.com
 lucia.martinez@example.com
 juan.garcia@example.com
-lucia.martinez@example.com
-maria.rodriguez@example.com`}
+carlos.fernandez@example.com
+juan.garcia@example.com`}
 </Terminal>
 
 ### Por número (empezando en 1)
@@ -191,9 +191,9 @@ para omitir la línea de encabezado:
 <Terminal title="tdcv2 example.tdc --data-path ./data">
 {`Martínez
 Martínez
-Martínez
-Rodríguez
-Rodríguez`}
+García
+Fernández
+García`}
 </Terminal>
 
 El mismo archivo con `column="3"` lee la tercera columna, `email` — los mismos datos que
@@ -206,11 +206,11 @@ encabezado que reconocer, y sin eso la palabra `email` misma se sortea como un v
 ```
 
 <Terminal title="tdcv2 example.tdc (column=&quot;3&quot; header=&quot;true&quot;)">
-{`carlos.fernandez@example.com
+{`lucia.martinez@example.com
 lucia.martinez@example.com
 juan.garcia@example.com
-lucia.martinez@example.com
-maria.rodriguez@example.com`}
+carlos.fernandez@example.com
+juan.garcia@example.com`}
 </Terminal>
 
 ### Casos límite
@@ -278,10 +278,10 @@ correctamente:
 ```
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`carlos.fernandez@example.com
+{`lucia.martinez@example.com
 lucia.martinez@example.com
 juan.garcia@example.com
-lucia.martinez@example.com`}
+carlos.fernandez@example.com`}
 </Terminal>
 
 ### Barra vertical
@@ -293,7 +293,7 @@ Un archivo cuyas columnas se separan con `|` se lee con `delimiter="pipe"`:
 ```
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`carlos.fernandez@example.com
+{`lucia.martinez@example.com
 lucia.martinez@example.com
 juan.garcia@example.com`}
 </Terminal>
@@ -307,7 +307,7 @@ Un archivo separado por tabuladores se lee con `delimiter="tab"` (o `delimiter="
 ```
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`carlos.fernandez@example.com
+{`lucia.martinez@example.com
 lucia.martinez@example.com
 juan.garcia@example.com`}
 </Terminal>
@@ -332,11 +332,11 @@ aparece en la salida:
 ```
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`first_name
+{`Lucía
 Lucía
+Juan
 María
-Lucía
-Juan`}
+first_name`}
 </Terminal>
 
 **Con `header="true"`** — la primera línea se descarta y quedan solo valores reales:
@@ -346,11 +346,11 @@ Juan`}
 ```
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`Juan
+{`Lucía
 Lucía
-María
-Lucía
-María`}
+Juan
+Carlos
+Juan`}
 </Terminal>
 
 ### Cuándo no hace falta `header`
@@ -386,11 +386,11 @@ con el apellido de Juan, Lucía en la ciudad de otro):
 ```
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`María García — Mérida
-Lucía Fernández — Monterrey
-Carlos Rodríguez — Puebla
-Carlos Fernández — Monterrey
-Carlos Rodríguez — Mérida`}
+{`Lucía Rodríguez — Puebla
+Juan Martínez — Mérida
+María Rodríguez — Puebla
+María Fernández — Guadalajara
+Lucía Martínez — Monterrey`}
 </Terminal>
 
 **Con `row="user"`** — los tres campos vienen de una misma línea, así que cada registro
@@ -444,8 +444,8 @@ Mochila,Bolsos,45.00,80
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
 {`Café | Bebidas | 4.50
-Café | Bebidas | 4.50
-Bolígrafo | Oficina | 1.10`}
+Bolígrafo | Oficina | 1.10
+Café | Bebidas | 4.50`}
 </Terminal>
 
 La cuota es exacta en una ventana de filas cuya longitud deciden los pesos. Reducidos a

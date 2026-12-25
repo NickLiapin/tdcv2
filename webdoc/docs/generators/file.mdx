@@ -93,11 +93,11 @@ tdcv2 example.tdc --data-path ./data
 (`Austin` came up twice):
 
 <Terminal title="tdcv2 example.tdc --data-path ./data --seed s">
-{`Chicago
+{`Boston
+Chicago
 Austin
-Austin
-Denver
-Seattle`}
+Seattle
+Austin`}
 </Terminal>
 
 Empty lines are skipped in list mode. A blank CELL in column mode is a different thing and is refused: skipping it would take the whole row out of the pool, so the file's own proportions would stop being the run's. Fill it in, remove the row, or point `column=` at a column that is complete. For strict file order instead of random
@@ -143,11 +143,11 @@ presence switches the generator into CSV mode:
 output; values come only from the `email` column:
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`john.smith@example.com
+{`emma.brown@example.com
 james.williams@example.com
-john.smith@example.com
 mary.johnson@example.com
-john.smith@example.com`}
+mary.johnson@example.com
+emma.brown@example.com`}
 </Terminal>
 
 ## `column` — by name or number
@@ -167,10 +167,10 @@ values start from the second line:
 ```
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`john.smith@example.com
-james.williams@example.com
+{`emma.brown@example.com
+emma.brown@example.com
 john.smith@example.com
-mary.johnson@example.com
+james.williams@example.com
 john.smith@example.com`}
 </Terminal>
 
@@ -187,11 +187,11 @@ add [`header="true"`](../reference/attributes.mdx) to skip the header line (`"1"
 ```
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`Johnson
+{`Brown
+Brown
 Smith
 Williams
-Smith
-Brown`}
+Smith`}
 </Terminal>
 
 The same file with `column="3"` reads the third column, `email` — identical data to
@@ -204,11 +204,11 @@ recognize, and without it the word `email` itself gets drawn as a value.
 ```
 
 <Terminal title="tdcv2 example.tdc (column=&quot;3&quot; header=&quot;true&quot;)">
-{`james.williams@example.com
+{`emma.brown@example.com
+emma.brown@example.com
 john.smith@example.com
-john.smith@example.com
-mary.johnson@example.com
-mary.johnson@example.com`}
+james.williams@example.com
+john.smith@example.com`}
 </Terminal>
 
 ### Edge cases
@@ -273,10 +273,10 @@ note: For CSV files, use a header name like column="email" or a 1-based index li
 ```
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`john.smith@example.com
-james.williams@example.com
+{`emma.brown@example.com
+emma.brown@example.com
 john.smith@example.com
-mary.johnson@example.com`}
+james.williams@example.com`}
 </Terminal>
 
 ### Pipe
@@ -288,8 +288,8 @@ A file whose columns are separated by `|` reads with `delimiter="pipe"`:
 ```
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`mary.johnson@example.com
-mary.johnson@example.com
+{`emma.brown@example.com
+emma.brown@example.com
 john.smith@example.com`}
 </Terminal>
 
@@ -302,8 +302,8 @@ A tab-separated file reads with `delimiter="tab"` (or `delimiter="\t"`):
 ```
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`john.smith@example.com
-james.williams@example.com
+{`emma.brown@example.com
+emma.brown@example.com
 john.smith@example.com`}
 </Terminal>
 
@@ -326,10 +326,10 @@ and shows up in the output:
 ```
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`John
-John
-first_name
+{`Emma
 Emma
+John
+Mary
 first_name`}
 </Terminal>
 
@@ -340,11 +340,11 @@ first_name`}
 ```
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`Mary
+{`Emma
+Emma
 John
 James
-John
-Emma`}
+John`}
 </Terminal>
 
 ### When `header` isn't needed
@@ -379,11 +379,11 @@ a link is one line of ONE file, so there is no line that belongs to both.
 ```
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`Mary Smith — Denver
-John Williams — Austin
-Emma Brown — Boston
-James Johnson — Seattle
-John Brown — Austin`}
+{`Emma Johnson — Boston
+John Brown — Seattle
+Mary Johnson — Boston
+Mary Williams — Austin
+Emma Brown — Denver`}
 </Terminal>
 
 **With `row="user"`** — all three fields come from one line, so every record is

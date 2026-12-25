@@ -45,12 +45,12 @@ tdc.get("person.lastName")?; // a different surname on every run
 // …or pin a seed, and the same values come back every time:
 let mut demo = Quick::seeded("demo");
 
-demo.get("person.lastName")?; // "Price"
-demo.get("person.female.firstName")?; // "Martha"
-demo.get("usa.geo.city")?; // "Tulsa"
-demo.get("commerce.department")?; // "Kids"
+demo.get("person.lastName")?; // "Harris"
+demo.get("person.female.firstName")?; // "Crystal"
+demo.get("usa.geo.city")?; // "Lincoln"
+demo.get("commerce.department")?; // "Furniture"
 demo.gen("number", &[("value", "18..80")])?; // "66"
-demo.many("person.lastName", 3)?; // ["Vargas", "Jones", "Waller"]
+demo.many("person.lastName", 3)?; // ["Hall", "Matthews", "Mathews"]
 ```
 
 There is no config and no file to write: the data ships with the crate. A seed gives the
@@ -100,11 +100,11 @@ tdcv2 customers.tdc -o customers.csv
 
 ```
 id,name,email,gender,plan
-1,Samuel Butler,samuel.butler@example.com,Male,pro
-2,Jaclyn James,jaclyn.james@example.com,Female,free
-3,Randolph Foley,randolph.foley@example.com,Male,free
-4,Kara Miranda,kara.miranda@example.com,Female,free
-5,Nicholas Henry,nicholas.henry@example.com,Male,free
+1,Alexander Reed,alexander.reed@example.com,Male,pro
+2,Kimberly Moss,kimberly.moss@example.com,Female,free
+3,Albert Schmidt,albert.schmidt@example.com,Male,free
+4,Max Ortega,max.ortega@example.com,Male,free
+5,Emily Anderson,emily.anderson@example.com,Female,free
 …
 ```
 
@@ -138,9 +138,9 @@ let data = Tdc::from_file("customers.tdc")?;
 let rows = data.to_array();
 
 println!("{:?}", rows[0]);
-// {"First": "Samuel", "Gender": "Male", "Id": "1", "Last": "Butler", "Plan": "pro"}
+// {"First": "Alexander", "Gender": "Male", "Id": "1", "Last": "Reed", "Plan": "pro"}
 
-rows[0].get("First"); // Some("Samuel")
+rows[0].get("First"); // Some("Alexander")
 ```
 
 A row prints its columns in name order. `data.rows()` walks the rows without building a

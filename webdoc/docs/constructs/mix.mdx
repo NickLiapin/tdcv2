@@ -59,11 +59,11 @@ sample:
 
 <Terminal title="tdcv2 code.tdc (first 6 rows)">
 {`B
+B
 A
-A
-A
-A
-B`}
+B
+B
+A`}
 </Terminal>
 
 Tally all 100 rows and the split is exact:
@@ -426,14 +426,14 @@ text), not output formatting — for that, see
 ```
 
 <Terminal title="tdcv2 charge.tdc (first 8 rows)">
-{`31
-32
-24
-36
-refund: 4
-chargeback: 16
+{`57 (flagged)
+chargeback: 11
+refund: 8
+81 (flagged)
+34
+82 (flagged)
 43 (flagged)
-58 (flagged)`}
+21`}
 </Terminal>
 
 Each branch built its own shape: `refund: 4` is the literal `refund: ` plus a

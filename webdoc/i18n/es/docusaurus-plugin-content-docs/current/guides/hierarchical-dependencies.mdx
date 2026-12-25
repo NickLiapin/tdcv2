@@ -54,12 +54,12 @@ declaradas de forma independiente:
 <Terminal title="tdcv2 demo.tdc">
 {`Russia: Moscow
 France: Moscow
+Russia: Paris
 France: Paris
-France: Paris
-France: Paris
+France: Moscow
+Russia: Paris
 Russia: Moscow
-France: Paris
-Russia: Paris`}
+France: Paris`}
 </Terminal>
 
 Cada campo tira su propio dado. Las filas 2 y 8 son el problema: **France: Moscow
@@ -85,12 +85,12 @@ corresponde:
 <Terminal title="tdcv2 demo.tdc">
 {`Russia: Moscow
 France: Lyon
-France: Paris
-France: Paris
-France: Paris
 Russia: Kazan
 France: Lyon
-Russia: Moscow`}
+France: Lyon
+Russia: Moscow
+Russia: Kazan
+France: Paris`}
 </Terminal>
 
 La columna `Country` es la misma (mismo [`seed`](../core-concepts/determinism.mdx)),
@@ -155,14 +155,14 @@ género de la fila. Dos generadores de nombres, cada uno bajo su propio `parent`
 ```
 
 <Terminal title="tdcv2 demo.tdc">
-{`Mujer: Michelle
-Hombre: Derek
-Mujer: Lisa
-Hombre: Edward
-Hombre: Xavier
-Hombre: Zackary
-Hombre: Ian
-Mujer: Monica`}
+{`Mujer: Therese
+Mujer: Tanya
+Hombre: Louis
+Hombre: William
+Hombre: Wyatt
+Hombre: Zachary
+Mujer: Betty
+Hombre: Joseph`}
 </Terminal>
 
 - `Gender` con `count="8"` produce 5 `Hombre` + 3 `Mujer`. Ocho filas son el comienzo de
@@ -192,16 +192,16 @@ aplicará a las filas filtradas:
 ```
 
 <Terminal title="tdcv2 demo.tdc  (first 10 rows)">
-{`RU -> [Yes]
-US -> []
-US -> []
-US -> []
+{`RU -> [No]
 US -> []
 RU -> [No]
 US -> []
+US -> []
+RU -> [No]
 RU -> [No]
 US -> []
-RU -> [Yes]`}
+RU -> [Yes]
+US -> []`}
 </Terminal>
 
 En las filas US, `FootballFan` queda vacío — el generador nunca se dispara ahí.
@@ -285,12 +285,12 @@ usa la forma sin valor:
 <Terminal title="tdcv2 demo.tdc">
 {`US | New York 78249
 UK |
+US | New York 57932
 UK |
 UK |
-UK |
-US | New York 53976
-UK |
-US | Chicago 19038`}
+US | Chicago 53976
+US | New York 41341
+UK |`}
 </Terminal>
 
 `USZip` se dispara en cada fila US y en ninguna otra — `parent="USCity.New York"` lo
@@ -328,7 +328,7 @@ automáticamente las filas donde ese hijo nunca se disparó, sin ninguna verific
 explícita del padre:
 
 ```xml
-<env count="8" seed="demo">
+<env count="10" seed="demo">
     <sequence name="Country"><gen type="text" value="RU,US" percent="50,50"/></sequence>
     <sequence name="FootballFan" parent="Country.RU"><gen type="text" value="Yes,No" percent="30,70"/></sequence>
 </env>
@@ -339,14 +339,16 @@ explícita del padre:
 ```
 
 <Terminal title="tdcv2 demo.tdc">
-{`RU Yes BUY
-US
-US
-US
+{`RU No
 US
 RU No
 US
-RU No`}
+US
+RU No
+RU No
+US
+RU Yes BUY
+US`}
 </Terminal>
 
 La marca ` BUY` se imprime solo donde `FootballFan == Yes`. Las filas US tienen un
@@ -373,7 +375,7 @@ padre no toma ninguna rama, ni siquiera la que no tiene condición:
 <Terminal title="tdcv2 demo.tdc">
 {`RU South
 US
-US
+RU South
 US
 US
 RU North`}
@@ -420,16 +422,16 @@ menor que el suyo**:
 ```
 
 <Terminal title="tdcv2 tree.tdc">
-{`1,0,Hernandez
-2,1,Burgess
-3,1,Logan
-4,1,Lee
-5,3,Garrett
-6,5,Davenport
-7,5,Crawford
-8,7,Harris
-9,7,Davila
-10,7,Knight`}
+{`1,0,Thomas
+2,1,Castro
+3,1,Martinez
+4,1,Patrick
+5,3,Arnold
+6,5,Enriquez
+7,5,Ramirez
+8,7,Wood
+9,7,Bowers
+10,7,Franklin`}
 </Terminal>
 
 Se lee como `id, parent_id, autor`. `Back` es cuántas filas hacia arriba se engancha este

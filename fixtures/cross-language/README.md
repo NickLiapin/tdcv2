@@ -13,8 +13,9 @@ same files and reproduce the same values byte-for-byte.
 - `deck-vectors.json` stores the deck every exact share is dealt from: the window
   key, how each kind of weight (a `percent=` mask, a plain list, decimal cells, a
   pack's line counts) becomes integers, the shape `{a, S, W, q}` they give, the
-  rescale of a deck heavier than 2^30 seats, what a deck deals at rows on window
-  boundaries, the repeat slot arithmetic over the lengths deck, and the
+  rescale of a deck heavier than 2^30 seats, the order in which one window hands out
+  its cards so that every ten rows keep the shares (`evenSlots`), what a deck deals at
+  rows on window boundaries, the repeat slot arithmetic over the lengths deck, and the
   one-window deck a uniq member is dealt from (`wholeRun`). Regenerate with
   `npx tsx scripts/deck-vectors.ts` from `typescript/`.
 - `math-vectors.json` stores what every function of the expression language returns

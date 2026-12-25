@@ -106,10 +106,10 @@ Name the column from the header line:
 ```
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`john.smith@example.com
-james.williams@example.com
+{`emma.brown@example.com
+emma.brown@example.com
 john.smith@example.com
-mary.johnson@example.com
+james.williams@example.com
 john.smith@example.com`}
 </Terminal>
 
@@ -128,11 +128,11 @@ Address the column by position instead. `column="2"` is the **second** column
 ```
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`Johnson
+{`Brown
+Brown
 Smith
 Williams
-Smith
-Brown`}
+Smith`}
 </Terminal>
 
 The same file with `column="3" header="true"` reads the third column, `email` — the same
@@ -186,10 +186,10 @@ With `delimiter="semicolon"` (or `delimiter=";"`) the cells split correctly:
 ```
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`john.smith@example.com
-james.williams@example.com
+{`emma.brown@example.com
+emma.brown@example.com
 john.smith@example.com
-mary.johnson@example.com`}
+james.williams@example.com`}
 </Terminal>
 
 `delimiter` accepts a single character or a name alias — `comma` (the default),
@@ -218,11 +218,11 @@ Smith's last name, James in the wrong city):
 ```
 
 <Terminal title="tdcv2 example.tdc --data-path ./data">
-{`Mary Smith — Denver
-John Williams — Austin
-Emma Brown — Boston
-James Johnson — Seattle
-John Brown — Austin`}
+{`Emma Johnson — Boston
+John Brown — Seattle
+Mary Johnson — Boston
+Mary Williams — Austin
+Emma Brown — Denver`}
 </Terminal>
 
 **With a shared `row="user"`** — every generator with that key reads the **same** chosen

@@ -126,8 +126,8 @@ use tdcv2::quick::Quick;
 
 let mut tdc = Quick::new();
 
-tdc.get("person.lastName")?;          // Price
-tdc.get("usa.finance.aba_routing")?;  // 119939949, with its real check digit
+tdc.get("person.lastName")?;          // Harris
+tdc.get("usa.finance.aba_routing")?;  // 229939949, with its real check digit
 tdc.many("person.lastName", 5)?;      // five of them
 Quick::seeded("demo").locale("ru").get("person.lastName")?;  // pinned and in Russian
 ```

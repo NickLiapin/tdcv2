@@ -52,15 +52,15 @@ import Terminal from '@site/src/components/Terminal';
 <Terminal title="tdcv2 demo.tdc">
 {`Russia: Moscow
 France: Moscow
+Russia: Paris
 France: Paris
-France: Paris
-France: Paris
+France: Moscow
+Russia: Paris
 Russia: Moscow
-France: Paris
-Russia: Paris`}
+France: Paris`}
 </Terminal>
 
-Каждое поле «бросает свой кубик». Проблема — во второй и восьмой строках: **France: Moscow
+Каждое поле «бросает свой кубик». Проблема — во второй, третьей, пятой и шестой строках: **France: Moscow
 и Russia: Paris** — Москва во Франции, Париж в России. Для теста, который проверяет,
 что «город принадлежит стране», такие данные — мусор, и чем больше строк, тем больше
 невозможных пар.
@@ -83,12 +83,12 @@ Russia: Paris`}
 <Terminal title="tdcv2 demo.tdc">
 {`Russia: Moscow
 France: Lyon
-France: Paris
-France: Paris
-France: Paris
 Russia: Kazan
 France: Lyon
-Russia: Moscow`}
+France: Lyon
+Russia: Moscow
+Russia: Kazan
+France: Paris`}
 </Terminal>
 
 Столбец `Country` тот же самый (одинаковый [`seed`](../core-concepts/determinism.mdx)),
@@ -153,19 +153,18 @@ note: "Kind" draws: alpha, beta. parent= compares the value drawn, before case= 
 
 <Terminal title="tdcv2 demo.tdc">
 {`Женщина: Таисия
-Мужчина: Сергей
-Женщина: Вера
-Мужчина: Андрей
-Мужчина: Павел
-Мужчина: Владимир
-Мужчина: Максим
-Женщина: Алиса`}
+Женщина: Надежда
+Мужчина: Артём
+Мужчина: Ратмир
+Мужчина: Василий
+Мужчина: Евгений
+Женщина: Рада
+Мужчина: Александр`}
 </Terminal>
 
-- `Gender` при `count="8"` даёт 5 `Мужчина` + 3 `Женщина`. Восемь строк — это начало
-  окна из 100, в котором ровно 60 + 40, поэтому короткий прогон выходит близким к 60/40,
-  но не точным — см. [`percent`](../core-concepts/determinism.mdx). При `count="100"`
-  выходит ровно 60 + 40.
+- `Gender` при `count="8"` даёт 5 `Мужчина` + 3 `Женщина`. Доли 60/40 точны в каждых 10
+  строках: там ровно 6 + 4, а восемь строк — часть такого десятка. См.
+  [`percent`](../core-concepts/determinism.mdx).
 - `MaleName` заполняется **только** на мужских строках (шаблон `person.male.firstName`
   берёт имя из мужского справочника); на женских строках он пуст.
 - `FemaleName` симметрично заполняется только на женских строках.
@@ -188,16 +187,16 @@ note: "Kind" draws: alpha, beta. parent= compares the value drawn, before case= 
 ```
 
 <Terminal title="tdcv2 demo.tdc  (первые 10 строк)">
-{`RU -> [Yes]
-US -> []
-US -> []
-US -> []
+{`RU -> [No]
 US -> []
 RU -> [No]
 US -> []
+US -> []
+RU -> [No]
 RU -> [No]
 US -> []
-RU -> [Yes]`}
+RU -> [Yes]
+US -> []`}
 </Terminal>
 
 На US-строках `FootballFan` пуст — генератор там не срабатывает. Подсчёт по всем 200
@@ -210,9 +209,9 @@ RU -> [Yes]`}
 | `FootballFan` среди **US**-строк | 100 пустых         |
 
 Распределение 30/70 посчиталось от **100** RU-строк — «30 % россиян болеют за футбол»,
-а не «30 % от всех 200 строк» (это дало бы 60 `Yes`). Разбивка точна в каждых 100
-RU-строках. При `count="100"` RU-строк 50, половина такого окна, и они выходят близкими,
-а не точными: 17 `Yes` + 33 `No`.
+а не «30 % от всех 200 строк» (это дало бы 60 `Yes`). Разбивка точна в каждых 10
+RU-строках, поэтому держится и на коротком прогоне: при `count="100"` RU-строк 50, и это
+ровно 15 `Yes` + 35 `No`.
 
 ### Вариация — другой процент, то же подмножество
 
@@ -281,12 +280,12 @@ note: Parent sequences must be declared earlier in the same <env>. Forward refer
 <Terminal title="tdcv2 demo.tdc">
 {`US | New York 78249
 UK |
+US | New York 57932
 UK |
 UK |
-UK |
-US | New York 53976
-UK |
-US | Chicago 19038`}
+US | Chicago 53976
+US | New York 41341
+UK |`}
 </Terminal>
 
 `USZip` срабатывает на каждой US-строке и больше нигде — `parent="USCity.New York"`
@@ -322,7 +321,7 @@ P=[]  C=[child]
 этот потомок не сработал, без явной проверки родителя:
 
 ```xml
-<env count="8" seed="demo">
+<env count="10" seed="demo">
     <sequence name="Country"><gen type="text" value="RU,US" percent="50,50"/></sequence>
     <sequence name="FootballFan" parent="Country.RU"><gen type="text" value="Yes,No" percent="30,70"/></sequence>
 </env>
@@ -333,14 +332,16 @@ P=[]  C=[child]
 ```
 
 <Terminal title="tdcv2 demo.tdc">
-{`RU Yes BUY
-US
-US
-US
+{`RU No
 US
 RU No
 US
-RU No`}
+US
+RU No
+RU No
+US
+RU Yes BUY
+US`}
 </Terminal>
 
 Метка ` BUY` печатается только там, где `FootballFan == Yes`. У US-строк `FootballFan`
@@ -367,7 +368,7 @@ RU No`}
 <Terminal title="tdcv2 demo.tdc">
 {`RU South
 US
-US
+RU South
 US
 US
 RU North`}
@@ -413,16 +414,16 @@ RU North`}
 ```
 
 <Terminal title="tdcv2 tree.tdc">
-{`1,0,Hernandez
-2,1,Burgess
-3,1,Logan
-4,1,Lee
-5,3,Garrett
-6,5,Davenport
-7,5,Crawford
-8,7,Harris
-9,7,Davila
-10,7,Knight`}
+{`1,0,Thomas
+2,1,Castro
+3,1,Martinez
+4,1,Patrick
+5,3,Arnold
+6,5,Enriquez
+7,5,Ramirez
+8,7,Wood
+9,7,Bowers
+10,7,Franklin`}
 </Terminal>
 
 Читается как `id, parent_id, автор`. `Back` — на сколько строк вверх цепляется запись, от

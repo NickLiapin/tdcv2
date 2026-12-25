@@ -226,9 +226,9 @@ because a config handed to someone else without one will not give them the data 
 Run it twice — byte for byte identical:
 
 <Terminal title="tdcv2 names.tdc   (run 1  |  run 2)">
-{`Michael    Michael
-Marcus     Marcus
-Phillip    Phillip`}
+{`Austin     Austin
+Eduardo    Eduardo
+William    William`}
 </Terminal>
 
 Change the seed and you get a different set that's just as stable. The full story,
@@ -248,9 +248,9 @@ the examples above produce English names with no extra configuration.
 ```
 
 <Terminal title="tdcv2 names.tdc  (local=en)">
-{`Michael
-Marcus
-Phillip`}
+{`Austin
+Eduardo
+William`}
 </Terminal>
 
 Switching the locale is how you get the same layout in another language, which makes it
@@ -259,9 +259,9 @@ for example with `tdcv2 pack add ru`. With `local="ru"` the identical config the
 the Russian name pack instead:
 
 <Terminal title="tdcv2 names.tdc  (local=ru)">
-{`Владимир
-Сергей
-Степан`}
+{`Владислав
+Александр
+Иван`}
 </Terminal>
 
 Only the _data_ changes — the structure, the seed behavior, and everything else stay

@@ -41,12 +41,12 @@ Eso es `<switch>`. Para cada fila toma el valor de una
 <Terminal title="tdcv2 currency.tdc">
 {`US -> USD
 FR -> EUR
+US -> USD
 DE -> EUR
-DE -> EUR
+JP -> JPY
 FR -> EUR
 US -> USD
-FR -> EUR
-US -> USD`}
+DE -> EUR`}
 </Terminal>
 
 :::note[Las salidas son ilustrativas]
@@ -349,13 +349,13 @@ sea cual sea la proporción de la ejecución que resulte masculina.
 <Terminal title="tdcv2 clinic.tdc">
 {`female -> influenza
 male -> influenza
+male -> influenza
+male -> influenza
 female -> influenza
 male -> influenza
 female -> influenza
 female -> influenza
-male -> influenza
-female -> influenza
-female -> influenza
+male -> prostatitis
 female -> influenza`}
 </Terminal>
 
@@ -451,14 +451,14 @@ cuya forma depende del sexo y, para un sexo solamente, de la región.
 ```
 
 <Terminal title="tdcv2 ids.tdc">
-{`male/north -> M-156
-female/south -> FS-340
-male/north -> M-177
-male/north -> M-129
-female/south -> FS-371
+{`female/north -> FN-223
+female/north -> FN-213
+female/north -> FN-221
+male/south -> M-129
+female/north -> FN-262
 male/south -> M-148
-male/south -> M-176
-female/north -> FN-257`}
+female/south -> FS-358
+male/north -> M-132`}
 </Terminal>
 
 Un registro masculino nunca llega al switch interior. Uno femenino lee `Region` y toma la rama

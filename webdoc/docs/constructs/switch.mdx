@@ -40,12 +40,12 @@ returns the value stored under that key. Unlike
 <Terminal title="tdcv2 currency.tdc">
 {`US -> USD
 FR -> EUR
+US -> USD
 DE -> EUR
-DE -> EUR
+JP -> JPY
 FR -> EUR
 US -> USD
-FR -> EUR
-US -> USD`}
+DE -> EUR`}
 </Terminal>
 
 :::note[Outputs are illustrative]
@@ -336,13 +336,13 @@ of the male records, whatever share of the run turns out to be male.
 <Terminal title="tdcv2 clinic.tdc">
 {`female -> influenza
 male -> influenza
+male -> influenza
+male -> influenza
 female -> influenza
 male -> influenza
 female -> influenza
 female -> influenza
-male -> influenza
-female -> influenza
-female -> influenza
+male -> prostatitis
 female -> influenza`}
 </Terminal>
 
@@ -434,14 +434,14 @@ the sex, and for one sex only, on the region.
 ```
 
 <Terminal title="tdcv2 ids.tdc">
-{`male/north -> M-156
-female/south -> FS-340
-male/north -> M-177
-male/north -> M-129
-female/south -> FS-371
+{`female/north -> FN-223
+female/north -> FN-213
+female/north -> FN-221
+male/south -> M-129
+female/north -> FN-262
 male/south -> M-148
-male/south -> M-176
-female/north -> FN-257`}
+female/south -> FS-358
+male/north -> M-132`}
 </Terminal>
 
 A male record never reaches the inner switch. A female one reads `Region` and takes the

@@ -46,14 +46,14 @@ import Terminal from '@site/src/components/Terminal';
 ```
 
 <Terminal title="tdcv2 clinics.tdc">
-{`Dr. Watson @ East (tel 825)
-Dr. Watson @ East (tel 825)
-Dr. Lewis @ North (tel 997)
-Dr. Johnson @ South (tel 415)
-Dr. Johnson @ South (tel 415)
-Dr. Lewis @ North (tel 997)
-Dr. Myers @ North (tel 997)
-Dr. Lewis @ North (tel 997)`}
+{`Dr. Acosta @ East (tel 825)
+Dr. Acosta @ East (tel 825)
+Dr. Vazquez @ North (tel 997)
+Dr. Harris @ South (tel 415)
+Dr. Harris @ South (tel 415)
+Dr. Vazquez @ North (tel 997)
+Dr. Ward @ North (tel 997)
+Dr. Vazquez @ North (tel 997)`}
 </Terminal>
 
 :::note[Вывод показан для примера]
@@ -133,14 +133,14 @@ note: Pools are built in declaration order, so a pool can only read the pools ab
 ```
 
 <Terminal title="tdcv2 team.tdc">
-{`Dr. Malone (East) + nurse Virginia (East)
-Dr. Smith (North) + nurse Nancy (North)
-Dr. Santiago (East) + nurse Mildred (East)
-Dr. Harris (South) + nurse Victoria (South)
-Dr. Smith (North) + nurse Nancy (North)
-Dr. Smith (North) + nurse Nancy (North)
-Dr. Myers (North) + nurse Andrea (North)
-Dr. Malone (East) + nurse Savannah (East)`}
+{`Dr. Thomas (East) + nurse Delilah (East)
+Dr. Carr (North) + nurse Natalie (North)
+Dr. Ho (East) + nurse Delilah (East)
+Dr. Walker (South) + nurse Madison (South)
+Dr. Carr (North) + nurse Natalie (North)
+Dr. Carr (North) + nurse Natalie (North)
+Dr. Nguyen (North) + nurse Kennedy (North)
+Dr. Thomas (East) + nurse Cindy (East)`}
 </Terminal>
 
 Фильтр в одном выражении дотягивается через две связи: `Seen.at.city` — это город клиники
@@ -186,36 +186,35 @@ Dr. Malone (East) + nurse Savannah (East)`}
 ```
 
 <Terminal title="tdcv2 clinic.tdc">
-{`Blanca needs a therapist -> Dr. Lang, East clinic, tel 233
-Alison needs a therapist -> Dr. Malone, East clinic, tel 233
-Lora needs a therapist -> Dr. Santiago, East clinic, tel 233
-Phyllis needs a therapist -> Dr. Smith, North clinic, tel 255
-Hannah needs a surgeon -> Dr. Sandoval, South clinic, tel 233
-Linda needs a therapist -> Dr. Malone, East clinic, tel 233
-Helene needs a surgeon -> Dr. Myers, North clinic, tel 255
-Cynthia needs a therapist -> Dr. Lang, East clinic, tel 233
-Lynn needs a therapist -> Dr. Santiago, East clinic, tel 233
-Doris needs a therapist -> Dr. Smith, North clinic, tel 255`}
+{`Patsy needs a therapist -> Dr. Brown, East clinic, tel 233
+Carissa needs a therapist -> Dr. Carr, North clinic, tel 255
+Christine needs a surgeon -> Dr. Thomas, East clinic, tel 233
+Kathryn needs a therapist -> Dr. Walker, South clinic, tel 233
+Hazel needs a therapist -> Dr. Cole, South clinic, tel 233
+Juanita needs a surgeon -> Dr. Thomas, East clinic, tel 233
+Lori needs a therapist -> Dr. Nguyen, North clinic, tel 255
+Rebecca needs a surgeon -> Dr. Thomas, East clinic, tel 233
+Piper needs a therapist -> Dr. Ho, East clinic, tel 233
+Margaret needs a therapist -> Dr. Walker, South clinic, tel 233`}
 </Terminal>
 
 Каждое условие этого конфига выполняется в каждой строке, и ни одно не написано дважды:
 
 - Двое из восьми врачей — хирурги, потому что `percent="25,75"` применяется к **членам**.
-- Двоим из десяти пациентов нужен хирург, потому что `percent="30,70"` применяется к
-  **строкам**. Это разные совокупности, и каждая доля точна в каждой своей сотне: 100
-  членов, 100 строк. Восемь членов и десять строк — лишь начало такой сотни, поэтому обе
-  доли здесь — выборки: двое из восьми — это сама доля, двое из десяти — близко к ней.
+- Троим из десяти пациентов нужен хирург, потому что `percent="30,70"` применяется к
+  **строкам**. Это разные совокупности, и каждая доля отсчитывается по своей: `25,75` точны в
+  каждых 20 членах, `30,70` — в каждых 10 строках.
 - Пациент, которому нужен хирург, к хирургу и попадает, потому что `filter="role == Needs"`
   сужает кандидатов.
 - Телефон всегда принадлежит названному городу, потому что клиника — это запись, которую
   держит врач.
 
-Маленький пул — это выборка из своего окна, поэтому при другом сиде хирургом может
-оказаться один врач, трое или ни одного. Если ни одного, у первого пациента, которому
-нужен хирург, кандидата нет, и прогон останавливается с ошибкой, называющей эту строку.
-При `seed="s5"` этот конфиг останавливается на строке 3: _pool "Doctors": no member
-satisfies filter="role == Needs" for row 3_. Пул из 100 врачей держит ровно 25 хирургов
-при любом сиде.
+Восемь врачей — это часть окна из 20, поэтому при другом сиде хирургом может оказаться один
+врач или трое, а изредка, примерно на одном сиде из ста, — ни одного. Тогда у первого
+пациента, которому нужен хирург, кандидата нет, и прогон останавливается с ошибкой,
+называющей эту строку. При `seed="s221"` этот конфиг останавливается на строке 1: _pool
+"Doctors": no member satisfies filter="role == Needs" for row 1_. Пул из 20 врачей держит
+ровно пять хирургов при любом сиде.
 
 Добавьте четвёртый уровень — регион, которому принадлежит клиника, — и форма конфига не
 изменится. В этом и смысл конструкции.
@@ -230,7 +229,7 @@ satisfies filter="role == Needs" for row 3_. Пул из 100 врачей дер
   как выше.
 - **Веса у членов.** Собственного веса у члена пула нет. Используйте
   [`<mix>`](../constructs/mix.mdx) внутри пула — это то же самое, сказанное языком, на
-  котором пул уже говорит, и оно точно в каждой сотне членов.
+  котором пул уже говорит, и доли там точны среди членов.
 
 ## Рядом
 

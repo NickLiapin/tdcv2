@@ -79,10 +79,10 @@ the output is identical, byte for byte:
 
 <Terminal title="tdcv2 demo.tdc  —  two consecutive runs">
 {`run 1                  run 2
-Michael #2004          Michael #2004
-Marcus #2900           Marcus #2900
-Phillip #2771          Phillip #2771
-Christopher #5951      Christopher #5951`}
+Austin #2004           Austin #2004
+Eduardo #2900          Eduardo #2900
+William #2771          William #2771
+Melvin #5951           Melvin #5951`}
 </Terminal>
 
 Nothing drifts. Same seed, same config, same result — that's determinism.
@@ -93,10 +93,10 @@ Swap the seed for another word and you get a _different_ set that's just as
 reproducible. Same config, only now `seed="alpha"`:
 
 <Terminal title="tdcv2 demo.tdc  (seed=alpha)">
-{`Louis #1695
-Stanley #8152
-Parker #8337
-Roy #3363`}
+{`Daniel #1695
+Benjamin #8152
+Tanner #8337
+Jacob #3363`}
 </Terminal>
 
 That's how you keep several independent but reproducible datasets side by side:
@@ -124,9 +124,9 @@ after it:
 
 <Terminal title="tdcv2 people.tdc  —  the same seed, a year apart">
 {`--now 2026-04-23      --now 2027-04-23
-Michael 1959-02-24    Michael 1960-02-24
-Marcus 2008-09-22     Marcus 2009-09-22
-Phillip 1960-04-09    Phillip 1961-04-09`}
+Austin 1959-02-24     Austin 1960-02-24
+Eduardo 2008-09-22    Eduardo 2009-09-22
+William 1960-04-09    William 1961-04-09`}
 </Terminal>
 
 The names are identical — a name comes from the seed alone. The birthdays moved, because
@@ -252,10 +252,10 @@ as its percent says. The only randomness left is in the _order_ of the rows.
 With `seed="demo"`, the first rows come out interleaved (the order depends on the seed):
 
 <Terminal title="tdcv2 gender.tdc  —  first rows">
-{`Female
+{`Male
+Male
 Male
 Female
-Male
 Female
 Male`}
 </Terminal>
