@@ -135,10 +135,12 @@ anything — the CLI asks it before splitting a run across processes.
 In tests it's usually easier to work with live objects than to parse CSV or JSON —
 you can assert on `row.Gender` directly. `toArray()`, `iterate()`, and `getAt(index)`
 give you that. Object output **ignores** `<block>` and the text wrappers; it reads
-only the materialized `<sequence>`s:
+the columns of the run:
 
 - a simple sequence becomes a scalar property;
-- a compound sequence becomes a **nested** object;
+- a compound sequence becomes a **nested** object, and so does a `<pool>` with `per=`, its
+  `_length` included;
+- a column named by `anomaly_flag=` or by the `flag=` of a `<mix>` is a property of its own;
 - a parent-filtered sequence is `undefined` on rows where it doesn't apply.
 
 On a streaming config (engine 2) `getAt(index)` is **one row's work** and the index does not

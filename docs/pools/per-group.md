@@ -108,6 +108,10 @@ share its table until the next such row. Here rows 1 to 4 sell from one delivery
 
 - Under `per="Day"`, a member reads the column `Day` and nothing else of the row. The rows of
   one day share the table and differ in every other column.
+- A member that measures a date from `Day` measures from what `Day` prints. With
+  `format="YYYY-MM-DD"` that is midnight, also when the column drew a time of day; with
+  `format="YYYY-MM"` it is the first of the month. A format that leaves out the year, such as
+  `DD.MM`, names no one date and is refused (`TDC240`).
 - Under `renew=`, a member reads every column declared above the pool, as it stands on the
   group's first row. `count=` may name such a column: here `Delivered` on the restock row sizes
   the delivery.

@@ -135,11 +135,14 @@ entre procesos.
 
 En las pruebas suele ser más cómodo trabajar con objetos vivos que analizar CSV o JSON:
 se puede revisar `row.Gender` directamente. `toArray()`, `iterate()` y `getAt(index)` le
-dan eso. La salida en objetos **ignora** `<block>` y los envoltorios de texto: solo lee
-las `<sequence>` materializadas:
+dan eso. La salida en objetos **ignora** `<block>` y los envoltorios de texto: lee las
+columnas de la corrida:
 
 - una secuencia simple se vuelve una propiedad escalar;
-- una secuencia compuesta se vuelve un objeto **anidado**;
+- una secuencia compuesta se vuelve un objeto **anidado**, y un `<pool>` con `per=`
+  también, con su `_length`;
+- una columna nombrada por `anomaly_flag=` o por el `flag=` de un `<mix>` es una propiedad
+  aparte;
 - una secuencia filtrada por `parent` queda como `undefined` en las filas donde no
   aplica.
 

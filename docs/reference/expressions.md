@@ -65,6 +65,9 @@ did not — the same shape as an `else`.
 | `'text'`          | a quoted string, when the text has spaces or looks like a name           |
 | `_count`, `_last` | a [built-in](builtins.md#top) — the row number, the last-row flag           |
 
+Inside quotes `\t` is a tab, `\n` a line break and `\'` the quote itself, so
+`count(split(Row, '\t'))` counts the cells of a tab-separated line.
+
 A bare word is what lets `Gender == Male` be written without quotes. It also means a **typo
 is compared as a word and matches nothing**, so `check` looks for typos:
 

@@ -113,7 +113,8 @@ The engine speaks one small protocol and expects nothing else back:
 - **`X-TDC-Timestamp`** and **`X-TDC-Signature`** travel only when the config carries
   [`secret`](#proving-the-request-came-from-tdc).
 - The **response** must be exactly **`N` lines**, in the same order — line _i_ answers
-  input line _i_. Plain text.
+  input line _i_. Plain text. An empty line is an empty value, also at the end; one line break
+  after the last value is allowed.
 - **A source sends `X-TDC-Offset` back** in its response, with the value it received. A
   source decides each value from its row, so it has to know which rows it is answering — one
   that ignores the offset answers every batch with rows 0, 1, 2… again. The echo is how TDC
