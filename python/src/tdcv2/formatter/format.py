@@ -146,13 +146,14 @@ def _emit_open(node, depth: int, context: _Context) -> None:
     open_tag = f"<{name}{_attr_string(node)}>"
     children = _children(node.content())
     pad = INDENT * depth
+    commented = _has_comment_within(node, context)
 
-    if not children:
+    if not children and not commented:
         context.lines.append(f"{pad}{open_tag}</{name}>")
         return
 
     inline = None
-    if name not in BLOCK_TAGS and not _has_comment_within(node, context):
+    if name not in BLOCK_TAGS and not commented:
         inline = _try_inline_open(node)
     if inline is not None and len(pad + inline) <= INLINE_MAX:
         context.lines.append(pad + inline)
@@ -162,6 +163,9 @@ def _emit_open(node, depth: int, context: _Context) -> None:
     for child in children:
         _flush_comments_before(_start(child), depth + 1, context)
         _emit_element(child, depth + 1, context)
+    # A comment after the last child, or in a tag with nothing else in it, belongs to this tag.
+    if node.stop is not None:
+        _flush_comments_before(node.stop.stop, depth + 1, context)
     context.lines.append(f"{pad}</{name}>")
 
 

@@ -171,14 +171,15 @@ public static class TdcFormatter
         string openTag = "<" + name + AttrString(node.attr()) + ">";
         IReadOnlyList<TDCParser.ElementContext> children = Children(node.content());
         string pad = Repeat(Indent, depth);
+        bool commented = HasCommentWithin(node, context);
 
-        if (children.Count == 0)
+        if (children.Count == 0 && !commented)
         {
             context.Lines.Add(pad + openTag + "</" + name + ">");
             return;
         }
 
-        string? inline = !BlockTags.Contains(name) && !HasCommentWithin(node, context)
+        string? inline = !BlockTags.Contains(name) && !commented
             ? TryInlineOpen(node)
             : null;
         if (inline is not null && (pad + inline).Length <= InlineMax)
@@ -193,6 +194,9 @@ public static class TdcFormatter
             FlushCommentsBefore(Start(child), depth + 1, context);
             EmitElement(child, depth + 1, context);
         }
+
+        // A comment after the last child, or in a tag with nothing else in it, belongs to this tag.
+        FlushCommentsBefore(node.Stop?.StopIndex ?? 0, depth + 1, context);
 
         context.Lines.Add(pad + "</" + name + ">");
     }

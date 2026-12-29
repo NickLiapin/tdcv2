@@ -148,14 +148,15 @@ public final class TdcFormatter {
     String openTag = "<" + name + attrString(node) + ">";
     List<TDCParser.ElementContext> children = children(node.content());
     String pad = INDENT.repeat(depth);
+    boolean commented = hasCommentWithin(node, context);
 
-    if (children.isEmpty()) {
+    if (children.isEmpty() && !commented) {
       context.lines.add(pad + openTag + "</" + name + ">");
       return;
     }
 
     String inline =
-        !BLOCK_TAGS.contains(name) && !hasCommentWithin(node, context) ? tryInlineOpen(node) : null;
+        !BLOCK_TAGS.contains(name) && !commented ? tryInlineOpen(node) : null;
     if (inline != null && (pad + inline).length() <= INLINE_MAX) {
       context.lines.add(pad + inline);
       return;
@@ -165,6 +166,10 @@ public final class TdcFormatter {
     for (TDCParser.ElementContext child : children) {
       flushCommentsBefore(start(child), depth + 1, context);
       emitElement(child, depth + 1, context);
+    }
+    // A comment after the last child, or in a tag with nothing else in it, belongs to this tag.
+    if (node.getStop() != null) {
+      flushCommentsBefore(node.getStop().getStopIndex(), depth + 1, context);
     }
     context.lines.add(pad + "</" + name + ">");
   }

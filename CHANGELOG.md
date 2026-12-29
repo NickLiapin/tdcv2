@@ -70,6 +70,10 @@ page — is tracked in that implementation's own changelog:
   dropped, so `a`, `b` and an empty value stopped the run with `returned 2 line(s) for a batch of
 3`, and under `on_error="empty"` the whole batch came out blank. It is dropped now only when the
   reply has one line more than the batch asked for.
+- **`tdcv2 format` moved a comment out of its tag**
+  ([#91](https://github.com/NickLiapin/tdcv2/issues/91)). A comment after the last child of a tag,
+  or alone in one, came out after the closing tag, sometimes at the very end of the file, and a
+  second pass moved it again. It stays where it was written, and a second pass changes nothing.
 - **A config or a data file saved on Windows.** One config with one seed gave other bytes when an
   editor had saved it with `\r\n` line ends: the `\r` of a `<data>`, or of a quoted CSV field,
   that spans lines went into the output, in every implementation but Python. A byte order mark in

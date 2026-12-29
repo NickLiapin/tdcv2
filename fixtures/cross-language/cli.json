@@ -989,6 +989,28 @@
       "stdout": "<tdc>\n    <env count=\"2\" seed=\"s\">\n        <sequence name=\"Q\">\n            <gen type=\"text\" value='say \"hi\"'/>\n        </sequence>\n    </env>\n    <block>\n        <line><data if='Q != \"\"'>${{Q}}</data></line>\n    </block>\n</tdc>\n"
     },
     {
+      "name": "format leaves a comment inside the tag it was written in",
+      "files": {
+        "noted.tdc": "<!-- top -->\n<tdc><!-- about tdc -->\n  <env count=\"1\" seed=\"s\">\n    <sequence name=\"A\"><gen type=\"text\" value=\"a,b\"/><!-- after gen --></sequence>\n    <!-- two\n         lines -->\n  </env>\n  <block>\n    <!-- nothing else -->\n  </block>\n  <block>\n    <line><data>${{A}}</data>\n      <!-- about line -->\n    </line>\n    <!-- about block -->\n  </block>\n</tdc>\n<!-- bottom -->\n"
+      },
+      "argv": ["format", "{dir}/noted.tdc"],
+      "exit": 0,
+      "stdout": "<!-- top -->\n<tdc>\n    <!-- about tdc -->\n    <env count=\"1\" seed=\"s\">\n        <sequence name=\"A\">\n            <gen type=\"text\" value=\"a,b\"/>\n            <!-- after gen -->\n        </sequence>\n        <!-- two\n         lines -->\n    </env>\n    <block>\n        <!-- nothing else -->\n    </block>\n    <block>\n        <line>\n            <data>${{A}}</data>\n            <!-- about line -->\n        </line>\n        <!-- about block -->\n    </block>\n</tdc>\n<!-- bottom -->\n",
+      "note": "A comment after the last child, or alone in a tag, used to come out after the closing tag — or at the end of the file — and a second pass moved it again."
+    },
+    {
+      "name": "format has nothing to change in a commented file it has formatted",
+      "files": {
+        "noted.tdc": "<!-- top -->\n<tdc>\n    <!-- about tdc -->\n    <env count=\"1\" seed=\"s\">\n        <sequence name=\"A\">\n            <gen type=\"text\" value=\"a,b\"/>\n            <!-- after gen -->\n        </sequence>\n        <!-- two\n         lines -->\n    </env>\n    <block>\n        <!-- nothing else -->\n    </block>\n    <block>\n        <line>\n            <data>${{A}}</data>\n            <!-- about line -->\n        </line>\n        <!-- about block -->\n    </block>\n</tdc>\n<!-- bottom -->\n"
+      },
+      "argv": ["format", "-w", "{dir}/noted.tdc"],
+      "exit": 0,
+      "stderrContains": ["already formatted"],
+      "wrote": {
+        "noted.tdc": "<!-- top -->\n<tdc>\n    <!-- about tdc -->\n    <env count=\"1\" seed=\"s\">\n        <sequence name=\"A\">\n            <gen type=\"text\" value=\"a,b\"/>\n            <!-- after gen -->\n        </sequence>\n        <!-- two\n         lines -->\n    </env>\n    <block>\n        <!-- nothing else -->\n    </block>\n    <block>\n        <line>\n            <data>${{A}}</data>\n            <!-- about line -->\n        </line>\n        <!-- about block -->\n    </block>\n</tdc>\n<!-- bottom -->\n"
+      }
+    },
+    {
       "name": "a project config's locale does not override what the config declares",
       "files": {
         "run.tdc": "@declaresLocale",

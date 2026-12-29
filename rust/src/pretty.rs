@@ -126,8 +126,9 @@ impl Printer<'_> {
     fn open_close(&mut self, element: &Element, depth: usize) {
         let open_tag = format!("<{}{}>", element.name, attrs(element));
         let pad = indent(depth);
+        let commented = self.has_comment_within(element);
 
-        if element.children.is_empty() {
+        if element.children.is_empty() && !commented {
             self.lines
                 .push(format!("{pad}{open_tag}</{}>", element.name));
             return;
@@ -135,7 +136,7 @@ impl Printer<'_> {
 
         // A comment inside stops the element being written on one line: there is
         // nowhere on that line to put it, and dropping it is not an option.
-        let inline = if is_block(&element.name) || self.has_comment_within(element) {
+        let inline = if is_block(&element.name) || commented {
             None
         } else {
             try_inline_open(element)
@@ -152,6 +153,8 @@ impl Printer<'_> {
             self.flush_comments_before(child.pos, depth + 1);
             self.element(child, depth + 1);
         }
+        // A comment after the last child, or in a tag with nothing else in it, belongs to this tag.
+        self.flush_comments_before(element.end, depth + 1);
         self.lines.push(format!("{pad}</{}>", element.name));
     }
 

@@ -149,13 +149,14 @@ function emitOpen(node: OpenCloseElementContext, depth: number, ctx: Ctx): void 
   const open = `<${name}${attrString(node)}>`;
   const children = contentElements(node.content());
   const pad = INDENT.repeat(depth);
+  const commented = hasCommentWithin(node, ctx);
 
-  if (children.length === 0) {
+  if (children.length === 0 && !commented) {
     ctx.lines.push(`${pad}${open}</${name}>`);
     return;
   }
 
-  const inline = !BLOCK_TAGS.has(name) && !hasCommentWithin(node, ctx) ? tryInlineOpen(node) : null;
+  const inline = !BLOCK_TAGS.has(name) && !commented ? tryInlineOpen(node) : null;
   if (inline !== null && (pad + inline).length <= INLINE_MAX) {
     ctx.lines.push(pad + inline);
     return;
@@ -163,6 +164,8 @@ function emitOpen(node: OpenCloseElementContext, depth: number, ctx: Ctx): void 
 
   ctx.lines.push(pad + open);
   formatContent(node.content(), depth + 1, ctx);
+  // A comment after the last child, or in a tag with nothing else in it, belongs to this tag.
+  flushCommentsBefore(node.stop?.stop ?? 0, depth + 1, ctx);
   ctx.lines.push(`${pad}</${name}>`);
 }
 
