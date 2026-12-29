@@ -12,6 +12,7 @@ import io
 import json
 import os
 import re
+import sys
 import zipfile
 from pathlib import Path
 
@@ -32,7 +33,11 @@ DOCUMENT = load()
 
 #: Cases this implementation is expected to pass. A case marked `only` names the implementations
 #: that support the feature; `gaps` in the fixture says what closing it would take.
-CASES = [c for c in DOCUMENT["cases"] if "python" in c.get("only", ["python"])]
+CASES = [
+    c
+    for c in DOCUMENT["cases"]
+    if "python" in c.get("only", ["python"]) and not (c.get("posix") and sys.platform == "win32")
+]
 SKIPPED = [c for c in DOCUMENT["cases"] if "python" not in c.get("only", ["python"])]
 
 
@@ -122,6 +127,11 @@ def resolve(text: str, directory: Path, registry: str | None) -> str:
     return out if registry is None else out.replace("{registry}", registry)
 
 
+def said(text: str) -> str:
+    """What the CLI said, with the paths and line ends of Windows as the other systems have them."""
+    return text.replace("\\", "/").replace("\r\n", "\n") if sys.platform == "win32" else text
+
+
 @pytest.mark.parametrize("case", CASES, ids=[c["name"] for c in CASES])
 def test_case(case: dict, tmp_path: Path, capsys, monkeypatch) -> None:
     registry = build_registry(tmp_path / "registry") if case.get("registry") else None
@@ -140,7 +150,7 @@ def test_case(case: dict, tmp_path: Path, capsys, monkeypatch) -> None:
         body = DOCUMENT["configs"][contents[1:]] if contents.startswith("@") else contents
         target = tmp_path / name
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(body, encoding="utf-8")
+        target.write_bytes(body.encode("utf-8"))
 
     argv = [resolve(a, tmp_path, registry) for a in case["argv"]]
 
@@ -155,23 +165,28 @@ def test_case(case: dict, tmp_path: Path, capsys, monkeypatch) -> None:
         code = main(argv)
 
     captured = capsys.readouterr()
-    assert code == case["exit"], f"exit code; stderr was:\n{captured.err}"
+    out, err = said(captured.out), said(captured.err)
+    assert code == case["exit"], f"exit code; stderr was:\n{err}"
+
+    def expected(text: str) -> str:
+        return said(resolve(text, tmp_path, registry))
 
     if "stdout" in case:
-        assert captured.out == case["stdout"]
+        assert out == said(case["stdout"])
     if "stderr" in case:
-        assert captured.err == resolve(case["stderr"], tmp_path, registry)
+        assert err == expected(case["stderr"])
     for fragment in case.get("stdoutContains", []):
-        assert resolve(fragment, tmp_path, registry) in captured.out
+        assert expected(fragment) in out
     if "stdoutMatches" in case:
-        assert re.search(case["stdoutMatches"], captured.out), captured.out
+        assert re.search(case["stdoutMatches"], out), out
     for fragment in case.get("stderrExcludes", []):
-        assert resolve(fragment, tmp_path, registry) not in captured.err, captured.err
+        assert expected(fragment) not in err, err
     for fragment in case.get("stderrContains", []):
-        assert resolve(fragment, tmp_path, registry) in captured.err, captured.err
+        assert expected(fragment) in err, err
 
     for name, contents in case.get("wrote", {}).items():
-        assert (tmp_path / name).read_text(encoding="utf-8") == contents
+        # The bytes, not `read_text`: that one hides a Windows line end the CLI should not write.
+        assert (tmp_path / name).read_bytes().decode("utf-8") == contents
     for name, fragments in case.get("wroteContains", {}).items():
         written = (tmp_path / name).read_text(encoding="utf-8")
         for fragment in fragments:

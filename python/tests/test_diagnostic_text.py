@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 
 import pytest
 from diagnostic_runs import DIAGNOSTICS, REPO, cases, diagnose
@@ -36,8 +37,13 @@ def _words(case: dict) -> list[dict]:
             entry["hint"] = d.hint
         if d.suggestion:
             entry["suggestion"] = d.suggestion
-        out.append(entry)
+        out.append({k: _slashes(v) for k, v in entry.items()})
     return out
+
+
+def _slashes(text: str) -> str:
+    """A path in the words, written on Windows as the other systems write it."""
+    return text.replace("\\", "/") if sys.platform == "win32" else text
 
 
 def _expected(key: str, case: dict) -> list[dict]:
@@ -49,7 +55,7 @@ def _expected(key: str, case: dict) -> list[dict]:
     def plain(text: str) -> str:
         if data is not None:
             text = text.replace("{data}", data)
-        return text.replace("{cwd}", cwd)
+        return _slashes(text.replace("{cwd}", cwd))
 
     return [{k: plain(v) if k != "code" else v for k, v in d.items()} for d in TEXT[key]]
 

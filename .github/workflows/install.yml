@@ -83,6 +83,7 @@ jobs:
   # What the registries serve today. The version is the one in this tree, so the answer changes
   # with a release or with a registry, never with a commit: hence the schedule and not the push.
   published:
+    if: github.event_name != 'push' && github.event_name != 'pull_request'
     name: Published (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20

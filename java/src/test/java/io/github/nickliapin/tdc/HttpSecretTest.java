@@ -107,10 +107,10 @@ class HttpSecretTest {
                 HttpGen.resolveSecret(
                     "file:~/tdcv2-no-such-secret-file.key", Path.of("/nonexistent-base")));
     assertTrue(
-        e.getMessage().contains(home + "/tdcv2-no-such-secret-file.key"),
+        e.getMessage().contains(Path.of(home, "tdcv2-no-such-secret-file.key").toString()),
         "~ must resolve against the home directory: " + e.getMessage());
     assertTrue(
-        !e.getMessage().contains("/nonexistent-base"),
+        !e.getMessage().contains("nonexistent-base"),
         "an absolute ~ path is never joined to the config's folder: " + e.getMessage());
   }
 }

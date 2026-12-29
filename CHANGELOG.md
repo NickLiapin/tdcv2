@@ -43,9 +43,18 @@ page — is tracked in that implementation's own changelog:
   without them.
 - **Python, Java and C#: letters lost or refused on Windows when the output goes to a file or
   another program.** Python stopped at the first letter the system's encoding lacks, on
-  `tdcv2 people.tdc > people.csv` and on `tdcv2 init` alike, and ended lines with `\r\n`. In Java
-  and C#, `tdcv2 format a.tdc > b.tdc` wrote `?` for such letters. All of it is UTF-8 with `\n`
-  now, as the rows of the other four and every file written with `-o` already were.
+  `tdcv2 people.tdc > people.csv` and on `tdcv2 init` alike. In Java and C#,
+  `tdcv2 format a.tdc > b.tdc` wrote `?` for such letters. All of it is UTF-8 now, as the rows of
+  the other implementations already were.
+- **Python on Windows ended the lines of every file with `\r\n`**, with `-o` and from
+  `write_file()` alike, so the same config and seed gave other bytes there. They end with `\n`
+  now, as in the other four. The files that `init`, `format` and `pack add` write were affected
+  too, and in C# the record of installed packs.
+- **TypeScript on Windows: `tdcv2 init` wrote the full path of the pack folder** into a project's
+  config, `C:\Users\…\tdcv2-packs`, so the project could not be checked out anywhere else. It is
+  `./tdcv2-packs` now, as on other systems and in the other four.
+- **Python on Windows: `tdcv2 big.tdc | head`** ended with `[Errno 22] Invalid argument` when the
+  reader stopped reading. It ends quietly now, as on other systems.
 - **Rust: `src="file:///…"` with a space or a non-Latin letter in the path** was not found: the
   `%20` a URL writes them with was read as part of the name. On Windows the drive letter of such
   a URL, and of a `--registry file:///C:/…`, is understood too.

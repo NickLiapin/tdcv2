@@ -82,11 +82,14 @@ describe('writing a run atomically', () => {
     expect(existsSync(partialPath(link))).toBe(false);
   });
 
-  it('writes a device in place — there is nothing to rename onto', () => {
-    // `/dev/null` is not a regular file; a partial beside it could not be
-    // created and a rename onto it would be wrong. It is written directly.
-    expect(() => {
-      writeAtomicallySync('/dev/null', (fd) => void writeSync(fd, 'x'));
-    }).not.toThrow();
-  });
+  it.skipIf(process.platform === 'win32')(
+    'writes a device in place — there is nothing to rename onto',
+    () => {
+      // `/dev/null` is not a regular file; a partial beside it could not be
+      // created and a rename onto it would be wrong. It is written directly.
+      expect(() => {
+        writeAtomicallySync('/dev/null', (fd) => void writeSync(fd, 'x'));
+      }).not.toThrow();
+    },
+  );
 });

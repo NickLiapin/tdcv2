@@ -88,6 +88,10 @@ fn handle(mut stream: TcpStream, targets: &Arc<Mutex<Vec<String>>>) {
         header("x-tdc-offset"),
     );
     let _ = stream.write_all(reply.as_bytes());
+    // Ended rather than dropped: a socket closed at once can reach the client
+    // on Windows as a reset, with the reply lost.
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+    let _ = std::io::copy(&mut reader, &mut std::io::sink());
 }
 
 fn start() -> Service {

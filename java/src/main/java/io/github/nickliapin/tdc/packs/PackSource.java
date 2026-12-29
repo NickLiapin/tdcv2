@@ -393,7 +393,11 @@ public interface PackSource {
       try {
         java.util.Enumeration<java.net.URL> found = loader().getResources(PREFIX + "index.txt");
         while (found.hasMoreElements()) {
-          try (InputStream in = found.nextElement().openStream()) {
+          // Without the shared cache, which would keep the jar open after its loader is closed and,
+          // on Windows, make it impossible to replace.
+          java.net.URLConnection connection = found.nextElement().openConnection();
+          connection.setUseCaches(false);
+          try (InputStream in = connection.getInputStream()) {
             out.addAll(readAll(in));
           }
         }

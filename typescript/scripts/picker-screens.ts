@@ -135,7 +135,15 @@ const toLines = (text: string): string[] =>
     .split('\n');
 
 /** Everything the picker's terminal detection reads, and so everything a run has to put back. */
-const TERMINAL_ENV = ['TDCV2_ASCII', 'LANG', 'LC_ALL', 'LC_CTYPE', 'NO_COLOR', 'TERM'] as const;
+const TERMINAL_ENV = [
+  'TDCV2_ASCII',
+  'LANG',
+  'LC_ALL',
+  'LC_CTYPE',
+  'WT_SESSION',
+  'NO_COLOR',
+  'TERM',
+] as const;
 
 let serial = 0;
 
@@ -162,6 +170,7 @@ export async function playRun(
     if (run.terminal.unicode) {
       delete process.env['TDCV2_ASCII'];
       process.env['LANG'] = 'en_US.UTF-8';
+      process.env['WT_SESSION'] = '1'; // what Windows is asked instead
       delete process.env['LC_ALL'];
       delete process.env['LC_CTYPE'];
     } else {

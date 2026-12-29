@@ -1,18 +1,33 @@
-name: Windows suites
+name: Windows
+
+# The whole test suite of every implementation, on Windows.
+#
+# Every other workflow runs the tests on Linux, and the packages are used on Windows too, where a
+# path is written another way, a text file ends its lines another way, and a redirected program
+# prints in another encoding. All of that lived in the code unseen until the suites ran here once.
+#
+# Weekly rather than on every push: a full run takes an hour of machines.
 
 on:
+  schedule:
+    - cron: "17 6 * * 1"
   pull_request:
     branches: [main]
     paths:
+      - ".gitattributes"
       - ".github/workflows/windows-suites.yml"
   workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
   suite:
-    name: Windows suite (${{ matrix.what }})
+    name: Windows (${{ matrix.what }})
     runs-on: windows-latest
     timeout-minutes: 40
     strategy:
@@ -21,18 +36,18 @@ jobs:
         include:
           - what: typescript
             run: npm ci && npm --workspace typescript test
-          - what: python 1
-            run: cd python && python -m pip install -q -e ".[dev]" && python ../scripts/windows-python-part.py 1
-          - what: python 2
-            run: cd python && python -m pip install -q -e ".[dev]" && python ../scripts/windows-python-part.py 2
-          - what: python 3
-            run: cd python && python -m pip install -q -e ".[dev]" && python ../scripts/windows-python-part.py 3
-          - what: python 4
-            run: cd python && python -m pip install -q -e ".[dev]" && python ../scripts/windows-python-part.py 4
+          - what: python 1/4
+            run: cd python && python -m pip install -q -e ".[dev]" && python scripts/test_part.py 1/4
+          - what: python 2/4
+            run: cd python && python -m pip install -q -e ".[dev]" && python scripts/test_part.py 2/4
+          - what: python 3/4
+            run: cd python && python -m pip install -q -e ".[dev]" && python scripts/test_part.py 3/4
+          - what: python 4/4
+            run: cd python && python -m pip install -q -e ".[dev]" && python scripts/test_part.py 4/4
           - what: rust
             run: cd rust && cargo test --no-fail-fast
           - what: csharp
-            run: cd csharp && dotnet test --nologo --logger "console;verbosity=normal"
+            run: cd csharp && dotnet test --nologo
           - what: java
             run: cd java && .\gradlew test --console=plain --continue
     steps:
@@ -40,30 +55,27 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "22.22.2"
-      - uses: actions/setup-python@v7
+      - if: startsWith(matrix.what, 'python')
+        uses: actions/setup-python@v7
         with:
           python-version: "3.10"
-      - uses: actions/setup-dotnet@v6
+      - if: matrix.what == 'csharp'
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 6.0.x
-      - uses: actions/setup-java@v6
+      - if: matrix.what == 'java'
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
-      - uses: dtolnay/rust-toolchain@stable
+      - if: matrix.what == 'rust'
+        uses: dtolnay/rust-toolchain@stable
       - name: Test
         shell: cmd
         run: ${{ matrix.run }}
-      - name: What failed in Java
-        if: failure() && matrix.what == 'java'
-        shell: bash
-        run: |
-          python - <<'PY'
-          import glob, xml.etree.ElementTree as E
-          for f in glob.glob('java/build/test-results/test/*.xml'):
-              for case in E.parse(f).getroot().iter('testcase'):
-                  bad = case.find('failure')
-                  if bad is not None:
-                      print('@@', case.get('classname').split('.')[-1], case.get('name')[:110].encode('ascii', 'replace').decode())
-                      print('   ', (bad.get('message') or bad.text or '')[:700].encode('ascii', 'backslashreplace').decode())
-          PY
+      - if: failure() && matrix.what == 'java'
+        # Gradle prints the name of a failed test and keeps its message in the report.
+        uses: actions/upload-artifact@v7
+        with:
+          name: java-test-results
+          path: java/build/test-results/test/*.xml

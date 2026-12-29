@@ -42,6 +42,7 @@ interface FixtureCase {
   readonly wroteContains?: Record<string, readonly string[]>;
   readonly absent?: readonly string[];
   readonly only?: readonly string[];
+  readonly posix?: boolean;
 }
 
 interface Fixture {
@@ -51,13 +52,15 @@ interface Fixture {
 }
 
 const FIXTURE_PATH = join(
-  dirname(new URL(import.meta.url).pathname),
+  dirname(fileURLToPath(import.meta.url)),
   '../../../fixtures/cross-language/cli.json',
 );
 const FIXTURE = JSON.parse(readFileSync(FIXTURE_PATH, 'utf8')) as Fixture;
 
 /** A case runs here unless it names implementations and this is not one of them. */
-const CASES = FIXTURE.cases.filter((c) => !c.only || c.only.includes('typescript'));
+const CASES = FIXTURE.cases.filter(
+  (c) => (!c.only || c.only.includes('typescript')) && !(c.posix && process.platform === 'win32'),
+);
 const SKIPPED = FIXTURE.cases.filter((c) => c.only && !c.only.includes('typescript'));
 
 /** The variables a proxy is read from, cleared for a case that names its environment. */
@@ -203,6 +206,11 @@ function crc32(data: Buffer): number {
   return ~crc >>> 0;
 }
 
+/** What the CLI said, with the paths of Windows written as the other systems write them. */
+function said(text: string): string {
+  return process.platform === 'win32' ? text.replaceAll('\\', '/') : text;
+}
+
 function resolveText(text: string, dir: string, registry: string | undefined): string {
   const withDir = text.split('{dir}').join(dir).split('{version}').join(VERSION);
   return registry === undefined ? withDir : withDir.split('{registry}').join(registry);
@@ -290,23 +298,25 @@ describe('the shared CLI fixture', () => {
         }
       }
 
+      stdoutBuf = said(stdoutBuf);
+      stderrBuf = said(stderrBuf);
       expect(code, `exit code; stderr was:\n${stderrBuf}`).toBe(testCase.exit);
 
-      if (testCase.stdout !== undefined) expect(stdoutBuf).toBe(testCase.stdout);
+      if (testCase.stdout !== undefined) expect(stdoutBuf).toBe(said(testCase.stdout));
       for (const fragment of testCase.stdoutContains ?? []) {
-        expect(stdoutBuf).toContain(resolveText(fragment, dir, registry));
+        expect(stdoutBuf).toContain(said(resolveText(fragment, dir, registry)));
       }
       if (testCase.stdoutMatches !== undefined) {
         expect(stdoutBuf).toMatch(new RegExp(testCase.stdoutMatches, 'm'));
       }
       if (testCase.stderr !== undefined) {
-        expect(stderrBuf).toBe(resolveText(testCase.stderr, dir, registry));
+        expect(stderrBuf).toBe(said(resolveText(testCase.stderr, dir, registry)));
       }
       for (const fragment of testCase.stderrContains ?? []) {
-        expect(stderrBuf).toContain(resolveText(fragment, dir, registry));
+        expect(stderrBuf).toContain(said(resolveText(fragment, dir, registry)));
       }
       for (const fragment of testCase.stderrExcludes ?? []) {
-        expect(stderrBuf).not.toContain(resolveText(fragment, dir, registry));
+        expect(stderrBuf).not.toContain(said(resolveText(fragment, dir, registry)));
       }
 
       for (const [name, contents] of Object.entries(testCase.wrote ?? {})) {

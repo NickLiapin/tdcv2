@@ -36,6 +36,11 @@ public class CliTest
     /// </summary>
     private static bool AppliesHere(JsonElement node)
     {
+        if (OperatingSystem.IsWindows() && node.TryGetProperty("posix", out _))
+        {
+            return false;
+        }
+
         if (!node.TryGetProperty("only", out JsonElement only))
         {
             return true;
@@ -132,8 +137,8 @@ public class CliTest
             }
 
             Assert.Equal(root.GetProperty("exit").GetInt32(), exit);
-            Check(root, "stdout", stdout.ToString(), dir, registry);
-            Check(root, "stderr", stderr.ToString(), dir, registry);
+            Check(root, "stdout", Said(stdout.ToString()), dir, registry);
+            Check(root, "stderr", Said(stderr.ToString()), dir, registry);
 
             if (root.TryGetProperty("wrote", out JsonElement wrote))
             {
@@ -198,6 +203,10 @@ public class CliTest
             File.WriteAllText(target, contents.Replace("{dir}", dir));
         }
     }
+
+    /// <summary>What the CLI said, with the paths of Windows as the other systems write them.</summary>
+    private static string Said(string text) =>
+        OperatingSystem.IsWindows() ? text.Replace('\\', '/').Replace("\r\n", "\n") : text;
 
     private static string Resolve(string text, string dir, string? registry)
     {
@@ -267,14 +276,14 @@ public class CliTest
     {
         if (root.TryGetProperty(stream, out JsonElement exact))
         {
-            Assert.Equal(Resolve(exact.GetString()!, dir, registry), actual);
+            Assert.Equal(Said(Resolve(exact.GetString()!, dir, registry)), actual);
         }
 
         if (root.TryGetProperty(stream + "Contains", out JsonElement contains))
         {
             foreach (JsonElement fragment in contains.EnumerateArray())
             {
-                Assert.Contains(Resolve(fragment.GetString()!, dir, registry), actual);
+                Assert.Contains(Said(Resolve(fragment.GetString()!, dir, registry)), actual);
             }
         }
 
@@ -282,7 +291,7 @@ public class CliTest
         {
             foreach (JsonElement fragment in excludes.EnumerateArray())
             {
-                Assert.DoesNotContain(Resolve(fragment.GetString()!, dir, registry), actual);
+                Assert.DoesNotContain(Said(Resolve(fragment.GetString()!, dir, registry)), actual);
             }
         }
 

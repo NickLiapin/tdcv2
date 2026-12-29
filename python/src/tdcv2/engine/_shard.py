@@ -33,6 +33,8 @@ import threading
 from pathlib import Path
 from typing import IO
 
+from ..output.closed_pipe import reader_left
+
 #: No block has failed — larger than any block index.
 NOTHING_FAILED = sys.maxsize
 
@@ -124,7 +126,9 @@ def main(argv: list[str]) -> int:
     notices.listen(control)
     try:
         return serve(job, count, size, blocks, stride, offset, frames, notices)
-    except BrokenPipeError:
+    except OSError as e:
+        if not reader_left(e):
+            raise
         return 1  # the parent stopped reading: the run is over, and there is no one to tell
     finally:
         with contextlib.suppress(OSError):

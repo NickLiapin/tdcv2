@@ -79,6 +79,9 @@ fn the_cli_behaves_as_the_shared_contract_says() {
 /// did not, so a case recorded elsewhere as a declared gap would have arrived
 /// here as a plain failure.
 fn applies_here(case: &Value) -> bool {
+    if cfg!(windows) && case.get("posix").and_then(Value::as_bool) == Some(true) {
+        return false;
+    }
     match case.get("only").and_then(Value::as_array) {
         None => true,
         Some(names) => names.iter().any(|name| name.as_str() == Some("rust")),
@@ -168,8 +171,8 @@ fn run_case(case: &Value, configs: &Value, name: &str) {
         }
     }
 
-    let stdout = String::from_utf8(stdout).expect("stdout is UTF-8");
-    let stderr = String::from_utf8(stderr).expect("stderr is UTF-8");
+    let stdout = said(&String::from_utf8(stdout).expect("stdout is UTF-8"));
+    let stderr = said(&String::from_utf8(stderr).expect("stderr is UTF-8"));
 
     let expected_exit = case
         .get("exit")
@@ -237,7 +240,7 @@ fn check(case: &Value, stream: &str, actual: &str, dir: &Path, registry: Option<
     if let Some(exact) = case.get(stream).and_then(Value::as_str) {
         assert_eq!(
             actual,
-            resolve_all(exact, dir, registry),
+            said(&resolve_all(exact, dir, registry)),
             "{name}: {stream}"
         );
     }
@@ -246,7 +249,11 @@ fn check(case: &Value, stream: &str, actual: &str, dir: &Path, registry: Option<
         .and_then(Value::as_array)
     {
         for part in parts {
-            let wanted = resolve_all(part.as_str().unwrap_or_default(), dir, registry);
+            let wanted = said(&resolve_all(
+                part.as_str().unwrap_or_default(),
+                dir,
+                registry,
+            ));
             assert!(
                 actual.contains(&wanted),
                 "{name}: {stream} should contain {wanted:?}\n--- {stream} ---\n{actual}"
@@ -258,7 +265,11 @@ fn check(case: &Value, stream: &str, actual: &str, dir: &Path, registry: Option<
         .and_then(Value::as_array)
     {
         for part in parts {
-            let unwanted = resolve_all(part.as_str().unwrap_or_default(), dir, registry);
+            let unwanted = said(&resolve_all(
+                part.as_str().unwrap_or_default(),
+                dir,
+                registry,
+            ));
             assert!(
                 !actual.contains(&unwanted),
                 "{name}: {stream} should not contain {unwanted:?}\n--- {stream} ---\n{actual}"
@@ -306,6 +317,15 @@ fn check_written(
                 "{name}: {relative} should contain {wanted:?}\n--- written ---\n{written}"
             );
         }
+    }
+}
+
+/// What the CLI said, with the paths of Windows written as the other systems write them.
+fn said(text: &str) -> String {
+    if cfg!(windows) {
+        text.replace('\\', "/")
+    } else {
+        text.to_string()
     }
 }
 
@@ -514,7 +534,9 @@ fn build_registry(root: &Path) -> String {
     )
     .expect("writable");
 
-    format!("file://{}", root.to_string_lossy())
+    // Three slashes whatever the path starts with: `/tmp/x` here, `C:\x` on Windows.
+    let path = root.to_string_lossy().replace('\\', "/");
+    format!("file:///{}", path.trim_start_matches('/'))
 }
 
 fn index_json(bytes: usize, digest: &str) -> String {

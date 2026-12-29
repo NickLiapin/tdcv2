@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 
@@ -251,9 +252,10 @@ public static class PackStore
             json.WriteEndObject();
         }
 
-        File.WriteAllBytes(
-            InstalledFilePath(store),
-            buffer.ToArray().Concat(new[] { (byte)'\n' }).ToArray());
+        // The indented writer ends its lines the way the platform does. This file is the same bytes
+        // everywhere; a line end inside a value is written as an escape, so none is lost here.
+        string text = Encoding.UTF8.GetString(buffer.ToArray()).Replace("\r\n", "\n");
+        File.WriteAllText(InstalledFilePath(store), text + "\n");
     }
 
     /// <summary>The record with <paramref name="entry"/> in place of any earlier install of that id.</summary>

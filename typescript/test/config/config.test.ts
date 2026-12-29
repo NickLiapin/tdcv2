@@ -31,7 +31,7 @@ function tree(files: Record<string, string>): string {
 describe('globalConfigPath', () => {
   it('uses XDG on linux/mac', () => {
     const p = globalConfigPath({ cwd: '.', platform: 'linux', home: '/home/x', env: {} });
-    expect(p).toBe('/home/x/.config/tdcv2/config.json');
+    expect(p).toBe(join('/home/x', '.config', 'tdcv2', 'config.json'));
   });
 
   it('honours XDG_CONFIG_HOME', () => {
@@ -41,7 +41,7 @@ describe('globalConfigPath', () => {
       home: '/home/x',
       env: { XDG_CONFIG_HOME: '/custom/cfg' },
     });
-    expect(p).toBe('/custom/cfg/tdcv2/config.json');
+    expect(p).toBe(join('/custom/cfg', 'tdcv2', 'config.json'));
   });
 
   it('uses APPDATA on windows', () => {

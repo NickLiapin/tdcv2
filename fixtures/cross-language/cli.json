@@ -18,7 +18,8 @@
     "stderr": "exact stderr, when the SHAPE of the message is the point and not only its words — a one-line refusal that a stack trace would also satisfy under stderrContains",
     "absent": "relative paths that must NOT exist after the run — a file a failed run must not leave behind",
     "env": "environment variables set for this run only. Every proxy variable (http_proxy, HTTP_PROXY, https_proxy, HTTPS_PROXY, all_proxy, ALL_PROXY, no_proxy, NO_PROXY) is cleared first, so the machine running the tests cannot lend a case a proxy it did not name",
-    "stderrExcludes": "substrings that must NOT appear on stderr — for what a run must not say, such as a password"
+    "stderrExcludes": "substrings that must NOT appear on stderr — for what a run must not say, such as a password",
+    "posix": "the case needs what Windows does not have: a file under /dev, or an environment variable whose name keeps its letter case. A runner on Windows skips it"
   },
   "configs": {
     "tiny": "<tdc><env count=\"3\" seed=\"cli\" inject=\"${{%}}\"></env><block><line><data>row ${{_count}}</data></line></block></tdc>",
@@ -1860,6 +1861,7 @@
     },
     {
       "name": "pack list names the proxy it went through when the proxy is down",
+      "posix": true,
       "command": "pack",
       "files": {
         "tdcv2.config.json": "{\n  \"packStore\": \"./store\"\n}\n"
@@ -1942,6 +1944,7 @@
     },
     {
       "name": "all_proxy stands in when no https proxy is named",
+      "posix": true,
       "command": "pack",
       "files": {
         "tdcv2.config.json": "{\n  \"packStore\": \"./store\"\n}\n"
@@ -1957,6 +1960,7 @@
     },
     {
       "name": "the password in a proxy address is never printed",
+      "posix": true,
       "command": "pack",
       "files": {
         "tdcv2.config.json": "{\n  \"packStore\": \"./store\"\n}\n"
@@ -1973,6 +1977,7 @@
     },
     {
       "name": "a proxy variable that is not an address is refused by name",
+      "posix": true,
       "command": "pack",
       "files": {
         "tdcv2.config.json": "{\n  \"packStore\": \"./store\"\n}\n"
@@ -2233,6 +2238,7 @@
     },
     {
       "name": "a device is written in place, not replaced",
+      "posix": true,
       "note": "The atomic write renames a partial file over the destination, which a device cannot take: -o /dev/null has to be written directly, as it always was. An implementation that tried the rename would fail here.",
       "files": {
         "ok.tdc": "@tiny"

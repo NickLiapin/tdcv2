@@ -117,15 +117,20 @@ class CrossLanguageDiagnosticTextTest {
     for (Diagnostic d : Validator.validate(parsed.tree(), baseDir, DataPacks.bundled())) {
       ObjectNode entry = out.addObject();
       entry.put("code", d.code());
-      entry.put("message", d.message());
+      entry.put("message", slashes(d.message()));
       if (d.hint() != null && !d.hint().isEmpty()) {
-        entry.put("hint", d.hint());
+        entry.put("hint", slashes(d.hint()));
       }
       if (d.suggestion() != null && !d.suggestion().isEmpty()) {
         entry.put("suggestion", d.suggestion());
       }
     }
     return out;
+  }
+
+  /** A path in the words, written on Windows as the other systems write it. */
+  private static String slashes(String text) {
+    return java.io.File.separatorChar == '\\' ? text.replace('\\', '/') : text;
   }
 
   /** The recorded entries with {data} and {cwd} replaced by this run's own paths. */
@@ -140,7 +145,7 @@ class CrossLanguageDiagnosticTextTest {
                 if (baseDir != null) {
                   value = value.replace("{data}", baseDir.toString());
                 }
-                entry.put(field.getKey(), value.replace("{cwd}", cwd));
+                entry.put(field.getKey(), slashes(value.replace("{cwd}", cwd)));
               });
     }
     return out;

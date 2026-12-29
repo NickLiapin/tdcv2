@@ -8,6 +8,7 @@ stays a link, a device is written in place, and a failure halfway takes its part
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -49,6 +50,7 @@ def test_writes_through_a_symbolic_link_which_stays_a_link(tmp_path: Path) -> No
     assert not partial_path(link).exists()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no files under /dev")
 def test_writes_a_device_in_place() -> None:
     # /dev/null is not a regular file; a rename onto it would be wrong.
     with open_atomically("/dev/null", "w") as f:

@@ -94,7 +94,7 @@ def write_config(plan: Plan, force: bool) -> None:
             "or edit it directly"
         )
     plan.path.parent.mkdir(parents=True, exist_ok=True)
-    plan.path.write_text(config_content(plan), encoding="utf-8")
+    plan.path.write_text(config_content(plan), encoding="utf-8", newline="\n")
     plan.pack_store.mkdir(parents=True, exist_ok=True)
 
 
@@ -164,7 +164,7 @@ def write_examples(into_dir: Path) -> list[str]:
         path = target / name
         # A second ``init`` must not overwrite an example someone has been editing.
         if not path.exists():
-            path.write_text(body, encoding="utf-8")
+            path.write_text(body, encoding="utf-8", newline="\n")
         written.append(f"{EXAMPLES_DIR_NAME}/{name}")
     return written
 

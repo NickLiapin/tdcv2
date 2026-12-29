@@ -40,7 +40,13 @@ def _destination(path: Path) -> tuple[Path, bool]:
 
 @contextmanager
 def open_atomically(path: str | Path, mode: str, **kwargs: Any) -> Iterator[IO[Any]]:
-    """``open(path, mode)`` whose destination changes only if the ``with`` body completes."""
+    """``open(path, mode)`` whose destination changes only if the ``with`` body completes.
+
+    Lines end in ``\\n`` on every system: Python's own default writes ``\\r\\n`` on Windows, and
+    the file would not be the one the same config gives anywhere else.
+    """
+    if "b" not in mode:
+        kwargs.setdefault("newline", "\n")
     target, replaceable = _destination(Path(path))
     partial = None
     if replaceable:
