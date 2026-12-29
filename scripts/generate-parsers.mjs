@@ -101,9 +101,14 @@ const only =
 const grammarTime = newest(SOURCES.map((f) => join(GRAMMAR, f)));
 // A local install wins, so a normal checkout spends no network; otherwise npx fetches
 // the pinned version, which is what lets a CI job run this with nothing but Node.
-const local = join(ROOT, 'node_modules', '.bin', 'antlr-ng');
-const [command, lead] = existsSync(local)
-  ? [local, []]
+//
+// On Windows both are `.cmd` files, and Node starts those through a shell only. Every path
+// below is therefore relative to the repository root: nothing in the command needs quoting,
+// wherever the checkout is.
+const shell = process.platform === 'win32';
+const local = join('node_modules', '.bin', shell ? 'antlr-ng.cmd' : 'antlr-ng');
+const [command, lead] = existsSync(join(ROOT, local))
+  ? [shell ? local : join(ROOT, local), []]
   : ['npx', ['--yes', `antlr-ng@${pinnedVersion()}`]];
 
 let generated = 0;
@@ -125,11 +130,10 @@ for (const target of TARGETS) {
       `language=${target.language}`,
       ...target.flags,
       '-o',
-      out,
-      join(GRAMMAR, 'TDCLexer.g4'),
-      join(GRAMMAR, 'TDCParser.g4'),
+      target.out,
+      ...SOURCES.map((f) => join('grammar', f)),
     ],
-    { cwd: ROOT, stdio: 'inherit' },
+    { cwd: ROOT, stdio: 'inherit', shell },
   );
   if (result.status !== 0) {
     console.error(`generate-parsers: ${target.id} failed`);

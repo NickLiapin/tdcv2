@@ -70,4 +70,20 @@
     <PackageReference Include="Antlr4.Runtime.Standard" Version="4.13.1" />
   </ItemGroup>
 
+  <!--
+    The parser is generated from the shared grammar and ignored by git, so a fresh clone has
+    none. The first build makes it. The files appear after the project's own `**/*.cs` was
+    expanded, which is why they are added to the compilation by hand here.
+  -->
+  <Target Name="GenerateParser" BeforeTargets="BeforeBuild;CoreCompile"
+          Condition="!Exists('$(MSBuildProjectDirectory)/Generated/TDCParser.cs')">
+    <Exec Command="node &quot;$(MSBuildProjectDirectory)/../../scripts/generate-parsers.mjs&quot; --only csharp"
+          IgnoreExitCode="true" IgnoreStandardErrorWarningFormat="true" StandardOutputImportance="low" />
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)/Generated/TDCParser.cs')"
+           Text="The parser is not in git: it is generated from grammar/, and the generator needs Node.js. Install Node.js and build again, or run it yourself from the repository root: node scripts/generate-parsers.mjs --only csharp" />
+    <ItemGroup>
+      <Compile Include="Generated/**/*.cs" />
+    </ItemGroup>
+  </Target>
+
 </Project>

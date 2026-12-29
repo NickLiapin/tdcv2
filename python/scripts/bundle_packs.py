@@ -12,19 +12,22 @@ Without it, "does the locale `sv` exist?" would have no answer short of guessing
 
 from __future__ import annotations
 
+import runpy
 import shutil
 import sys
 from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
-
-from tdcv2.packs.source import is_ignored_entry
 
 STARTER = ("common", "en", "countries/usa")
 
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE.parent.parent / "data" / "packs"
 TARGET = HERE.parent / "src" / "tdcv2" / "packs_data"
+
+# Run as a file, not imported as `tdcv2.packs.source`: the import would load the whole package,
+# and with it the ANTLR runtime, which the isolated environment pip builds in does not have.
+is_ignored_entry = runpy.run_path(str(HERE.parent / "src" / "tdcv2" / "packs" / "source.py"))[
+    "is_ignored_entry"
+]
 
 
 def main() -> int:
