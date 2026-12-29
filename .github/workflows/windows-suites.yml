@@ -1,0 +1,50 @@
+name: Windows suites
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/windows-suites.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  suite:
+    name: Windows suite (${{ matrix.what }})
+    runs-on: windows-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - what: typescript
+            run: npm ci && npm --workspace typescript test
+          - what: python
+            run: cd python && python -m pip install -q -e ".[dev]" && python -m pytest -q -x --maxfail=400 --tb=line
+          - what: rust
+            run: cd rust && cargo test --no-fail-fast
+          - what: csharp
+            run: cd csharp && dotnet test --nologo -v q
+          - what: java
+            run: cd java && .\gradlew test --console=plain --continue
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.22.2"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 6.0.x
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Test
+        shell: cmd
+        run: ${{ matrix.run }}
