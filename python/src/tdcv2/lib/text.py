@@ -38,3 +38,12 @@ def split_list(value: str) -> list[str]:
     space is formatting rather than part of the value.
     """
     return [trim(part) for part in value.split(",")]
+
+
+def plain_text(raw: str) -> str:
+    """A text the way it reads, whichever editor saved it: no byte order mark, ``\\n`` line ends.
+
+    One config and one seed are one output. An editor on Windows ends lines with ``\\r\\n`` and may
+    put a byte order mark in front, neither of which anybody typed or can see.
+    """
+    return raw.removeprefix("\ufeff").replace("\r\n", "\n")

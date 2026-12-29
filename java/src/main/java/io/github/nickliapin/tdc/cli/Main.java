@@ -4,6 +4,7 @@ import io.github.nickliapin.tdc.TDC;
 import io.github.nickliapin.tdc.errors.Diagnostic;
 import io.github.nickliapin.tdc.errors.DiagnosticRenderer;
 import io.github.nickliapin.tdc.errors.TdcDiagnosticException;
+import io.github.nickliapin.tdc.format.PlainText;
 import io.github.nickliapin.tdc.formatter.TdcFormatter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -568,7 +569,7 @@ public final class Main {
     }
     String source;
     try {
-      source = java.nio.file.Files.readString(path);
+      source = PlainText.of(java.nio.file.Files.readString(path));
     } catch (java.io.IOException e) {
       fail("format: cannot read " + files.get(0) + ": " + e.getMessage(), false);
       return 1;

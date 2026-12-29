@@ -440,7 +440,7 @@ fn first_readable(attempts: &[String]) -> String {
 
 fn read(path: &str) -> EngineResult<String> {
     match std::fs::read_to_string(path) {
-        Ok(text) => Ok(text),
+        Ok(text) => Ok(crate::format::plain_text::plain_text(text)),
         Err(_) => invalid(&format!("file generator: cannot read \"{path}\"")),
     }
 }

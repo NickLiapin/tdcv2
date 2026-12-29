@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..errors import Diagnostic, Severity, TdcError, format_diagnostic, format_diagnostics
+from ..lib.text import plain_text
 from .args import Options, UsageError, parse
 
 if TYPE_CHECKING:  # `TDC` is imported inside the function it is used in, to keep startup cheap.
@@ -528,7 +529,7 @@ def _format(argv: list[str]) -> int:
         sys.stderr.write(_missing_config(files[0]))
         return 1
     try:
-        source = path.read_text(encoding="utf-8")
+        source = plain_text(path.read_bytes().decode("utf-8"))
     except OSError as e:
         _fail(f"format: cannot read {files[0]}: {e}")
         return 1

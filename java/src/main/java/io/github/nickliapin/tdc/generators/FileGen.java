@@ -1,6 +1,7 @@
 package io.github.nickliapin.tdc.generators;
 
 import io.github.nickliapin.tdc.distribution.Deck;
+import io.github.nickliapin.tdc.format.PlainText;
 import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.prng.Random;
 import java.io.IOException;
@@ -500,7 +501,7 @@ public final class FileGen {
 
   private static String read(Path path) {
     try {
-      return Files.readString(path, StandardCharsets.UTF_8);
+      return PlainText.of(Files.readString(path, StandardCharsets.UTF_8));
     } catch (IOException e) {
       throw new UncheckedIOException("file generator: cannot read \"" + path + "\"", e);
     }

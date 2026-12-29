@@ -1,0 +1,5 @@
+# Every file is checked out the way it is stored, with \n line ends, on Windows too. Git's own
+# default there turns them into \r\n: the packs, the examples and the expected outputs of the
+# tests would all differ from what the other systems have.
+* text=auto eol=lf
+*.bat -text

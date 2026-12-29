@@ -39,6 +39,7 @@ from .errors import Diagnostic, TdcError, has_errors, summarize
 from .generators import file as file_gen
 from .generators import http_column
 from .human_bytes import human_bytes
+from .lib.text import plain_text
 from .model.config import Config
 from .output import parquet_output
 from .output.atomic import open_atomically
@@ -250,7 +251,9 @@ class TDC:
             raise ValueError("TDC needs exactly one of config_file and config_string")
 
         path = Path(config_file) if config_file is not None else None
-        source = config_string if config_string is not None else path.read_text(encoding="utf-8")
+        source = plain_text(
+            config_string if config_string is not None else path.read_bytes().decode("utf-8")
+        )
 
         parsed = facade.parse(source)
         if not parsed.ok:

@@ -65,6 +65,7 @@ import {
   type TdcObjectRow,
 } from './object.js';
 import { rootsOf } from './pack-roots.js';
+import { plainText } from './plain-text.js';
 
 /**
  * Batch size for streaming writes. One write per card is one syscall per row;
@@ -729,12 +730,15 @@ function resolveSource(options: TdcOptions): { readonly source: string; readonly
     throw new Error('TDC: pass either configString or configFile, not both');
   }
   if (options.configString !== undefined) {
-    return { source: options.configString, baseDir: resolve(options.baseDir ?? process.cwd()) };
+    return {
+      source: plainText(options.configString),
+      baseDir: resolve(options.baseDir ?? process.cwd()),
+    };
   }
   if (options.configFile !== undefined) {
     const file = resolve(options.configFile);
     return {
-      source: readFileSync(file, 'utf8'),
+      source: plainText(readFileSync(file, 'utf8')),
       baseDir: resolve(options.baseDir ?? dirname(file)),
     };
   }

@@ -31,6 +31,7 @@ use crate::engine::router::EngineChoice;
 use crate::engine::stream::StreamEngine;
 use crate::engine::{self, EngineError, RowSource};
 use crate::errors::{has_errors, Diagnostic, Severity};
+use crate::format::plain_text::plain_text;
 use crate::human_bytes::human_bytes;
 use crate::model::Config;
 use crate::output::parquet_output;
@@ -394,6 +395,7 @@ impl Tdc {
                 .map_err(|e| TdcError::Io(format!("cannot read \"{file}\": {e}")))?,
             (None, Some(text)) => text.clone(),
         };
+        let source = plain_text(source);
 
         let parsed = parser::parse(&source);
         if !parsed.ok() {

@@ -1,6 +1,7 @@
 using System.Reflection;
 using Tdcv2.Engine;
 using Tdcv2.Errors;
+using Tdcv2.Format;
 using Tdcv2.Formatter;
 using Tdcv2.Parser;
 
@@ -614,7 +615,7 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
         string source;
         try
         {
-            source = File.ReadAllText(files[0]);
+            source = PlainText.Of(File.ReadAllText(files[0]));
         }
         catch (IOException e)
         {

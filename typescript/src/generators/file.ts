@@ -24,6 +24,7 @@
 
 import { readFileSync } from 'node:fs';
 
+import { plainText } from '../lib/plain-text.js';
 import { randomPick } from '../prng/random.js';
 
 import type { Generator } from './generator.js';
@@ -52,7 +53,7 @@ export interface CsvColumnSource {
  * Used as the default loader by `fileUniform` but exported for reuse.
  */
 export function loadListFile(path: string): string[] {
-  const content = readFileSync(path, 'utf8');
+  const content = plainText(readFileSync(path, 'utf8'));
   const lines: string[] = [];
   for (const raw of content.split(/\r?\n/)) {
     const trimmed = raw.trim();
@@ -108,7 +109,7 @@ export function loadCsvColumnSource(path: string, options: FileSourceOptions): C
   const column = normalized.column;
   if (!column) throw new Error('file generator: CSV column must be provided');
 
-  const content = readFileSync(path, 'utf8');
+  const content = plainText(readFileSync(path, 'utf8'));
   const rows = parseCsvRows(content, normalized.delimiter).filter((row) =>
     row.some((cell) => cell.trim().length > 0),
   );

@@ -19,6 +19,7 @@ from urllib.parse import urlparse
 from urllib.request import url2pathname
 
 from ..distribution import deck
+from ..lib.text import plain_text
 from ..prng import rand
 from ..prng.prng import Sfc32
 
@@ -439,7 +440,7 @@ class UnreadableError(ValueError):
 
 def _read(path: Path) -> str:
     try:
-        return path.read_text(encoding="utf-8")
+        return plain_text(path.read_bytes().decode("utf-8"))
     except OSError as e:
         raise UnreadableError(f'file generator: cannot read "{path}"') from e
 

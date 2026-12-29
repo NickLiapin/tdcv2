@@ -35,6 +35,12 @@ page — is tracked in that implementation's own changelog:
   When every field of the link stands under one `parent=`, or in one branch, the shares are
   counted over the rows of that group, with `weight=` too. **Values of linked columns change
   once.**
+- **A config or a data file saved on Windows.** One config with one seed gave other bytes when an
+  editor had saved it with `\r\n` line ends: the `\r` of a `<data>`, or of a quoted CSV field,
+  that spans lines went into the output, in every implementation but Python. A byte order mark in
+  front of a config stopped it with `TDC001` everywhere but C#, and in Python and Java the mark
+  stayed in the first value of a list file. Both are now read as if the file had been saved
+  without them.
 - **Python, Java and C#: letters lost or refused on Windows when the output goes to a file or
   another program.** Python stopped at the first letter the system's encoding lacks, on
   `tdcv2 people.tdc > people.csv` and on `tdcv2 init` alike, and ended lines with `\r\n`. In Java

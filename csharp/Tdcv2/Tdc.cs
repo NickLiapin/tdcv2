@@ -1,6 +1,7 @@
 using System.Globalization;
 using Tdcv2.Engine;
 using Tdcv2.Errors;
+using Tdcv2.Format;
 using Tdcv2.Model;
 using Tdcv2.Output;
 using Tdcv2.Packs;
@@ -299,7 +300,7 @@ public sealed class Tdc
                 "Tdc needs exactly one of ConfigFile and ConfigString");
         }
 
-        Source = options.ConfigString ?? File.ReadAllText(options.ConfigFile!);
+        Source = PlainText.Of(options.ConfigString ?? File.ReadAllText(options.ConfigFile!));
 
         TdcParserFacade.Result parsed = TdcParserFacade.Parse(Source);
         if (!parsed.Ok)
