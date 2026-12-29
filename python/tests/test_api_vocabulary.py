@@ -57,3 +57,15 @@ def test_a_failing_each_assertion_stops_every_reader(reader: dict) -> None:
     tdc = TDC(config_string=RULE["config"])
     with pytest.raises(Exception, match=re.escape(RULE["message"])):
         read(tdc, reader.get("index", 0))
+
+
+EVERY = DOC["everyColumnReachesEveryReader"]
+
+
+@pytest.mark.parametrize("config", EVERY["configs"], ids=["streamed", "in memory"])
+def test_every_column_reaches_every_reader(config: str) -> None:
+    tdc = TDC(config_string=config)
+    assert {name: list(cells) for name, cells in tdc.to_columns().items()} == EVERY["columns"]
+    assert [row.to_dict() for row in tdc.to_array()] == EVERY["rows"]
+    assert [row.to_dict() for row in tdc.iterate()] == EVERY["rows"]
+    assert [tdc.get_at(i).to_dict() for i in range(tdc.count)] == EVERY["rows"]

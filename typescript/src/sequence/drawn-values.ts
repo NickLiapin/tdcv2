@@ -12,9 +12,16 @@ import { parseMissing } from '../generators/missing.js';
 
 import type { GenSpec, Sequence, SequenceSpec } from './types.js';
 
+const DRAWN = '#drawn';
+
 /** Where the value a column DREW is kept when the cell prints something else — see `drawnName`. */
 export function drawnName(name: string): string {
-  return `${name}#drawn`;
+  return name + DRAWN;
+}
+
+/** Is this one of those names, which no config and no reader of a run may see? */
+export function isDrawnName(name: string): boolean {
+  return name.endsWith(DRAWN);
 }
 
 /**

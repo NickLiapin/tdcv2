@@ -19,7 +19,8 @@ import type { DocumentContext } from '../generated/TDCParser.js';
 import { checkRowAssertions } from '../sequence/assert.js';
 import type { AssertSpec } from '../sequence/assert.js';
 import { sequenceValueAt } from '../sequence/types.js';
-import type { Sequence, SequenceRegistry, SequenceSpec } from '../sequence/index.js';
+import { isDrawnName } from '../sequence/drawn-values.js';
+import type { Sequence, SequenceRegistry } from '../sequence/index.js';
 
 export type TdcObjectScalar = string | undefined;
 export type TdcObjectValue = TdcObjectScalar | Record<string, TdcObjectScalar>;
@@ -38,15 +39,24 @@ export type TdcObjectRow = Record<string, TdcObjectValue>;
  */
 export type TdcColumn = Float64Array | readonly (string | undefined)[];
 
-/** Every column of a run, keyed by sequence name. Compound and pool sequences
+/** Every column of a run, keyed by name. A compound, a pool and a pool reference
  *  contribute one key per field, spelled `Name.field`. */
 export type TdcColumns = Record<string, TdcColumn>;
 
 interface ObjectRuntime {
   readonly count: number;
-  readonly specs: readonly SequenceSpec[];
   readonly registry: SequenceRegistry;
+  readonly columns: readonly ReadableColumn[];
   readonly perRowAsserts: readonly AssertSpec[];
+}
+
+interface ReadableColumn {
+  /** The full name: `Name`, or `Name.field`. */
+  readonly key: string;
+  readonly column: Sequence;
+  /** The record the value is nested under, for a field of one. */
+  readonly owner?: string;
+  readonly field: string;
 }
 
 /**
@@ -121,52 +131,50 @@ function materializeObjectRuntime(
   const prepared = prepareRender(document, options);
   return {
     count: prepared.env.count,
-    specs: prepared.sequenceSpecs,
     registry: prepared.registry,
+    columns: readableColumns(prepared.registry),
     perRowAsserts: prepared.perRowAsserts,
   };
 }
 
 function objectRowAt(runtime: ObjectRuntime, index: number): TdcObjectRow {
   const row: TdcObjectRow = {};
-  for (const spec of runtime.specs) {
-    if (spec.gens) {
-      const nested: Record<string, TdcObjectScalar> = {};
-      for (const field of spec.gens) {
-        const column = runtime.registry[`${spec.name}.${field.name}`];
-        nested[field.name] = column ? sequenceValueAt(column, index) : undefined;
-      }
-      row[spec.name] = nested;
+  for (const { key, owner, field, column } of runtime.columns) {
+    const value = sequenceValueAt(column, index);
+    if (owner === undefined) {
+      row[key] = value;
       continue;
     }
-    // A `<gen type="pool">` hands the row a whole MEMBER, so it registers one
-    // column per pool field under `Name.field` and nothing under `Name` — the
-    // text renderer reads `${{Name.field}}` and never asks for the bare name.
-    // Read the same way, or the whole sequence comes back undefined.
-    const fields = poolFieldsOf(spec, runtime.registry);
-    if (fields) {
-      const nested: Record<string, TdcObjectScalar> = {};
-      for (const [field, seq] of fields) nested[field] = sequenceValueAt(seq, index);
-      row[spec.name] = nested;
-      continue;
-    }
-    const column = runtime.registry[spec.name];
-    row[spec.name] = column ? sequenceValueAt(column, index) : undefined;
+    const nested = row[owner] as Record<string, TdcObjectScalar> | undefined;
+    if (nested === undefined) row[owner] = { [field]: value };
+    else nested[field] = value;
   }
   return row;
 }
 
-/** The `Name.field` columns a pool reference registered, or undefined. */
-function poolFieldsOf(
-  spec: SequenceSpec,
-  registry: SequenceRegistry,
-): [string, Sequence][] | undefined {
-  if (spec.gen?.type !== 'pool') return undefined;
-  const prefix = `${spec.name}.`;
-  const fields = Object.entries(registry)
-    .filter(([key]) => key.startsWith(prefix))
-    .map(([key, seq]): [string, Sequence] => [key.slice(prefix.length), seq]);
-  return fields.length > 0 ? fields : undefined;
+/**
+ * Every column of the run, under the name a config reads it by.
+ *
+ * Out of the registry and not out of the declared sequences, because a run makes columns no
+ * `<sequence>` declares: the one an `anomaly_flag=` or a mix's `flag=` names, the fields and the
+ * `_length` of a `<pool per=…>`, a named part of a composed value. Left out are the built-in rows
+ * (`_count`), what a column drew before its cell was changed, and a pool's own name, which holds
+ * a table and no value.
+ */
+function readableColumns(registry: SequenceRegistry): ReadableColumn[] {
+  const named = Object.entries(registry).filter(
+    ([key, column]) => !key.startsWith('_') && !isDrawnName(key) && column.rowPool === undefined,
+  );
+  const names = new Set(named.map(([key]) => key));
+  return named.map(([key, column]) => {
+    const dot = key.indexOf('.');
+    const owner = dot < 0 ? undefined : key.slice(0, dot);
+    // `T` and `T.f` both hold a value when `T` is composed of parts, and one key cannot be the
+    // text and the record of its parts. The text keeps the name; a part stays under its full one.
+    return owner === undefined || names.has(owner)
+      ? { key, column, field: key }
+      : { key, column, owner, field: key.slice(dot + 1) };
+  });
 }
 
 /**
@@ -190,7 +198,7 @@ export function materializeColumns(
   const runtime = materializeObjectRuntime(document, options);
   checkEveryRow(runtime);
   const out: TdcColumns = {};
-  for (const [name, column] of columnsOf(runtime)) {
+  for (const { key, column } of runtime.columns) {
     const text = new Array<string | undefined>(runtime.count);
     let numeric = true;
     for (let i = 0; i < runtime.count; i++) {
@@ -204,34 +212,12 @@ export function materializeColumns(
       }
     }
     if (!numeric) {
-      out[name] = text;
+      out[key] = text;
       continue;
     }
     const nums = new Float64Array(runtime.count);
     for (let i = 0; i < runtime.count; i++) nums[i] = Number(text[i]);
-    out[name] = nums;
-  }
-  return out;
-}
-
-/** Every registered column of the run, under the name a reader would use. */
-function columnsOf(runtime: ObjectRuntime): [string, Sequence][] {
-  const out: [string, Sequence][] = [];
-  for (const spec of runtime.specs) {
-    if (spec.gens) {
-      for (const field of spec.gens) {
-        const column = runtime.registry[`${spec.name}.${field.name}`];
-        if (column) out.push([`${spec.name}.${field.name}`, column]);
-      }
-      continue;
-    }
-    const fields = poolFieldsOf(spec, runtime.registry);
-    if (fields) {
-      for (const [field, seq] of fields) out.push([`${spec.name}.${field}`, seq]);
-      continue;
-    }
-    const column = runtime.registry[spec.name];
-    if (column) out.push([spec.name, column]);
+    out[key] = nums;
   }
   return out;
 }

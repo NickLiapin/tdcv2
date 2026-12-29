@@ -67,13 +67,19 @@ page — is tracked in that implementation's own changelog:
   same values.
 - **`http`: a reply that ended with an empty value was counted one line short**
   ([#90](https://github.com/NickLiapin/tdcv2/issues/90)). The last line break of a reply was always
-  dropped, so `a`, `b` and an empty value stopped the run with `returned 2 line(s) for a batch of
-3`, and under `on_error="empty"` the whole batch came out blank. It is dropped now only when the
-  reply has one line more than the batch asked for.
+  dropped, so `a`, `b` and an empty value stopped the run with
+  `returned 2 line(s) for a batch of 3`, and under `on_error="empty"` the whole batch came out
+  blank. It is dropped now only when the reply has one line more than the batch asked for.
 - **`tdcv2 format` moved a comment out of its tag**
   ([#91](https://github.com/NickLiapin/tdcv2/issues/91)). A comment after the last child of a tag,
   or alone in one, came out after the closing tag, sometimes at the very end of the file, and a
   second pass moved it again. It stays where it was written, and a second pass changes nothing.
+- **TypeScript: `toArray()`, `iterate()`, `getAt()` and `toColumns()` left columns out**
+  ([#88](https://github.com/NickLiapin/tdcv2/issues/88),
+  [#89](https://github.com/NickLiapin/tdcv2/issues/89)). They read the declared sequences only, so
+  a column named by `anomaly_flag=` or by the `flag=` of a `<mix>` was missing, and a `<pool>` with
+  `per=` came as nothing at all or as a column of `null`. They read every column of the run now, as
+  the other four libraries do.
 - **A config or a data file saved on Windows.** One config with one seed gave other bytes when an
   editor had saved it with `\r\n` line ends: the `\r` of a `<data>`, or of a quoted CSV field,
   that spans lines went into the output, in every implementation but Python. A byte order mark in

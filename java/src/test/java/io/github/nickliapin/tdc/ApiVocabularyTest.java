@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -11,6 +12,8 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
@@ -100,5 +103,63 @@ final class ApiVocabularyTest {
               }));
     }
     return tests;
+  }
+
+  @TestFactory
+  List<DynamicTest> everyColumnReachesEveryReader() throws IOException {
+    JsonNode rule =
+        new ObjectMapper().readTree(Files.readString(FIXTURE)).get("everyColumnReachesEveryReader");
+    Map<String, List<Object>> columns = new HashMap<>();
+    for (Map.Entry<String, JsonNode> column : rule.get("columns").properties()) {
+      List<Object> cells = new ArrayList<>();
+      for (JsonNode cell : column.getValue()) {
+        cells.add(cell.isNull() ? null : cell.isNumber() ? (Object) cell.asDouble() : cell.asText());
+      }
+      columns.put(column.getKey(), cells);
+    }
+    List<Map<String, String>> rows = new ArrayList<>();
+    for (JsonNode row : rule.get("rows")) {
+      Map<String, String> cells = new HashMap<>();
+      for (Map.Entry<String, JsonNode> cell : row.properties()) {
+        cells.put(cell.getKey(), cell.getValue().asText());
+      }
+      rows.add(cells);
+    }
+
+    List<DynamicTest> tests = new ArrayList<>();
+    for (JsonNode config : rule.get("configs")) {
+      tests.add(
+          DynamicTest.dynamicTest(
+              "config " + (tests.size() + 1),
+              () -> {
+                TDC tdc = TDC.options().configString(config.asText()).build();
+                Map<String, List<Object>> read = new HashMap<>();
+                for (Map.Entry<String, Object> column : tdc.toColumns().entrySet()) {
+                  read.put(column.getKey(), cellsOf(column.getValue()));
+                }
+                assertEquals(columns, read);
+                assertEquals(rows, tdc.toArray().stream().map(TDC.Row::toMap).toList());
+                List<Map<String, String>> walked = new ArrayList<>();
+                tdc.iterate().forEach(row -> walked.add(row.toMap()));
+                assertEquals(rows, walked);
+                for (int i = 0; i < rows.size(); i++) {
+                  assertEquals(rows.get(i), tdc.getAt(i).toMap());
+                }
+              }));
+    }
+    return tests;
+  }
+
+  /** A column as a list, whichever of its two shapes it came in: numbers or text. */
+  private static List<Object> cellsOf(Object column) {
+    List<Object> cells = new ArrayList<>();
+    if (column instanceof double[] numbers) {
+      for (double number : numbers) {
+        cells.add(number);
+      }
+    } else {
+      cells.addAll(Arrays.asList((Object[]) column));
+    }
+    return cells;
   }
 }

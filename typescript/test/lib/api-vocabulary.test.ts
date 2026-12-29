@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { TDC } from '../../src/index.js';
+import type { TdcObjectRow } from '../../src/lib/object.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURE = resolve(HERE, '..', '..', '..', 'fixtures', 'cross-language', 'api.json');
@@ -33,6 +34,11 @@ const fixture = JSON.parse(readFileSync(FIXTURE, 'utf8')) as {
     config: string;
     message: string;
     readers: readonly { concept: string; index?: number }[];
+  };
+  everyColumnReachesEveryReader: {
+    configs: readonly string[];
+    columns: Record<string, readonly (string | number | null)[]>;
+    rows: readonly Record<string, string>[];
   };
 };
 
@@ -71,4 +77,37 @@ describe('a failing <assert each=> stops every reader', () => {
       expect(() => read?.(tdc, reader.index ?? 0)).toThrow(rule.message);
     });
   }
+});
+
+/** A record under full names, `{P: {c: '9'}}` as `P.c`, without the cells that hold no value. */
+function flat(row: TdcObjectRow): Record<string, string> {
+  const cells = Object.entries(row).flatMap(([name, value]) =>
+    typeof value === 'object'
+      ? Object.entries(value).map(([field, cell]) => [`${name}.${field}`, cell] as const)
+      : [[name, value] as const],
+  );
+  return Object.fromEntries(
+    cells.filter((cell): cell is [string, string] => cell[1] !== undefined),
+  );
+}
+
+describe('every column reaches every reader', () => {
+  const rule = fixture.everyColumnReachesEveryReader;
+  rule.configs.forEach((configString, at) => {
+    const tdc = new TDC({ configString });
+
+    it(`as columns, config ${String(at + 1)}`, () => {
+      const columns = Object.entries(tdc.toColumns()).map(([name, cells]) => [
+        name,
+        Array.from<string | number | undefined>(cells).map((cell) => cell ?? null),
+      ]);
+      expect(Object.fromEntries(columns)).toEqual(rule.columns);
+    });
+
+    it(`as records, config ${String(at + 1)}`, () => {
+      expect(tdc.toArray().map(flat)).toEqual(rule.rows);
+      expect([...tdc.iterate()].map(flat)).toEqual(rule.rows);
+      expect(rule.rows.map((_, index) => flat(tdc.getAt(index)))).toEqual(rule.rows);
+    });
+  });
 });

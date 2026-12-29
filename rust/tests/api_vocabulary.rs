@@ -14,7 +14,10 @@
 
 mod common;
 
+use std::collections::BTreeMap;
+
 use tdcv2::json::Value;
+use tdcv2::tdc::Column;
 use tdcv2::Tdc;
 
 /// Every `rust` spelling this test actually calls, in fixture order.
@@ -125,4 +128,78 @@ fn a_failing_each_assertion_stops_every_reader() {
             );
         }
     }
+}
+
+#[test]
+fn every_column_reaches_every_reader() {
+    let fixture = common::read_fixture("api.json");
+    let rule = fixture
+        .get("everyColumnReachesEveryReader")
+        .expect("api.json has the columns rule");
+    let array = |key: &str| match rule.get(key) {
+        Some(Value::Array(items)) => items.clone(),
+        _ => panic!("the rule has no {key}"),
+    };
+    let Some(Value::Object(columns)) = rule.get("columns") else {
+        panic!("the rule has no columns");
+    };
+    let columns: BTreeMap<String, Column> = columns
+        .iter()
+        .map(|(name, cells)| (name.clone(), column_of(cells)))
+        .collect();
+    let rows: Vec<BTreeMap<String, String>> = array("rows").iter().map(record_of).collect();
+
+    for config in array("configs") {
+        let Value::String(config) = config else {
+            panic!("a config that is not text");
+        };
+        let tdc = Tdc::from_string(config).expect("the config is valid");
+        let read: BTreeMap<String, Column> = tdc.to_columns().into_iter().collect();
+        assert_eq!(read, columns);
+        let records: Vec<_> = tdc.to_array().iter().map(|row| row.to_map()).collect();
+        assert_eq!(records, rows);
+        let walked: Vec<_> = tdc.iterate().map(|row| row.to_map()).collect();
+        assert_eq!(walked, rows);
+        for (index, row) in rows.iter().enumerate() {
+            assert_eq!(&tdc.get_at(index).expect("a row of the run").to_map(), row);
+        }
+    }
+}
+
+/// A column of the fixture: numbers when it is written as numbers, text otherwise.
+fn column_of(cells: &Value) -> Column {
+    let Value::Array(cells) = cells else {
+        panic!("a column that is not a list");
+    };
+    let numbers: Option<Vec<f64>> = cells
+        .iter()
+        .map(|cell| match cell {
+            Value::Number(number) => Some(*number),
+            _ => None,
+        })
+        .collect();
+    numbers.map(Column::Numbers).unwrap_or_else(|| {
+        Column::Text(
+            cells
+                .iter()
+                .map(|cell| match cell {
+                    Value::String(text) => Some(text.clone()),
+                    _ => None,
+                })
+                .collect(),
+        )
+    })
+}
+
+fn record_of(row: &Value) -> BTreeMap<String, String> {
+    let Value::Object(cells) = row else {
+        panic!("a record that is not an object");
+    };
+    cells
+        .iter()
+        .map(|(name, cell)| match cell {
+            Value::String(text) => (name.clone(), text.clone()),
+            _ => panic!("{name} is not text"),
+        })
+        .collect()
 }

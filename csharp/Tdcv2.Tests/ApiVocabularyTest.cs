@@ -84,4 +84,35 @@ public class ApiVocabularyTest
         Exception thrown = Assert.ThrowsAny<Exception>(() => read!(tdc, index));
         Assert.Contains(Rule.GetProperty("message").GetString()!, thrown.Message);
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void EveryColumnReachesEveryReader(int at)
+    {
+        JsonElement rule = Fixture.Value.RootElement.GetProperty("everyColumnReachesEveryReader");
+        var tdc = new Tdc(new Tdc.Options { ConfigString = rule.GetProperty("configs")[at].GetString()! });
+
+        Dictionary<string, object?[]> columns = rule.GetProperty("columns").EnumerateObject().ToDictionary(
+            column => column.Name,
+            column => column.Value.EnumerateArray()
+                .Select(cell => cell.ValueKind == JsonValueKind.Number ? (object?)cell.GetDouble() : cell.GetString())
+                .ToArray());
+        IReadOnlyDictionary<string, object> read = tdc.ToColumns();
+        Assert.Equal(columns.Keys.OrderBy(n => n, StringComparer.Ordinal), read.Keys.OrderBy(n => n, StringComparer.Ordinal));
+        foreach ((string name, object?[] cells) in columns)
+        {
+            Assert.Equal(cells, ((System.Collections.IEnumerable)read[name]).Cast<object?>().ToArray());
+        }
+
+        Dictionary<string, string>[] rows = rule.GetProperty("rows").EnumerateArray()
+            .Select(row => row.EnumerateObject().ToDictionary(cell => cell.Name, cell => cell.Value.GetString()!))
+            .ToArray();
+        Assert.Equal(rows, tdc.ToArray().Select(row => new Dictionary<string, string>(row.ToDictionary())));
+        Assert.Equal(rows, tdc.Iterate().Select(row => new Dictionary<string, string>(row.ToDictionary())));
+        for (int i = 0; i < rows.Length; i++)
+        {
+            Assert.Equal(rows[i], new Dictionary<string, string>(tdc.GetAt(i).ToDictionary()));
+        }
+    }
 }

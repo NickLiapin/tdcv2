@@ -17,6 +17,9 @@ const BUILT_INS: Readonly<Record<string, string>> = {
  */
 export function withoutRows(registry: SequenceRegistry): SequenceRegistry {
   const out: Record<string, Sequence> = {};
-  for (const name of Object.keys(registry)) out[name] = { name, values: [BUILT_INS[name]] };
+  for (const [name, column] of Object.entries(registry)) {
+    // The own name of a `<pool per=…>` holds the row's table and never a value.
+    if (column.rowPool === undefined) out[name] = { name, values: [BUILT_INS[name]] };
+  }
   return out;
 }

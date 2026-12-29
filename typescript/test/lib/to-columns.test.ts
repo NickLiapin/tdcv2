@@ -58,4 +58,19 @@ describe('toColumns', () => {
     expect(only).not.toBeInstanceOf(Float64Array);
     expect((only as (string | undefined)[]).some((v) => v === undefined)).toBe(true);
   });
+
+  it('a run of 0 rows has the same columns, each of them empty', () => {
+    const columnsAt = (count: number): Record<string, number> => {
+      const columns = new TDC({
+        configString: `<tdc><env count="${String(count)}" seed="e">
+          <pool name="P" per="row" count="2"><sequence name="c"><gen type="number" value="1..9"/></sequence></pool>
+        </env><block><line><data>\${{P.c}}</data></line></block></tdc>`,
+      }).toColumns();
+      return Object.fromEntries(
+        Object.entries(columns).map(([name, cells]) => [name, cells.length]),
+      );
+    };
+    expect(columnsAt(2)).toEqual({ 'P.c': 2, 'P._length': 2 });
+    expect(columnsAt(0)).toEqual({ 'P.c': 0, 'P._length': 0 });
+  });
 });
