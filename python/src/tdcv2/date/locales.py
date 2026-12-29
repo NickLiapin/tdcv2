@@ -1091,22 +1091,24 @@ def resolve(name: str | None) -> DateLocale:
     table of its own yet, and refusing to render a date over that would be a worse answer than
     English month names.
     """
-    key = name or "en"
-    own = _BY_NAME.get(key) or _from_packs(key)
-    if own is not None:
-        return own
-    # A variant reads its base language's calendar before it reads English: ``de-at`` is Austrian
-    # German, and a run that says so should not be handed January and February.
-    dash = key.find("-")
-    if dash > 0:
-        inherited = _BY_NAME.get(key[:dash]) or _from_packs(key[:dash])
-        if inherited is not None:
-            return inherited
-    return EN
+    return _table(name or "en") or EN
 
 
 def is_known(name: str) -> bool:
-    if name in _BY_NAME or _from_packs(name) is not None:
-        return True
-    dash = name.find("-")
-    return dash > 0 and (name[:dash] in _BY_NAME or _from_packs(name[:dash]) is not None)
+    return _table(name) is not None
+
+
+def _table(name: str) -> DateLocale | None:
+    """The table of a locale, or the one it inherits.
+
+    A variant reads its base language's calendar before it reads English: ``de-at`` is Austrian
+    German, and a run that says so should not be handed January and February.
+    """
+    own = _BY_NAME.get(name)
+    if own is not None:
+        return own
+    # Here and not at the top: the packs read their date tables through this module.
+    from ..packs.data_packs import locale_steps
+
+    tables = (_BY_NAME.get(step) or _from_packs(step) for step in locale_steps(name))
+    return next(filter(None, tables), None)

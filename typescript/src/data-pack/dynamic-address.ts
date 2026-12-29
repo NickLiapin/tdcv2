@@ -5,7 +5,7 @@
  * does any of them take this parameter, and can any of them not be built a row at a time?
  */
 
-import { baseLocale } from './locales.js';
+import { localeSteps } from './locales.js';
 
 /** The text around the columns of the address. */
 export function addressPieces(address: string): string[] {
@@ -35,8 +35,7 @@ export function packsNamed(
   pieces: readonly string[],
   locale: string,
 ): string[] {
-  const base = baseLocale(locale);
-  const prefixes = [locale, ...(base === undefined ? [] : [base])].map((l) => `${l}.`);
+  const prefixes = localeSteps(locale).map((step) => `${step}.`);
   return [...addresses]
     .filter(
       (a) =>

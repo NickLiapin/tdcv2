@@ -1518,35 +1518,31 @@ public final class DateLocales {
   }
 
   public static DateFormatter.DateLocale resolve(String name) {
-    String key = name == null ? "en" : name;
-    DateFormatter.DateLocale builtIn = BY_NAME.get(key);
-    if (builtIn != null) {
-      return builtIn;
-    }
-    DateFormatter.DateLocale fromPacks = PACK_LOCALES.get(key);
-    if (fromPacks != null) {
-      return fromPacks;
-    }
-    // A variant reads its base language's calendar before it reads English: `de-at` is Austrian
-    // German, and a run that says so should not be handed January and February.
-    String base = io.github.nickliapin.tdc.packs.DataPacks.baseLocale(key);
-    if (base != null) {
-      DateFormatter.DateLocale inherited = BY_NAME.get(base);
-      if (inherited == null) {
-        inherited = PACK_LOCALES.get(base);
-      }
-      if (inherited != null) {
-        return inherited;
-      }
-    }
-    return EN;
+    DateFormatter.DateLocale table = table(name == null ? "en" : name);
+    return table == null ? EN : table;
   }
 
   public static boolean isKnown(String name) {
-    if (BY_NAME.containsKey(name) || PACK_LOCALES.containsKey(name)) {
-      return true;
+    return table(name) != null;
+  }
+
+  /**
+   * The table of a locale, or the one it inherits; null when there is neither.
+   *
+   * <p>A variant reads its base language's calendar before it reads English: {@code de-at} is
+   * Austrian German, and a run that says so should not be handed January and February.
+   */
+  private static DateFormatter.DateLocale table(String name) {
+    DateFormatter.DateLocale own = BY_NAME.get(name);
+    if (own != null) {
+      return own;
     }
-    String base = io.github.nickliapin.tdc.packs.DataPacks.baseLocale(name);
-    return base != null && (BY_NAME.containsKey(base) || PACK_LOCALES.containsKey(base));
+    for (String step : io.github.nickliapin.tdc.packs.DataPacks.localeSteps(name)) {
+      DateFormatter.DateLocale found = BY_NAME.getOrDefault(step, PACK_LOCALES.get(step));
+      if (found != null) {
+        return found;
+      }
+    }
+    return null;
   }
 }

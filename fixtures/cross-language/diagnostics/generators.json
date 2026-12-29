@@ -631,6 +631,21 @@
       "description": "The edge of the rule: ten digits after the point is allowed on a range, a distribution and a timeseries.",
       "config": "<tdc><env count=\"2\" seed=\"d\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\" decimals=\"10\"/></sequence><sequence name=\"B\"><gen type=\"number\" distribution=\"normal\" mean=\"0\" sd=\"1\" decimals=\"10\"/></sequence><sequence name=\"C\"><gen type=\"timeseries\" base=\"10\" noise=\"1\" decimals=\"10\"/></sequence></env><block><line><data>${{A}} ${{B}} ${{C}}</data></line></block></tdc>",
       "expected": []
+    },
+    {
+      "name": "a-template-address-is-matched-letter-for-letter",
+      "demonstrates": "TDC071",
+      "description": "Another case of a letter, a slash for a dot, the countries/ folder and an empty segment are none of them the address. Three of the five asked the file system for the path, and macOS and Windows open lastName.txt when asked for lastname.txt: the config ran there and would have been refused on Linux.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"template\" value=\"person.lastname\"/></sequence><sequence name=\"B\"><gen type=\"template\" value=\"USA.geo.city\"/></sequence><sequence name=\"C\"><gen type=\"template\" value=\"RU.person.lastName\"/></sequence><sequence name=\"D\"><gen type=\"template\" value=\"zh-CN.person.lastName\"/></sequence><sequence name=\"E\"><gen type=\"template\" value=\"person/lastName\"/></sequence><sequence name=\"F\"><gen type=\"template\" value=\"countries.usa.geo.city\"/></sequence><sequence name=\"G\"><gen type=\"template\" value=\"person..lastName\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": [
+        "error TDC071 1:87",
+        "error TDC071 1:163",
+        "error TDC071 1:236",
+        "error TDC071 1:315",
+        "error TDC071 1:397",
+        "error TDC071 1:473",
+        "error TDC071 1:556"
+      ]
     }
   ]
 }

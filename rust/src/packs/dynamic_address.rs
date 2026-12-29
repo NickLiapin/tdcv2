@@ -3,7 +3,7 @@
 //! The pack a row takes is known only when the row is. Some questions come before the first row:
 //! does any of them take this parameter, and can any of them not be built a row at a time?
 
-use super::{base_locale, DataPacks};
+use super::{locale_steps, DataPacks};
 use crate::model::Gen;
 
 /// A `<gen type="template">` whose address a column completes.
@@ -54,10 +54,9 @@ pub fn fits(text: &str, pieces: &[&str]) -> bool {
 /// Every loaded pack the address can name, as the run looks one up: whole, or behind a locale.
 /// In the order of the alphabet, which is the one [`DataPacks::address_list`] keeps.
 pub fn packs_named(packs: &DataPacks, pieces: &[&str], locale: &str) -> Vec<String> {
-    let prefixes: Vec<String> = [Some(locale), base_locale(locale)]
-        .into_iter()
-        .flatten()
-        .map(|name| format!("{name}."))
+    let prefixes: Vec<String> = locale_steps(locale)
+        .iter()
+        .map(|step| format!("{step}."))
         .collect();
     packs
         .address_list()

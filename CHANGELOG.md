@@ -101,6 +101,11 @@ page — is tracked in that implementation's own changelog:
   ([#97](https://github.com/NickLiapin/tdcv2/issues/97)) read the name as a word, in all five and
   with no message: `if="Kind == a"` held for no member, and `if="Spike"` for every one. It is
   `TDC308` now, as it is outside a pool: a condition reads only the columns declared above it.
+- **`local="zh-CN"` printed Traditional Chinese, and an address in the wrong case ran in some
+  languages** ([#96](https://github.com/NickLiapin/tdcv2/issues/96)). A locale is read in any case
+  now: `zh-CN` is `zh-cn`, `RU` is `ru`. An address is matched letter for letter: Java, C# and
+  Rust took `person.lastname`, `USA.geo.city` or `person/lastName` where TypeScript and Python
+  refused, and on Linux some of these were refused too. All five answer `TDC071`.
 - **A config or a data file saved on Windows.** One config with one seed gave other bytes when an
   editor had saved it with `\r\n` line ends: the `\r` of a `<data>`, or of a quoted CSV field,
   that spans lines went into the output, in every implementation but Python. A byte order mark in

@@ -194,12 +194,11 @@ impl DataPacks {
         let address = if locales::opens(head) || self.layers.iter().any(|l| l.opens(head)) {
             dotted_path.to_string()
         } else {
-            let own = format!("{locale}.{dotted_path}");
-            let language = base_locale(locale).map(|language| format!("{language}.{dotted_path}"));
-            match language {
-                Some(shared) if !self.has(&own) && self.has(&shared) => shared,
-                _ => own,
-            }
+            locale_steps(locale)
+                .iter()
+                .map(|step| format!("{step}.{dotted_path}"))
+                .find(|address| self.has(address))
+                .unwrap_or_else(|| format!("{locale}.{dotted_path}"))
         };
         self.resolved.borrow_mut().insert(request, address.clone());
         address
@@ -448,4 +447,18 @@ pub fn base_locale(locale: &str) -> Option<&str> {
         Some(dash) if dash > 0 => Some(&locale[..dash]),
         _ => None,
     }
+}
+
+/// The names a locale is looked up by, in order: as written, in lower case, and its base language.
+///
+/// A language tag means the same in any case. The standard writes `zh-CN` and the pack is called
+/// `zh-cn`; taken letter for letter, the standard spelling of Simplified Chinese missed its own pack
+/// and stepped down to `zh`, which is Traditional.
+pub fn locale_steps(locale: &str) -> Vec<String> {
+    let lower = locale.to_lowercase();
+    let base = base_locale(&lower).map(str::to_string);
+    let mut steps = vec![locale.to_string(), lower];
+    steps.extend(base);
+    steps.dedup();
+    steps
 }

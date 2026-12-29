@@ -406,6 +406,24 @@ public final class DataPacks {
   }
 
   /**
+   * The names a locale is looked up by, in order: as written, in lower case, and its base language.
+   *
+   * <p>A language tag means the same in any case. The standard writes {@code zh-CN} and the pack is
+   * called {@code zh-cn}; taken letter for letter, the standard spelling of Simplified Chinese
+   * missed its own pack and stepped down to {@code zh}, which is Traditional.
+   */
+  public static List<String> localeSteps(String locale) {
+    if (locale == null) {
+      return List.of();
+    }
+    String lower = locale.toLowerCase(java.util.Locale.ROOT);
+    return java.util.stream.Stream.of(locale, lower, baseLocale(lower))
+        .filter(java.util.Objects::nonNull)
+        .distinct()
+        .toList();
+  }
+
+  /**
    * The address a path is found at, asked in a locale.
    *
    * <p>If the first segment names a locale, a reserved root, or a namespace some folder opens, the
@@ -423,11 +441,12 @@ public final class DataPacks {
     String head = PackLayer.headOf(dottedPath);
     String address = dottedPath;
     if (!Locales.opens(head) && layers.stream().noneMatch(layer -> layer.opens(head))) {
-      address = locale + "." + dottedPath;
-      String language = baseLocale(locale);
-      if (language != null && !has(address) && has(language + "." + dottedPath)) {
-        address = language + "." + dottedPath;
-      }
+      address =
+          localeSteps(locale).stream()
+              .map(step -> step + "." + dottedPath)
+              .filter(this::has)
+              .findFirst()
+              .orElse(locale + "." + dottedPath);
     }
     resolved.put(request, address);
     return address;

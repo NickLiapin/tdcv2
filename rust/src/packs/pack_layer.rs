@@ -86,7 +86,7 @@ impl PackLayer {
         let mut files = [format!("countries/{path}"), path]
             .into_iter()
             .flat_map(|path| EXTENSIONS.map(|extension| format!("{path}{extension}")))
-            .filter(|file| self.source.has(file));
+            .filter(|file| address_of(file) == address && self.source.has(file));
         let file = files.next()?;
         let unusable = files
             .next()

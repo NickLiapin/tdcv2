@@ -3930,6 +3930,49 @@
       }
     ],
     "generators.json/decimals-of-ten-is-accepted-everywhere": [],
+    "generators.json/a-template-address-is-matched-letter-for-letter": [
+      {
+        "code": "TDC071",
+        "message": "unknown template path \"person.lastname\"",
+        "hint": "Beside it: person.b_day, person.chineseZodiac, person.christian.female.firstName, person.christian.lastName, person.christian.male.firstName, person.ethnicity, … (46 more).",
+        "suggestion": "did you mean \"person.lastName\"?"
+      },
+      {
+        "code": "TDC071",
+        "message": "unknown template path \"USA.geo.city\"",
+        "hint": "Known paths: person.male.firstName, person.female.firstName, person.lastName, person.male.diagnosis, person.female.diagnosis, person.gender, … (3 more).",
+        "suggestion": "did you mean \"usa.geo.city\"?"
+      },
+      {
+        "code": "TDC071",
+        "message": "unknown template path \"RU.person.lastName\"",
+        "hint": "Known paths: person.male.firstName, person.female.firstName, person.lastName, person.male.diagnosis, person.female.diagnosis, person.gender, … (3 more).",
+        "suggestion": "did you mean \"ru.person.lastName\"?"
+      },
+      {
+        "code": "TDC071",
+        "message": "unknown template path \"zh-CN.person.lastName\"",
+        "hint": "Known paths: person.male.firstName, person.female.firstName, person.lastName, person.male.diagnosis, person.female.diagnosis, person.gender, … (3 more).",
+        "suggestion": "did you mean \"zh-cn.person.lastName\"?"
+      },
+      {
+        "code": "TDC071",
+        "message": "unknown template path \"person/lastName\"",
+        "hint": "Known paths: person.male.firstName, person.female.firstName, person.lastName, person.male.diagnosis, person.female.diagnosis, person.gender, … (3 more).",
+        "suggestion": "did you mean \"person.lastName\"?"
+      },
+      {
+        "code": "TDC071",
+        "message": "unknown template path \"countries.usa.geo.city\"",
+        "hint": "Known paths: person.male.firstName, person.female.firstName, person.lastName, person.male.diagnosis, person.female.diagnosis, person.gender, … (3 more)."
+      },
+      {
+        "code": "TDC071",
+        "message": "unknown template path \"person..lastName\"",
+        "hint": "Known paths: person.male.firstName, person.female.firstName, person.lastName, person.male.diagnosis, person.female.diagnosis, person.gender, … (3 more).",
+        "suggestion": "did you mean \"person.lastName\"?"
+      }
+    ],
     "group-pool.json/a-pool-per-day-is-valid": [],
     "group-pool.json/renew-is-valid": [],
     "group-pool.json/per-names-a-column-declared-above": [

@@ -6304,9 +6304,9 @@ impl Validator {
                 // for one that is not there. A variant inherits from its base language at
                 // render time, so what the run will serve is accepted.
                 let havers = locales_having(packs, path);
-                let served = havers.contains(&locale)
-                    || crate::packs::base_locale(&locale)
-                        .is_some_and(|base| havers.iter().any(|h| h == base));
+                let served = crate::packs::locale_steps(&locale)
+                    .iter()
+                    .any(|step| havers.contains(step));
                 if !havers.is_empty() && !addresses.iter().any(|a| a == path) && !served {
                     let listed: Vec<&str> = havers.iter().map(String::as_str).collect();
                     self.error(

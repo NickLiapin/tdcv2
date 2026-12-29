@@ -212,6 +212,10 @@ propios. Una ejecución que nombra una de ellas recibe los de su idioma base:
 `local="en-gb"` toma de `en`, `local="pt-br"` de `pt`. Las fechas dan el mismo paso, así
 que `de-at` escribe `März` y no `March`.
 
+Las mayúsculas en un locale no importan: `zh-CN`, `zh-cn` y `ZH-CN` son el mismo locale. En una
+dirección sí: `person.lastname` se rechaza con [TDC071](../reference/errors.md#top), que sugiere
+`person.lastName`.
+
 Eso es lo que abarata escribir un paquete de variante: solo lleva lo que de verdad
 difiere. Ponga un único `en-gb/geo/city.txt` y las ciudades británicas ganan, mientras
 todas las demás direcciones siguen viniendo de `en`:

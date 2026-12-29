@@ -450,6 +450,19 @@ export function baseLocale(locale: string): string | undefined {
   return dash > 0 ? locale.slice(0, dash) : undefined;
 }
 
+/**
+ * The names a locale is looked up by, in order: as written, in lower case, and its base language.
+ *
+ * A language tag means the same in any case. The standard writes `zh-CN` and the pack is called
+ * `zh-cn`; taken letter for letter, the standard spelling of Simplified Chinese missed its own pack
+ * and stepped down to `zh`, which is Traditional.
+ */
+export function localeSteps(locale: string): readonly string[] {
+  const lower = locale.toLowerCase();
+  const base = baseLocale(lower);
+  return [...new Set([locale, lower, ...(base === undefined ? [] : [base])])];
+}
+
 export function resolvePackAddress(
   path: string,
   locale: string,
@@ -481,10 +494,8 @@ export function resolvePackAddress(
   // `en-gb` → `en` follow. Only decidable with a registry to ask; callers
   // without one (there are a few) keep the plain locale-first address.
   if (registry === undefined || registry.has(own)) return own;
-  const base = baseLocale(locale);
-  if (base === undefined) return own;
-  const inherited = `${base}.${path}`;
-  return registry.has(inherited) ? inherited : own;
+  const served = localeSteps(locale).find((step) => registry.has(`${step}.${path}`));
+  return served === undefined ? own : `${served}.${path}`;
 }
 
 export interface LocaleManifest {

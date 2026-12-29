@@ -386,6 +386,20 @@ public sealed class DataPacks
     }
 
     /// <summary>
+    /// The names a locale is looked up by, in order: as written, in lower case, its base language.
+    /// </summary>
+    /// <remarks>
+    /// A language tag means the same in any case. The standard writes <c>zh-CN</c> and the pack is
+    /// called <c>zh-cn</c>; taken letter for letter, the standard spelling of Simplified Chinese
+    /// missed its own pack and stepped down to <c>zh</c>, which is Traditional.
+    /// </remarks>
+    public static IReadOnlyList<string> LocaleSteps(string? locale)
+    {
+        string? lower = locale?.ToLowerInvariant();
+        return new[] { locale, lower, BaseLocale(lower) }.OfType<string>().Distinct().ToList();
+    }
+
+    /// <summary>
     /// The address a path is found at, asked in a locale.
     /// </summary>
     /// <remarks>
@@ -407,13 +421,8 @@ public sealed class DataPacks
         string address = dottedPath;
         if (!Locales.Opens(head) && !_layers.Any(layer => layer.Opens(head)))
         {
-            address = locale + "." + dottedPath;
-            if (BaseLocale(locale) is { } language
-                && !Has(address)
-                && Has(language + "." + dottedPath))
-            {
-                address = language + "." + dottedPath;
-            }
+            address = LocaleSteps(locale).Select(step => step + "." + dottedPath).FirstOrDefault(Has)
+                ?? locale + "." + dottedPath;
         }
 
         return _resolved[request] = address;

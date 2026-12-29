@@ -42,6 +42,18 @@ def base_locale(locale: str) -> str | None:
     return locale[:dash] if dash > 0 else None
 
 
+def locale_steps(locale: str) -> list[str]:
+    """The names a locale is looked up by, in order: as written, in lower case, its base language.
+
+    A language tag means the same in any case. The standard writes ``zh-CN`` and the pack is called
+    ``zh-cn``; taken letter for letter, the standard spelling of Simplified Chinese missed its own
+    pack and stepped down to ``zh``, which is Traditional.
+    """
+    lower = locale.lower()
+    base = base_locale(lower)
+    return list(dict.fromkeys([locale, lower] if base is None else [locale, lower, base]))
+
+
 class DataPacks:
     """Where a run's data comes from: the packs, and the folders a file source may name.
 
@@ -223,11 +235,8 @@ class DataPacks:
         address = dotted_path
         if not locales.opens(head) and not any(layer.opens(head) for layer in self._layers):
             address = f"{locale}.{dotted_path}"
-            language = base_locale(locale)
-            if language is not None and not self._has(address):
-                by_language = f"{language}.{dotted_path}"
-                if self._has(by_language):
-                    address = by_language
+            served = (f"{step}.{dotted_path}" for step in locale_steps(locale))
+            address = next(filter(self._has, served), address)
         self._resolved[request] = address
         return address
 

@@ -203,6 +203,10 @@ their own. A run that names one gets its base language: `local="en-gb"` draws fr
 `local="pt-br"` from `pt`. Dates take the same step, so `de-at` reads `März` rather than
 `March`.
 
+Capital letters in a locale do not matter: `zh-CN`, `zh-cn` and `ZH-CN` are one locale. In an
+address they do: `person.lastname` is refused with
+[TDC071](../reference/errors.mdx), which suggests `person.lastName`.
+
 That is what makes a variant pack cheap to write — it carries only what actually differs.
 Drop a single `en-gb/geo/city.txt` in, and British cities win while every other address
 still comes from `en`:

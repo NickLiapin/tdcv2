@@ -253,7 +253,28 @@ public interface PackSource {
     @Override
     public boolean has(String relativePath) {
       Path path = under(root, relativePath);
-      return path != null && Files.exists(path);
+      return path != null && Files.exists(path) && spelled(relativePath);
+    }
+
+    /**
+     * Whether every part of a path that exists is written as the folder writes it.
+     *
+     * <p>macOS and Windows open {@code lastName.txt} when asked for {@code lastname.txt} and Linux
+     * does not, so an address would be right on one machine and unknown on another.
+     */
+    private boolean spelled(String relativePath) {
+      Path folder = root;
+      for (String part : relativePath.split("/", -1)) {
+        try (var entries = Files.list(folder)) {
+          if (entries.noneMatch(entry -> entry.getFileName().toString().equals(part))) {
+            return false;
+          }
+        } catch (IOException e) {
+          return false;
+        }
+        folder = folder.resolve(part);
+      }
+      return true;
     }
 
     /**
@@ -315,13 +336,13 @@ public interface PackSource {
     @Override
     public boolean hasTopLevel(String name) {
       Path path = under(root, name);
-      return path != null && Files.isDirectory(path);
+      return path != null && Files.isDirectory(path) && spelled(name);
     }
 
     @Override
     public boolean hasCountry(String name) {
       Path path = under(root.resolve("countries"), name);
-      return path != null && Files.isDirectory(path);
+      return path != null && Files.isDirectory(path) && spelled("countries/" + name);
     }
 
     @Override

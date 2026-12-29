@@ -108,7 +108,20 @@ class Directory:
         self.root = root
 
     def has(self, relative_path: str) -> bool:
-        return (self.root / relative_path).exists()
+        return (self.root / relative_path).exists() and self._spelled(relative_path)
+
+    def _spelled(self, relative_path: str) -> bool:
+        """Whether every part of a path that exists is written as the folder writes it.
+
+        macOS and Windows open ``lastName.txt`` when asked for ``lastname.txt`` and Linux does not,
+        so an address would be right on one machine and unknown on another.
+        """
+        folder = self.root
+        for part in relative_path.split("/"):
+            if part not in os.listdir(folder):
+                return False
+            folder = folder / part
+        return True
 
     def read_lines(self, relative_path: str) -> list[str]:
         return (self.root / relative_path).read_text(encoding="utf-8").split("\n")
@@ -128,10 +141,10 @@ class Directory:
         return sorted(found)
 
     def has_top_level(self, name: str) -> bool:
-        return (self.root / name).is_dir()
+        return (self.root / name).is_dir() and self._spelled(name)
 
     def has_country(self, name: str) -> bool:
-        return (self.root / "countries" / name).is_dir()
+        return (self.root / "countries" / name).is_dir() and self._spelled(f"countries/{name}")
 
     def locate(self, relative_path: str) -> str | None:
         path = self.root / relative_path

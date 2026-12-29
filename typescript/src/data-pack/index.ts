@@ -34,7 +34,7 @@ export {
   type ScanResult,
 } from './load.js';
 export {
-  baseLocale,
+  localeSteps,
   CANONICAL_LOCALES,
   CANONICAL_COUNTRIES,
   RTL_LOCALES,

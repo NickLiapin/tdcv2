@@ -1245,30 +1245,27 @@ pub fn resolve(name: Option<&str>) -> &'static DateLocale {
     let Some(name) = name else {
         return &EN;
     };
-    if let Some(found) = BY_NAME.iter().find(|(key, _)| *key == name) {
-        return found.1;
-    }
-    if let Some(found) = from_packs(name) {
-        return found;
-    }
-    // A variant reads its base language's calendar before it reads English: `de-at` is
-    // Austrian German, and a run that says so should not be handed January and February.
-    if let Some(base) = crate::packs::base_locale(name) {
-        if let Some(found) = BY_NAME.iter().find(|(key, _)| *key == base) {
-            return found.1;
-        }
-        if let Some(found) = from_packs(base) {
-            return found;
-        }
-    }
-    &EN
+    table(name).unwrap_or(&EN)
 }
 
 pub fn is_known(name: &str) -> bool {
-    if BY_NAME.iter().any(|(key, _)| *key == name) || from_packs(name).is_some() {
-        return true;
-    }
-    crate::packs::base_locale(name).is_some_and(|base| {
-        BY_NAME.iter().any(|(key, _)| *key == base) || from_packs(base).is_some()
+    table(name).is_some()
+}
+
+/// The table of a locale, or the one it inherits.
+///
+/// A variant reads its base language's calendar before it reads English: `de-at` is Austrian
+/// German, and a run that says so should not be handed January and February.
+fn table(name: &str) -> Option<&'static DateLocale> {
+    let built_in = |name: &str| {
+        BY_NAME
+            .iter()
+            .find(|(key, _)| *key == name)
+            .map(|found| found.1)
+    };
+    built_in(name).or_else(|| {
+        crate::packs::locale_steps(name)
+            .iter()
+            .find_map(|step| built_in(step).or_else(|| from_packs(step)))
     })
 }

@@ -5369,6 +5369,70 @@
         ]
       }
     },
+    "dates/the-standard-spelling-of-a-locale-names-its-pack": {
+      "engine2": {
+        "lines": [
+          "Name 郭",
+          "Day 周五 星期五 2024年1月5日星期五 10:20",
+          "First 嘉懿",
+          "Name 何",
+          "Day 周五 星期五 2024年1月5日星期五 10:20",
+          "First 秀"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "Name 郭",
+          "Day 周五 星期五 2024年1月5日星期五 10:20",
+          "First 嘉懿",
+          "Name 何",
+          "Day 周五 星期五 2024年1月5日星期五 10:20",
+          "First 秀"
+        ]
+      }
+    },
+    "dates/a-locale-on-a-gen-is-read-in-any-case": {
+      "engine2": {
+        "lines": [
+          "Ru Дурново",
+          "RuDay пт пятница пятница, 5 января 2024 г. 10:20",
+          "Ka გელაშვილი",
+          "KaDay პარ პარასკევი პარასკევი, 5 იანვარს 2024 10:20",
+          "Uz Idrisov",
+          "UzDay Jum juma juma, 5-yanvar 2024 10:20",
+          "At Kempf",
+          "AtDay Fr Freitag Freitag, 5. Januar 2024 10:20",
+          "Ru Петренко",
+          "RuDay пт пятница пятница, 5 января 2024 г. 10:20",
+          "Ka პეტრიაშვილი",
+          "KaDay პარ პარასკევი პარასკევი, 5 იანვარს 2024 10:20",
+          "Uz Abdurahmonov",
+          "UzDay Jum juma juma, 5-yanvar 2024 10:20",
+          "At Albrecht",
+          "AtDay Fr Freitag Freitag, 5. Januar 2024 10:20"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "Ru Дурново",
+          "RuDay пт пятница пятница, 5 января 2024 г. 10:20",
+          "Ka გელაშვილი",
+          "KaDay პარ პარასკევი პარასკევი, 5 იანვარს 2024 10:20",
+          "Uz Idrisov",
+          "UzDay Jum juma juma, 5-yanvar 2024 10:20",
+          "At Kempf",
+          "AtDay Fr Freitag Freitag, 5. Januar 2024 10:20",
+          "Ru Петренко",
+          "RuDay пт пятница пятница, 5 января 2024 г. 10:20",
+          "Ka პეტრიაშვილი",
+          "KaDay პარ პარასკევი პარასკევი, 5 იანვარს 2024 10:20",
+          "Uz Abdurahmonov",
+          "UzDay Jum juma juma, 5-yanvar 2024 10:20",
+          "At Albrecht",
+          "AtDay Fr Freitag Freitag, 5. Januar 2024 10:20"
+        ]
+      }
+    },
     "deck-prefix/text-percent-and-plain-list-at-8": {
       "engine2": {
         "lines": ["y|p", "x|p", "y|r", "z|s", "y|s", "x|t", "z|t", "x|q"]

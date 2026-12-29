@@ -74,7 +74,7 @@ final class PackLayer {
     List<String> files =
         Stream.of("countries/" + path, path)
             .flatMap(p -> EXTENSIONS.stream().map(p::concat))
-            .filter(source::has)
+            .filter(file -> addressOf(file).equals(address) && source.has(file))
             .toList();
     if (files.isEmpty()) {
       return null;

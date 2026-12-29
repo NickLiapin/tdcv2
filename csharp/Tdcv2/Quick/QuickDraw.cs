@@ -175,8 +175,7 @@ public sealed class QuickDraw
     /// </summary>
     private static bool Resolves(string address, string locale, List<string> known) =>
         known.Contains(address)
-        || known.Contains($"{locale}.{address}")
-        || (DataPacks.BaseLocale(locale) is { } language && known.Contains($"{language}.{address}"));
+        || DataPacks.LocaleSteps(locale).Any(step => known.Contains($"{step}.{address}"));
 
     /// <summary>
     /// The pack an address needs, when that pack is not on this machine.
@@ -204,9 +203,7 @@ public sealed class QuickDraw
             .ToHashSet(System.StringComparer.Ordinal);
         if (shapes.Contains(address))
         {
-            bool installed = heads.Contains(locale)
-                || (DataPacks.BaseLocale(locale) is { } language && heads.Contains(language));
-            return installed ? null : locale;
+            return DataPacks.LocaleSteps(locale).Any(heads.Contains) ? null : locale.ToLowerInvariant();
         }
 
         int dot = address.IndexOf('.');
@@ -222,7 +219,7 @@ public sealed class QuickDraw
     /// </summary>
     private static string? Nearest(string typed, string locale, List<string> known)
     {
-        string qualified = $"{locale}.{typed}";
+        string qualified = $"{locale.ToLowerInvariant()}.{typed}";
         string? best = null;
         int bestScore = int.MaxValue;
         foreach (string address in known)

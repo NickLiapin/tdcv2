@@ -2,9 +2,7 @@ package io.github.nickliapin.tdc.packs;
 
 import io.github.nickliapin.tdc.model.Config;
 import java.util.List;
-import java.util.Objects;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 /**
  * Which packs an address with a column in it — <code>person.${{Gender}}.firstName</code> — CAN
@@ -52,9 +50,7 @@ public final class DynamicAddress {
    */
   public static List<String> packsNamed(DataPacks packs, String[] pieces, String locale) {
     List<String> prefixes =
-        Stream.of(locale, Objects.requireNonNullElse(DataPacks.baseLocale(locale), locale))
-            .map(name -> name + ".")
-            .toList();
+        DataPacks.localeSteps(locale).stream().map(step -> step + ".").toList();
     return packs.addressList().stream()
         .filter(
             address ->

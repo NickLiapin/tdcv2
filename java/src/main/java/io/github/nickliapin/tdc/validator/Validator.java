@@ -6645,11 +6645,10 @@ public final class Validator {
             // because "unknown template path" reads as a typo and sends the reader hunting for
             // one that is not there. A variant inherits from its base language at render time.
             List<String> havers = localesHaving(packs, path);
-            String base = io.github.nickliapin.tdc.packs.DataPacks.baseLocale(tLocale);
             if (!addresses.contains(path)
                 && !havers.isEmpty()
-                && !havers.contains(tLocale)
-                && (base == null || !havers.contains(base))) {
+                && io.github.nickliapin.tdc.packs.DataPacks.localeSteps(tLocale).stream()
+                    .noneMatch(havers::contains)) {
               error("TDC217",
                   "template path \"" + value + "\" has no data for locale \"" + tLocale + "\"",
                   "It exists in: " + candidates(havers, 6)

@@ -70,7 +70,7 @@ internal sealed class PackLayer
         string path = address.Replace('.', '/');
         List<string> files = new[] { "countries/" + path, path }
             .SelectMany(p => Extensions.Select(extension => p + extension))
-            .Where(Source.Has)
+            .Where(file => AddressOf(file) == address && Source.Has(file))
             .ToList();
         return files.Count switch
         {

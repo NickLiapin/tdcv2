@@ -313,10 +313,9 @@ public final class Quick {
 
   /** Does the run find this address: as written, under the locale, or under its base language? */
   private static boolean resolves(String address, String locale, List<String> known) {
-    String language = DataPacks.baseLocale(locale);
     return known.contains(address)
-        || known.contains(locale + "." + address)
-        || (language != null && known.contains(language + "." + address));
+        || DataPacks.localeSteps(locale).stream()
+            .anyMatch(step -> known.contains(step + "." + address));
   }
 
   /**
@@ -342,9 +341,8 @@ public final class Quick {
       shapes.add(candidate.substring(dot + 1));
     }
     if (shapes.contains(address)) {
-      String language = DataPacks.baseLocale(locale);
-      boolean installed = heads.contains(locale) || (language != null && heads.contains(language));
-      return installed ? null : locale;
+      boolean installed = DataPacks.localeSteps(locale).stream().anyMatch(heads::contains);
+      return installed ? null : locale.toLowerCase(java.util.Locale.ROOT);
     }
     int dot = address.indexOf('.');
     return dot > 0
@@ -360,7 +358,7 @@ public final class Quick {
    * the same typo seen from two sides.
    */
   private static String nearest(String typed, String locale, List<String> known) {
-    String qualified = locale + "." + typed;
+    String qualified = locale.toLowerCase(java.util.Locale.ROOT) + "." + typed;
     String best = null;
     int bestScore = Integer.MAX_VALUE;
     for (String address : known) {

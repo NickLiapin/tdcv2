@@ -10,7 +10,7 @@ import re
 from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING
 
-from .data_packs import base_locale
+from .data_packs import locale_steps
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from ..model.config import Gen
@@ -47,7 +47,7 @@ def packs_named(addresses: Iterable[str], pieces: Sequence[str], locale: str) ->
 
     Sorted, because the order packs were found in is the file system's.
     """
-    prefixes = [f"{name}." for name in (locale, base_locale(locale)) if name is not None]
+    prefixes = [f"{step}." for step in locale_steps(locale)]
     return sorted(
         address
         for address in addresses

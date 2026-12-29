@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from ..packs import DataPacks, project_config
-from ..packs.data_packs import base_locale
+from ..packs.data_packs import locale_steps
 from ..tdc import TDC
 
 #: Rows per underlying run. Small enough that opening a stream is free, large
@@ -100,12 +100,7 @@ def _reach() -> _Reach:
 def _resolves(address: str, locale: str, known: list[str]) -> bool:
     """Does the run find this address: as written, under the locale, or under its base
     language?"""
-    language = base_locale(locale)
-    return (
-        address in known
-        or f"{locale}.{address}" in known
-        or (language is not None and f"{language}.{address}" in known)
-    )
+    return address in known or any(f"{step}.{address}" in known for step in locale_steps(locale))
 
 
 def _nearest(typed: str, locale: str, known: list[str]) -> str | None:
@@ -115,7 +110,7 @@ def _nearest(typed: str, locale: str, known: list[str]) -> str | None:
     form, because ``person.firstNam`` and ``en.person.firstNam`` are the same
     typo seen from two sides.
     """
-    qualified = f"{locale}.{typed}"
+    qualified = f"{locale.lower()}.{typed}"
     best: str | None = None
     best_score = len(typed) + len(qualified)
     for address in known:
@@ -144,8 +139,7 @@ def _uninstalled_pack(address: str, locale: str, known: list[str]) -> str | None
     heads = {a.partition(".")[0] for a in known}
     shapes = {a.partition(".")[2] for a in known}
     if address in shapes:
-        language = base_locale(locale)
-        return None if locale in heads or language in heads else locale
+        return None if heads.intersection(locale_steps(locale)) else locale.lower()
     head, _, tail = address.partition(".")
     return head if tail in shapes and head and tail and head not in heads else None
 

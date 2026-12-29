@@ -464,9 +464,8 @@ public sealed partial class Validator
             || havers.Count > 0;
         if (known)
         {
-            string? baseLocale = DataPacks.BaseLocale(locale);
-            if (addresses.Contains(path) || havers.Count == 0 || havers.Contains(locale)
-                || (baseLocale is not null && havers.Contains(baseLocale)))
+            if (addresses.Contains(path) || havers.Count == 0
+                || DataPacks.LocaleSteps(locale).Any(havers.Contains))
             {
                 return;
             }

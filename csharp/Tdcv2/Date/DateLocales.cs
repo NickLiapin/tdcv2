@@ -1733,49 +1733,31 @@ public static class DateLocales
 
     public static DateLocale Resolve(string? name)
     {
-        if (name is null)
-        {
-            return EN;
-        }
-
-        if (ByName.TryGetValue(name, out DateLocale? builtIn))
-        {
-            return builtIn;
-        }
-
-        if (PackLocales.TryGetValue(name, out DateLocale? fromPack))
-        {
-            return fromPack;
-        }
-
-        // A variant reads its base language's calendar before it reads English: `de-at` is
-        // Austrian German, and a run that says so should not be handed January and February.
-        string? logicalBase = Packs.DataPacks.BaseLocale(name);
-        if (logicalBase is not null)
-        {
-            if (ByName.TryGetValue(logicalBase, out DateLocale? inherited))
-            {
-                return inherited;
-            }
-
-            if (PackLocales.TryGetValue(logicalBase, out DateLocale? inheritedPack))
-            {
-                return inheritedPack;
-            }
-        }
-
-        return EN;
+        return name is null ? EN : Table(name) ?? EN;
     }
 
-    public static bool IsKnown(string name)
+    public static bool IsKnown(string name) => Table(name) is not null;
+
+    /// <summary>The table of a locale, or the one it inherits; null when there is neither.</summary>
+    /// <remarks>
+    /// A variant reads its base language's calendar before it reads English: <c>de-at</c> is
+    /// Austrian German, and a run that says so should not be handed January and February.
+    /// </remarks>
+    private static DateLocale? Table(string name)
     {
-        if (ByName.ContainsKey(name) || PackLocales.ContainsKey(name))
+        if (ByName.TryGetValue(name, out DateLocale? own))
         {
-            return true;
+            return own;
         }
 
-        string? logicalBase = Packs.DataPacks.BaseLocale(name);
-        return logicalBase is not null
-            && (ByName.ContainsKey(logicalBase) || PackLocales.ContainsKey(logicalBase));
+        foreach (string step in Packs.DataPacks.LocaleSteps(name))
+        {
+            if (ByName.TryGetValue(step, out DateLocale? found) || PackLocales.TryGetValue(step, out found))
+            {
+                return found;
+            }
+        }
+
+        return null;
     }
 }

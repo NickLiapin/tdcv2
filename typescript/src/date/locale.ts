@@ -28,7 +28,7 @@ import {
 import { RU, PL, UK, EL, CS, FI } from './locale-tables-inflected.js';
 
 import type { DateLocale } from './locale-tables.js';
-import { baseLocale } from '../data-pack/locales.js';
+import { localeSteps } from '../data-pack/locales.js';
 
 export type { DateLocale } from './locale-tables.js';
 
@@ -126,21 +126,23 @@ export function registerPackDateLocales(entries: ReadonlyMap<string, DateLocale>
 
 export function resolveDateLocale(name: string | undefined): DateLocale {
   const key = name ?? 'en';
-  const own = LOCALES.get(key) ?? PACK_LOCALES.get(key);
-  if (own !== undefined) return own;
-  // A variant reads its base language's calendar before it reads English:
-  // `de-at` is Austrian German, and a run that says so should not be handed
-  // January and February. Same one step the pack addresses take.
-  const base = baseLocale(key);
-  if (base !== undefined) {
-    const inherited = LOCALES.get(base) ?? PACK_LOCALES.get(base);
-    if (inherited !== undefined) return inherited;
-  }
-  return EN;
+  return tableOf(key) ?? inheritedTable(key) ?? EN;
 }
 
 export function isKnownDateLocale(name: string): boolean {
-  if (LOCALES.has(name) || PACK_LOCALES.has(name)) return true;
-  const base = baseLocale(name);
-  return base !== undefined && (LOCALES.has(base) || PACK_LOCALES.has(base));
+  return (tableOf(name) ?? inheritedTable(name)) !== undefined;
+}
+
+function tableOf(name: string): DateLocale | undefined {
+  return LOCALES.get(name) ?? PACK_LOCALES.get(name);
+}
+
+/**
+ * A variant reads its base language's calendar before it reads English: `de-at` is Austrian German,
+ * and a run that says so should not be handed January and February. The steps are the ones the pack
+ * addresses take.
+ */
+function inheritedTable(name: string): DateLocale | undefined {
+  const step = localeSteps(name).find((s) => tableOf(s) !== undefined);
+  return step === undefined ? undefined : tableOf(step);
 }

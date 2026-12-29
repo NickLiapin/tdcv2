@@ -130,7 +130,31 @@ public sealed class DirectorySource : IPackSource
     private string Resolve(string relativePath) =>
         Path.Combine(_root, relativePath.Replace('/', Path.DirectorySeparatorChar));
 
-    public bool Has(string relativePath) => File.Exists(Resolve(relativePath));
+    public bool Has(string relativePath) =>
+        File.Exists(Resolve(relativePath)) && Spelled(relativePath);
+
+    /// <summary>
+    /// Whether every part of a path that exists is written as the folder writes it.
+    /// </summary>
+    /// <remarks>
+    /// macOS and Windows open <c>lastName.txt</c> when asked for <c>lastname.txt</c> and Linux does
+    /// not, so an address would be right on one machine and unknown on another.
+    /// </remarks>
+    private bool Spelled(string relativePath)
+    {
+        string folder = _root;
+        foreach (string part in relativePath.Split('/'))
+        {
+            if (!Directory.EnumerateFileSystemEntries(folder).Any(e => Path.GetFileName(e) == part))
+            {
+                return false;
+            }
+
+            folder = Path.Combine(folder, part);
+        }
+
+        return true;
+    }
 
     public IReadOnlyList<string> ListTopLevelNames()
     {
@@ -176,10 +200,11 @@ public sealed class DirectorySource : IPackSource
         return relative;
     }
 
-    public bool HasTopLevel(string name) => Directory.Exists(Path.Combine(_root, name));
+    public bool HasTopLevel(string name) =>
+        Directory.Exists(Path.Combine(_root, name)) && Spelled(name);
 
     public bool HasCountry(string name) =>
-        Directory.Exists(Path.Combine(_root, "countries", name));
+        Directory.Exists(Path.Combine(_root, "countries", name)) && Spelled("countries/" + name);
 
     public string? Locate(string relativePath)
     {

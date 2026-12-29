@@ -21,7 +21,7 @@
  */
 
 import { loadConfig } from '../config/config.js';
-import { baseLocale, scanPacks, bundledPacksDir } from '../data-pack/index.js';
+import { localeSteps, scanPacks, bundledPacksDir } from '../data-pack/index.js';
 import { TDC, type TdcObjectRow } from '../lib/index.js';
 
 /**
@@ -139,7 +139,7 @@ export function nearestAddress(
   locale: string,
   known: readonly string[],
 ): string | undefined {
-  const qualified = `${locale}.${typed}`;
+  const qualified = `${locale.toLowerCase()}.${typed}`;
   let best: string | undefined;
   let bestScore = Number.POSITIVE_INFINITY;
   for (const address of known) {
@@ -155,11 +155,9 @@ export function nearestAddress(
 
 /** Does the run find this address: as written, under the locale, or under its base language? */
 function resolves(address: string, locale: string, known: readonly string[]): boolean {
-  const base = baseLocale(locale);
   return (
     known.includes(address) ||
-    known.includes(`${locale}.${address}`) ||
-    (base !== undefined && known.includes(`${base}.${address}`))
+    localeSteps(locale).some((step) => known.includes(`${step}.${address}`))
   );
 }
 
@@ -189,10 +187,8 @@ function uninstalledPack(
   const heads = new Set(known.map((a) => a.slice(0, a.indexOf('.'))));
   const shapes = new Set(known.map((a) => a.slice(a.indexOf('.') + 1)));
   const shipped = (path: string): boolean => shapes.has(path);
-  const base = baseLocale(locale);
   if (shipped(address)) {
-    const installed = heads.has(locale) || (base !== undefined && heads.has(base));
-    return installed ? undefined : locale;
+    return localeSteps(locale).some((step) => heads.has(step)) ? undefined : locale.toLowerCase();
   }
   const dot = address.indexOf('.');
   const head = address.slice(0, dot);

@@ -40,7 +40,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use crate::packs::{base_locale, DataPacks};
+use crate::packs::{locale_steps, DataPacks};
 use crate::tdc::Tdc;
 
 /// Rows per underlying run.
@@ -381,8 +381,10 @@ fn reach() -> Reach {
 
 /// Does the run find this address: as written, under the locale, or under its base language?
 fn resolves(address: &str, locale: &str, known: &[String]) -> bool {
-    let under = |locale: &str| known.contains(&format!("{locale}.{address}"));
-    known.iter().any(|a| a == address) || under(locale) || base_locale(locale).is_some_and(under)
+    known.iter().any(|a| a == address)
+        || locale_steps(locale)
+            .iter()
+            .any(|step| known.contains(&format!("{step}.{address}")))
 }
 
 /// The pack an address needs, when that pack is not on this machine.
@@ -410,8 +412,8 @@ fn uninstalled_pack(address: &str, locale: &str, known: &[String]) -> Option<Str
             .any(|a| a.split_once('.').is_some_and(|(_, tail)| tail == shape))
     };
     if is_shape(address) {
-        let spoken = has_head(locale) || base_locale(locale).is_some_and(has_head);
-        return (!spoken).then(|| locale.to_string());
+        let spoken = locale_steps(locale).iter().any(|step| has_head(step));
+        return (!spoken).then(|| locale.to_lowercase());
     }
     let (head, tail) = address.split_once('.')?;
     (!head.is_empty() && !tail.is_empty() && is_shape(tail) && !has_head(head))
@@ -422,7 +424,7 @@ fn uninstalled_pack(address: &str, locale: &str, known: &[String]) -> Option<Str
 /// as written AND against its locale-qualified form: `person.firstNam` and
 /// `en.person.firstNam` are the same typo seen from two sides.
 fn nearest(typed: &str, locale: &str, known: &[String]) -> Option<String> {
-    let qualified = format!("{locale}.{typed}");
+    let qualified = format!("{}.{typed}", locale.to_lowercase());
     let mut best: Option<&String> = None;
     let mut best_score = usize::MAX;
     for address in known {

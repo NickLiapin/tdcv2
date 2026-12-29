@@ -68,6 +68,7 @@ from ..generators.http_target import dot_segment_of
 from ..lib import numbers
 from ..output import column_type
 from ..packs import DataPacks, pack_body, template_paths
+from ..packs.data_packs import locale_steps
 from ..parser import attr_quote, config_builder, paired_data
 from ..parser.config_builder import constant_field_name
 from ..parser.generated.TDCParser import TDCParser
@@ -5438,12 +5439,9 @@ class _Validator:
         if address in addresses:
             return
         havers = _locales_having(self.packs, address)
-        if not havers or locale in havers:
-            return
         # A variant inherits from its base language at render time, so `check` accepts what the
         # run will actually serve.
-        dash = locale.find("-")
-        if dash > 0 and locale[:dash] in havers:
+        if not havers or any(step in havers for step in locale_steps(locale)):
             return
         self._error(
             "TDC217",

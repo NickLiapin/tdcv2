@@ -296,6 +296,42 @@
         "15 нояб. 26 | нояб. 2026",
         "15 дек. 26 | дек. 2026"
       ]
+    },
+    {
+      "name": "the-standard-spelling-of-a-locale-names-its-pack",
+      "description": "zh-CN is how the standard writes the locale whose pack is zh-cn. Taken letter for letter it was found nowhere and stepped down to its base zh, which is Traditional: other surnames and 週五 for 周五. A name, a date and an address completed by a column, all of the locale of the run, print what zh-cn prints.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"zh-CN\"><sequence name=\"Name\"><gen type=\"template\" value=\"person.lastName\"/></sequence><sequence name=\"Day\"><gen type=\"date\" value=\"2024-01-05T10:20\" format=\"ddd dddd LLLL\"/></sequence><sequence name=\"G\"><gen type=\"text\" value=\"male,female\"/></sequence><sequence name=\"First\"><gen type=\"template\" value=\"person.${{G}}.firstName\"/></sequence></env><block><line><data>Name ${{Name}}</data></line><line><data>Day ${{Day}}</data></line><line><data>First ${{First}}</data></line></block></tdc>",
+      "expected": [
+        "Name 郭",
+        "Day 周五 星期五 2024年1月5日星期五 10:20",
+        "First 嘉懿",
+        "Name 何",
+        "Day 周五 星期五 2024年1月5日星期五 10:20",
+        "First 秀"
+      ]
+    },
+    {
+      "name": "a-locale-on-a-gen-is-read-in-any-case",
+      "description": "The same for local= on one <gen>: a pack (RU, KA), a variant with a pack of its own (uz-Latn, whose base uz is Cyrillic) and a variant without one (de-AT). Some implementations refused the capitals, some printed the data, because they asked a file system that ignores case.",
+      "config": "<tdc><env count=\"2\" seed=\"s\"><sequence name=\"Ru\"><gen type=\"template\" value=\"person.lastName\" local=\"RU\"/></sequence><sequence name=\"RuDay\"><gen type=\"date\" value=\"2024-01-05T10:20\" format=\"ddd dddd LLLL\" local=\"RU\"/></sequence><sequence name=\"Ka\"><gen type=\"template\" value=\"person.lastName\" local=\"KA\"/></sequence><sequence name=\"KaDay\"><gen type=\"date\" value=\"2024-01-05T10:20\" format=\"ddd dddd LLLL\" local=\"KA\"/></sequence><sequence name=\"Uz\"><gen type=\"template\" value=\"person.lastName\" local=\"uz-Latn\"/></sequence><sequence name=\"UzDay\"><gen type=\"date\" value=\"2024-01-05T10:20\" format=\"ddd dddd LLLL\" local=\"uz-Latn\"/></sequence><sequence name=\"At\"><gen type=\"template\" value=\"person.lastName\" local=\"de-AT\"/></sequence><sequence name=\"AtDay\"><gen type=\"date\" value=\"2024-01-05T10:20\" format=\"ddd dddd LLLL\" local=\"de-AT\"/></sequence></env><block><line><data>Ru ${{Ru}}</data></line><line><data>RuDay ${{RuDay}}</data></line><line><data>Ka ${{Ka}}</data></line><line><data>KaDay ${{KaDay}}</data></line><line><data>Uz ${{Uz}}</data></line><line><data>UzDay ${{UzDay}}</data></line><line><data>At ${{At}}</data></line><line><data>AtDay ${{AtDay}}</data></line></block></tdc>",
+      "expected": [
+        "Ru Дурново",
+        "RuDay пт пятница пятница, 5 января 2024 г. 10:20",
+        "Ka გელაშვილი",
+        "KaDay პარ პარასკევი პარასკევი, 5 იანვარს 2024 10:20",
+        "Uz Idrisov",
+        "UzDay Jum juma juma, 5-yanvar 2024 10:20",
+        "At Kempf",
+        "AtDay Fr Freitag Freitag, 5. Januar 2024 10:20",
+        "Ru Петренко",
+        "RuDay пт пятница пятница, 5 января 2024 г. 10:20",
+        "Ka პეტრიაშვილი",
+        "KaDay პარ პარასკევი პარასკევი, 5 იანვარს 2024 10:20",
+        "Uz Abdurahmonov",
+        "UzDay Jum juma juma, 5-yanvar 2024 10:20",
+        "At Albrecht",
+        "AtDay Fr Freitag Freitag, 5. Januar 2024 10:20"
+      ]
     }
   ]
 }

@@ -54,10 +54,7 @@ internal static class DynamicAddress
     /// <remarks>Sorted, because the order packs were found in is the file system's.</remarks>
     internal static List<string> PacksNamed(DataPacks packs, string[] pieces, string? locale)
     {
-        string[] prefixes = new[] { locale, DataPacks.BaseLocale(locale) }
-            .Where(name => name is not null)
-            .Select(name => name + ".")
-            .ToArray();
+        string[] prefixes = DataPacks.LocaleSteps(locale).Select(step => step + ".").ToArray();
         return packs.AddressList()
             .Where(address => Fits(address, pieces)
                 || prefixes.Any(prefix => address.StartsWith(prefix, StringComparison.Ordinal)

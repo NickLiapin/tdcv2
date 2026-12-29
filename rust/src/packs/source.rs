@@ -137,11 +137,25 @@ impl DirectorySource {
         }
         path
     }
+
+    /// Whether every part of a path that exists is written as the folder writes it.
+    ///
+    /// macOS and Windows open `lastName.txt` when asked for `lastname.txt` and Linux does not, so an
+    /// address would be right on one machine and unknown on another.
+    fn spelled(&self, relative_path: &str) -> bool {
+        let mut folder = self.root.clone();
+        relative_path.split('/').all(|part| {
+            let listed = std::fs::read_dir(&folder)
+                .is_ok_and(|entries| entries.flatten().any(|entry| entry.file_name() == part));
+            folder.push(part);
+            listed
+        })
+    }
 }
 
 impl PackSource for DirectorySource {
     fn has(&self, relative_path: &str) -> bool {
-        self.resolve(relative_path).is_file()
+        self.resolve(relative_path).is_file() && self.spelled(relative_path)
     }
 
     fn list_top_level_names(&self) -> Vec<String> {
@@ -195,11 +209,12 @@ impl PackSource for DirectorySource {
     }
 
     fn has_top_level(&self, name: &str) -> bool {
-        self.root.join(name).is_dir()
+        self.root.join(name).is_dir() && self.spelled(name)
     }
 
     fn has_country(&self, name: &str) -> bool {
         self.root.join("countries").join(name).is_dir()
+            && self.spelled(&format!("countries/{name}"))
     }
 
     fn locate(&self, relative_path: &str) -> Option<String> {
