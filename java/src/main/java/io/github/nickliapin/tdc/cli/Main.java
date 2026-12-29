@@ -5,6 +5,7 @@ import io.github.nickliapin.tdc.errors.Diagnostic;
 import io.github.nickliapin.tdc.errors.DiagnosticRenderer;
 import io.github.nickliapin.tdc.errors.TdcDiagnosticException;
 import io.github.nickliapin.tdc.formatter.TdcFormatter;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -95,7 +96,26 @@ public final class Main {
       """;
 
   public static void main(String[] argv) {
+    if (!stdoutIsTerminal()) {
+      // UTF-8 for a file or another program, as the generated rows already are. System.out
+      // encodes with the system's charset, and `tdcv2 format a.tdc > b.tdc` on Windows wrote "???"
+      // for every letter that charset lacks. A terminal keeps its own: it could not show UTF-8.
+      System.setOut(new java.io.PrintStream(System.out, true, StandardCharsets.UTF_8));
+    }
     System.exit(run(Arrays.asList(argv)));
+  }
+
+  private static boolean stdoutIsTerminal() {
+    java.io.Console console = System.console();
+    if (console == null) {
+      return false;
+    }
+    try {
+      // Since Java 22 there is a Console even when nothing is a terminal, and it says so itself.
+      return (boolean) java.io.Console.class.getMethod("isTerminal").invoke(console);
+    } catch (ReflectiveOperationException e) {
+      return true;
+    }
   }
 
   /** Run the CLI. Returns the exit code rather than calling exit, so tests can drive it. */

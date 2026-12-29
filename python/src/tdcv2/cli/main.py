@@ -17,6 +17,7 @@ itself was wrong.
 
 from __future__ import annotations
 
+import io
 import json
 import math
 import os
@@ -142,7 +143,23 @@ def main(argv: list[str] | None = None) -> int:
 
 def cli() -> None:
     """The console-script entry point: run, then exit with the code."""
+    _speak_utf8()
     raise SystemExit(main())
+
+
+def _speak_utf8() -> None:
+    """Print UTF-8 with ``\\n`` line ends, as ``-o`` writes them, whatever the system prefers.
+
+    Left alone, a redirected Python on Windows prints in the encoding of its region and ends
+    lines with ``\\r\\n``: ``tdcv2 people.tdc > people.csv`` stopped at the first letter that
+    encoding lacks, and what it did print was not the bytes the other implementations give.
+
+    Here and not in ``main``, which a test or a program calls with streams of its own.
+    """
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+    if isinstance(sys.stderr, io.TextIOWrapper):
+        sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
 
 
 MISSING_CONFIG_HINT = (

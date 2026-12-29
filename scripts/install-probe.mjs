@@ -85,6 +85,8 @@ export async function firstSteps(command, args, dir, expected = EXPECTED) {
   await tdcv2('probe.tdc', '-o', 'out.txt');
   expect('into a file', readFileSync(join(dir, 'out.txt'), 'utf8'), shown);
 
+  expect('format', await tdcv2('format', 'probe.tdc'), /^[^\r]*\$\{\{V\}\} é Ж 中[^\r]*$/);
+
   expect('init', await tdcv2('init', '--yes'), /data packs → /);
   const example = 'tdcv2-examples/01-starter.tdc';
   if (!existsSync(join(dir, example))) throw new Error(`init did not write ${example}`);

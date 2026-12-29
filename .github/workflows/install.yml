@@ -21,6 +21,7 @@ on:
       - "python/setup.py"
       - "python/scripts/**"
       - "csharp/**/*.csproj"
+      - "csharp/Directory.Build.props"
       - "java/*.kts"
       - "java/gradle/**"
       - "java/gradlew*"

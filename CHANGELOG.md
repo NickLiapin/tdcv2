@@ -35,6 +35,11 @@ page — is tracked in that implementation's own changelog:
   When every field of the link stands under one `parent=`, or in one branch, the shares are
   counted over the rows of that group, with `weight=` too. **Values of linked columns change
   once.**
+- **Python, Java and C#: letters lost or refused on Windows when the output goes to a file or
+  another program.** Python stopped at the first letter the system's encoding lacks, on
+  `tdcv2 people.tdc > people.csv` and on `tdcv2 init` alike, and ended lines with `\r\n`. In Java
+  and C#, `tdcv2 format a.tdc > b.tdc` wrote `?` for such letters. All of it is UTF-8 with `\n`
+  now, as the rows of the other four and every file written with `-o` already were.
 - **Python: `anomaly_flag` on a repeating column whose row drew no values** printed `false` on
   the streaming engines, where the other four print nothing. Values are unchanged.
 
