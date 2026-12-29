@@ -105,6 +105,13 @@
       "description": "A line's if= reads Lines._length and Lines.qty, the names the pool publishes. check used to refuse them with TDC215, because it looked for a sequence called Lines, while a formula reading the same names passed.",
       "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><pool name=\"Lines\" per=\"row\" count=\"0..2\"><sequence name=\"qty\"><gen type=\"number\" value=\"1..9\"/></sequence></pool><sequence name=\"F\"><gen type=\"formula\" expr=\"Lines._length * 2\"/></sequence></env><block><line if=\"Lines._length > 0\"><data>${{Lines.qty}} ${{F}}</data></line><line if=\"count(Lines.qty) == 0\"><data>none</data></line></block></tdc>",
       "expected": []
+    },
+    {
+      "name": "a-filter-that-never-matches-a-column-of-the-row",
+      "demonstrates": "TDC225",
+      "description": "The column of the row draws 7 or 8 and the members hold 1, 2 or 3, so no row can match. The check says so and names both lists, in a pool of the row as it does for a reference in <env>. The reference and Java let it through and the run stopped on row one.",
+      "config": "<tdc><env count=\"5\" seed=\"s1\"><sequence name=\"Tier\"><gen type=\"text\" value=\"7,8\"/></sequence><pool name=\"Item\" count=\"6\"><sequence name=\"id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"tier\"><gen type=\"text\" value=\"1,2,3\" order=\"sequential\"/></sequence></pool><pool name=\"Lines\" per=\"row\" count=\"2\"><sequence name=\"item\"><gen type=\"pool\" value=\"Item\" filter=\"tier == Tier\"/></sequence></pool></env><block><line><data>${{Tier}} ${{Lines.item.id}} ${{Lines.item.tier}}</data></line></block></tdc>",
+      "expected": ["error TDC225 1:337"]
     }
   ]
 }

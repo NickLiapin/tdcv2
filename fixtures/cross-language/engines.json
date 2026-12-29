@@ -31762,6 +31762,26 @@
         ]
       }
     },
+    "row-pool/a-filter-in-a-per-row-pool-reads-a-column-of-the-row": {
+      "engine2": {
+        "lines": [
+          "1 1,4 1,1",
+          "2 5,2 2,2",
+          "2 2,5 2,2",
+          "1 1,1 1,1",
+          "2 2,5 2,2"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "1 1,4 1,1",
+          "2 5,2 2,2",
+          "2 2,5 2,2",
+          "1 1,1 1,1",
+          "2 2,5 2,2"
+        ]
+      }
+    },
     "running/a-running-total-down-a-column": {
       "engine2": {
         "refused": "a running total (\"Balance\") is the accumulation of every row before it, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)"

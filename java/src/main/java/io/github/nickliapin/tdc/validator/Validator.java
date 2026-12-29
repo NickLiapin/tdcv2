@@ -3596,10 +3596,12 @@ public final class Validator {
     // filter stood.
     boolean isColumn;
     List<String> columnValues;
-    if (enclosing != null) {
-      isColumn =
-          poolFields.getOrDefault(enclosing, List.of()).contains(other)
-              || rowPoolColumns.getOrDefault(enclosing, List.of()).contains(other);
+    if (enclosing != null && rowPoolColumns.getOrDefault(enclosing, List.of()).contains(other)) {
+      // A member of a pool with a lifetime reads a column of its row like any filter at the top.
+      isColumn = true;
+      columnValues = finiteValues.get(other);
+    } else if (enclosing != null) {
+      isColumn = poolFields.getOrDefault(enclosing, List.of()).contains(other);
       Map<String, List<String>> own = poolFieldValues.get(enclosing);
       columnValues = own == null ? null : own.get(other);
     } else {

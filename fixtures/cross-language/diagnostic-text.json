@@ -27470,6 +27470,13 @@
     ],
     "row-pool.json/uniq-on-a-reference-in-a-pool-is-valid": [],
     "row-pool.json/a-condition-reads-a-per-row-pools-length-and-fields": [],
+    "row-pool.json/a-filter-that-never-matches-a-column-of-the-row": [
+      {
+        "code": "TDC225",
+        "message": "filter=\"tier == Tier\" can never match — no value \"Tier\" produces is a \"tier\" any member of pool \"Item\" could hold",
+        "hint": "\"tier\" is drawn from: 1, 2, 3. \"Tier\" produces: 7, 8. A filter narrows the members a row may draw from, and every row would be left with none."
+      }
+    ],
     "running.json/a-running-total-that-does-not-say-what-to-add-up": [
       {
         "code": "TDC239",

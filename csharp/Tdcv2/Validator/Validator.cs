@@ -3771,7 +3771,15 @@ public sealed partial class Validator
         // wherever the filter stood.
         bool isColumn;
         List<string>? columnValues;
-        if (enclosing is not null)
+        if (enclosing is not null
+            && _rowPoolColumns.TryGetValue(enclosing, out List<string>? row) && row.Contains(other))
+        {
+            // A member of a pool with a lifetime reads a column of its row like any filter at the
+            // top.
+            isColumn = true;
+            columnValues = _finiteValues.GetValueOrDefault(other);
+        }
+        else if (enclosing is not null)
         {
             isColumn = _poolFields.GetValueOrDefault(enclosing)?.Contains(other) ?? false;
             columnValues =

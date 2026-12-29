@@ -176,6 +176,18 @@
         "doctor 3 in room 102",
         "doctor 4 in room 104"
       ]
+    },
+    {
+      "name": "a-filter-in-a-per-row-pool-reads-a-column-of-the-row",
+      "description": "tier == Tier where Tier is a column of the row: every member drawn has the tier of its row. C# read Tier as a word and refused the config as one that can never match (TDC225).",
+      "config": "<tdc><env count=\"5\" seed=\"s1\"><sequence name=\"Tier\"><gen type=\"text\" value=\"1,2\"/></sequence><pool name=\"Item\" count=\"6\"><sequence name=\"id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"tier\"><gen type=\"text\" value=\"1,2,3\" order=\"sequential\"/></sequence></pool><pool name=\"Lines\" per=\"row\" count=\"2\"><sequence name=\"item\"><gen type=\"pool\" value=\"Item\" filter=\"tier == Tier\"/></sequence></pool></env><block><line><data>${{Tier}} ${{Lines.item.id}} ${{Lines.item.tier}}</data></line></block></tdc>",
+      "expected": [
+        "1 1,4 1,1",
+        "2 5,2 2,2",
+        "2 2,5 2,2",
+        "1 1,1 1,1",
+        "2 2,5 2,2"
+      ]
     }
   ]
 }

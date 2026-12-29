@@ -86,6 +86,12 @@ page — is tracked in that implementation's own changelog:
   `_total` worked in TypeScript only, and the other four stopped with `TDC134`. Rust refused a
   field, the `_length` and the `_renewed` of a pool with `per=` as well, and Rust and C# a column
   named by `anomaly_flag=`. All five take them now.
+- **A `filter=` in a pool of the row that compares with a column of the row**
+  ([#94](https://github.com/NickLiapin/tdcv2/issues/94)). In a `<pool>` with `per=`,
+  `filter="tier == Tier"` with `Tier` a column of the row is a working filter, and C# refused it
+  as one that can never match (`TDC225`). The other side of it: when the column really cannot
+  match any member, TypeScript and Java said nothing at the check and stopped on the first row.
+  All five accept the first and report the second.
 - **A config or a data file saved on Windows.** One config with one seed gave other bytes when an
   editor had saved it with `\r\n` line ends: the `\r` of a `<data>`, or of a quoted CSV field,
   that spans lines went into the output, in every implementation but Python. A byte order mark in

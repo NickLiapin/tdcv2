@@ -479,9 +479,12 @@ export interface PendingPoolFilter {
    * The pool this filter is written INSIDE, with that pool's own field names.
    * A pool's members read each other and nothing from the run, so there the
    * other side is a column only if it is one of those fields, and its values are
-   * that field's. Undefined for a filter at the top level.
+   * that field's. A pool with a lifetime also reads the columns of its row, listed
+   * in `row`, and those have the run's values. Undefined for a filter at the top level.
    */
-  readonly scope?: { readonly pool: string; readonly names: readonly string[] } | undefined;
+  readonly scope?:
+    | { readonly pool: string; readonly names: readonly string[]; readonly row: readonly string[] }
+    | undefined;
 }
 
 function isPlainName(s: string): boolean {
@@ -578,9 +581,10 @@ export function runPendingPoolFilters(
     // word "want" and refused as a filter that can never match.
     const { scope } = item;
     const isColumn = !item.quoted && (scope ? scope.names : declared).includes(item.other);
-    const columnValues = scope
-      ? poolFieldValues.get(scope.pool)?.get(item.other)
-      : finiteValues.get(item.other);
+    const columnValues =
+      scope && !scope.row.includes(item.other)
+        ? poolFieldValues.get(scope.pool)?.get(item.other)
+        : finiteValues.get(item.other);
     const otherValues = isColumn ? columnValues : [item.other];
     if (!otherValues || otherValues.length === 0) continue;
     // Compared the way `==` compares two texts, so the check cannot refuse a
@@ -883,13 +887,11 @@ export function registerPoolReference(
     }
     const fields = poolFields.get(poolName) ?? [];
     const enclosing = ctx.currentPool;
+    const row = ctx.rowColumns ?? [];
     const scope =
       enclosing === undefined
         ? undefined
-        : {
-            pool: enclosing,
-            names: [...(ctx.rowColumns ?? []), ...(poolFields.get(enclosing) ?? [])],
-          };
+        : { pool: enclosing, names: [...row, ...(poolFields.get(enclosing) ?? [])], row };
     checkFilterAmbiguity(gen, fields, scope?.names ?? declaredSequences, ctx);
     for (const read of filterReads(attrs['filter'] ?? '', poolName, fields)) {
       const at = diagnostics.length;
