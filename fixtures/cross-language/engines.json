@@ -29191,6 +29191,48 @@
         ]
       }
     },
+    "mix-switch/a-switch-on-a-built-in": {
+      "engine2": {
+        "lines": [
+          "1 low first - five . -",
+          "2 low - - five even -",
+          "3 high - - five . second",
+          "4 high - - five even -",
+          "5 high - last five odd -"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "1 low first - five . -",
+          "2 low - - five even -",
+          "3 high - - five . second",
+          "4 high - - five even -",
+          "5 high - last five odd -"
+        ]
+      }
+    },
+    "mix-switch/a-switch-on-a-column-no-sequence-declares": {
+      "engine2": {
+        "lines": [
+          "b 3 - | y - one | x is x new",
+          "a 2 - | x,y,y - many | y - new",
+          "a 90 spiked | x,x - many | y - -",
+          "b 6 - | y,x,y - many | x is x new",
+          "a 1 - | y - one | y - new",
+          "a 1 - | y,y - many | y - -"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "b 3 - | y - one | x is x new",
+          "a 2 - | x,y,y - many | y - new",
+          "a 90 spiked | x,x - many | y - -",
+          "b 6 - | y,x,y - many | x is x new",
+          "a 1 - | y - one | y - new",
+          "a 1 - | y,y - many | y - -"
+        ]
+      }
+    },
     "nested-paths/conditions-read-fields-three-pools-deep": {
       "engine2": {
         "lines": [

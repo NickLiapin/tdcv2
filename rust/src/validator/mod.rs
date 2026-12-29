@@ -1678,7 +1678,7 @@ impl Validator {
             }
 
             match tag.as_str() {
-                "switch" => self.check_switch(open, &declared),
+                "switch" => self.check_switch(open, true),
                 "mix" => self.check_mix(open, true),
                 "sequence" => {
                     self.check_boolean_attr(open, "uniq", any_case_boolean);
@@ -8158,8 +8158,7 @@ impl Validator {
                     // A `<switch>` inside a `<case>` looks its subject up over the rows of that
                     // branch. Held to every rule the env-level form is, except that it has no
                     // name.
-                    let declared = self.declared_order.clone();
-                    self.check_switch_form(child, &declared, false);
+                    self.check_switch(child, false);
                 }
                 _ => self.unknown_child_among(
                     "case",
@@ -8245,14 +8244,10 @@ impl Validator {
         }
     }
 
-    fn check_switch(&mut self, open: &Element, declared: &[String]) {
-        self.check_switch_form(open, declared, true);
-    }
-
     /// `named` is false for the form written inside a `<case>`: it contributes a value to that
     /// branch rather than a column of its own, so it has no name to declare and nothing can
     /// interpolate it. Every other rule is the same, from this one function.
-    fn check_switch_form(&mut self, open: &Element, declared: &[String], named: bool) {
+    fn check_switch(&mut self, open: &Element, named: bool) {
         if !named && open.attr_value("name").is_some() {
             self.error(
                 "TDC245",
@@ -8276,26 +8271,15 @@ impl Validator {
                 "Name the subject sequence to look up, e.g. <switch name=\"Currency\" on=\"Country\">.",
                 open.pos,
             ),
-            // A dot with a KNOWN root is a field mistake. Reported as an unknown sequence it
-            // sent the reader off to check a name that is declared right above.
-            // `Ref.field` — a field of a pool record or a compound declared in this scope. Looked
-            // up among plain names only, `<switch on="payer.payer_no">` was refused as naming no
-            // field on a config the reference ran.
-            Some(on)
-                if !declared.iter().any(|d| d == on)
-                    && !on.find('.').is_some_and(|dot| {
-                        dot > 0
-                            && declared.iter().any(|d| d == &on[..dot])
-                            && self.declared_names.contains(on)
-                    }) =>
-            {
+            Some(on) if !self.known(on) => {
+                // A dot with a KNOWN root is a field mistake. Reported as an unknown sequence it
+                // sent the reader off to check a name that is declared right above.
                 let dot = on.find('.');
                 let root: String = match dot {
                     Some(i) => on[..i].to_string(),
                     None => (*on).to_string(),
                 };
-                let field_mistake =
-                    dot.is_some() && (declared.iter().any(|d| *d == root) || is_row_builtin(&root));
+                let field_mistake = dot.is_some() && self.known(&root);
                 if field_mistake {
                     let prefix = format!("{root}.");
                     let fields: Vec<&str> = self
@@ -8329,7 +8313,8 @@ impl Validator {
                         },
                     );
                 } else {
-                    let names: Vec<String> = declared.iter().map(|d| (*d).to_string()).collect();
+                    let mut names = self.declared_above_listing();
+                    names.extend(ROW_BUILTINS.iter().map(|b| (*b).to_string()));
                     self.error_near(
                         "TDC134",
                         format!("<switch on=\"{on}\"> refers to an unknown sequence"),
@@ -9691,6 +9676,12 @@ impl Validator {
             })
             .map(|(name, _)| name.clone())
             .collect()
+    }
+
+    /// Is this a name something declared above can be read by: a column, `Name.field` of a record or
+    /// of a pool with `per=`, a flag column, or a built-in such as `_count`?
+    fn known(&self, name: &str) -> bool {
+        is_row_builtin(name) || self.declared_above_listing().iter().any(|n| n == name)
     }
 
     /// `Declared above: …` over that list, cut at six like every list a note prints.

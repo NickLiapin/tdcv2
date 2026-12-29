@@ -522,6 +522,31 @@
         "82 true [check] 2 10",
         "23 false [] 2 10"
       ]
+    },
+    {
+      "name": "a-switch-on-a-built-in",
+      "description": "on=\"_count\", _first, _last and _total are subjects like any column, in a <case> and in a pool too, where _count is the number of the member. Only the reference took them; the other four said TDC134.",
+      "config": "<tdc><env count=\"5\" seed=\"s1\"><switch name=\"A\" on=\"_count\"><map>1|2:low</map><default><data>high</data></default></switch><switch name=\"F\" on=\"_first\"><map>true:first</map><default><data>-</data></default></switch><switch name=\"Z\" on=\"_last\"><map>true:last</map><default><data>-</data></default></switch><switch name=\"T\" on=\"_total\"><map>5:five</map><default><data>-</data></default></switch><mix name=\"M\" percent=\"40,60\"><case><switch on=\"_count\"><map>1|3|5:odd</map><default><data>even</data></default></switch></case><case><data>.</data></case></mix><pool name=\"P\" count=\"3\"><sequence name=\"q\"><gen type=\"text\" value=\"a\"/></sequence><switch name=\"o\" on=\"_count\"><map>2:second</map><default><data>-</data></default></switch></pool><sequence name=\"U\"><gen type=\"pool\" value=\"P\"/></sequence></env><block><line><data>${{_count}} ${{A}} ${{F}} ${{Z}} ${{T}} ${{M}} ${{U.o}}</data></line></block></tdc>",
+      "expected": [
+        "1 low first - five . -",
+        "2 low - - five even -",
+        "3 high - - five . second",
+        "4 high - - five even -",
+        "5 high - last five odd -"
+      ]
+    },
+    {
+      "name": "a-switch-on-a-column-no-sequence-declares",
+      "description": "A field and the _length of a per-row pool, a field and the _renewed of a group pool, and an anomaly_flag= column: names something above declares, so a switch may stand on each. Rust refused them all, C# the flag.",
+      "config": "<tdc><env count=\"6\" seed=\"s1\"><sequence name=\"K\"><gen type=\"text\" value=\"a,b\"/></sequence><sequence name=\"V\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.5\" anomaly_flag=\"Bad\"/></sequence><pool name=\"R\" per=\"row\" count=\"1..3\"><sequence name=\"v\"><gen type=\"text\" value=\"x,y\"/></sequence></pool><pool name=\"G\" per=\"K\" count=\"1\"><sequence name=\"w\"><gen type=\"text\" value=\"x,y\"/></sequence></pool><switch name=\"A\" on=\"R.v\"><map>x:only x</map><default><data>-</data></default></switch><switch name=\"N\" on=\"R._length\"><map>1:one</map><default><data>many</data></default></switch><switch name=\"W\" on=\"G.w\"><map>x:is x</map><default><data>-</data></default></switch><switch name=\"New\" on=\"G._renewed\"><map>true:new</map><default><data>-</data></default></switch><switch name=\"B\" on=\"Bad\"><map>true:spiked</map><default><data>-</data></default></switch></env><block><line><data>${{K}} ${{V}} ${{B}} | ${{R.v}} ${{A}} ${{N}} | ${{G.w}} ${{W}} ${{New}}</data></line></block></tdc>",
+      "expected": [
+        "b 3 - | y - one | x is x new",
+        "a 2 - | x,y,y - many | y - new",
+        "a 90 spiked | x,x - many | y - -",
+        "b 6 - | y,x,y - many | x is x new",
+        "a 1 - | y - one | y - new",
+        "a 1 - | y,y - many | y - -"
+      ]
     }
   ]
 }

@@ -28123,6 +28123,22 @@
         "hint": "A nested <switch> contributes its value to the <case> around it. Nothing can interpolate it, so a name would name nothing. Move it to <env> if you want ${{Name}}."
       }
     ],
+    "switch.json/a-misspelt-built-in-on-a-switch": [
+      {
+        "code": "TDC134",
+        "message": "<switch on=\"_cuont\"> refers to an unknown sequence",
+        "hint": "The `on` subject must be a sequence declared earlier in the same <env>.",
+        "suggestion": "did you mean \"_count\"?"
+      }
+    ],
+    "switch.json/an-unknown-field-of-a-per-row-pool-on-a-switch": [
+      {
+        "code": "TDC134",
+        "message": "<switch on=\"R.x\"> refers to an unknown sequence",
+        "hint": "The `on` subject must be a sequence declared earlier in the same <env>.",
+        "suggestion": "did you mean \"R.v\"?"
+      }
+    ],
     "timeseries.json/peak-at-is-not-a-number": [
       {
         "code": "TDC252",

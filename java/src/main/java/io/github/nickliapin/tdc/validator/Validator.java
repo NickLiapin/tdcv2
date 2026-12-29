@@ -29,6 +29,7 @@ import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.antlr.v4.runtime.Token;
 import org.antlr.v4.runtime.tree.ParseTree;
 
@@ -2053,7 +2054,7 @@ public final class Validator {
     }
 
     if ("switch".equals(tag)) {
-      checkSwitch(open, declaredOrder);
+      checkSwitch(open, true);
     } else if ("mix".equals(tag)) {
       checkMix(open);
     } else if ("sequence".equals(tag)) {
@@ -3218,15 +3219,11 @@ public final class Validator {
   }
 
   /**
-   * {@code Ref.field} — a field of a pool record or a compound declared in this scope.
-   *
-   * <p>The subject of a {@code <switch>} was looked up among plain names only, so {@code <switch
-   * on="payer.payer_no">} was refused as naming no field on a config the reference ran, and the
-   * run never started.
+   * Is this a name something declared above can be read by: a column, {@code Name.field} of a record
+   * or of a pool with {@code per=}, a flag column, or a built-in such as {@code _count}?
    */
-  private boolean namesAField(String path, java.util.Collection<String> declared) {
-    int dot = path.indexOf('.');
-    return dot > 0 && declared.contains(path.substring(0, dot)) && declaredNames.contains(path);
+  private boolean known(String name) {
+    return declaredNames.contains(name) || Checks.isRowBuiltin(name);
   }
 
   /**
@@ -4861,17 +4858,12 @@ public final class Validator {
     }
   }
 
-  private void checkSwitch(TDCParser.OpenCloseElementContext open, List<String> declared) {
-    checkSwitchForm(open, declared, true);
-  }
-
   /**
    * {@code named} is false for the form written inside a {@code <case>}: it contributes a value
    * to that branch rather than a column of its own, so it has no name to declare and nothing can
    * interpolate it. Every other rule is the same, from this one method.
    */
-  private void checkSwitchForm(
-      TDCParser.OpenCloseElementContext open, List<String> declared, boolean named) {
+  private void checkSwitch(TDCParser.OpenCloseElementContext open, boolean named) {
     Map<String, String> attrs = attributes(open.attr());
     if (!named && attrs.get("name") != null) {
       error("TDC245",
@@ -4886,12 +4878,12 @@ public final class Validator {
     if (on == null || on.isBlank()) {
       error("TDC133", "<switch> is missing a required \"on\" attribute",
           "Name the subject sequence to look up, e.g. <switch name=\"Currency\" on=\"Country\">.", line(open), column(open));
-    } else if (!declared.contains(on) && !namesAField(on, declared)) {
+    } else if (!known(on)) {
       // A dot with a KNOWN root is a field mistake. Reported as an unknown sequence it sent the
       // reader off to check a name that is declared right above.
       int dot = on.indexOf('.');
       String root = dot < 0 ? on : on.substring(0, dot);
-      boolean fieldMistake = dot >= 0 && (declared.contains(root) || Checks.isRowBuiltin(root));
+      boolean fieldMistake = dot >= 0 && known(root);
       if (fieldMistake) {
         String prefix = root + ".";
         List<String> fields = new ArrayList<>();
@@ -4913,7 +4905,9 @@ public final class Validator {
       } else {
         errorNear("TDC134", "<switch on=\"" + on + "\"> refers to an unknown sequence",
             "The `on` subject must be a sequence declared earlier in the same <env>.",
-            at(open, "on")[0], at(open, "on")[1], Diagnostic.closestMatch(on, declared));
+            at(open, "on")[0], at(open, "on")[1],
+            Diagnostic.closestMatch(
+                on, Stream.concat(declaredNames.stream(), Checks.ROW_BUILTIN_ORDER.stream()).toList()));
       }
     }
 
@@ -8352,7 +8346,7 @@ public final class Validator {
       if ("switch".equals(open.name.getText())) {
         // A `<switch>` inside a `<case>` looks its subject up over the rows of that branch. Held
         // to every rule the env-level form is, except that it has no name.
-        checkSwitchForm(open, declaredOrder, false);
+        checkSwitch(open, false);
         continue;
       }
       if ("gen".equals(open.name.getText())) {

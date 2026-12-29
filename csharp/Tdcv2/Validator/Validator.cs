@@ -2141,7 +2141,7 @@ public sealed partial class Validator
             switch (tag)
             {
                 case "switch":
-                    CheckSwitch(open, declared);
+                    CheckSwitch(open, true);
                     break;
                 case "mix":
                     CheckMix(open);
@@ -3338,18 +3338,11 @@ public sealed partial class Validator
     }
 
     /// <summary>
-    /// <c>Ref.field</c> — a field of a pool record or a compound declared in this scope.
+    /// Is this a name something declared above can be read by: a column, <c>Name.field</c> of a
+    /// record or of a pool with <c>per=</c>, a flag column, or a built-in such as <c>_count</c>?
     /// </summary>
-    /// <remarks>
-    /// The subject of a <c>&lt;switch&gt;</c> was looked up among plain names only, so
-    /// <c>&lt;switch on="payer.payer_no"&gt;</c> was refused as naming no field on a config the
-    /// reference ran, and the run never started.
-    /// </remarks>
-    private bool NamesAField(string path, IReadOnlyList<string> declared)
-    {
-        int dot = path.IndexOf('.', StringComparison.Ordinal);
-        return dot > 0 && declared.Contains(path[..dot]) && _declaredNames.Contains(path);
-    }
+    private bool Known(string name) =>
+        _declaredAboveOrder.Contains(name) || Checks.IsRowBuiltin(name);
 
     /// <summary>
     /// What each <c>&lt;gen type="pool"&gt;</c> of a sequence names: the pool, and its filter.
@@ -5827,9 +5820,6 @@ public sealed partial class Validator
         }
     }
 
-    private void CheckSwitch(TDCParser.OpenCloseElementContext open, List<string> declared) =>
-        CheckSwitchForm(open, declared, true);
-
     /// <summary>TDC124: a child of <c>&lt;switch&gt;</c> that is not an entry of it.</summary>
     /// <remarks>
     /// Any tag but an open <c>&lt;case&gt;</c> or <c>&lt;default&gt;</c> — a self-closing
@@ -5850,8 +5840,7 @@ public sealed partial class Validator
     /// value to that branch rather than a column of its own, so it has no name to declare and
     /// nothing can interpolate it. Every other rule is the same, from this one method.
     /// </summary>
-    private void CheckSwitchForm(
-        TDCParser.OpenCloseElementContext open, IReadOnlyList<string> declared, bool named)
+    private void CheckSwitch(TDCParser.OpenCloseElementContext open, bool named)
     {
         IReadOnlyDictionary<string, string> attrs = Attributes(open.attr());
         if (!named && attrs.GetValueOrDefault("name") is not null)
@@ -5875,14 +5864,14 @@ public sealed partial class Validator
                 "Name the subject sequence to look up, e.g. <switch name=\"Currency\" on=\"Country\">.",
                 Line(open), Column(open));
         }
-        else if (!declared.Contains(on) && !NamesAField(on, declared))
+        else if (!Known(on))
         {
             (int line, int column) = At(open, "on");
             // A dot with a KNOWN root is a field mistake. Reported as an unknown sequence it
             // sent the reader off to check a name that is declared right above.
             int dot = on.IndexOf('.', StringComparison.Ordinal);
             string root = dot < 0 ? on : on[..dot];
-            bool fieldMistake = dot >= 0 && (declared.Contains(root) || Checks.IsRowBuiltin(root));
+            bool fieldMistake = dot >= 0 && Known(root);
             if (fieldMistake)
             {
                 string prefix = root + ".";
@@ -5907,7 +5896,9 @@ public sealed partial class Validator
                 ErrorNear(
                     "TDC134", $"<switch on=\"{on}\"> refers to an unknown sequence",
                     "The `on` subject must be a sequence declared earlier in the same <env>.",
-                    line, column, Diagnostic.ClosestMatch(on, declared));
+                    line, column,
+                    Diagnostic.ClosestMatch(
+                        on, _declaredAboveOrder.Concat(Checks.RowBuiltinOrder).ToList()));
             }
         }
 
@@ -9990,7 +9981,7 @@ public sealed partial class Validator
             {
                 // A `<switch>` inside a `<case>` looks its subject up over the rows of that
                 // branch. Held to every rule the env-level form is, except that it has no name.
-                CheckSwitchForm(open, _declaredOrder, false);
+                CheckSwitch(open, false);
                 continue;
             }
 

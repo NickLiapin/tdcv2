@@ -35,6 +35,20 @@
       "description": "A <switch> inside a <case> contributes its value to that branch; it is not a column, so nothing can interpolate it and a name would name nothing. Refused rather than ignored — an ignored name reads as a declaration, and a later ${{Inner}} would then fail somewhere else entirely.",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"R\"><gen type=\"text\" value=\"a,b\"/></sequence><switch name=\"Outer\" on=\"R\"><case is=\"a\"><switch name=\"Inner\" on=\"R\"><case is=\"a\"><data>x</data></case></switch></case><default><data>y</data></default></switch></env><block><line><data>${{Outer}}</data></line></block></tdc>",
       "expected": ["error TDC245 1:155"]
+    },
+    {
+      "name": "a-misspelt-built-in-on-a-switch",
+      "demonstrates": "TDC134",
+      "description": "The built-ins are among the names a near one is looked up in: _cuont is _count.",
+      "config": "<tdc><env count=\"2\" seed=\"s\"><pool name=\"R\" per=\"row\" count=\"2\"><sequence name=\"v\"><gen type=\"text\" value=\"a,b\"/></sequence></pool><switch name=\"W\" on=\"_cuont\"><map>1:one</map><default><data>-</data></default></switch></env><block><line><data>${{W}}</data></line></block></tdc>",
+      "expected": ["error TDC134 1:152"]
+    },
+    {
+      "name": "an-unknown-field-of-a-per-row-pool-on-a-switch",
+      "demonstrates": "TDC134",
+      "description": "A pool is not a sequence, so R.x is an unknown name rather than a wrong field, and the near name is the field it has.",
+      "config": "<tdc><env count=\"2\" seed=\"s\"><pool name=\"R\" per=\"row\" count=\"2\"><sequence name=\"v\"><gen type=\"text\" value=\"a,b\"/></sequence></pool><switch name=\"W\" on=\"R.x\"><map>a:one</map><default><data>-</data></default></switch></env><block><line><data>${{W}}</data></line></block></tdc>",
+      "expected": ["error TDC134 1:152"]
     }
   ]
 }

@@ -80,6 +80,12 @@ page — is tracked in that implementation's own changelog:
   a column named by `anomaly_flag=` or by the `flag=` of a `<mix>` was missing, and a `<pool>` with
   `per=` came as nothing at all or as a column of `null`. They read every column of the run now, as
   the other four libraries do.
+- **`<switch>` on a built-in or on a pool of the row was refused**
+  ([#92](https://github.com/NickLiapin/tdcv2/issues/92),
+  [#93](https://github.com/NickLiapin/tdcv2/issues/93)). `on="_count"`, `_first`, `_last` and
+  `_total` worked in TypeScript only, and the other four stopped with `TDC134`. Rust refused a
+  field, the `_length` and the `_renewed` of a pool with `per=` as well, and Rust and C# a column
+  named by `anomaly_flag=`. All five take them now.
 - **A config or a data file saved on Windows.** One config with one seed gave other bytes when an
   editor had saved it with `\r\n` line ends: the `\r` of a `<data>`, or of a quoted CSV field,
   that spans lines went into the output, in every implementation but Python. A byte order mark in

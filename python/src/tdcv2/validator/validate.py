@@ -2069,7 +2069,7 @@ class _Validator:
                     )
 
             if tag == "switch":
-                self._check_switch(open_el, declared)
+                self._check_switch(open_el)
             elif tag == "mix":
                 self._check_mix(open_el, True)
             elif tag == "sequence":
@@ -2254,15 +2254,11 @@ class _Validator:
         )
         return listed
 
-    def _names_a_field(self, path: str, declared) -> bool:
-        """``Ref.field`` — a field of a pool record or a compound declared in this scope.
-
-        The subject of a ``<switch>`` was looked up among plain names only, so
-        ``<switch on="payer.payer_no">`` was refused as naming no field on a config the reference
-        ran, and the run never started.
+    def _known(self, name: str) -> bool:
+        """Is this a name something declared above can be read by: a column, ``Name.field`` of a
+        record or of a pool with ``per=``, a flag column, or a built-in such as ``_count``?
         """
-        dot = path.find(".")
-        return dot > 0 and path[:dot] in declared and path in self.declared_names
+        return name in self.declared_names or checks.is_row_builtin(name)
 
     def _check_pool_filter(
         self,
@@ -4446,7 +4442,7 @@ class _Validator:
                 column,
             )
 
-    def _check_switch(self, open_el, declared: list[str], named: bool = True) -> None:
+    def _check_switch(self, open_el, named: bool = True) -> None:
         """``named`` is false for the form written inside a ``<case>``.
 
         That one contributes a value to the branch around it rather than a column of its own,
@@ -4475,13 +4471,13 @@ class _Validator:
                 _line(open_el),
                 _column(open_el),
             )
-        elif on not in declared and not self._names_a_field(on, declared):
+        elif not self._known(on):
             line, column = _at(open_el, "on")
             # A dot with a KNOWN root is a field mistake. Reported as an unknown sequence it sent
             # the reader off to check a name that is declared right above.
             dot = on.find(".")
             root = on if dot < 0 else on[:dot]
-            field_mistake = dot >= 0 and (root in declared or checks.is_row_builtin(root))
+            field_mistake = dot >= 0 and self._known(root)
             # Against `declared_names`, not the local scope: a compound's FIELDS are registered
             # there, and filtering by the switch's own scope threw them all away, so a real field
             # mistake was told the subject "has no fields".
@@ -4511,7 +4507,7 @@ class _Validator:
                     "The `on` subject must be a sequence declared earlier in the same <env>.",
                     line,
                     column,
-                    _did_you_mean(closest_match(on, sorted(declared))),
+                    _did_you_mean(closest_match(on, [*self.declared_names, *_ROW_BUILTIN_ORDER])),
                 )
 
         # The values the subject produces, where the config says outright — a key outside them
@@ -7962,7 +7958,7 @@ class _Validator:
             if open_el is not None and open_el.name.text == "switch":
                 # A `<switch>` inside a `<case>` looks its subject up over the rows of that
                 # branch. Held to every rule the env-level form is, except that it has no name.
-                self._check_switch(open_el, self.declared_order, named=False)
+                self._check_switch(open_el, named=False)
                 continue
             if open_el is not None and open_el.name.text == "gen":
                 self._check_gen(open_el, "case")
