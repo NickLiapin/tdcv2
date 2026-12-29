@@ -19,7 +19,6 @@ ugly one.
 from __future__ import annotations
 
 import math
-import re
 
 from ..lib import numbers
 from ..math import tdc_math
@@ -130,10 +129,6 @@ def _fixed(value: float, decimals: int) -> str:
     return numbers.to_fixed(value, decimals)
 
 
-#: What a statistic counts as a number: the running total's own reading, so the two agree.
-_STAT_NUMBER = re.compile(r"^[+-]?\d+(\.\d+)?$")
-
-
 def refuse_non_numeric(name: str, of: str, op: str, values: list[str | None]) -> None:
     """Refuse a column of words before any statistic is taken over it.
 
@@ -148,7 +143,7 @@ def refuse_non_numeric(name: str, of: str, op: str, values: list[str | None]) ->
     for value in values:
         if value is None or value.strip() == "":
             continue
-        if not _STAT_NUMBER.match(value.strip()):
+        if not accumulate_gen.is_number_text(value):
             raise StatError(
                 f'stat ("{name}"): column "{of}" holds "{value}", which is not a number, so '
                 f'op="{op}" has nothing to compute. Take the statistic of a numeric column — '

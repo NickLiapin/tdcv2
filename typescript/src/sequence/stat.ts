@@ -41,7 +41,7 @@
  * is printed, because a mean that quietly lost digits is worse than an ugly one.
  */
 
-import { accumulateColumn } from './accumulate.js';
+import { accumulateColumn, isNumberText } from './accumulate.js';
 import * as TdcMath from '../math/tdc-math.js';
 import { sequenceValueAt } from './types.js';
 import type { Sequence, SequenceSpec } from './types.js';
@@ -206,9 +206,6 @@ export function registerStat(
   registry[spec.name] = { name: spec.name, values: new Array<string>(count).fill(answer) };
 }
 
-/** What a statistic counts as a number: the running total's own reading, so the two agree. */
-const STAT_NUMBER = /^[+-]?\d+(\.\d+)?$/;
-
 /**
  * Refuse a column of words before any statistic is taken over it.
  *
@@ -232,7 +229,7 @@ function refuseNonNumeric(
   if (op === 'count') return;
   for (const value of values) {
     if (value === undefined || value.trim() === '') continue;
-    if (!STAT_NUMBER.test(value.trim())) {
+    if (!isNumberText(value)) {
       throw new StatError(
         `stat ("${name}"): column "${of}" holds "${value}", which is not a number, so ` +
           `op="${op}" has nothing to compute. Take the statistic of a numeric column — ` +

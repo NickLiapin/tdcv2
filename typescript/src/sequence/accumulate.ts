@@ -64,6 +64,18 @@ interface Fixed {
 }
 
 /**
+ * A number as any generator writes one: digits, a fraction, and the exponent the shortest text of a
+ * very large or very small number has, `5.551115123125783e-17`. Three digits of exponent hold every
+ * number there is.
+ */
+const NUMBER = /^([+-]?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d{1,3}))?$/;
+
+/** Is this text a number that can be accumulated? `stat` asks the same, so the two agree. */
+export function isNumberText(text: string): boolean {
+  return NUMBER.test(text.trim());
+}
+
+/**
  * Parse one element as a fixed-point number.
  *
  * Deliberately strict. A generator that produces words has no running total,
@@ -71,24 +83,23 @@ interface Fixed {
  * something and means nothing.
  */
 function parseFixed(text: string): Fixed {
-  const trimmed = text.trim();
-  if (!/^[+-]?\d+(\.\d+)?$/.test(trimmed)) {
+  const read = NUMBER.exec(text.trim());
+  if (!read) {
     throw new AccumulateError(
       `accumulate=: "${text}" is not a number, so there is nothing to accumulate. ` +
         'A running total needs numeric elements — accumulate= belongs on a numeric generator.',
     );
   }
-  const dot = trimmed.indexOf('.');
-  if (dot < 0) return { value: BigInt(trimmed), scale: 0 };
-  const scale = trimmed.length - dot - 1;
-  return { value: BigInt(trimmed.slice(0, dot) + trimmed.slice(dot + 1)), scale };
+  const [, sign, whole = '', fraction = '', exponent = '0'] = read;
+  const digits = BigInt(whole + fraction);
+  const n = { value: sign === '-' ? -digits : digits, scale: fraction.length - Number(exponent) };
+  // `1e21` has no fraction to carry: it is the whole number, written out.
+  return n.scale < 0 ? { value: rescale(n, 0), scale: 0 } : n;
 }
 
 /** The same number at a wider scale — how two fractions of different width are compared. */
 function rescale(n: Fixed, scale: number): bigint {
-  let out = n.value;
-  for (let i = n.scale; i < scale; i++) out *= 10n;
-  return out;
+  return scale === n.scale ? n.value : n.value * 10n ** BigInt(scale - n.scale);
 }
 
 /** Back to text at `scale` decimal places, with no float in the path. */

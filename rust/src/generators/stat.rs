@@ -79,7 +79,7 @@ pub fn refuse_non_numeric(
     }
     for value in values.iter().flatten() {
         let trimmed = value.trim();
-        if trimmed.is_empty() || is_stat_number(trimmed) {
+        if trimmed.is_empty() || accumulate::is_number_text(trimmed) {
             continue;
         }
         return Err(format!(
@@ -89,18 +89,6 @@ pub fn refuse_non_numeric(
         ));
     }
     Ok(())
-}
-
-/// What a statistic counts as a number — `[+-]?digits(.digits)?`, the running total's own
-/// reading, so the two agree.
-fn is_stat_number(text: &str) -> bool {
-    let body = text.strip_prefix(['+', '-']).unwrap_or(text);
-    let (whole, fraction) = match body.split_once('.') {
-        Some((w, f)) => (w, Some(f)),
-        None => (body, None),
-    };
-    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    digits(whole) && fraction.is_none_or(digits)
 }
 
 /// The statistic itself, as the text that goes in every cell.

@@ -4,6 +4,8 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * {@code accumulate=} — a running total inside one record's {@code repeat} list.
@@ -63,6 +65,19 @@ public final class Accumulate {
           "accumulate=\"" + raw + "\" is not one of " + String.join(", ", OPS));
     }
     return raw;
+  }
+
+  /**
+   * A number as any generator writes one: digits, a fraction, and the exponent the shortest text of
+   * a very large or very small number has, {@code 5.551115123125783e-17}. Three digits of exponent
+   * hold every number there is.
+   */
+  private static final Pattern NUMBER =
+      Pattern.compile("([+-]?)([0-9]+)(?:\\.([0-9]+))?(?:[eE]([+-]?[0-9]{1,3}))?");
+
+  /** Is this text a number that can be accumulated? {@code stat} asks the same. */
+  static boolean isNumberText(String text) {
+    return NUMBER.matcher(text.trim()).matches();
   }
 
   /** One element, scaled by a power of ten. */
@@ -173,37 +188,22 @@ public final class Accumulate {
    * nothing.
    */
   private static Fixed parseFixed(String text) {
-    String trimmed = text.trim();
-    String body =
-        !trimmed.isEmpty() && (trimmed.charAt(0) == '+' || trimmed.charAt(0) == '-')
-            ? trimmed.substring(1)
-            : trimmed;
-    int dot = body.indexOf('.');
-    String whole = dot < 0 ? body : body.substring(0, dot);
-    String fraction = dot < 0 ? "" : body.substring(dot + 1);
-    boolean shaped =
-        !whole.isEmpty()
-            && (dot < 0 || !fraction.isEmpty())
-            && allDigits(whole)
-            && allDigits(fraction);
-    if (!shaped) {
+    Matcher read = NUMBER.matcher(text.trim());
+    if (!read.matches()) {
       throw new AccumulateException(
           "accumulate=: \"" + text + "\" is not a number, so there is nothing to accumulate. "
               + "A running total needs numeric elements — accumulate= belongs on a numeric "
               + "generator.");
     }
-    BigInteger magnitude = new BigInteger(whole + fraction);
-    return new Fixed(trimmed.startsWith("-") ? magnitude.negate() : magnitude, fraction.length());
-  }
-
-  private static boolean allDigits(String text) {
-    for (int i = 0; i < text.length(); i++) {
-      char c = text.charAt(i);
-      if (c < '0' || c > '9') {
-        return false;
-      }
-    }
-    return true;
+    String fraction = read.group(3) == null ? "" : read.group(3);
+    BigInteger digits = new BigInteger(read.group(2) + fraction);
+    BigInteger value = read.group(1).equals("-") ? digits.negate() : digits;
+    int exponent = read.group(4) == null ? 0 : Integer.parseInt(read.group(4));
+    int scale = fraction.length() - exponent;
+    // `1e21` has no fraction to carry: it is the whole number, written out.
+    return scale < 0
+        ? new Fixed(value.multiply(BigInteger.TEN.pow(-scale)), 0)
+        : new Fixed(value, scale);
   }
 
   /** Back to text at {@code scale} decimal places, with no float in the path. */

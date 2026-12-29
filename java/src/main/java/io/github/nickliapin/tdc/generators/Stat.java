@@ -85,16 +85,6 @@ public final class Stat {
   }
 
   /**
-   * The statistic itself, as the text that goes in every cell.
-   *
-   * <p>A cell the parent filter emptied does not take part — the same rule {@code applyColumn}
-   * follows, so a filtered column has one meaning across the three features rather than three.
-   */
-  /** What a statistic counts as a number: the running total's own reading, so the two agree. */
-  private static final java.util.regex.Pattern STAT_NUMBER =
-      java.util.regex.Pattern.compile("^[+-]?\\d+(\\.\\d+)?$");
-
-  /**
    * Refuse a column of words before any statistic is taken over it.
    *
    * <p>{@code count} counts cells and takes anything. Every other op is arithmetic, and it used to
@@ -112,7 +102,7 @@ public final class Stat {
       if (value == null || value.trim().isEmpty()) {
         continue;
       }
-      if (!STAT_NUMBER.matcher(value.trim()).matches()) {
+      if (!Accumulate.isNumberText(value)) {
         throw new StatError(
             "stat (\"" + name + "\"): column \"" + of + "\" holds \"" + value
                 + "\", which is not a number, so op=\"" + op + "\" has nothing to compute. Take "
@@ -122,6 +112,12 @@ public final class Stat {
     }
   }
 
+  /**
+   * The statistic itself, as the text that goes in every cell.
+   *
+   * <p>A cell the parent filter emptied does not take part — the same rule {@code applyColumn}
+   * follows, so a filtered column has one meaning across the three features rather than three.
+   */
   public static String statistic(String[] values, String op, Integer decimals) {
     List<String> present = new ArrayList<>();
     for (String v : values) {

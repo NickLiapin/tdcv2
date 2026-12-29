@@ -12,15 +12,13 @@
 //! element is read as a fixed-point number, the widest fraction in the list sets the
 //! scale, and the total is formatted back at that scale by hand.
 //!
-//! `i128` rather than `i64`: `repeat` caps a list at 64 elements, so the widest sum is 64
-//! values of at most 18 digits scaled by up to 10^18 — comfortably inside `i128` and
-//! nowhere near `i64`. The reference uses arbitrary precision, and this is the width that
-//! matches it over every input the ceiling allows.
+//! The integers are of any length, as in the reference: see [`Whole`].
 //!
 //! `min` and `max` are different in a useful way: their result IS one of the inputs, so
 //! the winning element's own text is returned unchanged. A value that arrived as `007`
 //! stays `007`.
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 /// What a running accumulation can do. Each keeps a value that only ever moves one way.
@@ -51,62 +49,183 @@ pub fn parse(attrs: &BTreeMap<String, String>) -> Result<Option<String>, String>
     Ok(Some(raw.to_string()))
 }
 
-/// One element as `(value, scale)` — the value scaled by `10^scale`.
+/// A number as any generator writes one, cut into its parts: digits, a fraction, and the exponent
+/// the shortest text of a very large or very small number has, `5.551115123125783e-17`. Three
+/// digits of exponent hold every number there is.
+struct NumberText<'a> {
+    negative: bool,
+    whole: &'a str,
+    fraction: &'a str,
+    exponent: i32,
+}
+
+fn number_text(text: &str) -> Option<NumberText<'_>> {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let trimmed = text.trim();
+    let (mantissa, exponent) = match trimmed.split_once(['e', 'E']) {
+        None => (trimmed, 0),
+        Some((mantissa, power)) => {
+            let places = power.strip_prefix(['+', '-']).unwrap_or(power);
+            if !digits(places) || places.len() > 3 {
+                return None;
+            }
+            (mantissa, power.parse().ok()?)
+        }
+    };
+    let body = mantissa.strip_prefix(['+', '-']).unwrap_or(mantissa);
+    let (whole, fraction) = match body.split_once('.') {
+        Some((whole, fraction)) if digits(fraction) => (whole, fraction),
+        Some(_) => return None,
+        None => (body, ""),
+    };
+    digits(whole).then_some(NumberText {
+        negative: mantissa.starts_with('-'),
+        whole,
+        fraction,
+        exponent,
+    })
+}
+
+/// Is this text a number that can be accumulated? `stat` asks the same, so the two agree.
+pub fn is_number_text(text: &str) -> bool {
+    number_text(text).is_some()
+}
+
+/// One element as its digits and how many of them are the fraction.
 ///
 /// Deliberately strict. A generator that produces words has no running total, and quietly
 /// treating `abc` as zero would hand back a column that adds up to something and means
 /// nothing.
-fn parse_fixed(text: &str) -> Result<(i128, u32), String> {
-    let trimmed = text.trim();
-    let body = trimmed.strip_prefix(['+', '-']).unwrap_or(trimmed);
-    let (whole, fraction) = match body.split_once('.') {
-        Some((w, f)) => (w, f),
-        None => (body, ""),
-    };
-    let shaped = !whole.is_empty()
-        && whole.bytes().all(|b| b.is_ascii_digit())
-        && (body.find('.').is_none() || !fraction.is_empty())
-        && fraction.bytes().all(|b| b.is_ascii_digit());
-    if !shaped {
+struct Fixed {
+    negative: bool,
+    digits: String,
+    scale: usize,
+}
+
+fn parse_fixed(text: &str) -> Result<Fixed, String> {
+    let Some(read) = number_text(text) else {
         return Err(format!(
             "accumulate=: \"{text}\" is not a number, so there is nothing to accumulate. \
              A running total needs numeric elements — accumulate= belongs on a numeric \
              generator."
         ));
-    }
-    let digits = format!("{whole}{fraction}");
-    let magnitude: i128 = digits
-        .parse()
-        .map_err(|_| format!("accumulate=: \"{text}\" does not fit a number"))?;
-    let value = if trimmed.starts_with('-') {
-        -magnitude
-    } else {
-        magnitude
     };
-    Ok((
-        value,
-        u32::try_from(fraction.len()).expect("a fraction cannot be that long"),
-    ))
+    let mut digits = format!("{}{}", read.whole, read.fraction);
+    let places = i32::try_from(read.fraction.len()).expect("a fraction cannot be that long");
+    let scale = usize::try_from(places - read.exponent).unwrap_or_else(|_| {
+        // `1e21` has no fraction to carry: it is the whole number, written out.
+        let zeros = usize::try_from(read.exponent - places).unwrap_or(0);
+        digits.push_str(&"0".repeat(zeros));
+        0
+    });
+    Ok(Fixed {
+        negative: read.negative,
+        digits,
+        scale,
+    })
 }
 
-/// Back to text at `scale` decimal places, with no float in the path.
-fn format_fixed(value: i128, scale: u32) -> String {
-    if scale == 0 {
-        return value.to_string();
+/// A whole number of any length: nine decimal digits to a limb, the lowest first, and no limb of
+/// zero at the top.
+///
+/// A column of any length is summed, and one number near zero widens the whole column's fraction
+/// to hundreds of digits, so no fixed width holds every sum. The reference has arbitrary precision,
+/// and so has this. Only what a running total asks for is here: read, add, compare, write.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Whole {
+    negative: bool,
+    limbs: Vec<u32>,
+}
+
+const LIMB: u32 = 1_000_000_000;
+
+impl Whole {
+    /// `digits` followed by `zeros` more zeros.
+    fn read(negative: bool, digits: &str, zeros: usize) -> Self {
+        let mut limbs = Vec::with_capacity((digits.len() + zeros) / 9 + 1);
+        let (mut limb, mut place) = (0u32, 1u32);
+        let low = std::iter::repeat_n(b'0', zeros).chain(digits.bytes().rev());
+        for digit in low {
+            limb += u32::from(digit - b'0') * place;
+            place *= 10;
+            if place == LIMB {
+                limbs.push(limb);
+                (limb, place) = (0, 1);
+            }
+        }
+        limbs.push(limb);
+        Self::trimmed(negative, limbs)
     }
-    let negative = value < 0;
-    let digits = format!(
-        "{:0>width$}",
-        value.unsigned_abs(),
-        width = scale as usize + 1
-    );
-    let split = digits.len() - scale as usize;
-    format!(
-        "{}{}.{}",
-        if negative { "-" } else { "" },
-        &digits[..split],
-        &digits[split..]
-    )
+
+    fn trimmed(negative: bool, mut limbs: Vec<u32>) -> Self {
+        while limbs.last() == Some(&0) {
+            limbs.pop();
+        }
+        Self {
+            negative: negative && !limbs.is_empty(),
+            limbs,
+        }
+    }
+
+    fn compare_size(&self, other: &Self) -> Ordering {
+        (self.limbs.len().cmp(&other.limbs.len()))
+            .then_with(|| self.limbs.iter().rev().cmp(other.limbs.iter().rev()))
+    }
+
+    fn plus(&self, other: &Self) -> Self {
+        let at = |limbs: &[u32], i: usize| limbs.get(i).copied().unwrap_or(0);
+        let (big, small) = if self.compare_size(other).is_lt() {
+            (other, self)
+        } else {
+            (self, other)
+        };
+        let mut limbs = Vec::with_capacity(big.limbs.len() + 1);
+        let mut carry = 0;
+        for i in 0..big.limbs.len() {
+            let (a, b) = (big.limbs[i], at(&small.limbs, i) + carry);
+            let limb = if big.negative == small.negative {
+                carry = u32::from(a + b >= LIMB);
+                a + b - carry * LIMB
+            } else {
+                carry = u32::from(a < b);
+                a + carry * LIMB - b
+            };
+            limbs.push(limb);
+        }
+        if big.negative == small.negative {
+            limbs.push(carry);
+        }
+        Self::trimmed(big.negative, limbs)
+    }
+
+    fn is_less(&self, other: &Self) -> bool {
+        match (self.negative, other.negative) {
+            (true, false) => true,
+            (false, true) => false,
+            (false, false) => self.compare_size(other).is_lt(),
+            (true, true) => self.compare_size(other).is_gt(),
+        }
+    }
+
+    /// Back to text at `scale` decimal places, with no float in the path.
+    fn text(&self, scale: usize) -> String {
+        let mut digits = String::with_capacity(self.limbs.len() * 9);
+        for (i, limb) in self.limbs.iter().rev().enumerate() {
+            if i == 0 {
+                digits.push_str(&limb.to_string());
+            } else {
+                digits.push_str(&format!("{limb:09}"));
+            }
+        }
+        let digits = format!("{digits:0>width$}", width = scale + 1);
+        let sign = if self.negative { "-" } else { "" };
+        let (whole, fraction) = digits.split_at(digits.len() - scale);
+        if fraction.is_empty() {
+            format!("{sign}{whole}")
+        } else {
+            format!("{sign}{whole}.{fraction}")
+        }
+    }
 }
 
 /// Turn a list into its running accumulation.
@@ -118,47 +237,43 @@ pub fn apply(parts: &[String], op: &str) -> Result<Vec<String>, String> {
     // One pass to learn the widest fraction, so every element is compared and summed at
     // the same scale. Done first because the scale of the total must not depend on which
     // elements happened to come earlier.
-    let mut scale = 0u32;
-    let mut numbers: Vec<Option<(i128, u32)>> = Vec::with_capacity(parts.len());
+    let mut scale = 0;
+    let mut numbers: Vec<Option<Fixed>> = Vec::with_capacity(parts.len());
     for part in parts {
         if part.trim().is_empty() {
             numbers.push(None);
             continue;
         }
         let number = parse_fixed(part)?;
-        scale = scale.max(number.1);
+        scale = scale.max(number.scale);
         numbers.push(Some(number));
     }
 
     let mut out: Vec<String> = Vec::with_capacity(parts.len());
-    let mut acc: Option<i128> = None;
+    let mut acc: Option<Whole> = None;
     let mut acc_text = String::new();
     for (part, number) in parts.iter().zip(numbers.iter()) {
-        let Some((value, own_scale)) = number else {
+        let Some(number) = number else {
             out.push(part.clone());
             continue;
         };
-        let scaled = value * 10i128.pow(scale - own_scale);
-        match acc {
-            None => {
-                acc = Some(scaled);
-                acc_text = part.clone();
+        let scaled = Whole::read(number.negative, &number.digits, scale - number.scale);
+        let total = match acc.take() {
+            Some(current) if op == "sum" => current.plus(&scaled),
+            Some(current) if scaled.is_less(&current) != (op == "min") => current,
+            _ => {
+                acc_text.clone_from(part);
+                scaled
             }
-            Some(current) if op == "sum" => acc = Some(current + scaled),
-            Some(current) => {
-                if (scaled < current) == (op == "min") {
-                    acc = Some(scaled);
-                    acc_text = part.clone();
-                }
-            }
-        }
+        };
         // min/max return an element that already exists, so its own spelling is kept;
         // sum produces a new number and is formatted at the shared scale.
         out.push(if op == "sum" {
-            format_fixed(acc.unwrap_or(0), scale)
+            total.text(scale)
         } else {
             acc_text.clone()
         });
+        acc = Some(total);
     }
     Ok(out)
 }

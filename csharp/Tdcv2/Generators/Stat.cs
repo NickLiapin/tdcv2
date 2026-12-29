@@ -75,18 +75,6 @@ internal static class Stat
         return n;
     }
 
-    /// <summary>
-    /// The statistic itself, as the text that goes in every cell.
-    /// </summary>
-    /// <remarks>
-    /// A cell the parent filter emptied does not take part — the same rule
-    /// <see cref="Accumulate.ApplyColumn"/> follows, so a filtered column has one meaning across
-    /// the three features rather than three.
-    /// </remarks>
-    /// <summary>What a statistic counts as a number: the running total's own reading, so the two agree.</summary>
-    private static readonly System.Text.RegularExpressions.Regex StatNumber =
-        new(@"^[+-]?\d+(\.\d+)?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
-
     /// <summary>Refuse a column of words before any statistic is taken over it.</summary>
     /// <remarks>
     /// <c>count</c> counts cells and takes anything. Every other op is arithmetic, and it used to
@@ -110,7 +98,7 @@ internal static class Stat
                 continue;
             }
 
-            if (!StatNumber.IsMatch(value.Trim()))
+            if (!Accumulate.IsNumberText(value))
             {
                 throw new StatException(
                     $"stat (\"{name}\"): column \"{of}\" holds \"{value}\", which is not a number, so "
@@ -120,6 +108,14 @@ internal static class Stat
         }
     }
 
+    /// <summary>
+    /// The statistic itself, as the text that goes in every cell.
+    /// </summary>
+    /// <remarks>
+    /// A cell the parent filter emptied does not take part — the same rule
+    /// <see cref="Accumulate.ApplyColumn"/> follows, so a filtered column has one meaning across
+    /// the three features rather than three.
+    /// </remarks>
     internal static string Statistic(string?[] values, string op, int? decimals)
     {
         List<string> present = values

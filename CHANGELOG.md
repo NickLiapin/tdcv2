@@ -42,6 +42,11 @@ page — is tracked in that implementation's own changelog:
   what `Day` prints: midnight for `YYYY-MM-DD`, the first of the month for `YYYY-MM`. A `Day`
   printed without its year (`DD.MM`) names no one date and is refused with `TDC240`. **Values of
   such members change once.**
+- **`stat` and `running` stopped at a number with an exponent**
+  ([#84](https://github.com/NickLiapin/tdcv2/issues/84)). `0.1 + 0.2 - 0.3` prints as
+  `5.551115123125783e-17`, and a run that met such a row ended with "is not a number". It is
+  counted now, exactly. In Rust a total longer than 38 digits is exact too, where it used to
+  overflow.
 - **A config or a data file saved on Windows.** One config with one seed gave other bytes when an
   editor had saved it with `\r\n` line ends: the `\r` of a `<data>`, or of a quoted CSV field,
   that spans lines went into the output, in every implementation but Python. A byte order mark in

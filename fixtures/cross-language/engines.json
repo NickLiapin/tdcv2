@@ -31741,6 +31741,33 @@
         ]
       }
     },
+    "running/a-running-total-reads-exponents": {
+      "engine2": {
+        "refused": "a running total (\"Rsum\") is the accumulation of every row before it, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)"
+      },
+      "engine3": {
+        "lines": [
+          "1e21|1000000000000000000000.000000000000000000000000000000|1e21|1e21|-2493.00",
+          "-2.5E+3|999999999999999997500.000000000000000000000000000000|-2.5E+3|1e21|-2493.00",
+          "7|999999999999999997507.000000000000000000000000000000|-2.5E+3|1e21|-2493.00",
+          "1e-30|999999999999999997507.000000000000000000000000000001|-2.5E+3|1e21|-2493.00",
+          "-1000000000000000000000|-2492.999999999999999999999999999999|-1000000000000000000000|1e21|-2493.00"
+        ]
+      }
+    },
+    "running/a-running-total-of-forty-digits": {
+      "engine2": {
+        "refused": "a running total (\"R\") is the accumulation of every row before it, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)"
+      },
+      "engine3": {
+        "lines": [
+          "99999999999999999999999999999999999999.5|99999999999999999999999999999999999999.50|8.82,14.04,15.73",
+          "0.5|100000000000000000000000000000000000000.00|1.61,6.36,9.70",
+          "-0.25|99999999999999999999999999999999999999.75|7.72,14.24,17.85",
+          "99999999999999999999999999999999999999|199999999999999999999999999999999999998.75|1.62,10.48,12.55"
+        ]
+      }
+    },
     "series/noise-that-remembers": {
       "engine2": {
         "lines": [
@@ -33113,6 +33140,18 @@
       },
       "engine3": {
         "lines": ["[5] 15 7", "[7] 15 7", "[3] 15 7", "[] 15 7"]
+      }
+    },
+    "stat/a-number-printed-with-an-exponent-is-a-number": {
+      "engine2": {
+        "refused": "a statistic (\"Ssum\") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)"
+      },
+      "engine3": {
+        "lines": [
+          "5.551115123125783e-17 sum=0.60000000000000002551115123125783 min=5.551115123125783e-17 max=0.39999999999999997 mean=0.20000000000000004 median=0.2 stddev=0.16329931618554516 count=3 running=0.00000000000000005551115123125783",
+          "0.39999999999999997 sum=0.60000000000000002551115123125783 min=5.551115123125783e-17 max=0.39999999999999997 mean=0.20000000000000004 median=0.2 stddev=0.16329931618554516 count=3 running=0.40000000000000002551115123125783",
+          "0.2 sum=0.60000000000000002551115123125783 min=5.551115123125783e-17 max=0.39999999999999997 mean=0.20000000000000004 median=0.2 stddev=0.16329931618554516 count=3 running=0.60000000000000002551115123125783"
+        ]
       }
     },
     "statistics/distribution-normal": {

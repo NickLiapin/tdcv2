@@ -25,7 +25,10 @@ import re
 #: What a running accumulation can do. Each keeps a value that only ever moves one way.
 OPS = ("sum", "min", "max")
 
-_NUMBER = re.compile(r"^[+-]?\d+(\.\d+)?$")
+#: A number as any generator writes one: digits, a fraction, and the exponent the shortest text of a
+#: very large or very small number has, ``5.551115123125783e-17``. Three digits of exponent hold
+#: every number there is.
+_NUMBER = re.compile(r"([+-]?)([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]{1,3}))?")
 
 
 class AccumulateError(ValueError):
@@ -53,6 +56,11 @@ def parse(attrs: dict[str, str]) -> str | None:
     return raw
 
 
+def is_number_text(text: str) -> bool:
+    """Is this text a number that can be accumulated? ``stat`` asks the same, so the two agree."""
+    return _NUMBER.fullmatch(text.strip()) is not None
+
+
 def _parse_fixed(text: str) -> tuple[int, int]:
     """One element as ``(value, scale)`` — the value scaled by ``10**scale``.
 
@@ -60,17 +68,18 @@ def _parse_fixed(text: str) -> tuple[int, int]:
     treating ``abc`` as zero would hand back a column that adds up to something and means
     nothing.
     """
-    trimmed = text.strip()
-    if not _NUMBER.match(trimmed):
+    read = _NUMBER.fullmatch(text.strip())
+    if read is None:
         raise AccumulateError(
             f'accumulate=: "{text}" is not a number, so there is nothing to accumulate. '
             "A running total needs numeric elements — accumulate= belongs on a numeric "
             "generator."
         )
-    dot = trimmed.find(".")
-    if dot < 0:
-        return int(trimmed), 0
-    return int(trimmed[:dot] + trimmed[dot + 1 :]), len(trimmed) - dot - 1
+    sign, whole, fraction, exponent = read.group(1), read.group(2), read.group(3) or "", read.group(4)
+    value = int(sign + whole + fraction)
+    scale = len(fraction) - int(exponent or 0)
+    # `1e21` has no fraction to carry: it is the whole number, written out.
+    return (value, scale) if scale >= 0 else (value * 10**-scale, 0)
 
 
 def _format_fixed(value: int, scale: int) -> str:

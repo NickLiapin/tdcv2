@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Numerics;
+using System.Text.RegularExpressions;
 
 namespace Tdcv2.Generators;
 
@@ -28,6 +29,20 @@ internal static class Accumulate
 {
     /// <summary>What a running accumulation can do. Each keeps a value that only ever moves one way.</summary>
     internal static readonly string[] Ops = { "sum", "min", "max" };
+
+    /// <summary>
+    /// A number as any generator writes one: digits, a fraction, and the exponent the shortest text
+    /// of a very large or very small number has, <c>5.551115123125783e-17</c>. Three digits of
+    /// exponent hold every number there is.
+    /// </summary>
+    private static readonly Regex Number = new(
+        @"\A([+-]?)([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]{1,3}))?\z",
+        RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Is this text a number that can be accumulated? <c>stat</c> asks the same, so the two agree.
+    /// </summary>
+    internal static bool IsNumberText(string text) => Number.IsMatch(text.Trim());
 
     /// <summary>
     /// Read <c>accumulate=</c> where an unknown op simply means "none".
@@ -192,18 +207,8 @@ internal static class Accumulate
     /// </summary>
     private static (BigInteger Value, int Scale) ParseFixed(string text)
     {
-        string trimmed = text.Trim();
-        string body = trimmed.Length > 0 && (trimmed[0] == '+' || trimmed[0] == '-')
-            ? trimmed.Substring(1)
-            : trimmed;
-        int dot = body.IndexOf('.');
-        string whole = dot < 0 ? body : body.Substring(0, dot);
-        string fraction = dot < 0 ? "" : body.Substring(dot + 1);
-        bool shaped = whole.Length > 0
-            && (dot < 0 || fraction.Length > 0)
-            && AllDigits(whole)
-            && AllDigits(fraction);
-        if (!shaped)
+        Match read = Number.Match(text.Trim());
+        if (!read.Success)
         {
             throw new AccumulateException(
                 $"accumulate=: \"{text}\" is not a number, so there is nothing to accumulate. "
@@ -211,21 +216,17 @@ internal static class Accumulate
                 + "generator.");
         }
 
-        BigInteger magnitude = BigInteger.Parse(whole + fraction, CultureInfo.InvariantCulture);
-        return (trimmed.StartsWith('-') ? -magnitude : magnitude, fraction.Length);
-    }
+        string fraction = read.Groups[3].Value;
+        BigInteger digits = BigInteger.Parse(
+            read.Groups[2].Value + fraction, CultureInfo.InvariantCulture);
+        BigInteger value = read.Groups[1].Value == "-" ? -digits : digits;
+        int exponent = read.Groups[4].Success
+            ? int.Parse(read.Groups[4].Value, CultureInfo.InvariantCulture)
+            : 0;
+        int scale = fraction.Length - exponent;
 
-    private static bool AllDigits(string text)
-    {
-        foreach (char c in text)
-        {
-            if (c < '0' || c > '9')
-            {
-                return false;
-            }
-        }
-
-        return true;
+        // `1e21` has no fraction to carry: it is the whole number, written out.
+        return scale < 0 ? (value * BigInteger.Pow(10, -scale), 0) : (value, scale);
     }
 
     /// <summary>Back to text at <c>scale</c> decimal places, with no float in the path.</summary>
