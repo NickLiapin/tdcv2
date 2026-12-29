@@ -20,6 +20,11 @@ the next build, and nothing else is edited.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A build from a checkout failed on Windows** with `unmappable character … for encoding
+windows-1252`. The compiler is now told the sources are UTF-8.
+
 ## [0.7.0] — 2026-12-23
 
 ### Changed
