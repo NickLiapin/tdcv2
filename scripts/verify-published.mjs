@@ -280,9 +280,11 @@ async function checkCommand(reg) {
   const cwd = join(work, reg.id);
   const [cmd, prefix] = await reg.install(cwd);
   const out = await run(cmd, [...prefix, config], cwd);
+  // `npx` finds the command from a folder below the install as well.
+  const steps = await firstSteps(cmd, prefix, join(cwd, "first-steps"), /^(\S+ é Ж 中\n){3}$/);
   const said = await attempt(cmd, [...prefix, "--version"], { cwd });
   const reported = short(said.output);
-  return { out, digest: sha(out), reported, saysVersion: reported.includes(version) };
+  return { out, digest: sha(out + steps), reported, saysVersion: reported.includes(version) };
 }
 
 const results = [];

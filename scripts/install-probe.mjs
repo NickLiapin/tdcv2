@@ -71,24 +71,31 @@ function expect(what, got, wanted) {
 /**
  * What the installation page has a newcomer do with the command it just gave them, in a new
  * folder: a config to the screen and into a file, `init`, its first example, a language pack.
+ *
+ * Answers with everything the data commands printed. `expected` is for a released version,
+ * whose values can differ from this checkout's: there the text is compared between languages.
  */
-export async function firstSteps(command, args, dir) {
+export async function firstSteps(command, args, dir, expected = EXPECTED) {
   mkdirSync(dir, { recursive: true });
   const tdcv2 = (...rest) => run(command, [...args, ...rest], dir);
 
   writeFileSync(join(dir, 'probe.tdc'), CONFIG);
-  expect('to the screen', await tdcv2('probe.tdc'), EXPECTED);
+  const shown = await tdcv2('probe.tdc');
+  expect('to the screen', shown, expected);
   await tdcv2('probe.tdc', '-o', 'out.txt');
-  expect('into a file', readFileSync(join(dir, 'out.txt'), 'utf8'), EXPECTED);
+  expect('into a file', readFileSync(join(dir, 'out.txt'), 'utf8'), shown);
 
   expect('init', await tdcv2('init', '--yes'), /data packs → /);
   const example = 'tdcv2-examples/01-starter.tdc';
   if (!existsSync(join(dir, example))) throw new Error(`init did not write ${example}`);
-  expect('the first example', await tdcv2(example), /^id,surname,/);
+  const table = await tdcv2(example);
+  expect('the first example', table, /^id,surname,/);
 
   await tdcv2('pack', 'add', 'ru');
   writeFileSync(join(dir, 'russian.tdc'), RUSSIAN);
-  expect('the Russian pack', await tdcv2('russian.tdc'), /^[А-ЯЁ][а-яё-]+\n$/);
+  const russian = await tdcv2('russian.tdc');
+  expect('the Russian pack', russian, /^[А-ЯЁ][а-яё-]+\n$/);
+  return shown + table + russian;
 }
 
 /** A fresh virtualenv, and where it keeps its commands. */

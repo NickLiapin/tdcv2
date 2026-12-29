@@ -78,3 +78,32 @@ jobs:
         uses: dtolnay/rust-toolchain@1.82
       - name: Clone, build, and take the first steps
         run: node scripts/verify-source-install.mjs --only ${{ matrix.what }}
+
+  # What the registries serve today. The version is the one in this tree, so the answer changes
+  # with a release or with a registry, never with a commit: hence the schedule and not the push.
+  published:
+    name: Published (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.22.2"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 6.0.x
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: dtolnay/rust-toolchain@1.82
+      - name: Install all five and compare
+        run: node scripts/verify-published.mjs
