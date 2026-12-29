@@ -19,7 +19,7 @@ shift  # anything else goes to the CLI: --count, --seed, --locale, --engine…
 
 if [ ! -f "$CLI" ]; then
   echo "The engine is not built. Build it once:" >&2
-  echo "  (cd \"$DIR/typescript\" && npm install && npm run build)" >&2
+  echo "  (cd \"$DIR\" && npm ci && npm --workspace typescript run build)" >&2
   exit 1
 fi
 if [ ! -f "$FILE" ]; then

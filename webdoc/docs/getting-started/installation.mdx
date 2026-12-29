@@ -61,13 +61,14 @@ To work on the engine itself instead, run it from a checkout of the repository.
 Build it once:
 
 ```bash
+npm ci
 npm --workspace typescript run build
 ```
 
 Then run any config by pointing Node at the built CLI:
 
 ```bash
-node typescript/dist/cli/main.js tdcv2-examples/01-starter.tdc
+node typescript/dist/cli/main.js data/examples/01-starter.tdc
 ```
 
 There's also a one-command wrapper at the repository root, so you don't have to

@@ -47,11 +47,11 @@ inside `typescript/` it fails, because the git hooks it installs live at the roo
 ```bash
 npm ci
 npm --workspace typescript run build
-node typescript/dist/cli/main.js init --yes
-node typescript/dist/cli/main.js tdcv2-examples/01-starter.tdc -o out.csv
+node typescript/dist/cli/main.js data/examples/01-starter.tdc -o out.csv
 ```
 
-`init` writes `tdcv2-examples/`, which a fresh clone does not have.
+`data/examples/` holds the three configs `tdcv2 init` writes into a project. `init` itself
+refuses at the repository root, which has a `tdcv2.config.json` of its own.
 
 TypeScript is the reference. The other four are complete ports of it, held to it by
 `fixtures/cross-language/`: shared cases, diagnostics with their exact wording, engine
