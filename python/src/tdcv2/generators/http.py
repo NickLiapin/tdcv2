@@ -284,7 +284,7 @@ def fetch(request: Request) -> list[str]:
                 status,
             )
 
-    lines = _split_lines(text)
+    lines = _split_lines(text, request.count)
     if len(lines) != request.count:
         return _fail(
             request,
@@ -333,12 +333,16 @@ def _fail(request: Request, error: ServiceError) -> list[str]:
     raise error
 
 
-def _split_lines(text: str) -> list[str]:
-    """The reply as value lines, tolerating a single trailing newline."""
-    if text == "":
-        return []
-    trimmed = text[:-1] if text.endswith("\n") else text
-    return trimmed.split("\n")
+def _split_lines(text: str, count: int) -> list[str]:
+    """The reply as value lines.
+
+    A line break after the last value is allowed and is not a value of its own — unless the count
+    says it is: ``a\\nb\\n`` answers a batch of three whose last value is empty.
+    """
+    lines = text.split("\n")
+    if len(lines) != count and lines[-1] == "":
+        lines.pop()
+    return lines
 
 
 class SecretError(Exception):

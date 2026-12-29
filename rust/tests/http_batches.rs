@@ -48,6 +48,9 @@ fn answer(
             inputs.iter().map(|line| format!("H{line}")).collect(),
             service == "upper",
         ),
+        "echo" => (200, inputs.to_vec(), true),
+        // A last line of nothing is a line break after the one before it.
+        "echo-nl" => (200, [inputs, &[String::new()]].concat(), true),
         "row-no-echo" => (200, (0..count).map(|i| format!("r{i}")).collect(), false),
         "row-repeat" => (
             200,
@@ -184,6 +187,8 @@ fn every_shared_http_case() {
     assert_eq!(
         names,
         [
+            "echo",
+            "echo-nl",
             "fail-second",
             "row",
             "row-no-echo",

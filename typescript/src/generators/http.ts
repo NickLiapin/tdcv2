@@ -287,7 +287,7 @@ export function interpretHttpResult(opts: HttpFetchOptions, raw: RawResult): str
     }
   }
 
-  const lines = splitLines(raw.text);
+  const lines = splitLines(raw.text, count);
   if (lines.length !== count) {
     return fail(
       opts,
@@ -308,9 +308,12 @@ function fail(opts: HttpFetchOptions, err: HttpServiceError): string[] {
   throw err;
 }
 
-/** Split the reply into value lines, tolerating a single trailing newline. */
-function splitLines(text: string): string[] {
-  if (text === '') return [];
-  const trimmed = text.endsWith('\n') ? text.slice(0, -1) : text;
-  return trimmed.split('\n');
+/**
+ * The reply as value lines. A line break after the last value is allowed and is not a value of its
+ * own — unless the count says it is: `a\nb\n` answers a batch of three whose last value is empty.
+ */
+function splitLines(text: string, count: number): string[] {
+  const lines = text.split('\n');
+  if (lines.length !== count && lines[lines.length - 1] === '') lines.pop();
+  return lines;
 }

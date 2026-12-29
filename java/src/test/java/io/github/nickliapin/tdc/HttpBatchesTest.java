@@ -100,6 +100,11 @@ class HttpBatchesTest {
           lines.add("H" + line);
         }
         echo = "upper".equals(name);
+      } else if ("echo".equals(name) || "echo-nl".equals(name)) {
+        lines.addAll(inputs);
+        if ("echo-nl".equals(name)) {
+          lines.add(""); // a last line of nothing is a line break after the one before it
+        }
       } else if ("row-repeat".equals(name)) {
         for (int i = 0; i < count; i++) {
           lines.add("r" + (offset + i == 3 ? 1 : offset + i));
@@ -137,7 +142,15 @@ class HttpBatchesTest {
     fixture().get("services").fieldNames().forEachRemaining(names::add);
     assertEquals(
         new TreeSet<>(
-            List.of("fail-second", "row", "row-no-echo", "row-repeat", "upper", "upper-no-echo")),
+            List.of(
+                "echo",
+                "echo-nl",
+                "fail-second",
+                "row",
+                "row-no-echo",
+                "row-repeat",
+                "upper",
+                "upper-no-echo")),
         names);
   }
 

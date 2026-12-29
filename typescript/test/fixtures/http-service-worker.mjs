@@ -165,6 +165,8 @@ async function handle(req, res) {
     }
 
     const lines = Array.from({ length: n }, (_, i) => transform(source(i), i, offset + i));
+    // A last line of nothing is a line break after the one before it.
+    if (opts.finalNewline) lines.push('');
     const drop = opts.dropLines ?? 0;
     sendLines(res, drop > 0 ? lines.slice(0, Math.max(0, lines.length - drop)) : lines, offset);
   } finally {

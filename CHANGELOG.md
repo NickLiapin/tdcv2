@@ -65,6 +65,11 @@ page — is tracked in that implementation's own changelog:
   printed the values row 1 would have had. In a run of 0 rows a column is blank in all five now,
   `_count` and `_total` are `0`, and `_first` and `_last` are `false`. `<assert that=>` reads the
   same values.
+- **`http`: a reply that ended with an empty value was counted one line short**
+  ([#90](https://github.com/NickLiapin/tdcv2/issues/90)). The last line break of a reply was always
+  dropped, so `a`, `b` and an empty value stopped the run with `returned 2 line(s) for a batch of
+3`, and under `on_error="empty"` the whole batch came out blank. It is dropped now only when the
+  reply has one line more than the batch asked for.
 - **A config or a data file saved on Windows.** One config with one seed gave other bytes when an
   editor had saved it with `\r\n` line ends: the `\r` of a `<data>`, or of a quoted CSV field,
   that spans lines went into the output, in every implementation but Python. A byte order mark in

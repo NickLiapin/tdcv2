@@ -61,6 +61,8 @@ export interface ServiceOptions {
   readonly rateLimitEvery?: number;
   /** `slow`: ms of latency before answering. Default 50. */
   readonly latencyMs?: number;
+  /** `ok`: end the reply with a line break after its last line. Default false. */
+  readonly finalNewline?: boolean;
   /** `ok`: drop this many lines from the reply, to force a count mismatch. */
   readonly dropLines?: number;
   /**

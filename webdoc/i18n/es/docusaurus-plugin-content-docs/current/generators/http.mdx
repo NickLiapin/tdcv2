@@ -112,7 +112,8 @@ El motor habla un protocolo pequeño y no espera nada más de vuelta:
 - **`X-TDC-Timestamp`** y **`X-TDC-Signature`** viajan solo cuando la configuración lleva
   [`secret`](#probar-que-la-petición-viene-de-tdc).
 - La **respuesta** debe ser exactamente **`N` líneas**, en el mismo orden — la línea _i_
-  responde a la entrada _i_. Texto plano.
+  responde a la entrada _i_. Texto plano. Una línea vacía es un valor vacío, también al final; se
+  admite un salto de línea después del último valor.
 - **Una fuente devuelve `X-TDC-Offset`** en su respuesta, con el valor que recibió. Una
   fuente decide cada valor por su fila, así que tiene que saber a qué filas responde; una
   que ignora el desplazamiento responde cada lote con las filas 0, 1, 2… otra vez. El eco

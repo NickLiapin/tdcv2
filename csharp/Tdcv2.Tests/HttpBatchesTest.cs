@@ -101,6 +101,14 @@ public class HttpBatchesTest
                 lines.AddRange(inputs.Select(line => "H" + line));
                 echo = _name == "upper";
             }
+            else if (_name is "echo" or "echo-nl")
+            {
+                lines.AddRange(inputs);
+                if (_name == "echo-nl")
+                {
+                    lines.Add(""); // a last line of nothing is a line break after the one before it
+                }
+            }
             else if (_name == "row-repeat")
             {
                 lines.AddRange(Enumerable.Range(0, count).Select(i => "r" + (offset + i == 3 ? 1 : offset + i)));
@@ -135,7 +143,11 @@ public class HttpBatchesTest
     public void EveryServiceTheFixtureNamesIsRunHere()
     {
         Assert.Equal(
-            new[] { "fail-second", "row", "row-no-echo", "row-repeat", "upper", "upper-no-echo" },
+            new[]
+            {
+                "echo", "echo-nl", "fail-second", "row", "row-no-echo", "row-repeat", "upper",
+                "upper-no-echo",
+            },
             Fixture().GetProperty("services").EnumerateObject().Select(p => p.Name)
                 .OrderBy(n => n, StringComparer.Ordinal).ToArray());
     }

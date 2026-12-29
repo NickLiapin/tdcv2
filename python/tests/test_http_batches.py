@@ -33,6 +33,9 @@ def _answer(service: str, served: int, offset: int, inputs: list[str], count: in
         return 500, [], True
     if service in ("upper", "upper-no-echo"):
         return 200, [f"H{line}" for line in inputs], service == "upper"
+    if service in ("echo", "echo-nl"):
+        # A last line of nothing is a line break after the one before it.
+        return 200, [*inputs, ""] if service == "echo-nl" else inputs, True
     if service == "row-repeat":
         return 200, [f"r{1 if offset + i == 3 else offset + i}" for i in range(count)], True
     if service == "row-no-echo":
@@ -104,6 +107,8 @@ def test_every_service_the_fixture_names_is_run_here():
         "row",
         "row-no-echo",
         "upper-no-echo",
+        "echo",
+        "echo-nl",
         "fail-second",
         "row-repeat",
     }

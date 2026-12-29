@@ -274,7 +274,7 @@ public final class HttpGen {
       }
     }
 
-    List<String> lines = splitLines(new String(raw, java.nio.charset.StandardCharsets.UTF_8));
+    List<String> lines = splitLines(new String(raw, java.nio.charset.StandardCharsets.UTF_8), count);
     if (lines.size() != count) {
       return fail(new ServiceException(
               "returned " + lines.size() + " line(s) for a batch of " + count,
@@ -304,13 +304,15 @@ public final class HttpGen {
     throw e;
   }
 
-  /** The reply, tolerating one trailing newline. */
-  private static List<String> splitLines(String text) {
-    if (text.isEmpty()) {
-      return List.of();
-    }
-    String trimmed = text.endsWith("\n") ? text.substring(0, text.length() - 1) : text;
-    return Arrays.asList(trimmed.split("\n", -1));
+  /**
+   * The reply as value lines. A line break after the last value is allowed and is not a value of
+   * its own — unless the count says it is: {@code a\nb\n} answers a batch of three whose last
+   * value is empty.
+   */
+  private static List<String> splitLines(String text, int count) {
+    List<String> lines = Arrays.asList(text.split("\n", -1));
+    int last = lines.size() - 1;
+    return lines.size() != count && lines.get(last).isEmpty() ? lines.subList(0, last) : lines;
   }
 
   /**

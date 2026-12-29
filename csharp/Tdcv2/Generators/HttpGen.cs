@@ -282,7 +282,7 @@ public static class HttpGen
                 }
             }
 
-            IReadOnlyList<string> lines = SplitLines(text);
+            IReadOnlyList<string> lines = SplitLines(text, count);
             if (lines.Count != count)
             {
                 return Fail(
@@ -302,7 +302,6 @@ public static class HttpGen
             ? Enumerable.Repeat("", count).ToArray()
             : throw e;
 
-    /// <summary>The reply, tolerating one trailing newline.</summary>
     /// <summary>Up to MaxResponseBytes + 1 bytes of the stream — enough to know it overflowed.</summary>
     private static byte[] ReadBounded(Stream stream)
     {
@@ -320,15 +319,15 @@ public static class HttpGen
         return buffer.ToArray();
     }
 
-    private static IReadOnlyList<string> SplitLines(string text)
+    /// <summary>
+    /// The reply as value lines. A line break after the last value is allowed and is not a value of
+    /// its own — unless the count says it is: <c>a\nb\n</c> answers a batch of three whose last
+    /// value is empty.
+    /// </summary>
+    private static IReadOnlyList<string> SplitLines(string text, int count)
     {
-        if (text.Length == 0)
-        {
-            return Array.Empty<string>();
-        }
-
-        string trimmed = text.EndsWith('\n') ? text[..^1] : text;
-        return trimmed.Split('\n');
+        string[] lines = text.Split('\n');
+        return lines.Length != count && lines[^1].Length == 0 ? lines[..^1] : lines;
     }
 
     /// <summary>

@@ -102,7 +102,7 @@ pub fn fetch(batch: &Batch) -> Result<Vec<String>, Failed> {
                     });
                 }
             }
-            let lines = split_lines(&text);
+            let lines = split_lines(&text, count);
             if lines.len() != count {
                 return failed(
                     &format!("returned {} line(s) for a batch of {count}", lines.len()),
@@ -225,16 +225,15 @@ fn failed(why: &str, count: usize, on_error: OnError) -> Result<Vec<String>, Fai
     }
 }
 
-/// The reply, tolerating one trailing newline.
-fn split_lines(text: &str) -> Vec<String> {
-    if text.is_empty() {
-        return Vec::new();
+/// The reply as value lines. A line break after the last value is allowed and is not a value of
+/// its own — unless the count says it is: `a\nb\n` answers a batch of three whose last value is
+/// empty.
+fn split_lines(text: &str, count: usize) -> Vec<String> {
+    let mut lines: Vec<String> = text.split('\n').map(str::to_string).collect();
+    if lines.len() != count && lines.last().is_some_and(String::is_empty) {
+        lines.pop();
     }
-    text.strip_suffix('\n')
-        .unwrap_or(text)
-        .split('\n')
-        .map(str::to_string)
-        .collect()
+    lines
 }
 
 /// The curl invocation for one batch, everything but the body.

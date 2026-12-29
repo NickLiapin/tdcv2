@@ -7,7 +7,9 @@
     "row-no-echo": "A source written before batches: line i is answered with \"r\" + i, and X-TDC-Offset is never sent back.",
     "upper-no-echo": "Like upper, but never sends X-TDC-Offset back.",
     "fail-second": "Answers the first request it receives like row; every later request gets a 500.",
-    "row-repeat": "Like row, except that the line for absolute row 3 is answered with \"r1\" — a repeat of row 1. Echoes X-TDC-Offset."
+    "row-repeat": "Like row, except that the line for absolute row 3 is answered with \"r1\" — a repeat of row 1. Echoes X-TDC-Offset.",
+    "echo": "A transform that answers each input line with itself: N lines joined with line breaks, none after the last. Echoes X-TDC-Offset.",
+    "echo-nl": "Like echo, with a line break after the last line too."
   },
   "cases": [
     {
@@ -394,6 +396,48 @@
           "offset": 4,
           "total": 6,
           "input": 2
+        }
+      ]
+    },
+    {
+      "name": "an empty value at the end of a batch is a value",
+      "service": "echo",
+      "note": "The reply to the first batch is a, b and nothing: \"a\\nb\\n\". Its last line break used to be cut off every time, so the batch came out one short. The second batch is one empty value, an empty reply.",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"V\"><gen type=\"text\" value=\"a,b,,\" order=\"sequential\"/></sequence><sequence name=\"Out\"><gen type=\"http\" src=\"{{SRC}}\" in=\"V\" batch=\"3\"/></sequence></env><block><line><data>[${{Out}}]</data></line></block></tdc>",
+      "output": "[a]\n[b]\n[]\n[]\n",
+      "requests": [
+        {
+          "count": 3,
+          "offset": 0,
+          "total": 4,
+          "input": 3
+        },
+        {
+          "count": 1,
+          "offset": 3,
+          "total": 4,
+          "input": 1
+        }
+      ]
+    },
+    {
+      "name": "a line break after the last value is not a value",
+      "service": "echo-nl",
+      "note": "The same replies with a line break at the end, one line more than was asked for.",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"V\"><gen type=\"text\" value=\"a,b,,\" order=\"sequential\"/></sequence><sequence name=\"Out\"><gen type=\"http\" src=\"{{SRC}}\" in=\"V\" batch=\"3\"/></sequence></env><block><line><data>[${{Out}}]</data></line></block></tdc>",
+      "output": "[a]\n[b]\n[]\n[]\n",
+      "requests": [
+        {
+          "count": 3,
+          "offset": 0,
+          "total": 4,
+          "input": 3
+        },
+        {
+          "count": 1,
+          "offset": 3,
+          "total": 4,
+          "input": 1
         }
       ]
     }
