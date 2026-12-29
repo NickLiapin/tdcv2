@@ -88,17 +88,18 @@ def format_date_time(value: PlainDateTime, fmt: str | None, locale_name: str | N
     if parts is None:
         parts = _COMPILED[expanded] = _compile(expanded)
 
-    # `after_day` — whether a day-of-month token has already been rendered. `MMMM` reads it to
+    # `beside_day` — whether the month stands beside a day: one already rendered, or, in a locale
+    # whose own long date puts the month first, one anywhere in the format. `MMMM` reads it to
     # pick between the month's two forms; see `_render`.
     out: list[str] = []
-    after_day = False
+    beside_day = _month_leads(_named("LL", locale)) and _index_outside(expanded, "D") >= 0
     for is_token, text in parts:
         if not is_token:
             out.append(text)
             continue
-        out.append(_render(text, value, locale, after_day))
+        out.append(_render(text, value, locale, beside_day))
         if text in ("D", "DD"):
-            after_day = True
+            beside_day = True
     return "".join(out)
 
 
@@ -320,6 +321,24 @@ def keep_parts(value: PlainDateTime, parts: int) -> PlainDateTime:
 NAMED_FORMATS = ("LLLL", "LLL", "LL", "L", "ISO_TIME", "ISO")
 
 
+def _index_outside(fmt: str, letter: str) -> int:
+    """Where ``letter`` first stands outside ``[literal text]``, or -1."""
+    literal = False
+    for i, ch in enumerate(fmt):
+        if ch == "[":
+            literal = True
+        elif ch == "]":
+            literal = False
+        elif not literal and ch == letter:
+            return i
+    return -1
+
+
+def _month_leads(long_date: str) -> bool:
+    """Does a locale's long date print the month and then the day, as Lithuanian does?"""
+    return 0 <= _index_outside(long_date, "M") < _index_outside(long_date, "D")
+
+
 def _named(name: str, locale: DateLocale) -> str:
     if name == "ISO":
         return "YYYY-MM-DD"
@@ -364,8 +383,8 @@ def _expand(fmt: str, locale: DateLocale) -> str:
     return "".join(out)
 
 
-def _render(token: str, v: PlainDateTime, locale: DateLocale, after_day: bool = False) -> str:
-    """`after_day` — whether a day-of-month token has already been rendered.
+def _render(token: str, v: PlainDateTime, locale: DateLocale, beside_day: bool = False) -> str:
+    """`beside_day` — whether the month stands in a date rather than on its own.
 
     Half the world writes the month differently depending on whether a day number stands beside
     it. Russian says ``январь`` alone and ``15 января 2026`` in a date; Czech, Polish, Ukrainian,
@@ -379,19 +398,22 @@ def _render(token: str, v: PlainDateTime, locale: DateLocale, after_day: bool = 
         MMMM D, YYYY      -> standalone  English
         YYYY. MMMM D.     -> standalone  Hungarian, which wants the nominative
         dddd, D MMMM YYYY -> in-date     ``dddd`` is a weekday, not a day number
+
+    A locale whose own long date puts the month BEFORE the day (Lithuanian ``2024 m. sausio 5 d.``)
+    takes the in-date form whenever the format holds a day at all, on either side.
     """
     if token == "YYYY":
         return _pad(v.year, 4)
     if token == "YY":
         return _pad(v.year % 100, 2)
     if token == "MMMM":
-        months = locale.months_in_date if after_day and locale.months_in_date else locale.months
+        months = locale.months_in_date if beside_day and locale.months_in_date else locale.months
         return months[v.month - 1]
     if token == "MMM":
         # The same rule one size down: Russian writes ``март`` alone and ``15 мар.`` in a date.
         short = (
             locale.months_short_in_date
-            if after_day and locale.months_short_in_date
+            if beside_day and locale.months_short_in_date
             else locale.months_short
         )
         return short[v.month - 1]

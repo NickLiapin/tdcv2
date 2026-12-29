@@ -76,9 +76,8 @@ internal static class Formula
             // A whole number is printed from the integer it still is: going through a double
             // would undo the exactness the expression language worked to keep.
             case long n:
-                return decimals is null
-                    ? n.ToString(CultureInfo.InvariantCulture)
-                    : Distributions.ToFixed(n, decimals.Value);
+                string whole = n.ToString(CultureInfo.InvariantCulture);
+                return decimals is null ? whole : Accumulate.RoundText(whole, decimals.Value);
             case bool on:
                 return on ? "true" : "false";
             case double d when double.IsNaN(d):

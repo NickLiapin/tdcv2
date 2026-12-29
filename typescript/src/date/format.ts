@@ -38,9 +38,10 @@ export function formatDateTime(
   const locale = resolveDateLocale(localeName);
   const expanded = expandNamed(format ?? 'L', locale.formats);
   let out = '';
-  // Whether a day-of-month token has already been rendered. `MMMM` reads it to
-  // choose between the two month forms — see `renderToken`.
-  let afterDay = false;
+  // Whether the month stands beside a day: one already rendered, or, in a locale whose own
+  // long date puts the month first, one anywhere in the format. `MMMM` reads it to choose
+  // between the two month forms — see `renderToken`.
+  let besideDay = monthLeads(locale.formats.LL) && indexOutside(expanded, 'D') >= 0;
   for (let i = 0; i < expanded.length;) {
     const ch = expanded[i];
     if (ch === '[') {
@@ -53,8 +54,8 @@ export function formatDateTime(
 
     const token = TOKENS.find((candidate) => expanded.startsWith(candidate, i));
     if (token) {
-      out += renderToken(token, value, locale, afterDay);
-      if (token === 'D' || token === 'DD') afterDay = true;
+      out += renderToken(token, value, locale, besideDay);
+      if (token === 'D' || token === 'DD') besideDay = true;
       i += token.length;
       continue;
     }
@@ -63,6 +64,24 @@ export function formatDateTime(
     i += 1;
   }
   return out;
+}
+
+/** Where `letter` first stands outside `[literal text]`, or -1. */
+function indexOutside(format: string, letter: string): number {
+  let literal = false;
+  for (let i = 0; i < format.length; i++) {
+    const ch = format[i];
+    if (ch === '[') literal = true;
+    else if (ch === ']') literal = false;
+    else if (!literal && ch === letter) return i;
+  }
+  return -1;
+}
+
+/** Does a locale's long date print the month and then the day, as Lithuanian does? */
+function monthLeads(longDate: string): boolean {
+  const month = indexOutside(longDate, 'M');
+  return month >= 0 && month < indexOutside(longDate, 'D');
 }
 
 /**
@@ -348,7 +367,7 @@ function namedFormat(
 }
 
 /**
- * `afterDay` — whether a day-of-month token has already been rendered.
+ * `besideDay` — whether the month stands in a date rather than on its own.
  *
  * Half the world writes the month differently depending on whether a day
  * number stands beside it. Slovak says `január` on its own and `15. januára
@@ -366,6 +385,10 @@ function namedFormat(
  *   YYYY. MMMM D.     -> standalone  (Hungarian, which wants the nominative)
  *   dddd, D MMMM YYYY -> in-date     (`dddd` is a weekday, not a day number)
  *
+ * A locale whose own long date (`LL`) puts the month BEFORE the day has no use for that order:
+ * Lithuanian writes `2024 m. sausio 5 d.`, Basque `2024ko urtarrilaren 5a`. There the month
+ * takes its in-date form whenever the format holds a day at all, on either side.
+ *
  * A locale with no such distinction sets `monthsInDate` equal to `months`, so
  * the branch costs it nothing.
  */
@@ -373,7 +396,7 @@ function renderToken(
   token: DateToken,
   value: PlainDateTime,
   locale: ReturnType<typeof resolveDateLocale>,
-  afterDay: boolean,
+  besideDay: boolean,
 ): string {
   switch (token) {
     case 'YYYY':
@@ -382,12 +405,12 @@ function renderToken(
       return pad(value.year % 100, 2);
     case 'MMMM':
       return (
-        (afterDay ? (locale.monthsInDate ?? locale.months) : locale.months)[value.month - 1] ?? ''
+        (besideDay ? (locale.monthsInDate ?? locale.months) : locale.months)[value.month - 1] ?? ''
       );
     case 'MMM':
       // The same rule one size down: Russian writes `март` alone and `15 мар.` in a date.
       return (
-        (afterDay ? (locale.monthsShortInDate ?? locale.monthsShort) : locale.monthsShort)[
+        (besideDay ? (locale.monthsShortInDate ?? locale.monthsShort) : locale.monthsShort)[
           value.month - 1
         ] ?? ''
       );

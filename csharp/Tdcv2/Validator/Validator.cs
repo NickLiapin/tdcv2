@@ -9383,6 +9383,16 @@ public sealed partial class Validator
         }
     }
 
+    /// <summary>Is <paramref name="name"/> a field, declared above, of a pool built inside the rows?</summary>
+    private bool IsRowPoolField(string name)
+    {
+        int dot = name.IndexOf('.');
+        return dot >= 0
+            && _rowPools.TryGetValue(name[..dot], out RowPoolInfo? info)
+            && info.Fields.Contains(name[(dot + 1)..], StringComparer.Ordinal)
+            && _declaredAboveOrder.Contains(name, StringComparer.Ordinal);
+    }
+
     /// <summary>
     /// <c>plus="Dur m"</c> reads a column, and the same two rules hold for it as for <c>of=</c>.
     /// </summary>
@@ -9399,6 +9409,18 @@ public sealed partial class Validator
                 "TDC240",
                 $"plus=\"{plus}\" reads \"{column}\", which repeats — each cell holds a LIST of numbers",
                 "A distance is one number per row. Drop repeat= on that column, or read another one.",
+                line, at);
+            return;
+        }
+
+        if (IsRowPoolField(column))
+        {
+            Error(
+                "TDC240",
+                $"plus=\"{plus}\" reads \"{column}\", a field of a pool the row builds — each cell "
+                + "holds a LIST of numbers",
+                "A distance is one number per row. Read a column of the row, or measure inside the "
+                + "pool, where a member reads one number.",
                 line, at);
             return;
         }
@@ -9505,6 +9527,21 @@ public sealed partial class Validator
                 $"of=\"{of}\" repeats, so each cell holds a LIST of dates rather than one date",
                 "An offset measures from a single date. Drop repeat= on that column, or measure "
                 + "from one that does not repeat.",
+                line, column);
+        }
+
+        // So is a field of a pool the row builds, with one member as with ten. The run read the
+        // first member's TEXT when there was one, and a date printed without its time was measured
+        // from midnight.
+        if (IsRowPoolField(of))
+        {
+            (int line, int column) = At(gen, "of");
+            Error(
+                "TDC240",
+                $"of=\"{of}\" is a field of a pool the row builds, so each cell holds a LIST of "
+                + "dates rather than one date",
+                "Measure it inside the pool, where a member reads one date: "
+                + $"<gen type=\"date\" of=\"{of[(of.IndexOf('.') + 1)..]}\" plus=\"…\"/>.",
                 line, column);
         }
 

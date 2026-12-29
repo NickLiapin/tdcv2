@@ -841,6 +841,9 @@ const SPLIT = 134217729;
  * `expm1` turns it into a correction factor without losing it.
  */
 function expNegSquare(x: number, dx: number): number {
+  // A number near the end of the range cannot be split: the product overflows. Its square is past
+  // everything `exp` can answer, so it needs no splitting either.
+  if (!(Math.abs(x) < BELL_ENDS)) return exp(-(x * x));
   const s = SPLIT * x;
   const hi = s - (s - x);
   const lo = x - hi;

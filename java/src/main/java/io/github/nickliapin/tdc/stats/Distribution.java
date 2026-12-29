@@ -1,6 +1,9 @@
 package io.github.nickliapin.tdc.stats;
 
+import io.github.nickliapin.tdc.lib.Fixed;
+import io.github.nickliapin.tdc.lib.Numbers;
 import io.github.nickliapin.tdc.mathx.TdcMath;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -103,7 +106,15 @@ public final class Distribution {
     Double max = optional(attrs.get("max"), "max");
     if (min != null && max != null && min > max) {
       throw new IllegalArgumentException(
-          "distribution: min (" + min + ") must be <= max (" + max + ")");
+          "distribution: min (" + Numbers.toText(min) + ") must be ≤ max (" + Numbers.toText(max)
+              + ")");
+    }
+    if (min != null
+        && max != null
+        && Double.parseDouble(roundInside(min, decimals, min, null)) > max) {
+      throw new IllegalArgumentException(
+          "distribution: no value with decimals=\"" + decimals + "\" lies between min ("
+              + Numbers.toText(min) + ") and max (" + Numbers.toText(max) + ")");
     }
 
     String dist = name == null ? "null" : name;
@@ -123,7 +134,7 @@ public final class Distribution {
           "shape", positive(attrs, "shape", dist),
           "scale", positive(attrs, "scale", dist)), null);
       case "gamma" -> spec(dist, 1, decimals, min, max, Map.of(
-          "shape", positive(attrs, "shape", dist),
+          "shape", gammaShape(attrs),
           "scale", positive(attrs, "scale", dist)), null);
       case "beta" -> spec(dist, 1, decimals, min, max, Map.of(
           "alpha", positive(attrs, "alpha", dist),
@@ -188,7 +199,34 @@ public final class Distribution {
     if (spec.max() != null) {
       v = Math.min(spec.max(), v);
     }
-    return io.github.nickliapin.tdc.lib.Fixed.toFixed(v, spec.decimals());
+    if (!Double.isFinite(v)) {
+      throw new IllegalArgumentException(
+          "distribution \"" + spec.name() + "\": a value came out past the range a number can hold. "
+              + "Set min and max, or choose milder parameters.");
+    }
+    return roundInside(v, spec.decimals(), spec.min(), spec.max());
+  }
+
+  /**
+   * Round to {@code decimals}, staying inside {@code [min, max]}: rounding 0.125 to two places
+   * gives 0.13, which is past {@code max="0.125"}, so the number printed is the one before it.
+   */
+  private static String roundInside(double v, int decimals, Double min, Double max) {
+    String text = Fixed.toFixed(v, decimals);
+    double printed = Double.parseDouble(text);
+    if (max != null && printed > max) {
+      return stepBy(text, -1, decimals);
+    }
+    if (min != null && printed < min) {
+      return stepBy(text, 1, decimals);
+    }
+    return text;
+  }
+
+  /** The neighbour of a printed number, one unit of its last decimal place away. */
+  private static String stepBy(String text, long units, int decimals) {
+    BigInteger whole = new BigInteger(text.replace(".", "")).add(BigInteger.valueOf(units));
+    return Numbers.withPoint(whole.toString(), decimals);
   }
 
   /** A standard normal deviate by Box–Muller, from two uniforms in (0,1). */
@@ -311,6 +349,20 @@ public final class Distribution {
       throw new IllegalArgumentException(
           "distribution \"" + dist + "\": \"" + key + "\" is required and must be a number");
     }
+  }
+
+  /** The work per value grows with the square root of {@code shape}; past this it is a normal. */
+  private static final int GAMMA_MAX_SHAPE = 1_000_000;
+
+  private static double gammaShape(Map<String, String> attrs) {
+    double shape = positive(attrs, "shape", "gamma");
+    if (shape > GAMMA_MAX_SHAPE) {
+      throw new IllegalArgumentException(
+          "distribution \"gamma\": shape " + Numbers.toText(shape) + " is too large (max "
+              + GAMMA_MAX_SHAPE + "); for large shapes use distribution=\"normal\" with "
+              + "mean = shape * scale and sd = sqrt(shape) * scale.");
+    }
+    return shape;
   }
 
   private static double positive(Map<String, String> attrs, String key, String dist) {

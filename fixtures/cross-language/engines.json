@@ -5433,6 +5433,32 @@
         ]
       }
     },
+    "dates/the-last-millisecond-of-the-calendar": {
+      "engine2": {
+        "lines": [
+          "9999-12-31T23:59:59.999 9999-12-31T23:59:59.999 9999-12-31T23:59:58.999",
+          "9999-12-31T23:59:59.999 9999-12-31T23:59:59.999 9999-12-31T23:59:58.999"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "9999-12-31T23:59:59.999 9999-12-31T23:59:59.999 9999-12-31T23:59:58.999",
+          "9999-12-31T23:59:59.999 9999-12-31T23:59:59.999 9999-12-31T23:59:58.999"
+        ]
+      }
+    },
+    "dates/a-long-date-where-the-month-stands-before-the-day": {
+      "engine2": {
+        "lines": [
+          "7 de abril de 2024 | 2024 m. sausio 26 d. | 2024ko urtarrilaren 26a | 2024 оны дөрөвдүгээр сарын 7 | 2024 sausis"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "7 de abril de 2024 | 2024 m. sausio 26 d. | 2024ko urtarrilaren 26a | 2024 оны дөрөвдүгээр сарын 7 | 2024 sausis"
+        ]
+      }
+    },
     "deck-prefix/text-percent-and-plain-list-at-8": {
       "engine2": {
         "lines": ["y|p", "x|p", "y|r", "z|s", "y|s", "x|t", "z|t", "x|q"]
@@ -11333,6 +11359,32 @@
           "[oslo] [b] [r]",
           "[new york] [b] [q]"
         ]
+      }
+    },
+    "expr/a-guard-in-front-of-a-division": {
+      "engine2": {
+        "lines": [
+          "0|false|true",
+          "5|true|false",
+          "3|false|true",
+          "0|false|true"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "0|false|true",
+          "5|true|false",
+          "3|false|true",
+          "0|false|true"
+        ]
+      }
+    },
+    "expr/a-guard-in-front-of-an-item-of-a-list": {
+      "engine2": {
+        "lines": ["a-b|no", "a-b-c|yes", "c-b|no"]
+      },
+      "engine3": {
+        "lines": ["a-b|no", "a-b-c|yes", "c-b|no"]
       }
     },
     "expressions-math-2/pow-and-log2-are-exact-where-they-can-be": {
@@ -34281,6 +34333,100 @@
           "7253285.4327302799 11322366.3981338367 12584565.5160455965 42545263.6321619302 -4919314.0025903555 6812143.4571697675 11224823.3225467503",
           "10413910.1313920710 15660188.7831428722 8478972.0949028078 27724881.3773221597 -1280693.6538977250 9823961.7697818317 10231089.9337558914"
         ]
+      }
+    },
+    "statistics/an-anomaly-on-a-number-longer-than-a-double": {
+      "engine2": {
+        "lines": [
+          "1851851835185185183518518|1",
+          "0001.508|0",
+          "-5|1",
+          "0.23|0.01",
+          "149999999999999999.99|0.0",
+          "011|0"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "1851851835185185183518518|1",
+          "0001.508|0",
+          "-5|1",
+          "0.23|0.01",
+          "149999999999999999.99|0.0",
+          "011|0"
+        ]
+      }
+    },
+    "statistics/decimals-of-a-statistic-round-the-number-that-is-printed": {
+      "engine2": {
+        "refused": "a statistic (\"Lo\") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)"
+      },
+      "engine3": {
+        "lines": [
+          "-1.01|3|9007199254740993.0|9007199254740993.00",
+          "-1.01|3|9007199254740993.0|1.00",
+          "-1.01|3|9007199254740993.0|2.00"
+        ]
+      }
+    },
+    "statistics/a-distribution-rounds-inside-min-and-max": {
+      "engine2": {
+        "lines": [
+          "0.04|1|-1.01",
+          "-0.12|1|-0.53",
+          "-0.12|1|-0.01",
+          "0.11|1|-0.01",
+          "0.06|1|-0.01",
+          "-0.12|1|-0.74",
+          "-0.12|1|-2.63",
+          "0.12|1|-0.01",
+          "0.12|1|-0.27",
+          "0.12|1|-0.01",
+          "0.12|1|-0.01",
+          "-0.12|1|-0.46"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "0.04|1|-1.01",
+          "-0.12|1|-0.53",
+          "-0.12|1|-0.01",
+          "0.11|1|-0.01",
+          "0.06|1|-0.01",
+          "-0.12|1|-0.74",
+          "-0.12|1|-2.63",
+          "0.12|1|-0.01",
+          "0.12|1|-0.27",
+          "0.12|1|-0.01",
+          "0.12|1|-0.01",
+          "-0.12|1|-0.46"
+        ]
+      }
+    },
+    "statistics/a-gamma-and-a-beta-with-large-parameters": {
+      "engine2": {
+        "lines": [
+          "19953.4773|999.469280|0.49987363",
+          "19808.6136|998.932580|0.49954836",
+          "19834.7356|1001.959683|0.50114613",
+          "19989.0698|1000.821708|0.49998147"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "19953.4773|999.469280|0.49987363",
+          "19808.6136|998.932580|0.49954836",
+          "19834.7356|1001.959683|0.50114613",
+          "19989.0698|1000.821708|0.49998147"
+        ]
+      }
+    },
+    "statistics/erf-of-a-very-large-number": {
+      "engine2": {
+        "lines": ["30|1|0", "1e15|1|0", "1e200|1|0", "-1e308|-1|2"]
+      },
+      "engine3": {
+        "lines": ["30|1|0", "1e15|1|0", "1e200|1|0", "-1e308|-1|2"]
       }
     },
     "structure/if-on-data-drops-comma": {

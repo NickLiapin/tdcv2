@@ -1,6 +1,6 @@
 package io.github.nickliapin.tdc.generators;
 
-import io.github.nickliapin.tdc.lib.Fixed;
+import io.github.nickliapin.tdc.lib.Numbers;
 import io.github.nickliapin.tdc.prng.Prng;
 import java.util.List;
 import java.util.Map;
@@ -160,11 +160,10 @@ public final class Imperfections {
    * touched.
    */
   public static String spikeOf(String text, double factor) {
-    Double n = spikeable(text);
-    if (n == null) {
+    if (spikeable(text) == null) {
       return null;
     }
-    String outlier = keepShape(text, n * factor);
+    String outlier = keepShape(text, factor);
     return outlier.equals(text) ? null : outlier;
   }
 
@@ -212,17 +211,13 @@ public final class Imperfections {
    * a float in Parquet — a third place is a value the declared type never promised. An outlier
    * is meant to be far from the others in VALUE, not in format.
    */
-  private static String keepShape(String original, double spiked) {
+  private static String keepShape(String original, double factor) {
     int dot = original.indexOf('.');
     int places = dot < 0 ? 0 : original.length() - dot - 1;
 
-    // Rounded on the SCALED integer, half away from zero, rather than by handing an arbitrary
-    // product to a host formatter: `round` already means that everywhere else in TDC, and it
-    // is the one rule all five spell the same.
-    double scale = Math.pow(10, places);
-    double scaled = spiked * scale;
-    double rounded = scaled < 0 ? -Math.floor(-scaled + 0.5) : Math.floor(scaled + 0.5);
-    String text = Fixed.toFixed(rounded / scale, places);
+    // Multiplied digit by digit, and rounded once, a half away from zero. A double holds fifteen
+    // digits, so an account number of twenty-five came back as `1.69…e+25`.
+    String text = Accumulate.multiplyText(original, Numbers.toText(factor), places);
 
     // Only a value that was ZERO-PADDED has a width to preserve. `12.89` is five characters
     // wide because the number is, not because the column asked for five.

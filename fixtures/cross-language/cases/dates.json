@@ -332,6 +332,23 @@
         "At Albrecht",
         "AtDay Fr Freitag Freitag, 5. Januar 2024 10:20"
       ]
+    },
+    {
+      "name": "the-last-millisecond-of-the-calendar",
+      "description": "A date is a whole number of milliseconds. C# carried it through a double of seconds, and the last millisecond of a distant year came out one less, or moved the date into the year 10000.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"date\" value=\"9999-12-31T23:59:59.999\" format=\"YYYY-MM-DDTHH:mm:ss.SSS\"/></sequence><sequence name=\"B\"><gen type=\"date\" of=\"A\" plus=\"0d\" format=\"YYYY-MM-DDTHH:mm:ss.SSS\"/></sequence><sequence name=\"C\"><gen type=\"date\" of=\"A\" plus=\"-1s\" format=\"YYYY-MM-DDTHH:mm:ss.SSS\"/></sequence></env><block><line><data>${{A}} ${{B}} ${{C}}</data></line></block></tdc>",
+      "expected": [
+        "9999-12-31T23:59:59.999 9999-12-31T23:59:59.999 9999-12-31T23:59:58.999",
+        "9999-12-31T23:59:59.999 9999-12-31T23:59:59.999 9999-12-31T23:59:58.999"
+      ]
+    },
+    {
+      "name": "a-long-date-where-the-month-stands-before-the-day",
+      "description": "Lithuanian, Basque and Mongolian write the month first in a long date and still in the form that goes with a day: sausio 26 d., urtarrilaren 26a. The month stood in its bare form. Galician printed \"de\" twice: its month table carries the word already.",
+      "config": "<tdc><env count=\"1\" seed=\"s\" local=\"en\"><sequence name=\"Gl\"><gen type=\"date\" value=\"2024-04-07\" format=\"LL\" local=\"gl\"/></sequence><sequence name=\"Lt\"><gen type=\"date\" value=\"2024-01-26\" format=\"LL\" local=\"lt\"/></sequence><sequence name=\"Eu\"><gen type=\"date\" value=\"2024-01-26\" format=\"LL\" local=\"eu\"/></sequence><sequence name=\"Mn\"><gen type=\"date\" value=\"2024-04-07\" format=\"LL\" local=\"mn\"/></sequence><sequence name=\"Bare\"><gen type=\"date\" value=\"2024-01-26\" format=\"YYYY MMMM\" local=\"lt\"/></sequence></env><block><line><data>${{Gl}} | ${{Lt}} | ${{Eu}} | ${{Mn}} | ${{Bare}}</data></line></block></tdc>",
+      "expected": [
+        "7 de abril de 2024 | 2024 m. sausio 26 d. | 2024ko urtarrilaren 26a | 2024 оны дөрөвдүгээр сарын 7 | 2024 sausis"
+      ]
     }
   ]
 }

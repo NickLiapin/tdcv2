@@ -317,6 +317,14 @@ function walk(node: JsepNode, scope: ExprScope, prev?: PrevScope): unknown {
     case 'LogicalExpression': {
       const bin = node as jsep.BinaryExpression;
       const left = walk(bin.left, scope, prev);
+      // The right side is computed only when the left has not settled the answer, so
+      // `V != 0 && 12 % V == 2` never divides by the zero it has just ruled out.
+      if (bin.operator === '&&') {
+        return toBoolean(left) && toBoolean(walk(bin.right, scope, prev));
+      }
+      if (bin.operator === '||') {
+        return toBoolean(left) || toBoolean(walk(bin.right, scope, prev));
+      }
       const right = walk(bin.right, scope, prev);
       return applyBinary(bin.operator, left, right);
     }
@@ -846,10 +854,6 @@ function applyBinary(op: string, left: unknown, right: unknown): unknown {
         (a, b) => a >= b,
         (a, b) => a >= b,
       );
-    case '&&':
-      return toBoolean(left) && toBoolean(right);
-    case '||':
-      return toBoolean(left) || toBoolean(right);
     case '+': {
       const whole = bothWhole(left, right);
       if (whole) return checkedInteger(whole[0] + whole[1]);

@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 
 from ..expr import as_value
 from ..lib import numbers
+from .accumulate import round_text
 
 _NUMERIC = re.compile(r"^\s*[+-]?(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+)?\s*$")
 
@@ -90,9 +91,9 @@ def render(value: object, decimals: int | None, read: ColumnsRead | None = None)
                 "the expression answers infinity — a division by zero, or a number too large "
                 "to hold"
             )
-        if decimals is None:
-            return numbers.to_text(number) if not isinstance(value, int) else str(value)
-        return numbers.to_fixed(number, decimals)
+        if isinstance(value, int):
+            return str(value) if decimals is None else round_text(str(value), decimals)
+        return numbers.to_text(number) if decimals is None else numbers.to_fixed(number, decimals)
     # Text. A formula is allowed to produce it — ``expr="Age > 65 ? senior : adult"`` is a label,
     # and labels are half of what a data-science config builds. ``decimals=`` says nothing about a
     # label, so it is left alone rather than forced through a number.

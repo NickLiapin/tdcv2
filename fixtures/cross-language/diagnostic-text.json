@@ -1684,6 +1684,20 @@
         "hint": "Distributions: normal (mean, sd), lognormal (meanlog, sdlog), exponential (rate), pareto (alpha, xmin), weibull (shape, scale), poisson (lambda), zipf (n, s), gamma (shape, scale), beta (alpha, beta). Optional: decimals, min, max."
       }
     ],
+    "dates-drawings-distributions.json/no-number-between-min-and-max": [
+      {
+        "code": "TDC089",
+        "message": "distribution: no value with decimals=\"0\" lies between min (0.55) and max (0.6)",
+        "hint": "normal takes mean and sd. Optional: decimals, min, max."
+      }
+    ],
+    "dates-drawings-distributions.json/a-gamma-with-an-absurd-shape": [
+      {
+        "code": "TDC089",
+        "message": "distribution \"gamma\": shape 1000001 is too large (max 1000000); for large shapes use distribution=\"normal\" with mean = shape * scale and sd = sqrt(shape) * scale.",
+        "hint": "gamma takes shape and scale. Optional: decimals, min, max."
+      }
+    ],
     "dates.json/from-without-to": [
       {
         "code": "TDC150",
@@ -27569,6 +27583,20 @@
         "code": "TDC225",
         "message": "filter=\"tier == Tier\" can never match — no value \"Tier\" produces is a \"tier\" any member of pool \"Item\" could hold",
         "hint": "\"tier\" is drawn from: 1, 2, 3. \"Tier\" produces: 7, 8. A filter narrows the members a row may draw from, and every row would be left with none."
+      }
+    ],
+    "row-pool.json/a-date-measured-from-a-list-of-the-row": [
+      {
+        "code": "TDC240",
+        "message": "of=\"P.d\" is a field of a pool the row builds, so each cell holds a LIST of dates rather than one date",
+        "hint": "Measure it inside the pool, where a member reads one date: <gen type=\"date\" of=\"d\" plus=\"…\"/>."
+      }
+    ],
+    "row-pool.json/a-date-offset-taken-from-a-list-of-the-row": [
+      {
+        "code": "TDC240",
+        "message": "plus=\"P.n d\" reads \"P.n\", a field of a pool the row builds — each cell holds a LIST of numbers",
+        "hint": "A distance is one number per row. Read a column of the row, or measure inside the pool, where a member reads one number."
       }
     ],
     "running.json/a-running-total-that-does-not-say-what-to-add-up": [

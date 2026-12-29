@@ -37,6 +37,7 @@
 
 import { evaluateValueInScope } from '../expr/index.js';
 import type { ExprScope } from '../expr/evaluate.js';
+import { roundText } from './accumulate.js';
 import { parentRowFilter } from './assemble.js';
 import { sequenceValueAt } from './types.js';
 import type { Sequence, SequenceSpec } from './types.js';
@@ -87,7 +88,7 @@ export function renderFormulaValue(
   read?: ColumnsRead,
 ): string {
   if (typeof value === 'bigint') {
-    return decimals === undefined ? value.toString() : toFixedText(Number(value), decimals);
+    return decimals === undefined ? value.toString() : roundText(value.toString(), decimals);
   }
   if (typeof value === 'boolean') return value ? 'true' : 'false';
   if (typeof value === 'number') {

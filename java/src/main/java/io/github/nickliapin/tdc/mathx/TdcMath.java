@@ -924,6 +924,11 @@ public final class TdcMath {
    * bits, so its square needs 52 and is exact.
    */
   private static double expNegSquare(double x, double dx) {
+    // A number near the end of the range cannot be split: the product overflows. Its square is
+    // past everything `exp` can answer, so it needs no splitting either.
+    if (!(Math.abs(x) < BELL_ENDS)) {
+      return exp(-(x * x));
+    }
     double s = SPLIT * x;
     double hi = s - (s - x);
     double lo = x - hi;

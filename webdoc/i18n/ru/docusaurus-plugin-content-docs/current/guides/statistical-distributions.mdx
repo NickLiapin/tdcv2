@@ -470,6 +470,9 @@ n=300  min=1  max=97`}
 `shape` → пик симметричнее и правее). `scale` (θ) — масштаб. Среднее ≈
 `shape · scale`.
 
+**Ограничение.** `shape` ограничен сверху числом 1 000 000. Дальше гамма не отличается от
+`normal` с `mean` = `shape · scale` и `sd` = корень из `shape`, умноженный на `scale`.
+
 ```xml
 <gen type="number" distribution="gamma" shape="2" scale="1000"/>
 ```

@@ -200,6 +200,14 @@ fn eval(node: &Expr, scope: &dyn Scope) -> EngineResult<V> {
         }
         Expr::Member(dotted) => member_of(dotted, scope),
         Expr::Unary(op, operand) => unary_op(op, &eval(operand, scope)?)?,
+        // The right side is computed only when the left has not settled the answer, so
+        // `V != 0 && 12 % V == 2` never divides by the zero it has just ruled out.
+        Expr::Binary(op, left, right) if op == "&&" => {
+            V::Bool(to_boolean(&eval(left, scope)?) && to_boolean(&eval(right, scope)?))
+        }
+        Expr::Binary(op, left, right) if op == "||" => {
+            V::Bool(to_boolean(&eval(left, scope)?) || to_boolean(&eval(right, scope)?))
+        }
         Expr::Binary(op, left, right) => binary_op(op, &eval(left, scope)?, &eval(right, scope)?)?,
         Expr::Call(name, args) => {
             // `prev` is not an ordinary function and cannot be one: every other one
@@ -634,8 +642,6 @@ fn binary_op(op: &str, left: &V, right: &V) -> EngineResult<V> {
             Some((a, b)) => a >= b,
             None => as_number(left) >= as_number(right),
         }),
-        "&&" => V::Bool(to_boolean(left) && to_boolean(right)),
-        "||" => V::Bool(to_boolean(left) || to_boolean(right)),
         "+" => match both_whole(left, right) {
             Some((a, b)) => V::Int(checked_int(
                 a.checked_add(b),

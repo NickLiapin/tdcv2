@@ -440,6 +440,23 @@
         "[oslo] [b] [r]",
         "[new york] [b] [q]"
       ]
+    },
+    {
+      "name": "a-guard-in-front-of-a-division",
+      "description": "The right side of && is not computed when the left is false, nor the right side of || when the left is true. That is what a guard is for: `N > 0 && 10 % N == 0` stopped the four ports on the row where N is 0, because both sides were computed first.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"N\"><gen type=\"text\" value=\"0,5,3,0\" order=\"sequential\"/></sequence><sequence name=\"And\"><gen type=\"formula\" expr=\"N > 0 && 10 % N == 0\"/></sequence><sequence name=\"Or\"><gen type=\"formula\" expr=\"N == 0 || 10 % N == 1\"/></sequence></env><block><line><data>${{N}}|${{And}}|${{Or}}</data></line></block></tdc>",
+      "expected": [
+        "0|false|true",
+        "5|true|false",
+        "3|false|true",
+        "0|false|true"
+      ]
+    },
+    {
+      "name": "a-guard-in-front-of-an-item-of-a-list",
+      "description": "The same guard before at(): the list has two items on some rows and three on others, and the third is asked for only where it exists.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"L\"><gen type=\"text\" value=\"a-b,a-b-c,c-b\" order=\"sequential\"/></sequence><sequence name=\"Third\"><gen if=\"count(split(L, '-')) > 2 && at(split(L, '-'), 2) == 'c'\" type=\"text\" value=\"yes\"/><gen type=\"text\" value=\"no\"/></sequence></env><block><line><data>${{L}}|${{Third}}</data></line></block></tdc>",
+      "expected": ["a-b|no", "a-b-c|yes", "c-b|no"]
     }
   ]
 }

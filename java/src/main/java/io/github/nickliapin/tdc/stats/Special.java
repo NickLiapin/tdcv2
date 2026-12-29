@@ -67,12 +67,21 @@ public final class Special {
     return x < a + 1 ? gammaSeries(a, x) : 1 - gammaContinuedFraction(a, x);
   }
 
+  /**
+   * How many terms an expansion may take. The number it needs grows with the square root of the
+   * parameter, so a fixed 300 stopped a gamma of shape 20000 half-way and gave a wrong value.
+   */
+  private static int maxTerms(double parameter) {
+    return MAX_ITER + (int) Math.floor(10 * Math.sqrt(Math.min(parameter, 1e8)));
+  }
+
   private static double gammaSeries(double a, double x) {
     double gln = lgamma(a);
     double ap = a;
     double sum = 1 / a;
     double del = sum;
-    for (int n = 0; n < MAX_ITER; n++) {
+    int terms = maxTerms(a);
+    for (int n = 0; n < terms; n++) {
       ap += 1;
       del *= x / ap;
       sum += del;
@@ -90,7 +99,8 @@ public final class Special {
     double c = 1 / FPMIN;
     double d = 1 / b;
     double h = d;
-    for (int i = 1; i < MAX_ITER; i++) {
+    int terms = maxTerms(a);
+    for (int i = 1; i < terms; i++) {
       double an = -i * (i - a);
       b += 2;
       d = an * d + b;
@@ -138,8 +148,9 @@ public final class Special {
     }
     d = 1 / d;
     double h = d;
-    for (int m = 1; m < MAX_ITER; m++) {
-      int m2 = 2 * m;
+    int terms = maxTerms(Math.max(a, b));
+    for (int m = 1; m < terms; m++) {
+      double m2 = 2.0 * m;
       double aa = m * (b - m) * x / ((qam + m2) * (a + m2));
       d = 1 + aa * d;
       if (Math.abs(d) < FPMIN) {
@@ -179,6 +190,10 @@ public final class Special {
     double lo = 0;
     for (int i = 0; i < BISECTION_ITER; i++) {
       double mid = (lo + hi) / 2;
+      // Neighbouring doubles: the answer is `mid`, and no further step moves it.
+      if (mid == lo || mid == hi) {
+        break;
+      }
       if (gammaP(a, mid) < u) {
         lo = mid;
       } else {
@@ -194,6 +209,10 @@ public final class Special {
     double hi = 1;
     for (int i = 0; i < BISECTION_ITER; i++) {
       double mid = (lo + hi) / 2;
+      // Neighbouring doubles: the answer is `mid`, and no further step moves it.
+      if (mid == lo || mid == hi) {
+        break;
+      }
       if (betaI(mid, a, b) < u) {
         lo = mid;
       } else {

@@ -92,7 +92,8 @@ def summarize(diagnostics: list[Diagnostic]) -> str:
     """
     if not diagnostics:
         return "TDC: unknown error"
-    first = diagnostics[0]
+    # The first ERROR: a warning that stands above it is not what stopped the run.
+    first = next((d for d in diagnostics if d.severity is Severity.ERROR), diagnostics[0])
     if len(diagnostics) == 1:
         return f"{first.severity}: {first.message} (line {first.line}, col {first.column + 1})"
 

@@ -282,15 +282,38 @@ pub fn keep_parts(value: PlainDateTime, parts: usize) -> PlainDateTime {
     }
 }
 
+/// Where `letter` first stands outside `[literal text]`.
+fn index_outside(format: &str, letter: char) -> Option<usize> {
+    let mut literal = false;
+    for (i, ch) in format.char_indices() {
+        match ch {
+            '[' => literal = true,
+            ']' => literal = false,
+            _ if !literal && ch == letter => return Some(i),
+            _ => {}
+        }
+    }
+    None
+}
+
+/// Does a locale's long date print the month and then the day, as Lithuanian does?
+fn month_leads(long_date: &str) -> bool {
+    match (index_outside(long_date, 'M'), index_outside(long_date, 'D')) {
+        (Some(month), Some(day)) => month < day,
+        _ => false,
+    }
+}
+
 pub fn format(value: PlainDateTime, pattern: Option<&str>, locale_name: Option<&str>) -> String {
     let locale = locales::resolve(locale_name);
     let expanded = expand(pattern.unwrap_or("L"), locale);
     let chars: Vec<char> = expanded.chars().collect();
 
     let mut result = String::new();
-    // Whether a day-of-month token has already been rendered; `MMMM` reads it to
-    // pick between the month's two forms. See `render`.
-    let mut after_day = false;
+    // Whether the month stands beside a day: one already rendered, or, in a locale
+    // whose own long date puts the month first, one anywhere in the format. `MMMM`
+    // reads it to pick between the month's two forms. See `render`.
+    let mut beside_day = month_leads(locale.formats[1]) && index_outside(&expanded, 'D').is_some();
     let mut i = 0;
     while i < chars.len() {
         if chars[i] == '[' {
@@ -312,9 +335,9 @@ pub fn format(value: PlainDateTime, pattern: Option<&str>, locale_name: Option<&
 
         match TOKENS.iter().find(|t| starts_at(&chars, i, t)) {
             Some(token) => {
-                result.push_str(&render(token, value, locale, after_day));
+                result.push_str(&render(token, value, locale, beside_day));
                 if *token == "D" || *token == "DD" {
-                    after_day = true;
+                    beside_day = true;
                 }
                 i += token.chars().count();
             }
@@ -391,7 +414,7 @@ fn expand(pattern: &str, locale: &DateLocale) -> String {
     out
 }
 
-/// `after_day` — whether a day-of-month token has already been rendered.
+/// `beside_day` — whether the month stands in a date rather than on its own.
 ///
 /// Half the world writes the month differently depending on whether a day number
 /// stands beside it. Russian says `январь` alone and `15 января 2026` in a date;
@@ -406,18 +429,21 @@ fn expand(pattern: &str, locale: &DateLocale) -> String {
 ///   MMMM D, YYYY      -> standalone  English
 ///   YYYY. MMMM D.     -> standalone  Hungarian, which wants the nominative
 ///   dddd, D MMMM YYYY -> in-date     `dddd` is a weekday, not a day number
-fn render(token: &str, v: PlainDateTime, locale: &DateLocale, after_day: bool) -> String {
+///
+/// A locale whose own long date puts the month BEFORE the day (Lithuanian
+/// `2024 m. sausio 5 d.`) takes the in-date form whenever the format holds a day.
+fn render(token: &str, v: PlainDateTime, locale: &DateLocale, beside_day: bool) -> String {
     let month = (v.month - 1).clamp(0, 11) as usize;
     match token {
         "YYYY" => pad(v.year, 4),
         "YY" => pad(v.year % 100, 2),
         "MMMM" => match locale.months_in_date {
-            Some(in_date) if after_day => in_date[month].to_string(),
+            Some(in_date) if beside_day => in_date[month].to_string(),
             _ => locale.months[month].to_string(),
         },
         // The same rule one size down: Russian writes `март` alone and `15 мар.` in a date.
         "MMM" => match locale.months_short_in_date {
-            Some(in_date) if after_day => in_date[month].to_string(),
+            Some(in_date) if beside_day => in_date[month].to_string(),
             _ => locale.months_short[month].to_string(),
         },
         "MM" => pad(v.month, 2),

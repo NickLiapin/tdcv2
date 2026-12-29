@@ -80,7 +80,16 @@ pub fn parse(attrs: &BTreeMap<String, String>) -> EngineResult<Spec> {
     if let (Some(min), Some(max)) = (min, max) {
         if min > max {
             return invalid(&format!(
-                "distribution: min ({}) must be <= max ({})",
+                "distribution: min ({}) must be ≤ max ({})",
+                numbers::to_text(min),
+                numbers::to_text(max)
+            ));
+        }
+        let lowest = round_inside(min, decimals, Some(min), None);
+        if lowest.parse::<f64>().unwrap_or(min) > max {
+            return invalid(&format!(
+                "distribution: no value with decimals=\"{decimals}\" lies between min ({}) and \
+                 max ({})",
                 numbers::to_text(min),
                 numbers::to_text(max)
             ));
@@ -119,7 +128,7 @@ pub fn parse(attrs: &BTreeMap<String, String>) -> EngineResult<Spec> {
         }
         "gamma" => {
             draws = 1;
-            params.insert("shape".into(), positive(attrs, "shape", &dist)?);
+            params.insert("shape".into(), gamma_shape(attrs)?);
             params.insert("scale".into(), positive(attrs, "scale", &dist)?);
         }
         "beta" => {
@@ -185,7 +194,7 @@ pub fn sample(spec: &Spec, uniforms: &[f64]) -> f64 {
     }
 }
 
-pub fn format(x: f64, spec: &Spec) -> String {
+pub fn format(x: f64, spec: &Spec) -> EngineResult<String> {
     let mut v = x;
     if let Some(min) = spec.min {
         v = v.max(min);
@@ -193,7 +202,36 @@ pub fn format(x: f64, spec: &Spec) -> String {
     if let Some(max) = spec.max {
         v = v.min(max);
     }
-    numbers::to_fixed(v, spec.decimals)
+    if !v.is_finite() {
+        return invalid(&format!(
+            "distribution \"{}\": a value came out past the range a number can hold. \
+             Set min and max, or choose milder parameters.",
+            spec.name
+        ));
+    }
+    Ok(round_inside(v, spec.decimals, spec.min, spec.max))
+}
+
+/// Round to `decimals`, staying inside `[min, max]`: rounding 0.125 to two places gives 0.13,
+/// which is past `max="0.125"`, so the number printed is the one before it.
+fn round_inside(v: f64, decimals: usize, min: Option<f64>, max: Option<f64>) -> String {
+    let text = numbers::to_fixed(v, decimals);
+    let printed = text.parse::<f64>().unwrap_or(v);
+    if max.is_some_and(|max| printed > max) {
+        return step_by(text, -1, decimals);
+    }
+    if min.is_some_and(|min| printed < min) {
+        return step_by(text, 1, decimals);
+    }
+    text
+}
+
+/// The neighbour of a printed number, one unit of its last decimal place away.
+fn step_by(text: String, units: i128, decimals: usize) -> String {
+    match text.replace('.', "").parse::<i128>() {
+        Ok(whole) => numbers::with_point(whole + units, decimals),
+        Err(_) => text,
+    }
 }
 
 /// A standard normal deviate by Box–Muller, from two uniforms in (0,1).
@@ -313,6 +351,22 @@ fn required(attrs: &BTreeMap<String, String>, key: &str, dist: &str) -> EngineRe
             "distribution \"{dist}\": \"{key}\" is required and must be a number"
         )),
     }
+}
+
+/// The work per value grows with the square root of `shape`; past this a gamma is a normal.
+const GAMMA_MAX_SHAPE: f64 = 1_000_000.0;
+
+fn gamma_shape(attrs: &BTreeMap<String, String>) -> EngineResult<f64> {
+    let shape = positive(attrs, "shape", "gamma")?;
+    if shape > GAMMA_MAX_SHAPE {
+        return invalid(&format!(
+            "distribution \"gamma\": shape {} is too large (max {}); for large shapes use \
+             distribution=\"normal\" with mean = shape * scale and sd = sqrt(shape) * scale.",
+            numbers::to_text(shape),
+            GAMMA_MAX_SHAPE as i64
+        ));
+    }
+    Ok(shape)
 }
 
 fn positive(attrs: &BTreeMap<String, String>, key: &str, dist: &str) -> EngineResult<f64> {

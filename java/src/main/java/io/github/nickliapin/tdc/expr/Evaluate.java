@@ -244,7 +244,16 @@ public final class Evaluate {
       return unary(u.op(), eval(u.operand(), scope));
     }
     if (node instanceof Expr.Binary b) {
-      return binary(b.op(), eval(b.left(), scope), eval(b.right(), scope));
+      Object left = eval(b.left(), scope);
+      // The right side is computed only when the left has not settled the answer, so
+      // `V != 0 && 12 % V == 2` never divides by the zero it has just ruled out.
+      if ("&&".equals(b.op())) {
+        return toBoolean(left) && toBoolean(eval(b.right(), scope));
+      }
+      if ("||".equals(b.op())) {
+        return toBoolean(left) || toBoolean(eval(b.right(), scope));
+      }
+      return binary(b.op(), left, eval(b.right(), scope));
     }
     throw new IllegalStateException("unhandled node " + node);
   }
@@ -303,8 +312,6 @@ public final class Evaluate {
         long[] w = bothWhole(left, right);
         yield w == null ? asNumber(left) >= asNumber(right) : w[0] >= w[1];
       }
-      case "&&" -> toBoolean(left) && toBoolean(right);
-      case "||" -> toBoolean(left) || toBoolean(right);
       // `+` adds when either side is already a number and joins otherwise, as in JavaScript.
       case "+" -> {
         long[] w = bothWhole(left, right);

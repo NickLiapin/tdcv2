@@ -22,7 +22,7 @@
  */
 
 import { betaIInv, gammaPInv } from './special.js';
-import { toFixedText } from '../lib/fixed.js';
+import { toFixedText, withPoint } from '../lib/fixed.js';
 import * as TdcMath from '../math/tdc-math.js';
 
 interface Base {
@@ -133,7 +133,35 @@ export function formatSample(x: number, spec: DistributionSpec): string {
   let v = x;
   if (spec.min !== undefined) v = Math.max(spec.min, v);
   if (spec.max !== undefined) v = Math.min(spec.max, v);
-  return toFixedText(v, spec.decimals);
+  if (!Number.isFinite(v)) {
+    throw new Error(
+      `distribution "${spec.name}": a value came out past the range a number can hold. ` +
+        'Set min and max, or choose milder parameters.',
+    );
+  }
+  return roundInside(v, spec.decimals, spec.min, spec.max);
+}
+
+/**
+ * Round to `decimals`, staying inside `[min, max]`: rounding 0.125 to two places gives 0.13, which
+ * is past `max="0.125"`, so the number printed is the one before it.
+ */
+function roundInside(
+  v: number,
+  decimals: number,
+  min: number | undefined,
+  max: number | undefined,
+): string {
+  const text = toFixedText(v, decimals);
+  const printed = Number(text);
+  if (max !== undefined && printed > max) return stepBy(text, -1n, decimals);
+  if (min !== undefined && printed < min) return stepBy(text, 1n, decimals);
+  return text;
+}
+
+/** The neighbour of a printed number, one unit of its last decimal place away. */
+function stepBy(text: string, units: bigint, decimals: number): string {
+  return withPoint(String(BigInt(text.replace('.', '')) + units), decimals);
 }
 
 /**
@@ -149,6 +177,16 @@ export function parseDistribution(attrs: Record<string, string | undefined>): Di
   const max = parseOptNum(attrs['max'], 'max');
   if (min !== undefined && max !== undefined && min > max) {
     throw new Error(`distribution: min (${String(min)}) must be ≤ max (${String(max)})`);
+  }
+  if (
+    min !== undefined &&
+    max !== undefined &&
+    Number(roundInside(min, decimals, min, undefined)) > max
+  ) {
+    throw new Error(
+      `distribution: no value with decimals="${String(decimals)}" lies between min ` +
+        `(${String(min)}) and max (${String(max)})`,
+    );
   }
   const clip = {
     ...(min !== undefined ? { min } : {}),
@@ -213,7 +251,7 @@ export function parseDistribution(attrs: Record<string, string | undefined>): Di
       return {
         name,
         draws: 1,
-        shape: requirePositive(attrs, 'shape', name),
+        shape: requireGammaShape(attrs),
         scale: requirePositive(attrs, 'scale', name),
         decimals,
         ...clip,
@@ -241,6 +279,22 @@ export function parseDistribution(attrs: Record<string, string | undefined>): Di
  * is the standard approximation anyway.
  */
 const POISSON_MAX_LAMBDA = 700;
+
+/** The work per value grows with the square root of `shape`; past this a gamma is a normal. */
+const GAMMA_MAX_SHAPE = 1_000_000;
+
+function requireGammaShape(attrs: Record<string, string | undefined>): number {
+  const shape = requirePositive(attrs, 'shape', 'gamma');
+  if (shape > GAMMA_MAX_SHAPE) {
+    throw new Error(
+      `distribution "gamma": shape ${String(shape)} is too large (max ${String(
+        GAMMA_MAX_SHAPE,
+      )}); for large shapes use distribution="normal" with mean = shape * scale and ` +
+        'sd = sqrt(shape) * scale.',
+    );
+  }
+  return shape;
+}
 
 /** Guard against an absurd rank count exhausting memory. */
 const ZIPF_MAX_N = 10_000_000;

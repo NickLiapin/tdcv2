@@ -46,7 +46,12 @@ public final class TdcDiagnosticException extends IllegalArgumentException {
     if (diagnostics.isEmpty()) {
       return "TDC: unknown error";
     }
-    Diagnostic first = diagnostics.get(0);
+    // The first ERROR: a warning that stands above it is not what stopped the run.
+    Diagnostic first =
+        diagnostics.stream()
+            .filter(d -> d.severity() == Diagnostic.Severity.ERROR)
+            .findFirst()
+            .orElse(diagnostics.get(0));
     if (diagnostics.size() == 1) {
       return first.severity()
           + ": "

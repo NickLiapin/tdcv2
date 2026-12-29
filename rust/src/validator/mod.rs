@@ -4927,6 +4927,26 @@ impl Validator {
             );
         }
 
+        // So is a field of a pool the row builds, with one member as with ten. The
+        // run read the first member's TEXT when there was one, and a date printed
+        // without its time was measured from midnight.
+        if self.is_row_pool_field(&of) {
+            let field = of.split_once('.').map_or("", |(_, field)| field);
+            let hint = format!(
+                "Measure it inside the pool, where a member reads one date: <gen type=\"date\" \
+                 of=\"{field}\" plus=\"…\"/>."
+            );
+            self.error(
+                "TDC240",
+                format!(
+                    "of=\"{of}\" is a field of a pool the row builds, so each cell holds a LIST of \
+                     dates rather than one date"
+                ),
+                &hint,
+                gen.at("of"),
+            );
+        }
+
         let declared = self.declared_above_listing();
         if !of.is_empty() && !declared.contains(&of) {
             let hint = if declared.is_empty() {
@@ -4957,6 +4977,15 @@ impl Validator {
         self.lists.in_reach(name, pool, sees_row)
     }
 
+    /// Is `name` a field, declared above, of a pool built inside the rows?
+    fn is_row_pool_field(&self, name: &str) -> bool {
+        name.split_once('.').is_some_and(|(pool, field)| {
+            self.row_pools
+                .get(pool)
+                .is_some_and(|info| info.fields.iter().any(|f| f == field))
+        }) && self.declared_above_listing().iter().any(|n| n == name)
+    }
+
     /// `plus="Dur m"` reads a column, and the same two rules hold for it as for
     /// `of=`: it has to exist ABOVE this one, since the offset is built in
     /// declaration order, and it has to hold one number per row rather than a
@@ -4970,6 +4999,19 @@ impl Validator {
                 ),
                 "A distance is one number per row. Drop repeat= on that column, or read another \
                  one.",
+                gen.at("plus"),
+            );
+            return;
+        }
+        if self.is_row_pool_field(column) {
+            self.error(
+                "TDC240",
+                format!(
+                    "plus=\"{plus}\" reads \"{column}\", a field of a pool the row builds — each cell \
+                     holds a LIST of numbers"
+                ),
+                "A distance is one number per row. Read a column of the row, or measure inside the \
+                 pool, where a member reads one number.",
                 gen.at("plus"),
             );
             return;

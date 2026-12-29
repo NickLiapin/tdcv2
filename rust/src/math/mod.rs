@@ -919,6 +919,11 @@ const ERFC_DEPTH: i32 = 160;
 /// 6e-14 — four hundred ulp. The high part keeps 26 significant bits, so its
 /// square needs 52 and is exact.
 fn exp_neg_square(x: f64, dx: f64) -> f64 {
+    // A number near the end of the range cannot be split: the product overflows. Its square is
+    // past everything `exp` can answer, so it needs no splitting either.
+    if x.is_nan() || x.abs() >= BELL_ENDS {
+        return exp(-(x * x));
+    }
     let s = SPLIT * x;
     let hi = s - (s - x);
     let lo = x - hi;

@@ -112,6 +112,31 @@ function formatFixed(value: bigint, scale: number): string {
   return `${negative ? '-' : ''}${whole}.${fraction}`;
 }
 
+/** `value` at `scale`, written with `places` decimals: a half goes away from zero. */
+function formatAt(value: bigint, scale: number, places: number): string {
+  if (scale <= places) return formatFixed(rescale({ value, scale }, places), places);
+  const unit = 10n ** BigInt(scale - places);
+  const kept = ((value < 0n ? -value : value) + unit / 2n) / unit;
+  return formatFixed(value < 0n ? -kept : kept, places);
+}
+
+/**
+ * A number's text rounded to `places` decimals, exactly.
+ *
+ * `Number(text).toFixed(places)` rounds the double nearest to the text instead: `1.005` lost its
+ * half and came out `1.00`, and 9007199254740993 came out as its even neighbour.
+ */
+export function roundText(text: string, places: number): string {
+  const n = parseFixed(text);
+  return formatAt(n.value, n.scale, places);
+}
+
+/** The product of two numbers' texts, rounded once, to `places` decimals. */
+export function multiplyText(text: string, by: string, places: number): string {
+  const [a, b] = [parseFixed(text), parseFixed(by)];
+  return formatAt(a.value * b.value, a.scale + b.scale, places);
+}
+
 /**
  * Turn a list into its running accumulation.
  *

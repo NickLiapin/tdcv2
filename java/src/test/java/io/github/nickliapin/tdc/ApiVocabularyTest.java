@@ -1,6 +1,7 @@
 package io.github.nickliapin.tdc;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
 /**
@@ -103,6 +105,20 @@ final class ApiVocabularyTest {
               }));
     }
     return tests;
+  }
+
+  @Test
+  void anExceptionNamesTheFirstError() throws IOException {
+    JsonNode rule =
+        new ObjectMapper().readTree(Files.readString(FIXTURE)).get("anExceptionNamesTheFirstError");
+    String config = rule.get("config").asText();
+    String message =
+        assertThrows(
+                RuntimeException.class,
+                () -> TDC.options().configString(config).build().toString())
+            .getMessage();
+    assertTrue(message.contains(rule.get("message").asText()), message);
+    assertFalse(message.contains(rule.get("notInTheMessage").asText()), message);
   }
 
   @TestFactory

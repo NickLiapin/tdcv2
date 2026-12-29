@@ -26,6 +26,7 @@ import { checkGenHttp, type HttpCheckContext } from './http.js';
 import type { ListNames } from './list-names.js';
 import { checkGenNumber } from './number.js';
 import { checkGenRegex, type RegexValidationContext } from './regex.js';
+import { fieldsOfRowPools, type RowPoolInfo } from './row-pool.js';
 import { checkGenRunning } from './running.js';
 import { checkGenStat } from './stat.js';
 import { checkGenSymbol } from './symbol.js';
@@ -59,6 +60,8 @@ export type GenTypeCtx = FileValidationContext &
     readonly rowColumns?: readonly string[] | undefined;
     /** Names that are lists — a repeating sequence, a per-row pool's field. */
     readonly listColumns?: ReadonlySet<string> | undefined;
+    /** The pools the row builds (`per="row"`, `per="Day"`, `renew=`), by name. */
+    readonly rowPools?: ReadonlyMap<string, RowPoolInfo> | undefined;
     readonly locale: string;
     /** The `<pool>` whose members are being walked, if any. */
     readonly currentPool?: string | undefined;
@@ -224,6 +227,7 @@ export function checkGenByType(
         ctx.diagnostics,
         ctx.locale,
         ctx.lists.inReach(ctx.currentPool, ctx.rowColumns !== undefined),
+        fieldsOfRowPools(ctx.rowPools),
       );
       break;
     case 'timeseries':

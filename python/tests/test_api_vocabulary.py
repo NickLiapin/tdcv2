@@ -69,3 +69,10 @@ def test_every_column_reaches_every_reader(config: str) -> None:
     assert [row.to_dict() for row in tdc.to_array()] == EVERY["rows"]
     assert [row.to_dict() for row in tdc.iterate()] == EVERY["rows"]
     assert [tdc.get_at(i).to_dict() for i in range(tdc.count)] == EVERY["rows"]
+
+
+def test_an_exception_names_the_first_error() -> None:
+    rule = DOC["anExceptionNamesTheFirstError"]
+    with pytest.raises(Exception, match=re.escape(rule["message"])) as raised:
+        TDC(config_string=rule["config"]).to_string()
+    assert rule["notInTheMessage"] not in str(raised.value)

@@ -4732,7 +4732,7 @@ fn distributed(
         result.push(distribution::format(
             distribution::sample(&spec, &uniforms),
             &spec,
-        ));
+        )?);
     }
     Ok(result)
 }

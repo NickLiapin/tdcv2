@@ -130,7 +130,7 @@ split, so 50 rows give 30 and 20, 250 rows give 150 and 100, and 1,000,000 rows 
 
 Shares that are multiples of five are exact in every 20 rows. Other whole-number percents,
 such as `percent="37,63"`, are exact in every 100, and inside the hundred, after every ten
-rows, they are about one row off, two at the most.
+rows, they are about one row off, always less than three.
 
 ### Shares that don't divide evenly
 

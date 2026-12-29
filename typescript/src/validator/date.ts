@@ -37,6 +37,7 @@ export function checkGenDate(
   diagnostics: Diagnostic[],
   envLocale = '',
   repeating: readonly string[] = [],
+  pooled: ReadonlySet<string> = new Set(),
 ): void {
   const attrs = gen.attr();
   const attrMap = extractAttrs(attrs);
@@ -47,7 +48,7 @@ export function checkGenDate(
   // how a draw is bounded, so it would be a second complaint about the same
   // attribute, naming a rule that no longer applies to it.
   if ((attrMap['of'] ?? '').trim() !== '') {
-    checkGenDateOffset(gen, declaredAbove, diagnostics, repeating);
+    checkGenDateOffset(gen, declaredAbove, diagnostics, repeating, pooled);
     return;
   }
   checkDateCommonAttrs(attrs, diagnostics);

@@ -203,3 +203,23 @@ fn record_of(row: &Value) -> BTreeMap<String, String> {
         })
         .collect()
 }
+
+#[test]
+fn an_exception_names_the_first_error() {
+    let fixture = common::read_fixture("api.json");
+    let rule = fixture
+        .get("anExceptionNamesTheFirstError")
+        .expect("api.json has the first-error rule");
+    let text = |key: &str| match rule.get(key) {
+        Some(Value::String(s)) => s.clone(),
+        _ => panic!("the rule has no {key}"),
+    };
+    match Tdc::from_string(text("config")) {
+        Ok(_) => panic!("a config with an error was handed out"),
+        Err(e) => {
+            let message = e.to_string();
+            assert!(message.contains(&text("message")), "{message}");
+            assert!(!message.contains(&text("notInTheMessage")), "{message}");
+        }
+    }
+}

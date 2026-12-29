@@ -47,6 +47,15 @@ export interface RowPoolInfo {
   readonly listFields: ReadonlySet<string>;
 }
 
+/** Every field of those pools as the row names it, `Lines.qty` — each of them a list there. */
+export function fieldsOfRowPools(
+  pools: ReadonlyMap<string, RowPoolInfo> | undefined,
+): ReadonlySet<string> {
+  return new Set(
+    [...(pools ?? [])].flatMap(([pool, info]) => info.fields.map((field) => `${pool}.${field}`)),
+  );
+}
+
 /** True for a `<pool>` element that declares how long it lives. */
 export function isRowPoolNode(node: OpenCloseElementContext): boolean {
   return declaresLifetime(extractAttrs(node.attr()));

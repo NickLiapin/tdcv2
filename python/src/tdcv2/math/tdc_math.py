@@ -823,6 +823,10 @@ def _exp_neg_square(x: float, dx: float) -> float:
     the result drifts by about 6e-14 — four hundred ulp. The high part keeps 26 significant bits, so
     its square needs 52 and is exact.
     """
+    # A number near the end of the range cannot be split: the product overflows. Its square is past
+    # everything exp can answer, so it needs no splitting either.
+    if not abs(x) < _BELL_ENDS:
+        return exp(-(x * x))
     s = _SPLIT * x
     hi = s - (s - x)
     lo = x - hi

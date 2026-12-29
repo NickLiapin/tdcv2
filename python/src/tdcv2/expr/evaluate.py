@@ -167,7 +167,14 @@ def _eval(node: Node, scope: _Scope):
     if isinstance(node, Unary):
         return _unary(node.op, _eval(node.operand, scope))
     if isinstance(node, Binary):
-        return _binary(node.op, _eval(node.left, scope), _eval(node.right, scope))
+        left = _eval(node.left, scope)
+        # The right side is computed only when the left has not settled the answer, so
+        # `V != 0 && 12 % V == 2` never divides by the zero it has just ruled out.
+        if node.op == "&&":
+            return to_boolean(left) and to_boolean(_eval(node.right, scope))
+        if node.op == "||":
+            return to_boolean(left) or to_boolean(_eval(node.right, scope))
+        return _binary(node.op, left, _eval(node.right, scope))
     if isinstance(node, Call):
         # `prev` is not an ordinary function and cannot be one: every other one here
         # receives its arguments already evaluated, so `prev(RR, 700)` would be handed
@@ -640,10 +647,6 @@ def _binary(op: str, left, right):
         if whole:
             return whole[0] >= whole[1]
         return not _lt(as_number(left), as_number(right)) and not _nan(left, right)
-    if op == "&&":
-        return to_boolean(left) and to_boolean(right)
-    if op == "||":
-        return to_boolean(left) or to_boolean(right)
     if op == "+":
         if whole:
             return _checked_int(whole[0] + whole[1])

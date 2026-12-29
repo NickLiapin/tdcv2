@@ -81,12 +81,20 @@ pub fn gamma_p(a: f64, x: f64) -> f64 {
     }
 }
 
+/// How many terms an expansion may take.
+///
+/// The number it needs grows with the square root of the parameter, so a fixed 300 stopped a gamma
+/// of shape 20000 half-way and gave a wrong value.
+fn max_terms(parameter: f64) -> usize {
+    MAX_ITER + (10.0 * parameter.min(1e8).sqrt()).floor() as usize
+}
+
 fn gamma_series(a: f64, x: f64) -> f64 {
     let gln = log_gamma(a);
     let mut ap = a;
     let mut sum = 1.0 / a;
     let mut del = sum;
-    for _ in 0..MAX_ITER {
+    for _ in 0..max_terms(a) {
         ap += 1.0;
         del *= x / ap;
         sum += del;
@@ -104,7 +112,7 @@ fn gamma_continued_fraction(a: f64, x: f64) -> f64 {
     let mut c = 1.0 / FP_MIN;
     let mut d = 1.0 / b;
     let mut h = d;
-    for i in 1..MAX_ITER {
+    for i in 1..max_terms(a) {
         let an = -(i as f64) * (i as f64 - a);
         b += 2.0;
         d = an * d + b;
@@ -158,7 +166,7 @@ fn beta_continued_fraction(a: f64, b: f64, x: f64) -> f64 {
     d = 1.0 / d;
     let mut h = d;
 
-    for m in 1..MAX_ITER {
+    for m in 1..max_terms(a.max(b)) {
         let m = m as f64;
         let m2 = 2.0 * m;
         let mut aa = m * (b - m) * x / ((qam + m2) * (a + m2));
@@ -202,6 +210,10 @@ pub fn gamma_p_inv(a: f64, u: f64) -> f64 {
     let mut lo = 0.0;
     for _ in 0..BISECTION_ITER {
         let mid = (lo + hi) / 2.0;
+        // Neighbouring doubles: the answer is `mid`, and no further step moves it.
+        if mid == lo || mid == hi {
+            break;
+        }
         if gamma_p(a, mid) < u {
             lo = mid;
         } else {
@@ -217,6 +229,10 @@ pub fn beta_i_inv(a: f64, b: f64, u: f64) -> f64 {
     let mut hi = 1.0;
     for _ in 0..BISECTION_ITER {
         let mid = (lo + hi) / 2.0;
+        // Neighbouring doubles: the answer is `mid`, and no further step moves it.
+        if mid == lo || mid == hi {
+            break;
+        }
         if beta_i(mid, a, b) < u {
             lo = mid;
         } else {

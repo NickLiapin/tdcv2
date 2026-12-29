@@ -225,5 +225,11 @@
         "T": "-end"
       }
     ]
+  },
+  "anExceptionNamesTheFirstError": {
+    "description": "A config can be refused with a warning standing above the error. The one-line text of the exception names the error, because the warning is not what stopped the run; three of the five used to name whatever came first. The words around it differ by language, so only the error's own message is compared.",
+    "config": "<tdc><env count=\"11\" seed=\"a\"><sequence name=\"A\"><gen type=\"text\" value=\"a,b\" percent=\"6,94\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"a,b\" percent=\"60,60\"/></sequence></env><block><line><data>${{A}}${{B}}</data></line></block></tdc>",
+    "message": "percent values sum to 120, expected <= 100",
+    "notInTheMessage": "fewer than one"
   }
 }

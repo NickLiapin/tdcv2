@@ -204,12 +204,12 @@ public static class Imperfections
     /// </remarks>
     public static string? SpikeOf(string? text, double factor)
     {
-        if (text is null || Spikeable(text) is not double n)
+        if (text is null || Spikeable(text) is null)
         {
             return null;
         }
 
-        string outlier = KeepShape(text, n * factor);
+        string outlier = KeepShape(text, factor);
         return outlier == text ? null : outlier;
     }
 
@@ -224,18 +224,14 @@ public static class Imperfections
     /// decimals is typed a float in Parquet — a third place is a value the declared type never
     /// promised. An outlier is meant to be far from the others in VALUE, not in format.
     /// </remarks>
-    private static string KeepShape(string original, double spiked)
+    private static string KeepShape(string original, double factor)
     {
         int dot = original.IndexOf('.');
         int places = dot < 0 ? 0 : original.Length - dot - 1;
 
-        // Rounded on the SCALED integer, half away from zero, rather than by handing an
-        // arbitrary product to a host formatter: `round` already means that everywhere else in
-        // TDC, and it is the one rule all five spell the same.
-        double scale = Math.Pow(10, places);
-        double scaled = spiked * scale;
-        double rounded = scaled < 0 ? -Math.Floor(-scaled + 0.5) : Math.Floor(scaled + 0.5);
-        string text = Stats.Distribution.ToFixed(rounded / scale, places);
+        // Multiplied digit by digit, and rounded once, a half away from zero. A double holds
+        // fifteen digits, so an account number of twenty-five came back as `1.69…e+25`.
+        string text = Accumulate.MultiplyText(original, Stats.Numbers.ToText(factor), places);
 
         // Only a value that was ZERO-PADDED has a width to preserve. `12.89` is five
         // characters wide because the number is, not because the column asked for five.

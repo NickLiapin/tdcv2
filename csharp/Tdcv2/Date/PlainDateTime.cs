@@ -47,7 +47,9 @@ public static class Calendar
     {
         var utc = new DateTime(
             v.Year, v.Month, v.Day, v.Hour, v.Minute, v.Second, v.Millisecond, DateTimeKind.Utc);
-        return (long)(utc - DateTime.UnixEpoch).TotalMilliseconds;
+        // In ticks, which are whole: TotalMilliseconds is a double, and far from 1970 it lands a
+        // hair under the millisecond and the cast drops it.
+        return (utc.Ticks - DateTime.UnixEpoch.Ticks) / TimeSpan.TicksPerMillisecond;
     }
 
     /// <summary>The first millisecond of year 1, where <see cref="DateTime"/> starts.</summary>
@@ -75,7 +77,7 @@ public static class Calendar
             return BeyondTheYears(ms);
         }
 
-        DateTime t = DateTime.UnixEpoch.AddMilliseconds(ms);
+        DateTime t = DateTime.UnixEpoch.AddTicks(ms * TimeSpan.TicksPerMillisecond);
         return new PlainDateTime(
             t.Year, t.Month, t.Day, t.Hour, t.Minute, t.Second, t.Millisecond);
     }

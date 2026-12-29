@@ -41,7 +41,7 @@
  * is printed, because a mean that quietly lost digits is worse than an ugly one.
  */
 
-import { accumulateColumn, isNumberText } from './accumulate.js';
+import { accumulateColumn, isNumberText, roundText } from './accumulate.js';
 import * as TdcMath from '../math/tdc-math.js';
 import { sequenceValueAt } from './types.js';
 import type { Sequence, SequenceSpec } from './types.js';
@@ -127,7 +127,7 @@ export function statisticOf(
     // exit 0, while `count` beside them was right.
     const running = accumulateColumn(present, op, undefined, undefined);
     const last = running[running.length - 1] ?? '';
-    return decimals === undefined ? last : fixed(Number(last), decimals);
+    return decimals === undefined ? last : roundText(last, decimals);
   }
 
   const numbers = present.map((v) => Number(v));

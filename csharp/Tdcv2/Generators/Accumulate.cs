@@ -229,6 +229,38 @@ internal static class Accumulate
         return scale < 0 ? (value * BigInteger.Pow(10, -scale), 0) : (value, scale);
     }
 
+    /// <summary>The number at <paramref name="places"/> decimals: a half goes away from zero.</summary>
+    private static string FormatAt(BigInteger value, int scale, int places)
+    {
+        if (scale <= places)
+        {
+            return FormatFixed(value * BigInteger.Pow(10, places - scale), places);
+        }
+
+        BigInteger unit = BigInteger.Pow(10, scale - places);
+        BigInteger kept = (BigInteger.Abs(value) + (unit / 2)) / unit;
+        return FormatFixed(value.Sign < 0 ? -kept : kept, places);
+    }
+
+    /// <summary>A number's text rounded to <paramref name="places"/> decimals, exactly.</summary>
+    /// <remarks>
+    /// Rounding the parsed double rounds the double nearest to the text instead: <c>1.005</c> lost
+    /// its half and came out <c>1.00</c>, and 9007199254740993 came out as its even neighbour.
+    /// </remarks>
+    internal static string RoundText(string text, int places)
+    {
+        (BigInteger value, int scale) = ParseFixed(text);
+        return FormatAt(value, scale, places);
+    }
+
+    /// <summary>The product of two numbers' texts, rounded once, to <paramref name="places"/> decimals.</summary>
+    internal static string MultiplyText(string text, string by, int places)
+    {
+        (BigInteger a, int aScale) = ParseFixed(text);
+        (BigInteger b, int bScale) = ParseFixed(by);
+        return FormatAt(a * b, aScale + bScale, places);
+    }
+
     /// <summary>Back to text at <c>scale</c> decimal places, with no float in the path.</summary>
     private static string FormatFixed(BigInteger value, int scale)
     {

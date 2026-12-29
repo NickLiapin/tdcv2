@@ -121,10 +121,10 @@ pub fn statistic(
         let kept: Vec<Option<String>> = present.iter().map(|v| Some((*v).clone())).collect();
         let running = accumulate::apply_column(&kept, op, None, None)?;
         let last = running.last().cloned().flatten().unwrap_or_default();
-        return Ok(match decimals {
-            None => last,
-            Some(places) => fixed(as_number(&last), places),
-        });
+        return match decimals {
+            None => Ok(last),
+            Some(places) => accumulate::round_text(&last, places),
+        };
     }
 
     let figures: Vec<f64> = present.iter().map(|v| as_number(v)).collect();

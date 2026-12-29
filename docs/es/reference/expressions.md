@@ -151,6 +151,10 @@ texto como `1,5` o `1 000` no lo es.
 | pertenencia    | `in`                             |
 | elección       | `a ? b : c`                      |
 
+`&&` y `||` se detienen en cuanto se conoce la respuesta: si a la izquierda de `&&` hay un
+falso, o a la izquierda de `||` un verdadero, la parte derecha no se calcula. Por eso
+`N > 0 && 10 % N == 0` es seguro en una fila donde `N` es 0.
+
 `+` **suma** siempre que ambos lados se lean como números, y toda columna se lee como
 texto, así que `Price + Delivery` sobre dos columnas decimales es aritmética y no una
 cadena unida. Solo concatena cuando un lado realmente no es un número: `'a' + 'b'` da

@@ -84,7 +84,7 @@ def statistic(values: list[str | None], op: str, decimals: int | None) -> str:
         # total came out empty on every row while ``count`` beside it was right.
         running = accumulate_gen.apply_column(present, op, None, None)
         last = running[-1] if running and running[-1] is not None else ""
-        return last if decimals is None else _fixed(float(last), decimals)
+        return last if decimals is None else accumulate_gen.round_text(last, decimals)
 
     figures = [float(v) for v in present]
     if op == "mean":

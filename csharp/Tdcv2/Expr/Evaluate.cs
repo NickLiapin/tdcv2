@@ -135,6 +135,10 @@ public static class Evaluate
         Expr.Name n => scope.Has(n.Value) ? scope.Value(n.Value) : n.Value,
         Expr.Member m => MemberOf(m.Dotted, scope),
         Expr.Unary u => UnaryOp(u.Op, Eval(u.Operand, scope)),
+        // The right side is computed only when the left has not settled the answer, so
+        // `V != 0 && 12 % V == 2` never divides by the zero it has just ruled out.
+        Expr.Binary { Op: "&&" } b => ToBoolean(Eval(b.Left, scope)) && ToBoolean(Eval(b.Right, scope)),
+        Expr.Binary { Op: "||" } b => ToBoolean(Eval(b.Left, scope)) || ToBoolean(Eval(b.Right, scope)),
         Expr.Binary b => BinaryOp(b.Op, Eval(b.Left, scope), Eval(b.Right, scope)),
         Expr.Call c => c.Callee == "prev"
             ? EvalPrev(c, scope)
@@ -285,8 +289,6 @@ public static class Evaluate
         ">=" => BothWhole(left, right) is var (gea, geb) && gea.HasValue
             ? gea.Value >= geb!.Value
             : AsNumber(left) >= AsNumber(right),
-        "&&" => ToBoolean(left) && ToBoolean(right),
-        "||" => ToBoolean(left) || ToBoolean(right),
         // `+` adds when either side is already a number and joins otherwise, as in JavaScript.
         "+" => WholeAdd(left, right),
         "-" => WholeSubtract(left, right),

@@ -31,7 +31,8 @@ function summarize(diagnostics: readonly Diagnostic[]): string {
   if (diagnostics.length === 0) return 'TDC: unknown error';
   const errorCount = diagnostics.filter((d) => d.severity === 'error').length;
   const warnCount = diagnostics.length - errorCount;
-  const first = diagnostics[0];
+  // The first ERROR: a warning that stands above it is not what stopped the run.
+  const first = diagnostics.find((d) => d.severity === 'error') ?? diagnostics[0];
   if (!first) return 'TDC: unknown error';
   if (diagnostics.length === 1) {
     return `${first.severity}: ${first.message} (line ${String(first.line)}, col ${String(first.column + 1)})`;

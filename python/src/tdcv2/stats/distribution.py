@@ -26,6 +26,9 @@ MAX_LAMBDA = 700
 # A guard against an absurd rank count exhausting memory before it produces anything.
 MAX_ZIPF_N = 10_000_000
 
+# The work per value grows with the square root of the shape; past this a gamma is a normal.
+MAX_GAMMA_SHAPE = 1_000_000
+
 NAMES = (
     "normal",
     "lognormal",
@@ -110,7 +113,32 @@ def format_sample(value: float, spec: Spec) -> str:
         v = max(spec.minimum, v)
     if spec.maximum is not None:
         v = min(spec.maximum, v)
-    return numbers.to_fixed(v, spec.decimals)
+    if not math.isfinite(v):
+        raise ValueError(
+            f'distribution "{spec.name}": a value came out past the range a number can hold. '
+            "Set min and max, or choose milder parameters."
+        )
+    return _round_inside(v, spec.decimals, spec.minimum, spec.maximum)
+
+
+def _round_inside(v: float, decimals: int, minimum: float | None, maximum: float | None) -> str:
+    """Round to ``decimals``, staying inside ``[min, max]``.
+
+    Rounding 0.125 to two places gives 0.13, which is past ``max="0.125"``, so the number printed
+    is the one before it.
+    """
+    text = numbers.to_fixed(v, decimals)
+    printed = float(text)
+    if maximum is not None and printed > maximum:
+        return _step_by(text, -1, decimals)
+    if minimum is not None and printed < minimum:
+        return _step_by(text, 1, decimals)
+    return text
+
+
+def _step_by(text: str, units: int, decimals: int) -> str:
+    """The neighbour of a printed number, one unit of its last decimal place away."""
+    return numbers.with_point(str(int(text.replace(".", "")) + units), decimals)
 
 
 def parse(attrs: dict[str, str]) -> Spec:
@@ -127,6 +155,15 @@ def parse(attrs: dict[str, str]) -> Spec:
         raise ValueError(
             f"distribution: min ({numbers.to_text(minimum)}) must be ≤ max "
             f"({numbers.to_text(maximum)})"
+        )
+    if (
+        minimum is not None
+        and maximum is not None
+        and float(_round_inside(minimum, decimals, minimum, None)) > maximum
+    ):
+        raise ValueError(
+            f'distribution: no value with decimals="{decimals}" lies between min '
+            f"({numbers.to_text(minimum)}) and max ({numbers.to_text(maximum)})"
         )
 
     def spec(draws: int, params: dict[str, float], table: tuple[float, ...] | None = None) -> Spec:
@@ -160,9 +197,7 @@ def parse(attrs: dict[str, str]) -> Spec:
         s = _positive(attrs, "s", name)
         return spec(1, {"n": n, "s": s}, zipf_cumulative(int(n), s))
     if name == "gamma":
-        return spec(
-            1, {"shape": _positive(attrs, "shape", name), "scale": _positive(attrs, "scale", name)}
-        )
+        return spec(1, {"shape": _gamma_shape(attrs), "scale": _positive(attrs, "scale", name)})
     if name == "beta":
         return spec(
             1, {"alpha": _positive(attrs, "alpha", name), "beta": _positive(attrs, "beta", name)}
@@ -171,6 +206,17 @@ def parse(attrs: dict[str, str]) -> Spec:
         f'distribution: unknown distribution "{name}" — expected '
         "normal, lognormal, exponential, pareto, weibull, poisson, zipf, gamma, or beta"
     )
+
+
+def _gamma_shape(attrs: dict[str, str]) -> float:
+    shape = _positive(attrs, "shape", "gamma")
+    if shape > MAX_GAMMA_SHAPE:
+        raise ValueError(
+            f'distribution "gamma": shape {numbers.to_text(shape)} is too large '
+            f"(max {MAX_GAMMA_SHAPE}); for large shapes use "
+            f'distribution="normal" with mean = shape * scale and sd = sqrt(shape) * scale.'
+        )
+    return shape
 
 
 def poisson_cdf(lam: float) -> tuple[float, ...]:

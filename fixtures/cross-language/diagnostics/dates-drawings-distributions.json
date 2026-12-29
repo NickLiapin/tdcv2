@@ -159,6 +159,20 @@
       "description": "For a name that is not a distribution the note lists all nine with their parameters.",
       "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" distribution=\"cauchy\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
       "expected": ["error TDC089 1:92"]
+    },
+    {
+      "name": "no-number-between-min-and-max",
+      "demonstrates": "TDC089",
+      "description": "decimals= is 0 by default, and no whole number lies between 0.55 and 0.6. The run printed 1, which is past max.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" distribution=\"normal\" mean=\"0\" sd=\"9\" min=\"0.55\" max=\"0.6\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC089 1:92"]
+    },
+    {
+      "name": "a-gamma-with-an-absurd-shape",
+      "demonstrates": "TDC089",
+      "description": "The work per value grows with the square root of shape, and past a million a gamma is a normal in every digit anybody prints. The message says which one.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" distribution=\"gamma\" shape=\"1000001\" scale=\"1\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC089 1:92"]
     }
   ]
 }

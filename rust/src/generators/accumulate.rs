@@ -198,6 +198,39 @@ impl Whole {
         Self::trimmed(big.negative, limbs)
     }
 
+    fn times(&self, other: &Self) -> Self {
+        let mut limbs = vec![0u32; self.limbs.len() + other.limbs.len()];
+        for (i, a) in self.limbs.iter().enumerate() {
+            let mut carry = 0u64;
+            for (j, b) in other.limbs.iter().enumerate() {
+                let sum = u64::from(limbs[i + j]) + u64::from(*a) * u64::from(*b) + carry;
+                limbs[i + j] = (sum % u64::from(LIMB)) as u32;
+                carry = sum / u64::from(LIMB);
+            }
+            limbs[i + other.limbs.len()] = carry as u32;
+        }
+        Self::trimmed(self.negative != other.negative, limbs)
+    }
+
+    /// The number this is at `scale`, written with `places` decimals: a half goes away from zero.
+    fn text_at(&self, scale: usize, places: usize) -> String {
+        if scale <= places {
+            let digits = self.text(0);
+            let digits = digits.strip_prefix('-').unwrap_or(&digits);
+            return Self::read(self.negative, digits, places - scale).text(places);
+        }
+        let digits = self.text(0);
+        let digits = digits.strip_prefix('-').unwrap_or(&digits);
+        let dropped = scale - places;
+        let digits = format!("{digits:0>width$}", width = dropped + 1);
+        let (kept, cut) = digits.split_at(digits.len() - dropped);
+        let kept = Self::read(self.negative, kept, 0);
+        if cut.as_bytes()[0] < b'5' {
+            return kept.text(places);
+        }
+        kept.plus(&Self::read(self.negative, "1", 0)).text(places)
+    }
+
     fn is_less(&self, other: &Self) -> bool {
         match (self.negative, other.negative) {
             (true, false) => true,
@@ -226,6 +259,23 @@ impl Whole {
             format!("{sign}{whole}.{fraction}")
         }
     }
+}
+
+/// A number's text rounded to `places` decimals, exactly.
+///
+/// Rounding the parsed double rounds the double nearest to the text instead: `1.005` lost its half
+/// and came out `1.00`, and 9007199254740993 came out as its even neighbour.
+pub fn round_text(text: &str, places: usize) -> Result<String, String> {
+    let n = parse_fixed(text)?;
+    Ok(Whole::read(n.negative, &n.digits, 0).text_at(n.scale, places))
+}
+
+/// The product of two numbers' texts, rounded once, to `places` decimals.
+pub fn multiply_text(text: &str, by: &str, places: usize) -> Result<String, String> {
+    let (a, b) = (parse_fixed(text)?, parse_fixed(by)?);
+    let product =
+        Whole::read(a.negative, &a.digits, 0).times(&Whole::read(b.negative, &b.digits, 0));
+    Ok(product.text_at(a.scale + b.scale, places))
 }
 
 /// Turn a list into its running accumulation.

@@ -7560,6 +7560,21 @@ class _Validator:
                 at_column,
             )
 
+        # So is a field of a pool the row builds, with one member as with ten. The run read the
+        # first member's TEXT when there was one, and a date printed without its time was
+        # measured from midnight.
+        if self._is_row_pool_field(of):
+            at_line, at_column = _at(gen, "of")
+            self._error(
+                "TDC240",
+                f'of="{of}" is a field of a pool the row builds, so each cell holds a LIST of '
+                "dates rather than one date",
+                "Measure it inside the pool, where a member reads one date: "
+                f'<gen type="date" of="{of.partition(".")[2]}" plus="…"/>.',
+                at_line,
+                at_column,
+            )
+
         if of and of not in self.declared_order:
             at_line, at_column = _at(gen, "of")
             # The near name goes on its OWN line — `help:` above the `note:` — rather than being
@@ -7583,6 +7598,12 @@ class _Validator:
         # format="YYY" printed 25Y on every row of a file `check` passed.
         self._check_date_format(gen, attrs)
 
+    def _is_row_pool_field(self, name: str) -> bool:
+        """Is ``name`` a field, declared above, of a pool built inside the rows?"""
+        pool, _, field = name.partition(".")
+        info = self.row_pools.get(pool)
+        return info is not None and field in info.fields and name in self.declared_order
+
     def _check_distance_column(self, gen, column: str, plus: str) -> None:
         """``plus="Dur m"`` reads a column, and the same two rules hold for it as for ``of=``.
 
@@ -7597,6 +7618,17 @@ class _Validator:
                 "numbers",
                 "A distance is one number per row. Drop repeat= on that column, or read another "
                 "one.",
+                at_line,
+                at_column,
+            )
+            return
+        if self._is_row_pool_field(column):
+            self._error(
+                "TDC240",
+                f'plus="{plus}" reads "{column}", a field of a pool the row builds — each cell '
+                "holds a LIST of numbers",
+                "A distance is one number per row. Read a column of the row, or measure inside "
+                "the pool, where a member reads one number.",
                 at_line,
                 at_column,
             )

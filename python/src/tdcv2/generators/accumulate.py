@@ -96,6 +96,30 @@ def _format_fixed(value: int, scale: int) -> str:
     return f"{'-' if negative else ''}{digits[:-scale]}.{digits[-scale:]}"
 
 
+def _format_at(value: int, scale: int, places: int) -> str:
+    """``value`` at ``scale``, written with ``places`` decimals: a half goes away from zero."""
+    if scale <= places:
+        return _format_fixed(value * 10 ** (places - scale), places)
+    unit = 10 ** (scale - places)
+    kept = (abs(value) + unit // 2) // unit
+    return _format_fixed(-kept if value < 0 else kept, places)
+
+
+def round_text(text: str, places: int) -> str:
+    """A number's text rounded to ``places`` decimals, exactly.
+
+    Rounding ``float(text)`` rounds the double nearest to the text instead: ``1.005`` lost its half
+    and came out ``1.00``, and 9007199254740993 came out as its even neighbour.
+    """
+    return _format_at(*_parse_fixed(text), places)
+
+
+def multiply_text(text: str, by: str, places: int) -> str:
+    """The product of two numbers' texts, rounded once, to ``places`` decimals."""
+    (a, a_scale), (b, b_scale) = _parse_fixed(text), _parse_fixed(by)
+    return _format_at(a * b, a_scale + b_scale, places)
+
+
 def apply(parts: list[str], op: str) -> list[str]:
     """Turn a list into its running accumulation.
 

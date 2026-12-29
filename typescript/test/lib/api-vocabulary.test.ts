@@ -40,6 +40,7 @@ const fixture = JSON.parse(readFileSync(FIXTURE, 'utf8')) as {
     columns: Record<string, readonly (string | number | null)[]>;
     rows: readonly Record<string, string>[];
   };
+  anExceptionNamesTheFirstError: { config: string; message: string; notInTheMessage: string };
 };
 
 /** Each reader, read to the end — an iterator that is never drained checks nothing. */
@@ -109,5 +110,19 @@ describe('every column reaches every reader', () => {
       expect([...tdc.iterate()].map(flat)).toEqual(rule.rows);
       expect(rule.rows.map((_, index) => flat(tdc.getAt(index)))).toEqual(rule.rows);
     });
+  });
+});
+
+describe('an exception names the first error', () => {
+  const rule = fixture.anExceptionNamesTheFirstError;
+  it('and not the warning above it', () => {
+    let text = '';
+    try {
+      new TDC({ configString: rule.config }).toString();
+    } catch (error) {
+      text = String(error);
+    }
+    expect(text).toContain(rule.message);
+    expect(text).not.toContain(rule.notInTheMessage);
   });
 });

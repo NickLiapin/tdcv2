@@ -147,6 +147,10 @@ as `1,5` or `1 000` is not one.
 | membership | `in`                             |
 | choice     | `a ? b : c`                      |
 
+`&&` and `||` stop as soon as the answer is known: after a false left side of `&&`, or a true
+one of `||`, the right side is not computed. So `N > 0 && 10 % N == 0` is safe on a row where
+`N` is 0.
+
 `+` **adds** whenever both sides read as numbers, and every column reads as text, so
 `Price + Delivery` on two decimal columns is arithmetic and not a joined string. It
 concatenates only when a side is genuinely not a number — `'a' + 'b'` is `ab`. To join

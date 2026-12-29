@@ -85,6 +85,17 @@ public class ApiVocabularyTest
         Assert.Contains(Rule.GetProperty("message").GetString()!, thrown.Message);
     }
 
+    [Fact]
+    public void AnExceptionNamesTheFirstError()
+    {
+        JsonElement rule = Fixture.Value.RootElement.GetProperty("anExceptionNamesTheFirstError");
+        string config = rule.GetProperty("config").GetString()!;
+        Exception thrown = Assert.ThrowsAny<Exception>(
+            () => new Tdc(new Tdc.Options { ConfigString = config }).ToString());
+        Assert.Contains(rule.GetProperty("message").GetString()!, thrown.Message);
+        Assert.DoesNotContain(rule.GetProperty("notInTheMessage").GetString()!, thrown.Message);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(1)]

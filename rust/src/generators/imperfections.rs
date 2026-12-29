@@ -13,6 +13,7 @@
 
 use std::collections::BTreeMap;
 
+use super::accumulate;
 use crate::engine::{invalid, EngineResult};
 use crate::prng::Sfc32;
 
@@ -211,8 +212,7 @@ pub fn spike_of(value: &str, factor: f64) -> Option<String> {
         // Not a number an anomaly may touch, so there is no outlier to make.
         return None;
     }
-    let n = value.parse::<f64>().ok().filter(|n| n.is_finite())?;
-    let outlier = keep_shape(value, n * factor);
+    let outlier = keep_shape(value, factor)?;
     (outlier != value).then_some(outlier)
 }
 
@@ -235,25 +235,18 @@ pub fn spike_of(value: &str, factor: f64) -> Option<String> {
 /// So: the same number of decimal places, and at least the same digit width where the
 /// column was zero-padded. The padding only ever adds, so a spike that genuinely
 /// outgrew the width keeps its extra digits — which is the whole point of one.
-fn keep_shape(original: &str, spiked: f64) -> String {
+fn keep_shape(original: &str, factor: f64) -> Option<String> {
     let dot = original.find('.');
     let places = match dot {
         None => 0usize,
         Some(i) => original.len() - i - 1,
     };
 
-    // Rounded on the SCALED integer, half away from zero, rather than by handing an
-    // arbitrary product to a host formatter: `round` already means that everywhere else
-    // in TDC, and it is the one rule all five spell the same.
-    let scale = 10f64.powi(places as i32);
-    let scaled = spiked * scale;
-    let rounded = if scaled < 0.0 {
-        -(-scaled + 0.5).floor()
-    } else {
-        (scaled + 0.5).floor()
-    };
-    // A spike that rounds to zero prints as zero, without a sign: `-3 × 0.1` is `0`, not `-0`.
-    let text = crate::numbers::to_fixed(rounded / scale, places);
+    // Multiplied digit by digit, and rounded once, a half away from zero. A double holds
+    // fifteen digits, so an account number of twenty-five came back as `1.69…e+25`. A spike
+    // that rounds to zero prints as zero, without a sign: `-3 × 0.1` is `0`, not `-0`.
+    let text =
+        accumulate::multiply_text(original, &crate::numbers::to_text(factor), places).ok()?;
 
     // Only a value that was ZERO-PADDED has a width to preserve. `12.89` is five
     // characters wide because the number is, not because the column asked for five.
@@ -263,7 +256,7 @@ fn keep_shape(original: &str, spiked: f64) -> String {
         Some(i) => &bare[..i],
     };
     if !whole_part.starts_with('0') || whole_part.len() < 2 {
-        return text;
+        return Some(text);
     }
 
     let negative = text.starts_with('-');
@@ -273,13 +266,13 @@ fn keep_shape(original: &str, spiked: f64) -> String {
         Some(i) => (&body[..i], &body[i..]),
     };
     let pad = whole_part.len().saturating_sub(whole.len());
-    format!(
+    Some(format!(
         "{}{}{}{}",
         if negative { "-" } else { "" },
         "0".repeat(pad),
         whole,
         rest
-    )
+    ))
 }
 
 fn probability(raw: &str, label: &str) -> EngineResult<f64> {

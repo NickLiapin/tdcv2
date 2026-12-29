@@ -56,6 +56,7 @@
     "runningOverText": "<tdc><env count=\"3\" seed=\"t\" local=\"en\"><sequence name=\"T\"><gen type=\"text\" value=\"abc\"/></sequence><sequence name=\"S\"><gen type=\"running\" of=\"T\" accumulate=\"sum\"/></sequence></env><block><line><data>${{S}}</data></line></block></tdc>",
     "computeOverText": "<tdc><env count=\"3\" seed=\"t\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"abc\"/></sequence><sequence name=\"K\"><compute><result><to_number><field name=\"A\"/></to_number></result></compute></sequence></env><block><line><data>${{K}}</data></line></block></tdc>",
     "statOverText": "<tdc><env count=\"3\" seed=\"t\" local=\"en\"><sequence name=\"T\"><gen type=\"text\" value=\"abc\"/></sequence><sequence name=\"S\"><gen type=\"stat\" of=\"T\" op=\"mean\"/></sequence></env><block><line><data>${{S}}</data></line></block></tdc>",
+    "drawnPastTheRange": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" distribution=\"lognormal\" meanlog=\"800\" sdlog=\"1\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
     "statSumOverText": "<tdc><env count=\"3\" seed=\"t\" local=\"en\"><sequence name=\"T\"><gen type=\"text\" value=\"abc\"/></sequence><sequence name=\"S\"><gen type=\"stat\" of=\"T\" op=\"sum\"/></sequence></env><block><line><data>${{S}}</data></line></block></tdc>",
     "repeatAccumulateOverText": "<tdc><env count=\"3\" seed=\"t\" local=\"en\"><sequence name=\"S\"><gen type=\"text\" value=\"abc\" repeat=\"3\" accumulate=\"sum\"/></sequence></env><block><line><data>${{S}}</data></line></block></tdc>",
     "offsetFromNumberParquet": "<tdc><env count=\"5\" seed=\"t\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"C\"><gen type=\"date\" of=\"N\" plus=\"1d\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data name=\"c\">${{C}}</data></line></block></tdc>",
@@ -2148,6 +2149,14 @@
       "stderr": "tdcv2: stat (\"S\"): column \"T\" holds \"abc\", which is not a number, so op=\"mean\" has nothing to compute. Take the statistic of a numeric column — op=\"count\" is the one that counts any cell.\n"
     },
     {
+      "name": "a drawn value past the range of a number is refused, not printed as Infinity",
+      "note": "A lognormal with a mean of e^800 has no value a double can hold. Every row was the word Infinity, with exit 0.",
+      "files": { "bad.tdc": "@drawnPastTheRange" },
+      "argv": ["{dir}/bad.tdc"],
+      "exit": 1,
+      "stderr": "tdcv2: distribution \"lognormal\": a value came out past the range a number can hold. Set min and max, or choose milder parameters.\n"
+    },
+    {
       "name": "a failed run leaves the previous output as it was",
       "note": "Measured before: all five destroyed an existing out.csv when the run failed — four truncated it to nothing, one deleted it. The output is now written beside the destination as out.csv.partial and renamed over it only when the run finishes, so a failure leaves the previous file byte for byte, and no partial file behind.",
       "files": {
@@ -3357,14 +3366,14 @@
     },
     {
       "name": "a per-row assertion shows an absent value as (empty)",
-      "note": "Each name is listed once, however often the expression reads it.",
+      "note": "Each name is listed once, however often the expression reads it. Only what was read is listed: with A < 3 false, nothing after it is computed.",
       "files": {
-        "c.tdc": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"B\" parent=\"A.9\"><gen type=\"text\" value=\"x\"/></sequence><assert each=\"A > 0 && A < 3 && B == ''\" says=\"small\"/></env><block><line><data>${{A}}</data></line></block></tdc>\n"
+        "c.tdc": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"B\" parent=\"A.9\"><gen type=\"text\" value=\"x\"/></sequence><assert each=\"B == '' && A > 0 && A < 3\" says=\"small\"/></env><block><line><data>${{A}}</data></line></block></tdc>\n"
       },
       "argv": ["{dir}/c.tdc"],
       "exit": 1,
       "stdout": "1\n2\n",
-      "stderr": "tdcv2: assert failed on row 3: small\n  A > 0 && A < 3 && B == ''   with A = 3, B = (empty)\n"
+      "stderr": "tdcv2: assert failed on row 3: small\n  B == '' && A > 0 && A < 3   with B = (empty), A = 3\n"
     },
     {
       "name": "the absolute value of the smallest whole number is an overflow",

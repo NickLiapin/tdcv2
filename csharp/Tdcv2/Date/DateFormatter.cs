@@ -351,15 +351,47 @@ public static class DateFormatter
         _ => 0,
     };
 
+    /// <summary>Where <paramref name="letter"/> first stands outside <c>[literal text]</c>, or -1.</summary>
+    private static int IndexOutside(string format, char letter)
+    {
+        bool literal = false;
+        for (int i = 0; i < format.Length; i++)
+        {
+            char ch = format[i];
+            if (ch == '[')
+            {
+                literal = true;
+            }
+            else if (ch == ']')
+            {
+                literal = false;
+            }
+            else if (!literal && ch == letter)
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
+    /// <summary>Does a locale's long date print the month and then the day, as Lithuanian does?</summary>
+    private static bool MonthLeads(string longDate)
+    {
+        int month = IndexOutside(longDate, 'M');
+        return month >= 0 && month < IndexOutside(longDate, 'D');
+    }
+
     public static string Format(PlainDateTime value, string? format, string? localeName)
     {
         DateLocale locale = Locale(localeName);
         string expanded = Expand(format ?? "L", locale);
 
         var result = new StringBuilder();
-        // Whether a day-of-month token has already been rendered; `MMMM` reads it to pick
+        // Whether the month stands beside a day: one already rendered, or, in a locale whose own
+        // long date puts the month first, one anywhere in the format. `MMMM` reads it to pick
         // between the month's two forms. See `Render`.
-        bool afterDay = false;
+        bool besideDay = MonthLeads(locale.Formats["LL"]) && IndexOutside(expanded, 'D') >= 0;
         int i = 0;
         while (i < expanded.Length)
         {
@@ -391,10 +423,10 @@ public static class DateFormatter
 
             if (token is not null)
             {
-                result.Append(Render(token, value, locale, afterDay));
+                result.Append(Render(token, value, locale, besideDay));
                 if (token is "D" or "DD")
                 {
-                    afterDay = true;
+                    besideDay = true;
                 }
 
                 i += token.Length;
@@ -500,7 +532,7 @@ public static class DateFormatter
         return null;
     }
 
-    /// <summary>Renders one token. <paramref name="afterDay"/> selects the month form.</summary>
+    /// <summary>Renders one token. <paramref name="besideDay"/> selects the month form.</summary>
     /// <remarks>
     /// Half the world writes the month differently depending on whether a day number stands
     /// beside it. <c>MMMM</c> takes the in-date form when a day token came BEFORE it and the
@@ -508,16 +540,18 @@ public static class DateFormatter
     /// alone so all five implementations agree:
     /// <c>D. MMMM YYYY</c> in-date (Czech, Finnish, Russian); <c>MMMM D, YYYY</c> standalone
     /// (English); <c>YYYY. MMMM D.</c> standalone (Hungarian, which wants the nominative);
-    /// <c>dddd, D MMMM YYYY</c> in-date, because <c>dddd</c> is a weekday and not a day number.
+    /// <c>dddd, D MMMM YYYY</c> in-date, because <c>dddd</c> is a weekday and not a day number. A
+    /// locale whose own long date puts the month BEFORE the day (Lithuanian
+    /// <c>2024 m. sausio 5 d.</c>) takes the in-date form whenever the format holds a day.
     /// </remarks>
-    private static string Render(string token, PlainDateTime v, DateLocale locale, bool afterDay)
+    private static string Render(string token, PlainDateTime v, DateLocale locale, bool besideDay)
         => token switch
     {
         "YYYY" => Pad(v.Year, 4),
         "YY" => Pad(v.Year % 100, 2),
-        "MMMM" => (afterDay && locale.MonthsInDate is not null ? locale.MonthsInDate : locale.Months)[v.Month - 1],
+        "MMMM" => (besideDay && locale.MonthsInDate is not null ? locale.MonthsInDate : locale.Months)[v.Month - 1],
         // The same rule one size down: Russian writes `март` alone and `15 мар.` in a date.
-        "MMM" => (afterDay && locale.MonthsShortInDate is not null ? locale.MonthsShortInDate : locale.MonthsShort)[v.Month - 1],
+        "MMM" => (besideDay && locale.MonthsShortInDate is not null ? locale.MonthsShortInDate : locale.MonthsShort)[v.Month - 1],
         "MM" => Pad(v.Month, 2),
         "M" => v.Month.ToString(CultureInfo.InvariantCulture),
         "DD" => Pad(v.Day, 2),

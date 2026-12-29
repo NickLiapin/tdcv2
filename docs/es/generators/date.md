@@ -697,7 +697,9 @@ esa fila, así que una fila conserva su paso cuando cambia el reparto de la rama
 Una fecha se puede medir desde una columna, un campo de un registro (`of="Stay.from"`), un campo
 de un [pool](../pools/overview.md#top), una rama o un caso, y una plantilla que imprime una fecha,
 como `person.b_day`. Un origen vacío da un resultado vacío, y un origen con `repeat=` se rechaza
-(`TDC240`): una lista no tiene una sola fecha desde la que contar.
+(`TDC240`): una lista no tiene una sola fecha desde la que contar. En un pool
+[por fila](../pools/per-row.md#top) o [por grupo](../pools/per-group.md#top) cada campo también es
+una lista; mida desde su fecha dentro del pool, donde un miembro lee una sola.
 
 ### Qué descarta `of`
 

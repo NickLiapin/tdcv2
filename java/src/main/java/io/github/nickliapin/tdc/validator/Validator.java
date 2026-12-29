@@ -7084,6 +7084,18 @@ public final class Validator {
           at(gen, "of")[0], at(gen, "of")[1]);
     }
 
+    // So is a field of a pool the row builds, with one member as with ten. The run read the first
+    // member's TEXT when there was one, and a date printed without its time was measured from
+    // midnight.
+    if (isRowPoolField(of)) {
+      error("TDC240",
+          "of=\"" + of + "\" is a field of a pool the row builds, so each cell holds a LIST of "
+              + "dates rather than one date",
+          "Measure it inside the pool, where a member reads one date: <gen type=\"date\" of=\""
+              + of.substring(of.indexOf('.') + 1) + "\" plus=\"…\"/>.",
+          at(gen, "of")[0], at(gen, "of")[1]);
+    }
+
     if (!of.isEmpty() && !declaredOrder.contains(of)) {
       errorNear("TDC240", "of=\"" + of + "\" is not a sequence declared above this one",
           declaredOrder.isEmpty()
@@ -7096,6 +7108,15 @@ public final class Validator {
     // An offset prints through format= exactly as a drawn date does, and went unchecked:
     // format="YYY" printed 25Y on every row of a file `check` passed.
     checkDateFormat(gen, attrs);
+  }
+
+  /** Is {@code name} a field, declared above, of a pool built inside the rows? */
+  private boolean isRowPoolField(String name) {
+    int dot = name.indexOf('.');
+    RowPoolInfo info = dot < 0 ? null : rowPools.get(name.substring(0, dot));
+    return info != null
+        && info.fields().contains(name.substring(dot + 1))
+        && declaredOrder.contains(name);
   }
 
   /**
@@ -7111,6 +7132,15 @@ public final class Validator {
           "plus=\"" + plus + "\" reads \"" + column + "\", which repeats — each cell holds a LIST "
               + "of numbers",
           "A distance is one number per row. Drop repeat= on that column, or read another one.",
+          where[0], where[1]);
+      return;
+    }
+    if (isRowPoolField(column)) {
+      error("TDC240",
+          "plus=\"" + plus + "\" reads \"" + column + "\", a field of a pool the row builds — "
+              + "each cell holds a LIST of numbers",
+          "A distance is one number per row. Read a column of the row, or measure inside the "
+              + "pool, where a member reads one number.",
           where[0], where[1]);
       return;
     }

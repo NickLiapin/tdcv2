@@ -17,6 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ..lib import numbers
+from .accumulate import multiply_text
 
 #: The value this row would have held, inside ``missing_when`` — what makes MNAR MNAR.
 #: Named like the run's other built-ins (``_count``, ``_first``, ``_last``, ``_total``)
@@ -159,10 +160,9 @@ def spike_of(text: str, factor: float) -> str | None:
     record the selection, so ``0`` sat beside ``true`` and ``anomaly_factor="1"`` flagged every
     selected row of a column nothing had touched.
     """
-    n = spikeable(text)
-    if n is None:
+    if spikeable(text) is None:
         return None
-    outlier = _keep_shape(text, n * factor)
+    outlier = _keep_shape(text, factor)
     return None if outlier == text else outlier
 
 
@@ -187,7 +187,7 @@ def spikeable(text: str) -> float | None:
     return float(text) if _PLAIN_DECIMAL.fullmatch(text) else None
 
 
-def _keep_shape(original: str, spiked: float) -> str:
+def _keep_shape(original: str, factor: float) -> str:
     """The spike keeps the SHAPE of the value it replaced.
 
     Multiplying and re-stringifying threw away everything the column had already been
@@ -209,13 +209,9 @@ def _keep_shape(original: str, spiked: float) -> str:
     dot = original.find(".")
     places = 0 if dot < 0 else len(original) - dot - 1
 
-    # Rounded on the SCALED integer, half away from zero, rather than by handing an
-    # arbitrary product to a host formatter: `round` already means that everywhere else in
-    # TDC, and it is the one rule all five spell the same.
-    scale = 10**places
-    scaled = spiked * scale
-    rounded = -math.floor(-scaled + 0.5) if scaled < 0 else math.floor(scaled + 0.5)
-    text = numbers.to_fixed(rounded / scale, places)
+    # Multiplied digit by digit, and rounded once, a half away from zero. A double holds fifteen
+    # digits, so an account number of twenty-five came back as `1.69…e+25`.
+    text = multiply_text(original, numbers.to_text(factor), places)
 
     # Only a value that was ZERO-PADDED has a width to preserve. `12.89` is five characters
     # wide because the number is, not because the column asked for five.

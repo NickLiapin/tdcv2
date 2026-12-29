@@ -35,6 +35,15 @@ export function lgamma(z: number): number {
 }
 
 const MAX_ITER = 300;
+
+/**
+ * How many terms an expansion may take. The number it needs grows with the square root of the
+ * parameter, so a fixed 300 stopped a gamma of shape 20000 half-way and gave a wrong value.
+ * The ceiling on the parameter keeps an absurd one from hanging the run.
+ */
+function maxTerms(parameter: number): number {
+  return MAX_ITER + Math.floor(10 * Math.sqrt(Math.min(parameter, 1e8)));
+}
 const EPS = 1e-15;
 const FPMIN = 1e-300;
 
@@ -50,7 +59,8 @@ function gammaSeries(a: number, x: number): number {
   let ap = a;
   let sum = 1 / a;
   let del = sum;
-  for (let n = 0; n < MAX_ITER; n++) {
+  const terms = maxTerms(a);
+  for (let n = 0; n < terms; n++) {
     ap += 1;
     del *= x / ap;
     sum += del;
@@ -66,7 +76,8 @@ function gammaContinuedFraction(a: number, x: number): number {
   let c = 1 / FPMIN;
   let d = 1 / b;
   let h = d;
-  for (let i = 1; i < MAX_ITER; i++) {
+  const terms = maxTerms(a);
+  for (let i = 1; i < terms; i++) {
     const an = -i * (i - a);
     b += 2;
     d = an * d + b;
@@ -101,7 +112,8 @@ function betaContinuedFraction(a: number, b: number, x: number): number {
   if (Math.abs(d) < FPMIN) d = FPMIN;
   d = 1 / d;
   let h = d;
-  for (let m = 1; m < MAX_ITER; m++) {
+  const terms = maxTerms(Math.max(a, b));
+  for (let m = 1; m < terms; m++) {
     const m2 = 2 * m;
     let aa = (m * (b - m) * x) / ((qam + m2) * (a + m2));
     d = 1 + aa * d;
@@ -132,6 +144,8 @@ export function gammaPInv(a: number, u: number): number {
   let lo = 0;
   for (let i = 0; i < BISECTION_ITER; i++) {
     const mid = (lo + hi) / 2;
+    // Neighbouring doubles: the answer is `mid`, and no further step moves it.
+    if (mid === lo || mid === hi) break;
     if (gammaP(a, mid) < u) lo = mid;
     else hi = mid;
   }
@@ -144,6 +158,8 @@ export function betaIInv(a: number, b: number, u: number): number {
   let hi = 1;
   for (let i = 0; i < BISECTION_ITER; i++) {
     const mid = (lo + hi) / 2;
+    // Neighbouring doubles: the answer is `mid`, and no further step moves it.
+    if (mid === lo || mid === hi) break;
     if (betaI(mid, a, b) < u) lo = mid;
     else hi = mid;
   }

@@ -686,7 +686,9 @@ its step when the branch split around it changes.
 A date can be measured from a column, a field of a record (`of="Stay.from"`), a field of a
 [pool](../pools/overview.md#top), a branch or a case, and a template that prints a date, such as
 `person.b_day`. A blank source gives a blank result, and a source with `repeat=` is refused
-(`TDC240`): a list holds no one date to count from.
+(`TDC240`): a list holds no one date to count from. A pool built
+[for each row](../pools/per-row.md#top) or [for a group](../pools/per-group.md#top) holds a list in
+every field too; measure from its date inside the pool, where a member reads one.
 
 ### What `of` rules out
 

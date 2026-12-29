@@ -13,6 +13,7 @@
 
 use std::collections::BTreeMap;
 
+use super::accumulate;
 use crate::engine::{EngineError, EngineResult};
 use crate::expr::evaluate::{as_value, Scope, V};
 use crate::format::whitespace;
@@ -67,10 +68,12 @@ pub fn render(value: &V, decimals: Option<usize>, read: &ColumnsRead) -> EngineR
     match value {
         // A whole number is printed from the integer it still is: going through a double
         // would undo the exactness the expression language worked to keep.
-        V::Int(n) => Ok(match decimals {
-            None => n.to_string(),
-            Some(places) => numbers::to_fixed(*n as f64, places),
-        }),
+        V::Int(n) => match decimals {
+            None => Ok(n.to_string()),
+            Some(places) => {
+                accumulate::round_text(&n.to_string(), places).map_err(EngineError::Invalid)
+            }
+        },
         V::Bool(on) => Ok(if *on { "true" } else { "false" }.to_string()),
         V::Num(n) if n.is_nan() => Err(EngineError::Invalid(match &read.text {
             None => "the expression has no number as its answer — 0/0, the square root of a \

@@ -84,6 +84,9 @@ def gamma_p_inv(a: float, u: float) -> float:
     lo = 0.0
     for _ in range(_BISECTION_ITER):
         mid = (lo + hi) / 2
+        # Neighbouring doubles: the answer is ``mid``, and no further step moves it.
+        if mid in (lo, hi):
+            break
         if gamma_p(a, mid) < u:
             lo = mid
         else:
@@ -97,6 +100,9 @@ def beta_i_inv(a: float, b: float, u: float) -> float:
     hi = 1.0
     for _ in range(_BISECTION_ITER):
         mid = (lo + hi) / 2
+        # Neighbouring doubles: the answer is ``mid``, and no further step moves it.
+        if mid in (lo, hi):
+            break
         if beta_i(mid, a, b) < u:
             lo = mid
         else:
@@ -104,12 +110,21 @@ def beta_i_inv(a: float, b: float, u: float) -> float:
     return (lo + hi) / 2
 
 
+def _max_terms(parameter: float) -> int:
+    """How many terms an expansion may take.
+
+    The number it needs grows with the square root of the parameter, so a fixed 300 stopped a gamma
+    of shape 20000 half-way and gave a wrong value.
+    """
+    return _MAX_ITER + math.floor(10 * math.sqrt(min(parameter, 1e8)))
+
+
 def _gamma_series(a: float, x: float) -> float:
     gln = lgamma(a)
     ap = a
     total = 1 / a
     delta = total
-    for _ in range(_MAX_ITER):
+    for _ in range(_max_terms(a)):
         ap += 1
         delta *= x / ap
         total += delta
@@ -125,7 +140,7 @@ def _gamma_continued_fraction(a: float, x: float) -> float:
     c = 1 / _FPMIN
     d = 1 / b
     h = d
-    for i in range(1, _MAX_ITER):
+    for i in range(1, _max_terms(a)):
         an = -i * (i - a)
         b += 2
         d = an * d + b
@@ -152,7 +167,7 @@ def _beta_continued_fraction(a: float, b: float, x: float) -> float:
         d = _FPMIN
     d = 1 / d
     h = d
-    for m in range(1, _MAX_ITER):
+    for m in range(1, _max_terms(max(a, b))):
         m2 = 2 * m
         aa = m * (b - m) * x / ((qam + m2) * (a + m2))
         d = 1 + aa * d

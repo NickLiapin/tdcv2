@@ -112,7 +112,7 @@ public final class Formula {
     // A whole number is printed from the integer it still is: going through a double would undo
     // the exactness the expression language worked to keep.
     if (value instanceof Long n) {
-      return decimals == null ? n.toString() : Fixed.toFixed(n, decimals);
+      return decimals == null ? n.toString() : Accumulate.roundText(n.toString(), decimals);
     }
     if (value instanceof Boolean on) {
       return on ? "true" : "false";

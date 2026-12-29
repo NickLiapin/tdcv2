@@ -491,6 +491,9 @@ queue sizes, service response times (a sum of stages).
 the peak more symmetric and pushes it right). `scale` (θ) — the scale. The mean is roughly
 `shape · scale`.
 
+**Limitation.** `shape` is capped at 1,000,000. Past that a gamma is a `normal` with
+`mean` = `shape · scale` and `sd` = the square root of `shape`, times `scale`.
+
 ```xml
 <gen type="number" distribution="gamma" shape="2" scale="1000"/>
 ```

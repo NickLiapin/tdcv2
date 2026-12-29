@@ -53,8 +53,8 @@
   "weekdaysShort": ["dom.", "lun.", "mar.", "mér.", "xov.", "ven.", "sáb."],
   "formats": {
     "L": "DD/MM/YYYY",
-    "LL": "D [de] MMMM [de] YYYY",
-    "LLL": "D [de] MMMM [de] YYYY HH:mm",
-    "LLLL": "dddd, D [de] MMMM [de] YYYY HH:mm"
+    "LL": "D MMMM [de] YYYY",
+    "LLL": "D MMMM [de] YYYY HH:mm",
+    "LLLL": "dddd, D MMMM [de] YYYY HH:mm"
   }
 }

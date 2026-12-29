@@ -47,6 +47,7 @@ export function checkGenDateOffset(
   declaredAbove: readonly string[],
   diagnostics: Diagnostic[],
   repeating: readonly string[] = [],
+  pooled: ReadonlySet<string> = new Set(),
 ): void {
   const attrs = extractAttrs(gen.attr());
   if (attrs['type'] !== 'date') return;
@@ -80,6 +81,7 @@ export function checkGenDateOffset(
         plus,
         declaredAbove,
         repeating,
+        pooled,
         rangeOf('plus'),
         diagnostics,
       );
@@ -133,6 +135,24 @@ export function checkGenDateOffset(
     });
   }
 
+  // So is a field of a pool the row builds, with one member as with ten. The run read the first
+  // member's TEXT when there was one, and a date printed without its time was measured from
+  // midnight.
+  if (pooled.has(of) && declaredAbove.includes(of)) {
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...rangeOf('of'),
+      message:
+        `of="${of}" is a field of a pool the row builds, so each cell holds a LIST of dates ` +
+        'rather than one date',
+      hint:
+        'Measure it inside the pool, where a member reads one date: ' +
+        `<gen type="date" of="${of.slice(of.indexOf('.') + 1)}" plus="…"/>.`,
+      code: 'TDC240',
+    });
+  }
+
   if (!declaredAbove.includes(of)) {
     const suggestion = closestMatch(of, [...declaredAbove]);
     diagnostics.push({
@@ -165,6 +185,7 @@ function checkDistanceColumn(
   plus: string,
   declaredAbove: readonly string[],
   repeating: readonly string[],
+  pooled: ReadonlySet<string>,
   range: ReturnType<typeof nodeRange>,
   diagnostics: Diagnostic[],
 ): void {
@@ -175,6 +196,21 @@ function checkDistanceColumn(
       ...range,
       message: `plus="${plus}" reads "${column}", which repeats — each cell holds a LIST of numbers`,
       hint: 'A distance is one number per row. Drop repeat= on that column, or read another one.',
+      code: 'TDC240',
+    });
+    return;
+  }
+  if (pooled.has(column) && declaredAbove.includes(column)) {
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...range,
+      message:
+        `plus="${plus}" reads "${column}", a field of a pool the row builds — each cell holds a ` +
+        'LIST of numbers',
+      hint:
+        'A distance is one number per row. Read a column of the row, or measure inside the pool, ' +
+        'where a member reads one number.',
       code: 'TDC240',
     });
     return;

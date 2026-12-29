@@ -510,6 +510,65 @@
         "7253285.4327302799 11322366.3981338367 12584565.5160455965 42545263.6321619302 -4919314.0025903555 6812143.4571697675 11224823.3225467503",
         "10413910.1313920710 15660188.7831428722 8478972.0949028078 27724881.3773221597 -1280693.6538977250 9823961.7697818317 10231089.9337558914"
       ]
+    },
+    {
+      "name": "an-anomaly-on-a-number-longer-than-a-double",
+      "description": "The factor was applied to a double, which holds fifteen digits: an account number of twenty-five came back as 1.69e+25 or with invented digits. The multiplication is exact now, rounded once, a half away from zero, and the padding and the decimals stay.",
+      "config": "<tdc><env count=\"6\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"1234567890123456789012345,0001.005,-3,0.15,99999999999999999.99,007\" order=\"sequential\" anomaly=\"1\" anomaly_factor=\"1.5\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"12,0,5,0.05,-0.4,1\" order=\"sequential\" anomaly=\"1\" anomaly_factor=\"0.1\"/></sequence></env><block><line><data>${{A}}|${{B}}</data></line></block></tdc>",
+      "expected": [
+        "1851851835185185183518518|1",
+        "0001.508|0",
+        "-5|1",
+        "0.23|0.01",
+        "149999999999999999.99|0.0",
+        "011|0"
+      ]
+    },
+    {
+      "name": "decimals-of-a-statistic-round-the-number-that-is-printed",
+      "description": "decimals= on a sum, min or max rounded the double nearest to the answer: 1.005 to two places gave 1.00, and a whole number past 2^53 came out as its even neighbour. The digits themselves are rounded now, a half away from zero; a whole-number formula keeps the same rule.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"1.005,2.5,-1.005\" order=\"sequential\"/></sequence><sequence name=\"Lo\"><gen type=\"stat\" of=\"V\" op=\"min\" decimals=\"2\"/></sequence><sequence name=\"Hi\"><gen type=\"stat\" of=\"V\" op=\"max\" decimals=\"0\"/></sequence><sequence name=\"W\"><gen type=\"text\" value=\"9007199254740993,1,2\" order=\"sequential\"/></sequence><sequence name=\"Big\"><gen type=\"stat\" of=\"W\" op=\"max\" decimals=\"1\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"W + 0\" decimals=\"2\"/></sequence></env><block><line><data>${{Lo}}|${{Hi}}|${{Big}}|${{F}}</data></line></block></tdc>",
+      "expected": [
+        "-1.01|3|9007199254740993.0|9007199254740993.00",
+        "-1.01|3|9007199254740993.0|1.00",
+        "-1.01|3|9007199254740993.0|2.00"
+      ]
+    },
+    {
+      "name": "a-distribution-rounds-inside-min-and-max",
+      "description": "The value was clipped to max=\"0.125\" and then rounded to two places, 0.13, which is past the limit. The number printed is now the last one that lies inside.",
+      "config": "<tdc><env count=\"12\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" distribution=\"normal\" mean=\"0\" sd=\"1\" min=\"-0.125\" max=\"0.125\" decimals=\"2\"/></sequence><sequence name=\"B\"><gen type=\"number\" distribution=\"normal\" mean=\"0\" sd=\"1\" min=\"0.6\" max=\"1.4\"/></sequence><sequence name=\"C\"><gen type=\"number\" distribution=\"normal\" mean=\"0\" sd=\"1\" max=\"-0.004\" decimals=\"2\"/></sequence></env><block><line><data>${{A}}|${{B}}|${{C}}</data></line></block></tdc>",
+      "expected": [
+        "0.04|1|-1.01",
+        "-0.12|1|-0.53",
+        "-0.12|1|-0.01",
+        "0.11|1|-0.01",
+        "0.06|1|-0.01",
+        "-0.12|1|-0.74",
+        "-0.12|1|-2.63",
+        "0.12|1|-0.01",
+        "0.12|1|-0.27",
+        "0.12|1|-0.01",
+        "0.12|1|-0.01",
+        "-0.12|1|-0.46"
+      ]
+    },
+    {
+      "name": "a-gamma-and-a-beta-with-large-parameters",
+      "description": "The series behind them stopped after 300 terms, and a gamma of shape 20000 needs a thousand: its values came out far below the mean. The number of terms follows the parameter now.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"number\" distribution=\"gamma\" shape=\"20000\" scale=\"1\" decimals=\"4\"/></sequence><sequence name=\"H\"><gen type=\"number\" distribution=\"gamma\" shape=\"1000000\" scale=\"0.001\" decimals=\"6\"/></sequence><sequence name=\"B\"><gen type=\"number\" distribution=\"beta\" alpha=\"400000\" beta=\"400000\" decimals=\"8\"/></sequence></env><block><line><data>${{G}}|${{H}}|${{B}}</data></line></block></tdc>",
+      "expected": [
+        "19953.4773|999.469280|0.49987363",
+        "19808.6136|998.932580|0.49954836",
+        "19834.7356|1001.959683|0.50114613",
+        "19989.0698|1000.821708|0.49998147"
+      ]
+    },
+    {
+      "name": "erf-of-a-very-large-number",
+      "description": "erf() is 1 and erfc() is 0 far from zero. Past about 1e300 the square overflowed on the way and the answer was not a number.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"30,1e15,1e200,-1e308\" order=\"sequential\"/></sequence><sequence name=\"E\"><gen type=\"formula\" expr=\"erf(V)\"/></sequence><sequence name=\"C\"><gen type=\"formula\" expr=\"erfc(V)\"/></sequence></env><block><line><data>${{V}}|${{E}}|${{C}}</data></line></block></tdc>",
+      "expected": ["30|1|0", "1e15|1|0", "1e200|1|0", "-1e308|-1|2"]
     }
   ]
 }

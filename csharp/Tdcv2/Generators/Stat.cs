@@ -140,7 +140,7 @@ internal static class Stat
             // last one the total came out empty on every row while `count` beside it was right.
             string?[] running = Accumulate.ApplyColumn(present.ToArray(), op, null, null);
             string last = running.Length == 0 ? string.Empty : running[^1] ?? string.Empty;
-            return decimals is null ? last : Fixed(AsNumber(last), decimals.Value);
+            return decimals is null ? last : Accumulate.RoundText(last, decimals.Value);
         }
 
         double[] figures = present.Select(AsNumber).ToArray();

@@ -206,6 +206,33 @@ public final class Accumulate {
         : new Fixed(value, scale);
   }
 
+  /** The number at {@code places} decimals: a half goes away from zero. */
+  private static String formatAt(Fixed n, int places) {
+    if (n.scale() <= places) {
+      return formatFixed(n.value().multiply(BigInteger.TEN.pow(places - n.scale())), places);
+    }
+    BigInteger unit = BigInteger.TEN.pow(n.scale() - places);
+    BigInteger kept = n.value().abs().add(unit.shiftRight(1)).divide(unit);
+    return formatFixed(n.value().signum() < 0 ? kept.negate() : kept, places);
+  }
+
+  /**
+   * A number's text rounded to {@code places} decimals, exactly.
+   *
+   * <p>Rounding the parsed double rounds the double nearest to the text instead: {@code 1.005}
+   * lost its half and came out {@code 1.00}, and 9007199254740993 came out as its even neighbour.
+   */
+  static String roundText(String text, int places) {
+    return formatAt(parseFixed(text), places);
+  }
+
+  /** The product of two numbers' texts, rounded once, to {@code places} decimals. */
+  static String multiplyText(String text, String by, int places) {
+    Fixed a = parseFixed(text);
+    Fixed b = parseFixed(by);
+    return formatAt(new Fixed(a.value().multiply(b.value()), a.scale() + b.scale()), places);
+  }
+
   /** Back to text at {@code scale} decimal places, with no float in the path. */
   private static String formatFixed(BigInteger value, int scale) {
     if (scale == 0) {

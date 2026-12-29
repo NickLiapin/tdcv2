@@ -22,8 +22,8 @@ page — is tracked in that implementation's own changelog:
   rows and a random sample inside it, so 20 rows of `percent="50,50"` could come out 13 and 7.
   Now shares in whole tens are exact in every 10 rows, multiples of five in every 20, three
   equal shares in every 30, and any whole-number percents in every 100, where every ten rows
-  in between are about one row off and two at the most. The same holds for `text`, `<mix>`,
-  a `file` list, `weight=`, the lengths of `repeat=`, a pack that keeps shares, a weighted
+  in between are about one row off and always less than three. The same holds for `text`, `<mix>`,
+  a `file` list, `read="quantile" sample="exact"`, `weight=`, the lengths of `repeat=`, a pack that keeps shares, a weighted
   choice in `advanced_regex`, the members of a pool, and every share inside a group or a
   branch. A weighted pack such as names or cities, whose counts add up to more than any run,
   strayed by up to 35 rows in 10,000 for a common value; now it is within two or three. A run
@@ -106,6 +106,34 @@ page — is tracked in that implementation's own changelog:
   now: `zh-CN` is `zh-cn`, `RU` is `ru`. An address is matched letter for letter: Java, C# and
   Rust took `person.lastname`, `USA.geo.city` or `person/lastName` where TypeScript and Python
   refused, and on Linux some of these were refused too. All five answer `TDC071`.
+- **`of=` on a date from a pool the row builds**
+  ([#98](https://github.com/NickLiapin/tdcv2/issues/98)). `<gen type="date" of="P.d">` over a `per="row"`, `per="Day"` or `renew=` pool
+  was accepted, and the run then stopped, or printed a date measured from the first member.
+  Each cell of such a field is a list, whatever the count, so `of=` and `plus=` on it are
+  `TDC240`, as they are on a column with `repeat=`.
+- **Python, Java, C# and Rust: a guard in front of `&&` or `||` did not guard**
+  ([#99](https://github.com/NickLiapin/tdcv2/issues/99)). Both sides were computed first, so `N > 0 && 10 % N == 0` stopped the run on
+  a row where `N` is 0. The right side is computed only when the left has not settled the
+  answer.
+- **Numbers past what a double holds, and distributions at their edges**
+  ([#102](https://github.com/NickLiapin/tdcv2/issues/102)). An `anomaly=` on a number of more than fifteen digits printed invented
+  digits or `1.69e+25`; the multiplication is exact now. `decimals=` on a `stat` sum, min or
+  max, and on a whole-number formula, rounds the digits that are printed: 1.005 gives 1.01, not
+  1.00. A distribution never prints a number past its `min` or `max`: with `max="0.125"
+decimals="2"` it was 0.13 and is 0.12, and limits with no such number between them are
+  `TDC089`. A value past the range of a number stops the run where `Infinity` was printed.
+  `gamma` with a `shape` of some thousands and more came out far below its mean; the series is
+  carried to its end now, and `shape` is capped at 1,000,000. `erf` and `erfc` answer for any
+  number. **Such values change once.**
+- **C#: the last milliseconds of the calendar**
+  ([#103](https://github.com/NickLiapin/tdcv2/issues/103)). An offset from `9999-12-31T23:59:59.999` could lose a millisecond or stop
+  the run.
+- **Long dates in Galician, Lithuanian, Basque and Mongolian**
+  ([#104](https://github.com/NickLiapin/tdcv2/issues/104)). `LL` printed `7 de de abril de 2024` in Galician, and the month in its bare
+  form in the other three: `2024 m. sausis 26 d.` is `2024 m. sausio 26 d.` now.
+- **TypeScript, Python and Java: an exception named the first warning**
+  ([#108](https://github.com/NickLiapin/tdcv2/issues/108)). When a config had both, the message of `TdcDiagnosticError` quoted a warning
+  that stood above the error. It quotes the first error now, as C# and Rust did.
 - **A config or a data file saved on Windows.** One config with one seed gave other bytes when an
   editor had saved it with `\r\n` line ends: the `\r` of a `<data>`, or of a quoted CSV field,
   that spans lines went into the output, in every implementation but Python. A byte order mark in

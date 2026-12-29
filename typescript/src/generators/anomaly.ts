@@ -11,7 +11,7 @@
  * companion `_anomaly` flag stays consistent across both engines.
  */
 
-import { toFixedText } from '../lib/fixed.js';
+import { multiplyText } from '../sequence/accumulate.js';
 
 export interface AnomalySpec {
   /** Probability in [0, 1] a value becomes an outlier. */
@@ -87,9 +87,8 @@ export function applyAnomaly(
  * `true` and `anomaly_factor="1"` flagged every selected row of a column nothing had touched.
  */
 export function spikeOf(text: string, factor: number): string | undefined {
-  const n = spikeable(text);
-  if (n === undefined) return undefined;
-  const outlier = keepShape(text, n * factor);
+  if (spikeable(text) === undefined) return undefined;
+  const outlier = keepShape(text, factor);
   return outlier === text ? undefined : outlier;
 }
 
@@ -131,17 +130,13 @@ export function spikeable(text: string): number | undefined {
  * padding only ever adds, so a spike that genuinely outgrew the width keeps its
  * extra digits — which is the whole point of one.
  */
-export function keepShape(original: string, spiked: number): string {
+export function keepShape(original: string, factor: number): string {
   const dot = original.indexOf('.');
   const places = dot < 0 ? 0 : original.length - dot - 1;
 
-  // Rounded on the SCALED integer, half away from zero, rather than by handing
-  // an arbitrary product to a host formatter: `round` already means that
-  // everywhere else in TDC, and it is the one rule all five spell the same.
-  const scale = 10 ** places;
-  const scaled = spiked * scale;
-  const rounded = scaled < 0 ? -Math.floor(-scaled + 0.5) : Math.floor(scaled + 0.5);
-  const text = toFixedText(rounded / scale, places);
+  // Multiplied digit by digit, and rounded once, a half away from zero. A double holds fifteen
+  // digits, so an account number of twenty-five came back as `1.69…e+25`.
+  const text = multiplyText(original, String(factor), places);
 
   // Only a value that was ZERO-PADDED has a width to preserve. `12.89` is five
   // characters wide because the number is, not because the column asked for

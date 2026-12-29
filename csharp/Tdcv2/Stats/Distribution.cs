@@ -1,5 +1,6 @@
 using System.Text;
 using System.Globalization;
+using System.Numerics;
 using Tdcv2.Maths;
 
 namespace Tdcv2.Stats;
@@ -85,7 +86,20 @@ public static class Distribution
         double? max = Optional(attrs.GetValueOrDefault("max"), "max");
         if (min is not null && max is not null && min > max)
         {
-            throw new ArgumentException($"distribution: min ({min}) must be <= max ({max})");
+            throw new ArgumentException(
+                $"distribution: min ({Numbers.ToText(min.Value)}) must be ≤ max "
+                + $"({Numbers.ToText(max.Value)})");
+        }
+
+        if (min is not null && max is not null
+            && double.Parse(
+                RoundInside(min.Value, decimals, min, null),
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture) > max)
+        {
+            throw new ArgumentException(
+                $"distribution: no value with decimals=\"{decimals}\" lies between min "
+                + $"({Numbers.ToText(min.Value)}) and max ({Numbers.ToText(max.Value)})");
         }
 
         string dist = name ?? "null";
@@ -117,7 +131,7 @@ public static class Distribution
             }, null),
             "gamma" => new Spec(dist, 1, decimals, min, max, new Dictionary<string, double>
             {
-                ["shape"] = Positive(attrs, "shape", dist),
+                ["shape"] = GammaShape(attrs),
                 ["scale"] = Positive(attrs, "scale", dist),
             }, null),
             "beta" => new Spec(dist, 1, decimals, min, max, new Dictionary<string, double>
@@ -131,6 +145,23 @@ public static class Distribution
                 $"distribution: unknown distribution \"{dist}\" — expected normal, lognormal, "
                 + "exponential, pareto, weibull, poisson, zipf, gamma, or beta"),
         };
+    }
+
+    /// <summary>The work per value grows with the square root of shape; past this it is a normal.</summary>
+    private const int GammaMaxShape = 1_000_000;
+
+    private static double GammaShape(IReadOnlyDictionary<string, string> attrs)
+    {
+        double shape = Positive(attrs, "shape", "gamma");
+        if (shape > GammaMaxShape)
+        {
+            throw new ArgumentException(
+                $"distribution \"gamma\": shape {Numbers.ToText(shape)} is too large "
+                + $"(max {GammaMaxShape}); for large shapes use distribution=\"normal\" with "
+                + "mean = shape * scale and sd = sqrt(shape) * scale.");
+        }
+
+        return shape;
     }
 
     private static Spec PoissonSpec(
@@ -189,7 +220,38 @@ public static class Distribution
             v = Math.Min(spec.Max.Value, v);
         }
 
-        return ToFixed(v, spec.Decimals);
+        if (!double.IsFinite(v))
+        {
+            throw new ArgumentException(
+                $"distribution \"{spec.Name}\": a value came out past the range a number can hold. "
+                + "Set min and max, or choose milder parameters.");
+        }
+
+        return RoundInside(v, spec.Decimals, spec.Min, spec.Max);
+    }
+
+    /// <summary>Round to <paramref name="decimals"/>, staying inside <c>[min, max]</c>.</summary>
+    /// <remarks>
+    /// Rounding 0.125 to two places gives 0.13, which is past <c>max="0.125"</c>, so the number
+    /// printed is the one before it.
+    /// </remarks>
+    private static string RoundInside(double v, int decimals, double? min, double? max)
+    {
+        string text = ToFixed(v, decimals);
+        double printed = double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
+        if (max is not null && printed > max)
+        {
+            return StepBy(text, -1, decimals);
+        }
+
+        return min is not null && printed < min ? StepBy(text, 1, decimals) : text;
+    }
+
+    /// <summary>The neighbour of a printed number, one unit of its last decimal place away.</summary>
+    private static string StepBy(string text, int units, int decimals)
+    {
+        BigInteger whole = BigInteger.Parse(text.Replace(".", ""), CultureInfo.InvariantCulture) + units;
+        return Numbers.WithPoint(whole.ToString(CultureInfo.InvariantCulture), decimals);
     }
 
     /// <summary>

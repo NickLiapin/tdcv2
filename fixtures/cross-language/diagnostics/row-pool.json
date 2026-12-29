@@ -112,6 +112,20 @@
       "description": "The column of the row draws 7 or 8 and the members hold 1, 2 or 3, so no row can match. The check says so and names both lists, in a pool of the row as it does for a reference in <env>. The reference and Java let it through and the run stopped on row one.",
       "config": "<tdc><env count=\"5\" seed=\"s1\"><sequence name=\"Tier\"><gen type=\"text\" value=\"7,8\"/></sequence><pool name=\"Item\" count=\"6\"><sequence name=\"id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"tier\"><gen type=\"text\" value=\"1,2,3\" order=\"sequential\"/></sequence></pool><pool name=\"Lines\" per=\"row\" count=\"2\"><sequence name=\"item\"><gen type=\"pool\" value=\"Item\" filter=\"tier == Tier\"/></sequence></pool></env><block><line><data>${{Tier}} ${{Lines.item.id}} ${{Lines.item.tier}}</data></line></block></tdc>",
       "expected": ["error TDC225 1:337"]
+    },
+    {
+      "name": "a-date-measured-from-a-list-of-the-row",
+      "demonstrates": "TDC240",
+      "description": "P.d holds one date per member, so there is no one date to measure from. With count=\"1\" it was accepted: a rule that follows the count breaks the day the count changes.",
+      "config": "<tdc><env count=\"2\" seed=\"s\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"d\"><gen type=\"date\" value=\"2024-01-01..2024-02-01\"/></sequence><sequence name=\"n\"><gen type=\"number\" value=\"1..5\"/></sequence></pool><sequence name=\"E\"><gen type=\"date\" of=\"P.d\" plus=\"1d\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC240 1:253"]
+    },
+    {
+      "name": "a-date-offset-taken-from-a-list-of-the-row",
+      "demonstrates": "TDC240",
+      "description": "The same for the number in plus=: a cell of P.n is a list.",
+      "config": "<tdc><env count=\"2\" seed=\"s\"><pool name=\"P\" per=\"row\" count=\"3\"><sequence name=\"d\"><gen type=\"date\" value=\"2024-01-01..2024-02-01\"/></sequence><sequence name=\"n\"><gen type=\"number\" value=\"1..5\"/></sequence></pool><sequence name=\"S\"><gen type=\"date\" value=\"2024-01-01\"/></sequence><sequence name=\"E\"><gen type=\"date\" of=\"S\" plus=\"P.n d\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC240 1:329"]
     }
   ]
 }

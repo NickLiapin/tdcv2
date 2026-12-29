@@ -81,13 +81,22 @@ public static class Special
         return x < a + 1 ? GammaSeries(a, x) : 1 - GammaContinuedFraction(a, x);
     }
 
+    /// <summary>How many terms an expansion may take.</summary>
+    /// <remarks>
+    /// The number it needs grows with the square root of the parameter, so a fixed 300 stopped a
+    /// gamma of shape 20000 half-way and gave a wrong value.
+    /// </remarks>
+    private static int MaxTerms(double parameter) =>
+        MaxIter + (int)Math.Floor(10 * Math.Sqrt(Math.Min(parameter, 1e8)));
+
     private static double GammaSeries(double a, double x)
     {
         double gln = LogGamma(a);
         double ap = a;
         double sum = 1 / a;
         double del = sum;
-        for (int n = 0; n < MaxIter; n++)
+        int terms = MaxTerms(a);
+        for (int n = 0; n < terms; n++)
         {
             ap += 1;
             del *= x / ap;
@@ -109,7 +118,8 @@ public static class Special
         double c = 1 / FpMin;
         double d = 1 / b;
         double h = d;
-        for (int i = 1; i < MaxIter; i++)
+        int terms = MaxTerms(a);
+        for (int i = 1; i < terms; i++)
         {
             double an = -i * (i - a);
             b += 2;
@@ -174,9 +184,10 @@ public static class Special
 
         d = 1 / d;
         double h = d;
-        for (int m = 1; m < MaxIter; m++)
+        int terms = MaxTerms(Math.Max(a, b));
+        for (int m = 1; m < terms; m++)
         {
-            int m2 = 2 * m;
+            double m2 = 2.0 * m;
             double aa = m * (b - m) * x / ((qam + m2) * (a + m2));
             d = 1 + (aa * d);
             if (Math.Abs(d) < FpMin)
@@ -230,6 +241,13 @@ public static class Special
         for (int i = 0; i < BisectionIter; i++)
         {
             double mid = (lo + hi) / 2;
+
+            // Neighbouring doubles: the answer is `mid`, and no further step moves it.
+            if (mid == lo || mid == hi)
+            {
+                break;
+            }
+
             if (GammaP(a, mid) < u)
             {
                 lo = mid;
@@ -251,6 +269,13 @@ public static class Special
         for (int i = 0; i < BisectionIter; i++)
         {
             double mid = (lo + hi) / 2;
+
+            // Neighbouring doubles: the answer is `mid`, and no further step moves it.
+            if (mid == lo || mid == hi)
+            {
+                break;
+            }
+
             if (BetaI(mid, a, b) < u)
             {
                 lo = mid;

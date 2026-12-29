@@ -141,7 +141,7 @@ public final class Stat {
       String last = running.length == 0 || running[running.length - 1] == null
           ? ""
           : running[running.length - 1];
-      return decimals == null ? last : fixed(asNumber(last), decimals);
+      return decimals == null ? last : Accumulate.roundText(last, decimals);
     }
 
     double[] figures = new double[present.size()];

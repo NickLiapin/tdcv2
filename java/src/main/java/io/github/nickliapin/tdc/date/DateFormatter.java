@@ -307,14 +307,37 @@ public final class DateFormatter {
     };
   }
 
+  /** Where {@code letter} first stands outside {@code [literal text]}, or -1. */
+  private static int indexOutside(String format, char letter) {
+    boolean literal = false;
+    for (int i = 0; i < format.length(); i++) {
+      char ch = format.charAt(i);
+      if (ch == '[') {
+        literal = true;
+      } else if (ch == ']') {
+        literal = false;
+      } else if (!literal && ch == letter) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  /** Does a locale's long date print the month and then the day, as Lithuanian does? */
+  private static boolean monthLeads(String longDate) {
+    int month = indexOutside(longDate, 'M');
+    return month >= 0 && month < indexOutside(longDate, 'D');
+  }
+
   public static String format(PlainDateTime value, String format, String localeName) {
     DateLocale locale = locale(localeName);
     String expanded = expand(format == null ? "L" : format, locale);
 
     StringBuilder out = new StringBuilder();
-    // Whether a day-of-month token has already been rendered; `MMMM` reads it to pick between
-    // the month's two forms. See `render`.
-    boolean afterDay = false;
+    // Whether the month stands beside a day: one already rendered, or, in a locale whose own long
+    // date puts the month first, one anywhere in the format. `MMMM` reads it to pick between the
+    // month's two forms. See `render`.
+    boolean besideDay = monthLeads(locale.formats().get("LL")) && indexOutside(expanded, 'D') >= 0;
     int i = 0;
     while (i < expanded.length()) {
       char ch = expanded.charAt(i);
@@ -335,9 +358,9 @@ public final class DateFormatter {
         }
       }
       if (token != null) {
-        out.append(render(token, value, locale, afterDay));
+        out.append(render(token, value, locale, besideDay));
         if (token.equals("D") || token.equals("DD")) {
-          afterDay = true;
+          besideDay = true;
         }
         i += token.length();
         continue;
@@ -429,7 +452,7 @@ public final class DateFormatter {
   }
 
   /**
-   * Renders one token. {@code afterDay} selects the month form.
+   * Renders one token. {@code besideDay} selects the month form.
    *
    * <p>Half the world writes the month differently depending on whether a day number stands beside
    * it. {@code MMMM} takes the in-date form when a day token came BEFORE it and the standalone form
@@ -437,19 +460,20 @@ public final class DateFormatter {
    * implementations agree: {@code D. MMMM YYYY} in-date (Czech, Finnish, Russian);
    * {@code MMMM D, YYYY} standalone (English); {@code YYYY. MMMM D.} standalone (Hungarian, which
    * wants the nominative); {@code dddd, D MMMM YYYY} in-date, because {@code dddd} is a weekday and
-   * not a day number.
+   * not a day number. A locale whose own long date puts the month BEFORE the day (Lithuanian {@code
+   * 2024 m. sausio 5 d.}) takes the in-date form whenever the format holds a day, on either side.
    */
   private static String render(
-      String token, PlainDateTime v, DateLocale locale, boolean afterDay) {
+      String token, PlainDateTime v, DateLocale locale, boolean besideDay) {
     return switch (token) {
       case "YYYY" -> pad(v.year(), 4);
       case "YY" -> pad(v.year() % 100, 2);
       case "MMMM" ->
-          (afterDay && locale.monthsInDate() != null ? locale.monthsInDate() : locale.months())
+          (besideDay && locale.monthsInDate() != null ? locale.monthsInDate() : locale.months())
               .get(v.month() - 1);
       // The same rule one size down: Russian writes `март` alone and `15 мар.` in a date.
       case "MMM" ->
-          (afterDay && locale.monthsShortInDate() != null
+          (besideDay && locale.monthsShortInDate() != null
                   ? locale.monthsShortInDate()
                   : locale.monthsShort())
               .get(v.month() - 1);

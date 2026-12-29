@@ -509,6 +509,9 @@ lluvia, tamaños de cola, tiempos de respuesta de un servicio (una suma de etapa
 hace el pico más simétrico y lo empuja a la derecha). `scale` (θ) — la escala. La
 media es aproximadamente `shape · scale`.
 
+**Limitación.** `shape` tiene un tope de 1 000 000. Más allá, una gamma es una `normal` con
+`mean` = `shape · scale` y `sd` = la raíz cuadrada de `shape` por `scale`.
+
 ```xml
 <gen type="number" distribution="gamma" shape="2" scale="1000"/>
 ```

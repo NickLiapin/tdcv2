@@ -791,6 +791,13 @@ internal static class TdcMath
     /// </summary>
     private static double ExpNegSquare(double x, double dx)
     {
+        // A number near the end of the range cannot be split: the product overflows. Its square is
+        // past everything Exp can answer, so it needs no splitting either.
+        if (!(System.Math.Abs(x) < BellEnds))
+        {
+            return Exp(-(x * x));
+        }
+
         double s = Split * x;
         double hi = s - (s - x);
         double lo = x - hi;
