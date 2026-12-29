@@ -1143,6 +1143,17 @@ public sealed partial class StreamEngine
             }
         }
 
+        if (_count == 0)
+        {
+            foreach (string name in _columns.Keys.ToList())
+            {
+                _columns[name] = _ => NoRows.Cell(name);
+            }
+
+            _lists.Clear();
+            _rowPools.Clear();
+        }
+
         // The same check the in-memory engine makes, on the same finished run: an assertion that
         // only held on one engine would be a check that depends on how the file was produced.
         Assertions.Check(_config, ValueAt, _columns.ContainsKey, ListAt);
@@ -3127,7 +3138,7 @@ public sealed partial class StreamEngine
 
         if (to == _count)
         {
-            Emit(unit, fx.After, _count - 1, eachInfo);
+            Emit(unit, fx.After, Math.Max(_count - 1, 0), eachInfo);
             output.Write(text);
             text.Clear();
         }

@@ -77,6 +77,7 @@ from . import (
     dynamic_template,
     each,
     http_uniq,
+    no_rows,
     pack_generator,
     per_row,
     repeat_keyed,
@@ -237,6 +238,9 @@ def build(
         row_pools=row_pools,
     )
 
+    # What the fixtures and the assertions read: the run's columns, or blanks when it has no row.
+    shown, shown_lists = (columns, lists) if count > 0 else (no_rows.cells(columns), {})
+
     # A service's answers marked uniq="true" are checked first, for the same reason.
     for name in http_uniq.sequences(config):
         column = columns.get(name)
@@ -247,21 +251,21 @@ def build(
     assertions.check(
         config.asserts,
         config.sequences,
-        lambda name, row: columns[name][row] if name in columns else None,
-        lambda name: name in columns,
+        lambda name, row: shown[name][row] if name in shown else None,
+        lambda name: name in shown,
         count,
-        lambda row: per_row.lists_at(lists, row),
+        lambda row: per_row.lists_at(shown_lists, row),
     )
 
     each_info = each.each_lists(config.sequences)
     # What an each= may walk besides a list: the run-wide pools, and the per-row pools whose
     # tables were built with the rows.
-    walked = {**tables, **row_pools} if row_pools else tables
+    walked = {**tables, **row_pools} if row_pools and count > 0 else tables
     fx = config.fixtures
     out: list[str] = []
     row_ends = array("q")
     written = measured = 0
-    _emit(out, fx.before, columns, 0, config.inject, each_info, walked, lists)
+    _emit(out, fx.before, shown, 0, config.inject, each_info, walked, shown_lists)
 
     # About one report per half-percent: cheap enough to leave on always.
     report_every = max(1, count // 200)
@@ -315,7 +319,8 @@ def build(
         measured = len(out)
         row_ends.append(written)
 
-    _emit(out, fx.after, columns, count - 1, config.inject, each_info, walked, lists)
+    last = max(count - 1, 0)
+    _emit(out, fx.after, shown, last, config.inject, each_info, walked, shown_lists)
     # Said at the end as well as along the way: a phase a watcher sees CLOSE is a phase it
     # can tell from a stall. The sweep above reports every half-percent and so stops short.
     if on_progress is not None:

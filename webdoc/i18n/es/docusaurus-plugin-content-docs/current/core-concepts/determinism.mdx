@@ -153,7 +153,8 @@ milisegundos desde la época: `now` en `TdcOptions` (TypeScript), `now=` en `TDC
 [`<env>`](configuration.mdx), vale **10** por omisión y lo sobrescriben la opción
 `--count` del CLI o la opción `{ count }` de la API. El valor es un número entero, 0 o mayor,
 escrito como cadena de texto. `count="0"` no imprime ningún registro, solo el texto de `<before>`
-y `<after>`.
+y `<after>`. No hay ninguna fila que puedan leer, así que en ellos las columnas salen vacías,
+`_count` y `_total` valen `0`, y `_first` y `_last` valen `false`.
 
 ```xml
 <env count="1000" seed="demo" local="en">

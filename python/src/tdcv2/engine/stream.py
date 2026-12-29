@@ -71,6 +71,7 @@ from . import (
     each,
     http_uniq,
     memory,
+    no_rows,
     pack_generator,
     repeat_keyed,
     repeat_shares,
@@ -300,6 +301,10 @@ class StreamEngine:
         self._build_columns()
         if build_only:
             return
+        if self.count == 0:
+            self.columns = no_rows.columns(self.columns)
+            self.lists = {}
+            self.row_pools = {}
         # What an each= may walk besides a list: the run-wide pools and the per-row ones.
         self.walked = {**self.pool_tables, **self.row_pools}
         # A row asks for the same column more than once: `if="Hash == ''"` and the line both read
@@ -433,7 +438,7 @@ class StreamEngine:
                 yield "".join(parts)
                 parts.clear()
         if stop == self.count:
-            self._emit(emit, fx.after, self.count - 1, each_info)
+            self._emit(emit, fx.after, max(self.count - 1, 0), each_info)
             if parts:
                 yield "".join(parts)
                 parts.clear()

@@ -183,6 +183,8 @@ public static class MemoryEngine
             new Dictionary<string, RowLinkPlan>(StringComparer.Ordinal));
         IReadOnlyDictionary<string, PoolTable> tables = BuildPoolTables(ctx);
         RunColumns columns = BuildColumns(ctx, tables);
+        // What the fixtures and the assertions read: the run's columns, or blanks when it has no row.
+        RunColumns shown = config.Count > 0 ? columns : NoRows.Cells(columns.Keys);
 
         // A service's answers marked uniq="true" are checked first, for the same reason.
         foreach (string name in HttpUniq.Sequences(config))
@@ -197,11 +199,11 @@ public static class MemoryEngine
         // line is written, because a file that exists is a file someone will use.
         Assertions.Check(
             config,
-            (name, row) => columns.TryGetValue(name, out string[]? c) && row < c.Length
+            (name, row) => shown.TryGetValue(name, out string[]? c) && row < c.Length
                 ? c[row]
                 : null,
-            columns.ContainsKey,
-            columns.ListAt);
+            shown.ContainsKey,
+            shown.ListAt);
 
         return new MaterializedRows(config, columns, tables, onProgress);
     }
@@ -253,8 +255,9 @@ public static class MemoryEngine
         Fixtures fx = config.Fixtures;
         var eachInfo = new EachSources(Each.Lists(config.Sequences), pools);
         var result = new StringBuilder();
+        RunColumns shown = config.Count > 0 ? columns : NoRows.Cells(columns.Keys);
 
-        Emit(result, eachInfo, fx.Before, columns, 0, config.Inject);
+        Emit(result, eachInfo, fx.Before, shown, 0, config.Inject);
         // About one report per half-percent: cheap enough to leave on always.
         int reportEvery = Math.Max(1, config.Count / 200);
         for (int row = 0; row < config.Count; row++)
@@ -319,7 +322,7 @@ public static class MemoryEngine
             }
         }
 
-        Emit(result, eachInfo, fx.After, columns, Math.Max(0, config.Count - 1), config.Inject);
+        Emit(result, eachInfo, fx.After, shown, Math.Max(0, config.Count - 1), config.Inject);
         // Said at the end as well as along the way: a phase a watcher sees CLOSE is a
         // phase it can tell from a stall. The sweep above reports every half-percent
         // and so stops short.

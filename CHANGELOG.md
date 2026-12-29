@@ -59,6 +59,12 @@ page — is tracked in that implementation's own changelog:
   a pool follow the same rule. **Rows of such groups change once.** In TypeScript a `<uniq>` of
   pool references with `parent=` or `filter=` on a column above the group stopped the run; it works
   now, as in the other four.
+- **`count="0"`: Python and Java crashed, and `<before>` and `<after>` printed a row that is not
+  there** ([#87](https://github.com/NickLiapin/tdcv2/issues/87)). An `<after>` that read a `stat`
+  or a `running` stopped Python and Java with an index error, and elsewhere the two fixtures
+  printed the values row 1 would have had. In a run of 0 rows a column is blank in all five now,
+  `_count` and `_total` are `0`, and `_first` and `_last` are `false`. `<assert that=>` reads the
+  same values.
 - **A config or a data file saved on Windows.** One config with one seed gave other bytes when an
   editor had saved it with `\r\n` line ends: the `\r` of a `<data>`, or of a quoted CSV field,
   that spans lines went into the output, in every implementation but Python. A byte order mark in

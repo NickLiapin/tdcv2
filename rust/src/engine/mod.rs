@@ -25,6 +25,7 @@ pub mod http_groups;
 pub mod http_uniq;
 pub mod if_branch_key;
 pub mod memory;
+mod no_rows;
 mod pack_generator;
 mod pack_valid;
 pub mod per_row;

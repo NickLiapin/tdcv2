@@ -540,20 +540,23 @@ pub fn run_in_watched(
             )?;
         }
     }
+    let lists = env.lists.borrow().clone();
+    // What the fixtures and the assertions read: the run's columns, or blanks when it has no row.
+    let blank = (config.count <= 0).then(|| super::no_rows::cells(columns.keys()));
+    let no_lists = row_pool::Lists::default();
+    let (shown, shown_lists) = match &blank {
+        Some(cells) => (cells, &no_lists),
+        None => (&columns, &lists),
+    };
     // The run is finished; now the config gets to check its own output — before
     // a single line is written, because a file that exists is a file someone
     // will use.
     crate::sequence::assertions::check(
         &config.asserts,
         &config.sequences,
-        &|name, row| {
-            Ok(columns
-                .get(name)
-                .and_then(|c| c.get(row).cloned())
-                .flatten())
-        },
-        &|name, row| Ok(env.items_at(name, &columns, row)),
-        &|name| columns.contains_key(name),
+        &|name, row| Ok(shown.get(name).and_then(|c| c.get(row).cloned()).flatten()),
+        &|name, row| Ok(shown_lists.at(name, row, &|n| cell_text(shown, n, row))),
+        &|name| shown.contains_key(name),
         config.count.max(0) as usize,
     )?;
     let sequence_names = columns
@@ -561,8 +564,7 @@ pub fn run_in_watched(
         .filter(|name| !name.starts_with('_'))
         .cloned()
         .collect();
-    let lists = env.lists.borrow().clone();
-    let rendered = emit(config, &columns, &tables, &lists, on_progress)?;
+    let rendered = emit(config, shown, &tables, shown_lists, on_progress)?;
     Ok(MaterializedRows {
         config: config.clone(),
         columns,

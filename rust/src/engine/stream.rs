@@ -1423,6 +1423,9 @@ impl<'a> StreamEngine<'a> {
     /// A per-row pool's field is its members' values, and a reference's field is what its member
     /// holds; any other column's cell is cut where the generator that made the row joined it.
     fn elements_at(&self, name: &str, row: i32) -> EngineResult<Option<Vec<String>>> {
+        if self.count <= 0 {
+            return Ok(None);
+        }
         let overlay = self.overlay_of(name);
         let (columns, lists) = match &overlay {
             Some(shelf) => (&shelf.columns, &shelf.lists),
@@ -3205,6 +3208,9 @@ impl StreamEngine<'_> {
     }
 
     fn value_at(&self, name: &str, row: i32) -> EngineResult<Option<String>> {
+        if self.count <= 0 {
+            return Ok(super::no_rows::cell(name));
+        }
         if let Some(shelf) = self.overlay_of(name) {
             return match shelf.columns.get(name) {
                 Some(column) => self.value_of(column, row),
@@ -4817,6 +4823,9 @@ impl StreamEngine<'_> {
         // row — see the in-memory engine.
         let pools = |name: &str, at: usize| -> Option<super::each::Walked<'_>> {
             if let Some(access) = self.row_pools.get(name) {
+                if self.count <= 0 {
+                    return None;
+                }
                 return match self.row_pool_table(access, at as i32) {
                     Ok(table) => Some(super::each::Walked::Row(table, at * access.max_members)),
                     Err(e) => {

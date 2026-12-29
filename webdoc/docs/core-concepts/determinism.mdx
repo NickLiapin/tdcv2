@@ -149,7 +149,9 @@ the rest of the flag are on [`--now`](../reference/cli.mdx#--now--pin-the-clock)
 `count` is how many times the block is rendered. It's set on
 [`<env>`](configuration.mdx), defaults to **10**, and is overridden by the CLI flag
 `--count` or the API `{ count }` option. The value is a whole number, 0 or more, written as
-a string. `count="0"` prints no records, only the `<before>` and `<after>` text.
+a string. `count="0"` prints no records, only the `<before>` and `<after>` text. There is no row
+for them to read, so a column in them is blank, `_count` and `_total` are `0`, and `_first` and
+`_last` are `false`.
 
 ```xml
 <env count="1000" seed="demo" local="en">

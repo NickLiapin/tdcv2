@@ -127,6 +127,8 @@ public final class MemoryEngine {
     Map<String, Pool.Table> tables = buildPoolTables(config, packs, nowMillis, baseDir);
     Map<String, String[]> columns =
         buildColumns(config, count, packs, nowMillis, baseDir, tables);
+    // What the fixtures and the assertions read: the run's columns, or blanks when it has no row.
+    Map<String, String[]> shown = count > 0 ? columns : NoRows.cells(columns.keySet());
 
     // A service's answers marked uniq="true" are checked first, for the same reason.
     for (String name : HttpUniq.sequences(config)) {
@@ -140,16 +142,16 @@ public final class MemoryEngine {
     Assertions.check(
         config,
         (name, row) -> {
-          String[] column = columns.get(name);
+          String[] column = shown.get(name);
           return column == null || row >= column.length ? null : column[row];
         },
-        (name, row) -> itemsAt(columns, name, row),
-        columns::containsKey);
+        (name, row) -> itemsAt(shown, name, row),
+        shown::containsKey);
 
     Map<String, Repeat.Spec> eachInfo = Each.lists(config);
     Config.Fixtures fx = config.fixtures();
     StringBuilder out = new StringBuilder();
-    emit(out, fx.before(), columns, 0, config.inject(), eachInfo, tables);
+    emit(out, fx.before(), shown, 0, config.inject(), eachInfo, tables);
 
     // About one report per half-percent: cheap enough to leave on always.
     int reportEvery = Math.max(1, count / 200);
@@ -207,7 +209,7 @@ public final class MemoryEngine {
       }
     }
 
-    emit(out, fx.after(), columns, count - 1, config.inject(), eachInfo, tables);
+    emit(out, fx.after(), shown, Math.max(count - 1, 0), config.inject(), eachInfo, tables);
     // Said at the end as well as along the way: a phase a watcher sees CLOSE is a phase it can
     // tell from a stall. The sweep above reports every half-percent and so stops short.
     if (onProgress != null) {

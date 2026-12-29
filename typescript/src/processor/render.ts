@@ -81,6 +81,7 @@ import { extractPoolSpecs, type PoolTables } from '../sequence/pool.js';
 import type { UniqArrangement, UniqPlan } from '../sequence/build.js';
 import { bucketCountFor } from '../sequence/fingerprint.js';
 import { availableParallelism } from 'node:os';
+import { withoutRows } from '../sequence/no-rows.js';
 import { buildPoolTables } from '../sequence/pool-build.js';
 import type { SequenceRegistry, SequenceSpec } from '../sequence/index.js';
 import { resolveTemplate } from '../templates/resolver.js';
@@ -740,6 +741,7 @@ export function prepareRender(
       envUniqGroups,
     });
   }
+  if (env.count === 0) registry = withoutRows(registry);
   // The run is finished; now the config gets to check its own output. Here rather
   // than in the output half so both the sync and the async path are covered, and
   // so a failed assertion stops before a single line is written — a file that

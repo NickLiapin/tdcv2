@@ -648,6 +648,11 @@ public final class StreamEngine {
         HttpUniq.check(name, row -> valueAt(name, row), count);
       }
     }
+    if (count == 0) {
+      columns.replaceAll((name, column) -> row -> NoRows.cell(name));
+      items.clear();
+      rowPools.clear();
+    }
     // The same check the in-memory engine makes, on the same finished run: an assertion that only
     // held on one engine would be a check that depends on how the file was produced.
     Assertions.check(config, this::valueAt, this::itemsAt, columns::containsKey);
@@ -3214,7 +3219,7 @@ public final class StreamEngine {
         out.append(record);
       }
       if (to == count) {
-        emit(out, fx.after(), count - 1, eachInfo);
+        emit(out, fx.after(), Math.max(count - 1, 0), eachInfo);
       }
       // Said at the end as well as along the way: a phase a watcher sees CLOSE is a phase it can
       // tell from a stall. The sweep above reports every half-percent and so stops short.

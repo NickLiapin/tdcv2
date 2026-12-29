@@ -34913,6 +34913,36 @@
         ]
       }
     },
+    "structure/a-run-of-no-rows-has-blank-columns": {
+      "engine2": {
+        "lines": [
+          "B [||||||||] 0 0 false false",
+          "no rows",
+          "blank",
+          "A [||||||||] 0 0 false false",
+          "p 1",
+          "p 2"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "B [||||||||] 0 0 false false",
+          "no rows",
+          "blank",
+          "A [||||||||] 0 0 false false",
+          "p 1",
+          "p 2"
+        ]
+      }
+    },
+    "structure/a-run-of-no-rows-has-blank-totals": {
+      "engine2": {
+        "refused": "a running total (\"R\") is the accumulation of every row before it, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)"
+      },
+      "engine3": {
+        "lines": ["[", "] total= n= run= of 0"]
+      }
+    },
     "uniq-distinct/distinct-pair": {
       "engine2": {
         "lines": [
