@@ -24,6 +24,7 @@ import math
 import os
 import random
 import re
+import sys
 import time
 from array import array
 from collections.abc import Iterator
@@ -809,7 +810,9 @@ class TDC:
             estimated += self._config.count * BYTES_PER_RENDERED_CARD
 
         total = _total_memory()
-        ratio = estimated / total if total > 0 else float("inf")
+        if total <= 0:
+            return None  # Unknown, which is not the same as none at all.
+        ratio = estimated / total
         if ratio < WARN_RATIO:
             return None
 
@@ -882,7 +885,35 @@ class TDC:
 
 def _total_memory() -> int:
     """This machine's RAM, or zero when the platform will not say."""
+    if sys.platform == "win32":
+        return _total_memory_windows()
     try:
         return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
     except (ValueError, OSError, AttributeError):
         return 0
+
+
+def _total_memory_windows() -> int:
+    """The same question in the words Windows understands: it has no ``os.sysconf``."""
+    import ctypes
+
+    class MemoryStatusEx(ctypes.Structure):
+        _fields_ = [
+            ("dwLength", ctypes.c_ulong),
+            ("dwMemoryLoad", ctypes.c_ulong),
+            ("ullTotalPhys", ctypes.c_ulonglong),
+            ("ullAvailPhys", ctypes.c_ulonglong),
+            ("ullTotalPageFile", ctypes.c_ulonglong),
+            ("ullAvailPageFile", ctypes.c_ulonglong),
+            ("ullTotalVirtual", ctypes.c_ulonglong),
+            ("ullAvailVirtual", ctypes.c_ulonglong),
+            ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+        ]
+
+    status = MemoryStatusEx()
+    status.dwLength = ctypes.sizeof(MemoryStatusEx)
+    try:
+        answered = ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+    except (AttributeError, OSError):
+        return 0
+    return int(status.ullTotalPhys) if answered else 0
