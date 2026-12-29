@@ -1,6 +1,6 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
@@ -27,26 +27,28 @@ const readCfg = (path: string): { packStore: string; locale: string } =>
 
 describe('configTargetPath', () => {
   it('project config lands in the cwd', () => {
-    expect(configTargetPath(false, { cwd: '/proj' })).toBe(join('/proj', 'tdcv2.config.json'));
+    expect(configTargetPath(false, { cwd: '/proj' })).toBe(resolve('/proj', 'tdcv2.config.json'));
   });
 
   it('global config uses the per-user path', () => {
     expect(
       configTargetPath(true, { cwd: '/proj', home: '/home/x', platform: 'linux', env: {} }),
-    ).toBe('/home/x/.config/tdcv2/config.json');
+    ).toBe(join('/home/x', '.config', 'tdcv2', 'config.json'));
   });
 });
 
 describe('defaultPackStore', () => {
   it('project keeps packs beside the config', () => {
     expect(defaultPackStore(false, '/proj/tdcv2.config.json', { cwd: '/proj' })).toBe(
-      join('/proj', 'tdcv2-packs'),
+      resolve('/proj', 'tdcv2-packs'),
     );
   });
 
   it('global keeps packs next to the global config', () => {
     const cfg = '/home/x/.config/tdcv2/config.json';
-    expect(defaultPackStore(true, cfg, { cwd: '/proj' })).toBe('/home/x/.config/tdcv2/packs');
+    expect(defaultPackStore(true, cfg, { cwd: '/proj' })).toBe(
+      join('/home/x', '.config', 'tdcv2', 'packs'),
+    );
   });
 });
 

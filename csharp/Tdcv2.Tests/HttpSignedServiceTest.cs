@@ -21,6 +21,12 @@ public class HttpSignedServiceTest
 {
     private const string Secret = "k7Fm2p-test-secret";
 
+    /// <summary>
+    /// Long, because the answer is what is tested and not its speed: on a small machine running
+    /// the whole suite the service can wait seconds for a thread to answer on.
+    /// </summary>
+    private const int PatienceMs = 30_000;
+
     /// <summary>What one request carried, as read off the socket.</summary>
     private sealed record Received(
         string Method, string Target, IReadOnlyDictionary<string, string> Headers, byte[] Body);
@@ -186,7 +192,7 @@ public class HttpSignedServiceTest
         string src = service.BaseUrl + tail;
 
         IReadOnlyList<string> values = HttpGen.Fetch(
-            src, 1, new[] { "x" }, "abc123", HttpGen.OnErrorMode.Fail, 5000, Secret);
+            src, 1, new[] { "x" }, "abc123", HttpGen.OnErrorMode.Fail, PatienceMs, Secret);
 
         Assert.Equal(new[] { "ok-x" }, values);
         Received seen = Assert.Single(service.Requests);
@@ -207,7 +213,7 @@ public class HttpSignedServiceTest
             new[] { "ok-qwerty" },
             HttpGen.Fetch(
                 service.BaseUrl + "/hash", 1, new[] { "qwerty" }, "abc123",
-                HttpGen.OnErrorMode.Fail, 5000, Secret));
+                HttpGen.OnErrorMode.Fail, PatienceMs, Secret));
         Received signedFor = Assert.Single(service.Requests);
 
         async Task<int> Replay(string url)

@@ -57,6 +57,9 @@ class CliFixtureTest {
 
   /** A case runs here unless it names implementations and this is not one of them. */
   private static boolean appliesHere(JsonNode testCase) {
+    if (java.io.File.separatorChar == '\\' && testCase.path("posix").asBoolean()) {
+      return false;
+    }
     JsonNode only = testCase.get("only");
     if (only == null) {
       return true;
@@ -160,18 +163,18 @@ class CliFixtureTest {
       io.github.nickliapin.tdc.packs.EnvProxy.environment = environment;
     }
 
-    String stdout = out.toString(StandardCharsets.UTF_8);
-    String stderr = err.toString(StandardCharsets.UTF_8);
+    String stdout = said(out.toString(StandardCharsets.UTF_8));
+    String stderr = said(err.toString(StandardCharsets.UTF_8));
     assertEquals(testCase.get("exit").asInt(), code, "exit code; stderr was:\n" + stderr);
 
     if (testCase.has("stderr")) {
-      assertEquals(resolve(testCase.get("stderr").asText(), dir, registry), stderr);
+      assertEquals(said(resolve(testCase.get("stderr").asText(), dir, registry)), stderr);
     }
     if (testCase.has("stdout")) {
-      assertEquals(testCase.get("stdout").asText(), stdout);
+      assertEquals(said(testCase.get("stdout").asText()), stdout);
     }
     for (JsonNode fragment : testCase.path("stdoutContains")) {
-      assertTrue(stdout.contains(resolve(fragment.asText(), dir, registry)), stdout);
+      assertTrue(stdout.contains(said(resolve(fragment.asText(), dir, registry))), stdout);
     }
     if (testCase.has("stdoutMatches")) {
       assertTrue(
@@ -181,10 +184,10 @@ class CliFixtureTest {
           stdout);
     }
     for (JsonNode fragment : testCase.path("stderrContains")) {
-      assertTrue(stderr.contains(resolve(fragment.asText(), dir, registry)), stderr);
+      assertTrue(stderr.contains(said(resolve(fragment.asText(), dir, registry))), stderr);
     }
     for (JsonNode fragment : testCase.path("stderrExcludes")) {
-      assertTrue(!stderr.contains(resolve(fragment.asText(), dir, registry)), stderr);
+      assertTrue(!stderr.contains(said(resolve(fragment.asText(), dir, registry))), stderr);
     }
 
     JsonNode wrote = testCase.get("wrote");
@@ -210,6 +213,13 @@ class CliFixtureTest {
       assertTrue(
           !Files.exists(dir.resolve(absent.asText())), absent.asText() + " must not exist");
     }
+  }
+
+  /** What the CLI said, with the paths and line ends of Windows as the other systems have them. */
+  private static String said(String text) {
+    return java.io.File.separatorChar == '\\'
+        ? text.replace('\\', '/').replace("\r\n", "\n")
+        : text;
   }
 
   private static String resolve(String text, Path dir, String registry) {

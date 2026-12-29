@@ -118,9 +118,13 @@ describe('freshness check', () => {
  * an LSP client and without the optional `vscode-languageserver` packages.
  */
 describe('a workspace folder as a directory', () => {
+  const WINDOWS = process.platform === 'win32';
+
   it('reads a file: URI, and one with spaces in it', () => {
-    expect(uriToPath('file:///tmp/work')).toBe('/tmp/work');
-    expect(uriToPath('file:///tmp/my%20work')).toBe('/tmp/my work');
+    // On Windows a folder has a drive, and the URI carries it.
+    const [uri, dir] = WINDOWS ? ['file:///C:/tmp', 'C:\\tmp\\'] : ['file:///tmp', '/tmp/'];
+    expect(uriToPath(`${uri}/work`)).toBe(`${dir}work`);
+    expect(uriToPath(`${uri}/my%20work`)).toBe(`${dir}my work`);
   });
 
   it('drops a folder there is no directory behind', () => {
@@ -132,9 +136,11 @@ describe('a workspace folder as a directory', () => {
   });
 
   it('drops a file: URI there is no local directory behind', () => {
-    // A UNC-style host is a real share, not a path this process can stat, and Node refuses to
+    // A UNC-style host is a real share, which only Windows can open: elsewhere Node refuses to
     // convert it. A bad percent-escape is refused too. Either way the server keeps starting.
-    expect(uriToPath('file://remote-host/share/packs')).toBeUndefined();
+    expect(uriToPath('file://remote-host/share/packs')).toBe(
+      WINDOWS ? '\\\\remote-host\\share\\packs' : undefined,
+    );
     expect(uriToPath('file:///a%ZZb')).toBeUndefined();
   });
 

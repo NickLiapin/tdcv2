@@ -479,7 +479,7 @@ function resolvedFrom(configDir: string, p: string): string {
 }
 
 /** A path relative to the config dir when under it (portable), else absolute. */
-function storablePath(configDir: string, target: string): string {
+export function storablePath(configDir: string, target: string): string {
   const abs = resolve(target);
   const base = resolve(configDir);
   if (abs === base) return '.';

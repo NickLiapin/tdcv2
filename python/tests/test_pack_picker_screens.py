@@ -96,6 +96,7 @@ def _play(run: dict, monkeypatch: pytest.MonkeyPatch) -> tuple[list[list[str]], 
         monkeypatch.setenv("TDCV2_ASCII", "1")
     else:
         monkeypatch.setenv("LANG", "en_US.UTF-8")
+        monkeypatch.setenv("WT_SESSION", "1")  # what Windows is asked instead
     if terminal["colour"]:
         monkeypatch.setenv("TERM", "xterm-256color")
     else:

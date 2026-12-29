@@ -285,7 +285,7 @@ const TIMEOUT_SECONDS: &str = "60";
 /// checked against the digest the registry published before anything is written,
 /// so the transport is a courier and not an authority.
 fn fetch(url: &str) -> Result<Vec<u8>, PackError> {
-    if let Some(path) = file_url_path(url) {
+    if let Some(path) = crate::file_url::path_of(url) {
         return match std::fs::read(&path) {
             Ok(bytes) => Ok(bytes),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => fail(format!("not found: {url}")),
@@ -390,42 +390,6 @@ fn curl_is_missing(url: &str) -> String {
          implementation\n(`npx tdcv2 pack add …`) and point --registry at a folder you already \
          have, with file://"
     )
-}
-
-/// The local path behind a `file:` URL, or `None` for any other scheme.
-///
-/// Percent-escapes are undone because a temp directory can carry a space, and a
-/// URL that spells it `%20` names a file that does not exist.
-fn file_url_path(url: &str) -> Option<String> {
-    let rest = url
-        .strip_prefix("file://")
-        .map(|rest| rest.strip_prefix("localhost").unwrap_or(rest))
-        .or_else(|| url.strip_prefix("file:"))?;
-    let path = if rest.starts_with('/') {
-        rest.to_string()
-    } else {
-        format!("/{rest}")
-    };
-    Some(unescape(&path))
-}
-
-fn unescape(text: &str) -> String {
-    let bytes: Vec<char> = text.chars().collect();
-    let mut out = String::with_capacity(text.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == '%' && i + 2 < bytes.len() {
-            let hex: String = bytes[i + 1..i + 3].iter().collect();
-            if let Ok(byte) = u8::from_str_radix(&hex, 16) {
-                out.push(byte as char);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    out
 }
 
 #[cfg(test)]

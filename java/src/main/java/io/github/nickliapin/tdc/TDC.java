@@ -7,6 +7,7 @@ import io.github.nickliapin.tdc.engine.RowSource;
 import io.github.nickliapin.tdc.engine.StreamEngine;
 import io.github.nickliapin.tdc.errors.Diagnostic;
 import io.github.nickliapin.tdc.errors.TdcDiagnosticException;
+import io.github.nickliapin.tdc.format.PlainText;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.packs.DataPacks;
 import io.github.nickliapin.tdc.packs.ProjectConfig;
@@ -337,7 +338,8 @@ public final class TDC {
           "TDC needs exactly one of configFile and configString");
     }
     String source =
-        options.configString != null ? options.configString : read(options.configFile);
+        PlainText.of(
+            options.configString != null ? options.configString : read(options.configFile));
 
     TdcParserFacade.Result parsed = TdcParserFacade.parse(source);
     if (!parsed.ok()) {

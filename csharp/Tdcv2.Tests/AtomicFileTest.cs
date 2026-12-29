@@ -73,6 +73,11 @@ public class AtomicFileTest
     [Fact]
     public void WritesADeviceInPlace()
     {
+        if (OperatingSystem.IsWindows())
+        {
+            return; // Windows has no files under /dev.
+        }
+
         using AtomicFile file = AtomicFile.Open("/dev/null");
         file.Stream.WriteByte((byte)'x');
         file.Commit();

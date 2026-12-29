@@ -224,6 +224,15 @@ fn present(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_string())
 }
 
+/// A path in the words, written on Windows as the other systems write it.
+fn slashes(text: &str) -> String {
+    if cfg!(windows) {
+        text.replace('\\', "/")
+    } else {
+        text.to_string()
+    }
+}
+
 #[test]
 fn every_shared_case_says_what_the_reference_says() {
     let cases = all_cases();
@@ -254,7 +263,7 @@ fn every_shared_case_says_what_the_reference_says() {
                 Some(d) => text.replace("{data}", d),
                 None => text.to_string(),
             };
-            text.replace("{cwd}", &cwd)
+            slashes(&text.replace("{cwd}", &cwd))
         };
         let expected: Vec<Words> = listed
             .iter()
@@ -276,8 +285,8 @@ fn every_shared_case_says_what_the_reference_says() {
             .iter()
             .map(|d| Words {
                 code: d.code.clone(),
-                message: d.message.clone(),
-                hint: present(&d.hint),
+                message: slashes(&d.message),
+                hint: present(&d.hint).map(|text| slashes(&text)),
                 suggestion: present(&d.suggestion),
             })
             .collect();

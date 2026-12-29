@@ -577,7 +577,7 @@ fn format(argv: &[String], stdout: &mut dyn Write, stderr: &mut dyn Write) -> st
     }
 
     let source = match std::fs::read_to_string(file) {
-        Ok(source) => source,
+        Ok(source) => crate::format::plain_text::plain_text(source),
         Err(e) => {
             fail(stderr, &format!("format: cannot read {file}: {e}"), false)?;
             return Ok(1);

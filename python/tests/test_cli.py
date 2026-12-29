@@ -205,7 +205,7 @@ def build_registry(root: Path) -> str:
             }
         )
     )
-    return f"file://{root}"
+    return root.as_uri()
 
 
 class TestPack:

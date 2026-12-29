@@ -18,7 +18,8 @@
     "stderr": "exact stderr, when the SHAPE of the message is the point and not only its words — a one-line refusal that a stack trace would also satisfy under stderrContains",
     "absent": "relative paths that must NOT exist after the run — a file a failed run must not leave behind",
     "env": "environment variables set for this run only. Every proxy variable (http_proxy, HTTP_PROXY, https_proxy, HTTPS_PROXY, all_proxy, ALL_PROXY, no_proxy, NO_PROXY) is cleared first, so the machine running the tests cannot lend a case a proxy it did not name",
-    "stderrExcludes": "substrings that must NOT appear on stderr — for what a run must not say, such as a password"
+    "stderrExcludes": "substrings that must NOT appear on stderr — for what a run must not say, such as a password",
+    "posix": "the case needs what Windows does not have: a file under /dev, or an environment variable whose name keeps its letter case. A runner on Windows skips it"
   },
   "configs": {
     "tiny": "<tdc><env count=\"3\" seed=\"cli\" inject=\"${{%}}\"></env><block><line><data>row ${{_count}}</data></line></block></tdc>",
@@ -1860,6 +1861,7 @@
     },
     {
       "name": "pack list names the proxy it went through when the proxy is down",
+      "posix": true,
       "command": "pack",
       "files": {
         "tdcv2.config.json": "{\n  \"packStore\": \"./store\"\n}\n"
@@ -1942,6 +1944,7 @@
     },
     {
       "name": "all_proxy stands in when no https proxy is named",
+      "posix": true,
       "command": "pack",
       "files": {
         "tdcv2.config.json": "{\n  \"packStore\": \"./store\"\n}\n"
@@ -1957,6 +1960,7 @@
     },
     {
       "name": "the password in a proxy address is never printed",
+      "posix": true,
       "command": "pack",
       "files": {
         "tdcv2.config.json": "{\n  \"packStore\": \"./store\"\n}\n"
@@ -1973,6 +1977,7 @@
     },
     {
       "name": "a proxy variable that is not an address is refused by name",
+      "posix": true,
       "command": "pack",
       "files": {
         "tdcv2.config.json": "{\n  \"packStore\": \"./store\"\n}\n"
@@ -2233,6 +2238,7 @@
     },
     {
       "name": "a device is written in place, not replaced",
+      "posix": true,
       "note": "The atomic write renames a partial file over the destination, which a device cannot take: -o /dev/null has to be written directly, as it always was. An implementation that tried the rename would fail here.",
       "files": {
         "ok.tdc": "@tiny"
@@ -4539,6 +4545,47 @@
       "stderrContains": [
         "error[TDC217]: template path \"st.end\" has no data for locale \"zz\""
       ]
+    },
+    {
+      "name": "a config and its data saved with Windows line ends give the bytes the same files give with \\n",
+      "files": {
+        "a.tdc": "<tdc>\r\n  <env count=\"2\" seed=\"windows\">\r\n    <sequence name=\"F\"><gen type=\"file\" src=\"people.csv\" column=\"note\" order=\"sequential\"/></sequence>\r\n  </env>\r\n  <block>\r\n    <line><data>a ${{F}}\r\nb</data></line>\r\n  </block>\r\n</tdc>\r\n",
+        "people.csv": "name,note\r\nAnn,\"q\r\nw\"\r\nBob,e\r\n"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "a q\nw\nb\na e\nb\n",
+      "note": "One config and one seed are one output, whichever editor saved the file. Python read \\r\\n as \\n; the other four let the \\r of a <data> that spans lines, and of a quoted CSV field that does, through to the output."
+    },
+    {
+      "name": "a config that starts with a byte order mark is read as if it did not",
+      "files": {
+        "a.tdc": "\ufeff<tdc>\n  <env count=\"2\" seed=\"windows\">\n    <sequence name=\"F\"><gen type=\"file\" src=\"people.csv\" column=\"note\" order=\"sequential\"/></sequence>\n  </env>\n  <block>\n    <line><data>a ${{F}}\nb</data></line>\n  </block>\n</tdc>\n",
+        "people.csv": "\ufeffname,note\r\nAnn,\"q\r\nw\"\r\nBob,e\r\n"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "a q\nw\nb\na e\nb\n",
+      "note": "Several Windows editors and PowerShell 5 write one when asked for UTF-8. It is invisible, and TDC001 pointed at the first character of a config that looked perfect."
+    },
+    {
+      "name": "a value list that starts with a byte order mark keeps it out of the first value",
+      "files": {
+        "a.tdc": "<tdc>\n  <env count=\"2\" seed=\"windows\">\n    <sequence name=\"F\"><gen type=\"file\" src=\"people.csv\" order=\"sequential\"/></sequence>\n  </env>\n  <block>\n    <line><data>a ${{F}}\nb</data></line>\n  </block>\n</tdc>\n",
+        "people.csv": "\ufeffAnn\r\nBob\r\n"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "a Ann\nb\na Bob\nb\n"
+    },
+    {
+      "name": "format drops a byte order mark and Windows line ends",
+      "files": {
+        "a.tdc": "\ufeff<tdc><env count=\"1\" seed=\"s\"></env><block><line><data>a\r\nb</data></line></block></tdc>"
+      },
+      "argv": ["format", "{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "<tdc>\n    <env count=\"1\" seed=\"s\"></env>\n    <block>\n        <line><data>a\nb</data></line>\n    </block>\n</tdc>\n"
     }
   ],
   "gaps": {

@@ -30,6 +30,7 @@ import {
 } from '../errors/index.js';
 import { formatTdc } from '../formatter/index.js';
 import { writeAtomically } from '../lib/atomic-write.js';
+import { plainText } from '../lib/plain-text.js';
 import { TDC, WRITE_BATCH_BYTES } from '../lib/tdc.js';
 import { parse } from '../parser/index.js';
 import { describeEngineChoice } from '../processor/render.js';
@@ -806,7 +807,7 @@ function runFormat(argv: readonly string[]): number {
 
   let source: string;
   try {
-    source = readFileSync(file, 'utf8');
+    source = plainText(readFileSync(file, 'utf8'));
   } catch (err) {
     process.stderr.write(
       `tdcv2: format: cannot read ${file}: ${err instanceof Error ? err.message : String(err)}\n`,

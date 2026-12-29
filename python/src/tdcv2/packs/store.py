@@ -187,7 +187,9 @@ def write_installed(store: Path, record: InstalledRecord) -> None:
         ],
     }
     installed_file_path(store).write_text(
-        json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        json.dumps(document, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
     )
 
 

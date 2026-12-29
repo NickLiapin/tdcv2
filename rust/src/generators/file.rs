@@ -278,6 +278,13 @@ pub(crate) fn values_of(
     }
 }
 
+/// The path of a `src=` written as a URL. Only `file://` is one here: `file:a.txt` is a file name.
+fn file_url(src: &str) -> Option<String> {
+    src.starts_with("file://")
+        .then(|| crate::file_url::path_of(src))
+        .flatten()
+}
+
 /// Where a `src=` points, in the order the reference implementation looks.
 ///
 /// A plain relative path means the file next to the CONFIG, not next to whatever
@@ -295,8 +302,8 @@ pub(crate) fn values_of(
 pub fn resolve(src: &str, base_dir: Option<&str>, roots: &[String]) -> EngineResult<String> {
     let text = src.trim();
 
-    if let Some(rest) = text.strip_prefix("file://") {
-        return Ok(rest.to_string());
+    if let Some(path) = file_url(text) {
+        return Ok(path);
     }
 
     if let Some(alias) = text.strip_prefix(DATA_ALIAS) {
@@ -353,8 +360,8 @@ pub fn resolve(src: &str, base_dir: Option<&str>, roots: &[String]) -> EngineRes
 /// message names what was searched.
 pub fn attempts(src: &str, base_dir: Option<&str>, roots: &[String]) -> Vec<String> {
     let text = src.trim();
-    if let Some(rest) = text.strip_prefix("file://") {
-        return vec![rest.to_string()];
+    if let Some(path) = file_url(text) {
+        return vec![path];
     }
     if let Some(alias) = text.strip_prefix(DATA_ALIAS) {
         let alias = alias.trim();
@@ -440,7 +447,7 @@ fn first_readable(attempts: &[String]) -> String {
 
 fn read(path: &str) -> EngineResult<String> {
     match std::fs::read_to_string(path) {
-        Ok(text) => Ok(text),
+        Ok(text) => Ok(crate::format::plain_text::plain_text(text)),
         Err(_) => invalid(&format!("file generator: cannot read \"{path}\"")),
     }
 }

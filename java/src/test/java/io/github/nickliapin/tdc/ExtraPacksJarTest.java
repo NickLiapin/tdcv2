@@ -36,7 +36,7 @@ class ExtraPacksJarTest {
       write(out, "tdc/packs/xx/person/firstName.txt", "Ilmatar\nVäinö\n");
     }
 
-    ClassLoader withExtra =
+    URLClassLoader withExtra =
         new URLClassLoader(new URL[] {jar.toUri().toURL()}, getClass().getClassLoader());
     ClassLoader original = Thread.currentThread().getContextClassLoader();
     try {
@@ -51,6 +51,7 @@ class ExtraPacksJarTest {
       assertTrue(packs.exists("person.male.firstName", "en"), "the bundled packs should still resolve");
     } finally {
       Thread.currentThread().setContextClassLoader(original);
+      withExtra.close(); // Windows does not delete a file that is still open.
     }
   }
 

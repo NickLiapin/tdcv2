@@ -18,6 +18,7 @@ import { dirname, join, resolve } from 'node:path';
 
 import { PROJECT_CONFIG_NAME, globalConfigPath } from '../config/config.js';
 import { EXAMPLES } from './examples.generated.js';
+import { storablePath } from './pack-core.js';
 
 /**
  * The same text the other four implementations print, to the byte. `init` is
@@ -77,17 +78,8 @@ export function defaultPackStore(global: boolean, configPath: string, ctx: InitC
  * uses the absolute path (it is machine-specific by nature).
  */
 export function buildConfigContent(plan: InitPlan): string {
-  const store = plan.global ? plan.packStore : relativeTo(dirname(plan.path), plan.packStore);
+  const store = plan.global ? plan.packStore : storablePath(dirname(plan.path), plan.packStore);
   return `${JSON.stringify({ packStore: store, locale: plan.locale }, null, 2)}\n`;
-}
-
-/** A path relative to `from` if it is under it, else the absolute path. */
-function relativeTo(from: string, target: string): string {
-  const base = resolve(from);
-  const abs = resolve(target);
-  if (abs === base) return '.';
-  if (abs.startsWith(base + '/')) return `./${abs.slice(base.length + 1)}`;
-  return abs;
 }
 
 export class InitError extends Error {

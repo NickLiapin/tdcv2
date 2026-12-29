@@ -37,7 +37,10 @@ impl Sandbox {
     }
 
     fn at(&self, relative: &str) -> String {
-        self.0.join(relative).to_string_lossy().into_owned()
+        // Part by part, so the separators are the platform's own all the way.
+        let mut path = self.0.clone();
+        path.extend(relative.split('/'));
+        path.to_string_lossy().into_owned()
     }
 }
 
@@ -226,16 +229,16 @@ fn the_global_config_follows_the_platforms_own_convention() {
 
 #[test]
 fn a_path_is_normalised_so_the_same_folder_written_two_ways_compares_equal() {
-    let base = Path::new("/tmp/project");
-    assert_eq!(project::absolute(base, "./packs"), "/tmp/project/packs");
-    assert_eq!(
-        project::absolute(base, "packs/../packs"),
-        "/tmp/project/packs"
-    );
-    assert_eq!(project::absolute(base, "../packs"), "/tmp/packs");
-    assert_eq!(project::absolute(base, "  ./packs  "), "/tmp/project/packs");
+    let absolute = |base: &str, text: &str| {
+        project::absolute(Path::new(base), text).replace(std::path::MAIN_SEPARATOR, "/")
+    };
+    let base = "/tmp/project";
+    assert_eq!(absolute(base, "./packs"), "/tmp/project/packs");
+    assert_eq!(absolute(base, "packs/../packs"), "/tmp/project/packs");
+    assert_eq!(absolute(base, "../packs"), "/tmp/packs");
+    assert_eq!(absolute(base, "  ./packs  "), "/tmp/project/packs");
     // Going up past the root stays at the root rather than growing `..`.
-    assert_eq!(project::absolute(Path::new("/"), "../.."), "/");
+    assert_eq!(absolute("/", "../.."), "/");
 }
 
 /// The one string this test file has to embed in JSON, escaped.

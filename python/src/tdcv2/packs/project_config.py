@@ -120,7 +120,9 @@ def register(config_path: Path, pack_roots: list[Path]) -> bool:
         return False
     document["dataPaths"] = entries
     config_dir.mkdir(parents=True, exist_ok=True)
-    config_path.write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n", "utf-8")
+    config_path.write_text(
+        json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
+    )
     return True
 
 
@@ -148,7 +150,9 @@ def unregister(config_path: Path, pack_roots: list[Path]) -> bool:
         return False
 
     document["dataPaths"] = kept
-    config_path.write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n", "utf-8")
+    config_path.write_text(
+        json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
+    )
     return True
 
 
@@ -176,7 +180,9 @@ def remove_data_paths_inside(config_path: Path, store: Path) -> int:
         return 0
 
     document["dataPaths"] = kept
-    config_path.write_text(json.dumps(document, indent=2, ensure_ascii=False) + "\n", "utf-8")
+    config_path.write_text(
+        json.dumps(document, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n"
+    )
     return len(entries) - len(kept)
 
 

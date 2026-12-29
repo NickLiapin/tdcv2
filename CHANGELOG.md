@@ -35,6 +35,33 @@ page — is tracked in that implementation's own changelog:
   When every field of the link stands under one `parent=`, or in one branch, the shares are
   counted over the rows of that group, with `weight=` too. **Values of linked columns change
   once.**
+- **A config or a data file saved on Windows.** One config with one seed gave other bytes when an
+  editor had saved it with `\r\n` line ends: the `\r` of a `<data>`, or of a quoted CSV field,
+  that spans lines went into the output, in every implementation but Python. A byte order mark in
+  front of a config stopped it with `TDC001` everywhere but C#, and in Python and Java the mark
+  stayed in the first value of a list file. Both are now read as if the file had been saved
+  without them.
+- **Python, Java and C#: letters lost or refused on Windows when the output goes to a file or
+  another program.** Python stopped at the first letter the system's encoding lacks, on
+  `tdcv2 people.tdc > people.csv` and on `tdcv2 init` alike. In Java and C#,
+  `tdcv2 format a.tdc > b.tdc` wrote `?` for such letters. All of it is UTF-8 now, as the rows of
+  the other implementations already were.
+- **Python on Windows ended the lines of every file with `\r\n`**, with `-o` and from
+  `write_file()` alike, so the same config and seed gave other bytes there. They end with `\n`
+  now, as in the other four. The files that `init`, `format` and `pack add` write were affected
+  too, and in C# the record of installed packs.
+- **TypeScript on Windows: `tdcv2 init` wrote the full path of the pack folder** into a project's
+  config, `C:\Users\…\tdcv2-packs`, so the project could not be checked out anywhere else. It is
+  `./tdcv2-packs` now, as on other systems and in the other four.
+- **Python on Windows: `tdcv2 big.tdc | head`** ended with `[Errno 22] Invalid argument` when the
+  reader stopped reading. It ends quietly now, as on other systems.
+- **Rust: `src="file:///…"` with a space or a non-Latin letter in the path** was not found: the
+  `%20` a URL writes them with was read as part of the name. On Windows the drive letter of such
+  a URL, and of a `--registry file:///C:/…`, is understood too.
+- **Java on Windows: a `?`, `:` or `*` in a pack address or a file name** ended in an
+  `InvalidPathException` instead of the error that says there is no such pack or file.
+- **Rust on Windows: no warning before a run that does not fit in memory.** `TDC200` and `TDC201`
+  could not tell how much memory there is, and said nothing.
 - **Python: `anomaly_flag` on a repeating column whose row drew no values** printed `false` on
   the streaming engines, where the other four print nothing. Values are unchanged.
 

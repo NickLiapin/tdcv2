@@ -17,6 +17,7 @@ itself was wrong.
 
 from __future__ import annotations
 
+import io
 import json
 import math
 import os
@@ -27,6 +28,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..errors import Diagnostic, Severity, TdcError, format_diagnostic, format_diagnostics
+from ..lib.text import plain_text
+from ..output.closed_pipe import reader_left
 from .args import Options, UsageError, parse
 
 if TYPE_CHECKING:  # `TDC` is imported inside the function it is used in, to keep startup cheap.
@@ -142,7 +145,23 @@ def main(argv: list[str] | None = None) -> int:
 
 def cli() -> None:
     """The console-script entry point: run, then exit with the code."""
+    _speak_utf8()
     raise SystemExit(main())
+
+
+def _speak_utf8() -> None:
+    """Print UTF-8 with ``\\n`` line ends, as ``-o`` writes them, whatever the system prefers.
+
+    Left alone, a redirected Python on Windows prints in the encoding of its region and ends
+    lines with ``\\r\\n``: ``tdcv2 people.tdc > people.csv`` stopped at the first letter that
+    encoding lacks, and what it did print was not the bytes the other implementations give.
+
+    Here and not in ``main``, which a test or a program calls with streams of its own.
+    """
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+    if isinstance(sys.stderr, io.TextIOWrapper):
+        sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
 
 
 MISSING_CONFIG_HINT = (
@@ -214,13 +233,13 @@ def _generate(options: Options) -> int:
     except TdcError as e:
         _report(_for_the_run(e.diagnostics), options.input, e.source)
         return 1
-    except BrokenPipeError:
-        # A closed pipe is the ordinary end of `tdcv2 big.tdc | head`, not a failure worth a
-        # message nobody is left to read. Rust, Java and C# already ended this way; this used
-        # to print "[Errno 32] Broken pipe" and exit 1.
-        _silence_stdout()
-        return 0
     except (OSError, ValueError, RuntimeError) as e:
+        if isinstance(e, OSError) and reader_left(e):
+            # A closed pipe is the ordinary end of `tdcv2 big.tdc | head`, not a failure worth a
+            # message nobody is left to read. Rust, Java and C# already ended this way; this used
+            # to print "[Errno 32] Broken pipe" and exit 1.
+            _silence_stdout()
+            return 0
         # The same channel, for everything after the config is built. It used to guard only the
         # WRITE, and the engine router raises from `preflight` — which sits before it — so a
         # plain mode="nonsense" printed a Python traceback where the reference prints one line.
@@ -286,7 +305,9 @@ class _StatusFile:
 
     def _write(self, payload: dict) -> None:
         tmp = self._path.with_name(self._path.name + ".tmp")
-        tmp.write_text(json.dumps(payload, separators=(",", ":")) + "\n", encoding="utf-8")
+        tmp.write_text(
+            json.dumps(payload, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n"
+        )
         tmp.replace(self._path)
         self._last_write = int(time.time() * 1000)
         self._last = payload
@@ -511,7 +532,7 @@ def _format(argv: list[str]) -> int:
         sys.stderr.write(_missing_config(files[0]))
         return 1
     try:
-        source = path.read_text(encoding="utf-8")
+        source = plain_text(path.read_bytes().decode("utf-8"))
     except OSError as e:
         _fail(f"format: cannot read {files[0]}: {e}")
         return 1
@@ -536,7 +557,7 @@ def _format(argv: list[str]) -> int:
         # Write beside the file and rename over it: a crash mid-write must not
         # leave the user's config truncated.
         tmp = path.with_name(path.name + ".tmp")
-        tmp.write_text(formatted, encoding="utf-8")
+        tmp.write_text(formatted, encoding="utf-8", newline="\n")
         tmp.replace(path)
         _note(f"formatted {files[0]}")
     else:

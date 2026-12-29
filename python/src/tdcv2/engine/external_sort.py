@@ -60,7 +60,7 @@ def sort(records: Iterable[str], chunk_size: int = 0, tmp_dir: Path | None = Non
 def _write_run(chunk: list[str], directory: Path, index: int) -> Path:
     chunk.sort()
     path = directory / f"run-{index}.txt"
-    with path.open("w", encoding="utf-8") as out:
+    with path.open("w", encoding="utf-8", newline="\n") as out:
         for record in chunk:
             out.write(record)
             out.write("\n")
@@ -69,7 +69,7 @@ def _write_run(chunk: list[str], directory: Path, index: int) -> Path:
 
 def _merge(runs: list[Path], directory: Path) -> Iterator[str]:
     """The k-way merge: one line per run in memory, and the temp files gone when it ends."""
-    handles = [path.open(encoding="utf-8") for path in runs]
+    handles = [path.open(encoding="utf-8", newline="\n") for path in runs]
     try:
         heap: list[tuple[str, int]] = []
         for run, handle in enumerate(handles):

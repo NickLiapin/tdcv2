@@ -3,5 +3,6 @@
 
 pub mod interpolate;
 pub mod mask;
+pub mod plain_text;
 pub mod transforms;
 pub mod whitespace;

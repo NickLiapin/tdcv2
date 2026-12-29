@@ -31,6 +31,7 @@ use crate::engine::router::EngineChoice;
 use crate::engine::stream::StreamEngine;
 use crate::engine::{self, EngineError, RowSource};
 use crate::errors::{has_errors, Diagnostic, Severity};
+use crate::format::plain_text::plain_text;
 use crate::human_bytes::human_bytes;
 use crate::model::Config;
 use crate::output::parquet_output;
@@ -394,6 +395,7 @@ impl Tdc {
                 .map_err(|e| TdcError::Io(format!("cannot read \"{file}\": {e}")))?,
             (None, Some(text)) => text.clone(),
         };
+        let source = plain_text(source);
 
         let parsed = parser::parse(&source);
         if !parsed.ok() {
@@ -1257,11 +1259,39 @@ fn memory_estimate(config: &Config, engine: u8, materialized: bool) -> Option<Di
 
 /// This machine's physical RAM, or `None` when the platform will not say.
 ///
-/// There is no such thing in `std`, and the crate takes no dependencies, so the
-/// two systems it runs on are asked in their own words — the same shape the pack
-/// downloader and the terminal-size probe already use: ask the system, and take
-/// no answer for an answer. `/proc/meminfo` is a plain file read; `sysctl` is one
-/// short process, run once per run.
+/// There is no such thing in `std`, and the crate takes no dependencies, so each
+/// system is asked in its own words — the same shape the pack downloader and the
+/// terminal-size probe already use: ask the system, and take no answer for an
+/// answer. `/proc/meminfo` is a plain file read; `sysctl` is one short process,
+/// run once per run; Windows has a call for it.
+#[cfg(windows)]
+fn total_memory() -> Option<u64> {
+    /// `MEMORYSTATUSEX`, as `sysinfoapi.h` lays it out.
+    #[repr(C)]
+    #[derive(Default)]
+    struct MemoryStatusEx {
+        length: u32,
+        memory_load: u32,
+        total_phys: u64,
+        /// Available physical, then page file, virtual and extended: not asked about.
+        rest: [u64; 6],
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GlobalMemoryStatusEx(status: *mut MemoryStatusEx) -> i32;
+    }
+
+    let mut status = MemoryStatusEx {
+        length: std::mem::size_of::<MemoryStatusEx>() as u32,
+        ..MemoryStatusEx::default()
+    };
+    // SAFETY: the pointer is to a live struct of the layout the call documents, and `length`
+    // says how much of it there is to fill in.
+    let answered = unsafe { GlobalMemoryStatusEx(&mut status) };
+    (answered != 0 && status.total_phys > 0).then_some(status.total_phys)
+}
+
+#[cfg(not(windows))]
 fn total_memory() -> Option<u64> {
     if let Ok(meminfo) = std::fs::read_to_string("/proc/meminfo") {
         // "MemTotal:       32791484 kB" — the unit is always kB, and has been

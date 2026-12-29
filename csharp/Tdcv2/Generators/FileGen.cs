@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Tdcv2.Distribution;
+using Tdcv2.Format;
 using Tdcv2.Prng;
 
 namespace Tdcv2.Generators;
@@ -430,7 +431,7 @@ public static class FileGen
     {
         try
         {
-            return File.ReadAllText(path, Encoding.UTF8);
+            return PlainText.Of(File.ReadAllText(path, Encoding.UTF8));
         }
         catch (IOException e)
         {

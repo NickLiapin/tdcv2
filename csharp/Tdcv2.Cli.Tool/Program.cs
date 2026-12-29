@@ -8,7 +8,25 @@
 // Stdout goes in twice: the console's writer for what people read, the raw stream for generated
 // rows (see Main.Run). Which raw stream depends on what descriptor 1 is.
 using Stream rows = OpenRows();
+SpeakUtf8WhenRedirected();
 return Tdcv2.Cli.Main.Run(args, Console.Out, Console.Error, rows);
+
+// UTF-8 for a file or another program, as the generated rows already are. The console's writers
+// encode with the console's code page on Windows, redirected or not, and `tdcv2 format a.tdc >
+// b.tdc` lost every letter that page lacks. A real console keeps its own page.
+static void SpeakUtf8WhenRedirected()
+{
+    var utf8 = new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+    if (Console.IsOutputRedirected)
+    {
+        Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush = true });
+    }
+
+    if (Console.IsErrorRedirected)
+    {
+        Console.SetError(new StreamWriter(Console.OpenStandardError(), utf8) { AutoFlush = true });
+    }
+}
 
 // A pipe gets a stream over descriptor 1 itself; anything else gets the console's stream.
 //

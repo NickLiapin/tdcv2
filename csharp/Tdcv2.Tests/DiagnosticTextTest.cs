@@ -143,10 +143,17 @@ public class DiagnosticTextTest
     /// <summary>One diagnostic as a line of JSON, absent fields absent.</summary>
     private static string Line(string code, string message, string? hint, string? suggestion)
     {
-        var fields = new Dictionary<string, string> { ["code"] = code, ["message"] = message };
+        // A path in the words, written on Windows as the other systems write it.
+        static string Slashes(string text) =>
+            OperatingSystem.IsWindows() ? text.Replace('\\', '/') : text;
+
+        var fields = new Dictionary<string, string>
+        {
+            ["code"] = code, ["message"] = Slashes(message),
+        };
         if (hint is not null)
         {
-            fields["hint"] = hint;
+            fields["hint"] = Slashes(hint);
         }
 
         if (suggestion is not null)

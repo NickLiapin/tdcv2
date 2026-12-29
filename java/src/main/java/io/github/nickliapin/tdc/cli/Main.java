@@ -4,7 +4,9 @@ import io.github.nickliapin.tdc.TDC;
 import io.github.nickliapin.tdc.errors.Diagnostic;
 import io.github.nickliapin.tdc.errors.DiagnosticRenderer;
 import io.github.nickliapin.tdc.errors.TdcDiagnosticException;
+import io.github.nickliapin.tdc.format.PlainText;
 import io.github.nickliapin.tdc.formatter.TdcFormatter;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -95,7 +97,26 @@ public final class Main {
       """;
 
   public static void main(String[] argv) {
+    if (!stdoutIsTerminal()) {
+      // UTF-8 for a file or another program, as the generated rows already are. System.out
+      // encodes with the system's charset, and `tdcv2 format a.tdc > b.tdc` on Windows wrote "???"
+      // for every letter that charset lacks. A terminal keeps its own: it could not show UTF-8.
+      System.setOut(new java.io.PrintStream(System.out, true, StandardCharsets.UTF_8));
+    }
     System.exit(run(Arrays.asList(argv)));
+  }
+
+  private static boolean stdoutIsTerminal() {
+    java.io.Console console = System.console();
+    if (console == null) {
+      return false;
+    }
+    try {
+      // Since Java 22 there is a Console even when nothing is a terminal, and it says so itself.
+      return (boolean) java.io.Console.class.getMethod("isTerminal").invoke(console);
+    } catch (ReflectiveOperationException e) {
+      return true;
+    }
   }
 
   /** Run the CLI. Returns the exit code rather than calling exit, so tests can drive it. */
@@ -148,11 +169,20 @@ public final class Main {
         + "  then prints the command that runs the first one.\n";
   }
 
+  /** Whether there is such a file. A name the system does not allow is one that is not there. */
+  private static boolean exists(String file) {
+    try {
+      return java.nio.file.Files.exists(Path.of(file));
+    } catch (java.nio.file.InvalidPathException e) {
+      return false;
+    }
+  }
+
   private static int generate(Args.Options options) {
     // Checked here rather than left to the reader: this is the first error a newcomer can hit
     // and it used to be the worst one in the product — a bare "cannot read config" with no
     // code, no hint and no mention of the command that would have created something to run.
-    if (options.input() != null && !java.nio.file.Files.exists(java.nio.file.Path.of(options.input()))) {
+    if (options.input() != null && !exists(options.input())) {
       System.err.print(missingConfigMessage(options.input()));
       return 1;
     }
@@ -472,7 +502,7 @@ public final class Main {
       return 2;
     }
 
-    if (!java.nio.file.Files.exists(Path.of(files.get(0)))) {
+    if (!exists(files.get(0))) {
       System.err.print(missingConfigMessage(files.get(0)));
       return 1;
     }
@@ -541,14 +571,14 @@ public final class Main {
       return 2;
     }
 
-    Path path = Path.of(files.get(0));
-    if (!java.nio.file.Files.exists(path)) {
+    if (!exists(files.get(0))) {
       System.err.print(missingConfigMessage(files.get(0)));
       return 1;
     }
+    Path path = Path.of(files.get(0));
     String source;
     try {
-      source = java.nio.file.Files.readString(path);
+      source = PlainText.of(java.nio.file.Files.readString(path));
     } catch (java.io.IOException e) {
       fail("format: cannot read " + files.get(0) + ": " + e.getMessage(), false);
       return 1;
