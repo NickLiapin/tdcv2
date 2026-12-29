@@ -113,8 +113,8 @@ export function anomalyFlagSequence(
   options: SequenceBuildOptions,
   rawAt?: RawAt,
 ): { name: string; sequence: Sequence } | null {
-  const name = gen.attrs['anomaly_flag'];
-  if (name === undefined || name.trim() === '') return null;
+  const name = (gen.attrs['anomaly_flag'] ?? '').trim();
+  if (name === '') return null;
   const anomaly = parseAnomaly(gen.attrs);
   if (!anomaly) return null;
   const { has } = domain;

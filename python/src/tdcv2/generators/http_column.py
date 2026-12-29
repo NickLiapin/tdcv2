@@ -22,7 +22,7 @@ import tempfile
 from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from . import http as http_gen
 
@@ -91,6 +91,9 @@ class HttpColumn:
         span: Callable[[], RowSpan | Blocks | None] = lambda: None,
         kept: AnswerFile | None = None,
     ) -> None:
+        # A batch ends where the rows do: nothing past the run is asked for or kept.
+        most = max(1, total)
+        spec = replace(spec, batch=min(spec.batch, most), parallel=min(spec.parallel, most))
         self._spec = spec
         # Where answers go when the column is read more than once; None otherwise.
         self._kept = kept
@@ -289,7 +292,7 @@ def batches_in(config) -> list[int]:
     return [batch_of(g.attrs) for g in _http_gens(config)]
 
 
-def input_windows(config) -> dict[str, int]:
+def input_windows(config, rows: int) -> dict[str, int]:
     """Each column an ``http`` sends as ``in=``, and how many of its rows to keep.
 
     A batch reads its ``in=`` column for ``batch=`` rows ahead of the line that prints them, and
@@ -302,7 +305,7 @@ def input_windows(config) -> dict[str, int]:
         name = (g.attrs.get("in") or "").strip()
         if name:
             window = batch_of(g.attrs) * (_parse_count(g.attrs.get("parallel"), 1) + 2)
-            out[name] = max(out.get(name, 0), window)
+            out[name] = max(out.get(name, 0), min(rows, window))
     return out
 
 

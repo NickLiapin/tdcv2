@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.sequence;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.model.Config;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -41,7 +42,7 @@ public final class RowLinkScope {
       eachGen(
           spec,
           (gen, scope) -> {
-            String key = "file".equals(gen.type()) ? gen.attr("row", "").trim() : "";
+            String key = "file".equals(gen.type()) ? Whitespace.trim(gen.attr("row", "")) : "";
             if (!key.isEmpty()) {
               scopes.computeIfAbsent(key, k -> new HashSet<>()).add(scope);
               gens.computeIfAbsent(key, k -> new ArrayList<>()).add(gen);
@@ -68,7 +69,7 @@ public final class RowLinkScope {
    * branch's rows are its own.
    */
   private static void eachGen(Config.SequenceSpec spec, BiConsumer<Config.Gen, String> see) {
-    String shared = spec.parent() == null ? "" : spec.parent().trim();
+    String shared = spec.parent() == null ? "" : Whitespace.trim(spec.parent());
     String own = spec.name() + "/";
     if (spec.gen() != null) {
       see.accept(spec.gen(), shared);

@@ -87,6 +87,24 @@ _OPERATORS = (
 )
 
 
+def _is_digit(c: str) -> bool:
+    """0 to 9. ``isdigit`` also takes the digits of other scripts, which no number here has."""
+    return "0" <= c <= "9"
+
+
+def _begins_name(c: str) -> bool:
+    """A letter, ``_``, ``$``, or anything outside ASCII that is no space.
+
+    Every script's letters and the marks written on them, without asking a table of letters that
+    each language keeps its own edition of.
+    """
+    return c.isalpha() or c in ("_", "$") if c.isascii() else not text.is_space(c)
+
+
+def _in_name(c: str) -> bool:
+    return _begins_name(c) or _is_digit(c)
+
+
 class Node:
     __slots__ = ()
 
@@ -381,7 +399,7 @@ class _Parser:
             if c == "!" and not self.src.startswith("!=", self.pos):
                 self.pos += 1
                 return Unary("!", self._operand("missing unaryOp argument", self._unary))
-            if c in ("-", "+") and not self._number_starts():
+            if c == "+" or (c == "-" and not self._number_starts()):
                 self.pos += 1
                 return Unary(c, self._operand("missing unaryOp argument", self._unary))
             if c == "~":
@@ -394,7 +412,7 @@ class _Parser:
 
     def _number_starts(self) -> bool:
         """A leading ``-`` belongs to the number when a digit follows it directly."""
-        return self.pos + 1 < len(self.src) and self.src[self.pos + 1].isdigit()
+        return self.pos + 1 < len(self.src) and _is_digit(self.src[self.pos + 1])
 
     def _primary(self) -> Node:
         self.skip_space()
@@ -413,72 +431,37 @@ class _Parser:
             if self.done() or self.src[self.pos] != ")":
                 if self.done():
                     raise ValueError(f"Unclosed ( at character {len(self.src)}")
-                raise ValueError(f'if expression: unbalanced parentheses in "{self.src}"')
+                raise ValueError(f"Expected ) at character {self.pos}")
             del opened
             self.pos += 1
             return inner
 
         if c == "[":
             self.pos += 1
-            items: list[Node] = []
-            self.skip_space()
-            if not self.done() and self.src[self.pos] == "]":
-                self.pos += 1
-                return Array(())
-            while True:
-                items.append(self._operand("Expected comma", ran_out="Expected ]"))
-                self.skip_space()
-                if self.done():
-                    raise ValueError(f'if expression: unbalanced brackets in "{self.src}"')
-                if self.src[self.pos] == ",":
-                    self.pos += 1
-                    continue
-                if self.src[self.pos] == "]":
-                    self.pos += 1
-                    break
-                raise ValueError(f'if expression: unbalanced brackets in "{self.src}"')
-            return Array(tuple(items))
+            return Array(self._listed("]"))
 
         if c in ("'", '"'):
             return self._string(c)
 
-        if c.isdigit() or (c == "-" and self._number_starts()):
+        if _is_digit(c) or c == "." or (c == "-" and self._number_starts()):
             return self._number()
 
-        if c.isalpha() or c in ("_", "$"):
+        if _begins_name(c):
             value = self._word()
             self.skip_space()
             # A call, but only on a bare name: ``abs(x)`` and never ``obj.method(x)``. The
             # reference restricts it the same way, and the validator says so with a position.
             if isinstance(value, Name) and not self.done() and self.src[self.pos] == "(":
                 self.pos += 1
-                args: list[Node] = []
+                args = self._listed(")")
                 self.skip_space()
-                if not self.done() and self.src[self.pos] == ")":
-                    self.pos += 1
-                else:
-                    while True:
-                        args.append(self._operand("Expected comma", ran_out="Expected )"))
-                        self.skip_space()
-                        if self.done():
-                            raise ValueError(
-                                f'if expression: unbalanced parentheses in "{self.src}"'
-                            )
-                        if self.src[self.pos] == ",":
-                            self.pos += 1
-                            continue
-                        if self.src[self.pos] == ")":
-                            self.pos += 1
-                            break
-                        raise ValueError(f'if expression: unbalanced parentheses in "{self.src}"')
-                self.skip_space()
-                return Call(value.value, tuple(args))
+                return Call(value.value, args)
             while not self.done() and self.src[self.pos] == "[":
                 self.pos += 1
                 self.expression(0)
                 self.skip_space()
                 if self.done() or self.src[self.pos] != "]":
-                    raise ValueError(f'if expression: unbalanced brackets in "{self.src}"')
+                    raise ValueError(f"Unclosed [ at character {self.pos}")
                 self.pos += 1
                 self.skip_space()
                 value = Computed(value)
@@ -487,6 +470,34 @@ class _Parser:
         # Named by the one character nothing can start with, and where it stands — the
         # reference's parser words it this way, and the validator quotes the sentence.
         raise _UnreadableError(f'Unexpected "{c}" at character {self.pos}', self.pos)
+
+    def _listed(self, close: str) -> tuple[Node, ...]:
+        """The values up to ``close``, a comma between every two."""
+        values: list[Node] = []
+        self.skip_space()
+        if not self.done() and self.src[self.pos] == close:
+            self.pos += 1
+            return ()
+        while True:
+            self.skip_space()
+            if self.done():
+                raise ValueError(f"Expected {close} at character {self.pos}")
+            at = self.pos
+            try:
+                values.append(self.ternary(0))
+            except _UnreadableError as e:
+                if e.at != at:
+                    raise
+                raise ValueError(f'Unexpected "{self.src[at]}" at character {at}') from None
+            self.skip_space()
+            if self.done():
+                raise ValueError(f"Expected {close} at character {self.pos}")
+            c = self.src[self.pos]
+            if c not in (",", close):
+                raise ValueError(f"Expected comma at character {self.pos}")
+            self.pos += 1
+            if c == close:
+                return tuple(values)
 
     def _string(self, quote: str) -> Node:
         self.pos += 1
@@ -499,39 +510,46 @@ class _Parser:
             out.append(c)
             self.pos += 1
         if self.done():
-            raise ValueError(f'if expression: unterminated string in "{self.src}"')
+            raise ValueError(f'Unclosed quote after "{"".join(out)}" at character {self.pos}')
         self.pos += 1
         return Str("".join(out))
 
     def _number(self) -> Node:
-        """Scan a number literal, exponent included.
-
-        An exponent is part of the number, not a name glued to it.
-
-        Without this, `1e200` lexed as the number 1 followed by the name `e200`, and
-        the parser reported "unbalanced parentheses" — a message about the wrong thing
-        entirely. The reference accepts it, so four implementations disagreed with the
-        fifth on any config that wrote a large or small literal in scientific form.
-        """
+        """A number: digits, one point, an exponent. What stands against it has to be no name."""
         start = self.pos
         if self.src[self.pos] == "-":
             self.pos += 1
-        while self.pos < len(self.src) and (
-            self.src[self.pos].isdigit() or self.src[self.pos] == "."
-        ):
+        digits_from = self.pos
+        self._digits()
+        if self._at("."):
             self.pos += 1
-        if self.pos < len(self.src) and self.src[self.pos] in "eE":
-            after = self.pos + 1
-            if after < len(self.src) and self.src[after] in "+-":
-                after += 1
-            # Only take the "e" if a digit follows it; otherwise this is a name
-            # sitting against a number and the caller should see it as one.
-            if after < len(self.src) and self.src[after].isdigit():
-                self.pos = after
-                while self.pos < len(self.src) and self.src[self.pos].isdigit():
-                    self.pos += 1
-        text = self.src[start : self.pos]
-        return Num(_whole_or_float(text))
+            self._digits()
+        if self.src[digits_from : self.pos] == ".":
+            raise ValueError(f"Unexpected period at character {self.pos}")
+        if self.src[self.pos : self.pos + 1] in ("e", "E"):
+            self.pos += 1
+            if self.src[self.pos : self.pos + 1] in ("+", "-"):
+                self.pos += 1
+            exponent_from = self.pos
+            self._digits()
+            if self.pos == exponent_from:
+                shown = self.src[digits_from : self.pos + 1]
+                raise ValueError(f"Expected exponent ({shown}) at character {self.pos}")
+        if not self.done() and _begins_name(self.src[self.pos]):
+            shown = self.src[digits_from : self.pos + 1]
+            raise ValueError(
+                f"Variable names cannot start with a number ({shown}) at character {self.pos}"
+            )
+        if self._at("."):
+            raise ValueError(f"Unexpected period at character {self.pos}")
+        return Num(_whole_or_float(self.src[start : self.pos]))
+
+    def _digits(self) -> None:
+        while self.pos < len(self.src) and _is_digit(self.src[self.pos]):
+            self.pos += 1
+
+    def _at(self, c: str) -> bool:
+        return self.src[self.pos : self.pos + 1] == c
 
     def _word(self) -> Node:
         parts = [self._identifier()]
@@ -551,14 +569,11 @@ class _Parser:
 
     def _identifier(self) -> str:
         start = self.pos
-        while self.pos < len(self.src):
-            c = self.src[self.pos]
-            if c.isalnum() or c in ("_", "$"):
-                self.pos += 1
-            else:
-                break
-        if start == self.pos:
-            raise ValueError(f'if expression: expected a name in "{self.src}"')
+        if self.done() or not _begins_name(self.src[self.pos]):
+            shown = self.src[self.pos : self.pos + 1]
+            raise ValueError(f"Unexpected {shown} at character {self.pos}")
+        while self.pos < len(self.src) and _in_name(self.src[self.pos]):
+            self.pos += 1
         return self.src[start : self.pos]
 
     def _peek_operator(self) -> str | None:
@@ -567,11 +582,9 @@ class _Parser:
         # operator followed by "dex".
         if self.src.startswith("in", self.pos):
             after = self.pos + 2
-            if after >= len(self.src) or not (
-                self.src[after].isalnum() or self.src[after] in ("_", "$")
-            ):
+            if after >= len(self.src) or not _in_name(self.src[after]):
                 before = self.src[self.pos - 1] if self.pos > 0 else " "
-                if not (before.isalnum() or before in ("_", "$")):
+                if not _in_name(before):
                     return "in"
         for op in _OPERATORS:
             if self.src.startswith(op, self.pos):

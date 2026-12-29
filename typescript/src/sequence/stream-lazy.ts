@@ -45,7 +45,10 @@ export function rememberLastRow(seq: Sequence): Sequence {
  * Found by walking the specs for any `{ type: 'http', attrs }`, so a call inside a `<mix>` or
  * `<switch>` case, an `if=` branch or a compound's field counts as well as a plain sequence.
  */
-export function httpInputWindows(specs: readonly SequenceSpec[]): Map<string, number> {
+export function httpInputWindows(
+  specs: readonly SequenceSpec[],
+  rows: number,
+): Map<string, number> {
   const out = new Map<string, number>();
   const seen = new WeakSet();
   const visit = (node: unknown): void => {
@@ -60,7 +63,7 @@ export function httpInputWindows(specs: readonly SequenceSpec[]): Map<string, nu
     if (record['type'] === 'http' && attrs !== null && typeof attrs === 'object') {
       const gen = attrs as Record<string, string | undefined>;
       const name = (gen['in'] ?? '').trim();
-      if (name !== '') out.set(name, Math.max(out.get(name) ?? 0, httpInputWindowOf(gen)));
+      if (name !== '') out.set(name, Math.max(out.get(name) ?? 0, httpInputWindowOf(gen, rows)));
     }
     for (const value of Object.values(record)) visit(value);
   };

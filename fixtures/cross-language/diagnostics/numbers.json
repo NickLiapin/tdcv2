@@ -112,6 +112,55 @@
       "description": "The line the check must not cross: 1..999 can produce a three-digit value on its own, so whether a given row does is the draw's business, not the validator's.",
       "config": "<tdc><env count=\"2\" seed=\"s\"><sequence name=\"G\"><gen type=\"number\" value=\"1..999\" length=\"3\" first_zero=\"false\"/></sequence></env><block><line><data>${{G}}</data></line></block></tdc>",
       "expected": []
+    },
+    {
+      "name": "decimals-written-in-hexadecimal",
+      "demonstrates": "TDC316",
+      "description": "A number in an attribute is digits, and 0x1 is not",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\" decimals=\"0x1\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC316 1:101"]
+    },
+    {
+      "name": "decimals-in-another-script",
+      "demonstrates": "TDC316",
+      "description": "The digits are 0-9 in every implementation",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\" decimals=\"١\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC316 1:101"]
+    },
+    {
+      "name": "a-length-that-counts-down",
+      "demonstrates": "TDC083",
+      "description": "A range of lengths runs from the shorter to the longer",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" length=\"3-1\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC083 1:86"]
+    },
+    {
+      "name": "a-chance-written-in-hexadecimal",
+      "demonstrates": "TDC242",
+      "description": "A probability is a decimal number",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\" missing=\"0x1\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC242 1:100"]
+    },
+    {
+      "name": "a-spike-factor-in-hexadecimal",
+      "demonstrates": "TDC090",
+      "description": "The factor of an anomaly is a decimal number",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.5\" anomaly_factor=\"0x10\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC090 1:121"]
+    },
+    {
+      "name": "a-mean-in-hexadecimal",
+      "demonstrates": "TDC100",
+      "description": "A parameter that is not a number is read as an expression, and 0x64 is none",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" distribution=\"normal\" mean=\"0x64\" sd=\"1\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC100 1:106"]
+    },
+    {
+      "name": "a-formula-rounded-to-hexadecimal",
+      "demonstrates": "TDC294",
+      "description": "The places of a formula are counted in digits too",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"formula\" expr=\"1/3\" decimals=\"0x2\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC294 1:100"]
     }
   ]
 }

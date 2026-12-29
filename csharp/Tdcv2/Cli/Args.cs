@@ -224,9 +224,16 @@ public static class Args
             : throw new UsageException($"invalid {flag} \"{value}\" — expected a positive integer");
     }
 
-    private static int Integer(string value, string flag, string expected) =>
+    private static int Integer(string value, string flag, string expected)
+    {
         // Digits and nothing else: the same words are refused by every command line.
-        int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed)
+        if (value.Length == 0 || value.Any(c => c is < '0' or > '9'))
+        {
+            throw new UsageException($"invalid {flag} \"{value}\" — expected {expected}");
+        }
+
+        return int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int parsed)
             ? parsed
-            : throw new UsageException($"invalid {flag} \"{value}\" — expected {expected}");
+            : throw new UsageException($"invalid {flag} \"{value}\" — the most is {int.MaxValue}");
+    }
 }

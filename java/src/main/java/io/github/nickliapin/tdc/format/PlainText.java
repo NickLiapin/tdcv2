@@ -1,5 +1,10 @@
 package io.github.nickliapin.tdc.format;
 
+import java.io.IOException;
+import java.nio.charset.CharacterCodingException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 /**
  * A text the way it reads, whichever editor saved it: no byte order mark, lines ending in {@code
  * \n}.
@@ -12,6 +17,21 @@ package io.github.nickliapin.tdc.format;
 public final class PlainText {
 
   private PlainText() {}
+
+  /**
+   * The text of a file in the one encoding TDC reads.
+   *
+   * <p>Decoded anyway, a file in another encoding loses every letter outside ASCII, so it is
+   * refused by name, in the same words in all five implementations.
+   */
+  public static String read(Path path) throws IOException {
+    try {
+      return of(Files.readString(path));
+    } catch (CharacterCodingException e) {
+      throw new IllegalArgumentException(
+          "\"" + path + "\" is not UTF-8 text — save it as UTF-8 and run again", e);
+    }
+  }
 
   public static String of(String raw) {
     String text = raw.startsWith("\uFEFF") ? raw.substring(1) : raw;

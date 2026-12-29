@@ -127,14 +127,23 @@ impl Validator {
         let raw = env.attr_value("count")?.to_string();
         let digits = raw.trim();
         let digits = digits.strip_prefix('+').unwrap_or(digits);
-        if !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) {
+        let whole = !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
+        if whole {
             if let Ok(count) = digits.parse::<i32>() {
                 return Some(i64::from(count));
             }
         }
         self.error(
             "TDC020",
-            format!("invalid count \"{raw}\" — expected a non-negative integer"),
+            if whole {
+                format!(
+                    "count \"{}\" is more rows than a run can have — the most is {}",
+                    raw.trim(),
+                    i32::MAX
+                )
+            } else {
+                format!("invalid count \"{raw}\" — expected a non-negative integer")
+            },
             "",
             env.at("count"),
         );

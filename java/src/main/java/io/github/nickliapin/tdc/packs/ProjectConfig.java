@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.packs;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -86,20 +87,20 @@ public final class ProjectConfig {
    */
   public static Path globalConfigPath() {
     String home = System.getProperty("user.home");
-    if (home == null || home.isBlank()) {
+    if (home == null || Whitespace.trim(home).isEmpty()) {
       return null;
     }
     String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
     if (os.contains("win")) {
       String appData = System.getenv("APPDATA");
       Path base =
-          appData != null && !appData.isBlank()
+          appData != null && !Whitespace.trim(appData).isEmpty()
               ? Paths.get(appData)
               : Paths.get(home, "AppData", "Roaming");
       return base.resolve("tdcv2").resolve("config.json");
     }
     String xdg = System.getenv("XDG_CONFIG_HOME");
-    Path base = xdg != null && !xdg.isBlank() ? Paths.get(xdg) : Paths.get(home, ".config");
+    Path base = xdg != null && !Whitespace.trim(xdg).isEmpty() ? Paths.get(xdg) : Paths.get(home, ".config");
     return base.resolve("tdcv2").resolve("config.json");
   }
 
@@ -143,7 +144,7 @@ public final class ProjectConfig {
             "config \"" + path + "\": \"dataPaths\" must be an array of strings");
       }
       for (Object entry : (List<?>) paths) {
-        if (!(entry instanceof String text) || text.trim().isEmpty()) {
+        if (!(entry instanceof String text) || Whitespace.trim(text).isEmpty()) {
           throw new ConfigException(
               "config \"" + path + "\": \"dataPaths\" entries must be non-empty strings");
         }
@@ -162,11 +163,11 @@ public final class ProjectConfig {
     if (value == null) {
       return null;
     }
-    if (!(value instanceof String s) || s.trim().isEmpty()) {
+    if (!(value instanceof String s) || Whitespace.trim(s).isEmpty()) {
       throw new ConfigException(
           "config \"" + path + "\": \"" + field + "\" must be a non-empty string");
     }
-    return s.trim();
+    return Whitespace.trim(s);
   }
 
   /**
@@ -391,7 +392,7 @@ public final class ProjectConfig {
   }
 
   private static Path against(Path base, String value) {
-    Path p = Paths.get(value.trim());
+    Path p = Paths.get(Whitespace.trim(value));
     return p.isAbsolute() ? p : base.resolve(p).normalize();
   }
 }

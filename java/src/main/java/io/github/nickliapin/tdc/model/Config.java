@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.model;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import java.util.List;
 import java.util.Map;
 
@@ -562,7 +563,7 @@ public final class Config {
 
   /** Whether rows are computed one after another, so {@code prev()} has a row to read. */
   public boolean inOrder() {
-    return mode != null && "sequential".equals(mode.trim());
+    return mode != null && "sequential".equals(Whitespace.trim(mode));
   }
 
   /** A copy whose sequences are {@code newSequences} — a pool's members read as their own env. */

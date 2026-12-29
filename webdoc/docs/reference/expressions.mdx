@@ -63,6 +63,12 @@ did not — the same shape as an `else`.
 Inside quotes `\t` is a tab, `\n` a line break and `\'` the quote itself, so
 `count(split(Row, '\t'))` counts the cells of a tab-separated line.
 
+A number is written in the digits 0 to 9: `42`, `1.5`, `.5`, `-2`, `+2`, `1e6`. `0x1F` is not
+one, in an expression or in any attribute that takes a number. A name may hold letters of any
+script, digits, `_` and `$`, and may not start with a digit. The values of a list and of a
+function are separated by commas, one between every two: `['US' 'CA']` and `max(1 2)` are
+refused (`TDC100`, and `TDC294` in `expr=`).
+
 A bare word is what lets `Gender == Male` be written without quotes. It also means a **typo
 is compared as a word and matches nothing**, so `check` looks for typos:
 

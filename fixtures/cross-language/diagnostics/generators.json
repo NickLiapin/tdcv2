@@ -646,6 +646,76 @@
         "error TDC071 1:473",
         "error TDC071 1:556"
       ]
+    },
+    {
+      "name": "a-map-as-a-column-type",
+      "demonstrates": "TDC194",
+      "description": "map is not written as a word: a map is the braces in front of the type of its values",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"1\"/></sequence></env><block><line><data name=\"a\" type=\"map\">${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC194 1:138"]
+    },
+    {
+      "name": "a-length-cap-that-is-no-number",
+      "demonstrates": "TDC096",
+      "description": "regex_max_length is read on the generator as well as on the root",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"regex\" value=\"a+\" regex_max_length=\"1e2\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC096 1:106"]
+    },
+    {
+      "name": "a-symbol-length-of-nothing",
+      "demonstrates": "TDC099",
+      "description": "A symbol generator draws at least one character",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"symbol\" length=\"0\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC098 1:59", "error TDC099 1:86"]
+    },
+    {
+      "name": "a-symbol-set-with-a-range-backwards",
+      "demonstrates": "TDC099",
+      "description": "A range of characters runs from the lower to the higher. The check used to pass and the run to stop",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"symbol\" value=\"[z-a]\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC099 1:85"]
+    },
+    {
+      "name": "a-symbol-set-left-open",
+      "demonstrates": "TDC099",
+      "description": "A bracket that is never closed",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"symbol\" value=\"[a\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC099 1:85"]
+    },
+    {
+      "name": "a-symbol-set-of-nothing",
+      "demonstrates": "TDC099",
+      "description": "Brackets with nothing in them leave nothing to draw",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"symbol\" value=\"[]\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC099 1:85"]
+    },
+    {
+      "name": "a-symbol-include-backwards",
+      "demonstrates": "TDC099",
+      "description": "include= is read in the spelling of value=, and the message names the attribute",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"symbol\" value=\"ab\" include=\"[z-a]\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC099 1:98"]
+    },
+    {
+      "name": "a-symbol-exclude-backwards",
+      "demonstrates": "TDC099",
+      "description": "The same for exclude=",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"symbol\" value=\"ab\" exclude=\"[z-a]\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC099 1:98"]
+    },
+    {
+      "name": "a-symbol-set-excluded-whole",
+      "demonstrates": "TDC099",
+      "description": "exclude= takes away every character",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"symbol\" value=\"ab\" exclude=\"ab\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC099 1:59"]
+    },
+    {
+      "name": "a-symbol-set-named-twice",
+      "demonstrates": "TDC098",
+      "description": "The length is checked whatever is wrong with the set",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"symbol\" value=\"ab\" alphabet=\"latin.lower\" length=\"0\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC098 1:85", "error TDC099 1:120"]
     }
   ]
 }

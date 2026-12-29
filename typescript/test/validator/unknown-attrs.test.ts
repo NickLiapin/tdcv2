@@ -284,18 +284,18 @@ describe('unknown attributes on closed tags', () => {
     });
 
     /**
-     * `percent` is the one that must NOT be owned. Only `text` and `number`
-     * read it as a share of their own values, but a `<gen>` inside a `<mix>`
-     * carries it whatever its type, to apportion the mix.
+     * `percent` is a share of the generator's own list, so only a `text` and a
+     * `number` read it. The shares of a `<mix>` stand on the `<mix>`.
      */
-    it('leaves percent alone, because a mix gives it to any generator', () => {
-      const d = diag(
-        wrap(
-          '<mix name="A"><gen type="regex" value="[a-z]{3}" percent="70"/>' +
-            '<gen type="date" range="2020-01-01..2020-12-31" percent="30"/></mix>',
-        ),
-      );
-      expect(d.filter((x) => x.code === 'TDC015')).toStrictEqual([]);
+    it('refuses percent on a generator that has no list to share out', () => {
+      for (const gen of [
+        '<gen type="regex" value="[a-z]{3}" percent="70"/>',
+        '<gen type="increment" value="1" percent="50,50"/>',
+        '<gen type="date" value="2020-01-01..2020-12-31" percent="30"/>',
+      ]) {
+        const d = diag(wrap(`<sequence name="A">${gen}</sequence>`));
+        expect(d.filter((x) => x.code === 'TDC015')).toHaveLength(1);
+      }
     });
 
     /**

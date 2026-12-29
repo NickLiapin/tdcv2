@@ -22,6 +22,7 @@ import urllib.request
 from dataclasses import dataclass
 from enum import Enum
 
+from ..lib import numbers
 from .http_target import HTTP_METHOD, http_target
 
 DEFAULT_TIMEOUT_MS = 30_000
@@ -320,7 +321,7 @@ def parse_timeout(value: str | None) -> int:
     if value is None or not value.strip():
         return DEFAULT_TIMEOUT_MS
     try:
-        seconds = float(value.strip())
+        seconds = numbers.decimal(value)
     except ValueError:
         return DEFAULT_TIMEOUT_MS
     return int(seconds * 1000) if seconds > 0 else DEFAULT_TIMEOUT_MS

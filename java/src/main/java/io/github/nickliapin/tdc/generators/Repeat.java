@@ -1,5 +1,7 @@
 package io.github.nickliapin.tdc.generators;
 
+import io.github.nickliapin.tdc.format.Whitespace;
+import io.github.nickliapin.tdc.lib.Numbers;
 import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.distribution.Tally;
 import io.github.nickliapin.tdc.model.Config;
@@ -72,13 +74,13 @@ public final class Repeat {
   /** {@code null} when the generator has no {@code repeat}, which is the ordinary case. */
   public static Spec parse(Map<String, String> attrs) {
     String raw = attrs.get("repeat");
-    if (raw == null || raw.isBlank()) {
+    if (raw == null || Whitespace.trim(raw).isEmpty()) {
       return null;
     }
-    String text = raw.trim();
+    String text = Whitespace.trim(raw);
     int dots = text.indexOf("..");
-    String minText = dots < 0 ? text : text.substring(0, dots).trim();
-    String maxText = dots < 0 ? text : text.substring(dots + 2).trim();
+    String minText = dots < 0 ? text : Whitespace.trim(text.substring(0, dots));
+    String maxText = dots < 0 ? text : Whitespace.trim(text.substring(dots + 2));
 
     int min = whole(minText, raw, "minimum");
     int max = whole(maxText, raw, "maximum");
@@ -110,13 +112,13 @@ public final class Repeat {
    * and quietly filling the sixth in would hide that.
    */
   public static double[] parseLengths(String raw, int min, int max) {
-    String text = raw == null ? "" : raw.trim();
+    String text = raw == null ? "" : Whitespace.trim(raw);
     if (text.isEmpty()) {
       return null;
     }
     List<String> parts = new ArrayList<>();
     for (String piece : text.split(",", -1)) {
-      String trimmed = piece.trim();
+      String trimmed = Whitespace.trim(piece);
       if (!trimmed.isEmpty()) {
         parts.add(trimmed);
       }
@@ -142,7 +144,7 @@ public final class Repeat {
     for (int i = 0; i < parts.size(); i++) {
       double value;
       try {
-        value = Double.parseDouble(parts.get(i));
+        value = Numbers.decimal(parts.get(i));
       } catch (NumberFormatException e) {
         throw new IllegalArgumentException(
             "lengths: share for length " + (min + i) + " is not a number >= 0");
@@ -277,7 +279,7 @@ public final class Repeat {
 
   private static int whole(String text, String raw, String label) {
     try {
-      return Integer.parseInt(text);
+      return Numbers.whole(text);
     } catch (NumberFormatException e) {
       throw new IllegalArgumentException(
           "repeat: " + label + " of \"" + raw + "\" must be a whole number");
@@ -286,7 +288,7 @@ public final class Repeat {
 
   /** {@code distinct="true"}. Anything but the two words is refused by the validator. */
   public static boolean readDistinct(Map<String, String> attrs) {
-    return "true".equals(attrs.getOrDefault("distinct", "").trim());
+    return "true".equals(Whitespace.trim(attrs.getOrDefault("distinct", "")));
   }
 
   /**

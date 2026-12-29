@@ -39,8 +39,8 @@ _SEQUENCE_BLOCK = re.compile(
 _GEN_TAG = re.compile(r"<gen\b([^>]*)/?>")
 _ATTR = re.compile(r"""(?P<name>\w+)\s*=\s*(["'])(?P<value>(?:(?!\2).)*)\2""", re.DOTALL)
 # One class or escape repeated an exact number of times: `[0-9]{6}`, `\d{4}`.
-_FIXED_REGEX = re.compile(r"^(?:\[[^\]]+\]|\\[dwsDWS]|[A-Za-z0-9])\{(\d+)\}$")
-_NUMBER_RANGE = re.compile(r"^(-?\d+)\.\.(-?\d+)$")
+_FIXED_REGEX = re.compile(r"^(?:\[[^\]]+\]|\\[dwsDWS]|[A-Za-z0-9])\{([0-9]+)\}$")
+_NUMBER_RANGE = re.compile(r"^(-?[0-9]+)\.\.(-?[0-9]+)$")
 
 
 def _fixed_width(type_: str, value: str | None) -> int | None:

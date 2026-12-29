@@ -17,11 +17,14 @@ in-memory precisely because an exact quota has to see the whole file first.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 
 from ..distribution.even_deal import even_deal, even_slot_at
 from ..lib import numbers
+from ..lib.numbers import plain_number
+from ..lib.text import trim
 from ..prng import permute as permute_mod
 from ..prng import seekable
 
@@ -53,12 +56,9 @@ def source(values: list[str], src: str) -> QuantileSource:
     parsed: list[float] = []
     decimals = 0
     for index, raw in enumerate(values):
-        text = raw.strip()
-        try:
-            value = float(text)
-        except ValueError as err:
-            raise QuantileError(_not_a_number(index, src, raw)) from err
-        if text == "" or value != value or value in (float("inf"), float("-inf")):
+        text = trim(raw)
+        value = plain_number(text)
+        if not math.isfinite(value):
             raise QuantileError(_not_a_number(index, src, raw))
         parsed.append(value)
         decimals = max(decimals, _decimals_of(text))

@@ -51,6 +51,7 @@ pub fn to_text(value: f64) -> String {
     let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
     let digits: String = mantissa.chars().filter(|c| *c != '.').collect();
     let exponent: i32 = exponent.parse().unwrap_or(0);
+    let digits = even_at_a_tie(value.abs(), digits, exponent);
     // The value is 0.DIGITS × 10^point.
     let point = exponent + 1;
     let sign = if value < 0.0 { "-" } else { "" };
@@ -78,6 +79,32 @@ pub fn to_text(value: f64) -> String {
         return format!("{sign}{digits}{}", "0".repeat(point - digits.len()));
     }
     format!("{sign}{}.{}", &digits[..point], &digits[point..])
+}
+
+/// The shortest digits, and of two that are equally near the double the even one, as JavaScript
+/// takes them: 1501199875790165.25 is `…165.2`, where Rust's own answer is `…165.3`.
+///
+/// Rust prints as many decimals as it is asked for exactly, which is what tells a tie.
+fn even_at_a_tie(value: f64, digits: String, exponent: i32) -> String {
+    let decimals = digits.len() as i32 - 1 - exponent;
+    if decimals < 1 || !digits.ends_with(['1', '3', '5', '7', '9']) {
+        return digits;
+    }
+    let decimals = decimals as usize;
+    let exact = format!("{value:.*}", decimals + 25);
+    let cut = exact.len() - 25;
+    let past = &exact[cut..];
+    if !past.starts_with('5') || past[1..].bytes().any(|b| b != b'0') {
+        return digits;
+    }
+    // The digits came out odd, so they were rounded up from the even ones, which are cut off here.
+    let even: String = exact[..cut].chars().filter(|c| *c != '.').collect();
+    let even = even.trim_start_matches('0').to_string();
+    if exact[..cut].parse() == Ok(value) && even.len() == digits.len() {
+        even
+    } else {
+        digits
+    }
 }
 
 /// Whether a text reads as a number: digits with an optional sign, point and exponent. Not what

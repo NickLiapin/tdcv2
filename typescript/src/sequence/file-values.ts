@@ -11,6 +11,7 @@
  * Extracted from build.ts so that file stays focused; depends on nothing in it.
  */
 
+import { plainNumber } from '../lib/plain-number.js';
 import { resolveExistingDataSourcePath } from '../data-source/index.js';
 import {
   csvColumnCell,
@@ -102,9 +103,6 @@ export function buildFileValues(
     // mechanism, same output on every engine — and inside a `<uniq>` the multiset
     // stops depending on the seed.
     const values = loadFileValues(resolvedSrc, options);
-    if (values.length === 0) {
-      throw new Error(`file generator: list at "${src}" is empty`);
-    }
     return exactTextLayout(values, equalWeights(values.length), count, ctx, prng);
   }
 
@@ -202,7 +200,7 @@ function weightedRowLines(
           `— write 0 to exclude it, or fill in the count`,
       );
     }
-    const weight = Number(raw);
+    const weight = plainNumber(raw);
     if (!Number.isFinite(weight) || weight < 0) {
       throw new WeightedFileError(
         `file generator: weight "${raw}" for value "${value}" is not a non-negative number`,

@@ -1,4 +1,6 @@
 using System;
+using System.IO;
+using System.Text;
 
 namespace Tdcv2.Format;
 
@@ -13,6 +15,26 @@ namespace Tdcv2.Format;
 /// </remarks>
 internal static class PlainText
 {
+    private static readonly UTF8Encoding Strict = new(false, throwOnInvalidBytes: true);
+
+    /// <summary>The text of a file in the one encoding TDC reads.</summary>
+    /// <remarks>
+    /// Decoded anyway, a file in another encoding loses every letter outside ASCII, so it is
+    /// refused by name, in the same words in all five implementations.
+    /// </remarks>
+    public static string Read(string path)
+    {
+        try
+        {
+            return Of(Strict.GetString(File.ReadAllBytes(path)));
+        }
+        catch (DecoderFallbackException e)
+        {
+            throw new ArgumentException(
+                $"\"{path}\" is not UTF-8 text — save it as UTF-8 and run again", e);
+        }
+    }
+
     public static string Of(string raw)
     {
         string text = raw.StartsWith('\uFEFF') ? raw[1..] : raw;

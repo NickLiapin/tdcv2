@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.cli;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.HumanBytes;
 import io.github.nickliapin.tdc.packs.PackManifest;
 import io.github.nickliapin.tdc.packs.PackRegistry;
@@ -294,7 +295,7 @@ public final class Pack {
     String pad = " ".repeat(indent);
     List<String> lines = new ArrayList<>();
     StringBuilder line = new StringBuilder();
-    for (String word : text.trim().split("\\s+")) {
+    for (String word : Whitespace.trim(text).split("\\s+")) {
       if (word.isEmpty()) {
         continue;
       }
@@ -330,7 +331,7 @@ public final class Pack {
           new String(
               process.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
       process.waitFor();
-      String[] parts = out.trim().split("\\s+");
+      String[] parts = Whitespace.trim(out).split("\\s+");
       if (parts.length == 2) {
         return Integer.parseInt(parts[1]);
       }

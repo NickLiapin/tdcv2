@@ -371,8 +371,8 @@ independently, as any two sequences do.
 
 ## `decimals` — digits after the point
 
-`decimals` sets how many fractional digits each value keeps (default `0`, i.e. whole
-numbers). Reach for it when the curve feeds a price, a temperature, or any measured
+`decimals` sets how many fractional digits each value keeps, from 0 to 100 (default `0`, i.e.
+whole numbers). Reach for it when the curve feeds a price, a temperature, or any measured
 quantity where rounding to integers would flatten the shape.
 
 ```xml

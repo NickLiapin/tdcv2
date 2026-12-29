@@ -103,7 +103,7 @@ def parse_lengths(raw: str | None, minimum: int, maximum: int) -> tuple[float, .
     values: list[float] = []
     for index, part in enumerate(parts):
         try:
-            value = float(part)
+            value = numbers.decimal(part)
         except ValueError as err:
             raise ValueError(
                 f"lengths: share for length {minimum + index} is not a number >= 0"
@@ -271,6 +271,6 @@ def item_key(card: int, position: int, lane: int, stride: int) -> int:
 
 def _whole(text: str, raw: str, label: str) -> int:
     try:
-        return int(text)
+        return numbers.whole(text)
     except ValueError:
         raise ValueError(f'repeat: {label} of "{raw}" must be a whole number') from None

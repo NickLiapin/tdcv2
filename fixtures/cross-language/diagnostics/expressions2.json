@@ -189,6 +189,118 @@
       "description": "brand and land hold the letters, not the word",
       "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..9\"/></sequence><assert each=\"A == brand land\" says=\"no\"/></env><block><line><data>${{A}}</data></line></block></tdc>",
       "expected": ["error TDC100 1:169"]
+    },
+    {
+      "name": "a-comma-left-out-of-a-list",
+      "demonstrates": "TDC100",
+      "description": "Every two values have a comma between them. Read as anything else, the condition would pick other rows",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line if=\"V in ['1' '2']\"><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC100 1:126"]
+    },
+    {
+      "name": "a-comma-too-many-in-a-list",
+      "demonstrates": "TDC100",
+      "description": "Two commas in a row leave a value out",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line if=\"V in ['1',,'2']\"><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC100 1:126"]
+    },
+    {
+      "name": "a-comma-left-out-of-a-call",
+      "demonstrates": "TDC294",
+      "description": "The values of a function are separated by commas as well",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"A\"><gen type=\"formula\" expr=\"max(1 2)\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC294 1:148"]
+    },
+    {
+      "name": "a-name-that-starts-with-a-digit",
+      "demonstrates": "TDC100",
+      "description": "1a is neither a number nor a name",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line if=\"1a == 1\"><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC100 1:126"]
+    },
+    {
+      "name": "an-exponent-with-no-digits",
+      "demonstrates": "TDC294",
+      "description": "1e says there is a power of ten and does not say which",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"A\"><gen type=\"formula\" expr=\"1e\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC294 1:148"]
+    },
+    {
+      "name": "a-number-with-two-points",
+      "demonstrates": "TDC294",
+      "description": "1.2.3 is no number",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"A\"><gen type=\"formula\" expr=\"1.2.3\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC294 1:148"]
+    },
+    {
+      "name": "a-field-of-a-text",
+      "demonstrates": "TDC294",
+      "description": "A point reads a field of a name. A text has none",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"A\"><gen type=\"formula\" expr=\"'a'.len\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC294 1:148"]
+    },
+    {
+      "name": "a-field-of-a-call",
+      "demonstrates": "TDC100",
+      "description": "The answer of a function has no fields",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line if=\"max(1,2).x == 1\"><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC100 1:126"]
+    },
+    {
+      "name": "a-field-after-parentheses",
+      "demonstrates": "TDC100",
+      "description": "Parentheses hold a value, and a value has no fields",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line if=\"(V).b == 1\"><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC100 1:126"]
+    },
+    {
+      "name": "a-point-after-a-space",
+      "demonstrates": "TDC294",
+      "description": "A field is written right after its point",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"A\"><gen type=\"formula\" expr=\"V. a\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC294 1:148"]
+    },
+    {
+      "name": "two-values-in-parentheses",
+      "demonstrates": "TDC294",
+      "description": "Parentheses hold one value",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"A\"><gen type=\"formula\" expr=\"max((1,2),3)\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC294 1:148"]
+    },
+    {
+      "name": "empty-parentheses",
+      "demonstrates": "TDC100",
+      "description": "Parentheses with nothing in them",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line if=\"()\"><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC100 1:126"]
+    },
+    {
+      "name": "a-call-of-a-number",
+      "demonstrates": "TDC100",
+      "description": "Only a name can be called",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line if=\"(1)(2)\"><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC100 1:126"]
+    },
+    {
+      "name": "a-bracket-left-open",
+      "demonstrates": "TDC294",
+      "description": "The subscript is refused in any case; left open, it is the bracket that is named",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"A\"><gen type=\"formula\" expr=\"V[1\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC294 1:148"]
+    },
+    {
+      "name": "a-quote-left-open",
+      "demonstrates": "TDC294",
+      "description": "The place is where the text ends, and the message shows what was read of it",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"A\"><gen type=\"formula\" expr=\"V 'x\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC294 1:148"]
+    },
+    {
+      "name": "digits-of-another-script",
+      "demonstrates": "TDC240",
+      "description": "A number is written in 0-9. A digit of another script is a character of a name",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"A\"><gen type=\"formula\" expr=\"V * ٣\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC240 1:148"]
     }
   ]
 }

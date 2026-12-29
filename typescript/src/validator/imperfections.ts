@@ -26,6 +26,7 @@ import type {
 } from '../generated/TDCParser.js';
 import { extractAttrs } from '../processor/walk.js';
 import { spikeable } from '../generators/anomaly.js';
+import { plainNumber } from '../lib/plain-number.js';
 
 function findAttr(attrs: readonly AttrContext[], name: string): AttrContext | undefined {
   for (const a of attrs) {
@@ -36,7 +37,7 @@ function findAttr(attrs: readonly AttrContext[], name: string): AttrContext | un
 
 /** True when `raw` is a probability the generators will accept. */
 function isProbability(raw: string): boolean {
-  const p = Number(raw);
+  const p = plainNumber(raw);
   return Number.isFinite(p) && p >= 0 && p <= 1;
 }
 
@@ -104,7 +105,7 @@ function checkFactorOfOne(
   const attr = findAttr(attrs, 'anomaly_factor');
   if (!attr) return;
   const raw = attrMap['anomaly_factor'] ?? '';
-  if (raw.trim() !== '' && !Number.isFinite(Number(raw))) {
+  if (raw.trim() !== '' && !Number.isFinite(plainNumber(raw))) {
     diagnostics.push({
       severity: 'error',
       source: 'validator',

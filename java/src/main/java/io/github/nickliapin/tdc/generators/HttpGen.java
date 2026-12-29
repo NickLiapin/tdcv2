@@ -1,5 +1,7 @@
 package io.github.nickliapin.tdc.generators;
 
+import io.github.nickliapin.tdc.format.Whitespace;
+import io.github.nickliapin.tdc.lib.Numbers;
 import io.github.nickliapin.tdc.prng.Prng;
 import java.io.IOException;
 import java.net.URI;
@@ -334,7 +336,7 @@ public final class HttpGen {
       return DEFAULT_TIMEOUT_MS;
     }
     try {
-      double seconds = Double.parseDouble(raw.trim());
+      double seconds = Numbers.decimal(raw);
       return Double.isFinite(seconds) && seconds > 0 ? (long) (seconds * 1000) : DEFAULT_TIMEOUT_MS;
     } catch (NumberFormatException e) {
       return DEFAULT_TIMEOUT_MS;
@@ -367,21 +369,21 @@ public final class HttpGen {
    * every caller could forge, which is worse than not signing at all.
    */
   public static String resolveSecret(String spec, java.nio.file.Path baseDir) {
-    String trimmed = spec.trim();
+    String trimmed = Whitespace.trim(spec);
     if (trimmed.startsWith("env:")) {
-      String name = trimmed.substring(4).trim();
+      String name = Whitespace.trim(trimmed.substring(4));
       if (name.isEmpty()) {
         throw new SecretException("secret=\"env:\" names no variable");
       }
       String value = System.getenv(name);
-      if (value == null || value.trim().isEmpty()) {
+      if (value == null || Whitespace.trim(value).isEmpty()) {
         throw new SecretException(
             "secret=\"env:" + name + "\" — the environment variable is not set, or is empty");
       }
-      return value.trim();
+      return Whitespace.trim(value);
     }
     if (trimmed.startsWith("file:")) {
-      String raw = trimmed.substring(5).trim();
+      String raw = Whitespace.trim(trimmed.substring(5));
       if (raw.isEmpty()) {
         throw new SecretException("secret=\"file:\" names no file");
       }
@@ -398,7 +400,7 @@ public final class HttpGen {
       }
       // Trimmed because a key file written by a person almost always ends in a newline, and a
       // signature that silently includes it agrees with nothing.
-      String value = text.trim();
+      String value = Whitespace.trim(text);
       if (value.isEmpty()) {
         throw new SecretException("secret=\"file:" + raw + "\" is empty");
       }

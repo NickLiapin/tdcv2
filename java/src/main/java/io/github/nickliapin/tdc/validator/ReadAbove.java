@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.validator;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.expr.Expr;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -70,7 +71,7 @@ final class ReadAbove {
     Set<String> names = new LinkedHashSet<>();
     Matcher m = ADDRESS_REF.matcher(address);
     while (m.find()) {
-      String name = m.group(1).split("\\|", -1)[0].trim();
+      String name = Whitespace.trim(m.group(1).split("\\|", -1)[0]);
       if (!name.isEmpty()) {
         names.add(name);
       }

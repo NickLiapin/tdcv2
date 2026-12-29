@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.stats;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.lib.Fixed;
 import io.github.nickliapin.tdc.lib.Numbers;
 import io.github.nickliapin.tdc.mathx.TdcMath;
@@ -304,12 +305,12 @@ public final class Distribution {
   }
 
   private static int decimals(String raw) {
-    if (raw == null || raw.isBlank()) {
+    if (raw == null || Whitespace.trim(raw).isEmpty()) {
       return 0;
     }
     int n;
     try {
-      n = Integer.parseInt(raw.trim());
+      n = Numbers.whole(raw);
     } catch (NumberFormatException e) {
       throw new IllegalArgumentException(
           "distribution: \"decimals\" must be a whole number from 0 to 10 (got \"" + raw + "\")");
@@ -322,11 +323,11 @@ public final class Distribution {
   }
 
   private static Double optional(String raw, String label) {
-    if (raw == null || raw.isBlank()) {
+    if (raw == null || Whitespace.trim(raw).isEmpty()) {
       return null;
     }
     try {
-      return Double.parseDouble(raw.trim());
+      return Numbers.decimal(raw);
     } catch (NumberFormatException e) {
       throw new IllegalArgumentException(
           "distribution: \"" + label + "\" must be a number (got \"" + raw + "\")");
@@ -335,12 +336,12 @@ public final class Distribution {
 
   private static double required(Map<String, String> attrs, String key, String dist) {
     String raw = attrs.get(key);
-    if (raw == null || raw.isBlank()) {
+    if (raw == null || Whitespace.trim(raw).isEmpty()) {
       throw new IllegalArgumentException(
           "distribution \"" + dist + "\": \"" + key + "\" is required and must be a number");
     }
     try {
-      double n = Double.parseDouble(raw.trim());
+      double n = Numbers.decimal(raw);
       if (!Double.isFinite(n)) {
         throw new NumberFormatException();
       }

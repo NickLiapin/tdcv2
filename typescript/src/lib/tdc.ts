@@ -19,7 +19,7 @@
  * deterministic per (config, seed, now).
  */
 
-import { readFileSync, writeSync } from 'node:fs';
+import { writeSync } from 'node:fs';
 import type { EngineId } from '../processor/render.js';
 import { writeAtomicallySync } from './atomic-write.js';
 import { dirname, resolve } from 'node:path';
@@ -65,7 +65,7 @@ import {
   type TdcObjectRow,
 } from './object.js';
 import { rootsOf } from './pack-roots.js';
-import { plainText } from './plain-text.js';
+import { plainText, readUtf8 } from './plain-text.js';
 
 /**
  * Batch size for streaming writes. One write per card is one syscall per row;
@@ -738,7 +738,7 @@ function resolveSource(options: TdcOptions): { readonly source: string; readonly
   if (options.configFile !== undefined) {
     const file = resolve(options.configFile);
     return {
-      source: plainText(readFileSync(file, 'utf8')),
+      source: plainText(readUtf8(file)),
       baseDir: resolve(options.baseDir ?? dirname(file)),
     };
   }

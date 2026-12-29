@@ -42,6 +42,7 @@ import { parentRowFilter } from './assemble.js';
 import { sequenceValueAt } from './types.js';
 import type { Sequence, SequenceSpec } from './types.js';
 import { toFixedText } from '../lib/fixed.js';
+import { plainWhole } from '../lib/plain-number.js';
 
 /** A value that reads as a number: the expression language's own idea of one. */
 /** A cell that reads as a number. Shared with the distribution parameters. */
@@ -64,7 +65,7 @@ export function formulaExpr(spec: SequenceSpec): string {
 export function formulaDecimals(attrs: Record<string, string>): number | undefined {
   const raw = (attrs['decimals'] ?? '').trim();
   if (raw === '') return undefined;
-  const value = Number(raw);
+  const value = plainWhole(raw);
   if (!Number.isInteger(value) || value < 0 || value > 10) {
     throw new FormulaError(`decimals="${raw}" is not a whole number from 0 to 10`);
   }

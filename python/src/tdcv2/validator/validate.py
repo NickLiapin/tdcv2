@@ -60,7 +60,7 @@ from ..format import mask as mask_mod
 from ..generators import accumulate as accumulate_gen
 from ..generators import counter as counter_gen
 from ..generators import file as file_gen
-from ..generators import imperfections, regex
+from ..generators import imperfections, regex, symbol
 from ..generators import number as number_gen
 from ..generators import repeat as repeat_gen
 from ..generators import stat as stat_gen
@@ -78,6 +78,7 @@ from ..sequence import uniq_simple
 from ..sequence.row_pool_count import ROW_POOL_MAX_MEMBERS, declares_lifetime, parse_row_pool_count
 from ..stats import dist_params
 from ..stats import distribution as dist
+from ..unicode import char_set
 from . import (
     checks,
     dynamic_params,
@@ -363,6 +364,9 @@ _COUNTER_HINT = (
 
 #: Digits, with spaces around them if the author left some: no other script's, no sign but ``+``.
 _WHOLE_COUNT = re.compile(r"\s*\+?[0-9]+\s*")
+
+#: The most rows a run can have, the same in all five implementations.
+_MAX_COUNT = 2_147_483_647
 
 #: ``'North'`` or ``"North"``: not a name, not an empty pair of quotes, no escape inside.
 _QUOTED = re.compile(r"""(?:'([^'\\]+)'|"([^"\\]+)")""")
@@ -650,8 +654,9 @@ ATTRIBUTE_OWNERS: dict[str, frozenset[str]] = {
     "regex_max_length": frozenset({"regex", "advanced_regex"}),
     # How a drawing is read — as a curve or as a density.
     "mode": frozenset({"pattern"}),
-    # percent= is deliberately ABSENT: only text and number read it as a share of their own
-    # values, but the engine routes ANY generator carrying it through the share machinery.
+    # A share of the generator's own list: the values of a text, the lengths of a number. The
+    # shares of a <mix> stand on the <mix> itself, so no other type has a use for it.
+    "percent": frozenset({"number", "text"}),
     # The legacy two-date span, read by the date generator and by the `date.range` builtin
     # template. On a number it is the wrong word for value="10..99" — and silently gave single
     # digits.
@@ -722,7 +727,7 @@ GEN_TYPE_ORDER = (
 SUPPORTED_VERSION = "0.1.0"
 
 _INTERPOLATION = re.compile(r"\$\{\{([^}]+)}}")
-_VERSION = re.compile(r"^\d+(?:\.\d+)*$")
+_VERSION = re.compile(r"^[0-9]+(?:\.[0-9]+)*$")
 
 
 def _gen_element(child):
@@ -1650,7 +1655,7 @@ class _Validator:
         if raw is None:
             return
         try:
-            if int(raw.strip()) <= 0:
+            if numbers.whole(raw) <= 0:
                 raise ValueError
         except ValueError:
             line, column = _at(tdc, "regex_max_length")
@@ -2918,7 +2923,7 @@ class _Validator:
             )
         else:
             try:
-                count = int(raw.strip())
+                count = numbers.whole(raw)
                 ok = count >= 1
             except ValueError:
                 count, ok = 0, False
@@ -3560,7 +3565,7 @@ class _Validator:
             if name is None or raw is None:
                 continue
             try:
-                n = int(str(raw).strip())
+                n = numbers.whole(str(raw))
             except ValueError:
                 continue
             if n > 0:
@@ -4526,7 +4531,8 @@ class _Validator:
             inner = child.openCloseElement()
             if inner is not None and inner.name.text == "case":
                 case_attrs = _attrs(inner.attr())
-                if "is" in case_attrs:
+                # An empty key matches nothing: a row whose subject is blank goes to <default>.
+                if case_attrs.get("is", "").strip():
                     self._check_case_keys_reachable(inner, case_attrs["is"], subject)
                 else:
                     self._error(
@@ -5029,7 +5035,7 @@ class _Validator:
             return
 
         parts = raw.split("..")
-        values = [numbers.parse(part) for part in parts] if len(parts) == 2 else []
+        values = [numbers.plain_number(part) for part in parts] if len(parts) == 2 else []
         if len(parts) != 2 or any(v != v or v in (float("inf"), float("-inf")) for v in values):
             self._error(
                 "TDC300",
@@ -5051,7 +5057,7 @@ class _Validator:
             )
             return
         y_range = (attrs.get("y_range") or "").strip()
-        ends = [numbers.parse(part) for part in y_range.split("..")]
+        ends = [numbers.plain_number(part) for part in y_range.split("..")]
         if len(ends) != 2 or not all(math.isfinite(end) for end in ends):
             return  # y_range's own fault
         if values[0] >= min(ends) and values[1] <= max(ends):
@@ -6035,11 +6041,21 @@ class _Validator:
         value = attrs.get("value")
         if value is None or not value.strip():
             return
-        limit = (
-            self._safe_max_length(attrs["regex_max_length"])
-            if attrs.get("regex_max_length") is not None
-            else self.document_regex_max_length
-        )
+        limit = self.document_regex_max_length
+        own = attrs.get("regex_max_length")
+        if own is not None and type_ in ("regex", "advanced_regex"):
+            try:
+                limit = regex.parse_max_length(own)
+            except ValueError as e:
+                line, column = _at(gen, "regex_max_length")
+                self._error(
+                    "TDC096",
+                    str(e),
+                    'Use a positive integer, e.g. regex_max_length="64".',
+                    line,
+                    column,
+                )
+                return
 
         if type_ == "regex":
             problem = checks.regex_problem(value, limit)
@@ -6071,6 +6087,7 @@ class _Validator:
             return
         value = attrs.get("value")
         alphabet = attrs.get("alphabet")
+        before = len(self.diagnostics)
 
         if value and alphabet:
             line, column = _at(gen, "value")
@@ -6084,8 +6101,7 @@ class _Validator:
                 line,
                 column,
             )
-            return
-        if not value and not alphabet:
+        elif not value and not alphabet:
             # Neither an inline set nor a named one: there is nothing to draw a character from,
             # and the generator would produce empty strings for the whole run.
             self._error(
@@ -6097,13 +6113,65 @@ class _Validator:
                 _line(gen),
                 _column(gen),
             )
-            return
-        if alphabet and not checks.is_known_alphabet(alphabet):
+        elif alphabet and not checks.is_known_alphabet(alphabet):
             line, column = _at(gen, "alphabet")
             self._error(
                 "TDC099",
                 f'unknown alphabet "{alphabet}"',
                 f"Known alphabets: {_candidates(checks.alphabet_names())}.",
+                line,
+                column,
+                _did_you_mean(closest_match(alphabet, checks.alphabet_names())),
+            )
+        elif value:
+            self._check_characters(gen, "value", value, "", "abcd")
+        self._check_characters(gen, "include", attrs.get("include"), "symbol include: ", "xyz")
+        self._check_characters(gen, "exclude", attrs.get("exclude"), "symbol exclude: ", "xyz")
+        # What is left to draw from, asked only of a generator nothing above has complained of.
+        if len(self.diagnostics) == before:
+            try:
+                symbol.resolve_chars(attrs)
+            except ValueError as e:
+                self._error(
+                    "TDC099",
+                    str(e),
+                    "Make sure include/exclude do not remove every character.",
+                    _line(gen),
+                    _column(gen),
+                )
+        try:
+            symbol.parse_length(attrs.get("length"))
+        except ValueError as e:
+            line, column = _at(gen, "length")
+            self._error(
+                "TDC099",
+                str(e),
+                'Use a positive integer length, e.g. length="8".',
+                line,
+                column,
+            )
+
+    def _check_characters(self, gen, name: str, raw: str | None, label: str, example: str) -> None:
+        """``value=``, ``include=`` and ``exclude=`` name a set of characters in one spelling."""
+        if not raw:
+            return
+        line, column = _at(gen, name)
+        try:
+            found = char_set.parse(raw)
+        except ValueError as e:
+            self._error(
+                "TDC099",
+                f"{label}{e}",
+                f'Ranges look like "[a-z]"; literals are written directly, e.g. "{example}".',
+                line,
+                column,
+            )
+            return
+        if name == "value" and not found:
+            self._error(
+                "TDC099",
+                f'symbol value "{raw}" produces an empty character set',
+                'Provide at least one character, e.g. value="abc" or value="[a-z]".',
                 line,
                 column,
             )
@@ -6311,7 +6379,7 @@ class _Validator:
         raw = (attrs.get("noise_correlation") or "").strip()
         line, column = _at(gen, "noise_correlation")
         try:
-            value = float(raw)
+            value = numbers.decimal(raw)
         except ValueError:
             value = float("nan")
         if value != value or abs(value) >= 1:
@@ -6759,7 +6827,7 @@ class _Validator:
         """
         self._check_date_format(gen, attrs)
         local = attrs.get("local")
-        if local is not None and local.strip() and not checks.is_known_date_locale(local):
+        if local is not None and not checks.is_known_date_locale(local):
             line, column = _at(gen, "local")
             self._error(
                 "TDC153",
@@ -7199,8 +7267,8 @@ class _Validator:
                 return
         decimals = (attrs.get("decimals") or "").strip()
         if decimals:
-            value = numbers.parse(decimals)
-            if not (value.is_integer() and 0 <= value <= 10):
+            value = numbers.plain_whole(decimals)
+            if not 0 <= value <= 10:
                 d_line, d_column = _at(gen, "decimals")
                 self._error(
                     "TDC294",
@@ -7358,6 +7426,8 @@ class _Validator:
 
         if read != "quantile":
             return
+
+        self._check_decimals_attr(gen, attrs)
 
         for name, why in (
             (
@@ -7751,7 +7821,7 @@ class _Validator:
         if raw is None:
             return
         line, column = _at(gen, "anomaly_factor")
-        if raw.strip() and not math.isfinite(numbers.parse(raw)):
+        if raw.strip() and not math.isfinite(numbers.plain_number(raw)):
             self._error(
                 "TDC090",
                 f'invalid anomaly_factor "{raw}" — expected a number',
@@ -8188,12 +8258,6 @@ class _Validator:
                 where[0],
                 where[1],
             )
-
-    def _safe_max_length(self, raw: str) -> int:
-        try:
-            return regex.parse_max_length(raw)
-        except ValueError:
-            return self.document_regex_max_length
 
     # ── block ───────────────────────────────────────────────────────────────────────────────
 
@@ -9449,12 +9513,16 @@ class _Validator:
 
     def _read_env_count(self, env, raw: str) -> int | None:
         """``<env count=>``, or None — said as TDC020 — when it is not a whole number."""
-        if _WHOLE_COUNT.fullmatch(raw):
+        whole = _WHOLE_COUNT.fullmatch(raw) is not None
+        # int() itself stops at 4,300 digits, so the length is asked first.
+        if whole and len(raw.strip().lstrip("+0")) <= 10 and int(raw) <= _MAX_COUNT:
             return int(raw)
         line, column = _at(env, "count")
         self._error(
             "TDC020",
-            f'invalid count "{raw}" — expected a non-negative integer',
+            f'count "{raw.strip()}" is more rows than a run can have — the most is {_MAX_COUNT}'
+            if whole
+            else f'invalid count "{raw}" — expected a non-negative integer',
             "",
             line,
             column,
@@ -9585,7 +9653,9 @@ class _Validator:
             if not raw.strip():
                 continue
             values = _wave_entries(raw) if name in ("period", "amplitude") else [raw]
-            negative = name in ("noise", "period") and any(numbers.parse(v) < 0 for v in values)
+            negative = name in ("noise", "period") and any(
+                numbers.plain_number(v) < 0 for v in values
+            )
             if _all_numbers(values) and not negative:
                 continue
             wanted = "numbers separated by commas" if len(values) > 1 else "a number"
@@ -9861,7 +9931,7 @@ def _all_numbers(entries: list[str]) -> bool:
         if not piece:
             return False
         try:
-            value = float(piece)
+            value = numbers.decimal(piece)
         except ValueError:
             return False
         if value != value or value in (float("inf"), float("-inf")):
@@ -10396,7 +10466,7 @@ def _literal_text_values(member) -> list[str] | None:
 def _is_number(raw: str) -> bool:
     """True when the text is a finite number — the same test the generators apply."""
     try:
-        return math.isfinite(float(raw))
+        return math.isfinite(numbers.decimal(raw))
     except ValueError:
         return False
 
@@ -10453,7 +10523,7 @@ _MAX_SAFE_INTEGER = 2**53 - 1
 def _positive_seconds(raw: str) -> bool:
     """A timeout the engine can actually use: a positive number of seconds."""
     try:
-        return float(raw.strip()) > 0
+        return numbers.decimal(raw) > 0
     except ValueError:
         return False
 

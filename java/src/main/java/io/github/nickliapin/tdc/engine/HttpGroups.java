@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.engine;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.format.Interpolate;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.packs.DynamicAddress;
@@ -75,7 +76,7 @@ final class HttpGroups {
             && !spec.isMix()
             && !spec.isSwitch();
     return !wholeRun
-        || !gen.attr("repeat", "").isBlank()
+        || !Whitespace.trim(gen.attr("repeat", "")).isEmpty()
         || names.size() != 1
         || !lists.containsAll(names);
   }

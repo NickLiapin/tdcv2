@@ -12,6 +12,7 @@ import { resolveAlphabetChars } from '../unicode/alphabets.js';
 
 import type { Generator } from './generator.js';
 import { escapedLiteral, hexEscape } from './regex-escape.js';
+import { plainWhole } from '../lib/plain-number.js';
 
 export const DEFAULT_REGEX_MAX_LENGTH = 32;
 
@@ -122,7 +123,7 @@ export function parseRegexMaxLength(
   fallback = DEFAULT_REGEX_MAX_LENGTH,
 ): number {
   if (raw === undefined) return fallback;
-  const value = typeof raw === 'number' ? raw : Number(raw.trim());
+  const value = typeof raw === 'number' ? raw : plainWhole(raw);
   if (!Number.isSafeInteger(value) || value <= 0) {
     throw new RegexGeneratorError(
       `regex_max_length must be a positive integer, got "${String(raw)}"`,

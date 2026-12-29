@@ -376,7 +376,7 @@ are covered in [Masks & case](masks-and-case.md#top) and
 
 `src="@data/…"` is looked up in the folders passed with `--data-path`; a bare
 `src="names.txt"` is looked up next to the config; absolute paths work too. Files
-are read as UTF-8, and a path that doesn't resolve stops
+are read as UTF-8, and a path that doesn't resolve, or a file in another encoding, stops
 rendering with an error instead of silently producing nothing. The full resolution
 table is on the [File generator](../generators/file.md#top) page.
 

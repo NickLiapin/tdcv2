@@ -1,5 +1,7 @@
 package io.github.nickliapin.tdc.validator;
 
+import io.github.nickliapin.tdc.format.Whitespace;
+import io.github.nickliapin.tdc.lib.Numbers;
 import io.github.nickliapin.tdc.expr.MatchKey;
 import io.github.nickliapin.tdc.date.DateGen;
 import io.github.nickliapin.tdc.date.DateParse;
@@ -11,6 +13,8 @@ import io.github.nickliapin.tdc.generators.Imperfections;
 import io.github.nickliapin.tdc.generators.Accumulate;
 import io.github.nickliapin.tdc.generators.HttpTarget;
 import io.github.nickliapin.tdc.generators.RegexGen;
+import io.github.nickliapin.tdc.generators.SymbolGen;
+import io.github.nickliapin.tdc.unicode.CharSet;
 import io.github.nickliapin.tdc.generators.Stat;
 import io.github.nickliapin.tdc.generators.Repeat;
 import io.github.nickliapin.tdc.packs.PackBody;
@@ -259,12 +263,9 @@ public final class Validator {
           Map.entry("regex_max_length", java.util.Set.of("regex", "advanced_regex")),
           // How a drawing is read — as a curve or as a density.
           Map.entry("mode", java.util.Set.of("pattern")),
-          // percent= is deliberately ABSENT: only text and number read it as a share of their
-          // own values, but the engine routes ANY generator carrying it through the share
-          // machinery.
-          // The legacy two-date span, read by the date generator and by the `date.range` builtin
-          // template. On a number it is the wrong word for value="10..99" — and silently gave
-          // single digits.
+          // A share of the generator's own list: the values of a text, the lengths of a number.
+          // The shares of a <mix> stand on the <mix> itself, so no other type has a use for it.
+          Map.entry("percent", java.util.Set.of("number", "text")),
           Map.entry("range", java.util.Set.of("date", "template")));
 
   /**
@@ -1361,7 +1362,7 @@ public final class Validator {
     }
     // Any dot-separated numeric version: "0.1", "0.1.0", "1.2.3". Insisting on exactly two
     // parts would reject the version this runtime itself declares.
-    if (!raw.trim().matches("^\\d+(?:\\.\\d+)*$")) {
+    if (!Whitespace.trim(raw).matches("^\\d+(?:\\.\\d+)*$")) {
       int[] where = at(tdc, versionAttr != null ? "version" : "v");
       error("TDC004", "invalid TDC document version \"" + raw + "\"",
           "Use dot-separated numeric versions, e.g. \"0.1\", \"0.1.0\", or \"1.2.3\".",
@@ -1370,7 +1371,7 @@ public final class Validator {
     }
     // A document from the future may use tags this runtime has never heard of, and rendering it
     // as best we can would produce data that is quietly missing whatever it did not understand.
-    if (compareVersions(raw, SUPPORTED_VERSION) > 0) {
+    if (compareVersions(Whitespace.trim(raw), SUPPORTED_VERSION) > 0) {
       int[] where = at(tdc, versionAttr != null ? "version" : "v");
       error("TDC005",
           "TDC document version \"" + raw + "\" is newer than this runtime ("
@@ -1400,7 +1401,7 @@ public final class Validator {
       return;
     }
     try {
-      if (Integer.parseInt(raw.trim()) <= 0) {
+      if (Numbers.whole(raw) <= 0) {
         throw new NumberFormatException();
       }
     } catch (NumberFormatException e) {
@@ -1477,8 +1478,8 @@ public final class Validator {
 
     List<String> values = new ArrayList<>();
     for (String v : (attrs.getOrDefault("value", "")).split(",", -1)) {
-      if (!v.trim().isEmpty()) {
-        values.add(v.trim());
+      if (!Whitespace.trim(v).isEmpty()) {
+        values.add(Whitespace.trim(v));
       }
     }
     String mask = attrs.get("percent");
@@ -1523,7 +1524,7 @@ public final class Validator {
       double fraction = 0;
       boolean known = true;
       for (String key : is.split("\\|", -1)) {
-        Double share = table.get(key.trim());
+        Double share = table.get(Whitespace.trim(key));
         if (share == null) {
           known = false;
         } else {
@@ -1554,7 +1555,7 @@ public final class Validator {
 
   /** Rows reaching something with this {@code parent}, or null when unresolvable. */
   private Double rowsOf(String parent, Map<String, Map<String, Double>> shares) {
-    if (parent == null || parent.trim().isEmpty()) {
+    if (parent == null || Whitespace.trim(parent).isEmpty()) {
       return (double) envCount;
     }
     int at = parent.indexOf('.');
@@ -1594,7 +1595,7 @@ public final class Validator {
     // `repeat=` plans the quota over ELEMENTS, not rows: three per row over four rows is twelve
     // draws, and `repeat="1..3"` does not even fix how many. Rows is the wrong denominator here,
     // so say nothing.
-    if (!own.getOrDefault("repeat", "").trim().isEmpty()) {
+    if (!Whitespace.trim(own.getOrDefault("repeat", "")).isEmpty()) {
       return;
     }
     double[] percents = safeExpand(mask, branches);
@@ -1655,7 +1656,7 @@ public final class Validator {
 
   private void checkEnv(TDCParser.OpenCloseElementContext env) {
     Map<String, String> envAttrs = attributes(env.attr());
-    String envLocale = envAttrs.getOrDefault("local", "").trim();
+    String envLocale = Whitespace.trim(envAttrs.getOrDefault("local", ""));
     if (localeOverride != null) {
       locale = localeOverride;
     } else if (!envLocale.isEmpty()) {
@@ -1826,7 +1827,7 @@ public final class Validator {
     Set<String> listsOfRows = listsInReach;
     listsInReach =
         ListNames.inReach(
-            env, poolLists, attributes(pool.attr()).getOrDefault("name", "").trim(), lived);
+            env, poolLists, Whitespace.trim(attributes(pool.attr()).getOrDefault("name", "")), lived);
     Set<String> passes = new java.util.HashSet<>(POOL_CHILDREN);
     passes.add("block");
     for (TDCParser.ElementContext child : pool.content().element()) {
@@ -1856,7 +1857,7 @@ public final class Validator {
     listsInReach = listsOfRows;
 
     String declaredPool = attributes(pool.attr()).get("name");
-    if (declaredPool != null && !declaredPool.isBlank()) {
+    if (declaredPool != null && !Whitespace.trim(declaredPool).isEmpty()) {
       if (poolsAbove.contains(declaredPool)) {
         // The second pool quietly replaced the first, and the only sign was a TDC193 in the
         // block about a field that "does not exist".
@@ -1967,7 +1968,7 @@ public final class Validator {
     exprScope = poolMemberScope.get(open);
     Map<String, String> attrs = attributes(open.attr());
     String name = attrs.get("name");
-    if (name == null || name.isBlank()) {
+    if (name == null || Whitespace.trim(name).isEmpty()) {
       error("TDC030", "<" + tag + "> is missing a required \"name\" attribute",
           "Every " + tag + " needs a unique name for interpolation, e.g. <" + tag
               + " name=\"Gender\">.", line(open), column(open));
@@ -2087,7 +2088,7 @@ public final class Validator {
           "its value is picked per row from <gen if=\"…\"> branches rather than drawn as one pool, so it cannot promise uniqueness");
     }
 
-    if (name != null && !name.isBlank()) {
+    if (name != null && !Whitespace.trim(name).isEmpty()) {
       // The fields and flags this declaration publishes are on the list already, where their
       // <gen> stands (checkGensIn); a drawing body's constant fields follow them, and its own
       // name comes last — the reference's one list, which every "Declared above" hint prints.
@@ -2136,7 +2137,7 @@ public final class Validator {
       // Which of its fields repeat — what each= may walk.
       collectFieldNames(open, name);
       String flag = attrs.get("flag");
-      if (flag != null && !flag.isBlank()) {
+      if (flag != null && !Whitespace.trim(flag).isEmpty()) {
         // A <mix>'s flag is a sequence in its own right, as in the reference: parent=, of= and
         // a formula may name it. It used to be visible to an if= alone (TDC035 / TDC240 here).
         if ("mix".equals(tag)) {
@@ -2146,7 +2147,7 @@ public final class Validator {
         }
       }
       String anomalyFlag = attrs.get("anomaly_flag");
-      if (anomalyFlag != null && !anomalyFlag.isBlank()) {
+      if (anomalyFlag != null && !Whitespace.trim(anomalyFlag).isEmpty()) {
         declaredNames.add(anomalyFlag);
       }
     }
@@ -2313,7 +2314,7 @@ public final class Validator {
         continue;
       }
       try {
-        int n = Integer.parseInt(raw.trim());
+        int n = Numbers.whole(raw);
         if (n > 0) {
           counts.put(name, n);
         }
@@ -2342,7 +2343,7 @@ public final class Validator {
       if (gens.size() == 1) {
         Map<String, String> genAttrs = attributes(gens.get(0).attr());
         if ("pool".equals(genAttrs.get("type"))) {
-          pool = genAttrs.getOrDefault("value", "").trim();
+          pool = Whitespace.trim(genAttrs.getOrDefault("value", ""));
         }
       }
       if (pool == null) {
@@ -2423,7 +2424,7 @@ public final class Validator {
     poolScopes.put(pool, scope);
     Long size = null;
     try {
-      long n = Long.parseLong(attributes(pool.attr()).getOrDefault("count", "").trim());
+      long n = Long.parseLong(Whitespace.trim(attributes(pool.attr()).getOrDefault("count", "")));
       size = n > 0 ? n : null;
     } catch (NumberFormatException e) {
       // A malformed count is TDC223's business.
@@ -2438,7 +2439,7 @@ public final class Validator {
         poolMemberNodes.add(inner);
         poolMemberOwner.put(inner, pool);
         poolMemberScope.put(inner, scope);
-        poolMemberPool.put(inner, poolName == null ? "" : poolName.trim());
+        poolMemberPool.put(inner, poolName == null ? "" : Whitespace.trim(poolName));
         if (size != null) {
           poolMemberSize.put(inner, size);
         }
@@ -2454,7 +2455,7 @@ public final class Validator {
           poolMemberNodes.add(node);
           poolMemberOwner.put(node, pool);
           poolMemberScope.put(node, scope);
-          poolMemberPool.put(node, poolName == null ? "" : poolName.trim());
+          poolMemberPool.put(node, poolName == null ? "" : Whitespace.trim(poolName));
           if (size != null) {
             poolMemberSize.put(node, size);
           }
@@ -2481,7 +2482,7 @@ public final class Validator {
         continue;
       }
       String name = attributes(open.attr()).get("name");
-      if (name == null || name.isBlank()) {
+      if (name == null || Whitespace.trim(name).isEmpty()) {
         continue;
       }
       List<String> fields = new ArrayList<>();
@@ -2522,13 +2523,13 @@ public final class Validator {
         continue;
       }
       String name = attributes(open.attr()).get("name");
-      if (name == null || name.isBlank()) {
+      if (name == null || Whitespace.trim(name).isEmpty()) {
         continue;
       }
       Map<String, List<String>> fields = new LinkedHashMap<>();
       for (TDCParser.OpenCloseElementContext member : poolMemberNodesOf(open)) {
         String field = attributes(member.attr()).get("name");
-        if (field == null || field.isBlank()) {
+        if (field == null || Whitespace.trim(field).isEmpty()) {
           continue;
         }
         List<String> values = literalTextValues(member);
@@ -2599,7 +2600,7 @@ public final class Validator {
         Map<String, String> attrs =
             self != null ? attributes(self.attr()) : attributes(open.attr());
         if ("pool".equals(attrs.get("type"))) {
-          poolsRead.add(attrs.getOrDefault("value", "").trim());
+          poolsRead.add(Whitespace.trim(attrs.getOrDefault("value", "")));
         }
         continue;
       }
@@ -2620,7 +2621,7 @@ public final class Validator {
    */
   private void checkPoolIsRead(TDCParser.OpenCloseElementContext pool) {
     String name = attributes(pool.attr()).get("name");
-    if (name == null || name.isBlank() || poolsRead.contains(name)) {
+    if (name == null || Whitespace.trim(name).isEmpty() || poolsRead.contains(name)) {
       return;
     }
     warn("TDC231",
@@ -2641,7 +2642,7 @@ public final class Validator {
    */
   private void addFieldName(List<String> fields, TDCParser.OpenCloseElementContext node) {
     String field = attributes(node.attr()).get("name");
-    if (field == null || field.isBlank()) {
+    if (field == null || Whitespace.trim(field).isEmpty()) {
       return;
     }
     String target = memberPoolRef(node);
@@ -2667,7 +2668,7 @@ public final class Validator {
     for (TDCParser.ElementContext child : body.content().element()) {
       GenNode gen = genNodeOf(child);
       if (gen != null) {
-        String sub = attributes(gen.attrs()).getOrDefault("name", "").trim();
+        String sub = Whitespace.trim(attributes(gen.attrs()).getOrDefault("name", ""));
         if (!sub.isEmpty()) {
           fields.add(member + "." + sub);
         }
@@ -2731,7 +2732,7 @@ public final class Validator {
       if (!"pool".equals(attrs.get("type"))) {
         continue;
       }
-      return attrs.getOrDefault("value", "").trim();
+      return Whitespace.trim(attrs.getOrDefault("value", ""));
     }
     return null;
   }
@@ -2747,7 +2748,7 @@ public final class Validator {
     int line = line(node);
     int column = column(node);
     String name = attrs.get("name");
-    if (name == null || name.isBlank()) {
+    if (name == null || Whitespace.trim(name).isEmpty()) {
       error("TDC222", "<pool> has no name",
           "A pool is read by name: <pool name=\"Doctors\" count=\"30\">, then "
               + "<gen type=\"pool\" value=\"Doctors\"/>.",
@@ -2759,8 +2760,8 @@ public final class Validator {
       // per= and count= after the name, as the reference reads them: a per-row pool's count may
       // name a column, and the walk has just told the pool which are declared above it.
       checkRowPoolLifetime(node, visibleRowColumns(attrs, declaredOrder));
-    } else if (raw == null || raw.isBlank()) {
-      String shown = name == null || name.isBlank() ? "" : " name=\"" + name + "\"";
+    } else if (raw == null || Whitespace.trim(raw).isEmpty()) {
+      String shown = name == null || Whitespace.trim(name).isEmpty() ? "" : " name=\"" + name + "\"";
       error("TDC222", "<pool" + shown + "> has no count",
           "count is how many members the table holds — thirty doctors for two thousand "
               + "patients: count=\"30\".",
@@ -2800,14 +2801,14 @@ public final class Validator {
         continue;
       }
       String raw = attributes(open.attr()).get("name");
-      String name = raw == null ? "" : raw.trim();
+      String name = raw == null ? "" : Whitespace.trim(raw);
       if (name.isEmpty()) {
         continue;
       }
       Set<String> listFields = new LinkedHashSet<>(poolLists.getOrDefault(name, List.of()));
       List<String> fields = poolFields.get(raw);
       Map<String, String> attrs = attributes(open.attr());
-      String per = attrs.getOrDefault("per", "").trim();
+      String per = Whitespace.trim(attrs.getOrDefault("per", ""));
       boolean group = attrs.containsKey("renew") || (!per.isEmpty() && !"row".equals(per));
       rowPools.put(
           name, new RowPoolInfo(fields == null ? List.of() : fields, listFields, group));
@@ -2869,23 +2870,23 @@ public final class Validator {
     // the pool — the rule <gen if=> follows, with the same code for a name below. Read against the
     // run's names: the walk may still hold the scope of a pool member walked last.
     String renew = poolAttrs.get("renew");
-    if (renew != null && !renew.trim().isEmpty()) {
+    if (renew != null && !Whitespace.trim(renew).isEmpty()) {
       int[] where = at(pool, "renew");
       List<String> scope = exprScope;
       exprScope = null;
-      checkExpressionAt(renew.trim(), where[0], where[1], "renew= expression", "a");
-      deferBuildCondition(renew.trim(), where[0], where[1], null, "renew");
+      checkExpressionAt(Whitespace.trim(renew), where[0], where[1], "renew= expression", "a");
+      deferBuildCondition(Whitespace.trim(renew), where[0], where[1], null, "renew");
       exprScope = scope;
     }
     checkRowPoolFieldNames(pool, poolName, rowColumns);
     checkMeasuredKey(env, pool);
-    rowPoolColumns.put(poolName.trim(), rowColumns);
+    rowPoolColumns.put(Whitespace.trim(poolName), rowColumns);
     poolSees.put(pool, rowColumns);
   }
 
   /** The walk is past a per-row pool's members: the row reads it, by its fields, from here on. */
   private void leaveRowPool(TDCParser.OpenCloseElementContext pool) {
-    String poolName = attributes(pool.attr()).getOrDefault("name", "").trim();
+    String poolName = Whitespace.trim(attributes(pool.attr()).getOrDefault("name", ""));
     RowPoolInfo info = rowPools.get(poolName);
     if (info == null) {
       return;
@@ -2924,7 +2925,7 @@ public final class Validator {
    * {@code renew=}.
    */
   private static String groupColumn(Map<String, String> attrs) {
-    String per = attrs.getOrDefault("per", "").trim();
+    String per = Whitespace.trim(attrs.getOrDefault("per", ""));
     return attrs.containsKey("renew") || per.isEmpty() || "row".equals(per) ? null : per;
   }
 
@@ -2962,7 +2963,7 @@ public final class Validator {
     memberNodes(pool).forEach(member -> gensWithin(member, gens));
     for (GenNode gen : gens) {
       Map<String, String> attrs = attributes(gen.attrs());
-      if (!"date".equals(attrs.get("type")) || !per.equals(attrs.getOrDefault("of", "").trim())) {
+      if (!"date".equals(attrs.get("type")) || !per.equals(Whitespace.trim(attrs.getOrDefault("of", "")))) {
         continue;
       }
       int[] at = at(gen.attrs(), "of", gen.line(), gen.column());
@@ -2985,7 +2986,7 @@ public final class Validator {
       TDCParser.OpenCloseElementContext sequence = child.openCloseElement();
       if (sequence == null
           || !"sequence".equals(sequence.name.getText())
-          || !name.equals(attributes(sequence.attr()).getOrDefault("name", "").trim())) {
+          || !name.equals(Whitespace.trim(attributes(sequence.attr()).getOrDefault("name", "")))) {
         continue;
       }
       // A value put together from several parts is text, and is read as text.
@@ -2995,7 +2996,7 @@ public final class Validator {
         return null;
       }
       Map<String, String> attrs = attributes(gens.get(0).attrs());
-      String format = attrs.getOrDefault("format", "").trim();
+      String format = Whitespace.trim(attrs.getOrDefault("format", ""));
       boolean half =
           "date".equals(attrs.get("type"))
               && !format.isEmpty()
@@ -3028,7 +3029,7 @@ public final class Validator {
   private void checkRowPoolFieldNames(
       TDCParser.OpenCloseElementContext pool, String poolName, List<String> rowColumns) {
     for (TDCParser.OpenCloseElementContext member : memberNodes(pool)) {
-      String field = attributes(member.attr()).getOrDefault("name", "").trim();
+      String field = Whitespace.trim(attributes(member.attr()).getOrDefault("name", ""));
       if (field.isEmpty() || !rowColumns.contains(field)) {
         continue;
       }
@@ -3062,7 +3063,7 @@ public final class Validator {
           at[0], at[1]);
       return;
     }
-    if (renew != null && renew.trim().isEmpty()) {
+    if (renew != null && Whitespace.trim(renew).isEmpty()) {
       int[] at = at(pool, "renew");
       error("TDC323", "renew= has no condition",
           "renew= takes a condition, as if= does: renew=\"Event == 'restock'\" starts a new table"
@@ -3070,7 +3071,7 @@ public final class Validator {
           at[0], at[1]);
       return;
     }
-    String key = per == null ? "" : per.trim();
+    String key = per == null ? "" : Whitespace.trim(per);
     if (per != null && !"row".equals(key) && !rowColumns.contains(key)) {
       int[] at = at(pool, "per");
       error("TDC317",
@@ -3126,7 +3127,7 @@ public final class Validator {
     }
     java.util.regex.Matcher m = INTERPOLATION.matcher(text);
     while (m.find()) {
-      String ref = m.group(1).split("\\|", -1)[0].trim();
+      String ref = Whitespace.trim(m.group(1).split("\\|", -1)[0]);
       int dot = ref.indexOf('.');
       if (dot < 0) {
         continue;
@@ -3149,7 +3150,7 @@ public final class Validator {
   private void checkPoolCount(String raw, int line, int column) {
     long count;
     try {
-      count = Long.parseLong(raw.trim());
+      count = Numbers.wholeLong(raw);
     } catch (NumberFormatException e) {
       count = 0;
     }
@@ -3248,7 +3249,7 @@ public final class Validator {
       }
       int line = self != null ? line(self) : line(open);
       int column = self != null ? column(self) : column(open);
-      String poolName = attrs.getOrDefault("value", "").trim();
+      String poolName = Whitespace.trim(attrs.getOrDefault("value", ""));
       RowPoolInfo lived = rowPools.get(poolName);
       if (lived != null && lived.group() && enclosing != null) {
         // A pool's members are drawn before the rows they would read a group from exist, or —
@@ -3314,7 +3315,7 @@ public final class Validator {
       String owner,
       String enclosing) {
     String expression = attrs.get("filter");
-    if (expression == null || expression.isBlank()) {
+    if (expression == null || Whitespace.trim(expression).isEmpty()) {
       return;
     }
 
@@ -3380,8 +3381,8 @@ public final class Validator {
     if (sides.length != 2) {
       return;
     }
-    String left = sides[0].trim();
-    String right = sides[1].trim();
+    String left = Whitespace.trim(sides[0]);
+    String right = Whitespace.trim(sides[1]);
     // `dept == 'North'` is `dept == North` with the word marked as one. Only the bare spelling was
     // read here, so a filter that could never match passed the check and stopped the run.
     String word = fields.contains(left) ? quotedText(right) : null;
@@ -3398,7 +3399,7 @@ public final class Validator {
               diagnostics.size(),
               () ->
                   neverMatches(
-                      expression.trim(), poolName, field, literal, line, column, enclosing, true)));
+                      Whitespace.trim(expression), poolName, field, literal, line, column, enclosing, true)));
       return;
     }
     if (!PLAIN_NAME.matcher(left).matches() || !PLAIN_NAME.matcher(right).matches()) {
@@ -3415,7 +3416,7 @@ public final class Validator {
             diagnostics.size(),
             () ->
                 neverMatches(
-                    expression.trim(), poolName, leftIsField ? left : right,
+                    Whitespace.trim(expression), poolName, leftIsField ? left : right,
                     leftIsField ? right : left, line, column, enclosing, false)));
   }
 
@@ -3470,7 +3471,7 @@ public final class Validator {
   }
 
   private static String poolNameOf(TDCParser.OpenCloseElementContext pool) {
-    return attributes(pool.attr()).getOrDefault("name", "").trim();
+    return Whitespace.trim(attributes(pool.attr()).getOrDefault("name", ""));
   }
 
   /** TDC240 for a name read at {@code where} before it is built. */
@@ -3882,7 +3883,7 @@ public final class Validator {
     if ("formula".equals(type) || "running".equals(type) || "stat".equals(type)) {
       return true;
     }
-    return "date".equals(type) && !attrs.getOrDefault("of", "").trim().isEmpty();
+    return "date".equals(type) && !Whitespace.trim(attrs.getOrDefault("of", "")).isEmpty();
   }
 
   /**
@@ -4009,7 +4010,7 @@ public final class Validator {
     if (!"formula".equals(type)) {
       return;
     }
-    String source = attrs.getOrDefault("expr", "").trim();
+    String source = Whitespace.trim(attrs.getOrDefault("expr", ""));
     if (source.isEmpty()) {
       // An ABSENT attribute has no value to underline, so the tag is the target — as for
       // every other missing-attribute refusal. Pointing at type= put the caret on the one
@@ -4050,7 +4051,7 @@ public final class Validator {
         return;
       }
     }
-    String decimals = attrs.getOrDefault("decimals", "").trim();
+    String decimals = Whitespace.trim(attrs.getOrDefault("decimals", ""));
     if (!decimals.isEmpty() && !wholeFromZeroToTen(decimals)) {
       int[] where = at(gen, "decimals");
       error("TDC294", "decimals=\"" + decimals + "\" is not a whole number from 0 to 10",
@@ -4063,8 +4064,8 @@ public final class Validator {
   /** {@code 0} to {@code 10}, written as a number — what a formula's decimals= may be. */
   private static boolean wholeFromZeroToTen(String raw) {
     try {
-      double value = Double.parseDouble(raw);
-      return value == Math.rint(value) && value >= 0 && value <= 10;
+      int value = Numbers.whole(raw);
+      return value >= 0 && value <= 10;
     } catch (NumberFormatException e) {
       return false;
     }
@@ -4167,8 +4168,8 @@ public final class Validator {
     if (!"file".equals(type)) {
       return;
     }
-    String read = attrs.getOrDefault("read", "").trim();
-    String sample = attrs.getOrDefault("sample", "").trim();
+    String read = Whitespace.trim(attrs.getOrDefault("read", ""));
+    String sample = Whitespace.trim(attrs.getOrDefault("sample", ""));
 
     if (attrs.containsKey("read") && !"quantile".equals(read)) {
       int[] at = at(gen, "read");
@@ -4205,6 +4206,8 @@ public final class Validator {
       return;
     }
 
+    checkDecimalsAttr(gen, attrs);
+
     String[][] pairs = {
       {
         "weight",
@@ -4223,7 +4226,7 @@ public final class Validator {
       }
     };
     for (String[] pair : pairs) {
-      if (attrs.getOrDefault(pair[0], "").trim().isEmpty()) {
+      if (Whitespace.trim(attrs.getOrDefault(pair[0], "")).isEmpty()) {
         continue;
       }
       int[] at = at(gen, pair[0]);
@@ -4234,7 +4237,7 @@ public final class Validator {
           at[0], at[1]);
     }
 
-    if ("sequential".equals(attrs.getOrDefault("order", "").trim())) {
+    if ("sequential".equals(Whitespace.trim(attrs.getOrDefault("order", "")))) {
       int[] at = at(gen, "order");
       error(
           "TDC297", "order=\"sequential\" cannot be combined with read=\"quantile\"",
@@ -4262,14 +4265,14 @@ public final class Validator {
     if (!"file".equals(type)) {
       return;
     }
-    String repeat = attrs.getOrDefault("repeat", "").trim();
+    String repeat = Whitespace.trim(attrs.getOrDefault("repeat", ""));
     if (repeat.isEmpty() || !attrs.containsKey("repeat")) {
       return;
     }
     int[] at = at(gen, "repeat");
     boolean exact =
-        "quantile".equals(attrs.getOrDefault("read", "").trim())
-            && "exact".equals(attrs.getOrDefault("sample", "").trim());
+        "quantile".equals(Whitespace.trim(attrs.getOrDefault("read", "")))
+            && "exact".equals(Whitespace.trim(attrs.getOrDefault("sample", "")));
     if (exact) {
       error(
           "TDC328",
@@ -4279,7 +4282,7 @@ public final class Validator {
               + "sample=\"exact\" to draw every value from the distribution, or drop repeat=.",
           at[0], at[1]);
     }
-    if (!attrs.getOrDefault("row", "").trim().isEmpty()) {
+    if (!Whitespace.trim(attrs.getOrDefault("row", "")).isEmpty()) {
       error(
           "TDC328",
           "repeat=\"" + repeat + "\" cannot be combined with row=",
@@ -4319,7 +4322,7 @@ public final class Validator {
       if (gen != null) {
         // Written is enough, as the reference has it: a malformed repeat= is reported for its
         // value (TDC195), and an each= over the column is not refused on top of that.
-        if (!attributes(gen.attrs()).getOrDefault("repeat", "").trim().isEmpty()) {
+        if (!Whitespace.trim(attributes(gen.attrs()).getOrDefault("repeat", "")).isEmpty()) {
           repeatingNames.add(name);
         }
         continue;
@@ -4347,7 +4350,7 @@ public final class Validator {
    */
   private void checkUniqMemory(TDCParser.OpenCloseElementContext open, String name) {
     Map<String, String> attrs = attributes(open.attr());
-    if (!"true".equals(attrs.getOrDefault("uniq", "").trim().toLowerCase(java.util.Locale.ROOT))) {
+    if (!"true".equals(Whitespace.trim(attrs.getOrDefault("uniq", "")).toLowerCase(java.util.Locale.ROOT))) {
       return;
     }
     // Inside a <pool> the column is the pool's, built once before the run: it holds the pool's
@@ -4505,7 +4508,7 @@ public final class Validator {
       distinctNames(open, true);
       // A named <data> beside the branches is a constant field, as in any body, registered by
       // the engines under its trimmed name — so that is the name a reference or a condition reads.
-      if (name != null && !name.isBlank()) {
+      if (name != null && !Whitespace.trim(name).isEmpty()) {
         for (TDCParser.ElementContext child : open.content().element()) {
           String constant =
               child.dataElement() == null
@@ -4542,7 +4545,7 @@ public final class Validator {
     Set<String> fieldNames = new LinkedHashSet<>();
     for (Map<String, String> gen : gens) {
       String fieldName = gen.get("name");
-      if (fieldName != null && !fieldName.isBlank()) {
+      if (fieldName != null && !Whitespace.trim(fieldName).isEmpty()) {
         fieldNames.add(fieldName);
       }
     }
@@ -4827,7 +4830,7 @@ public final class Validator {
     TDCParser.OpenCloseElementContext firstMarked = null;
     for (TDCParser.OpenCloseElementContext branch : cases) {
       String mark = attributes(branch.attr()).getOrDefault("anomaly", "");
-      if ("true".equals(mark.trim().toLowerCase(java.util.Locale.ROOT))) {
+      if ("true".equals(Whitespace.trim(mark).toLowerCase(java.util.Locale.ROOT))) {
         firstMarked = branch;
         break;
       }
@@ -4877,7 +4880,7 @@ public final class Validator {
           at(open, "name")[0], at(open, "name")[1]);
     }
     String on = attrs.get("on");
-    if (on == null || on.isBlank()) {
+    if (on == null || Whitespace.trim(on).isEmpty()) {
       error("TDC133", "<switch> is missing a required \"on\" attribute",
           "Name the subject sequence to look up, e.g. <switch name=\"Currency\" on=\"Country\">.", line(open), column(open));
     } else if (!known(on)) {
@@ -4932,7 +4935,8 @@ public final class Validator {
       if ("case".equals(tag) && inner != null) {
         entries++;
         String is = attributes(inner.attr()).get("is");
-        if (is != null) {
+        // An empty key matches nothing: a row whose subject is blank goes to <default>.
+        if (is != null && !Whitespace.trim(is).isEmpty()) {
           caseKeysReachable(is, subject, at(inner, "is"));
         } else {
           error("TDC137", "<case> inside <switch> is missing a required \"is\" attribute",
@@ -4992,7 +4996,7 @@ public final class Validator {
         return;
       }
       checkGen(gen, place);
-      if (field != null && currentSequence != null && !currentSequence.isBlank()) {
+      if (field != null && currentSequence != null && !Whitespace.trim(currentSequence).isEmpty()) {
         fieldsRead.add(currentSequence + "." + field);
       }
       return;
@@ -5109,7 +5113,7 @@ public final class Validator {
   private void checkGen(TDCParser.SelfClosingElementContext gen, String place) {
     Map<String, String> attrs = attributes(gen.attr());
     String type = attrs.get("type");
-    if (!attrs.getOrDefault("row", "").isBlank()) {
+    if (!Whitespace.trim(attrs.getOrDefault("row", "")).isEmpty()) {
       String pool = walkedPool == null ? null : poolNameOf(walkedPool);
       rowLinkGens.add(new RowLinks.Member(pool, gen, attrs));
     }
@@ -5149,7 +5153,7 @@ public final class Validator {
           where[0], where[1]);
     }
 
-    if (type == null || type.isBlank()) {
+    if (type == null || Whitespace.trim(type).isEmpty()) {
       error("TDC040", "<gen> is missing a required \"type\" attribute",
           "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more).", line(gen), column(gen));
     } else if (!GEN_TYPES.contains(type)) {
@@ -5163,7 +5167,7 @@ public final class Validator {
     // The ground-truth column is a name from here on, refused or not — so ${{NAME}} does not
     // raise TDC193 on top of the real error — where the reference declares it: after the type,
     // unless the type is unknown.
-    String flagColumn = attrs.getOrDefault("anomaly_flag", "").trim();
+    String flagColumn = Whitespace.trim(attrs.getOrDefault("anomaly_flag", ""));
     if (!flagColumn.isEmpty()) {
       declare(flagColumn);
     }
@@ -5222,7 +5226,7 @@ public final class Validator {
     // missing_when= is a condition like any other — syntax now, names in the deferred pass —
     // whatever its structural checks said of it: without missing= it decides nothing, and a
     // broken or misspelt one is still a mistake worth naming. `_value` is the value being hidden.
-    String when = attrs.getOrDefault("missing_when", "").trim();
+    String when = Whitespace.trim(attrs.getOrDefault("missing_when", ""));
     if (!when.isEmpty()) {
       int[] where = at(gen.attr(), "missing_when", line(gen), column(gen));
       checkIfExpression(when, where[0], where[1]);
@@ -5242,7 +5246,7 @@ public final class Validator {
    */
   private void sequentialDropsPercent(
       TDCParser.SelfClosingElementContext gen, Map<String, String> attrs) {
-    if ("sequential".equals(attrs.getOrDefault("order", "").trim())
+    if ("sequential".equals(Whitespace.trim(attrs.getOrDefault("order", "")))
         && attrs.get("percent") != null) {
       error("TDC271",
           "percent=\"" + attrs.get("percent") + "\" is not read beside order=\"sequential\": "
@@ -5270,7 +5274,7 @@ public final class Validator {
     if (raw == null) {
       return;
     }
-    String flag = raw.trim();
+    String flag = Whitespace.trim(raw);
     int[] where = at(gen, "anomaly_flag");
     if ("case".equals(place)) {
       checkCaseGenFlag(raw, where);
@@ -5291,7 +5295,7 @@ public final class Validator {
           where[0], where[1]);
       return;
     }
-    if (attrs.getOrDefault("anomaly", "").trim().isEmpty()) {
+    if (Whitespace.trim(attrs.getOrDefault("anomaly", "")).isEmpty()) {
       error("TDC193",
           "anomaly_flag=\"" + flag + "\" has no \"anomaly\" on the same <gen> \u2014 nothing to flag",
           "Add anomaly=\"p\" (a probability 0..1) to inject outliers, or remove anomaly_flag.",
@@ -5313,22 +5317,22 @@ public final class Validator {
       return;
     }
     String src = attrs.get("src");
-    if (src == null || src.trim().isEmpty()) {
+    if (src == null || Whitespace.trim(src).isEmpty()) {
       error("TDC065", "<gen type=\"http\"> requires a \"src\" attribute",
           "Point it at the service, e.g. src=\"http://127.0.0.1:5566/gen\".",
           at(gen, "src")[0], at(gen, "src")[1]);
-    } else if (!isHttpUrl(src.trim())) {
-      error("TDC066", "invalid http src \"" + src.trim() + "\" — must be an http:// or https:// URL",
+    } else if (!isHttpUrl(Whitespace.trim(src))) {
+      error("TDC066", "invalid http src \"" + Whitespace.trim(src) + "\" — must be an http:// or https:// URL",
           "e.g. src=\"http://127.0.0.1:5566/gen\" or src=\"https://svc.example.com/gen\".",
           at(gen, "src")[0], at(gen, "src")[1]);
     } else {
       // The path is signed, so it must reach the service exactly as TDC signed it — and a `.` or
       // `..` segment does not: some HTTP clients resolve it on the way, others send it as written.
       // See generators/HttpTarget.
-      String dot = HttpTarget.dotSegmentOf(src.trim());
+      String dot = HttpTarget.dotSegmentOf(Whitespace.trim(src));
       if (dot != null) {
         error("TDC066",
-            "invalid http src \"" + src.trim() + "\" — the path has a \"" + dot + "\" segment",
+            "invalid http src \"" + Whitespace.trim(src) + "\" — the path has a \"" + dot + "\" segment",
             "Write the path the service sees: \"http://host/a/../b\" is \"http://host/b\". The path"
                 + " is signed exactly as written, so it cannot be left to the HTTP client to"
                 + " resolve.",
@@ -5337,8 +5341,8 @@ public final class Validator {
     }
 
     String in = attrs.get("in");
-    if (in != null && !declaredNames.contains(in.trim())) {
-      error("TDC067", "in=\"" + in.trim() + "\" does not name a sequence declared before this one",
+    if (in != null && !declaredNames.contains(Whitespace.trim(in))) {
+      error("TDC067", "in=\"" + Whitespace.trim(in) + "\" does not name a sequence declared before this one",
           "The value sent per row comes from an earlier <sequence>; declare it above.",
           at(gen, "in")[0], at(gen, "in")[1]);
     }
@@ -5356,7 +5360,7 @@ public final class Validator {
     String timeout = attrs.get("timeout");
     if (timeout != null && !isPositiveSeconds(timeout)) {
       error("TDC069",
-          "invalid timeout \"" + timeout.trim() + "\" — expected a positive number of seconds",
+          "invalid timeout \"" + Whitespace.trim(timeout) + "\" — expected a positive number of seconds",
           "timeout=\"30\" waits thirty seconds for one answer. Omit it for the default of 30.",
           at(gen, "timeout")[0], at(gen, "timeout")[1]);
     }
@@ -5375,7 +5379,7 @@ public final class Validator {
       if (raw == null) {
         continue;
       }
-      String text = raw.trim();
+      String text = Whitespace.trim(raw);
       boolean ok = !text.isEmpty() && text.chars().allMatch(c -> c >= '0' && c <= '9');
       if (ok) {
         // 2^53 - 1: the largest whole number the reference reads exactly.
@@ -5396,7 +5400,7 @@ public final class Validator {
     // a real use and refusing it would only teach people to write it somewhere worse.
     String secret = attrs.get("secret");
     if (secret != null) {
-      String raw = secret.trim();
+      String raw = Whitespace.trim(secret);
       int[] where = at(gen, "secret");
       if (raw.isEmpty()) {
         error("TDC284", "secret=\"\" has no key to sign with",
@@ -5417,7 +5421,7 @@ public final class Validator {
 
   private static boolean isPositiveSeconds(String raw) {
     try {
-      return Double.parseDouble(raw.trim()) > 0;
+      return Numbers.decimal(raw) > 0;
     } catch (NumberFormatException e) {
       return false;
     }
@@ -5486,7 +5490,7 @@ public final class Validator {
       return;
     }
     int[] where = at(gen.attr(), "missing_when", line(gen), column(gen));
-    if (raw.isBlank()) {
+    if (Whitespace.trim(raw).isEmpty()) {
       error("TDC303",
           "missing_when=\"\" is empty — it decides which rows may go missing",
           "Give it a condition (missing_when=\"Age < 30\"), or drop it: without one every row "
@@ -5497,7 +5501,7 @@ public final class Validator {
     // Only the structural mistakes here; the condition itself is checked at the end of the
     // <gen>'s checks, like every other condition.
     String rate = attrs.get("missing");
-    if (rate == null || rate.isBlank()) {
+    if (rate == null || Whitespace.trim(rate).isEmpty()) {
       error("TDC303",
           "missing_when= without missing= — nothing can go missing, so the condition decides "
               + "nothing",
@@ -5509,7 +5513,7 @@ public final class Validator {
     // readings are defensible — test each element, or test the row — so the combination is
     // refused rather than guessed at. It used to be accepted and ignored.
     String repeat = attrs.get("repeat");
-    if (repeat != null && !repeat.isBlank()) {
+    if (repeat != null && !Whitespace.trim(repeat).isEmpty()) {
       error("TDC303",
           "missing_when= is not read on a <gen> with repeat= — a repeated cell holds several "
               + "values, and the condition asks about one",
@@ -5524,7 +5528,7 @@ public final class Validator {
     checkMissingWhen(gen, attrs);
     for (String key : List.of("anomaly", "missing")) {
       String raw = attrs.get(key);
-      if (raw == null || raw.isBlank() || isProbability(raw)) {
+      if (raw == null || Whitespace.trim(raw).isEmpty() || isProbability(raw)) {
         continue;
       }
       error("TDC242",
@@ -5539,20 +5543,20 @@ public final class Validator {
     checkFactorOfOne(gen, attrs);
 
     String raw = attrs.get("anomaly");
-    if (raw == null || !isProbability(raw) || Double.parseDouble(raw) == 0.0) {
+    if (raw == null || !isProbability(raw) || Numbers.decimal(raw) == 0.0) {
       return;
     }
     if (!"text".equals(type)) {
       return;
     }
     String listed = attrs.get("value");
-    if (listed == null || listed.isBlank()) {
+    if (listed == null || Whitespace.trim(listed).isEmpty()) {
       return;
     }
     // The rule the engines spike by — a plain decimal — so a list of 0x10, 1e3 and +7 is as
     // inert here as it is at run time.
     for (String piece : listed.split(",", -1)) {
-      if (io.github.nickliapin.tdc.generators.Imperfections.spikeable(piece.trim()) != null) {
+      if (io.github.nickliapin.tdc.generators.Imperfections.spikeable(Whitespace.trim(piece)) != null) {
         return;
       }
     }
@@ -5579,12 +5583,12 @@ public final class Validator {
     if (raw == null) {
       return;
     }
-    if (!raw.isBlank() && !Double.isFinite(asNumber(raw))) {
+    if (!Whitespace.trim(raw).isEmpty() && !Double.isFinite(asNumber(raw))) {
       error("TDC090", "invalid anomaly_factor \"" + raw + "\" — expected a number", "",
           at(gen, "anomaly_factor")[0], at(gen, "anomaly_factor")[1]);
       return;
     }
-    Double factor = io.github.nickliapin.tdc.generators.Imperfections.spikeable(raw.trim());
+    Double factor = io.github.nickliapin.tdc.generators.Imperfections.spikeable(Whitespace.trim(raw));
     if (factor == null || factor != 1.0) {
       return;
     }
@@ -5601,7 +5605,7 @@ public final class Validator {
       return false;
     }
     try {
-      return Double.isFinite(Double.parseDouble(raw));
+      return Double.isFinite(Numbers.decimal(raw));
     } catch (NumberFormatException e) {
       return false;
     }
@@ -5612,7 +5616,7 @@ public final class Validator {
     if (!isNumber(raw)) {
       return false;
     }
-    double p = Double.parseDouble(raw);
+    double p = Numbers.decimal(raw);
     return p >= 0.0 && p <= 1.0;
   }
 
@@ -5631,16 +5635,16 @@ public final class Validator {
    */
   private void checkFit(TDCParser.SelfClosingElementContext gen, Map<String, String> attrs) {
     String raw = attrs.get("fit");
-    if (raw == null || raw.isBlank()) {
+    if (raw == null || Whitespace.trim(raw).isEmpty()) {
       return;
     }
-    raw = raw.trim();
+    raw = Whitespace.trim(raw);
     int[] at = at(gen, "fit");
 
     List<String> drawn = new ArrayList<>();
     for (String name : List.of("points", "upper", "lower")) {
       String value = attrs.get(name);
-      if (value != null && !value.isBlank()) {
+      if (value != null && !Whitespace.trim(value).isEmpty()) {
         drawn.add(name + "=");
       }
     }
@@ -5661,8 +5665,8 @@ public final class Validator {
     boolean band = parts.length == 2;
     if (band) {
       try {
-        low = Double.parseDouble(parts[0].trim());
-        high = Double.parseDouble(parts[1].trim());
+        low = Numbers.decimal(parts[0]);
+        high = Numbers.decimal(parts[1]);
         band = Double.isFinite(low) && Double.isFinite(high);
       } catch (NumberFormatException e) {
         band = false;
@@ -5765,7 +5769,7 @@ public final class Validator {
     // that passes `check` and then dies is the exact defect this validator exists to close.
     if ("pattern".equals(type)) {
       String axis = attrs.get("y_range");
-      if (axis == null || axis.isBlank()) {
+      if (axis == null || Whitespace.trim(axis).isEmpty()) {
         error("TDC293",
             "<gen type=\"pattern\"> needs y_range — a drawing has no scale of its own",
             "y_range=\"min..max\" is the value axis the picture is brought into: its floor is "
@@ -5783,7 +5787,7 @@ public final class Validator {
       boolean drawable = false;
       for (String key : List.of("points", "src", "upper")) {
         String value = attrs.get(key);
-        if (value != null && !value.isBlank()) {
+        if (value != null && !Whitespace.trim(value).isEmpty()) {
           drawable = true;
           break;
         }
@@ -5808,7 +5812,7 @@ public final class Validator {
               "points", "upper", "lower", "mode", "interp", "spread", "ink_threshold", "decimals",
               "y_range")) {
         // A blank y_range= is TDC293: the axis is missing, not misspelt.
-        if (attrs.get(name) == null || ("y_range".equals(name) && attrs.get(name).isBlank())) {
+        if (attrs.get(name) == null || ("y_range".equals(name) && Whitespace.trim(attrs.get(name)).isEmpty())) {
           continue;
         }
         try {
@@ -5833,7 +5837,7 @@ public final class Validator {
     }
 
     String src = attrs.get("src");
-    if (src == null || src.isBlank()) {
+    if (src == null || Whitespace.trim(src).isEmpty()) {
       return;
     }
     // The same resolution the generator itself performs, or the validator would refuse a config
@@ -5846,7 +5850,7 @@ public final class Validator {
       // Worded as the reference words it: the source as written, and that nothing was tried.
       // A file:// URL that is not one has no list of attempts to show.
       error("TDC061", "cannot read file \"" + src + "\"",
-          src.trim().startsWith("file://")
+          Whitespace.trim(src).startsWith("file://")
               ? "Paths are relative to the current data-source base directory."
               : io.github.nickliapin.tdc.generators.FileGen.formatAttempts(List.of()),
           at(gen, "src")[0], at(gen, "src")[1]);
@@ -5903,7 +5907,7 @@ public final class Validator {
    */
   private static String repeatNote(String type, String value, boolean measuresFrom) {
     if ("pool".equals(type)) {
-      String pool = value == null || value.trim().isEmpty() ? "Products" : value.trim();
+      String pool = value == null || Whitespace.trim(value).isEmpty() ? "Products" : Whitespace.trim(value);
       return "a type=\"pool\" reference draws one member of \"" + pool + "\" per row — a whole "
           + "record — so there is no list for repeat= to build. A list in one cell is repeat= on "
           + "a generator that draws values, such as type=\"text\" or type=\"regex\"; to print "
@@ -5950,8 +5954,8 @@ public final class Validator {
     }
 
     String distribution = attrs.get("distribution");
-    boolean hasDistribution = distribution != null && !distribution.isBlank();
-    String order = attrs.getOrDefault("order", "").trim();
+    boolean hasDistribution = distribution != null && !Whitespace.trim(distribution).isEmpty();
+    String order = Whitespace.trim(attrs.getOrDefault("order", ""));
 
     for (String name : attrs.keySet()) {
       if (!GEN_ATTRS.contains(name)) {
@@ -5983,7 +5987,7 @@ public final class Validator {
       // missing_as=, anomaly= with its factor, repeat= and percent= all did nothing while
       // `check` called the config valid.
       if ("date".equals(type)
-          && !attrs.getOrDefault("of", "").trim().isEmpty()
+          && !Whitespace.trim(attrs.getOrDefault("of", "")).isEmpty()
           && OFFSET_WRAPPERS_NOT_READ.contains(name)) {
         ignored(gen, name,
             "repeat".equals(name)
@@ -6064,7 +6068,7 @@ public final class Validator {
     // A pack that declares no parameters — a value list, an address that does not resolve —
     // has nothing to judge a name against, and the reference says nothing about one: a name
     // outside the engine's own is handed to the pack, and only the pack can refuse it.
-    String path = raw == null ? "" : raw.trim();
+    String path = raw == null ? "" : Whitespace.trim(raw);
     checkPackParams(gen, attrs, path);
   }
 
@@ -6109,7 +6113,7 @@ public final class Validator {
       String name,
       java.util.List<java.util.Map<String, String>> gens) {
     String uniq = attributes(open.attr()).get("uniq");
-    if (uniq == null || !"true".equals(uniq.trim().toLowerCase(java.util.Locale.ROOT))) {
+    if (uniq == null || !"true".equals(Whitespace.trim(uniq).toLowerCase(java.util.Locale.ROOT))) {
       return;
     }
     // Every <gen> the uniq construction replaces: the ONE unnamed gen of a simple sequence, or
@@ -6169,7 +6173,7 @@ public final class Validator {
    */
   private void uniqWithDistinct(TDCParser.OpenCloseElementContext open, String name) {
     String uniq = attributes(open.attr()).get("uniq");
-    if (uniq == null || !"true".equals(uniq.trim().toLowerCase(java.util.Locale.ROOT))) {
+    if (uniq == null || !"true".equals(Whitespace.trim(uniq).toLowerCase(java.util.Locale.ROOT))) {
       return;
     }
     boolean hasDistinct = false;
@@ -6241,7 +6245,7 @@ public final class Validator {
   private void uniqOnComposed(
       TDCParser.OpenCloseElementContext open, String name, List<Map<String, String>> gens) {
     String uniq = attributes(open.attr()).get("uniq");
-    if (uniq == null || !"true".equals(uniq.trim().toLowerCase(java.util.Locale.ROOT))) {
+    if (uniq == null || !"true".equals(Whitespace.trim(uniq).toLowerCase(java.util.Locale.ROOT))) {
       return;
     }
     long drawn = gens.stream().filter(g -> !g.containsKey("name")).count();
@@ -6279,7 +6283,7 @@ public final class Validator {
   private void uniqDraw(
       TDCParser.OpenCloseElementContext open, String name, List<Map<String, String>> gens) {
     String uniq = attributes(open.attr()).get("uniq");
-    if (uniq == null || !"true".equals(uniq.trim().toLowerCase(java.util.Locale.ROOT))) {
+    if (uniq == null || !"true".equals(Whitespace.trim(uniq).toLowerCase(java.util.Locale.ROOT))) {
       return;
     }
     // On an http column alone uniq is a CHECK of the answers (engine.HttpUniq). Beside a literal it
@@ -6317,7 +6321,7 @@ public final class Validator {
     // replacement over the referenced pool's members, so there is something to draw. A filter
     // would narrow that per member, and is not combined with it.
     if ("pool".equals(gen.get("type")) && poolMemberNodes.contains(open)) {
-      if (gen.getOrDefault("filter", "").trim().isEmpty()) {
+      if (Whitespace.trim(gen.getOrDefault("filter", "")).isEmpty()) {
         return;
       }
       uniqUnsupported(
@@ -6343,8 +6347,8 @@ public final class Validator {
       return;
     }
     if (reason == null && "template".equals(spec.type())) {
-      String path = gen.getOrDefault("value", "").trim();
-      String local = gen.getOrDefault("local", "").trim();
+      String path = Whitespace.trim(gen.getOrDefault("value", ""));
+      String local = Whitespace.trim(gen.getOrDefault("local", ""));
       String genLocale = local.isEmpty() ? locale : local;
       boolean generator =
           io.github.nickliapin.tdc.engine.UniqSimple.isGeneratorTemplate(path)
@@ -6381,7 +6385,7 @@ public final class Validator {
   /** A blank step= reads as zero here, as it does in the reference. */
   private static boolean stepsByZero(Map<String, String> gen) {
     String step = gen.get("step");
-    return step != null && (step.isBlank() || asNumber(step) == 0);
+    return step != null && (Whitespace.trim(step).isEmpty() || asNumber(step) == 0);
   }
 
   /**
@@ -6419,7 +6423,7 @@ public final class Validator {
       TDCParser.OpenCloseElementContext open, String name, String why, String hint) {
     Map<String, String> attrs = attributes(open.attr());
     String uniq = attrs.get("uniq");
-    if (uniq == null || !"true".equals(uniq.trim().toLowerCase(java.util.Locale.ROOT))) {
+    if (uniq == null || !"true".equals(Whitespace.trim(uniq).toLowerCase(java.util.Locale.ROOT))) {
       return;
     }
     int[] pos = at(open.attr(), "uniq", line(open), column(open));
@@ -6448,7 +6452,7 @@ public final class Validator {
       return false;
     }
     // In the locale the pack is picked in: the <gen>'s own `local=`, or the run's.
-    String own = attrs.getOrDefault("local", "").trim();
+    String own = Whitespace.trim(attrs.getOrDefault("local", ""));
     String packLocale = own.isEmpty() ? locale : own;
     java.util.Set<String> declared = packs.parameterNames(path, packLocale);
     if (declared == null) {
@@ -6465,7 +6469,7 @@ public final class Validator {
     if (packs == null || PackBody.ENGINE_ATTRIBUTES.containsAll(attrs.keySet())) {
       return;
     }
-    String own = attrs.getOrDefault("local", "").trim();
+    String own = Whitespace.trim(attrs.getOrDefault("local", ""));
     DynamicParams.Taken taken =
         DynamicParams.taken(packs, path, own.isEmpty() ? locale : own, BUILTIN_TEMPLATE_PARAMS);
     if (taken != null) {
@@ -6550,7 +6554,7 @@ public final class Validator {
   private void checkRequiredValue(
       TDCParser.SelfClosingElementContext gen, Map<String, String> attrs, String type) {
     String value = attrs.get("value");
-    boolean missing = value == null || value.isBlank();
+    boolean missing = value == null || Whitespace.trim(value).isEmpty();
     switch (type == null ? "" : type) {
       case "text" -> {
         sequentialDropsPercent(gen, attrs);
@@ -6572,14 +6576,14 @@ public final class Validator {
       }
       case "file" -> {
         sequentialDropsPercent(gen, attrs);
-        if (attrs.get("src") == null || attrs.get("src").isBlank()) {
+        if (attrs.get("src") == null || Whitespace.trim(attrs.get("src")).isEmpty()) {
           error("TDC060", "<gen type=\"file\"> requires a \"src\" attribute",
               "Provide the path to a UTF-8 text file with one value per line.",
               line(gen), column(gen));
         }
         String row = attrs.get("row");
-        if (row != null && !row.isBlank()
-            && (attrs.get("column") == null || attrs.get("column").isBlank())) {
+        if (row != null && !Whitespace.trim(row).isEmpty()
+            && (attrs.get("column") == null || Whitespace.trim(attrs.get("column")).isEmpty())) {
           error("TDC064", "row-linked file generators require a CSV \"column\" attribute",
               "Use column=\"name\" or column=\"2\" together with row=\"sharedKey\".",
               at(gen, "row")[0], at(gen, "row")[1]);
@@ -6591,7 +6595,7 @@ public final class Validator {
         // would run: `local="zh"` on a path zh does not ship passed `check`, and the run then
         // died with a raw "unknown template path" from inside the pack reader.
         String genLocal = attrs.get("local");
-        String tLocale = genLocal == null || genLocal.isBlank() ? locale : genLocal.trim();
+        String tLocale = genLocal == null || Whitespace.trim(genLocal).isEmpty() ? locale : Whitespace.trim(genLocal);
         if (missing) {
           error("TDC070", "<gen type=\"template\"> requires a \"value\" attribute",
               "Use a known template path, e.g. " + candidates(TemplatePaths.CANONICAL, 3) + ".",
@@ -6602,21 +6606,21 @@ public final class Validator {
           checkAddressNames(gen, value);
           checkDynamicParams(gen, attrs, value);
           return;
-        } else if (!TemplatePaths.BUILTIN.contains(value.trim())
+        } else if (!TemplatePaths.BUILTIN.contains(Whitespace.trim(value))
             && packs != null
-            && packs.exists(value.trim(), tLocale)) {
+            && packs.exists(Whitespace.trim(value), tLocale)) {
           // The address resolves; whether the file behind it is usable, and every pack that file
           // draws from, is a separate question, and one worth answering now. A pack a user wrote
           // themselves is exactly the kind that is malformed, and finding out on the first row
           // wastes the run.
-          String fault = packs.fault(value.trim(), tLocale, locale);
+          String fault = packs.fault(Whitespace.trim(value), tLocale, locale);
           if (fault != null) {
             error("TDC170", fault, "", at(gen, "value")[0], at(gen, "value")[1]);
           }
-        } else if (!TemplatePaths.BUILTIN.contains(value.trim())
+        } else if (!TemplatePaths.BUILTIN.contains(Whitespace.trim(value))
             && packs != null
-            && !packs.exists(value.trim(), tLocale)) {
-          String path = value.trim();
+            && !packs.exists(Whitespace.trim(value), tLocale)) {
+          String path = Whitespace.trim(value);
           java.util.Set<String> addresses = packs.addressList();
           if (!templatePathKnown(path, addresses)) {
             // Suggested against what is actually loaded, namespace first: a country pack names
@@ -6691,7 +6695,7 @@ public final class Validator {
       return;
     }
     String distribution = attrs.get("distribution");
-    if (distribution != null && !distribution.isBlank()) {
+    if (distribution != null && !Whitespace.trim(distribution).isEmpty()) {
       for (String key : Checks.DISTRIBUTION_CONFLICTS) {
         if (attrs.get(key) != null) {
           error("TDC088",
@@ -6749,14 +6753,14 @@ public final class Validator {
       return;
     }
 
-    boolean hasInclude = attrs.get("include") != null && !attrs.get("include").isBlank();
-    boolean hasExclude = attrs.get("exclude") != null && !attrs.get("exclude").isBlank();
+    boolean hasInclude = attrs.get("include") != null && !Whitespace.trim(attrs.get("include")).isEmpty();
+    boolean hasExclude = attrs.get("exclude") != null && !Whitespace.trim(attrs.get("exclude")).isEmpty();
     if (hasInclude || hasExclude) {
       // include/exclude turn the draw into a pick from an explicit set of WHOLE numbers, so a
       // fractional value can never be in it: decimals described a draw that is no longer
       // happening. The engine dropped it and emitted integers, and a config asking for 7.71 got
       // 8 without a word.
-      String decimals = attrs.getOrDefault("decimals", "").trim();
+      String decimals = Whitespace.trim(attrs.getOrDefault("decimals", ""));
       if (attrs.containsKey("decimals") && !decimals.isEmpty() && !"0".equals(decimals)) {
         String which = hasInclude && hasExclude ? "include/exclude" : hasInclude ? "include"
             : "exclude";
@@ -6767,14 +6771,14 @@ public final class Validator {
                 + "value= instead of a set.",
             at(gen, "decimals")[0], at(gen, "decimals")[1]);
       }
-      if (value == null || value.trim().isEmpty()) {
+      if (value == null || Whitespace.trim(value).isEmpty()) {
         error("TDC087", "<gen type=\"number\"> include/exclude require a numeric range in \"value\"",
             "Add a range first, e.g. value=\"0..9\" exclude=\"3\".", line(gen), column(gen));
       } else {
         boolean modifiersOk = true;
         for (String label : List.of("include", "exclude")) {
           String list = attrs.get(label);
-          if (list == null || list.isBlank()) {
+          if (list == null || Whitespace.trim(list).isEmpty()) {
             continue;
           }
           try {
@@ -6789,7 +6793,7 @@ public final class Validator {
         if (modifiersOk) {
           try {
             io.github.nickliapin.tdc.generators.NumberGen.checkAllowed(
-                value.trim(), attrs.get("include"), attrs.get("exclude"));
+                Whitespace.trim(value), attrs.get("include"), attrs.get("exclude"));
           } catch (RuntimeException e) {
             error("TDC087", e.getMessage(),
                 "Make sure include/exclude do not remove every value from the range.",
@@ -6846,11 +6850,11 @@ public final class Validator {
    */
   private void checkDecimalsReachSomething(
       TDCParser.SelfClosingElementContext gen, Map<String, String> attrs) {
-    String decimals = attrs.getOrDefault("decimals", "").trim();
+    String decimals = Whitespace.trim(attrs.getOrDefault("decimals", ""));
     if (decimals.isEmpty() || "0".equals(decimals)) {
       return;
     }
-    String range = attrs.getOrDefault("value", "").trim();
+    String range = Whitespace.trim(attrs.getOrDefault("value", ""));
     if (range.isEmpty()) {
       error("TDC277",
           "decimals=\"" + decimals
@@ -6871,7 +6875,7 @@ public final class Validator {
           at(gen, "decimals")[0], at(gen, "decimals")[1]);
       return;
     }
-    String length = attrs.getOrDefault("length", "").trim();
+    String length = Whitespace.trim(attrs.getOrDefault("length", ""));
     if (!length.isEmpty()) {
       error("TDC278",
           "length=\"" + length + "\" is not read beside decimals=\"" + decimals
@@ -6892,11 +6896,11 @@ public final class Validator {
    */
   private void checkFirstZeroIsReachable(
       TDCParser.SelfClosingElementContext gen, Map<String, String> attrs) {
-    if (!"false".equals(attrs.getOrDefault("first_zero", "").trim())) {
+    if (!"false".equals(Whitespace.trim(attrs.getOrDefault("first_zero", "")))) {
       return;
     }
-    String range = attrs.getOrDefault("value", "").trim();
-    String length = attrs.getOrDefault("length", "").trim();
+    String range = Whitespace.trim(attrs.getOrDefault("value", ""));
+    String length = Whitespace.trim(attrs.getOrDefault("length", ""));
     if (range.isEmpty() || length.isEmpty()) {
       return;
     }
@@ -6949,13 +6953,21 @@ public final class Validator {
   private void checkRegexes(
       TDCParser.SelfClosingElementContext gen, Map<String, String> attrs, String type) {
     String value = attrs.get("value");
-    if (value == null || value.isBlank()) {
+    if (value == null || Whitespace.trim(value).isEmpty()) {
       return;
     }
-    int limit =
-        attrs.get("regex_max_length") != null
-            ? safeMaxLength(attrs.get("regex_max_length"))
-            : documentRegexMaxLength;
+    int limit = documentRegexMaxLength;
+    String own = attrs.get("regex_max_length");
+    if (own != null && ("regex".equals(type) || "advanced_regex".equals(type))) {
+      try {
+        limit = RegexGen.parseMaxLength(own);
+      } catch (IllegalArgumentException e) {
+        int[] where = at(gen, "regex_max_length");
+        error("TDC096", e.getMessage(), "Use a positive integer, e.g. regex_max_length=\"64\".",
+            where[0], where[1]);
+        return;
+      }
+    }
 
     if ("regex".equals(type)) {
       String problem = Checks.regexProblem(value, limit);
@@ -6983,15 +6995,14 @@ public final class Validator {
     boolean hasValue = value != null && !value.isEmpty();
     boolean hasAlphabet = alphabet != null && !alphabet.isEmpty();
 
+    int before = diagnostics.size();
     if (hasValue && hasAlphabet) {
       // The SHORT sentence here: the reader has both spellings in front of them and needs to drop one, not a list of the sixteen named sets.
       error("TDC098", "<gen type=\"symbol\"> accepts either \"value\" or \"alphabet\", not both",
           "Use `value=\"[a-z]\"` for an inline set, or `alphabet=\"cyrillic.ru.letters\"` for a"
               + " named one.",
           at(gen, "value")[0], at(gen, "value")[1]);
-      return;
-    }
-    if (!hasValue && !hasAlphabet) {
+    } else if (!hasValue && !hasAlphabet) {
       // Neither an inline set nor a named one: there is nothing to draw a character from, and the
       // generator would produce empty strings for the whole run.
       error("TDC098", "<gen type=\"symbol\"> requires a \"value\" (inline set) or \"alphabet\" (named)",
@@ -6999,17 +7010,57 @@ public final class Validator {
               + " alphabet=\"cyrillic.ru.letters\". Known: "
               + candidates(Checks.alphabetNames(), 8) + ".",
           line(gen), column(gen));
+    } else if (hasAlphabet && !Checks.isKnownAlphabet(alphabet)) {
+      errorNear("TDC099", "unknown alphabet \"" + alphabet + "\"",
+          "Known alphabets: " + candidates(Checks.alphabetNames(), 6) + ".",
+          at(gen, "alphabet")[0], at(gen, "alphabet")[1],
+          Diagnostic.closestMatch(alphabet, Checks.alphabetNames()));
+    } else if (hasValue) {
+      checkCharacters(gen, "value", value, "", "abcd");
+    }
+    checkCharacters(gen, "include", attrs.get("include"), "symbol include: ", "xyz");
+    checkCharacters(gen, "exclude", attrs.get("exclude"), "symbol exclude: ", "xyz");
+    // What is left to draw from, asked only of a generator nothing above has complained of.
+    if (diagnostics.size() == before) {
+      try {
+        SymbolGen.resolveChars(attrs);
+      } catch (IllegalArgumentException e) {
+        error("TDC099", e.getMessage(), "Make sure include/exclude do not remove every character.",
+            line(gen), column(gen));
+      }
+    }
+    try {
+      SymbolGen.parseLength(attrs.get("length"));
+    } catch (IllegalArgumentException e) {
+      int[] where = at(gen, "length");
+      error("TDC099", e.getMessage(), "Use a positive integer length, e.g. length=\"8\".",
+          where[0], where[1]);
+    }
+  }
+
+  /** {@code value=}, {@code include=} and {@code exclude=} name characters in one spelling. */
+  private void checkCharacters(
+      TDCParser.SelfClosingElementContext gen, String name, String raw, String label,
+      String example) {
+    if (raw == null || raw.isEmpty()) {
       return;
     }
-    if (hasAlphabet && !Checks.isKnownAlphabet(alphabet)) {
-      error("TDC099", "unknown alphabet \"" + alphabet + "\"",
-          "Known alphabets: " + candidates(Checks.alphabetNames(), 6) + ".",
-          at(gen, "alphabet")[0], at(gen, "alphabet")[1]);
+    int[] where = at(gen, name);
+    try {
+      if (CharSet.parse(raw).isEmpty() && "value".equals(name)) {
+        error("TDC099", "symbol value \"" + raw + "\" produces an empty character set",
+            "Provide at least one character, e.g. value=\"abc\" or value=\"[a-z]\".",
+            where[0], where[1]);
+      }
+    } catch (IllegalArgumentException e) {
+      error("TDC099", label + e.getMessage(),
+          "Ranges look like \"[a-z]\"; literals are written directly, e.g. \"" + example + "\".",
+          where[0], where[1]);
     }
   }
 
   private static String trimmed(String value) {
-    return value == null ? "" : value.trim();
+    return value == null ? "" : Whitespace.trim(value);
   }
 
   /** {@code step=} on a walked date axis: what it may say, and that anything reads it. */
@@ -7331,17 +7382,17 @@ public final class Validator {
    */
   private void checkSequentialRepeat(
       TDCParser.SelfClosingElementContext gen, Map<String, String> attrs) {
-    if (!"sequential".equals(attrs.getOrDefault("order", "").trim())) {
+    if (!"sequential".equals(Whitespace.trim(attrs.getOrDefault("order", "")))) {
       return;
     }
-    String repeat = attrs.getOrDefault("repeat", "").trim();
+    String repeat = Whitespace.trim(attrs.getOrDefault("repeat", ""));
     if (repeat.isEmpty()) {
       return;
     }
     // Point at `repeat=`: a walked column is what the author asked for and can keep, and it is
     // the repeat that has to become a number.
     int[] where = at(gen, "repeat");
-    if ("date".equals(attrs.getOrDefault("type", "").trim())) {
+    if ("date".equals(Whitespace.trim(attrs.getOrDefault("type", "")))) {
       error("TDC254",
           "repeat=\"" + repeat + "\" cannot be combined with order=\"sequential\" on a date",
           "A walked date carries an instant beside its text, and a row holding several dates has "
@@ -7363,7 +7414,7 @@ public final class Validator {
     // `distinct` draws without replacement, and a walked row draws nothing: its values are
     // decided by its position. Honouring both is not possible, and silently ignoring one is how
     // a config comes to claim something it never had.
-    if ("true".equals(attrs.getOrDefault("distinct", "").trim().toLowerCase(java.util.Locale.ROOT))) {
+    if ("true".equals(Whitespace.trim(attrs.getOrDefault("distinct", "")).toLowerCase(java.util.Locale.ROOT))) {
       int[] atDistinct = at(gen, "distinct");
       error("TDC307",
           "distinct=\"true\" cannot be combined with order=\"sequential\"",
@@ -7391,10 +7442,10 @@ public final class Validator {
    */
   private void checkDecimalsAttr(TDCParser.SelfClosingElementContext gen, Map<String, String> attrs) {
     String raw = attrs.get("decimals");
-    if (raw == null || raw.trim().isEmpty()) {
+    if (raw == null || Whitespace.trim(raw).isEmpty()) {
       return;
     }
-    String text = raw.trim();
+    String text = Whitespace.trim(raw);
     if (text.matches("[0-9]+") && text.length() <= 3 && Integer.parseInt(text) <= 10) {
       return;
     }
@@ -7424,7 +7475,7 @@ public final class Validator {
     if (attrs.get("peak_at") == null) {
       return;
     }
-    String raw = attrs.get("peak_at").trim();
+    String raw = Whitespace.trim(attrs.get("peak_at"));
     int[] where = at(gen, "peak_at");
 
     if (peaks.isEmpty() || !allNumbers(peaks)) {
@@ -7510,11 +7561,11 @@ public final class Validator {
     if (attrs.get("noise_correlation") == null) {
       return;
     }
-    String raw = attrs.get("noise_correlation").trim();
+    String raw = Whitespace.trim(attrs.get("noise_correlation"));
     int[] where = at(gen, "noise_correlation");
     double value;
     try {
-      value = Double.parseDouble(raw);
+      value = Numbers.decimal(raw);
     } catch (NumberFormatException e) {
       value = Double.NaN;
     }
@@ -7529,7 +7580,7 @@ public final class Validator {
 
     // Correlation of WHAT, when there is nothing to correlate. `noise="0"` and no `noise=` at all
     // both leave this attribute deciding nothing.
-    String noise = attrs.getOrDefault("noise", "").trim();
+    String noise = Whitespace.trim(attrs.getOrDefault("noise", ""));
     boolean silent = noise.isEmpty() || asNumber(noise) == 0;
     if (value != 0 && silent) {
       error("TDC305", "noise_correlation= without noise= — there is no noise to correlate",
@@ -7540,13 +7591,13 @@ public final class Validator {
 
   /** The entries of a comma-separated attribute, or empty when it is absent or blank. */
   private static List<String> waveEntries(String raw) {
-    String text = raw == null ? "" : raw.trim();
+    String text = raw == null ? "" : Whitespace.trim(raw);
     if (text.isEmpty()) {
       return List.of();
     }
     List<String> out = new ArrayList<>();
     for (String piece : text.split(",", -1)) {
-      out.add(piece.trim());
+      out.add(Whitespace.trim(piece));
     }
     return out;
   }
@@ -7563,7 +7614,7 @@ public final class Validator {
 
   private static double asNumber(String raw) {
     try {
-      return Double.parseDouble(raw.trim());
+      return Numbers.decimal(raw);
     } catch (NumberFormatException | NullPointerException e) {
       return Double.NaN;
     }
@@ -7629,7 +7680,7 @@ public final class Validator {
       return; // its own local= is TDC153's business
     }
     String format = attrs.get("format");
-    if (format != null && !format.isBlank()) {
+    if (format != null && !Whitespace.trim(format).isEmpty()) {
       StringBuilder outside = new StringBuilder();
       boolean inside = false;
       for (char ch : format.toCharArray()) {
@@ -7683,7 +7734,7 @@ public final class Validator {
       TDCParser.SelfClosingElementContext gen, Map<String, String> attrs) {
     List<String> spellings = new ArrayList<>();
     String value = attrs.get("value");
-    if (value != null && !value.trim().isEmpty()) {
+    if (value != null && !Whitespace.trim(value).isEmpty()) {
       spellings.add("value=");
     }
     if (attrs.containsKey("from") || attrs.containsKey("to")) {
@@ -7718,10 +7769,10 @@ public final class Validator {
       TDCParser.SelfClosingElementContext gen, Map<String, String> attrs) {
     List<String[]> pairs = new ArrayList<>();
     pairs.add(new String[] {
-        attrs.getOrDefault("from", "").trim(), attrs.getOrDefault("to", "").trim(), "to"});
+        Whitespace.trim(attrs.getOrDefault("from", "")), Whitespace.trim(attrs.getOrDefault("to", "")), "to"});
     String raw = attrs.get("range") != null
-        ? attrs.get("range").trim()
-        : attrs.getOrDefault("value", "").trim();
+        ? Whitespace.trim(attrs.get("range"))
+        : Whitespace.trim(attrs.getOrDefault("value", ""));
     int dots = raw.indexOf("..");
     if (dots > 0) {
       pairs.add(new String[] {
@@ -7786,7 +7837,7 @@ public final class Validator {
       if (attrs.get("range") != null) {
         DateParse.range(attrs.get("range"));
       }
-      String value = attrs.get("value") == null ? "" : attrs.get("value").trim();
+      String value = attrs.get("value") == null ? "" : Whitespace.trim(attrs.get("value"));
       if (!value.isEmpty()) {
         checkDateValue(value);
       }
@@ -7926,7 +7977,7 @@ public final class Validator {
     if (!"template".equals(type)) {
       return;
     }
-    String path = attrs.getOrDefault("value", "").trim();
+    String path = Whitespace.trim(attrs.getOrDefault("value", ""));
     if ("date.range".equals(path)) {
       String range = attrs.get("range");
       if (range == null) {
@@ -7941,8 +7992,8 @@ public final class Validator {
         if (io.github.nickliapin.tdc.date.Calendar.toEpochMillis(parsed.start().value())
             > io.github.nickliapin.tdc.date.Calendar.toEpochMillis(parsed.end().value())) {
           String[] ends = range.split("-", -1);
-          String first = ends[0].trim();
-          String last = ends[1].trim();
+          String first = Whitespace.trim(ends[0]);
+          String last = Whitespace.trim(ends[1]);
           reversedRange(gen, "range", first, last, "\"" + last + " - " + first + "\"");
         }
       } catch (RuntimeException e) {
@@ -7991,13 +8042,13 @@ public final class Validator {
     if (!"running".equals(type)) {
       return;
     }
-    if (attrs.getOrDefault("of", "").trim().isEmpty()) {
+    if (Whitespace.trim(attrs.getOrDefault("of", "")).isEmpty()) {
       error("TDC239", "<gen type=\"running\"> does not say what to accumulate",
           "Name the column it adds up: of=\"Delta\". A running total reads another sequence — "
               + "it draws nothing of its own.",
           line(gen), column(gen));
     }
-    if (attrs.getOrDefault("accumulate", "").trim().isEmpty()) {
+    if (Whitespace.trim(attrs.getOrDefault("accumulate", "")).isEmpty()) {
       error("TDC239", "<gen type=\"running\"> does not say how to accumulate",
           "Add accumulate=\"…\" — one of: " + String.join(", ", Accumulate.OPS) + ".",
           line(gen), column(gen));
@@ -8005,7 +8056,7 @@ public final class Validator {
     // `of=` and `reset=` both read a column, so both take the rule. Reported separately: naming
     // the wrong one would send the reader to the wrong attribute.
     for (String name : new String[] {"of", "reset"}) {
-      String value = attrs.getOrDefault(name, "").trim();
+      String value = Whitespace.trim(attrs.getOrDefault(name, ""));
       if (value.isEmpty() || declaredOrder.contains(value)) {
         continue;
       }
@@ -8064,14 +8115,14 @@ public final class Validator {
     if (!"stat".equals(type)) {
       return;
     }
-    String of = attrs.getOrDefault("of", "").trim();
+    String of = Whitespace.trim(attrs.getOrDefault("of", ""));
     if (of.isEmpty()) {
       error("TDC262", "<gen type=\"stat\"> does not say what to summarise",
           "Name the column it reads: of=\"Price\". A statistic reads another sequence — it "
               + "draws nothing of its own.",
           line(gen), column(gen));
     }
-    String rawOp = attrs.getOrDefault("op", "").trim();
+    String rawOp = Whitespace.trim(attrs.getOrDefault("op", ""));
     if (rawOp.isEmpty()) {
       error("TDC262", "<gen type=\"stat\"> does not say which statistic",
           "Add op=\"…\" — one of: " + String.join(", ", Stat.OPS) + ".",
@@ -8082,7 +8133,7 @@ public final class Validator {
       } catch (Stat.StatError e) {
         errorNear("TDC262", e.getMessage(), "One of: " + String.join(", ", Stat.OPS) + ".",
             at(gen, "op")[0], at(gen, "op")[1],
-            Diagnostic.closestMatch(attrs.getOrDefault("op", "").trim(), Stat.OPS));
+            Diagnostic.closestMatch(Whitespace.trim(attrs.getOrDefault("op", "")), Stat.OPS));
       }
     }
     try {
@@ -8185,8 +8236,8 @@ public final class Validator {
     if (raw == null) {
       return;
     }
-    if (!checkBooleanAttr(gen.attr(), "distinct", word -> isBooleanWord(word.trim()))
-        || "false".equals(raw.trim())) {
+    if (!checkBooleanAttr(gen.attr(), "distinct", word -> isBooleanWord(Whitespace.trim(word)))
+        || "false".equals(Whitespace.trim(raw))) {
       return;
     }
 
@@ -8314,7 +8365,7 @@ public final class Validator {
     if (flag == null) {
       return;
     }
-    error("TDC246", "anomaly_flag=\"" + flag.trim() + "\" is not read on a <gen> inside a <case>",
+    error("TDC246", "anomaly_flag=\"" + Whitespace.trim(flag) + "\" is not read on a <gen> inside a <case>",
         "A case body is several parts joined, so a flag on one part does not describe the row. "
             + "Put flag=\"NAME\" on the <mix> instead, or move the <gen> into a <sequence> of "
             + "its own.",
@@ -8476,7 +8527,7 @@ public final class Validator {
     int column = body.getStart().getCharPositionInLine();
     int entries = 0;
     for (String row : body.mapContent().getText().split(",", -1)) {
-      String trimmed = row.trim();
+      String trimmed = Whitespace.trim(row);
       if (trimmed.isEmpty()) {
         continue;
       }
@@ -8492,7 +8543,7 @@ public final class Validator {
         continue;
       }
       for (String key : trimmed.substring(0, trimmed.indexOf(':')).split("\\|", -1)) {
-        String k = key.trim();
+        String k = Whitespace.trim(key);
         if (k.isEmpty() || subjectValues.contains(k)) {
           continue;
         }
@@ -8518,14 +8569,14 @@ public final class Validator {
     }
     String sorted = String.join(", ", new java.util.TreeSet<>(subjectValues));
     for (String piece : raw.split("\\|", -1)) {
-      String key = piece.trim();
+      String key = Whitespace.trim(piece);
       if (key.isEmpty() || subjectValues.contains(key)) {
         continue;
       }
       List<String> commaParts = new ArrayList<>();
       for (String part : key.split(",", -1)) {
-        if (!part.trim().isEmpty()) {
-          commaParts.add(part.trim());
+        if (!Whitespace.trim(part).isEmpty()) {
+          commaParts.add(Whitespace.trim(part));
         }
       }
       boolean commaWouldMatch = commaParts.size() > 1 && subjectValues.containsAll(commaParts);
@@ -8567,7 +8618,7 @@ public final class Validator {
       return;
     }
     String name = attrs.get("name");
-    if (name == null || name.trim().isEmpty()) {
+    if (name == null || Whitespace.trim(name).isEmpty()) {
       error("TDC194", "type=\"" + rawType + "\" has no name — only a named <data> becomes a column",
           "Add name=\"…\" to export this as a typed column, or drop type=.", where[0], where[1]);
     }
@@ -8578,18 +8629,10 @@ public final class Validator {
     return value.split(",", -1).length;
   }
 
-  private int safeMaxLength(String raw) {
-    try {
-      return RegexGen.parseMaxLength(raw);
-    } catch (RuntimeException e) {
-      return documentRegexMaxLength;
-    }
-  }
-
   private void checkWeight(
       TDCParser.SelfClosingElementContext gen, Map<String, String> attrs, String type) {
     String weight = attrs.get("weight");
-    if (weight == null || weight.isBlank()) {
+    if (weight == null || Whitespace.trim(weight).isEmpty()) {
       return;
     }
     if (!"file".equals(type)) {
@@ -8597,7 +8640,7 @@ public final class Validator {
           "For inline values the equivalent is percent=. weight= reads the shares from a CSV column.", at(gen, "weight")[0], at(gen, "weight")[1]);
       return;
     }
-    if (attrs.get("column") == null || attrs.get("column").isBlank()) {
+    if (attrs.get("column") == null || Whitespace.trim(attrs.get("column")).isEmpty()) {
       error("TDC212", "\"weight\" needs \"column\" — the weights live in a second CSV column",
           "Name both: column=\"name\" weight=\"count\".", at(gen, "weight")[0], at(gen, "weight")[1]);
     }
@@ -8684,7 +8727,7 @@ public final class Validator {
    */
   private void checkGroup(TDCParser.OpenCloseElementContext group, OutputScope scope) {
     String each = attributes(group.attr()).get("each");
-    String eachName = each == null ? "" : each.trim();
+    String eachName = each == null ? "" : Whitespace.trim(each);
     if (each != null) {
       checkEachAttr(group, eachName);
     }
@@ -8723,14 +8766,14 @@ public final class Validator {
     for (TDCParser.ElementContext child : container.content().element()) {
       TDCParser.DataElementContext data = child.dataElement();
       if (data instanceof TDCParser.DataWithBodyContext body) {
-        String name = attributes(body.attr()).getOrDefault("name", "").trim();
+        String name = Whitespace.trim(attributes(body.attr()).getOrDefault("name", ""));
         if (!name.isEmpty()) {
           return name;
         }
         continue;
       }
       if (data instanceof TDCParser.DataSelfClosedContext self) {
-        String name = attributes(self.attr()).getOrDefault("name", "").trim();
+        String name = Whitespace.trim(attributes(self.attr()).getOrDefault("name", ""));
         if (!name.isEmpty()) {
           return name;
         }
@@ -8785,7 +8828,7 @@ public final class Validator {
           continue;
         }
         String columnName = attributes(body.attr()).get("name");
-        if (columnName != null && !columnName.trim().isEmpty()) {
+        if (columnName != null && !Whitespace.trim(columnName).isEmpty()) {
           error("TDC209",
               "a named <data name=\"" + columnName + "\"> cannot sit inside an each= line",
               "Typed columns are collected once per card. For columnar output keep the list as "
@@ -8803,7 +8846,7 @@ public final class Validator {
     // `_item` and `_item_id` exist only while a line walks a list, and both the line's own
     // condition and every <data> inside it may name them.
     String each = attributes(line.attr()).get("each");
-    String eachName = each == null ? "" : each.trim();
+    String eachName = each == null ? "" : Whitespace.trim(each);
     boolean walksAList = each != null || scope.each();
     // What a walked pool or list publishes: every <data> may read the positions, and the line's
     // own if= may not, because the positions count the lines that if= lets through. The groups
@@ -8872,7 +8915,7 @@ public final class Validator {
           // A named <data> declares a typed output COLUMN, and a column has one cell per card —
           // the columnar writer collects it whether or not the line was rendered, so the
           // condition was dropped and the typed file disagreed with the text rendering.
-          String columnName = attributes(body.attr()).getOrDefault("name", "").trim();
+          String columnName = Whitespace.trim(attributes(body.attr()).getOrDefault("name", ""));
           if (!columnName.isEmpty()) {
             error("TDC209",
                 "<data name=\"" + columnName + "\"> declares a typed column, so its if= cannot "
@@ -8938,7 +8981,7 @@ public final class Validator {
       if (attrs == null) {
         continue;
       }
-      String name = attributes(attrs).getOrDefault("name", "").trim();
+      String name = Whitespace.trim(attributes(attrs).getOrDefault("name", ""));
       if (!name.isEmpty()) {
         return name;
       }
@@ -8984,7 +9027,7 @@ public final class Validator {
     java.util.regex.Matcher m = INTERPOLATION.matcher(text);
     while (m.find()) {
       String[] parts = m.group(1).split("\\|", -1);
-      String name = parts[0].trim();
+      String name = Whitespace.trim(parts[0]);
       if (poolReferences.contains(name)) {
         // A reference draws a whole MEMBER, so it has no single value to print. Without this it
         // reached the output as literal text: a name that exists, resolves to nothing, and says
@@ -9077,7 +9120,7 @@ public final class Validator {
         // A mask with no pattern has nothing to keep, and the engine answered that literally:
         // it returned the empty string and the column came out blank. Every other bare filter
         // is a whole transform on its own, so this one reads like them and is not.
-        if ("mask".equals(kind) && (arg == null || arg.isBlank())) {
+        if ("mask".equals(kind) && (arg == null || Whitespace.trim(arg).isEmpty())) {
           error("TDC256", "the \"mask\" filter needs a pattern — ${{X|mask}} empties the column",
               "Write the pattern after a colon: ${{X|mask:xxx-xx}}. `x` keeps a character, `w` "
                   + "keeps a whole word, `*` hides one — see the masks guide.",
@@ -9115,7 +9158,7 @@ public final class Validator {
 
   /** {@code -3}, {@code 0}, {@code 12} — nothing else. */
   private static Long wholeNumber(String text) {
-    String t = text.trim();
+    String t = Whitespace.trim(text);
     String body = t.startsWith("-") ? t.substring(1) : t;
     if (body.isEmpty()) {
       return null;
@@ -9150,7 +9193,7 @@ public final class Validator {
    */
   private void checkFilterArg(String kind, String arg, int line, int column) {
     // The renderer trims an argument, so `json: ` is as empty as `json:`.
-    if ("json".equals(kind) && arg != null && arg.trim().isEmpty()) {
+    if ("json".equals(kind) && arg != null && Whitespace.trim(arg).isEmpty()) {
       error("TDC273", "the \"json\" filter has a colon and no separator after it",
           "Write ${{X|json}} for one value — a quoted string, or null when empty — and "
               + "${{X|json:;}} for a list joined with \";\", which comes out as a JSON array.",
@@ -9179,7 +9222,7 @@ public final class Validator {
       return;
     }
     if ("slice".equals(kind)) {
-      if (arg == null || arg.trim().isEmpty()) {
+      if (arg == null || Whitespace.trim(arg).isEmpty()) {
         error("TDC273",
             "the \"slice\" filter needs a start index — ${{X|slice}} keeps the whole value",
             "Write ${{X|slice:0,4}} for the first four characters, or ${{X|slice:-3}} for the "
@@ -9190,7 +9233,7 @@ public final class Validator {
       String[] parts = arg.split(",", -1);
       Long start = wholeNumber(parts[0]);
       String rawTo = parts.length > 1 ? parts[1] : null;
-      boolean hasTo = rawTo != null && !rawTo.trim().isEmpty();
+      boolean hasTo = rawTo != null && !Whitespace.trim(rawTo).isEmpty();
       Long end = hasTo ? wholeNumber(rawTo) : null;
       if (start == null || (hasTo && end == null)) {
         error("TDC273",
@@ -9454,12 +9497,12 @@ public final class Validator {
       return null;
     }
     String raw = gen.get("value");
-    if (raw == null || raw.isBlank()) {
+    if (raw == null || Whitespace.trim(raw).isEmpty()) {
       return null;
     }
     List<String> values = new ArrayList<>();
     for (String piece : raw.split(",", -1)) {
-      values.add(piece.trim());
+      values.add(Whitespace.trim(piece));
     }
     return values;
   }
@@ -10068,9 +10111,9 @@ public final class Validator {
   private void checkAssert(List<TDCParser.AttrContext> tag, int line, int column) {
     {
       Map<String, String> attrs = attributes(tag);
-      String that = attrs.getOrDefault("that", "").trim();
-      String each = attrs.getOrDefault("each", "").trim();
-      String says = attrs.getOrDefault("says", "").trim();
+      String that = Whitespace.trim(attrs.getOrDefault("that", ""));
+      String each = Whitespace.trim(attrs.getOrDefault("each", ""));
+      String says = Whitespace.trim(attrs.getOrDefault("says", ""));
       if (!that.isEmpty() && !each.isEmpty()) {
         int[] where = at(tag, "each", line, column);
         error(
@@ -10170,14 +10213,20 @@ public final class Validator {
 
   /** {@code <env count=>}, or null — said as TDC020 — when it is not a whole number. */
   private Long readEnvCount(TDCParser.OpenCloseElementContext env, String raw) {
-    if (WHOLE_COUNT.matcher(raw).matches()) {
+    boolean whole = WHOLE_COUNT.matcher(Whitespace.trim(raw)).matches();
+    if (whole) {
       try {
-        return (long) Integer.parseInt(raw.trim());
+        return (long) Integer.parseInt(Whitespace.trim(raw));
       } catch (NumberFormatException e) {
-        // Past what a run can count to: the same refusal.
+        // Past what a run can count to: said below.
       }
     }
-    error("TDC020", "invalid count \"" + raw + "\" — expected a non-negative integer", "",
+    error("TDC020",
+        whole
+            ? "count \"" + Whitespace.trim(raw) + "\" is more rows than a run can have — the most is "
+                + Integer.MAX_VALUE
+            : "invalid count \"" + raw + "\" — expected a non-negative integer",
+        "",
         at(env, "count")[0], at(env, "count")[1]);
     return null;
   }
@@ -10292,7 +10341,7 @@ public final class Validator {
 
   /** The words {@code uniq=} and a case's {@code anomaly=} are read by: any case, blanks around. */
   private static boolean anyCaseBoolean(String raw) {
-    return isBooleanWord(raw.trim().toLowerCase(java.util.Locale.ROOT));
+    return isBooleanWord(Whitespace.trim(raw).toLowerCase(java.util.Locale.ROOT));
   }
 
   private static boolean isBooleanWord(String raw) {
@@ -10313,7 +10362,7 @@ public final class Validator {
       return true;
     }
     int[] where = at(attrs, name, 0, 0);
-    error("TDC289", "\"" + name + "\" takes true or false, not \"" + raw.trim() + "\"",
+    error("TDC289", "\"" + name + "\" takes true or false, not \"" + Whitespace.trim(raw) + "\"",
         BOOLEAN_HINTS.get(name), where[0], where[1]);
     return false;
   }
@@ -10372,7 +10421,7 @@ public final class Validator {
   private void checkLevels(TDCParser.SelfClosingElementContext gen, Map<String, String> attrs) {
     for (String name : List.of("base", "trend", "noise", "period", "amplitude")) {
       String raw = attrs.getOrDefault(name, "");
-      if (raw.isBlank()) {
+      if (Whitespace.trim(raw).isEmpty()) {
         continue;
       }
       List<String> values =
@@ -10594,7 +10643,7 @@ public final class Validator {
     String type = attrs.get("type");
     if ("text".equals(type)) {
       String list = attrs.getOrDefault("value", "");
-      return list.isBlank() ? null : Long.valueOf(list.split(",", -1).length);
+      return Whitespace.trim(list).isEmpty() ? null : Long.valueOf(list.split(",", -1).length);
     }
     if (!"date".equals(type)) {
       return null;
@@ -10675,7 +10724,7 @@ public final class Validator {
   private void warnInferredZeros(String mask, String value, int line, int column) {
     String[] values = value.split(",", -1);
     for (int i = 0; i < values.length; i++) {
-      values[i] = values[i].trim();
+      values[i] = Whitespace.trim(values[i]);
     }
     List<Integer> zeros = PercentMask.inferredZeros(mask, values.length);
     if (zeros.isEmpty()) {

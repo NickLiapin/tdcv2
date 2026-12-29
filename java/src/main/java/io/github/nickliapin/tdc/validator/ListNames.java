@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.validator;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.parser.ConfigBuilder;
 import io.github.nickliapin.tdc.parser.generated.TDCParser;
 import java.util.ArrayList;
@@ -113,7 +114,7 @@ final class ListNames {
   }
 
   private static String nameOf(TDCParser.OpenCloseElementContext node) {
-    return Validator.attributes(node.attr()).getOrDefault("name", "").trim();
+    return Whitespace.trim(Validator.attributes(node.attr()).getOrDefault("name", ""));
   }
 
   /** Which of a column's own value and named fields can be a list. */
@@ -127,7 +128,7 @@ final class ListNames {
     boolean branches = false;
     for (TDCParser.ElementContext part : bodyOf(column)) {
       Map<String, String> attrs = attributesOf(part);
-      String field = attrs.getOrDefault("name", "").trim();
+      String field = Whitespace.trim(attrs.getOrDefault("name", ""));
       if (!field.isEmpty()) {
         if (repeats(attrs)) {
           paths.add(field);
@@ -193,7 +194,7 @@ final class ListNames {
   }
 
   private static boolean repeats(Map<String, String> attrs) {
-    return !attrs.getOrDefault("repeat", "").trim().isEmpty();
+    return !Whitespace.trim(attrs.getOrDefault("repeat", "")).isEmpty();
   }
 
   private static Map<String, String> attributesOf(TDCParser.ElementContext part) {

@@ -16,6 +16,7 @@
 import { toFixedText } from '../lib/fixed.js';
 import { correlatedNoise, correlatedWalk } from './correlated-noise.js';
 import * as TdcMath from '../math/tdc-math.js';
+import { plainNumber, plainWhole } from '../lib/plain-number.js';
 
 /** One seasonal wave: how long it is, how far it swings, and where it peaks. */
 export interface Wave {
@@ -63,7 +64,7 @@ export function parseTimeseries(attrs: Record<string, string | undefined>): Time
   const num = (key: string, def: number): number => {
     const raw = attrs[key];
     if (raw === undefined || raw.trim() === '') return def;
-    const n = Number(raw);
+    const n = plainNumber(raw);
     if (!Number.isFinite(n))
       throw new Error(`timeseries: "${key}" must be a number (got "${raw}")`);
     return n;
@@ -73,7 +74,7 @@ export function parseTimeseries(attrs: Record<string, string | undefined>): Time
     const raw = attrs[key];
     if (raw === undefined || raw.trim() === '') return [];
     return raw.split(',').map((piece) => {
-      const n = Number(piece.trim());
+      const n = plainNumber(piece);
       if (piece.trim() === '' || !Number.isFinite(n))
         throw new Error(`timeseries: "${key}" must be a number (got "${raw}")`);
       return n;
@@ -116,7 +117,8 @@ export function parseTimeseries(attrs: Record<string, string | undefined>): Time
   }
 
   const decimalsRaw = attrs['decimals'];
-  const decimals = decimalsRaw === undefined || decimalsRaw.trim() === '' ? 0 : Number(decimalsRaw);
+  const decimals =
+    decimalsRaw === undefined || decimalsRaw.trim() === '' ? 0 : plainWhole(decimalsRaw);
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 10) {
     throw new Error('timeseries: "decimals" must be a whole number from 0 to 10');
   }

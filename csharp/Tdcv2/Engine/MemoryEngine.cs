@@ -1715,8 +1715,8 @@ public static class MemoryEngine
             var anomalyFlags = new bool[applicable];
             Repeat.Spec? repeat = Repeat.Parse(spec.Gen!.Attrs);
             PerRow.Stream stream = Named(spec.Name);
-            string? anomalyFlagName = spec.Gen!.Attrs.GetValueOrDefault("anomaly_flag");
-            bool flagNamed = !string.IsNullOrWhiteSpace(anomalyFlagName);
+            string anomalyFlagName = (spec.Gen!.Attr("anomaly_flag") ?? "").Trim();
+            bool flagNamed = anomalyFlagName.Length > 0;
 
             // With `repeat` the anomaly label is a LIST parallel to the values, saying which
             // ELEMENT spiked rather than merely that one did.
@@ -1749,7 +1749,7 @@ public static class MemoryEngine
                 // The ground-truth companion: which rows the run chose to spike. It shares the
                 // parent mask, so the label is absent exactly where the value is — a detector
                 // trained on this cannot learn from a label the data never had.
-                columns[anomalyFlagName!] = Spread(
+                columns[anomalyFlagName] = Spread(
                     rows,
                     repeatFlags ?? anomalyFlags.Select(on => on ? "true" : "false").ToList(),
                     count);
@@ -1892,7 +1892,7 @@ public static class MemoryEngine
                     return NumberLengthValues(gen, lengths, count, prng, ctx, stream);
                 }
 
-                return gen.Attrs.ContainsKey("distribution")
+                return !string.IsNullOrEmpty(gen.Attr("distribution"))
                     ? Distribute(gen.Attrs, count, prng, ctx, rowAt)
                     : NumberGen.Generate(gen.Attrs, count, prng);
             case "pattern":

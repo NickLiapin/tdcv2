@@ -37,7 +37,7 @@ Besides generating, the CLI has `tdcv2 init` and `tdcv2 pack` for setup and data
 | :---------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `-o, --output <path>`   | Write to a file. Without it, output goes to stdout. A path ending in `.parquet` selects the [Parquet](../guides/typed-output-parquet.md#top) writer — the only way to get it. The file appears only when the run finishes: it is written as `<path>.partial` and renamed, so a run that fails leaves an existing file as it was and creates none |
 | `--seed <seed>`         | Override the `seed` from `<env>`                                                                                                                                                                                                                                                                                                              |
-| `--count <n>`           | Override the `count` from `<env>` — a non-negative integer, digits only                                                                                                                                                                                                                                                                       |
+| `--count <n>`           | Override the `count` from `<env>` — a non-negative integer, digits only, up to 2147483647                                                                                                                                                                                                                                                                       |
 | `--locale <loc>`        | Override the locale (default `en`)                                                                                                                                                                                                                                                                                                            |
 | `--now <date>`          | Pin the clock that `today`, `now` and `b_day` read                                                                                                                                                                                                                                                                                            |
 | `--data-path <dir>`     | Add a data folder for `@data/…` (repeatable)                                                                                                                                                                                                                                                                                                  |
@@ -210,7 +210,7 @@ asking the filesystem for a modification time.
 
 Each refresh writes `<output>.progress.tmp` and renames it over `<output>.progress`, so a
 reader never catches a half-written file. The `.tmp` is visible beside the output while the
-run lasts. `tdcv2 format -w` does the same with `<file>.tmp`.
+run lasts. `tdcv2 format -w` does the same with `<file>.partial`.
 
 The first write is `{"phase":"starting"}`, before any work has a number to report. It is
 there so the file EXISTS from the first moment: a watcher that finds no file cannot tell
@@ -342,6 +342,10 @@ tdcv2 format -w demo.tdc     # rewrite the file in place (-w / --write)
 Formatting **never changes** what a config generates. If the file has a syntax error,
 the formatter reports it and leaves the file untouched (exit code 1). It takes one file at a
 time.
+
+`-w` writes the whole new text beside the file and then puts it in place, so a run that is cut
+short leaves the old one. The file keeps its permissions, and a link stays a link: the file it
+points to is the one rewritten. A row of a `<map>` the formatter cannot read is left as it is.
 
 ## Exit codes
 

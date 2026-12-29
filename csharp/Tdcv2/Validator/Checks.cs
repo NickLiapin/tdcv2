@@ -28,8 +28,8 @@ internal static class Checks
     internal static readonly IReadOnlyList<string> DistributionConflicts =
         new[] { "value", "percent", "length", "include", "exclude" };
 
-    private static readonly Regex WholeNumber = new(@"^\d+$", RegexOptions.Compiled);
-    private static readonly Regex NumberRange = new(@"^\d+\s*-\s*\d+$", RegexOptions.Compiled);
+    private static readonly Regex WholeNumber = new(@"^[0-9]+$", RegexOptions.Compiled);
+    private static readonly Regex NumberRange = new(@"^[0-9]+\s*-\s*[0-9]+$", RegexOptions.Compiled);
 
     internal static bool IsBuiltin(string name) => Builtins.Contains(name);
 
@@ -80,12 +80,15 @@ internal static class Checks
                 return false;
             }
 
+            int least = 1;
             foreach (string n in p.Split('-'))
             {
-                if (!int.TryParse(n.Trim(), out int value) || value <= 0)
+                if (!int.TryParse(n.Trim(), out int value) || value < least)
                 {
                     return false;
                 }
+
+                least = value;
             }
         }
 

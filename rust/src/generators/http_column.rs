@@ -67,7 +67,14 @@ pub type InputAt<'a> = &'a dyn Fn(usize) -> String;
 
 impl HttpColumn {
     pub fn new(spec: ColumnSpec, total: usize) -> Self {
-        let batches = total.div_ceil(spec.batch.max(1));
+        // A batch ends where the rows do: nothing past the run is asked for or kept.
+        let most = total.max(1);
+        let spec = ColumnSpec {
+            batch: spec.batch.min(most),
+            parallel: spec.parallel.min(most),
+            ..spec
+        };
+        let batches = total.div_ceil(spec.batch);
         // The batch being read, the one before it (a reader may look one row back
         // across the seam) and everything already on the wire.
         let keep = spec.parallel + 2;
@@ -241,7 +248,8 @@ impl HttpColumn {
 fn parse_count(raw: Option<&String>, fallback: usize) -> usize {
     raw.map(|s| s.trim())
         .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
-        .and_then(|s| s.parse::<usize>().ok())
+        // Digits only, so what does not fit is past every run.
+        .map(|s| s.parse::<usize>().unwrap_or(usize::MAX))
         .filter(|&n| n > 0)
         .unwrap_or(fallback)
 }
@@ -401,7 +409,10 @@ impl Drop for AnswerFile {
 /// input column used to draw each of those rows again when it did: the password a service hashed
 /// was generated twice. Keeping the batch being written, the ones on the wire and one more is
 /// enough for every row to be drawn once.
-pub fn input_windows(config: &crate::model::config::Config) -> BTreeMap<String, usize> {
+pub fn input_windows(
+    config: &crate::model::config::Config,
+    rows: usize,
+) -> BTreeMap<String, usize> {
     let mut out: BTreeMap<String, usize> = BTreeMap::new();
     for gen in http_gens(config) {
         let Some(name) = gen
@@ -413,7 +424,8 @@ pub fn input_windows(config: &crate::model::config::Config) -> BTreeMap<String, 
             continue;
         };
         let window = parse_count(gen.attrs.get("batch"), DEFAULT_BATCH)
-            * (parse_count(gen.attrs.get("parallel"), 1) + 2);
+            .saturating_mul(parse_count(gen.attrs.get("parallel"), 1).saturating_add(2))
+            .min(rows);
         let kept = out.entry(name.to_owned()).or_insert(0);
         *kept = (*kept).max(window);
     }

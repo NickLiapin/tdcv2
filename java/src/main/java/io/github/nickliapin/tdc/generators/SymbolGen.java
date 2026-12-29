@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.generators;
 
+import io.github.nickliapin.tdc.lib.Numbers;
 import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.prng.Random;
 import io.github.nickliapin.tdc.unicode.Alphabets;
@@ -38,13 +39,13 @@ public final class SymbolGen {
     return out;
   }
 
-  static int parseLength(String raw) {
+  public static int parseLength(String raw) {
     if (raw == null) {
       return DEFAULT_LENGTH;
     }
     int value;
     try {
-      value = Integer.parseInt(raw.trim());
+      value = Numbers.whole(raw);
     } catch (NumberFormatException e) {
       throw new IllegalArgumentException(
           "symbol length must be an integer from 1 to " + MAX_LENGTH + ", got \"" + raw + "\"");
@@ -56,7 +57,7 @@ public final class SymbolGen {
     return value;
   }
 
-  static List<String> resolveChars(Map<String, String> attrs) {
+  public static List<String> resolveChars(Map<String, String> attrs) {
     String value = blankToNull(attrs.get("value"));
     String alphabet = blankToNull(attrs.get("alphabet"));
 

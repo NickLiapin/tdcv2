@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.output;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.engine.RowSource;
 import io.github.nickliapin.tdc.format.Interpolate;
 import io.github.nickliapin.tdc.generators.Repeat;
@@ -80,7 +81,7 @@ public final class ParquetOutput {
     List<Columns.Declared> declared = new ArrayList<>();
     for (Config.Line line : config.block()) {
       for (Config.DataPart part : line.parts()) {
-        String name = part.name() == null ? null : part.name().trim();
+        String name = part.name() == null ? null : Whitespace.trim(part.name());
         if (name == null || name.isEmpty()) {
           continue; // decorative text, not a column
         }

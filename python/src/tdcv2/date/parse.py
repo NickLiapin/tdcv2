@@ -15,11 +15,11 @@ from .plain import DateError, PlainDateTime, assert_valid
 
 # The backreference makes the second separator match the first: dashes, dots or slashes, not a mix.
 _DATE_TIME = re.compile(
-    r"^(\d{4})([./-])(\d{2})\2(\d{2})"
-    r"(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?)?$"
+    r"^([0-9]{4})([./-])([0-9]{2})\2([0-9]{2})"
+    r"(?:[T ]([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.([0-9]{1,3}))?)?)?$"
 )
 
-_LEGACY_RANGE = re.compile(r"^(\d{4}\.\d{2}\.\d{2})\s*-\s*(\d{4}\.\d{2}\.\d{2})$")
+_LEGACY_RANGE = re.compile(r"^([0-9]{4}\.[0-9]{2}\.[0-9]{2})\s*-\s*([0-9]{4}\.[0-9]{2}\.[0-9]{2})$")
 
 
 @dataclass(frozen=True, slots=True)

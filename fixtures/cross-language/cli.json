@@ -19,7 +19,10 @@
     "absent": "relative paths that must NOT exist after the run — a file a failed run must not leave behind",
     "env": "environment variables set for this run only. Every proxy variable (http_proxy, HTTP_PROXY, https_proxy, HTTPS_PROXY, all_proxy, ALL_PROXY, no_proxy, NO_PROXY) is cleared first, so the machine running the tests cannot lend a case a proxy it did not name",
     "stderrExcludes": "substrings that must NOT appear on stderr — for what a run must not say, such as a password",
-    "posix": "the case needs what Windows does not have: a file under /dev, or an environment variable whose name keeps its letter case. A runner on Windows skips it"
+    "posix": "the case needs what Windows does not have: a file under /dev, an environment variable whose name keeps its letter case, a link or permissions. A runner on Windows skips it",
+    "latin1": "relative path -> contents, written in Latin-1 instead of UTF-8",
+    "links": "link name -> what it points at, made after the files. It must still be a link after the run",
+    "modes": "relative path -> permissions in octal, set before the run and required after it"
   },
   "configs": {
     "tiny": "<tdc><env count=\"3\" seed=\"cli\" inject=\"${{%}}\"></env><block><line><data>row ${{_count}}</data></line></block></tdc>",
@@ -4643,6 +4646,364 @@
       "stderrContains": [
         "uniq: group \"A × B\" cannot produce 18 unique combinations",
         "allow at most 6 distinct rows"
+      ]
+    },
+    {
+      "name": "a list saved in another encoding is refused by name",
+      "note": "Decoded anyway, every letter outside ASCII would be lost without a word.",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"names.txt\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>"
+      },
+      "latin1": {
+        "names.txt": "café\nthé\n"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: file generator: \"{dir}/names.txt\" is not UTF-8 text — save it as UTF-8 and run again\n"
+    },
+    {
+      "name": "a CSV column in another encoding is refused by name",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"names.csv\" column=\"name\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>"
+      },
+      "latin1": {
+        "names.csv": "name\ncafé\n"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "file generator: \"{dir}/names.csv\" is not UTF-8 text — save it as UTF-8 and run again"
+      ]
+    },
+    {
+      "name": "a config saved in another encoding is refused by name",
+      "latin1": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"café\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: \"{dir}/a.tdc\" is not UTF-8 text — save it as UTF-8 and run again\n"
+    },
+    {
+      "name": "check refuses a config saved in another encoding",
+      "latin1": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"café\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>"
+      },
+      "argv": ["check", "{dir}/a.tdc"],
+      "exit": 1,
+      "stderrContains": [
+        "\"{dir}/a.tdc\" is not UTF-8 text — save it as UTF-8 and run again"
+      ]
+    },
+    {
+      "name": "format leaves a config in another encoding as it is",
+      "latin1": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"café\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>"
+      },
+      "argv": ["format", "-w", "{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: format: cannot read {dir}/a.tdc: \"{dir}/a.tdc\" is not UTF-8 text — save it as UTF-8 and run again\n"
+    },
+    {
+      "name": "a list with nothing in it is refused",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"none.txt\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>",
+        "none.txt": "\n  \n"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: file generator: list at \"{dir}/none.txt\" is empty\n"
+    },
+    {
+      "name": "an empty list walked in order is refused",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"none.txt\" order=\"sequential\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>",
+        "none.txt": "\n  \n"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: file generator: list at \"{dir}/none.txt\" is empty\n"
+    },
+    {
+      "name": "an empty list under a repeat is refused",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"none.txt\" repeat=\"2\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>",
+        "none.txt": "\n  \n"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: file generator: list at \"{dir}/none.txt\" is empty\n"
+    },
+    {
+      "name": "an empty list read as measurements is refused",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"none.txt\" read=\"quantile\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>",
+        "none.txt": "\n  \n"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: file generator: list at \"{dir}/none.txt\" is empty\n"
+    },
+    {
+      "name": "a no-break space around a line of a list is not part of the value",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"n.txt\" order=\"sequential\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>",
+        "n.txt": " ann \n bob\n　\n"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "[ann]\n[bob]\n"
+    },
+    {
+      "name": "a no-break space around a cell of a CSV is not part of the value",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"n.csv\" column=\"name\" order=\"sequential\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>",
+        "n.csv": "id, name \n1, ann\n2,bob　\n"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "[ann]\n[bob]\n"
+    },
+    {
+      "name": "a no-break space around a weight is not part of the number",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"n.csv\" column=\"name\" weight=\"w\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>",
+        "n.csv": "name,w\nann, 1\nbob,0 \n"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "[ann]\n[ann]\n[ann]\n[ann]\n"
+    },
+    {
+      "name": "a control character at the end of a line is part of the value",
+      "note": "U+001F and U+0085 are white space to some languages and not to others.",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"n.txt\" order=\"sequential\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>",
+        "n.txt": "ann\u001f\nbob\n"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "[ann\u001f]\n[bob]\n"
+    },
+    {
+      "name": "a no-break space in a map row is not part of its value",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"K\"><gen type=\"text\" value=\"a,b\" order=\"sequential\"/></sequence><switch name=\"A\" on=\"K\"><map> a: 1 , b:2</map></switch></env><block><line><data>[${{A}}]</data></line></block></tdc>"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "[1]\n[2]\n"
+    },
+    {
+      "name": "a hexadecimal number is not a weight",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"w.csv\" column=\"name\" weight=\"w\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>",
+        "w.csv": "name,w\nann,0x10\nbob,1\n"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: file generator: weight \"0x10\" for value \"ann\" is not a non-negative number\n"
+    },
+    {
+      "name": "a hexadecimal number is not a measurement",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"m.txt\" read=\"quantile\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>",
+        "m.txt": "5\n0x10\n"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "line 2 of \"m.txt\" is \"0x10\", which is not a number"
+      ]
+    },
+    {
+      "name": "a number with a type letter is not a weight",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"w.csv\" column=\"name\" weight=\"w\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>",
+        "w.csv": "name,w\nann,1d\nbob,1\n"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: file generator: weight \"1d\" for value \"ann\" is not a non-negative number\n"
+    },
+    {
+      "name": "a number with a type letter is not a measurement",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"m.txt\" read=\"quantile\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>",
+        "m.txt": "5\n1d\n"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": ["line 2 of \"m.txt\" is \"1d\", which is not a number"]
+    },
+    {
+      "name": "a number with an underscore is not a weight",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"w.csv\" column=\"name\" weight=\"w\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>",
+        "w.csv": "name,w\nann,1_0\nbob,1\n"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: file generator: weight \"1_0\" for value \"ann\" is not a non-negative number\n"
+    },
+    {
+      "name": "a number with an underscore is not a measurement",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"m.txt\" read=\"quantile\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>",
+        "m.txt": "5\n1_0\n"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "line 2 of \"m.txt\" is \"1_0\", which is not a number"
+      ]
+    },
+    {
+      "name": "a number in Arabic digits is not a weight",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"w.csv\" column=\"name\" weight=\"w\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>",
+        "w.csv": "name,w\nann,٣\nbob,1\n"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: file generator: weight \"٣\" for value \"ann\" is not a non-negative number\n"
+    },
+    {
+      "name": "a number in Arabic digits is not a measurement",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"m.txt\" read=\"quantile\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>",
+        "m.txt": "5\n٣\n"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": ["line 2 of \"m.txt\" is \"٣\", which is not a number"]
+    },
+    {
+      "name": "format -w writes through a link and keeps the permissions",
+      "posix": true,
+      "files": {
+        "real.tdc": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"G\"><gen type=\"text\" value=\"a,b\"/></sequence></env><block><line><data>${{G}}</data></line></block></tdc>"
+      },
+      "links": {
+        "link.tdc": "real.tdc"
+      },
+      "modes": {
+        "real.tdc": "640"
+      },
+      "argv": ["format", "-w", "{dir}/link.tdc"],
+      "exit": 0,
+      "stdout": "",
+      "wrote": {
+        "real.tdc": "<tdc>\n    <env count=\"4\" seed=\"s\">\n        <sequence name=\"G\">\n            <gen type=\"text\" value=\"a,b\"/>\n        </sequence>\n    </env>\n    <block>\n        <line><data>${{G}}</data></line>\n    </block>\n</tdc>\n"
+      },
+      "absent": ["link.tdc.tmp", "real.tdc.tmp"]
+    },
+    {
+      "name": "a run that writes over a file keeps its permissions and the link to it",
+      "posix": true,
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"G\"><gen type=\"text\" value=\"a,b\"/></sequence></env><block><line><data>${{G}}</data></line></block></tdc>",
+        "real.csv": "old\n"
+      },
+      "links": {
+        "out.csv": "real.csv"
+      },
+      "modes": {
+        "real.csv": "600"
+      },
+      "argv": ["{dir}/a.tdc", "-o", "{dir}/out.csv"],
+      "exit": 0,
+      "wrote": {
+        "real.csv": "a\nb\nb\nb\n"
+      }
+    },
+    {
+      "name": "format keeps a map row that is not a mapping",
+      "note": "The row is the reader's mistake, and `check` names it. Dropped, it would be gone from the file before anyone saw it.",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\"><sequence name=\"G\"><gen type=\"text\" value=\"a,b\"/></sequence><switch name=\"T\" on=\"G\"><map>a:1, b, |:x,</map></switch></env><block><line><data>${{T}}</data></line></block></tdc>"
+      },
+      "argv": ["format", "{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "<tdc>\n    <env count=\"2\" seed=\"s\">\n        <sequence name=\"G\">\n            <gen type=\"text\" value=\"a,b\"/>\n        </sequence>\n        <switch name=\"T\" on=\"G\">\n            <map>a:1, b, |:x</map>\n        </switch>\n    </env>\n    <block>\n        <line><data>${{T}}</data></line>\n    </block>\n</tdc>\n"
+    },
+    {
+      "name": "format keeps a broken row of a wide map",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\"><sequence name=\"G\"><gen type=\"text\" value=\"a,b\"/></sequence><switch name=\"T\" on=\"G\"><map>alpha|beta: the first value of the table, a row with no colon in it, c: the last value of the table</map></switch></env><block><line><data>${{T}}</data></line></block></tdc>"
+      },
+      "argv": ["format", "{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "<tdc>\n    <env count=\"2\" seed=\"s\">\n        <sequence name=\"G\">\n            <gen type=\"text\" value=\"a,b\"/>\n        </sequence>\n        <switch name=\"T\" on=\"G\">\n            <map>\n                alpha|beta : the first value of the table,\n                a row with no colon in it,\n                c          : the last value of the table\n            </map>\n        </switch>\n    </env>\n    <block>\n        <line><data>${{T}}</data></line>\n    </block>\n</tdc>\n"
+    },
+    {
+      "name": "format counts an emoji as one character",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\"><sequence name=\"G\"><gen type=\"text\" value=\"a,b\"/></sequence><switch name=\"T\" on=\"G\"><map>😀😀: the first value of the table, alpha: the second value of the table, c: the last value</map></switch></env><block><line><data>${{T}}</data></line></block></tdc>"
+      },
+      "argv": ["format", "{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "<tdc>\n    <env count=\"2\" seed=\"s\">\n        <sequence name=\"G\">\n            <gen type=\"text\" value=\"a,b\"/>\n        </sequence>\n        <switch name=\"T\" on=\"G\">\n            <map>\n                😀😀    : the first value of the table,\n                alpha : the second value of the table,\n                c     : the last value\n            </map>\n        </switch>\n    </env>\n    <block>\n        <line><data>${{T}}</data></line>\n    </block>\n</tdc>\n"
+    },
+    {
+      "name": "format lays a group out on lines of its own",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\"><sequence name=\"G\"><gen type=\"text\" value=\"a,b\"/></sequence></env><block><group><line><data>${{G}}</data></line></group></block></tdc>"
+      },
+      "argv": ["format", "{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "<tdc>\n    <env count=\"2\" seed=\"s\">\n        <sequence name=\"G\">\n            <gen type=\"text\" value=\"a,b\"/>\n        </sequence>\n    </env>\n    <block>\n        <group>\n            <line><data>${{G}}</data></line>\n        </group>\n    </block>\n</tdc>\n"
+    },
+    {
+      "name": "--count 2147483648 is more than a run can have",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"G\"><gen type=\"text\" value=\"a,b\"/></sequence></env><block><line><data>${{G}}</data></line></block></tdc>"
+      },
+      "argv": ["{dir}/a.tdc", "--count", "2147483648"],
+      "exit": 2,
+      "stdout": "",
+      "stderrContains": [
+        "invalid --count \"2147483648\" — the most is 2147483647"
+      ]
+    },
+    {
+      "name": "--count 99999999999 is more than a run can have",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"G\"><gen type=\"text\" value=\"a,b\"/></sequence></env><block><line><data>${{G}}</data></line></block></tdc>"
+      },
+      "argv": ["{dir}/a.tdc", "--count", "99999999999"],
+      "exit": 2,
+      "stdout": "",
+      "stderrContains": [
+        "invalid --count \"99999999999\" — the most is 2147483647"
+      ]
+    },
+    {
+      "name": "--jobs past the largest number says so",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"G\"><gen type=\"text\" value=\"a,b\"/></sequence></env><block><line><data>${{G}}</data></line></block></tdc>"
+      },
+      "argv": ["{dir}/a.tdc", "--jobs", "99999999999"],
+      "exit": 2,
+      "stdout": "",
+      "stderrContains": [
+        "invalid --jobs \"99999999999\" — the most is 2147483647"
       ]
     }
   ],

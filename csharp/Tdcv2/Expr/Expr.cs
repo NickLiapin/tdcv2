@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System.Globalization;
 using System.Text;
 
@@ -259,7 +260,7 @@ public abstract record Expr
 
         internal void SkipSpace()
         {
-            while (_pos < _src.Length && char.IsWhiteSpace(_src[_pos]))
+            while (_pos < _src.Length && Whitespace.IsSpace(_src[_pos]))
             {
                 _pos++;
             }
@@ -348,7 +349,7 @@ public abstract record Expr
                     return new Unary("!", UnaryExpr());
                 }
 
-                if ((c == '-' || c == '+') && !IsNumberStart())
+                if (c == '+' || (c == '-' && !IsNumberStart()))
                 {
                     _pos++;
                     return new Unary(c.ToString(), UnaryExpr());
@@ -369,7 +370,21 @@ public abstract record Expr
         }
 
         /// <summary>A leading <c>-</c> belongs to the number when a digit follows it directly.</summary>
-        private bool IsNumberStart() => _pos + 1 < _src.Length && char.IsDigit(_src[_pos + 1]);
+        private bool IsNumberStart() => _pos + 1 < _src.Length && IsDigit(_src[_pos + 1]);
+
+        /// <summary>0 to 9: <c>char.IsDigit</c> also takes the digits of other scripts.</summary>
+        private static bool IsDigit(char c) => c is >= '0' and <= '9';
+
+        /// <summary>
+        /// A letter, <c>_</c>, <c>$</c>, or anything outside ASCII that is no space: every script's
+        /// letters and the marks written on them, without asking a table of letters that each
+        /// language keeps its own edition of.
+        /// </summary>
+        private static bool BeginsName(char c) =>
+            c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z') or '_' or '$'
+            || (c >= '\u0080' && !Whitespace.IsSpace(c));
+
+        private static bool IsWord(char c) => BeginsName(c) || IsDigit(c);
 
         /// <summary>
         /// The expression ended where a value was expected, and WHERE it ended.
@@ -440,8 +455,7 @@ public abstract record Expr
 
                 if (_src[_pos] != ')')
                 {
-                    throw new ArgumentException(
-                        $"if expression: unbalanced parentheses in \"{_src}\"");
+                    throw new ArgumentException($"Expected ) at character {_pos}");
                 }
 
                 _pos++;
@@ -451,41 +465,7 @@ public abstract record Expr
             if (c == '[')
             {
                 _pos++;
-                List<Expr> items = new();
-                SkipSpace();
-                if (!Done && _src[_pos] == ']')
-                {
-                    _pos++;
-                    return new Arr(items);
-                }
-
-                while (true)
-                {
-                    items.Add(Ternary(0));
-                    SkipSpace();
-                    if (Done)
-                    {
-                        throw new ArgumentException(
-                            $"if expression: unbalanced brackets in \"{_src}\"");
-                    }
-
-                    if (_src[_pos] == ',')
-                    {
-                        _pos++;
-                        continue;
-                    }
-
-                    if (_src[_pos] == ']')
-                    {
-                        _pos++;
-                        break;
-                    }
-
-                    throw new ArgumentException(
-                        $"if expression: unbalanced brackets in \"{_src}\"");
-                }
-
-                return new Arr(items);
+                return new Arr(Listed(']'));
             }
 
             if (c == '\'' || c == '"')
@@ -493,12 +473,12 @@ public abstract record Expr
                 return StringLiteral(c);
             }
 
-            if (char.IsDigit(c) || (c == '-' && IsNumberStart()))
+            if (IsDigit(c) || c == '.' || (c == '-' && IsNumberStart()))
             {
                 return NumberLiteral();
             }
 
-            if (char.IsLetter(c) || c == '_' || c == '$')
+            if (BeginsName(c))
             {
                 Expr value = Word();
                 SkipSpace();
@@ -507,41 +487,7 @@ public abstract record Expr
                 if (value is Name named && !Done && _src[_pos] == '(')
                 {
                     _pos++;
-                    List<Expr> args = new();
-                    SkipSpace();
-                    if (!Done && _src[_pos] == ')')
-                    {
-                        _pos++;
-                    }
-                    else
-                    {
-                        while (true)
-                        {
-                            args.Add(Ternary(0));
-                            SkipSpace();
-                            if (Done)
-                            {
-                                throw new ArgumentException(
-                                    $"if expression: unbalanced parentheses in \"{_src}\"");
-                            }
-
-                            if (_src[_pos] == ',')
-                            {
-                                _pos++;
-                                continue;
-                            }
-
-                            if (_src[_pos] == ')')
-                            {
-                                _pos++;
-                                break;
-                            }
-
-                            throw new ArgumentException(
-                                $"if expression: unbalanced parentheses in \"{_src}\"");
-                        }
-                    }
-
+                    List<Expr> args = Listed(')');
                     SkipSpace();
                     return new Call(named.Value, args);
                 }
@@ -555,8 +501,7 @@ public abstract record Expr
                     SkipSpace();
                     if (Done || _src[_pos] != ']')
                     {
-                        throw new ArgumentException(
-                            $"if expression: unbalanced brackets in \"{_src}\"");
+                        throw new ArgumentException($"Unclosed [ at character {_pos}");
                     }
 
                     _pos++;
@@ -606,47 +551,122 @@ public abstract record Expr
 
             if (Done)
             {
-                throw new ArgumentException($"if expression: unterminated string in \"{_src}\"");
+                throw new ArgumentException($"Unclosed quote after \"{result}\" at character {_pos}");
             }
 
             _pos++;
             return new Str(result.ToString());
         }
 
+        /// <summary>The values up to <paramref name="close"/>, a comma between every two.</summary>
+        private List<Expr> Listed(char close)
+        {
+            List<Expr> values = new();
+            SkipSpace();
+            if (At(close))
+            {
+                _pos++;
+                return values;
+            }
+
+            while (true)
+            {
+                SkipSpace();
+                if (Done)
+                {
+                    throw new ArgumentException($"Expected {close} at character {_pos}");
+                }
+
+                int first = _pos;
+                try
+                {
+                    values.Add(Ternary(0));
+                }
+                catch (NoTokenException e) when (e.At == first)
+                {
+                    throw new ArgumentException($"Unexpected \"{_src[first]}\" at character {first}");
+                }
+
+                SkipSpace();
+                if (Done)
+                {
+                    throw new ArgumentException($"Expected {close} at character {_pos}");
+                }
+
+                if (!At(',') && !At(close))
+                {
+                    throw new ArgumentException($"Expected comma at character {_pos}");
+                }
+
+                _pos++;
+                if (_src[_pos - 1] == close)
+                {
+                    return values;
+                }
+            }
+        }
+
+        private bool At(char c) => _pos < _src.Length && _src[_pos] == c;
+
+        private void Digits()
+        {
+            while (_pos < _src.Length && IsDigit(_src[_pos]))
+            {
+                _pos++;
+            }
+        }
+
+        /// <summary>The text from <paramref name="start"/> to the character that could not be read, with it.</summary>
+        private string UpToHere(int start) => _src[start..Math.Min(_src.Length, _pos + 1)];
+
+        /// <summary>A number: digits, one point, an exponent. What stands against it has to be no name.</summary>
         private Expr NumberLiteral()
         {
             int start = _pos;
-            if (_src[_pos] == '-')
+            if (At('-'))
             {
                 _pos++;
             }
 
-            while (_pos < _src.Length && (char.IsDigit(_src[_pos]) || _src[_pos] == '.'))
+            int digitsFrom = _pos;
+            Digits();
+            if (At('.'))
             {
                 _pos++;
+                Digits();
             }
 
-            // An exponent is part of the number, not a name glued to it. Without
-            // this, `1e200` lexed as the number 1 followed by the name `e200`, and
-            // the parser reported "unbalanced parentheses" — a message about the
-            // wrong thing entirely.
-            if (_pos < _src.Length && (_src[_pos] == 'e' || _src[_pos] == 'E'))
+            if (_src[digitsFrom.._pos] == ".")
             {
-                int after = _pos + 1;
-                if (after < _src.Length && (_src[after] == '+' || _src[after] == '-'))
+                throw new ArgumentException($"Unexpected period at character {_pos}");
+            }
+
+            if (At('e') || At('E'))
+            {
+                _pos++;
+                if (At('+') || At('-'))
                 {
-                    after++;
+                    _pos++;
                 }
-                // Only take the "e" if a digit follows it; otherwise this is a name
-                // sitting against a number and the caller should see it as one.
-                if (after < _src.Length && char.IsDigit(_src[after]))
+
+                int exponentFrom = _pos;
+                Digits();
+                if (_pos == exponentFrom)
                 {
-                    _pos = after;
-                    while (_pos < _src.Length && char.IsDigit(_src[_pos]))
-                    {
-                        _pos++;
-                    }
+                    throw new ArgumentException(
+                        $"Expected exponent ({UpToHere(digitsFrom)}) at character {_pos}");
                 }
+            }
+
+            if (!Done && BeginsName(_src[_pos]))
+            {
+                throw new ArgumentException(
+                    $"Variable names cannot start with a number ({UpToHere(digitsFrom)}) at character {_pos}");
+            }
+
+            if (At('.'))
+            {
+                throw new ArgumentException($"Unexpected period at character {_pos}");
             }
 
             string literal = _src[start.._pos];
@@ -689,22 +709,14 @@ public abstract record Expr
         private string Identifier()
         {
             int start = _pos;
-            while (_pos < _src.Length)
+            if (Done || !BeginsName(_src[_pos]))
             {
-                char c = _src[_pos];
-                if (char.IsLetterOrDigit(c) || c == '_' || c == '$')
-                {
-                    _pos++;
-                }
-                else
-                {
-                    break;
-                }
+                throw new ArgumentException($"Unexpected {UpToHere(start)} at character {_pos}");
             }
 
-            if (start == _pos)
+            while (_pos < _src.Length && IsWord(_src[_pos]))
             {
-                throw new ArgumentException($"if expression: expected a name in \"{_src}\"");
+                _pos++;
             }
 
             return _src[start.._pos];
@@ -717,7 +729,6 @@ public abstract record Expr
             // followed by "dex".
             if (_src.AsSpan(_pos).StartsWith("in".AsSpan(), StringComparison.Ordinal))
             {
-                static bool IsWord(char c) => char.IsLetterOrDigit(c) || c == '_' || c == '$';
                 bool afterOk = _pos + 2 >= _src.Length || !IsWord(_src[_pos + 2]);
                 bool beforeOk = _pos == 0 || !IsWord(_src[_pos - 1]);
                 if (afterOk && beforeOk)

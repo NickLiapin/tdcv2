@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.engine;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.generators.Imperfections;
 import io.github.nickliapin.tdc.model.Config;
 import java.util.ArrayList;
@@ -108,7 +109,7 @@ final class DrawnValues {
    */
   private static boolean printsAnother(Config.Gen gen) {
     Map<String, String> attrs = gen.attrs();
-    if ("http".equals(gen.type()) || !attrs.getOrDefault("repeat", "").trim().isEmpty()) {
+    if ("http".equals(gen.type()) || !Whitespace.trim(attrs.getOrDefault("repeat", "")).isEmpty()) {
       return false;
     }
     return Imperfections.parseMissing(attrs) != null

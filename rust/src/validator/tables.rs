@@ -238,7 +238,7 @@ pub const GEN_TYPES: [&str; 17] = [
 /// An attribute in [`GEN_ATTRS`] is spelled correctly for SOME generator; this
 /// says whether it means anything for THIS one. Without it a `min=`/`max=` on a
 /// number and a `range=` on anything but a date pass silently and are dropped.
-pub const ATTRIBUTE_OWNERS: [(&str, &[&str]); 53] = [
+pub const ATTRIBUTE_OWNERS: [(&str, &[&str]); 54] = [
     // A list to walk — or, on a date, a range walked instead of drawn.
     ("order", &["text", "file", "date"]),
     ("cycle", &["text", "file", "date"]),
@@ -331,9 +331,9 @@ pub const ATTRIBUTE_OWNERS: [(&str, &[&str]); 53] = [
     ("regex_max_length", &["regex", "advanced_regex"]),
     // How a drawing is read — as a curve or as a density.
     ("mode", &["pattern"]),
-    // `percent` is deliberately ABSENT: only text and number read it as a share
-    // of their own values, but the engine routes ANY generator carrying it
-    // through the share machinery.
+    // A share of the generator's own list: the values of a text, the lengths of a number. The
+    // shares of a <mix> stand on the <mix> itself, so no other type has a use for it.
+    ("percent", &["number", "text"]),
 ];
 
 /// `range=` is read by the date generator and by the `date.range` builtin
@@ -347,9 +347,9 @@ pub const RANGE_OWNERS: [&str; 2] = ["date", "template"];
 /// one — `min="10" max="20"` on a plain number is the trap this catches. Gated
 /// on the attribute rather than on the type, because that is how the engine
 /// reads them.
-pub const DISTRIBUTION_PARAMS: [&str; 14] = [
+pub const DISTRIBUTION_PARAMS: [&str; 15] = [
     "mean", "sd", "meanlog", "sdlog", "rate", "alpha", "xmin", "shape", "scale", "min", "max",
-    "lambda", "beta", "s",
+    "lambda", "beta", "s", "n",
 ];
 
 /// The two template paths no pack backs, and the parameters each reads.

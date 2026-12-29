@@ -81,6 +81,8 @@ describe('httpInputWindows', () => {
       { name: 'Plain', gen: { type: 'http', attrs: { src: 'http://z/' } } },
     ] as unknown as SequenceSpec[];
     // 10,000 × (1 + 2) against 500 × (4 + 2): the default batch wins.
-    expect([...httpInputWindows(specs)]).toEqual([['Pass', 30_000]]);
+    expect([...httpInputWindows(specs, 1_000_000)]).toEqual([['Pass', 30_000]]);
+    // A run shorter than that never holds more than its own rows.
+    expect([...httpInputWindows(specs, 3)]).toEqual([['Pass', 3]]);
   });
 });

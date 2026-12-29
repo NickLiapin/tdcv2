@@ -30,6 +30,7 @@ import { fixesWeekday, parseStep, parseWeekdays } from '../date/index.js';
 import { extractAttrs } from '../processor/walk.js';
 import { checkDateFormatAttr } from './date-format-attr.js';
 import { checkGenDateOffset } from './date-offset.js';
+import { plainWhole } from '../lib/plain-number.js';
 
 export function checkGenDate(
   gen: OpenCloseElementContext | SelfClosingElementContext,
@@ -217,7 +218,7 @@ function checkBirthAges(attrs: readonly AttrContext[]): void {
 
 function parseAge(raw: string | undefined, fallback: number, name: string): number {
   if (raw === undefined) return fallback;
-  const value = Number(raw.trim());
+  const value = plainWhole(raw);
   if (!Number.isSafeInteger(value) || value < 0 || value > 150) {
     throw new DateRuntimeError(`date generator: ${name} must be an integer from 0 to 150`);
   }

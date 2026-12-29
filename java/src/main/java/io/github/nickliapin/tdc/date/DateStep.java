@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.date;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -89,11 +90,11 @@ public final class DateStep {
    * report it.
    */
   public static Result parseStep(String raw) {
-    String value = raw == null ? "" : raw.trim().toLowerCase(java.util.Locale.ROOT);
+    String value = raw == null ? "" : Whitespace.trim(raw).toLowerCase(java.util.Locale.ROOT);
     if (value.isEmpty()) {
       return new Result(DEFAULT_STEP, null);
     }
-    if (value.chars().allMatch(Character::isDigit)) {
+    if (value.chars().allMatch(DateStep::isDigit)) {
       long days;
       try {
         days = Long.parseLong(value);
@@ -111,7 +112,7 @@ public final class DateStep {
     int at = 0;
     while (at < value.length()) {
       int digitsFrom = at;
-      while (at < value.length() && Character.isDigit(value.charAt(at))) {
+      while (at < value.length() && isDigit(value.charAt(at))) {
         at++;
       }
       if (at == digitsFrom) {
@@ -166,7 +167,8 @@ public final class DateStep {
       return Calendar.fromEpochMillis(Calendar.toEpochMillis(start) + n * step.ms());
     }
     long months = (long) start.year() * 12 + (start.month() - 1) + n * step.months();
-    int year = (int) Math.floorDiv(months, 12);
+    // Kept past the end of the calendar, where the caller looks for it, and not wrapped back in.
+    int year = (int) Math.max(-1_000_000, Math.min(1_000_000, Math.floorDiv(months, 12)));
     int month = (int) Math.floorMod(months, 12) + 1;
     return new PlainDateTime(
         year,
@@ -222,13 +224,13 @@ public final class DateStep {
    * {@code null} on a name it does not know, so the caller can say which.
    */
   public static boolean[] parseWeekdays(String raw) {
-    String value = raw == null ? "" : raw.trim().toLowerCase(java.util.Locale.ROOT);
+    String value = raw == null ? "" : Whitespace.trim(raw).toLowerCase(java.util.Locale.ROOT);
     if (value.isEmpty()) {
       return null;
     }
     boolean[] keep = new boolean[7];
     for (String part : value.split(",", -1)) {
-      String span = part.trim();
+      String span = Whitespace.trim(part);
       if (span.isEmpty()) {
         return null;
       }
@@ -241,8 +243,8 @@ public final class DateStep {
         keep[i] = true;
         continue;
       }
-      int first = WEEKDAY_NAMES.indexOf(span.substring(0, at).trim());
-      int last = WEEKDAY_NAMES.indexOf(span.substring(at + 2).trim());
+      int first = WEEKDAY_NAMES.indexOf(Whitespace.trim(span.substring(0, at)));
+      int last = WEEKDAY_NAMES.indexOf(Whitespace.trim(span.substring(at + 2)));
       if (first < 0 || last < 0) {
         return null;
       }
@@ -313,7 +315,7 @@ public final class DateStep {
    * literal, which {@link #parseOffset} reads first.
    */
   public static ColumnOffset parseColumnOffset(String raw) {
-    java.util.regex.Matcher shape = COLUMN_OFFSET.matcher(raw == null ? "" : raw.trim());
+    java.util.regex.Matcher shape = COLUMN_OFFSET.matcher(raw == null ? "" : Whitespace.trim(raw));
     if (!shape.matches()) {
       return null;
     }
@@ -339,7 +341,7 @@ public final class DateStep {
    * DIFFERENT units, and "three days to two months" has no whole number of steps to draw.
    */
   public static OffsetResult parseOffset(String raw) {
-    String value = raw == null ? "" : raw.trim().toLowerCase(java.util.Locale.ROOT);
+    String value = raw == null ? "" : Whitespace.trim(raw).toLowerCase(java.util.Locale.ROOT);
     if (value.isEmpty()) {
       return new OffsetResult(null, OffsetReason.SYNTAX);
     }
@@ -398,6 +400,11 @@ public final class DateStep {
     } catch (NumberFormatException e) {
       return null;
     }
+  }
+
+  /** 0 to 9: {@code Character.isDigit} also takes the digits of other scripts. */
+  private static boolean isDigit(int c) {
+    return c >= '0' && c <= '9';
   }
 
   /** The source date moved by {@code n} steps of the offset's unit. */

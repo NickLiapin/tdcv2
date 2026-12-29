@@ -30,6 +30,7 @@ import {
   interpretHttpResult,
   type OnError,
 } from './http.js';
+import { plainNumber } from '../lib/plain-number.js';
 
 /** Everything one http generator needs, resolved once per run. */
 export interface HttpColumnSpec {
@@ -145,10 +146,11 @@ export class HttpColumn {
     /** Where answers go when the column will be read more than once; absent otherwise. */
     private readonly kept?: AnswerFile | undefined,
   ) {
-    this.batches = Math.ceil(total / spec.batch);
+    this.spec = fitted(spec, total);
+    this.batches = Math.ceil(total / this.spec.batch);
     // The batch being read, the one before it (a reader may look one row back
     // across the seam) and everything already on the wire.
-    this.keep = spec.parallel + 2;
+    this.keep = this.spec.parallel + 2;
   }
 
   /** The answer for one absolute row. */
@@ -308,7 +310,7 @@ export const HTTP_DEFAULT_TIMEOUT_MS = 30_000;
 /** `timeout="30"` → 30_000 ms. The validator refuses anything else; this only defaults. */
 export function parseHttpTimeout(raw: string | undefined): number {
   if (raw === undefined) return HTTP_DEFAULT_TIMEOUT_MS;
-  const seconds = Number(raw);
+  const seconds = plainNumber(raw);
   return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : HTTP_DEFAULT_TIMEOUT_MS;
 }
 
@@ -325,8 +327,21 @@ export function httpBatchOf(attrs: Readonly<Record<string, string | undefined>>)
  * was generated twice. Keeping the batch being written, the ones on the wire and one more is
  * enough for every row to be drawn once. See `rememberRows` in `sequence/stream-lazy.ts`.
  */
-export function httpInputWindowOf(attrs: Readonly<Record<string, string | undefined>>): number {
-  return httpBatchOf(attrs) * (parseCount(attrs['parallel'], 1) + 2);
+export function httpInputWindowOf(
+  attrs: Readonly<Record<string, string | undefined>>,
+  rows: number,
+): number {
+  return Math.min(rows, httpBatchOf(attrs) * (parseCount(attrs['parallel'], 1) + 2));
+}
+
+/** The column's own numbers with nothing past the run in them: a batch ends where the rows do. */
+function fitted(spec: HttpColumnSpec, total: number): HttpColumnSpec {
+  const most = Math.max(1, total);
+  return {
+    ...spec,
+    batch: Math.min(spec.batch, most),
+    parallel: Math.min(spec.parallel, most),
+  };
 }
 
 /** A positive whole number from `batch=`/`parallel=`, or the default. */

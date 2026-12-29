@@ -7,6 +7,7 @@ edge cases — Ё between Е and Ж — that a hand-written range gets wrong.
 
 from __future__ import annotations
 
+from ..lib import numbers
 from ..prng import rand
 from ..prng.prng import Sfc32
 from ..unicode import alphabets, char_set
@@ -25,7 +26,7 @@ def parse_length(raw: str | None) -> int:
     if raw is None:
         return _DEFAULT_LENGTH
     try:
-        value = int(raw.strip())
+        value = numbers.whole(raw)
     except ValueError:
         raise ValueError(
             f'symbol length must be an integer from 1 to {_MAX_LENGTH}, got "{raw}"'

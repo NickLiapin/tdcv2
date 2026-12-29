@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.generators;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.lib.Numbers;
 import io.github.nickliapin.tdc.prng.Prng;
 import java.util.List;
@@ -51,28 +52,28 @@ public final class Imperfections {
 
   public static Missing parseMissing(Map<String, String> attrs) {
     String raw = attrs.get("missing");
-    if (raw == null || raw.isBlank()) {
+    if (raw == null || Whitespace.trim(raw).isEmpty()) {
       return null;
     }
     double p = probability(raw, "missing");
     String when = attrs.get("missing_when");
-    when = when == null || when.isBlank() ? null : when.trim();
+    when = when == null || Whitespace.trim(when).isEmpty() ? null : Whitespace.trim(when);
     return new Missing(p, attrs.getOrDefault("missing_as", ""), when);
   }
 
   public static Anomaly parseAnomaly(Map<String, String> attrs) {
     String raw = attrs.get("anomaly");
-    if (raw == null || raw.isBlank()) {
+    if (raw == null || Whitespace.trim(raw).isEmpty()) {
       return null;
     }
     double p = probability(raw, "anomaly");
     String factorRaw = attrs.get("anomaly_factor");
     double factor;
-    if (factorRaw == null || factorRaw.isBlank()) {
+    if (factorRaw == null || Whitespace.trim(factorRaw).isEmpty()) {
       factor = DEFAULT_FACTOR;
     } else {
       try {
-        factor = Double.parseDouble(factorRaw.trim());
+        factor = Numbers.decimal(factorRaw);
         if (!Double.isFinite(factor)) {
           throw new NumberFormatException();
         }
@@ -246,7 +247,7 @@ public final class Imperfections {
   private static double probability(String raw, String label) {
     double p;
     try {
-      p = Double.parseDouble(raw.trim());
+      p = Numbers.decimal(raw);
     } catch (NumberFormatException e) {
       throw new IllegalArgumentException(
           label + ": probability \"" + raw + "\" must be a number in [0, 1]");

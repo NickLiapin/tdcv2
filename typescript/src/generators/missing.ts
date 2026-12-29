@@ -26,6 +26,7 @@
  */
 
 import { evaluateInScope } from '../expr/evaluate.js';
+import { plainNumber } from '../lib/plain-number.js';
 
 /**
  * The value this row would have held, inside `missing_when`.
@@ -56,7 +57,7 @@ export interface MissingSpec {
 export function parseMissing(attrs: Record<string, string | undefined>): MissingSpec | undefined {
   const raw = attrs['missing'];
   if (raw === undefined || raw.trim() === '') return undefined;
-  const p = Number(raw);
+  const p = plainNumber(raw);
   if (!Number.isFinite(p) || p < 0 || p > 1) {
     throw new Error(`missing: probability "${raw}" must be a number in [0, 1]`);
   }

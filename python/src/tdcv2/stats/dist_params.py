@@ -40,8 +40,8 @@ PARAMS = (
     "max",
 )
 
-_PLAIN_NUMBER = re.compile(r"^\s*[+-]?(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+)?\s*$")
-_NUMERIC = re.compile(r"^\s*[+-]?(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+)?\s*$")
+_PLAIN_NUMBER = re.compile(r"^\s*[+-]?([0-9]+(?:\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\s*$")
+_NUMERIC = re.compile(r"^\s*[+-]?([0-9]+(?:\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\s*$")
 
 #: The two distributions sampled from a PAIR of uniforms (Box-Muller); every other reads one.
 _TWO_DRAW = frozenset({"normal", "lognormal"})

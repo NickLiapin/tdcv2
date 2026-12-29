@@ -35,6 +35,7 @@ import { drawIndex } from '../prng/random.js';
 import type { AttrMap } from '../processor/attrs.js';
 
 import type { Generator } from './generator.js';
+import { plainWhole } from '../lib/plain-number.js';
 
 export interface DateGenAttrs {
   readonly value?: string | undefined;
@@ -358,7 +359,7 @@ function randomIntegerInclusive(prng: () => number, min: number, max: number): n
 
 function parseAge(raw: string | number | undefined, fallback: number, name: string): number {
   if (raw === undefined) return fallback;
-  const value = typeof raw === 'number' ? raw : Number(raw.trim());
+  const value = typeof raw === 'number' ? raw : plainWhole(raw);
   if (!Number.isSafeInteger(value) || value < 0 || value > 150) {
     throw new DateRuntimeError(`date generator: ${name} must be an integer from 0 to 150`);
   }

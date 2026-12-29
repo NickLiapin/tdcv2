@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.engine;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.expr.Evaluate;
 import io.github.nickliapin.tdc.format.Interpolate;
 import io.github.nickliapin.tdc.generators.Repeat;
@@ -114,7 +115,7 @@ final class Each {
       Map<String, Repeat.Spec> eachInfo,
       Pools pools,
       Interpolate.Lookup base) {
-    String name = group.each() == null ? "" : group.each().trim();
+    String name = group.each() == null ? "" : Whitespace.trim(group.each());
     List<Overlay> scopes;
     if (name.isEmpty()) {
       scopes = holds(group.ifExpr(), base) ? List.of(Overlay.NONE) : List.of();
@@ -142,7 +143,7 @@ final class Each {
     if (item.isGroup()) {
       return renderGroup(item, row, inject, eachInfo, pools, view);
     }
-    String name = item.each() == null ? "" : item.each().trim();
+    String name = item.each() == null ? "" : Whitespace.trim(item.each());
     if (!name.isEmpty()) {
       return render(item, name, row, inject, eachInfo, pools, view);
     }

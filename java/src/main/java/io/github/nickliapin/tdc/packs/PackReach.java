@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.packs;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -156,6 +157,6 @@ final class PackReach {
 
   /** The locale one draw is read in: its own {@code local=}, or the run's. */
   private static String localeOf(PackBody.Draw draw, String locale) {
-    return draw.local() == null || draw.local().isBlank() ? locale : draw.local().trim();
+    return draw.local() == null || Whitespace.trim(draw.local()).isEmpty() ? locale : Whitespace.trim(draw.local());
   }
 }

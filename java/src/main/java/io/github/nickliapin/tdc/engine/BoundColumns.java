@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.engine;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.format.Interpolate;
 import io.github.nickliapin.tdc.generators.Imperfections;
 import io.github.nickliapin.tdc.model.Config;
@@ -108,7 +109,7 @@ final class BoundColumns {
 
   /** Is what this generator makes decided by the row it stands on? */
   private static boolean belongsToItsRow(Config.Gen gen) {
-    return ("file".equals(gen.type()) && !gen.attr("row", "").isBlank())
+    return ("file".equals(gen.type()) && !Whitespace.trim(gen.attr("row", "")).isEmpty())
         || (WALKED.contains(gen.type()) && "sequential".equals(gen.attr("order", "")))
         || COURSES.contains(gen.type());
   }
@@ -135,7 +136,7 @@ final class BoundColumns {
       found.addAll(columnsIn(gen.attr("of", ""), isColumn));
       found.addAll(columnsIn(gen.attr("plus", ""), isColumn));
     }
-    found.add(gen.attr("anomaly_flag", "").trim());
+    found.add(Whitespace.trim(gen.attr("anomaly_flag", "")));
     found.removeIf(isColumn.negate());
     return found;
   }
@@ -183,7 +184,7 @@ final class BoundColumns {
   private void inMix(Config.Mix mix) {
     if (mix != null) {
       // The flag says which case the row took, so the case stays beside it.
-      read(List.of(mix.flag() == null ? "" : mix.flag().trim()));
+      read(List.of(mix.flag() == null ? "" : Whitespace.trim(mix.flag())));
       mix.cases().forEach(this::inCase);
     }
   }

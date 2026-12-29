@@ -477,7 +477,7 @@ final class ComputeCheck {
         }
       }
       case "int" -> {
-        String raw = node.attrs().getOrDefault("v", "").trim();
+        String raw = Whitespace.trim(node.attrs().getOrDefault("v", ""));
         if (!raw.matches("^-?\\d+$") && !writtenUnderAnotherName(node, "v")) {
           report(node, "TDC188",
               "<int v=\"" + node.attrs().getOrDefault("v", "") + "\"> is not an integer",
@@ -512,9 +512,9 @@ final class ComputeCheck {
         // out looking like the tag was never written. size="2.5" is worse: measured "12 34 567",
         // grouped by neither 2 nor 3.
         String size = node.attrs().get("size");
-        if (size != null && !size.trim().matches("[1-9][0-9]*")) {
+        if (size != null && !Whitespace.trim(size).matches("[1-9][0-9]*")) {
           report(node, "TDC188",
-              "<group size=\"" + size.trim() + "\"> is not a whole number of characters",
+              "<group size=\"" + Whitespace.trim(size) + "\"> is not a whole number of characters",
               "Write a positive whole number. A size the engine cannot use would turn grouping off and leave the value unchanged, with nothing to show why.");
         }
         walkSlot(node.children(), scope, node);
@@ -566,7 +566,7 @@ final class ComputeCheck {
       case "mask" -> {
         // The filter form of the same fault is TDC256 in Validator. A mask with no pattern has
         // nothing to keep, and the engine answered that literally: it returned the empty string.
-        String pattern = node.attrs().getOrDefault("pattern", "").trim();
+        String pattern = Whitespace.trim(node.attrs().getOrDefault("pattern", ""));
         if (writtenUnderAnotherName(node, "pattern")) {
           // Reported as the misspelling it is; "needs a pattern=" would be its echo.
         } else if (pattern.isEmpty()) {
@@ -758,7 +758,7 @@ final class ComputeCheck {
         continue;
       }
       String raw = inner.attrs().getOrDefault("v", "");
-      if (raw.trim().matches("^-?\\d+$")) {
+      if (Whitespace.trim(raw).matches("^-?\\d+$")) {
         continue;
       }
       report(

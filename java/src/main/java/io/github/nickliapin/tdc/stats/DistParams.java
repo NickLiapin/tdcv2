@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.stats;
 
+import io.github.nickliapin.tdc.lib.Numbers;
 import io.github.nickliapin.tdc.expr.Evaluate;
 import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.lib.Numbers;
@@ -48,7 +49,7 @@ public final class DistParams {
 
   /** Digits, a point, a sign, an exponent — anything a plain number can be. */
   public static boolean isPlainNumber(String text) {
-    return !Whitespace.trim(text).isEmpty() && Double.isFinite(Evaluate.jsNumber(text));
+    return Double.isFinite(Numbers.plain(Whitespace.trim(text)));
   }
 
   /** The parameters this generator wrote as an expression rather than a number. */
@@ -71,7 +72,7 @@ public final class DistParams {
    * it, and a {@code parent=} filter would quietly rewrite the rest of the column.
    */
   public static int draws(Map<String, String> attrs) {
-    String name = attrs.getOrDefault("distribution", "").trim().toLowerCase(Locale.ROOT);
+    String name = Whitespace.trim(attrs.getOrDefault("distribution", "")).toLowerCase(Locale.ROOT);
     return TWO_DRAW.contains(name) ? 2 : 1;
   }
 

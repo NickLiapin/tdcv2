@@ -17,6 +17,7 @@ pub mod evaluate;
 pub mod match_key;
 
 use crate::engine::{invalid, EngineResult};
+use crate::format::whitespace::is_space;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Expr {
@@ -150,10 +151,20 @@ pub fn parse(source: &str) -> EngineResult<Expr> {
     };
     let result = parser.ternary(0)?;
     parser.skip_space();
-    if !parser.done() {
-        return invalid(NOT_ONE_EXPRESSION);
+    if parser.done() {
+        return Ok(result);
     }
-    Ok(result)
+    // More text after a complete expression. Read on, `;` and `,` between them skipped, so what
+    // cannot be read is named: only when the rest reads too is it "not one expression".
+    while !parser.done() {
+        if matches!(parser.peek(), Some(';' | ',')) {
+            parser.pos += 1;
+        } else {
+            parser.ternary(0)?;
+        }
+        parser.skip_space();
+    }
+    invalid(NOT_ONE_EXPRESSION)
 }
 
 /// What the parser says when an expression is complete and the input is not — `A B`, `A , B`,
@@ -167,9 +178,19 @@ pub const NOT_ONE_EXPRESSION: &str = "this is not a single expression";
 fn can_begin_operand(c: char) -> bool {
     matches!(c, '!' | '-' | '+' | '~' | '(' | '[' | '\'' | '"')
         || c.is_ascii_digit()
-        || c.is_alphabetic()
-        || c == '_'
-        || c == '$'
+        || c == '.'
+        || begins_name(c)
+}
+
+/// A letter, `_`, `$`, or anything outside ASCII that is no space: every script's letters and the
+/// marks written on them, without asking a table of letters that each language keeps its own
+/// edition of.
+fn begins_name(c: char) -> bool {
+    c.is_ascii_alphabetic() || c == '_' || c == '$' || (!c.is_ascii() && !is_space(c))
+}
+
+fn in_name(c: char) -> bool {
+    begins_name(c) || c.is_ascii_digit()
 }
 
 /// Precedence climbing over a hand-written tokenizer.
@@ -189,7 +210,7 @@ impl Parser<'_> {
     }
 
     fn skip_space(&mut self) {
-        while self.peek().is_some_and(char::is_whitespace) {
+        while self.peek().is_some_and(is_space) {
             self.pos += 1;
         }
     }
@@ -271,7 +292,7 @@ impl Parser<'_> {
                 self.pos += 1;
                 return Ok(Expr::Unary("!".to_string(), Box::new(self.unary_expr()?)));
             }
-            if (c == '-' || c == '+') && !self.is_number_start() {
+            if c == '+' || (c == '-' && !self.is_number_start()) {
                 self.pos += 1;
                 return Ok(Expr::Unary(c.to_string(), Box::new(self.unary_expr()?)));
             }
@@ -316,10 +337,7 @@ impl Parser<'_> {
                 return invalid(&format!("Unclosed ( at character {}", self.src.len()));
             }
             if self.peek() != Some(')') {
-                return invalid(&format!(
-                    "if expression: unbalanced parentheses in \"{}\"",
-                    self.raw
-                ));
+                return invalid(&format!("Expected ) at character {}", self.pos));
             }
             self.pos += 1;
             return Ok(inner);
@@ -327,31 +345,7 @@ impl Parser<'_> {
 
         if c == '[' {
             self.pos += 1;
-            let mut items: Vec<Expr> = Vec::new();
-            self.skip_space();
-            if self.peek() == Some(']') {
-                self.pos += 1;
-                return Ok(Expr::Array(items));
-            }
-            loop {
-                items.push(self.ternary(0)?);
-                self.skip_space();
-                match self.peek() {
-                    Some(',') => {
-                        self.pos += 1;
-                    }
-                    Some(']') => {
-                        self.pos += 1;
-                        break;
-                    }
-                    _ => {
-                        return invalid(&format!(
-                            "if expression: unbalanced brackets in \"{}\"",
-                            self.raw
-                        ));
-                    }
-                }
-            }
+            let items = self.listed(']')?;
             return Ok(Expr::Array(items));
         }
 
@@ -359,11 +353,11 @@ impl Parser<'_> {
             return self.string_literal(c);
         }
 
-        if c.is_ascii_digit() || (c == '-' && self.is_number_start()) {
+        if c.is_ascii_digit() || c == '.' || (c == '-' && self.is_number_start()) {
             return self.number_literal();
         }
 
-        if c.is_alphabetic() || c == '_' || c == '$' {
+        if begins_name(c) {
             let mut value = self.word()?;
             self.skip_space();
             // A call, but only on a bare name: `abs(x)` and never `obj.method(x)`.
@@ -373,31 +367,7 @@ impl Parser<'_> {
                 if self.peek() == Some('(') {
                     let name = name.clone();
                     self.pos += 1;
-                    let mut args: Vec<Expr> = Vec::new();
-                    self.skip_space();
-                    if self.peek() == Some(')') {
-                        self.pos += 1;
-                    } else {
-                        loop {
-                            args.push(self.ternary(0)?);
-                            self.skip_space();
-                            match self.peek() {
-                                Some(',') => {
-                                    self.pos += 1;
-                                }
-                                Some(')') => {
-                                    self.pos += 1;
-                                    break;
-                                }
-                                _ => {
-                                    return invalid(&format!(
-                                        "if expression: unbalanced parentheses in \"{}\"",
-                                        self.raw
-                                    ));
-                                }
-                            }
-                        }
-                    }
+                    let args = self.listed(')')?;
                     self.skip_space();
                     return Ok(Expr::Call(name, args));
                 }
@@ -410,10 +380,7 @@ impl Parser<'_> {
                 self.expression(0)?;
                 self.skip_space();
                 if self.peek() != Some(']') {
-                    return invalid(&format!(
-                        "if expression: unbalanced brackets in \"{}\"",
-                        self.raw
-                    ));
+                    return invalid(&format!("Unclosed [ at character {}", self.pos));
                 }
                 self.pos += 1;
                 self.skip_space();
@@ -443,36 +410,90 @@ impl Parser<'_> {
             self.pos += 1;
         }
         invalid(&format!(
-            "if expression: unterminated string in \"{}\"",
-            self.raw
+            "Unclosed quote after \"{result}\" at character {}",
+            self.pos
         ))
     }
 
+    /// The values up to `close`, a comma between every two.
+    fn listed(&mut self, close: char) -> EngineResult<Vec<Expr>> {
+        let mut values = Vec::new();
+        self.skip_space();
+        if self.peek() == Some(close) {
+            self.pos += 1;
+            return Ok(values);
+        }
+        loop {
+            self.skip_space();
+            if self.done() {
+                return invalid(&format!("Expected {close} at character {}", self.pos));
+            }
+            values.push(self.ternary(0)?);
+            self.skip_space();
+            match self.peek() {
+                None => return invalid(&format!("Expected {close} at character {}", self.pos)),
+                Some(',') => self.pos += 1,
+                Some(c) if c == close => {
+                    self.pos += 1;
+                    return Ok(values);
+                }
+                Some(_) => return invalid(&format!("Expected comma at character {}", self.pos)),
+            }
+        }
+    }
+
+    fn digits(&mut self) {
+        while self.peek().is_some_and(|c| c.is_ascii_digit()) {
+            self.pos += 1;
+        }
+    }
+
+    /// The text from `start` to the character that could not be read, with it.
+    fn up_to_here(&self, start: usize) -> String {
+        self.src[start..self.src.len().min(self.pos + 1)]
+            .iter()
+            .collect()
+    }
+
+    /// A number: digits, one point, an exponent. What stands against it has to be no name.
     fn number_literal(&mut self) -> EngineResult<Expr> {
         let start = self.pos;
         if self.peek() == Some('-') {
             self.pos += 1;
         }
-        while self.peek().is_some_and(|c| c.is_ascii_digit() || c == '.') {
+        let digits_from = self.pos;
+        self.digits();
+        if self.peek() == Some('.') {
             self.pos += 1;
+            self.digits();
         }
-        // An exponent is part of the number, not a name glued to it. Without
-        // this, `1e200` lexed as the number 1 followed by the name `e200`, and
-        // the parser reported "unbalanced parentheses" — a message about the
-        // wrong thing entirely.
-        if self.peek().is_some_and(|c| c == 'e' || c == 'E') {
-            let mut after = self.pos + 1;
-            if self.src.get(after).is_some_and(|c| *c == '+' || *c == '-') {
-                after += 1;
+        if self.src[digits_from..self.pos] == ['.'] {
+            return invalid(&format!("Unexpected period at character {}", self.pos));
+        }
+        if matches!(self.peek(), Some('e' | 'E')) {
+            self.pos += 1;
+            if matches!(self.peek(), Some('+' | '-')) {
+                self.pos += 1;
             }
-            // Only take the "e" if a digit follows it; otherwise this is a name
-            // sitting against a number and the caller should see it as one.
-            if self.src.get(after).is_some_and(char::is_ascii_digit) {
-                self.pos = after;
-                while self.peek().is_some_and(|c| c.is_ascii_digit()) {
-                    self.pos += 1;
-                }
+            let exponent_from = self.pos;
+            self.digits();
+            if self.pos == exponent_from {
+                return invalid(&format!(
+                    "Expected exponent ({}) at character {}",
+                    self.up_to_here(digits_from),
+                    self.pos
+                ));
             }
+        }
+        if self.peek().is_some_and(begins_name) {
+            return invalid(&format!(
+                "Variable names cannot start with a number ({}) at character {}",
+                self.up_to_here(digits_from),
+                self.pos
+            ));
+        }
+        if self.peek() == Some('.') {
+            return invalid(&format!("Unexpected period at character {}", self.pos));
         }
         let text: String = self.src[start..self.pos].iter().collect();
         match text.parse::<f64>() {
@@ -511,18 +532,15 @@ impl Parser<'_> {
 
     fn identifier(&mut self) -> EngineResult<String> {
         let start = self.pos;
-        while let Some(c) = self.peek() {
-            if c.is_alphanumeric() || c == '_' || c == '$' {
-                self.pos += 1;
-            } else {
-                break;
-            }
-        }
-        if start == self.pos {
+        if !self.peek().is_some_and(begins_name) {
             return invalid(&format!(
-                "if expression: expected a name in \"{}\"",
-                self.raw
+                "Unexpected {} at character {}",
+                self.up_to_here(start),
+                self.pos
             ));
+        }
+        while self.peek().is_some_and(in_name) {
+            self.pos += 1;
         }
         Ok(self.src[start..self.pos].iter().collect())
     }
@@ -532,9 +550,7 @@ impl Parser<'_> {
         // continue an identifier — otherwise a sequence called "index" would be
         // read as the operator followed by "dex".
         if self.starts_with("in") {
-            let is_word = |c: Option<&char>| {
-                c.is_some_and(|ch| ch.is_alphanumeric() || *ch == '_' || *ch == '$')
-            };
+            let is_word = |c: Option<&char>| c.is_some_and(|ch| in_name(*ch));
             let after_ok = !is_word(self.src.get(self.pos + 2));
             let before_ok = self.pos == 0 || !is_word(self.src.get(self.pos - 1));
             if after_ok && before_ok {

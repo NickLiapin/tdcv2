@@ -35,6 +35,20 @@
       "description": "A sequence with nothing to generate from",
       "config": "<tdc><env count=\"2\" seed=\"s\"><sequence name=\"G\"></sequence></env><block><line><data>x</data></line></block></tdc>",
       "expected": ["error TDC036 1:29"]
+    },
+    {
+      "name": "a-name-with-spaces-around-it",
+      "demonstrates": "TDC193",
+      "description": "A name is taken as it is written: with spaces around it, it is another name",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\" A \"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC193 1:119"]
+    },
+    {
+      "name": "a-type-with-spaces-around-it",
+      "demonstrates": "TDC041",
+      "description": "A generator type is taken as it is written",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\" text \" value=\"x\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC041 1:70"]
     }
   ]
 }

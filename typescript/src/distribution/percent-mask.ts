@@ -1,3 +1,4 @@
+import { plainNumber } from '../lib/plain-number.js';
 export class PercentMaskError extends Error {
   public constructor(
     message: string,
@@ -24,7 +25,7 @@ export function expandPercentMask(mask: string, valueCount: number): number[] {
       fixed[i] = 0;
       continue;
     }
-    const n = Number(part);
+    const n = plainNumber(part);
     if (!Number.isFinite(n) || n < 0) {
       throw new PercentMaskError(`percent contains a non-numeric or negative value`, 'number');
     }

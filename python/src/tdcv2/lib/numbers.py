@@ -20,6 +20,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from . import text
 
 _DECIMAL = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$", re.ASCII)
+_WHOLE = re.compile(r"^[+-]?[0-9]+\Z")
 _RADIX = re.compile(r"^0([xX])([0-9a-fA-F]+)$|^0([oO])([0-7]+)$|^0([bB])([01]+)$")
 
 
@@ -96,6 +97,38 @@ def to_fixed(value: float, decimals: int) -> str:
         # printed 0.00 all along. One rule in all five now.
         return format(abs(rounded), "f")
     return format(rounded, "f")
+
+
+def plain_number(raw: str) -> float:
+    """A number as a data file writes it: digits, one point, an exponent. NaN for anything else.
+
+    ``float`` also reads ``1_000`` and the digits of other scripts. A column of someone else's
+    export has to be accepted or refused the same way in all five.
+    """
+    body = text.trim(raw)
+    return float(body) if _DECIMAL.match(body) else float("nan")
+
+
+def plain_whole(raw: str) -> float:
+    """The same for an attribute that counts: ``5`` and ``+5``, and not ``5.0`` or ``1e2``."""
+    body = text.trim(raw)
+    return float(body) if _WHOLE.match(body) else float("nan")
+
+
+def decimal(raw: str) -> float:
+    """A plain number, spaces around it aside; ``ValueError`` for anything else."""
+    value = plain_number(raw)
+    if value != value:
+        raise ValueError(raw)
+    return value
+
+
+def whole(raw: str) -> int:
+    """The same for an attribute that counts: ``5`` and ``+5``, and not ``5.0`` or ``1_0``."""
+    body = text.trim(raw)
+    if not _WHOLE.match(body):
+        raise ValueError(raw)
+    return int(body)
 
 
 def parse(raw: str) -> float:

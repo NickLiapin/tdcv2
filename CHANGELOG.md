@@ -134,6 +134,42 @@ decimals="2"` it was 0.13 and is 0.12, and limits with no such number between th
 - **TypeScript, Python and Java: an exception named the first warning**
   ([#108](https://github.com/NickLiapin/tdcv2/issues/108)). When a config had both, the message of `TdcDiagnosticError` quoted a warning
   that stood above the error. It quotes the first error now, as C# and Rust did.
+- **A data file in another encoding**
+  ([#100](https://github.com/NickLiapin/tdcv2/issues/100)). A `.csv` or a list saved as Windows-1251 or UTF-16 printed `�` for its letters in
+  some languages and ended with an unexplained error in others. The run stops now and names the
+  file: `"people.csv" is not UTF-8 text — save it as UTF-8 and run again`. A config, a pack and a
+  `<map src=>` are read the same way.
+- **`tdcv2 format -w` replaced a link with a file and dropped a broken `<map>` row**
+  ([#101](https://github.com/NickLiapin/tdcv2/issues/101)). It rewrites the file a link points to now, keeps the permissions, and puts the new
+  text in place only when all of it is written. A row it cannot read stays as it was; in
+  `<map>a:1, b</map>` the `b` used to vanish together with the warning about it. TypeScript lays
+  out `<group>` as the other four do, and columns with wide letters line up the same in all five.
+- **Attributes that were accepted and did nothing**
+  ([#105](https://github.com/NickLiapin/tdcv2/issues/105)). `percent=` belongs to `text` and `number`, which have a list to share out; on any other
+  generator it is `TDC015` now. To choose between generators by share, use `<mix>`. A `decimals=`
+  that is not a whole number from 0 to 10 is `TDC316` with `read="quantile"` too, `<case is="">`
+  is `TDC137`, a `count=` past 2147483647 is `TDC020` where TypeScript and Python ran without
+  end, and `type="map"` on a Parquet column is `TDC194`. Rust took `name=" A "` for `A`; it
+  refuses the spaces now, as the others do. `--count` and `--jobs` past 2147483647 are refused.
+- **`http`: `batch=` larger than the run**
+  ([#106](https://github.com/NickLiapin/tdcv2/issues/106)). A batch is never larger than the run, so `batch="1000000000"` over ten rows no longer
+  asks for the memory of a billion.
+- **Files at their edges**
+  ([#107](https://github.com/NickLiapin/tdcv2/issues/107)). An empty list file is refused in the same words in all five, a column number past the last
+  column is `TDC062` however long it is, where Rust read the first column, and Java cuts a no-break space around a value as the
+  others do.
+- **One spelling of a number, and of an expression**
+  ([#109](https://github.com/NickLiapin/tdcv2/issues/109)). Each language read some spellings the others refused. A number is digits 0 to 9 now, with a
+  sign, a point and an exponent where they make sense: `0x1F`, `1_000`, `1d` and digits of other
+  scripts are refused in every attribute, in a weight and in a file of measurements, and a
+  no-break space around a number is a space. A length range that counts down, `3-1`, is
+  `TDC083`. In an expression `.5` and `+2` are numbers, a name may hold letters of any script,
+  and a comma left out or doubled, `['US' 'CA']`, is `TDC100`: TypeScript read such a list as if
+  the comma were there. So are `'a'.len` and `max(1, 2).x`. A `formula` that answers `null`
+  prints an empty cell in Python too, and in Rust a number exactly between two shortest
+  spellings prints the one the others print. `decimals=` of a `pattern` goes up to 100.
+  `check` names a broken set of characters in a `symbol`, such as `value="[z-a]"`, as `TDC099` in
+  Python, Java, C# and Rust too, where only the run used to stop.
 - **A config or a data file saved on Windows.** One config with one seed gave other bytes when an
   editor had saved it with `\r\n` line ends: the `\r` of a `<data>`, or of a quoted CSV field,
   that spans lines went into the output, in every implementation but Python. A byte order mark in

@@ -457,6 +457,54 @@
       "description": "The same guard before at(): the list has two items on some rows and three on others, and the third is asked for only where it exists.",
       "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"L\"><gen type=\"text\" value=\"a-b,a-b-c,c-b\" order=\"sequential\"/></sequence><sequence name=\"Third\"><gen if=\"count(split(L, '-')) > 2 && at(split(L, '-'), 2) == 'c'\" type=\"text\" value=\"yes\"/><gen type=\"text\" value=\"no\"/></sequence></env><block><line><data>${{L}}|${{Third}}</data></line></block></tdc>",
       "expected": ["a-b|no", "a-b-c|yes", "c-b|no"]
+    },
+    {
+      "name": "a number may start with its point",
+      "description": "`.5` is a half in every expression, as in a spreadsheet",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"A\"><gen type=\"formula\" expr=\".5 + V - V\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["0.5", "0.5"]
+    },
+    {
+      "name": "a plus before a number",
+      "description": "`+2` is two, after another operator and on its own",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"A\"><gen type=\"formula\" expr=\"+2 - +1 + V - V\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["1", "1"]
+    },
+    {
+      "name": "a minus after a value and after an operator",
+      "description": "After a value the minus subtracts, with a space on one side of it or on both; after an operator it is the sign of the number",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"A\"><gen type=\"formula\" expr=\"V -1 - V + 2 - -2\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["3", "3"]
+    },
+    {
+      "name": "a no-break space is a space",
+      "description": "A formula pasted from a page carries them",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"A\"><gen type=\"formula\" expr=\"V - V + 1\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["1", "1"]
+    },
+    {
+      "name": "a formula that answers nothing",
+      "description": "null prints as an empty cell",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"A\"><gen type=\"formula\" expr=\"null\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["", ""]
+    },
+    {
+      "name": "a name in another script",
+      "description": "A column is named in the words of its author, vowel signs included",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"नाम\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"A\"><gen type=\"formula\" expr=\"नाम * 0 + 7\"/></sequence></env><block><line if=\"नाम > 0\"><data>${{A}}</data></line></block></tdc>",
+      "expected": ["7", "7"]
+    },
+    {
+      "name": "a name with an emoji in it",
+      "description": "Any character that is neither ASCII nor a space may stand in a name",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"a🙂\"><gen type=\"number\" value=\"5\"/></sequence></env><block><line if=\"a🙂 == 5\"><data>${{a🙂}}</data></line></block></tdc>",
+      "expected": ["5", "5"]
+    },
+    {
+      "name": "the shortest digits of a number half way between two",
+      "description": "4503599627370495.5 / 3 has two shortest spellings, and the even one is printed",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"A\"><gen type=\"formula\" expr=\"4503599627370495.5 / 3\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["1501199875790165.2", "1501199875790165.2"]
     }
   ]
 }

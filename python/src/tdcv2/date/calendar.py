@@ -53,8 +53,9 @@ STEP_SYNTAX = "15m, 1h30m, 2d, 3mo, 1y — units s, m, h, d, w, mo, y"
 #: The default step of a walked axis: one day.
 DEFAULT_STEP = StepSpec(MS_PER_DAY, 0)
 
-_WHOLE_STEP = re.compile(r"^(?:\d+(?:mo|[smhdwy]))+$")
-_STEP_PART = re.compile(r"(\d+)(mo|[smhdwy])")
+_DAYS = re.compile(r"^[0-9]+\Z")
+_WHOLE_STEP = re.compile(r"^(?:[0-9]+(?:mo|[smhdwy]))+$")
+_STEP_PART = re.compile(r"([0-9]+)(mo|[smhdwy])")
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,7 +79,7 @@ def parse_step(raw: str | None) -> StepResult:
     value = (raw or "").strip().lower()
     if value == "":
         return StepResult(DEFAULT_STEP, None)
-    if value.isdigit():
+    if _DAYS.match(value):
         days = int(value)
         return (
             StepResult(StepSpec(days * MS_PER_DAY, 0), None)
@@ -222,7 +223,7 @@ OFFSET_SYNTAX = (
     "units s, m, h, d, w, mo, y"
 )
 
-_OFFSET = re.compile(r"^(-?\d+)(?:\.\.(-?\d+))?(mo|[smhdwy])?$")
+_OFFSET = re.compile(r"^(-?[0-9]+)(?:\.\.(-?[0-9]+))?(mo|[smhdwy])?$")
 
 
 @dataclass(frozen=True, slots=True)

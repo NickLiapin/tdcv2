@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.validator;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.generators.FileGen;
 import io.github.nickliapin.tdc.parser.generated.TDCParser;
 import java.util.ArrayList;
@@ -33,7 +34,7 @@ final class RowLinks {
     }
 
     String text(String name) {
-      return attrs.getOrDefault(name, "").trim();
+      return Whitespace.trim(attrs.getOrDefault(name, ""));
     }
   }
 

@@ -19,8 +19,9 @@ were before this module.
 from __future__ import annotations
 
 import os
+import stat
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import IO, Any
 
@@ -36,6 +37,15 @@ def _destination(path: Path) -> tuple[Path, bool]:
         return path, True
     real = Path(os.path.realpath(path))
     return real, real.is_file()
+
+
+def _keep_permissions(target: Path) -> None:
+    """A file written again stays as closed, or as open, as it was. Windows keeps none here."""
+    if os.name != "posix":
+        return
+    # Nothing there yet, or a filesystem without permissions: none to keep.
+    with suppress(OSError):
+        os.chmod(partial_path(target), stat.S_IMODE(target.stat().st_mode) & 0o777)
 
 
 @contextmanager
@@ -54,6 +64,8 @@ def open_atomically(path: str | Path, mode: str, **kwargs: Any) -> Iterator[IO[A
             partial = partial_path(target).open(mode, **kwargs)
         except OSError:
             partial = None
+        else:
+            _keep_permissions(target)
     if partial is None:
         # In place, by the name it was given — exactly as before this module.
         with Path(path).open(mode, **kwargs) as out:

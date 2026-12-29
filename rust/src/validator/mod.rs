@@ -1533,7 +1533,8 @@ impl Validator {
             });
             let open = declaration.element;
             let name = open.attr_value("name").map(str::to_string);
-            let named = name.as_deref().map(str::trim).filter(|n| !n.is_empty());
+            // As it is written, spaces and all: the run looks for exactly that.
+            let named = name.as_deref().filter(|n| !n.trim().is_empty());
 
             // A pool's members are its own columns, so one may share a name with a column of the
             // run; only another member of the same pool is a duplicate. Asked first, as the
@@ -3517,6 +3518,8 @@ impl Validator {
             return;
         }
 
+        self.check_decimals_attr(gen, attrs);
+
         for (name, why, hint) in [
             (
                 "weight",
@@ -4494,11 +4497,11 @@ impl Validator {
             });
         }
         let attrs = gen.attr_map();
+        // As it is written: the run knows `text`, not ` text `.
         let gen_type = attrs
             .get("type")
             .map(String::as_str)
-            .map(str::trim)
-            .filter(|t| !t.is_empty());
+            .filter(|t| !t.trim().is_empty());
 
         // In the reference's order: what applies to every type first, then the type itself,
         // then what the type reads, and the gen's conditions last — a gen's own mistakes are
@@ -5153,8 +5156,7 @@ impl Validator {
             let ok = timeout
                 .trim()
                 .parse::<f64>()
-                .map(|v| v > 0.0)
-                .unwrap_or(false);
+                .is_ok_and(|v| v.is_finite() && v > 0.0);
             if !ok {
                 self.error(
                     "TDC069",
@@ -6849,8 +6851,21 @@ impl Validator {
             return;
         };
         let limit = match attrs.get("regex_max_length") {
-            Some(own) => regex::parse_max_length(Some(own)).unwrap_or(self.document_max_length),
-            None => self.document_max_length,
+            Some(own) if matches!(gen_type, Some("regex" | "advanced_regex")) => {
+                match regex::parse_max_length(Some(own)) {
+                    Ok(limit) => limit,
+                    Err(e) => {
+                        self.error(
+                            "TDC096",
+                            e.message().to_string(),
+                            "Use a positive integer, e.g. regex_max_length=\"64\".",
+                            gen.at("regex_max_length"),
+                        );
+                        return;
+                    }
+                }
+            }
+            _ => self.document_max_length,
         };
 
         if gen_type == Some("regex") {
@@ -6888,6 +6903,7 @@ impl Validator {
         let value = attrs.get("value").filter(|v| !v.is_empty());
         let alphabet = attrs.get("alphabet").filter(|a| !a.is_empty());
 
+        let before = self.diagnostics.len();
         match (value, alphabet) {
             (Some(_), Some(_)) => self.error(
                 "TDC098",
@@ -6908,13 +6924,79 @@ impl Validator {
                 hint,
                 gen.pos,
             ),
-            (None, Some(name)) if unicode::chars(name).is_none() => self.error(
+            (None, Some(name)) if unicode::chars(name).is_none() => self.error_near(
                 "TDC099",
                 format!("unknown alphabet \"{name}\""),
                 &format!("Known alphabets: {}.", candidates(&unicode::names())),
                 gen.at("alphabet"),
+                &crate::errors::closest_match(
+                    name,
+                    &unicode::names()
+                        .iter()
+                        .map(|n| (*n).to_string())
+                        .collect::<Vec<_>>(),
+                ),
             ),
+            (Some(set), None) => self.check_characters(gen, "value", Some(set), "", "abcd"),
             _ => {}
+        }
+        for (name, label) in [
+            ("include", "symbol include: "),
+            ("exclude", "symbol exclude: "),
+        ] {
+            self.check_characters(gen, name, attrs.get(name), label, "xyz");
+        }
+        // What is left to draw from, asked only of a generator nothing above has complained of.
+        if self.diagnostics.len() == before {
+            if let Err(e) = crate::generators::symbol::resolve_chars(attrs) {
+                self.error(
+                    "TDC099",
+                    e.message().to_string(),
+                    "Make sure include/exclude do not remove every character.",
+                    gen.pos,
+                );
+            }
+        }
+        if let Err(e) =
+            crate::generators::symbol::parse_length(attrs.get("length").map(String::as_str))
+        {
+            self.error(
+                "TDC099",
+                e.message().to_string(),
+                "Use a positive integer length, e.g. length=\"8\".",
+                gen.at("length"),
+            );
+        }
+    }
+
+    /// `value=`, `include=` and `exclude=` name a set of characters in one spelling.
+    fn check_characters(
+        &mut self,
+        gen: &Element,
+        name: &str,
+        raw: Option<&String>,
+        label: &str,
+        example: &str,
+    ) {
+        let Some(raw) = raw.filter(|r| !r.is_empty()) else {
+            return;
+        };
+        match unicode::char_set::parse(raw) {
+            Ok(found) if found.is_empty() && name == "value" => self.error(
+                "TDC099",
+                format!("symbol value \"{raw}\" produces an empty character set"),
+                "Provide at least one character, e.g. value=\"abc\" or value=\"[a-z]\".",
+                gen.at(name),
+            ),
+            Ok(_) => {}
+            Err(e) => self.error(
+                "TDC099",
+                format!("{label}{}", e.message()),
+                &format!(
+                    "Ranges look like \"[a-z]\"; literals are written directly, e.g. \"{example}\"."
+                ),
+                gen.at(name),
+            ),
         }
     }
 
@@ -8381,10 +8463,12 @@ impl Validator {
                 }
                 (Kind::OpenClose, "case") => {
                     entries += 1;
-                    if let Some(values) = subject_values.as_deref() {
+                    // An empty key matches nothing: a row whose subject is blank goes to <default>.
+                    let keyed = !child.attr_value("is").unwrap_or("").trim().is_empty();
+                    if let Some(values) = subject_values.as_deref().filter(|_| keyed) {
                         self.check_case_keys_reachable(child, values);
                     }
-                    if child.attr("is").is_none() {
+                    if !keyed {
                         self.error(
                             "TDC137",
                             "<case> inside <switch> is missing a required \"is\" attribute"
@@ -10507,11 +10591,17 @@ fn repeat_unsupported_reason(gen_type: Option<&str>) -> Option<&'static str> {
 fn is_valid_length(raw: &str) -> bool {
     raw.split(',').all(|part| {
         let p = part.trim();
-        let bounds: Vec<&str> = p.split('-').collect();
-        (bounds.len() == 1 || bounds.len() == 2)
-            && bounds
-                .iter()
-                .all(|n| n.trim().parse::<i32>().is_ok_and(|v| v > 0))
+        let bounds: Vec<i32> = p
+            .split('-')
+            .filter(|n| n.trim().bytes().all(|b| b.is_ascii_digit()))
+            .filter_map(|n| n.trim().parse().ok())
+            .collect();
+        bounds.len() == p.split('-').count()
+            && match bounds[..] {
+                [one] => one > 0,
+                [least, most] => least > 0 && least <= most,
+                _ => false,
+            }
     })
 }
 

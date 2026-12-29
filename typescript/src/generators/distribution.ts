@@ -24,6 +24,7 @@
 import { betaIInv, gammaPInv } from './special.js';
 import { toFixedText, withPoint } from '../lib/fixed.js';
 import * as TdcMath from '../math/tdc-math.js';
+import { plainNumber, plainWhole } from '../lib/plain-number.js';
 
 interface Base {
   /** How many uniform draws in (0,1) `sampleDistribution` needs for this spec. */
@@ -347,7 +348,7 @@ function zipfCumulative(n: number, s: number): number[] {
 
 function parseDecimals(raw: string | undefined): number {
   if (raw === undefined || raw.trim() === '') return 0;
-  const n = Number(raw);
+  const n = plainWhole(raw);
   if (!Number.isInteger(n) || n < 0 || n > 10) {
     throw new Error(`distribution: "decimals" must be a whole number from 0 to 10 (got "${raw}")`);
   }
@@ -356,7 +357,7 @@ function parseDecimals(raw: string | undefined): number {
 
 function parseOptNum(raw: string | undefined, label: string): number | undefined {
   if (raw === undefined || raw.trim() === '') return undefined;
-  const n = Number(raw);
+  const n = plainNumber(raw);
   if (!Number.isFinite(n)) {
     throw new Error(`distribution: "${label}" must be a number (got "${raw}")`);
   }
@@ -365,7 +366,7 @@ function parseOptNum(raw: string | undefined, label: string): number | undefined
 
 function requireNum(attrs: Record<string, string | undefined>, key: string, dist: string): number {
   const raw = attrs[key];
-  const n = raw === undefined || raw.trim() === '' ? NaN : Number(raw);
+  const n = raw === undefined || raw.trim() === '' ? NaN : plainNumber(raw);
   if (!Number.isFinite(n)) {
     throw new Error(`distribution "${dist}": "${key}" is required and must be a number`);
   }

@@ -561,7 +561,7 @@ pub fn read_decimals(raw: &str) -> EngineResult<usize> {
         return Ok(0);
     }
     match raw.trim().parse::<i32>() {
-        Ok(d) if d >= 0 => Ok(d as usize),
-        _ => invalid("pattern: \"decimals\" must be a non-negative integer"),
+        Ok(d) if (0..=100).contains(&d) => Ok(d as usize),
+        _ => invalid("pattern: \"decimals\" must be a whole number from 0 to 100"),
     }
 }

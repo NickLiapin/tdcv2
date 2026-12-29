@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.parser;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.generators.RegexGen;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.parser.generated.TDCParser;
@@ -49,7 +50,7 @@ public final class ConfigBuilder {
     int count = DEFAULT_COUNT;
     String rawCount = envAttrs.get("count");
     if (rawCount != null) {
-      count = Integer.parseInt(rawCount.trim());
+      count = Integer.parseInt(Whitespace.trim(rawCount));
     }
 
     List<Config.SequenceSpec> sequences = new ArrayList<>();
@@ -142,7 +143,7 @@ public final class ConfigBuilder {
         count,
         envAttrs.getOrDefault("seed", ""),
         envAttrs.getOrDefault(
-            "local", defaultLocale == null || defaultLocale.isBlank()
+            "local", defaultLocale == null || Whitespace.trim(defaultLocale).isEmpty()
                 ? DEFAULT_LOCALE
                 : defaultLocale),
         envAttrs.getOrDefault("inject", DEFAULT_INJECT),
@@ -178,7 +179,7 @@ public final class ConfigBuilder {
     Map<String, String> attrs = attributes(node.attr());
     int count;
     try {
-      count = Integer.parseInt(attrs.getOrDefault("count", "").trim());
+      count = Integer.parseInt(Whitespace.trim(attrs.getOrDefault("count", "")));
     } catch (NumberFormatException ignored) {
       count = 0;
     }
@@ -226,16 +227,16 @@ public final class ConfigBuilder {
   private static Config.RowPoolSpec rowPool(TDCParser.OpenCloseElementContext node) {
     Config.PoolSpec body = pool(node);
     Map<String, String> attrs = attributes(node.attr());
-    String per = attrs.getOrDefault("per", "").trim();
+    String per = Whitespace.trim(attrs.getOrDefault("per", ""));
     String renew = attrs.get("renew");
     // renew= first: with both written the validator refuses the pool (TDC322), and a refused
     // config never reaches here.
     Config.GroupLifetime lifetime =
         renew != null
-            ? new Config.GroupLifetime.Renew(renew.trim())
+            ? new Config.GroupLifetime.Renew(Whitespace.trim(renew))
             : !per.isEmpty() && !"row".equals(per) ? new Config.GroupLifetime.Per(per) : null;
     return new Config.RowPoolSpec(
-        attrs.getOrDefault("name", "").trim(),
+        Whitespace.trim(attrs.getOrDefault("name", "")),
         attrs.getOrDefault("count", ""),
         body.sequences(),
         body.uniqGroups(),
@@ -456,7 +457,7 @@ public final class ConfigBuilder {
   private static List<Config.SwitchEntry> mapEntries(String text) {
     List<Config.SwitchEntry> out = new ArrayList<>();
     for (String rawRow : text.split(",", -1)) {
-      String row = rawRow.trim();
+      String row = Whitespace.trim(rawRow);
       if (row.isEmpty()) {
         continue;
       }
@@ -468,7 +469,7 @@ public final class ConfigBuilder {
       if (keys.isEmpty()) {
         continue;
       }
-      String value = row.substring(colon + 1).trim();
+      String value = Whitespace.trim(row.substring(colon + 1));
       out.add(
           new Config.SwitchEntry(
               keys,
@@ -481,7 +482,7 @@ public final class ConfigBuilder {
   private static List<String> splitKeys(String raw) {
     List<String> out = new ArrayList<>();
     for (String key : raw.split("\\|", -1)) {
-      String trimmed = key.trim();
+      String trimmed = Whitespace.trim(key);
       if (!trimmed.isEmpty()) {
         out.add(trimmed);
       }
@@ -509,7 +510,7 @@ public final class ConfigBuilder {
       return null;
     }
     String name = attributes(attrs).get("name");
-    return name == null || name.isBlank() ? null : name.trim();
+    return name == null || Whitespace.trim(name).isEmpty() ? null : Whitespace.trim(name);
   }
 
   /** The text of a {@code <data>} inside a {@code <sequence>}: empty for the self-closing form. */
@@ -792,6 +793,6 @@ public final class ConfigBuilder {
    * valid.
    */
   private static boolean isTrue(String raw) {
-    return raw != null && raw.trim().equalsIgnoreCase("true");
+    return raw != null && Whitespace.trim(raw).equalsIgnoreCase("true");
   }
 }

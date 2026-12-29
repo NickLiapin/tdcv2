@@ -57,7 +57,7 @@ def parse_decimals(attrs: dict[str, str]) -> int | None:
     if raw == "":
         return None
     try:
-        n = int(raw)
+        n = numbers.whole(raw)
     except ValueError:
         raise StatError(f'decimals="{raw}" is not a whole number from 0 to 10') from None
     if str(n) != raw.lstrip("+") or n < 0 or n > 10:

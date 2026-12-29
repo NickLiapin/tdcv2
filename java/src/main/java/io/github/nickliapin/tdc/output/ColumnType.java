@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.output;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -119,9 +120,9 @@ public final class ColumnType {
    * empty cell is an empty list and there is no way to say "no list at all".
    */
   public static ColumnType parseOutput(String raw) {
-    String text = raw.trim();
+    String text = Whitespace.trim(raw);
     if (text.startsWith("{}")) {
-      String value = text.substring(2).trim();
+      String value = Whitespace.trim(text.substring(2));
       if (value.isEmpty()) {
         throw new IllegalArgumentException("map type needs a value type, e.g. {}int64");
       }
@@ -134,7 +135,7 @@ public final class ColumnType {
     if (!text.startsWith("[]")) {
       return parse(text);
     }
-    String inner = text.substring(2).trim();
+    String inner = Whitespace.trim(text.substring(2));
     if (inner.isEmpty()) {
       throw new IllegalArgumentException("list type needs an element type, e.g. []int64");
     }
@@ -150,25 +151,25 @@ public final class ColumnType {
   /** Parse a scalar {@code type="…"}. Throws with a message meant for whoever wrote it. */
   public static ColumnType parse(String raw) {
     List<String> segments = List.of(raw.split("\\|", -1));
-    String head = segments.get(0).trim();
+    String head = Whitespace.trim(segments.get(0));
     if (head.isEmpty()) {
       throw new IllegalArgumentException("column type must not be empty");
     }
 
     boolean nullable = false;
     for (String segment : segments.subList(1, segments.size())) {
-      String modifier = segment.trim().toLowerCase(java.util.Locale.ROOT);
+      String modifier = Whitespace.trim(segment).toLowerCase(java.util.Locale.ROOT);
       if ("null".equals(modifier)) {
         nullable = true;
       } else {
         throw new IllegalArgumentException(
-            "unknown type modifier \"" + segment.trim() + "\" (only \"null\" is supported)");
+            "unknown type modifier \"" + Whitespace.trim(segment) + "\" (only \"null\" is supported)");
       }
     }
 
     Matcher match = HEAD.matcher(head);
     Kind kind = match.matches() ? kindOf(match.group(1)) : null;
-    if (kind == null || kind == Kind.LIST) {
+    if (kind == null) {
       throw new IllegalArgumentException("unknown column type \"" + head + "\"");
     }
     String params = match.group(2);
@@ -187,14 +188,14 @@ public final class ColumnType {
     if (parts.length != 2) {
       throw new IllegalArgumentException("decimal requires (precision,scale), got \"" + head + "\"");
     }
-    int precision = integerOr(parts[0].trim(), Integer.MIN_VALUE);
-    int scale = integerOr(parts[1].trim(), Integer.MIN_VALUE);
+    int precision = integerOr(Whitespace.trim(parts[0]), Integer.MIN_VALUE);
+    int scale = integerOr(Whitespace.trim(parts[1]), Integer.MIN_VALUE);
     if (precision < 1 || precision > MAX_DECIMAL_PRECISION) {
       throw new IllegalArgumentException(
           "decimal precision must be an integer 1.."
               + MAX_DECIMAL_PRECISION
               + ", got \""
-              + parts[0].trim()
+              + Whitespace.trim(parts[0])
               + "\"");
     }
     if (scale < 0 || scale > precision) {
@@ -202,7 +203,7 @@ public final class ColumnType {
           "decimal scale must be an integer 0..precision ("
               + precision
               + "), got \""
-              + parts[1].trim()
+              + Whitespace.trim(parts[1])
               + "\"");
     }
     return new ColumnType(kind, nullable, precision, scale, null);
@@ -210,7 +211,10 @@ public final class ColumnType {
 
   private static Kind kindOf(String name) {
     for (Kind kind : Kind.values()) {
-      if (kind != Kind.LIST && kind.lower().equals(name.toLowerCase(java.util.Locale.ROOT))) {
+      // A list is written []T and a map {}T; neither has a name.
+      if (kind != Kind.LIST
+          && kind != Kind.MAP
+          && kind.lower().equals(name.toLowerCase(java.util.Locale.ROOT))) {
         return kind;
       }
     }

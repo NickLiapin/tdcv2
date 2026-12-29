@@ -24,6 +24,7 @@
 import {
   closeSync,
   existsSync,
+  fchmodSync,
   openSync,
   realpathSync,
   renameSync,
@@ -48,10 +49,23 @@ function destinationOf(path: string): { readonly target: string; readonly replac
 
 /** The partial file opened for writing, or `undefined` when none can be made beside `target`. */
 function openPartial(target: string): number | undefined {
+  let fd: number;
   try {
-    return openSync(partialPath(target), 'w');
+    fd = openSync(partialPath(target), 'w');
   } catch {
     return undefined;
+  }
+  keepPermissions(target, fd);
+  return fd;
+}
+
+/** A file written again stays as closed, or as open, as it was. Windows keeps none here. */
+function keepPermissions(target: string, fd: number): void {
+  if (process.platform === 'win32' || !existsSync(target)) return;
+  try {
+    fchmodSync(fd, statSync(target).mode & 0o777);
+  } catch {
+    // A filesystem without permissions has none to keep.
   }
 }
 

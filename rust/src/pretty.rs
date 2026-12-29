@@ -35,6 +35,7 @@ const BLOCK_TAGS: &[&str] = &[
     "tdc",
     "env",
     "block",
+    "group",
     "sequence",
     "mix",
     "switch",
@@ -184,17 +185,21 @@ impl Printer<'_> {
         // commas.
         let width = rows
             .iter()
+            .filter(|r| r.value.is_some())
             .map(|r| r.keys.chars().count())
             .max()
             .unwrap_or(0);
         self.lines.push(format!("{pad}<map{}>", attrs(element)));
         for (i, row) in rows.iter().enumerate() {
             let comma = if i + 1 < rows.len() { "," } else { "" };
-            let padding = " ".repeat(width - row.keys.chars().count());
-            self.lines.push(format!(
-                "{pad}{INDENT}{}{padding} : {}{comma}",
-                row.keys, row.value
-            ));
+            let text = match &row.value {
+                Some(value) => {
+                    let padding = " ".repeat(width - row.keys.chars().count());
+                    format!("{}{padding} : {value}", row.keys)
+                }
+                None => row.keys.clone(),
+            };
+            self.lines.push(format!("{pad}{INDENT}{text}{comma}"));
         }
         self.lines.push(format!("{pad}</map>"));
     }
@@ -252,9 +257,10 @@ fn data_string(element: &Element) -> String {
 
 // ── <map> ────────────────────────────────────────────────────────────────────
 
+/// A row without a key or a colon has no value: it stays as written, for `check` to name.
 struct Row {
     keys: String,
-    value: String,
+    value: Option<String>,
 }
 
 fn map_rows(element: &Element) -> Vec<Row> {
@@ -264,18 +270,26 @@ fn map_rows(element: &Element) -> Vec<Row> {
         if row.is_empty() {
             continue;
         }
-        let Some(colon) = row.find(':') else { continue };
+        let as_written = Row {
+            keys: row.to_string(),
+            value: None,
+        };
+        let Some(colon) = row.find(':') else {
+            rows.push(as_written);
+            continue;
+        };
         let keys: Vec<&str> = row[..colon]
             .split('|')
             .map(str::trim)
             .filter(|part| !part.is_empty())
             .collect();
         if keys.is_empty() {
+            rows.push(as_written);
             continue;
         }
         rows.push(Row {
             keys: keys.join("|"),
-            value: row[colon + 1..].trim().to_string(),
+            value: Some(row[colon + 1..].trim().to_string()),
         });
     }
     rows
@@ -284,7 +298,10 @@ fn map_rows(element: &Element) -> Vec<Row> {
 fn inline_map(element: &Element, rows: &[Row]) -> String {
     let parts: Vec<String> = rows
         .iter()
-        .map(|r| format!("{}:{}", r.keys, r.value))
+        .map(|r| match &r.value {
+            Some(value) => format!("{}:{value}", r.keys),
+            None => r.keys.clone(),
+        })
         .collect();
     format!("<map{}>{}</map>", attrs(element), parts.join(", "))
 }

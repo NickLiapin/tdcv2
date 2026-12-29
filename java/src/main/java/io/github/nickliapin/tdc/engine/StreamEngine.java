@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.engine;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.expr.MatchKey;
 import io.github.nickliapin.tdc.date.DateFormatter;
 import io.github.nickliapin.tdc.date.DateGen;
@@ -639,7 +640,7 @@ public final class StreamEngine {
     // and each read drew it from scratch. Every column is a function of the row alone, so the
     // last answer is kept and a second read on the same row is free.
     columns.replaceAll((name, column) -> rememberLastRow(column));
-    io.github.nickliapin.tdc.generators.HttpColumn.inputWindows(config)
+    io.github.nickliapin.tdc.generators.HttpColumn.inputWindows(config, count)
         .forEach((name, window) -> columns.computeIfPresent(name, (n, c) -> rememberRows(c, window)));
 
     // A service's answers marked uniq="true" are checked first, before a row is written.
@@ -1121,12 +1122,12 @@ public final class StreamEngine {
       if (other == null || other.gen() == null || !"pool".equals(other.gen().type())) {
         continue;
       }
-      String otherPool = other.gen().attr("value", "").trim();
+      String otherPool = Whitespace.trim(other.gen().attr("value", ""));
       Pool.Table otherTable = poolTables.get(otherPool);
       if (otherTable == null || otherTable.count() < 1) {
         continue;
       }
-      String otherExpr = other.gen().attr("filter", "").trim();
+      String otherExpr = Whitespace.trim(other.gen().attr("filter", ""));
       String[] otherEq =
           otherExpr.isEmpty()
               ? null
@@ -1143,7 +1144,7 @@ public final class StreamEngine {
   }
 
   private void buildPoolReference(Config.SequenceSpec spec) {
-    String poolName = spec.gen().attr("value", "").trim();
+    String poolName = Whitespace.trim(spec.gen().attr("value", ""));
     RowPools.Walk lived = rowPools.get(poolName);
     if (lived != null && lived.group()) {
       buildGroupPoolReference(spec, poolName, lived);
@@ -1154,7 +1155,7 @@ public final class StreamEngine {
       return; // unknown pool — the validator reports it
     }
 
-    String expression = spec.gen().attr("filter", "").trim();
+    String expression = Whitespace.trim(spec.gen().attr("filter", ""));
     String[] equality =
         expression.isEmpty()
             ? null
@@ -1212,7 +1213,7 @@ public final class StreamEngine {
    */
   private void buildGroupPoolReference(
       Config.SequenceSpec spec, String poolName, RowPools.Walk lived) {
-    String expression = spec.gen().attr("filter", "").trim();
+    String expression = Whitespace.trim(spec.gen().attr("filter", ""));
     StreamReads from = reads;
     IntFunction<GroupPools.Member> memberAt =
         GroupPools.members(
@@ -1690,7 +1691,7 @@ public final class StreamEngine {
    * is an empty part.
    */
   private Built branchOffset(Config.Gen gen, String streamId, Domain domain) {
-    String written = gen.attr("format", "").trim();
+    String written = Whitespace.trim(gen.attr("format", ""));
     String format = written.isEmpty() ? "L" : written;
     String printIn = gen.attrs().getOrDefault("local", config.locale());
     StreamReads from = reads;
@@ -1727,7 +1728,7 @@ public final class StreamEngine {
     }
     String column = streamId.split("#", -1)[0];
     String text = from.valueAt(of, row);
-    if (text == null || text.trim().isEmpty()) {
+    if (text == null || Whitespace.trim(text).isEmpty()) {
       return null;
     }
     PlainDateTime start = DateOffset.startOfRow(column, attrs, from.instantsOf(of), row, text);
@@ -1958,7 +1959,7 @@ public final class StreamEngine {
       Quantile.Source quantileSource =
           Quantile.read(
               FileGen.load(attrs, baseDir, packs.dataRoots()),
-              attrs.getOrDefault("src", "").trim());
+              Whitespace.trim(attrs.getOrDefault("src", "")));
       int quantileDecimals = Quantile.decimalsFor(attrs, quantileSource);
       return inlineBuilt(
           mod,
@@ -2477,7 +2478,7 @@ public final class StreamEngine {
     if ("file".equals(gen.type())
         && !hasWeight
         && !"sequential".equals(gen.attrs().get("order"))
-        && (gen.attrs().get("row") == null || gen.attrs().get("row").trim().isEmpty())
+        && (gen.attrs().get("row") == null || Whitespace.trim(gen.attrs().get("row")).isEmpty())
         && !Quantile.isQuantile(gen.attrs())) {
       try {
         List<String> values = FileGen.load(gen.attrs(), baseDir, packs.dataRoots());
@@ -2564,7 +2565,7 @@ public final class StreamEngine {
     return new Built(
         column,
         null,
-        gen.attrs().get("anomaly_flag").trim(),
+        Whitespace.trim(gen.attrs().get("anomaly_flag")),
         row -> {
           List<String> raws = rawsAt.apply(row);
           return raws == null ? null : RepeatKeyed.marks(raws, row, flag, repeat);
@@ -2852,8 +2853,8 @@ public final class StreamEngine {
     // matched gets null, masking the flag exactly like the value.
     List<String> declared = new ArrayList<>();
     for (String name : flagNames) {
-      if (name != null && !name.trim().isEmpty() && !declared.contains(name.trim())) {
-        declared.add(name.trim());
+      if (name != null && !Whitespace.trim(name).isEmpty() && !declared.contains(Whitespace.trim(name))) {
+        declared.add(Whitespace.trim(name));
       }
     }
     for (String flagName : declared) {
@@ -2865,7 +2866,7 @@ public final class StreamEngine {
               return null;
             }
             Column flag = flagColumns.get(winner);
-            if (flag == null || !flagName.equals(String.valueOf(flagNames.get(winner)).trim())) {
+            if (flag == null || !flagName.equals(Whitespace.trim(String.valueOf(flagNames.get(winner))))) {
               return "false";
             }
             String value = flag.valueAt(row);
@@ -3428,7 +3429,7 @@ public final class StreamEngine {
 
   private String localeOf(Map<String, String> attrs) {
     String local = attrs.get("local");
-    return local == null || local.isBlank() ? config.locale() : local;
+    return local == null || Whitespace.trim(local).isEmpty() ? config.locale() : local;
   }
 
   private static String first(List<String> values) {
@@ -3455,10 +3456,10 @@ public final class StreamEngine {
   }
 
   private static long longAttr(String raw, long fallback) {
-    if (raw == null || raw.isBlank()) {
+    if (raw == null || Whitespace.trim(raw).isEmpty()) {
       return fallback;
     }
-    return Long.parseLong(raw.trim());
+    return Long.parseLong(Whitespace.trim(raw));
   }
 
   private static String nullToEmpty(String value) {
@@ -3479,7 +3480,7 @@ public final class StreamEngine {
     if (value == null) {
       return null;
     }
-    String trimmed = value.trim();
+    String trimmed = Whitespace.trim(value);
     return trimmed.isEmpty() ? null : trimmed;
   }
 }

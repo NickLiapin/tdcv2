@@ -355,12 +355,11 @@ export const ATTRIBUTE_OWNERS: ReadonlyMap<string, ReadonlySet<string>> = new Ma
   // How a drawing is read — as a curve or as a density.
   ['mode', new Set(['pattern'])],
 
-  /* `percent` is deliberately ABSENT, and this is the line worth not crossing.
-   * It looks type-specific — only `text` and `number` read it as a share of
-   * their own values — but a `<gen>` inside a `<mix>` carries it whatever its
-   * type, to apportion the mix. Listing it would refuse those. The table's own
-   * rule holds: only an UNAMBIGUOUS owner is listed.
-   *
+  // A share of the generator's own list: the values of a `text`, the lengths of a `number`.
+  // The shares of a <mix> stand on the <mix> itself, so no other type has a use for it.
+  ['percent', new Set(['text', 'number'])],
+
+  /*
    * `type="template"` is exempt from all of this before the lookup happens —
    * see `checkOwnershipOnly`. Every name here is outside
    * RESERVED_TEMPLATE_ATTRS, so a pack may still claim any of them as a

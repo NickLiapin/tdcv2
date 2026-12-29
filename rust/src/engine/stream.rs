@@ -997,10 +997,13 @@ impl<'a> StreamEngine<'a> {
             seed: std::rc::Rc::from(config.seed.as_str()),
             scopes: std::cell::RefCell::new(Vec::new()),
             last_read: std::cell::RefCell::new(HashMap::new()),
-            input_rings: crate::generators::http_column::input_windows(config)
-                .into_iter()
-                .map(|(name, window)| (name, std::cell::RefCell::new(vec![(-1, None); window])))
-                .collect(),
+            input_rings: crate::generators::http_column::input_windows(
+                config,
+                config.count.max(0) as usize,
+            )
+            .into_iter()
+            .map(|(name, window)| (name, std::cell::RefCell::new(vec![(-1, None); window])))
+            .collect(),
             count: config.count,
             columns: BTreeMap::new(),
             order: Vec::new(),

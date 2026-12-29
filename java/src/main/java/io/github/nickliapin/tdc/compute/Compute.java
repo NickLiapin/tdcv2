@@ -158,7 +158,7 @@ public final class Compute {
         if (raw != null) {
           List<Value> out = new ArrayList<>();
           for (String part : raw.split(",", -1)) {
-            String p = part.trim();
+            String p = Whitespace.trim(part);
             if (p.isEmpty()) {
               continue;
             }
@@ -552,11 +552,11 @@ public final class Compute {
 
   static int intAttr(Node n, String name, int fallback) {
     String raw = n.attrs().get(name);
-    if (raw == null || raw.isBlank()) {
+    if (raw == null || Whitespace.trim(raw).isEmpty()) {
       return fallback;
     }
     try {
-      return Integer.parseInt(raw.trim());
+      return Integer.parseInt(Whitespace.trim(raw));
     } catch (NumberFormatException e) {
       throw new ComputeError("<" + n.name() + ">: \"" + name + "\" must be a whole number");
     }

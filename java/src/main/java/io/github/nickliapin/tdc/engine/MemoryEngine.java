@@ -265,15 +265,15 @@ public final class MemoryEngine {
   private static void runningColumn(
       Config.SequenceSpec spec, Map<String, String[]> columns, int count) {
     Map<String, String> attrs = spec.gen().attrs();
-    String of = attrs.getOrDefault("of", "").trim();
+    String of = Whitespace.trim(attrs.getOrDefault("of", ""));
     String op = Accumulate.read(attrs);
     String[] source = columns.get(of);
     if (op == null || source == null) {
       return; // the validator reports both
     }
-    String resetName = attrs.getOrDefault("reset", "").trim();
+    String resetName = Whitespace.trim(attrs.getOrDefault("reset", ""));
     String[] resetAt = resetName.isEmpty() ? null : columns.get(resetName);
-    String base = attrs.getOrDefault("base", "").trim();
+    String base = Whitespace.trim(attrs.getOrDefault("base", ""));
     String[] values = java.util.Arrays.copyOf(source, Math.min(count, source.length));
     columns.put(spec.name(), Accumulate.applyColumn(values, op, base.isEmpty() ? null : base, resetAt));
   }
@@ -345,7 +345,7 @@ public final class MemoryEngine {
   private static void statColumn(
       Config.SequenceSpec spec, Map<String, String[]> columns, int count) {
     Map<String, String> attrs = spec.gen().attrs();
-    String of = attrs.getOrDefault("of", "").trim();
+    String of = Whitespace.trim(attrs.getOrDefault("of", ""));
     String op = Stat.read(attrs);
     String[] source = columns.get(of);
     if (op == null || source == null) {
@@ -768,12 +768,12 @@ public final class MemoryEngine {
       if (spec == null || spec.gen() == null || !"pool".equals(spec.gen().type())) {
         continue;
       }
-      String poolName = spec.gen().attr("value", "").trim();
+      String poolName = Whitespace.trim(spec.gen().attr("value", ""));
       Pool.Table table = tables.get(poolName);
       if (table == null || table.count() < 1) {
         continue;
       }
-      String expression = spec.gen().attr("filter", "").trim();
+      String expression = Whitespace.trim(spec.gen().attr("filter", ""));
       String[] equality =
           expression.isEmpty()
               ? null
@@ -933,7 +933,7 @@ public final class MemoryEngine {
       String seed,
       Config config,
       Map<String, int[]> groupPicks) {
-    String poolName = spec.gen().attr("value", "").trim();
+    String poolName = Whitespace.trim(spec.gen().attr("value", ""));
     RowPools.Walk lived = columns.rowPools.get(poolName);
     if (lived != null && lived.group()) {
       groupPoolReference(spec, columns, measured, mask, count, lived, poolName, seed);
@@ -944,7 +944,7 @@ public final class MemoryEngine {
       return; // unknown pool — the validator reports it
     }
 
-    String expression = spec.gen().attr("filter", "").trim();
+    String expression = Whitespace.trim(spec.gen().attr("filter", ""));
     String[] equality =
         expression.isEmpty()
             ? null
@@ -1032,7 +1032,7 @@ public final class MemoryEngine {
       RowPools.Walk lived,
       String poolName,
       String seed) {
-    String expression = spec.gen().attr("filter", "").trim();
+    String expression = Whitespace.trim(spec.gen().attr("filter", ""));
     java.util.function.IntFunction<GroupPools.Member> memberAt =
         GroupPools.members(
             lived.tableAt(),
@@ -1344,7 +1344,7 @@ public final class MemoryEngine {
             spec,
             columns,
             count,
-            config.mode() != null && "sequential".equals(config.mode().trim()),
+            config.mode() != null && "sequential".equals(Whitespace.trim(config.mode())),
             mask);
         continue;
       }
@@ -1575,7 +1575,7 @@ public final class MemoryEngine {
         }
 
         String flagName = spec.mix().flag();
-        if (flagName != null && !flagName.isBlank()) {
+        if (flagName != null && !Whitespace.trim(flagName).isEmpty()) {
           // The ground-truth companion: which rows took a case declared anomalous. It shares
           // the parent mask, so the label is absent exactly where the value is.
           List<String> labels = new ArrayList<>(applicable);
@@ -1647,8 +1647,8 @@ public final class MemoryEngine {
       boolean[] anomalyFlags = new boolean[applicable];
       Repeat.Spec repeat = Repeat.parse(spec.gen().attrs());
       PerRow.Stream stream = keys.stream(spec.name(), rows);
-      String flagName = spec.gen().attrs().get("anomaly_flag");
-      boolean flagNamed = flagName != null && !flagName.isBlank();
+      String flagName = Whitespace.trim(spec.gen().attr("anomaly_flag", ""));
+      boolean flagNamed = !flagName.isEmpty();
 
       // With `repeat` the anomaly label is a LIST parallel to the values, saying which ELEMENT
       // spiked rather than merely that one did.
@@ -2000,7 +2000,7 @@ public final class MemoryEngine {
         return null;
       }
       String source = gen.attrs().getOrDefault("value", gen.attrs().getOrDefault("range", ""));
-      source = source.trim();
+      source = Whitespace.trim(source);
       if (source.isEmpty()) {
         return null;
       }
@@ -2819,7 +2819,7 @@ public final class MemoryEngine {
     for (int b = 0; b < spec.branches().size(); b++) {
       Config.Gen gen = spec.branches().get(b).gen();
       String declared = gen.attrs().get("anomaly_flag");
-      flagNames.add(declared == null || declared.trim().isEmpty() ? null : declared.trim());
+      flagNames.add(declared == null || Whitespace.trim(declared).isEmpty() ? null : Whitespace.trim(declared));
       List<Integer> rows = won.get(b);
       if (rows.isEmpty()) {
         continue;
@@ -3655,7 +3655,7 @@ public final class MemoryEngine {
    */
   static String packLocale(Config.Gen gen, Config config) {
     String local = gen.attrs().get("local");
-    return local == null || local.isBlank() ? config.locale() : local;
+    return local == null || Whitespace.trim(local).isEmpty() ? config.locale() : local;
   }
 
   private static Listed weightedTemplatePack(Config.Gen gen, DataPacks packs, Config config) {
@@ -4154,7 +4154,7 @@ public final class MemoryEngine {
     if (value == null) {
       return null;
     }
-    String trimmed = value.trim();
+    String trimmed = Whitespace.trim(value);
     if (trimmed.isEmpty()) {
       throw new IllegalArgumentException("sequence: file row link must not be empty");
     }
@@ -4471,7 +4471,7 @@ public final class MemoryEngine {
       }
       case "number" -> {
         String distribution = gen.attrs().get("distribution");
-        if (distribution != null && !distribution.isBlank()) {
+        if (distribution != null && !Whitespace.trim(distribution).isEmpty()) {
           return distribute(gen.attrs(), count, prng, siblings, rowAt);
         }
         List<NumberGen.LengthChoice> lengths = NumberGen.weightedLengthChoices(gen.attrs());
@@ -4515,7 +4515,7 @@ public final class MemoryEngine {
           Quantile.Source source =
               Quantile.read(
                   FileGen.load(gen.attrs(), baseDir, packs.dataRoots()),
-                  gen.attr("src", "").trim());
+                  Whitespace.trim(gen.attr("src", "")));
           int sweepDecimals = Quantile.decimalsFor(gen.attrs(), source);
           List<String> swept = new ArrayList<>(count);
           for (int i = 0; i < count; i++) {
@@ -4528,7 +4528,7 @@ public final class MemoryEngine {
           Quantile.Source source =
               Quantile.read(
                   FileGen.load(gen.attrs(), baseDir, packs.dataRoots()),
-                  gen.attr("src", "").trim());
+                  Whitespace.trim(gen.attr("src", "")));
           int quantileDecimals = Quantile.decimalsFor(gen.attrs(), source);
           List<String> drawn = new ArrayList<>(count);
           for (int i = 0; i < count; i++) {
@@ -4575,7 +4575,7 @@ public final class MemoryEngine {
                   + " http session");
         }
         String in = gen.attrs().get("in");
-        String inName = in == null || in.trim().isEmpty() ? null : in.trim();
+        String inName = in == null || Whitespace.trim(in).isEmpty() ? null : Whitespace.trim(in);
         int[] rows = new int[count];
         for (int i = 0; i < count; i++) {
           rows[i] = rowAt == null ? i : rowAt.applyAsInt(i);
@@ -4758,7 +4758,7 @@ public final class MemoryEngine {
       return Each.renderGroup(
           line, row, inject, eachInfo, poolsAt(columns, pools, row), lookup(columns, row));
     }
-    String listName = line.each() == null ? null : line.each().trim();
+    String listName = line.each() == null ? null : Whitespace.trim(line.each());
     if (listName != null && !listName.isEmpty()) {
       return Each.render(
           line, listName, row, inject, eachInfo, poolsAt(columns, pools, row),

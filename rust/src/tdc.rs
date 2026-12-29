@@ -31,7 +31,7 @@ use crate::engine::router::EngineChoice;
 use crate::engine::stream::StreamEngine;
 use crate::engine::{self, EngineError, RowSource};
 use crate::errors::{has_errors, Diagnostic, Severity};
-use crate::format::plain_text::plain_text;
+use crate::format::plain_text::{plain_text, read_utf8, Unread};
 use crate::human_bytes::human_bytes;
 use crate::model::Config;
 use crate::output::parquet_output;
@@ -391,11 +391,14 @@ impl Tdc {
                     "Tdc needs exactly one of config_file and config_string".to_string(),
                 ))
             }
-            (Some(file), None) => std::fs::read_to_string(file)
-                .map_err(|e| TdcError::Io(format!("cannot read \"{file}\": {e}")))?,
-            (None, Some(text)) => text.clone(),
+            (Some(file), None) => read_utf8(file).map_err(|e| {
+                TdcError::Io(match e {
+                    Unread::Io(e) => format!("cannot read \"{file}\": {e}"),
+                    Unread::NotUtf8(why) => why,
+                })
+            })?,
+            (None, Some(text)) => plain_text(text.clone()),
         };
-        let source = plain_text(source);
 
         let parsed = parser::parse(&source);
         if !parsed.ok() {

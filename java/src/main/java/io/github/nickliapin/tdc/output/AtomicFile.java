@@ -49,12 +49,25 @@ public final class AtomicFile implements Closeable {
     if (!exists || Files.isRegularFile(target)) {
       Path temp = partialPath(target);
       try {
-        return new AtomicFile(Files.newOutputStream(temp), temp, target);
+        OutputStream out = Files.newOutputStream(temp);
+        if (exists) {
+          keepPermissions(target, temp);
+        }
+        return new AtomicFile(out, temp, target);
       } catch (IOException e) {
         // No file can be made beside it: written in place, below.
       }
     }
     return new AtomicFile(Files.newOutputStream(path), null, target);
+  }
+
+  /** A file written again stays as closed, or as open, as it was. */
+  private static void keepPermissions(Path target, Path temp) {
+    try {
+      Files.setPosixFilePermissions(temp, Files.getPosixFilePermissions(target));
+    } catch (IOException | UnsupportedOperationException e) {
+      // Windows, and a filesystem without permissions, have none to keep.
+    }
   }
 
   /** Where the output goes until it is committed. */

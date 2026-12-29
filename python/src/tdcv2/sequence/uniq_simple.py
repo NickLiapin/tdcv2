@@ -33,7 +33,7 @@ class UniqSimpleError(RuntimeError):
     """
 
 
-_INT_RANGE = re.compile(r"^\s*(-?\d+)\s*\.\.\s*(-?\d+)\s*$")
+_INT_RANGE = re.compile(r"^\s*(-?[0-9]+)\s*\.\.\s*(-?[0-9]+)\s*$")
 
 # The two template paths that are generators rather than lists — resolved before the
 # pack registry everywhere, so they can never enumerate.

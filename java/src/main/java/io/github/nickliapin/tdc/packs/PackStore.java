@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.packs;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -168,7 +169,7 @@ public final class PackStore {
   }
 
   private static String text(Object value, Path path, String what) {
-    if (!(value instanceof String s) || s.trim().isEmpty()) {
+    if (!(value instanceof String s) || Whitespace.trim(s).isEmpty()) {
       throw new PackRegistry.PackException(
           "pack store record \"" + path + "\": " + what + " must be a non-empty string");
     }

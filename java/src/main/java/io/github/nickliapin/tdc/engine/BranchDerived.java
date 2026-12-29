@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.engine;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.date.Calendar;
 import io.github.nickliapin.tdc.date.DateFormatter;
 import io.github.nickliapin.tdc.date.DateStep;
@@ -48,7 +49,7 @@ final class BranchDerived {
       out.add("");
     }
     if ("formula".equals(gen.type())) {
-      String source = gen.attr("expr", "").trim();
+      String source = Whitespace.trim(gen.attr("expr", ""));
       if (source.isEmpty()) {
         return out; // no expr= — the validator reports it
       }
@@ -85,7 +86,7 @@ final class BranchDerived {
             && siblings.has().test(source)
             && (byColumn == null ? parsed.ok() : siblings.has().test(byColumn.column()));
     if (readable) {
-      String format = gen.attr("format", "").trim();
+      String format = Whitespace.trim(gen.attr("format", ""));
       format = format.isEmpty() ? "L" : format;
       // Its own `local=`, read here as it is on the whole-column offset: this builder is the
       // only one an offset inside a `<case>` meets, so the language it prints in is chosen here.
@@ -96,7 +97,7 @@ final class BranchDerived {
       for (int i = 0; i < count; i++) {
         int row = stream == null ? i : stream.rowAt(i);
         String text = siblings.at().apply(source, row);
-        if (text == null || text.trim().isEmpty()) {
+        if (text == null || Whitespace.trim(text).isEmpty()) {
           continue;
         }
         PlainDateTime start = DateOffset.startOfRow(column, gen.attrs(), kept, row, text);

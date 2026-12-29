@@ -37,6 +37,8 @@ const EDGES = [
   0.1,
   0.5,
   1 / 3,
+  // Half way between two spellings of sixteen digits: …165.2 and …165.3.
+  4503599627370495.5 / 3,
   100,
   123456.789,
   0.001,

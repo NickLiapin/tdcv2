@@ -4095,7 +4095,7 @@ pub(super) fn generate_in_column(
 
     match gen.gen_type.as_str() {
         "text" => text(gen, count, prng, stream),
-        "number" if gen.attrs.contains_key("distribution") => {
+        "number" if gen.attrs.get("distribution").is_some_and(|d| !d.is_empty()) => {
             distributed(&gen.attrs, count, prng, scope)
         }
         "number" => number::generate(&gen.attrs, count, prng),

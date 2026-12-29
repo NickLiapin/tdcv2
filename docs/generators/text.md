@@ -257,6 +257,10 @@ block. There the list is matched against the number of nested `<case>` branches,
 leaving `percent` off spreads the cases evenly. Learn `percent` here and you know it
 everywhere it appears.
 
+A `number` takes `percent` too, over its list of [lengths](number.md#top). Every other generator has
+no list to share out, and `percent` on one is refused (`TDC015`). To choose between generators
+by share, put each in a `<case>` of a [`<mix>`](../constructs/mix.md#top).
+
 ## Formatting
 
 `text` accepts `case=` / `mask=` and `order=` to transform its output — for example uppercasing the picked word, or forcing sequential order. See

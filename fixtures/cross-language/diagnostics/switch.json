@@ -49,6 +49,13 @@
       "description": "A pool is not a sequence, so R.x is an unknown name rather than a wrong field, and the near name is the field it has.",
       "config": "<tdc><env count=\"2\" seed=\"s\"><pool name=\"R\" per=\"row\" count=\"2\"><sequence name=\"v\"><gen type=\"text\" value=\"a,b\"/></sequence></pool><switch name=\"W\" on=\"R.x\"><map>a:one</map><default><data>-</data></default></switch></env><block><line><data>${{W}}</data></line></block></tdc>",
       "expected": ["error TDC134 1:152"]
+    },
+    {
+      "name": "a-case-for-the-empty-text",
+      "demonstrates": "TDC137",
+      "description": "is=\"\" matches nothing: a value that is absent goes to <default>",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"K\"><gen type=\"text\" value=\"a,b\"/></sequence><switch name=\"A\" on=\"K\"><case is=\"\"><gen type=\"text\" value=\"x\"/></case><default><gen type=\"text\" value=\"y\"/></default></switch></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC137 1:124"]
     }
   ]
 }

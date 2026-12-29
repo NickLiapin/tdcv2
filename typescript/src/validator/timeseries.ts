@@ -25,6 +25,7 @@ import type {
 } from '../generated/TDCParser.js';
 import { extractAttrs } from '../processor/walk.js';
 import { checkDecimalsAttr } from './decimals.js';
+import { plainNumber } from '../lib/plain-number.js';
 
 function findAttr(attrs: readonly AttrContext[], name: string): AttrContext | undefined {
   for (const attr of attrs) {
@@ -40,7 +41,7 @@ function entries(raw: string | undefined): string[] {
 }
 
 function allNumbers(list: readonly string[]): boolean {
-  return list.every((piece) => piece !== '' && Number.isFinite(Number(piece)));
+  return list.every((piece) => piece !== '' && Number.isFinite(plainNumber(piece)));
 }
 
 export function checkGenTimeseries(
@@ -77,7 +78,7 @@ export function checkGenTimeseries(
   // A wave needs a length before it can have a highest point. Without `period`
   // there is no wave at all, so `peak_at` would be read by nobody — the silent
   // no-op this whole family of checks exists to refuse.
-  if (periods.length === 0 || !allNumbers(periods) || periods.some((p) => Number(p) <= 0)) {
+  if (periods.length === 0 || !allNumbers(periods) || periods.some((p) => plainNumber(p) <= 0)) {
     diagnostics.push({
       severity: 'error',
       source: 'validator',
@@ -107,7 +108,8 @@ function checkLevels(
     if (!attr || raw.trim() === '') continue;
     const isList = name === 'period' || name === 'amplitude';
     const values = isList ? entries(raw) : [raw];
-    const negative = (name === 'noise' || name === 'period') && values.some((v) => Number(v) < 0);
+    const negative =
+      (name === 'noise' || name === 'period') && values.some((v) => plainNumber(v) < 0);
     if (allNumbers(values) && !negative) continue;
     const wanted = values.length > 1 ? 'numbers separated by commas' : 'a number';
     diagnostics.push({
@@ -138,7 +140,7 @@ function checkWaveLists(
 ): void {
   if (periods.length === 0 || !allNumbers(periods)) return;
 
-  if (periods.length > 1 && periods.some((p) => Number(p) <= 0)) {
+  if (periods.length > 1 && periods.some((p) => plainNumber(p) <= 0)) {
     const attr = findAttr(attrs, 'period');
     if (attr) {
       diagnostics.push({
@@ -192,7 +194,7 @@ function checkNoiseCorrelation(
   const attr = findAttr(attrs, 'noise_correlation');
   if (!attr) return;
   const raw = (attrMap['noise_correlation'] ?? '').trim();
-  const value = Number(raw);
+  const value = plainNumber(raw);
 
   if (raw === '' || !Number.isFinite(value) || Math.abs(value) >= 1) {
     diagnostics.push({
@@ -209,7 +211,7 @@ function checkNoiseCorrelation(
   // Correlation of WHAT, when there is nothing to correlate. `noise="0"` and no
   // `noise=` at all both leave this attribute deciding nothing.
   const noise = (attrMap['noise'] ?? '').trim();
-  if (value !== 0 && (noise === '' || Number(noise) === 0)) {
+  if (value !== 0 && (noise === '' || plainNumber(noise) === 0)) {
     diagnostics.push({
       severity: 'error',
       source: 'validator',

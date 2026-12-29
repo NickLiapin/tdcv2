@@ -156,20 +156,29 @@ def _now_millis(value: str) -> int:
         ) from None
 
 
-def _digits(value: str) -> int | None:
+# The largest number an option takes: what a row count can be in all five implementations.
+_MAX_WHOLE = 2_147_483_647
+
+
+def _digits(value: str, flag: str) -> int | None:
     """Digits and nothing else: the same words are refused by every command line."""
-    return int(value) if value.isascii() and value.isdigit() else None
+    if not (value.isascii() and value.isdigit()):
+        return None
+    # The length first: Python refuses to read a number of thousands of digits at all.
+    if len(value.lstrip("0")) > 10 or int(value) > _MAX_WHOLE:
+        raise UsageError(f'invalid {flag} "{value}" — the most is {_MAX_WHOLE}')
+    return int(value)
 
 
 def _non_negative(value: str, flag: str) -> int:
-    parsed = _digits(value)
+    parsed = _digits(value, flag)
     if parsed is None:
         raise UsageError(f'invalid {flag} "{value}" — expected a non-negative integer')
     return parsed
 
 
 def _positive(value: str, flag: str) -> int:
-    parsed = _digits(value)
+    parsed = _digits(value, flag)
     if parsed is None or parsed < 1:
         raise UsageError(f'invalid {flag} "{value}" — expected a positive integer')
     return parsed

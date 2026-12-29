@@ -410,7 +410,7 @@ export function buildLazyRegistry(
     applyEnvUniq(group, specByName, registry, count, runOptions);
   }
   for (const [name, seq] of Object.entries(registry)) registry[name] = rememberLastRow(seq);
-  for (const [name, window] of httpInputWindows(specs)) {
+  for (const [name, window] of httpInputWindows(specs, count)) {
     const seq = registry[name];
     if (seq) registry[name] = rememberRows(seq, window);
   }
@@ -848,7 +848,7 @@ function buildValueSequence(
       for (let k = 0; k < keep; k++) out.push(read(k, groupAt ? groupAt(start + k) : single));
       return out;
     };
-    const flagName = gen.attrs['anomaly_flag'];
+    const flagName = gen.attrs['anomaly_flag']?.trim();
     // A drawn generator has no pool to draw down, so `distinct` is rejection
     // sampling on fresh sub-streams — the same ids the memory engine uses, so
     // the two agree value for value.

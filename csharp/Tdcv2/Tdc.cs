@@ -300,7 +300,9 @@ public sealed class Tdc
                 "Tdc needs exactly one of ConfigFile and ConfigString");
         }
 
-        Source = PlainText.Of(options.ConfigString ?? File.ReadAllText(options.ConfigFile!));
+        Source = options.ConfigString is { } text
+            ? PlainText.Of(text)
+            : PlainText.Read(options.ConfigFile!);
 
         TdcParserFacade.Result parsed = TdcParserFacade.Parse(Source);
         if (!parsed.Ok)

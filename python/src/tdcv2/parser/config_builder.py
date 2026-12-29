@@ -7,6 +7,7 @@ two apart is what lets three engines share one reading of a config.
 
 from __future__ import annotations
 
+from ..lib.text import trim
 from ..model.config import (
     AssertSpec,
     Branch,
@@ -487,13 +488,13 @@ def _map_entries(text: str) -> list[SwitchEntry]:
     """A ``<map>`` body: ``KEY:VALUE`` entries separated by commas, multi-key via ``|``."""
     out: list[SwitchEntry] = []
     for raw_row in text.split(","):
-        row = raw_row.strip()
+        row = trim(raw_row)
         if not row or ":" not in row:
             continue
         key_part, _, value = row.partition(":")
         keys = _split_keys(key_part)
         if keys:
-            out.append(SwitchEntry(keys, Case([CasePart(text=value.strip())], False)))
+            out.append(SwitchEntry(keys, Case([CasePart(text=trim(value))], False)))
     return out
 
 

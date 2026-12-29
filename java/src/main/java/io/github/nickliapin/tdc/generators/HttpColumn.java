@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.generators;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -45,7 +46,22 @@ public final class HttpColumn {
       HttpGen.OnError onError,
       long timeoutMs,
       int batch,
-      int parallel) {}
+      int parallel) {
+
+    /** The same column with no number in it larger than {@code most}. */
+    Spec within(int most) {
+      return new Spec(
+          sequence,
+          src,
+          inName,
+          seed,
+          secret,
+          onError,
+          timeoutMs,
+          Math.min(batch, most),
+          Math.min(parallel, most));
+    }
+  }
 
   /** A failed batch, worded for the reader — the sequence, the service and the rows. */
   public static final class ColumnException extends RuntimeException {
@@ -94,11 +110,14 @@ public final class HttpColumn {
 
   private HttpColumn(
       Spec spec, int total, java.util.function.Supplier<int[]> span, AnswerFile kept) {
+    // A batch ends where the rows do: nothing past the run is asked for or kept.
+    int most = Math.max(1, total);
+    spec = spec.within(most);
     this.spec = spec;
     this.total = total;
     this.span = span;
     this.kept = kept;
-    this.batches = spec.batch() <= 0 ? 0 : (total + spec.batch() - 1) / spec.batch();
+    this.batches = (int) (((long) total + spec.batch() - 1) / spec.batch());
     // The batch being read, the one before it (a reader may look one row back across the seam)
     // and everything already on the wire.
     this.keep = spec.parallel() + 2;
@@ -381,15 +400,17 @@ public final class HttpColumn {
    * a service hashed was generated twice. Keeping the batch being written, the ones on the wire
    * and one more is enough for every row to be drawn once.
    */
-  public static Map<String, Integer> inputWindows(io.github.nickliapin.tdc.model.Config config) {
+  public static Map<String, Integer> inputWindows(
+      io.github.nickliapin.tdc.model.Config config, int rows) {
     Map<String, Integer> out = new LinkedHashMap<>();
     for (io.github.nickliapin.tdc.model.Config.Gen gen : httpGens(config)) {
       String name = gen.attrs().get("in");
-      if (name == null || name.trim().isEmpty()) {
+      if (name == null || Whitespace.trim(name).isEmpty()) {
         continue;
       }
-      int window = batchOf(gen.attrs()) * (parseCount(gen.attrs().get("parallel"), 1) + 2);
-      out.merge(name.trim(), window, Math::max);
+      long batch = Math.min(rows, batchOf(gen.attrs()));
+      long kept = Math.min(rows, parseCount(gen.attrs().get("parallel"), 1)) + 2L;
+      out.merge(Whitespace.trim(name), (int) Math.min(rows, batch * kept), Math::max);
     }
     return out;
   }
@@ -467,7 +488,7 @@ public final class HttpColumn {
     if (raw == null) {
       return fallback;
     }
-    String text = raw.trim();
+    String text = Whitespace.trim(raw);
     if (text.isEmpty() || !text.chars().allMatch(c -> c >= '0' && c <= '9')) {
       return fallback;
     }
@@ -475,7 +496,7 @@ public final class HttpColumn {
       int n = Integer.parseInt(text);
       return n > 0 ? n : fallback;
     } catch (NumberFormatException e) {
-      return fallback;
+      return Integer.MAX_VALUE; // digits only, so it is past every run
     }
   }
 
@@ -616,7 +637,7 @@ public final class HttpColumn {
       // wrote.
       String secretSpec = attrs.get("secret");
       String secret = null;
-      if (secretSpec != null && !secretSpec.trim().isEmpty()) {
+      if (secretSpec != null && !Whitespace.trim(secretSpec).isEmpty()) {
         try {
           secret = HttpGen.resolveSecret(secretSpec, baseDir);
         } catch (HttpGen.SecretException e) {
@@ -629,7 +650,7 @@ public final class HttpColumn {
           new Spec(
               sequence,
               attrs.getOrDefault("src", ""),
-              in == null || in.trim().isEmpty() ? null : in.trim(),
+              in == null || Whitespace.trim(in).isEmpty() ? null : Whitespace.trim(in),
               HttpGen.seedFor(envSeed, sequence),
               secret,
               HttpGen.onError(attrs),

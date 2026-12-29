@@ -33,6 +33,7 @@ import { withPoint } from '../lib/fixed.js';
 import { isInt64 } from '../lib/int64.js';
 import { memoByText } from '../lib/memo.js';
 import { drawFrom, drawFromSet, spanOf, spanSet } from './int-range.js';
+import { plainWhole } from '../lib/plain-number.js';
 
 export interface NumberGenAttrs {
   readonly range?: string | undefined; // "bit", "MIN..MAX" or "[MIN..MAX],[MIN..MAX]"
@@ -290,8 +291,8 @@ function inferRangeWidth(minText: string, maxText: string): number | undefined {
  * every existing config gets.
  */
 export function parseNumberDecimals(raw: number | string | undefined): number {
-  if (raw === undefined) return 0;
-  const value = typeof raw === 'number' ? raw : Number(raw.trim());
+  if (raw === undefined || (typeof raw === 'string' && raw.trim() === '')) return 0;
+  const value = typeof raw === 'number' ? raw : plainWhole(raw);
   if (!Number.isInteger(value) || value < 0 || value > 10) {
     throw new Error(`number decimals must be an integer 0..10, got "${String(raw)}"`);
   }

@@ -11,7 +11,17 @@
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -28,6 +38,9 @@ interface FixtureCase {
   readonly note?: string;
   readonly command?: string;
   readonly files?: Record<string, string>;
+  readonly latin1?: Record<string, string>;
+  readonly links?: Record<string, string>;
+  readonly modes?: Record<string, string>;
   readonly registry?: boolean;
   readonly argv: readonly string[];
   readonly exit: number;
@@ -256,6 +269,15 @@ describe('the shared CLI fixture', () => {
         mkdirSync(dirname(target), { recursive: true });
         writeFileSync(target, body ?? '');
       }
+      for (const [name, contents] of Object.entries(testCase.latin1 ?? {})) {
+        writeFileSync(join(dir, name), contents, 'latin1');
+      }
+      for (const [name, target] of Object.entries(testCase.links ?? {})) {
+        symlinkSync(target, join(dir, name));
+      }
+      for (const [name, mode] of Object.entries(testCase.modes ?? {})) {
+        chmodSync(join(dir, name), Number.parseInt(mode, 8));
+      }
 
       const argv = testCase.argv.map((a) => resolveText(a, dir, registry));
 
@@ -325,6 +347,12 @@ describe('the shared CLI fixture', () => {
       for (const [name, fragments] of Object.entries(testCase.wroteContains ?? {})) {
         const written = readFileSync(join(dir, name), 'utf8');
         for (const fragment of fragments) expect(written).toContain(fragment);
+      }
+      for (const name of Object.keys(testCase.links ?? {})) {
+        expect(lstatSync(join(dir, name)).isSymbolicLink(), `${name} must stay a link`).toBe(true);
+      }
+      for (const [name, mode] of Object.entries(testCase.modes ?? {})) {
+        expect((statSync(join(dir, name)).mode & 0o777).toString(8), name).toBe(mode);
       }
       for (const name of testCase.absent ?? []) {
         expect(existsSync(join(dir, name)), `${name} must not exist`).toBe(false);

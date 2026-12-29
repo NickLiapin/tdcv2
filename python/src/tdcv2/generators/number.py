@@ -26,8 +26,8 @@ from .int_range import SpanSet
 
 _RANGE = re.compile(r"^\s*(-?[0-9]+)\s*\.\.\s*(-?[0-9]+)\s*$")
 _SINGLE = re.compile(r"^-?[0-9]+$")
-_LENGTH_RANGE = re.compile(r"^(\d+)\s*-\s*(\d+)$")
-_DIGITS_ONLY = re.compile(r"^\d+$")
+_LENGTH_RANGE = re.compile(r"^([0-9]+)\s*-\s*([0-9]+)$")
+_DIGITS_ONLY = re.compile(r"^[0-9]+$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -343,10 +343,10 @@ def _to_length_choice(minimum: int, maximum: int, source: str) -> LengthChoice:
 
 
 def _parse_decimals(raw: str | None) -> int:
-    if raw is None:
+    if raw is None or not raw.strip():
         return 0
     try:
-        value = int(raw.strip())
+        value = numbers.whole(raw)
     except ValueError:
         raise ValueError(f'number decimals must be an integer 0..10, got "{raw}"') from None
     if value < 0 or value > 10:

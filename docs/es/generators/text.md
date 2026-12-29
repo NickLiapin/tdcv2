@@ -266,6 +266,10 @@ contra el número de ramas `<case>` anidadas, y un `percent` omitido reparte los
 de manera uniforme. Así que una vez que entendió `percent` aquí, lo entendió en todos
 los lugares donde aparece.
 
+`number` también toma `percent`, sobre su lista de [longitudes](number.md#top). Los demás generadores
+no tienen una lista que repartir, y en ellos `percent` se rechaza (`TDC015`). Para elegir entre
+generadores por proporción, ponga cada uno en un `<case>` de un [`<mix>`](../constructs/mix.md#top).
+
 ## Formato
 
 `text` acepta `case=` / `mask=` y `order=` para transformar

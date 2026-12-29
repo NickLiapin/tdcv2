@@ -14,7 +14,7 @@
  * TDC as a one-off against a standalone DSL file.
  */
 
-import { existsSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { writeAllStringSync } from '../output/write-all.js';
 import { runInit } from './init.js';
 import { availableParallelism } from 'node:os';
@@ -30,7 +30,8 @@ import {
 } from '../errors/index.js';
 import { formatTdc } from '../formatter/index.js';
 import { writeAtomically } from '../lib/atomic-write.js';
-import { plainText } from '../lib/plain-text.js';
+import { writeAtomicallySync } from '../lib/atomic-write.js';
+import { plainText, readUtf8 } from '../lib/plain-text.js';
 import { TDC, WRITE_BATCH_BYTES } from '../lib/tdc.js';
 import { parse } from '../parser/index.js';
 import { describeEngineChoice } from '../processor/render.js';
@@ -271,21 +272,29 @@ function optionValue(value: string | undefined, option: string): string {
  * Digits and nothing else. `Number()` also reads `1e3`, `0x10` and ` 5`, which the other four
  * command lines refuse: one command, five answers.
  */
-function wholeNumber(value: string): number {
-  return /^[0-9]+$/.test(value) ? Number(value) : NaN;
+function wholeNumber(value: string, flag: string): number {
+  if (!/^[0-9]+$/.test(value)) return NaN;
+  const parsed = Number(value);
+  if (parsed > MAX_WHOLE) {
+    throw new Error(`invalid ${flag} "${value}" — the most is ${String(MAX_WHOLE)}`);
+  }
+  return parsed;
 }
 
+/** The largest number an option takes: what a row count can be in all five implementations. */
+const MAX_WHOLE = 2_147_483_647;
+
 function parseCount(value: string): number {
-  const count = wholeNumber(value);
-  if (!Number.isSafeInteger(count)) {
+  const count = wholeNumber(value, '--count');
+  if (Number.isNaN(count)) {
     throw new Error(`invalid --count "${value}" — expected a non-negative integer`);
   }
   return count;
 }
 
 function parseJobs(value: string): number {
-  const jobs = wholeNumber(value);
-  if (!Number.isSafeInteger(jobs) || jobs < 1) {
+  const jobs = wholeNumber(value, '--jobs');
+  if (Number.isNaN(jobs) || jobs < 1) {
     throw new Error(`invalid --jobs "${value}" — expected a positive integer`);
   }
   return jobs;
@@ -807,7 +816,7 @@ function runFormat(argv: readonly string[]): number {
 
   let source: string;
   try {
-    source = plainText(readFileSync(file, 'utf8'));
+    source = plainText(readUtf8(file));
   } catch (err) {
     process.stderr.write(
       `tdcv2: format: cannot read ${file}: ${err instanceof Error ? err.message : String(err)}\n`,
@@ -837,11 +846,9 @@ function runFormat(argv: readonly string[]): number {
   const formatted = formatTdc(source);
   if (write) {
     if (formatted !== source) {
-      // Write beside the file and rename over it: a crash mid-write must not
-      // leave the user's config truncated.
-      const tmp = `${file}.tmp`;
-      writeFileSync(tmp, formatted);
-      renameSync(tmp, file);
+      writeAtomicallySync(file, (fd) => {
+        writeFileSync(fd, formatted);
+      });
       process.stderr.write(`tdcv2: formatted ${file}\n`);
     } else {
       process.stderr.write(`tdcv2: ${file} is already formatted\n`);

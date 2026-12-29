@@ -23,6 +23,16 @@ pub fn partial_path(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
+/// A file written again stays as closed, or as open, as it was. Windows keeps none here.
+fn keep_permissions(target: &Path, partial: &File) {
+    if cfg!(unix) {
+        if let Ok(there) = std::fs::metadata(target) {
+            // A filesystem without permissions has none to keep.
+            let _ = partial.set_permissions(there.permissions());
+        }
+    }
+}
+
 /// A destination being written. Commit it and it replaces the destination; drop it and the
 /// destination is exactly as it was.
 pub struct Pending {
@@ -44,6 +54,7 @@ impl Pending {
         if replaceable {
             let temp = partial_path(&target);
             if let Ok(file) = File::create(&temp) {
+                keep_permissions(&target, &file);
                 return Ok((
                     file,
                     Pending {

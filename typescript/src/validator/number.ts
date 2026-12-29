@@ -370,12 +370,6 @@ function checkParamNames(
 ): void {
   const declaredAbove = names.declared;
   const raw = attrMap[param] ?? '';
-  let ast: jsep.Expression;
-  try {
-    ast = jsep(raw);
-  } catch {
-    return; // not an expression at all — parseDistribution reports it
-  }
   const attr = findAttr(attrs, param);
   if (!attr) return;
 
@@ -387,6 +381,12 @@ function checkParamNames(
   // checker all along, and the expressions page promises all four homes read
   // the same way.
   checkIfExpression(attr, raw, sink, exprSite(param, 'parameter'));
+  let ast: jsep.Expression;
+  try {
+    ast = jsep(raw);
+  } catch {
+    return; // no expression at all, and said so just now
+  }
 
   const site = { attribute: param, at: attrValueRange(attr), diagnostics: sink.diagnostics };
   const reads = readsOf(ast);

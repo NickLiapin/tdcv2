@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::format::whitespace::trim;
 use crate::model::{
     AssertSpec, Branch, Case, CasePart, Config, ConstantField, DataPart, Field, Fixtures, Gen,
     GroupLifetime, Item, Line, Mix, PoolSpec, RowPoolSpec, SequenceSpec, Source, Switch,
@@ -418,7 +419,7 @@ fn switch_sequence(element: &Element) -> SequenceSpec {
 fn map_entries(text: &str) -> Vec<SwitchEntry> {
     let mut result = Vec::new();
     for raw_row in text.split(',') {
-        let row = raw_row.trim();
+        let row = trim(raw_row);
         if row.is_empty() {
             continue;
         }
@@ -427,7 +428,7 @@ fn map_entries(text: &str) -> Vec<SwitchEntry> {
         if keys.is_empty() {
             continue;
         }
-        let value = row[colon + 1..].trim().to_string();
+        let value = trim(&row[colon + 1..]).to_string();
         result.push(SwitchEntry {
             keys,
             value: Case {

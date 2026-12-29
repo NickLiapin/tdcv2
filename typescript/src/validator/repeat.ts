@@ -19,6 +19,7 @@ import { parseCharSet } from '../unicode/charset.js';
 import { RepeatError, parseRepeat, repeatUnsupportedReason } from '../sequence/repeat.js';
 import { checkBooleanAttr } from './boolean-attr.js';
 import { ACCUMULATE_OPS, AccumulateError, parseAccumulate } from '../sequence/accumulate.js';
+import { plainWhole } from '../lib/plain-number.js';
 
 function findAttr(attrs: readonly AttrContext[], name: string): AttrContext | undefined {
   for (const a of attrs) {
@@ -247,8 +248,8 @@ function poolSizeFromConfig(attrMap: Record<string, string>): number | undefined
   if (type === 'number') {
     const dots = value.indexOf('..');
     if (dots < 0) return undefined;
-    const lo = Number(value.slice(0, dots).trim());
-    const hi = Number(value.slice(dots + 2).trim());
+    const lo = plainWhole(value.slice(0, dots));
+    const hi = plainWhole(value.slice(dots + 2));
     // Only whole-number ranges have a countable pool; `1.0..2.0` does not.
     if (!Number.isSafeInteger(lo) || !Number.isSafeInteger(hi) || hi < lo) return undefined;
     if ((attrMap['decimals'] ?? '').trim() !== '') return undefined;

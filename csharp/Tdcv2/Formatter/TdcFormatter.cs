@@ -34,7 +34,7 @@ public static class TdcFormatter
     /// <summary>Tags whose children always go on their own indented lines.</summary>
     private static readonly HashSet<string> BlockTags = new(StringComparer.Ordinal)
     {
-        "tdc", "env", "block", "sequence", "mix", "switch", "distinct", "uniq",
+        "tdc", "env", "block", "group", "sequence", "mix", "switch", "distinct", "uniq",
         "before", "after", "before_block", "after_block", "delimiter_block",
         "before_line", "after_line", "delimiter_line",
     };
@@ -182,7 +182,7 @@ public static class TdcFormatter
         string? inline = !BlockTags.Contains(name) && !commented
             ? TryInlineOpen(node)
             : null;
-        if (inline is not null && (pad + inline).Length <= InlineMax)
+        if (inline is not null && Width(pad + inline) <= InlineMax)
         {
             context.Lines.Add(pad + inline);
             return;
@@ -283,7 +283,7 @@ public static class TdcFormatter
 
     // ── <map> ────────────────────────────────────────────────────────────────────────────────
 
-    private readonly record struct Row(string Keys, string Value);
+    private readonly record struct Row(string Keys, string? Value);
 
     private static IReadOnlyList<Row> MapRows(TDCParser.MapElementContext node)
     {
@@ -304,6 +304,7 @@ public static class TdcFormatter
             int colon = row.IndexOf(':');
             if (colon < 0)
             {
+                rows.Add(new Row(row, null));
                 continue;
             }
 
@@ -314,6 +315,7 @@ public static class TdcFormatter
                 .ToList();
             if (keys.Count == 0)
             {
+                rows.Add(new Row(row, null));
                 continue;
             }
 
@@ -325,7 +327,7 @@ public static class TdcFormatter
 
     private static string InlineMap(TDCParser.MapElementContext node)
     {
-        string parts = string.Join(", ", MapRows(node).Select(r => r.Keys + ":" + r.Value));
+        string parts = string.Join(", ", MapRows(node).Select(r => r.Value is null ? r.Keys : r.Keys + ":" + r.Value));
         return "<map" + AttrString(MapAttrs(node)) + ">" + parts + "</map>";
     }
 
@@ -347,7 +349,7 @@ public static class TdcFormatter
         }
 
         string inline = InlineMap(node);
-        if (rows.Count <= 1 || (pad + inline).Length <= MapInlineMax)
+        if (rows.Count <= 1 || Width(pad + inline) <= MapInlineMax)
         {
             context.Lines.Add(pad + inline);
             return;
@@ -355,17 +357,23 @@ public static class TdcFormatter
 
         // An aligned table: keys padded to the widest, a " : " separator, and a trailing comma on
         // all but the last row — the map reader splits on commas.
-        int width = rows.Max(r => r.Keys.Length);
+        int width = rows.Max(r => r.Value is null ? 0 : Width(r.Keys));
         context.Lines.Add(pad + "<map" + AttrString(MapAttrs(node)) + ">");
         for (int i = 0; i < rows.Count; i++)
         {
             string comma = i < rows.Count - 1 ? "," : "";
-            context.Lines.Add(
-                pad + Indent + rows[i].Keys.PadRight(width) + " : " + rows[i].Value + comma);
+            (string keys, string? value) = rows[i];
+            string text = value is null
+                ? keys
+                : keys + Repeat(" ", width - Width(keys)) + " : " + value;
+            context.Lines.Add(pad + Indent + text + comma);
         }
 
         context.Lines.Add(pad + "</map>");
     }
+
+    /// <summary>How many characters a text shows: an emoji is one, though .NET counts it as two.</summary>
+    private static int Width(string text) => text.EnumerateRunes().Count();
 
     // ── attributes and comments ──────────────────────────────────────────────────────────────
 

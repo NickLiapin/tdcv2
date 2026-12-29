@@ -48,7 +48,8 @@ by core version; only the shape and the counts are the point.
 | `src="/absolute/path/names.txt"`   | An absolute path                                 |
 | `src="file:///absolute/path/names.txt"` | The same file, written as a URL           |
 
-The file is read as UTF-8. If the path can't be resolved, rendering stops with an
+The file is read as UTF-8. One saved in another encoding stops the run with its name, where
+its letters would have come out as `�`. If the path can't be resolved, rendering stops with an
 error instead of silently producing nothing.
 
 ## Two modes — list or CSV

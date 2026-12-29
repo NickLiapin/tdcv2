@@ -39,7 +39,7 @@ describe('uniq capacity, asked before anything is built', () => {
   });
 
   it('names the real ceiling, not just the fact of refusal', () => {
-    expect(() => new TDC({ configString: hundredPairs(5_000_000_000) }).toString()).toThrow(
+    expect(() => new TDC({ configString: hundredPairs(2_000_000_000) }).toString()).toThrow(
       /at most 100 distinct rows/,
     );
   });

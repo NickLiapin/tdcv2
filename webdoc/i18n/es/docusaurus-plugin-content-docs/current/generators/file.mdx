@@ -48,7 +48,8 @@ pueden cambiar según la versión del core; lo que importa es la forma y las can
 | `src="/absolute/path/names.txt"`   | Una ruta absoluta                                  |
 | `src="file:///absolute/path/names.txt"` | El mismo archivo, escrito como URL                 |
 
-El archivo se lee como UTF-8. Si la ruta no se puede resolver, la generación se detiene
+El archivo se lee como UTF-8. Uno guardado en otra codificación detiene la corrida y el
+mensaje lo nombra: de otro modo sus letras saldrían como `�`. Si la ruta no se puede resolver, la generación se detiene
 con un error en vez de producir nada en silencio.
 
 ## Dos modos — lista o CSV

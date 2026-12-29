@@ -17,6 +17,7 @@ import type {
 } from '../generated/TDCParser.js';
 import { dotSegmentOf } from '../generators/http-target.js';
 import { contentElements, elementKind, elementName, extractAttrs } from '../processor/walk.js';
+import { plainNumber } from '../lib/plain-number.js';
 
 function findAttr(attrs: readonly AttrContext[], name: string): AttrContext | undefined {
   for (const a of attrs) {
@@ -115,7 +116,7 @@ export function checkGenHttp(
   const timeoutAttr = findAttr(attrs, 'timeout');
   if (timeoutAttr) {
     const raw = (map['timeout'] ?? '').trim();
-    const seconds = Number(raw);
+    const seconds = plainNumber(raw);
     if (raw === '' || !Number.isFinite(seconds) || seconds <= 0) {
       ctx.diagnostics.push({
         severity: 'error',

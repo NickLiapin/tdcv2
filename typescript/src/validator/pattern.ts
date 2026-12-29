@@ -25,6 +25,7 @@ import type {
   SelfClosingElementContext,
 } from '../generated/TDCParser.js';
 import { extractAttrs } from '../processor/walk.js';
+import { plainNumber } from '../lib/plain-number.js';
 
 /** Underline the offending value where there is one, the whole tag otherwise. */
 function rangeOf(
@@ -77,8 +78,8 @@ function checkFit(
   }
 
   const parts = raw.split('..');
-  const a = Number(parts[0]);
-  const b = Number(parts[1]);
+  const a = plainNumber(parts[0] ?? '');
+  const b = plainNumber(parts[1] ?? '');
   if (parts.length !== 2 || !Number.isFinite(a) || !Number.isFinite(b)) {
     diagnostics.push({
       severity: 'error',

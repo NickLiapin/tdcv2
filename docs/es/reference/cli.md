@@ -36,7 +36,7 @@ y los datos — vea [Instalar packs](../data-packs/installing-packs.md#top) — 
 | :---------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `-o, --output <path>`   | Escribe en un archivo. Sin ella, imprime en stdout. Una ruta terminada en `.parquet` selecciona el escritor [Parquet](../guides/typed-output-parquet.md#top) — es la única forma de obtenerlo. El archivo aparece solo cuando la corrida termina: se escribe como `<path>.partial` y se renombra, así que una corrida que falla deja intacto el archivo existente y no crea ninguno |
 | `--seed <seed>`         | Sobrescribe el `seed` de `<env>`                                                                                                                                                                                                                                                                                                                                                 |
-| `--count <n>`           | Sobrescribe el `count` de `<env>` — un entero no negativo, solo dígitos                                                                                                                                                                                                                                                                                                          |
+| `--count <n>`           | Sobrescribe el `count` de `<env>` — un entero no negativo, solo dígitos, hasta 2147483647                                                                                                                                                                                                                                                                                                          |
 | `--locale <loc>`        | Sobrescribe el locale (por omisión `en`)                                                                                                                                                                                                                                                                                                                                         |
 | `--now <date>`          | Fija el reloj que leen `today`, `now` y `b_day`                                                                                                                                                                                                                                                                                                                                  |
 | `--data-path <dir>`     | Agrega una carpeta de datos para `@data/…` (repetible)                                                                                                                                                                                                                                                                                                                           |
@@ -211,7 +211,7 @@ sin preguntarle al sistema de archivos por la hora de modificación.
 
 Cada refresco escribe `<output>.progress.tmp` y lo renombra sobre `<output>.progress`, así
 que un lector nunca alcanza un archivo a medio escribir. El `.tmp` queda visible junto a la
-salida mientras dura la corrida. `tdcv2 format -w` hace lo mismo con `<file>.tmp`.
+salida mientras dura la corrida. `tdcv2 format -w` hace lo mismo con `<file>.partial`.
 
 La primera escritura es `{"phase":"starting"}`, antes de que el trabajo tenga un número que
 informar. Está ahí para que el archivo EXISTA desde el primer momento: quien no encuentra
@@ -348,6 +348,11 @@ tdcv2 format -w demo.tdc     # reescribe el archivo en su lugar (-w / --write)
 
 Formatear **nunca cambia** lo que genera un config. Un error de sintaxis se muestra y el
 archivo queda intacto (código de salida 1). Toma un archivo por vez.
+
+`-w` escribe el texto nuevo entero junto al archivo y después lo pone en su lugar, así que una
+ejecución interrumpida deja el anterior. El archivo conserva sus permisos, y un enlace sigue
+siendo un enlace: se reescribe el archivo al que apunta. Una fila de `<map>` que el formateador
+no puede leer queda como está.
 
 ## Códigos de salida
 

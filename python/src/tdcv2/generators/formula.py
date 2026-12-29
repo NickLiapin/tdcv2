@@ -22,7 +22,7 @@ from ..expr import as_value
 from ..lib import numbers
 from .accumulate import round_text
 
-_NUMERIC = re.compile(r"^\s*[+-]?(\d+(?:\.\d*)?|\.\d+)([eE][+-]?\d+)?\s*$")
+_NUMERIC = re.compile(r"^\s*[+-]?([0-9]+(?:\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\s*$")
 
 
 class FormulaError(ValueError):
@@ -56,7 +56,7 @@ def decimals_of(attrs: dict[str, str]) -> int | None:
     if not raw:
         return None
     try:
-        value = int(raw)
+        value = numbers.whole(raw)
     except ValueError as err:
         raise FormulaError(f'decimals="{raw}" is not a whole number from 0 to 10') from err
     if value < 0 or value > 10:
@@ -73,6 +73,8 @@ def render(value: object, decimals: int | None, read: ColumnsRead | None = None)
     and the refusal names the column that held the text, because the scope recorded what the
     expression actually read.
     """
+    if value is None:
+        return ""
     if isinstance(value, bool):
         return "true" if value else "false"
     if isinstance(value, (int, float)):
@@ -88,8 +90,8 @@ def render(value: object, decimals: int | None, read: ColumnsRead | None = None)
             )
         if number in (float("inf"), float("-inf")):
             raise FormulaError(
-                "the expression answers infinity — a division by zero, or a number too large "
-                "to hold"
+                f"the expression is {numbers.to_text(number)} — a division by zero, the logarithm "
+                "of zero, or a value past the range a number can hold"
             )
         if isinstance(value, int):
             return str(value) if decimals is None else round_text(str(value), decimals)

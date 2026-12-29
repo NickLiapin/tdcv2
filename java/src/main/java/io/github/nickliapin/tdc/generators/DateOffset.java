@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.generators;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.date.Calendar;
 import io.github.nickliapin.tdc.date.DateFormatter;
 import io.github.nickliapin.tdc.date.DateParse;
@@ -54,7 +55,7 @@ public final class DateOffset {
   /** The column this date is measured from, or {@code ""} when the generator did not say. */
   public static String sourceOf(Map<String, String> attrs) {
     String of = attrs.get("of");
-    return of == null ? "" : of.trim();
+    return of == null ? "" : Whitespace.trim(of);
   }
 
   /** True when this {@code <gen type="date">} is an offset rather than a draw. */
@@ -101,7 +102,7 @@ public final class DateOffset {
     }
 
     String format = attrs.get("format");
-    format = format == null || format.trim().isEmpty() ? "L" : format.trim();
+    format = format == null || Whitespace.trim(format).isEmpty() ? "L" : Whitespace.trim(format);
     // Its own `local=` first, as on any other date: the offset is a date this column prints, and
     // the language it prints in is the column's to choose, not the environment's.
     String printIn = attrs.getOrDefault("local", locale);
@@ -111,7 +112,7 @@ public final class DateOffset {
 
     for (int i = 0; i < count; i++) {
       String text = i < source.length ? source[i] : null;
-      if (text == null || text.trim().isEmpty()) {
+      if (text == null || Whitespace.trim(text).isEmpty()) {
         continue;
       }
       PlainDateTime start = startOfRow(name, attrs, instants, i, text);
@@ -174,7 +175,7 @@ public final class DateOffset {
     DateStep.ColumnOffset byColumn =
         parsed.ok() ? null : DateStep.parseColumnOffset(attrs.get("plus"));
     String rawFormat = attrs.get("format");
-    String format = rawFormat == null || rawFormat.trim().isEmpty() ? "L" : rawFormat.trim();
+    String format = rawFormat == null || Whitespace.trim(rawFormat).isEmpty() ? "L" : Whitespace.trim(rawFormat);
     String printIn = attrs.getOrDefault("local", locale);
     // One immutable record, so a reader on another thread sees a whole answer or misses.
     record Landed(int row, PlainDateTime at) {}
@@ -219,7 +220,7 @@ public final class DateOffset {
       return null;
     }
     String from = valueAt.apply(of, i);
-    if (from == null || from.trim().isEmpty()) {
+    if (from == null || Whitespace.trim(from).isEmpty()) {
       return null;
     }
     PlainDateTime start = startOfRow(name, attrs, instantsOf.apply(of), i, from);
@@ -284,7 +285,7 @@ public final class DateOffset {
    */
   public static Long stepsFromColumn(
       String name, DateStep.ColumnOffset offset, String cell, int i) {
-    String text = cell == null ? "" : cell.trim();
+    String text = cell == null ? "" : Whitespace.trim(cell);
     if (text.isEmpty()) {
       return null;
     }
@@ -350,7 +351,7 @@ public final class DateOffset {
       return kept == NO_DATE ? null : Calendar.fromEpochMillis(kept);
     }
     try {
-      return DateParse.dateTime(text.trim()).value();
+      return DateParse.dateTime(Whitespace.trim(text)).value();
     } catch (RuntimeException error) {
       throw new DateOffsetException(
           "date offset (\""

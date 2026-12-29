@@ -172,20 +172,20 @@ public final class Interpolate {
    */
   private static Reference parseReference(String raw) {
     String[] parts = raw.split("\\|", -1);
-    String name = parts[0].trim();
+    String name = Whitespace.trim(parts[0]);
     List<Filter> filters = new ArrayList<>();
     for (int i = 1; i < parts.length; i++) {
       String piece = parts[i];
       int colon = piece.indexOf(':');
       if (colon < 0) {
-        String kind = piece.trim();
+        String kind = Whitespace.trim(piece);
         if (!kind.isEmpty()) {
           filters.add(new Filter(kind, null));
         }
       } else {
-        String kind = piece.substring(0, colon).trim();
+        String kind = Whitespace.trim(piece.substring(0, colon));
         if (!kind.isEmpty()) {
-          filters.add(new Filter(kind, piece.substring(colon + 1).trim()));
+          filters.add(new Filter(kind, Whitespace.trim(piece.substring(colon + 1))));
         }
       }
     }

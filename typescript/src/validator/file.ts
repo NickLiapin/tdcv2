@@ -25,6 +25,7 @@ import { extractAttrs } from '../processor/walk.js';
 import { patternGenForGen } from '../sequence/pattern-source.js';
 import { checkGenPattern } from './pattern.js';
 import { checkSequentialDropsPercent } from './text.js';
+import { checkDecimalsAttr } from './decimals.js';
 
 export interface FileValidationContext {
   readonly diagnostics: Diagnostic[];
@@ -361,6 +362,8 @@ function checkQuantileRead(
   }
 
   if (read !== 'quantile') return;
+
+  checkDecimalsAttr(attrs, attrMap, diagnostics);
 
   for (const [name, why] of [
     [

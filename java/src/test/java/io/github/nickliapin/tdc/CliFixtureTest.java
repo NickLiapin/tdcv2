@@ -123,6 +123,20 @@ class CliFixtureTest {
         Files.writeString(target, body, StandardCharsets.UTF_8);
       }
     }
+    for (String name : names(testCase, "latin1")) {
+      Files.writeString(
+          dir.resolve(name),
+          testCase.get("latin1").get(name).asText(),
+          StandardCharsets.ISO_8859_1);
+    }
+    for (String name : names(testCase, "links")) {
+      Files.createSymbolicLink(
+          dir.resolve(name), Path.of(testCase.get("links").get(name).asText()));
+    }
+    for (String name : names(testCase, "modes")) {
+      int mode = Integer.parseInt(testCase.get("modes").get(name).asText(), 8);
+      Files.setAttribute(dir.resolve(name), "unix:mode", mode);
+    }
 
     List<String> argv = new ArrayList<>();
     for (JsonNode arg : testCase.get("argv")) {
@@ -209,10 +223,24 @@ class CliFixtureTest {
         }
       }
     }
+    for (String name : names(testCase, "links")) {
+      assertTrue(Files.isSymbolicLink(dir.resolve(name)), name + " must stay a link");
+    }
+    for (String name : names(testCase, "modes")) {
+      int mode = (Integer) Files.getAttribute(dir.resolve(name), "unix:mode") & 0777;
+      assertEquals(testCase.get("modes").get(name).asText(), Integer.toOctalString(mode), name);
+    }
     for (JsonNode absent : testCase.path("absent")) {
       assertTrue(
           !Files.exists(dir.resolve(absent.asText())), absent.asText() + " must not exist");
     }
+  }
+
+  /** The file names a case lists under {@code key}. */
+  private static List<String> names(JsonNode testCase, String key) {
+    List<String> names = new ArrayList<>();
+    testCase.path(key).fieldNames().forEachRemaining(names::add);
+    return names;
   }
 
   /** What the CLI said, with the paths and line ends of Windows as the other systems have them. */

@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.generators;
 
+import io.github.nickliapin.tdc.lib.Numbers;
 import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.prng.Random;
 import io.github.nickliapin.tdc.unicode.Alphabets;
@@ -241,7 +242,7 @@ public final class RegexGen {
     }
     int value;
     try {
-      value = Integer.parseInt(raw.trim());
+      value = Numbers.whole(raw);
     } catch (NumberFormatException e) {
       throw new IllegalArgumentException(
           "regex_max_length must be a positive integer, got \"" + raw + "\"");

@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.packs;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.expr.Evaluate;
 import io.github.nickliapin.tdc.generators.FileGen;
 import java.io.UncheckedIOException;
@@ -91,10 +92,10 @@ final class PackEntryReader {
     }
     try {
       String weight = read.key("weight");
-      if (weight == null || weight.isBlank()) {
+      if (weight == null || Whitespace.trim(weight).isEmpty()) {
         return DataPacks.Entry.list(address, FileGen.valuesOf(path, attrs));
       }
-      attrs.put("weight", weight.trim());
+      attrs.put("weight", Whitespace.trim(weight));
       FileGen.Weighted weighted = FileGen.weightedValuesOf(path, attrs);
       return new DataPacks.Entry(
           weighted.values(), weighted.percents(), weighted.weights(), null, address, null, null);

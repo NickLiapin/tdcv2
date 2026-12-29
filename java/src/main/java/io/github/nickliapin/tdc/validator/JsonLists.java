@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.validator;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.generators.Repeat;
 import io.github.nickliapin.tdc.parser.generated.TDCParser;
 import java.util.ArrayList;
@@ -37,7 +38,7 @@ final class JsonLists {
       if (!"line".equals(tag) && !"group".equals(tag)) {
         continue;
       }
-      String each = attributes(item.attr()).getOrDefault("each", "").trim();
+      String each = Whitespace.trim(attributes(item.attr()).getOrDefault("each", ""));
       if (!each.isEmpty()) {
         out.add(each);
       }
@@ -66,7 +67,7 @@ final class JsonLists {
       if (!"pool".equals(pool.name.getText())) {
         continue;
       }
-      String poolName = attributes(pool.attr()).getOrDefault("name", "").trim();
+      String poolName = Whitespace.trim(attributes(pool.attr()).getOrDefault("name", ""));
       if (poolName.isEmpty()) {
         continue;
       }
@@ -94,7 +95,7 @@ final class JsonLists {
     Matcher m = INTERP_REF.matcher(text);
     while (m.find()) {
       String[] pieces = m.group(1).split("\\|", -1);
-      String name = pieces[0].trim();
+      String name = Whitespace.trim(pieces[0]);
       String separator = lists.get(name);
       if (separator == null || walked.contains(name)) {
         continue;
@@ -105,12 +106,12 @@ final class JsonLists {
         if (!(colon < 0 ? piece : piece.substring(0, colon)).trim().equals("json")) {
           continue;
         }
-        String arg = colon < 0 ? null : piece.substring(colon + 1).trim();
+        String arg = colon < 0 ? null : Whitespace.trim(piece.substring(colon + 1));
         // `json:` with nothing after it is TDC273's to report, and one complaint is enough.
         if ("".equals(arg)) {
           continue;
         }
-        String want = separator.trim();
+        String want = Whitespace.trim(separator);
         if (want.equals(arg)) {
           continue;
         }
@@ -137,7 +138,7 @@ final class JsonLists {
    * named after the colon.
    */
   private static boolean writable(String separator) {
-    return !separator.trim().isEmpty() && !separator.contains("|") && !separator.contains("}");
+    return !Whitespace.trim(separator).isEmpty() && !separator.contains("|") && !separator.contains("}");
   }
 
   private static Map<String, String> listsOf(
@@ -145,7 +146,7 @@ final class JsonLists {
       Map<String, Map<String, String>> poolLists) {
     Map<String, String> own = new LinkedHashMap<>();
     for (TDCParser.OpenCloseElementContext seq : sequences) {
-      String name = attributes(seq.attr()).getOrDefault("name", "").trim();
+      String name = Whitespace.trim(attributes(seq.attr()).getOrDefault("name", ""));
       List<Map<String, String>> gens = new ArrayList<>();
       for (TDCParser.ElementContext child : elements(seq)) {
         if (child.selfClosingElement() != null
@@ -160,11 +161,11 @@ final class JsonLists {
         continue;
       }
       Map<String, String> gen = gens.get(0);
-      if (!gen.getOrDefault("repeat", "").trim().isEmpty()) {
+      if (!Whitespace.trim(gen.getOrDefault("repeat", "")).isEmpty()) {
         own.put(name, gen.getOrDefault("separator", Repeat.DEFAULT_SEPARATOR));
       } else if ("pool".equals(gen.get("type"))) {
         // A record drawn from another pool carries that pool's lists one level down.
-        Map<String, String> other = poolLists.get(gen.getOrDefault("value", "").trim());
+        Map<String, String> other = poolLists.get(Whitespace.trim(gen.getOrDefault("value", "")));
         if (other != null) {
           for (Map.Entry<String, String> entry : other.entrySet()) {
             own.put(name + "." + entry.getKey(), entry.getValue());

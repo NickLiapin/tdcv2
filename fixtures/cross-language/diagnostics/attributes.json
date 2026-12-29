@@ -303,11 +303,11 @@
       "expected": ["error TDC015 1:95"]
     },
     {
-      "name": "percent-is-deliberately-not-owned",
-      "demonstrates": "",
-      "description": "The line the ownership table must not cross. Only text and number read percent= as a share of their own values, yet the engine routes ANY generator carrying it through the share machinery, and both shapes below validate today. Owning the name would refuse them.",
+      "name": "percent-on-types-without-a-list",
+      "demonstrates": "TDC015",
+      "description": "percent= shares out the values of a list, which only text and number have. On two patterns it used to share the generators out, and that is what mix is for",
       "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"regex\" value=\"[a-z]{3}\" percent=\"70\"/><gen type=\"regex\" value=\"[0-9]{3}\"/></sequence></env><block><line><data>${{G}}</data></line></block></tdc>",
-      "expected": []
+      "expected": ["error TDC015 1:103"]
     },
     {
       "name": "row-link-with-mixed-order",
@@ -663,6 +663,59 @@
       "description": "A per-row pool's members see the row as it stands, compound fields (X.f) included: a condition reading one is valid.",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"X\"><gen name=\"f\" type=\"number\" value=\"1..9\"/><gen name=\"g\" type=\"number\" value=\"1..9\"/></sequence><pool name=\"L\" per=\"row\" count=\"2\"><sequence name=\"s\"><gen if=\"X.f > 3\" type=\"text\" value=\"a\"/><gen type=\"text\" value=\"b\"/></sequence></pool></env><block><line><data>x</data></line></block></tdc>",
       "expected": []
+    },
+    {
+      "name": "shares-on-a-date",
+      "demonstrates": "TDC015",
+      "description": "percent= shares a list of values out. A date has none, and the attribute used to be read by nobody",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" format=\"YYYY-MM-DD\" percent=\"50,50\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:136"]
+    },
+    {
+      "name": "shares-on-an-increment",
+      "demonstrates": "TDC015",
+      "description": "A counter has no list to share out",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"increment\" value=\"1\" percent=\"50,50\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:100"]
+    },
+    {
+      "name": "shares-on-a-regex",
+      "demonstrates": "TDC015",
+      "description": "A pattern has no list to share out: shares inside one belong to advanced_regex",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"regex\" value=\"[ab]{3}\" percent=\"50,50\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:102"]
+    },
+    {
+      "name": "shares-on-a-file",
+      "demonstrates": "TDC015",
+      "description": "A file keeps its shares in a column of its own, named by weight=",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"people.csv\" column=\"name\" percent=\"50,50\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:116"],
+      "dataPath": "data"
+    },
+    {
+      "name": "decimals-of-a-quantile-file",
+      "demonstrates": "TDC316",
+      "description": "The places of a measured value are checked before the run, as everywhere else",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"sample-ages.txt\" read=\"quantile\" decimals=\"1.5\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC316 1:124"],
+      "dataPath": "data"
+    },
+    {
+      "name": "a-column-past-every-file",
+      "demonstrates": "TDC062",
+      "description": "A column number too long for an integer is past the last column like any other",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"people.csv\" column=\"99999999999999999999\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC062 1:101"],
+      "dataPath": "data"
+    },
+    {
+      "name": "a-delimiter-of-an-emoji",
+      "demonstrates": "TDC062",
+      "description": "A delimiter is one character of the basic plane",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"file\" src=\"people.csv\" column=\"1\" delimiter=\"😀\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC062 1:101"],
+      "dataPath": "data"
     }
   ]
 }

@@ -12,6 +12,7 @@
  */
 
 import { multiplyText } from '../sequence/accumulate.js';
+import { plainNumber } from '../lib/plain-number.js';
 
 export interface AnomalySpec {
   /** Probability in [0, 1] a value becomes an outlier. */
@@ -26,13 +27,13 @@ const DEFAULT_FACTOR = 10;
 export function parseAnomaly(attrs: Record<string, string | undefined>): AnomalySpec | undefined {
   const raw = attrs['anomaly'];
   if (raw === undefined || raw.trim() === '') return undefined;
-  const p = Number(raw);
+  const p = plainNumber(raw);
   if (!Number.isFinite(p) || p < 0 || p > 1) {
     throw new Error(`anomaly: probability "${raw}" must be a number in [0, 1]`);
   }
   const factorRaw = attrs['anomaly_factor'];
   const factor =
-    factorRaw === undefined || factorRaw.trim() === '' ? DEFAULT_FACTOR : Number(factorRaw);
+    factorRaw === undefined || factorRaw.trim() === '' ? DEFAULT_FACTOR : plainNumber(factorRaw);
   if (!Number.isFinite(factor)) {
     throw new Error(`anomaly: anomaly_factor "${factorRaw ?? ''}" must be a number`);
   }

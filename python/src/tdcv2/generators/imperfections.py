@@ -230,7 +230,7 @@ def _keep_shape(original: str, factor: float) -> str:
 
 def _probability(raw: str, label: str) -> float:
     try:
-        p = float(raw.strip())
+        p = numbers.decimal(raw)
     except ValueError:
         raise ValueError(f'{label}: probability "{raw}" must be a number in [0, 1]') from None
     if not math.isfinite(p) or p < 0 or p > 1:

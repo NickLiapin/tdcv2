@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.output;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.generators.Accumulate;
 import io.github.nickliapin.tdc.generators.Counter;
 import io.github.nickliapin.tdc.generators.Imperfections;
@@ -88,7 +89,7 @@ public final class Columns {
     }
     String prefix = inject.substring(0, marker);
     String suffix = inject.substring(marker + 1);
-    String text = template.trim();
+    String text = Whitespace.trim(template);
     if (!text.startsWith(prefix) || !text.endsWith(suffix)) {
       return null;
     }
@@ -97,7 +98,7 @@ public final class Columns {
     if (inner.isEmpty() || inner.contains(prefix) || inner.contains("|")) {
       return null;
     }
-    return inner.trim();
+    return Whitespace.trim(inner);
   }
 
   /**
@@ -174,7 +175,7 @@ public final class Columns {
         if (decimals(gen) > 0) {
           return "double";
         }
-        String op = gen.attrs().getOrDefault("op", "").trim();
+        String op = Whitespace.trim(gen.attrs().getOrDefault("op", ""));
         if ("count".equals(op)) {
           return "int64";
         }
@@ -202,7 +203,7 @@ public final class Columns {
         // Which number is decided by the config alone, because this layer never opens the file.
         // `decimals="0"` is the one declaration that promises whole values; without it the
         // precision comes from the source and may be fractional, so the safe answer is a double.
-        if (!"quantile".equals(gen.attrs().getOrDefault("read", "").trim())) {
+        if (!"quantile".equals(Whitespace.trim(gen.attrs().getOrDefault("read", "")))) {
           return null;
         }
         Integer places = declaredDecimals(gen);
@@ -292,7 +293,7 @@ public final class Columns {
   }
 
   private static boolean repeats(Config.Gen gen) {
-    return gen != null && !gen.attr("repeat", "").isBlank();
+    return gen != null && !Whitespace.trim(gen.attr("repeat", "")).isEmpty();
   }
 
   /** Refuse a duplicate name before anything is written — two columns cannot share one. */
@@ -313,7 +314,7 @@ public final class Columns {
    * is whole only when it declared zero.
    */
   private static Integer declaredDecimals(Config.Gen gen) {
-    String raw = gen.attrs().getOrDefault("decimals", "").trim();
+    String raw = Whitespace.trim(gen.attrs().getOrDefault("decimals", ""));
     if (raw.isEmpty()) {
       return null;
     }
@@ -327,7 +328,7 @@ public final class Columns {
   /** The type of a total or a statistic that keeps its source's own: a number, or not told. */
   private static String numericKind(
       Config.Gen gen, List<Config.SequenceSpec> specs, boolean keepZeros) {
-    String source = gen.attrs().getOrDefault("of", "").trim();
+    String source = Whitespace.trim(gen.attrs().getOrDefault("of", ""));
     String kind = source.isEmpty() ? null : kindOf(source, specs, keepZeros);
     return "int64".equals(kind) || "double".equals(kind) ? kind : null;
   }

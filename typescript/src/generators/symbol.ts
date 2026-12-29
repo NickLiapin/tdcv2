@@ -21,6 +21,7 @@ import { randomPick } from '../prng/random.js';
 import { ALPHABET_NAMES, resolveAlphabetChars } from '../unicode/alphabets.js';
 
 import type { Generator } from './generator.js';
+import { plainWhole } from '../lib/plain-number.js';
 
 export const DEFAULT_SYMBOL_LENGTH = 1;
 export const MAX_SYMBOL_LENGTH = 1024;
@@ -53,7 +54,7 @@ export function parseSymbolLength(
   fallback = DEFAULT_SYMBOL_LENGTH,
 ): number {
   if (raw === undefined) return fallback;
-  const value = typeof raw === 'number' ? raw : Number(raw.trim());
+  const value = typeof raw === 'number' ? raw : plainWhole(raw);
   if (!Number.isSafeInteger(value) || value <= 0 || value > MAX_SYMBOL_LENGTH) {
     throw new SymbolGeneratorError(
       `symbol length must be an integer from 1 to ${String(MAX_SYMBOL_LENGTH)}, got "${String(raw)}"`,

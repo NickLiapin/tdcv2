@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.generators;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.lib.Numbers;
 import io.github.nickliapin.tdc.prng.Prng;
@@ -1156,7 +1157,7 @@ public final class AdvancedRegexGen {
             "conditional branch \"" + raw + "\" must read a group: name=value, or \"*\" for "
                 + "every other row");
       }
-      String name = raw.substring(0, split).trim();
+      String name = Whitespace.trim(raw.substring(0, split));
       Integer capture = groupNames.get(name);
       if (capture == null) {
         // Declared LATER is the same as not declared at all here: the pattern is generated left

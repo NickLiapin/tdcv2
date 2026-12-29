@@ -276,9 +276,9 @@ public sealed partial class Validator
             // How a drawing is read — as a curve or as a density.
             ["mode"] = Set("pattern"),
 
-            // percent= is deliberately ABSENT: only text and number read it as a share of
-            // their own values, but the engine routes ANY generator carrying it through the
-            // share machinery.
+            // A share of the generator's own list: the values of a text, the lengths of a number.
+            // The shares of a <mix> stand on the <mix> itself, so no other type has a use for it.
+            ["percent"] = Set("number", "text"),
 
             // The legacy two-date span, read by the date generator and by the `date.range` builtin
             // template. On a number it is the wrong word for value="10..99" — and silently gave
@@ -668,7 +668,7 @@ public sealed partial class Validator
         new(@"\$\{\{([^}]+)}}", RegexOptions.Compiled);
 
     private static readonly Regex VersionText =
-        new(@"^\d+(?:\.\d+)*$", RegexOptions.Compiled);
+        new(@"^[0-9]+(?:\.[0-9]+)*$", RegexOptions.Compiled);
 
     private readonly List<Diagnostic> _diagnostics = new();
     private readonly string? _baseDir;
@@ -4884,6 +4884,8 @@ public sealed partial class Validator
             return;
         }
 
+        CheckDecimalsAttr(gen, attrs);
+
         foreach ((string name, string why, string hint) in new[]
         {
             ("weight",
@@ -5929,12 +5931,13 @@ public sealed partial class Validator
             if (inner.name.Text == "case")
             {
                 entries++;
-                if (Attributes(inner.attr()).TryGetValue("is", out string? keys))
+                // An empty key matches nothing: a row whose subject is blank goes to <default>.
+                string? keys = Attributes(inner.attr()).GetValueOrDefault("is");
+                if (!string.IsNullOrWhiteSpace(keys))
                 {
                     CheckCaseKeysReachable(inner, keys, subjectValues);
                 }
-
-                if (string.IsNullOrWhiteSpace(Attributes(inner.attr()).GetValueOrDefault("is")))
+                else
                 {
                     Error(
                         "TDC137", "<case> inside <switch> is missing a required \"is\" attribute",
@@ -6759,7 +6762,7 @@ public sealed partial class Validator
     /// <summary>The text as a number, or NaN — the same reading the generators apply.</summary>
     private static double AsNumber(string raw) =>
         double.TryParse(
-            raw, System.Globalization.NumberStyles.Float,
+            raw.Trim(), System.Globalization.NumberStyles.Float,
             System.Globalization.CultureInfo.InvariantCulture, out double value)
             ? value
             : double.NaN;
@@ -8003,9 +8006,23 @@ public sealed partial class Validator
             return;
         }
 
-        int limit = attrs.TryGetValue("regex_max_length", out string? own)
-            ? SafeMaxLength(own)
-            : _documentRegexMaxLength;
+        int limit = _documentRegexMaxLength;
+        if (type is "regex" or "advanced_regex"
+            && attrs.TryGetValue("regex_max_length", out string? own))
+        {
+            try
+            {
+                limit = RegexGen.ParseMaxLength(own);
+            }
+            catch (ArgumentException e)
+            {
+                (int line, int column) = At(gen, "regex_max_length");
+                Error(
+                    "TDC096", e.Message, "Use a positive integer, e.g. regex_max_length=\"64\".",
+                    line, column);
+                return;
+            }
+        }
 
         if (type == "regex")
         {
@@ -8051,6 +8068,7 @@ public sealed partial class Validator
             + "alphabet=\"cyrillic.ru.letters\". Known: "
             + Candidates(Checks.AlphabetNames(), 8) + ".";
 
+        int before = _diagnostics.Count;
         if (hasValue && hasAlphabet)
         {
             (int line, int column) = At(gen, "value");
@@ -8060,10 +8078,8 @@ public sealed partial class Validator
                 "Use `value=\"[a-z]\"` for an inline set, or `alphabet=\"cyrillic.ru.letters\"` "
                 + "for a named one.",
                 line, column);
-            return;
         }
-
-        if (!hasValue && !hasAlphabet)
+        else if (!hasValue && !hasAlphabet)
         {
             // Neither an inline set nor a named one: there is nothing to draw a character from, and
             // the generator would produce empty strings for the whole run.
@@ -8071,15 +8087,77 @@ public sealed partial class Validator
                 "TDC098",
                 "<gen type=\"symbol\"> requires a \"value\" (inline set) or \"alphabet\" (named)",
                 hint, Line(gen), Column(gen));
+        }
+        else if (hasAlphabet && !Checks.IsKnownAlphabet(alphabet!))
+        {
+            (int line, int column) = At(gen, "alphabet");
+            ErrorNear(
+                "TDC099", $"unknown alphabet \"{alphabet}\"",
+                "Known alphabets: " + Candidates(Checks.AlphabetNames(), 6) + ".",
+                line, column, Diagnostic.ClosestMatch(alphabet!, Checks.AlphabetNames()));
+        }
+        else if (hasValue)
+        {
+            CheckCharacters(gen, "value", value, "", "abcd");
+        }
+
+        CheckCharacters(gen, "include", attrs.GetValueOrDefault("include"), "symbol include: ", "xyz");
+        CheckCharacters(gen, "exclude", attrs.GetValueOrDefault("exclude"), "symbol exclude: ", "xyz");
+
+        // What is left to draw from, asked only of a generator nothing above has complained of.
+        if (_diagnostics.Count == before)
+        {
+            try
+            {
+                SymbolGen.ResolveChars(attrs);
+            }
+            catch (ArgumentException e)
+            {
+                Error(
+                    "TDC099", e.Message, "Make sure include/exclude do not remove every character.",
+                    Line(gen), Column(gen));
+            }
+        }
+
+        try
+        {
+            SymbolGen.ParseLength(attrs.GetValueOrDefault("length"));
+        }
+        catch (ArgumentException e)
+        {
+            (int line, int column) = At(gen, "length");
+            Error(
+                "TDC099", e.Message, "Use a positive integer length, e.g. length=\"8\".",
+                line, column);
+        }
+    }
+
+    /// <summary><c>value=</c>, <c>include=</c> and <c>exclude=</c> name characters in one spelling.</summary>
+    private void CheckCharacters(
+        TDCParser.SelfClosingElementContext gen, string name, string? raw, string label,
+        string example)
+    {
+        if (string.IsNullOrEmpty(raw))
+        {
             return;
         }
 
-        if (hasAlphabet && !Checks.IsKnownAlphabet(alphabet!))
+        (int line, int column) = At(gen, name);
+        try
         {
-            (int line, int column) = At(gen, "alphabet");
+            if (Unicode.CharSet.Parse(raw).Count == 0 && name == "value")
+            {
+                Error(
+                    "TDC099", $"symbol value \"{raw}\" produces an empty character set",
+                    "Provide at least one character, e.g. value=\"abc\" or value=\"[a-z]\".",
+                    line, column);
+            }
+        }
+        catch (ArgumentException e)
+        {
             Error(
-                "TDC099", $"unknown alphabet \"{alphabet}\"",
-                "Known alphabets: " + Candidates(Checks.AlphabetNames(), 6) + ".",
+                "TDC099", label + e.Message,
+                $"Ranges look like \"[a-z]\"; literals are written directly, e.g. \"{example}\".",
                 line, column);
         }
     }
@@ -8912,7 +8990,7 @@ public sealed partial class Validator
         CheckDateFormat(gen, attrs);
 
         string? local = attrs.GetValueOrDefault("local");
-        if (!string.IsNullOrWhiteSpace(local) && !Checks.IsKnownDateLocale(local))
+        if (local is not null && !Checks.IsKnownDateLocale(local))
         {
             (int line, int column) = At(gen, "local");
             ErrorNear(
@@ -10346,18 +10424,6 @@ public sealed partial class Validator
 
     /// <summary>How many entries a comma-separated attribute holds.</summary>
     private static int SplitCount(string value) => value.Split(',').Length;
-
-    private int SafeMaxLength(string raw)
-    {
-        try
-        {
-            return RegexGen.ParseMaxLength(raw);
-        }
-        catch (ArgumentException)
-        {
-            return _documentRegexMaxLength;
-        }
-    }
 
     private void CheckWeight(
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs,

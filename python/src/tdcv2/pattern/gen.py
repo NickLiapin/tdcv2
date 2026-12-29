@@ -178,7 +178,7 @@ def parse_ink_threshold(attrs: dict[str, str]) -> float:
     raw = attrs.get("ink_threshold")
     if raw is None or not raw.strip():
         return 0.5
-    value = numbers.parse(raw)
+    value = numbers.plain_number(raw)
     if value != value or value <= 0 or value >= 1:
         raise ValueError('pattern: "ink_threshold" must be a number strictly between 0 and 1')
     return value

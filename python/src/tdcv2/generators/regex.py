@@ -20,6 +20,7 @@ import functools
 import re
 from dataclasses import dataclass
 
+from ..lib import numbers
 from ..prng import rand
 from ..prng.prng import Sfc32
 from ..unicode import alphabets
@@ -216,7 +217,7 @@ def parse_max_length(raw: str | None) -> int:
     if raw is None:
         return DEFAULT_MAX_LENGTH
     try:
-        value = int(raw.strip())
+        value = numbers.whole(raw)
     except ValueError:
         raise ValueError(f'regex_max_length must be a positive integer, got "{raw}"') from None
     if value <= 0:

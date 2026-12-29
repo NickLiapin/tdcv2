@@ -335,12 +335,7 @@ function walk(node: JsepNode, scope: ExprScope, prev?: PrevScope): unknown {
     }
     case 'CallExpression': {
       const call = node as jsep.CallExpression;
-      // Only a bare name may be called: `abs(x)`, never `obj.method(x)` or the
-      // result of an expression. The validator says the same thing earlier and
-      // with a position; this keeps the evaluator honest on its own.
-      if (call.callee.type !== 'Identifier') {
-        throw new Error('only a plain function name can be called');
-      }
+      // Only a bare name reads as a call: `obj.method(x)` is two expressions side by side.
       const name = (call.callee as jsep.Identifier).name;
       /*
        * `prev` is not an ordinary function and cannot be one.

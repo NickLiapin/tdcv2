@@ -277,8 +277,8 @@ def _lower_bound(cumulative: tuple[float, ...], u: float) -> int:
 def _decimals(raw: str | None) -> int:
     if raw is None or not raw.strip():
         return 0
-    n = numbers.parse(raw)
-    if n != n or n != int(n) or n < 0 or n > 10:
+    n = numbers.plain_whole(raw)
+    if n != n or n < 0 or n > 10:
         raise ValueError(
             f'distribution: "decimals" must be a whole number from 0 to 10 (got "{raw}")'
         )
@@ -288,7 +288,7 @@ def _decimals(raw: str | None) -> int:
 def _optional(raw: str | None, label: str) -> float | None:
     if raw is None or not raw.strip():
         return None
-    n = numbers.parse(raw)
+    n = numbers.plain_number(raw)
     if n != n or n in (float("inf"), float("-inf")):
         raise ValueError(f'distribution: "{label}" must be a number (got "{raw}")')
     return n
@@ -296,7 +296,7 @@ def _optional(raw: str | None, label: str) -> float | None:
 
 def _required(attrs: dict[str, str], key: str, dist: str | None) -> float:
     raw = attrs.get(key)
-    n = float("nan") if raw is None or not raw.strip() else numbers.parse(raw)
+    n = float("nan") if raw is None or not raw.strip() else numbers.plain_number(raw)
     if n != n or n in (float("inf"), float("-inf")):
         raise ValueError(f'distribution "{dist}": "{key}" is required and must be a number')
     return n

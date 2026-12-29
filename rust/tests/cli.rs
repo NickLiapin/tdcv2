@@ -118,6 +118,7 @@ fn run_case(case: &Value, configs: &Value, name: &str) {
         .then(|| build_registry(&dir.join("registry")));
 
     write_inputs(case, configs, dir, name);
+    prepare(case, dir);
 
     let argv: Vec<String> = case
         .get("argv")
@@ -188,6 +189,7 @@ fn run_case(case: &Value, configs: &Value, name: &str) {
     check(case, "stderr", &stderr, dir, registry.as_deref(), name);
     check_written(case, "wrote", dir, registry.as_deref(), name, true);
     check_written(case, "wroteContains", dir, registry.as_deref(), name, false);
+    check_kept(case, dir, name);
     for relative in case
         .get("absent")
         .and_then(Value::as_array)
@@ -221,6 +223,51 @@ fn write_inputs(case: &Value, configs: &Value, dir: &Path, name: &str) {
             std::fs::create_dir_all(parent).expect("the temp dir is writable");
         }
         std::fs::write(&target, resolve(&text, dir)).expect("the temp dir is writable");
+    }
+}
+
+/// What a case lists under `key`: file names, each with a text.
+fn listed<'a>(case: &'a Value, key: &str) -> Vec<(&'a str, &'a str)> {
+    case.get(key)
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .map(|(name, value)| (name.as_str(), value.as_str().unwrap_or_default()))
+        .collect()
+}
+
+/// The files that are more than their contents: another encoding, a link, permissions.
+fn prepare(case: &Value, dir: &Path) {
+    for (relative, contents) in listed(case, "latin1") {
+        let bytes: Vec<u8> = contents.chars().map(|c| c as u8).collect();
+        std::fs::write(dir.join(relative), bytes).expect("the temp dir is writable");
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{symlink, PermissionsExt};
+        for (relative, target) in listed(case, "links") {
+            symlink(target, dir.join(relative)).expect("the temp dir takes links");
+        }
+        for (relative, mode) in listed(case, "modes") {
+            let mode = u32::from_str_radix(mode, 8).expect("a mode is octal");
+            std::fs::set_permissions(dir.join(relative), std::fs::Permissions::from_mode(mode))
+                .expect("the temp dir takes permissions");
+        }
+    }
+}
+
+/// A link is still a link and a file's permissions are what they were.
+fn check_kept(case: &Value, dir: &Path, name: &str) {
+    for (relative, _) in listed(case, "links") {
+        let there = std::fs::symlink_metadata(dir.join(relative)).expect("the link is there");
+        assert!(there.is_symlink(), "{name}: {relative} must stay a link");
+    }
+    #[cfg(unix)]
+    for (relative, mode) in listed(case, "modes") {
+        use std::os::unix::fs::PermissionsExt;
+        let there = std::fs::metadata(dir.join(relative)).expect("the file is there");
+        let actual = format!("{:o}", there.permissions().mode() & 0o777);
+        assert_eq!(actual, mode, "{name}: {relative}");
     }
 }
 

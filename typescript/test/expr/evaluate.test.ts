@@ -259,7 +259,7 @@ describe('evaluateIf — errors', () => {
 
   it('refuses to call anything but a plain name', () => {
     const reg = registry({ obj: ['x'] });
-    expect(() => evaluateIf('obj.method(1)', reg, 0)).toThrow(/plain function name/);
+    expect(() => evaluateIf('obj.method(1)', reg, 0)).toThrow(/Compound/);
   });
 });
 

@@ -18,6 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import NoReturn
 
+from ..lib import numbers
 from ..prng import rand
 from ..prng.prng import Sfc32
 from . import calendar, parse
@@ -387,7 +388,7 @@ def _age(raw: str | None, fallback: int, name: str) -> int:
     if raw is None:
         return fallback
     try:
-        value = int(raw.strip())
+        value = numbers.whole(raw)
     except ValueError:
         raise DateError(f"date generator: {name} must be an integer from 0 to 150") from None
     if value < 0 or value > 150:

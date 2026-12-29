@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.expr;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -147,22 +148,31 @@ public sealed interface Expr {
     }
     // Nothing at all is not one expression either: the reference's parser reads it as an empty
     // list of expressions, and says so in the words it uses for two side by side.
-    if (source.isBlank()) {
+    if (Whitespace.trim(source).isEmpty()) {
       throw new IllegalArgumentException(NOT_ONE_EXPRESSION);
     }
     Parser parser = new Parser(source);
     Expr result;
     try {
       result = parser.ternary(0);
+      parser.skipSpace();
+      if (!parser.done()) {
+        // More text after a complete expression. Read on, `;` and `,` between them skipped, so
+        // what cannot be read is named: only when the rest reads too is it "not one expression".
+        while (!parser.done()) {
+          if (parser.at(';') || parser.at(',')) {
+            parser.pos++;
+          } else {
+            parser.ternary(0);
+          }
+          parser.skipSpace();
+        }
+        throw new IllegalArgumentException(NOT_ONE_EXPRESSION);
+      }
     } catch (Parser.Unreadable e) {
       // A character no value can start with, said as the reference's parser says it.
       throw new IllegalArgumentException(
           "Unexpected \"" + source.charAt(e.at) + "\" at character " + e.at);
-    }
-    parser.skipSpace();
-    if (!parser.done()) {
-      throw new IllegalArgumentException(
-          NOT_ONE_EXPRESSION);
     }
     return result;
   }
@@ -185,7 +195,7 @@ public sealed interface Expr {
     }
 
     void skipSpace() {
-      while (pos < src.length() && Character.isWhitespace(src.charAt(pos))) {
+      while (pos < src.length() && Whitespace.isSpace(src.charAt(pos))) {
         pos++;
       }
     }
@@ -260,7 +270,7 @@ public sealed interface Expr {
           pos++;
           return new Unary("!", unary());
         }
-        if ((c == '-' || c == '+') && !isNumberStart()) {
+        if (c == '+' || (c == '-' && !isNumberStart())) {
           pos++;
           return new Unary(String.valueOf(c), unary());
         }
@@ -275,13 +285,31 @@ public sealed interface Expr {
       return primary();
     }
 
+    /** 0 to 9: {@code Character.isDigit} also takes the digits of other scripts. */
+    private static boolean isDigit(char c) {
+      return c >= '0' && c <= '9';
+    }
+
+    /**
+     * A letter, {@code _}, {@code $}, or anything outside ASCII that is no space: every script's
+     * letters and the marks written on them, without asking a table of letters that each language
+     * keeps its own edition of.
+     */
+    private static boolean beginsName(char c) {
+      return (c >= 'a' && c <= 'z')
+          || (c >= 'A' && c <= 'Z')
+          || c == '_'
+          || c == '$'
+          || (c >= 0x80 && !Whitespace.isSpace(c));
+    }
+
     private static boolean isWordChar(char c) {
-      return Character.isLetterOrDigit(c) || c == '_' || c == '$';
+      return beginsName(c) || isDigit(c);
     }
 
     /** A leading {@code -} belongs to the number when a digit follows it directly. */
     private boolean isNumberStart() {
-      return pos + 1 < src.length() && Character.isDigit(src.charAt(pos + 1));
+      return pos + 1 < src.length() && isDigit(src.charAt(pos + 1));
     }
 
     /**
@@ -322,31 +350,7 @@ public sealed interface Expr {
 
       if (c == '[') {
         pos++;
-        List<Expr> items = new ArrayList<>();
-        skipSpace();
-        if (!done() && src.charAt(pos) == ']') {
-          pos++;
-          return new Arr(items);
-        }
-        while (true) {
-          items.add(ternary(0));
-          skipSpace();
-          if (done()) {
-            throw new IllegalArgumentException(
-                "if expression: unbalanced brackets in \"" + src + "\"");
-          }
-          if (src.charAt(pos) == ',') {
-            pos++;
-            continue;
-          }
-          if (src.charAt(pos) == ']') {
-            pos++;
-            break;
-          }
-          throw new IllegalArgumentException(
-              "if expression: unbalanced brackets in \"" + src + "\"");
-        }
-        return new Arr(items);
+        return new Arr(listed(']'));
       }
 
       if (c == '(') {
@@ -362,7 +366,7 @@ public sealed interface Expr {
           throw new IllegalArgumentException("Unclosed ( at character " + src.length());
         }
         if (src.charAt(pos) != ')') {
-          throw new IllegalArgumentException("if expression: unbalanced parentheses in \"" + src + "\"");
+          throw new IllegalArgumentException("Expected ) at character " + pos);
         }
         pos++;
         return inner;
@@ -372,41 +376,18 @@ public sealed interface Expr {
         return string(c);
       }
 
-      if (Character.isDigit(c) || (c == '-' && isNumberStart())) {
+      if (isDigit(c) || c == '.' || (c == '-' && isNumberStart())) {
         return number();
       }
 
-      if (Character.isLetter(c) || c == '_' || c == '$') {
+      if (beginsName(c)) {
         Expr value = word();
         skipSpace();
         // A call, but only on a bare name: `abs(x)` and never `obj.method(x)`. The reference
         // restricts it the same way, and the validator says so with a position.
         if (value instanceof Name named && !done() && src.charAt(pos) == '(') {
           pos++;
-          java.util.List<Expr> args = new java.util.ArrayList<>();
-          skipSpace();
-          if (!done() && src.charAt(pos) == ')') {
-            pos++;
-          } else {
-            while (true) {
-              args.add(ternary(0));
-              skipSpace();
-              if (done()) {
-                throw new IllegalArgumentException(
-                    "if expression: unbalanced parentheses in \"" + src + "\"");
-              }
-              if (src.charAt(pos) == ',') {
-                pos++;
-                continue;
-              }
-              if (src.charAt(pos) == ')') {
-                pos++;
-                break;
-              }
-              throw new IllegalArgumentException(
-                  "if expression: unbalanced parentheses in \"" + src + "\"");
-            }
-          }
+          List<Expr> args = listed(')');
           skipSpace();
           return new Call(named.value(), args);
         }
@@ -417,8 +398,7 @@ public sealed interface Expr {
           expression(0);
           skipSpace();
           if (done() || src.charAt(pos) != ']') {
-            throw new IllegalArgumentException(
-                "if expression: unbalanced brackets in \"" + src + "\"");
+            throw new IllegalArgumentException("Unclosed [ at character " + pos);
           }
           pos++;
           skipSpace();
@@ -460,37 +440,93 @@ public sealed interface Expr {
         pos++;
       }
       if (done()) {
-        throw new IllegalArgumentException("if expression: unterminated string in \"" + src + "\"");
+        throw new IllegalArgumentException("Unclosed quote after \"" + out + "\" at character " + pos);
       }
       pos++;
       return new Str(out.toString());
     }
 
+    /** The values up to {@code close}, a comma between every two. */
+    private List<Expr> listed(char close) {
+      List<Expr> values = new ArrayList<>();
+      skipSpace();
+      if (at(close)) {
+        pos++;
+        return values;
+      }
+      while (true) {
+        skipSpace();
+        if (done()) {
+          throw new IllegalArgumentException("Expected " + close + " at character " + pos);
+        }
+        int first = pos;
+        try {
+          values.add(ternary(0));
+        } catch (Unreadable e) {
+          if (e.at != first) {
+            throw e;
+          }
+          throw new IllegalArgumentException(
+              "Unexpected \"" + src.charAt(first) + "\" at character " + first);
+        }
+        skipSpace();
+        if (done()) {
+          throw new IllegalArgumentException("Expected " + close + " at character " + pos);
+        }
+        if (!at(',') && !at(close)) {
+          throw new IllegalArgumentException("Expected comma at character " + pos);
+        }
+        pos++;
+        if (src.charAt(pos - 1) == close) {
+          return values;
+        }
+      }
+    }
+
+    private boolean at(char c) {
+      return pos < src.length() && src.charAt(pos) == c;
+    }
+
+    private void digits() {
+      while (pos < src.length() && isDigit(src.charAt(pos))) {
+        pos++;
+      }
+    }
+
+    /** A number: digits, one point, an exponent. What stands against it has to be no name. */
     private Expr number() {
       int start = pos;
-      if (src.charAt(pos) == '-') {
+      if (at('-')) {
         pos++;
       }
-      while (pos < src.length() && (Character.isDigit(src.charAt(pos)) || src.charAt(pos) == '.')) {
+      int digitsFrom = pos;
+      digits();
+      if (at('.')) {
         pos++;
+        digits();
       }
-      // An exponent is part of the number, not a name glued to it. Without this,
-      // `1e200` lexed as the number 1 followed by the name `e200`, and the parser
-      // reported "unbalanced parentheses" — a message about the wrong thing
-      // entirely.
-      if (pos < src.length() && (src.charAt(pos) == 'e' || src.charAt(pos) == 'E')) {
-        int after = pos + 1;
-        if (after < src.length() && (src.charAt(after) == '+' || src.charAt(after) == '-')) {
-          after++;
+      if (src.substring(digitsFrom, pos).equals(".")) {
+        throw new IllegalArgumentException("Unexpected period at character " + pos);
+      }
+      if (at('e') || at('E')) {
+        pos++;
+        if (at('+') || at('-')) {
+          pos++;
         }
-        // Only take the "e" if a digit follows it; otherwise this is a name
-        // sitting against a number and the caller should see it as one.
-        if (after < src.length() && Character.isDigit(src.charAt(after))) {
-          pos = after;
-          while (pos < src.length() && Character.isDigit(src.charAt(pos))) {
-            pos++;
-          }
+        int exponentFrom = pos;
+        digits();
+        if (pos == exponentFrom) {
+          throw new IllegalArgumentException(
+              "Expected exponent (" + upToHere(digitsFrom) + ") at character " + pos);
         }
+      }
+      if (!done() && beginsName(src.charAt(pos))) {
+        throw new IllegalArgumentException(
+            "Variable names cannot start with a number ("
+                + upToHere(digitsFrom) + ") at character " + pos);
+      }
+      if (at('.')) {
+        throw new IllegalArgumentException("Unexpected period at character " + pos);
       }
       String literal = src.substring(start, pos);
       // Digits and an optional sign, nothing else: a point or an exponent means
@@ -508,6 +544,11 @@ public sealed interface Expr {
         }
       }
       return new Num(Double.parseDouble(literal));
+    }
+
+    /** The text from {@code start} to the character that could not be read, with it. */
+    private String upToHere(int start) {
+      return src.substring(start, Math.min(src.length(), pos + 1));
     }
 
     private Expr word() {
@@ -531,16 +572,12 @@ public sealed interface Expr {
 
     private String identifier() {
       int start = pos;
-      while (pos < src.length()) {
-        char c = src.charAt(pos);
-        if (Character.isLetterOrDigit(c) || c == '_' || c == '$') {
-          pos++;
-        } else {
-          break;
-        }
+      if (done() || !beginsName(src.charAt(pos))) {
+        throw new IllegalArgumentException(
+            "Unexpected " + upToHere(start) + " at character " + pos);
       }
-      if (start == pos) {
-        throw new IllegalArgumentException("if expression: expected a name in \"" + src + "\"");
+      while (pos < src.length() && isWordChar(src.charAt(pos))) {
+        pos++;
       }
       return src.substring(start, pos);
     }

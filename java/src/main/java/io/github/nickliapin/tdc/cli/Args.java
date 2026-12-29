@@ -192,14 +192,15 @@ public final class Args {
   }
 
   private static int integer(String value, String flag, String expected) {
+    // Digits and nothing else: the same words are refused by every command line.
+    if (!value.matches("[0-9]+")) {
+      throw new UsageException("invalid " + flag + " \"" + value + "\" — expected " + expected);
+    }
     try {
-      // Digits and nothing else: the same words are refused by every command line.
-      if (!value.matches("[0-9]+")) {
-        throw new NumberFormatException(value);
-      }
       return Integer.parseInt(value);
     } catch (NumberFormatException e) {
-      throw new UsageException("invalid " + flag + " \"" + value + "\" — expected " + expected);
+      throw new UsageException(
+          "invalid " + flag + " \"" + value + "\" — the most is " + Integer.MAX_VALUE);
     }
   }
 }

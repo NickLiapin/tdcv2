@@ -30,8 +30,8 @@ namespace Tdcv2.Format;
 /// </remarks>
 public static class Mask
 {
-    private static readonly Regex OneIndex = new(@"^(-?\d+)$", RegexOptions.Compiled);
-    private static readonly Regex RangeIndex = new(@"^(-?\d+)\.\.(-?\d+)$", RegexOptions.Compiled);
+    private static readonly Regex OneIndex = new(@"^(-?[0-9]+)$", RegexOptions.Compiled);
+    private static readonly Regex RangeIndex = new(@"^(-?[0-9]+)\.\.(-?[0-9]+)$", RegexOptions.Compiled);
 
     private enum Kind
     {

@@ -51,7 +51,7 @@ def expand(mask: str, value_count: int) -> list[float]:
             blanks.append(i)
             continue
         try:
-            n = float(part)
+            n = numbers.decimal(part)
         except ValueError:
             raise MaskError(
                 "percent contains a non-numeric or negative value", Kind.NUMBER

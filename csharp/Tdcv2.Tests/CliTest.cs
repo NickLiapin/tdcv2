@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -162,6 +163,18 @@ public class CliTest
                 }
             }
 
+            foreach (JsonProperty link in Listed(root, "links"))
+            {
+                Assert.True(
+                    new FileInfo(Path.Combine(dir, link.Name)).LinkTarget is not null,
+                    $"{link.Name} must stay a link");
+            }
+
+            foreach (JsonProperty file in Listed(root, "modes"))
+            {
+                Assert.Equal(file.Value.GetString(), Mode(Path.Combine(dir, file.Name)));
+            }
+
             if (root.TryGetProperty("absent", out JsonElement absent))
             {
                 foreach (JsonElement missing in absent.EnumerateArray())
@@ -184,13 +197,8 @@ public class CliTest
     /// <summary>The named configs live once in the fixture; a case refers to one with `@name`.</summary>
     private static void WriteInputs(JsonElement root, string dir)
     {
-        if (!root.TryGetProperty("files", out JsonElement files))
-        {
-            return;
-        }
-
         JsonElement configs = Fixture.Value.RootElement.GetProperty("configs");
-        foreach (JsonProperty file in files.EnumerateObject())
+        foreach (JsonProperty file in Listed(root, "files"))
         {
             string contents = file.Value.GetString()!;
             if (contents.StartsWith('@'))
@@ -202,6 +210,54 @@ public class CliTest
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             File.WriteAllText(target, contents.Replace("{dir}", dir));
         }
+
+        foreach (JsonProperty file in Listed(root, "latin1"))
+        {
+            File.WriteAllText(
+                Path.Combine(dir, file.Name), file.Value.GetString()!, Encoding.Latin1);
+        }
+
+        foreach (JsonProperty link in Listed(root, "links"))
+        {
+            File.CreateSymbolicLink(Path.Combine(dir, link.Name), link.Value.GetString()!);
+        }
+
+        foreach (JsonProperty file in Listed(root, "modes"))
+        {
+            Ran("chmod", file.Value.GetString()!, Path.Combine(dir, file.Name));
+        }
+    }
+
+    /// <summary>The files a case lists under <paramref name="key"/>, or none.</summary>
+    private static IEnumerable<JsonProperty> Listed(JsonElement root, string key) =>
+        root.TryGetProperty(key, out JsonElement listed)
+            ? listed.EnumerateObject()
+            : Enumerable.Empty<JsonProperty>();
+
+    /// <summary>A file's permissions as three octal digits: .NET 6 has no call for them.</summary>
+    private static string Mode(string path)
+    {
+        string shown = Ran("ls", "-l", path);
+        IEnumerable<int> digits = Enumerable.Range(0, 3).Select(who =>
+            (shown[1 + (3 * who)] == 'r' ? 4 : 0)
+            + (shown[2 + (3 * who)] == 'w' ? 2 : 0)
+            + (shown[3 + (3 * who)] == 'x' ? 1 : 0));
+        return string.Concat(digits);
+    }
+
+    private static string Ran(string program, params string[] arguments)
+    {
+        var start = new ProcessStartInfo(program) { RedirectStandardOutput = true };
+        foreach (string argument in arguments)
+        {
+            start.ArgumentList.Add(argument);
+        }
+
+        using Process process = Process.Start(start)!;
+        string output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        Assert.Equal(0, process.ExitCode);
+        return output;
     }
 
     /// <summary>What the CLI said, with the paths of Windows as the other systems write them.</summary>

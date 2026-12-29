@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.cli;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.HumanBytes;
 import io.github.nickliapin.tdc.packs.PackRegistry;
 import java.io.IOException;
@@ -691,7 +692,7 @@ final class PackPicker {
             chosen.isEmpty() ? "" : HumanBytes.format(total)));
       }
       case "search" -> {
-        String q = query.trim().toLowerCase(Locale.ROOT);
+        String q = Whitespace.trim(query).toLowerCase(Locale.ROOT);
         if (q.isEmpty()) {
           return out;
         }
@@ -1115,8 +1116,8 @@ final class PackPicker {
     }
 
     static void restore(String saved) {
-      if (saved != null && !saved.isBlank()) {
-        run(saved.trim());
+      if (saved != null && !Whitespace.trim(saved).isEmpty()) {
+        run(Whitespace.trim(saved));
       }
     }
 
@@ -1124,7 +1125,7 @@ final class PackPicker {
     static int[] size() {
       String out = run("size");
       if (out != null) {
-        String[] parts = out.trim().split("\\s+");
+        String[] parts = Whitespace.trim(out).split("\\s+");
         if (parts.length == 2) {
           try {
             return new int[] {Integer.parseInt(parts[1]), Integer.parseInt(parts[0])};

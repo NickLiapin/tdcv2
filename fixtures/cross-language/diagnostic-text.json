@@ -379,7 +379,13 @@
         "hint": "\"regex_max_length\" belongs to type=\"advanced_regex\", type=\"regex\" — a type=\"text\" generator ignores it."
       }
     ],
-    "attributes.json/percent-is-deliberately-not-owned": [],
+    "attributes.json/percent-on-types-without-a-list": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"percent\" attribute",
+        "hint": "\"percent\" belongs to type=\"number\", type=\"text\" — a type=\"regex\" generator ignores it."
+      }
+    ],
     "attributes.json/row-link-with-mixed-order": [
       {
         "code": "TDC061",
@@ -764,6 +770,55 @@
       }
     ],
     "attributes.json/a-per-row-pool-condition-may-read-a-compound-field": [],
+    "attributes.json/shares-on-a-date": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"percent\" attribute",
+        "hint": "\"percent\" belongs to type=\"number\", type=\"text\" — a type=\"date\" generator ignores it."
+      }
+    ],
+    "attributes.json/shares-on-an-increment": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"percent\" attribute",
+        "hint": "\"percent\" belongs to type=\"number\", type=\"text\" — a type=\"increment\" generator ignores it."
+      }
+    ],
+    "attributes.json/shares-on-a-regex": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"percent\" attribute",
+        "hint": "\"percent\" belongs to type=\"number\", type=\"text\" — a type=\"regex\" generator ignores it."
+      }
+    ],
+    "attributes.json/shares-on-a-file": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"percent\" attribute",
+        "hint": "\"percent\" belongs to type=\"number\", type=\"text\" — a type=\"file\" generator ignores it."
+      }
+    ],
+    "attributes.json/decimals-of-a-quantile-file": [
+      {
+        "code": "TDC316",
+        "message": "decimals=\"1.5\" is not a whole number from 0 to 10",
+        "hint": "decimals= is how many digits follow the point. Past ten they are the binary tail of a double, not data — and two implementations print that tail differently."
+      }
+    ],
+    "attributes.json/a-column-past-every-file": [
+      {
+        "code": "TDC062",
+        "message": "file generator: CSV column \"99999999999999999999\" is past the last column — the file has 4",
+        "hint": "For CSV files, use a header name like column=\"email\" or a 1-based index like column=\"2\"."
+      }
+    ],
+    "attributes.json/a-delimiter-of-an-emoji": [
+      {
+        "code": "TDC062",
+        "message": "file generator: delimiter must be one character",
+        "hint": "For CSV files, use a header name like column=\"email\" or a 1-based index like column=\"2\"."
+      }
+    ],
     "blank-value.json/blank-value-on-text": [
       {
         "code": "TDC050",
@@ -1698,6 +1753,13 @@
         "hint": "gamma takes shape and scale. Optional: decimals, min, max."
       }
     ],
+    "dates-drawings-distributions.json/a-drawing-rounded-past-a-hundred-places": [
+      {
+        "code": "TDC285",
+        "message": "pattern: \"decimals\" must be a whole number from 0 to 100",
+        "hint": "Every drawing attribute is checked before the run, so `check` and the run agree."
+      }
+    ],
     "dates.json/from-without-to": [
       {
         "code": "TDC150",
@@ -2032,6 +2094,13 @@
     ],
     "dates.json/tokens-of-different-letters-touch": [],
     "dates.json/a-bracketed-run-is-text": [],
+    "dates.json/a-date-with-an-empty-language": [
+      {
+        "code": "TDC153",
+        "message": "unknown date locale \"\"",
+        "hint": "Built-in date locales: ar, cs, de, el, en, es, … (19 more) — and any locale whose data pack ships a DATE_LOCALE.json is known once its packs are installed."
+      }
+    ],
     "derived-columns.json/a-formula-that-names-a-column-that-is-not-there": [
       {
         "code": "TDC240",
@@ -2693,6 +2762,12 @@
         "hint": "A `%` is the hole where the sequence name goes, and there is one of them. The engine reads the rightmost, so the others stay as a literal `%` in the wrapper and your text would have to contain one to match. Write a single hole — inject=\"[%]\" — and repeat the name in the <data> instead: <data>[Id]-[Id]</data>. inject=\"%{%}%\" is fine, because only its middle `%` has text on both sides."
       }
     ],
+    "env.json/more-rows-than-a-run-can-have": [
+      {
+        "code": "TDC020",
+        "message": "count \"2147483648\" is more rows than a run can have — the most is 2147483647"
+      }
+    ],
     "expr.json/split-as-a-value": [
       {
         "code": "TDC259",
@@ -3254,6 +3329,119 @@
         "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
       }
     ],
+    "expressions2.json/a-comma-left-out-of-a-list": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"V in ['1' '2']\": Expected comma at character 10",
+        "hint": "See the operator table: https://nickliapin.github.io/tdcv2/docs/core-concepts/output-formatting"
+      }
+    ],
+    "expressions2.json/a-comma-too-many-in-a-list": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"V in ['1',,'2']\": Unexpected \",\" at character 10",
+        "hint": "See the operator table: https://nickliapin.github.io/tdcv2/docs/core-concepts/output-formatting"
+      }
+    ],
+    "expressions2.json/a-comma-left-out-of-a-call": [
+      {
+        "code": "TDC294",
+        "message": "expr=\"max(1 2)\" is not an expression: Expected comma at character 6",
+        "hint": "The same little language as if= — see the expressions reference."
+      }
+    ],
+    "expressions2.json/a-name-that-starts-with-a-digit": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"1a == 1\": Variable names cannot start with a number (1a) at character 1",
+        "hint": "See the operator table: https://nickliapin.github.io/tdcv2/docs/core-concepts/output-formatting"
+      }
+    ],
+    "expressions2.json/an-exponent-with-no-digits": [
+      {
+        "code": "TDC294",
+        "message": "expr=\"1e\" is not an expression: Expected exponent (1e) at character 2",
+        "hint": "The same little language as if= — see the expressions reference."
+      }
+    ],
+    "expressions2.json/a-number-with-two-points": [
+      {
+        "code": "TDC294",
+        "message": "expr=\"1.2.3\" is not an expression: Unexpected period at character 3",
+        "hint": "The same little language as if= — see the expressions reference."
+      }
+    ],
+    "expressions2.json/a-field-of-a-text": [
+      {
+        "code": "TDC294",
+        "message": "expr=\"'a'.len\" is not an expression: Unexpected period at character 4",
+        "hint": "The same little language as if= — see the expressions reference."
+      }
+    ],
+    "expressions2.json/a-field-of-a-call": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"max(1,2).x == 1\": Unexpected period at character 9",
+        "hint": "See the operator table: https://nickliapin.github.io/tdcv2/docs/core-concepts/output-formatting"
+      }
+    ],
+    "expressions2.json/a-field-after-parentheses": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"(V).b == 1\": Unexpected period at character 4",
+        "hint": "See the operator table: https://nickliapin.github.io/tdcv2/docs/core-concepts/output-formatting"
+      }
+    ],
+    "expressions2.json/a-point-after-a-space": [
+      {
+        "code": "TDC294",
+        "message": "expr=\"V. a\" is not an expression: Unexpected   at character 2",
+        "hint": "The same little language as if= — see the expressions reference."
+      }
+    ],
+    "expressions2.json/two-values-in-parentheses": [
+      {
+        "code": "TDC294",
+        "message": "expr=\"max((1,2),3)\" is not an expression: Expected ) at character 6",
+        "hint": "The same little language as if= — see the expressions reference."
+      }
+    ],
+    "expressions2.json/empty-parentheses": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"()\": Unexpected \")\" at character 1",
+        "hint": "See the operator table: https://nickliapin.github.io/tdcv2/docs/core-concepts/output-formatting"
+      }
+    ],
+    "expressions2.json/a-call-of-a-number": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"(1)(2)\": this is not a single expression",
+        "hint": "Write ONE condition. Two expressions side by side, or a stray \";\" or \",\" left after one, is not something TDC reads."
+      }
+    ],
+    "expressions2.json/a-bracket-left-open": [
+      {
+        "code": "TDC294",
+        "message": "expr=\"V[1\" is not an expression: Unclosed [ at character 3",
+        "hint": "The same little language as if= — see the expressions reference."
+      }
+    ],
+    "expressions2.json/a-quote-left-open": [
+      {
+        "code": "TDC294",
+        "message": "expr=\"V 'x\" is not an expression: Unclosed quote after \"x\" at character 4",
+        "hint": "The same little language as if= — see the expressions reference."
+      }
+    ],
+    "expressions2.json/digits-of-another-script": [
+      {
+        "code": "TDC240",
+        "message": "\"٣\" in expr= is not a sequence declared above this one",
+        "hint": "Declared above: V.",
+        "suggestion": "did you mean \"V\"?"
+      }
+    ],
     "filters.json/filter-slice-ends-before-it-starts": [
       {
         "code": "TDC273",
@@ -3774,7 +3962,7 @@
     "generators.json/drawing-decimals-that-are-not-a-number": [
       {
         "code": "TDC285",
-        "message": "pattern: \"decimals\" must be a non-negative integer",
+        "message": "pattern: \"decimals\" must be a whole number from 0 to 100",
         "hint": "Every drawing attribute is checked before the run, so `check` and the run agree."
       }
     ],
@@ -3985,6 +4173,86 @@
         "message": "unknown template path \"person..lastName\"",
         "hint": "Known paths: person.male.firstName, person.female.firstName, person.lastName, person.male.diagnosis, person.female.diagnosis, person.gender, … (3 more).",
         "suggestion": "did you mean \"person.lastName\"?"
+      }
+    ],
+    "generators.json/a-map-as-a-column-type": [
+      {
+        "code": "TDC194",
+        "message": "unknown column type \"map\"",
+        "hint": "Supported: bool, int32, int64, double, string, date, timestamp, decimal(p,s), uuid, json — plus |null, and []T for a list (e.g. []int64, []string|null)."
+      }
+    ],
+    "generators.json/a-length-cap-that-is-no-number": [
+      {
+        "code": "TDC096",
+        "message": "regex_max_length must be a positive integer, got \"1e2\"",
+        "hint": "Use a positive integer, e.g. regex_max_length=\"64\"."
+      }
+    ],
+    "generators.json/a-symbol-length-of-nothing": [
+      {
+        "code": "TDC098",
+        "message": "<gen type=\"symbol\"> requires a \"value\" (inline set) or \"alphabet\" (named)",
+        "hint": "Inline: value=\"[a-z]\" or value=\"कखगघ\". Named, e.g. alphabet=\"cyrillic.ru.letters\". Known: latin.lower, latin.upper, latin.letters, digits.ascii, digits.fullwidth, cyrillic.ru.lower, cyrillic.ru.upper, cyrillic.ru.letters, … (8 more)."
+      },
+      {
+        "code": "TDC099",
+        "message": "symbol length must be an integer from 1 to 1024, got \"0\"",
+        "hint": "Use a positive integer length, e.g. length=\"8\"."
+      }
+    ],
+    "generators.json/a-symbol-set-with-a-range-backwards": [
+      {
+        "code": "TDC099",
+        "message": "character set: reversed range \"z-a\" in \"[z-a]\"",
+        "hint": "Ranges look like \"[a-z]\"; literals are written directly, e.g. \"abcd\"."
+      }
+    ],
+    "generators.json/a-symbol-set-left-open": [
+      {
+        "code": "TDC099",
+        "message": "character set: unterminated \"[\" in \"[a\"",
+        "hint": "Ranges look like \"[a-z]\"; literals are written directly, e.g. \"abcd\"."
+      }
+    ],
+    "generators.json/a-symbol-set-of-nothing": [
+      {
+        "code": "TDC099",
+        "message": "symbol value \"[]\" produces an empty character set",
+        "hint": "Provide at least one character, e.g. value=\"abc\" or value=\"[a-z]\"."
+      }
+    ],
+    "generators.json/a-symbol-include-backwards": [
+      {
+        "code": "TDC099",
+        "message": "symbol include: character set: reversed range \"z-a\" in \"[z-a]\"",
+        "hint": "Ranges look like \"[a-z]\"; literals are written directly, e.g. \"xyz\"."
+      }
+    ],
+    "generators.json/a-symbol-exclude-backwards": [
+      {
+        "code": "TDC099",
+        "message": "symbol exclude: character set: reversed range \"z-a\" in \"[z-a]\"",
+        "hint": "Ranges look like \"[a-z]\"; literals are written directly, e.g. \"xyz\"."
+      }
+    ],
+    "generators.json/a-symbol-set-excluded-whole": [
+      {
+        "code": "TDC099",
+        "message": "symbol generator: the character set is empty after applying include/exclude",
+        "hint": "Make sure include/exclude do not remove every character."
+      }
+    ],
+    "generators.json/a-symbol-set-named-twice": [
+      {
+        "code": "TDC098",
+        "message": "<gen type=\"symbol\"> accepts either \"value\" or \"alphabet\", not both",
+        "hint": "Use `value=\"[a-z]\"` for an inline set, or `alphabet=\"cyrillic.ru.letters\"` for a named one."
+      },
+      {
+        "code": "TDC099",
+        "message": "symbol length must be an integer from 1 to 1024, got \"0\"",
+        "hint": "Use a positive integer length, e.g. length=\"8\"."
       }
     ],
     "group-pool.json/a-pool-per-day-is-valid": [],
@@ -4942,7 +5210,12 @@
         "suggestion": "did you mean \"if\"?"
       }
     ],
-    "mutations.json/attributes--percent-is-deliberately-not-owned--garble-value": [
+    "mutations.json/attributes--percent-on-types-without-a-list--garble-value": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"percent\" attribute",
+        "hint": "\"percent\" belongs to type=\"number\", type=\"text\" — a type=\"regex\" generator ignores it."
+      },
       {
         "code": "TDC020",
         "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
@@ -10365,7 +10638,7 @@
     "mutations.json/generators--drawing-decimals-that-are-not-a-number--drop-attribute": [
       {
         "code": "TDC285",
-        "message": "pattern: \"decimals\" must be a non-negative integer",
+        "message": "pattern: \"decimals\" must be a whole number from 0 to 100",
         "hint": "Every drawing attribute is checked before the run, so `check` and the run agree."
       }
     ],
@@ -16199,7 +16472,12 @@
         "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
       }
     ],
-    "mutations.json/attributes--percent-is-deliberately-not-owned--misspell-tag--2": [
+    "mutations.json/attributes--percent-on-types-without-a-list--misspell-tag--2": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"percent\" attribute",
+        "hint": "\"percent\" belongs to type=\"number\", type=\"text\" — a type=\"regex\" generator ignores it."
+      },
       {
         "code": "TDC010",
         "message": "unknown child of <env>: \"<sqeuence>\"",
@@ -26993,6 +27271,21 @@
         "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
       }
     ],
+    "names.json/a-name-with-spaces-around-it": [
+      {
+        "code": "TDC193",
+        "message": "\"A\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "names.json/a-type-with-spaces-around-it": [
+      {
+        "code": "TDC041",
+        "message": "unknown gen type \" text \"",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more).",
+        "suggestion": "did you mean \"text\"?"
+      }
+    ],
     "nested-paths.json/an-assert-reads-a-field-two-pools-deep": [],
     "nested-paths.json/an-assert-reads-a-field-three-pools-deep": [],
     "nested-paths.json/an-if-reads-a-field-three-pools-deep": [],
@@ -27099,6 +27392,54 @@
       }
     ],
     "numbers.json/first-zero-a-wide-enough-range-satisfies": [],
+    "numbers.json/decimals-written-in-hexadecimal": [
+      {
+        "code": "TDC316",
+        "message": "decimals=\"0x1\" is not a whole number from 0 to 10",
+        "hint": "decimals= is how many digits follow the point. Past ten they are the binary tail of a double, not data — and two implementations print that tail differently."
+      }
+    ],
+    "numbers.json/decimals-in-another-script": [
+      {
+        "code": "TDC316",
+        "message": "decimals=\"١\" is not a whole number from 0 to 10",
+        "hint": "decimals= is how many digits follow the point. Past ten they are the binary tail of a double, not data — and two implementations print that tail differently."
+      }
+    ],
+    "numbers.json/a-length-that-counts-down": [
+      {
+        "code": "TDC083",
+        "message": "invalid length \"3-1\" — expected a positive integer, range, or comma-separated length groups",
+        "hint": "Examples: length=\"10\", length=\"2-10\", length=\"2,10-12\"."
+      }
+    ],
+    "numbers.json/a-chance-written-in-hexadecimal": [
+      {
+        "code": "TDC242",
+        "message": "missing=\"0x1\" is not a probability — it must be a number in [0, 1]",
+        "hint": "It is the share of values blanked: missing=\"0.1\" empties one value in ten."
+      }
+    ],
+    "numbers.json/a-spike-factor-in-hexadecimal": [
+      {
+        "code": "TDC090",
+        "message": "invalid anomaly_factor \"0x10\" — expected a number"
+      }
+    ],
+    "numbers.json/a-mean-in-hexadecimal": [
+      {
+        "code": "TDC100",
+        "message": "invalid mean= parameter \"0x64\": Variable names cannot start with a number (0x) at character 1",
+        "hint": "See the operator table: https://nickliapin.github.io/tdcv2/docs/core-concepts/output-formatting"
+      }
+    ],
+    "numbers.json/a-formula-rounded-to-hexadecimal": [
+      {
+        "code": "TDC294",
+        "message": "decimals=\"0x2\" is not a whole number from 0 to 10",
+        "hint": "decimals= rounds the answer. Without it the value prints in full."
+      }
+    ],
     "pack-params.json/declared-parameter-is-accepted": [],
     "pack-params.json/undeclared-parameter-is-refused": [
       {
@@ -28266,6 +28607,13 @@
         "message": "<switch on=\"R.x\"> refers to an unknown sequence",
         "hint": "The `on` subject must be a sequence declared earlier in the same <env>.",
         "suggestion": "did you mean \"R.v\"?"
+      }
+    ],
+    "switch.json/a-case-for-the-empty-text": [
+      {
+        "code": "TDC137",
+        "message": "<case> inside <switch> is missing a required \"is\" attribute",
+        "hint": "Give the match key(s): <case is=\"US\"> or multi-key <case is=\"US|CA|MX\">."
       }
     ],
     "timeseries.json/peak-at-is-not-a-number": [

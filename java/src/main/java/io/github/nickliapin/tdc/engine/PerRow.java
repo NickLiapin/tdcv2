@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.engine;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.generators.Repeat;
 import io.github.nickliapin.tdc.model.Config;
@@ -260,7 +261,7 @@ final class PerRow {
     // `sample="exact"` on a quantile read is a PLAN too: every row takes its own point on the
     // sorted sample, and which point follows from a scatter over the whole column. Built a row at
     // a time it would see a count of one and hand every row the median.
-    if ("exact".equals(gen.attrs().getOrDefault("sample", "").trim())) {
+    if ("exact".equals(Whitespace.trim(gen.attrs().getOrDefault("sample", "")))) {
       return false;
     }
     if (count == 0 || oneRow || !PER_ROW_TYPES.contains(gen.type())) {
@@ -280,7 +281,7 @@ final class PerRow {
     // `row=` links several columns to ONE row of a file. That choice belongs to the row as a
     // whole, not to any single column reading from it.
     String row = attrs.get("row");
-    if (row != null && !row.trim().isEmpty()) {
+    if (row != null && !Whitespace.trim(row).isEmpty()) {
       return false;
     }
     // `percent=` on ANY type, not just text: a number can apportion its LENGTH groups the same

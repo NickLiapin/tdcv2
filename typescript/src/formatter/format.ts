@@ -157,7 +157,7 @@ function emitOpen(node: OpenCloseElementContext, depth: number, ctx: Ctx): void 
   }
 
   const inline = !BLOCK_TAGS.has(name) && !commented ? tryInlineOpen(node) : null;
-  if (inline !== null && (pad + inline).length <= INLINE_MAX) {
+  if (inline !== null && width(pad + inline) <= INLINE_MAX) {
     ctx.lines.push(pad + inline);
     return;
   }
@@ -226,9 +226,15 @@ function isSelfClosed(node: DataElementContext): boolean {
 // <map>
 // -----------------------------------------------------------------------
 
+/** How many characters a text shows: an emoji is one, though JavaScript counts it as two. */
+function width(text: string): number {
+  return Array.from(text).length;
+}
+
 interface MapRow {
   readonly keys: string;
-  readonly value: string;
+  /** Absent for a row without a key or a colon: it stays as it is written, for `check` to name. */
+  readonly value?: string;
 }
 
 function mapRows(mapEl: MapElementContext): MapRow[] {
@@ -237,14 +243,20 @@ function mapRows(mapEl: MapElementContext): MapRow[] {
     const row = raw.trim();
     if (row.length === 0) continue;
     const colon = row.indexOf(':');
-    if (colon < 0) continue;
+    if (colon < 0) {
+      rows.push({ keys: row });
+      continue;
+    }
     const keys = row
       .slice(0, colon)
       .split('|')
       .map((s) => s.trim())
       .filter(Boolean)
       .join('|');
-    if (keys.length === 0) continue;
+    if (keys.length === 0) {
+      rows.push({ keys: row });
+      continue;
+    }
     rows.push({ keys, value: row.slice(colon + 1).trim() });
   }
   return rows;
@@ -252,7 +264,9 @@ function mapRows(mapEl: MapElementContext): MapRow[] {
 
 function inlineMap(mapEl: MapElementContext): string {
   const rows = mapRows(mapEl);
-  const body = rows.map((r) => `${r.keys}:${r.value}`).join(', ');
+  const body = rows
+    .map((r) => (r.value === undefined ? r.keys : `${r.keys}:${r.value}`))
+    .join(', ');
   return `<map${attrString(mapEl)}>${body}</map>`;
 }
 
@@ -264,17 +278,21 @@ function emitMap(mapEl: MapElementContext, depth: number, ctx: Ctx): void {
     return;
   }
   const inline = inlineMap(mapEl);
-  if (rows.length <= 1 || (pad + inline).length <= MAP_INLINE_MAX) {
+  if (rows.length <= 1 || width(pad + inline) <= MAP_INLINE_MAX) {
     ctx.lines.push(pad + inline);
     return;
   }
   // Aligned table: pad keys to the widest, `: ` separator, trailing comma
   // on all but the last row (the map extractor splits on commas).
-  const keyWidth = Math.max(...rows.map((r) => r.keys.length));
+  const keyWidth = Math.max(0, ...rows.map((r) => (r.value === undefined ? 0 : width(r.keys))));
   ctx.lines.push(`${pad}<map${attrString(mapEl)}>`);
   rows.forEach((r, i) => {
     const comma = i < rows.length - 1 ? ',' : '';
-    ctx.lines.push(`${pad}${INDENT}${r.keys.padEnd(keyWidth)} : ${r.value}${comma}`);
+    const text =
+      r.value === undefined
+        ? r.keys
+        : `${r.keys}${' '.repeat(keyWidth - width(r.keys))} : ${r.value}`;
+    ctx.lines.push(`${pad}${INDENT}${text}${comma}`);
   });
   ctx.lines.push(`${pad}</map>`);
 }

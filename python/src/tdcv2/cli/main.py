@@ -28,7 +28,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from ..errors import Diagnostic, Severity, TdcError, format_diagnostic, format_diagnostics
-from ..lib.text import plain_text
+from ..lib.text import plain_text, read_utf8
+from ..output.atomic import open_atomically
 from ..output.closed_pipe import reader_left
 from .args import Options, UsageError, parse
 
@@ -532,8 +533,8 @@ def _format(argv: list[str]) -> int:
         sys.stderr.write(_missing_config(files[0]))
         return 1
     try:
-        source = plain_text(path.read_bytes().decode("utf-8"))
-    except OSError as e:
+        source = plain_text(read_utf8(path))
+    except (OSError, ValueError) as e:
         _fail(f"format: cannot read {files[0]}: {e}")
         return 1
 
@@ -554,11 +555,8 @@ def _format(argv: list[str]) -> int:
         return 0
 
     if formatted != source:
-        # Write beside the file and rename over it: a crash mid-write must not
-        # leave the user's config truncated.
-        tmp = path.with_name(path.name + ".tmp")
-        tmp.write_text(formatted, encoding="utf-8", newline="\n")
-        tmp.replace(path)
+        with open_atomically(path, "w", encoding="utf-8") as out:
+            out.write(formatted)
         _note(f"formatted {files[0]}")
     else:
         _note(f"{files[0]} is already formatted")

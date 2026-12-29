@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.packs;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -80,7 +81,7 @@ public final class PackManifest {
             FILENAME + " in \"" + folder + "\" has \"" + field + "\" as " + kind
                 + ", and it must be text");
       }
-      if (!text.isBlank()) {
+      if (!Whitespace.trim(text).isEmpty()) {
         manifest.put(field, text);
       }
     }

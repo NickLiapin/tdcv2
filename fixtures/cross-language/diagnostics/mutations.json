@@ -406,11 +406,11 @@
       "expected": ["error TDC015 1:95", "error TDC015 1:135"]
     },
     {
-      "name": "attributes--percent-is-deliberately-not-owned--garble-value",
+      "name": "attributes--percent-on-types-without-a-list--garble-value",
       "demonstrates": "",
-      "description": "garble-value applied to attributes.json / percent-is-deliberately-not-owned",
+      "description": "garble-value applied to attributes.json / percent-on-types-without-a-list",
       "config": "<tdc><env count=\"?? 1..x\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"regex\" value=\"[a-z]{3}\" percent=\"70\"/><gen type=\"regex\" value=\"[0-9]{3}\"/></sequence></env><block><line><data>${{G}}</data></line></block></tdc>",
-      "expected": ["error TDC020 1:17"]
+      "expected": ["error TDC015 1:109", "error TDC020 1:17"]
     },
     {
       "name": "attributes--row-link-with-mixed-order--drop-attribute",
@@ -8443,11 +8443,15 @@
       ]
     },
     {
-      "name": "attributes--percent-is-deliberately-not-owned--misspell-tag--2",
+      "name": "attributes--percent-on-types-without-a-list--misspell-tag--2",
       "demonstrates": "",
-      "description": "misspell-tag applied to attributes.json / percent-is-deliberately-not-owned",
+      "description": "misspell-tag applied to attributes.json / percent-on-types-without-a-list",
       "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sqeuence name=\"G\"><gen type=\"regex\" value=\"[a-z]{3}\" percent=\"70\"/><gen type=\"regex\" value=\"[0-9]{3}\"/></sqeuence></env><block><line><data>${{G}}</data></line></block></tdc>",
-      "expected": ["error TDC010 1:40", "error TDC193 1:174"]
+      "expected": [
+        "error TDC015 1:103",
+        "error TDC010 1:40",
+        "error TDC193 1:174"
+      ]
     },
     {
       "name": "attributes--row-link-with-mixed-order--drop-attribute--2",

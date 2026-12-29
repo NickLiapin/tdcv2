@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.engine;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.packs.BodyWalk;
 import io.github.nickliapin.tdc.parser.ConfigBuilder;
@@ -100,8 +101,8 @@ final class BodyReads {
     Stream.concat(
             BodyWalk.gensOf(spec).stream().map(gen -> gen.attrs().get("anomaly_flag")),
             Stream.ofNullable(spec.mix()).map(Config.Mix::flag))
-        .filter(flag -> flag != null && !flag.isBlank())
-        .forEach(flag -> names.add(flag.trim()));
+        .filter(flag -> flag != null && !Whitespace.trim(flag).isEmpty())
+        .forEach(flag -> names.add(Whitespace.trim(flag)));
     return names;
   }
 

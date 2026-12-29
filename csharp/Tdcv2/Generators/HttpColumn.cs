@@ -72,12 +72,15 @@ public sealed class HttpColumn
         AnswerFile? kept)
     {
         _kept = kept;
+        // A batch ends where the rows do: nothing past the run is asked for or kept.
+        int most = Math.Max(1, total);
+        spec = spec with { Batch = Math.Min(spec.Batch, most), Parallel = Math.Min(spec.Parallel, most) };
         _spec = spec;
         _total = total;
         // The rows this run writes, when a worker writes only some of them; null for the whole run.
         _span = span ?? (() => null);
         _blocks = blocks ?? (() => null);
-        _batches = spec.Batch <= 0 ? 0 : (total + spec.Batch - 1) / spec.Batch;
+        _batches = (int)(((long)total + spec.Batch - 1) / spec.Batch);
         // The batch being read, the one before it (a reader may look one row back across the
         // seam) and everything already on the wire.
         _keep = spec.Parallel + 2;
@@ -352,7 +355,7 @@ public sealed class HttpColumn
     /// service hashed was generated twice. Keeping the batch being written, the ones on the wire
     /// and one more is enough for every row to be drawn once.
     /// </remarks>
-    public static Dictionary<string, int> InputWindows(Tdcv2.Model.Config config)
+    public static Dictionary<string, int> InputWindows(Tdcv2.Model.Config config, int rows)
     {
         var windows = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (Tdcv2.Model.Gen gen in HttpGens(config))
@@ -363,8 +366,9 @@ public sealed class HttpColumn
                 continue;
             }
 
-            int window = BatchOf(gen.Attrs) * (ParseCount(gen.Attrs.GetValueOrDefault("parallel"), 1) + 2);
-            windows[name] = Math.Max(windows.GetValueOrDefault(name), window);
+            long batch = Math.Min(rows, BatchOf(gen.Attrs));
+            long kept = Math.Min(rows, ParseCount(gen.Attrs.GetValueOrDefault("parallel"), 1)) + 2L;
+            windows[name] = Math.Max(windows.GetValueOrDefault(name), (int)Math.Min(rows, batch * kept));
         }
 
         return windows;
@@ -474,10 +478,14 @@ public sealed class HttpColumn
             return fallback;
         }
 
-        return int.TryParse(text, System.Globalization.NumberStyles.None,
-            System.Globalization.CultureInfo.InvariantCulture, out int n) && n > 0
-            ? n
-            : fallback;
+        // Digits only, so what does not fit is past every run.
+        if (!int.TryParse(text, System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture, out int n))
+        {
+            return int.MaxValue;
+        }
+
+        return n > 0 ? n : fallback;
     }
 
     /// <summary>

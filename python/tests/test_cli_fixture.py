@@ -151,6 +151,12 @@ def test_case(case: dict, tmp_path: Path, capsys, monkeypatch) -> None:
         target = tmp_path / name
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(body.encode("utf-8"))
+    for name, contents in case.get("latin1", {}).items():
+        (tmp_path / name).write_bytes(contents.encode("latin-1"))
+    for name, target in case.get("links", {}).items():
+        (tmp_path / name).symlink_to(target)
+    for name, mode in case.get("modes", {}).items():
+        (tmp_path / name).chmod(int(mode, 8))
 
     argv = [resolve(a, tmp_path, registry) for a in case["argv"]]
 
@@ -191,6 +197,10 @@ def test_case(case: dict, tmp_path: Path, capsys, monkeypatch) -> None:
         written = (tmp_path / name).read_text(encoding="utf-8")
         for fragment in fragments:
             assert fragment in written, written
+    for name in case.get("links", {}):
+        assert (tmp_path / name).is_symlink(), f"{name} must stay a link"
+    for name, mode in case.get("modes", {}).items():
+        assert f"{(tmp_path / name).stat().st_mode & 0o777:o}" == mode, name
     for name in case.get("absent", []):
         assert not (tmp_path / name).exists(), f"{name} must not exist"
 

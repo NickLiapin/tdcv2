@@ -613,4 +613,6 @@ def test_input_windows_finds_every_http_in_and_keeps_the_widest(tmp_path: Path) 
     )
     config = TDC(path)._config
     # 10,000 × (1 + 2) against 500 × (4 + 2): the default batch wins.
-    assert http_column.input_windows(config) == {"Pass": 30_000}
+    assert http_column.input_windows(config, 1_000_000) == {"Pass": 30_000}
+    # A run shorter than that never holds more than its own rows.
+    assert http_column.input_windows(config, 3) == {"Pass": 3}

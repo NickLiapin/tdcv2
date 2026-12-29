@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.distribution;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.prng.Permute;
 import io.github.nickliapin.tdc.prng.Prng;
 import java.math.BigInteger;
@@ -404,7 +405,7 @@ public final class Deck {
 
   /** {@code percent=} as deck weights when it is written, equal weights when it is not. */
   public static long[] percentWeights(String percent, int valueCount) {
-    return percent != null && !percent.trim().isEmpty()
+    return percent != null && !Whitespace.trim(percent).isEmpty()
         ? maskWeights(percent, valueCount)
         : equalWeights(valueCount);
   }

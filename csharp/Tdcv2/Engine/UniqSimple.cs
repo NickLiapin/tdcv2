@@ -24,7 +24,7 @@ namespace Tdcv2.Engine;
 /// </remarks>
 internal static class UniqSimple
 {
-    private static readonly Regex IntRange = new(@"^\s*(-?\d+)\s*\.\.\s*(-?\d+)\s*$");
+    private static readonly Regex IntRange = new(@"^\s*(-?[0-9]+)\s*\.\.\s*(-?[0-9]+)\s*$");
 
     /// <summary>Pairwise-different values, or a refusal that names both numbers.</summary>
     internal static IReadOnlyList<string> Build(

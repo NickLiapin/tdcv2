@@ -576,10 +576,14 @@ fn format(argv: &[String], stdout: &mut dyn Write, stderr: &mut dyn Write) -> st
         return Ok(1);
     }
 
-    let source = match std::fs::read_to_string(file) {
-        Ok(source) => crate::format::plain_text::plain_text(source),
+    let source = match crate::format::plain_text::read_utf8(file) {
+        Ok(source) => source,
         Err(e) => {
-            fail(stderr, &format!("format: cannot read {file}: {e}"), false)?;
+            let why = match e {
+                crate::format::plain_text::Unread::Io(e) => e.to_string(),
+                crate::format::plain_text::Unread::NotUtf8(why) => why,
+            };
+            fail(stderr, &format!("format: cannot read {file}: {why}"), false)?;
             return Ok(1);
         }
     };
@@ -617,12 +621,14 @@ fn format(argv: &[String], stdout: &mut dyn Write, stderr: &mut dyn Write) -> st
         note(stderr, &format!("{file} is already formatted"))?;
         return Ok(0);
     }
-    // Write beside the file and rename over it: a crash mid-write must not
-    // leave the user's config truncated.
-    let tmp = format!("{file}.tmp");
-    let landed = std::fs::write(&tmp, &formatted).and_then(|()| std::fs::rename(&tmp, file));
+    let landed = crate::output::atomic::Pending::create(std::path::Path::new(file)).and_then(
+        |(mut out, pending)| {
+            out.write_all(formatted.as_bytes())?;
+            drop(out);
+            pending.commit()
+        },
+    );
     if let Err(e) = landed {
-        let _ = std::fs::remove_file(&tmp);
         fail(stderr, &format!("format: cannot write {file}: {e}"), false)?;
         return Ok(1);
     }

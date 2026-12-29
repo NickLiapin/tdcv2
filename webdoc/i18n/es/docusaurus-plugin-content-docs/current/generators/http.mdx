@@ -126,8 +126,8 @@ el único campo que usted quiere, como texto — TDC mantiene todo como cadenas 
 
 ## Lotes: una petición cada diez mil filas
 
-TDC corta la columna en **lotes** de `batch` filas — diez mil si no se indica otra cosa — y
-envía una petición por lote. Mil filas son una petición; un millón, cien. Un servicio
+TDC corta la columna en **lotes** de `batch` filas — diez mil si no se indica otra
+cosa, y nunca más que las de la corrida — y envía una petición por lote. Mil filas son una petición; un millón, cien. Un servicio
 escrito «una línea entra, una línea sale» también funciona: recorre en bucle las líneas de
 la petición que recibe.
 

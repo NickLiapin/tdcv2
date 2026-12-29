@@ -20,6 +20,7 @@
 import { luminance } from './png.js';
 import { svgGraphPoints } from './svg-path.js';
 import { toFixedText } from '../lib/fixed.js';
+import { plainNumber, plainWhole } from '../lib/plain-number.js';
 
 /**
  * How the drawing is read BETWEEN two points.
@@ -132,8 +133,8 @@ export function parseYRange(raw: string | undefined): [number, number] {
     );
   }
   const parts = raw.split('..');
-  const a = Number(parts[0]);
-  const b = Number(parts[1]);
+  const a = plainNumber(parts[0] ?? '');
+  const b = plainNumber(parts[1] ?? '');
   if (parts.length !== 2 || !Number.isFinite(a) || !Number.isFinite(b)) {
     throw new Error(`pattern: y_range "${raw}" must be "min..max" with two numbers`);
   }
@@ -157,8 +158,8 @@ export function parseFit(
 ): [number, number] {
   if (raw === undefined || raw.trim() === '') return [yRange[0], yRange[1]];
   const parts = raw.split('..');
-  const a = Number(parts[0]);
-  const b = Number(parts[1]);
+  const a = plainNumber(parts[0] ?? '');
+  const b = plainNumber(parts[1] ?? '');
   if (parts.length !== 2 || !Number.isFinite(a) || !Number.isFinite(b)) {
     throw new Error(`pattern: fit "${raw}" must be "low..high" with two numbers`);
   }
@@ -650,9 +651,9 @@ export function refuseSpreadInDensity(spread: number): void {
 
 export function decimalsFromAttrs(attrs: Record<string, string | undefined>): number {
   const raw = attrs['decimals'];
-  const decimals = raw === undefined || raw.trim() === '' ? 0 : Number(raw);
-  if (!Number.isInteger(decimals) || decimals < 0) {
-    throw new Error('pattern: "decimals" must be a non-negative integer');
+  const decimals = raw === undefined || raw.trim() === '' ? 0 : plainWhole(raw);
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 100) {
+    throw new Error('pattern: "decimals" must be a whole number from 0 to 100');
   }
   return decimals;
 }
@@ -661,7 +662,7 @@ export function decimalsFromAttrs(attrs: Record<string, string | undefined>): nu
 export function spreadFromAttrs(attrs: Record<string, string | undefined>): number {
   const raw = attrs['spread'];
   if (raw === undefined || raw.trim() === '') return 0;
-  const s = Number(raw);
+  const s = plainNumber(raw);
   if (!Number.isFinite(s) || s < 0) {
     throw new Error('pattern: "spread" must be a non-negative number');
   }
@@ -859,7 +860,7 @@ function hasOpaqueBackground(rgba: Uint8Array): boolean {
 export function inkThresholdFromAttrs(attrs: Record<string, string | undefined>): number {
   const raw = attrs['ink_threshold'];
   if (raw === undefined || raw.trim() === '') return 0.5;
-  const t = Number(raw);
+  const t = plainNumber(raw);
   if (!Number.isFinite(t) || t <= 0 || t >= 1) {
     throw new Error('pattern: "ink_threshold" must be a number strictly between 0 and 1');
   }

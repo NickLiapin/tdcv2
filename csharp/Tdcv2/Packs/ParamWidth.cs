@@ -39,9 +39,9 @@ public static class ParamWidth
 
     /// <summary>One class or escape repeated an exact number of times.</summary>
     private static readonly Regex FixedRegex = new(
-        @"^(?:\[[^\]]+\]|\\[dwsDWS]|[A-Za-z0-9])\{(\d+)\}$", RegexOptions.Compiled);
+        @"^(?:\[[^\]]+\]|\\[dwsDWS]|[A-Za-z0-9])\{([0-9]+)\}$", RegexOptions.Compiled);
 
-    private static readonly Regex NumberRange = new(@"^(-?\d+)\.\.(-?\d+)$", RegexOptions.Compiled);
+    private static readonly Regex NumberRange = new(@"^(-?[0-9]+)\.\.(-?[0-9]+)$", RegexOptions.Compiled);
 
     /// <summary>The exact character count this generator always produces, or null.</summary>
     private static int? FixedWidth(string kind, string? value)

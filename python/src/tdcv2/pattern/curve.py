@@ -96,7 +96,7 @@ def parse_points(raw: str) -> list[tuple[float, float]]:
             'curve. For a band, draw the two edges separately: upper="0,80 100,80" '
             'lower="0,20 100,20".'
         )
-    found = re.findall(r"-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?", raw)
+    found = re.findall(r"-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", raw)
     if not found or len(found) % 2 != 0:
         raise ValueError(
             f'pattern: points must be an even list of "x,y" coordinates (got {len(found)} numbers)'
@@ -121,7 +121,7 @@ def parse_y_range(raw: str | None) -> tuple[float, float]:
     parts = raw.split("..")
     if len(parts) != 2:
         raise ValueError(f'pattern: y_range "{raw}" must be "min..max" with two numbers')
-    a, b = numbers.parse(parts[0]), numbers.parse(parts[1])
+    a, b = numbers.plain_number(parts[0]), numbers.plain_number(parts[1])
     if a != a or b != b or a in (float("inf"), float("-inf")) or b in (float("inf"), float("-inf")):
         raise ValueError(f'pattern: y_range "{raw}" must be "min..max" with two numbers')
     return a, b
@@ -142,7 +142,7 @@ def parse_fit(raw: str | None, y_range: tuple[float, float]) -> tuple[float, flo
     parts = raw.split("..")
     if len(parts) != 2:
         raise ValueError(f'pattern: fit "{raw}" must be "low..high" with two numbers')
-    a, b = numbers.parse(parts[0]), numbers.parse(parts[1])
+    a, b = numbers.plain_number(parts[0]), numbers.plain_number(parts[1])
     if a != a or b != b or a in (float("inf"), float("-inf")) or b in (float("inf"), float("-inf")):
         raise ValueError(f'pattern: fit "{raw}" must be "low..high" with two numbers')
     # A backwards band would have to mean "flip the drawing", which is a second thing wearing one
@@ -182,10 +182,15 @@ def vector_canvas(y_min: float, y_max: float) -> tuple[float, float]:
 
 def parse_decimals(attrs: dict[str, str]) -> int:
     raw = attrs.get("decimals")
-    value = 0.0 if raw is None or not raw.strip() else numbers.parse(raw)
-    if value != value or value != int(value) or value < 0:
-        raise ValueError('pattern: "decimals" must be a non-negative integer')
-    return int(value)
+    if raw is None or not raw.strip():
+        return 0
+    try:
+        value = numbers.whole(raw)
+    except ValueError:
+        value = -1
+    if value < 0 or value > 100:
+        raise ValueError('pattern: "decimals" must be a whole number from 0 to 100')
+    return value
 
 
 def parse_spread(attrs: dict[str, str]) -> float:
@@ -199,7 +204,7 @@ def parse_spread(attrs: dict[str, str]) -> float:
     raw = attrs.get("spread")
     if raw is None or not raw.strip():
         return 0.0
-    value = numbers.parse(raw)
+    value = numbers.plain_number(raw)
     if value != value or value in (float("inf"), float("-inf")) or value < 0:
         raise ValueError('pattern: "spread" must be a non-negative number')
     return value

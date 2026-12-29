@@ -28,7 +28,7 @@ public final class Formula {
 
   /** {@code expr=}, which a formula cannot do without. */
   public static String expressionOf(Map<String, String> attrs) {
-    String source = attrs.getOrDefault("expr", "").trim();
+    String source = Whitespace.trim(attrs.getOrDefault("expr", ""));
     if (source.isEmpty()) {
       throw new IllegalArgumentException("<gen type=\"formula\"> needs expr=\"…\"");
     }
@@ -37,13 +37,13 @@ public final class Formula {
 
   /** {@code decimals=} when the config declared one, else the value is printed whole. */
   public static Integer decimalsOf(Map<String, String> attrs) {
-    String raw = attrs.getOrDefault("decimals", "").trim();
+    String raw = Whitespace.trim(attrs.getOrDefault("decimals", ""));
     if (raw.isEmpty()) {
       return null;
     }
     int value;
     try {
-      value = Integer.parseInt(raw);
+      value = Numbers.whole(raw);
     } catch (NumberFormatException e) {
       throw new IllegalArgumentException(
           "decimals=\"" + raw + "\" is not a whole number from 0 to 10");

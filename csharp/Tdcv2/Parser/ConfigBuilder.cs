@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using Antlr4.Runtime.Tree;
 using Tdcv2.Model;
 using Tdcv2.Sequence;
@@ -501,7 +502,7 @@ public static class ConfigBuilder
         var result = new List<SwitchEntry>();
         foreach (string rawRow in text.Split(','))
         {
-            string row = rawRow.Trim();
+            string row = Whitespace.Trim(rawRow);
             if (row.Length == 0)
             {
                 continue;
@@ -519,7 +520,7 @@ public static class ConfigBuilder
                 continue;
             }
 
-            string value = row[(colon + 1)..].Trim();
+            string value = Whitespace.Trim(row[(colon + 1)..]);
             result.Add(new SwitchEntry(
                 keys, new Case(new[] { new CasePart(value, null, null) }, false)));
         }

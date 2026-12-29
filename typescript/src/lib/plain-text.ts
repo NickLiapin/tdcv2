@@ -1,3 +1,23 @@
+import { isUtf8 } from 'node:buffer';
+import { readFileSync } from 'node:fs';
+
+/**
+ * The text of a file in the one encoding TDC reads.
+ *
+ * Decoded anyway, a file in another encoding loses every letter outside ASCII to `\uFFFD` and
+ * nothing says so, so it is refused by name.
+ */
+export function readUtf8(path: string): string {
+  const bytes = readFileSync(path);
+  if (!isUtf8(bytes)) throw new Error(notUtf8(path));
+  return bytes.toString('utf8');
+}
+
+/** The same words in all five implementations. */
+function notUtf8(path: string): string {
+  return `"${path}" is not UTF-8 text — save it as UTF-8 and run again`;
+}
+
 /**
  * A text the way it reads, whichever editor saved it: no byte order mark, lines ending in `\n`.
  *

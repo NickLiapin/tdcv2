@@ -38,6 +38,7 @@
  * numbers, a sample written to the cent gives cents. `decimals=` overrides it.
  */
 
+import { plainNumber } from '../lib/plain-number.js';
 import { evenDeal, evenSlotAt } from '../distribution/even-deal.js';
 import { permuteKey } from '../prng/permute.js';
 import { seekableFloat } from '../prng/seekable.js';
@@ -71,8 +72,8 @@ export function quantileSource(values: readonly string[], src: string): Quantile
   let decimals = 0;
   for (const [i, raw] of values.entries()) {
     const text = raw.trim();
-    const value = Number(text);
-    if (text === '' || !Number.isFinite(value)) {
+    const value = plainNumber(text);
+    if (!Number.isFinite(value)) {
       throw new QuantileError(
         `file generator: read="quantile" reads the file as measurements, and line ` +
           `${String(i + 1)} of "${src}" is "${raw}", which is not a number. Every value has to ` +

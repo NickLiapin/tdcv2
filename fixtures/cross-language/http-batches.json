@@ -440,6 +440,34 @@
           "input": 1
         }
       ]
+    },
+    {
+      "name": "a batch and a parallel larger than the run ask once",
+      "service": "row",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"Out\"><gen type=\"http\" src=\"{{SRC}}\" batch=\"1000000000\" parallel=\"2000000000\"/></sequence></env><block><line><data>${{Out}}</data></line></block></tdc>",
+      "requests": [
+        {
+          "count": 3,
+          "offset": 0,
+          "total": 3,
+          "input": null
+        }
+      ],
+      "output": "r0\nr1\nr2\n"
+    },
+    {
+      "name": "a batch larger than the run sends the inputs of the run",
+      "service": "upper",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"In\"><gen type=\"text\" value=\"a,b,c\" order=\"sequential\"/></sequence><sequence name=\"Out\"><gen type=\"http\" src=\"{{SRC}}\" in=\"In\" batch=\"2147483647\" parallel=\"99999\"/></sequence></env><block><line><data>${{In}}=${{Out}}</data></line></block></tdc>",
+      "requests": [
+        {
+          "count": 3,
+          "offset": 0,
+          "total": 3,
+          "input": 3
+        }
+      ],
+      "output": "a=Ha\nb=Hb\nc=Hc\n"
     }
   ]
 }

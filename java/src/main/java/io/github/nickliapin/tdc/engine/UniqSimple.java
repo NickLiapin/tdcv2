@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.engine;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.generators.AdvancedRegexGen;
 import io.github.nickliapin.tdc.generators.FileGen;
 import io.github.nickliapin.tdc.generators.RegexGen;
@@ -300,8 +301,8 @@ public final class UniqSimple {
         switch (gen.type()) {
           case "increment", "decrement", "regex", "advanced_regex", "template" -> true;
           case "number" -> plainIntRange(gen) != null;
-          case "text" -> gen.attr("percent", "").trim().isEmpty();
-          case "file" -> gen.attr("row", "").trim().isEmpty();
+          case "text" -> Whitespace.trim(gen.attr("percent", "")).isEmpty();
+          case "file" -> Whitespace.trim(gen.attr("row", "")).isEmpty();
           default -> false;
         };
     return supported ? null : unsupportedReason(gen);
@@ -326,7 +327,7 @@ public final class UniqSimple {
   private static long[] plainIntRange(Config.Gen gen) {
     for (String blocked :
         new String[] {"distribution", "decimals", "include", "exclude", "first_zero"}) {
-      if (!gen.attr(blocked, "").trim().isEmpty()) {
+      if (!Whitespace.trim(gen.attr(blocked, "")).isEmpty()) {
         return null;
       }
     }
@@ -348,7 +349,7 @@ public final class UniqSimple {
       String name, Config.Gen gen, DataPacks packs, String locale, Path baseDir) {
     switch (gen.type()) {
       case "text" -> {
-        if (gen.attr("percent", "").trim().isEmpty()) {
+        if (Whitespace.trim(gen.attr("percent", "")).isEmpty()) {
           return mergeDuplicates(MemoryEngine.splitText(gen.attr("value", "")), null);
         }
       }
@@ -361,7 +362,7 @@ public final class UniqSimple {
         // surname list must enumerate the German file, not the English one.
         String local = gen.attrs().get("local");
         DataPacks.Entry entry =
-            packs.load(path, local == null || local.isBlank() ? locale : local);
+            packs.load(path, local == null || Whitespace.trim(local).isEmpty() ? locale : local);
         if (entry.isGenerator() || entry.values().isEmpty()) {
           throw notAList(name, path);
         }
@@ -369,7 +370,7 @@ public final class UniqSimple {
         return mergeDuplicates(entry.values(), weights);
       }
       case "file" -> {
-        if (gen.attr("row", "").trim().isEmpty()) {
+        if (Whitespace.trim(gen.attr("row", "")).isEmpty()) {
           FileGen.Weighted weighted = FileGen.loadWeighted(gen.attrs(), baseDir, packs.dataRoots());
           if (weighted != null) {
             return mergeDuplicates(weighted.values(), weighted.percents());

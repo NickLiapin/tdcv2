@@ -367,17 +367,7 @@ export function checkIfExpression(
       }
       case 'CallExpression': {
         const call = node as jsep.CallExpression;
-        if (call.callee.type !== 'Identifier') {
-          sink.diagnostics.push({
-            severity: 'error',
-            source: 'validator',
-            ...valRange,
-            message: `only a plain function name can be called in ${site.article} ${site.label}`,
-            hint: `Write abs(x), not an expression that produces a function. Available: ${EXPR_FUNCTION_NAMES.join(', ')}.`,
-            code: 'TDC257',
-          });
-          return;
-        }
+        // Only a bare name reads as a call: `obj.method(x)` is two expressions side by side.
         const name = (call.callee as jsep.Identifier).name;
         const spec = EXPR_FUNCTIONS[name];
         if (!spec) {

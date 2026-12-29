@@ -137,7 +137,7 @@ def parse(raw: str) -> ColumnType:
 
     match = _HEAD.match(head)
     kind = _kind_of(match.group(1)) if match else None
-    if kind is None or kind is Kind.LIST:
+    if kind is None:
         raise ValueError(f'unknown column type "{head}"')
     params = match.group(2) if match else None
 
@@ -168,7 +168,8 @@ def parse(raw: str) -> ColumnType:
 def _kind_of(name: str) -> Kind | None:
     lowered = name.lower()
     for kind in Kind:
-        if kind is not Kind.LIST and kind.value == lowered:
+        # A list is written []T and a map {}T; neither has a name.
+        if kind not in (Kind.LIST, Kind.MAP) and kind.value == lowered:
             return kind
     return None
 

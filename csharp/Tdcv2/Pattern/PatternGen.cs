@@ -38,7 +38,7 @@ namespace Tdcv2.Pattern;
 public sealed class PatternGen
 {
     private static readonly Regex Number =
-        new(@"-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?", RegexOptions.Compiled);
+        new(@"-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", RegexOptions.Compiled);
 
     private enum Kind
     {
@@ -553,9 +553,9 @@ public sealed class PatternGen
         }
 
         if (!int.TryParse(raw.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int d)
-            || d < 0)
+            || d is < 0 or > 100)
         {
-            throw new ArgumentException("pattern: \"decimals\" must be a non-negative integer");
+            throw new ArgumentException("pattern: \"decimals\" must be a whole number from 0 to 100");
         }
 
         return d;

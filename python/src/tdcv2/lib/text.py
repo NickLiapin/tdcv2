@@ -9,6 +9,7 @@ mark — so the set is written out here and used instead of ``str.strip`` and ``
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 # WhiteSpace and LineTerminator, exactly. U+FEFF is in it (Excel writes one ahead of a CSV
 # header); U+001C..U+001F are not, though Python would count them.
@@ -38,6 +39,18 @@ def split_list(value: str) -> list[str]:
     space is formatting rather than part of the value.
     """
     return [trim(part) for part in value.split(",")]
+
+
+def read_utf8(path: Path) -> str:
+    """The text of a file in the one encoding TDC reads.
+
+    Decoded anyway, a file in another encoding loses every letter outside ASCII, so it is refused
+    by name, in the same words in all five implementations.
+    """
+    try:
+        return path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise ValueError(f'"{path}" is not UTF-8 text — save it as UTF-8 and run again') from e
 
 
 def plain_text(raw: str) -> str:

@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.generators;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.lib.Fixed;
 import io.github.nickliapin.tdc.lib.Numbers;
 import java.util.ArrayList;
@@ -49,13 +50,13 @@ public final class Stat {
    * refused a misspelled op, so throwing here would turn a reported problem into a crash.
    */
   public static String read(Map<String, String> attrs) {
-    String raw = attrs.getOrDefault("op", "").trim();
+    String raw = Whitespace.trim(attrs.getOrDefault("op", ""));
     return OPS.contains(raw) ? raw : null;
   }
 
   /** The same, but strict — the validator's copy, which turns a bad op into a diagnostic. */
   public static String parse(Map<String, String> attrs) {
-    String raw = attrs.getOrDefault("op", "").trim();
+    String raw = Whitespace.trim(attrs.getOrDefault("op", ""));
     if (raw.isEmpty()) {
       return null;
     }
@@ -67,14 +68,14 @@ public final class Stat {
 
   /** {@code decimals=}, or null when the answer is printed at full precision. */
   public static Integer parseDecimals(Map<String, String> attrs) {
-    String raw = attrs.getOrDefault("decimals", "").trim();
+    String raw = Whitespace.trim(attrs.getOrDefault("decimals", ""));
     if (raw.isEmpty()) {
       return null;
     }
     String bad = "decimals=\"" + raw + "\" is not a whole number from 0 to 10";
     int n;
     try {
-      n = Integer.parseInt(raw);
+      n = Numbers.whole(raw);
     } catch (NumberFormatException e) {
       throw new StatError(bad);
     }
@@ -99,7 +100,7 @@ public final class Stat {
       return;
     }
     for (String value : values) {
-      if (value == null || value.trim().isEmpty()) {
+      if (value == null || Whitespace.trim(value).isEmpty()) {
         continue;
       }
       if (!Accumulate.isNumberText(value)) {
@@ -121,7 +122,7 @@ public final class Stat {
   public static String statistic(String[] values, String op, Integer decimals) {
     List<String> present = new ArrayList<>();
     for (String v : values) {
-      if (v != null && !v.trim().isEmpty()) {
+      if (v != null && !Whitespace.trim(v).isEmpty()) {
         present.add(v);
       }
     }
@@ -162,7 +163,7 @@ public final class Stat {
   /** A cell as a number. The column it reads is numeric by construction. */
   private static double asNumber(String raw) {
     try {
-      return Double.parseDouble(raw.trim());
+      return Double.parseDouble(Whitespace.trim(raw));
     } catch (NumberFormatException e) {
       return Double.NaN;
     }

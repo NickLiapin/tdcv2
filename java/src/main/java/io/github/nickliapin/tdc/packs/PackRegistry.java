@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.packs;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
@@ -163,7 +164,7 @@ public final class PackRegistry {
               + archive.length);
     }
     String actual = sha256(archive);
-    if (!actual.equalsIgnoreCase(bundle.sha256().trim())) {
+    if (!actual.equalsIgnoreCase(Whitespace.trim(bundle.sha256()))) {
       throw new PackException(
           "bundle \"" + bundle.id() + "\" failed its checksum — download corrupt or tampered; "
               + "not installed");
@@ -300,7 +301,7 @@ public final class PackRegistry {
       return "timed out waiting for " + where;
     }
     for (Throwable cause = e; cause != null; cause = cause.getCause()) {
-      if (cause.getMessage() != null && !cause.getMessage().isBlank()) {
+      if (cause.getMessage() != null && !Whitespace.trim(cause.getMessage()).isEmpty()) {
         return cause.getMessage();
       }
     }
@@ -492,7 +493,7 @@ public final class PackRegistry {
   }
 
   private static String required(Object value, String what) {
-    if (!(value instanceof String s) || s.trim().isEmpty()) {
+    if (!(value instanceof String s) || Whitespace.trim(s).isEmpty()) {
       throw new PackException("registry index: " + what + " must be a non-empty string");
     }
     return s;

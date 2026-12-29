@@ -22,9 +22,7 @@
  * data files and future expansion to per-locale npm packs.
  */
 
-import { readFileSync } from 'node:fs';
-
-import { plainText } from '../lib/plain-text.js';
+import { plainText, readUtf8 } from '../lib/plain-text.js';
 import { randomPick } from '../prng/random.js';
 
 import type { Generator } from './generator.js';
@@ -48,17 +46,28 @@ export interface CsvColumnSource {
   readonly skipHeader: boolean;
 }
 
+/** The text of a data file. What the system says about a file it will not open is left as it is. */
+function dataText(path: string): string {
+  try {
+    return plainText(readUtf8(path));
+  } catch (err) {
+    if (!(err instanceof Error) || 'code' in err) throw err;
+    throw new Error(`file generator: ${err.message}`, { cause: err });
+  }
+}
+
 /**
  * Read a list file from disk and return its trimmed non-empty lines.
  * Used as the default loader by `fileUniform` but exported for reuse.
  */
 export function loadListFile(path: string): string[] {
-  const content = plainText(readFileSync(path, 'utf8'));
+  const content = dataText(path);
   const lines: string[] = [];
   for (const raw of content.split(/\r?\n/)) {
     const trimmed = raw.trim();
     if (trimmed.length > 0) lines.push(trimmed);
   }
+  if (lines.length === 0) throw new Error(`file generator: list at "${path}" is empty`);
   return lines;
 }
 
@@ -109,7 +118,7 @@ export function loadCsvColumnSource(path: string, options: FileSourceOptions): C
   const column = normalized.column;
   if (!column) throw new Error('file generator: CSV column must be provided');
 
-  const content = plainText(readFileSync(path, 'utf8'));
+  const content = dataText(path);
   const rows = parseCsvRows(content, normalized.delimiter).filter((row) =>
     row.some((cell) => cell.trim().length > 0),
   );

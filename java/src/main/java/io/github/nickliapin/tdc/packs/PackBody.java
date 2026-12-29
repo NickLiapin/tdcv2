@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.packs;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.format.Interpolate;
 import io.github.nickliapin.tdc.generators.AdvancedRegexGen;
 import io.github.nickliapin.tdc.model.Config;
@@ -197,7 +198,7 @@ public record PackBody(
   }
 
   private static boolean declared(String percent) {
-    return percent != null && !percent.isBlank();
+    return percent != null && !Whitespace.trim(percent).isEmpty();
   }
 
   private static boolean hasWeightedChoice(Config.Gen gen) {
@@ -272,7 +273,7 @@ public record PackBody(
   private static String wholeColumn(Map<String, String> attrs, String where) {
     for (String attr : WHOLE_COLUMN_ATTRS) {
       String value = attrs.get(attr);
-      if (value != null && !value.isBlank()) {
+      if (value != null && !Whitespace.trim(value).isEmpty()) {
         return "generator declares "
             + attr
             + "= on "

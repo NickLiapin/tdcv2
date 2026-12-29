@@ -28,6 +28,7 @@ import { FormulaError, NUMERIC } from './formula.js';
 import type { AttrMap } from '../processor/attrs.js';
 
 import type { SequenceBuildContext } from './context.js';
+import { plainNumber } from '../lib/plain-number.js';
 
 /**
  * The generator's attributes with every expression-valued parameter replaced by
@@ -84,7 +85,7 @@ export function resolveParams(
     // A bare column reference resolves to the cell's TEXT — `mean="M"` where M
     // holds "100". Arithmetic would have produced a number, but naming a column
     // and nothing else is the simplest way to write this and must work too.
-    else if (typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)))
+    else if (typeof value === 'string' && Number.isFinite(plainNumber(value)))
       out[name] = value.trim();
     // Nothing numeric came out, and a column is the reason. Say which — the
     // distribution's own message would only repeat that the parameter is "not a

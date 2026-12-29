@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.date;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -25,7 +26,7 @@ public final class DateParse {
   private DateParse() {}
 
   public static Parsed dateTime(String source) {
-    Matcher m = DATE_TIME.matcher(source.trim());
+    Matcher m = DATE_TIME.matcher(Whitespace.trim(source));
     if (!m.matches()) {
       throw new IllegalArgumentException(
           "date: invalid date \"" + source + "\" (expected YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss)");
@@ -55,7 +56,7 @@ public final class DateParse {
   public static Range legacyRange(String source) {
     java.util.regex.Matcher m =
         java.util.regex.Pattern.compile("^(\\d{4}\\.\\d{2}\\.\\d{2})\\s*-\\s*(\\d{4}\\.\\d{2}\\.\\d{2})$")
-            .matcher(source.trim());
+            .matcher(Whitespace.trim(source));
     if (!m.matches()) {
       throw new IllegalArgumentException("date.range: invalid range attribute \"" + source + "\"");
     }

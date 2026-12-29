@@ -381,8 +381,8 @@ config se dispersan de forma independiente, como dos secuencias cualesquiera.
 
 ## `decimals` — dígitos después del punto
 
-`decimals` define cuántos dígitos fraccionarios conserva cada valor (por omisión `0`,
-es decir, enteros). Échele mano cuando la curva alimenta un precio, una temperatura o
+`decimals` define cuántos dígitos fraccionarios conserva cada valor, de 0 a 100 (por
+omisión `0`, es decir, enteros). Échele mano cuando la curva alimenta un precio, una temperatura o
 cualquier magnitud medida donde redondear a enteros aplanaría la forma.
 
 ```xml

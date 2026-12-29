@@ -31,9 +31,9 @@ public static class Convert
         public sealed record Bytes(byte[] V) : Value;
     }
 
-    private static readonly Regex Integer = new(@"^[+-]?\d+$", RegexOptions.Compiled);
-    private static readonly Regex DatePattern = new(@"^(\d{4})-(\d{2})-(\d{2})$", RegexOptions.Compiled);
-    private static readonly Regex DecimalPattern = new(@"^([+-]?)(\d+)(?:\.(\d*))?$", RegexOptions.Compiled);
+    private static readonly Regex Integer = new(@"^[+-]?[0-9]+$", RegexOptions.Compiled);
+    private static readonly Regex DatePattern = new(@"^([0-9]{4})-([0-9]{2})-([0-9]{2})$", RegexOptions.Compiled);
+    private static readonly Regex DecimalPattern = new(@"^([+-]?)([0-9]+)(?:\.([0-9]*))?$", RegexOptions.Compiled);
     private static readonly Regex Instant =
         new(
             @"^([0-9]{4})-([0-9]{2})-([0-9]{2})(?:[T ]([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.([0-9]+))?)?"
@@ -41,7 +41,7 @@ public static class Convert
             RegexOptions.Compiled);
     private static readonly Regex Hex32 = new("^[0-9a-f]{32}$", RegexOptions.Compiled);
     private static readonly Regex NumberText =
-        new(@"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$", RegexOptions.Compiled);
+        new(@"^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$", RegexOptions.Compiled);
 
     /// <summary>
     /// Convert one rendered cell.

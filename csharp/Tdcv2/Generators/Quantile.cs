@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System.Globalization;
 using Tdcv2.Distribution;
 using Tdcv2.Prng;
@@ -49,7 +50,7 @@ internal static class Quantile
         int decimals = 0;
         for (int i = 0; i < values.Count; i++)
         {
-            string text = values[i].Trim();
+            string text = Whitespace.Trim(values[i]);
             if (text.Length == 0
                 || !double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double v)
                 || double.IsNaN(v) || double.IsInfinity(v))

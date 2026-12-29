@@ -75,7 +75,7 @@ def parse(attrs: dict[str, str]) -> Spec:
         raw = attrs.get(key)
         if raw is None or not raw.strip():
             return fallback
-        n = numbers.parse(raw)
+        n = numbers.plain_number(raw)
         if n != n or n in (float("inf"), float("-inf")):
             raise ValueError(f'timeseries: "{key}" must be a number (got "{raw}")')
         return n
@@ -88,8 +88,8 @@ def parse(attrs: dict[str, str]) -> Spec:
         out = []
         for piece in raw.split(","):
             text = piece.strip()
-            n = numbers.parse(text) if text else float("nan")
-            if not text or n != n or n in (float("inf"), float("-inf")):
+            n = numbers.plain_number(text)
+            if n != n or n in (float("inf"), float("-inf")):
                 raise ValueError(f'timeseries: "{key}" must be a number (got "{raw}")')
             out.append(n)
         return out
@@ -130,8 +130,8 @@ def parse(attrs: dict[str, str]) -> Spec:
 
     raw_decimals = attrs.get("decimals")
     blank = raw_decimals is None or not raw_decimals.strip()
-    decimals = 0.0 if blank else numbers.parse(raw_decimals)
-    if decimals != decimals or decimals != int(decimals) or decimals < 0 or decimals > 10:
+    decimals = 0.0 if blank else numbers.plain_whole(raw_decimals)
+    if decimals != decimals or decimals < 0 or decimals > 10:
         raise ValueError('timeseries: "decimals" must be a whole number from 0 to 10')
 
     return Spec(

@@ -2,12 +2,13 @@ package io.github.nickliapin.tdc.generators;
 
 import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.format.PlainText;
+import io.github.nickliapin.tdc.format.Whitespace;
+import io.github.nickliapin.tdc.lib.Numbers;
 import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.prng.Random;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -80,7 +81,7 @@ public final class FileGen {
       throw new IllegalArgumentException(
           "file generator: weight=\"" + weightColumn + "\" needs a \"column\" to weight");
     }
-    return weightedValuesOf(resolve(attrs.get("src").trim(), baseDir, roots), attrs);
+    return weightedValuesOf(resolve(Whitespace.trim(attrs.get("src")), baseDir, roots), attrs);
   }
 
   /**
@@ -88,7 +89,7 @@ public final class FileGen {
    * whose header names {@code file:}, {@code column:} and {@code weight:} reads.
    */
   public static Weighted weightedValuesOf(Path path, Map<String, String> attrs) {
-    String weightColumn = attrs.get("weight").trim();
+    String weightColumn = Whitespace.trim(attrs.get("weight"));
     String column = trimToNull(attrs.get("column"));
     if (column == null) {
       throw new IllegalArgumentException("file generator: CSV column must be provided");
@@ -98,7 +99,7 @@ public final class FileGen {
     for (List<String> row : parseRows(read(path), delimiter)) {
       boolean allBlank = true;
       for (String cell : row) {
-        if (!cell.isBlank()) {
+        if (!Whitespace.trim(cell).isEmpty()) {
           allBlank = false;
           break;
         }
@@ -125,7 +126,7 @@ public final class FileGen {
     int first = skipsHeader(attrs, column) ? 1 : 0;
     for (int i = first; i < rows.size(); i++) {
       List<String> row = rows.get(i);
-      String value = valueIndex < row.size() ? row.get(valueIndex).trim() : "";
+      String value = valueIndex < row.size() ? Whitespace.trim(row.get(valueIndex)) : "";
       // The same refusal the plain path makes, for the same reason.
       if (value.isEmpty()) {
         throw new IllegalArgumentException(
@@ -133,7 +134,7 @@ public final class FileGen {
                 + " — a blank cell would drop that row from the values and quietly change the"
                 + " proportions. Fill it in, remove the row, or point column= at a complete column");
       }
-      String raw = weightIndex < row.size() ? row.get(weightIndex).trim() : "";
+      String raw = weightIndex < row.size() ? Whitespace.trim(row.get(weightIndex)) : "";
       // A blank cell must not slide through as a weight of zero, which would delete the value
       // from the run. A product vanishing from a catalogue because one cell of an export was
       // empty is discovered far too late — and missing data and a deliberate zero are different
@@ -146,13 +147,7 @@ public final class FileGen {
                 + value
                 + "\" — write 0 to exclude it, or fill in the count");
       }
-      double weight;
-      try {
-        weight = Double.parseDouble(raw);
-      } catch (NumberFormatException e) {
-        throw new IllegalArgumentException(
-            "file generator: weight \"" + raw + "\" for value \"" + value + "\" is not a non-negative number");
-      }
+      double weight = Numbers.plain(raw);
       if (!Double.isFinite(weight) || weight < 0) {
         throw new IllegalArgumentException(
             "file generator: weight \"" + raw + "\" for value \"" + value + "\" is not a non-negative number");
@@ -202,7 +197,7 @@ public final class FileGen {
       throw new IllegalArgumentException(
           "sequence: row-linked file generator requires a CSV \"column\" attribute");
     }
-    String src = attrs.get("src") == null ? "" : attrs.get("src").trim();
+    String src = attrs.get("src") == null ? "" : Whitespace.trim(attrs.get("src"));
     Path path = resolve(src, baseDir, roots);
     char delimiter = parseDelimiter(attrs.get("delimiter"));
 
@@ -210,7 +205,7 @@ public final class FileGen {
     for (List<String> row : parseRows(read(path), delimiter)) {
       boolean allBlank = true;
       for (String cell : row) {
-        if (!cell.isBlank()) {
+        if (!Whitespace.trim(cell).isEmpty()) {
           allBlank = false;
           break;
         }
@@ -233,7 +228,7 @@ public final class FileGen {
     }
     boolean any = false;
     for (List<String> row : rows) {
-      if (columnIndex < row.size() && !row.get(columnIndex).trim().isEmpty()) {
+      if (columnIndex < row.size() && !Whitespace.trim(row.get(columnIndex)).isEmpty()) {
         any = true;
         break;
       }
@@ -253,7 +248,7 @@ public final class FileGen {
   /** One row's cell in the linked column, trimmed and never null. */
   public static String cellAt(RowSource source, int rowIndex) {
     List<String> row = source.rows().get(rowIndex);
-    return source.columnIndex() < row.size() ? row.get(source.columnIndex()).trim() : "";
+    return source.columnIndex() < row.size() ? Whitespace.trim(row.get(source.columnIndex())) : "";
   }
 
   /**
@@ -280,7 +275,7 @@ public final class FileGen {
         continue;
       }
       List<String> row = source.rows().get(i);
-      String raw = weightIndex < row.size() ? row.get(weightIndex).trim() : "";
+      String raw = weightIndex < row.size() ? Whitespace.trim(row.get(weightIndex)) : "";
       if (raw.isEmpty()) {
         throw new IllegalArgumentException(
             "file generator: weight column \""
@@ -289,13 +284,7 @@ public final class FileGen {
                 + value
                 + "\" — write 0 to exclude it, or fill in the count");
       }
-      double weight;
-      try {
-        weight = Double.parseDouble(raw);
-      } catch (NumberFormatException e) {
-        throw new IllegalArgumentException(
-            "file generator: weight \"" + raw + "\" for value \"" + value + "\" is not a non-negative number");
-      }
+      double weight = Numbers.plain(raw);
       if (!Double.isFinite(weight) || weight < 0) {
         throw new IllegalArgumentException(
             "file generator: weight \"" + raw + "\" for value \"" + value + "\" is not a non-negative number");
@@ -328,10 +317,10 @@ public final class FileGen {
   public static List<String> load(
       Map<String, String> attrs, Path baseDir, List<Path> roots) {
     String src = attrs.get("src");
-    if (src == null || src.isBlank()) {
+    if (src == null || Whitespace.trim(src).isEmpty()) {
       throw new IllegalArgumentException("file generator: \"src\" is required");
     }
-    Path path = resolve(src.trim(), baseDir, roots);
+    Path path = resolve(Whitespace.trim(src), baseDir, roots);
     List<String> values = valuesOf(path, attrs);
     if (values.isEmpty()) {
       throw new IllegalArgumentException("file generator: list at \"" + path + "\" is empty");
@@ -382,7 +371,7 @@ public final class FileGen {
    * anything, and saying so is better than reporting a missing file.
    */
   public static Path resolve(String src, Path baseDir, List<Path> roots) {
-    String text = src.trim();
+    String text = Whitespace.trim(src);
     // HIGHEST priority first. `roots` arrives low to high — global config, project config,
     // data-path flags — because that is the order the pack loader needs, where a later root
     // shadows an earlier one. A file lookup takes the FIRST readable candidate, so reading the
@@ -396,7 +385,7 @@ public final class FileGen {
     }
 
     if (text.startsWith(DATA_ALIAS)) {
-      String alias = text.substring(DATA_ALIAS.length()).trim();
+      String alias = Whitespace.trim(text.substring(DATA_ALIAS.length()));
       if (alias.isEmpty()) {
         throw new IllegalArgumentException("file generator: @data source path must not be empty");
       }
@@ -437,7 +426,7 @@ public final class FileGen {
    * the message names what was searched.
    */
   public static List<Path> attempts(String src, Path baseDir, List<Path> roots) {
-    String text = src.trim();
+    String text = Whitespace.trim(src);
     List<Path> candidates = new ArrayList<>(roots == null ? List.<Path>of() : roots);
     Collections.reverse(candidates);
 
@@ -445,7 +434,7 @@ public final class FileGen {
       return List.of(Path.of(URI.create(text)));
     }
     if (text.startsWith(DATA_ALIAS)) {
-      String alias = text.substring(DATA_ALIAS.length()).trim();
+      String alias = Whitespace.trim(text.substring(DATA_ALIAS.length()));
       if (alias.isEmpty()) {
         return List.of();
       }
@@ -501,7 +490,9 @@ public final class FileGen {
 
   private static String read(Path path) {
     try {
-      return PlainText.of(Files.readString(path, StandardCharsets.UTF_8));
+      return PlainText.read(path);
+    } catch (IllegalArgumentException e) {
+      throw new IllegalArgumentException("file generator: " + e.getMessage(), e);
     } catch (IOException e) {
       throw new UncheckedIOException("file generator: cannot read \"" + path + "\"", e);
     }
@@ -510,7 +501,7 @@ public final class FileGen {
   private static List<String> listValues(String content) {
     List<String> out = new ArrayList<>();
     for (String raw : content.split("\r?\n", -1)) {
-      String trimmed = raw.trim();
+      String trimmed = Whitespace.trim(raw);
       if (!trimmed.isEmpty()) {
         out.add(trimmed);
       }
@@ -525,7 +516,7 @@ public final class FileGen {
     for (List<String> row : parseRows(content, delimiter)) {
       boolean allBlank = true;
       for (String cell : row) {
-        if (!cell.isBlank()) {
+        if (!Whitespace.trim(cell).isEmpty()) {
           allBlank = false;
           break;
         }
@@ -548,7 +539,7 @@ public final class FileGen {
     List<String> values = new ArrayList<>();
     for (int i = skipHeader ? 1 : 0; i < rows.size(); i++) {
       List<String> row = rows.get(i);
-      String cell = columnIndex < row.size() ? row.get(columnIndex).trim() : "";
+      String cell = columnIndex < row.size() ? Whitespace.trim(row.get(columnIndex)) : "";
       if (cell.isEmpty()) {
         throw new IllegalArgumentException(
             "file generator: column \"" + column + "\" is empty on value row "
@@ -565,7 +556,7 @@ public final class FileGen {
 
   private static int columnIndex(List<String> headerRow, String column) {
     if (column.matches("^[1-9][0-9]*$")) {
-      int index = Integer.parseInt(column) - 1;
+      int index = columnNumber(column) - 1;
       // A number past the last column used to be accepted here, and every cell then read as
       // empty — so the failure arrived as the BLANK CELL error, advising "fill it in, remove
       // the row, or point column= at a column that is complete" for a column that does not
@@ -581,12 +572,21 @@ public final class FileGen {
       // Stripping the byte-order mark matters more than the stray spaces: Excel writes one
       // ahead of the first header cell, so without this every "Save as CSV" export would fail
       // to resolve its first column by name and no other.
-      if (headerRow.get(i).replace("﻿", "").trim().equals(column)) {
+      if (Whitespace.trim(headerRow.get(i).replace("﻿", "")).equals(column)) {
         return i;
       }
     }
     throw new IllegalArgumentException(
         "file generator: CSV column \"" + column + "\" was not found in the header row");
+  }
+
+  /** A column by its number; one no file could have is past the last column like any other. */
+  private static int columnNumber(String column) {
+    try {
+      return Integer.parseInt(column);
+    } catch (NumberFormatException e) {
+      return Integer.MAX_VALUE;
+    }
   }
 
   /** RFC 4180: quoted fields, doubled quotes inside them, and either line ending. */
@@ -658,7 +658,7 @@ public final class FileGen {
     if (value.length() == 1) {
       return value.charAt(0);
     }
-    String normalized = value.trim();
+    String normalized = Whitespace.trim(value);
     if (normalized.isEmpty()) {
       return ',';
     }
@@ -704,7 +704,7 @@ public final class FileGen {
     if (value == null) {
       return false;
     }
-    String normalized = value.trim().toLowerCase();
+    String normalized = Whitespace.trim(value).toLowerCase();
     return switch (normalized) {
       case "true", "1" -> true;
       case "false", "0" -> false;
@@ -716,7 +716,7 @@ public final class FileGen {
     if (value == null) {
       return null;
     }
-    String trimmed = value.trim();
+    String trimmed = Whitespace.trim(value);
     return trimmed.isEmpty() ? null : trimmed;
   }
 }

@@ -1,5 +1,7 @@
 package io.github.nickliapin.tdc.validator;
 
+import io.github.nickliapin.tdc.format.Whitespace;
+import io.github.nickliapin.tdc.lib.Numbers;
 import io.github.nickliapin.tdc.date.DateLocales;
 import io.github.nickliapin.tdc.format.Transforms;
 import io.github.nickliapin.tdc.generators.AdvancedRegexGen;
@@ -101,15 +103,18 @@ final class Checks {
    */
   static boolean isValidLength(String raw) {
     for (String part : raw.split(",", -1)) {
-      String p = part.trim();
+      String p = Whitespace.trim(part);
       if (!p.matches("^\\d+$") && !p.matches("^\\d+\\s*-\\s*\\d+$")) {
         return false;
       }
+      int least = 1;
       for (String n : p.split("-")) {
         try {
-          if (Integer.parseInt(n.trim()) <= 0) {
+          int value = Numbers.whole(n);
+          if (value < least) {
             return false;
           }
+          least = value;
         } catch (NumberFormatException e) {
           return false;
         }
@@ -138,7 +143,7 @@ final class Checks {
    * shape is read while generating, so those fall to the run-time refusal instead.
    */
   static Integer distinctPoolSize(String type, java.util.Map<String, String> attrs) {
-    String value = attrs.getOrDefault("value", "").trim();
+    String value = Whitespace.trim(attrs.getOrDefault("value", ""));
     if (value.isEmpty() || type == null) {
       return null;
     }
@@ -146,7 +151,7 @@ final class Checks {
     if ("text".equals(type)) {
       java.util.Set<String> seen = new java.util.LinkedHashSet<>();
       for (String part : value.split(",", -1)) {
-        seen.add(part.trim());
+        seen.add(Whitespace.trim(part));
       }
       return seen.size();
     }
@@ -155,7 +160,7 @@ final class Checks {
     // shape is counted: a named `alphabet`, `include`/`exclude`, or a length above one all change
     // the answer, and a refusal built on a guess is worse than no refusal at all.
     if ("symbol".equals(type)) {
-      String length = attrs.getOrDefault("length", "").trim();
+      String length = Whitespace.trim(attrs.getOrDefault("length", ""));
       boolean plain =
           attrs.getOrDefault("alphabet", "").isEmpty()
               && attrs.getOrDefault("include", "").isEmpty()
@@ -173,13 +178,13 @@ final class Checks {
 
     if ("number".equals(type)) {
       int dots = value.indexOf("..");
-      if (dots < 0 || !attrs.getOrDefault("decimals", "").trim().isEmpty()) {
+      if (dots < 0 || !Whitespace.trim(attrs.getOrDefault("decimals", "")).isEmpty()) {
         return null;
       }
       try {
         // Only whole-number ranges have a countable pool.
-        long lo = Long.parseLong(value.substring(0, dots).trim());
-        long hi = Long.parseLong(value.substring(dots + 2).trim());
+        long lo = Numbers.wholeLong(value.substring(0, dots));
+        long hi = Numbers.wholeLong(value.substring(dots + 2));
         return hi >= lo ? (int) (hi - lo + 1) : null;
       } catch (NumberFormatException e) {
         return null;

@@ -1,5 +1,7 @@
 package io.github.nickliapin.tdc.distribution;
 
+import io.github.nickliapin.tdc.format.Whitespace;
+import io.github.nickliapin.tdc.lib.Numbers;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -68,7 +70,7 @@ public final class PercentMask {
       }
       double n;
       try {
-        n = Double.parseDouble(part);
+        n = Numbers.decimal(part);
       } catch (NumberFormatException e) {
         throw new MaskException("percent contains a non-numeric or negative value", Kind.NUMBER);
       }
@@ -153,7 +155,7 @@ public final class PercentMask {
   private static List<String> normalize(String mask, int valueCount) {
     List<String> parts = new ArrayList<>();
     for (String s : mask.split(",", -1)) {
-      parts.add(s.trim());
+      parts.add(Whitespace.trim(s));
     }
     if (parts.size() > valueCount) {
       throw new MaskException(

@@ -69,6 +69,12 @@ condiciones de arriba dejaron pasar — la misma forma que un `else`.
 Dentro de las comillas `\t` es un tabulador, `\n` un salto de línea y `\'` la propia comilla, así
 que `count(split(Row, '\t'))` cuenta las celdas de una línea separada por tabuladores.
 
+Un número se escribe con las cifras del 0 al 9: `42`, `1.5`, `.5`, `-2`, `+2`, `1e6`. `0x1F` no
+lo es, ni en una expresión ni en ningún atributo que tome un número. Un nombre puede llevar letras
+de cualquier escritura, cifras, `_` y `$`, y no puede empezar por una cifra. Los valores de una
+lista y de una función van separados por comas, una entre cada dos: `['US' 'CA']` y `max(1 2)` se
+rechazan (`TDC100`, y `TDC294` en `expr=`).
+
 La palabra desnuda es lo que permite escribir `Gender == Male` sin comillas. También
 significa que **una errata se compara como palabra y no coincide con nada**, así que `check`
 busca erratas:

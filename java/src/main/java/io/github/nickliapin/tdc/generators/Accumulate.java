@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.generators;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
@@ -50,13 +51,13 @@ public final class Accumulate {
    * crash.
    */
   public static String read(Map<String, String> attrs) {
-    String raw = attrs.getOrDefault("accumulate", "").trim();
+    String raw = Whitespace.trim(attrs.getOrDefault("accumulate", ""));
     return OPS.contains(raw) ? raw : null;
   }
 
   /** The same, but strict — the validator's copy, which turns a bad op into a diagnostic. */
   public static String parse(Map<String, String> attrs) {
-    String raw = attrs.getOrDefault("accumulate", "").trim();
+    String raw = Whitespace.trim(attrs.getOrDefault("accumulate", ""));
     if (raw.isEmpty()) {
       return null;
     }
@@ -77,7 +78,7 @@ public final class Accumulate {
 
   /** Is this text a number that can be accumulated? {@code stat} asks the same. */
   static boolean isNumberText(String text) {
-    return NUMBER.matcher(text.trim()).matches();
+    return NUMBER.matcher(Whitespace.trim(text)).matches();
   }
 
   /** One element, scaled by a power of ten. */
@@ -97,7 +98,7 @@ public final class Accumulate {
     int scale = 0;
     List<Fixed> numbers = new ArrayList<>(parts.size());
     for (String part : parts) {
-      if (part.trim().isEmpty()) {
+      if (Whitespace.trim(part).isEmpty()) {
         numbers.add(null);
         continue;
       }
@@ -188,7 +189,7 @@ public final class Accumulate {
    * nothing.
    */
   private static Fixed parseFixed(String text) {
-    Matcher read = NUMBER.matcher(text.trim());
+    Matcher read = NUMBER.matcher(Whitespace.trim(text));
     if (!read.matches()) {
       throw new AccumulateException(
           "accumulate=: \"" + text + "\" is not a number, so there is nothing to accumulate. "

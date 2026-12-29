@@ -708,7 +708,7 @@ export function buildSequences(
       continue;
     }
     if (spec.gen) {
-      const flagName = spec.gen.attrs['anomaly_flag'];
+      const flagName = spec.gen.attrs['anomaly_flag']?.trim();
       if (flagName) {
         // A value gen with `anomaly_flag`: build the value column while recording
         // the per-row anomaly selection, then register a companion "true"/"false"

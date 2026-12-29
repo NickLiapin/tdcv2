@@ -19,7 +19,8 @@ from urllib.parse import urlparse
 from urllib.request import url2pathname
 
 from ..distribution import deck
-from ..lib.text import plain_text
+from ..lib.numbers import plain_number
+from ..lib.text import plain_text, read_utf8, trim
 from ..prng import rand
 from ..prng.prng import Sfc32
 
@@ -378,14 +379,15 @@ def parse_delimiter(value: str | None) -> str:
         return ","
     # A single character is taken as written, tab included, so that resolving twice is harmless:
     # trimming a real tab would leave nothing and fall back to a comma.
-    if len(value) == 1:
+    if len(value) == 1 and ord(value) <= 0xFFFF:
         return value
     normalized = value.strip()
     if not normalized:
         return ","
     aliases = {"comma": ",", "semicolon": ";", "tab": "\t", "\\t": "\t", "pipe": "|"}
     resolved = aliases.get(normalized.lower(), normalized)
-    if len(resolved) != 1:
+    # One character of the basic plane: an emoji is two to the other implementations' readers.
+    if len(resolved) != 1 or ord(resolved) > 0xFFFF:
         raise ValueError("file generator: delimiter must be one character")
     return resolved
 
@@ -404,7 +406,7 @@ def column_index(header_row: list[str], column: str) -> int:
             )
         return index
     for i, cell in enumerate(header_row):
-        if cell.replace(_BOM, "").strip() == column:
+        if trim(cell.replace(_BOM, "")) == column:
             return i
     raise ValueError(f'file generator: CSV column "{column}" was not found in the header row')
 
@@ -440,13 +442,15 @@ class UnreadableError(ValueError):
 
 def _read(path: Path) -> str:
     try:
-        return plain_text(path.read_bytes().decode("utf-8"))
+        return plain_text(read_utf8(path))
+    except ValueError as e:
+        raise ValueError(f"file generator: {e}") from e
     except OSError as e:
         raise UnreadableError(f'file generator: cannot read "{path}"') from e
 
 
 def _list_values(content: str) -> list[str]:
-    return [line for line in (raw.strip() for raw in _LINE_BREAK.split(content)) if line]
+    return [line for line in (trim(raw) for raw in _LINE_BREAK.split(content)) if line]
 
 
 def _csv_column(content: str, column: str, attrs: dict[str, str], path: Path) -> list[str]:
@@ -476,11 +480,11 @@ def _csv_column(content: str, column: str, attrs: dict[str, str], path: Path) ->
 
 
 def _non_blank_rows(content: str, delimiter: str) -> list[list[str]]:
-    return [row for row in parse_rows(content, delimiter) if any(cell.strip() for cell in row)]
+    return [row for row in parse_rows(content, delimiter) if any(trim(cell) for cell in row)]
 
 
 def _cell(row: list[str], index: int) -> str:
-    return row[index].strip() if index < len(row) else ""
+    return trim(row[index]) if index < len(row) else ""
 
 
 def _weight_of(row: list[str], index: int, weight_column: str, value: str) -> float:
@@ -494,12 +498,7 @@ def _weight_of(row: list[str], index: int, weight_column: str, value: str) -> fl
             f'file generator: weight column "{weight_column}" is empty for value "{value}" '
             "— write 0 to exclude it, or fill in the count"
         )
-    try:
-        # Python alone reads "1_000" as a thousand. A weight column is data from someone else's
-        # export, and the three implementations have to reject the same cells.
-        weight = float("nan") if "_" in raw else float(raw)
-    except ValueError:
-        weight = float("nan")
+    weight = plain_number(raw)
     if weight != weight or weight in (float("inf"), float("-inf")) or weight < 0:
         raise ValueError(
             f'file generator: weight "{raw}" for value "{value}" is not a non-negative number'

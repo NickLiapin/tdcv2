@@ -409,11 +409,11 @@ def test_a_distribution_parameter_that_reads_an_empty_cell_leaves_the_cell_empty
 
 @pytest.mark.parametrize("engine", [1, 2, 3])
 def test_a_missing_when_asking_about_an_empty_cell_blanks_nothing(engine: int) -> None:
-    """``M.2`` asks whether M holds 2. A row where M holds nothing answers no."""
+    """``M == 2`` asks whether M holds 2. A row where M holds nothing answers no."""
     body = (
         G
         + seq("M", NUM, "G.a")
-        + seq("C", '<gen type="text" value="k,l" missing="1" missing_when="M.2"/>')
+        + seq("C", '<gen type="text" value="k,l" missing="1" missing_when="M == 2"/>')
     )
     for row in column(body, engine, 60, "${{M}} ${{C}}"):
         asked, value = row.split(" ")

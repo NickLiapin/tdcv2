@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.packs;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.model.Config;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -104,8 +105,8 @@ public final class BodyWalk {
       Stream.concat(
               gensOf(spec).stream().map(gen -> gen.attrs().get("anomaly_flag")),
               mixesOf(spec).map(Config.Mix::flag))
-          .filter(flag -> flag != null && !flag.isBlank())
-          .forEach(flag -> known.add(flag.trim()));
+          .filter(flag -> flag != null && !Whitespace.trim(flag).isEmpty())
+          .forEach(flag -> known.add(Whitespace.trim(flag)));
     }
     return new Names(known, valueless);
   }

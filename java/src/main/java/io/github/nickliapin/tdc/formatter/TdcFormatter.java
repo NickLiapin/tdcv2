@@ -44,7 +44,7 @@ public final class TdcFormatter {
   /** Tags whose children always go on their own indented lines. */
   private static final Set<String> BLOCK_TAGS =
       Set.of(
-          "tdc", "env", "block", "sequence", "mix", "switch", "distinct", "uniq",
+          "tdc", "env", "block", "group", "sequence", "mix", "switch", "distinct", "uniq",
           "before", "after", "before_block", "after_block", "delimiter_block",
           "before_line", "after_line", "delimiter_line");
 
@@ -157,7 +157,7 @@ public final class TdcFormatter {
 
     String inline =
         !BLOCK_TAGS.contains(name) && !commented ? tryInlineOpen(node) : null;
-    if (inline != null && (pad + inline).length() <= INLINE_MAX) {
+    if (inline != null && width(pad + inline) <= INLINE_MAX) {
       context.lines.add(pad + inline);
       return;
     }
@@ -263,6 +263,7 @@ public final class TdcFormatter {
       }
       int colon = row.indexOf(':');
       if (colon < 0) {
+        rows.add(new Row(row, null));
         continue;
       }
       List<String> keys = new ArrayList<>();
@@ -272,6 +273,7 @@ public final class TdcFormatter {
         }
       }
       if (keys.isEmpty()) {
+        rows.add(new Row(row, null));
         continue;
       }
       rows.add(new Row(String.join("|", keys), row.substring(colon + 1).trim()));
@@ -282,7 +284,7 @@ public final class TdcFormatter {
   private static String inlineMap(TDCParser.MapElementContext node) {
     List<String> parts = new ArrayList<>();
     for (Row row : mapRows(node)) {
-      parts.add(row.keys() + ":" + row.value());
+      parts.add(row.value() == null ? row.keys() : row.keys() + ":" + row.value());
     }
     return "<map" + attrString(node) + ">" + String.join(", ", parts) + "</map>";
   }
@@ -296,7 +298,7 @@ public final class TdcFormatter {
     }
 
     String inline = inlineMap(node);
-    if (rows.size() <= 1 || (pad + inline).length() <= MAP_INLINE_MAX) {
+    if (rows.size() <= 1 || width(pad + inline) <= MAP_INLINE_MAX) {
       context.lines.add(pad + inline);
       return;
     }
@@ -305,20 +307,26 @@ public final class TdcFormatter {
     // but the last row — the map reader splits on commas.
     int width = 0;
     for (Row row : rows) {
-      width = Math.max(width, row.keys().length());
+      width = row.value() == null ? width : Math.max(width, width(row.keys()));
     }
     context.lines.add(pad + "<map" + attrString(node) + ">");
     for (int i = 0; i < rows.size(); i++) {
       Row row = rows.get(i);
       String comma = i < rows.size() - 1 ? "," : "";
-      context.lines.add(
-          pad + INDENT + padRight(row.keys(), width) + " : " + row.value() + comma);
+      String text =
+          row.value() == null ? row.keys() : padRight(row.keys(), width) + " : " + row.value();
+      context.lines.add(pad + INDENT + text + comma);
     }
     context.lines.add(pad + "</map>");
   }
 
   private static String padRight(String text, int width) {
-    return text.length() >= width ? text : text + " ".repeat(width - text.length());
+    return text + " ".repeat(width - width(text));
+  }
+
+  /** How many characters a text shows: an emoji is one, though Java counts it as two. */
+  private static int width(String text) {
+    return text.codePointCount(0, text.length());
   }
 
   // ── attributes and comments ──────────────────────────────────────────────────────────────

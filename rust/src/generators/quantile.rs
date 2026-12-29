@@ -50,7 +50,7 @@ pub fn source(values: &[String], src: &str) -> EngineResult<Source> {
     let mut sorted = Vec::with_capacity(values.len());
     let mut decimals = 0usize;
     for (index, raw) in values.iter().enumerate() {
-        let text = raw.trim();
+        let text = crate::format::whitespace::trim(raw);
         let parsed: Option<f64> = if text.is_empty() {
             None
         } else {

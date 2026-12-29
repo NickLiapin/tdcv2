@@ -17,11 +17,11 @@ from ...date.plain import PlainDateTime, days_in_month, to_epoch_millis
 from ..column_type import ColumnType, Kind
 from . import plain
 
-_INTEGER = re.compile(r"^[+-]?\d+$")
-_DATE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
-_DECIMAL = re.compile(r"^([+-]?)(\d+)(?:\.(\d*))?$")
+_INTEGER = re.compile(r"^[+-]?[0-9]+$")
+_DATE = re.compile(r"^([0-9]{4})-([0-9]{2})-([0-9]{2})$")
+_DECIMAL = re.compile(r"^([+-]?)([0-9]+)(?:\.([0-9]*))?$")
 _HEX32 = re.compile(r"^[0-9a-f]{32}$")
-_NUMBER = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$")
+_NUMBER = re.compile(r"^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$")
 _TIMESTAMP = re.compile(
     r"([0-9]{4})-([0-9]{2})-([0-9]{2})"
     r"(?:[T ]([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.([0-9]+))?)?(Z|[+-][0-9]{2}:?[0-9]{2})?)?"

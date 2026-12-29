@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.output;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.compute.ComputeBlanks;
 import io.github.nickliapin.tdc.date.DateStep;
 import io.github.nickliapin.tdc.expr.BlankExpr;
@@ -217,7 +218,7 @@ final class BlankCells {
     switch (gen.type()) {
       case "text":
         for (String item : value.split(",", -1)) {
-          if (item.isBlank()) {
+          if (Whitespace.trim(item).isEmpty()) {
             return true;
           }
         }
@@ -230,21 +231,21 @@ final class BlankCells {
         return BlankExpr.canBeBlank(gen.attr("expr", ""), columns);
       case "number":
         // A distribution whose parameter reads an empty cell has nothing to draw from.
-        return !gen.attr("distribution", "").isBlank()
+        return !Whitespace.trim(gen.attr("distribution", "")).isEmpty()
             && DistParams.expressionParams(attrs).stream()
                 .anyMatch(name -> BlankExpr.readsBlank(attrs.get(name), columns));
       case "running":
         return reads(attrs.get("of"), specs);
       case "stat":
         // A statistic of no values at all is no value; a count of them is 0.
-        return !gen.attr("op", "").trim().equals("count") && reads(attrs.get("of"), specs);
+        return !Whitespace.trim(gen.attr("op", "")).equals("count") && reads(attrs.get("of"), specs);
       case "date": {
         DateStep.ColumnOffset plus = DateStep.parseColumnOffset(attrs.get("plus"));
         return reads(attrs.get("of"), specs) || (plus != null && reads(plus.column(), specs));
       }
       case "file":
         // `row=` reads whatever the CSV line has there; a plain read refuses a blank cell.
-        return !gen.attr("row", "").isBlank();
+        return !Whitespace.trim(gen.attr("row", "")).isEmpty();
       case "http":
         return true; // the service decides what a line holds
       default:
@@ -253,7 +254,7 @@ final class BlankCells {
   }
 
   private boolean reads(String name, List<SequenceSpec> specs) {
-    return column(name == null ? "" : name.trim(), specs);
+    return column(name == null ? "" : Whitespace.trim(name), specs);
   }
 
   private boolean holdsList(String name, List<SequenceSpec> specs) {
@@ -288,7 +289,7 @@ final class BlankCells {
     Set<String> keys = new HashSet<>();
     table.entries().forEach(entry -> keys.addAll(entry.keys()));
     for (String item : gen.attr("value", "").split(",", -1)) {
-      if (!keys.contains(item.trim())) {
+      if (!keys.contains(Whitespace.trim(item))) {
         return false;
       }
     }

@@ -36,7 +36,8 @@ public sealed partial class Validator
     /// <summary><c>&lt;env count=&gt;</c>, or null — said as TDC020 — when it is not a whole number.</summary>
     private int? ReadEnvCount(TDCParser.OpenCloseElementContext env, string raw)
     {
-        if (WholeCount.IsMatch(raw)
+        bool whole = WholeCount.IsMatch(raw);
+        if (whole
             && int.TryParse(raw.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int count))
         {
             return count;
@@ -44,7 +45,13 @@ public sealed partial class Validator
 
         (int line, int column) = At(env, "count");
         Error(
-            "TDC020", $"invalid count \"{raw}\" — expected a non-negative integer", "", line, column);
+            "TDC020",
+            whole
+                ? $"count \"{raw.Trim()}\" is more rows than a run can have — the most is {int.MaxValue}"
+                : $"invalid count \"{raw}\" — expected a non-negative integer",
+            "",
+            line,
+            column);
         return null;
     }
 

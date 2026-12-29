@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.engine.DiskEngine;
 import io.github.nickliapin.tdc.engine.EngineRouter;
 import io.github.nickliapin.tdc.engine.MemoryEngine;
@@ -921,11 +922,11 @@ public final class TDC {
    */
   private boolean forcedEngine() {
     String engine = config.engine();
-    return (engine != null && !engine.isBlank()) || "stream".equals(trim(config.mode()));
+    return (engine != null && !Whitespace.trim(engine).isEmpty()) || "stream".equals(trim(config.mode()));
   }
 
   private static String trim(String value) {
-    return value == null ? null : value.trim();
+    return value == null ? null : Whitespace.trim(value);
   }
 
   private RowSource build() {
@@ -961,7 +962,7 @@ public final class TDC {
 
   private static String read(Path file) {
     try {
-      return Files.readString(file);
+      return PlainText.read(file);
     } catch (IOException e) {
       throw new UncheckedIOException("cannot read config " + file, e);
     }

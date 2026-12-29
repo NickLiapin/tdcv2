@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.cli;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.packs.ProjectConfig;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -306,7 +307,7 @@ public final class Init {
     System.out.flush();
     try {
       String line = in.readLine();
-      return line == null ? "" : line.trim();
+      return line == null ? "" : Whitespace.trim(line);
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }

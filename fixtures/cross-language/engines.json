@@ -2303,6 +2303,50 @@
         ]
       }
     },
+    "anomaly-flag/a flag named with spaces around it": {
+      "engine2": {
+        "lines": [
+          "7 false",
+          "300 true",
+          "2 false",
+          "400 true",
+          "1 false",
+          "800 true"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "7 false",
+          "300 true",
+          "2 false",
+          "400 true",
+          "1 false",
+          "800 true"
+        ]
+      }
+    },
+    "anomaly-flag/a flag named with spaces around it, in memory": {
+      "engine2": {
+        "lines": [
+          "7 false",
+          "300 true",
+          "2 false",
+          "400 true",
+          "1 false",
+          "800 true"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "7 false",
+          "300 true",
+          "2 false",
+          "400 true",
+          "1 false",
+          "800 true"
+        ]
+      }
+    },
     "assert/an-assertion-that-holds-changes-nothing": {
       "engine2": {
         "refused": "a statistic (\"Rows\") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)"
@@ -11387,6 +11431,70 @@
         "lines": ["a-b|no", "a-b-c|yes", "c-b|no"]
       }
     },
+    "expr/a number may start with its point": {
+      "engine2": {
+        "lines": ["0.5", "0.5"]
+      },
+      "engine3": {
+        "lines": ["0.5", "0.5"]
+      }
+    },
+    "expr/a plus before a number": {
+      "engine2": {
+        "lines": ["1", "1"]
+      },
+      "engine3": {
+        "lines": ["1", "1"]
+      }
+    },
+    "expr/a minus after a value and after an operator": {
+      "engine2": {
+        "lines": ["3", "3"]
+      },
+      "engine3": {
+        "lines": ["3", "3"]
+      }
+    },
+    "expr/a no-break space is a space": {
+      "engine2": {
+        "lines": ["1", "1"]
+      },
+      "engine3": {
+        "lines": ["1", "1"]
+      }
+    },
+    "expr/a formula that answers nothing": {
+      "engine2": {
+        "lines": ["", ""]
+      },
+      "engine3": {
+        "lines": ["", ""]
+      }
+    },
+    "expr/a name in another script": {
+      "engine2": {
+        "lines": ["7", "7"]
+      },
+      "engine3": {
+        "lines": ["7", "7"]
+      }
+    },
+    "expr/a name with an emoji in it": {
+      "engine2": {
+        "lines": ["5", "5"]
+      },
+      "engine3": {
+        "lines": ["5", "5"]
+      }
+    },
+    "expr/the shortest digits of a number half way between two": {
+      "engine2": {
+        "lines": ["1501199875790165.2", "1501199875790165.2"]
+      },
+      "engine3": {
+        "lines": ["1501199875790165.2", "1501199875790165.2"]
+      }
+    },
     "expressions-math-2/pow-and-log2-are-exact-where-they-can-be": {
       "engine2": {
         "lines": [
@@ -12943,6 +13051,38 @@
       },
       "engine3": {
         "lines": ["AАAB", "AАAB", "AАAB"]
+      }
+    },
+    "generators/numbers with spaces around them, no-break spaces too": {
+      "engine2": {
+        "lines": [
+          "8.5 36 2024-01-01 5.0 x",
+          "4.0 84 2024-01-02 5.0 y",
+          "6.7 57 2024-01-03 5.0 y"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "8.5 36 2024-01-01 5.0 x",
+          "4.0 84 2024-01-02 5.0 y",
+          "6.7 57 2024-01-03 5.0 y"
+        ]
+      }
+    },
+    "generators/a plus sign before a number": {
+      "engine2": {
+        "lines": ["101", "91"]
+      },
+      "engine3": {
+        "lines": ["101", "91"]
+      }
+    },
+    "generators/decimals left empty": {
+      "engine2": {
+        "lines": ["7", "2"]
+      },
+      "engine3": {
+        "lines": ["7", "2"]
       }
     },
     "group-pool/a-pool-per-day-is-shared-by-every-row-of-that-day": {

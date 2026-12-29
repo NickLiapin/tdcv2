@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.lib;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import java.math.BigDecimal;
 import java.math.MathContext;
 import java.math.RoundingMode;
@@ -25,6 +26,51 @@ public final class Numbers {
   private static final int ALWAYS_SHORTEST = 15;
 
   private Numbers() {}
+
+  private static final java.util.regex.Pattern PLAIN =
+      java.util.regex.Pattern.compile("[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?");
+
+  private static final java.util.regex.Pattern WHOLE =
+      java.util.regex.Pattern.compile("[+-]?[0-9]+");
+
+  /**
+   * A number as a data file writes it: digits, one point, an exponent. NaN for anything else.
+   *
+   * <p>{@link Double#parseDouble} also reads {@code 1d} and hexadecimal. A column of someone
+   * else's export has to be accepted or refused the same way in all five.
+   */
+  public static double plain(String text) {
+    return PLAIN.matcher(text).matches() ? Double.parseDouble(text) : Double.NaN;
+  }
+
+  /** A plain number, spaces around it aside; {@link NumberFormatException} for anything else. */
+  public static double decimal(String raw) {
+    String text = Whitespace.trim(raw);
+    if (!PLAIN.matcher(text).matches()) {
+      throw new NumberFormatException(raw);
+    }
+    return Double.parseDouble(text);
+  }
+
+  /**
+   * The same for an attribute that counts: {@code 5} and {@code +5}. {@link Integer#parseInt} also
+   * reads the digits of other scripts.
+   */
+  public static int whole(String raw) {
+    long value = wholeLong(raw);
+    if (value != (int) value) {
+      throw new NumberFormatException(raw);
+    }
+    return (int) value;
+  }
+
+  public static long wholeLong(String raw) {
+    String text = Whitespace.trim(raw);
+    if (!WHOLE.matcher(text).matches()) {
+      throw new NumberFormatException(raw);
+    }
+    return Long.parseLong(text);
+  }
 
   /** A double as JavaScript prints it. */
   public static String toText(double value) {

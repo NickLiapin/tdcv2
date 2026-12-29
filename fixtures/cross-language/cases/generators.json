@@ -668,6 +668,28 @@
       "description": "The same two escapes in advanced_regex, which has a parser of its own.",
       "config": "<tdc><env count=\"3\" seed=\"rx\" local=\"en\"><sequence name=\"V\"><gen type=\"advanced_regex\" value=\"(?<k>\\x41)\\u0410\\k<k>[\\x41-\\x43]\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
       "expected": ["AАAB", "AАAB", "AАAB"]
+    },
+    {
+      "name": "numbers with spaces around them, no-break spaces too",
+      "description": "A value pasted from a table keeps its no-break spaces. Every number in an attribute is trimmed the same way",
+      "config": "<tdc><env count=\" 3 \" seed=\"nb\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" value=\" 1..9\" decimals=\" 1\"/></sequence><sequence name=\"B\"><gen type=\"number\" length=\" 2\"/></sequence><sequence name=\"C\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" step=\" 1\" order=\"sequential\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"D\"><gen type=\"timeseries\" base=\" 5\" decimals=\" 1\"/></sequence><sequence name=\"E\"><gen type=\"text\" value=\"x,y\" percent=\" 50, 50\"/></sequence></env><block><line><data>${{A}} ${{B}} ${{C}} ${{D}} ${{E}}</data></line></block></tdc>",
+      "expected": [
+        "8.5 36 2024-01-01 5.0 x",
+        "4.0 84 2024-01-02 5.0 y",
+        "6.7 57 2024-01-03 5.0 y"
+      ]
+    },
+    {
+      "name": "a plus sign before a number",
+      "description": "`+100` is a hundred wherever an attribute takes a decimal number",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" distribution=\"normal\" mean=\"+100\" sd=\"+15\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["101", "91"]
+    },
+    {
+      "name": "decimals left empty",
+      "description": "An empty decimals= is no decimals",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\" decimals=\"\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["7", "2"]
     }
   ]
 }

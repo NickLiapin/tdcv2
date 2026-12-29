@@ -615,9 +615,9 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
         string source;
         try
         {
-            source = PlainText.Of(File.ReadAllText(files[0]));
+            source = PlainText.Read(files[0]);
         }
-        catch (IOException e)
+        catch (Exception e) when (e is IOException or ArgumentException)
         {
             Fail(stderr, $"format: cannot read {files[0]}: {e.Message}", false);
             return 1;
@@ -648,11 +648,12 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
         {
             if (formatted != source)
             {
-                // Write beside the file and rename over it: a crash mid-write
-                // must not leave the user's config truncated.
-                string tmp = files[0] + ".tmp";
-                File.WriteAllText(tmp, formatted);
-                File.Move(tmp, files[0], overwrite: true);
+                using (Output.AtomicFile output = Output.AtomicFile.Open(files[0]))
+                {
+                    output.Stream.Write(new System.Text.UTF8Encoding(false).GetBytes(formatted));
+                    output.Commit();
+                }
+
                 Note(stderr, "formatted " + files[0]);
             }
             else

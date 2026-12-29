@@ -79,8 +79,10 @@ export function checkSwitchCaseAttrs(
 ): void {
   const caseAttrs = caseEl.attr();
   const isAttr = findAttr(caseAttrs, 'is');
-  if (isAttr) checkCaseKeysReachable(isAttr, subjectValues, ctx.diagnostics);
-  if (!isAttr) {
+  // An empty key matches nothing: a row whose subject is blank goes to <default>.
+  if (isAttr && unquoteValue(isAttr._attrValue?.text ?? '').trim() !== '') {
+    checkCaseKeysReachable(isAttr, subjectValues, ctx.diagnostics);
+  } else {
     ctx.diagnostics.push({
       severity: 'error',
       source: 'validator',

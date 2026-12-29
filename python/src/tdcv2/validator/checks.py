@@ -14,6 +14,7 @@ from ..date import locales as date_locales
 from ..format import transforms
 from ..generators import advanced_regex, number, regex
 from ..generators import repeat as repeat_gen
+from ..lib import numbers
 from ..unicode import alphabets, char_set
 
 # Names the engine owns; a sequence may not claim one.
@@ -22,8 +23,8 @@ BUILTINS = frozenset({"_count", "_first", "_last", "_total", "_item", "_item_id"
 # Attributes a named distribution replaces, so carrying both is a contradiction.
 DISTRIBUTION_CONFLICTS = ("value", "percent", "length", "include", "exclude")
 
-_WHOLE = re.compile(r"^\d+$")
-_RANGE = re.compile(r"^\d+\s*-\s*\d+$")
+_WHOLE = re.compile(r"^[0-9]+$")
+_RANGE = re.compile(r"^[0-9]+\s*-\s*[0-9]+$")
 
 
 #: The names every row has. ``_item`` and ``_item_id`` are not among them: they exist only where
@@ -96,12 +97,9 @@ def is_valid_length(raw: str) -> bool:
         p = part.strip()
         if not _WHOLE.match(p) and not _RANGE.match(p):
             return False
-        for n in p.split("-"):
-            try:
-                if int(n.strip()) <= 0:
-                    return False
-            except ValueError:
-                return False
+        bounds = [numbers.whole(n) for n in p.split("-")]
+        if bounds[0] <= 0 or bounds[0] > bounds[-1]:
+            return False
     return True
 
 
@@ -153,8 +151,8 @@ def distinct_pool_size(type_: str | None, attrs: dict[str, str]) -> int | None:
         if (attrs.get("decimals") or "").strip():
             return None
         try:
-            lo = int(value[:dots].strip())
-            hi = int(value[dots + 2 :].strip())
+            lo = numbers.whole(value[:dots])
+            hi = numbers.whole(value[dots + 2 :])
         except ValueError:
             return None  # Only whole-number ranges have a countable pool.
         return hi - lo + 1 if hi >= lo else None

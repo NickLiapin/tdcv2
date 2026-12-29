@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.cli;
 
+import io.github.nickliapin.tdc.output.AtomicFile;
 import io.github.nickliapin.tdc.TDC;
 import io.github.nickliapin.tdc.errors.Diagnostic;
 import io.github.nickliapin.tdc.errors.DiagnosticRenderer;
@@ -578,8 +579,8 @@ public final class Main {
     Path path = Path.of(files.get(0));
     String source;
     try {
-      source = PlainText.of(java.nio.file.Files.readString(path));
-    } catch (java.io.IOException e) {
+      source = PlainText.read(path);
+    } catch (java.io.IOException | IllegalArgumentException e) {
       fail("format: cannot read " + files.get(0) + ": " + e.getMessage(), false);
       return 1;
     }
@@ -604,12 +605,10 @@ public final class Main {
 
     try {
       if (!formatted.equals(source)) {
-        // Write beside the file and rename over it: a crash mid-write must
-        // not leave the user's config truncated.
-        java.nio.file.Path tmp = path.resolveSibling(path.getFileName() + ".tmp");
-        java.nio.file.Files.writeString(tmp, formatted);
-        java.nio.file.Files.move(
-            tmp, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        try (AtomicFile out = AtomicFile.open(path)) {
+          out.stream().write(formatted.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+          out.commit();
+        }
         note("formatted " + files.get(0));
       } else {
         note(files.get(0) + " is already formatted");

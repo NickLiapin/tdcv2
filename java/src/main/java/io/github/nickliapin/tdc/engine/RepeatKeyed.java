@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.engine;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.generators.Imperfections;
 import io.github.nickliapin.tdc.generators.Repeat;
@@ -274,7 +275,7 @@ final class RepeatKeyed {
       Map<String, String> attrs, Repeat.Spec spec, String seed, String streamId) {
     String name = attrs.get("anomaly_flag");
     Imperfections.Anomaly anomaly = Imperfections.parseAnomaly(attrs);
-    if (name == null || name.trim().isEmpty() || anomaly == null) {
+    if (name == null || Whitespace.trim(name).isEmpty() || anomaly == null) {
       return null;
     }
     Imperfections.Missing missing = Imperfections.parseMissing(attrs);

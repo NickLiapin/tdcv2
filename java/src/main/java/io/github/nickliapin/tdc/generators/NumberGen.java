@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.generators;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.distribution.PercentMask;
 import io.github.nickliapin.tdc.prng.Prng;
@@ -61,7 +62,7 @@ public final class NumberGen {
       new io.github.nickliapin.tdc.lib.TextMemo<>(source -> List.copyOf(parseRanges(source)));
 
   public static List<String> generate(Map<String, String> attrs, int count, Prng.Sfc32 prng) {
-    String rangeSpec = attrs.getOrDefault("value", "").trim();
+    String rangeSpec = Whitespace.trim(attrs.getOrDefault("value", ""));
     List<Range> ranges = rangeSpec.isEmpty() ? List.of() : RANGES.get(rangeSpec);
 
     boolean hasExplicitLength = attrs.get("length") != null;
@@ -72,7 +73,7 @@ public final class NumberGen {
 
     String firstZero = attrs.get("first_zero");
     boolean allowLeadingZero =
-        firstZero != null ? Boolean.parseBoolean(firstZero.trim()) : !ranges.isEmpty() || !hasExplicitLength;
+        firstZero != null ? Boolean.parseBoolean(Whitespace.trim(firstZero)) : !ranges.isEmpty() || !hasExplicitLength;
 
     String percent = attrs.get("percent");
     if (percent != null && lengthChoices.size() <= 1) {
@@ -84,7 +85,7 @@ public final class NumberGen {
     String include = attrs.get("include");
     String exclude = attrs.get("exclude");
     boolean hasModifiers =
-        (include != null && !include.isBlank()) || (exclude != null && !exclude.isBlank());
+        (include != null && !Whitespace.trim(include).isEmpty()) || (exclude != null && !Whitespace.trim(exclude).isEmpty());
     List<Interval> allowed = null;
     int allowedWidth = 0;
     if (hasModifiers) {
@@ -152,7 +153,7 @@ public final class NumberGen {
    * answer follows {@link #generate}: which width a value is padded to, and when none is.
    */
   public static boolean keepsLeadingZeros(Map<String, String> attrs) {
-    if (!attrs.getOrDefault("distribution", "").isBlank()) {
+    if (!Whitespace.trim(attrs.getOrDefault("distribution", "")).isEmpty()) {
       return false;
     }
     String length = attrs.get("length");
@@ -161,7 +162,7 @@ public final class NumberGen {
             ? 0
             : parseLengthChoices(length).stream().mapToInt(LengthChoice::max).max().orElse(0);
     String firstZero = attrs.get("first_zero");
-    String value = attrs.getOrDefault("value", "").trim();
+    String value = Whitespace.trim(attrs.getOrDefault("value", ""));
     if (value.isEmpty()) {
       return asked > 1 && firstZero != null && !firstZero.equals("false");
     }
@@ -170,7 +171,7 @@ public final class NumberGen {
     String include = attrs.get("include");
     String exclude = attrs.get("exclude");
     boolean modified =
-        (include != null && !include.isBlank()) || (exclude != null && !exclude.isBlank());
+        (include != null && !Whitespace.trim(include).isEmpty()) || (exclude != null && !Whitespace.trim(exclude).isEmpty());
     if (!modified && parseDecimals(attrs.get("decimals")) > 0) {
       return false;
     }
@@ -214,7 +215,7 @@ public final class NumberGen {
 
   /** Is every value this column can draw above {@code floor}? */
   public static boolean everyValueAbove(Map<String, String> attrs, long floor) {
-    String value = attrs.getOrDefault("value", "").trim();
+    String value = Whitespace.trim(attrs.getOrDefault("value", ""));
     return !value.isEmpty()
         && computeAllowed(RANGES.get(value), attrs.get("include"), attrs.get("exclude")).stream()
             .allMatch(interval -> interval.min() > floor);
@@ -233,7 +234,7 @@ public final class NumberGen {
   public static List<LengthChoice> weightedLengthChoices(Map<String, String> attrs) {
     String length = attrs.get("length");
     String percent = attrs.get("percent");
-    if (length == null || percent == null || percent.trim().isEmpty()) {
+    if (length == null || percent == null || Whitespace.trim(percent).isEmpty()) {
       return null;
     }
     try {
@@ -286,7 +287,7 @@ public final class NumberGen {
   }
 
   public static List<Range> parseRanges(String source) {
-    String spec = source.trim();
+    String spec = Whitespace.trim(source);
     if (spec.isEmpty()) {
       throw new IllegalArgumentException("number generator: range is empty");
     }
@@ -308,12 +309,12 @@ public final class NumberGen {
 
   /** One comma-separated piece: {@code 45}, {@code 34..89}, or either in brackets. */
   private static Range parseRangeItem(String piece, String source) {
-    String item = piece.trim();
+    String item = Whitespace.trim(piece);
     if (item.startsWith("[")) {
       if (!item.endsWith("]")) {
         throw new IllegalArgumentException("number generator: invalid range list \"" + source + "\"");
       }
-      item = item.substring(1, item.length() - 1).trim();
+      item = Whitespace.trim(item.substring(1, item.length() - 1));
     }
     // A bracket left INSIDE a piece means the list itself is malformed — a missing
     // comma, as in `[1..9] [2..3]`. Saying "invalid range list" there is the useful
@@ -367,13 +368,13 @@ public final class NumberGen {
   }
 
   public static List<LengthChoice> parseLengthChoices(String source) {
-    String spec = source.trim();
+    String spec = Whitespace.trim(source);
     if (spec.isEmpty()) {
       throw new IllegalArgumentException("number generator: length is empty");
     }
     List<LengthChoice> out = new ArrayList<>();
     for (String raw : spec.split(",", -1)) {
-      String part = raw.trim();
+      String part = Whitespace.trim(raw);
       if (part.matches("^\\d+$")) {
         int n = Integer.parseInt(part);
         out.add(toLengthChoice(n, n, source));
@@ -397,12 +398,12 @@ public final class NumberGen {
   }
 
   private static int parseDecimals(String raw) {
-    if (raw == null) {
+    if (raw == null || Whitespace.trim(raw).isEmpty()) {
       return 0;
     }
     int value;
     try {
-      value = Integer.parseInt(raw.trim());
+      value = Numbers.whole(raw);
     } catch (NumberFormatException e) {
       throw new IllegalArgumentException(
           "number decimals must be an integer 0..10, got \"" + raw + "\"");
@@ -415,13 +416,13 @@ public final class NumberGen {
   }
 
   private static List<Interval> parseIntervalList(String source, String label) {
-    String spec = source.trim();
+    String spec = Whitespace.trim(source);
     if (spec.isEmpty()) {
       throw new IllegalArgumentException("number generator: " + label + " is empty");
     }
     List<Interval> out = new ArrayList<>();
     for (String raw : spec.split(",", -1)) {
-      String part = raw.trim();
+      String part = Whitespace.trim(raw);
       Matcher m = RANGE.matcher(part);
       boolean range = m.matches();
       if (range || INT.matcher(part).matches()) {
@@ -467,11 +468,11 @@ public final class NumberGen {
     for (Range r : base) {
       combined.add(new Interval(r.min(), r.max()));
     }
-    if (include != null && !include.isBlank()) {
+    if (include != null && !Whitespace.trim(include).isEmpty()) {
       combined.addAll(parseIntervalList(include, "include"));
     }
     combined = merge(combined);
-    if (exclude != null && !exclude.isBlank()) {
+    if (exclude != null && !Whitespace.trim(exclude).isEmpty()) {
       combined = subtract(combined, parseIntervalList(exclude, "exclude"));
     }
     if (combined.isEmpty()) {

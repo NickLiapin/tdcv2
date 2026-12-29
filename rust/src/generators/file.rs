@@ -13,6 +13,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::engine::{invalid, EngineResult};
+use crate::format::plain_text::{read_utf8, Unread};
+use crate::format::whitespace::trim;
 
 /// The prefix that says "look in the configured data folders, not next to the
 /// config".
@@ -446,16 +448,17 @@ fn first_readable(attempts: &[String]) -> String {
 }
 
 fn read(path: &str) -> EngineResult<String> {
-    match std::fs::read_to_string(path) {
-        Ok(text) => Ok(crate::format::plain_text::plain_text(text)),
-        Err(_) => invalid(&format!("file generator: cannot read \"{path}\"")),
+    match read_utf8(path) {
+        Ok(text) => Ok(text),
+        Err(Unread::NotUtf8(why)) => invalid(&format!("file generator: {why}")),
+        Err(Unread::Io(_)) => invalid(&format!("file generator: cannot read \"{path}\"")),
     }
 }
 
 fn list_values(content: &str) -> Vec<String> {
     content
         .split('\n')
-        .map(|line| line.trim_end_matches('\r').trim().to_string())
+        .map(|line| trim(line).to_string())
         .filter(|line| !line.is_empty())
         .collect()
 }
@@ -478,13 +481,13 @@ pub(crate) fn csv_reading(attrs: &BTreeMap<String, String>) -> Option<(char, boo
 fn non_blank_rows(content: &str, delimiter: char) -> EngineResult<Vec<Vec<String>>> {
     Ok(parse_rows(content, delimiter)?
         .into_iter()
-        .filter(|row| row.iter().any(|c| !c.trim().is_empty()))
+        .filter(|row| row.iter().any(|c| !trim(c).is_empty()))
         .collect())
 }
 
 fn cell(row: &[String], index: usize) -> String {
     row.get(index)
-        .map(|c| c.trim().to_string())
+        .map(|c| trim(c).to_string())
         .unwrap_or_default()
 }
 
@@ -532,7 +535,8 @@ fn csv_column(
 
 fn column_index(header_row: &[String], column: &str) -> EngineResult<usize> {
     if is_numbered(column) {
-        let index = column.parse::<usize>().unwrap_or(1) - 1;
+        // A number no file could have is past the last column like any other.
+        let index = column.parse::<usize>().unwrap_or(usize::MAX) - 1;
         // A number past the last column used to be accepted here, and every cell then read
         // as empty — so the failure arrived as the BLANK CELL error, advising "fill it in,
         // remove the row, or point column= at a column that is complete" for a column that
@@ -550,7 +554,7 @@ fn column_index(header_row: &[String], column: &str) -> EngineResult<usize> {
         // Excel writes one ahead of the first header cell, so without this every
         // "Save as CSV" export would fail to resolve its first column by name and
         // no other.
-        if head.replace('\u{feff}', "").trim() == column {
+        if trim(&head.replace('\u{feff}', "")) == column {
             return Ok(i);
         }
     }
@@ -633,7 +637,10 @@ pub fn parse_delimiter(value: Option<&str>) -> EngineResult<char> {
     // a comma.
     let mut chars = value.chars();
     if let (Some(only), None) = (chars.next(), chars.next()) {
-        return Ok(only);
+        // One character of the basic plane: an emoji is two to the other implementations' readers.
+        if only.len_utf16() == 1 {
+            return Ok(only);
+        }
     }
 
     let normalized = value.trim();
@@ -649,7 +656,7 @@ pub fn parse_delimiter(value: Option<&str>) -> EngineResult<char> {
     };
     let mut chars = resolved.chars();
     match (chars.next(), chars.next()) {
-        (Some(only), None) => Ok(only),
+        (Some(only), None) if only.len_utf16() == 1 => Ok(only),
         _ => invalid("file generator: delimiter must be one character"),
     }
 }

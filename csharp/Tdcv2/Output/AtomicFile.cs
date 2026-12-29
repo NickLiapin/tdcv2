@@ -1,3 +1,4 @@
+using System.Reflection;
 using System;
 using System.IO;
 
@@ -57,6 +58,7 @@ internal sealed class AtomicFile : IDisposable
             string temp = PartialPath(target);
             try
             {
+                CopyPermissions(target, temp);
                 return new AtomicFile(Create(temp), temp, target);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -67,6 +69,37 @@ internal sealed class AtomicFile : IDisposable
 
         return new AtomicFile(Create(path), null, target);
     }
+
+    /// <summary>A file written again stays as closed, or as open, as it was.</summary>
+    /// <remarks>
+    /// .NET 6 can neither read nor set a file's permissions, and the copy the system makes carries
+    /// them, so the partial file starts as one; opening it for the output empties it. From .NET 7
+    /// on there is a call for each, and a large file is not copied for its permissions alone.
+    /// </remarks>
+    private static void CopyPermissions(string target, string temp)
+    {
+        if (OperatingSystem.IsWindows() || !File.Exists(target))
+        {
+            return;
+        }
+
+        if (GetMode is not null && SetMode is not null)
+        {
+            Create(temp).Dispose();
+            SetMode.Invoke(null, new[] { temp, GetMode.Invoke(null, new object[] { target }) });
+        }
+        else if (!new FileInfo(target).IsReadOnly)
+        {
+            File.Copy(target, temp, overwrite: true);
+        }
+    }
+
+    private static readonly MethodInfo? GetMode =
+        typeof(File).GetMethod("GetUnixFileMode", new[] { typeof(string) });
+
+    private static readonly MethodInfo? SetMode = GetMode is null
+        ? null
+        : typeof(File).GetMethod("SetUnixFileMode", new[] { typeof(string), GetMode.ReturnType });
 
     /// <summary>The finished output takes the destination's place.</summary>
     internal void Commit()

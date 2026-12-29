@@ -26,10 +26,10 @@ namespace Tdcv2.Generators;
 /// </remarks>
 public static class NumberGen
 {
-    private static readonly Regex RangePattern = new(@"^\s*(-?\d+)\s*\.\.\s*(-?\d+)\s*$", RegexOptions.Compiled);
-    private static readonly Regex SinglePattern = new(@"^-?\d+$", RegexOptions.Compiled);
-    private static readonly Regex LengthRange = new(@"^(\d+)\s*-\s*(\d+)$", RegexOptions.Compiled);
-    private static readonly Regex SingleInt = new(@"^-?\d+$", RegexOptions.Compiled);
+    private static readonly Regex RangePattern = new(@"^\s*(-?[0-9]+)\s*\.\.\s*(-?[0-9]+)\s*$", RegexOptions.Compiled);
+    private static readonly Regex SinglePattern = new(@"^-?[0-9]+$", RegexOptions.Compiled);
+    private static readonly Regex LengthRange = new(@"^([0-9]+)\s*-\s*([0-9]+)$", RegexOptions.Compiled);
+    private static readonly Regex SingleInt = new(@"^-?[0-9]+$", RegexOptions.Compiled);
 
     /// <summary>
     /// An inclusive integer range; <c>Width</c> is how many DIGITS its bounds were written with when
@@ -339,9 +339,9 @@ public static class NumberGen
             Match m = LengthRange.Match(part);
             if (m.Success && m.Length == part.Length)
             {
-                choices.Add(new LengthChoice(
-                    int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture),
-                    int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture)));
+                int least = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+                int most = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+                choices.Add(new LengthChoice(least, most));
                 continue;
             }
 

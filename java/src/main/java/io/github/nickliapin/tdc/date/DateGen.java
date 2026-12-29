@@ -1,5 +1,7 @@
 package io.github.nickliapin.tdc.date;
 
+import io.github.nickliapin.tdc.format.Whitespace;
+import io.github.nickliapin.tdc.lib.Numbers;
 import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.prng.Random;
 import java.util.ArrayList;
@@ -149,7 +151,7 @@ public final class DateGen {
   private static Plan plan(Map<String, String> attrs, String locale, long nowMillis) {
     String format = attrs.getOrDefault("format", DEFAULT_FORMAT);
     String loc = attrs.getOrDefault("local", locale);
-    String value = attrs.get("value") == null ? null : attrs.get("value").trim();
+    String value = attrs.get("value") == null ? null : Whitespace.trim(attrs.get("value"));
 
     if ("today".equals(value)) {
       return new Plan(
@@ -402,7 +404,7 @@ public final class DateGen {
     DateStep.Result parsed = DateStep.parseStep(attrs.get("step"));
     DateStep.Spec step = parsed.ok() ? parsed.step() : DateStep.DEFAULT_STEP;
     boolean[] keep = DateStep.parseWeekdays(attrs.get("weekdays"));
-    String weekdays = attrs.get("weekdays") == null ? "" : attrs.get("weekdays").trim();
+    String weekdays = attrs.get("weekdays") == null ? "" : Whitespace.trim(attrs.get("weekdays"));
     Plan plan = plan(attrs, locale, nowMillis);
 
     if (plan.start() == null) {
@@ -447,8 +449,8 @@ public final class DateGen {
         size = whole + partial;
       }
     }
-    String from = attrs.get("from") == null ? "" : attrs.get("from").trim();
-    String stepText = attrs.get("step") == null ? "" : attrs.get("step").trim();
+    String from = attrs.get("from") == null ? "" : Whitespace.trim(attrs.get("from"));
+    String stepText = attrs.get("step") == null ? "" : Whitespace.trim(attrs.get("step"));
     String walk = "from=\"" + from + "\" step=\"" + (stepText.isEmpty() ? "1d" : stepText) + "\"";
     return new Axis(
         size, plan.start(), step, offsets, perCycle, plan.format(), plan.locale(), walk, weekdays);
@@ -505,7 +507,7 @@ public final class DateGen {
     }
     int value;
     try {
-      value = Integer.parseInt(raw.trim());
+      value = Numbers.whole(raw);
     } catch (NumberFormatException e) {
       throw new IllegalArgumentException(
           "date generator: " + name + " must be an integer from 0 to 150");

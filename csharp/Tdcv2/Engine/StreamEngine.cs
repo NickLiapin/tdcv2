@@ -1126,7 +1126,7 @@ public sealed partial class StreamEngine
             _columns[name] = RememberLastRow(_columns[name]);
         }
 
-        foreach ((string name, int window) in HttpColumn.InputWindows(_config))
+        foreach ((string name, int window) in HttpColumn.InputWindows(_config, _count))
         {
             if (_columns.TryGetValue(name, out Column? input))
             {

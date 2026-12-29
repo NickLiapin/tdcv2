@@ -15,11 +15,11 @@ public static class DateParse
 {
     /// <summary><c>\2</c> makes the second separator match the first: dashes, dots or slashes, not a mix.</summary>
     private static readonly Regex DateTimePattern = new(
-        @"^(\d{4})([./-])(\d{2})\2(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?)?$",
+        @"^([0-9]{4})([./-])([0-9]{2})\2([0-9]{2})(?:[T ]([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.([0-9]{1,3}))?)?)?$",
         RegexOptions.Compiled);
 
     private static readonly Regex LegacyRangePattern = new(
-        @"^(\d{4}\.\d{2}\.\d{2})\s*-\s*(\d{4}\.\d{2}\.\d{2})$", RegexOptions.Compiled);
+        @"^([0-9]{4}\.[0-9]{2}\.[0-9]{2})\s*-\s*([0-9]{4}\.[0-9]{2}\.[0-9]{2})$", RegexOptions.Compiled);
 
     /// <summary>A parsed value plus whether the text carried a time — which decides the default precision.</summary>
     public readonly record struct Parsed(PlainDateTime Value, bool HasTime);

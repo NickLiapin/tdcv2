@@ -1,5 +1,7 @@
 package io.github.nickliapin.tdc.stats;
 
+import io.github.nickliapin.tdc.format.Whitespace;
+import io.github.nickliapin.tdc.lib.Numbers;
 import io.github.nickliapin.tdc.mathx.TdcMath;
 import io.github.nickliapin.tdc.prng.Prng;
 import java.util.ArrayList;
@@ -141,11 +143,11 @@ public final class Timeseries {
 
     String decimalsRaw = attrs.get("decimals");
     int decimals;
-    if (decimalsRaw == null || decimalsRaw.isBlank()) {
+    if (decimalsRaw == null || Whitespace.trim(decimalsRaw).isEmpty()) {
       decimals = 0;
     } else {
       try {
-        decimals = Integer.parseInt(decimalsRaw.trim());
+        decimals = Numbers.whole(decimalsRaw);
       } catch (NumberFormatException e) {
         throw new IllegalArgumentException("timeseries: \"decimals\" must be a whole number from 0 to 10");
       }
@@ -199,13 +201,13 @@ public final class Timeseries {
   /** A comma-separated list of numbers, or an empty list when the attribute is absent. */
   private static List<Double> numberList(Map<String, String> attrs, String key) {
     String raw = attrs.get(key);
-    if (raw == null || raw.isBlank()) {
+    if (raw == null || Whitespace.trim(raw).isEmpty()) {
       return List.of();
     }
     List<Double> out = new ArrayList<>();
     for (String piece : raw.split(",", -1)) {
       try {
-        double n = Double.parseDouble(piece.trim());
+        double n = Numbers.decimal(piece);
         if (!Double.isFinite(n)) {
           throw new NumberFormatException();
         }
@@ -224,11 +226,11 @@ public final class Timeseries {
 
   private static double number(Map<String, String> attrs, String key, double fallback) {
     String raw = attrs.get(key);
-    if (raw == null || raw.isBlank()) {
+    if (raw == null || Whitespace.trim(raw).isEmpty()) {
       return fallback;
     }
     try {
-      double n = Double.parseDouble(raw.trim());
+      double n = Numbers.decimal(raw);
       if (!Double.isFinite(n)) {
         throw new NumberFormatException();
       }

@@ -125,7 +125,7 @@ returns the one field you want, as text — inside TDC every value is a string a
 ## Batches: one request per ten thousand rows
 
 TDC cuts the column into **batches** of `batch` rows — ten thousand unless you say
-otherwise — and sends one request per batch. A thousand rows is one request; a million is a
+otherwise, and never more than the run has — and sends one request per batch. A thousand rows is one request; a million is a
 hundred. A service written "one line in, one line out" still works: it loops over the lines
 of the request it receives.
 

@@ -1557,10 +1557,8 @@ def _plain_column(
     repeat = repeat_gen.parse(spec.gen.attrs)
     run = per_row.with_rows(run, spec.name or "", rows)
 
-    flag_name = spec.gen.attrs.get("anomaly_flag")
-    repeat_flags: list[str] | None = (
-        [] if repeat is not None and flag_name and flag_name.strip() else None
-    )
+    flag_name = (spec.gen.attrs.get("anomaly_flag") or "").strip()
+    repeat_flags: list[str] | None = [] if repeat is not None and flag_name else None
 
     if applicable == 0:
         produced: list[str] = []
@@ -1572,7 +1570,7 @@ def _plain_column(
     columns[spec.name or ""] = _spread(rows, produced, count)
     dates.publish(rows, count)
 
-    if flag_name and flag_name.strip():
+    if flag_name:
         # Which rows the run chose to spike. It shares the parent mask, so the label is absent on
         # exactly the rows the value is absent from — a detector trained on this cannot learn
         # from a label the data never had. With `repeat` the label is a LIST parallel to the

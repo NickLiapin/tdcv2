@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.sequence;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.prng.Seekable;
 import java.math.BigInteger;
@@ -84,7 +85,7 @@ public final class RowPool {
    * run-wide one, may be empty.
    */
   public static Count parseCount(String raw) {
-    String text = raw == null ? "" : raw.trim();
+    String text = raw == null ? "" : Whitespace.trim(raw);
     if (WHOLE.matcher(text).matches()) {
       Integer n = bounded(text);
       return n == null ? null : new Fixed(n);
@@ -142,7 +143,7 @@ public final class RowPool {
     }
     String column = ((Column) count).column();
     String raw = cell.apply(column);
-    String text = raw == null ? "" : raw.trim();
+    String text = raw == null ? "" : Whitespace.trim(raw);
     if (text.isEmpty()) {
       return 0;
     }
@@ -178,7 +179,7 @@ public final class RowPool {
     List<String> fields = new ArrayList<>();
     for (Config.SequenceSpec member : spec.sequences()) {
       if (member.gen() != null && "pool".equals(member.gen().type())) {
-        Pool.Table table = pools.get(member.gen().attr("value", "").trim());
+        Pool.Table table = pools.get(Whitespace.trim(member.gen().attr("value", "")));
         if (table != null) {
           for (String field : table.fields()) {
             fields.add(member.name() + "." + field);
@@ -208,7 +209,7 @@ public final class RowPool {
     Set<String> lists = new HashSet<>();
     for (Config.SequenceSpec member : spec.sequences()) {
       if (member.gen() != null && "pool".equals(member.gen().type())) {
-        Pool.Table table = pools.get(member.gen().attr("value", "").trim());
+        Pool.Table table = pools.get(Whitespace.trim(member.gen().attr("value", "")));
         if (table != null) {
           for (String field : table.lists().keySet()) {
             lists.add(member.name() + "." + field);

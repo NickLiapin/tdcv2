@@ -1,5 +1,7 @@
 package io.github.nickliapin.tdc.generators;
 
+import io.github.nickliapin.tdc.lib.Numbers;
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.distribution.EvenDeal;
 import io.github.nickliapin.tdc.lib.Fixed;
 import io.github.nickliapin.tdc.prng.Permute;
@@ -52,13 +54,8 @@ public final class Quantile {
     double[] sorted = new double[values.size()];
     int decimals = 0;
     for (int i = 0; i < values.size(); i++) {
-      String text = values.get(i).trim();
-      double parsed;
-      try {
-        parsed = text.isEmpty() ? Double.NaN : Double.parseDouble(text);
-      } catch (NumberFormatException e) {
-        throw notANumber(i, src, values.get(i));
-      }
+      String text = Whitespace.trim(values.get(i));
+      double parsed = Numbers.plain(text);
       if (Double.isNaN(parsed) || Double.isInfinite(parsed)) {
         throw notANumber(i, src, values.get(i));
       }
@@ -155,12 +152,12 @@ public final class Quantile {
 
   /** {@code read="quantile"}: the file is a distribution, not a bag of values. */
   public static boolean isQuantile(Map<String, String> attrs) {
-    return "quantile".equals(attrs.getOrDefault("read", "").trim());
+    return "quantile".equals(Whitespace.trim(attrs.getOrDefault("read", "")));
   }
 
   /** {@code sample="exact"}: cover the distribution evenly rather than draw from it. */
   public static boolean isExactSample(Map<String, String> attrs) {
-    return "exact".equals(attrs.getOrDefault("sample", "").trim());
+    return "exact".equals(Whitespace.trim(attrs.getOrDefault("sample", "")));
   }
 
   /**
@@ -171,7 +168,7 @@ public final class Quantile {
    * the SOURCE.
    */
   public static int decimalsFor(Map<String, String> attrs, Source source) {
-    String raw = attrs.getOrDefault("decimals", "").trim();
+    String raw = Whitespace.trim(attrs.getOrDefault("decimals", ""));
     if (raw.isEmpty()) {
       return source.decimals();
     }

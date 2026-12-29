@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.engine;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.date.Calendar;
 import io.github.nickliapin.tdc.date.DateFormatter;
 import io.github.nickliapin.tdc.generators.DateOffset;
@@ -165,7 +166,7 @@ final class Instants {
       // A word or a line of a file has no instant to cut; a pack's or another pool's date has
       // one, and a format this column does not say.
       if ("date".equals(gen.type())) {
-        String format = gen.attr("format", "").trim();
+        String format = Whitespace.trim(gen.attr("format", ""));
         parts.add(DateFormatter.printedParts(format.isEmpty() ? "L" : format));
       } else if ("template".equals(gen.type()) || "pool".equals(gen.type())) {
         parts.add(0);
@@ -193,7 +194,7 @@ final class Instants {
     for (Config.SequenceSpec spec : specs) {
       if (spec.gen() == null
           || !"pool".equals(spec.gen().type())
-          || !spec.gen().attr("value", "").trim().equals(pool)) {
+          || !Whitespace.trim(spec.gen().attr("value", "")).equals(pool)) {
         continue;
       }
       String prefix = spec.name() + ".";

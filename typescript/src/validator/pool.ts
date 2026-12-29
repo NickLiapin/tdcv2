@@ -49,6 +49,7 @@ import {
   type PendingFilterRead,
 } from './read-above.js';
 import type { GenPlace } from './gen-type.js';
+import { plainWhole } from '../lib/plain-number.js';
 
 /**
  * How many members each pool declares, by name.
@@ -68,7 +69,7 @@ export function collectPoolCounts(env: OpenCloseElementContext | undefined): Map
     const name = attrs['name'];
     const raw = attrs['count'];
     if (name === undefined || raw === undefined) continue;
-    const n = Number(raw);
+    const n = plainWhole(raw);
     if (Number.isInteger(n) && n > 0) counts.set(name, n);
   }
   return counts;
@@ -666,7 +667,7 @@ export function checkPool(
       code: 'TDC222',
     });
   } else {
-    const count = Number(rawCount);
+    const count = plainWhole(rawCount);
     if (!Number.isFinite(count) || !Number.isInteger(count) || count < 1) {
       diagnostics.push({
         severity: 'error',

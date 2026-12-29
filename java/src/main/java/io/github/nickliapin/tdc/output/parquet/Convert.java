@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.output.parquet;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.output.ColumnType;
 import java.math.BigInteger;
 import java.time.LocalDate;
@@ -58,7 +59,7 @@ public final class Convert {
       }
       throw new IllegalArgumentException("empty value in a required column (add |null to allow NULL)");
     }
-    String text = raw.trim();
+    String text = Whitespace.trim(raw);
 
     switch (type.kind()) {
       case BOOL: {

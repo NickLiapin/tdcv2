@@ -312,7 +312,7 @@ class StreamEngine:
         # alone, so the last answer is kept and a second read on the same row is free.
         for name, column in self.columns.items():
             self.columns[name] = _remember_last_row(column)
-        for name, window in http_column.input_windows(config).items():
+        for name, window in http_column.input_windows(config, self.count).items():
             if name in self.columns:
                 self.columns[name] = _remember_rows(self.columns[name], window)
         for name in http_uniq.sequences(config):

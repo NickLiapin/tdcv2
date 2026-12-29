@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.engine;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.packs.DataPacks;
 import io.github.nickliapin.tdc.sequence.Composed;
@@ -396,7 +397,7 @@ public final class EngineRouter {
     if (value == null) {
       return null;
     }
-    String trimmed = value.trim();
+    String trimmed = Whitespace.trim(value);
     return trimmed.isEmpty() ? null : trimmed;
   }
 }

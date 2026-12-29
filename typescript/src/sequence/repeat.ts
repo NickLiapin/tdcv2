@@ -20,6 +20,7 @@ import { decimalWeights, deckOf, equalWeights } from '../distribution/deck.js';
 import { deckTally } from '../distribution/tally.js';
 import { permuteKey } from '../prng/permute.js';
 import { accumulateParts, readAccumulate, type AccumulateOp } from './accumulate.js';
+import { plainNumber, plainWhole } from '../lib/plain-number.js';
 
 /** Upper bound on `repeat`, so a big value cannot silently make a run 1000× slower. */
 export const MAX_REPEAT = 64;
@@ -114,8 +115,8 @@ export function parseRepeat(attrs: Record<string, string | undefined>): RepeatSp
   const [minText, maxText] =
     dots < 0 ? [text, text] : [text.slice(0, dots).trim(), text.slice(dots + 2).trim()];
 
-  const min = Number(minText);
-  const max = Number(maxText);
+  const min = plainWhole(minText);
+  const max = plainWhole(maxText);
   for (const [label, value] of [
     ['minimum', min],
     ['maximum', max],
@@ -169,10 +170,10 @@ export function parseLengths(
         `to ${String(max)} values, so it needs one share for each`,
     );
   }
-  const values = parts.map((p) => Number(p));
+  const values = parts.map((p) => plainNumber(p));
   for (const [i, v] of values.entries()) {
     if (!Number.isFinite(v) || v < 0) {
-      throw new RepeatError(`lengths: share for length ${String(min + i)} is not a number ≥ 0`);
+      throw new RepeatError(`lengths: share for length ${String(min + i)} is not a number >= 0`);
     }
   }
   const sum = values.reduce((a, b) => a + b, 0);

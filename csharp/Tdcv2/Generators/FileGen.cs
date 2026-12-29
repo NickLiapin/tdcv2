@@ -119,7 +119,7 @@ public static class FileGen
         for (int i = first; i < rows.Count; i++)
         {
             List<string> row = rows[i];
-            string value = valueIndex < row.Count ? row[valueIndex].Trim() : "";
+            string value = valueIndex < row.Count ? Whitespace.Trim(row[valueIndex]) : "";
 
             // The refusal the plain path makes, for the reason it makes it: a row left out takes
             // its value out of the run, and nobody is told.
@@ -132,7 +132,7 @@ public static class FileGen
             }
 
             double weight = ParseWeight(
-                weightIndex < row.Count ? row[weightIndex].Trim() : "", value, weightColumn);
+                weightIndex < row.Count ? Whitespace.Trim(row[weightIndex]) : "", value, weightColumn);
 
             // A zero weight means never drawn, so carrying it costs memory and buys nothing.
             if (weight == 0)
@@ -196,7 +196,7 @@ public static class FileGen
                 $"file generator: CSV file at \"{src}\" has no data rows");
         }
 
-        if (!rows.Any(row => columnIndex < row.Count && row[columnIndex].Trim().Length > 0))
+        if (!rows.Any(row => columnIndex < row.Count && Whitespace.Trim(row[columnIndex]).Length > 0))
         {
             throw new ArgumentException(
                 $"file generator: CSV column \"{column}\" at \"{src}\" has no values");
@@ -213,7 +213,7 @@ public static class FileGen
     public static string CellAt(RowSource source, int rowIndex)
     {
         List<string> row = source.Rows[rowIndex];
-        return source.ColumnIndex < row.Count ? row[source.ColumnIndex].Trim() : "";
+        return source.ColumnIndex < row.Count ? Whitespace.Trim(row[source.ColumnIndex]) : "";
     }
 
     /// <summary>
@@ -249,7 +249,7 @@ public static class FileGen
 
             List<string> row = source.Rows[i];
             double weight = ParseWeight(
-                weightIndex < row.Count ? row[weightIndex].Trim() : "", value, weightColumn);
+                weightIndex < row.Count ? Whitespace.Trim(row[weightIndex]) : "", value, weightColumn);
             if (weight == 0)
             {
                 continue;
@@ -431,7 +431,11 @@ public static class FileGen
     {
         try
         {
-            return PlainText.Of(File.ReadAllText(path, Encoding.UTF8));
+            return PlainText.Read(path);
+        }
+        catch (ArgumentException e)
+        {
+            throw new ArgumentException("file generator: " + e.Message, e);
         }
         catch (IOException e)
         {
@@ -441,13 +445,13 @@ public static class FileGen
 
     private static List<string> ListValues(string content) =>
         Regex.Split(content, "\r?\n")
-            .Select(line => line.Trim())
+            .Select(Whitespace.Trim)
             .Where(line => line.Length > 0)
             .ToList();
 
     private static List<List<string>> NonBlankRows(string content, char delimiter) =>
         ParseRows(content, delimiter)
-            .Where(row => row.Any(cell => !string.IsNullOrWhiteSpace(cell)))
+            .Where(row => row.Any(cell => Whitespace.Trim(cell).Length > 0))
             .ToList();
 
     private static List<string> CsvColumn(
@@ -471,7 +475,7 @@ public static class FileGen
         for (int i = skipHeader ? 1 : 0; i < rows.Count; i++)
         {
             List<string> row = rows[i];
-            string cell = columnIndex < row.Count ? row[columnIndex].Trim() : "";
+            string cell = columnIndex < row.Count ? Whitespace.Trim(row[columnIndex]) : "";
             if (cell.Length == 0)
             {
                 throw new ArgumentException(
@@ -502,7 +506,11 @@ public static class FileGen
     {
         if (Numbered.IsMatch(column))
         {
-            int index = int.Parse(column, CultureInfo.InvariantCulture) - 1;
+            // A number no file could have is past the last column like any other.
+            int index = int.TryParse(
+                column, NumberStyles.None, CultureInfo.InvariantCulture, out int number)
+                ? number - 1
+                : int.MaxValue;
 
             // A number past the last column used to be accepted here, and every cell then read
             // as empty — so the failure arrived as the BLANK CELL error, advising "fill it in,
@@ -523,7 +531,7 @@ public static class FileGen
             // Stripping the byte-order mark matters more than the stray spaces: Excel writes one
             // ahead of the first header cell, so without this every "Save as CSV" export would fail
             // to resolve its first column by name and no other.
-            if (headerRow[i].Replace("﻿", "").Trim() == column)
+            if (Whitespace.Trim(headerRow[i].Replace("﻿", "")) == column)
             {
                 return i;
             }

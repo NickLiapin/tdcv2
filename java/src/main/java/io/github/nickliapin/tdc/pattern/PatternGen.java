@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.pattern;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.stats.Distribution;
 import io.github.nickliapin.tdc.lib.Fixed;
@@ -115,17 +116,17 @@ public final class PatternGen {
 
     PatternGen gen;
     String upperRaw = attrs.get("upper");
-    if (upperRaw != null && !upperRaw.isBlank()) {
+    if (upperRaw != null && !Whitespace.trim(upperRaw).isEmpty()) {
       List<double[]> upperPts = points(upperRaw);
       String lowerRaw = attrs.get("lower");
       List<double[]> lowerPts =
-          lowerRaw != null && !lowerRaw.isBlank() ? points(lowerRaw) : null;
+          lowerRaw != null && !Whitespace.trim(lowerRaw).isEmpty() ? points(lowerRaw) : null;
       gen = corridor(upperPts, lowerPts, yRange, decimals, interp, spread);
     } else {
       String pointsRaw = attrs.get("points");
-      if (pointsRaw == null || pointsRaw.isBlank()) {
+      if (pointsRaw == null || Whitespace.trim(pointsRaw).isEmpty()) {
         String src = attrs.get("src");
-        if (src == null || src.isBlank()) {
+        if (src == null || Whitespace.trim(src).isEmpty()) {
           throw new IllegalArgumentException(
               "pattern: needs \"points\"/\"src\", or \"upper\"[/\"lower\"]");
         }
@@ -134,7 +135,7 @@ public final class PatternGen {
         // which is why fit= is refused beside them (TDC300).
         double[] target = fit(attrs.get("fit"), yRange);
         gen =
-            fromFile(src.trim(), baseDir, roots, attrs, target, decimals, interp, spread, yRange);
+            fromFile(Whitespace.trim(src), baseDir, roots, attrs, target, decimals, interp, spread, yRange);
       } else {
         Curve c = Curve.of(points(pointsRaw), yRange, decimals, null, interp);
         gen = new PatternGen(Kind.SIGNAL, c, null, null, null, spread, decimals, yRange);
@@ -257,11 +258,11 @@ public final class PatternGen {
   /** {@code ink_threshold} — how dark counts as a line, on an opaque background. */
   public static double inkThreshold(Map<String, String> attrs) {
     String raw = attrs.get("ink_threshold");
-    if (raw == null || raw.isBlank()) {
+    if (raw == null || Whitespace.trim(raw).isEmpty()) {
       return 0.5;
     }
     try {
-      double t = Double.parseDouble(raw.trim());
+      double t = Numbers.decimal(raw);
       if (!Double.isFinite(t) || t <= 0 || t >= 1) {
         throw new NumberFormatException();
       }
@@ -384,7 +385,7 @@ public final class PatternGen {
    * drawing fills the axis.
    */
   static double[] fit(String raw, double[] yRange) {
-    if (raw == null || raw.isBlank()) {
+    if (raw == null || Whitespace.trim(raw).isEmpty()) {
       return yRange;
     }
     String[] parts = raw.split("\\.\\.", -1);
@@ -395,8 +396,8 @@ public final class PatternGen {
     double a;
     double b;
     try {
-      a = Double.parseDouble(parts[0].trim());
-      b = Double.parseDouble(parts[1].trim());
+      a = Numbers.decimal(parts[0]);
+      b = Numbers.decimal(parts[1]);
       if (!Double.isFinite(a) || !Double.isFinite(b)) {
         throw new NumberFormatException();
       }
@@ -427,7 +428,7 @@ public final class PatternGen {
     // A drawing carries no units of its own: a curve exported from one tool runs 0..100, from
     // another 0..10002345345. Without a declared axis every answer would be a guess about
     // somebody's export settings, so the attribute is required rather than assumed.
-    if (raw == null || raw.isBlank()) {
+    if (raw == null || Whitespace.trim(raw).isEmpty()) {
       throw new IllegalArgumentException(
           "pattern: y_range is required — it is the value axis a drawing is brought into, and a"
               + " drawing has no scale of its own. Write y_range=\"0..100\".");
@@ -438,8 +439,8 @@ public final class PatternGen {
           "pattern: y_range \"" + raw + "\" must be \"min..max\" with two numbers");
     }
     try {
-      double a = Double.parseDouble(parts[0].trim());
-      double b = Double.parseDouble(parts[1].trim());
+      double a = Numbers.decimal(parts[0]);
+      double b = Numbers.decimal(parts[1]);
       if (!Double.isFinite(a) || !Double.isFinite(b)) {
         throw new NumberFormatException();
       }
@@ -451,10 +452,10 @@ public final class PatternGen {
   }
 
   public static Curve.Interp interp(String raw) {
-    if (raw == null || raw.isBlank()) {
+    if (raw == null || Whitespace.trim(raw).isEmpty()) {
       return Curve.Interp.LINEAR;
     }
-    return switch (raw.trim().toLowerCase()) {
+    return switch (Whitespace.trim(raw).toLowerCase()) {
       case "linear" -> Curve.Interp.LINEAR;
       case "smooth" -> Curve.Interp.SMOOTH;
       case "step" -> Curve.Interp.STEP;
@@ -464,10 +465,10 @@ public final class PatternGen {
   }
 
   public static String mode(String raw) {
-    if (raw == null || raw.isBlank()) {
+    if (raw == null || Whitespace.trim(raw).isEmpty()) {
       return "signal";
     }
-    String v = raw.trim().toLowerCase();
+    String v = Whitespace.trim(raw).toLowerCase();
     if (!"signal".equals(v) && !"density".equals(v)) {
       throw new IllegalArgumentException(
           "pattern: \"mode\" must be \"signal\" (a trajectory) or \"density\" (a distribution)");
@@ -477,11 +478,11 @@ public final class PatternGen {
 
   public static double spread(Map<String, String> attrs) {
     String raw = attrs.get("spread");
-    if (raw == null || raw.isBlank()) {
+    if (raw == null || Whitespace.trim(raw).isEmpty()) {
       return 0;
     }
     try {
-      double s = Double.parseDouble(raw.trim());
+      double s = Numbers.decimal(raw);
       if (!Double.isFinite(s) || s < 0) {
         throw new NumberFormatException();
       }
@@ -493,17 +494,17 @@ public final class PatternGen {
 
   public static int decimals(Map<String, String> attrs) {
     String raw = attrs.get("decimals");
-    if (raw == null || raw.isBlank()) {
+    if (raw == null || Whitespace.trim(raw).isEmpty()) {
       return 0;
     }
     try {
-      int d = Integer.parseInt(raw.trim());
-      if (d < 0) {
+      int d = Numbers.whole(raw);
+      if (d < 0 || d > 100) {
         throw new NumberFormatException();
       }
       return d;
     } catch (NumberFormatException e) {
-      throw new IllegalArgumentException("pattern: \"decimals\" must be a non-negative integer");
+      throw new IllegalArgumentException("pattern: \"decimals\" must be a whole number from 0 to 100");
     }
   }
 

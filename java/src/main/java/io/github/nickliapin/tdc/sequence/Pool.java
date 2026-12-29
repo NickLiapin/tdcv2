@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.sequence;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.expr.MatchKey;
 import io.github.nickliapin.tdc.prng.Seekable;
 import java.util.ArrayList;
@@ -161,8 +162,8 @@ public final class Pool {
     if (parts.length != 2) {
       return null;
     }
-    String left = parts[0].trim();
-    String right = parts[1].trim();
+    String left = Whitespace.trim(parts[0]);
+    String right = Whitespace.trim(parts[1]);
     // A dotted name is a name too. `Doctors.clinic` is the qualified spelling TDC232 tells the
     // author to reach for when a name is both a field and a column — and it used to fall off this
     // fast path and scan every member: measured at 108 s against 0.05 s for the bare spelling of

@@ -16,6 +16,7 @@
  * Spec: docs/specs/2026-07-19-en-us-pack-structure.md
  */
 
+import { plainNumber } from '../lib/plain-number.js';
 import { decimalWeights } from '../distribution/deck.js';
 import { loadCsvColumnSource, csvColumnCell, resolveCsvColumnIndex } from './file.js';
 import type { FileSourceOptions } from './file.js';
@@ -94,7 +95,7 @@ export function loadWeightedValues(
           `— write 0 to exclude it, or fill in the count`,
       );
     }
-    const weight = Number(raw);
+    const weight = plainNumber(raw);
     if (!Number.isFinite(weight) || weight < 0) {
       throw new WeightedFileError(
         `file generator: weight "${raw}" for value "${value}" is not a non-negative number`,

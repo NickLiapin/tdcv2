@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.packs;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.errors.Diagnostic;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -252,7 +253,7 @@ public final class DataPacks {
    */
   static PackSource discover() {
     String fromEnv = System.getenv("TDCV2_PACKS");
-    if (fromEnv != null && !fromEnv.isBlank() && Files.isDirectory(Path.of(fromEnv))) {
+    if (fromEnv != null && !Whitespace.trim(fromEnv).isEmpty() && Files.isDirectory(Path.of(fromEnv))) {
       return new PackSource.Directory(Path.of(fromEnv));
     }
     Path checkout = sourceCheckoutPacks(ownLocation());

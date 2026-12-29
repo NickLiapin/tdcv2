@@ -39,7 +39,7 @@ INDENT = "    "
 #: Tags whose children always go on their own indented lines.
 BLOCK_TAGS = frozenset(
     {
-        "tdc", "env", "block", "sequence", "mix", "switch", "distinct", "uniq",
+        "tdc", "env", "block", "group", "sequence", "mix", "switch", "distinct", "uniq",
         "before", "after", "before_block", "after_block", "delimiter_block",
         "before_line", "after_line", "delimiter_line",
     }
@@ -228,28 +228,33 @@ def _data_string(node) -> str:
 # ── <map> ───────────────────────────────────────────────────────────────────────────────────
 
 
-def _map_rows(map_element) -> list[tuple[str, str]]:
+def _map_rows(map_element) -> list[tuple[str, str | None]]:
+    """Keys and value. A row without a key or a colon stays as written, for ``check`` to name."""
     content = map_element.mapContent() if hasattr(map_element, "mapContent") else None
     if content is None:
         return []
 
-    rows: list[tuple[str, str]] = []
+    rows: list[tuple[str, str | None]] = []
     for raw in content.getText().split(","):
         row = raw.strip()
         if not row:
             continue
         colon = row.find(":")
         if colon < 0:
+            rows.append((row, None))
             continue
         keys = "|".join(part.strip() for part in row[:colon].split("|") if part.strip())
         if not keys:
+            rows.append((row, None))
             continue
         rows.append((keys, row[colon + 1 :].strip()))
     return rows
 
 
 def _inline_map(map_element) -> str:
-    body = ", ".join(f"{keys}:{value}" for keys, value in _map_rows(map_element))
+    body = ", ".join(
+        keys if value is None else f"{keys}:{value}" for keys, value in _map_rows(map_element)
+    )
     return f"<map{_attr_string(map_element)}>{body}</map>"
 
 
@@ -267,11 +272,12 @@ def _emit_map(map_element, depth: int, context: _Context) -> None:
 
     # An aligned table: keys padded to the widest, a " : " separator, and a trailing comma on all
     # but the last row — the map reader splits on commas.
-    width = max(len(keys) for keys, _ in rows)
+    width = max((len(keys) for keys, value in rows if value is not None), default=0)
     context.lines.append(f"{pad}<map{_attr_string(map_element)}>")
     for i, (keys, value) in enumerate(rows):
         comma = "," if i < len(rows) - 1 else ""
-        context.lines.append(f"{pad}{INDENT}{keys.ljust(width)} : {value}{comma}")
+        text = keys if value is None else f"{keys.ljust(width)} : {value}"
+        context.lines.append(f"{pad}{INDENT}{text}{comma}")
     context.lines.append(f"{pad}</map>")
 
 

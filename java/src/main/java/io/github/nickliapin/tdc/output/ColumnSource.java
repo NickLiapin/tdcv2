@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.output;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.model.Config.SequenceSpec;
 import java.util.ArrayList;
@@ -59,7 +60,7 @@ record ColumnSource(
     }
 
     if (spec.gen() != null && "pool".equals(spec.gen().type())) {
-      String wanted = spec.gen().attr("value", "").trim();
+      String wanted = Whitespace.trim(spec.gen().attr("value", ""));
       SequenceSpec holder = specNamed(wanted, specs);
       Config.RowPoolSpec pool = holder == null ? null : holder.rowPool();
       List<SequenceSpec> members =
@@ -159,7 +160,7 @@ record ColumnSource(
   }
 
   private static String trimmed(String text) {
-    return text == null ? null : text.trim();
+    return text == null ? null : Whitespace.trim(text);
   }
 
   private static <T> List<T> joined(List<T> first, List<T> second) {

@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.engine;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.distribution.Tally;
 import io.github.nickliapin.tdc.engine.StreamDomain.Domain;
 import io.github.nickliapin.tdc.engine.StreamDomain.ParentCapable;
@@ -130,7 +131,7 @@ final class DynamicTemplate {
       }
       if (!TemplatePaths.BUILTIN.contains(address)) {
         String own = gen.attr("local", locale);
-        String packLocale = own.isBlank() ? locale : own;
+        String packLocale = Whitespace.trim(own).isEmpty() ? locale : own;
         // One that is right with a broken file behind it is told that file's own fault.
         String fault =
             packs.exists(address, packLocale)
@@ -254,7 +255,7 @@ final class DynamicTemplate {
               : StreamDomain.countedPartition(addressAt, 1, count, domain.wholeRun());
     }
     Parts parts = new Parts(streamId, addresses, rows, buildPart);
-    String name = gen.attr("anomaly_flag", "").trim();
+    String name = Whitespace.trim(gen.attr("anomaly_flag", ""));
     StreamEngine.Built built =
         new StreamEngine.Built(
             row -> {

@@ -46,6 +46,7 @@ import * as TdcMath from '../math/tdc-math.js';
 import { sequenceValueAt } from './types.js';
 import type { Sequence, SequenceSpec } from './types.js';
 import { toFixedText } from '../lib/fixed.js';
+import { plainWhole } from '../lib/plain-number.js';
 
 /** What a statistic can be. */
 export type StatOp = 'sum' | 'mean' | 'median' | 'min' | 'max' | 'count' | 'stddev';
@@ -95,7 +96,7 @@ export function parseStatOp(attrs: Record<string, string | undefined>): StatOp |
 export function statDecimals(attrs: Record<string, string | undefined>): number | undefined {
   const raw = (attrs['decimals'] ?? '').trim();
   if (raw === '') return undefined;
-  const n = Number(raw);
+  const n = plainWhole(raw);
   if (!Number.isInteger(n) || n < 0 || n > 10) {
     throw new StatError(`decimals="${raw}" is not a whole number from 0 to 10`);
   }
