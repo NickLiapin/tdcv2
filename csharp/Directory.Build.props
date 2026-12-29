@@ -1,0 +1,7 @@
+<Project>
+  <PropertyGroup>
+    <!-- net6.0 is a promise, not an oversight: the package runs on every runtime since. An SDK
+         from 8 on warns about it on every build, and `dotnet run` prints that above the data. -->
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+  </PropertyGroup>
+</Project>

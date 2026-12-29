@@ -1,0 +1,111 @@
+name: Install
+
+# Install TDC the way a stranger does, on the three systems a stranger has.
+#
+# Every other workflow tests the code in a checkout somebody prepared for it, on Linux. That
+# left the door itself untested: `pip install -e .` from a clone finished without a word and
+# then died on the first command (#81), and nothing here could have noticed.
+#
+# The versions are the oldest ones the installation page promises, not the newest.
+
+on:
+  push:
+    branches: [main]
+    paths: &sources
+      - "typescript/package.json"
+      - "typescript/scripts/**"
+      - "package.json"
+      - "package-lock.json"
+      - "run"
+      - "python/pyproject.toml"
+      - "python/setup.py"
+      - "python/scripts/**"
+      - "csharp/**/*.csproj"
+      - "csharp/Directory.Build.props"
+      - "java/*.kts"
+      - "java/gradle/**"
+      - "java/gradlew*"
+      - "rust/Cargo.*"
+      - "editor/vscode/*"
+      - "grammar/**"
+      - "scripts/generate-parsers.mjs"
+      - "scripts/install-probe.mjs"
+      - "scripts/verify-source-install.mjs"
+      - ".github/workflows/install.yml"
+  pull_request:
+    branches: [main]
+    paths: *sources
+  schedule:
+    # Mondays: a tool these builds download can break them without a commit here.
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('install-{0}', github.ref) || format('install-{0}-{1}', github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    name: From source (${{ matrix.what }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        what: ["typescript,vscode", "python", "csharp", "java", "rust"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.22.2"
+      - if: matrix.what == 'python'
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+      - if: matrix.what == 'csharp'
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 6.0.x
+      - if: matrix.what == 'java'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - if: matrix.what == 'rust'
+        uses: dtolnay/rust-toolchain@1.82
+      - name: Clone, build, and take the first steps
+        run: node scripts/verify-source-install.mjs --only ${{ matrix.what }}
+
+  # What the registries serve today. The version is the one in this tree, so the answer changes
+  # with a release or with a registry, never with a commit: hence the schedule and not the push.
+  published:
+    if: github.event_name != 'push' && github.event_name != 'pull_request'
+    name: Published (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.22.2"
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 6.0.x
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: dtolnay/rust-toolchain@1.82
+      - name: Install all five and compare
+        run: node scripts/verify-published.mjs

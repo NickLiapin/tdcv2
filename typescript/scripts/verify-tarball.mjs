@@ -27,15 +27,9 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { CONFIG, EXPECTED } from '../../scripts/install-probe.mjs';
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
-
-/** The names the run must produce — the same three every other implementation gives. */
-const EXPECTED = 'Park Howe Frazier';
-
-const CONFIG =
-  '<tdc><env count="3" seed="s" local="en"><sequence name="V">' +
-  '<gen type="template" value="person.lastName"/></sequence></env>' +
-  '<block><line><data>${{V}}</data></line></block></tdc>';
 
 function run(command, args, cwd, label) {
   const r = spawnSync(command, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
@@ -74,31 +68,25 @@ try {
   writeFileSync(
     join(probe, 'probe.mjs'),
     `import { TDC } from 'tdcv2';\n` +
-      `console.log(new TDC({ configString: ${JSON.stringify(CONFIG)} }).toString().trim());\n`,
+      `process.stdout.write(new TDC({ configString: ${JSON.stringify(CONFIG)} }).toString());\n`,
   );
-  const printed = execFileSync('node', ['probe.mjs'], { cwd: probe, encoding: 'utf8' })
-    .trim()
-    .split('\n')
-    .join(' ');
+  const printed = execFileSync('node', ['probe.mjs'], { cwd: probe, encoding: 'utf8' });
   if (printed !== EXPECTED) {
     throw new Error(
       `the library printed ${JSON.stringify(printed)}, expected ${JSON.stringify(EXPECTED)}`,
     );
   }
-  console.log(`  library           ${printed}`);
+  console.log(`  library           ${JSON.stringify(printed)}`);
 
   const cfg = join(probe, 'probe.tdc');
   writeFileSync(cfg, CONFIG);
   const cli = execFileSync(join(probe, 'node_modules', '.bin', 'tdcv2'), [cfg], {
     encoding: 'utf8',
-  })
-    .trim()
-    .split('\n')
-    .join(' ');
+  });
   if (cli !== EXPECTED) {
     throw new Error(`the CLI printed ${JSON.stringify(cli)}, expected ${JSON.stringify(EXPECTED)}`);
   }
-  console.log(`  command line      ${cli}`);
+  console.log(`  command line      ${JSON.stringify(cli)}`);
   ok = true;
 } catch (e) {
   console.error(`\n  ${e.message}`);

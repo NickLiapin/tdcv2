@@ -11,6 +11,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **On Windows every config was refused** with `error[TDC201]: estimated memory need … exceeds
+this machine's RAM (0 B)`. The size of the memory is now asked the way Windows answers it, and
+  where it stays unknown nothing is refused over it.
+- **An install from a checkout could not run**
+  ([#81](https://github.com/NickLiapin/tdcv2/issues/81)). `pip install -e .` finished without a
+  word, and every command then stopped with `No module named 'tdcv2.parser.generated'`;
+  `pip install .` failed on a missing `antlr4`. The install now generates the parser itself. The
+  generator needs Node.js, and without it the install stops and says so. The published package
+  carries the parser and never needed any of this.
+
 ## [0.7.0] — 2026-12-23
 
 ### Changed

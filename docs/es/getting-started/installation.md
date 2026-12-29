@@ -62,13 +62,14 @@ Si en cambio quiere trabajar sobre el motor mismo, ejecútelo desde una copia lo
 del repositorio. Compílelo una vez:
 
 ```bash
+npm ci
 npm --workspace typescript run build
 ```
 
 Después, cualquier configuración se ejecuta apuntando Node al CLI ya compilado:
 
 ```bash
-node typescript/dist/cli/main.js tdcv2-examples/01-starter.tdc
+node typescript/dist/cli/main.js data/examples/01-starter.tdc
 ```
 
 En la raíz del repositorio también hay un wrapper de un solo comando, para no tener

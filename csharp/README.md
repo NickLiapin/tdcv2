@@ -250,17 +250,16 @@ The same engine, the same configs, and the same bytes:
 
 ## Building from source
 
-From a checkout, generate the parser first. The published package already carries it:
+From a checkout of [the repository](https://github.com/NickLiapin/tdcv2), in `csharp/`:
 
 ```bash
-node scripts/generate-parsers.mjs --only csharp
-cd csharp
 dotnet run --project Tdcv2.Cli.Tool -- customers.tdc
 ```
 
-Run the tests with `dotnet test` from `csharp/`. Nothing is needed beyond the .NET SDK: the
-ANTLR runtime comes from NuGet, and the parser is generated from the shared
-`grammar/*.g4`. A checkout reads the data from the repository's own `data/packs`, the copy
+Run the tests with `dotnet test`. The parser is generated from the shared `grammar/*.g4`, and
+the first build does it. The generator runs on [Node.js](https://nodejs.org), so a checkout
+needs that beside the .NET SDK; the published package does not. After a change to `grammar/`,
+run `node scripts/generate-parsers.mjs --only csharp` from the repository root. A checkout reads the data from the repository's own `data/packs`, the copy
 all five implementations read.
 
 The output must match the TypeScript reference byte for byte, so the PRNG, the Snappy

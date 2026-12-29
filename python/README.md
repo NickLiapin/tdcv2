@@ -242,19 +242,21 @@ The same config and seed give the same bytes in
 
 ## Building from source
 
-The parser is generated from the shared grammar, and the generator runs on Node. A released
-package ships it already generated; a checkout does not. From the repository root:
+From a checkout of [the repository](https://github.com/NickLiapin/tdcv2), in `python/`:
 
 ```bash
-node scripts/generate-parsers.mjs --only python
-cd python
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest
 .venv/bin/ruff check src tests
 ```
 
-`node scripts/five-ways.mjs --only python` does the same and regenerates the parser first.
-CI runs that command.
+The parser is generated from the shared grammar, and the install does it. The generator runs on
+[Node.js](https://nodejs.org), so a checkout needs that too; the published package does not.
+After a change to `grammar/`, run `node scripts/generate-parsers.mjs --only python` from the
+repository root, or repeat the install.
+
+`node scripts/five-ways.mjs --only python`, from the repository root, regenerates the parser
+and runs both checks. CI runs that command.
 
 ## License
 

@@ -77,6 +77,8 @@ const result = spawnSync(
     '../grammar/TDCLexer.g4',
     '../grammar/TDCParser.g4',
   ],
-  { cwd: join(HERE, '..'), stdio: 'inherit' },
+  // npx is a batch file on Windows, and Node starts those through a shell only. Nothing in the
+  // command needs quoting: every path in it is relative.
+  { cwd: join(HERE, '..'), stdio: 'inherit', shell: process.platform === 'win32' },
 );
 process.exit(result.status ?? 1);

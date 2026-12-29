@@ -37,7 +37,12 @@ export function setup(): () => void {
   const saved = new Map(TEMP_VARIABLES.map((name) => [name, process.env[name]]));
   const runDir = mkdtempSync(join(tmpdir(), 'tdcv2-test-run-'));
   for (const name of TEMP_VARIABLES) process.env[name] = runDir;
-  execFileSync('npm', ['run', 'build'], { cwd: pkgRoot, stdio: 'ignore' });
+  execFileSync('npm', ['run', 'build'], {
+    cwd: pkgRoot,
+    stdio: 'ignore',
+    // npm is a batch file on Windows, and Node starts those through a shell only.
+    shell: process.platform === 'win32',
+  });
   return () => {
     for (const [name, value] of saved) {
       if (value === undefined) Reflect.deleteProperty(process.env, name);

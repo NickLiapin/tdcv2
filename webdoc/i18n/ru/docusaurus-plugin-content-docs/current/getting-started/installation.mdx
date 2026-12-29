@@ -60,13 +60,14 @@ npx tdcv2 init
 Соберите его один раз:
 
 ```bash
+npm ci
 npm --workspace typescript run build
 ```
 
 Дальше любой конфиг запускается указанием Node на собранный CLI:
 
 ```bash
-node typescript/dist/cli/main.js tdcv2-examples/01-starter.tdc
+node typescript/dist/cli/main.js data/examples/01-starter.tdc
 ```
 
 В корне репозитория есть и однокомандная обёртка, чтобы не запоминать этот путь:
