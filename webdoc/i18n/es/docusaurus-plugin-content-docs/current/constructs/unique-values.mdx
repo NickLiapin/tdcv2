@@ -336,6 +336,11 @@ Cuando los campos viven en secuencias **distintas**, envuélvalos en `<uniq>…<
 En el grupo solo pueden ir secuencias de un valor (un [`<gen>`](../generators/overview.mdx)
 simple, un `<mix>` o un `<switch>`); una secuencia compuesta no puede.
 
+Aquí una celda vacía cuenta como valor. Cuando `parent=`, `if=` o un `<switch>` sin un `<case>` que
+coincida deja vacío un miembro en una fila, `Ann` junto a una celda vacía también puede aparecer
+una sola vez. La celda vacía se queda en su fila y se mueven los demás miembros. Una fila en la que
+todos los miembros están vacíos no se compara con ninguna.
+
 #### Un `<switch>` en el grupo lo corta en bloques
 
 Un valor conmutado responde al sujeto de su propia fila: un nombre masculino

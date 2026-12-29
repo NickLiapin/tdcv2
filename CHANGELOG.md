@@ -51,6 +51,14 @@ page — is tracked in that implementation's own changelog:
   ([#85](https://github.com/NickLiapin/tdcv2/issues/85)). `count(split(V, '\t'))` gave 1 for a line
   of three tab-separated cells, and 3 in TypeScript. `\t`, `\n`, `\r`, `\b`, `\f` and `\v` are the
   characters they name in all five now.
+- **A `<uniq>` group let rows with a blank repeat**
+  ([#86](https://github.com/NickLiapin/tdcv2/issues/86)). When `parent=`, `if=` or a `<switch>` with
+  no matching `<case>` left one member empty, the row was left out of the group, and `a` beside a
+  blank came out several times. A blank counts as a value now: no such record repeats, and a run
+  that needs more of them than the values allow stops and says how many there are. References to
+  a pool follow the same rule. **Rows of such groups change once.** In TypeScript a `<uniq>` of
+  pool references with `parent=` or `filter=` on a column above the group stopped the run; it works
+  now, as in the other four.
 - **A config or a data file saved on Windows.** One config with one seed gave other bytes when an
   editor had saved it with `\r\n` line ends: the `\r` of a `<data>`, or of a quoted CSV field,
   that spans lines went into the output, in every implementation but Python. A byte order mark in

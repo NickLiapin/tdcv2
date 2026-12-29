@@ -9,7 +9,7 @@
 import { OUTSIDE_BLOCK, repairExactUniq } from './exact-uniq.js';
 import { sequenceValueAt } from './index.js';
 import { movedCells } from './settled-cells.js';
-import { blockKey, tiesOfGroup } from './uniq-blocks.js';
+import { groupKeys, tiesOfGroup } from './uniq-blocks.js';
 import type { UniqArrangement } from './build.js';
 import type { Sequence, SequenceBuildOptions, SequenceSpec } from './index.js';
 
@@ -54,13 +54,12 @@ export function applyEnvUniq(
   const label = members.join(' × ');
 
   /*
-   * A row where some member has no value — outside a `parent=` child's rows, or
-   * where no branch fired — is not in the group at all, exactly as the in-memory
-   * engine leaves it (`enforceEnvUniq` takes only the rows every member fills).
-   * Such a row is given a tuple of its own, so it never repeats, and a block of
-   * its own, so it is never taken to donate a value: without both, an empty child
-   * cell counted as a value and the repair moved a child's value onto a row its
-   * parent never chose. Only a group with a member that can be empty pays for it.
+   * A row where one member has no value — outside a `parent=` child's rows, or
+   * where no branch fired — is a record like any other, and the blank stays on its
+   * row (`FilledCells`). A row where EVERY member is blank holds no record, exactly
+   * as the in-memory engine leaves it. Such a row is given a tuple of its own, so it
+   * never repeats, and a block of its own, so it is never taken to donate a value.
+   * Only a group with a member that can be empty pays for it.
    *
    * The private tuple rides on one member that can be empty — never on a switch
    * subject, because a switch reads its subject back from the registry while the
@@ -80,11 +79,12 @@ export function applyEnvUniq(
   const carrier = members.find((name) => canBeEmpty(name) && !ties.read.has(name));
   // The columns as drawn, captured before the repaired ones replace them.
   const drawn = members.filter(canBeEmpty).map((name) => registry[name]);
+  const blankAt = (seq: Sequence | undefined, i: number): boolean =>
+    seq === undefined || sequenceValueAt(seq, i) === undefined;
   const outside =
-    carrier === undefined
+    carrier === undefined || drawn.length < members.length
       ? undefined
-      : (i: number): boolean =>
-          drawn.some((seq) => seq === undefined || sequenceValueAt(seq, i) === undefined);
+      : (i: number): boolean => drawn.every((seq) => blankAt(seq, i));
   const resolvers = members.map((name) => {
     const original = registry[name];
     return {
@@ -101,7 +101,10 @@ export function applyEnvUniq(
   // The columns as they stand now: a member is replaced below, and its block has to be asked of
   // what it drew.
   const before = { ...registry };
-  const key = blockKey(ties.all, before);
+  const filled = members.map((name) =>
+    canBeEmpty(name) ? (i: number): boolean => !blankAt(before[name], i) : undefined,
+  );
+  const { all: key, each } = groupKeys(ties, before, filled);
   const blockOf =
     outside === undefined
       ? key && ((row: number): string => key(row, row))
@@ -139,27 +142,26 @@ export function applyEnvUniq(
         options.onUniqPlan?.(label, arrangement);
       },
     },
-    key && ties.each.map((tie) => blockKey(tie, before)),
+    key && each,
   );
   for (const name of members) {
     const seq = repaired[name];
     const original = registry[name];
     if (!seq || !original) continue;
-    // An outside row is handed its own value back: the carrier holds a private tuple there, and
-    // every other member that can be empty holds '' — which is a value, where the row has none.
-    // Such a row is never moved, so what the member drew is still what the row holds.
-    const settled: Sequence =
-      outside !== undefined && canBeEmpty(name)
-        ? {
-            name: seq.name,
-            values: [],
-            resolve: (i) => {
-              const v = sequenceValueAt(seq, i);
-              const own = v === '' ? outside(i) : v?.startsWith(OUTSIDE_BLOCK) === true;
-              return own ? sequenceValueAt(original, i) : v;
-            },
-          }
-        : seq;
+    // A blank row is handed its blank back: the carrier may hold a private tuple there, and every
+    // other member that can be empty holds '' — which is a value, where the row has none. A blank
+    // is never moved, so what the member drew is still what the row holds.
+    const settled: Sequence = canBeEmpty(name)
+      ? {
+          name: seq.name,
+          values: [],
+          resolve: (i) => {
+            const v = sequenceValueAt(seq, i);
+            const mayBeBlank = v === '' || v?.startsWith(OUTSIDE_BLOCK) === true;
+            return mayBeBlank && blankAt(original, i) ? undefined : v;
+          },
+        }
+      : seq;
     registry[name] = movedCells(original, settled, () =>
       Object.keys(moved)
         .map(Number)

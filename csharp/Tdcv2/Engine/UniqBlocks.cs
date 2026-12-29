@@ -77,6 +77,38 @@ internal sealed record GroupTies(
         return new GroupTies(
             all, ties.Select((tie, m) => read.Contains(members[m]) ? all : tie).ToList(), read);
     }
+
+    /// <summary>The ties of members that read nothing: only their blanks bind them.</summary>
+    internal static GroupTies Free(int size)
+    {
+        static RowTies None() => RowTies.Merged(Array.Empty<RowTies>());
+        return new GroupTies(
+            None(), Enumerable.Range(0, size).Select(_ => None()).ToList(), new HashSet<string>());
+    }
+
+    /// <summary>The keys of this group: the one its blocks are cut by, and one for each member.</summary>
+    /// <remarks>
+    /// A blank is a value of the record, so a row where one member is blank repeats like any other.
+    /// It is not a value to give away: <c>parent=</c>, <c>if=</c> or a <c>&lt;switch&gt;</c> left the
+    /// cell empty on that row and no other, so a member trades only among the rows it fills.
+    /// </remarks>
+    /// <param name="filled">
+    /// Whether each member has a value on a row; null for a member that has one on every row.
+    /// </param>
+    internal (RowAnswer? All, List<RowAnswer?> Each) Keys(
+        RowReader reader, IReadOnlyList<Func<int, bool>?> filled)
+    {
+        List<RowAnswer[]> own = filled
+            .Select(has => has is null
+                ? Array.Empty<RowAnswer>()
+                : new RowAnswer[] { (row, _) => has(row) ? "1" : "0" })
+            .ToList();
+        RowAnswer? whole = reader.KeyOf(this.All, own.SelectMany(answers => answers).ToList());
+        // A member another one reads answers to all of it, the blanks of its fellows too.
+        return (whole, this.Each
+            .Select((tie, m) => ReferenceEquals(tie, this.All) ? whole : reader.KeyOf(tie, own[m]))
+            .ToList());
+    }
 }
 
 /// <summary>Which rows may trade with which, for the columns of one group or one record.</summary>

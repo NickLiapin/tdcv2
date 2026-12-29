@@ -68,7 +68,7 @@ use crate::sequence::pool::{self, PoolTable};
 use crate::sequence::row_link_scope;
 use crate::sequence::settled_cells::{source_rows, Drawn};
 use crate::sequence::uniq;
-use crate::sequence::uniq_blocks::{GroupTies, RowReader, UniqBlocks};
+use crate::sequence::uniq_blocks::{Filled, GroupTies, RowReader, UniqBlocks};
 use crate::stats::{dist_params, distribution, timeseries};
 
 /// Every column already built; text is rendered on demand from those same values.
@@ -1148,9 +1148,10 @@ fn pool_uniq_picks(
         plain.push(column);
     }
 
-    // Only rows every reference covers carry a combination to keep unique.
+    // As for scalars: only a row where every reference is absent has no combination, and an
+    // absent one stays absent on its row.
     let rows: Vec<usize> = (0..count)
-        .filter(|row| plain.iter().all(|c| c[*row] >= 0))
+        .filter(|row| plain.iter().any(|c| c[*row] >= 0))
         .collect();
     let mut out: BTreeMap<String, Vec<isize>> = refs
         .iter()
@@ -1163,9 +1164,26 @@ fn pool_uniq_picks(
 
     let picked: Vec<Vec<String>> = plain
         .iter()
-        .map(|c| rows.iter().map(|row| c[*row].to_string()).collect())
+        .map(|c| {
+            let text = |row: &usize| match c[*row] {
+                pick if pick < 0 => String::new(),
+                pick => pick.to_string(),
+            };
+            rows.iter().map(text).collect()
+        })
         .collect();
-    let arranged = uniq::arrange(&picked);
+    let ties = GroupTies::free(refs.len());
+    let blanks: Vec<Option<Filled<'_>>> = plain
+        .iter()
+        .map(|c| filled(&rows, move |row| c[row] >= 0))
+        .collect();
+    let read = Finished {
+        columns,
+        lists,
+        failure: RefCell::new(None),
+    };
+    let (key, each) = ties.keys(&[], &read, &blanks);
+    let arranged = UniqBlocks::cut(&rows, key.as_deref(), &each).arrange(&picked);
     if arranged.distinct < rows.len() {
         let label = refs
             .iter()
@@ -1179,7 +1197,9 @@ fn pool_uniq_picks(
             continue;
         };
         for (k, row) in rows.iter().enumerate() {
-            column[*row] = arranged.columns[m][k].parse::<isize>().unwrap_or(-1);
+            if column[*row] >= 0 {
+                column[*row] = arranged.columns[m][k].parse::<isize>().unwrap_or(-1);
+            }
         }
     }
     Ok(out)
@@ -2656,6 +2676,12 @@ impl RowReader for Finished<'_> {
     }
 }
 
+/// `has`, or `None` when it holds on every one of `rows`.
+fn filled<'a>(rows: &[usize], has: impl Fn(usize) -> bool + 'a) -> Option<Filled<'a>> {
+    let always = rows.iter().all(|&row| has(row));
+    (!always).then(|| Box::new(has) as Filled<'a>)
+}
+
 /// Env-level `<uniq>`: no two rows carry the same tuple across the wrapped
 /// sequences.
 fn enforce_env_uniq(
@@ -2671,12 +2697,11 @@ fn enforce_env_uniq(
             continue;
         }
 
-        // Only the rows where EVERY member has a value: a row one member skips
-        // has no tuple to make unique, and forcing one would invent a value the
-        // config never asked for.
+        // Only a row where EVERY member is blank holds no record. One blank
+        // beside a value is a record like any other, and may not repeat.
         let rows: Vec<usize> = (0..count)
             .filter(|i| {
-                members.iter().all(|name| {
+                members.iter().any(|name| {
                     columns
                         .get(name)
                         .and_then(|c| c.get(*i))
@@ -2694,8 +2719,14 @@ fn enforce_env_uniq(
         let blocks = Finished::ask(env, columns, |read| {
             let spec_of = |name: &str| config.sequence(name);
             let ties = GroupTies::of(&members, spec_of, config.inject.as_deref(), read);
-            let key = ties.all.key(read, Vec::new());
-            let each = ties.each_key(read);
+            let filled: Vec<Option<Filled<'_>>> = members
+                .iter()
+                .map(|name| {
+                    let column = &columns[name];
+                    filled(&rows, move |row| column[row].is_some())
+                })
+                .collect();
+            let (key, each) = ties.keys(&members, read, &filled);
             UniqBlocks::cut(&rows, key.as_deref(), &each)
         })?;
         let cells: Vec<Vec<String>> = members
@@ -2731,7 +2762,9 @@ fn enforce_env_uniq(
             }
             if let Some(column) = columns.get_mut(name) {
                 for (&row, value) in rows.iter().zip(after) {
-                    column[row] = Some(value);
+                    if column[row].is_some() {
+                        column[row] = Some(value);
+                    }
                 }
             }
         }

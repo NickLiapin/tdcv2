@@ -32,7 +32,7 @@ import type { CellNotes } from './cell-notes.js';
 import { listSeparator, type Separator, soleItem } from './list-items.js';
 import { type DrawnCell, keepsInstants, movedCells, redrawnCells } from './settled-cells.js';
 import { uniqGroupMessage } from './uniq.js';
-import { arrangeInBlocks, blockKey, blocksBy, tiesOfGroup } from './uniq-blocks.js';
+import { arrangeInBlocks, blocksBy, groupKeys, tiesOfGroup } from './uniq-blocks.js';
 import {
   type CaseSpec,
   type CellInstant,
@@ -62,7 +62,7 @@ export function isScalarSpec(spec: SequenceSpec): boolean {
 
 /**
  * Enforce config-level `<uniq>` groups. Each group names scalar sequences whose
- * combined tuple must be unique across all rows. Over the rows where every
+ * combined tuple must be unique across all rows. Over the rows where any
  * member is defined, rearrange the columns jointly so tuples are distinct;
  * refuse before any output if the data cannot supply that many combinations.
  */
@@ -83,11 +83,11 @@ export function enforceEnvUniq(
     });
     if (members.length < 2) continue;
 
-    // Rows where every member produced a value (parent-defined for all).
+    // Only a row where every member is blank holds no record. One blank beside a value is a
+    // record like any other, and may not repeat.
+    const fills = (name: string, i: number): boolean => registry[name]?.values[i] !== undefined;
     const rows: number[] = [];
-    for (let i = 0; i < count; i++) {
-      if (members.every((name) => registry[name]?.values[i] !== undefined)) rows.push(i);
-    }
+    for (let i = 0; i < count; i++) if (members.some((name) => fills(name, i))) rows.push(i);
     if (rows.length === 0) continue;
 
     const label = members.join(' × ');
@@ -95,20 +95,20 @@ export function enforceEnvUniq(
     // that another one reads is held back too: the blocks were cut by its values.
     const has = (name: string): boolean => registry[name] !== undefined;
     const ties = tiesOfGroup(members, specByName, inject, has);
+    const filled = members.map((name) =>
+      rows.every((i) => fills(name, i)) ? undefined : (i: number): boolean => fills(name, i),
+    );
+    const keys = groupKeys(ties, registry, filled);
     const { columns, distinct } = arrangeInBlocks(
       members.map((name) => rows.map((i) => registry[name]?.values[i] ?? '')),
-      blocksBy(
-        rows,
-        blockKey(ties.all, registry),
-        ties.each.map((tie) => blockKey(tie, registry)),
-      ),
+      blocksBy(rows, keys.all, keys.each),
     );
     if (distinct < rows.length) throw new Error(uniqGroupMessage(label, rows.length, distinct));
 
     members.forEach((name, m) => {
       const values = [...(registry[name]?.values ?? [])];
       rows.forEach((row, k) => {
-        values[row] = columns[m]?.[k] ?? '';
+        if (values[row] !== undefined) values[row] = columns[m]?.[k] ?? '';
       });
       const before = registry[name];
       if (before) registry[name] = movedCells(before, { name, values }, () => rows);

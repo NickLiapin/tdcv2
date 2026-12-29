@@ -70,6 +70,31 @@ export function blockKey(
 }
 
 /**
+ * Whether each member of a group has a value on a row; undefined for a member that has one on
+ * every row.
+ *
+ * A blank is a value of the record, so a row where one member is blank repeats like any other. It
+ * is not a value to give away: `parent=`, `if=` or a `<switch>` left the cell empty on that row
+ * and no other, so a member trades only among the rows it fills.
+ */
+export type FilledCells = readonly (((row: number) => boolean) | undefined)[];
+
+/** The keys of a `<uniq>` group: the one its blocks are cut by, and one for each member. */
+export function groupKeys(
+  ties: Pick<GroupTies, 'all' | 'each'>,
+  registry: Readonly<Record<string, Sequence>>,
+  filled: FilledCells,
+): { readonly all: RowAnswer | undefined; readonly each: readonly (RowAnswer | undefined)[] } {
+  const own = filled.map((has): RowAnswer[] => (has ? [(row) => String(has(row))] : []));
+  const all = blockKey(ties.all, registry, own.flat());
+  // A member another one reads answers to all of it, the blanks of its fellows too.
+  return {
+    all,
+    each: ties.each.map((tie, m) => (tie === ties.all ? all : blockKey(tie, registry, own[m]))),
+  };
+}
+
+/**
  * Cut `rows` by the key they all have to agree on, and say how far each column may go. `each` is
  * one key for a column, a part of the whole one; a column without a key goes anywhere.
  */

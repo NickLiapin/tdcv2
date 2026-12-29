@@ -57,11 +57,11 @@ PRECEDENCE = {
     "in": 7,
 }
 
-# Longest first, so `<=` is never read as `<` followed by a stray `=`, and `&&` never as two `&`.
-#: What ``\\c`` writes inside a string: a tab, a line break and the rest of the reference's list. Any
-#: other character stands for itself.
+#: What ``\\c`` writes inside a string: a tab, a line break and the rest of the reference's list.
+#: Any other character stands for itself.
 _ESCAPED = {"n": "\n", "r": "\r", "t": "\t", "b": "\b", "f": "\f", "v": "\v"}
 
+# Longest first, so `<=` is never read as `<` followed by a stray `=`, and `&&` never as two `&`.
 _OPERATORS = (
     ">>>",
     "===",

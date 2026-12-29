@@ -48,8 +48,9 @@ internal sealed record RowTies(
 /// stopped.
 /// </para>
 /// <para>
-/// The conditions of <c>if=</c> are not here: a branch tests its row, and a group takes only the
-/// rows where the branch gave a value.
+/// A <c>parent=</c> and an <c>if=</c> leave a cell blank on its row, and a blank never moves
+/// (<see cref="GroupTies.Keys"/>). Here they only name the fellow member that decided it: that
+/// member may not leave the rows where the answer is the same.
 /// </para>
 /// </remarks>
 internal static class BoundColumns
@@ -109,8 +110,20 @@ internal static class BoundColumns
             }
         }
 
+        // What `parent=` or `if=` asks before the cell gets a value.
+        void FilledBy(string? condition)
+        {
+            List<string> tested = ColumnsIn(condition ?? "", isColumn).ToList();
+            List<string> fellows = tested.Where(moves).ToList();
+            // One name answers with the truth, as in `OfGen`; beside another it keeps its value.
+            bool byValue = RowTies.Once(tested).Count > 1;
+            ties.Add(new RowTies(
+                byValue ? fellows : Array.Empty<string>(), Array.Empty<string>(), fellows, false));
+        }
+
         if (spec is not null)
         {
+            FilledBy(spec.Parent);
             InSwitch(spec.SwitchSpec);
             InMix(spec.Mix);
             InGen(spec.Gen);
@@ -122,6 +135,7 @@ internal static class BoundColumns
             foreach (Branch branch in spec.Branches ?? Array.Empty<Branch>())
             {
                 InGen(branch.Gen);
+                FilledBy(branch.IfExpr);
             }
         }
 

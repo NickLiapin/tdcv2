@@ -334,18 +334,20 @@ class GroupRowsTest {
 
   private static Stream<Arguments> uniqMembers() {
     String few = "<gen type=\"number\" value=\"1..4\"/>";
+    // A blank is a value of the record, so something else has to tell those rows apart.
+    String z = seq("Z", WIDE);
     return Stream.of(
-        Arguments.of("under a value of another", uniq(seq("A", few), seq("C", WIDE, "A.2"))),
+        Arguments.of("under a value of another", uniq(seq("A", few), seq("C", WIDE, "A.2"), z)),
         Arguments.of(
             "under a bare parent",
-            uniq(seq("A", few), seq("B", WIDE, "A.2"), seq("C", WIDE, "B"))),
+            uniq(seq("A", few), seq("B", WIDE, "A.2"), seq("C", WIDE, "B"), z)),
         Arguments.of(
             "under a member with holes",
             uniq(
-                seq("A", few.replace("/>", " missing=\"0.5\"/>")), seq("C", WIDE, "A.2"))),
+                seq("A", few.replace("/>", " missing=\"0.5\"/>")), seq("C", WIDE, "A.2"), z)),
         Arguments.of(
             "a counter below, on a member that is empty where its own parent is",
-            uniq(seq("A", few), seq("B", WIDE, "A.1"), seq("D", WIDE, "A.2"))
+            uniq(seq("A", few), seq("B", WIDE, "A.1"), seq("D", WIDE, "A.2"), z)
                 + seq("C", "<gen type=\"increment\" value=\"1\"/>", "D")));
   }
 

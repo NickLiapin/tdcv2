@@ -4599,6 +4599,20 @@
       "wrote": {
         "out.txt": "2024-02-01 | 2024-02-01 08:00\n2024-02-01 | 2024-02-01 08:00\n2024-02-01 | 2024-02-01 08:00\n2024-02-01 | 2024-02-01 08:00\n2024-02-01 | 2024-02-01 08:00\n2024-02-01 | 2024-02-01 08:00\n2024-01-31 | 2024-01-31 08:00\n2024-01-31 | 2024-01-31 08:00\n"
       }
+    },
+    {
+      "name": "a uniq group with more blank rows than it has values for is refused",
+      "note": "A never stands beside B here, so the whole group makes six records: three letters beside a blank, a blank beside three numbers. The rows with a blank were left out of the group, and 18 rows came out with every record three times and exit 0. A blank is a value of the record, so the run stops and says how many there are.",
+      "files": {
+        "blank.tdc": "<tdc><env count=\"18\" seed=\"s1\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"x,y\"/></sequence><uniq><sequence name=\"A\" parent=\"G.x\"><gen type=\"text\" value=\"a,b,c\"/></sequence><sequence name=\"B\" parent=\"G.y\"><gen type=\"text\" value=\"1,2,3\"/></sequence></uniq></env><block><line><data>${{A}}|${{B}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/blank.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "uniq: group \"A × B\" cannot produce 18 unique combinations",
+        "allow at most 6 distinct rows"
+      ]
     }
   ],
   "gaps": {

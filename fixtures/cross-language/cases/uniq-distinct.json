@@ -1064,6 +1064,75 @@
         "F|dot|9",
         "F|eve|6"
       ]
+    },
+    {
+      "name": "a-blank-from-parent-counts-in-a-uniq-group",
+      "description": "A row where parent= leaves one member of a <uniq> blank is a record like any other: \"y||1\" may not come out twice. Such rows were left out of the group, and repeated without a word. The blank stays on its row; B does the moving.",
+      "config": "<tdc><env count=\"16\" seed=\"s1\" local=\"en\" mode=\"memory\"><sequence name=\"G\"><gen type=\"text\" value=\"x,y\"/></sequence><uniq><mix name=\"A\" parent=\"G.x\"><case><gen type=\"text\" value=\"a,b\"/></case><case><data>c</data></case></mix><sequence name=\"B\"><gen type=\"text\" value=\"1,2,3,4,5,6,7,8,9\"/></sequence></uniq></env><block><line><data>${{G}}|${{A}}|${{B}}</data></line></block></tdc>",
+      "expected": [
+        "y||2",
+        "y||9",
+        "y||7",
+        "y||1",
+        "x|c|2",
+        "x|c|9",
+        "x|c|7",
+        "x|b|5",
+        "x|c|6",
+        "y||5",
+        "x|b|8",
+        "y||6",
+        "y||8",
+        "x|a|4",
+        "y||4",
+        "y||3"
+      ]
+    },
+    {
+      "name": "a-blank-from-a-switch-counts-in-a-uniq-group",
+      "description": "The same where a <switch> has no <case> for the row and no <default>.",
+      "config": "<tdc><env count=\"16\" seed=\"s1\" local=\"en\" mode=\"memory\"><sequence name=\"G\"><gen type=\"text\" value=\"x,y\"/></sequence><uniq><switch name=\"A\" on=\"G\"><case is=\"x\"><gen type=\"text\" value=\"a,b,c\"/></case></switch><sequence name=\"B\"><gen type=\"text\" value=\"1,2,3,4,5,6,7,8,9\"/></sequence></uniq></env><block><line><data>${{G}}|${{A}}|${{B}}</data></line></block></tdc>",
+      "expected": [
+        "y||2",
+        "y||9",
+        "y||7",
+        "y||1",
+        "x|b|2",
+        "x|c|9",
+        "x|b|7",
+        "x|a|5",
+        "x|c|6",
+        "y||5",
+        "x|b|8",
+        "y||6",
+        "y||8",
+        "x|a|4",
+        "y||4",
+        "y||3"
+      ]
+    },
+    {
+      "name": "a-blank-from-if-on-a-fellow-counts-in-a-uniq-group",
+      "description": "The same where the condition of if= reads two other members of the group. Those two keep to the rows where they answer the condition alike, or Y would stand beside an A it was not drawn for.",
+      "config": "<tdc><env count=\"16\" seed=\"a\" local=\"en\" mode=\"memory\"><uniq><sequence name=\"A\"><gen type=\"text\" value=\"a,b,c\"/></sequence><sequence name=\"H\"><gen type=\"text\" value=\"p,q\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"1,2,3,4,5,6,7,8,9\"/></sequence><sequence name=\"Y\"><gen if=\"A == 'a' && H == 'p'\" type=\"text\" value=\"k,l\"/></sequence></uniq></env><block><line><data>${{A}}|${{H}}|${{B}}|${{Y}}</data></line></block></tdc>",
+      "expected": [
+        "c|q|8|",
+        "b|q|3|",
+        "c|p|8|",
+        "a|p|3|k",
+        "b|q|2|",
+        "b|q|9|",
+        "b|p|5|",
+        "a|q|4|",
+        "b|p|6|",
+        "c|q|1|",
+        "a|p|2|l",
+        "c|p|1|",
+        "a|p|9|k",
+        "a|p|7|l",
+        "c|q|6|",
+        "b|q|7|"
+      ]
     }
   ]
 }

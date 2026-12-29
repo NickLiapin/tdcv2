@@ -719,12 +719,11 @@ public final class StreamEngine {
     }
     String label = String.join(" × ", members);
 
-    // A row where some member has no value — outside a parent= child's rows, or where no branch
-    // fired — is not in the group at all, exactly as the in-memory engine leaves it (it takes only
-    // the rows every member fills). Such a row is given a tuple of its own, so it never repeats,
-    // and a block of its own, so it is never taken to donate a value: without both, an empty child
-    // cell counted as a value and the repair moved a child's value onto a row its parent never
-    // chose. Only a group with a member that can be empty pays for it.
+    // A row where one member has no value — outside a parent= child's rows, or where no branch
+    // fired — is a record like any other, and the blank stays on its row (`GroupTies.keys`). A row
+    // where EVERY member is blank holds no record, exactly as the in-memory engine leaves it. Such
+    // a row is given a tuple of its own, so it never repeats, and a block of its own, so it is
+    // never taken to donate a value. Only a group with a member that can be empty pays for it.
     //
     // The private tuple rides on one member that can be empty — never on a switch subject,
     // because a switch reads its subject back from the registry while the row is being asked
@@ -733,25 +732,25 @@ public final class StreamEngine {
     String carrier = null;
     // The columns as drawn, captured before the repaired ones replace them.
     List<Column> drawn = new ArrayList<>();
+    List<java.util.function.IntPredicate> filled = new ArrayList<>();
     for (String name : members) {
-      if (canBeEmpty(byName.get(name))) {
-        drawn.add(columns.get(name));
+      Column column = columns.get(name);
+      boolean empty = canBeEmpty(byName.get(name));
+      filled.add(empty ? row -> column.valueAt(row) != null : null);
+      if (empty) {
+        drawn.add(column);
         if (carrier == null && !ties.read().contains(name)) {
           carrier = name;
         }
       }
     }
+    if (drawn.size() < members.size()) {
+      carrier = null;
+    }
     java.util.function.IntPredicate outside =
         carrier == null
             ? null
-            : row -> {
-              for (Column column : drawn) {
-                if (column == null || column.valueAt(row) == null) {
-                  return true;
-                }
-              }
-              return false;
-            };
+            : row -> drawn.stream().allMatch(column -> column.valueAt(row) == null);
 
     List<ExactUniq.Resolver> resolvers = new ArrayList<>(members.size());
     for (String name : members) {
@@ -770,7 +769,8 @@ public final class StreamEngine {
     // What the members answer to (`BoundColumns`), asked of what they drew: a member is replaced
     // below. Nothing for an ordinary group, and then every row may trade with every other.
     MemoryEngine.Siblings before = live.beforeTheGroup(members).siblings();
-    RowTies.Answer key = ties.key(before);
+    GroupTies.Keys keys = ties.keys(before, filled);
+    RowTies.Answer key = keys.all();
     IntFunction<String> blockOf = key == null ? null : row -> key.of(row, row);
     if (outside != null) {
       blockOf =
@@ -808,21 +808,21 @@ public final class StreamEngine {
             onProgress,
             plan,
             0,
-            key == null ? null : ties.eachKey(before));
+            key == null ? null : keys.each());
     for (String name : members) {
       ExactUniq.Resolver resolver = repaired.get(name);
       Column original = columns.get(name);
       Column settled = resolver::valueAt;
-      if (outside != null && canBeEmpty(byName.get(name))) {
-        // An outside row is handed its own value back: the carrier holds a private tuple there, and
+      if (canBeEmpty(byName.get(name))) {
+        // A blank row is handed its blank back: the carrier may hold a private tuple there, and
         // every other member that can be empty holds "" — which is a value, where the row has none.
-        // Such a row is never moved, so what the member drew is still what the row holds.
+        // A blank is never moved, so what the member drew is still what the row holds.
         settled =
             row -> {
               String value = resolver.valueAt(row);
-              boolean own =
-                  value != null && (value.isEmpty() ? outside.test(row) : value.startsWith(ExactUniq.OUTSIDE_BLOCK));
-              return own ? original.valueAt(row) : value;
+              boolean mayBeBlank =
+                  value == null || value.isEmpty() || value.startsWith(ExactUniq.OUTSIDE_BLOCK);
+              return mayBeBlank && original.valueAt(row) == null ? null : value;
             };
       }
       // What stands beside a cell moves with it.

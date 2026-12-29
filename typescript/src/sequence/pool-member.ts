@@ -24,7 +24,8 @@ import {
 } from './pool-filter.js';
 import { parentRowFilter } from './assemble.js';
 import { poolRefName, poolRefStream, type PoolTable, type PoolTables } from './pool.js';
-import { arrangeUnique, uniqGroupMessage } from './uniq.js';
+import { uniqGroupMessage } from './uniq.js';
+import { arrangeInBlocks, blocksBy, groupKeys } from './uniq-blocks.js';
 import { sequenceValueAt } from './types.js';
 import type { Sequence, SequenceSpec } from './types.js';
 
@@ -261,33 +262,52 @@ export function poolUniqPicks(
     const members = group.filter((name) => pickers.has(name));
     if (members.length < 2) continue;
 
-    // Only rows every member covers carry the tuple, exactly as the scalar path
-    // decides: a row where one reference is absent has no combination to keep
-    // unique.
-    const rows: number[] = [];
-    for (let i = 0; i < count; i++) {
-      if (members.every((name) => pickers.get(name)?.active(i) ?? false)) rows.push(i);
-    }
-    if (rows.length === 0) continue;
-
-    const columns = members.map((name) => {
-      const picker = pickers.get(name);
-      return rows.map((i) => String(picker ? picker.pick(i) : -1));
-    });
-    const { columns: arranged, distinct } = arrangeUnique(columns);
-    if (distinct < rows.length) {
-      throw new Error(uniqGroupMessage(members.join(' × '), rows.length, distinct));
-    }
-
-    members.forEach((name, m) => {
-      const column = arranged[m] ?? [];
-      const byRow = new Map<number, number>();
-      rows.forEach((row, k) => byRow.set(row, Number(column[k] ?? -1)));
-      const picker = pickers.get(name);
+    // Settled when the first of the references is built, not here: `parent=` and `filter=` ask the
+    // columns above the group, and those are not there yet.
+    let settled: Map<string, Map<number, number>> | undefined;
+    for (const name of members) {
       // A row outside the arrangement keeps the pick it would have had.
-      out.set(name, (i) => byRow.get(i) ?? (picker ? picker.pick(i) : -1));
-    });
+      out.set(name, (i) => {
+        settled ??= arrangePicks(members, pickers, count);
+        return settled.get(name)?.get(i) ?? pickers.get(name)?.pick(i) ?? -1;
+      });
+    }
   }
+  return out;
+}
+
+/** The member each reference of one `<uniq>` group takes on the rows it covers. */
+function arrangePicks(
+  members: readonly string[],
+  pickers: ReadonlyMap<string, MemberPicker>,
+  count: number,
+): Map<string, Map<number, number>> {
+  const out = new Map(members.map((name) => [name, new Map<number, number>()]));
+  // As the scalar path decides: only a row where every reference is absent has no combination, and
+  // an absent one stays absent on its row.
+  const active = (name: string, i: number): boolean => pickers.get(name)?.active(i) ?? false;
+  const rows: number[] = [];
+  for (let i = 0; i < count; i++) if (members.some((name) => active(name, i))) rows.push(i);
+  if (rows.length === 0) return out;
+
+  const columns = members.map((name) =>
+    rows.map((i) => (active(name, i) ? String(pickers.get(name)?.pick(i) ?? -1) : '')),
+  );
+  const filled = members.map((name) =>
+    rows.every((i) => active(name, i)) ? undefined : (i: number): boolean => active(name, i),
+  );
+  const free = { columns: [], conditions: [], tested: [], own: false };
+  const keys = groupKeys({ all: free, each: members.map(() => ({ ...free })) }, {}, filled);
+  const cut = blocksBy(rows, keys.all, keys.each);
+  const { columns: arranged, distinct } = arrangeInBlocks(columns, cut);
+  if (distinct < rows.length) {
+    throw new Error(uniqGroupMessage(members.join(' × '), rows.length, distinct));
+  }
+  members.forEach((name, m) => {
+    rows.forEach((row, k) => {
+      if (active(name, row)) out.get(name)?.set(row, Number(arranged[m]?.[k] ?? -1));
+    });
+  });
   return out;
 }
 

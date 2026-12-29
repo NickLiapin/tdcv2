@@ -322,11 +322,13 @@ fn a_distinct_inside_a_sequence_repairs_the_same_way_on_every_engine() {
 #[test]
 fn a_uniq_whose_member_is_a_child_of_another_builds_on_every_engine() {
     let wide = r#"<gen type="number" value="1..9999"/>"#;
+    // A blank is a value of the record, so something else has to tell those rows apart.
+    let z = seq("Z", wide);
     for (name, body) in [
         (
             "under a value of another",
             g() + &format!(
-                "<uniq>{}{}</uniq>",
+                "<uniq>{}{}{z}</uniq>",
                 child("A", NUM, "G.a"),
                 child("C", wide, "A.2")
             ),
@@ -334,7 +336,7 @@ fn a_uniq_whose_member_is_a_child_of_another_builds_on_every_engine() {
         (
             "under a bare parent",
             g() + &format!(
-                "<uniq>{}{}</uniq>",
+                "<uniq>{}{}{z}</uniq>",
                 child("A", NUM, "G.a"),
                 child("C", wide, "A")
             ),

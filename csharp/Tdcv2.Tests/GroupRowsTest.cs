@@ -421,23 +421,26 @@ public class GroupRowsTest
     private static string Uniq(params string[] members) => $"<uniq>{string.Concat(members)}</uniq>";
 
     /// <summary>
-    /// A member of a <c>&lt;uniq&gt;</c> reads the others as they were drawn, and a row where some
-    /// member has no value is not in the group: every member keeps what it drew there, nothing
-    /// included.
+    /// A member of a <c>&lt;uniq&gt;</c> reads the others as they were drawn. A blank is a value of
+    /// the record, so <c>Z</c> tells the rows apart where the others are empty.
     /// </summary>
     private static readonly Dictionary<string, string> Arrangements = new()
     {
-        ["under a value of another"] = Uniq(Seq("A", Few), Seq("C", Wide, "A.2")),
-        ["under a bare parent"] = Uniq(Seq("A", Few), Seq("B", Wide, "A.2"), Seq("C", Wide, "B")),
+        ["under a value of another"] = Uniq(Seq("A", Few), Seq("C", Wide, "A.2"), Seq("Z", Wide)),
+        ["under a bare parent"] = Uniq(
+            Seq("A", Few), Seq("B", Wide, "A.2"), Seq("C", Wide, "B"), Seq("Z", Wide)),
         ["under a member with holes"] = Uniq(
-            Seq("A", "<gen type=\"number\" value=\"1..4\" missing=\"0.5\"/>"), Seq("C", Wide, "A.2")),
+            Seq("A", "<gen type=\"number\" value=\"1..4\" missing=\"0.5\"/>"), Seq("C", Wide, "A.2"),
+            Seq("Z", Wide)),
         ["a counter below, on a member that is empty where its own parent is"] =
-            Uniq(Seq("A", Few), Seq("B", Wide, "A.1"), Seq("D", Wide, "A.2"))
+            Uniq(Seq("A", Few), Seq("B", Wide, "A.1"), Seq("D", Wide, "A.2"), Seq("Z", Wide))
             + Seq("C", "<gen type=\"increment\" value=\"1\"/>", "D"),
         ["branches that ask about another"] = Uniq(
-            Seq("A", Few), Seq("C", "<gen if=\"A == 2\" type=\"number\" value=\"1..999999999\"/>")),
+            Seq("A", Few), Seq("C", "<gen if=\"A == 2\" type=\"number\" value=\"1..999999999\"/>"),
+            Seq("Z", Wide)),
         ["a <switch> on another"] = Uniq(
-            Seq("A", Few), $"<switch name=\"C\" on=\"A\"><case is=\"2\">{Wide}</case></switch>"),
+            Seq("A", Few), $"<switch name=\"C\" on=\"A\"><case is=\"2\">{Wide}</case></switch>",
+            Seq("Z", Wide)),
     };
 
     public static TheoryData<string> ArrangementNames() => Names(Arrangements);

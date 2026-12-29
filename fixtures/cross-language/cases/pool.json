@@ -200,6 +200,25 @@
         "row 2",
         "end with Surgery last=true"
       ]
+    },
+    {
+      "name": "a-reference-left-blank-counts-in-a-uniq-group",
+      "description": "A <uniq> of two references to one pool, one of them under parent=: a row where that one is blank repeats like any other, so the other reference never brings the same member to two such rows.",
+      "config": "<tdc><env count=\"12\" seed=\"pr3\" local=\"en\" mode=\"memory\"><sequence name=\"G\"><gen type=\"text\" value=\"x,y\"/></sequence><pool name=\"P\" count=\"8\"><sequence name=\"n\"><gen type=\"increment\" value=\"1\"/></sequence></pool><uniq><sequence name=\"A\" parent=\"G.x\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"C\"><gen type=\"pool\" value=\"P\"/></sequence></uniq></env><block><line><data>${{G}}|${{A.n}}|${{C.n}}</data></line></block></tdc>",
+      "expected": [
+        "y||7",
+        "x|8|5",
+        "x|8|4",
+        "y||5",
+        "x|7|1",
+        "y||4",
+        "x|6|6",
+        "y||1",
+        "y||2",
+        "x|1|2",
+        "x|5|8",
+        "y||8"
+      ]
     }
   ]
 }

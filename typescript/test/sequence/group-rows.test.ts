@@ -182,14 +182,16 @@ describe('a <distinct> repairs the same row the same way on every engine', () =>
 describe('a member of a <uniq> reads the others as they were drawn', () => {
   const WIDE = '<gen type="number" value="1..999999999"/>';
   const FEW = '<gen type="number" value="1..4"/>';
+  // A blank is a value of the record, so something else has to tell those rows apart.
+  const Z = seq('Z', WIDE);
 
   it.each(
     Object.entries({
-      'under a value of another': `<uniq>${seq('A', FEW)}${seq('C', WIDE, 'A.2')}</uniq>`,
-      'under a bare parent': `<uniq>${seq('A', FEW)}${seq('B', WIDE, 'A.2')}${seq('C', WIDE, 'B')}</uniq>`,
-      'under a member with holes': `<uniq>${seq('A', '<gen type="number" value="1..4" missing="0.5"/>')}${seq('C', WIDE, 'A.2')}</uniq>`,
+      'under a value of another': `<uniq>${seq('A', FEW)}${seq('C', WIDE, 'A.2')}${Z}</uniq>`,
+      'under a bare parent': `<uniq>${seq('A', FEW)}${seq('B', WIDE, 'A.2')}${seq('C', WIDE, 'B')}${Z}</uniq>`,
+      'under a member with holes': `<uniq>${seq('A', '<gen type="number" value="1..4" missing="0.5"/>')}${seq('C', WIDE, 'A.2')}${Z}</uniq>`,
       'a counter below, on a member that is empty where its own parent is':
-        `<uniq>${seq('A', FEW)}${seq('B', WIDE, 'A.1')}${seq('D', WIDE, 'A.2')}</uniq>` +
+        `<uniq>${seq('A', FEW)}${seq('B', WIDE, 'A.1')}${seq('D', WIDE, 'A.2')}${Z}</uniq>` +
         seq('C', '<gen type="increment" value="1"/>', 'D'),
     }),
   )('%s', (_name, body) => {

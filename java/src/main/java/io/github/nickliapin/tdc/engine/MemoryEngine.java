@@ -877,18 +877,13 @@ public final class MemoryEngine {
       plain.put(r.name(), column);
     }
 
-    // Only rows every reference covers carry a combination to keep unique.
+    // As for scalars: only a row where every reference is absent has no combination, and an absent
+    // one stays absent on its row.
     List<Integer> rows = new ArrayList<>();
-    for (int row = 0; row < count; row++) {
-      boolean all = true;
-      for (GroupRef r : refs) {
-        if (plain.get(r.name())[row] < 0) {
-          all = false;
-          break;
-        }
-      }
-      if (all) {
-        rows.add(row);
+    for (int i = 0; i < count; i++) {
+      int row = i;
+      if (refs.stream().anyMatch(r -> plain.get(r.name())[row] >= 0)) {
+        rows.add(i);
       }
     }
     if (rows.isEmpty()) {
@@ -896,14 +891,14 @@ public final class MemoryEngine {
     }
 
     List<List<String>> grid = new ArrayList<>();
+    List<java.util.function.IntPredicate> filled = new ArrayList<>();
     for (GroupRef r : refs) {
-      List<String> column = new ArrayList<>(rows.size());
-      for (int row : rows) {
-        column.add(String.valueOf(plain.get(r.name())[row]));
-      }
-      grid.add(column);
+      int[] picks = plain.get(r.name());
+      grid.add(rows.stream().map(row -> picks[row] < 0 ? "" : String.valueOf(picks[row])).toList());
+      filled.add(filled(rows, row -> picks[row] >= 0));
     }
-    Uniq.Arrangement arranged = Uniq.arrange(grid);
+    GroupTies.Keys keys = GroupTies.free(refs.size()).keys(Siblings.of(columns), filled);
+    Uniq.Arrangement arranged = UniqBlocks.cut(rows, keys.all(), keys.each()).arrange(grid);
     if (arranged.distinct() < rows.size()) {
       StringBuilder label = new StringBuilder();
       for (GroupRef r : refs) {
@@ -918,7 +913,9 @@ public final class MemoryEngine {
     for (int m = 0; m < refs.size(); m++) {
       int[] column = plain.get(refs.get(m).name());
       for (int k = 0; k < rows.size(); k++) {
-        column[rows.get(k)] = Integer.parseInt(arranged.columns().get(m).get(k));
+        if (column[rows.get(k)] >= 0) {
+          column[rows.get(k)] = Integer.parseInt(arranged.columns().get(m).get(k));
+        }
       }
     }
     return plain;
@@ -1903,18 +1900,12 @@ public final class MemoryEngine {
       if (members.size() < 2) {
         continue;
       }
-      // Only the rows where every member has a value: a row one member skips has no tuple to
-      // make unique, and forcing one would invent a value the config never asked for.
+      // Only a row where every member is blank holds no record. One blank beside a value is a
+      // record like any other, and may not repeat.
       List<Integer> rows = new ArrayList<>();
       for (int i = 0; i < count; i++) {
-        boolean complete = true;
-        for (String name : members) {
-          if (columns.get(name)[i] == null) {
-            complete = false;
-            break;
-          }
-        }
-        if (complete) {
+        int row = i;
+        if (members.stream().anyMatch(name -> columns.get(name)[row] != null)) {
           rows.add(i);
         }
       }
@@ -1929,12 +1920,14 @@ public final class MemoryEngine {
       Siblings registry = Siblings.of(columns);
       GroupTies ties = GroupTies.of(members, byName, config.inject(), registry.has());
       List<List<String>> drawn = new ArrayList<>();
-      for (int m = 0; m < members.size(); m++) {
-        String[] column = columns.get(members.get(m));
-        drawn.add(rows.stream().map(row -> column[row]).toList());
+      List<java.util.function.IntPredicate> filled = new ArrayList<>();
+      for (String name : members) {
+        String[] column = columns.get(name);
+        drawn.add(rows.stream().map(row -> column[row] == null ? "" : column[row]).toList());
+        filled.add(filled(rows, row -> column[row] != null));
       }
-      Uniq.Arrangement traded =
-          UniqBlocks.cut(rows, ties.key(registry), ties.eachKey(registry)).arrange(drawn);
+      GroupTies.Keys keys = ties.keys(registry, filled);
+      Uniq.Arrangement traded = UniqBlocks.cut(rows, keys.all(), keys.each()).arrange(drawn);
       if (traded.distinct() < rows.size()) {
         throw new IllegalStateException(uniqGroupMessage(label, rows.size(), traded.distinct()));
       }
@@ -1945,7 +1938,9 @@ public final class MemoryEngine {
         String[] before = columns.get(name);
         String[] values = before.clone();
         for (int k = 0; k < rows.size(); k++) {
-          values[rows.get(k)] = traded.columns().get(m).get(k);
+          if (before[rows.get(k)] != null) {
+            values[rows.get(k)] = traded.columns().get(m).get(k);
+          }
         }
         arranged.put(name, values);
         java.util.function.IntUnaryOperator sourceOf =
@@ -1968,6 +1963,12 @@ public final class MemoryEngine {
       }
       columns.putAll(arranged);
     }
+  }
+
+  /** {@code has}, or null when it holds on every one of {@code rows}. */
+  private static java.util.function.IntPredicate filled(
+      List<Integer> rows, java.util.function.IntPredicate has) {
+    return rows.stream().allMatch(has::test) ? null : has;
   }
 
   /** The most distinct values this spec can produce, or null when unknowable. */

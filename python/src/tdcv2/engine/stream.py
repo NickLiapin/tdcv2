@@ -64,7 +64,7 @@ from ..sequence.distinct_repair import (
     redraw_until_fresh_at,
     settle,
 )
-from ..sequence.uniq_blocks import RowReader, block_key, ties_of_group
+from ..sequence.uniq_blocks import RowReader, group_keys, ties_of_group
 from ..stats import timeseries
 from . import (
     dynamic_template,
@@ -2181,12 +2181,12 @@ class StreamEngine:
             return
         label = " × ".join(members)
 
-        # A row where some member has no value — outside a `parent=` child's rows, or where no
-        # branch fired — is not in the group at all, exactly as the in-memory engine leaves it (it
-        # takes only the rows every member fills). Such a row is given a tuple of its own, so it
-        # never repeats, and a block of its own, so it is never taken to donate a value: without
-        # both, an empty child cell counted as a value and the repair moved a child's value onto
-        # a row its parent never chose. Only a group with a member that can be empty pays for it.
+        # A row where one member has no value — outside a `parent=` child's rows, or where no
+        # branch fired — is a record like any other, and the blank stays on its row
+        # (`FilledCells`). A row where EVERY member is blank holds no record, exactly as the
+        # in-memory engine leaves it. Such a row is given a tuple of its own, so it never repeats,
+        # and a block of its own, so it is never taken to donate a value. Only a group with a
+        # member that can be empty pays for it.
         #
         # The private tuple rides on one member that can be empty — never on a switch subject,
         # because a switch reads its subject back from the columns while the row is being asked
@@ -2200,14 +2200,20 @@ class StreamEngine:
         # What the members answer to (`bound_columns`). Nothing for an ordinary group, and then any
         # row may trade with any other.
         ties = ties_of_group(members, by_name, self.config.inject, self.columns.__contains__)
-        carrier = next(
-            (name for name in members if can_be_empty(name) and name not in ties.read), None
-        )
         # The columns as drawn, captured before the repaired ones replace them.
         drawn = [self.columns[name] for name in members if can_be_empty(name)]
+        carrier = (
+            next((name for name in members if name not in ties.read), None)
+            if len(drawn) == len(members)
+            else None
+        )
 
         def outside(row: int) -> bool:
-            return any(column(row) is None for column in drawn)
+            return all(column(row) is None for column in drawn)
+
+        def fills(name: str) -> Callable[[int], bool] | None:
+            column = self.columns[name]
+            return (lambda row: column(row) is not None) if can_be_empty(name) else None
 
         def resolver(name: str) -> Callable[[int], str]:
             column = self.columns[name]
@@ -2234,7 +2240,7 @@ class StreamEngine:
                 when, before.__contains__, value_before, row, "", lists
             ),
         )
-        key = block_key(ties.all, read)
+        key, each = group_keys(ties, read, [fills(name) for name in members])
         block_of: exact_uniq.BlockOf | None = None
         if key is not None:
             block_of = lambda row: key(row, row)  # noqa: E731
@@ -2265,26 +2271,22 @@ class StreamEngine:
             block_of,
             self.on_progress,
             exact_uniq.Plan(preset, computed),
-            each=None if key is None else [block_key(tie, read) for tie in ties.each],
+            each=None if key is None else each,
         )
         for name in members:
             fixed = repaired[name]
             original = self.columns[name]
 
-            # An outside row is handed its own value back: the carrier holds a private tuple
-            # there, and every other member that can be empty holds "" — which is a value, where
-            # the row has none. Such a row is never moved, so what the member drew is still what
-            # the row holds.
+            # A blank row is handed its blank back: the carrier may hold a private tuple there,
+            # and every other member that can be empty holds "" — which is a value, where the row
+            # has none. A blank is never moved, so what the member drew is still what the row
+            # holds.
             def restored(row: int, fixed=fixed, original=original) -> str | None:
-                value = fixed(row)
-                own = (
-                    outside(row)
-                    if value == ""
-                    else (value or "").startswith(exact_uniq.OUTSIDE_BLOCK)
-                )
-                return original(row) if own else value
+                value = fixed(row) or ""
+                may_be_blank = value == "" or value.startswith(exact_uniq.OUTSIDE_BLOCK)
+                return None if may_be_blank and original(row) is None else value
 
-            settled = fixed if carrier is None or not can_be_empty(name) else restored
+            settled = restored if can_be_empty(name) else fixed
             self.columns[name] = settled
             # What stands beside a cell moves with it.
             source = settled_cells.source_of(original, settled, lambda: sorted(moved))

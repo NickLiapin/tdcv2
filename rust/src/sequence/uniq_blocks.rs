@@ -131,13 +131,63 @@ impl GroupTies {
         }
     }
 
-    /// One key for a member; `None` for one that goes anywhere.
-    pub fn each_key<'a>(&'a self, read: &'a dyn RowReader) -> Vec<Option<RowKey<'a>>> {
-        self.each
-            .iter()
-            .map(|tie| tie.key(read, Vec::new()))
-            .collect()
+    /// The ties of members that read nothing: only their blanks bind them.
+    pub fn free(size: usize) -> Self {
+        Self {
+            all: RowTies::default(),
+            each: vec![RowTies::default(); size],
+            read: BTreeSet::new(),
+        }
     }
+
+    /// The key the blocks of the group are cut by, `None` when nothing binds the rows, and one key
+    /// for each member, `None` for one that goes anywhere.
+    pub fn keys<'a>(
+        &'a self,
+        members: &[String],
+        read: &'a dyn RowReader,
+        filled: &'a [Option<Filled<'a>>],
+    ) -> (Option<RowKey<'a>>, Vec<Option<RowKey<'a>>>) {
+        let whole = || with_blanks(self.all.key(read, Vec::new()), filled);
+        let each = self.each.iter().enumerate().map(|(m, tie)| {
+            // A member another one reads answers to all of it, the blanks of its fellows too.
+            if members.get(m).is_some_and(|name| self.read.contains(name)) {
+                whole()
+            } else {
+                with_blanks(tie.key(read, Vec::new()), &filled[m..=m])
+            }
+        });
+        let each = each.collect();
+        (whole(), each)
+    }
+}
+
+/// Whether a member of a group has a value on a row. A member that has one on every row needs none.
+///
+/// A blank is a value of the record, so a row where one member is blank repeats like any other. It
+/// is not a value to give away: `parent=`, `if=` or a `<switch>` left the cell empty on that row
+/// and no other, so a member trades only among the rows it fills.
+pub type Filled<'a> = Box<dyn Fn(usize) -> bool + 'a>;
+
+/// `key` with the blanks of the row before it.
+fn with_blanks<'a>(
+    key: Option<RowKey<'a>>,
+    filled: &'a [Option<Filled<'a>>],
+) -> Option<RowKey<'a>> {
+    let filled: Vec<&Filled<'a>> = filled.iter().flatten().collect();
+    if filled.is_empty() {
+        return key;
+    }
+    Some(Box::new(move |row, k| {
+        let mut text: String = filled
+            .iter()
+            .map(|has| if has(row) { '1' } else { '0' })
+            .collect();
+        if let Some(key) = &key {
+            text.push_str(&key(row, k));
+        }
+        text
+    }))
 }
 
 /// Which rows may trade with which, for the columns of one group or one record.

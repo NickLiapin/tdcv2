@@ -330,6 +330,10 @@ When the fields live in **different** sequences, wrap them in `<uniq>…</uniq>`
 Only single-value sequences (a plain [`<gen>`](../generators/overview.mdx), a
 `<mix>` or a `<switch>`) can go in the group; a compound sequence can't.
 
+A blank is a value here. When `parent=`, `if=` or a `<switch>` with no matching `<case>` leaves
+one member empty on a row, `Ann` beside a blank may still appear only once. The empty cell stays
+on its row, and the other members move. A row where every member is blank is not compared.
+
 #### A `<switch>` in the group cuts it into blocks
 
 A switched value answers the subject of its own row: a male first name belongs on

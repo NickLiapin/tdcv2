@@ -16,8 +16,9 @@
 //!   does may trade, whatever the columns it reads say. By their values, `Id % 2 == 0` left every
 //!   row with nobody to trade with, and a run that has a solution stopped.
 //!
-//! The conditions of `if=` are not here: a branch tests its row, and a group takes only the rows
-//! where the branch gave a value.
+//! A `parent=` and an `if=` leave a cell blank on its row, and a blank never moves (`Filled` in
+//! `uniq_blocks`). Here they only name the fellow member that decided it: that member may not leave
+//! the rows where the answer is the same.
 
 use crate::format::interpolate::names_in;
 use crate::generators::imperfections::{parse_missing, MISSING_VALUE_NAME};
@@ -70,6 +71,7 @@ pub fn ties_of(
         moves,
         found: Vec::new(),
     };
+    reads.filled_by(spec.and_then(|spec| spec.parent.as_deref()));
     match spec.map(|spec| &spec.source) {
         Some(Source::Gen(gen)) => reads.gen(gen),
         Some(Source::Fields(fields)) => fields.iter().for_each(|field| reads.gen(&field.gen)),
@@ -83,7 +85,10 @@ pub fn ties_of(
             }
         }
         Some(Source::Branches(branches, _)) => {
-            branches.iter().for_each(|branch| reads.gen(&branch.gen));
+            for branch in branches {
+                reads.gen(&branch.gen);
+                reads.filled_by(branch.if_expr.as_deref());
+            }
         }
         Some(Source::Mix(mix)) => reads.mix(mix),
         Some(Source::Switch(sw)) => reads.switch(sw),
@@ -165,6 +170,26 @@ impl Reads<'_> {
                 ..RowTies::default()
             });
         }
+    }
+
+    /// What `parent=` or `if=` asks before the cell gets a value.
+    fn filled_by(&mut self, condition: Option<&str>) {
+        let tested = columns_in(condition.unwrap_or(""), self.is_column);
+        let by_value = tested.iter().any(|name| *name != tested[0]);
+        let fellows: Vec<String> = tested
+            .into_iter()
+            .filter(|name| (self.moves)(name))
+            .collect();
+        // One name answers with the truth, as in `ties_of_gen`; beside another it keeps its value.
+        self.found.push(RowTies {
+            columns: if by_value {
+                fellows.clone()
+            } else {
+                Vec::new()
+            },
+            tested: fellows,
+            ..RowTies::default()
+        });
     }
 
     fn gen(&mut self, gen: &Gen) {

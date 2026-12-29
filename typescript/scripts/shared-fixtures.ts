@@ -61,6 +61,11 @@ export const ARRANGED_DIFFERENTLY: ReadonlySet<string> = new Set([
   'draws/a-case-that-reads-its-row-in-uniq',
   'draws/uniq-group-around-a-column-that-hardly-repeats',
   'draws/uniq-group-keeps-a-number-on-the-row-it-was-drawn-around',
+  'group-rows/a-uniq-member-under-a-fellow-member-memory',
+  'group-rows/a-bare-parent-over-an-empty-uniq-member-memory',
+  'uniq-distinct/a-blank-from-parent-counts-in-a-uniq-group',
+  'uniq-distinct/a-blank-from-a-switch-counts-in-a-uniq-group',
+  'uniq-distinct/a-blank-from-if-on-a-fellow-counts-in-a-uniq-group',
 ]);
 
 /** One case, as much of it as running the case needs. */

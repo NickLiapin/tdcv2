@@ -101,6 +101,32 @@ def ties_of_group(
     )
 
 
+#: Whether each member of a group has a value on a row; ``None`` for a member that has one on every
+#: row.
+#:
+#: A blank is a value of the record, so a row where one member is blank repeats like any other. It
+#: is not a value to give away: ``parent=``, ``if=`` or a ``<switch>`` left the cell empty on that
+#: row and no other, so a member trades only among the rows it fills.
+FilledCells = Sequence[Callable[[int], bool] | None]
+
+
+def group_keys(
+    ties: GroupTies, read: RowReader, filled: FilledCells
+) -> tuple[RowKey | None, list[RowKey | None]]:
+    """The keys of a ``<uniq>`` group: the one its blocks are cut by, and one for each member."""
+
+    def answers(has: Callable[[int], bool] | None) -> list[RowKey]:
+        return [] if has is None else [lambda row, _k: has(row)]
+
+    own = [answers(has) for has in filled]
+    whole = block_key(ties.all, read, [answer for beside in own for answer in beside])
+    # A member another one reads answers to all of it, the blanks of its fellows too.
+    return whole, [
+        whole if tie is ties.all else block_key(tie, read, beside)
+        for tie, beside in zip(ties.each, own, strict=True)
+    ]
+
+
 @dataclass(frozen=True)
 class UniqBlocks:
     """Which rows may trade with which, for the columns of one group or one record."""

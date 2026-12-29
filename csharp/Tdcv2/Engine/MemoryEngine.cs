@@ -808,21 +808,12 @@ public static class MemoryEngine
             plain[r.Name] = column;
         }
 
-        // Only rows every reference covers carry a combination to keep unique.
+        // As for scalars: only a row where every reference is absent has no combination, and an
+        // absent one stays absent on its row.
         var rows = new List<int>();
         for (int row = 0; row < count; row++)
         {
-            bool all = true;
-            foreach (GroupRef r in refs)
-            {
-                if (plain[r.Name][row] < 0)
-                {
-                    all = false;
-                    break;
-                }
-            }
-
-            if (all)
+            if (refs.Exists(r => plain[r.Name][row] >= 0))
             {
                 rows.Add(row);
             }
@@ -833,19 +824,16 @@ public static class MemoryEngine
             return plain;
         }
 
-        var grid = new List<List<string>>();
-        foreach (GroupRef r in refs)
-        {
-            var column = new List<string>(rows.Count);
-            foreach (int row in rows)
-            {
-                column.Add(plain[r.Name][row].ToString(CultureInfo.InvariantCulture));
-            }
-
-            grid.Add(column);
-        }
-
-        Uniq.Arrangement arranged = Uniq.Arrange(grid);
+        List<int[]> picks = refs.ConvertAll(r => plain[r.Name]);
+        (RowAnswer? key, List<RowAnswer?> each) = GroupTies.Free(refs.Count).Keys(
+            ReaderOf(columns, null),
+            picks.ConvertAll(column => Filled(rows, row => column[row] >= 0)));
+        UniqBlocks.Arrangement arranged = UniqBlocks
+            .Cut(rows, key, each)
+            .Arrange(picks.ConvertAll(column => (IReadOnlyList<string>)rows.ConvertAll(
+                row => column[row] < 0
+                    ? string.Empty
+                    : column[row].ToString(CultureInfo.InvariantCulture))));
         if (arranged.Distinct < rows.Count)
         {
             string label = string.Join(" × ", refs.ConvertAll(r => r.Name));
@@ -858,8 +846,11 @@ public static class MemoryEngine
             int[] column = plain[refs[m].Name];
             for (int k = 0; k < rows.Count; k++)
             {
-                column[rows[k]] = int.Parse(
-                    arranged.Columns[m][k], CultureInfo.InvariantCulture);
+                if (column[rows[k]] >= 0)
+                {
+                    column[rows[k]] = int.Parse(
+                        arranged.Columns[m][k], CultureInfo.InvariantCulture);
+                }
             }
         }
 
@@ -2737,12 +2728,12 @@ public static class MemoryEngine
                 continue;
             }
 
-            // Only the rows where every member has a value: a row one member skips has no tuple to
-            // make unique, and forcing one would invent a value the config never asked for.
+            // Only a row where every member is blank holds no record. One blank beside a value is a
+            // record like any other, and may not repeat.
             var rows = new List<int>();
             for (int i = 0; i < count; i++)
             {
-                if (members.All(name => columns[name][i] is not null))
+                if (members.Exists(name => columns[name][i] is not null))
                 {
                     rows.Add(i);
                 }
@@ -2759,10 +2750,13 @@ public static class MemoryEngine
             // member that another one reads is held back too: the blocks were cut by its values.
             RowReader reader = ReaderOf(columns, columns.ListAt);
             GroupTies ties = GroupTies.Of(members, byName, ctx.Config.Inject, reader.IsColumn);
+            List<string?[]> drawn = members.ConvertAll(name => (string?[])columns[name]);
+            (RowAnswer? key, List<RowAnswer?> each) = ties.Keys(
+                reader, drawn.ConvertAll(column => Filled(rows, row => column[row] is not null)));
             UniqBlocks.Arrangement arranged = UniqBlocks
-                .Cut(rows, reader.KeyOf(ties.All), ties.Each.Select(tie => reader.KeyOf(tie)).ToList())
-                .Arrange(members.ConvertAll(
-                    name => (IReadOnlyList<string>)rows.ConvertAll(row => columns[name][row])));
+                .Cut(rows, key, each)
+                .Arrange(drawn.ConvertAll(
+                    column => (IReadOnlyList<string>)rows.ConvertAll(row => column[row] ?? string.Empty)));
             if (arranged.Distinct < rows.Count)
             {
                 throw new InvalidOperationException(
@@ -2776,7 +2770,10 @@ public static class MemoryEngine
                 var values = (string[])before.Clone();
                 for (int k = 0; k < rows.Count; k++)
                 {
-                    values[rows[k]] = arranged.Columns[m][k];
+                    if (before[rows[k]] is not null)
+                    {
+                        values[rows[k]] = arranged.Columns[m][k];
+                    }
                 }
 
                 columns[name] = values;
@@ -2797,6 +2794,10 @@ public static class MemoryEngine
             }
         }
     }
+
+    /// <summary><paramref name="has"/>, or null when it holds on every one of the rows.</summary>
+    private static Func<int, bool>? Filled(List<int> rows, Func<int, bool> has) =>
+        rows.TrueForAll(row => has(row)) ? null : has;
 
     /// <summary>The most distinct values this spec can produce, or null when unknowable.</summary>
     private static long? StaticCapacity(SequenceSpec spec)

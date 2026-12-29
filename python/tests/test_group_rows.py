@@ -334,6 +334,8 @@ class TestADistinctRepairsTheSameRowTheSameWayOnEveryEngine:
 
 WIDE = '<gen type="number" value="1..999999999"/>'
 FEW = '<gen type="number" value="1..4"/>'
+# A blank is a value of the record, so something else has to tell those rows apart.
+Z = seq("Z", WIDE)
 
 
 def uniq(*members: str) -> str:
@@ -344,20 +346,23 @@ class TestAMemberOfAUniqReadsTheOthersAsTheyWereDrawn:
     @pytest.mark.parametrize(
         "body",
         [
-            pytest.param(uniq(seq("A", FEW), seq("C", WIDE, "A.2")), id="under a value of another"),
             pytest.param(
-                uniq(seq("A", FEW), seq("B", WIDE, "A.2"), seq("C", WIDE, "B")),
+                uniq(seq("A", FEW), seq("C", WIDE, "A.2"), Z), id="under a value of another"
+            ),
+            pytest.param(
+                uniq(seq("A", FEW), seq("B", WIDE, "A.2"), seq("C", WIDE, "B"), Z),
                 id="under a bare parent",
             ),
             pytest.param(
                 uniq(
                     seq("A", '<gen type="number" value="1..4" missing="0.5"/>'),
                     seq("C", WIDE, "A.2"),
+                    Z,
                 ),
                 id="under a member with holes",
             ),
             pytest.param(
-                uniq(seq("A", FEW), seq("B", WIDE, "A.1"), seq("D", WIDE, "A.2"))
+                uniq(seq("A", FEW), seq("B", WIDE, "A.1"), seq("D", WIDE, "A.2"), Z)
                 + seq("C", '<gen type="increment" value="1"/>', "D"),
                 id="a counter below, on a member that is empty where its own parent is",
             ),

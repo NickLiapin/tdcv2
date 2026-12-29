@@ -32,8 +32,9 @@ import java.util.regex.Pattern;
  *       0} left every row with nobody to trade with, and a run that has a solution stopped.
  * </ul>
  *
- * <p>The conditions of {@code if=} are not here: a branch tests its row, and a group takes only the
- * rows where the branch gave a value.
+ * <p>A {@code parent=} and an {@code if=} leave a cell blank on its row, and a blank never moves
+ * ({@link GroupTies#keys}). Here they only name the fellow member that decided it: that member may
+ * not leave the rows where the answer is the same.
  */
 final class BoundColumns {
 
@@ -66,8 +67,10 @@ final class BoundColumns {
       if (spec.items() != null) {
         spec.items().forEach(item -> walk.inGen(item.gen()));
       }
+      walk.filledBy(spec.parent());
       if (spec.branches() != null) {
         spec.branches().forEach(branch -> walk.inGen(branch.gen()));
+        spec.branches().forEach(branch -> walk.filledBy(branch.ifExpr()));
       }
     }
     return RowTies.merged(walk.found);
@@ -160,6 +163,15 @@ final class BoundColumns {
   private void read(List<String> names) {
     found.add(
         new RowTies(names.stream().filter(isColumn).toList(), List.of(), List.of(), false));
+  }
+
+  /** What {@code parent=} or {@code if=} asks before the cell gets a value. */
+  private void filledBy(String condition) {
+    List<String> tested = columnsIn(condition == null ? "" : condition, isColumn);
+    List<String> fellows = tested.stream().filter(moves).toList();
+    // One name answers with the truth, as in `ofGen`; beside another it keeps its value.
+    boolean byValue = tested.stream().distinct().count() > 1;
+    found.add(new RowTies(byValue ? fellows : List.of(), List.of(), fellows, false));
   }
 
   private void inGen(Config.Gen gen) {

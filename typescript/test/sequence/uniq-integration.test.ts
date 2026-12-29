@@ -182,12 +182,18 @@ describe('a parent= child in a <uniq> group keeps to its parent rows', () => {
     });
   }
 
-  it('the M rows keep the numbers they drew, on every engine', () => {
-    const mRows = (mode: string): string[] =>
-      new TDC({ configString: config(13, 'dense', mode) })
+  it('no M row repeats its number, and a run of more of them than numbers is refused', () => {
+    // A blank is a value of the record: `M||5` twice is a repeat like any other.
+    const mRows = (count: number, mode: string): string[] =>
+      new TDC({ configString: config(count, 'dense', mode) })
         .toString()
         .split('\n')
         .filter((r) => r.startsWith('M|'));
-    expect(mRows('mode="stream"')).toEqual(mRows('mode="memory"'));
+    for (const mode of ['mode="memory"', 'mode="stream"', 'engine="3"']) {
+      const rows = mRows(24, mode);
+      expect(rows.length).toBeGreaterThan(5);
+      expect(new Set(rows).size).toBe(rows.length);
+      expect(() => mRows(50, mode)).toThrow(/uniq/);
+    }
   });
 });

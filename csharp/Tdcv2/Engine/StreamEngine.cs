@@ -1180,13 +1180,12 @@ public sealed partial class StreamEngine
         string label = string.Join(" × ", members);
 
         /*
-         * A row where some member has no value — outside a `parent=` child's rows, or where no
-         * branch fired — is not in the group at all, exactly as the in-memory engine leaves it
-         * (its repair takes only the rows every member fills). Such a row is given a tuple of its
-         * own, so it never repeats, and a block of its own, so it is never taken to donate a
-         * value: without both, an empty child cell counted as a value and the repair moved a
-         * child's value onto a row its parent never chose. Only a group with a member that can be
-         * empty pays for it.
+         * A row where one member has no value — outside a `parent=` child's rows, or where no
+         * branch fired — is a record like any other, and the blank stays on its row
+         * (`GroupTies.Keys`). A row where EVERY member is blank holds no record, exactly as the
+         * in-memory engine leaves it. Such a row is given a tuple of its own, so it never repeats,
+         * and a block of its own, so it is never taken to donate a value. Only a group with a
+         * member that can be empty pays for it.
          *
          * The private tuple rides on one member that can be empty — never on a switch subject,
          * because a switch reads its subject back while the row is being asked about, and the
@@ -1198,13 +1197,19 @@ public sealed partial class StreamEngine
         // What the members answer to (`BoundColumns`). Nothing for an ordinary group, and then every
         // row may trade with every other.
         GroupTies ties = GroupTies.Of(members, byName, _config.Inject, _columns.ContainsKey);
-        string? carrier =
-            members.FirstOrDefault(name => CanBeEmpty(name) && !ties.Read.Contains(name));
+        string? carrier = members.TrueForAll(CanBeEmpty)
+            ? members.Find(name => !ties.Read.Contains(name))
+            : null;
         // The columns as drawn, captured before the repaired ones replace them.
         List<Column> drawn = members.Where(CanBeEmpty).Select(name => _columns[name]).ToList();
         Func<int, bool>? outside = carrier is null
             ? null
-            : row => drawn.Any(column => column(row) is null);
+            : row => drawn.TrueForAll(column => column(row) is null);
+        List<Func<int, bool>?> filled = members.ConvertAll(name =>
+        {
+            Column column = _columns[name];
+            return CanBeEmpty(name) ? row => column(row) is not null : (Func<int, bool>?)null;
+        });
 
         var resolvers = new List<ExactUniq.Resolver>(members.Count);
         foreach (string name in members)
@@ -1229,7 +1234,7 @@ public sealed partial class StreamEngine
             before.ValueAt,
             (when, row) => MemoryEngine.MissingRowEligible(
                 when, before.Has, before.ValueAt, before.ItemsAt, row, string.Empty));
-        RowAnswer? key = reader.KeyOf(ties.All);
+        (RowAnswer? key, List<RowAnswer?> each) = ties.Keys(reader, filled);
         Func<int, string>? blockOf = key is null ? null : row => key(row, row);
         if (outside is not null)
         {
@@ -1251,7 +1256,7 @@ public sealed partial class StreamEngine
         IReadOnlyDictionary<string, ExactUniq.Resolver> repaired = ExactUniq.Repair(
             members, resolvers, _count, $"\"{label}\"", _baseDir ?? Path.GetTempPath(), blockOf,
             _onProgress, plan,
-            each: key is null ? null : ties.Each.Select(tie => reader.KeyOf(tie)).ToList());
+            each: key is null ? null : each);
         foreach (string name in members)
         {
             ExactUniq.Resolver resolver = repaired[name];
@@ -1270,22 +1275,21 @@ public sealed partial class StreamEngine
                     dates is null ? null : row => dates(sourceOf(row)));
             }
 
-            if (outside is null || !CanBeEmpty(name))
+            if (!CanBeEmpty(name))
             {
                 Settle(row => resolver(row));
                 continue;
             }
 
-            // An outside row is handed its own value back: the carrier holds a private tuple there,
-            // and every other member that can be empty holds "" — which is a value, where the row
-            // has none. Such a row is never moved, so what the member drew is still what it holds.
+            // A blank row is handed its blank back: the carrier may hold a private tuple there, and
+            // every other member that can be empty holds "" — which is a value, where the row has
+            // none. A blank is never moved, so what the member drew is still what the row holds.
             Settle(row =>
             {
                 string value = resolver(row);
-                bool own = value.Length == 0
-                    ? outside(row)
-                    : value.StartsWith(ExactUniq.OutsideBlock, StringComparison.Ordinal);
-                return own ? original(row) : value;
+                bool mayBeBlank = value.Length == 0
+                    || value.StartsWith(ExactUniq.OutsideBlock, StringComparison.Ordinal);
+                return mayBeBlank && original(row) is null ? null : value;
             });
         }
     }

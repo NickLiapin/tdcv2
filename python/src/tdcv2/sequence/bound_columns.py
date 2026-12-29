@@ -16,8 +16,9 @@ Two things are not answered by the value of a column:
   does may trade, whatever the columns it reads say. By their values, ``Id % 2 == 0`` left every
   row with nobody to trade with, and a run that has a solution stopped.
 
-The conditions of ``if=`` are not here: a branch tests its row, and a group takes only the rows
-where the branch gave a value.
+A ``parent=`` and an ``if=`` leave a cell blank on its row, and a blank never moves
+(``FilledCells`` in ``uniq_blocks``). Here they only name the fellow member that decided it: that
+member may not leave the rows where the answer is the same.
 """
 
 from __future__ import annotations
@@ -127,6 +128,11 @@ def ties_of(
         in_gen(item.gen)
     for branch in spec.branches or []:
         in_gen(branch.gen)
+    for filled in [spec.parent, *(branch.if_expr for branch in spec.branches or [])]:
+        tested = list(_columns_in(filled or "", is_column))
+        fellows = tuple(name for name in tested if moves(name))
+        # One name answers with the truth, as in `ties_of_gen`; beside another it keeps its value.
+        ties.append(RowTies(fellows if len(set(tested)) > 1 else (), tested=fellows))
     return merged_ties(ties)
 
 

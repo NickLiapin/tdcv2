@@ -669,7 +669,7 @@
     {
       "name": "members-of-uniq-that-read-each-other",
       "description": "The same four ways inside a <uniq>, whose members read each other as they were drawn.",
-      "config": "<tdc><env count=\"4\" seed=\"draws\" local=\"en\"><uniq><sequence name=\"X\"><gen type=\"text\" value=\"a,b\"/></sequence><sequence name=\"Y\"><gen if=\"X == 'a'\" type=\"text\" value=\"c,d\"/></sequence></uniq><uniq><sequence name=\"P\"><gen type=\"text\" value=\"a,b,e,f\"/></sequence><sequence name=\"Q\"><gen type=\"text\" value=\"c,d,e,f\" missing=\"0.5\" missing_when=\"P == a\"/></sequence></uniq></env><block><line><data>${{X}} [${{Y}}] ${{P}} [${{Q}}]</data></line></block></tdc>",
+      "config": "<tdc><env count=\"4\" seed=\"draws\" local=\"en\"><uniq><sequence name=\"X\"><gen type=\"text\" value=\"a,b\"/></sequence><sequence name=\"Y\"><gen if=\"X == 'a'\" type=\"text\" value=\"c,d\"/></sequence><sequence name=\"Z\"><gen type=\"text\" value=\"1,2\"/></sequence></uniq><uniq><sequence name=\"P\"><gen type=\"text\" value=\"a,b,e,f\"/></sequence><sequence name=\"Q\"><gen type=\"text\" value=\"c,d,e,f\" missing=\"0.5\" missing_when=\"P == a\"/></sequence></uniq></env><block><line><data>${{X}} [${{Y}}] ${{P}} [${{Q}}]</data></line></block></tdc>",
       "expected": ["b [] a []", "a [d] f [d]", "a [c] e [c]", "b [] b [f]"]
     },
     {

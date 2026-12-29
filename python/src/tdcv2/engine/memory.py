@@ -51,6 +51,7 @@ from ..sequence import assertions, list_items, row_link_scope, settled_cells, un
 from ..sequence import instants as instants_mod
 from ..sequence import pool as pool_mod
 from ..sequence import uniq as uniq_lib
+from ..sequence.bound_columns import RowTies
 from ..sequence.cell_notes import CellNotes, move_note, notes_like, notes_of
 from ..sequence.composed import (
     composes_own_value,
@@ -61,7 +62,13 @@ from ..sequence.composed import (
 )
 from ..sequence.distinct_repair import cell_gens, missing_text_of, settle
 from ..sequence.instants import DateKeeper
-from ..sequence.uniq_blocks import RowReader, UniqBlocks, block_key, ties_of_group
+from ..sequence.uniq_blocks import (
+    GroupTies,
+    RowReader,
+    UniqBlocks,
+    group_keys,
+    ties_of_group,
+)
 from ..stats import dist_params, timeseries
 from ..stats import distribution as dist
 from . import (
@@ -750,19 +757,23 @@ def _pool_uniq_picks(refs, columns, lists, count, seed) -> dict[str, list[int]]:
             column[row] = _draw_member(seed, r.name, candidates, row, 0)
         plain[r.name] = column
 
-    # Only rows every reference covers carry a combination to keep unique.
-    rows = [i for i in range(count) if all(plain[r.name][i] >= 0 for r in refs)]
+    # As for scalars: only a row where every reference is absent has no combination, and an absent
+    # one stays absent on its row.
+    rows = [i for i in range(count) if any(plain[r.name][i] >= 0 for r in refs)]
     if not rows:
         return plain
 
-    picked = [[str(plain[r.name][i]) for i in rows] for r in refs]
-    arranged = uniq_lib.arrange(picked)
+    picked = [[None if pick < 0 else str(pick) for pick in plain[r.name]] for r in refs]
+    free = GroupTies(RowTies(), [RowTies() for _ in refs], ())
+    keys = group_keys(free, _row_reader(columns, lists), [_filled(c, rows) for c in picked])
+    arranged = UniqBlocks.cut(rows, *keys).arrange([[c[i] or "" for i in rows] for c in picked])
     if arranged.distinct < len(rows):
         label = " × ".join(r.name for r in refs)
         raise EngineError(_uniq_group_message(label, len(rows), arranged.distinct))
     for m, r in enumerate(refs):
         for k, row in enumerate(rows):
-            plain[r.name][row] = int(arranged.columns[m][k])
+            if plain[r.name][row] >= 0:
+                plain[r.name][row] = int(arranged.columns[m][k])
     return plain
 
 
@@ -2411,6 +2422,13 @@ def _enforce_env_distinct(
                 instants[name] = kept
 
 
+def _filled(column: list[str | None], rows: list[int]) -> Callable[[int], bool] | None:
+    """Whether a member of a ``<uniq>`` group has a value on a row; ``None`` when it always has."""
+    if all(column[row] is not None for row in rows):
+        return None
+    return lambda row: column[row] is not None
+
+
 def _enforce_env_uniq(
     config: Config,
     columns,
@@ -2431,9 +2449,9 @@ def _enforce_env_uniq(
         members = _scalar_members(group, by_name, columns)
         if len(members) < 2:
             continue
-        # Only the rows where every member has a value: a row one member skips has no tuple to
-        # make unique, and forcing one would invent a value the config never asked for.
-        rows = [i for i in range(count) if all(columns[name][i] is not None for name in members)]
+        # Only a row where every member is blank holds no record. One blank beside a value is a
+        # record like any other, and may not repeat.
+        rows = [i for i in range(count) if any(columns[name][i] is not None for name in members)]
         if not rows:
             continue
 
@@ -2442,9 +2460,10 @@ def _enforce_env_uniq(
         # that another one reads is held back too: the blocks were cut by its values.
         read = _row_reader(columns, lists)
         ties = ties_of_group(members, by_name, config.inject, read.is_column)
-        arranged = UniqBlocks.cut(
-            rows, block_key(ties.all, read), [block_key(tie, read) for tie in ties.each]
-        ).arrange([[columns[name][i] for i in rows] for name in members])
+        filled = [_filled(columns[name], rows) for name in members]
+        arranged = UniqBlocks.cut(rows, *group_keys(ties, read, filled)).arrange(
+            [[columns[name][i] or "" for i in rows] for name in members]
+        )
         if arranged.distinct < len(rows):
             raise EngineError(_uniq_group_message(label, len(rows), arranged.distinct))
 
@@ -2452,7 +2471,8 @@ def _enforce_env_uniq(
             before = columns[name]
             after = list(before)
             for row, value in zip(rows, arranged.columns[m], strict=True):
-                after[row] = value
+                if before[row] is not None:
+                    after[row] = value
             columns[name] = after
             # What stands beside a cell moves with it.
             source = settled_cells.source_of(

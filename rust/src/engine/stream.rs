@@ -76,7 +76,7 @@ use crate::sequence::list_items::{items_of_cell, list_separator, sole_item, sole
 use crate::sequence::pool::{self, PoolTable};
 use crate::sequence::row_link_scope;
 use crate::sequence::settled_cells::{source_rows, Drawn};
-use crate::sequence::uniq_blocks::{GroupTies, RowKey, RowReader};
+use crate::sequence::uniq_blocks::{Filled, GroupTies, RowKey, RowReader};
 use crate::stats::timeseries;
 
 // ── the pieces a column is made of ───────────────────────────────────────────
@@ -2449,13 +2449,12 @@ impl StreamEngine<'_> {
         }
         let label = members.join(" \u{d7} ");
 
-        // A row where some member has no value — outside a `parent=` child's rows, or where no
-        // branch fired — is not in the group at all, exactly as the in-memory engine leaves it
-        // (it takes only the rows every member fills). Such a row is given a tuple of its own,
-        // so it never repeats, and a block of its own, so it is never taken to donate a value:
-        // without both, an empty child cell counted as a value and the repair moved a child's
-        // value onto a row its parent never chose. Only a group with a member that can be empty
-        // pays for it.
+        // A row where one member has no value — outside a `parent=` child's rows, or where no
+        // branch fired — is a record like any other, and the blank stays on its row (`Filled`).
+        // A row where EVERY member is blank holds no record, exactly as the in-memory engine
+        // leaves it. Such a row is given a tuple of its own, so it never repeats, and a block of
+        // its own, so it is never taken to donate a value. Only a group with a member that can be
+        // empty pays for it.
         //
         // The private tuple rides on one member that can be empty — never on one that another
         // member reads, because that member asks for it while the row is being asked about, and it
@@ -2484,7 +2483,8 @@ impl StreamEngine<'_> {
         let ties = GroupTies::of(&members, spec_of, inject, &read);
         let carrier: Option<String> = members
             .iter()
-            .find(|name| can_be_empty(name) && !ties.read.contains(*name))
+            .find(|name| !ties.read.contains(*name))
+            .filter(|_| members.iter().all(|name| can_be_empty(name)))
             .cloned();
         // The members that can be empty, as drawn — read before the repaired columns replace
         // them.
@@ -2512,7 +2512,7 @@ impl StreamEngine<'_> {
             let outside = move |row: i32| -> bool {
                 drawn
                     .iter()
-                    .any(|name| engine.value_or_absent(name, row, held).is_none())
+                    .all(|name| engine.value_or_absent(name, row, held).is_none())
             };
             let sources: Vec<exact_uniq::Source<'_>> = members
                 .iter()
@@ -2527,8 +2527,16 @@ impl StreamEngine<'_> {
                     }) as exact_uniq::Source<'_>
                 })
                 .collect();
-            let key = ties.all.key(&read, Vec::new());
-            let each = key.as_ref().map(|_| ties.each_key(&read));
+            let filled: Vec<Option<Filled<'_>>> = members
+                .iter()
+                .map(|name| {
+                    let has =
+                        move |row: usize| engine.value_or_absent(name, row as i32, held).is_some();
+                    can_be_empty(name).then(|| Box::new(has) as Filled<'_>)
+                })
+                .collect();
+            let (key, each) = ties.keys(&members, &read, &filled);
+            let each = key.is_some().then_some(each);
             let block_of = |row: i32| -> String {
                 if carrier.is_some() && outside(row) {
                     return exact_uniq::OUTSIDE_BLOCK.to_string();
@@ -2562,10 +2570,19 @@ impl StreamEngine<'_> {
         for (j, name) in members.iter().enumerate() {
             let mut moved: BTreeMap<i32, String> = BTreeMap::new();
             for (row, values) in &overrides {
-                // The carrier hands an outside row its own value back in place of the private
-                // tuple — the only rows that hold one, since a unique tuple is never moved.
+                // A blank row keeps its blank: the carrier may hold a private tuple there, and
+                // every other member that can be empty holds "" — which is a value, where the row
+                // has none. A blank is never moved.
                 if values[j].starts_with(exact_uniq::OUTSIDE_BLOCK) {
                     continue;
+                }
+                if values[j].is_empty() && can_be_empty(name) {
+                    let cell = self.within(Scope::Fellows(as_drawn.clone()), || {
+                        self.value_at(name, *row)
+                    })?;
+                    if cell.is_none() {
+                        continue;
+                    }
                 }
                 moved.insert(*row, values[j].clone());
             }

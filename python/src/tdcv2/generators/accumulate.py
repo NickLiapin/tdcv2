@@ -75,7 +75,12 @@ def _parse_fixed(text: str) -> tuple[int, int]:
             "A running total needs numeric elements — accumulate= belongs on a numeric "
             "generator."
         )
-    sign, whole, fraction, exponent = read.group(1), read.group(2), read.group(3) or "", read.group(4)
+    sign, whole, fraction, exponent = (
+        read.group(1),
+        read.group(2),
+        read.group(3) or "",
+        read.group(4),
+    )
     value = int(sign + whole + fraction)
     scale = len(fraction) - int(exponent or 0)
     # `1e21` has no fraction to carry: it is the whole number, written out.

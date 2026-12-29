@@ -189,7 +189,8 @@ describe('stat — a column of words', () => {
     expect(column('count', 'a,b,c')).toEqual(['3', '3', '3']);
   });
 
-  it('a number with an exponent is refused too — the running total reads numbers the same way', () => {
-    expect(() => column('mean', '1e3,2')).toThrow(/holds "1e3", which is not a number/);
+  it('a number with an exponent is a number — the running total reads numbers the same way', () => {
+    expect(column('mean', '1e3,2')[0]).toBe('501');
+    expect(() => column('mean', '1e,2')).toThrow(/holds "1e", which is not a number/);
   });
 });

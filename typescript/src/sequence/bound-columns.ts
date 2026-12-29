@@ -16,8 +16,9 @@
  *     does may trade, whatever the columns it reads say. By their values, `Id % 2 == 0` left every
  *     row with nobody to trade with, and a run that has a solution stopped.
  *
- * The conditions of `if=` are not here: a branch tests its row, and a group takes only the rows
- * where the branch gave a value.
+ * A `parent=` and an `if=` leave a cell blank on its row, and a blank never moves
+ * (`FilledCells` in `uniq-blocks.ts`). Here they only name the fellow member that decided it: that
+ * member may not leave the rows where the answer is the same.
  */
 
 import { DEFAULT_INJECT, interpolationNames } from '../processor/interpolate.js';
@@ -108,6 +109,13 @@ export function tiesOf(
   inGen(spec?.gen);
   for (const item of spec?.items ?? []) if ('gen' in item) inGen(item.gen);
   for (const branch of spec?.conditional ?? []) inGen(branch.gen);
+  for (const filled of [spec?.parent, ...(spec?.conditional ?? []).map((branch) => branch.cond)]) {
+    const tested = columnsIn(filled ?? '', has);
+    const fellows = tested.filter(moves);
+    // One name answers with the truth, as in `tiesOfGen`; beside another it keeps its value.
+    const columns = new Set(tested).size > 1 ? fellows : [];
+    ties.push({ columns, conditions: [], tested: fellows, own: false });
+  }
   return mergedTies(ties);
 }
 
