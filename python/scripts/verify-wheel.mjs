@@ -47,15 +47,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { CONFIG, EXPECTED } from "../../scripts/install-probe.mjs";
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-
-/** The names the run must produce — the same three every other implementation gives. */
-const EXPECTED = "Park Howe Frazier";
-
-const CONFIG =
-  '<tdc><env count="3" seed="s" local="en"><sequence name="V">' +
-  '<gen type="template" value="person.lastName"/></sequence></env>' +
-  "<block><line><data>${{V}}</data></line></block></tdc>";
 
 function run(command, args, cwd, label) {
   const r = spawnSync(command, args, {

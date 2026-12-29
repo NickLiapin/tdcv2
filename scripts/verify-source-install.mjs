@@ -22,15 +22,10 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { CONFIG, EXPECTED } from './install-probe.mjs';
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const WINDOWS = process.platform === 'win32';
-
-/** The three names every implementation gives for this config and seed. */
-const EXPECTED = 'Park Howe Frazier';
-const CONFIG =
-  '<tdc><env count="3" seed="s" local="en"><sequence name="V">' +
-  '<gen type="template" value="person.lastName"/></sequence></env>' +
-  '<block><line><data>${{V}}</data></line></block></tdc>';
 
 /** What the refusal has to name: the missing tool, and the command that needs it. */
 const REFUSAL = ['Node.js', 'node scripts/generate-parsers.mjs --only'];
@@ -76,7 +71,8 @@ function cloneInto(name) {
 }
 
 function expectNames(printed) {
-  const names = printed.trim().split(/\s+/).join(' ');
+  // The last three lines: a first `dotnet run` prints the compiler's warnings above them.
+  const names = printed.trim().split(/\r?\n/).slice(-3).join(' ');
   if (names !== EXPECTED) {
     throw new Error(`printed ${JSON.stringify(names)}, expected ${JSON.stringify(EXPECTED)}`);
   }
@@ -101,13 +97,14 @@ async function venv(name) {
   return { bin, python: join(bin, 'python') };
 }
 
-/** The environment with nothing but one folder on the PATH, so no Node.js anywhere. */
+/** The environment with one folder on the PATH beside the system shell, and no Node.js. */
 function onlyOnPath(dir) {
   const env = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (key.toUpperCase() !== 'PATH') env[key] = value;
   }
-  env.PATH = dir;
+  const system = WINDOWS ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32') : '/bin';
+  env.PATH = [dir, system].join(delimiter);
   return env;
 }
 
