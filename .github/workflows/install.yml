@@ -25,7 +25,6 @@ on:
       - "java/gradle/**"
       - "java/gradlew*"
       - "rust/Cargo.*"
-      - "rust/build.rs"
       - "editor/vscode/*"
       - "grammar/**"
       - "scripts/generate-parsers.mjs"
