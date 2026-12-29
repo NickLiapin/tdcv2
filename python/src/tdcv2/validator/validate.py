@@ -1151,6 +1151,7 @@ class _Validator:
         "pool_member_nodes",
         "pool_member_pool",
         "pool_member_scope",
+        "pool_scopes",
         "pool_references",
         "pool_sizes",
         "pools_read",
@@ -1268,7 +1269,7 @@ class _Validator:
                 int,
                 int,
                 bool,
-                tuple[str, ...] | None,
+                list[str] | None,
                 frozenset[str],
                 tuple[str, ...] | None,
                 frozenset[str],
@@ -1282,8 +1283,10 @@ class _Validator:
         # reads its own pool and nothing else: the table is built before any row exists, so a
         # condition naming an env column is constant-false on every member. None means the run's
         # own names, which is every expression outside a pool.
-        self.expr_scope: tuple[str, ...] | None = None
-        self.pool_member_scope: dict[int, tuple[str, ...]] = {}
+        self.expr_scope: list[str] | None = None
+        self.pool_member_scope: dict[int, list[str]] = {}
+        # The same lists by pool: filled when the walk leaves the pool, every name known.
+        self.pool_scopes: dict[int, list[str]] = {}
         # Which pool each of those members belongs to: a `filter=` written on one reads that
         # pool's fields, never the run's.
         self.pool_member_pool: dict[int, str] = {}
@@ -1928,6 +1931,9 @@ class _Validator:
                     self.declared_names = {n: None for n in outside[2] if n in row_columns}
                     pool_from = len(declared)
                 else:
+                    # A condition may name a later sibling, a compound's field, a flag column: all
+                    # that was declared by the time the walk is through.
+                    self.pool_scopes[id(pool)][:] = self.declared_names
                     declared[:], self.declared_fields, self.declared_names = outside
                     pool_from = 0
                     self._know_names(run_facts)
@@ -3069,8 +3075,7 @@ class _Validator:
         """A per-row pool, reached by the walk: built inside a row rather than before the run.
 
         Its members may read the row's columns declared above it — so a name that is both a
-        field and such a column is refused (TDC320) — and every ``if=`` inside it is checked
-        against those columns and the pool's own fields.
+        field and such a column is refused (TDC320).
         """
         attrs = _attrs(pool.attr())
         pool_name = (attrs.get("name") or "").strip()
@@ -3102,11 +3107,6 @@ class _Validator:
         self._read_key_as_printed(attrs)
         self._check_pool(pool, row_columns)
         self.row_pool_columns[pool_name] = row_columns
-        # In order, the row's columns first: a near name is the FIRST closest one, and a set
-        # offered a different one on every run.
-        scope = tuple(dict.fromkeys([*row_columns, *self.pool_fields.get(pool_name, [])]))
-        for member in _pool_member_nodes(pool):
-            self.pool_member_scope[id(member)] = scope
 
     def _name_facts(self) -> tuple:
         """What the walk knows of the names so far: which are records, which values they take.
@@ -3243,12 +3243,13 @@ class _Validator:
                 # A pool's members are ITS columns, not the run's: they must see each other while
                 # the pool is walked and be gone afterwards, or a pool holding an `id` collides
                 # with the run's own `id` over a clash that does not exist.
-                # What a member of THIS pool may name in an `if=`: the pool's own fields, gathered
-                # by the pre-pass. A condition naming an env column is not merely out of scope —
-                # the pool is built before any row exists, so it is constant-false on every
+                # What a member of THIS pool may name in an `if=`: the pool's own names, filled in
+                # as the walk leaves it. A condition naming an env column is not merely out of
+                # scope — the pool is built before any row exists, so it is constant-false on every
                 # member, and the column it guards came out empty on every row.
                 pool_name = _attrs(open_el.attr()).get("name") or ""
-                scope = tuple(self.pool_fields.get(pool_name, []))
+                scope: list[str] = []
+                self.pool_scopes[id(open_el)] = scope
                 try:
                     size = int((_attrs(open_el.attr()).get("count") or "").strip())
                     if size > 0 and not row_pool:

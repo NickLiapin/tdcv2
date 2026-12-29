@@ -1604,10 +1604,9 @@ impl Validator {
                         "Syntax: parent=\"ParentName\" or parent=\"ParentName.Value\".",
                         open.at("parent"),
                     );
-                } else if !declared.iter().any(|d| d == parent_name) && !is_row_builtin(parent_name)
-                {
+                } else if !self.known(parent_name) {
                     // A row builtin is a parent like any declared column: every row has one.
-                    let mut known = declared.clone();
+                    let mut known = self.declared_above_listing();
                     known.extend(ROW_BUILTINS.iter().map(|b| (*b).to_string()));
                     self.error_near(
                         "TDC035",

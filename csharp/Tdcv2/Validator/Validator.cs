@@ -763,10 +763,10 @@ public sealed partial class Validator
     private readonly Dictionary<string, RowPoolInfo> _rowPools = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Each per-row pool node, with the scope its members' expressions are checked against — the
-    /// row's columns are added to it once the walk reaches the pool and knows what is above.
+    /// Each pool node, with the scope its members' expressions are checked against — filled when
+    /// the walk leaves the pool, every name known.
     /// </summary>
-    private readonly Dictionary<TDCParser.OpenCloseElementContext, List<string>> _rowPoolScopes =
+    private readonly Dictionary<TDCParser.OpenCloseElementContext, List<string>> _poolScopes =
         new();
 
     /// <summary>The per-row pool nodes the walk has entered and not yet left.</summary>
@@ -1899,6 +1899,13 @@ public sealed partial class Validator
         NameFacts? runFacts = null;
         void LeavePool()
         {
+            // A condition may name a later sibling, a compound's field, a flag column: all that
+            // was declared by the time the walk is through.
+            if (walkedPool is not null)
+            {
+                Put(_poolScopes[walkedPool], _declaredAboveOrder);
+            }
+
             Put(declared, outside.Declared);
             Put(_declaredAboveOrder, outside.Listed);
             Put(_declaredFields, outside.Fields);
@@ -2070,7 +2077,7 @@ public sealed partial class Validator
                 int dot = parent.IndexOf('.');
                 string parentName = dot < 0 ? parent : parent[..dot];
                 // The row builtins are values every row has, so a parent may name them too.
-                bool known = declared.Contains(parentName) || Checks.IsRowBuiltin(parentName);
+                bool known = Known(parentName);
                 // `parent="Gender."` asks for a row whose Gender is nothing at all, which no row
                 // is: the column came out blank from top to bottom. A dot promises a value.
                 if (parentName.Length == 0 || dot == parent.Length - 1)
@@ -2090,8 +2097,7 @@ public sealed partial class Validator
                         "Parent sequences must be declared earlier in the same <env>. Forward references and cycles are not supported.",
                         line, column,
                         Diagnostic.ClosestMatch(
-                            parentName,
-                            declared.Concat(new[] { "_count", "_first", "_last", "_total" })));
+                            parentName, _declaredAboveOrder.Concat(Checks.RowBuiltinOrder)));
                 }
                 else
                 {
@@ -2627,11 +2633,6 @@ public sealed partial class Validator
             this.CheckMeasuredKey(env, pool);
             this.CheckPoolName(pool);
             this.CheckRowPoolLifetime(pool, rowColumns);
-            if (_rowPoolScopes.TryGetValue(pool, out List<string>? scope))
-            {
-                scope.InsertRange(0, rowColumns);
-            }
-
             _poolSees[pool] = rowColumns;
             if (poolName.Length > 0)
             {
@@ -3993,19 +3994,14 @@ public sealed partial class Validator
 
             _poolTail[open] = TakeFrom(tailFrom);
 
-            // What a member of THIS pool may name in an `if=`: the pool's own fields, gathered
-            // by the pre-pass. A condition naming an env column is not merely out of scope —
+            // What a member of THIS pool may name in an `if=`: the pool's own names, filled in as
+            // the walk leaves it. A condition naming an env column is not merely out of scope —
             // the pool is built before any row exists, so it is constant-false on every member,
             // and the column it guards came out empty on every row. A per-row pool is built
-            // inside a row, so the row's columns above it join these when the walk gets there.
-            var scope = new List<string>(
-                declaredPool is not null && _poolFields.TryGetValue(declaredPool, out List<string>? poolOwn)
-                    ? poolOwn
-                    : Array.Empty<string>());
-            if (perRow)
-            {
-                _rowPoolScopes[open] = scope;
-            }
+            // inside a row, so the row's columns above it are among them.
+            var scope = new List<string>();
+            _poolScopes[open] = scope;
+
             // A malformed count is TDC223's business; here it only means nothing to size.
             long? poolSize = long.TryParse(
                 Attributes(open.attr()).GetValueOrDefault("count", "").Trim(),

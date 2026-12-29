@@ -26,7 +26,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.HashSet;
-import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
@@ -858,6 +857,10 @@ public final class Validator {
       new LinkedHashMap<>();
 
   private final Map<TDCParser.OpenCloseElementContext, List<String>> poolMemberScope =
+      new java.util.IdentityHashMap<>();
+
+  /** The same lists by pool: filled when the walk leaves the pool, every name known. */
+  private final Map<TDCParser.OpenCloseElementContext, List<String>> poolScopes =
       new java.util.IdentityHashMap<>();
 
   /** The {@code <pool>} element each member stands in, by identity — where its names end. */
@@ -2159,6 +2162,9 @@ public final class Validator {
    * is no sequence (TDC215, TDC193). The reference drops them from its one list at this point.
    */
   private void leavePool() {
+    // A condition may name a later sibling, a compound's field, a flag column: all that was
+    // declared by the time the walk is through.
+    poolScopes.getOrDefault(walkedPool, new ArrayList<>()).addAll(declaredNames);
     declaredOrder.clear();
     declaredOrder.addAll(outsideOrder);
     declaredNames.clear();
@@ -2399,21 +2405,21 @@ public final class Validator {
   /** The member declarations of one pool, flattened out of any {@code <uniq>} wrapper. */
   private List<TDCParser.OpenCloseElementContext> poolMembers(
       TDCParser.OpenCloseElementContext pool) {
-    // Registered once: the scope a member's if= is read against is filled in later (a per-row
-    // pool adds the row's columns to it), and registering again would replace it with a fresh one.
+    // Registered once: the scope a member's if= is read against is filled in as the walk leaves the
+    // pool, and registering again would replace it with a fresh one.
     List<TDCParser.OpenCloseElementContext> known = poolMembersOf.get(pool);
     if (known != null) {
       return known;
     }
     List<TDCParser.OpenCloseElementContext> out = new ArrayList<>();
     poolMembersOf.put(pool, out);
-    // What a member of THIS pool may name in an `if=`: the pool's own fields, gathered by the
-    // pre-pass. A condition naming an env column is not merely out of scope — the pool is built
+    // What a member of THIS pool may name in an `if=`: the pool's own names, filled in as the walk
+    // leaves it. A condition naming an env column is not merely out of scope — the pool is built
     // before any row exists, so it is constant-false on every member, and the column it guards
     // came out empty on every row.
     String poolName = attributes(pool.attr()).get("name");
-    List<String> scope =
-        new ArrayList<>(poolFields.getOrDefault(poolName == null ? "" : poolName, List.of()));
+    List<String> scope = new ArrayList<>();
+    poolScopes.put(pool, scope);
     Long size = null;
     try {
       long n = Long.parseLong(attributes(pool.attr()).getOrDefault("count", "").trim());
@@ -2874,13 +2880,6 @@ public final class Validator {
     checkMeasuredKey(env, pool);
     rowPoolColumns.put(poolName.trim(), rowColumns);
     poolSees.put(pool, rowColumns);
-    // A member's if= reads the pool's own fields and, here, the row's columns as well. The members
-    // share one list, so the first of them is asked for it.
-    poolMemberNodesOf(pool).stream()
-        .limit(1)
-        .map(poolMemberScope::get)
-        .filter(Objects::nonNull)
-        .forEach(scope -> scope.addAll(0, rowColumns));
   }
 
   /** The walk is past a per-row pool's members: the row reads it, by its fields, from here on. */

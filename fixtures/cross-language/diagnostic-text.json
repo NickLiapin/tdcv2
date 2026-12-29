@@ -27140,6 +27140,14 @@
       }
     ],
     "pool-scope.json/a-pool-field-may-share-a-name-with-a-run-column-above-it": [],
+    "pool-scope.json/a-misspelt-flag-column-in-a-pool": [
+      {
+        "code": "TDC215",
+        "message": "\"Spikes\" is not a declared sequence — the condition reads it as the literal text \"Spikes\"",
+        "hint": "A condition that is a bare word is always true. Name a sequence declared in <env>, or compare against the word: Gender == Male.",
+        "suggestion": "did you mean \"Spike\"?"
+      }
+    ],
     "pool.json/pool-without-a-name-or-a-count": [
       {
         "code": "TDC222",

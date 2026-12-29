@@ -53,6 +53,13 @@
       "description": "A pool's fields are its own columns, so `dept_no` in Docs may share a name with the run's `dept_no`, and a filter inside Pats does not see the run's. The reference refused the pair as a duplicate (TDC032) when the run's column stood above the pool, and Python reported it as ambiguous (TDC232).",
       "config": "<tdc><env count=\"4\" seed=\"probe\" local=\"en\"><sequence name=\"dept_no\"><gen type=\"text\" value=\"1,2\"/></sequence><pool name=\"Docs\" count=\"6\"><sequence name=\"dept_no\"><gen type=\"text\" value=\"1,2,3\"/></sequence></pool><pool name=\"Pats\" count=\"4\"><sequence name=\"pid\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"pcp\"><gen type=\"pool\" value=\"Docs\" filter=\"dept_no == 1\"/></sequence></pool><sequence name=\"P\"><gen type=\"pool\" value=\"Pats\" filter=\"pid == _count\"/></sequence></env><block><line><data>${{P.pid}} ${{dept_no}}</data></line></block></tdc>",
       "expected": []
+    },
+    {
+      "name": "a-misspelt-flag-column-in-a-pool",
+      "demonstrates": "TDC215",
+      "description": "A flag column is among the names a member of the pool may read, so the near name is Spike.",
+      "config": "<tdc><env count=\"2\" seed=\"s\"><pool name=\"Items\" count=\"2\"><sequence name=\"Price\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.4\" anomaly_factor=\"100\" anomaly_flag=\"Spike\"/></sequence><sequence name=\"Note\"><gen type=\"text\" value=\"spike\" if=\"Spikes\"/><gen type=\"text\" value=\"-\"/></sequence></pool><sequence name=\"Item\"><gen type=\"pool\" value=\"Items\"/></sequence></env><block><line><data>${{Item.Note}}</data></line></block></tdc>",
+      "expected": ["error TDC215 1:238"]
     }
   ]
 }

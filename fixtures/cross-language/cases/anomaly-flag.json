@@ -476,6 +476,36 @@
         "7 [] []",
         "4 [8] [false]"
       ]
+    },
+    {
+      "name": "a-flag-column-inside-a-pool",
+      "description": "The flag= of a <mix> and the anomaly_flag= of a <gen> are columns of the pool they stand in: an if= below them reads them, and parent= selects on one, in a pool as in <env>. Python, Java and C# answered the if= with TDC215, Rust and C# the parent= with TDC035.",
+      "config": "<tdc><env count=\"8\" seed=\"s1\"><sequence name=\"Total\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.5\" anomaly_flag=\"Bad\"/></sequence><sequence name=\"Reason\" parent=\"Bad.true\"><gen type=\"text\" value=\"late,lost\"/></sequence><pool name=\"Items\" count=\"8\"><sequence name=\"Price\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.4\" anomaly_factor=\"100\" anomaly_flag=\"Spike\"/></sequence><mix name=\"Grade\" percent=\"60,40\" flag=\"Odd\"><case><data>ok</data></case><case anomaly=\"true\"><data>??</data></case></mix><sequence name=\"Note\"><gen type=\"text\" value=\"both\" if=\"Odd && Spike\"/><gen type=\"text\" value=\"spike\" if=\"Spike\"/><gen type=\"text\" value=\"odd\" if=\"Odd\"/><gen type=\"text\" value=\"-\"/></sequence><sequence name=\"Why\" parent=\"Spike.true\"><gen type=\"text\" value=\"typo,refund\"/></sequence></pool><sequence name=\"Item\"><gen type=\"pool\" value=\"Items\"/></sequence></env><block><line><data>${{Total}} ${{Reason}} | ${{Item.Price}} ${{Item.Grade}} ${{Item.Note}} ${{Item.Why}}</data></line></block></tdc>",
+      "expected": [
+        "5  | 3 ok - ",
+        "5  | 200 ok spike refund",
+        "70 late | 7 ok - ",
+        "90 late | 3 ?? odd ",
+        "70 late | 800 ok spike typo",
+        "5  | 3 ?? odd ",
+        "4  | 200 ok spike refund",
+        "50 lost | 3 ?? odd "
+      ]
+    },
+    {
+      "name": "a-flag-column-inside-a-per-row-pool",
+      "description": "The same in a pool built for every row.",
+      "config": "<tdc><env count=\"8\" seed=\"s1\"><sequence name=\"Total\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.5\" anomaly_flag=\"Bad\"/></sequence><sequence name=\"Reason\" parent=\"Bad.true\"><gen type=\"text\" value=\"late,lost\"/></sequence><pool name=\"Items\" per=\"row\" count=\"1..2\"><sequence name=\"Price\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.4\" anomaly_factor=\"100\" anomaly_flag=\"Spike\"/></sequence><mix name=\"Grade\" percent=\"60,40\" flag=\"Odd\"><case><data>ok</data></case><case anomaly=\"true\"><data>??</data></case></mix><sequence name=\"Note\"><gen type=\"text\" value=\"both\" if=\"Odd && Spike\"/><gen type=\"text\" value=\"spike\" if=\"Spike\"/><gen type=\"text\" value=\"odd\" if=\"Odd\"/><gen type=\"text\" value=\"-\"/></sequence><sequence name=\"Why\" parent=\"Spike.true\"><gen type=\"text\" value=\"typo,refund\"/></sequence></pool></env><block><line><data>${{Total}} ${{Reason}} | ${{Items.Price}} ${{Items.Grade}} ${{Items.Note}} ${{Items.Why}}</data></line></block></tdc>",
+      "expected": [
+        "5  | 2,2 ??,ok odd,- ,",
+        "5  | 600 ok spike refund",
+        "70 late | 9,2 ??,ok odd,- ,",
+        "90 late | 300 ?? both typo",
+        "70 late | 2,8 ??,?? odd,odd ,",
+        "5  | 8,1 ??,?? odd,odd ,",
+        "4  | 6 ok - ",
+        "50 lost | 500,1 ok,ok spike,- typo,"
+      ]
     }
   ]
 }

@@ -92,6 +92,11 @@ page — is tracked in that implementation's own changelog:
   as one that can never match (`TDC225`). The other side of it: when the column really cannot
   match any member, TypeScript and Java said nothing at the check and stopped on the first row.
   All five accept the first and report the second.
+- **A flag column inside a `<pool>` was refused**
+  ([#95](https://github.com/NickLiapin/tdcv2/issues/95)). An `if=` on the `flag=` of a `<mix>` or
+  the `anomaly_flag=` of a `<gen>` of the same pool stopped Python, Java and C# with `TDC215`, and
+  `parent="Spike.true"` on an `anomaly_flag=` column stopped Rust and C# with `TDC035`. All five
+  read both, in a pool and in `<env>`.
 - **A config or a data file saved on Windows.** One config with one seed gave other bytes when an
   editor had saved it with `\r\n` line ends: the `\r` of a `<data>`, or of a quoted CSV field,
   that spans lines went into the output, in every implementation but Python. A byte order mark in

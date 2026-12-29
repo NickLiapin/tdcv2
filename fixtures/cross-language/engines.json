@@ -2251,6 +2251,58 @@
         ]
       }
     },
+    "anomaly-flag/a-flag-column-inside-a-pool": {
+      "engine2": {
+        "lines": [
+          "5  | 3 ok - ",
+          "5  | 200 ok spike refund",
+          "70 late | 7 ok - ",
+          "90 late | 3 ?? odd ",
+          "70 late | 800 ok spike typo",
+          "5  | 3 ?? odd ",
+          "4  | 200 ok spike refund",
+          "50 lost | 3 ?? odd "
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "5  | 3 ok - ",
+          "5  | 200 ok spike refund",
+          "70 late | 7 ok - ",
+          "90 late | 3 ?? odd ",
+          "70 late | 800 ok spike typo",
+          "5  | 3 ?? odd ",
+          "4  | 200 ok spike refund",
+          "50 lost | 3 ?? odd "
+        ]
+      }
+    },
+    "anomaly-flag/a-flag-column-inside-a-per-row-pool": {
+      "engine2": {
+        "lines": [
+          "5  | 2,2 ??,ok odd,- ,",
+          "5  | 600 ok spike refund",
+          "70 late | 9,2 ??,ok odd,- ,",
+          "90 late | 300 ?? both typo",
+          "70 late | 2,8 ??,?? odd,odd ,",
+          "5  | 8,1 ??,?? odd,odd ,",
+          "4  | 6 ok - ",
+          "50 lost | 500,1 ok,ok spike,- typo,"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "5  | 2,2 ??,ok odd,- ,",
+          "5  | 600 ok spike refund",
+          "70 late | 9,2 ??,ok odd,- ,",
+          "90 late | 300 ?? both typo",
+          "70 late | 2,8 ??,?? odd,odd ,",
+          "5  | 8,1 ??,?? odd,odd ,",
+          "4  | 6 ok - ",
+          "50 lost | 500,1 ok,ok spike,- typo,"
+        ]
+      }
+    },
     "assert/an-assertion-that-holds-changes-nothing": {
       "engine2": {
         "refused": "a statistic (\"Rows\") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)"
