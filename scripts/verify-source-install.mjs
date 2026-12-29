@@ -152,8 +152,8 @@ const SCENARIOS = [
     async () => {
       const cwd = join(cloneInto('cs-run'), 'csharp');
       const args = ['run', '--project', join(cwd, 'Tdcv2.Cli.Tool'), '--'];
-      // The first one builds, and prints the compiler's warnings above the data.
-      await run('dotnet', [...args, config], cwd);
+      // Not built beforehand: a compiler warning would land above the data, where the first
+      // user of a checkout gets it too.
       await firstSteps('dotnet', args, join(work, 'cs-steps'));
     },
   ],

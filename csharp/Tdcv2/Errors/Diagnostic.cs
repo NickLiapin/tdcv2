@@ -45,7 +45,7 @@ public sealed record Diagnostic(
     public string Suggestion { get; init; } = "";
 
     /// <summary>The <c>help:</c> line for a near name, or "" when nothing was near enough.</summary>
-    public static string DidYouMean(string name) =>
+    public static string DidYouMean(string? name) =>
         string.IsNullOrEmpty(name) ? "" : $"did you mean \"{name}\"?";
 
     /// <summary>

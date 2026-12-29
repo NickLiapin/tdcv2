@@ -1353,7 +1353,7 @@ public static class MemoryEngine
             // declared above it.
             if (spec.Gen is not null && spec.Gen.Type == "running")
             {
-                RunningColumn(spec, columns, count);
+                RunningColumn(spec, columns!, count);
                 continue;
             }
 
@@ -1363,7 +1363,7 @@ public static class MemoryEngine
             // streams.
             if (spec.Gen is not null && spec.Gen.Type == "formula")
             {
-                FormulaColumn(spec, columns, count, config.InOrder, mask);
+                FormulaColumn(spec, columns!, count, config.InOrder, mask);
                 continue;
             }
 
@@ -1371,7 +1371,7 @@ public static class MemoryEngine
             // rule: it reads a column that already exists, so `of=` has to name one above it.
             if (spec.Gen is not null && spec.Gen.Type == "stat")
             {
-                StatColumn(spec, columns, count);
+                StatColumn(spec, columns!, count);
                 continue;
             }
 
@@ -4337,7 +4337,7 @@ public static class MemoryEngine
         }
 
         string path = gen.Attr("value") ?? "";
-        string locale = PackLocale(gen, ctx);
+        string? locale = PackLocale(gen, ctx);
         if (path.Length == 0 || !ctx.Packs.Exists(path, locale))
         {
             return null;
@@ -4361,7 +4361,7 @@ public static class MemoryEngine
         }
 
         string path = gen.Attr("value") ?? "";
-        string locale = PackLocale(gen, ctx);
+        string? locale = PackLocale(gen, ctx);
         return path.Length != 0
             && ctx.Packs.Exists(path, locale)
             && ctx.Packs.NeedsWholeColumn(path, locale, ctx.Locale);
@@ -4377,7 +4377,7 @@ public static class MemoryEngine
     /// wrong language — <c>Smith</c> is the heaviest line of the weighted ENGLISH file, so the
     /// column came out a CONSTANT, and <c>check</c> called it valid.
     /// </summary>
-    private static string PackLocale(Gen gen, Ctx ctx)
+    private static string? PackLocale(Gen gen, Ctx ctx)
     {
         string? local = gen.Attr("local");
         return string.IsNullOrWhiteSpace(local) ? ctx.Locale : local;

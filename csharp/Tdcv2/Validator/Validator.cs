@@ -12011,7 +12011,7 @@ public sealed partial class Validator
 
     /// <summary>The same complaint, carrying the near name on its own <c>help:</c> line.</summary>
     private void ErrorNear(
-        string code, string message, string hint, int line, int column, string near) =>
+        string code, string message, string hint, int line, int column, string? near) =>
         _diagnostics.Add(
             Diagnostic.Error(code, message, hint, line, column) with
             {
