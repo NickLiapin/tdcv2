@@ -60,6 +60,27 @@
       "description": "A flag column is among the names a member of the pool may read, so the near name is Spike.",
       "config": "<tdc><env count=\"2\" seed=\"s\"><pool name=\"Items\" count=\"2\"><sequence name=\"Price\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.4\" anomaly_factor=\"100\" anomaly_flag=\"Spike\"/></sequence><sequence name=\"Note\"><gen type=\"text\" value=\"spike\" if=\"Spikes\"/><gen type=\"text\" value=\"-\"/></sequence></pool><sequence name=\"Item\"><gen type=\"pool\" value=\"Items\"/></sequence></env><block><line><data>${{Item.Note}}</data></line></block></tdc>",
       "expected": ["error TDC215 1:238"]
+    },
+    {
+      "name": "an-if-on-a-later-member-of-a-pool",
+      "demonstrates": "TDC308",
+      "description": "Kind stands below Mark, so the condition is answered before it exists: refused in a pool as it is in <env>. It passed, and Kind read as a word made it false for every member.",
+      "config": "<tdc><env count=\"2\" seed=\"s\"><sequence name=\"Day\"><gen type=\"text\" value=\"mon,tue\"/></sequence><pool name=\"Items\" count=\"2\"><sequence name=\"Mark\"><gen type=\"text\" value=\"A\" if=\"Kind == a\"/><gen type=\"text\" value=\"-\"/></sequence><sequence name=\"Kind\"><gen type=\"text\" value=\"a,b\"/></sequence></pool><sequence name=\"Item\"><gen type=\"pool\" value=\"Items\"/></sequence></env><block><line><data>${{Item.Mark}}</data></line></block></tdc>",
+      "expected": ["error TDC308 1:177"]
+    },
+    {
+      "name": "an-if-on-a-later-member-of-a-per-row-pool",
+      "demonstrates": "TDC308",
+      "description": "The same in a pool of the row; Day, a column of the row, is among what is declared above.",
+      "config": "<tdc><env count=\"2\" seed=\"s\"><sequence name=\"Day\"><gen type=\"text\" value=\"mon,tue\"/></sequence><pool name=\"Items\" per=\"row\" count=\"2\"><sequence name=\"Mark\"><gen type=\"text\" value=\"A\" if=\"Kind == a\"/><gen type=\"text\" value=\"-\"/></sequence><sequence name=\"Kind\"><gen type=\"text\" value=\"a,b\"/></sequence></pool></env><block><line><data>${{Items.Mark}}</data></line></block></tdc>",
+      "expected": ["error TDC308 1:187"]
+    },
+    {
+      "name": "a-missing-when-on-a-later-member-of-a-pool",
+      "demonstrates": "TDC308",
+      "description": "missing_when= is answered at the same moment as an if= and keeps the same rule.",
+      "config": "<tdc><env count=\"2\" seed=\"s\"><sequence name=\"Day\"><gen type=\"text\" value=\"mon,tue\"/></sequence><pool name=\"Items\" count=\"2\"><sequence name=\"Mark\"><gen type=\"text\" value=\"A\" missing=\"0.5\" missing_when=\"Kind == a\"/></sequence><sequence name=\"Kind\"><gen type=\"text\" value=\"a,b\"/></sequence></pool><sequence name=\"Item\"><gen type=\"pool\" value=\"Items\"/></sequence></env><block><line><data>${{Item.Mark}}</data></line></block></tdc>",
+      "expected": ["error TDC308 1:201"]
     }
   ]
 }

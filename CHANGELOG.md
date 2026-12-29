@@ -97,6 +97,10 @@ page — is tracked in that implementation's own changelog:
   the `anomaly_flag=` of a `<gen>` of the same pool stopped Python, Java and C# with `TDC215`, and
   `parent="Spike.true"` on an `anomaly_flag=` column stopped Rust and C# with `TDC035`. All five
   read both, in a pool and in `<env>`.
+- **An `if=` or a `missing_when=` in a `<pool>` on a column declared below it**
+  ([#97](https://github.com/NickLiapin/tdcv2/issues/97)) read the name as a word, in all five and
+  with no message: `if="Kind == a"` held for no member, and `if="Spike"` for every one. It is
+  `TDC308` now, as it is outside a pool: a condition reads only the columns declared above it.
 - **A config or a data file saved on Windows.** One config with one seed gave other bytes when an
   editor had saved it with `\r\n` line ends: the `\r` of a `<data>`, or of a quoted CSV field,
   that spans lines went into the output, in every implementation but Python. A byte order mark in

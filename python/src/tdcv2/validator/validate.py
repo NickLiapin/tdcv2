@@ -1151,8 +1151,8 @@ class _Validator:
         "pool_member_nodes",
         "pool_member_pool",
         "pool_member_scope",
-        "pool_scopes",
         "pool_references",
+        "pool_scopes",
         "pool_sizes",
         "pools_read",
         "repeating_names",
@@ -1420,11 +1420,6 @@ class _Validator:
             outer = self.declared_names
             outer_valueless, outer_finite = self.valueless_names, self.finite_values
             # `extra` is provided by the language rather than declared, so it is never "below".
-            # A pool has its own name space AND its own order: its members are built together, so
-            # the scope already refuses what a member cannot see, and the run's declaration order
-            # says nothing there.
-            if scope is not None:
-                above = None
             self.declared_above = None if above is None else frozenset(above) | extra
             self.declared_above_listed = list(above or ())
             self.expression_extra = extra
@@ -1931,8 +1926,8 @@ class _Validator:
                     self.declared_names = {n: None for n in outside[2] if n in row_columns}
                     pool_from = len(declared)
                 else:
-                    # A condition may name a later sibling, a compound's field, a flag column: all
-                    # that was declared by the time the walk is through.
+                    # All that was declared by the time the walk is through: a condition on a
+                    # member below is told so, not that there is no such name.
                     self.pool_scopes[id(pool)][:] = self.declared_names
                     declared[:], self.declared_fields, self.declared_names = outside
                     pool_from = 0

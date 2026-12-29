@@ -873,7 +873,7 @@ public sealed partial class Validator
 
     /// <summary>
     /// The records a pool's members may read, for the expressions put aside inside it; filled when
-    /// the walk leaves the pool, because a condition may name a later sibling.
+    /// the walk leaves the pool, so that a condition on a member below is told so.
     /// </summary>
     private HashSet<string> _poolRecords = new(StringComparer.Ordinal);
 
@@ -965,20 +965,15 @@ public sealed partial class Validator
     /// It carries the names declared above it, because those are the only ones it can read — see
     /// <see cref="_declaredAbove"/> for the two answers the engines gave before this existed.
     /// Snapshotted rather than read at the end: <c>_declaredNames</c> keeps growing, and this
-    /// sequence's own name is not on it yet, which is exactly the line the rule draws.
-    ///
-    /// Not inside a pool: a pool has its own names AND its own order — its members are built
-    /// together — and the scope already refuses what a member cannot see, so the run's
-    /// declaration order says nothing there.
+    /// sequence's own name is not on it yet, which is exactly the line the rule draws. Inside a
+    /// pool those are its own members above this one and the columns of the row it may read.
     /// </remarks>
     private void DeferBuildCondition(
         string expression, int line, int column, string attribute, string? extra = null) =>
         _pendingExpressions.Add(
             (_diagnostics.Count, expression, line, column, false, _exprScope, extra,
-                _exprScope is not null
-                    ? null
-                    : (new HashSet<string>(_declaredNames, StringComparer.Ordinal),
-                        new List<string>(_declaredAboveOrder)),
+                (new HashSet<string>(_declaredNames, StringComparer.Ordinal),
+                    new List<string>(_declaredAboveOrder)),
                 null, null, attribute, RecordsInScope));
 
     /// <summary>
@@ -1899,8 +1894,8 @@ public sealed partial class Validator
         NameFacts? runFacts = null;
         void LeavePool()
         {
-            // A condition may name a later sibling, a compound's field, a flag column: all that
-            // was declared by the time the walk is through.
+            // All that was declared by the time the walk is through: a condition on a member below
+            // is told so, not that there is no such name.
             if (walkedPool is not null)
             {
                 Put(_poolScopes[walkedPool], _declaredAboveOrder);

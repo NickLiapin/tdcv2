@@ -827,7 +827,7 @@ public final class Validator {
 
   /**
    * The records a pool's members may read, for the expressions put aside inside it; filled when the
-   * walk leaves the pool, because a condition may name a later sibling.
+   * walk leaves the pool, so that a condition on a member below is told so.
    */
   private Set<String> poolRecords = new LinkedHashSet<>();
 
@@ -929,8 +929,8 @@ public final class Validator {
    */
   private void deferBuildCondition(
       String expression, int line, int column, String extra, String attribute) {
-    // The one list, as the walk has it here: a pool's members are on it as P.m, never bare. A
-    // pool member's own condition is answered by its pool's scope instead, which ignores this.
+    // The one list, as the walk has it here: in a pool, its own members above this one and the
+    // columns of the row it may read.
     List<String> above = new ArrayList<>(declaredOrder);
     pendingExpressions.add(
         new Pending(
@@ -1155,10 +1155,9 @@ public final class Validator {
   /** One put-aside expression, with the names of its place already in force. */
   private void checkDeferred(Pending item) {
     boolean added = item.extra() != null && declaredNames.add(item.extra());
-    // A pool has its own name space AND its own order: the scope already refuses what a member
-    // cannot see, so the run's declaration order says nothing there. `extra` is provided by the
-    // language rather than declared, so it is never "below" — and never listed as declared.
-    declaredAbove = item.scope() != null ? null : item.declaredAbove();
+    // `extra` is provided by the language rather than declared, so it is never "below" — and
+    // never listed as declared.
+    declaredAbove = item.declaredAbove();
     expressionBuiltin = item.extra();
     // What the line publishes joins the run's names for this one expression.
     List<String> published = new ArrayList<>();
@@ -2162,9 +2161,11 @@ public final class Validator {
    * is no sequence (TDC215, TDC193). The reference drops them from its one list at this point.
    */
   private void leavePool() {
-    // A condition may name a later sibling, a compound's field, a flag column: all that was
-    // declared by the time the walk is through.
-    poolScopes.getOrDefault(walkedPool, new ArrayList<>()).addAll(declaredNames);
+    // All that was declared by the time the walk is through, a name declared twice listed twice: a
+    // condition on a member below is told so, not that there is no such name.
+    List<String> scope = poolScopes.getOrDefault(walkedPool, new ArrayList<>());
+    scope.addAll(declaredOrder);
+    declaredNames.stream().filter(name -> !declaredOrder.contains(name)).forEach(scope::add);
     declaredOrder.clear();
     declaredOrder.addAll(outsideOrder);
     declaredNames.clear();

@@ -775,11 +775,11 @@
       "expected": ["error TDC015 1:153", "error TDC267 1:65"]
     },
     {
-      "name": "attributes--a-pool-member-condition-may-read-a-later-sibling--drop-attribute",
+      "name": "attributes--a-pool-member-condition-may-not-read-a-later-sibling--drop-attribute",
       "demonstrates": "",
-      "description": "drop-attribute applied to attributes.json / a-pool-member-condition-may-read-a-later-sibling",
+      "description": "drop-attribute applied to attributes.json / a-pool-member-condition-may-not-read-a-later-sibling",
       "config": "<tdc><env seed=\"s\" local=\"en\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"a\"><gen if=\"b == 'x'\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"2\"/></sequence><sequence name=\"b\"><gen type=\"text\" value=\"x\"/></sequence></pool></env><block><line><data>x</data></line></block></tdc>",
-      "expected": []
+      "expected": ["error TDC308 1:93"]
     },
     {
       "name": "attributes--compute-beside-a-gen-is-one-refusal--garble-value",
@@ -7983,11 +7983,11 @@
       ]
     },
     {
-      "name": "wording--a-per-row-pool-member-may-read-a-later-sibling--stray-attribute",
+      "name": "wording--a-per-row-pool-member-may-not-read-a-later-sibling--stray-attribute",
       "demonstrates": "",
-      "description": "stray-attribute applied to wording.json / a-per-row-pool-member-may-read-a-later-sibling",
+      "description": "stray-attribute applied to wording.json / a-per-row-pool-member-may-not-read-a-later-sibling",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"a\"><gen if=\"b == 'x'\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"2\"/></sequence><sequence name=\"b\"><gen type=\"text\" value=\"x\"/></sequence></pool></env><block><line percnt=\"50\"><data>x</data></line></block></tdc>",
-      "expected": ["error TDC015 1:267"]
+      "expected": ["error TDC015 1:267", "error TDC308 1:103"]
     },
     {
       "name": "wording--an-anomaly-flag-on-an-unnamed-sequence--misspell-attribute",
@@ -8818,9 +8818,9 @@
       "expected": ["error TDC010 1:71"]
     },
     {
-      "name": "attributes--a-pool-member-condition-may-read-a-later-sibling--move-sequence-last--2",
+      "name": "attributes--a-pool-member-condition-may-not-read-a-later-sibling--move-sequence-last--2",
       "demonstrates": "",
-      "description": "move-sequence-last applied to attributes.json / a-pool-member-condition-may-read-a-later-sibling",
+      "description": "move-sequence-last applied to attributes.json / a-pool-member-condition-may-not-read-a-later-sibling",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"b\"><gen type=\"text\" value=\"x\"/></sequence></pool><sequence name=\"a\"><gen if=\"b == 'x'\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"2\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
       "expected": ["error TDC215 1:168"]
     },
@@ -15874,11 +15874,11 @@
       ]
     },
     {
-      "name": "wording--a-per-row-pool-member-may-read-a-later-sibling--stray-attribute--2",
+      "name": "wording--a-per-row-pool-member-may-not-read-a-later-sibling--stray-attribute--2",
       "demonstrates": "",
-      "description": "stray-attribute applied to wording.json / a-per-row-pool-member-may-read-a-later-sibling",
+      "description": "stray-attribute applied to wording.json / a-per-row-pool-member-may-not-read-a-later-sibling",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"a\"><gen if=\"b == 'x'\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"2\"/></sequence><sequence uniq=\"maybe\" name=\"b\"><gen type=\"text\" value=\"x\"/></sequence></pool></env><block><line><data>x</data></line></block></tdc>",
-      "expected": ["error TDC289 1:191"]
+      "expected": ["error TDC308 1:103", "error TDC289 1:191"]
     },
     {
       "name": "wording--an-anomaly-flag-on-an-unnamed-sequence--drop-gen--2",

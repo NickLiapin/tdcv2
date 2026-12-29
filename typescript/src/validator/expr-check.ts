@@ -979,9 +979,7 @@ export function runPendingExpressions(
       item.scope ? (item.records ?? []) : compounds,
       item.eachBuiltins,
       item.scope ? new Map() : finiteValues,
-      // A pool has its own name space AND its own order; `scope` already refuses
-      // what a member cannot see, so the run's declaration order says nothing there.
-      item.scope ? undefined : item.declaredAbove,
+      item.declaredAbove,
       item.withheld,
       tables,
     );

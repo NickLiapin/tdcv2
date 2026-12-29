@@ -714,7 +714,13 @@
         "hint": "Two ways out. Drop the attribute if the uniqueness is what you wanted — or drop uniq= and keep the formatting, since a masked, blanked or repeated column cannot be unique as text anyway: a mask maps different values onto the same characters."
       }
     ],
-    "attributes.json/a-pool-member-condition-may-read-a-later-sibling": [],
+    "attributes.json/a-pool-member-condition-may-not-read-a-later-sibling": [
+      {
+        "code": "TDC308",
+        "message": "\"b\" is not declared above this one, and the condition is answered before it exists",
+        "hint": "A condition decides this column while it is being built, so it can only read columns already built. Move the <sequence> it names above this one."
+      }
+    ],
     "attributes.json/compute-beside-a-gen-is-one-refusal": [
       {
         "code": "TDC219",
@@ -5439,7 +5445,13 @@
         "hint": "Two ways out. Drop the attribute if the uniqueness is what you wanted — or drop uniq= and keep the formatting, since a masked, blanked or repeated column cannot be unique as text anyway: a mask maps different values onto the same characters."
       }
     ],
-    "mutations.json/attributes--a-pool-member-condition-may-read-a-later-sibling--drop-attribute": [],
+    "mutations.json/attributes--a-pool-member-condition-may-not-read-a-later-sibling--drop-attribute": [
+      {
+        "code": "TDC308",
+        "message": "\"b\" is not declared above this one, and the condition is answered before it exists",
+        "hint": "A condition decides this column while it is being built, so it can only read columns already built. Move the <sequence> it names above this one."
+      }
+    ],
     "mutations.json/attributes--compute-beside-a-gen-is-one-refusal--garble-value": [
       {
         "code": "TDC020",
@@ -15439,11 +15451,16 @@
         "hint": "Provide comma-separated values, e.g. value=\"Male,Female\"."
       }
     ],
-    "mutations.json/wording--a-per-row-pool-member-may-read-a-later-sibling--stray-attribute": [
+    "mutations.json/wording--a-per-row-pool-member-may-not-read-a-later-sibling--stray-attribute": [
       {
         "code": "TDC015",
         "message": "<line> has no \"percnt\" attribute",
         "hint": "Attributes of <line>: comment, each, if."
+      },
+      {
+        "code": "TDC308",
+        "message": "\"b\" is not declared above this one, and the condition is answered before it exists",
+        "hint": "A condition decides this column while it is being built, so it can only read columns already built. Move the <sequence> it names above this one."
       }
     ],
     "mutations.json/wording--an-anomaly-flag-on-an-unnamed-sequence--misspell-attribute": [
@@ -16704,7 +16721,7 @@
         "suggestion": "did you mean \"<gen>\"?"
       }
     ],
-    "mutations.json/attributes--a-pool-member-condition-may-read-a-later-sibling--move-sequence-last--2": [
+    "mutations.json/attributes--a-pool-member-condition-may-not-read-a-later-sibling--move-sequence-last--2": [
       {
         "code": "TDC215",
         "message": "\"b\" is not a declared sequence — the condition reads it as the literal text \"b\"",
@@ -26826,7 +26843,12 @@
         "hint": "Without per= a pool is built once for the whole run. per=\"row\" builds it again for every row; per=\"Day\", with Day a column declared above, builds one table for every value of Day and shares it among the rows that hold it."
       }
     ],
-    "mutations.json/wording--a-per-row-pool-member-may-read-a-later-sibling--stray-attribute--2": [
+    "mutations.json/wording--a-per-row-pool-member-may-not-read-a-later-sibling--stray-attribute--2": [
+      {
+        "code": "TDC308",
+        "message": "\"b\" is not declared above this one, and the condition is answered before it exists",
+        "hint": "A condition decides this column while it is being built, so it can only read columns already built. Move the <sequence> it names above this one."
+      },
       {
         "code": "TDC289",
         "message": "\"uniq\" takes true or false, not \"maybe\"",
@@ -27146,6 +27168,27 @@
         "message": "\"Spikes\" is not a declared sequence — the condition reads it as the literal text \"Spikes\"",
         "hint": "A condition that is a bare word is always true. Name a sequence declared in <env>, or compare against the word: Gender == Male.",
         "suggestion": "did you mean \"Spike\"?"
+      }
+    ],
+    "pool-scope.json/an-if-on-a-later-member-of-a-pool": [
+      {
+        "code": "TDC308",
+        "message": "\"Kind\" is not declared above this one, and the condition is answered before it exists",
+        "hint": "A condition decides this column while it is being built, so it can only read columns already built. Move the <sequence> it names above this one."
+      }
+    ],
+    "pool-scope.json/an-if-on-a-later-member-of-a-per-row-pool": [
+      {
+        "code": "TDC308",
+        "message": "\"Kind\" is not declared above this one, and the condition is answered before it exists",
+        "hint": "Declared above: Day."
+      }
+    ],
+    "pool-scope.json/a-missing-when-on-a-later-member-of-a-pool": [
+      {
+        "code": "TDC308",
+        "message": "\"Kind\" is not declared above this one, and the condition is answered before it exists",
+        "hint": "A condition decides this column while it is being built, so it can only read columns already built. Move the <sequence> it names above this one."
       }
     ],
     "pool.json/pool-without-a-name-or-a-count": [
@@ -29333,7 +29376,13 @@
         "hint": "Without per= a pool is built once for the whole run. per=\"row\" builds it again for every row; per=\"Day\", with Day a column declared above, builds one table for every value of Day and shares it among the rows that hold it."
       }
     ],
-    "wording.json/a-per-row-pool-member-may-read-a-later-sibling": [],
+    "wording.json/a-per-row-pool-member-may-not-read-a-later-sibling": [
+      {
+        "code": "TDC308",
+        "message": "\"b\" is not declared above this one, and the condition is answered before it exists",
+        "hint": "A condition decides this column while it is being built, so it can only read columns already built. Move the <sequence> it names above this one."
+      }
+    ],
     "wording.json/an-anomaly-flag-on-an-unnamed-sequence": [
       {
         "code": "TDC030",

@@ -390,7 +390,7 @@ struct ConditionSite<'a> {
 
 /// What an expression written inside a `<pool>` may read: the pool's own names, and for a per-row
 /// pool the row's columns declared above it. The pool's names are read once the walk is done, so a
-/// condition may name a later sibling, as the run allows.
+/// condition on a member below is told so, not that there is no such name.
 #[derive(Clone)]
 struct PoolScope {
     pool: String,
@@ -837,9 +837,6 @@ impl Validator {
         {
             let before = self.diagnostics.len();
             // `extra` is provided by the language rather than declared, so it is never "below".
-            // A pool has its own name space AND its own order: the scope already refuses what a
-            // member cannot see, so the run's declaration order says nothing there.
-            let above = if scope.is_some() { None } else { above };
             self.declared_above = above.map(|mut above| {
                 if let Some(name) = extra {
                     above.names.insert(name.to_string());

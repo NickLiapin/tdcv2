@@ -602,11 +602,11 @@
       "expected": ["error TDC267 1:65"]
     },
     {
-      "name": "a-pool-member-condition-may-read-a-later-sibling",
-      "demonstrates": "",
-      "description": "Inside a pool the members are built together, so a condition may read a member declared after it.",
+      "name": "a-pool-member-condition-may-not-read-a-later-sibling",
+      "demonstrates": "TDC308",
+      "description": "The members of a pool are built in the order they are written, so a condition cannot read one declared after it: b is x in every member, and the condition held in none.",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"a\"><gen if=\"b == 'x'\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"2\"/></sequence><sequence name=\"b\"><gen type=\"text\" value=\"x\"/></sequence></pool></env><block><line><data>x</data></line></block></tdc>",
-      "expected": []
+      "expected": ["error TDC308 1:103"]
     },
     {
       "name": "compute-beside-a-gen-is-one-refusal",

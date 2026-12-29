@@ -399,11 +399,11 @@
       "expected": ["error TDC222 1:40", "error TDC317 1:51"]
     },
     {
-      "name": "a-per-row-pool-member-may-read-a-later-sibling",
-      "demonstrates": "",
-      "description": "The members of a per-row pool are built together for the row, so a condition may read one declared after it.",
+      "name": "a-per-row-pool-member-may-not-read-a-later-sibling",
+      "demonstrates": "TDC308",
+      "description": "The members of a per-row pool are built in the order they are written, so a condition cannot read one declared after it.",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"a\"><gen if=\"b == 'x'\" type=\"text\" value=\"1\"/><gen type=\"text\" value=\"2\"/></sequence><sequence name=\"b\"><gen type=\"text\" value=\"x\"/></sequence></pool></env><block><line><data>x</data></line></block></tdc>",
-      "expected": []
+      "expected": ["error TDC308 1:103"]
     },
     {
       "name": "an-anomaly-flag-on-an-unnamed-sequence",
