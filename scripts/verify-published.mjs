@@ -56,6 +56,7 @@ import {
   mkdtempSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -267,7 +268,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 const sha = (text) => createHash("sha256").update(text).digest("hex");
 const short = (text) => text.split("\n")[0].trim().slice(0, 160);
 
-const work = mkdtempSync(join(tmpdir(), "tdcv2-published-"));
+// The real path: on macOS the temporary folder is behind a link, and `dotnet` handed one path
+// while it finds the other loses the packages it restored.
+const work = realpathSync(mkdtempSync(join(tmpdir(), "tdcv2-published-")));
 writeFileSync(join(work, "demo.tdc"), DEMO);
 /** Relative, so that a shell on the way (npx on Windows) has nothing in it to misread. */
 const config = "../demo.tdc";

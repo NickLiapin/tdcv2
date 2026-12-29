@@ -32,7 +32,9 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 /** What the refusal has to name: the missing tool, and the command that needs it. */
 const REFUSAL = ['Node.js', 'node scripts/generate-parsers.mjs --only'];
 
-const work = mkdtempSync(join(tmpdir(), 'tdc-source-'));
+// The real path: on macOS the temporary folder is behind a link, and `dotnet` handed one path
+// while it finds the other loses the packages it restored.
+const work = realpathSync(mkdtempSync(join(tmpdir(), 'tdc-source-')));
 const config = join(work, 'probe.tdc');
 writeFileSync(config, CONFIG);
 
