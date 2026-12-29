@@ -21,12 +21,18 @@ jobs:
         include:
           - what: typescript
             run: npm ci && npm --workspace typescript test
-          - what: python
-            run: cd python && python -m pip install -q -e ".[dev]" && python -m pytest -q -x --maxfail=400 --tb=line
+          - what: python 1
+            run: cd python && python -m pip install -q -e ".[dev]" && python ../scripts/windows-python-part.py 1
+          - what: python 2
+            run: cd python && python -m pip install -q -e ".[dev]" && python ../scripts/windows-python-part.py 2
+          - what: python 3
+            run: cd python && python -m pip install -q -e ".[dev]" && python ../scripts/windows-python-part.py 3
+          - what: python 4
+            run: cd python && python -m pip install -q -e ".[dev]" && python ../scripts/windows-python-part.py 4
           - what: rust
             run: cd rust && cargo test --no-fail-fast
           - what: csharp
-            run: cd csharp && dotnet test --nologo -v q
+            run: cd csharp && dotnet test --nologo --logger "console;verbosity=normal"
           - what: java
             run: cd java && .\gradlew test --console=plain --continue
     steps:
@@ -48,3 +54,16 @@ jobs:
       - name: Test
         shell: cmd
         run: ${{ matrix.run }}
+      - name: What failed in Java
+        if: failure() && matrix.what == 'java'
+        shell: bash
+        run: |
+          python - <<'PY'
+          import glob, xml.etree.ElementTree as E
+          for f in glob.glob('java/build/test-results/test/*.xml'):
+              for case in E.parse(f).getroot().iter('testcase'):
+                  bad = case.find('failure')
+                  if bad is not None:
+                      print('@@', case.get('classname').split('.')[-1], case.get('name')[:110].encode('ascii', 'replace').decode())
+                      print('   ', (bad.get('message') or bad.text or '')[:700].encode('ascii', 'backslashreplace').decode())
+          PY

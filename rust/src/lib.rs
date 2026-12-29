@@ -18,6 +18,7 @@ pub mod distribution;
 pub mod engine;
 pub mod errors;
 pub mod expr;
+pub mod file_url;
 pub mod format;
 pub mod generators;
 pub mod human_bytes;

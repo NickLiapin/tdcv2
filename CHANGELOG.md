@@ -46,6 +46,13 @@ page — is tracked in that implementation's own changelog:
   `tdcv2 people.tdc > people.csv` and on `tdcv2 init` alike, and ended lines with `\r\n`. In Java
   and C#, `tdcv2 format a.tdc > b.tdc` wrote `?` for such letters. All of it is UTF-8 with `\n`
   now, as the rows of the other four and every file written with `-o` already were.
+- **Rust: `src="file:///…"` with a space or a non-Latin letter in the path** was not found: the
+  `%20` a URL writes them with was read as part of the name. On Windows the drive letter of such
+  a URL, and of a `--registry file:///C:/…`, is understood too.
+- **Java on Windows: a `?`, `:` or `*` in a pack address or a file name** ended in an
+  `InvalidPathException` instead of the error that says there is no such pack or file.
+- **Rust on Windows: no warning before a run that does not fit in memory.** `TDC200` and `TDC201`
+  could not tell how much memory there is, and said nothing.
 - **Python: `anomaly_flag` on a repeating column whose row drew no values** printed `false` on
   the streaming engines, where the other four print nothing. Values are unchanged.
 

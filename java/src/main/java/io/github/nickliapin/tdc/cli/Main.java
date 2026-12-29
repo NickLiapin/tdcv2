@@ -169,11 +169,20 @@ public final class Main {
         + "  then prints the command that runs the first one.\n";
   }
 
+  /** Whether there is such a file. A name the system does not allow is one that is not there. */
+  private static boolean exists(String file) {
+    try {
+      return java.nio.file.Files.exists(Path.of(file));
+    } catch (java.nio.file.InvalidPathException e) {
+      return false;
+    }
+  }
+
   private static int generate(Args.Options options) {
     // Checked here rather than left to the reader: this is the first error a newcomer can hit
     // and it used to be the worst one in the product — a bare "cannot read config" with no
     // code, no hint and no mention of the command that would have created something to run.
-    if (options.input() != null && !java.nio.file.Files.exists(java.nio.file.Path.of(options.input()))) {
+    if (options.input() != null && !exists(options.input())) {
       System.err.print(missingConfigMessage(options.input()));
       return 1;
     }
@@ -493,7 +502,7 @@ public final class Main {
       return 2;
     }
 
-    if (!java.nio.file.Files.exists(Path.of(files.get(0)))) {
+    if (!exists(files.get(0))) {
       System.err.print(missingConfigMessage(files.get(0)));
       return 1;
     }
@@ -562,11 +571,11 @@ public final class Main {
       return 2;
     }
 
-    Path path = Path.of(files.get(0));
-    if (!java.nio.file.Files.exists(path)) {
+    if (!exists(files.get(0))) {
       System.err.print(missingConfigMessage(files.get(0)));
       return 1;
     }
+    Path path = Path.of(files.get(0));
     String source;
     try {
       source = PlainText.of(java.nio.file.Files.readString(path));

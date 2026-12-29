@@ -219,3 +219,30 @@ fn a_source_nobody_can_read_says_so_by_name() {
     assert!(message.contains("cannot read"), "{message}");
     assert!(message.contains("nope.txt"), "{message}");
 }
+
+/// Whatever wrote the URL escaped the space and the Cyrillic, as a URL has to.
+#[test]
+fn a_file_url_names_the_file_its_escapes_spell() {
+    let dir = std::env::temp_dir().join(format!("tdcv2 мои данные {}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    std::fs::write(dir.join("n.txt"), "Аня\n").expect("write");
+    let escaped: String = dir
+        .join("n.txt")
+        .to_string_lossy()
+        .replace('\\', "/")
+        .bytes()
+        .map(|b| match b {
+            b'/' | b':' | b'.' | b'-' | b'_' => char::from(b).to_string(),
+            b if b.is_ascii_alphanumeric() => char::from(b).to_string(),
+            b => format!("%{b:02X}"),
+        })
+        .collect();
+    let url = format!("file:///{}", escaped.trim_start_matches('/'));
+    let rows = render(
+        &format!(r#"<sequence name="X"><gen type="file" src="{url}"/></sequence>{FILLER}"#),
+        1,
+        "2",
+    );
+    std::fs::remove_dir_all(&dir).expect("clean up");
+    assert_eq!(rows, Ok(vec!["Аня|-".to_string()]));
+}

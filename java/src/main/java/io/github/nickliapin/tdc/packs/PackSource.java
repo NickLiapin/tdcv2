@@ -252,7 +252,22 @@ public interface PackSource {
 
     @Override
     public boolean has(String relativePath) {
-      return Files.exists(root.resolve(relativePath));
+      Path path = under(root, relativePath);
+      return path != null && Files.exists(path);
+    }
+
+    /**
+     * {@code name} under {@code folder}, or null when the system allows no file of that name.
+     *
+     * <p>The name comes from an address in a config, so it can hold anything, and Java throws on a
+     * {@code ?} or a {@code :} under Windows instead of answering that there is no such file.
+     */
+    private static Path under(Path folder, String name) {
+      try {
+        return folder.resolve(name);
+      } catch (java.nio.file.InvalidPathException e) {
+        return null;
+      }
     }
 
     @Override
@@ -299,19 +314,21 @@ public interface PackSource {
 
     @Override
     public boolean hasTopLevel(String name) {
-      return Files.isDirectory(root.resolve(name));
+      Path path = under(root, name);
+      return path != null && Files.isDirectory(path);
     }
 
     @Override
     public boolean hasCountry(String name) {
-      return Files.isDirectory(root.resolve("countries").resolve(name));
+      Path path = under(root.resolve("countries"), name);
+      return path != null && Files.isDirectory(path);
     }
 
     @Override
     public String locate(String relativePath) {
       // Absolute, so that a complaint names one file wherever it is read.
-      Path path = root.resolve(relativePath);
-      return Files.isRegularFile(path) ? path.toAbsolutePath().normalize().toString() : null;
+      Path path = under(root, relativePath);
+      return path != null && Files.isRegularFile(path) ? path.toAbsolutePath().normalize().toString() : null;
     }
 
     @Override
