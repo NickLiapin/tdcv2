@@ -76,5 +76,5 @@ jobs:
           java-version: "17"
       - if: matrix.what == 'rust'
         uses: dtolnay/rust-toolchain@1.82
-      - name: Clone, build and run it
+      - name: Clone, build, and take the first steps
         run: node scripts/verify-source-install.mjs --only ${{ matrix.what }}

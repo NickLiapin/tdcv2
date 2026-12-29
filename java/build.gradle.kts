@@ -188,6 +188,9 @@ tasks.jar {
 }
 
 tasks.withType<JavaCompile>().configureEach {
+    // Before Java 18 the compiler reads sources in the system's encoding: on Windows that was
+    // windows-1252, and the month names in DateLocales.java stopped the build.
+    options.encoding = "UTF-8"
     options.release = 17
     // -Werror is deliberately absent: this compiles ANTLR's generated sources too, and their
     // warnings are not ours to fix.

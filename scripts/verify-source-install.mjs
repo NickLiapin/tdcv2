@@ -19,16 +19,15 @@
  *   node scripts/verify-source-install.mjs --only python,csharp
  */
 
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { CONFIG, EXPECTED } from './install-probe.mjs';
+import { attempt, CONFIG, EXPECTED, firstSteps, run, venv, WINDOWS } from './install-probe.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const WINDOWS = process.platform === 'win32';
 
 /** What the refusal has to name: the missing tool, and the command that needs it. */
 const REFUSAL = ['Node.js', 'node scripts/generate-parsers.mjs --only'];
@@ -37,33 +36,6 @@ const work = mkdtempSync(join(tmpdir(), 'tdc-source-'));
 const config = join(work, 'probe.tdc');
 writeFileSync(config, CONFIG);
 
-/** Run to completion, whatever the outcome. */
-function attempt(command, args, cwd, env = process.env) {
-  return new Promise((resolve) => {
-    // npm and gradlew are batch files on Windows, and Node starts those through a shell only.
-    const shell = WINDOWS && /^(npm|\.\\gradlew)$/.test(command);
-    const child = spawn(command, args, { cwd, env, shell, stdio: ['ignore', 'pipe', 'pipe'] });
-    let stdout = '';
-    let output = '';
-    child.stdout.on('data', (chunk) => {
-      stdout += chunk;
-      output += chunk;
-    });
-    child.stderr.on('data', (chunk) => (output += chunk));
-    child.on('error', (e) => resolve({ ok: false, stdout, output: output + e.message }));
-    child.on('close', (code) => resolve({ ok: code === 0, stdout, output }));
-  });
-}
-
-async function run(command, args, cwd) {
-  const r = await attempt(command, args, cwd);
-  if (!r.ok) {
-    const tail = r.output.trim().split('\n').slice(-15).join('\n');
-    throw new Error(`${[command, ...args].join(' ')}\n${tail}`);
-  }
-  return r.stdout;
-}
-
 /** A clone of its own for every scenario: an install leaves the parser behind it. */
 function cloneInto(name) {
   const dir = join(work, name);
@@ -71,14 +43,6 @@ function cloneInto(name) {
   const from = pathToFileURL(ROOT).href;
   execFileSync('git', ['clone', '--quiet', '--depth', '1', from, dir], { stdio: 'pipe' });
   return dir;
-}
-
-function expectNames(printed) {
-  // The last three lines: a first `dotnet run` prints the compiler's warnings above them.
-  const names = printed.trim().split(/\r?\n/).slice(-3).join(' ');
-  if (names !== EXPECTED) {
-    throw new Error(`printed ${JSON.stringify(names)}, expected ${JSON.stringify(EXPECTED)}`);
-  }
 }
 
 function expectRefusal(result) {
@@ -91,13 +55,6 @@ function expectRefusal(result) {
       throw new Error(`the refusal does not say ${JSON.stringify(phrase)}:\n${tail}`);
     }
   }
-}
-
-async function venv(name) {
-  const dir = join(work, `${name}-venv`);
-  await run(WINDOWS ? 'python' : 'python3', ['-m', 'venv', dir], work);
-  const bin = join(dir, WINDOWS ? 'Scripts' : 'bin');
-  return { bin, python: join(bin, 'python') };
 }
 
 /** The environment with one folder on the PATH beside the system shell, and no Node.js. */
@@ -122,9 +79,9 @@ function folderOf(command) {
 
 async function python(name, args) {
   const clone = cloneInto(name);
-  const { bin, python: exe } = await venv(name);
+  const { bin, python: exe } = await venv(join(work, `${name}-venv`));
   await run(exe, ['-m', 'pip', 'install', '--quiet', ...args], join(clone, 'python'));
-  expectNames(await run(join(bin, 'tdcv2'), [config], work));
+  await firstSteps(join(bin, 'tdcv2'), [], join(work, `${name}-steps`));
 }
 
 const SCENARIOS = [
@@ -135,10 +92,13 @@ const SCENARIOS = [
       const cwd = cloneInto('ts');
       await run('npm', ['ci'], cwd);
       await run('npm', ['--workspace', 'typescript', 'run', 'build'], cwd);
-      const cli = join('typescript', 'dist', 'cli', 'main.js');
+      const cli = join(cwd, 'typescript', 'dist', 'cli', 'main.js');
       await run('node', [cli, 'data/examples/01-starter.tdc'], cwd);
-      expectNames(await run('node', [cli, config], cwd));
-      if (!WINDOWS) expectNames(await run('./run', [config], cwd));
+      await firstSteps('node', [cli], join(work, 'ts-steps'));
+      if (!WINDOWS) {
+        const shown = await run('./run', [config], cwd);
+        if (!shown.endsWith(EXPECTED)) throw new Error(`./run printed ${JSON.stringify(shown)}`);
+      }
     },
   ],
   [
@@ -160,7 +120,7 @@ const SCENARIOS = [
       await run(WINDOWS ? '.\\gradlew' : './gradlew', ['cliJar', '--console=plain'], cwd);
       const libs = join(cwd, 'build', 'libs');
       const jar = readdirSync(libs).find((f) => f.endsWith('-cli.jar'));
-      expectNames(await run('java', ['-jar', join(libs, jar), config], work));
+      await firstSteps('java', ['-jar', join(libs, jar)], join(work, 'java-steps'));
     },
   ],
   [
@@ -169,7 +129,7 @@ const SCENARIOS = [
     async () => {
       const cwd = join(cloneInto('rust'), 'rust');
       await run('cargo', ['build', '--release'], cwd);
-      expectNames(await run(join(cwd, 'target', 'release', 'tdcv2'), [config], work));
+      await firstSteps(join(cwd, 'target', 'release', 'tdcv2'), [], join(work, 'rust-steps'));
     },
   ],
   ['python', 'pip install -e .', () => python('py-editable', ['-e', '.'])],
@@ -179,9 +139,9 @@ const SCENARIOS = [
     'pip install -e . without Node.js',
     async () => {
       const clone = cloneInto('py-no-node');
-      const { bin, python: exe } = await venv('py-no-node');
+      const { bin, python: exe } = await venv(join(work, 'py-no-node-venv'));
       const args = ['-m', 'pip', 'install', '-e', '.'];
-      expectRefusal(await attempt(exe, args, join(clone, 'python'), onlyOnPath(bin)));
+      expectRefusal(await attempt(exe, args, { cwd: join(clone, 'python'), env: onlyOnPath(bin) }));
     },
   ],
   [
@@ -189,8 +149,10 @@ const SCENARIOS = [
     'dotnet run',
     async () => {
       const cwd = join(cloneInto('cs-run'), 'csharp');
-      const args = ['run', '--project', 'Tdcv2.Cli.Tool', '--', config];
-      expectNames(await run('dotnet', args, cwd));
+      const args = ['run', '--project', join(cwd, 'Tdcv2.Cli.Tool'), '--'];
+      // The first one builds, and prints the compiler's warnings above the data.
+      await run('dotnet', [...args, config], cwd);
+      await firstSteps('dotnet', args, join(work, 'cs-steps'));
     },
   ],
   [
@@ -199,7 +161,7 @@ const SCENARIOS = [
     async () => {
       const cwd = join(cloneInto('cs-no-node'), 'csharp');
       const env = onlyOnPath(folderOf('dotnet'));
-      expectRefusal(await attempt('dotnet', ['build', 'Tdcv2', '--nologo'], cwd, env));
+      expectRefusal(await attempt('dotnet', ['build', 'Tdcv2', '--nologo'], { cwd, env }));
     },
   ],
 ];

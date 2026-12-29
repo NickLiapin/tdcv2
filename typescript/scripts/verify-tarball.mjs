@@ -68,31 +68,25 @@ try {
   writeFileSync(
     join(probe, 'probe.mjs'),
     `import { TDC } from 'tdcv2';\n` +
-      `console.log(new TDC({ configString: ${JSON.stringify(CONFIG)} }).toString().trim());\n`,
+      `process.stdout.write(new TDC({ configString: ${JSON.stringify(CONFIG)} }).toString());\n`,
   );
-  const printed = execFileSync('node', ['probe.mjs'], { cwd: probe, encoding: 'utf8' })
-    .trim()
-    .split('\n')
-    .join(' ');
+  const printed = execFileSync('node', ['probe.mjs'], { cwd: probe, encoding: 'utf8' });
   if (printed !== EXPECTED) {
     throw new Error(
       `the library printed ${JSON.stringify(printed)}, expected ${JSON.stringify(EXPECTED)}`,
     );
   }
-  console.log(`  library           ${printed}`);
+  console.log(`  library           ${JSON.stringify(printed)}`);
 
   const cfg = join(probe, 'probe.tdc');
   writeFileSync(cfg, CONFIG);
   const cli = execFileSync(join(probe, 'node_modules', '.bin', 'tdcv2'), [cfg], {
     encoding: 'utf8',
-  })
-    .trim()
-    .split('\n')
-    .join(' ');
+  });
   if (cli !== EXPECTED) {
     throw new Error(`the CLI printed ${JSON.stringify(cli)}, expected ${JSON.stringify(EXPECTED)}`);
   }
-  console.log(`  command line      ${cli}`);
+  console.log(`  command line      ${JSON.stringify(cli)}`);
   ok = true;
 } catch (e) {
   console.error(`\n  ${e.message}`);

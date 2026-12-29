@@ -162,16 +162,13 @@ try {
   writeFileSync(cfg, CONFIG);
   const printed = execFileSync(join(probe, "bin", "tdcv2"), [cfg], {
     encoding: "utf8",
-  })
-    .trim()
-    .split("\n")
-    .join(" ");
+  });
   if (printed !== EXPECTED) {
     throw new Error(
       `the CLI printed ${JSON.stringify(printed)}, expected ${JSON.stringify(EXPECTED)}`,
     );
   }
-  console.log(`  generates         ${printed}`);
+  console.log(`  generates         ${JSON.stringify(printed)}`);
   ok = true;
 } catch (e) {
   console.error(`\n  ${e.message}`);

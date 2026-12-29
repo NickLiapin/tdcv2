@@ -17,5 +17,5 @@ const probe = (await import(
 
 it('the install checks expect what the engine prints', () => {
   const printed = new TDC({ configString: probe.CONFIG }).toString();
-  expect(printed.trim().split('\n').join(' ')).toBe(probe.EXPECTED);
+  expect(printed).toBe(probe.EXPECTED);
 });
