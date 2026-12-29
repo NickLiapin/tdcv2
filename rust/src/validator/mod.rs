@@ -456,6 +456,37 @@ fn group_column(pool: &Element) -> Option<&str> {
     (pool.attr("renew").is_none() && !per.is_empty() && per != "row").then_some(per)
 }
 
+/// Every `<gen>` inside an element, at any depth.
+fn gens_within(element: &Element) -> Vec<&Element> {
+    let mut out = Vec::new();
+    for child in &element.children {
+        if is_gen(child) {
+            out.push(child);
+        }
+        out.extend(gens_within(child));
+    }
+    out
+}
+
+/// The `format=` of the date column `name`, when it leaves out the year or a part of the date.
+fn half_printed_date<'a>(env: &'a Element, name: &str) -> Option<&'a str> {
+    let sequence = env.children.iter().find(|child| {
+        child.kind == Kind::OpenClose
+            && child.name == "sequence"
+            && child.attr_value("name").map(str::trim) == Some(name)
+    })?;
+    // A value put together from several parts is text, and is read as text.
+    let gens = gens_within(sequence);
+    let [gen] = gens.as_slice() else {
+        return None;
+    };
+    let format = gen.attr_value("format").unwrap_or("").trim();
+    let half = gen.attr_value("type") == Some("date")
+        && !format.is_empty()
+        && date::format::printed_parts(format) == 0;
+    (half && !has_data_literal(sequence)).then_some(format)
+}
+
 /// Is this a counter's `type=`?
 fn is_counter_type(gen_type: Option<&str>) -> bool {
     matches!(gen_type, Some("increment" | "decrement"))
@@ -1462,7 +1493,7 @@ impl Validator {
                     self.current_pool = None;
                     let row_columns = self.declared_above_listing();
                     run_facts = self.name_facts.clone();
-                    self.open_row_pool(declaration.element, &row_columns);
+                    self.open_row_pool(env, declaration.element, &row_columns);
                     self.open_pool(declaration.element, &pools_above);
                     continue;
                 }
@@ -1941,7 +1972,7 @@ impl Validator {
 
     /// Where a pool with a lifetime opens in the walk: its `per=`, `renew=` and `count=`, and its
     /// members' names against the row's columns declared above it.
-    fn open_row_pool(&mut self, pool: &Element, declared: &[String]) {
+    fn open_row_pool(&mut self, env: &Element, pool: &Element, declared: &[String]) {
         let pool_name = pool.attr_value("name").unwrap_or("").to_string();
         let row_columns = visible_row_columns(pool, declared);
         // A renew= condition decides which table a row gets, so it may read only what is built
@@ -1977,9 +2008,43 @@ impl Validator {
                 member.at("name"),
             );
         }
+        self.check_measured_key(env, pool);
         // Its lifetime is read with the pool's own attributes, in `check_pool`.
         self.row_columns = Some(row_columns);
         self.read_key_as_printed(pool);
+    }
+
+    /// TDC240: a member of a `per="Day"` pool measures a date from a Day that prints no whole date.
+    ///
+    /// The rows of one Day share the table because they print the same Day, so the members measure
+    /// from what it prints. `DD.MM` prints alike on the same day of two years, and there is no one
+    /// date behind it.
+    fn check_measured_key(&mut self, env: &Element, pool: &Element) {
+        let Some(per) = group_column(pool) else {
+            return;
+        };
+        let Some(format) = half_printed_date(env, per) else {
+            return;
+        };
+        for gen in pool_member_nodes(pool).into_iter().flat_map(gens_within) {
+            if gen.attr_value("type") != Some("date")
+                || gen.attr_value("of").map(str::trim) != Some(per)
+            {
+                continue;
+            }
+            self.error(
+                "TDC240",
+                format!(
+                    "of=\"{per}\" measures from a date that format=\"{format}\" does not print whole"
+                ),
+                &format!(
+                    "Every row that prints the same {per} shares this pool's table, so a member \
+                     measures from what {per} prints. Print the year in four digits, the month and \
+                     the day: format=\"YYYY-MM-DD\"."
+                ),
+                gen.at("of"),
+            );
+        }
     }
 
     /// Inside a `per="Day"` pool `parent="Day.…"` is asked about the Day the rows share, which is

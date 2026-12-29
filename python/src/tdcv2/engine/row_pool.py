@@ -174,6 +174,7 @@ class RowPoolAccess:
         "_dates",
         "_instants_of",
         "_lists",
+        "_printed",
         "_read",
         "_seed",
         "_spec",
@@ -203,6 +204,8 @@ class RowPoolAccess:
         self._instants_of = instants_of
         self._lists = lists
         self._dates = dates
+        #: What of a column's instant the members may know: all of it, unless many rows share them.
+        self._printed: Callable[[date_offset_gen.Instant], date_offset_gen.Instant] | None = None
         self._build = build
         self._built: list[pool_mod.PoolTable] | None = None
         self._cached_row = -1
@@ -260,7 +263,8 @@ class RowPoolAccess:
                 # again.
                 kept = self._instants_of(name) if name in self._dates.read else None
                 if kept is not None:
-                    instants[name] = date_offset_gen.instant_at(kept, row)
+                    drawn = date_offset_gen.instant_at(kept, row)
+                    instants[name] = self._printed(drawn) if self._printed else drawn
         lists: dict[str, Callable[[int], list[str]]] = {}
         for name in self._above:
             items = self._lists.get(name)

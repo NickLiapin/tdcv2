@@ -77,6 +77,13 @@
       "description": "Inside a per=\"K\" pool parent=\"K.U\" is about the K the rows share, which is the one they print, so it is no mistake there. Inside a per-row pool it is: parent= asks what K drew.",
       "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"K\"><gen type=\"text\" value=\"u,v\" case=\"upper\"/></sequence><pool name=\"S\" count=\"1\" per=\"K\"><sequence name=\"c\" parent=\"K.U\"><gen type=\"text\" value=\"hit\"/></sequence></pool><pool name=\"Q\" count=\"1\" per=\"row\"><sequence name=\"d\" parent=\"K.U\"><gen type=\"text\" value=\"hit\"/></sequence></pool></env><block><line><data>${{S.c}}${{Q.d}}</data></line></block></tdc>",
       "expected": ["warning TDC216 1:288"]
+    },
+    {
+      "name": "a-member-cannot-measure-from-a-day-printed-without-its-year",
+      "demonstrates": "TDC240",
+      "description": "The rows of one Day share a table because they print the same Day, and DD.MM prints alike in two different years: there is no one date to measure from.",
+      "config": "<tdc><env count=\"8\" seed=\"s\" local=\"en\"><sequence name=\"Day\"><gen type=\"date\" from=\"2024-01-31T00:00\" to=\"2024-02-01T23:59\" format=\"DD.MM\"/></sequence><pool name=\"Shift\" per=\"Day\" count=\"1\"><sequence name=\"starts\"><gen type=\"date\" of=\"Day\" plus=\"8h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></pool></env><block><line><data>${{Day}} | ${{Shift.starts}}</data></line></block></tdc>",
+      "expected": ["error TDC240 1:235"]
     }
   ]
 }

@@ -153,6 +153,7 @@ import { checkRootRegexMaxLength } from './regex-max-length.js';
 import { runPendingCaseData } from './data-refs.js';
 import { checkBlock, checkFixtures } from './block.js';
 import {
+  checkMeasuredKey,
   checkRowPoolFieldNames,
   collectRowPools,
   isRowPoolNode,
@@ -668,6 +669,7 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
         ctx.rememberBuildCondition(renewAttr, renew);
       }
       checkRowPoolFieldNames(k.node, rowColumns, ctx.diagnostics);
+      checkMeasuredKey(envEl, k.node, ctx.diagnostics);
       const leavePool = enterPool(ctx, poolAttrs, rowColumns);
       checkPoolDeclaration(
         k.node,

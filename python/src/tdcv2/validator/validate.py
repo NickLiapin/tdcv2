@@ -1917,7 +1917,7 @@ class _Validator:
                     run_facts = self._name_facts()
                     if open_el.row:
                         row_columns = _visible_row_columns(_attrs(pool.attr()), declared)
-                        self._enter_row_pool(pool, row_columns)
+                        self._enter_row_pool(env, pool, row_columns)
                     else:
                         self._check_pool(pool)
                         self._know_names((set(), self.pool_references, {}, {}))
@@ -3069,7 +3069,7 @@ class _Validator:
             found[name] = _RowPoolInfo(fields, frozenset(list_fields.get(name, ())), group)
         return found
 
-    def _enter_row_pool(self, pool, row_columns: list[str]) -> None:
+    def _enter_row_pool(self, env, pool, row_columns: list[str]) -> None:
         """A per-row pool, reached by the walk: built inside a row rather than before the run.
 
         Its members may read the row's columns declared above it — so a name that is both a
@@ -3102,6 +3102,7 @@ class _Validator:
                 line,
                 column,
             )
+        self._check_measured_key(env, pool)
         self._read_key_as_printed(attrs)
         self._check_pool(pool, row_columns)
         self.row_pool_columns[pool_name] = row_columns
@@ -3127,6 +3128,34 @@ class _Validator:
     def _know_names(self, facts: tuple) -> None:
         """Puts :meth:`_name_facts` in force, as a pool begins and when it ends."""
         self.valueless_names, self.pool_references, self.finite_values, self.drawn_values = facts
+
+    def _check_measured_key(self, env, pool) -> None:
+        """TDC240: a member of a ``per="Day"`` pool measures a date from a Day that prints no whole
+        date.
+
+        The rows of one Day share the table because they print the same Day, so the members measure
+        from what it prints. ``DD.MM`` prints alike on the same day of two years, and there is no
+        one date behind it.
+        """
+        per = _group_column(_attrs(pool.attr()))
+        fmt = None if per is None else _half_printed_date(env, per)
+        if fmt is None:
+            return
+        for member in _pool_member_nodes(pool):
+            for gen in _gens_within(member):
+                attrs = _attrs(gen.attr())
+                if attrs.get("type") != "date" or (attrs.get("of") or "").strip() != per:
+                    continue
+                line, column = _at(gen, "of")
+                self._error(
+                    "TDC240",
+                    f'of="{per}" measures from a date that format="{fmt}" does not print whole',
+                    f"Every row that prints the same {per} shares this pool's table, so a member "
+                    f"measures from what {per} prints. Print the year in four digits, the month "
+                    'and the day: format="YYYY-MM-DD".',
+                    line,
+                    column,
+                )
 
     def _read_key_as_printed(self, attrs: dict[str, str]) -> None:
         """Inside a ``per="Day"`` pool ``parent="Day.…"`` is asked about the Day the rows share,
@@ -9959,6 +9988,37 @@ def _is_self_closing_sequence(child) -> bool:
 def _is_row_pool(node) -> bool:
     """A ``<pool>`` element that declares how long it lives — ``per=`` or ``renew=``."""
     return declares_lifetime(_attrs(node.attr()))
+
+
+def _gens_within(element) -> list:
+    """Every ``<gen>`` inside an element, at any depth."""
+    out: list = []
+    for child in _child_elements(element):
+        if _element_name(child) == "gen":
+            out.append(child)
+        if hasattr(child, "content"):
+            out.extend(_gens_within(child))
+    return out
+
+
+def _half_printed_date(env, name: str) -> str | None:
+    """The ``format=`` of the date column ``name``, when it leaves out the year or a part of the
+    date."""
+    for child in _elements(env):
+        seq = child.openCloseElement()
+        if seq is None or seq.name.text != "sequence":
+            continue
+        if (_attrs(seq.attr()).get("name") or "").strip() != name:
+            continue
+        # A value put together from several parts is text, and is read as text.
+        gens = _gens_within(seq)
+        if len(gens) != 1 or _has_data_literal(seq):
+            return None
+        attrs = _attrs(gens[0].attr())
+        fmt = (attrs.get("format") or "").strip()
+        half = attrs.get("type") == "date" and fmt and date_formatter.printed_parts(fmt) == 0
+        return fmt if half else None
+    return None
 
 
 def _group_column(attrs: dict[str, str]) -> str | None:

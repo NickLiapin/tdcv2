@@ -251,6 +251,69 @@ _CLOCK_TOKENS = frozenset(("HH", "H", "ss", "s", "SSS"))
 _DATE_ONLY_NAMED = frozenset(("L", "LL", "ISO"))
 
 
+# The part of a date each token prints: 1 the year, 2 the month, 3 the day, 4 the hour, 5 the
+# minute, 6 the second, 7 the millisecond. A two-digit year names no year, and a weekday no date.
+_TOKEN_PART = {
+    "YYYY": 1,
+    "MMMM": 2,
+    "MMM": 2,
+    "MM": 2,
+    "M": 2,
+    "DD": 3,
+    "D": 3,
+    "HH": 4,
+    "H": 4,
+    "mm": 5,
+    "m": 5,
+    "ss": 6,
+    "s": 6,
+    "SSS": 7,
+}
+
+
+def printed_parts(fmt: str) -> int:
+    """How much of a date ``fmt`` prints: 1 for the year alone, 2 for the year and the month, 3
+    for a whole day, up to 7 for milliseconds.
+
+    0 when what it prints does not name one moment, because a part is left out above one that is
+    there: ``DD.MM`` could be a day of any year. Every locale's ``L`` and ``LL`` print a whole day
+    and its ``LLL`` and ``LLLL`` the hour and the minute too, so the answer is the same in any
+    language.
+    """
+    printed: set[int] = set()
+    i = 0
+    while i < len(fmt):
+        if fmt[i] == "[":
+            end = fmt.find("]", i + 1)
+            if end < 0:
+                return 0
+            i = end + 1
+            continue
+        named = next((n for n in NAMED_FORMATS if fmt.startswith(n, i)), None)
+        if named is not None:
+            up_to = 3 if named in _DATE_ONLY_NAMED else 6 if named == "ISO_TIME" else 5
+            printed.update(range(1, up_to + 1))
+            i += len(named)
+            continue
+        token = next((tk for tk in TOKENS if fmt.startswith(tk, i)), None)
+        if token is None:
+            i += 1
+            continue
+        if token in _TOKEN_PART:
+            printed.add(_TOKEN_PART[token])
+        i += len(token)
+    finest = max(printed, default=0)
+    return finest if len(printed) == finest else 0
+
+
+def keep_parts(value: PlainDateTime, parts: int) -> PlainDateTime:
+    """``value`` with every part after the first ``parts`` at its start: what a cell printing them
+    says."""
+    whole = (value.year, value.month, value.day, value.hour, value.minute, value.second)
+    kept = [v if i < parts else (1 if i < 3 else 0) for i, v in enumerate(whole)]
+    return PlainDateTime(*kept, value.millisecond if parts >= 7 else 0)
+
+
 # The named formats, longest first — the order they have to be tried in. `LLLL` before
 # `LLL` before `LL` before `L`, and `ISO_TIME` before `ISO`, or a longer name is read as a
 # shorter one followed by letters nobody asked for.

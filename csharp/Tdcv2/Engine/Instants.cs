@@ -1,3 +1,4 @@
+using Tdcv2.Date;
 using Tdcv2.Generators;
 using Tdcv2.Model;
 using Tdcv2.Sequence;
@@ -113,6 +114,111 @@ internal static class Instants
         }
 
         return sources;
+    }
+
+    /// <summary>
+    /// The <c>&lt;gen&gt;</c>s one of which makes the whole value of <paramref name="column"/>, a
+    /// sequence or a field of one.
+    /// </summary>
+    private static List<Gen> ValueGens(IEnumerable<SequenceSpec> specs, string column)
+    {
+        var gens = new List<Gen>();
+        void AddCase(Case c)
+        {
+            foreach (CasePart part in c.Parts)
+            {
+                if (part.Gen is not null)
+                {
+                    gens.Add(part.Gen);
+                }
+                else if (part.Mix is not null)
+                {
+                    foreach (Case inner in part.Mix.Cases)
+                    {
+                        AddCase(inner);
+                    }
+                }
+                else if (part.SwitchSpec is not null)
+                {
+                    AddSwitch(part.SwitchSpec);
+                }
+            }
+        }
+
+        void AddSwitch(Switch sw)
+        {
+            foreach (SwitchEntry entry in sw.Entries)
+            {
+                AddCase(entry.Value);
+            }
+
+            if (sw.Fallback is not null)
+            {
+                AddCase(sw.Fallback);
+            }
+        }
+
+        foreach (SequenceSpec spec in specs)
+        {
+            if (spec.Name == column)
+            {
+                if (spec.Gen is not null)
+                {
+                    gens.Add(spec.Gen);
+                }
+
+                gens.AddRange((spec.Branches ?? Array.Empty<Branch>()).Select(b => b.Gen));
+                foreach (Case c in spec.Mix?.Cases ?? Array.Empty<Case>())
+                {
+                    AddCase(c);
+                }
+
+                if (spec.SwitchSpec is not null)
+                {
+                    AddSwitch(spec.SwitchSpec);
+                }
+            }
+
+            IEnumerable<Field> fields = (spec.Fields ?? Array.Empty<Field>())
+                .Concat((spec.Items ?? Array.Empty<Item>()).Select(i => i.Field).OfType<Field>());
+            gens.AddRange(fields.Where(f => $"{spec.Name}.{f.Name}" == column).Select(f => f.Gen));
+        }
+
+        return gens;
+    }
+
+    /// <summary>
+    /// The date a <c>per="Day"</c> pool's members measure from: the one <paramref name="column"/>
+    /// prints, and nothing it does not.
+    /// </summary>
+    /// <remarks>
+    /// Its rows share a table because they print the same Day, and each drew a time of its own that
+    /// the cell does not show; measured from that, the table would be the first row's to ask. With
+    /// <c>format="YYYY-MM-DD"</c> that is midnight, with <c>format="YYYY-MM"</c> the first of the
+    /// month. A cell whose format is not known here, a pack's, or names no one day, is read as text.
+    /// </remarks>
+    internal static Func<long?, long?> Printed(IEnumerable<SequenceSpec> specs, string column)
+    {
+        var parts = new HashSet<int>();
+        foreach (Gen gen in ValueGens(specs, column))
+        {
+            // A word or a line of a file has no instant to cut; a pack's or another pool's date has
+            // one, and a format this column does not say.
+            if (gen.Type == "date")
+            {
+                string format = (gen.Attrs.GetValueOrDefault("format") ?? "").Trim();
+                parts.Add(DateFormatter.PrintedParts(format.Length == 0 ? "L" : format));
+            }
+            else if (gen.Type is "template" or "pool")
+            {
+                parts.Add(0);
+            }
+        }
+
+        int only = parts.Count == 1 ? parts.First() : 0;
+        return drawn => drawn is null or NoDate ? drawn
+            : only == 0 ? null
+            : Calendar.ToEpochMillis(Calendar.FromEpochMillis(drawn.Value).KeepParts(only));
     }
 
     /// <summary>

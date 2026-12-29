@@ -93,6 +93,77 @@
         "  stock 12 SKU-100",
         "6 restock"
       ]
+    },
+    {
+      "name": "a-member-measures-from-the-day-the-rows-print",
+      "description": "Day draws a time of day it does not print. The rows of one day share a table, so its members measure from midnight, the date they all print, and not from the hidden time of whichever row built the table.",
+      "config": "<tdc><env count=\"8\" seed=\"s\" local=\"en\"><sequence name=\"Day\"><gen type=\"date\" from=\"2024-01-31T00:00\" to=\"2024-02-01T23:59\" format=\"YYYY-MM-DD\"/></sequence><pool name=\"Shift\" per=\"Day\" count=\"1\"><sequence name=\"starts\"><gen type=\"date\" of=\"Day\" plus=\"8h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></pool></env><block><line><data>${{Day}} | ${{Shift.starts}}</data></line></block></tdc>",
+      "expected": [
+        "2024-02-01 | 2024-02-01 08:00",
+        "2024-02-01 | 2024-02-01 08:00",
+        "2024-02-01 | 2024-02-01 08:00",
+        "2024-02-01 | 2024-02-01 08:00",
+        "2024-02-01 | 2024-02-01 08:00",
+        "2024-02-01 | 2024-02-01 08:00",
+        "2024-01-31 | 2024-01-31 08:00",
+        "2024-01-31 | 2024-01-31 08:00"
+      ]
+    },
+    {
+      "name": "a-member-measures-from-the-printed-day-in-memory",
+      "description": "The same config on the in-memory engine.",
+      "config": "<tdc><env count=\"8\" seed=\"s\" local=\"en\" mode=\"memory\"><sequence name=\"Day\"><gen type=\"date\" from=\"2024-01-31T00:00\" to=\"2024-02-01T23:59\" format=\"YYYY-MM-DD\"/></sequence><pool name=\"Shift\" per=\"Day\" count=\"1\"><sequence name=\"starts\"><gen type=\"date\" of=\"Day\" plus=\"8h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></pool></env><block><line><data>${{Day}} | ${{Shift.starts}}</data></line></block></tdc>",
+      "expected": [
+        "2024-02-01 | 2024-02-01 08:00",
+        "2024-02-01 | 2024-02-01 08:00",
+        "2024-02-01 | 2024-02-01 08:00",
+        "2024-02-01 | 2024-02-01 08:00",
+        "2024-02-01 | 2024-02-01 08:00",
+        "2024-02-01 | 2024-02-01 08:00",
+        "2024-01-31 | 2024-01-31 08:00",
+        "2024-01-31 | 2024-01-31 08:00"
+      ]
+    },
+    {
+      "name": "a-month-key-is-measured-from-its-first-day",
+      "description": "Day prints a month and a year, so the members of the month measure from its first day at midnight.",
+      "config": "<tdc><env count=\"8\" seed=\"s\" local=\"en\"><sequence name=\"Day\"><gen type=\"date\" from=\"2024-01-31T00:00\" to=\"2024-02-01T23:59\" format=\"MMMM YYYY\"/></sequence><pool name=\"Shift\" per=\"Day\" count=\"1\"><sequence name=\"starts\"><gen type=\"date\" of=\"Day\" plus=\"8h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></pool></env><block><line><data>${{Day}} | ${{Shift.starts}}</data></line></block></tdc>",
+      "expected": [
+        "February 2024 | 2024-02-01 08:00",
+        "February 2024 | 2024-02-01 08:00",
+        "February 2024 | 2024-02-01 08:00",
+        "February 2024 | 2024-02-01 08:00",
+        "February 2024 | 2024-02-01 08:00",
+        "February 2024 | 2024-02-01 08:00",
+        "January 2024 | 2024-01-01 08:00",
+        "January 2024 | 2024-01-01 08:00"
+      ]
+    },
+    {
+      "name": "a-key-printed-two-ways-is-measured-from-its-text",
+      "description": "Two branches print the key in two formats, one with the time and one without. Each group measures from exactly what its rows print.",
+      "config": "<tdc><env count=\"6\" seed=\"s\" local=\"en\"><sequence name=\"Late\"><gen type=\"text\" value=\"no,yes\" order=\"sequential\"/></sequence><sequence name=\"Day\"><gen if=\"Late == 'yes'\" type=\"date\" from=\"2024-01-31T20:00\" to=\"2024-01-31T23:59\" format=\"YYYY-MM-DDTHH:mm\"/><gen type=\"date\" from=\"2024-01-31T00:00\" to=\"2024-02-01T19:59\" format=\"YYYY-MM-DD\"/></sequence><pool name=\"Shift\" per=\"Day\" count=\"1\"><sequence name=\"starts\"><gen type=\"date\" of=\"Day\" plus=\"8h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></pool></env><block><line><data>${{Day}} | ${{Shift.starts}}</data></line></block></tdc>",
+      "expected": [
+        "2024-01-31 | 2024-01-31 08:00",
+        "2024-01-31T20:28 | 2024-02-01 04:28",
+        "2024-02-01 | 2024-02-01 08:00",
+        "2024-01-31T23:33 | 2024-02-01 07:33",
+        "2024-01-31 | 2024-01-31 08:00",
+        "2024-01-31T22:54 | 2024-02-01 06:54"
+      ]
+    },
+    {
+      "name": "a-composed-field-as-a-key-is-measured-as-printed",
+      "description": "The key is a named field inside a composed value, in a format nobody could parse back. The members still measure from midnight of the printed day.",
+      "config": "<tdc><env count=\"6\" seed=\"s\" local=\"en\"><sequence name=\"Visit\"><gen name=\"day\" type=\"date\" from=\"2024-01-31T00:00\" to=\"2024-02-01T23:59\" format=\"DD.MM.YYYY\"/><data>, room </data><gen type=\"number\" value=\"1..9\"/></sequence><pool name=\"Shift\" per=\"Visit.day\" count=\"1\"><sequence name=\"starts\"><gen type=\"date\" of=\"Visit.day\" plus=\"8h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></pool></env><block><line><data>${{Visit.day}}${{Visit}} | ${{Shift.starts}}</data></line></block></tdc>",
+      "expected": [
+        "31.01.2024, room 9 | 2024-01-31 08:00",
+        "31.01.2024, room 7 | 2024-01-31 08:00",
+        "31.01.2024, room 4 | 2024-01-31 08:00",
+        "01.02.2024, room 4 | 2024-02-01 08:00",
+        "31.01.2024, room 9 | 2024-01-31 08:00",
+        "01.02.2024, room 4 | 2024-02-01 08:00"
+      ]
     }
   ]
 }

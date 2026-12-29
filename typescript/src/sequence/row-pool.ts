@@ -112,13 +112,22 @@ export function buildRowPool(
  * A date some member measures from (`dated`) keeps its instant beside its text, so the member
  * measures from the value and not from whatever format the row printed it in. A list keeps its
  * elements, so a member that counts them counts the row's list and not one piece of text.
+ * `seen` is what of the instant the members may know: all of it, unless many rows share them.
  */
-export function outerColumn(seq: Sequence, row: number, size: number, dated: boolean): Sequence {
+export function outerColumn(
+  seq: Sequence,
+  row: number,
+  size: number,
+  dated: boolean,
+  seen: (drawn: CellInstant) => CellInstant = (drawn) => drawn,
+): Sequence {
   const items = seq.items?.(row);
   return {
     name: seq.name,
     values: new Array<string | undefined>(size).fill(sequenceValueAt(seq, row)),
-    ...(dated ? { instants: new Array<CellInstant>(size).fill(sequenceInstantAt(seq, row)) } : {}),
+    ...(dated
+      ? { instants: new Array<CellInstant>(size).fill(seen(sequenceInstantAt(seq, row))) }
+      : {}),
     ...(items ? { items: () => items } : {}),
   };
 }

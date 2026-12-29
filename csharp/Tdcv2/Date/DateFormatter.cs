@@ -273,6 +273,84 @@ public static class DateFormatter
         return minutes;
     }
 
+    /// <summary>
+    /// How much of a date <paramref name="format"/> prints: 1 for the year alone, 2 for the year and
+    /// the month, 3 for a whole day, then the hour, the minute, the second, and 7 for milliseconds.
+    /// </summary>
+    /// <remarks>
+    /// 0 when what it prints does not name one moment, because a part is left out above one that is
+    /// there: <c>DD.MM</c> could be a day of any year. A two-digit year names no year, and a weekday
+    /// no date. Every locale's <c>L</c> and <c>LL</c> print a whole day and its <c>LLL</c> and
+    /// <c>LLLL</c> the hour and the minute too, so the answer is the same in any language.
+    /// </remarks>
+    public static int PrintedParts(string format)
+    {
+        var printed = new bool[8];
+        int i = 0;
+        while (i < format.Length)
+        {
+            if (format[i] == '[')
+            {
+                int end = format.IndexOf(']', i + 1);
+                if (end < 0)
+                {
+                    return 0;
+                }
+
+                i = end + 1;
+                continue;
+            }
+
+            string? named = Match(NamedFormats, format, i);
+            if (named is not null)
+            {
+                int upTo = DateOnlyNamed.Contains(named) ? 3 : named == "ISO_TIME" ? 6 : 5;
+                Array.Fill(printed, true, 1, upTo);
+                i += named.Length;
+                continue;
+            }
+
+            string? token = Match(Tokens, format, i);
+            if (token is null)
+            {
+                i += 1;
+                continue;
+            }
+
+            printed[PartOf(token)] = true;
+            i += token.Length;
+        }
+
+        int finest = 7;
+        while (finest > 0 && !printed[finest])
+        {
+            finest--;
+        }
+
+        for (int part = 1; part <= finest; part++)
+        {
+            if (!printed[part])
+            {
+                return 0;
+            }
+        }
+
+        return finest;
+    }
+
+    /// <summary>The part of a date a token prints, 0 for one that prints none of them.</summary>
+    private static int PartOf(string token) => token switch
+    {
+        "YYYY" => 1,
+        "MMMM" or "MMM" or "MM" or "M" => 2,
+        "DD" or "D" => 3,
+        "HH" or "H" => 4,
+        "mm" or "m" => 5,
+        "ss" or "s" => 6,
+        "SSS" => 7,
+        _ => 0,
+    };
+
     public static string Format(PlainDateTime value, string? format, string? localeName)
     {
         DateLocale locale = Locale(localeName);

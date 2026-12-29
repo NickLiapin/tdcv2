@@ -28,7 +28,7 @@
 import { evaluateIf } from '../expr/evaluate.js';
 import { seekableInt } from '../prng/seekable.js';
 import type { SequenceBuildOptions } from './build.js';
-import { measuredColumns, measuredFields } from './instants.js';
+import { measuredColumns, measuredFields, printedInstant } from './instants.js';
 import { buildPoolTable } from './pool-build.js';
 import { PoolUniqError } from './pool-ref.js';
 import type { PoolTable } from './pool.js';
@@ -109,11 +109,14 @@ export function groupPoolAccess(
   };
   // A per-Day pool's members see the day and nothing else of the row: the rows of the group
   // differ in every other column, and the table is the group's, not one row's. That includes
-  // what the day drew (`Day#drawn`): two draws that print alike are one group.
+  // what the day drew (`Day#drawn`) and the time it does not print: two draws that print alike
+  // are one group.
   const above =
     lifetime.kind === 'per'
       ? [lifetime.column]
       : Object.keys(registry).filter((n) => !n.startsWith('_') && !registry[n]?.rowPool);
+
+  const seen = lifetime.kind === 'per' ? printedInstant(specs, lifetime.column) : undefined;
 
   const cell = (name: string, row: number): string | undefined => {
     const seq = registry[name];
@@ -171,7 +174,7 @@ export function groupPoolAccess(
     for (const name of above) {
       const seq = registry[name];
       if (!seq) continue;
-      outer[name] = outerColumn(seq, row, size, read.has(name));
+      outer[name] = outerColumn(seq, row, size, read.has(name), seen);
     }
     return outer;
   };

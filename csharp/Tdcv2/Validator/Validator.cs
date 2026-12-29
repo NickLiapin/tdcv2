@@ -2004,7 +2004,7 @@ public sealed partial class Validator
 
                 if (perRow)
                 {
-                    this.RowPoolBoundary(open, declared);
+                    this.RowPoolBoundary(env, open, declared);
                 }
                 else if (opens)
                 {
@@ -2594,7 +2594,10 @@ public sealed partial class Validator
     /// <c>Lines.qty</c> and <c>Lines._length</c>. The pool's own name is never a name of its own.
     /// </para>
     /// </remarks>
-    private void RowPoolBoundary(TDCParser.OpenCloseElementContext pool, List<string> declared)
+    private void RowPoolBoundary(
+        TDCParser.OpenCloseElementContext env,
+        TDCParser.OpenCloseElementContext pool,
+        List<string> declared)
     {
         IReadOnlyDictionary<string, string> poolAttrs = Attributes(pool.attr());
         string poolName = (poolAttrs.GetValueOrDefault("name") ?? "").Trim();
@@ -2621,6 +2624,7 @@ public sealed partial class Validator
             // In the reference's order: a member clashing with a row column, the missing name,
             // then the lifetime.
             this.CheckRowPoolFieldNames(pool, poolName, rowColumns);
+            this.CheckMeasuredKey(env, pool);
             this.CheckPoolName(pool);
             this.CheckRowPoolLifetime(pool, rowColumns);
             if (_rowPoolScopes.TryGetValue(pool, out List<string>? scope))
@@ -2801,6 +2805,98 @@ public sealed partial class Validator
         {
             _drawnValues.Remove(per);
         }
+    }
+
+    /// <summary>
+    /// TDC240: a member of a <c>per="Day"</c> pool measures a date from a Day that prints no whole
+    /// date.
+    /// </summary>
+    /// <remarks>
+    /// The rows of one Day share the table because they print the same Day, so the members measure
+    /// from what it prints. <c>DD.MM</c> prints alike on the same day of two years, and there is no
+    /// one date behind it.
+    /// </remarks>
+    private void CheckMeasuredKey(
+        TDCParser.OpenCloseElementContext env, TDCParser.OpenCloseElementContext pool)
+    {
+        if (GroupColumn(Attributes(pool.attr())) is not { } per
+            || HalfPrintedDate(env, per) is not { } format)
+        {
+            return;
+        }
+
+        foreach (GenNode gen in PoolMemberNodes(pool).SelectMany(GensWithin))
+        {
+            IReadOnlyDictionary<string, string> attrs = Attributes(gen.Attrs);
+            if (attrs.GetValueOrDefault("type") != "date"
+                || (attrs.GetValueOrDefault("of") ?? "").Trim() != per)
+            {
+                continue;
+            }
+
+            (int line, int column) = At(gen.Attrs, "of", gen.Line, gen.Column);
+            Error(
+                "TDC240",
+                $"of=\"{per}\" measures from a date that format=\"{format}\" does not print whole",
+                $"Every row that prints the same {per} shares this pool's table, so a member "
+                + $"measures from what {per} prints. Print the year in four digits, the month and "
+                + "the day: format=\"YYYY-MM-DD\".",
+                line, column);
+        }
+    }
+
+    /// <summary>
+    /// The <c>format=</c> of the date column <paramref name="name"/>, when it leaves out the year or
+    /// a part of the date; null otherwise.
+    /// </summary>
+    private string? HalfPrintedDate(TDCParser.OpenCloseElementContext env, string name)
+    {
+        foreach (TDCParser.ElementContext child in env.content().element())
+        {
+            TDCParser.OpenCloseElementContext? sequence = child.openCloseElement();
+            if (sequence is null
+                || sequence.name.Text != "sequence"
+                || (Attributes(sequence.attr()).GetValueOrDefault("name") ?? "").Trim() != name)
+            {
+                continue;
+            }
+
+            // A value put together from several parts is text, and is read as text.
+            List<GenNode> gens = GensWithin(sequence);
+            if (gens.Count != 1 || HasDataLiteral(sequence))
+            {
+                return null;
+            }
+
+            IReadOnlyDictionary<string, string> attrs = Attributes(gens[0].Attrs);
+            string format = (attrs.GetValueOrDefault("format") ?? "").Trim();
+            bool half = attrs.GetValueOrDefault("type") == "date"
+                && format.Length > 0
+                && DateFormatter.PrintedParts(format) == 0;
+            return half ? format : null;
+        }
+
+        return null;
+    }
+
+    /// <summary>Every <c>&lt;gen&gt;</c> inside an element, at any depth.</summary>
+    private List<GenNode> GensWithin(TDCParser.OpenCloseElementContext element)
+    {
+        var gens = new List<GenNode>();
+        foreach (TDCParser.ElementContext child in element.content().element())
+        {
+            if (GenNodeOf(child) is { } gen)
+            {
+                gens.Add(gen);
+            }
+
+            if (child.openCloseElement() is { } inner)
+            {
+                gens.AddRange(GensWithin(inner));
+            }
+        }
+
+        return gens;
     }
 
     /// <summary>

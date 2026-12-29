@@ -49,7 +49,7 @@ use super::{EngineError, EngineResult};
 use crate::generators::date_offset::Instant;
 use crate::model::{Config, GroupLifetime, RowPoolSpec};
 use crate::packs::DataPacks;
-use crate::sequence::instants::PoolDates;
+use crate::sequence::instants::{self, PoolDates};
 use crate::sequence::list_items::Cuts;
 use crate::sequence::pool::{self, PoolTable};
 use crate::sequence::row_pool;
@@ -136,6 +136,8 @@ pub(super) struct Access {
     pub list_fields: BTreeSet<String>,
     /// The dates the members and the rows measure from in each other.
     pub dates: PoolDates,
+    /// Under `per="Day"`, how much of its date Day prints: what the members may measure from.
+    printed_parts: Option<usize>,
     /// The last table built and whose it was. A row reads its pool's fields several times, and
     /// the rows of one group follow each other — so one build serves them all.
     last: RefCell<Option<(Key, Rc<PoolTable>)>>,
@@ -165,7 +167,8 @@ impl Access {
         let above: Vec<String> = above.into_iter().filter(|n| !n.starts_with('_')).collect();
         // A per-Day pool's members see the day and nothing else of the row: the rows of the group
         // differ in every other column, and the table is the group's, not one row's. That includes
-        // what the day drew: two draws that print alike are one group.
+        // what the day drew and the time it does not print: two draws that print alike are one
+        // group.
         let above = match &spec.lifetime {
             Some(GroupLifetime::Per(column)) => above.into_iter().filter(|n| n == column).collect(),
             _ => above,
@@ -176,6 +179,12 @@ impl Access {
             fields: row_pool::fields_of(spec, &tables),
             list_fields: row_pool::list_fields_of(spec, &tables),
             dates: PoolDates::of_row_pool(spec, run),
+            printed_parts: match &spec.lifetime {
+                Some(GroupLifetime::Per(column)) => {
+                    Some(instants::parts_printed(&run.sequences, column))
+                }
+                _ => None,
+            },
             spec: spec.clone(),
             tables,
             above,
@@ -299,7 +308,10 @@ impl Access {
             for column in &self.above {
                 let value = rows.cell(column, read_row)?;
                 if self.dates.measured.contains(column) {
-                    let instant = rows.instant(column, read_row)?;
+                    let mut instant = rows.instant(column, read_row)?;
+                    if let Some(parts) = self.printed_parts {
+                        instant = instants::as_printed(instant, parts);
+                    }
                     outer.instants.insert(column.clone(), vec![instant; size]);
                 }
                 if let Some(items) = rows.list(column, read_row)? {

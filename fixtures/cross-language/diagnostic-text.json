@@ -4000,6 +4000,13 @@
         "suggestion": "did you mean \"u\"?"
       }
     ],
+    "group-pool.json/a-member-cannot-measure-from-a-day-printed-without-its-year": [
+      {
+        "code": "TDC240",
+        "message": "of=\"Day\" measures from a date that format=\"DD.MM\" does not print whole",
+        "hint": "Every row that prints the same Day shares this pool's table, so a member measures from what Day prints. Print the year in four digits, the month and the day: format=\"YYYY-MM-DD\"."
+      }
+    ],
     "imperfections.json/an-anomaly-share-that-is-not-a-number": [
       {
         "code": "TDC242",

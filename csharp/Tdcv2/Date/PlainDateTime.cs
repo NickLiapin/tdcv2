@@ -12,6 +12,20 @@ public readonly record struct PlainDateTime(
     int Year, int Month, int Day, int Hour, int Minute, int Second, int Millisecond)
 {
     public PlainDateTime StartOfDay() => new(Year, Month, Day, 0, 0, 0, 0);
+
+    /// <summary>
+    /// This date with every part after the first <paramref name="parts"/> at its start: what a cell
+    /// printing them says. The parts are counted as <see cref="DateFormatter.PrintedParts"/> counts
+    /// them.
+    /// </summary>
+    public PlainDateTime KeepParts(int parts) => new(
+        parts >= 1 ? Year : 1,
+        parts >= 2 ? Month : 1,
+        parts >= 3 ? Day : 1,
+        parts >= 4 ? Hour : 0,
+        parts >= 5 ? Minute : 0,
+        parts >= 6 ? Second : 0,
+        parts >= 7 ? Millisecond : 0);
 }
 
 /// <summary>UTC Gregorian arithmetic, matching the reference implementation's helpers.</summary>

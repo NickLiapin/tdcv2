@@ -214,6 +214,74 @@ pub fn minutes_without_clock(format: &str) -> Option<&'static str> {
     minutes
 }
 
+/// How much of a date `format` prints: 1 for the year alone, 2 for the year and the month, 3 for a
+/// whole day, then the hour, the minute, the second, and 7 for milliseconds. 0 when what it prints
+/// does not name one moment, because a part is left out above one that is there: `DD.MM` could be
+/// a day of any year. A two-digit year names no year, and a weekday no date.
+///
+/// Every locale's `L` and `LL` print a whole day and its `LLL` and `LLLL` the hour and the minute
+/// too, so the answer is the same in any language.
+pub fn printed_parts(format: &str) -> usize {
+    let chars: Vec<char> = format.chars().collect();
+    let mut printed = [false; 8];
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '[' {
+            match chars[i + 1..].iter().position(|c| *c == ']') {
+                Some(end) => i += end + 2,
+                None => return 0,
+            }
+            continue;
+        }
+        let rest: String = chars[i..].iter().collect();
+        if let Some(name) = NAMED_FORMATS.iter().find(|n| rest.starts_with(**n)) {
+            let up_to = match *name {
+                "L" | "LL" | "ISO" => 3,
+                "ISO_TIME" => 6,
+                _ => 5,
+            };
+            printed[1..=up_to].fill(true);
+            i += name.chars().count();
+            continue;
+        }
+        let Some(token) = TOKENS.iter().find(|tk| rest.starts_with(**tk)) else {
+            i += 1;
+            continue;
+        };
+        match *token {
+            "YYYY" => printed[1] = true,
+            "MMMM" | "MMM" | "MM" | "M" => printed[2] = true,
+            "DD" | "D" => printed[3] = true,
+            "HH" | "H" => printed[4] = true,
+            "mm" | "m" => printed[5] = true,
+            "ss" | "s" => printed[6] = true,
+            "SSS" => printed[7] = true,
+            _ => {}
+        }
+        i += token.chars().count();
+    }
+    let finest = printed.iter().rposition(|p| *p).unwrap_or(0);
+    if printed[1..=finest].iter().all(|p| *p) {
+        finest
+    } else {
+        0
+    }
+}
+
+/// `value` with every part after the first `parts` at its start: what a cell printing them says.
+pub fn keep_parts(value: PlainDateTime, parts: usize) -> PlainDateTime {
+    let kept = |at: usize, part: i32, start: i32| if at <= parts { part } else { start };
+    PlainDateTime {
+        year: kept(1, value.year, 1),
+        month: kept(2, value.month, 1),
+        day: kept(3, value.day, 1),
+        hour: kept(4, value.hour, 0),
+        minute: kept(5, value.minute, 0),
+        second: kept(6, value.second, 0),
+        millisecond: kept(7, value.millisecond, 0),
+    }
+}
+
 pub fn format(value: PlainDateTime, pattern: Option<&str>, locale_name: Option<&str>) -> String {
     let locale = locales::resolve(locale_name);
     let expanded = expand(pattern.unwrap_or("L"), locale);

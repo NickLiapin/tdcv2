@@ -15,6 +15,7 @@ import java.util.function.Function;
 import java.util.function.IntFunction;
 import java.util.function.IntPredicate;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
 /**
  * Group pools — {@code <pool per="Day">} and {@code <pool renew="…">} — one table shared by a
@@ -114,12 +115,18 @@ final class GroupPools {
       this.count = RowPool.parseCount(spec.count());
       // A per-Day pool's members see the day and nothing else of the row: the rows of the group
       // differ in every other column, and the table is the group's, not one row's. That includes
-      // what the day drew: two draws that print alike are one group.
+      // what the day drew and the time it does not print: two draws that print alike are one
+      // group.
       // Under renew= they see the whole row the group started on.
       this.above =
           lifetime instanceof Config.GroupLifetime.Per per ? List.of(per.column()) : above;
       this.valueAt = valueAt;
-      this.instantAt = instantAt;
+      if (lifetime instanceof Config.GroupLifetime.Per per) {
+        UnaryOperator<Long> printed = Instants.printed(specs, per.column());
+        this.instantAt = (name, row) -> printed.apply(instantAt.apply(name, row));
+      } else {
+        this.instantAt = instantAt;
+      }
       this.keepsInstants = keepsInstants;
       this.itemsAt = itemsAt;
       this.condition = condition;

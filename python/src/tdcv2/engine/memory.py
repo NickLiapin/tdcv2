@@ -531,6 +531,7 @@ def row_pool_access(
             fields,
             list_fields,
             dates,
+            instants_mod.printed_instant(config.sequences, spec.lifetime.column),
         )
     return row_pool_mod.RowPoolAccess(
         spec,

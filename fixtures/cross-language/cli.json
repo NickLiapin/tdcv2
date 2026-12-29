@@ -4586,6 +4586,19 @@
       "argv": ["format", "{dir}/a.tdc"],
       "exit": 0,
       "stdout": "<tdc>\n    <env count=\"1\" seed=\"s\"></env>\n    <block>\n        <line><data>a\nb</data></line>\n    </block>\n</tdc>\n"
+    },
+    {
+      "name": "a per=\"Day\" pool whose Day hides a time gives the same bytes under --jobs",
+      "note": "Every row of a day drew a time the column does not print, and a table is built by the first row of the day a worker meets. Measured from that row's hidden time, the table depended on where the workers' ranges began, so --jobs 4 and --jobs 1 disagreed. The members measure from the printed day instead.",
+      "files": {
+        "shift.tdc": "<tdc><env count=\"8\" seed=\"s\" local=\"en\"><sequence name=\"Day\"><gen type=\"date\" from=\"2024-01-31T00:00\" to=\"2024-02-01T23:59\" format=\"YYYY-MM-DD\"/></sequence><pool name=\"Shift\" per=\"Day\" count=\"1\"><sequence name=\"starts\"><gen type=\"date\" of=\"Day\" plus=\"8h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></pool></env><block><line><data>${{Day}} | ${{Shift.starts}}</data></line></block></tdc>"
+      },
+      "argv": ["{dir}/shift.tdc", "--jobs", "4", "-o", "{dir}/out.txt"],
+      "exit": 0,
+      "stdout": "",
+      "wrote": {
+        "out.txt": "2024-02-01 | 2024-02-01 08:00\n2024-02-01 | 2024-02-01 08:00\n2024-02-01 | 2024-02-01 08:00\n2024-02-01 | 2024-02-01 08:00\n2024-02-01 | 2024-02-01 08:00\n2024-02-01 | 2024-02-01 08:00\n2024-01-31 | 2024-01-31 08:00\n2024-01-31 | 2024-01-31 08:00\n"
+      }
     }
   ],
   "gaps": {

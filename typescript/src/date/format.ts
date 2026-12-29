@@ -256,6 +256,69 @@ const CLOCK_TOKENS: ReadonlySet<string> = new Set(['HH', 'H', 'ss', 's', 'SSS'])
 /** The named formats that print no time of day. */
 const DATE_ONLY_NAMED: ReadonlySet<string> = new Set(['L', 'LL', 'ISO']);
 
+/** The parts of a date a format can print, coarsest first; a part's number is its place here. */
+const DATE_PARTS = ['year', 'month', 'day', 'hour', 'minute', 'second', 'millisecond'] as const;
+
+/** The part each token prints. A two-digit year names no year, and a weekday names no date. */
+const TOKEN_PART: Readonly<Partial<Record<DateToken, number>>> = {
+  YYYY: 1,
+  MMMM: 2,
+  MMM: 2,
+  MM: 2,
+  M: 2,
+  DD: 3,
+  D: 3,
+  HH: 4,
+  H: 4,
+  mm: 5,
+  m: 5,
+  ss: 6,
+  s: 6,
+  SSS: 7,
+};
+
+/**
+ * How much of a date `format` prints: 1 for the year alone, 2 for the year and the month, 3 for a
+ * whole day, up to 7 for milliseconds. 0 when what it prints does not name one moment, because a
+ * part is left out above one that is there: `DD.MM` could be a day of any year.
+ *
+ * Every locale's `L` and `LL` print a whole day and its `LLL` and `LLLL` the hour and the minute
+ * too, so the answer is the same in any language.
+ */
+export function printedParts(format: string): number {
+  const printed = new Set<number>();
+  for (let i = 0; i < format.length;) {
+    if (format[i] === '[') {
+      const end = format.indexOf(']', i + 1);
+      if (end < 0) return 0;
+      i = end + 1;
+      continue;
+    }
+    const named = NAMED_FORMATS.find((candidate) => format.startsWith(candidate, i));
+    if (named !== undefined) {
+      const upTo = DATE_ONLY_NAMED.has(named) ? 3 : named === 'ISO_TIME' ? 6 : 5;
+      for (let part = 1; part <= upTo; part++) printed.add(part);
+      i += named.length;
+      continue;
+    }
+    const token = TOKENS.find((candidate) => format.startsWith(candidate, i));
+    const part = token && TOKEN_PART[token];
+    if (part !== undefined) printed.add(part);
+    i += token?.length ?? 1;
+  }
+  const finest = Math.max(0, ...printed);
+  return printed.size === finest ? finest : 0;
+}
+
+/** `value` with every part after the first `parts` at its start: what a cell printing them says. */
+export function keepParts(value: PlainDateTime, parts: number): PlainDateTime {
+  const out = { ...value };
+  DATE_PARTS.forEach((part, i) => {
+    if (i >= parts) out[part] = i < 3 ? 1 : 0;
+  });
+  return out;
+}
+
 /**
  * The named formats, longest first — the order the scanner has to try them in.
  *

@@ -1812,7 +1812,7 @@ public final class Validator {
     boolean lived = RowPool.declaresLifetime(attributes(pool.attr()));
     if (lived) {
       openRowPool = pool;
-      enterRowPool(pool);
+      enterRowPool(env, pool);
     } else {
       knowNames(NameFacts.NONE);
     }
@@ -2851,7 +2851,8 @@ public final class Validator {
    * The walk reaches a per-row pool, before its members: what needs the row's columns declared
    * above it is checked here, and its members are told they may read them.
    */
-  private void enterRowPool(TDCParser.OpenCloseElementContext pool) {
+  private void enterRowPool(
+      TDCParser.OpenCloseElementContext env, TDCParser.OpenCloseElementContext pool) {
     Map<String, String> poolAttrs = attributes(pool.attr());
     List<String> rowColumns = visibleRowColumns(poolAttrs, declaredOrder);
     readKeyAsPrinted(groupColumn(poolAttrs));
@@ -2869,6 +2870,7 @@ public final class Validator {
       exprScope = scope;
     }
     checkRowPoolFieldNames(pool, poolName, rowColumns);
+    checkMeasuredKey(env, pool);
     rowPoolColumns.put(poolName.trim(), rowColumns);
     poolSees.put(pool, rowColumns);
     // A member's if= reads the pool's own fields and, here, the row's columns as well. The members
@@ -2937,6 +2939,81 @@ public final class Validator {
     List<String> printed = finiteValues.get(per);
     if (printed != null) {
       drawnValues.put(per, printed);
+    }
+  }
+
+  /**
+   * TDC240: a member of a {@code per="Day"} pool measures a date from a Day that prints no whole
+   * date.
+   *
+   * <p>The rows of one Day share the table because they print the same Day, so the members measure
+   * from what it prints. {@code DD.MM} prints alike on the same day of two years, and there is no
+   * one date behind it.
+   */
+  private void checkMeasuredKey(
+      TDCParser.OpenCloseElementContext env, TDCParser.OpenCloseElementContext pool) {
+    String per = groupColumn(attributes(pool.attr()));
+    String format = per == null ? null : halfPrintedDate(env, per);
+    if (format == null) {
+      return;
+    }
+    List<GenNode> gens = new ArrayList<>();
+    memberNodes(pool).forEach(member -> gensWithin(member, gens));
+    for (GenNode gen : gens) {
+      Map<String, String> attrs = attributes(gen.attrs());
+      if (!"date".equals(attrs.get("type")) || !per.equals(attrs.getOrDefault("of", "").trim())) {
+        continue;
+      }
+      int[] at = at(gen.attrs(), "of", gen.line(), gen.column());
+      error("TDC240",
+          "of=\"" + per + "\" measures from a date that format=\"" + format
+              + "\" does not print whole",
+          "Every row that prints the same " + per + " shares this pool's table, so a member"
+              + " measures from what " + per + " prints. Print the year in four digits, the month"
+              + " and the day: format=\"YYYY-MM-DD\".",
+          at[0], at[1]);
+    }
+  }
+
+  /**
+   * The {@code format=} of the date column {@code name}, when it leaves out the year or a part of
+   * the date; null otherwise.
+   */
+  private String halfPrintedDate(TDCParser.OpenCloseElementContext env, String name) {
+    for (TDCParser.ElementContext child : env.content().element()) {
+      TDCParser.OpenCloseElementContext sequence = child.openCloseElement();
+      if (sequence == null
+          || !"sequence".equals(sequence.name.getText())
+          || !name.equals(attributes(sequence.attr()).getOrDefault("name", "").trim())) {
+        continue;
+      }
+      // A value put together from several parts is text, and is read as text.
+      List<GenNode> gens = new ArrayList<>();
+      gensWithin(sequence, gens);
+      if (gens.size() != 1 || hasDataLiteral(sequence)) {
+        return null;
+      }
+      Map<String, String> attrs = attributes(gens.get(0).attrs());
+      String format = attrs.getOrDefault("format", "").trim();
+      boolean half =
+          "date".equals(attrs.get("type"))
+              && !format.isEmpty()
+              && io.github.nickliapin.tdc.date.DateFormatter.printedParts(format) == 0;
+      return half ? format : null;
+    }
+    return null;
+  }
+
+  /** Every {@code <gen>} inside an element, at any depth. */
+  private void gensWithin(TDCParser.OpenCloseElementContext element, List<GenNode> out) {
+    for (TDCParser.ElementContext child : element.content().element()) {
+      GenNode gen = genNodeOf(child);
+      if (gen != null) {
+        out.add(gen);
+      }
+      if (child.openCloseElement() != null) {
+        gensWithin(child.openCloseElement(), out);
+      }
     }
   }
 

@@ -17,7 +17,11 @@
  */
 
 import type { Diagnostic } from '../errors/index.js';
-import type { DataElementContext, OpenCloseElementContext } from '../generated/TDCParser.js';
+import type {
+  DataElementContext,
+  OpenCloseElementContext,
+  SelfClosingElementContext,
+} from '../generated/TDCParser.js';
 import { attrValueRange, nodeRange } from '../errors/source-map.js';
 import {
   contentElements,
@@ -25,7 +29,9 @@ import {
   elementName,
   extractAttrs,
   findAttr,
+  hasDataLiteral,
 } from '../processor/walk.js';
+import { printedParts } from '../date/format.js';
 import { declaresLifetime } from '../sequence/row-pool-count.js';
 
 /** The row's view of one per-row pool, for the checks that run after it is declared. */
@@ -141,6 +147,72 @@ export function readKeyAsPrinted(
   const printed = finiteValues.get(per);
   if (printed) drawnValues.set(per, printed);
   else drawnValues.delete(per);
+}
+
+/**
+ * TDC240: a member of a `per="Day"` pool measures a date from a Day that prints no whole date.
+ *
+ * The rows of one Day share the table because they print the same Day, so the members measure from
+ * what it prints. `DD.MM` prints alike on the same day of two years, and there is no one date
+ * behind it.
+ */
+export function checkMeasuredKey(
+  env: OpenCloseElementContext,
+  pool: OpenCloseElementContext,
+  diagnostics: Diagnostic[],
+): void {
+  const per = groupColumn(extractAttrs(pool.attr()));
+  if (per === undefined) return;
+  const format = halfPrintedDate(env, per);
+  if (format === undefined) return;
+  for (const member of memberNodes(pool)) {
+    for (const gen of gensWithin(member)) {
+      const attrs = extractAttrs(gen.attr());
+      const at = findAttr(gen.attr(), 'of');
+      if (!at || attrs['type'] !== 'date' || (attrs['of'] ?? '').trim() !== per) continue;
+      diagnostics.push({
+        severity: 'error',
+        source: 'validator',
+        ...attrValueRange(at),
+        message: `of="${per}" measures from a date that format="${format}" does not print whole`,
+        hint:
+          `Every row that prints the same ${per} shares this pool's table, so a member measures ` +
+          `from what ${per} prints. Print the year in four digits, the month and the day: ` +
+          'format="YYYY-MM-DD".',
+        code: 'TDC240',
+      });
+    }
+  }
+}
+
+/** The `format=` of the date column `name`, when it leaves out the year or a part of the date. */
+function halfPrintedDate(env: OpenCloseElementContext, name: string): string | undefined {
+  for (const child of contentElements(env.content())) {
+    const k = elementKind(child);
+    if (k?.kind !== 'open' || elementName(k.node) !== 'sequence') continue;
+    if ((extractAttrs(k.node.attr())['name'] ?? '').trim() !== name) continue;
+    // A value put together from several parts is text, and is read as text.
+    const [gen, ...others] = gensWithin(k.node);
+    if (!gen || others.length > 0 || hasDataLiteral(k.node)) return undefined;
+    const attrs = extractAttrs(gen.attr());
+    const format = (attrs['format'] ?? '').trim();
+    return attrs['type'] === 'date' && format !== '' && printedParts(format) === 0
+      ? format
+      : undefined;
+  }
+  return undefined;
+}
+
+/** Every `<gen>` inside an element, at any depth. */
+function* gensWithin(
+  node: OpenCloseElementContext,
+): Generator<OpenCloseElementContext | SelfClosingElementContext> {
+  for (const child of contentElements(node.content())) {
+    const k = elementKind(child);
+    if (!k || k.kind === 'data') continue;
+    if (elementName(k.node) === 'gen') yield k.node;
+    if (k.kind === 'open') yield* gensWithin(k.node);
+  }
 }
 
 /**

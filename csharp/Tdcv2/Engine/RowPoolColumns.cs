@@ -202,8 +202,8 @@ internal static class RowPoolColumns
     /// <paramref name="rowAbove"/> is every row column declared above the pool. A per-Day pool's
     /// members see the day and nothing else of the row: the rows of the group differ in every
     /// other column, and the table is the group's, not one row's. That includes what the day DREW
-    /// (<see cref="DrawnValues"/>): two draws that print alike are one group. A renew= group's
-    /// members see every column above, as it stands on the group's first row.
+    /// (<see cref="DrawnValues"/>) and the time it does not print: two draws that print alike are one
+    /// group. A renew= group's members see every column above, as it stands on the group's first row.
     /// </remarks>
     internal static GroupTables Group(
         RowPoolSpec spec,
@@ -218,9 +218,15 @@ internal static class RowPoolColumns
         MemoryEngine.Ctx ctx,
         IReadOnlyDictionary<string, PoolTable> pools)
     {
-        IReadOnlyList<string> above = lifetime is GroupLifetime.Per per
-            ? rowAbove.Where(name => name == per.Column).ToList()
-            : rowAbove;
+        IReadOnlyList<string> above = rowAbove;
+        Func<string, Func<int, long?>?> seenOf = instantsOf;
+        if (lifetime is GroupLifetime.Per per)
+        {
+            above = rowAbove.Where(name => name == per.Column).ToList();
+            Func<long?, long?> printed = Instants.Printed(ctx.Config.Sequences, per.Column);
+            seenOf = name => instantsOf(name) is { } drawn ? row => printed(drawn(row)) : null;
+        }
+
         return new GroupTables(
             spec,
             lifetime,
@@ -228,7 +234,7 @@ internal static class RowPoolColumns
             cell,
             holds,
             (readRow, size, tableSeed) => Members(
-                spec, readRow, size, tableSeed, above, dates, name => cell(name, readRow), instantsOf,
+                spec, readRow, size, tableSeed, above, dates, name => cell(name, readRow), seenOf,
                 itemsOf, ctx, pools),
             Empty(spec.Name));
     }

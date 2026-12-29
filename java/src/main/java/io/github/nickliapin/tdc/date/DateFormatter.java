@@ -243,6 +243,70 @@ public final class DateFormatter {
     return minutes;
   }
 
+  /**
+   * How much of a date {@code format} prints: 1 for the year alone, 2 for the year and the month, 3
+   * for a whole day, then the hour, the minute, the second, and 7 for milliseconds. 0 when what it
+   * prints does not name one moment, because a part is left out above one that is there: {@code
+   * DD.MM} could be a day of any year. A two-digit year names no year, and a weekday no date.
+   *
+   * <p>Every locale's {@code L} and {@code LL} print a whole day and its {@code LLL} and {@code
+   * LLLL} the hour and the minute too, so the answer is the same in any language.
+   */
+  public static int printedParts(String format) {
+    boolean[] printed = new boolean[8];
+    int i = 0;
+    while (i < format.length()) {
+      if (format.charAt(i) == '[') {
+        int end = format.indexOf(']', i + 1);
+        if (end < 0) {
+          return 0;
+        }
+        i = end + 1;
+        continue;
+      }
+      String named = match(NAMED_FORMATS, format, i);
+      if (named != null) {
+        int upTo = DATE_ONLY_NAMED.contains(named) ? 3 : named.equals("ISO_TIME") ? 6 : 5;
+        for (int part = 1; part <= upTo; part++) {
+          printed[part] = true;
+        }
+        i += named.length();
+        continue;
+      }
+      String token = match(TOKENS, format, i);
+      if (token == null) {
+        i += 1;
+        continue;
+      }
+      printed[partOf(token)] = true;
+      i += token.length();
+    }
+    int finest = 7;
+    while (finest > 0 && !printed[finest]) {
+      finest--;
+    }
+    for (int part = 1; part <= finest; part++) {
+      if (!printed[part]) {
+        return 0;
+      }
+    }
+    return finest;
+  }
+
+  /** The part of a date a token prints, 0 for one that prints none of them. */
+  private static int partOf(String token) {
+    return switch (token) {
+      case "YYYY" -> 1;
+      case "MMMM", "MMM", "MM", "M" -> 2;
+      case "DD", "D" -> 3;
+      case "HH", "H" -> 4;
+      case "mm", "m" -> 5;
+      case "ss", "s" -> 6;
+      case "SSS" -> 7;
+      default -> 0;
+    };
+  }
+
   public static String format(PlainDateTime value, String format, String localeName) {
     DateLocale locale = locale(localeName);
     String expanded = expand(format == null ? "L" : format, locale);

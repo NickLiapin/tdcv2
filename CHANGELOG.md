@@ -35,6 +35,13 @@ page — is tracked in that implementation's own changelog:
   When every field of the link stands under one `parent=`, or in one branch, the shares are
   counted over the rows of that group, with `weight=` too. **Values of linked columns change
   once.**
+- **A `per="Day"` pool gave other values under `--jobs`**
+  ([#83](https://github.com/NickLiapin/tdcv2/issues/83)). When `Day` is a date that draws a time
+  and prints none, a member with `of="Day"` measured from the hidden time of whichever row built
+  the table, and rows of the same day built it from different ones. A member now measures from
+  what `Day` prints: midnight for `YYYY-MM-DD`, the first of the month for `YYYY-MM`. A `Day`
+  printed without its year (`DD.MM`) names no one date and is refused with `TDC240`. **Values of
+  such members change once.**
 - **A config or a data file saved on Windows.** One config with one seed gave other bytes when an
   editor had saved it with `\r\n` line ends: the `\r` of a `<data>`, or of a quoted CSV field,
   that spans lines went into the output, in every implementation but Python. A byte order mark in
