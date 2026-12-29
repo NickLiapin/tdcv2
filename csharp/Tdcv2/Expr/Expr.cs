@@ -572,6 +572,21 @@ public abstract record Expr
             throw new NoTokenException($"Unexpected \"{c}\" at character {_pos}", _pos);
         }
 
+        /// <summary>
+        /// The character <c>\c</c> writes inside a string: a tab, a line break and the rest of the
+        /// reference's list, and any other character for itself.
+        /// </summary>
+        private static char Escaped(char c) => c switch
+        {
+            'n' => '\n',
+            'r' => '\r',
+            't' => '\t',
+            'b' => '\b',
+            'f' => '\f',
+            'v' => '\v',
+            _ => c,
+        };
+
         private Expr StringLiteral(char quote)
         {
             _pos++;
@@ -582,7 +597,7 @@ public abstract record Expr
                 if (c == '\\' && _pos + 1 < _src.Length)
                 {
                     _pos++;
-                    c = _src[_pos];
+                    c = Escaped(_src[_pos]);
                 }
 
                 result.Append(c);

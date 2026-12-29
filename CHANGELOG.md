@@ -47,6 +47,10 @@ page — is tracked in that implementation's own changelog:
   `5.551115123125783e-17`, and a run that met such a row ended with "is not a number". It is
   counted now, exactly. In Rust a total longer than 38 digits is exact too, where it used to
   overflow.
+- **Python, Java, C# and Rust: `'\t'` in an expression meant the letter `t`**
+  ([#85](https://github.com/NickLiapin/tdcv2/issues/85)). `count(split(V, '\t'))` gave 1 for a line
+  of three tab-separated cells, and 3 in TypeScript. `\t`, `\n`, `\r`, `\b`, `\f` and `\v` are the
+  characters they name in all five now.
 - **A config or a data file saved on Windows.** One config with one seed gave other bytes when an
   editor had saved it with `\r\n` line ends: the `\r` of a `<data>`, or of a quoted CSV field,
   that spans lines went into the output, in every implementation but Python. A byte order mark in

@@ -58,6 +58,10 @@ PRECEDENCE = {
 }
 
 # Longest first, so `<=` is never read as `<` followed by a stray `=`, and `&&` never as two `&`.
+#: What ``\\c`` writes inside a string: a tab, a line break and the rest of the reference's list. Any
+#: other character stands for itself.
+_ESCAPED = {"n": "\n", "r": "\r", "t": "\t", "b": "\b", "f": "\f", "v": "\v"}
+
 _OPERATORS = (
     ">>>",
     "===",
@@ -491,7 +495,7 @@ class _Parser:
             c = self.src[self.pos]
             if c == "\\" and self.pos + 1 < len(self.src):
                 self.pos += 1
-                c = self.src[self.pos]
+                c = _ESCAPED.get(self.src[self.pos], self.src[self.pos])
             out.append(c)
             self.pos += 1
         if self.done():

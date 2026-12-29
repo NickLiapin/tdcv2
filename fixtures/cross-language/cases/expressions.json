@@ -174,6 +174,15 @@
         "5,732.070,4",
         "6,750.039,5"
       ]
+    },
+    {
+      "name": "a-string-writes-a-tab-and-a-line-break",
+      "description": "Inside quotes \\t is a tab and \\n a line break, with \\r, \\b, \\f and \\v beside them; any other character after a backslash is itself. The first row holds real tabs, the second only the letter t.",
+      "config": "<tdc><env count=\"2\" seed=\"a\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"a\tb\tc,tot\" order=\"sequential\"/></sequence><sequence name=\"N\"><gen type=\"formula\" expr=\"count(split(V, '\\t'))\"/></sequence><sequence name=\"Has\"><gen if=\"contains(V, '\\t')\" type=\"text\" value=\"tab\"/><gen type=\"text\" value=\"plain\"/></sequence><sequence name=\"Made\"><gen type=\"formula\" expr=\"'x\\ty'\"/></sequence><sequence name=\"Size\"><gen type=\"formula\" expr=\"len('\\n\\r\\t\\b\\f\\v')\"/></sequence><sequence name=\"Same\"><gen if=\"'\\n\\r\\b\\f\\v' == 'nrbfv'\" type=\"text\" value=\"letters\"/><gen type=\"text\" value=\"controls\"/></sequence><sequence name=\"Other\"><gen type=\"formula\" expr=\"'it\\'s \\\\ \\q'\"/></sequence></env><block><line><data>${{V}}|${{N}}|${{Has}}|${{Made}}|${{Size}}|${{Same}}|${{Other}}</data></line></block></tdc>",
+      "expected": [
+        "a\tb\tc|3|tab|x\ty|6|controls|it's \\ q",
+        "tot|1|plain|x\ty|6|controls|it's \\ q"
+      ]
     }
   ]
 }

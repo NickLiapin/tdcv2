@@ -431,6 +431,22 @@ public sealed interface Expr {
           "if expression: cannot read \"" + src.substring(pos) + "\" in \"" + src + "\"", pos);
     }
 
+    /**
+     * The character {@code \\c} writes inside a string: a tab, a line break and the rest of the
+     * reference's list, and any other character for itself.
+     */
+    private static char escaped(char c) {
+      return switch (c) {
+        case 'n' -> '\n';
+        case 'r' -> '\r';
+        case 't' -> '\t';
+        case 'b' -> '\b';
+        case 'f' -> '\f';
+        case 'v' -> (char) 0x0B;
+        default -> c;
+      };
+    }
+
     private Expr string(char quote) {
       pos++;
       StringBuilder out = new StringBuilder();
@@ -438,7 +454,7 @@ public sealed interface Expr {
         char c = src.charAt(pos);
         if (c == '\\' && pos + 1 < src.length()) {
           pos++;
-          c = src.charAt(pos);
+          c = escaped(src.charAt(pos));
         }
         out.append(c);
         pos++;

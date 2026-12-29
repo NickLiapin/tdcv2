@@ -89,6 +89,20 @@ const OPERATORS: [&str; 21] = [
 /// linear and quote-aware; the same ceiling lives in every implementation.
 const MAX_EXPR_NESTING: usize = 32;
 
+/// The character `\c` writes inside a string: a tab, a line break and the rest of the reference's
+/// list, and any other character for itself.
+fn escaped(c: char) -> char {
+    match c {
+        'n' => '\n',
+        'r' => '\r',
+        't' => '\t',
+        'b' => '\u{8}',
+        'f' => '\u{c}',
+        'v' => '\u{b}',
+        _ => c,
+    }
+}
+
 fn paren_depth(source: &str) -> usize {
     let mut depth = 0usize;
     let mut deepest = 0usize;
@@ -423,7 +437,7 @@ impl Parser<'_> {
             let mut ch = c;
             if ch == '\\' && self.pos + 1 < self.src.len() {
                 self.pos += 1;
-                ch = self.src[self.pos];
+                ch = escaped(self.src[self.pos]);
             }
             result.push(ch);
             self.pos += 1;
