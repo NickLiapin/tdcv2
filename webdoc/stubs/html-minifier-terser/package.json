@@ -1,0 +1,8 @@
+{
+  "name": "html-minifier-terser",
+  "version": "9.0.0-stub",
+  "description": "Stands in for a package Docusaurus loads and this site never calls. See index.js.",
+  "private": true,
+  "license": "MIT",
+  "main": "index.js"
+}

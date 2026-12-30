@@ -26,6 +26,7 @@
     "@docusaurus/preset-classic": "3.10.2",
     "@mdx-js/react": "^3.0.0",
     "clsx": "^2.0.0",
+    "html-minifier-terser": "file:stubs/html-minifier-terser",
     "prism-react-renderer": "^2.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
@@ -60,6 +61,7 @@
     "css-select": "^7.0.0",
     "css-what": "^8.1.0",
     "htmlparser2": "^12.0.0",
-    "tinypool": "^2.1.2"
+    "tinypool": "^2.1.2",
+    "html-minifier-terser": "$html-minifier-terser"
   }
 }
