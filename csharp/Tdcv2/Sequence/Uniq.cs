@@ -451,6 +451,13 @@ public static class Uniq
     {
         int n = rows.Count;
         int k = n > 0 ? rows[0].Count : 0;
+        // With one column of several values a swap only makes two whole rows trade places, so nothing
+        // can improve. A column of blanks beside a number is that shape: a member skipped by its
+        // parent=.
+        if (Enumerable.Range(0, k).Count(col => rows.Any(row => row[col] != rows[0][col])) < 2)
+        {
+            return;
+        }
 
         for (int sweep = 0; sweep < MaxSweeps; sweep++)
         {

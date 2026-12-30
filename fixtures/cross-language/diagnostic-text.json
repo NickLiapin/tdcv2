@@ -29007,6 +29007,20 @@
         "hint": "decimals= rounds the answer. Without it the value prints in full."
       }
     ],
+    "numbers.json/shares-of-lengths-that-add-up-in-binary": [
+      {
+        "code": "TDC195",
+        "message": "lengths: shares sum to 60.599999999999994, expected 100",
+        "hint": "Use repeat=\"3\" for a fixed count or repeat=\"1..5\" for a range (0 to 64)."
+      }
+    ],
+    "numbers.json/shares-of-choices-that-add-up-in-binary": [
+      {
+        "code": "TDC130",
+        "message": "invalid advanced_regex generator pattern: advanced_regex: weighted choice percentages sum to 60.599999999999994, expected 100 at offset 25",
+        "hint": "Use finite advanced regex. Weighted choice syntax is (?%{70:A;30:B}); branch percentages must sum to 100."
+      }
+    ],
     "pack-params.json/declared-parameter-is-accepted": [],
     "pack-params.json/undeclared-parameter-is-refused": [
       {

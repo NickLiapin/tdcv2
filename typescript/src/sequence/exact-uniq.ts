@@ -25,13 +25,8 @@ import { categoryAt, deckForWholeRun } from '../distribution/deck.js';
 import { externalSort } from './external-sort.js';
 import type { Sequence } from './types.js';
 import { uniqUpperBound } from './uniq.js';
-import type { RowAnswer } from './uniq-blocks.js';
-import {
-  arrangeAcrossBlocks,
-  arrangeEachBlock,
-  type ArrangePool,
-  type TakenRecords,
-} from './uniq-pool.js';
+import type { RowAnswer, TakenRecords } from './uniq-blocks.js';
+import { arrangeAcrossBlocks, arrangeEachBlock, type ArrangePool } from './uniq-pool.js';
 import {
   candidateGroups,
   FingerprintLedger,

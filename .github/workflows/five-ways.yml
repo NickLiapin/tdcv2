@@ -52,10 +52,16 @@ permissions:
   contents: read
 
 jobs:
+  # The oldest Python supported and the newest there is. The built-in `sum()` adds floats
+  # differently since 3.12, and one config printed other rows there while every test passed on 3.10.
   python:
-    name: Python
+    name: Python ${{ matrix.python }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.x"]
     steps:
       - uses: actions/checkout@v7
       # The parser is ANTLR output, generated rather than committed, and the generator
@@ -65,7 +71,7 @@ jobs:
           node-version: "22"
       - uses: actions/setup-python@v7
         with:
-          python-version: "3.10"
+          python-version: ${{ matrix.python }}
       - name: Install
         run: |
           python -m venv python/.venv

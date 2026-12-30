@@ -6,8 +6,10 @@ import {
   type ExactUniqField,
   findDuplicateGroups,
   type KeyedRow,
+  repairReport,
   withoutTail,
 } from '../../src/sequence/exact-uniq.js';
+import { arrangeEachBlock } from '../../src/sequence/uniq-pool.js';
 
 const keyed = (keys: readonly string[]): KeyedRow[] => keys.map((key, index) => ({ index, key }));
 
@@ -126,6 +128,24 @@ describe('arrangeExactUniq (stage 3 — whole-run deck construction + verify)', 
       expect(tuples.size).toBe(count); // uniqueness restored
       expect(aTally).toEqual(aExpect); // marginal preserved exactly
     }
+  });
+});
+
+describe('rows that share a blank', () => {
+  it('are not compared pair by pair, since a trade among them moves whole records', () => {
+    // A member skipped by its `parent=` is blank on every row here, so only the sums vary.
+    // Every repeated row used to be tried against every other: 20,000 rows took seconds, and each
+    // doubling took four times longer.
+    const size = 2000;
+    const sums = Array.from({ length: size }, (_, i) => String(i % 1800));
+    let asked = 0;
+    const taken = { has: (): boolean => ++asked < 0 };
+    const rows = sums.map((_, i) => i);
+    const columns = [sums.map(() => ''), sums];
+    expect(
+      arrangeEachBlock(columns, { rows, blockOf: undefined }, taken, repairReport()),
+    ).toBeNull();
+    expect(asked).toBeLessThanOrEqual(size);
   });
 });
 

@@ -889,7 +889,7 @@ class _Parser:
         return value
 
     def _validate_percents(self, choices: list[WeightedBranch]) -> None:
-        total = sum(choice.percent for choice in choices)
+        total = numbers.add_up(choice.percent for choice in choices)
         if abs(total - 100) > 0.0001:
             raise self._error(
                 f"weighted choice percentages sum to {numbers.to_text(total)}, expected 100"

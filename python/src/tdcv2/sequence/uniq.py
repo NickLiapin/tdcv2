@@ -20,6 +20,8 @@ import heapq
 import math
 from dataclasses import dataclass
 
+from ..lib import numbers
+
 # NUL, because it is the one character a generated value cannot contain. With a space or a comma,
 # ["a b", "c"] and ["a", "b c"] would key alike, and two genuinely different rows would count as
 # one duplicate — the exact mistake this file exists to avoid.
@@ -268,6 +270,11 @@ def _repair(rows: list[list[str]]) -> None:
     """
     n = len(rows)
     k = len(rows[0]) if n else 0
+    # With one column of several values a swap only makes two whole rows trade places, so nothing
+    # can improve. A column of blanks beside a number is that shape: a member skipped by its
+    # ``parent=``.
+    if sum(1 for col in range(k) if any(row[col] != rows[0][col] for row in rows)) < 2:
+        return
 
     for _ in range(MAX_SWEEPS):
         improved = False
@@ -369,10 +376,10 @@ def _by_deviation(items: list[list[int]]) -> list[list[int]]:
     return [items[i] for i in sorted(range(len(items)), key=lambda i: (deviations[i], i))]
 
 
-def _stddev(numbers: list[int]) -> float:
-    n = len(numbers)
+def _stddev(counts: list[int]) -> float:
+    n = len(counts)
     if n < 2:
         return 0.0
-    mean = sum(numbers) / n
-    variance = sum((v - mean) ** 2 for v in numbers)
+    mean = sum(counts) / n
+    variance = numbers.add_up((v - mean) * (v - mean) for v in counts)
     return math.sqrt(variance / (n - 1))

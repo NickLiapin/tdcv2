@@ -101,6 +101,14 @@ record UniqBlocks(List<List<Integer>> blocks, List<List<Integer>> classes, List<
    * where they were drawn.
    */
   Uniq.Arrangement arrange(List<List<String>> columns) {
+    return arrange(columns, key -> false);
+  }
+
+  /**
+   * {@link #arrange(List)}, with no record that is {@code taken} either; {@code distinct} counts only
+   * the records that are not.
+   */
+  Uniq.Arrangement arrange(List<List<String>> columns, ExactUniq.Membership taken) {
     int size = columns.isEmpty() ? 0 : columns.get(0).size();
     List<List<List<String>>> asDrawn = new ArrayList<>();
     List<List<List<String>>> dealt = new ArrayList<>();
@@ -114,17 +122,17 @@ record UniqBlocks(List<List<Integer>> blocks, List<List<Integer>> classes, List<
       moved |= dealByClass(column, classes.get(c), fair);
       dealt.add(fair);
     }
-    Uniq.Arrangement fair = arrangeFrom(columns, dealt);
+    Uniq.Arrangement fair = arrangeFrom(columns, dealt, taken);
     if (fair.distinct() == size || !moved) {
       return fair;
     }
-    Uniq.Arrangement drawn = arrangeFrom(columns, asDrawn);
+    Uniq.Arrangement drawn = arrangeFrom(columns, asDrawn, taken);
     return drawn.distinct() > fair.distinct() ? drawn : fair;
   }
 
   /** {@link #arrange} from one start: {@code parts} is the values of each column in each block. */
   private Uniq.Arrangement arrangeFrom(
-      List<List<String>> columns, List<List<List<String>>> parts) {
+      List<List<String>> columns, List<List<List<String>>> parts, ExactUniq.Membership taken) {
     int size = columns.isEmpty() ? 0 : columns.get(0).size();
     List<List<List<String>>> inBlock = new ArrayList<>();
     for (int b = 0; b < blocks.size(); b++) {
@@ -170,7 +178,7 @@ record UniqBlocks(List<List<Integer>> blocks, List<List<Integer>> classes, List<
       }
     }
 
-    int distinct = tradeRepeats(records, order);
+    int distinct = tradeRepeats(records, order, taken);
     List<List<String>> out = new ArrayList<>();
     for (int c = 0; c < columns.size(); c++) {
       List<String> column = new ArrayList<>(size);
@@ -222,9 +230,9 @@ record UniqBlocks(List<List<Integer>> blocks, List<List<Integer>> classes, List<
     return moved;
   }
 
-  /** NUL joins the cells: a generated value cannot contain it. */
+  /** SOH joins the cells, as in the keys of {@link ExactUniq}: a value cannot contain it. */
   private static String keyOf(String[] record) {
-    return String.join("\0", record);
+    return String.join(String.valueOf(ExactUniq.JOIN), record);
   }
 
   private static String[] with(String[] record, int c, String value) {
@@ -240,20 +248,21 @@ record UniqBlocks(List<List<Integer>> blocks, List<List<Integer>> classes, List<
   }
 
   /**
-   * Give each repeated record a value from another row of the column's class, and that row its own —
-   * only when both records come out new. {@code order} is the columns, the first to be tried first.
-   * Says how many different records there are in the end.
+   * Give each repeated or taken record a value from another row of the column's class, and that row
+   * its own — only when both records come out new. {@code order} is the columns, the first to be tried
+   * first. Says how many different records that are not taken there are in the end.
    *
    * <p>The number of rows looked at is bounded: past it the values are spent, and the search would
    * only confirm it.
    */
-  private int tradeRepeats(String[][] records, List<Integer> order) {
+  private int tradeRepeats(
+      String[][] records, List<Integer> order, ExactUniq.Membership taken) {
     int size = records.length;
     Map<String, Integer> held = new HashMap<>();
     for (String[] record : records) {
       count(held, keyOf(record), 1);
     }
-    if (held.size() == size) {
+    if (free(held, taken) == size) {
       return size;
     }
     int[] blockAt = new int[size];
@@ -272,20 +281,39 @@ record UniqBlocks(List<List<Integer>> blocks, List<List<Integer>> classes, List<
     }
     long[] tries = {64L * size + 100_000};
     for (int i = 0; i < size; i++) {
-      if (held.getOrDefault(keyOf(records[i]), 0) < 2) {
+      String key = keyOf(records[i]);
+      if (held.getOrDefault(key, 0) < 2 && !taken.has(key)) {
         continue;
       }
       for (int c : order) {
-        if (trade(records, i, c, held, tries, mates.get(c).get(classes.get(c).get(blockAt[i])))) {
+        Mates among = mates.get(c).get(classes.get(c).get(blockAt[i]));
+        if (trade(records, i, c, held, taken, tries, among)) {
           break;
         }
       }
     }
-    return held.size();
+    return free(held, taken);
+  }
+
+  /** How many different records there are that are not taken. */
+  private static int free(Map<String, Integer> held, ExactUniq.Membership taken) {
+    int free = 0;
+    for (String key : held.keySet()) {
+      if (!taken.has(key)) {
+        free++;
+      }
+    }
+    return free;
   }
 
   private static boolean trade(
-      String[][] records, int i, int c, Map<String, Integer> held, long[] tries, Mates among) {
+      String[][] records,
+      int i,
+      int c,
+      Map<String, Integer> held,
+      ExactUniq.Membership taken,
+      long[] tries,
+      Mates among) {
     int size = among.rows.size();
     String[] mine = records[i];
     for (int step = 0; step < size && tries[0] > 0; step++) {
@@ -301,6 +329,9 @@ record UniqBlocks(List<List<Integer>> blocks, List<List<Integer>> classes, List<
       String oneKey = keyOf(one);
       String otherKey = keyOf(other);
       if (oneKey.equals(otherKey) || held.containsKey(oneKey) || held.containsKey(otherKey)) {
+        continue;
+      }
+      if (taken.has(oneKey) || taken.has(otherKey)) {
         continue;
       }
       count(held, keyOf(mine), -1);

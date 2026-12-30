@@ -19,7 +19,7 @@ from urllib.parse import urlparse
 from urllib.request import url2pathname
 
 from ..distribution import deck
-from ..lib.numbers import plain_number
+from ..lib.numbers import add_up, plain_number
 from ..lib.text import plain_text, read_utf8, trim
 from ..prng import rand
 from ..prng.prng import Sfc32
@@ -507,7 +507,7 @@ def _weight_of(row: list[str], index: int, weight_column: str, value: str) -> fl
 
 
 def _as_percents(counts: list[float]) -> list[float]:
-    total = sum(counts)
+    total = add_up(counts)
     return [count / total * 100 for count in counts]
 
 

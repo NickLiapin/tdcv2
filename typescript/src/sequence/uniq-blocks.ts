@@ -180,6 +180,11 @@ export function blocksOfRecord(
 /** The most values × blocks a column is spread over; past it a value hardly repeats anyway. */
 const DEAL_LIMIT = 4_000_000;
 
+/** Records that stand outside the rows being arranged, asked by `recordKey`: none may repeat. */
+export interface TakenRecords {
+  has(key: string): boolean;
+}
+
 export interface BlockArrangement {
   /** The columns with their values moved; every record in them is different when `distinct` says so. */
   readonly columns: readonly (readonly string[])[];
@@ -188,7 +193,8 @@ export interface BlockArrangement {
 }
 
 /**
- * Rearrange `columns` so that no record repeats, each value staying where its class lets it.
+ * Rearrange `columns` so that no record repeats, and none is `taken`, each value staying where its
+ * class lets it.
  *
  * From a fair deal first. A fair share can be more than a block has a use for — beside one value of
  * a walked list it is one of a kind — so a deal that does not come out is followed by the values
@@ -197,13 +203,14 @@ export interface BlockArrangement {
 export function arrangeInBlocks(
   columns: readonly (readonly string[])[],
   cut: UniqBlocks,
+  taken?: TakenRecords,
 ): BlockArrangement {
   const size = columns[0]?.length ?? 0;
   const dealt = columns.map((column, c) => dealByClass(column, cut.blocks, cut.classes[c] ?? []));
-  const fair = arrangeFrom(columns, cut, dealt);
+  const fair = arrangeFrom(columns, cut, dealt, taken);
   const moved = dealt.some((parts) => parts.some((part) => part !== undefined));
   if (fair.distinct === size || !moved) return fair;
-  const drawn = arrangeFrom(columns, cut, []);
+  const drawn = arrangeFrom(columns, cut, [], taken);
   return drawn.distinct > fair.distinct ? drawn : fair;
 }
 
@@ -212,6 +219,7 @@ function arrangeFrom(
   columns: readonly (readonly string[])[],
   { blocks, classes }: UniqBlocks,
   dealt: readonly (readonly (readonly string[] | undefined)[])[],
+  taken: TakenRecords | undefined,
 ): BlockArrangement {
   const size = columns[0]?.length ?? 0;
   const inBlock = blocks.map((block, b) =>
@@ -245,7 +253,7 @@ function arrangeFrom(
   const order = [...crosses.keys()].sort(
     (a, b) => Number(crosses[b]) - Number(crosses[a]) || a - b,
   );
-  const distinct = tradeRepeats(records, { blocks, classes }, order);
+  const distinct = tradeRepeats(records, { blocks, classes }, order, taken);
   return {
     columns: columns.map((_, c) => records.map((record) => record[c] ?? '')),
     distinct: distinct < size ? Math.max(distinct, reach < size ? reach : 0) : distinct,
@@ -285,18 +293,20 @@ function dealByClass(
   return out;
 }
 
-const keyOf = (record: readonly string[]): string => record.join(String.fromCharCode(1));
+/** A record as one text, SOH between its columns. */
+export const recordKey = (record: readonly string[]): string => record.join(String.fromCharCode(1));
 
 /**
- * Give each repeated record a value from another row of the column's class, and that row its own —
- * only when both records come out new. `order` is the columns, the first to be tried first. Says how
- * many different records there are in the end. The number of rows looked at is bounded: past it the
- * values are spent, and the search would only confirm it.
+ * Give each repeated or taken record a value from another row of the column's class, and that row
+ * its own — only when both records come out new. `order` is the columns, the first to be tried
+ * first. Says how many different records that are not taken there are in the end. The number of rows
+ * looked at is bounded: past it the values are spent, and the search would only confirm it.
  */
 function tradeRepeats(
   records: string[][],
   { blocks, classes }: UniqBlocks,
   order: readonly number[],
+  taken: TakenRecords | undefined,
 ): number {
   const held = new Map<string, number>();
   const count = (key: string, by: number): void => {
@@ -304,9 +314,16 @@ function tradeRepeats(
     if (now === 0) held.delete(key);
     else held.set(key, now);
   };
-  for (const record of records) count(keyOf(record), 1);
+  for (const record of records) count(recordKey(record), 1);
+  const isTaken = (key: string): boolean => taken?.has(key) === true;
+  const free = (): number => {
+    if (taken === undefined) return held.size;
+    let n = 0;
+    for (const key of held.keys()) if (!isTaken(key)) n++;
+    return n;
+  };
   const size = records.length;
-  if (held.size === size) return size;
+  if (free() === size) return size;
 
   const blockAt: number[] = [];
   blocks.forEach((block, b) => {
@@ -333,11 +350,12 @@ function tradeRepeats(
       if (theirs[c] === mine[c]) continue;
       const one = mine.map((cell, m) => (m === c ? (theirs[c] ?? '') : cell));
       const other = theirs.map((cell, m) => (m === c ? (mine[c] ?? '') : cell));
-      const oneKey = keyOf(one);
-      const otherKey = keyOf(other);
+      const oneKey = recordKey(one);
+      const otherKey = recordKey(other);
       if (oneKey === otherKey || held.has(oneKey) || held.has(otherKey)) continue;
-      count(keyOf(mine), -1);
-      count(keyOf(theirs), -1);
+      if (isTaken(oneKey) || isTaken(otherKey)) continue;
+      count(recordKey(mine), -1);
+      count(recordKey(theirs), -1);
       count(oneKey, 1);
       count(otherKey, 1);
       records[i] = one;
@@ -348,10 +366,11 @@ function tradeRepeats(
     return false;
   };
   for (let i = 0; i < size; i++) {
-    if ((held.get(keyOf(records[i] ?? [])) ?? 0) < 2) continue;
+    const key = recordKey(records[i] ?? []);
+    if ((held.get(key) ?? 0) < 2 && !isTaken(key)) continue;
     order.some((c) => trade(i, c));
   }
-  return held.size;
+  return free();
 }
 
 /**

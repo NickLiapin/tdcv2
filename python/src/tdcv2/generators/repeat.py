@@ -111,7 +111,7 @@ def parse_lengths(raw: str | None, minimum: int, maximum: int) -> tuple[float, .
         if value != value or value < 0 or value in (float("inf"), float("-inf")):
             raise ValueError(f"lengths: share for length {minimum + index} is not a number >= 0")
         values.append(value)
-    total = sum(values)
+    total = numbers.add_up(values)
     if abs(total - 100) > 1e-9:
         raise ValueError(f"lengths: shares sum to {numbers.to_text(total)}, expected 100")
     return tuple(values)
@@ -149,7 +149,7 @@ def draw_distinct(
     # of the picks already made, so the draw stays deterministic.
     pool = list(values)
     w = list(weights) if len(weights) == len(values) else [1.0] * len(values)
-    total = sum(x for x in w if x > 0)
+    total = numbers.add_up(x for x in w if x > 0)
 
     out: list[str] = []
     for picked in range(keep):

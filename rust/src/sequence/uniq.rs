@@ -391,6 +391,13 @@ fn build_rows(columns: &[&Vec<String>]) -> Vec<Vec<String>> {
 fn repair_rows(rows: &mut [Vec<String>]) {
     let n = rows.len();
     let k = rows.first().map_or(0, Vec::len);
+    // With one column of several values a swap only makes two whole rows trade places, so nothing
+    // can improve. A column of blanks beside a number is that shape: a member skipped by its
+    // `parent=`.
+    let several = |col: &usize| rows.iter().any(|row| row[*col] != rows[0][*col]);
+    if (0..k).filter(several).count() < 2 {
+        return;
+    }
 
     for _ in 0..MAX_SWEEPS {
         let mut improved = false;

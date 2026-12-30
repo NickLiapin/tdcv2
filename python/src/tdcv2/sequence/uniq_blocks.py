@@ -29,7 +29,7 @@ from .bound_columns import RowTies, merged_ties, ties_of, ties_of_gen
 _DEAL_LIMIT = 4_000_000
 
 #: Joins the cells of a record: a generated value cannot contain it.
-_JOIN = "\0"
+_JOIN = "\x01"
 
 
 #: What a row answers to its ties with: the row, and its place among the rows of the ``uniq``. A
@@ -183,10 +183,13 @@ class UniqBlocks:
         )
         return replace(cut, kept=[tie.own for tie in ties])
 
-    def arrange(self, columns: list[list[str]]) -> uniq.Arrangement:
-        """Rearrange ``columns`` so that no record repeats, each value staying where its class lets
-        it. ``distinct`` is how many different records there are, or — short of all — how many the
-        values allow.
+    def arrange(
+        self, columns: list[list[str]], taken: Callable[[str], bool] | None = None
+    ) -> uniq.Arrangement:
+        """Rearrange ``columns`` so that no record repeats, and none is ``taken`` — asked by its
+        cells joined with SOH — each value staying where its class lets it. ``distinct`` is how
+        many different records there are that are not taken, or — short of all — how many the values
+        allow.
 
         From a fair deal first. A fair share can be more than a block has a use for — beside one
         value of a walked list it is one of a kind — so a deal that does not come out is followed by
@@ -197,14 +200,17 @@ class UniqBlocks:
             _deal_by_class(column, self.blocks, class_of)
             for column, class_of in zip(columns, self.classes, strict=True)
         ]
-        fair = self._arrange_from(columns, dealt)
+        fair = self._arrange_from(columns, dealt, taken)
         if fair.distinct == size or not any(part is not None for one in dealt for part in one):
             return fair
-        drawn = self._arrange_from(columns, [[None] * len(self.blocks) for _ in columns])
+        drawn = self._arrange_from(columns, [[None] * len(self.blocks) for _ in columns], taken)
         return drawn if drawn.distinct > fair.distinct else fair
 
     def _arrange_from(
-        self, columns: list[list[str]], dealt: list[list[list[str] | None]]
+        self,
+        columns: list[list[str]],
+        dealt: list[list[list[str] | None]],
+        taken: Callable[[str], bool] | None,
     ) -> uniq.Arrangement:
         """``arrange`` from one start: ``dealt`` holds the values of a column for a block, if
         any."""
@@ -238,17 +244,22 @@ class UniqBlocks:
                 records[k] = record
         # The columns that may leave their block first: they have the most rows to choose from.
         order = sorted(range(len(columns)), key=lambda c: not crosses[c])
-        distinct = self._trade_repeats(records, order)
+        distinct = self._trade_repeats(records, order, taken)
         if distinct < size:
             distinct = max(distinct, reach if reach < size else 0)
         return uniq.Arrangement(
             [[record[c] for record in records] for c in range(len(columns))], distinct
         )
 
-    def _trade_repeats(self, records: list[tuple[str, ...]], order: Sequence[int]) -> int:
-        """Give each repeated record a value from another row of the column's class, and that row
-        its own — only when both records come out new. ``order`` is the columns, the first to be
-        tried first. Says how many different records there are in the end.
+    def _trade_repeats(
+        self,
+        records: list[tuple[str, ...]],
+        order: Sequence[int],
+        taken: Callable[[str], bool] | None,
+    ) -> int:
+        """Give each repeated or taken record a value from another row of the column's class, and
+        that row its own — only when both records come out new. ``order`` is the columns, the first
+        to be tried first. Says how many different records that are not taken there are in the end.
 
         The number of rows looked at is bounded: past it the values are spent, and the search would
         only confirm it.
@@ -265,7 +276,14 @@ class UniqBlocks:
 
         for record in records:
             count(_JOIN.join(record), 1)
-        if len(held) == size:
+
+        def is_taken(key: str) -> bool:
+            return taken is not None and taken(key)
+
+        def free() -> int:
+            return len(held) if taken is None else sum(1 for key in held if not taken(key))
+
+        if free() == size:
             return size
 
         block_at = [0] * size
@@ -302,6 +320,8 @@ class UniqBlocks:
                 one_key, other_key = _JOIN.join(one), _JOIN.join(other)
                 if one_key == other_key or one_key in held or other_key in held:
                     continue
+                if is_taken(one_key) or is_taken(other_key):
+                    continue
                 count(_JOIN.join(mine), -1)
                 count(_JOIN.join(theirs), -1)
                 count(one_key, 1)
@@ -312,12 +332,13 @@ class UniqBlocks:
             return False
 
         for i in range(size):
-            if held.get(_JOIN.join(records[i]), 0) < 2:
+            key = _JOIN.join(records[i])
+            if held.get(key, 0) < 2 and not is_taken(key):
                 continue
             for c in order:
                 if trade(i, c):
                     break
-        return len(held)
+        return free()
 
 
 def _deal_by_class(

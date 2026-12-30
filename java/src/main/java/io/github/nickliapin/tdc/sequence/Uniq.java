@@ -387,6 +387,19 @@ public final class Uniq {
   private static void repairRows(List<List<String>> rows) {
     int n = rows.size();
     int k = n > 0 ? rows.get(0).size() : 0;
+    // With one column of several values a swap only makes two whole rows trade places, so nothing
+    // can improve. A column of blanks beside a number is that shape: a member skipped by its parent=.
+    int several = 0;
+    for (int col = 0; col < k; col++) {
+      int at = col;
+      String first = rows.get(0).get(at);
+      if (rows.stream().anyMatch(row -> !row.get(at).equals(first))) {
+        several++;
+      }
+    }
+    if (several < 2) {
+      return;
+    }
 
     for (int sweep = 0; sweep < MAX_SWEEPS; sweep++) {
       boolean improved = false;

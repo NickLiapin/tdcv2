@@ -34,11 +34,6 @@ final class UniqPool {
         ExactUniq.RepairReport report);
   }
 
-  /** May rows {@code i} and {@code j} trade their cells of this column? */
-  private interface MayTrade {
-    boolean test(int column, int i, int j);
-  }
-
   /** One block at a time: values only ever move among rows that were allowed to hold them. */
   static List<List<String>> eachBlock(
       List<List<String>> columns,
@@ -56,8 +51,7 @@ final class UniqPool {
     for (List<Integer> positions : blocks) {
       List<List<String>> cells = new ArrayList<>();
       columns.forEach(column -> cells.add(positions.stream().map(column::get).toList()));
-      List<List<String>> arranged =
-          arrangeAvoiding(cells, used, positions.size(), report, null, null);
+      List<List<String>> arranged = arrangeAvoiding(cells, used, positions.size(), report);
       if (arranged == null) {
         return null;
       }
@@ -79,27 +73,9 @@ final class UniqPool {
   /** All blocks together, each column trading between the rows that agree on what it answers to. */
   static Arranger acrossBlocks(List<RowTies.Answer> each) {
     return (columns, rows, blockOf, taken, report) -> {
-      UniqBlocks cut = cut(rows, blockOf, each);
-      List<List<String>> start = cut.arrange(columns).columns();
-      if (start.isEmpty()) {
-        return null;
-      }
-      int[] blockAt = new int[rows.size()];
-      for (int b = 0; b < cut.blocks().size(); b++) {
-        for (int m : cut.blocks().get(b)) {
-          blockAt[m] = b;
-        }
-      }
-      return arrangeAvoiding(
-          columns,
-          taken,
-          rows.size(),
-          report,
-          start,
-          (column, i, j) -> {
-            List<Integer> classOf = cut.classes().get(column);
-            return classOf.get(blockAt[i]).equals(classOf.get(blockAt[j]));
-          });
+      report.step(rows.size());
+      Uniq.Arrangement arranged = cut(rows, blockOf, each).arrange(columns, taken);
+      return arranged.distinct() == rows.size() ? arranged.columns() : null;
     };
   }
 
@@ -113,17 +89,12 @@ final class UniqPool {
    *
    * <p>Each column is permuted within itself, never added to or taken from, so the pool's totals
    * survive the pass. What changes is which values meet each other.
-   *
-   * @param start what to start from, for rows of several blocks; {@code null} for a fresh deal
-   * @param mayTrade which cells two rows of them may trade; {@code null} for all of them
    */
   private static List<List<String>> arrangeAvoiding(
       List<List<String>> columns,
       ExactUniq.Membership forbidden,
       int size,
-      ExactUniq.RepairReport report,
-      List<List<String>> start,
-      MayTrade mayTrade) {
+      ExactUniq.RepairReport report) {
     int k = columns.size();
     if (size == 0 || k == 0) {
       return new ArrayList<>(columns);
@@ -133,7 +104,7 @@ final class UniqPool {
     // and a watcher that only heard from the sweep loop would sit on a stale "uniq-sort"
     // throughout it. The phase NAME is the part that answers "what is it doing".
     report.step(size);
-    List<List<String>> arranged = start == null ? Uniq.arrange(columns).columns() : start;
+    List<List<String>> arranged = Uniq.arrange(columns).columns();
     List<List<String>> rows = new ArrayList<>(size);
     for (int i = 0; i < size; i++) {
       List<String> row = new ArrayList<>(k);
@@ -143,8 +114,12 @@ final class UniqPool {
       rows.add(row);
     }
 
+    // With one column of several values a swap only makes two whole rows trade places: the records
+    // stay the same, and looking for a partner would compare every pair of rows to learn nothing.
+    long several = columns.stream().filter(column -> new HashSet<>(column).size() > 1).count();
+    int sweeps = several < 2 ? 0 : 32;
     int reportEvery = Math.max(1, size / 200);
-    for (int sweep = 0; sweep < 32; sweep++) {
+    for (int sweep = 0; sweep < sweeps; sweep++) {
       // Each sweep is another `size` units taken on, so the scale grows with the work instead of
       // the counter restarting inside the phase.
       if (sweep > 0) {
@@ -169,9 +144,7 @@ final class UniqPool {
         for (int col = 0; col < k && !done; col++) {
           for (int j = 0; j < size && !done; j++) {
             List<String> rj = rows.get(j);
-            if (j == i
-                || ri.get(col).equals(rj.get(col))
-                || (mayTrade != null && !mayTrade.test(col, i, j))) {
+            if (j == i || ri.get(col).equals(rj.get(col))) {
               continue;
             }
             List<String> ni = new ArrayList<>(ri);

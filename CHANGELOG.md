@@ -41,6 +41,16 @@ page — is tracked in that implementation's own changelog:
   member measures from what the row's `Day` prints now, whatever made it. Two branches that print
   one text for two dates, such as `DD/MM/YYYY` and `MM/DD/YYYY`, are two groups when a member
   measures from `Day`.
+- **A `<uniq>` group with a member blank on many rows ran out of time**
+  ([#116](https://github.com/NickLiapin/tdcv2/issues/116)). Blanks from `parent=` or `if=` count in
+  the group since 0.8.0, and the disk engine then compared every pair of the rows that shared a
+  blank: 20,000 rows took seconds and 40,000 took a minute or more. It skips a search that cannot
+  help now, and 40,000 rows take about a second. **On the disk engine such a group may put its
+  values on other rows than in 0.8.0;** each column keeps its shares and no record repeats.
+- **Python 3.12 and newer printed other rows than Python 3.10 and the other four languages**
+  ([#111](https://github.com/NickLiapin/tdcv2/issues/111)) for some `<uniq>` groups and some
+  patterns drawn from an SVG path. The built-in `sum()` rounds sums of fractions differently since
+  Python 3.12. **On Python 3.12 and newer such a config prints other rows once.**
 - **`is_empty()` asked of a blank cell left the formula blank**
   ([#160](https://github.com/NickLiapin/tdcv2/issues/160)). A formula that reads an empty cell is
   empty, so `is_empty(N) ? 0 : N` never gave the `0`. The question no longer counts as reading the

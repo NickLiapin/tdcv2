@@ -17,6 +17,7 @@ from __future__ import annotations
 import math
 import re
 
+from ..lib import numbers
 from ..math import tdc_math
 
 Point = tuple[float, float]
@@ -418,7 +419,7 @@ def _attr(tag: str, name: str) -> str | None:
 
 def _segments_for(*points: Point) -> int:
     """How finely a curve segment is split — deterministic, so all three ports agree."""
-    length = sum(
+    length = numbers.add_up(
         tdc_math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1])
         for i in range(1, len(points))
     )

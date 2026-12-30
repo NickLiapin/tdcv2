@@ -26,7 +26,7 @@ use crate::model::{Field, SequenceSpec};
 const DEAL_LIMIT: usize = 4_000_000;
 
 /// Joins the cells of a record: a generated value cannot contain it.
-const JOIN: &str = "\0";
+const JOIN: &str = "\u{1}";
 
 /// A run's columns, as a `uniq` asks about them. Each engine keeps them its own way, and keeps the
 /// first failure for its caller to raise.
@@ -279,6 +279,16 @@ impl UniqBlocks {
     /// value of a walked list it is one of a kind — so a deal that does not come out is followed by
     /// the values where they were drawn.
     pub fn arrange(&self, columns: &[Vec<String>]) -> Arrangement {
+        self.arrange_avoiding(columns, &mut |_| false)
+    }
+
+    /// [`Self::arrange`], with no record that is `taken` either — asked by its cells joined with SOH.
+    /// `distinct` counts only the records that are not.
+    pub fn arrange_avoiding(
+        &self,
+        columns: &[Vec<String>],
+        taken: &mut dyn FnMut(&str) -> bool,
+    ) -> Arrangement {
         let size = columns.first().map_or(0, Vec::len);
         let as_drawn = |column: &Vec<String>| -> Vec<Vec<String>> {
             let cells = |block: &Vec<usize>| block.iter().map(|&k| column[k].clone()).collect();
@@ -289,11 +299,11 @@ impl UniqBlocks {
         for ((column, class_of), parts) in columns.iter().zip(&self.classes).zip(&mut dealt) {
             moved |= self.deal_by_class(column, class_of, parts);
         }
-        let fair = self.arrange_from(columns, dealt);
+        let fair = self.arrange_from(columns, dealt, taken);
         if fair.distinct == size || !moved {
             return fair;
         }
-        let drawn = self.arrange_from(columns, columns.iter().map(as_drawn).collect());
+        let drawn = self.arrange_from(columns, columns.iter().map(as_drawn).collect(), taken);
         if drawn.distinct > fair.distinct {
             drawn
         } else {
@@ -302,7 +312,12 @@ impl UniqBlocks {
     }
 
     /// [`Self::arrange`] from one start: `parts` is the values of each column in each block.
-    fn arrange_from(&self, columns: &[Vec<String>], parts: Vec<Vec<Vec<String>>>) -> Arrangement {
+    fn arrange_from(
+        &self,
+        columns: &[Vec<String>],
+        parts: Vec<Vec<Vec<String>>>,
+        taken: &mut dyn FnMut(&str) -> bool,
+    ) -> Arrangement {
         let blocks = &self.blocks;
         let size = columns.first().map_or(0, Vec::len);
         let mut in_block: Vec<Vec<Vec<String>>> = vec![Vec::new(); blocks.len()];
@@ -344,7 +359,7 @@ impl UniqBlocks {
                 }
             }
         }
-        let distinct = self.trade_repeats(&mut records, &order);
+        let distinct = self.trade_repeats(&mut records, &order, taken);
         let distinct = if distinct < size && reach < size {
             distinct.max(reach)
         } else {
@@ -401,19 +416,29 @@ impl UniqBlocks {
         moved
     }
 
-    /// Give each repeated record a value from another row of the column's class, and that row its
-    /// own — only when both records come out new. `order` is the columns, the first to be tried
-    /// first. Says how many different records there are in the end.
+    /// Give each repeated or taken record a value from another row of the column's class, and that
+    /// row its own — only when both records come out new. `order` is the columns, the first to be
+    /// tried first. Says how many different records that are not taken there are in the end.
     ///
     /// The number of rows looked at is bounded: past it the values are spent, and the search would
     /// only confirm it.
-    fn trade_repeats(&self, records: &mut [Vec<String>], order: &[usize]) -> usize {
+    fn trade_repeats(
+        &self,
+        records: &mut [Vec<String>],
+        order: &[usize],
+        taken: &mut dyn FnMut(&str) -> bool,
+    ) -> usize {
         let size = records.len();
         let mut held: HashMap<String, usize> = HashMap::new();
         for record in records.iter() {
             *held.entry(record.join(JOIN)).or_insert(0) += 1;
         }
-        if held.len() == size {
+        let mut trader = Trader {
+            held,
+            taken,
+            tries: 64 * size + 100_000,
+        };
+        if trader.free() == size {
             return size;
         }
         let mut block_at = vec![0usize; size];
@@ -432,13 +457,10 @@ impl UniqBlocks {
             }
             mates.push(by_class);
         }
-        let mut trader = Trader {
-            held,
-            tries: 64 * size + 100_000,
-        };
         for i in 0..size {
-            let rows = trader.held.get(&records[i].join(JOIN)).copied();
-            if rows.unwrap_or(0) < 2 {
+            let key = records[i].join(JOIN);
+            let rows = trader.held.get(&key).copied().unwrap_or(0);
+            if rows < 2 && !(trader.taken)(&key) {
                 continue;
             }
             for &c in order {
@@ -448,7 +470,7 @@ impl UniqBlocks {
                 }
             }
         }
-        trader.held.len()
+        trader.free()
     }
 }
 
@@ -459,13 +481,20 @@ struct Mates {
     next: usize,
 }
 
-/// The records there are, and how much looking is left.
-struct Trader {
+/// The records there are, the ones that are spoken for, and how much looking is left.
+struct Trader<'a> {
     held: HashMap<String, usize>,
+    taken: &'a mut dyn FnMut(&str) -> bool,
     tries: usize,
 }
 
-impl Trader {
+impl Trader<'_> {
+    /// How many different records there are that are not taken.
+    fn free(&mut self) -> usize {
+        let Self { held, taken, .. } = self;
+        held.keys().filter(|key| !taken(key)).count()
+    }
+
     fn trade(
         &mut self,
         records: &mut [Vec<String>],
@@ -487,6 +516,9 @@ impl Trader {
             let one = key_with(&records[i], c, &records[j][c]);
             let other = key_with(&records[j], c, &records[i][c]);
             if one == other || self.held.contains_key(&one) || self.held.contains_key(&other) {
+                continue;
+            }
+            if (self.taken)(&one) || (self.taken)(&other) {
                 continue;
             }
             self.gone(&records[i].join(JOIN));

@@ -229,26 +229,27 @@ internal sealed record UniqBlocks(
     }
 
     /// <summary>
-    /// Rearrange <paramref name="columns"/> so that no record repeats, each value staying where its
-    /// class lets it.
+    /// Rearrange <paramref name="columns"/> so that no record repeats, and none is
+    /// <paramref name="taken"/>, each value staying where its class lets it.
     /// </summary>
     /// <remarks>
     /// From a fair deal first. A fair share can be more than a block has a use for — beside one value
     /// of a walked list it is one of a kind — so a deal that does not come out is followed by the
     /// values where they were drawn.
     /// </remarks>
-    internal Arrangement Arrange(IReadOnlyList<IReadOnlyList<string>> columns)
+    internal Arrangement Arrange(
+        IReadOnlyList<IReadOnlyList<string>> columns, ExactUniq.IMembership? taken = null)
     {
         int size = columns.Count == 0 ? 0 : columns[0].Count;
         List<List<string>?[]> dealt =
             columns.Select((column, c) => this.DealByClass(column, this.Classes[c])).ToList();
-        Arrangement fair = this.ArrangeFrom(columns, dealt);
+        Arrangement fair = this.ArrangeFrom(columns, dealt, taken);
         if (fair.Distinct == size || !dealt.Any(parts => parts.Any(part => part is not null)))
         {
             return fair;
         }
 
-        Arrangement drawn = this.ArrangeFrom(columns, null);
+        Arrangement drawn = this.ArrangeFrom(columns, null, taken);
         return drawn.Distinct > fair.Distinct ? drawn : fair;
     }
 
@@ -257,7 +258,8 @@ internal sealed record UniqBlocks(
     /// for a block, if any.
     /// </summary>
     private Arrangement ArrangeFrom(
-        IReadOnlyList<IReadOnlyList<string>> columns, IReadOnlyList<List<string>?[]>? dealt)
+        IReadOnlyList<IReadOnlyList<string>> columns, IReadOnlyList<List<string>?[]>? dealt,
+        ExactUniq.IMembership? taken)
     {
         int size = columns.Count == 0 ? 0 : columns[0].Count;
         List<List<IReadOnlyList<string>>> inBlock = this.Blocks
@@ -294,7 +296,7 @@ internal sealed record UniqBlocks(
         // The columns that may leave their block first: they have the most rows to choose from.
         List<int> order =
             Enumerable.Range(0, crosses.Count).OrderBy(c => crosses[c] ? 0 : 1).ToList();
-        int distinct = this.TradeRepeats(records, order);
+        int distinct = this.TradeRepeats(records, order, taken);
         return new Arrangement(
             columns.Select((_, c) => records.Select(record => record[c]).ToList()).ToList(),
             distinct < size ? Math.Max(distinct, reach < size ? reach : 0) : distinct);
@@ -359,16 +361,20 @@ internal sealed record UniqBlocks(
     }
 
     /// <summary>
-    /// Give each repeated record a value from another row of the column's class, and that row its own
-    /// — only when both records come out new. Says how many different records there are in the end.
+    /// Give each repeated or taken record a value from another row of the column's class, and that
+    /// row its own — only when both records come out new. Says how many different records that are
+    /// not taken there are in the end.
     /// </summary>
     /// <param name="order">The columns, the first to be tried first.</param>
+    /// <param name="taken">Records that stand outside these rows, asked by key; none may repeat.</param>
     /// <remarks>
     /// The number of rows looked at is bounded: past it the values are spent, and the search would
     /// only confirm it.
     /// </remarks>
-    private int TradeRepeats(string[][] records, IReadOnlyList<int> order)
+    private int TradeRepeats(
+        string[][] records, IReadOnlyList<int> order, ExactUniq.IMembership? taken)
     {
+        bool IsTaken(string key) => taken is not null && taken.Has(key);
         var held = new Dictionary<string, int>(StringComparer.Ordinal);
         void Count(string key, int by)
         {
@@ -388,8 +394,9 @@ internal sealed record UniqBlocks(
             Count(KeyOf(record), 1);
         }
 
+        int Free() => taken is null ? held.Count : held.Keys.Count(key => !taken.Has(key));
         int size = records.Length;
-        if (held.Count == size)
+        if (Free() == size)
         {
             return size;
         }
@@ -448,6 +455,11 @@ internal sealed record UniqBlocks(
                     continue;
                 }
 
+                if (IsTaken(oneKey) || IsTaken(otherKey))
+                {
+                    continue;
+                }
+
                 Count(KeyOf(mine), -1);
                 Count(KeyOf(theirs), -1);
                 Count(oneKey, 1);
@@ -463,7 +475,8 @@ internal sealed record UniqBlocks(
 
         for (int i = 0; i < size; i++)
         {
-            if (held.GetValueOrDefault(KeyOf(records[i])) < 2)
+            string key = KeyOf(records[i]);
+            if (held.GetValueOrDefault(key) < 2 && !IsTaken(key))
             {
                 continue;
             }
@@ -477,7 +490,7 @@ internal sealed record UniqBlocks(
             }
         }
 
-        return held.Count;
+        return Free();
     }
 
     /// <summary>

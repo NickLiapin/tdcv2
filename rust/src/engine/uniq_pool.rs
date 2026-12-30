@@ -42,13 +42,6 @@ impl Membership for TakenToo<'_> {
     }
 }
 
-/// For rows of several blocks: what to start from, and which cells — a column and two rows — may
-/// change places.
-struct Within<'a> {
-    start: &'a [Vec<String>],
-    may_trade: &'a dyn Fn(usize, usize, usize) -> bool,
-}
-
 /// One block at a time: values only ever move among rows that were allowed to hold them. `None` when
 /// the records do not come out distinct.
 pub(crate) fn arrange_each_block(
@@ -68,7 +61,7 @@ pub(crate) fn arrange_each_block(
             .iter()
             .map(|column| positions.iter().map(|&m| column[m].clone()).collect())
             .collect();
-        let arranged = arrange_avoiding(&cells, &mut taken, positions.len(), report, None)?;
+        let arranged = arrange_avoiding(&cells, &mut taken, positions.len(), report)?;
         for (at, &m) in positions.iter().enumerate() {
             let record: Vec<String> = arranged.iter().map(|column| column[at].clone()).collect();
             if blocks.len() > 1 {
@@ -90,25 +83,11 @@ pub(crate) fn arrange_across_blocks(
     held: &mut dyn Membership,
     report: &mut RepairReport<'_>,
 ) -> Option<Vec<Vec<String>>> {
-    let cut = pool.cut(each);
-    let start = cut.arrange(columns).columns;
-    if start.is_empty() {
-        return None;
-    }
-    let mut block_at = vec![0usize; pool.rows.len()];
-    for (b, positions) in cut.blocks.iter().enumerate() {
-        for &m in positions {
-            block_at[m] = b;
-        }
-    }
-    let may_trade = |col: usize, i: usize, j: usize| {
-        cut.classes[col][block_at[i]] == cut.classes[col][block_at[j]]
-    };
-    let within = Within {
-        start: &start,
-        may_trade: &may_trade,
-    };
-    arrange_avoiding(columns, held, pool.rows.len(), report, Some(&within))
+    report.step(pool.rows.len());
+    let arranged = pool
+        .cut(each)
+        .arrange_avoiding(columns, &mut |key| held.has(key));
+    (arranged.distinct == pool.rows.len()).then_some(arranged.columns)
 }
 
 /// Rearrange the pool's columns so its tuples are distinct and none is already
@@ -121,7 +100,6 @@ fn arrange_avoiding(
     forbidden: &mut dyn Membership,
     size: usize,
     report: &mut RepairReport<'_>,
-    within: Option<&Within<'_>>,
 ) -> Option<Vec<Vec<String>>> {
     let k = columns.len();
     if size == 0 || k == 0 {
@@ -133,20 +111,20 @@ fn arrange_avoiding(
     // on a stale `uniq-sort` throughout it. The phase NAME answers "what is it
     // doing".
     report.step(size);
-    let fresh;
-    let arranged = match within {
-        Some(within) => within.start,
-        None => {
-            fresh = uniq::arrange(columns).columns;
-            &fresh
-        }
-    };
+    let arranged = uniq::arrange(columns).columns;
     let mut rows: Vec<Vec<String>> = (0..size)
         .map(|i| arranged.iter().map(|column| column[i].clone()).collect())
         .collect();
 
+    // With one column of several values a swap only makes two whole rows trade places: the records
+    // stay the same, and looking for a partner would compare every pair of rows to learn nothing.
+    let several = columns
+        .iter()
+        .filter(|column| column.iter().any(|value| *value != column[0]))
+        .count();
+    let sweeps = if several < 2 { 0 } else { 32 };
     let report_every = (size / 200).max(1);
-    for sweep in 0..32 {
+    for sweep in 0..sweeps {
         // Each sweep is another `size` units taken on, so the scale grows with the
         // work instead of the counter restarting inside the phase.
         if sweep > 0 {
@@ -174,9 +152,6 @@ fn arrange_avoiding(
                 }
                 for j in 0..size {
                     if done || j == i || rows[i][col] == rows[j][col] {
-                        continue;
-                    }
-                    if within.is_some_and(|within| !(within.may_trade)(col, i, j)) {
                         continue;
                     }
                     let mut ni = rows[i].clone();
@@ -259,4 +234,37 @@ fn is_bad_after(
 
 fn key_of(row: &[String]) -> String {
     row.join(&JOIN.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Counting(usize);
+
+    impl Membership for Counting {
+        fn has(&mut self, _key: &str) -> bool {
+            self.0 += 1;
+            false
+        }
+    }
+
+    #[test]
+    fn rows_that_share_a_blank_are_not_compared_pair_by_pair() {
+        // A member skipped by its `parent=` is blank on every row here, so only the sums vary and a
+        // trade moves whole records. Every repeated row used to be tried against every other:
+        // 20,000 rows took seconds, and each doubling took four times longer.
+        let size = 2000;
+        let sums = (0..size).map(|i| (i % 1800).to_string()).collect();
+        let columns = [vec![String::new(); size], sums];
+        let rows: Vec<usize> = (0..size).collect();
+        let pool = PoolRows {
+            rows: &rows,
+            block_of: None,
+        };
+        let mut taken = Counting(0);
+        let mut report = RepairReport::new(None);
+        assert!(arrange_each_block(&columns, &pool, &mut taken, &mut report).is_none());
+        assert!(taken.0 <= size, "asked {} times", taken.0);
+    }
 }

@@ -96,7 +96,7 @@ def inferred_zeros(mask: str, value_count: int) -> list[int]:
     blanks = [i for i, part in enumerate(parts) if part == ""]
     if not blanks:
         return []
-    written = sum(float(part) for part in parts if part != "")
+    written = numbers.add_up(float(part) for part in parts if part != "")
     return [] if (100 - written) / len(blanks) > _TOLERANCE else blanks
 
 

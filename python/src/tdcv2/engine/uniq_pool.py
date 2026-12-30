@@ -85,20 +85,10 @@ def arrange_across_blocks(each: list[RowKey | None]) -> ArrangePool:
     to."""
 
     def arrange(columns, rows, block_of, taken, report) -> list[list[str]] | None:
-        cut = _cut(rows, block_of, each)
-        start = cut.arrange(columns).columns
-        if not start:
-            return None
-        block_at = [0] * len(rows)
-        for b, positions in enumerate(cut.blocks):
-            for m in positions:
-                block_at[m] = b
-
-        def may_trade(col: int, i: int, j: int) -> bool:
-            class_of = cut.classes[col]
-            return class_of[block_at[i]] == class_of[block_at[j]]
-
-        return _arrange_avoiding(columns, taken, len(rows), report, start, may_trade)
+        if report is not None:
+            report.step(len(rows))
+        arranged = _cut(rows, block_of, each).arrange(columns, taken.has)
+        return arranged.columns if arranged.distinct == len(rows) else None
 
     return arrange
 
@@ -108,16 +98,11 @@ def _arrange_avoiding(
     forbidden: Membership,
     size: int,
     report=None,
-    start: list[list[str]] | None = None,
-    may_trade: Callable[[int, int, int], bool] | None = None,
 ) -> list[list[str]] | None:
     """The pool's columns rearranged so its tuples are distinct and none is already taken.
 
     Each column is permuted WITHIN itself, never added to or taken from, so the pool's totals
     survive the pass. What changes is which values meet each other.
-
-    ``start`` and ``may_trade`` are for rows of several blocks: what to start from, and which cells
-    — a column and two rows — may change places.
     """
     k = len(columns)
     if size == 0 or k == 0:
@@ -128,11 +113,14 @@ def _arrange_avoiding(
     # throughout it. The phase NAME is the part that answers "what is it doing".
     if report is not None:
         report.step(size)
-    arranged = uniq_lib.arrange(columns).columns if start is None else start
+    arranged = uniq_lib.arrange(columns).columns
     rows = [[column[i] for column in arranged] for i in range(size)]
 
+    # With one column of several values a swap only makes two whole rows trade places: the records
+    # stay the same, and looking for a partner would compare every pair of rows to learn nothing.
+    several = sum(1 for column in columns if any(value != column[0] for value in column))
     report_every = max(1, size // 200)
-    for sweep in range(MAX_SWEEPS):
+    for sweep in range(0 if several < 2 else MAX_SWEEPS):
         # Each sweep is another `size` units taken on, so the scale grows with the work instead
         # of the counter restarting inside the phase.
         if sweep > 0 and report is not None:
@@ -157,8 +145,6 @@ def _arrange_avoiding(
                 for j in range(size):
                     rj = rows[j]
                     if j == i or ri[col] == rj[col]:
-                        continue
-                    if may_trade is not None and not may_trade(col, i, j):
                         continue
                     ni = list(ri)
                     nj = list(rj)

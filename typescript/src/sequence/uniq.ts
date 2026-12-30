@@ -568,7 +568,9 @@ function repairRows(rows: string[][], maxSweeps = 8): void {
     for (let i = 0; i < N && seen.size < 2; i++) seen.add(rows[i]?.[k] ?? '');
     if (seen.size > 1) liveColumns.push(k);
   }
-  if (liveColumns.length === 0) return;
+  // With one such column a swap only makes two whole rows trade places, so nothing can improve.
+  // A column of blanks beside a number is that shape: a member skipped by its `parent=`.
+  if (liveColumns.length < 2) return;
 
   for (let sweep = 0; sweep < maxSweeps; sweep++) {
     let improved = false;

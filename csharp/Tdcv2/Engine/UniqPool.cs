@@ -83,25 +83,9 @@ internal static class UniqPool
     internal static Arranger AcrossBlocks(IReadOnlyList<RowAnswer?> each) =>
         (columns, rows, blockOf, taken, report) =>
         {
-            UniqBlocks cut = Cut(rows, blockOf, each);
-            List<List<string>> start = cut.Arrange(columns).Columns;
-            if (start.Count == 0)
-            {
-                return null;
-            }
-
-            var blockAt = new int[rows.Count];
-            for (int b = 0; b < cut.Blocks.Count; b++)
-            {
-                foreach (int m in cut.Blocks[b])
-                {
-                    blockAt[m] = b;
-                }
-            }
-
-            return ArrangeAvoiding(
-                columns, taken, rows.Count, report, start,
-                (col, i, j) => cut.Classes[col][blockAt[i]] == cut.Classes[col][blockAt[j]]);
+            report.Step(rows.Count);
+            UniqBlocks.Arrangement arranged = Cut(rows, blockOf, each).Arrange(columns, taken);
+            return arranged.Distinct == rows.Count ? arranged.Columns.ToList() : null;
         };
 
     private static UniqBlocks Cut(
@@ -115,12 +99,9 @@ internal static class UniqPool
     /// Each column is permuted within itself, never added to or taken from, so the pool's totals
     /// survive the pass. What changes is which values meet each other.
     /// </remarks>
-    /// <param name="start">What to start from, for rows of several blocks.</param>
-    /// <param name="mayTrade">Which cells two rows of them may trade: a column and the two rows.</param>
     private static List<List<string>>? ArrangeAvoiding(
         IReadOnlyList<IReadOnlyList<string>> columns, ExactUniq.IMembership forbidden, int size,
-        ExactUniq.RepairReport report, IReadOnlyList<List<string>>? start = null,
-        Func<int, int, int, bool>? mayTrade = null)
+        ExactUniq.RepairReport report)
     {
         int k = columns.Count;
         if (size == 0 || k == 0)
@@ -132,15 +113,20 @@ internal static class UniqPool
         // pool, and a watcher that only heard from the sweep loop would sit on a stale
         // "uniq-sort" throughout it. The phase NAME answers "what is it doing".
         report.Step(size);
-        IReadOnlyList<List<string>> arranged = start ?? Uniq.Arrange(columns).Columns;
+        IReadOnlyList<List<string>> arranged = Uniq.Arrange(columns).Columns;
         var rows = new List<List<string>>(size);
         for (int i = 0; i < size; i++)
         {
             rows.Add(arranged.Select(column => column[i]).ToList());
         }
 
+        // With one column of several values a swap only makes two whole rows trade places: the
+        // records stay the same, and looking for a partner would compare every pair of rows to learn
+        // nothing.
+        int several = columns.Count(column => column.Any(value => value != column[0]));
+        int sweeps = several < 2 ? 0 : 32;
         int reportEvery = Math.Max(1, size / 200);
-        for (int sweep = 0; sweep < 32; sweep++)
+        for (int sweep = 0; sweep < sweeps; sweep++)
         {
             // Each sweep is another `size` units taken on, so the scale grows with the work
             // instead of the counter restarting inside the phase.
@@ -177,7 +163,7 @@ internal static class UniqPool
                     for (int j = 0; j < size && !done; j++)
                     {
                         List<string> rj = rows[j];
-                        if (j == i || ri[col] == rj[col] || mayTrade?.Invoke(col, i, j) == false)
+                        if (j == i || ri[col] == rj[col])
                         {
                             continue;
                         }

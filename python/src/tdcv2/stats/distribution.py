@@ -245,7 +245,7 @@ def zipf_cumulative(n: int, s: float) -> tuple[float, ...]:
     if n > MAX_ZIPF_N:
         raise ValueError(f'distribution "zipf": n {n} is too large (max {MAX_ZIPF_N}).')
     weights = [1 / tdc_math.pow(k, s) for k in range(1, n + 1)]
-    total = sum(weights)
+    total = numbers.add_up(weights)
     out = []
     c = 0.0
     for w in weights:

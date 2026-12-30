@@ -12,14 +12,13 @@
 
 import type { RepairReport } from './exact-uniq.js';
 import { arrangeUnique } from './uniq.js';
-import { arrangeInBlocks, blocksBy, type RowAnswer } from './uniq-blocks.js';
-
-const JOIN = String.fromCharCode(1); // SOH — column separator inside a tuple key
-
-/** The records of the run that stand outside the pool, asked by key. */
-export interface TakenRecords {
-  has(key: string): boolean;
-}
+import {
+  arrangeInBlocks,
+  blocksBy,
+  recordKey,
+  type RowAnswer,
+  type TakenRecords,
+} from './uniq-blocks.js';
 
 /** The rows of the pool, and the block of each when there are blocks. */
 export interface PoolRows {
@@ -52,7 +51,7 @@ export const arrangeEachBlock: ArrangePool = (columns, { rows, blockOf }, taken,
         const column = out[c];
         if (column) column[m] = col[at] ?? '';
       });
-      if (blocks.length > 1) placed.add(arranged.map((col) => col[at] ?? '').join(JOIN));
+      if (blocks.length > 1) placed.add(recordKey(arranged.map((col) => col[at] ?? '')));
     });
   }
   return out;
@@ -61,19 +60,10 @@ export const arrangeEachBlock: ArrangePool = (columns, { rows, blockOf }, taken,
 /** All blocks together, each column trading between the rows that agree on what it answers to. */
 export function arrangeAcrossBlocks(each: readonly (RowAnswer | undefined)[]): ArrangePool {
   return (columns, { rows, blockOf }, taken, report) => {
-    const cut = blocksBy(rows, blockOf, each);
-    const start = arrangeInBlocks(columns, cut).columns;
-    if (start.length === 0) return null;
-    const blockAt: number[] = [];
-    cut.blocks.forEach((positions, b) => {
-      for (const m of positions) blockAt[m] = b;
-    });
-    const classAt = (col: number, m: number): number | undefined =>
-      cut.classes[col]?.[blockAt[m] ?? 0];
-    return arrangeAvoiding(columns, taken, rows.length, report, {
-      start,
-      mayTrade: (col, i, j) => classAt(col, i) === classAt(col, j),
-    });
+    report.step(rows.length);
+    const arranged = arrangeInBlocks(columns, blocksBy(rows, blockOf, each), taken);
+    if (arranged.distinct < rows.length) return null;
+    return arranged.columns.map((column) => [...column]);
   };
 }
 
@@ -81,20 +71,14 @@ export function arrangeAcrossBlocks(each: readonly (RowAnswer | undefined)[]): A
  * Rearrange each column (a permutation of its freed multiset) so the E tuples
  * are distinct AND none is in `forbidden`. Small E → an O(E²) swap repair on
  * top of `arrangeUnique`. Returns the arranged columns, or null if it can't.
- *
- * `within` is for rows of several blocks: what to start from, and which cells two rows may trade.
  */
 export function arrangeAvoiding(
   columns: readonly (readonly string[])[],
   // Only ever asked, never added to — so anything that can answer will do, and
   // a plain Set still satisfies it.
-  forbidden: { has(key: string): boolean },
+  forbidden: TakenRecords,
   size: number,
   report?: RepairReport,
-  within?: {
-    readonly start: readonly (readonly string[])[];
-    readonly mayTrade: (col: number, i: number, j: number) => boolean;
-  },
 ): string[][] | null {
   const k = columns.length;
   if (size === 0 || k === 0) return columns.map((c) => [...c]);
@@ -104,9 +88,13 @@ export function arrangeAvoiding(
   // sweep loop would sit on a stale `uniq-sort` throughout it — the phase name
   // is the part that answers "what is it doing", and it costs one report.
   report?.step(size);
-  const arr = within?.start ?? arrangeUnique(columns).columns; // distinct among themselves
+  const arr = arrangeUnique(columns).columns; // distinct among themselves
   const rows: string[][] = Array.from({ length: size }, (_, i) => arr.map((c) => c[i] ?? ''));
-  const keyOf = (row: readonly string[]): string => row.join(JOIN);
+
+  // With one column of several values a swap only makes two whole rows trade places: the records
+  // stay the same, and looking for a partner would compare every pair of rows to learn nothing.
+  const several = columns.filter((column) => column.some((value) => value !== column[0]));
+  const sweeps = several.length < 2 ? 0 : 32;
 
   /*
    * The pass that costs the most, and used to say nothing at all.
@@ -130,12 +118,12 @@ export function arrangeAvoiding(
    * per-sweep report would fire once.
    */
   const reportEvery = Math.max(1, Math.floor(size / 200));
-  for (let sweep = 0; sweep < 32; sweep++) {
+  for (let sweep = 0; sweep < sweeps; sweep++) {
     // Each sweep is another `size` units taken on, so the scale grows with the
     // work instead of the counter restarting inside the phase.
     if (sweep > 0) report?.step(size);
     const counts = new Map<string, number>();
-    for (const row of rows) counts.set(keyOf(row), (counts.get(keyOf(row)) ?? 0) + 1);
+    for (const row of rows) counts.set(recordKey(row), (counts.get(recordKey(row)) ?? 0) + 1);
     const bad = (key: string): boolean => (counts.get(key) ?? 0) > 1 || forbidden.has(key);
 
     let improved = false;
@@ -146,21 +134,20 @@ export function arrangeAvoiding(
       // `ri` is fixed for the whole partner scan below, so its key and its
       // verdict are computed once. They used to be rebuilt — a `join` over
       // every column — on every candidate partner.
-      const kri = keyOf(ri);
+      const kri = recordKey(ri);
       if (!bad(kri)) continue;
       let done = false;
       for (let col = 0; col < k && !done; col++) {
         for (let j = 0; j < size && !done; j++) {
           const rj = rows[j];
           if (j === i || !rj || ri[col] === rj[col]) continue;
-          if (within?.mayTrade(col, i, j) === false) continue;
           const ni = ri.slice();
           const nj = rj.slice();
           ni[col] = rj[col] ?? '';
           nj[col] = ri[col] ?? '';
-          const krj = keyOf(rj);
-          const kni = keyOf(ni);
-          const knj = keyOf(nj);
+          const krj = recordKey(rj);
+          const kni = recordKey(ni);
+          const knj = recordKey(nj);
           // `ri` is bad — that is why we are scanning for a partner at all —
           // so its contribution is a fixed 1.
           const beforeBad = 1 + (bad(krj) ? 1 : 0);
@@ -193,9 +180,10 @@ export function arrangeAvoiding(
   }
 
   const finalCounts = new Map<string, number>();
-  for (const row of rows) finalCounts.set(keyOf(row), (finalCounts.get(keyOf(row)) ?? 0) + 1);
+  for (const row of rows)
+    finalCounts.set(recordKey(row), (finalCounts.get(recordKey(row)) ?? 0) + 1);
   for (const row of rows) {
-    const key = keyOf(row);
+    const key = recordKey(row);
     if ((finalCounts.get(key) ?? 0) > 1 || forbidden.has(key)) return null;
   }
   return columns.map((_, j) => rows.map((row) => row[j] ?? ''));
