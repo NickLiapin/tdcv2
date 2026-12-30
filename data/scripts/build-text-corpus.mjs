@@ -88,10 +88,12 @@ const BOOKS = {
     [15975, "Camera Obscura", "Hildebrand"],
     [10819, "De kleine Johannes", "Frederik van Eeden"],
   ],
+  // Novels in today's spelling. The Japanese books on Gutenberg are nearly all in
+  // the one before 1946 (ゐる, 言つた), which is not what anyone writes now.
   ja: [
-    [33307, "Yujo", "Saneatsu Mushanokoji"],
-    [35327, "Amerika monogatari", "Kafu Nagai"],
-    [31757, "Omedetaki hito", "Saneatsu Mushanokoji"],
+    ["ja.wikisource.org", "三四郎", "Natsume Soseki"],
+    ["ja.wikisource.org", "田舎教師", "Tayama Katai"],
+    ["ja.wikisource.org", "こころ", "Natsume Soseki"],
   ],
   hu: [
     [43777, "Az uj foldesur", "Mor Jokai"],
@@ -152,9 +154,7 @@ const RULES = {
     terminator: /(?<=[。！？])/u,
     sentence: [15, 70],
     paragraph: [60, 400],
-    // These files put one paragraph on one line rather than separating them with
-    // a blank line, so the default blank-line split returns either fragments or
-    // one 6000-character blob.
+    // One paragraph is one line.
     paragraphSplit: /\n/,
     // Japanese writes no spaces between words, so there is nothing to split on
     // and words() has no way to find a word boundary. Left to its own devices it
@@ -164,18 +164,16 @@ const RULES = {
     // morphological analyser, which this script does not have and should not
     // pretend to, so word.txt is refused and maintained by hand instead.
     segmentable: false,
-    // Aozora-style ruby: 私《ひそ》か carries the reading inside 《》, and ｜ marks
-    // where the annotated run begins. Real Japanese prose has neither, so both
-    // come out before anything is measured or kept.
-    clean: (t) => t.replace(/《[^》]*》/gu, "").replace(/[｜|]/gu, ""),
+    // Notes about the printed book that the typist left in: ［＃改ページ］.
+    clean: (t) => t.replace(/［＃[^］]*］/gu, ""),
     // Japanese prose has no spaces in it, so a "sentence" that contains one is
-    // not prose. In practice it is always the colophon — 「日本現代文學全集33
-    // 永井荷風集」（第七刷）を底本にした — where the space separates parts of a
-    // cited title. The generic apparatus rules cannot see it: nothing is
-    // parenthesised and the date is written 昭和四十二年, in kanji, so there is
-    // no four-digit year to match. The absence of spaces is the Japanese
-    // invariant, and it catches this exactly.
-    reject: (s) => /\s/u.test(s),
+    // a heading or a note about the book. And half of a quotation, cut at the
+    // full stop inside it, opens a bracket that it never closes.
+    reject: (s) =>
+      /\s/u.test(s) ||
+      ["「」", "『』", "（）"].some(
+        ([open, close]) => s.split(open).length !== s.split(close).length,
+      ),
   },
   he: {
     // Hebrew writes no vowels, so the same sentence is materially SHORTER in
@@ -337,9 +335,10 @@ function wiki(site, query) {
 
 /**
  * The prose of one Wikisource book: the chapters its front page links to, in
- * that order, as far as somebody has typed them in. The front page also carries
- * the licence, as a template — a book without a public-domain one is refused,
- * for the reason given above.
+ * that order, as far as somebody has typed them in, or the front page itself
+ * when the whole book stands on it. The front page also carries the licence, as
+ * a template — a book without a public-domain one is refused, for the reason
+ * given above.
  *
  * All chapters come in one request. The API answers 429 to one after another.
  */
@@ -348,27 +347,42 @@ function wikisource(site, title) {
   if (!/\{\{PD-/.test(front)) {
     throw new Error(`${site}: "${title}" carries no public-domain template`);
   }
-  const typed = wiki(site, {
-    generator: "allpages",
-    gapprefix: `${title}/`,
-    gaplimit: "50",
-  });
-  const chapters = [...front.matchAll(/\[\[([^|\]]+)\|/g)]
+  const links = [...front.matchAll(/\[\[([^|\]]+)\|/g)]
     .map(([, to]) => (to.startsWith("/") ? title + to : to))
-    .filter(
-      (to) => typed.has(to) && !front.includes(`${to.slice(title.length)}/`),
-    );
-  return [...new Set(chapters)]
-    .map((to) => typed.get(to))
-    .join("\n")
+    .filter((to) => to.startsWith(`${title}/`));
+  const typed =
+    links.length === 0
+      ? new Map()
+      : wiki(site, {
+          generator: "allpages",
+          gapprefix: `${title}/`,
+          gaplimit: "50",
+        });
+  const chapters = links.filter(
+    (to) => typed.has(to) && !front.includes(`${to.slice(title.length)}/`),
+  );
+  const pages = [...new Set(chapters)].map((to) => typed.get(to));
+  return withoutTemplates(pages.length > 0 ? pages.join("\n") : front)
     .replace(/<(ref|poem)\b[^>]*>[\s\S]*?<\/\1>/g, "")
-    .replace(/\{\{[^{}]*\}\}/g, "")
     .replace(/^=+.*=+\s*$|^\s*\|.*$|^.*\[\[(?:\.\.\/|Категория:).*$/gmu, "")
     .replace(/<[^>]+>/g, "")
     .replace(/\[\[(?:[^|\]]*\|)?([^\]]*)\]\]/g, "$1")
     .replace(/'{2,}/g, "")
     .replace(/^[:*#;\s]+/gm, "")
     .replace(/\n+/g, "\n\n");
+}
+
+/**
+ * Wiki text without its templates, the ones inside others included. Two kinds
+ * hold words of the book, and leave them: the reading over a Japanese word,
+ * {{Ruby|word|reading}}, and the dots beside one, {{傍点|word}}.
+ */
+function withoutTemplates(text) {
+  const kept = text
+    .replace(/\{\{(?:Ruby|r)\|([^{}|]*)\|[^{}]*\}\}/gi, "$1")
+    .replace(/\{\{傍点\|(?:[^{}|]*\|)*([^{}|]*)\}\}/g, "$1");
+  const shorter = kept.replace(/\{\{[^{}]*\}\}/g, "");
+  return shorter === text ? text : withoutTemplates(shorter);
 }
 
 const isWikisource = (id) => typeof id === "string";
@@ -1206,8 +1220,11 @@ function buildLocale(locale) {
       "Filler text for posts, reviews, bios, notes — any field that needs plausible\n" +
       `prose in ${locale}.\n\n## Source\n\n` +
       `All text is **public domain**, from ${libraries(locale, true)}.\n` +
-      "The Gutenberg header and licence footer are stripped; only the public-domain body\n" +
-      "is kept. Quotes and dashes are normalised to ASCII.\n\n" +
+      (books.every(([id]) => isWikisource(id))
+        ? "Only the text of the book is kept: no headings, notes or readings over the words.\n" +
+          "Quotes and dashes are normalised to ASCII.\n\n"
+        : "The Gutenberg header and licence footer are stripped; only the public-domain body\n" +
+          "is kept. Quotes and dashes are normalised to ASCII.\n\n") +
       `| ${books.some(([id]) => isWikisource(id)) ? "Gutenberg id or site" : "Gutenberg id"} | title | author |\n| --- | --- | --- |\n` +
       books
         .map(([id, title, author]) =>
@@ -1233,8 +1250,11 @@ function buildLocale(locale) {
 
 /** The libraries the books of a locale come from, for the notes about them. */
 function libraries(locale, linked) {
-  const names = [["Project Gutenberg", "https://www.gutenberg.org"]];
-  const site = (BOOKS[locale] ?? []).map(([id]) => id).find(isWikisource);
+  const ids = (BOOKS[locale] ?? []).map(([id]) => id);
+  const site = ids.find(isWikisource);
+  const names = ids.every(isWikisource)
+    ? []
+    : [["Project Gutenberg", "https://www.gutenberg.org"]];
   if (site !== undefined) names.push(["Wikisource", `https://${site}`]);
   return names
     .map(([name, url]) => (linked ? `[${name}](${url})` : name))

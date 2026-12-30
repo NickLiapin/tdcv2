@@ -17,11 +17,11 @@ page — is tracked in that implementation's own changelog:
 
 ### Changed
 
-- **The filler texts of `bg`, `cs`, `he` and `ro` are new.** `text.sentence`, `text.paragraph`
-  and `text.word` of these four locales are rebuilt from another set of books. A third of the
-  Bulgarian sentences had words cut in two by a hyphen, and the Czech, Hebrew and Romanian lists
-  held a cast of characters, a printer's address and an editor's note. **The values of these
-  addresses change once.**
+- **The filler texts of `bg`, `cs`, `he`, `ja` and `ro` are new.** `text.sentence`, `text.paragraph`
+  and, except in `ja`, `text.word` of these five locales are rebuilt from another set of books. A
+  third of the Bulgarian sentences had words cut in two by a hyphen, the Czech, Hebrew and Romanian
+  lists held a cast of characters, a printer's address and an editor's note, and part of the
+  Japanese was in the spelling used before 1946. **The values of these addresses change once.**
 - **Dates written year first are compared as dates**
   ([#182](https://github.com/NickLiapin/tdcv2/issues/182)). `<`, `>`, `<=` and `>=` read both sides as
   numbers, so `Paid > Ordered` over dates like `2024-02-27` was false on every row, and nothing said
