@@ -17,7 +17,7 @@ cross-language guarantee is one of TDC's core promises.
 ## Getting it
 
 > [!TIP]
-> **On PyPI — version 0.7.0**
+> **On PyPI — version 0.8.0**
 >
 >
 > ```bash

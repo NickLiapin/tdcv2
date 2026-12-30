@@ -15,6 +15,8 @@ page — is tracked in that implementation's own changelog:
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-29
+
 ### Fixed
 
 - **Shares were far off in files shorter than 100 rows**

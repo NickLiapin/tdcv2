@@ -20,6 +20,13 @@ the next build, and nothing else is edited.
 
 ## [Unreleased]
 
+## [0.8.0] — not published
+
+### Changed
+
+- The engine changes shared by all five implementations — see the
+  [engine changelog](../CHANGELOG.md#080--2026-12-29).
+
 ### Fixed
 
 - **A build from a checkout failed on Windows** with `unmappable character … for encoding

@@ -17,6 +17,102 @@ in the [changelog](https://github.com/NickLiapin/tdcv2/blob/main/CHANGELOG.md).
 
 Versions 0.3.7 and older are on [a page of their own](./whats-new-archive.md#top).
 
+## 29 December 2026 — version 0.8.0
+
+Shares are now exact in a file of ten rows too, numbers and expressions are read the same way in all
+five languages, and Python now works on Windows. **Some values change once, and some configs that
+used to run are now stopped by the check.** The first two sections list both, with the reason for
+each. If you compare output with a saved file, make that file again.
+
+**Values that change**
+
+- **Columns with shares.** A share was exact on every hundred rows and random inside the hundred, so
+  `percent="50,50"` over 20 rows could give 13 and 7. Now shares in whole tens are exact in every 10
+  rows, multiples of five in every 20, three equal shares in every 30, and any whole-number percents
+  in every 100. The same holds for lists, `<mix>`, files, packs and shares inside a group. ([#78](https://github.com/NickLiapin/tdcv2/issues/78))
+  → [Exact proportions](./core-concepts/determinism.md#percent--exact-proportions)
+- **CSV fields that share `row=`.** The line of the file was picked at random: four lines over 1,000
+  records came out 234, 267, 266 and 233 times. Now every line comes up equally often, 250 times
+  each. ([#79](https://github.com/NickLiapin/tdcv2/issues/79)) → [Keep a record together](./guides/files-and-csv.md#keep-a-record-together--the-row-key)
+- **`<uniq>` groups with blank cells.** A record with a blank cell was left out of the comparison and
+  could repeat. A blank counts as a value now. When there are not enough different combinations, the
+  run stops and says how many there are. ([#86](https://github.com/NickLiapin/tdcv2/issues/86))
+  → [`<uniq>`](./constructs/unique-values.md#uniq--across-separate-sequences)
+- **Dates inside a `per="Day"` pool.** A field with `of="Day"` was measured from the hidden time of
+  the row that built the table, and came out different with `--jobs`. It is measured from what `Day`
+  prints now. A date without a year (`DD.MM`) does not name one day, and is the error `TDC240`. ([#83](https://github.com/NickLiapin/tdcv2/issues/83))
+  → [A pool per group](./pools/per-group.md#top)
+- **Numbers at the edge of precision.** An anomaly on a number of more than 15 digits printed wrong
+  last digits. A sum of 1.005 with two decimals was rounded to 1.00, not 1.01. A distribution with
+  `max="0.125"` and two decimals reached 0.13. The mean of a `gamma` with a `shape` of several
+  thousand was far too low. All of these are exact now. ([#102](https://github.com/NickLiapin/tdcv2/issues/102))
+  → [Distributions](./guides/statistical-distributions.md#top)
+- **Long dates, and Chinese.** Galician, Lithuanian, Basque and Mongolian dates in words were printed
+  with a mistake: `7 de de abril de 2024`. ([#104](https://github.com/NickLiapin/tdcv2/issues/104)) `local="zh-CN"` printed Traditional characters, and
+  prints Simplified ones now. ([#96](https://github.com/NickLiapin/tdcv2/issues/96))
+  → [`L` and `LL` formats](./generators/date.md#locale-aware-formats-l-and-ll)
+
+**What the check stops now**
+
+- **`percent=` on a generator with nothing to share out.** The attribute works on `text` and `number`.
+  On the others it had no effect, and nothing said so; it is `TDC015` now. **What to do:** to choose
+  between generators by share, use `<mix>`. ([#105](https://github.com/NickLiapin/tdcv2/issues/105)) → [`<mix>`](./constructs/mix.md#top)
+- **A number in a spelling of its own.** `0x1F`, `1_000` and `1d` were read by some languages and
+  refused by others, so one config did not work everywhere. A number is now the digits 0 to 9, a sign,
+  a point and an exponent. ([#109](https://github.com/NickLiapin/tdcv2/issues/109)) → [Values](./reference/expressions.md#values)
+- **A missing comma in an expression.** TypeScript read `['US' 'CA']` as if the comma were there. It is
+  `TDC100` in every language now. `.5` and `+2`, on the other hand, are allowed. ([#109](https://github.com/NickLiapin/tdcv2/issues/109))
+  → [Values](./reference/expressions.md#values)
+- **A condition inside a pool on a column declared below it.** Its name was read as an ordinary word, so
+  `if="Kind == a"` never held. It is `TDC308` now. **What to do:** move the column up. ([#97](https://github.com/NickLiapin/tdcv2/issues/97))
+  → [The order rule](./pools/linking.md#the-order-rule)
+- **A pack address in the wrong case.** Java, C# and Rust accepted `person.lastname`, TypeScript and
+  Python refused it. It is `TDC071` everywhere now. `local=`, on the other hand, is read in any case.
+  ([#96](https://github.com/NickLiapin/tdcv2/issues/96)) → [Templates](./generators/template.md#top)
+- **`of=` on a date from a pool built for a row or a group.** A cell of such a field holds a list, so
+  there is no one date to measure from: the run stopped, or took the date of the first member. `TDC240`
+  says so before the run now. ([#98](https://github.com/NickLiapin/tdcv2/issues/98)) → [What `of` rules out](./generators/date.md#what-of-rules-out)
+- **A file that is not UTF-8.** Its letters were printed as `�`. The run stops now and names the file.
+  **What to do:** save the file as UTF-8. ([#100](https://github.com/NickLiapin/tdcv2/issues/100))
+  → [Where the file is](./generators/file.md#src--where-the-file-is)
+- **Rare cases.** `<case is="">` (`TDC137`), a `count=` over 2147483647 (`TDC020`), `type="map"` on a
+  Parquet column (`TDC194`), a `decimals=` outside 0 to 10 on a file of measurements (`TDC316`) ([#105](https://github.com/NickLiapin/tdcv2/issues/105));
+  a length of `3-1` (`TDC083`) ([#109](https://github.com/NickLiapin/tdcv2/issues/109)); limits of a distribution with no number of that precision
+  between them (`TDC089`). ([#102](https://github.com/NickLiapin/tdcv2/issues/102)) → [Errors](./reference/errors.md#top)
+
+**Windows and installing**
+
+- **Python on Windows refused every config** with `TDC201`: the size of the memory could not be read
+  there and was taken for zero. It is read correctly now.
+  → [Installation](./getting-started/installation.md#top)
+- **Windows gives the same bytes as other systems.** Python ended lines with `\r\n`, and Python, Java
+  and C# lost letters when the output went to a file through `>`. A config saved by a Windows editor
+  gives the same result too. → [Reproducible output](./core-concepts/determinism.md#top)
+- **Python installed from source is ready to use.** `pip install -e .` finished without an error, but
+  the commands then could not find the parser. The install builds it now, and needs Node.js for that.
+  ([#81](https://github.com/NickLiapin/tdcv2/issues/81)) → [Installation](./getting-started/installation.md#top)
+
+**Fixed**
+
+- **Pools and branches are the same in every language.** `<switch>` reads `_count`, `_first`, `_last`,
+  `_total` and the fields of a pool built for the row ([#92](https://github.com/NickLiapin/tdcv2/issues/92), [#93](https://github.com/NickLiapin/tdcv2/issues/93)); `filter=` in such a pool compares with
+  a column of the row ([#94](https://github.com/NickLiapin/tdcv2/issues/94)); conditions inside a pool see flag columns. ([#95](https://github.com/NickLiapin/tdcv2/issues/95))
+  → [What can be read](./pools/linking.md#top)
+- **Expressions.** `N > 0 && 10 % N == 0` no longer stops the run when `N` is 0 ([#99](https://github.com/NickLiapin/tdcv2/issues/99)); `'\t'` is a tab in
+  every language ([#85](https://github.com/NickLiapin/tdcv2/issues/85)); `stat` and `running` take a number with an exponent. ([#84](https://github.com/NickLiapin/tdcv2/issues/84))
+  → [Operators](./reference/expressions.md#operators)
+- **`http`.** An empty last value in a reply is no longer lost ([#90](https://github.com/NickLiapin/tdcv2/issues/90)), and a batch is never larger than
+  the run. ([#106](https://github.com/NickLiapin/tdcv2/issues/106)) → [Batches](./generators/http.md#batches-one-request-per-ten-thousand-rows)
+- **`tdcv2 format` keeps your file safe.** A comment stays in its tag ([#91](https://github.com/NickLiapin/tdcv2/issues/91)); with `-w` a link stays a
+  link, permissions are kept, a `<map>` row it cannot read does not vanish, and the new text goes in
+  only when all of it is written. ([#101](https://github.com/NickLiapin/tdcv2/issues/101)) → [`tdcv2 format`](./reference/cli.md#tdcv2-format)
+- **The TypeScript library** returns every column, flags and pools included ([#88](https://github.com/NickLiapin/tdcv2/issues/88), [#89](https://github.com/NickLiapin/tdcv2/issues/89)). In TypeScript,
+  Python and Java an exception names the first error, not a warning above it. ([#108](https://github.com/NickLiapin/tdcv2/issues/108))
+  → [TypeScript](./bindings/typescript.md#top)
+- **Edge cases.** `count="0"` no longer crashes Python and Java ([#87](https://github.com/NickLiapin/tdcv2/issues/87)); the last milliseconds of the year
+  9999 are right in C# ([#103](https://github.com/NickLiapin/tdcv2/issues/103)); an empty file and a column number past the last are refused the same way
+  everywhere. ([#107](https://github.com/NickLiapin/tdcv2/issues/107)) → [Errors](./reference/errors.md#top)
+
 ## 23 December 2026 — version 0.7.0
 
 Shares inside groups are now exact in every hundred rows, list functions see a list wherever it

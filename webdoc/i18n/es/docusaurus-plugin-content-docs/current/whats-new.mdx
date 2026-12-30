@@ -17,6 +17,107 @@ que usted escribe o lee quedan fuera; todos los cambios están en el
 
 Las versiones 0.3.7 y anteriores están en [una página aparte](./whats-new-archive.mdx).
 
+## 29 de diciembre de 2026 — versión 0.8.0
+
+Las proporciones son ahora exactas también en un archivo de diez filas, los números y las expresiones
+se leen igual en los cinco lenguajes, y Python funciona ahora en Windows. **Algunos valores cambian
+una vez, y la comprobación detiene ahora algunas configuraciones que antes se ejecutaban.** Las dos
+primeras secciones enumeran ambas cosas, con el motivo de cada una. Si comparas la salida con un
+archivo guardado, vuelve a generar ese archivo.
+
+**Valores que cambian**
+
+- **Columnas con proporciones.** Una proporción era exacta en cada cien filas y aleatoria dentro de
+  ellas, así que `percent="50,50"` en 20 filas podía dar 13 y 7. Ahora las proporciones en decenas
+  enteras son exactas en cada 10 filas, los múltiplos de cinco en cada 20, tres partes iguales en cada
+  30 y cualquier porcentaje entero en cada 100. Lo mismo vale para las listas, `<mix>`, los archivos,
+  los paquetes y las proporciones dentro de un grupo. ([#78](https://github.com/NickLiapin/tdcv2/issues/78))
+  → [Proporciones exactas](./core-concepts/determinism.mdx#percent--proporciones-exactas)
+- **Campos CSV que comparten `row=`.** La línea del archivo se elegía al azar: con cuatro líneas y 1000
+  registros salían 234, 267, 266 y 233. Ahora cada línea sale las mismas veces, 250. ([#79](https://github.com/NickLiapin/tdcv2/issues/79))
+  → [Mantener el registro unido](./guides/files-and-csv.mdx#mantener-un-registro-unido--la-clave-row)
+- **Grupos `<uniq>` con celdas vacías.** Un registro con una celda vacía quedaba fuera de la comparación
+  y podía repetirse. Ahora una celda vacía cuenta como un valor. Si no hay bastantes combinaciones
+  distintas, la ejecución se detiene y dice cuántas hay. ([#86](https://github.com/NickLiapin/tdcv2/issues/86))
+  → [`<uniq>`](./constructs/unique-values.mdx#uniq--entre-secuencias-separadas)
+- **Fechas dentro de un pool `per="Day"`.** Un campo con `of="Day"` se medía desde la hora oculta de la
+  fila que construía la tabla, y con `--jobs` salía distinto. Ahora se mide desde lo que `Day` imprime.
+  Una fecha sin año (`DD.MM`) no nombra un solo día, y es el error `TDC240`. ([#83](https://github.com/NickLiapin/tdcv2/issues/83))
+  → [Un pool por grupo](./pools/per-group.mdx)
+- **Números en el límite de la precisión.** Una anomalía en un número de más de 15 cifras imprimía mal
+  las últimas cifras. Una suma de 1.005 con dos decimales se redondeaba a 1.00 y no a 1.01. Una
+  distribución con `max="0.125"` y dos decimales llegaba a 0.13. La media de una `gamma` con un `shape`
+  de varios miles era demasiado baja. Ahora todo esto es exacto. ([#102](https://github.com/NickLiapin/tdcv2/issues/102))
+  → [Distribuciones](./guides/statistical-distributions.mdx)
+- **Fechas largas, y chino.** Las fechas con palabras en gallego, lituano, euskera y mongol salían con un
+  error: `7 de de abril de 2024`. ([#104](https://github.com/NickLiapin/tdcv2/issues/104)) `local="zh-CN"` imprimía caracteres tradicionales, y ahora
+  imprime los simplificados. ([#96](https://github.com/NickLiapin/tdcv2/issues/96))
+  → [Formatos `L` y `LL`](./generators/date.mdx#formatos-dependientes-del-locale-l-y-ll)
+
+**Lo que ahora detiene la comprobación**
+
+- **`percent=` en un generador que no tiene nada que repartir.** El atributo funciona en `text` y
+  `number`. En los demás no tenía ningún efecto y nada lo decía; ahora es `TDC015`. **Qué hacer:** para
+  elegir entre generadores por proporción, usa `<mix>`. ([#105](https://github.com/NickLiapin/tdcv2/issues/105)) → [`<mix>`](./constructs/mix.mdx)
+- **Un número escrito a su manera.** Unos lenguajes leían `0x1F`, `1_000` y `1d` y otros los rechazaban,
+  así que una misma configuración no funcionaba en todos. Ahora un número son las cifras del 0 al 9, un
+  signo, un punto y un exponente. ([#109](https://github.com/NickLiapin/tdcv2/issues/109)) → [Valores](./reference/expressions.mdx#valores)
+- **Una coma que falta en una expresión.** TypeScript leía `['US' 'CA']` como si la coma estuviera. Ahora
+  es `TDC100` en todos los lenguajes. En cambio, se admiten `.5` y `+2`. ([#109](https://github.com/NickLiapin/tdcv2/issues/109))
+  → [Valores](./reference/expressions.mdx#valores)
+- **Una condición dentro de un pool sobre una columna declarada más abajo.** Su nombre se leía como una
+  palabra corriente, y `if="Kind == a"` no se cumplía nunca. Ahora es `TDC308`. **Qué hacer:** sube la
+  columna. ([#97](https://github.com/NickLiapin/tdcv2/issues/97)) → [La regla del orden](./pools/linking.mdx#la-regla-del-orden)
+- **Una dirección de paquete con otras mayúsculas.** Java, C# y Rust aceptaban `person.lastname`;
+  TypeScript y Python la rechazaban. Ahora es `TDC071` en todos. En cambio, `local=` se lee con
+  cualquier combinación de mayúsculas. ([#96](https://github.com/NickLiapin/tdcv2/issues/96)) → [Plantillas](./generators/template.mdx)
+- **`of=` sobre una fecha de un pool que se construye para una fila o un grupo.** La celda de ese campo
+  contiene una lista, así que no hay una fecha única desde la que medir: la ejecución se detenía o
+  tomaba la fecha del primer elemento. Ahora `TDC240` lo dice antes de ejecutar. ([#98](https://github.com/NickLiapin/tdcv2/issues/98))
+  → [Lo que `of` descarta](./generators/date.mdx#qué-descarta-of)
+- **Un archivo que no está en UTF-8.** Sus letras se imprimían como `�`. Ahora la ejecución se detiene y
+  nombra el archivo. **Qué hacer:** guarda el archivo en UTF-8. ([#100](https://github.com/NickLiapin/tdcv2/issues/100))
+  → [Dónde está el archivo](./generators/file.mdx#src--dónde-está-el-archivo)
+- **Casos raros.** `<case is="">` (`TDC137`), un `count=` mayor que 2147483647 (`TDC020`), `type="map"` en
+  una columna Parquet (`TDC194`), un `decimals=` fuera de 0 a 10 en un archivo de mediciones (`TDC316`)
+  ([#105](https://github.com/NickLiapin/tdcv2/issues/105)); una longitud `3-1` (`TDC083`) ([#109](https://github.com/NickLiapin/tdcv2/issues/109)); los límites de una distribución entre los que no cabe
+  ningún número con esa precisión (`TDC089`). ([#102](https://github.com/NickLiapin/tdcv2/issues/102)) → [Errores](./reference/errors.mdx)
+
+**Windows e instalación**
+
+- **Python en Windows rechazaba cualquier configuración** con `TDC201`: allí no se podía leer el tamaño
+  de la memoria y se tomaba por cero. Ahora se lee bien.
+  → [Instalación](./getting-started/installation.mdx)
+- **Windows da los mismos bytes que los demás sistemas.** Python terminaba las líneas con `\r\n`, y
+  Python, Java y C# perdían letras cuando la salida iba a un archivo con `>`. Una configuración guardada
+  con un editor de Windows también da el mismo resultado.
+  → [Salida reproducible](./core-concepts/determinism.mdx)
+- **Python instalado desde el código fuente queda listo para usar.** `pip install -e .` terminaba sin
+  errores, pero después los comandos no encontraban el parser. Ahora la instalación lo genera, y para
+  ello necesita Node.js. ([#81](https://github.com/NickLiapin/tdcv2/issues/81)) → [Instalación](./getting-started/installation.mdx)
+
+**Corregido**
+
+- **Los pools y las ramas son iguales en todos los lenguajes.** `<switch>` lee `_count`, `_first`, `_last`,
+  `_total` y los campos de un pool construido para la fila ([#92](https://github.com/NickLiapin/tdcv2/issues/92), [#93](https://github.com/NickLiapin/tdcv2/issues/93)); `filter=` en un pool así compara con
+  una columna de la fila ([#94](https://github.com/NickLiapin/tdcv2/issues/94)); las condiciones dentro de un pool ven las columnas de marca. ([#95](https://github.com/NickLiapin/tdcv2/issues/95))
+  → [Lo que se puede leer](./pools/linking.mdx)
+- **Expresiones.** `N > 0 && 10 % N == 0` ya no detiene la ejecución cuando `N` es 0 ([#99](https://github.com/NickLiapin/tdcv2/issues/99)); `'\t'` es un
+  tabulador en todos los lenguajes ([#85](https://github.com/NickLiapin/tdcv2/issues/85)); `stat` y `running` aceptan un número con exponente. ([#84](https://github.com/NickLiapin/tdcv2/issues/84))
+  → [Operadores](./reference/expressions.mdx#operadores)
+- **`http`.** Ya no se pierde un último valor vacío en la respuesta ([#90](https://github.com/NickLiapin/tdcv2/issues/90)), y un lote nunca es mayor que la
+  ejecución. ([#106](https://github.com/NickLiapin/tdcv2/issues/106)) → [Lotes](./generators/http.mdx#lotes-una-petición-cada-diez-mil-filas)
+- **`tdcv2 format` cuida tu archivo.** Un comentario se queda en su etiqueta ([#91](https://github.com/NickLiapin/tdcv2/issues/91)); con `-w` un enlace
+  sigue siendo un enlace, se conservan los permisos, una fila de `<map>` que no entiende no desaparece, y
+  el texto nuevo se coloca solo cuando está escrito entero. ([#101](https://github.com/NickLiapin/tdcv2/issues/101))
+  → [`tdcv2 format`](./reference/cli.mdx#tdcv2-format)
+- **La biblioteca de TypeScript** devuelve todas las columnas, incluidas las marcas y los pools ([#88](https://github.com/NickLiapin/tdcv2/issues/88), [#89](https://github.com/NickLiapin/tdcv2/issues/89)).
+  En TypeScript, Python y Java una excepción nombra el primer error, no una advertencia anterior. ([#108](https://github.com/NickLiapin/tdcv2/issues/108))
+  → [TypeScript](./bindings/typescript.mdx)
+- **Casos límite.** `count="0"` ya no hace fallar a Python y Java ([#87](https://github.com/NickLiapin/tdcv2/issues/87)); los últimos milisegundos del año
+  9999 son correctos en C# ([#103](https://github.com/NickLiapin/tdcv2/issues/103)); un archivo vacío y un número de columna más allá de la última se
+  rechazan igual en todos. ([#107](https://github.com/NickLiapin/tdcv2/issues/107)) → [Errores](./reference/errors.mdx)
+
 ## 23 de diciembre de 2026 — versión 0.7.0
 
 Las proporciones dentro de un grupo son ahora exactas en cada cien filas, las funciones de listas ven
