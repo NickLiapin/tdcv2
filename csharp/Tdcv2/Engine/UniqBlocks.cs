@@ -78,14 +78,6 @@ internal sealed record GroupTies(
             all, ties.Select((tie, m) => read.Contains(members[m]) ? all : tie).ToList(), read);
     }
 
-    /// <summary>The ties of members that read nothing: only their blanks bind them.</summary>
-    internal static GroupTies Free(int size)
-    {
-        static RowTies None() => RowTies.Merged(Array.Empty<RowTies>());
-        return new GroupTies(
-            None(), Enumerable.Range(0, size).Select(_ => None()).ToList(), new HashSet<string>());
-    }
-
     /// <summary>The keys of this group: the one its blocks are cut by, and one for each member.</summary>
     /// <remarks>
     /// A blank is a value of the record, so a row where one member is blank repeats like any other.

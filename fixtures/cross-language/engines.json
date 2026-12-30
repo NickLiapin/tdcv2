@@ -12982,15 +12982,15 @@
       "engine3": {
         "lines": [
           "v38 z53",
-          "v38 w76",
-          "v71 z53",
-          "v38 v71",
+          "w76 w76",
+          "v38 x87",
+          "v71 v71",
           "x87 z53",
-          "w76 z53",
-          "v38 v38",
+          "v38 w76",
+          "v71 v38",
           "v71 w76",
           "x87 x87",
-          "v71 v71"
+          "v38 v71"
         ]
       }
     },
@@ -33370,6 +33370,325 @@
         ]
       }
     },
+    "pool-uniq/a-filter-holds-inside-a-uniq-group": {
+      "engine2": {
+        "refused": "stream mode: a pool reference inside a config-level <uniq> (\"Lead\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "y: 5 y | 1 x",
+          "y: 4 y | 1 x",
+          "x: 2 x | 3 y",
+          "x: 2 x | 6 x",
+          "x: 1 x | 4 y",
+          "y: 3 y | 5 y",
+          "y: 5 y | 6 x",
+          "x: 1 x | 2 x",
+          "y: 3 y | 3 y",
+          "x: 1 x | 5 y",
+          "x: 1 x | 3 y",
+          "y: 3 y | 1 x",
+          "y: 4 y | 4 y",
+          "x: 2 x | 5 y",
+          "x: 1 x | 1 x",
+          "x: 6 x | 4 y",
+          "x: 6 x | 1 x",
+          "y: 5 y | 3 y",
+          "y: 3 y | 4 y",
+          "y: 4 y | 5 y",
+          "y: 4 y | 2 x",
+          "y: 5 y | 5 y",
+          "x: 1 x | 6 x",
+          "x: 6 x | 5 y"
+        ]
+      }
+    },
+    "pool-uniq/a-uniq-group-uses-every-pair-of-a-pool": {
+      "engine2": {
+        "refused": "stream mode: a pool reference inside a config-level <uniq> (\"Lead\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "4 y | 1 x",
+          "2 x | 1 x",
+          "2 x | 2 x",
+          "2 x | 4 y",
+          "2 x | 3 y",
+          "1 x | 3 y",
+          "3 y | 4 y",
+          "1 x | 1 x",
+          "1 x | 2 x",
+          "3 y | 1 x",
+          "3 y | 3 y",
+          "4 y | 2 x",
+          "4 y | 4 y",
+          "3 y | 2 x",
+          "1 x | 4 y",
+          "4 y | 3 y"
+        ]
+      }
+    },
+    "pool-uniq/a-filter-reads-another-reference-of-its-uniq-group": {
+      "engine2": {
+        "refused": "stream mode: a pool reference inside a config-level <uniq> (\"Lead\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "5 y | 3 y",
+          "6 x | 6 x",
+          "4 y | 4 y",
+          "1 x | 1 x",
+          "1 x | 6 x",
+          "2 y | 5 y",
+          "5 y | 2 y",
+          "5 y | 5 y",
+          "2 y | 3 y",
+          "3 y | 2 y",
+          "3 y | 4 y",
+          "2 y | 2 y",
+          "4 y | 5 y",
+          "6 x | 1 x",
+          "5 y | 4 y",
+          "3 y | 3 y",
+          "3 y | 5 y",
+          "4 y | 3 y"
+        ]
+      }
+    },
+    "pool-uniq/a-filter-excludes-the-other-reference-of-its-uniq-group": {
+      "engine2": {
+        "refused": "stream mode: a pool reference inside a config-level <uniq> (\"Lead\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "4 y | 1 x",
+          "2 x | 1 x",
+          "2 x | 3 y",
+          "2 x | 4 y",
+          "3 y | 2 x",
+          "1 x | 4 y",
+          "3 y | 4 y",
+          "1 x | 2 x",
+          "1 x | 3 y",
+          "3 y | 1 x",
+          "4 y | 2 x",
+          "4 y | 3 y"
+        ]
+      }
+    },
+    "pool-uniq/a-row-moves-on-for-one-that-has-no-other-pair": {
+      "engine2": {
+        "refused": "stream mode: a pool reference inside a config-level <uniq> (\"Lead\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": ["1: 4 1", "4: 4 5", "5: 5 5", "1: 2 1", "4: 4 4"]
+      }
+    },
+    "pool-uniq/a-filter-reads-the-list-of-another-reference": {
+      "engine2": {
+        "refused": "stream mode: a pool reference inside a config-level <uniq> (\"Lead\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "6 c | 6 c",
+          "2 b/a/c | 1 b/c/c",
+          "2 b/a/c | 2 b/a/c",
+          "5 c | 2 b/a/c",
+          "4 a/b | 4 a/b",
+          "4 a/b | 3 a/c",
+          "1 b/c/c | 1 b/c/c",
+          "4 a/b | 1 b/c/c",
+          "6 c | 5 c",
+          "6 c | 2 b/a/c",
+          "5 c | 1 b/c/c",
+          "5 c | 5 c",
+          "3 a/c | 1 b/c/c",
+          "6 c | 3 a/c",
+          "5 c | 3 a/c",
+          "3 a/c | 2 b/a/c",
+          "3 a/c | 4 a/b",
+          "4 a/b | 2 b/a/c",
+          "1 b/c/c | 2 b/a/c",
+          "6 c | 1 b/c/c"
+        ]
+      }
+    },
+    "pool-uniq/a-filter-in-a-uniq-group-reads-a-blank-reference": {
+      "engine2": {
+        "refused": "stream mode: a pool reference inside a config-level <uniq> (\"Lead\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "x: 6 x | 5 x",
+          "y:   | 8 y",
+          "x: 4 x | 5 x",
+          "y:   | 9 x",
+          "y:   | 6 x",
+          "x: 3 y | 7 y",
+          "y:   | 4 x",
+          "x: 2 x | 9 x",
+          "x: 5 x | 9 x",
+          "y:   | 2 x",
+          "x: 5 x | 5 x",
+          "x: 9 x | 6 x",
+          "x: 3 y | 3 y",
+          "x: 4 x | 4 x",
+          "y:   | 7 y",
+          "y:   | 5 x"
+        ]
+      }
+    },
+    "pool-uniq/a-uniq-group-of-three-references-with-filters": {
+      "engine2": {
+        "refused": "stream mode: a pool reference inside a config-level <uniq> (\"Lead\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "4 2 5",
+          "1 2 4",
+          "2 3 5",
+          "1 5 3",
+          "3 4 5",
+          "4 3 2",
+          "3 4 1",
+          "1 5 4",
+          "5 4 3",
+          "4 1 4",
+          "5 1 5",
+          "1 5 2",
+          "5 2 3",
+          "3 4 3",
+          "4 1 3",
+          "1 4 2",
+          "2 4 3",
+          "2 5 3",
+          "4 2 1",
+          "4 1 2",
+          "3 2 1",
+          "5 2 1",
+          "5 1 2",
+          "3 1 3"
+        ]
+      }
+    },
+    "pool-uniq/a-uniq-group-of-references-inside-a-pool": {
+      "engine2": {
+        "lines": [
+          "y: 3 y | 2 y",
+          "y: 7 y | 7 y",
+          "x: 1 x | 8 x",
+          "y: 7 y | 7 y",
+          "y: 3 y | 2 y",
+          "x: 8 x | 4 x",
+          "x: 1 x | 8 x",
+          "y: 3 y | 2 y"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "y: 3 y | 2 y",
+          "y: 7 y | 7 y",
+          "x: 1 x | 8 x",
+          "y: 7 y | 7 y",
+          "y: 3 y | 2 y",
+          "x: 8 x | 4 x",
+          "x: 1 x | 8 x",
+          "y: 3 y | 2 y"
+        ]
+      }
+    },
+    "pool-uniq/a-filter-reads-another-reference-of-its-distinct-group": {
+      "engine2": {
+        "lines": [
+          "6 x | 1 x",
+          "7 x | 6 x",
+          "5 y | 4 y",
+          "1 x | 7 x",
+          "1 x | 8 x",
+          "3 y | 5 y",
+          "7 x | 6 x",
+          "6 x | 8 x",
+          "2 y | 5 y",
+          "1 x | 6 x",
+          "1 x | 6 x",
+          "2 y | 3 y",
+          "5 y | 3 y",
+          "8 x | 6 x",
+          "2 y | 5 y",
+          "2 y | 3 y",
+          "4 y | 5 y",
+          "5 y | 3 y"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "6 x | 1 x",
+          "7 x | 6 x",
+          "5 y | 4 y",
+          "1 x | 7 x",
+          "1 x | 8 x",
+          "3 y | 5 y",
+          "7 x | 6 x",
+          "6 x | 8 x",
+          "2 y | 5 y",
+          "1 x | 6 x",
+          "1 x | 6 x",
+          "2 y | 3 y",
+          "5 y | 3 y",
+          "8 x | 6 x",
+          "2 y | 5 y",
+          "2 y | 3 y",
+          "4 y | 5 y",
+          "5 y | 3 y"
+        ]
+      }
+    },
+    "pool-uniq/a-filter-of-a-distinct-group-reads-what-was-taken": {
+      "engine2": {
+        "lines": [
+          "2 6 y 1 x",
+          "3 4 y 5 x",
+          "4 6 y 3 x",
+          "6 1 x 2 x",
+          "4 1 x 5 x",
+          "6 1 x 2 x",
+          "6 3 x 5 x",
+          "6 3 x 5 x",
+          "2 3 x 6 y",
+          "3 5 x 6 y",
+          "1 5 x 4 y",
+          "4 1 x 3 x",
+          "4 3 x 5 x",
+          "6 3 x 5 x",
+          "4 1 x 2 x",
+          "3 4 y 6 y",
+          "4 3 x 6 y",
+          "2 6 y 1 x"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "2 6 y 1 x",
+          "3 4 y 5 x",
+          "4 6 y 3 x",
+          "6 1 x 2 x",
+          "4 1 x 5 x",
+          "6 1 x 2 x",
+          "6 3 x 5 x",
+          "6 3 x 5 x",
+          "2 3 x 6 y",
+          "3 5 x 6 y",
+          "1 5 x 4 y",
+          "4 1 x 3 x",
+          "4 3 x 5 x",
+          "6 3 x 5 x",
+          "4 1 x 2 x",
+          "3 4 y 6 y",
+          "4 3 x 6 y",
+          "2 6 y 1 x"
+        ]
+      }
+    },
     "pool/a-pool-hands-a-whole-member-to-a-row": {
       "engine2": {
         "lines": ["x1", "x1", "z3", "x3", "z3", "x3"]
@@ -33544,14 +33863,14 @@
       },
       "engine3": {
         "lines": [
-          "Adams|Dunn",
+          "Chase|Dunn",
           "Adams|Ellis",
-          "Adams|Adams",
-          "Dunn|Dunn",
           "Dunn|Adams",
-          "Adams|Chase",
-          "Chase|Adams",
-          "Brooks|Ellis"
+          "Dunn|Dunn",
+          "Adams|Adams",
+          "Brooks|Chase",
+          "Adams|Brooks",
+          "Dunn|Chase"
         ]
       }
     },
@@ -33700,13 +34019,13 @@
           "x|8|4",
           "y||5",
           "x|7|1",
-          "y||4",
-          "x|6|6",
-          "y||1",
+          "y||6",
+          "x|6|2",
           "y||2",
-          "x|1|2",
-          "x|5|8",
-          "y||8"
+          "y||8",
+          "x|1|4",
+          "x|5|1",
+          "y||1"
         ]
       }
     },

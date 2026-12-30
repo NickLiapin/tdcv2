@@ -85,6 +85,17 @@ page — is tracked in that implementation's own changelog:
   draw. `uniq="true"` on a sequence with several fields works the same way. When every list in the group
   has equal shares, every `count` up to the number of combinations runs, from every seed. **Rows of such
   groups and sequences change once, where a combination used to repeat.**
+- **A `<uniq>` group over references to a pool broke their `filter=`**
+  ([#184](https://github.com/NickLiapin/tdcv2/issues/184)). To part two rows with the same members the
+  engine traded members between rows, and a row could get one its own filter refuses: a nurse from
+  another clinic. Now the row that repeats an earlier one is given other members that its filters
+  accept, and no other row changes unless that row has nothing left to take. Every count up to the
+  number of possible combinations runs, from every seed, and the refusal names that number exactly.
+  **Rows of such groups change once, where a combination used to repeat.**
+- **A `filter=` can read another reference of its own `<uniq>` or `<distinct>` group**, such as
+  `filter="dept == Lead.dept"`. The filter used to see an empty value there: the run stopped with "no
+  member satisfies", or the filter was not kept. On the streaming engines TypeScript stopped with
+  `Maximum call stack size exceeded`.
 - **An output filter on an empty cell stopped C#**
   ([#112](https://github.com/NickLiapin/tdcv2/issues/112)) with `Object reference not set to an instance
 of an object`, on the in-memory engine. It prints what the other four print.

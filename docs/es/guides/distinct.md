@@ -351,7 +351,9 @@ La comparación es por identidad, no por apellido: dos miembros que coincidieran
 campo seguirían siendo dos registros distintos, y el grupo los separa por eso.
 
 Se combina con `filter=`. El filtro decide qué miembros puede tener esta fila; el grupo
-reparte a cada referencia uno distinto de ésos. Ambas promesas se cumplen a la vez.
+reparte a cada referencia uno distinto de ésos. Ambas promesas se cumplen a la vez. Un
+filtro también puede leer otra referencia del mismo grupo, si está declarada más arriba:
+`filter="dept == Lead.dept"` da a la fila una segunda persona del departamento de la primera.
 
 Tres formas se rechazan con `TDC302`, porque ninguna puede significar nada:
 
@@ -362,13 +364,14 @@ Tres formas se rechazan con `TDC302`, porque ninguna puede significar nada:
 - más referencias que miembros tiene el pool — no existe tal disposición.
 
 `<uniq>` en el nivel `<env>` trabaja con referencias del mismo modo, un eje más allá:
-ninguna **fila** toma la misma combinación de miembros. Un pool de 6 ofrece 36 pares
-ordenados, de modo que una ejecución más larga que los pares que produjo el sorteo se
-rechaza de antemano en vez de repetirse en silencio.
+no hay dos **filas** con la misma combinación de miembros. Una fila que repite otra anterior
+recibe otros miembros, siempre de los que acepta su propio `filter=`. Un pool de 6 ofrece 36
+pares ordenados: 36 filas los reciben todos y una ejecución de 37 se rechaza. Con filtros hay
+menos pares, y el mensaje dice para cuántas filas alcanzan.
 
-`uniq` cumple esa promesa reordenando los sorteos, y un reordenamiento necesita la columna
-entera — no se puede hallar fila a fila. Por eso esta forma corre en el motor en memoria,
-igual que un total acumulado; `<distinct>` se resuelve por fila y fluye sin problema.
+Para encontrar una repetición, `<uniq>` compara cada fila con todas las demás. Por eso esta
+forma corre en el motor en memoria, igual que un total acumulado; `<distinct>` se resuelve por
+fila y fluye sin problema.
 
 ## `<distinct>` frente a `uniq`, de un vistazo
 

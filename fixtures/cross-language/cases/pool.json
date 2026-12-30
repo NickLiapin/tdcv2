@@ -105,17 +105,17 @@
     },
     {
       "name": "uniq-over-two-references-to-one-pool",
-      "description": "A config-level <uniq> around references is one axis further out than <distinct>: no two ROWS take the same combination of members. Kept by rearranging the picks rather than redrawing, so each reference keeps its multiset and the fields follow — a field is a pure function of the member. Rows may still repeat a member within themselves; that is <distinct>'s job, not this one.",
+      "description": "A config-level <uniq> around references is one axis further out than <distinct>: no two ROWS take the same combination of members. A row that repeats an earlier one takes other members, and the fields follow: a field is a pure function of the member. Rows may still repeat a member within themselves; that is <distinct>'s job, not this one.",
       "config": "<tdc><env count=\"8\" seed=\"clinic\" local=\"en\" mode=\"memory\"><pool name=\"Doctors\" count=\"5\"><sequence name=\"name\" uniq=\"true\"><gen type=\"text\" value=\"Adams,Brooks,Chase,Dunn,Ellis\"/></sequence></pool><uniq><sequence name=\"A\"><gen type=\"pool\" value=\"Doctors\"/></sequence><sequence name=\"B\"><gen type=\"pool\" value=\"Doctors\"/></sequence></uniq></env><block><line><data>${{A.name}}|${{B.name}}</data></line></block></tdc>",
       "expected": [
-        "Adams|Dunn",
+        "Chase|Dunn",
         "Adams|Ellis",
-        "Adams|Adams",
-        "Dunn|Dunn",
         "Dunn|Adams",
-        "Adams|Chase",
-        "Chase|Adams",
-        "Brooks|Ellis"
+        "Dunn|Dunn",
+        "Adams|Adams",
+        "Brooks|Chase",
+        "Adams|Brooks",
+        "Dunn|Chase"
       ]
     },
     {
@@ -211,13 +211,13 @@
         "x|8|4",
         "y||5",
         "x|7|1",
-        "y||4",
-        "x|6|6",
-        "y||1",
+        "y||6",
+        "x|6|2",
         "y||2",
-        "x|1|2",
-        "x|5|8",
-        "y||8"
+        "y||8",
+        "x|1|4",
+        "x|5|1",
+        "y||1"
       ]
     }
   ]

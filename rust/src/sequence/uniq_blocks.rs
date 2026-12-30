@@ -136,15 +136,6 @@ impl GroupTies {
         }
     }
 
-    /// The ties of members that read nothing: only their blanks bind them.
-    pub fn free(size: usize) -> Self {
-        Self {
-            all: RowTies::default(),
-            each: vec![RowTies::default(); size],
-            read: BTreeSet::new(),
-        }
-    }
-
     /// The key the blocks of the group are cut by, `None` when nothing binds the rows, and one key
     /// for each member, `None` for one that goes anywhere.
     pub fn keys<'a>(

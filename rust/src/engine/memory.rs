@@ -26,6 +26,7 @@ use super::dynamic_template;
 use super::group_members::{group_members, GroupCells, RecordCells, RecordField};
 use super::pack_generator;
 use super::per_row;
+use super::pool_picks::{self, Cells, Reference};
 use super::repeat_keyed;
 use super::row_pool;
 use super::switch_branches::{bodies, Branches};
@@ -34,8 +35,6 @@ use crate::compute;
 use crate::date;
 use crate::distribution::deck::{self, Deck};
 use crate::expr::evaluate;
-use crate::expr::evaluate as expr;
-use crate::expr::match_key::match_key;
 use crate::format::interpolate::{self, names_in, Lookup};
 use crate::format::{transforms, whitespace};
 use crate::generators::accumulate;
@@ -906,116 +905,16 @@ pub(super) fn build_pool_table(
     })
 }
 
-/// The members row `row` may draw from: all of them, or the ones a `filter=`
-/// leaves standing.
-///
-/// Its own function because three callers need the same answer — the reference
-/// itself, and a config-level `<distinct>` or `<uniq>` deciding which member
-/// each of its references may still take. The group draws again from what this
-/// returns MINUS what the row has already given away, which is why the set
-/// matters and not just the pick.
-#[allow(clippy::too_many_arguments)]
-fn ref_candidates(
-    expression: &str,
-    equality: &Option<(String, String)>,
-    buckets: &Option<BTreeMap<String, Vec<usize>>>,
-    pool_name: &str,
-    table: &PoolTable,
-    columns: &BTreeMap<String, Vec<Option<String>>>,
-    lists: &row_pool::Lists,
-    row: usize,
-) -> EngineResult<Vec<usize>> {
-    if expression.is_empty() {
-        return Ok((0..table.count).collect());
-    }
-    let (eligible, detail) = match (equality, buckets) {
-        (Some((_, column)), Some(buckets)) => {
-            let wanted = columns
-                .get(column)
-                .and_then(|c| c.get(row).cloned().flatten())
-                .unwrap_or_default();
-            let found = buckets
-                .get(&match_key(&wanted))
-                .cloned()
-                .unwrap_or_default();
-            (found, format!(" ({column}=\"{wanted}\")"))
-        }
-        _ => {
-            let scope = RowScope {
-                columns,
-                lists,
-                table,
-                row,
-                read: std::cell::RefCell::new(BTreeMap::new()),
-            };
-            let mut found = Vec::new();
-            for m in 0..table.count {
-                let member_scope = MemberScope {
-                    outer: &scope,
-                    member: m,
-                };
-                if expr::as_condition(expression, &member_scope)? {
-                    found.push(m);
-                }
-            }
-            let detail = pool::row_values_detail(&scope.read.borrow());
-            (found, detail)
-        }
-    };
-    if eligible.is_empty() {
-        return invalid(&pool::no_candidate_message(
-            pool_name, expression, row, &detail,
-        ));
-    }
-    Ok(eligible)
-}
-
-/// Draw one of `candidates` for row `row`, on the reference's own stream.
-///
-/// Attempt 0 is the plain stream, so a config that never collides produces
-/// exactly what it produced before groups could reach a reference at all. A
-/// repair draw is a NEW stream named for the attempt — the same shape
-/// `<distinct>` already uses for scalars, appended rather than woven in.
-///
-/// The stream names are part of the cross-language contract.
-fn draw_member(
-    seed: &str,
-    ref_name: &str,
-    candidates: &[usize],
-    row: usize,
-    attempt: usize,
-) -> usize {
-    let stream = if attempt == 0 {
-        pool::ref_stream(ref_name)
-    } else {
-        format!("{}#ed{attempt}", pool::ref_stream(ref_name))
-    };
-    let slot = seekable::next_int(seed, &stream, row as i32, candidates.len() as i32) as usize;
-    candidates.get(slot).copied().unwrap_or(0)
-}
-
-/// What one reference in a group needs to answer for itself, gathered once.
-struct GroupRef<'a> {
-    name: String,
-    pool: String,
-    table: &'a PoolTable,
-    expression: String,
-    equality: Option<(String, String)>,
-    buckets: Option<BTreeMap<String, Vec<usize>>>,
-    /// Which rows this reference covers at all — a `parent=` narrows it.
-    mask: Vec<bool>,
-}
-
 /// The references a config-level group holds, or nothing when it holds fewer
 /// than two — in which case the run is what it always was.
-fn group_refs<'a>(
+fn pool_group<'t>(
     group: &[String],
     env: &Env,
     columns: &BTreeMap<String, Vec<Option<String>>>,
     count: usize,
-    tables: &'a BTreeMap<String, PoolTable>,
-) -> EngineResult<Vec<GroupRef<'a>>> {
-    let mut refs = Vec::new();
+    tables: &'t BTreeMap<String, PoolTable>,
+) -> EngineResult<Option<pool_picks::Group<'t>>> {
+    let mut refs = pool_picks::Group::default();
     for name in group {
         let Some(spec) = env.config.sequence(name) else {
             continue;
@@ -1026,197 +925,15 @@ fn group_refs<'a>(
         if gen.gen_type != "pool" {
             continue;
         }
-        let pool = gen.attr_or("value", "").trim().to_string();
-        let Some(table) = tables.get(&pool) else {
+        let pool = gen.attr_or("value", "").trim();
+        let Some(table) = tables.get(pool).filter(|table| table.count > 0) else {
             continue;
         };
-        if table.count == 0 {
-            continue;
-        }
-        let expression = gen.attr_or("filter", "").trim().to_string();
-        let equality = if expression.is_empty() {
-            None
-        } else {
-            pool::parse_equality_filter(&expression, table, &|n| columns.contains_key(n))
-        };
-        let buckets = equality
-            .as_ref()
-            .map(|(field, _)| pool::bucket_by_field(table, field));
-        refs.push(GroupRef {
-            name: name.clone(),
-            pool,
-            table,
-            expression,
-            equality,
-            buckets,
-            mask: parent_mask(spec, columns, count)?,
-        });
+        let filter = gen.attr_or("filter", "").trim();
+        let mask = parent_mask(spec, columns, count)?;
+        refs.add(name, pool, table, filter, columns, mask);
     }
-    Ok(if refs.len() < 2 { Vec::new() } else { refs })
-}
-
-/// `<distinct>` around two or more references to the same pool.
-///
-/// A record has no value of its own to compare — `${{Doctor}}` is not a string
-/// — so the group keeps its promise by IDENTITY: no two of its references hand
-/// one row the same member. Settled here, while the members are being picked,
-/// rather than on the finished columns: a column declared after the group must
-/// read the repaired value, not the one that was about to collide.
-///
-/// A collision is not retried blindly. The candidate set is known, so the
-/// member is drawn again from the candidates this row has not already given
-/// away — uniform over what remains, and it either succeeds or proves there was
-/// nothing left to take.
-fn pool_distinct_picks(
-    refs: &[GroupRef<'_>],
-    columns: &BTreeMap<String, Vec<Option<String>>>,
-    lists: &row_pool::Lists,
-    count: usize,
-    seed: &str,
-) -> EngineResult<BTreeMap<String, Vec<isize>>> {
-    let mut out: BTreeMap<String, Vec<isize>> = refs
-        .iter()
-        .map(|r| (r.name.clone(), vec![-1isize; count]))
-        .collect();
-
-    for row in 0..count {
-        let mut taken: Vec<usize> = Vec::new();
-        for r in refs {
-            // A row this reference does not cover prints nothing, so it takes
-            // nothing: counting it would let an absent column narrow a present
-            // one, which is a skew nobody asked for.
-            if !r.mask.get(row).copied().unwrap_or(false) {
-                continue;
-            }
-            let candidates = ref_candidates(
-                &r.expression,
-                &r.equality,
-                &r.buckets,
-                &r.pool,
-                r.table,
-                columns,
-                lists,
-                row,
-            )?;
-            let mut pick = draw_member(seed, &r.name, &candidates, row, 0);
-            if taken.contains(&pick) {
-                let free: Vec<usize> = candidates
-                    .iter()
-                    .copied()
-                    .filter(|m| !taken.contains(m))
-                    .collect();
-                if free.is_empty() {
-                    return invalid(&format!(
-                        "<distinct> across sequences: row {row} has no member left for \
-                         \"{}\" — the sequences in this group have taken every candidate the \
-                         pool offers. A group of {} references needs {} members to choose from.",
-                        r.name,
-                        refs.len(),
-                        refs.len()
-                    ));
-                }
-                pick = draw_member(seed, &r.name, &free, row, 1);
-            }
-            taken.push(pick);
-            if let Some(column) = out.get_mut(&r.name) {
-                column[row] = pick as isize;
-            }
-        }
-    }
-    Ok(out)
-}
-
-/// `<uniq>` around two or more references to the same pool.
-///
-/// One axis further out than `<distinct>`: no two ROWS take the same
-/// combination of members. Kept by rearranging the sequence of picks rather
-/// than redrawing, so every reference keeps its multiset — and the fields
-/// follow for free, because a field is a pure function of the member. A row
-/// that receives another row's pick receives that member whole.
-fn pool_uniq_picks(
-    refs: &[GroupRef<'_>],
-    columns: &BTreeMap<String, Vec<Option<String>>>,
-    lists: &row_pool::Lists,
-    count: usize,
-    seed: &str,
-) -> EngineResult<BTreeMap<String, Vec<isize>>> {
-    let mut plain: Vec<Vec<isize>> = Vec::with_capacity(refs.len());
-    for r in refs {
-        let mut column = vec![-1isize; count];
-        for (row, slot) in column.iter_mut().enumerate() {
-            if !r.mask.get(row).copied().unwrap_or(false) {
-                continue;
-            }
-            let candidates = ref_candidates(
-                &r.expression,
-                &r.equality,
-                &r.buckets,
-                &r.pool,
-                r.table,
-                columns,
-                lists,
-                row,
-            )?;
-            *slot = draw_member(seed, &r.name, &candidates, row, 0) as isize;
-        }
-        plain.push(column);
-    }
-
-    // As for scalars: only a row where every reference is absent has no combination, and an
-    // absent one stays absent on its row.
-    let rows: Vec<usize> = (0..count)
-        .filter(|row| plain.iter().any(|c| c[*row] >= 0))
-        .collect();
-    let mut out: BTreeMap<String, Vec<isize>> = refs
-        .iter()
-        .zip(plain.iter())
-        .map(|(r, c)| (r.name.clone(), c.clone()))
-        .collect();
-    if rows.is_empty() {
-        return Ok(out);
-    }
-
-    let picked: Vec<Vec<String>> = plain
-        .iter()
-        .map(|c| {
-            let text = |row: &usize| match c[*row] {
-                pick if pick < 0 => String::new(),
-                pick => pick.to_string(),
-            };
-            rows.iter().map(text).collect()
-        })
-        .collect();
-    let ties = GroupTies::free(refs.len());
-    let blanks: Vec<Option<Filled<'_>>> = plain
-        .iter()
-        .map(|c| filled(&rows, move |row| c[row] >= 0))
-        .collect();
-    let read = Finished {
-        columns,
-        lists,
-        failure: RefCell::new(None),
-    };
-    let (key, each) = ties.keys(&[], &read, &blanks);
-    let arranged = UniqBlocks::cut(&rows, key.as_deref(), &each).arrange(&picked);
-    if arranged.distinct < rows.len() {
-        let label = refs
-            .iter()
-            .map(|r| r.name.clone())
-            .collect::<Vec<_>>()
-            .join(" × ");
-        return invalid(&uniq_group_message(&label, rows.len(), arranged.distinct));
-    }
-    for (m, r) in refs.iter().enumerate() {
-        let Some(column) = out.get_mut(&r.name) else {
-            continue;
-        };
-        for (k, row) in rows.iter().enumerate() {
-            if column[*row] >= 0 {
-                column[*row] = arranged.columns[m][k].parse::<isize>().unwrap_or(-1);
-            }
-        }
-    }
-    Ok(out)
+    Ok((refs.len() >= 2).then_some(refs))
 }
 
 /// Publish one member of a pool per row, under `Ref.field` for every field.
@@ -1254,16 +971,6 @@ fn pool_reference(
         return Ok(());
     }
 
-    let expression = gen.attr_or("filter", "").trim().to_string();
-    let equality = if expression.is_empty() {
-        None
-    } else {
-        pool::parse_equality_filter(&expression, table, &|name| columns.contains_key(name))
-    };
-    let buckets = equality
-        .as_ref()
-        .map(|(field, _)| pool::bucket_by_field(table, field));
-
     // A `<distinct>` or `<uniq>` around this reference decides its picks, and
     // decides them for the whole group at once — a later member needs the ones
     // before it, and a pick is not a column anybody could read back.
@@ -1276,15 +983,17 @@ fn pool_reference(
                 if !group.contains(&spec.name) {
                     continue;
                 }
-                let refs = group_refs(group, env, columns, count, tables)?;
-                if refs.is_empty() {
+                let Some(refs) = pool_group(group, env, columns, count, tables)? else {
                     continue;
-                }
-                let lists = env.lists.borrow();
+                };
+                let cells = Cells {
+                    columns,
+                    lists: &env.lists.borrow(),
+                };
                 let settled = if uniq {
-                    pool_uniq_picks(&refs, columns, &lists, count, seed)?
+                    refs.uniq(cells, count, seed)?
                 } else {
-                    pool_distinct_picks(&refs, columns, &lists, count, seed)?
+                    refs.distinct(cells, count, seed)?
                 };
                 group_picks.extend(settled);
             }
@@ -1292,31 +1001,23 @@ fn pool_reference(
     }
 
     // A group settled this reference's picks; take them and draw nothing.
-    let mut members: Vec<isize> = match group_picks.get(&spec.name) {
+    let members: Vec<isize> = match group_picks.get(&spec.name) {
         Some(settled) => settled.clone(),
-        None => Vec::with_capacity(count),
+        None => {
+            let filter = gen.attr_or("filter", "").trim();
+            let is_column = |name: &str| columns.contains_key(name);
+            let one = Reference::new(&spec.name, &pool_name, table, filter, &is_column);
+            let cells = Cells {
+                columns,
+                lists: &env.lists.borrow(),
+            };
+            let pick = |row: usize| match mask.get(row) {
+                Some(true) => Ok(one.pick(seed, cells, row)? as isize),
+                _ => Ok(-1),
+            };
+            (0..count).map(pick).collect::<EngineResult<_>>()?
+        }
     };
-    let settled_by_group = !members.is_empty();
-    for row in 0..count {
-        if settled_by_group {
-            break; // settled above — every row at once, or none at all.
-        }
-        if !mask.get(row).copied().unwrap_or(false) {
-            members.push(-1);
-            continue;
-        }
-        let eligible = ref_candidates(
-            &expression,
-            &equality,
-            &buckets,
-            &pool_name,
-            table,
-            columns,
-            &env.lists.borrow(),
-            row,
-        )?;
-        members.push(draw_member(seed, &spec.name, &eligible, row, 0) as isize);
-    }
 
     publish_members(spec, table, &members, columns, env);
     Ok(())
@@ -1338,12 +1039,8 @@ fn group_pool_reference(
     env: &Env,
 ) -> EngineResult<()> {
     let count = built.tables.len();
-    let expression = gen.attr_or("filter", "").trim().to_string();
-    type Picker = (
-        Option<(String, String)>,
-        Option<BTreeMap<String, Vec<usize>>>,
-    );
-    let mut picker: Option<(std::rc::Rc<PoolTable>, Picker)> = None;
+    let filter = gen.attr_or("filter", "").trim();
+    let mut picker: Option<(&std::rc::Rc<PoolTable>, Reference<'_>)> = None;
     let mut published: Vec<Vec<Option<String>>> = vec![vec![None; count]; built.fields.len()];
     let mut separators: BTreeMap<&str, Vec<Option<Separator>>> = built
         .list_fields
@@ -1363,30 +1060,18 @@ fn group_pool_reference(
             .as_ref()
             .is_some_and(|(seen, _)| std::rc::Rc::ptr_eq(seen, table))
         {
-            let equality = if expression.is_empty() {
-                None
-            } else {
-                pool::parse_equality_filter(&expression, table, &|name| columns.contains_key(name))
-            };
-            let buckets = equality
-                .as_ref()
-                .map(|(field, _)| pool::bucket_by_field(table, field));
-            picker = Some((table.clone(), (equality, buckets)));
+            let is_column = |name: &str| columns.contains_key(name);
+            let one = Reference::new(&spec.name, &built.name, table, filter, &is_column);
+            picker = Some((table, one));
         }
-        let Some((_, (equality, buckets))) = picker.as_ref() else {
+        let Some((_, one)) = picker.as_ref() else {
             continue;
         };
-        let eligible = ref_candidates(
-            &expression,
-            equality,
-            buckets,
-            &built.name,
-            table,
+        let cells = Cells {
             columns,
-            &env.lists.borrow(),
-            row,
-        )?;
-        let m = draw_member(&env.config.seed, &spec.name, &eligible, row, 0);
+            lists: &env.lists.borrow(),
+        };
+        let m = one.pick(&env.config.seed, cells, row)?;
         for (k, field) in built.fields.iter().enumerate() {
             published[k][row] = Some(
                 table
@@ -1446,83 +1131,6 @@ fn publish_members(
             env.keep_instants(&name, members.iter().map(taken).collect());
         }
         columns.insert(name, values);
-    }
-}
-
-/// The row's own columns, for the general filter path.
-struct RowScope<'a> {
-    columns: &'a BTreeMap<String, Vec<Option<String>>>,
-    lists: &'a row_pool::Lists,
-    table: &'a PoolTable,
-    row: usize,
-    /// The ROW columns the filter actually read, and what they held — see
-    /// [`pool::row_values_detail`]. Shared across the candidates, because the
-    /// row's values are the same for all of them.
-    read: std::cell::RefCell<BTreeMap<String, String>>,
-}
-
-/// A candidate member's fields first, then the row's columns.
-///
-/// A qualified `Pool.field` always means the member's field — the escape hatch
-/// TDC232 points at. A name that is both a field and a column is refused by the
-/// validator, so this never has to guess.
-struct MemberScope<'a> {
-    outer: &'a RowScope<'a>,
-    member: usize,
-}
-
-impl MemberScope<'_> {
-    /// The member's field `name` stands for, qualified or not.
-    fn field_name<'n>(&self, name: &'n str) -> Option<&'n str> {
-        let table = self.outer.table;
-        let field = name
-            .strip_prefix(table.name.as_str())
-            .and_then(|rest| rest.strip_prefix('.'))
-            .unwrap_or(name);
-        table.columns.contains_key(field).then_some(field)
-    }
-
-    fn field(&self, name: &str) -> Option<String> {
-        let column = self.outer.table.columns.get(self.field_name(name)?)?;
-        Some(column.get(self.member).cloned().unwrap_or_default())
-    }
-}
-
-impl expr::Scope for MemberScope<'_> {
-    fn has(&self, name: &str) -> bool {
-        self.field(name).is_some() || self.outer.columns.contains_key(name)
-    }
-
-    fn value(&self, name: &str) -> String {
-        if let Some(found) = self.field(name) {
-            return found;
-        }
-        let value = self
-            .outer
-            .columns
-            .get(name)
-            .and_then(|c| c.get(self.outer.row).cloned().flatten())
-            .unwrap_or_default();
-        if self.outer.columns.contains_key(name) {
-            self.outer
-                .read
-                .borrow_mut()
-                .insert(name.to_string(), value.clone());
-        }
-        value
-    }
-
-    /// The same places, asked for the elements. The row's column is read as text too, so that the
-    /// refusal for "nobody matched" can say what it held.
-    fn list(&self, name: &str) -> Option<Vec<String>> {
-        if let Some(field) = self.field_name(name) {
-            return self.outer.table.items(field, self.member);
-        }
-        let row = self.outer.row;
-        let cell = |n: &str| cell_text(self.outer.columns, n, row);
-        let items = self.outer.lists.at(name, row, &cell)?;
-        self.value(name);
-        Some(items)
     }
 }
 
@@ -2859,7 +2467,7 @@ pub fn uniq_group_shortfall(config: &Config, group: &[String], count: usize) -> 
     ))
 }
 
-fn uniq_group_message(label: &str, need: usize, available: usize) -> String {
+pub(super) fn uniq_group_message(label: &str, need: usize, available: usize) -> String {
     format!(
         "uniq: group \"{label}\" cannot produce {need} unique combinations — the values drawn \
          for these sequences allow at most {available} distinct rows. Add more values to a member \

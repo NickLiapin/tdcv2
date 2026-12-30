@@ -1156,9 +1156,9 @@ impl<'a> StreamEngine<'a> {
             // A reference to a <pool>.
             if let Source::Gen(gen) = &spec.source {
                 if gen.gen_type == "pool" {
-                    // A `<uniq>` over references keeps its promise by REARRANGING
-                    // the picks, and an arrangement cannot be found a row at a
-                    // time — it needs the whole column. `<distinct>` is settled
+                    // A `<uniq>` over references compares the picks of every row,
+                    // and gives a row that repeats another combination: it needs
+                    // all of them at once. `<distinct>` is settled
                     // per row and streams fine; this one goes to memory, the
                     // same way a running total does.
                     if uniq_member {

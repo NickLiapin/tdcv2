@@ -588,8 +588,8 @@ public final class StreamEngine {
       // A reference to a <pool>. The table was computed before the run, so only the per-row PICK
       // happens here — and it is seekable, so it costs the streaming engines nothing.
       if (spec.gen() != null && "pool".equals(spec.gen().type())) {
-        // A `<uniq>` over references keeps its promise by REARRANGING the picks, and an
-        // arrangement cannot be found a row at a time — it needs the whole column.
+        // A `<uniq>` over references compares the picks of every row, and gives a row that
+        // repeats another combination: it needs all of them at once.
         // `<distinct>` is settled per row and streams fine; this one goes to memory, the same
         // way a running total does.
         for (List<String> g : config.envUniqGroups()) {

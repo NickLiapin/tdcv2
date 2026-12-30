@@ -46,15 +46,6 @@ record GroupTies(RowTies all, List<RowTies> each, Set<String> read) {
     return new GroupTies(all, each, read);
   }
 
-  /** The ties of {@code size} members that read nothing: only their blanks bind them. */
-  static GroupTies free(int size) {
-    List<RowTies> each = new ArrayList<>();
-    for (int m = 0; m <= size; m++) {
-      each.add(new RowTies(List.of(), List.of(), List.of(), false));
-    }
-    return new GroupTies(each.get(size), each.subList(0, size), Set.of());
-  }
-
   /**
    * The keys of a group.
    *

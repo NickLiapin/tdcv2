@@ -24,8 +24,8 @@ import {
 } from './pool-filter.js';
 import { parentRowFilter } from './assemble.js';
 import { poolRefName, poolRefStream, type PoolTable, type PoolTables } from './pool.js';
+import { differentPicks, type Picks } from './pool-uniq.js';
 import { uniqGroupMessage } from './uniq.js';
-import { arrangeInBlocks, blocksBy, groupKeys } from './uniq-blocks.js';
 import { sequenceValueAt } from './types.js';
 import type { Sequence, SequenceSpec } from './types.js';
 
@@ -39,8 +39,11 @@ import type { Sequence, SequenceSpec } from './types.js';
  */
 export interface MemberPicker {
   readonly table: PoolTable;
-  /** The members row `i` may have, in ascending order. Throws when none pass. */
-  candidates: (i: number) => readonly number[];
+  readonly filter: string;
+  /** The members row `i` may have, in ascending order; none when the filter lets none through. */
+  eligible: (i: number, fellows?: FellowCells) => readonly number[];
+  /** The same. Throws when none pass. */
+  candidates: (i: number, fellows?: FellowCells) => readonly number[];
   /** The member row `i` takes, with no group repair applied. */
   pick: (i: number) => number;
   /**
@@ -55,6 +58,43 @@ export interface MemberPicker {
   active: (i: number) => boolean;
 }
 
+/**
+ * A field of another reference of the group, on the row being picked; undefined for a name that is
+ * no such field.
+ *
+ * `filter="dept == Lead.dept"` asks for the member `Lead` takes on this row, and while the group is
+ * being settled no column says that yet.
+ */
+export type FellowCells = (name: string) => FellowCell | undefined;
+
+export interface FellowCell {
+  readonly text: string;
+  readonly items: readonly string[] | undefined;
+}
+
+/** The fields of a group's references, read from the members picked so far; -1 for none. */
+function fellowCells(
+  members: readonly string[],
+  pickers: ReadonlyMap<string, MemberPicker>,
+): (picks: Picks) => FellowCells {
+  const fields = new Map<string, readonly [m: number, field: string, table: PoolTable]>();
+  members.forEach((name, m) => {
+    const table = pickers.get(name)?.table;
+    for (const field of table?.fields ?? []) {
+      if (table) fields.set(`${name}.${field}`, [m, field, table]);
+    }
+  });
+  return (picks) => (name) => {
+    const at = fields.get(name);
+    if (!at) return undefined;
+    const [m, field, table] = at;
+    const pick = picks[m] ?? -1;
+    const list = table.lists?.[field];
+    if (pick < 0) return { text: '', items: list && [] };
+    return { text: table.columns[field]?.[pick] ?? '', items: list?.(pick) };
+  };
+}
+
 /** Draw one of `candidates` for row `i`, on the reference's own stream. */
 export function drawFrom(
   seed: string,
@@ -62,13 +102,14 @@ export function drawFrom(
   candidates: readonly number[],
   i: number,
   attempt = 0,
+  tag: 'ed' | 'uq' = 'ed',
 ): number {
   // Attempt 0 is the reference's plain stream, so a config that never collides
   // produces exactly what it produced before this file existed. A repair draw
-  // is a NEW stream named for the attempt, the same shape `<distinct>` uses for
-  // scalars — appended, never woven into the run's own sequence.
+  // is a NEW stream named for the attempt, the same shape `<distinct>` and
+  // `<uniq>` use for scalars — appended, never woven into the run's own sequence.
   const stream =
-    attempt === 0 ? poolRefStream(refName) : `${poolRefStream(refName)}#ed${String(attempt)}`;
+    attempt === 0 ? poolRefStream(refName) : `${poolRefStream(refName)}#${tag}${String(attempt)}`;
   return candidates[seekableInt(seed, stream, i, candidates.length)] ?? -1;
 }
 
@@ -78,6 +119,8 @@ export function memberPicker(
   table: PoolTable,
   registry: Record<string, Sequence>,
   seed: string,
+  /** Is this a field of another reference of its group? */
+  isFellow: (name: string) => boolean = () => false,
 ): MemberPicker {
   // Lazily, because the parent's column is registered in declaration order and
   // this picker may be built before the loop reaches it. By the time a row is
@@ -94,6 +137,8 @@ export function memberPicker(
   if (filter === '') {
     return {
       table,
+      filter,
+      eligible: () => all,
       candidates: () => all,
       pick: (i) => drawFrom(seed, spec.name, all, i),
       active,
@@ -103,37 +148,41 @@ export function memberPicker(
   // `field == Column` is bucketed once; a row then costs a map lookup instead of
   // a walk over every member. Everything else is a scan per row, which is honest
   // and linear — and the reason a pool has a size ceiling at all.
-  const equality = parseEqualityFilter(filter, table, (n) => registry[n] !== undefined);
+  const equality = parseEqualityFilter(
+    filter,
+    table,
+    (n) => registry[n] !== undefined || isFellow(n),
+  );
   const buckets = equality ? bucketByField(table, equality.field) : undefined;
 
-  const candidates = (i: number): readonly number[] => {
-    let eligible: readonly number[];
-    let detail = '';
+  const asked = (i: number, fellows?: FellowCells): [readonly number[], detail: string] => {
+    const textOf = (name: string): string | undefined => {
+      const fellow = fellows?.(name);
+      if (fellow) return fellow.text;
+      const seq = registry[name];
+      return seq ? (sequenceValueAt(seq, i) ?? '') : undefined;
+    };
     if (equality && buckets) {
-      const driver = registry[equality.column];
-      const wanted = driver ? (sequenceValueAt(driver, i) ?? '') : '';
-      eligible = buckets.get(matchKey(wanted)) ?? [];
-      detail = ` (${equality.column}="${wanted}")`;
-    } else {
-      const read = new Map<string, string>();
-      eligible = eligibleMembers(
-        filter,
-        table,
-        (name) => {
-          const seq = registry[name];
-          return seq ? (sequenceValueAt(seq, i) ?? '') : undefined;
-        },
-        read,
-        (name) => registry[name]?.items?.(i),
-      );
-      detail = rowValuesDetail(read);
+      const wanted = textOf(equality.column) ?? '';
+      return [buckets.get(matchKey(wanted)) ?? [], ` (${equality.column}="${wanted}")`];
     }
+    const read = new Map<string, string>();
+    const eligible = eligibleMembers(filter, table, textOf, read, (name) => {
+      const fellow = fellows?.(name);
+      return fellow ? fellow.items : registry[name]?.items?.(i);
+    });
+    return [eligible, rowValuesDetail(read)];
+  };
+  const candidates = (i: number, fellows?: FellowCells): readonly number[] => {
+    const [eligible, detail] = asked(i, fellows);
     if (eligible.length === 0) throw new Error(noCandidateMessage(poolName, filter, i, detail));
     return eligible;
   };
 
   return {
     table,
+    filter,
+    eligible: (i, fellows) => asked(i, fellows)[0],
     candidates,
     pick: (i) => drawFrom(seed, spec.name, candidates(i), i),
     active,
@@ -172,19 +221,22 @@ export function poolGroupPickers(
     // before it, so computing them one at a time would repeat the walk once
     // per member; the engines ask column by column, so the cache is asked for
     // the same row as many times as the group has members.
+    const fellowsOf = fellowCells(members, pickers);
     let cachedRow = -1;
-    let cached = new Map<string, number>();
-    const rowPicks = (i: number): Map<string, number> => {
+    let cached: number[] = [];
+    const rowPicks = (i: number): readonly number[] => {
       if (i === cachedRow) return cached;
-      const picks = new Map<string, number>();
+      const picks: number[] = [];
       const taken: number[] = [];
       for (const name of members) {
         const picker = pickers.get(name);
-        if (!picker) continue;
         // A row this reference does not cover prints nothing, so it takes
         // nothing: counting it would let an absent column narrow a present one.
-        if (!picker.active(i)) continue;
-        const candidates = picker.candidates(i);
+        if (picker?.active(i) !== true) {
+          picks.push(-1);
+          continue;
+        }
+        const candidates = picker.candidates(i, fellowsOf(picks));
         let pick = drawFrom(seed, name, candidates, i);
         if (taken.includes(pick)) {
           const free = candidates.filter((m) => !taken.includes(m));
@@ -198,7 +250,7 @@ export function poolGroupPickers(
           }
           pick = drawFrom(seed, name, free, i, 1);
         }
-        picks.set(name, pick);
+        picks.push(pick);
         taken.push(pick);
       }
       cachedRow = i;
@@ -206,9 +258,9 @@ export function poolGroupPickers(
       return picks;
     };
 
-    for (const name of members) {
-      repaired.set(name, (i) => rowPicks(i).get(name) ?? -1);
-    }
+    members.forEach((name, m) => {
+      repaired.set(name, (i) => rowPicks(i)[m] ?? -1);
+    });
   }
   return repaired;
 }
@@ -227,33 +279,34 @@ export function poolPickers(
   seed: string,
 ): Map<string, MemberPicker> {
   const pickers = new Map<string, MemberPicker>();
+  const isFellow = (column: string): boolean => {
+    const dot = column.indexOf('.');
+    const table = pickers.get(column.slice(0, Math.max(dot, 0)))?.table;
+    return table?.fields.includes(column.slice(dot + 1)) ?? false;
+  };
   for (const spec of specs) {
     const poolName = poolRefName(spec);
     if (poolName === undefined) continue;
     const table = pools?.[poolName];
     if (!table || table.count < 1) continue;
-    pickers.set(spec.name, memberPicker(spec, poolName, table, registry, seed));
+    pickers.set(spec.name, memberPicker(spec, poolName, table, registry, seed, isFellow));
   }
   return pickers;
 }
 
 /**
- * `<uniq>` around two or more references to the same pool.
+ * `<uniq>` around two or more references to the same pool: no two ROWS take the same combination of
+ * members. A row that repeats an earlier one is handed other members, see `pool-uniq.ts`, and the
+ * fields follow for free: a field is a pure function of the member.
  *
- * The group asks that no two ROWS take the same combination of members. For
- * scalars that promise is kept by rearranging finished columns — every column
- * keeps its multiset, so nothing about the data changes except which row holds
- * what. Here the thing rearranged is the sequence of MEMBER PICKS, and the
- * fields follow for free: a field is a pure function of the member, so a row
- * that receives another row's pick receives that member whole and stays a
- * coherent record.
- *
- * Whole-column work by nature — an arrangement cannot be found a row at a time
- * — which is the same shape the scalar path already has on every engine.
+ * Whole-column work by nature — which rows repeat cannot be found a row at a time — which is the
+ * same shape the scalar path already has on every engine.
  */
 export function poolUniqPicks(
   groups: readonly (readonly string[])[] | undefined,
   pickers: ReadonlyMap<string, MemberPicker>,
+  registry: Readonly<Record<string, Sequence>>,
+  seed: string,
   count: number,
 ): Map<string, (i: number) => number> {
   const out = new Map<string, (i: number) => number>();
@@ -264,51 +317,77 @@ export function poolUniqPicks(
 
     // Settled when the first of the references is built, not here: `parent=` and `filter=` ask the
     // columns above the group, and those are not there yet.
-    let settled: Map<string, Map<number, number>> | undefined;
-    for (const name of members) {
-      // A row outside the arrangement keeps the pick it would have had.
+    let settled: ReadonlyMap<number, Picks> | undefined;
+    members.forEach((name, m) => {
       out.set(name, (i) => {
-        settled ??= arrangePicks(members, pickers, count);
-        return settled.get(name)?.get(i) ?? pickers.get(name)?.pick(i) ?? -1;
+        settled ??= settleUniq(members, pickers, registry, seed, count);
+        return settled.get(i)?.[m] ?? -1;
       });
-    }
+    });
   }
   return out;
 }
 
-/** The member each reference of one `<uniq>` group takes on the rows it covers. */
-function arrangePicks(
+/** The members one `<uniq>` group takes, by row. */
+function settleUniq(
   members: readonly string[],
   pickers: ReadonlyMap<string, MemberPicker>,
+  registry: Readonly<Record<string, Sequence>>,
+  seed: string,
   count: number,
-): Map<string, Map<number, number>> {
-  const out = new Map(members.map((name) => [name, new Map<number, number>()]));
-  // As the scalar path decides: only a row where every reference is absent has no combination, and
-  // an absent one stays absent on its row.
-  const active = (name: string, i: number): boolean => pickers.get(name)?.active(i) ?? false;
+): ReadonlyMap<number, Picks> {
+  const refs = members.flatMap((name) => pickers.get(name) ?? []);
+  // As for scalars: only a row where every reference is absent has no combination, and an absent one
+  // stays absent on its row.
   const rows: number[] = [];
-  for (let i = 0; i < count; i++) if (members.some((name) => active(name, i))) rows.push(i);
-  if (rows.length === 0) return out;
+  for (let i = 0; i < count; i++) if (refs.some((ref) => ref.active(i))) rows.push(i);
+  const rowOf = (k: number): number => rows[k] ?? 0;
 
-  const columns = members.map((name) =>
-    rows.map((i) => (active(name, i) ? String(pickers.get(name)?.pick(i) ?? -1) : '')),
+  const fellowsOf = fellowCells(members, pickers);
+  const drawFor = (k: number, attempt: number): Picks | undefined => {
+    const row = rowOf(k);
+    const picks: number[] = [];
+    for (const [m, ref] of refs.entries()) {
+      if (!ref.active(row)) {
+        picks.push(-1);
+        continue;
+      }
+      const fellows = fellowsOf(picks);
+      const from = attempt === 0 ? ref.candidates(row, fellows) : ref.eligible(row, fellows);
+      if (from.length === 0) return undefined;
+      picks.push(drawFrom(seed, members[m] ?? '', from, row, attempt, 'uq'));
+    }
+    return picks;
+  };
+  const all = (k: number): Picks[] => {
+    const row = rowOf(k);
+    let found: Picks[] = [[]];
+    for (const ref of refs) {
+      const next = (picks: Picks): readonly number[] =>
+        ref.active(row) ? ref.eligible(row, fellowsOf(picks)) : [-1];
+      found = found.flatMap((picks) => next(picks).map((one) => [...picks, one]));
+    }
+    return found;
+  };
+  // What a filter lets through depends on the columns it names, and on nothing else of the row.
+  const named = refs.map((ref) =>
+    Object.values(registry).filter((column) => ref.filter.includes(column.name)),
   );
-  const filled = members.map((name) =>
-    rows.every((i) => active(name, i)) ? undefined : (i: number): boolean => active(name, i),
-  );
-  const free = { columns: [], conditions: [], tested: [], own: false };
-  const keys = groupKeys({ all: free, each: members.map(() => ({ ...free })) }, {}, filled);
-  const cut = blocksBy(rows, keys.all, keys.each);
-  const { columns: arranged, distinct } = arrangeInBlocks(columns, cut);
-  if (distinct < rows.length) {
-    throw new Error(uniqGroupMessage(members.join(' × '), rows.length, distinct));
+  const kind = (k: number): string => {
+    const row = rowOf(k);
+    const asked = refs.map((ref, m) =>
+      ref.active(row)
+        ? named[m]?.map((column) => [sequenceValueAt(column, row), column.items?.(row)])
+        : null,
+    );
+    return JSON.stringify(asked);
+  };
+
+  const { picks, placed } = differentPicks({ count: rows.length, draw: drawFor, all, kind });
+  if (placed < rows.length) {
+    throw new Error(uniqGroupMessage(members.join(' × '), rows.length, placed));
   }
-  members.forEach((name, m) => {
-    rows.forEach((row, k) => {
-      if (active(name, row)) out.get(name)?.set(row, Number(arranged[m]?.[k] ?? -1));
-    });
-  });
-  return out;
+  return new Map(rows.map((row, k) => [row, picks[k] ?? []]));
 }
 
 /**
@@ -335,7 +414,7 @@ export function poolGroupPicks(
   const pickers = poolPickers(specs, registry, pools, seed);
   if (pickers.size === 0) return new Map();
   const picks = poolGroupPickers(groups.distinct ?? [], pickers, seed);
-  for (const [name, pick] of poolUniqPicks(groups.uniq, pickers, count)) {
+  for (const [name, pick] of poolUniqPicks(groups.uniq, pickers, registry, seed, count)) {
     picks.set(name, pick);
   }
   return picks;

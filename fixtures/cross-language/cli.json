@@ -2873,7 +2873,7 @@
       },
       "argv": ["{dir}/a.tdc", "--jobs", "2"],
       "exit": 0,
-      "stdout": "yy\nxy\nyz\nzy\nwy\nyv\nzz\nzv\n"
+      "stdout": "yy\nxy\nyz\nzv\nwz\nyw\nzy\nzx\n"
     },
     {
       "name": "check names the engine that builds a pack that keeps a share and rejects values",
@@ -5065,6 +5065,19 @@
       "stdout": "",
       "stderrContains": [
         "invalid --jobs \"99999999999\" — the most is 2147483647"
+      ]
+    },
+    {
+      "name": "a uniq group of pool references says how many rows there are enough members for",
+      "files": {
+        "a.tdc": "<tdc><env count=\"14\" seed=\"s1\" local=\"en\" mode=\"memory\"><pool name=\"Staff\" count=\"4\"><sequence name=\"id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"dept\"><gen type=\"text\" value=\"x,y\"/></sequence></pool><uniq><sequence name=\"Lead\"><gen type=\"pool\" value=\"Staff\"/></sequence><sequence name=\"Second\"><gen type=\"pool\" value=\"Staff\" filter=\"id != Lead.id\"/></sequence></uniq></env><block><line><data>${{Lead.id}} ${{Second.id}}</data></line></block></tdc>"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "uniq: group \"Lead × Second\" cannot produce 14 unique combinations",
+        "allow at most 12 distinct rows"
       ]
     }
   ],

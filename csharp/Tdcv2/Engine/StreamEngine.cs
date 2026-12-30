@@ -1047,8 +1047,8 @@ public sealed partial class StreamEngine
             // PICK happens here — and it is seekable, so it costs the streaming engines nothing.
             if (spec.Gen is not null && spec.Gen.Type == "pool")
             {
-                // A `<uniq>` over references keeps its promise by REARRANGING the picks, and an
-                // arrangement cannot be found a row at a time — it needs the whole column.
+                // A `<uniq>` over references compares the picks of every row, and gives a row that
+                // repeats another combination: it needs all of them at once.
                 // `<distinct>` is settled per row and streams fine; this one goes to memory, the
                 // same way a running total does.
                 foreach (IReadOnlyList<string> g in _config.EnvUniqGroups)

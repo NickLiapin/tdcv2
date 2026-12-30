@@ -218,9 +218,9 @@ export function buildLazyRegistry(
     // streaming engines nothing.
     const refPool = poolRefName(spec);
     if (refPool !== undefined) {
-      // A `<uniq>` over references keeps its promise by REARRANGING the picks, and
-      // an arrangement cannot be found a row at a time — it needs the whole column.
-      // Materialising one here would spend the memory this engine exists to save,
+      // A `<uniq>` over references compares the picks of every row, and gives a row
+      // that repeats another combination: it needs all of them at once.
+      // Holding them here would spend the memory this engine exists to save,
       // so the config goes to the in-memory engine by name, the way a running
       // total does. `<distinct>` is settled per row and streams fine.
       if (envGroups.uniq.some((g) => g.includes(spec.name))) {

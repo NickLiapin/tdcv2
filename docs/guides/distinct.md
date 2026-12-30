@@ -348,7 +348,9 @@ The comparison is by identity, not by name: two members that happened to share a
 would still be two different records, and the group keeps them apart on that basis.
 
 It composes with `filter=`. The filter decides which members this row may have; the group
-then hands each reference a different one of those. Both promises hold at once.
+then hands each reference a different one of those. Both promises hold at once. A filter may
+also read another reference of the same group, if that one is declared above it:
+`filter="dept == Lead.dept"` gives the row a second person from the department of the first.
 
 Three shapes are refused with `TDC302`, because none of them can mean anything:
 
@@ -359,14 +361,14 @@ Three shapes are refused with `TDC302`, because none of them can mean anything:
 - more references than the pool has members — no arrangement exists.
 
 `<uniq>` at the `<env>` level works over references the same way, one axis over: no two
-**rows** take the same combination of members. A pool of 6 offers 36 ordered pairs, so a
-run longer than the pairs the draw produced is refused up front rather than quietly
-repeating.
+**rows** take the same combination of members. A row that repeats an earlier one is given
+other members, always ones its own `filter=` accepts. A pool of 6 offers 36 ordered pairs,
+so 36 rows get all of them and a run of 37 is refused. With filters there are fewer pairs,
+and the message says how many rows they are enough for.
 
-`uniq` keeps that promise by rearranging the picks, and an arrangement needs the whole
-column — it cannot be found a row at a time. So this one shape runs on the in-memory
-engine, the way a running total does; `<distinct>` is settled per row and streams
-normally.
+To find a repeat, `<uniq>` has to compare every row with all the others. So this one shape
+runs on the in-memory engine, the way a running total does; `<distinct>` is settled per row
+and streams normally.
 
 ## `<distinct>` vs. `uniq` at a glance
 

@@ -31,6 +31,7 @@ mod no_rows;
 mod pack_generator;
 mod pack_valid;
 pub mod per_row;
+mod pool_picks;
 pub mod redraw;
 mod repeat_keyed;
 mod repeat_shares;

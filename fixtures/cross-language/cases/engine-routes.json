@@ -285,15 +285,15 @@
       "config": "<tdc><env count=\"10\" seed=\"rt\" local=\"en\"><pool name=\"P\" count=\"5\"><sequence name=\"a\"><gen type=\"text\" value=\"v,w,x,y,z\"/></sequence><sequence name=\"n\"><gen type=\"number\" value=\"10..99\"/></sequence></pool><uniq><sequence name=\"R\"><gen type=\"pool\" value=\"P\"/></sequence><sequence name=\"T\"><gen type=\"pool\" value=\"P\"/></sequence></uniq></env><block><line><data>${{R.a}}${{R.n}} ${{T.a}}${{T.n}}</data></line></block></tdc>",
       "expected": [
         "v38 z53",
-        "v38 w76",
-        "v71 z53",
-        "v38 v71",
+        "w76 w76",
+        "v38 x87",
+        "v71 v71",
         "x87 z53",
-        "w76 z53",
-        "v38 v38",
+        "v38 w76",
+        "v71 v38",
         "v71 w76",
         "x87 x87",
-        "v71 v71"
+        "v38 v71"
       ]
     },
     {

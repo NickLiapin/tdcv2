@@ -583,113 +583,20 @@ public static class MemoryEngine
                 .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal));
     }
 
-    /// <summary>
-    /// Publish one member of a pool per row, under <c>Ref.field</c> for every field it has.
-    ///
-    /// One pick per ROW, shared by every field: that is what makes the first name and the last
-    /// name in a row belong to the same doctor. Not one pick per field, which is exactly how
-    /// "Дмитрий Иванова" would get out.
-    /// </summary>
-    /// <summary>
-    /// The members row <c>row</c> may draw from: all of them, or what a <c>filter=</c> leaves.
-    /// </summary>
-    /// <remarks>
-    /// Its own method because three callers need the same answer — the reference itself, and a
-    /// config-level <c>&lt;distinct&gt;</c> or <c>&lt;uniq&gt;</c> deciding which member each of
-    /// its references may still take. The group draws again from what this returns MINUS what the
-    /// row has already given away, which is why the set matters and not just the pick.
-    /// </remarks>
-    private static List<int> RefCandidates(
-        string expression,
-        (string Field, string Column)? equality,
-        Dictionary<string, List<int>>? buckets,
-        string poolName,
-        PoolTable table,
-        Dictionary<string, string[]> columns,
-        int row)
-    {
-        if (expression.Length == 0)
-        {
-            var all = new List<int>(table.Count);
-            for (int m = 0; m < table.Count; m++)
-            {
-                all.Add(m);
-            }
+    private static string FilterOf(SequenceSpec spec) =>
+        (spec.Gen!.Attr("filter") ?? "").Trim();
 
-            return all;
-        }
-
-        List<int> eligible;
-        string detail;
-        if (equality is not null && buckets is not null)
-        {
-            string wanted = columns.TryGetValue(equality.Value.Column, out string[]? driver)
-                ? driver[row] ?? ""
-                : "";
-            eligible = buckets.TryGetValue(MatchKey.Of(wanted), out List<int>? found)
-                ? found
-                : new List<int>();
-            detail = $" ({equality.Value.Column}=\"{wanted}\")";
-        }
-        else
-        {
-            eligible = new List<int>();
-            var read = new Dictionary<string, string>(StringComparer.Ordinal);
-            for (int m = 0; m < table.Count; m++)
-            {
-                if (Evaluate.AsCondition(expression, new MemberScope(columns, table, m, row, read)))
-                {
-                    eligible.Add(m);
-                }
-            }
-
-            detail = Pool.RowValuesDetail(read);
-        }
-
-        if (eligible.Count == 0)
-        {
-            throw new InvalidOperationException(
-                Pool.NoCandidateMessage(poolName, expression, row, detail));
-        }
-
-        return eligible;
-    }
-
-    /// <summary>Draw one of <c>candidates</c> for <c>row</c>, on the reference's own stream.</summary>
-    /// <remarks>
-    /// Attempt 0 is the plain stream, so a reference in no group produces exactly what it always
-    /// did. A repair draw is a NEW stream named for the attempt. Both names are part of the
-    /// cross-language contract.
-    /// </remarks>
-    private static int DrawMember(
-        string seed, string refName, List<int> candidates, int row, int attempt)
-    {
-        string stream = attempt == 0
-            ? Pool.RefStream(refName)
-            : $"{Pool.RefStream(refName)}#ed{attempt}";
-        int slot = Seekable.NextInt(seed, stream, row, candidates.Count);
-        return slot < candidates.Count ? candidates[slot] : 0;
-    }
-
-    /// <summary>What one reference in a group needs to answer for itself, gathered once.</summary>
-    private sealed record GroupRef(
-        string Name,
-        string Pool,
-        PoolTable Table,
-        string Expression,
-        (string Field, string Column)? Equality,
-        Dictionary<string, List<int>>? Buckets,
-        bool[] Mask);
-
-    /// <summary>The references a group holds, or nothing when it holds fewer than two.</summary>
-    private static List<GroupRef> GroupRefs(
+    /// <summary>The references a group holds, or null when it holds fewer than two.</summary>
+    private static PoolGroup? PoolGroupOf(
         IReadOnlyList<string> group,
         Config config,
         Dictionary<string, string[]> columns,
         int count,
         IReadOnlyDictionary<string, PoolTable> tables)
     {
-        var refs = new List<GroupRef>();
+        var refs = new List<PoolReference>();
+        var masks = new List<bool[]>();
+        var fellows = new Fellows(refs);
         foreach (string name in group)
         {
             SequenceSpec? spec = null;
@@ -713,160 +620,13 @@ public static class MemoryEngine
                 continue;
             }
 
-            string expression = (spec.Gen.Attr("filter") ?? "").Trim();
-            (string Field, string Column)? equality = expression.Length == 0
-                ? null
-                : Pool.ParseEqualityFilter(expression, table, columns.ContainsKey);
-            Dictionary<string, List<int>>? buckets =
-                equality is null ? null : Pool.BucketByField(table, equality.Value.Field);
-            refs.Add(new GroupRef(
-                name, poolName, table, expression, equality, buckets,
-                ParentMask(spec, columns, count)));
+            refs.Add(new PoolReference(
+                name, poolName, table, FilterOf(spec),
+                column => columns.ContainsKey(column) || fellows.Has(column)));
+            masks.Add(ParentMask(spec, columns, count));
         }
 
-        return refs.Count < 2 ? new List<GroupRef>() : refs;
-    }
-
-    /// <summary><c>&lt;distinct&gt;</c> around two or more references to the same pool.</summary>
-    /// <remarks>
-    /// A record has no value of its own to compare, so the group keeps its promise by IDENTITY:
-    /// no two of its references hand one row the same member. Settled while the members are being
-    /// picked, not on the finished columns — a column declared after the group must read the
-    /// repaired value. A collision draws again from what the row has not already given away.
-    /// </remarks>
-    private static Dictionary<string, int[]> PoolDistinctPicks(
-        List<GroupRef> refs, Dictionary<string, string[]> columns, int count, string seed)
-    {
-        var outPicks = new Dictionary<string, int[]>(StringComparer.Ordinal);
-        foreach (GroupRef r in refs)
-        {
-            var column = new int[count];
-            Array.Fill(column, -1);
-            outPicks[r.Name] = column;
-        }
-
-        for (int row = 0; row < count; row++)
-        {
-            var taken = new List<int>();
-            foreach (GroupRef r in refs)
-            {
-                // A row this reference does not cover prints nothing, so it takes nothing:
-                // counting it would let an absent column narrow a present one.
-                if (!r.Mask[row])
-                {
-                    continue;
-                }
-
-                List<int> candidates = RefCandidates(
-                    r.Expression, r.Equality, r.Buckets, r.Pool, r.Table, columns, row);
-                int pick = DrawMember(seed, r.Name, candidates, row, 0);
-                if (taken.Contains(pick))
-                {
-                    var free = new List<int>();
-                    foreach (int m in candidates)
-                    {
-                        if (!taken.Contains(m))
-                        {
-                            free.Add(m);
-                        }
-                    }
-
-                    if (free.Count == 0)
-                    {
-                        throw new InvalidOperationException(
-                            $"<distinct> across sequences: row {row} has no member left for "
-                            + $"\"{r.Name}\" — the sequences in this group have taken every "
-                            + $"candidate the pool offers. A group of {refs.Count} references "
-                            + $"needs {refs.Count} members to choose from.");
-                    }
-
-                    pick = DrawMember(seed, r.Name, free, row, 1);
-                }
-
-                taken.Add(pick);
-                outPicks[r.Name][row] = pick;
-            }
-        }
-
-        return outPicks;
-    }
-
-    /// <summary><c>&lt;uniq&gt;</c> around two or more references to the same pool.</summary>
-    /// <remarks>
-    /// One axis further out than <c>&lt;distinct&gt;</c>: no two ROWS take the same combination
-    /// of members. Kept by rearranging the picks rather than redrawing, so every reference keeps
-    /// its multiset — and the fields follow, because a field is a pure function of the member.
-    /// </remarks>
-    private static Dictionary<string, int[]> PoolUniqPicks(
-        List<GroupRef> refs, Dictionary<string, string[]> columns, int count, string seed)
-    {
-        var plain = new Dictionary<string, int[]>(StringComparer.Ordinal);
-        foreach (GroupRef r in refs)
-        {
-            var column = new int[count];
-            Array.Fill(column, -1);
-            for (int row = 0; row < count; row++)
-            {
-                if (!r.Mask[row])
-                {
-                    continue;
-                }
-
-                List<int> candidates = RefCandidates(
-                    r.Expression, r.Equality, r.Buckets, r.Pool, r.Table, columns, row);
-                column[row] = DrawMember(seed, r.Name, candidates, row, 0);
-            }
-
-            plain[r.Name] = column;
-        }
-
-        // As for scalars: only a row where every reference is absent has no combination, and an
-        // absent one stays absent on its row.
-        var rows = new List<int>();
-        for (int row = 0; row < count; row++)
-        {
-            if (refs.Exists(r => plain[r.Name][row] >= 0))
-            {
-                rows.Add(row);
-            }
-        }
-
-        if (rows.Count == 0)
-        {
-            return plain;
-        }
-
-        List<int[]> picks = refs.ConvertAll(r => plain[r.Name]);
-        (RowAnswer? key, List<RowAnswer?> each) = GroupTies.Free(refs.Count).Keys(
-            ReaderOf(columns, null),
-            picks.ConvertAll(column => Filled(rows, row => column[row] >= 0)));
-        UniqBlocks.Arrangement arranged = UniqBlocks
-            .Cut(rows, key, each)
-            .Arrange(picks.ConvertAll(column => (IReadOnlyList<string>)rows.ConvertAll(
-                row => column[row] < 0
-                    ? string.Empty
-                    : column[row].ToString(CultureInfo.InvariantCulture))));
-        if (arranged.Distinct < rows.Count)
-        {
-            string label = string.Join(" × ", refs.ConvertAll(r => r.Name));
-            throw new InvalidOperationException(
-                UniqGroupMessage(label, rows.Count, arranged.Distinct));
-        }
-
-        for (int m = 0; m < refs.Count; m++)
-        {
-            int[] column = plain[refs[m].Name];
-            for (int k = 0; k < rows.Count; k++)
-            {
-                if (column[rows[k]] >= 0)
-                {
-                    column[rows[k]] = int.Parse(
-                        arranged.Columns[m][k], CultureInfo.InvariantCulture);
-                }
-            }
-        }
-
-        return plain;
+        return refs.Count < 2 ? null : new PoolGroup(refs, masks);
     }
 
     /// <summary>
@@ -890,10 +650,7 @@ public static class MemoryEngine
         int count,
         string seed)
     {
-        string expression = (spec.Gen!.Attr("filter") ?? "").Trim();
-        PoolTable? pickerTable = null;
-        (string Field, string Column)? equality = null;
-        Dictionary<string, List<int>>? buckets = null;
+        PoolReference? picker = null;
         var values = new string[access.Fields.Count][];
         for (int f = 0; f < values.Length; f++)
         {
@@ -923,18 +680,13 @@ public static class MemoryEngine
                 continue;
             }
 
-            if (!ReferenceEquals(table, pickerTable))
+            if (!ReferenceEquals(table, picker?.Table))
             {
-                equality = expression.Length == 0
-                    ? null
-                    : Pool.ParseEqualityFilter(expression, table, columns.ContainsKey);
-                buckets = equality is null ? null : Pool.BucketByField(table, equality.Value.Field);
-                pickerTable = table;
+                picker = new PoolReference(
+                    spec.Name, poolName, table, FilterOf(spec), columns.ContainsKey);
             }
 
-            List<int> eligible =
-                RefCandidates(expression, equality, buckets, poolName, table, columns, row);
-            int m = DrawMember(seed, spec.Name, eligible, row, 0);
+            int m = picker!.Draw(seed, picker.Candidates(columns, row, null), row);
             if (members is not null)
             {
                 members[row] = m;
@@ -973,7 +725,14 @@ public static class MemoryEngine
     private static IReadOnlyList<string> ElementsOf(IReadOnlyList<string>? items) =>
         items ?? Array.Empty<string>();
 
-    private static void PoolReference(
+    /// <summary>
+    /// Publish one member of a pool per row, under <c>Ref.field</c> for every field it has.
+    ///
+    /// One pick per ROW, shared by every field: that is what makes the first name and the last
+    /// name in a row belong to the same doctor. Not one pick per field, which is exactly how
+    /// "Дмитрий Иванова" would get out.
+    /// </summary>
+    private static void PublishReference(
         SequenceSpec spec,
         RunColumns columns,
         IReadOnlySet<string> measured,
@@ -998,13 +757,6 @@ public static class MemoryEngine
             return; // unknown pool — the validator reports it
         }
 
-        string expression = (spec.Gen.Attr("filter") ?? "").Trim();
-        (string Field, string Column)? equality = expression.Length == 0
-            ? null
-            : Pool.ParseEqualityFilter(expression, table, columns.ContainsKey);
-        Dictionary<string, List<int>>? buckets =
-            equality is null ? null : Pool.BucketByField(table, equality.Value.Field);
-
         // A `<distinct>` or `<uniq>` around this reference decides its picks, and decides them
         // for the whole group at once — a later member needs the ones before it, and a pick is
         // not a column anybody could read back.
@@ -1021,15 +773,14 @@ public static class MemoryEngine
                         continue;
                     }
 
-                    List<GroupRef> refs = GroupRefs(group, config, columns, count, tables);
-                    if (refs.Count == 0)
+                    if (PoolGroupOf(group, config, columns, count, tables) is not { } refs)
                     {
                         continue;
                     }
 
                     Dictionary<string, int[]> settled = kind == 0
-                        ? PoolDistinctPicks(refs, columns, count, seed)
-                        : PoolUniqPicks(refs, columns, count, seed);
+                        ? refs.Distinct(columns, count, seed)
+                        : refs.Uniq(columns, count, seed);
                     foreach (KeyValuePair<string, int[]> entry in settled)
                     {
                         groupPicks[entry.Key] = entry.Value;
@@ -1050,17 +801,15 @@ public static class MemoryEngine
         }
 
         var members = settledPicks ?? new int[count];
-        for (int row = 0; settledPicks is null && row < count; row++)
+        if (settledPicks is null)
         {
-            if (!mask[row])
+            var one = new PoolReference(
+                spec.Name, poolName, table, FilterOf(spec), columns.ContainsKey);
+            for (int row = 0; row < count; row++)
             {
-                members[row] = -1;
-                continue;
+                members[row] =
+                    mask[row] ? one.Draw(seed, one.Candidates(columns, row, null), row) : -1;
             }
-
-            List<int> eligible =
-                RefCandidates(expression, equality, buckets, poolName, table, columns, row);
-            members[row] = DrawMember(seed, spec.Name, eligible, row, 0);
         }
 
         foreach (string field in table.Fields)
@@ -1093,91 +842,6 @@ public static class MemoryEngine
                     members.Select(m => m < 0 ? null : dates[m]).ToArray();
             }
         }
-    }
-
-    /// <summary>
-    /// A candidate member's fields first, then the row's columns.
-    ///
-    /// A qualified <c>Pool.field</c> always means the member's field. A name that is both a field
-    /// and a column is refused by the validator, so this never has to guess.
-    /// </summary>
-    private sealed class MemberScope : Evaluate.IScope
-    {
-        private readonly Dictionary<string, string[]> columns;
-        private readonly PoolTable table;
-        private readonly int member;
-        private readonly int row;
-
-        /// <summary>The ROW columns the filter read — see <c>Pool.RowValuesDetail</c>.</summary>
-        private readonly Dictionary<string, string> read;
-
-        public MemberScope(
-            Dictionary<string, string[]> columns,
-            PoolTable table,
-            int member,
-            int row,
-            Dictionary<string, string> read)
-        {
-            this.columns = columns;
-            this.table = table;
-            this.member = member;
-            this.row = row;
-            this.read = read;
-        }
-
-        public bool Has(string name) => Field(name) is not null || this.columns.ContainsKey(name);
-
-        /// <summary>
-        /// The same two places, asked for the elements. The row's column is read as text too, so that
-        /// the refusal for "nobody matched" can say what it held.
-        /// </summary>
-        public IReadOnlyList<string>? List(string name)
-        {
-            string field = this.FieldName(name);
-            if (this.table.Columns.ContainsKey(field))
-            {
-                return this.table.ListAt(field, this.member);
-            }
-
-            IReadOnlyList<string>? items = (this.columns as RunColumns)?.ListAt(name, this.row);
-            if (items is not null)
-            {
-                this.Value(name);
-            }
-
-            return items;
-        }
-
-        public string Value(string name)
-        {
-            string? found = this.Field(name);
-            if (found is not null)
-            {
-                return found;
-            }
-
-            if (!this.columns.TryGetValue(name, out string[]? column))
-            {
-                return "";
-            }
-
-            string value = column[this.row] ?? "";
-            this.read[name] = value;
-            return value;
-        }
-
-        private string FieldName(string name)
-        {
-            string prefix = this.table.Name + ".";
-            return name.StartsWith(prefix, StringComparison.Ordinal)
-                ? name.Substring(prefix.Length)
-                : name;
-        }
-
-        private string? Field(string name) =>
-            this.table.Columns.TryGetValue(this.FieldName(name), out IReadOnlyList<string>? column)
-                ? (this.member < column.Count ? column[this.member] : "")
-                : null;
     }
 
     /// <summary>
@@ -1355,7 +1019,7 @@ public static class MemoryEngine
             // `<switch on="Doc.city">` finds the field already registered.
             if (spec.Gen is not null && spec.Gen.Type == "pool")
             {
-                PoolReference(
+                PublishReference(
                     spec, columns, measured, instants, mask, count, tables, config.Seed, config,
                     poolGroupPicks);
                 continue;
@@ -2964,7 +2628,7 @@ public static class MemoryEngine
         return UniqGroupMessage(string.Join(" × ", group), count, (long)ceiling);
     }
 
-    private static string UniqGroupMessage(string label, long need, long available) =>
+    internal static string UniqGroupMessage(string label, long need, long available) =>
         $"uniq: group \"{label}\" cannot produce {need} unique combinations — the values drawn for "
         + $"these sequences allow at most {available} distinct rows. Add more values to a member "
         + "(more distinct names, wider ranges…) or lower the count.";
