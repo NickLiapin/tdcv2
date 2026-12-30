@@ -19,7 +19,7 @@
  */
 
 import { resolveExistingDataSourcePath } from '../data-source/index.js';
-import { loadCsvColumnFile, loadListFile } from '../generators/file.js';
+import { loadFileValues } from '../generators/file.js';
 import { drawFrom, spanOf } from '../generators/int-range.js';
 import { parseNumberRanges, type NumberRange } from '../generators/number.js';
 import { loadWeightedValues, weightColumnOf } from '../generators/weighted.js';
@@ -414,18 +414,14 @@ function poolOf(name: string, gen: GenSpec, locale: string, ctx: SequenceBuildCo
   }
   if (kind === 'file') {
     const resolved = resolveExistingDataSourcePath(gen.attrs['src'] ?? '', ctx.dataSources).path;
-    const column = gen.attrs['column'];
-    const options = { column, header: gen.attrs['header'], delimiter: gen.attrs['delimiter'] };
+    const { column, header, delimiter } = gen.attrs;
+    const options = { column, header, delimiter };
     const weightColumn = weightColumnOf(gen.attrs);
     if (weightColumn !== undefined) {
       const { values, percents } = loadWeightedValues(resolved, options, weightColumn);
       return mergeDuplicates([...values], [...percents]);
     }
-    const values =
-      column && column.trim().length > 0
-        ? loadCsvColumnFile(resolved, options)
-        : loadListFile(resolved);
-    return mergeDuplicates(values, undefined);
+    return mergeDuplicates(loadFileValues(resolved, options), undefined);
   }
   throw new Error(`uniq: sequence "${name}" — ${uniqUnsupportedReason(gen) ?? ''}`);
 }

@@ -100,6 +100,15 @@ page — is tracked in that implementation's own changelog:
   ([#134](https://github.com/NickLiapin/tdcv2/issues/134)). Python and C# lost the value, Rust the
   part, and Java one or the other by engine. Both are there now: the value under the name,
   `AgeGroup`, and the part under its full one, `AgeGroup.scheme`, as in `toArray()` of TypeScript.
+- **A pack over a CSV drew the heading of the file as a value**
+  ([#135](https://github.com/NickLiapin/tdcv2/issues/135)). A pack with `file:` and a numbered
+  `column:` takes `header: true` now, as `<gen type="file">` does. `header="true"` works on a plain
+  list with no `column=` too, where it was ignored.
+- **A line of a pack's header that did nothing passed without a word.** A misspelt key such as
+  `wieght:`, `weight:` in a pack without `file:`, or `weighted: yes` instead of `true` left the pack
+  drawing something else. Each is an error now (`TDC170`) that names the line, when a config asks for
+  the pack. A line that starts with `#` is a note, and an indented line goes on with the value above
+  it. **A pack with a key of its own, such as `license:`, stops until the line is a note.**
 - **An output filter on an empty cell stopped C#**
   ([#112](https://github.com/NickLiapin/tdcv2/issues/112)) with `Object reference not set to an instance
 of an object`, on the in-memory engine. It prints what the other four print.

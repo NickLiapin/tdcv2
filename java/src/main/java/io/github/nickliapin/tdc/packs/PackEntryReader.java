@@ -47,13 +47,17 @@ final class PackEntryReader {
                 + "\" — in an installed pack a file sits where its address says");
       }
     }
+    String fault = HeaderFault.of(file, read);
+    if (fault != null) {
+      return DataPacks.Entry.broken(address, fault);
+    }
     if (read.key("generator") != null) {
       return generator(address, file, read);
     }
     DataPacks.Entry entry;
     if (read.key("file") != null) {
       entry = external(address, file, read);
-    } else if ("true".equals(read.key("weighted"))) {
+    } else if (Boolean.TRUE.equals(HeaderFault.weightedFlag(read.key("weighted")))) {
       entry = weighted(address, file, read);
     } else {
       entry = DataPacks.Entry.list(address, read.values());
@@ -85,7 +89,7 @@ final class PackEntryReader {
     Path path = Path.of(read.key("file"));
     path = (beside == null ? path : beside.resolve(path)).toAbsolutePath().normalize();
     Map<String, String> attrs = new HashMap<>();
-    for (String key : List.of("column", "delimiter")) {
+    for (String key : List.of("column", "header", "delimiter")) {
       if (read.key(key) != null) {
         attrs.put(key, read.key(key));
       }

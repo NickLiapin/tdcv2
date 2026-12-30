@@ -14,10 +14,29 @@ import java.util.Map;
  * now, and it reads as the reference does: keys in any case, {@code #} comments and blank lines
  * skipped, blank lines before the first fence allowed, every body line trimmed and the blank ones
  * left out. A header that is never closed takes the whole file, and the body is then empty.
+ *
+ * @param strayLine the first header line nothing reads, or null: its key is not in {@link #KEYS}, or
+ *     it has none. An indented line is the rest of the value above it, and is never one.
  */
-record PackFile(boolean hasHeader, Map<String, String> header, List<String> values) {
+record PackFile(
+    boolean hasHeader, Map<String, String> header, String strayLine, List<String> values) {
 
   private static final String FENCE = "---";
+
+  /** Every key a header may hold. */
+  static final List<String> KEYS =
+      List.of(
+          "address",
+          "column",
+          "delimiter",
+          "description",
+          "file",
+          "generator",
+          "header",
+          "inject",
+          "locale",
+          "weight",
+          "weighted");
 
   String key(String name) {
     return header.get(name);
@@ -29,24 +48,28 @@ record PackFile(boolean hasHeader, Map<String, String> header, List<String> valu
       at++;
     }
     if (at >= lines.size() || !trim(lines.get(at)).equals(FENCE)) {
-      return new PackFile(false, Map.of(), body(lines, 0));
+      return new PackFile(false, Map.of(), null, body(lines, 0));
     }
     Map<String, String> header = new HashMap<>();
+    String stray = null;
     for (int i = at + 1; i < lines.size(); i++) {
       String line = trim(lines.get(i));
       if (line.equals(FENCE)) {
-        return new PackFile(true, header, body(lines, i + 1));
+        return new PackFile(true, header, stray, body(lines, i + 1));
       }
-      int colon = line.indexOf(':');
-      if (line.startsWith("#") || colon < 0) {
+      if (line.isEmpty() || line.startsWith("#")) {
         continue;
       }
-      String key = trim(line.substring(0, colon)).toLowerCase(Locale.ROOT);
+      int colon = line.indexOf(':');
+      String key = colon < 0 ? "" : trim(line.substring(0, colon)).toLowerCase(Locale.ROOT);
+      if (stray == null && !KEYS.contains(key) && !isSpace(lines.get(i).charAt(0))) {
+        stray = line;
+      }
       if (!key.isEmpty()) {
         header.put(key, trim(line.substring(colon + 1)));
       }
     }
-    return new PackFile(true, header, List.of());
+    return new PackFile(true, header, stray, List.of());
   }
 
   private static List<String> body(List<String> lines, int from) {

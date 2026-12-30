@@ -31,6 +31,7 @@ Put fields between two `---` lines at the top of the file. All are optional:
 | `locale`      | Language (`en`, `es`, `ru`…) — and the locale segment a flat path lacks |
 | `file`        | Point at an external data file instead of an inline body                |
 | `column`      | With `file`: take a named/numbered column from an existing CSV          |
+| `header`      | With `file`: `true` — the first row is a heading and no value           |
 | `delimiter`   | With `file` CSV, or a weighted body: the separator (default `,`)        |
 | `weight`      | With `file`: the frequency column that makes the pack weighted          |
 | `weighted`    | `true` — the body is `value,weight` lines                               |
@@ -38,6 +39,10 @@ Put fields between two `---` lines at the top of the file. All are optional:
 | `inject`      | A custom interpolation marker for the generator                         |
 
 Each of these is covered below, with a config and its output.
+
+A key that is not in this table is an error (`TDC170`), and so is a key with nothing to work
+on, such as `weight` without `file`. For a note to the reader, start the line with `#`. To
+carry a long value over to the next line, indent that line.
 
 ## Weighted packs — frequency from the data
 
@@ -110,6 +115,18 @@ The call is identical; the header change is invisible from the config's side:
 ```
 
 Use this form to point at a big census or catalog CSV without copying it into the pack.
+
+A column can be named by its number, too. TDC then can't tell a heading from the data, so
+add `header: true` when the file has one:
+
+```text
+---
+file: ../../../sources/us/person/lastName.csv
+column: 1
+weight: 2
+header: true
+---
+```
 
 All three engines deal the same rows.
 A weight is a **non-negative integer** (a raw count, not a

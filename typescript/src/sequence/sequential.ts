@@ -7,7 +7,7 @@
  */
 import { resolveExistingDataSourcePath } from '../data-source/resolve.js';
 import type { DataSourceOptions } from '../data-source/resolve.js';
-import { loadCsvColumnFile, loadListFile } from '../generators/file.js';
+import { loadFileValues } from '../generators/file.js';
 import { joinParts, type RepeatSpec } from './repeat.js';
 import type { GenSpec } from './types.js';
 
@@ -18,11 +18,8 @@ import type { GenSpec } from './types.js';
 export function sequentialList(gen: GenSpec, dataSources: DataSourceOptions): string[] {
   if (gen.type === 'file') {
     const resolved = resolveExistingDataSourcePath(gen.attrs['src'] ?? '', dataSources).path;
-    const column = gen.attrs['column'];
-    const options = { column, header: gen.attrs['header'], delimiter: gen.attrs['delimiter'] };
-    return column && column.trim().length > 0
-      ? loadCsvColumnFile(resolved, options)
-      : loadListFile(resolved);
+    const { column, header, delimiter } = gen.attrs;
+    return loadFileValues(resolved, { column, header, delimiter });
   }
   return (gen.attrs['value'] ?? '').split(',').map((s) => s.trim());
 }

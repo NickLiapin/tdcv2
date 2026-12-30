@@ -281,11 +281,7 @@ public static class FileGen
             throw new ArgumentException("file generator: \"src\" is required");
         }
 
-        string path = Resolve(src.Trim(), baseDir, roots);
-        IReadOnlyList<string> values = ValuesOf(path, attrs);
-        return values.Count > 0
-            ? values
-            : throw new ArgumentException($"file generator: list at \"{path}\" is empty");
+        return ValuesOf(Resolve(src.Trim(), baseDir, roots), attrs);
     }
 
     /// <summary>The values of a file already found: a list, or one column of a table.</summary>
@@ -300,7 +296,9 @@ public static class FileGen
             throw new ArgumentException("file generator: column must not be empty");
         }
 
-        return column is null ? ListValues(content) : CsvColumn(content, column, attrs, path);
+        return column is null
+            ? ListValues(content, ParseHeaderFlag(attrs.GetValueOrDefault("header")), path)
+            : CsvColumn(content, column, attrs, path);
     }
 
     /// <summary>
@@ -443,11 +441,28 @@ public static class FileGen
         }
     }
 
-    private static List<string> ListValues(string content) =>
-        Regex.Split(content, "\r?\n")
+    private static List<string> ListValues(string content, bool headed, string path)
+    {
+        List<string> lines = Regex.Split(content, "\r?\n")
             .Select(Whitespace.Trim)
             .Where(line => line.Length > 0)
             .ToList();
+        if (lines.Count == 0)
+        {
+            throw new ArgumentException($"file generator: list at \"{path}\" is empty");
+        }
+
+        if (!headed)
+        {
+            return lines;
+        }
+
+        lines.RemoveAt(0);
+        return lines.Count > 0
+            ? lines
+            : throw new ArgumentException(
+                $"file generator: list at \"{path}\" has no values under its heading");
+    }
 
     private static List<List<string>> NonBlankRows(string content, char delimiter) =>
         ParseRows(content, delimiter)

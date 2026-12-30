@@ -16,14 +16,34 @@ from ..lib.text import trim
 
 _FENCE = "---"
 
+#: Every key a header may hold.
+HEADER_KEYS = (
+    "address",
+    "column",
+    "delimiter",
+    "description",
+    "file",
+    "generator",
+    "header",
+    "inject",
+    "locale",
+    "weight",
+    "weighted",
+)
+
 
 @dataclass(frozen=True, slots=True)
 class PackFile:
-    """The header, its keys in lower case, and the trimmed lines that are not blank."""
+    """The header, its keys in lower case, and the trimmed lines that are not blank.
+
+    ``stray_line`` is the first header line nothing reads: its key is not in ``HEADER_KEYS``, or it
+    has none. An indented line is the rest of the value above it, and is never one.
+    """
 
     values: list[str]
     has_header: bool = False
     header: dict[str, str] = field(default_factory=dict)
+    stray_line: str | None = None
 
 
 def parse(lines: list[str]) -> PackFile:
@@ -31,14 +51,20 @@ def parse(lines: list[str]) -> PackFile:
     if start == len(lines) or trim(lines[start]) != _FENCE:
         return PackFile(_body(lines))
     header: dict[str, str] = {}
+    stray: str | None = None
     for i in range(start + 1, len(lines)):
         line = trim(lines[i])
         if line == _FENCE:
-            return PackFile(_body(lines[i + 1 :]), True, header)
-        key, colon, value = line.partition(":")
-        if colon and trim(key) and not line.startswith("#"):
-            header[trim(key).lower()] = trim(value)
-    return PackFile([], True, header)
+            return PackFile(_body(lines[i + 1 :]), True, header, stray)
+        if not line or line.startswith("#"):
+            continue
+        written, colon, value = line.partition(":")
+        key = trim(written).lower() if colon else ""
+        if stray is None and key not in HEADER_KEYS and trim(lines[i][0]):
+            stray = line
+        if key:
+            header[key] = trim(value)
+    return PackFile([], True, header, stray)
 
 
 def _body(lines: Iterable[str]) -> list[str]:

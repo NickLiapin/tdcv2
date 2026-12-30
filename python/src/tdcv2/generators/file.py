@@ -91,10 +91,7 @@ def load(
     if src is None or not src.strip():
         raise ValueError('file generator: "src" is required')
     path = resolve(src.strip(), base_dir, roots)
-    values = values_of(path, attrs)
-    if not values:
-        raise ValueError(f'file generator: list at "{path}" is empty')
-    return values
+    return values_of(path, attrs)
 
 
 def values_of(path: Path, attrs: dict[str, str]) -> list[str]:
@@ -103,7 +100,9 @@ def values_of(path: Path, attrs: dict[str, str]) -> list[str]:
     column = _trim_to_none(attrs.get("column"))
     if "column" in attrs and column is None:
         raise ValueError("file generator: column must not be empty")
-    return _list_values(content) if column is None else _csv_column(content, column, attrs, path)
+    if column is None:
+        return _list_values(content, _parse_header_flag(attrs.get("header")), path)
+    return _csv_column(content, column, attrs, path)
 
 
 def load_weighted(
@@ -449,8 +448,13 @@ def _read(path: Path) -> str:
         raise UnreadableError(f'file generator: cannot read "{path}"') from e
 
 
-def _list_values(content: str) -> list[str]:
-    return [line for line in (trim(raw) for raw in _LINE_BREAK.split(content)) if line]
+def _list_values(content: str, headed: bool, path: Path) -> list[str]:
+    lines = [line for line in (trim(raw) for raw in _LINE_BREAK.split(content)) if line]
+    if not lines:
+        raise ValueError(f'file generator: list at "{path}" is empty')
+    if headed and len(lines) == 1:
+        raise ValueError(f'file generator: list at "{path}" has no values under its heading')
+    return lines[1:] if headed else lines
 
 
 def _csv_column(content: str, column: str, attrs: dict[str, str], path: Path) -> list[str]:

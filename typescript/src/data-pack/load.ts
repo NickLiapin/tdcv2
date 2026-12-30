@@ -40,6 +40,7 @@ import {
   parseLocaleManifest,
   type LocaleManifest,
 } from './locales.js';
+import { headerFault, weightedFlag } from './header-fault.js';
 import { parsePackFile as parseContent, type ParsedPackFile } from './parse.js';
 import { PackIndex } from './registry.js';
 import { packFault, type PackDraw } from './reach.js';
@@ -556,6 +557,8 @@ function entryOf(address: string, file: string, parsed: ParsedPackFile): PackEnt
     unusable?: string;
   };
   const broken = (unusable: string): PackEntry => ({ address, unusable, sourceFile: file });
+  const fault = headerFault(file, parsed);
+  if (fault !== undefined) return broken(fault);
   if (parsed.header['generator'] !== undefined) {
     const body = parsed.values.join('\n').trim();
     if (body.length === 0) {
@@ -583,26 +586,21 @@ function entryOf(address: string, file: string, parsed: ParsedPackFile): PackEnt
     const weightColumn = parsed.header['weight'];
     if (externalFile !== undefined) {
       const externalPath = resolve(dirname(file), externalFile);
+      const options = {
+        column: parsed.header['column'],
+        header: parsed.header['header'],
+        delimiter: parsed.header['delimiter'],
+      };
       try {
         if (weightColumn !== undefined && weightColumn.trim() !== '') {
           // Weighted external CSV: the same loader `weight=` uses on a config's
           // own file, so the proportions are read and honoured identically.
-          const w = loadWeightedValues(
-            externalPath,
-            {
-              column: parsed.header['column'],
-              delimiter: parsed.header['delimiter'],
-            },
-            weightColumn.trim(),
-          );
+          const w = loadWeightedValues(externalPath, options, weightColumn.trim());
           values = w.values;
           percents = w.percents;
           weights = w.weights;
         } else {
-          values = loadFileValues(externalPath, {
-            column: parsed.header['column'],
-            delimiter: parsed.header['delimiter'],
-          });
+          values = loadFileValues(externalPath, options);
         }
       } catch (err) {
         // What the reader itself says is worth passing on; what the operating system says is
@@ -612,7 +610,7 @@ function entryOf(address: string, file: string, parsed: ParsedPackFile): PackEnt
           `data-pack file "${file}" references unreadable data file "${externalPath}"${said}`,
         );
       }
-    } else if (parsed.header['weighted'] === 'true') {
+    } else if (weightedFlag(parsed.header['weighted']) === true) {
       // Inline weighted body: each line is `value<delimiter>count`. The pack IS
       // the data, no external file. The separator defaults to a comma but can
       // be set with `delimiter:` (any single char, or an alias like `tab`) so a

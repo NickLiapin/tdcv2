@@ -219,7 +219,8 @@ impl PackSource for DirectorySource {
 
     fn locate(&self, relative_path: &str) -> Option<String> {
         let path = self.resolve(relative_path);
-        path.is_file().then(|| path.display().to_string())
+        path.is_file()
+            .then(|| crate::generators::file::normalize(&path))
     }
 
     fn folder(&self) -> Option<&Path> {

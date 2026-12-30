@@ -31,6 +31,7 @@ Ponga los campos entre dos líneas `---` al principio del archivo. Todos son opc
 | `locale`      | El idioma (`en`, `es`, `ru`…) — y el segmento de locale que le falta a una ruta plana |
 | `file`        | Apuntar a un archivo de datos externo en vez de un cuerpo integrado                   |
 | `column`      | Con `file`: tomar una columna con nombre o número de un CSV ajeno                     |
+| `header`      | Con `file`: `true` — la primera fila es un encabezado y no un valor                   |
 | `delimiter`   | Con un CSV en `file`, o con un cuerpo ponderado: el separador (por omisión `,`)       |
 | `weight`      | Con `file`: la columna de frecuencia que vuelve ponderado el paquete                  |
 | `weighted`    | `true` — el cuerpo son líneas `valor,peso`                                            |
@@ -38,6 +39,10 @@ Ponga los campos entre dos líneas `---` al principio del archivo. Todos son opc
 | `inject`      | Un marcador de interpolación propio para el generador                                 |
 
 Cada uno de estos se explica abajo, con una configuración y su salida.
+
+Una clave que no está en esta tabla es un error (`TDC170`), y también lo es una clave que no
+tiene sobre qué actuar, como `weight` sin `file`. Para dejar una nota al lector, empiece la
+línea con `#`. Para seguir un valor largo en la línea siguiente, ponga sangría en esa línea.
 
 ## Paquetes ponderados — la frecuencia sale de los datos
 
@@ -112,6 +117,18 @@ para la configuración.
 
 Use esta forma para referirse a un CSV grande de censo o de catálogo sin copiarlo dentro
 del paquete.
+
+Una columna también se puede nombrar por su número. TDC no puede entonces distinguir un
+encabezado de los datos, así que añada `header: true` cuando el archivo tenga uno:
+
+```text
+---
+file: ../../../sources/us/person/lastName.csv
+column: 1
+weight: 2
+header: true
+---
+```
 
 Los tres motores reparten las mismas filas. Un peso es un **entero no negativo** (un conteo
 crudo, no un porcentaje). Una celda de peso vacía (`Smith,`), un conteo negativo, una fracción o

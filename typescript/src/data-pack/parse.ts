@@ -27,11 +27,31 @@
 
 const HEADER_FENCE = '---';
 
+/** Every key a header may hold. */
+export const PACK_HEADER_KEYS: readonly string[] = [
+  'address',
+  'column',
+  'delimiter',
+  'description',
+  'file',
+  'generator',
+  'header',
+  'inject',
+  'locale',
+  'weight',
+  'weighted',
+];
+
 export interface ParsedPackFile {
   /** True when a `---`-fenced header block was present. */
   readonly hasHeader: boolean;
   /** Parsed `key: value` header fields (lowercased keys). Empty if none. */
   readonly header: Readonly<Record<string, string>>;
+  /**
+   * The first header line nothing reads: its key is not in {@link PACK_HEADER_KEYS}, or it has
+   * none. An indented line is the rest of the value above it, and is never one.
+   */
+  readonly strayLine?: string | undefined;
   /**
    * 1-based line number where the body starts in the original file.
    * Used to attribute diagnostics to the right source line.
@@ -65,6 +85,7 @@ export function parsePackFile(content: string): ParsedPackFile {
 
   // Consume the header block until the closing fence.
   const header: Record<string, string> = {};
+  let strayLine: string | undefined;
   let closed = false;
   let j = i + 1;
   for (; j < lines.length; j++) {
@@ -76,10 +97,9 @@ export function parsePackFile(content: string): ParsedPackFile {
     const line = raw.trim();
     if (line === '' || line.startsWith('#')) continue;
     const colon = line.indexOf(':');
-    if (colon < 0) continue; // ignore non key:value lines; loader may warn
-    const key = line.slice(0, colon).trim().toLowerCase();
-    const value = line.slice(colon + 1).trim();
-    if (key.length > 0) header[key] = value;
+    const key = colon < 0 ? '' : line.slice(0, colon).trim().toLowerCase();
+    if (!PACK_HEADER_KEYS.includes(key) && !/^\s/.test(raw)) strayLine ??= line;
+    if (key.length > 0) header[key] = line.slice(colon + 1).trim();
   }
 
   // Unclosed header (no second fence): treat everything after the opening
@@ -88,6 +108,7 @@ export function parsePackFile(content: string): ParsedPackFile {
     return {
       hasHeader: true,
       header,
+      strayLine,
       bodyStartLine: lines.length + 1,
       values: [],
     };
@@ -97,6 +118,7 @@ export function parsePackFile(content: string): ParsedPackFile {
   return {
     hasHeader: true,
     header,
+    strayLine,
     bodyStartLine,
     values: collectValues(lines, j + 1),
   };

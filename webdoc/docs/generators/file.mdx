@@ -316,8 +316,8 @@ it. But when you pick **by number**, there are no column names to recognize — 
 can't tell a header from data, so by default it keeps everything, including the
 header line, and junk like `first_name` leaks into the output.
 
-`header` is `true` or `false` (default `false`). It only affects a **numeric**
-`column`.
+`header` is `true` or `false` (default `false`). It affects a **numeric** `column` and a
+plain list.
 
 **Without `header`** — the header cell `first_name` is treated as an ordinary value
 and shows up in the output:
@@ -352,7 +352,8 @@ John`}
 
 For a column chosen **by name** (`column="email"`), you never need `header="true"`:
 a named column is always looked up in the first line, and data is read from the
-second line on. `header` matters only for a numeric `column`.
+second line on. `header` matters for a numeric `column`, and for a plain list with no
+`column` at all: there `header="true"` drops the first line of the list.
 
 ## `row` — keep a record together
 

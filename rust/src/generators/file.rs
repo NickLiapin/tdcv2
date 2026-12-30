@@ -257,11 +257,7 @@ pub fn load(
     };
 
     let path = resolve(src, base_dir, roots)?;
-    let values = values_of(&read(&path)?, attrs, &path)?;
-    if values.is_empty() {
-        return invalid(&format!("file generator: list at \"{path}\" is empty"));
-    }
-    Ok(values)
+    values_of(&read(&path)?, attrs, &path)
 }
 
 /// The values of a file already read: a list, or one column of a table.
@@ -275,7 +271,7 @@ pub(crate) fn values_of(
         return invalid("file generator: column must not be empty");
     }
     match column {
-        None => Ok(list_values(content)),
+        None => list_values(content, parse_header_flag(attrs.get("header"))?, path),
         Some(column) => csv_column(content, column, attrs, path),
     }
 }
@@ -455,12 +451,24 @@ fn read(path: &str) -> EngineResult<String> {
     }
 }
 
-fn list_values(content: &str) -> Vec<String> {
-    content
+fn list_values(content: &str, headed: bool, path: &str) -> EngineResult<Vec<String>> {
+    let mut lines: Vec<String> = content
         .split('\n')
         .map(|line| trim(line).to_string())
         .filter(|line| !line.is_empty())
-        .collect()
+        .collect();
+    if lines.is_empty() {
+        return invalid(&format!("file generator: list at \"{path}\" is empty"));
+    }
+    if headed {
+        lines.remove(0);
+        if lines.is_empty() {
+            return invalid(&format!(
+                "file generator: list at \"{path}\" has no values under its heading"
+            ));
+        }
+    }
+    Ok(lines)
 }
 
 /// How a generator cuts its file: the delimiter, and whether the first line is skipped.

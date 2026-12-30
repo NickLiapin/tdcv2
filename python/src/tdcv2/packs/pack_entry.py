@@ -14,7 +14,7 @@ from pathlib import Path
 from ..generators import file as file_gen
 from ..lib import numbers
 from ..lib.text import trim
-from . import pack_body, pack_file
+from . import header_fault, pack_body, pack_file
 from .pack_body import PackBody
 from .pack_file import PackFile
 from .pack_layer import PackLayer, Placed
@@ -83,11 +83,14 @@ def _read(layer: PackLayer, address: str, placed: Placed) -> Entry:
                 f'data-pack file "{file}" is found at "{address}" but its header says '
                 f'"address: {declared}" — in an installed pack a file sits where its address says'
             )
+    wrong = header_fault.header_fault(file, pack)
+    if wrong is not None:
+        raise _UnusableError(wrong)
     if "generator" in pack.header:
         return _generator(address, file, pack)
     if "file" in pack.header:
         entry = _external(address, file, pack)
-    elif pack.header.get("weighted") == "true":
+    elif header_fault.weighted_flag(pack.header.get("weighted")):
         entry = _weighted(address, file, pack)
     else:
         entry = Entry(pack.values, address=address)
@@ -112,7 +115,8 @@ def _external(address: str, file: str, pack: PackFile) -> Entry:
     """``file:`` — the values stand in a file of their own beside the pack, a list or one column of
     a table, with ``weight:`` naming the column of counts."""
     path = Path(os.path.abspath(Path(file).parent / pack.header["file"]))
-    attrs = {key: pack.header[key] for key in ("column", "delimiter") if key in pack.header}
+    keys = ("column", "header", "delimiter")
+    attrs = {key: pack.header[key] for key in keys if key in pack.header}
     try:
         weight = pack.header.get("weight", "").strip()
         if not weight:

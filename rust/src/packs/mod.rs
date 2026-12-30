@@ -10,6 +10,7 @@ pub(crate) mod body_walk;
 pub mod bundled_files;
 pub mod dynamic_address;
 pub(crate) mod env_proxy;
+mod header_fault;
 mod installed_bundles;
 pub mod locales;
 pub mod manifest;

@@ -321,11 +321,7 @@ public final class FileGen {
       throw new IllegalArgumentException("file generator: \"src\" is required");
     }
     Path path = resolve(Whitespace.trim(src), baseDir, roots);
-    List<String> values = valuesOf(path, attrs);
-    if (values.isEmpty()) {
-      throw new IllegalArgumentException("file generator: list at \"" + path + "\" is empty");
-    }
-    return values;
+    return valuesOf(path, attrs);
   }
 
   /** The values of a file already found: a list, or one column of a table. */
@@ -335,7 +331,9 @@ public final class FileGen {
     if (attrs.containsKey("column") && column == null) {
       throw new IllegalArgumentException("file generator: column must not be empty");
     }
-    return column == null ? listValues(content) : csvColumn(content, column, attrs, path);
+    return column == null
+        ? listValues(content, parseHeaderFlag(attrs.get("header")), path)
+        : csvColumn(content, column, attrs, path);
   }
 
   /**
@@ -498,7 +496,7 @@ public final class FileGen {
     }
   }
 
-  private static List<String> listValues(String content) {
+  private static List<String> listValues(String content, boolean headed, Path path) {
     List<String> out = new ArrayList<>();
     for (String raw : content.split("\r?\n", -1)) {
       String trimmed = Whitespace.trim(raw);
@@ -506,7 +504,14 @@ public final class FileGen {
         out.add(trimmed);
       }
     }
-    return out;
+    if (out.isEmpty()) {
+      throw new IllegalArgumentException("file generator: list at \"" + path + "\" is empty");
+    }
+    if (headed && out.size() == 1) {
+      throw new IllegalArgumentException(
+          "file generator: list at \"" + path + "\" has no values under its heading");
+    }
+    return headed ? out.subList(1, out.size()) : out;
   }
 
   private static List<String> csvColumn(

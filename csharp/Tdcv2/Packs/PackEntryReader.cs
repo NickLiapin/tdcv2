@@ -47,6 +47,11 @@ internal static class PackEntryReader
             }
         }
 
+        if (HeaderFault.Of(file, read) is { } fault)
+        {
+            return DataPacks.Entry.Broken(address, fault);
+        }
+
         if (read.Key("generator") is not null)
         {
             return Generator(address, file, read);
@@ -54,7 +59,7 @@ internal static class PackEntryReader
 
         DataPacks.Entry entry = read.Key("file") is { } external
             ? External(address, file, read, external)
-            : read.Key("weighted") == "true"
+            : HeaderFault.WeightedFlag(read.Key("weighted")) == true
                 ? Weighted(address, file, read)
                 : new DataPacks.Entry(read.Values, null, null) { Address = address };
         return entry.Unusable is null && entry.Values.Count == 0
@@ -89,7 +94,7 @@ internal static class PackEntryReader
     {
         string path = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file) ?? "", external));
         var attrs = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (string key in new[] { "column", "delimiter" })
+        foreach (string key in new[] { "column", "header", "delimiter" })
         {
             if (read.Key(key) is { } value)
             {

@@ -10,10 +10,28 @@ use std::collections::BTreeMap;
 
 const FENCE: &str = "---";
 
+/// Every key a header may hold.
+pub(super) const KEYS: [&str; 11] = [
+    "address",
+    "column",
+    "delimiter",
+    "description",
+    "file",
+    "generator",
+    "header",
+    "inject",
+    "locale",
+    "weight",
+    "weighted",
+];
+
 #[derive(Clone, Debug, Default)]
 pub(super) struct PackFile {
     pub has_header: bool,
     header: BTreeMap<String, String>,
+    /// The first header line nothing reads: its key is not in [`KEYS`], or it has none. An indented
+    /// line is the rest of the value above it, and is never one.
+    pub stray_line: Option<String>,
     pub values: Vec<String>,
 }
 
@@ -27,28 +45,33 @@ impl PackFile {
             };
         };
         let mut header = BTreeMap::new();
-        for (at, line) in lines.iter().enumerate().skip(open + 1) {
-            let line = trim(line);
+        let mut stray_line = None;
+        for (at, written) in lines.iter().enumerate().skip(open + 1) {
+            let line = trim(written);
             if line == FENCE {
                 return Self {
                     has_header: true,
                     header,
+                    stray_line,
                     values: body(&lines[at + 1..]),
                 };
             }
-            if line.starts_with('#') {
+            if line.is_empty() || line.starts_with('#') {
                 continue;
             }
-            if let Some((key, value)) = line.split_once(':') {
-                let key = trim(key).to_lowercase();
-                if !key.is_empty() {
-                    header.insert(key, trim(value).to_string());
-                }
+            let (key, value) = line.split_once(':').unwrap_or_default();
+            let key = trim(key).to_lowercase();
+            if stray_line.is_none() && !KEYS.contains(&key.as_str()) && written.starts_with(line) {
+                stray_line = Some(line.to_string());
+            }
+            if !key.is_empty() {
+                header.insert(key, trim(value).to_string());
             }
         }
         Self {
             has_header: true,
             header,
+            stray_line,
             values: Vec::new(),
         }
     }

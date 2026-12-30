@@ -322,8 +322,8 @@ hay nombres de columna que reconocer — TDC no puede distinguir el encabezado d
 datos, así que por omisión conserva todo, incluida la línea de encabezado, y basura como
 `first_name` se cuela en la salida.
 
-`header` es `true` o `false` (por omisión `false`). Solo afecta a un `column`
-**numérico**.
+`header` es `true` o `false` (por omisión `false`). Afecta a un `column`
+**numérico** y a una lista simple.
 
 **Sin `header`** — la celda de encabezado `first_name` se trata como un valor común y
 aparece en la salida:
@@ -358,7 +358,8 @@ Juan`}
 
 Para una columna elegida **por nombre** (`column="email"`), nunca hace falta
 `header="true"`: una columna con nombre siempre se busca en la primera línea, y los
-datos se leen a partir de la segunda. `header` importa solo para un `column` numérico.
+datos se leen a partir de la segunda. `header` importa para un `column` numérico y para una
+lista simple, sin `column`: ahí `header="true"` omite la primera línea de la lista.
 
 ## `row` — mantener un registro unido
 

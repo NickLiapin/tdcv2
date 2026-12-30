@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
+use super::header_fault::{header_fault, weighted_flag};
 use super::pack_body::PackBody;
 use super::pack_file::{trim, PackFile};
 use super::pack_layer::{PackLayer, Placed};
@@ -51,11 +52,14 @@ fn contents(layer: &PackLayer, address: &str, placed: Placed) -> Result<Entry, S
             read
         }
     };
+    if let Some(sentence) = header_fault(&path, &read) {
+        return Err(sentence);
+    }
     let entry = if read.key("generator").is_some() {
         return generator(address, &path, &read);
     } else if read.key("file").is_some() {
         external(address, &path, &read)?
-    } else if read.key("weighted") == Some("true") {
+    } else if weighted_flag(read.key("weighted")) == Some(true) {
         weighted(address, &path, &read)?
     } else {
         Entry {
@@ -93,7 +97,7 @@ fn generator(address: &str, path: &str, read: &PackFile) -> Result<Entry, String
 fn external(address: &str, path: &str, read: &PackFile) -> Result<Entry, String> {
     let beside = Path::new(path).parent().unwrap_or(Path::new(""));
     let source = file::normalize(&beside.join(read.key("file").unwrap_or("")));
-    let mut attrs: BTreeMap<String, String> = ["column", "delimiter"]
+    let mut attrs: BTreeMap<String, String> = ["column", "header", "delimiter"]
         .into_iter()
         .filter_map(|key| Some((key.to_string(), read.key(key)?.to_string())))
         .collect();

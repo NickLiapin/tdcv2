@@ -8,7 +8,7 @@
  * `<gen type="file" src="./path/to/users.csv" column="email"/>` switches
  * into CSV-column mode. The first row is treated as a header for named
  * columns. Numeric columns are 1-based and may skip a header row with
- * `header="true"`.
+ * `header="true"`, and so may a list.
  *
  * The loader is kept separate from the generator so that:
  *   - the module stays testable without touching the filesystem
@@ -73,7 +73,14 @@ export function loadListFile(path: string): string[] {
 
 export function loadFileValues(path: string, options: FileSourceOptions = {}): string[] {
   const normalized = normalizeFileSourceOptions(options);
-  if (!normalized.column) return loadListFile(path);
+  if (!normalized.column) {
+    const lines = loadListFile(path);
+    if (!normalized.header) return lines;
+    if (lines.length === 1) {
+      throw new Error(`file generator: list at "${path}" has no values under its heading`);
+    }
+    return lines.slice(1);
+  }
   return loadCsvColumnFile(path, normalized);
 }
 

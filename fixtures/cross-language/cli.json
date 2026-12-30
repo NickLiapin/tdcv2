@@ -1583,6 +1583,171 @@
       "stderrContains": ["error[TDC170]", "generator \"pl.gen.broken\" ("]
     },
     {
+      "name": "a pack says its table has a heading, as <gen type=\"file\"> does",
+      "note": "A numbered column does not say whether the first row is data, so the pack has to. It had no way to: the key was read by nobody and the heading was drawn as a value.",
+      "files": {
+        "src/people.csv": "name,count\nAnn,50\nBob,50\n",
+        "packs/en/shop/who.txt": "---\nfile: ../../../src/people.csv\ncolumn: 1\nheader: true\n---\n",
+        "run.tdc": "<tdc><env count=\"6\" seed=\"s\"><sequence name=\"V\"><gen type=\"template\" value=\"en.shop.who\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "Ann\nBob\nAnn\nAnn\nBob\nBob\n"
+    },
+    {
+      "name": "a pack whose columns are both numbered skips the heading for the weights too",
+      "note": "The heading of the count column is a word, and the pack was refused for a weight that is not a number.",
+      "files": {
+        "src/people.csv": "name,count\nAnn,50\nBob,50\n",
+        "packs/en/shop/who.txt": "---\nfile: ../../../src/people.csv\ncolumn: 1\nweight: 2\nheader: true\n---\n",
+        "run.tdc": "<tdc><env count=\"6\" seed=\"s\"><sequence name=\"V\"><gen type=\"template\" value=\"en.shop.who\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "Ann\nBob\nAnn\nAnn\nBob\nBob\n"
+    },
+    {
+      "name": "a pack over a plain list with a heading leaves the heading out",
+      "files": {
+        "src/people.csv": "name\nAnn\nBob\n",
+        "packs/en/shop/who.txt": "---\nfile: ../../../src/people.csv\nheader: true\n---\n",
+        "run.tdc": "<tdc><env count=\"6\" seed=\"s\"><sequence name=\"V\"><gen type=\"template\" value=\"en.shop.who\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "Ann\nBob\nAnn\nAnn\nBob\nBob\n"
+    },
+    {
+      "name": "header=\"true\" on a list skips its first line, with no column to name",
+      "note": "It was read only beside column=, and the heading of a one-column file was drawn as a value.",
+      "files": {
+        "list.txt": "\nname\nAnn\nBob\nCid\nDan\n",
+        "run.tdc": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"V\"><gen type=\"file\" src=\"list.txt\" header=\"true\"/></sequence><sequence name=\"W\"><gen type=\"file\" src=\"list.txt\" header=\"true\" order=\"sequential\"/></sequence><sequence name=\"U\" uniq=\"true\"><gen type=\"file\" src=\"list.txt\" header=\"true\"/></sequence></env><block><line><data>${{V}} ${{W}} ${{U}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc"],
+      "exit": 0,
+      "stdout": "Ann Ann Ann\nDan Bob Bob\nBob Cid Cid\nAnn Dan Dan\n"
+    },
+    {
+      "name": "a header key no pack reads is refused, with the nearest one that is read",
+      "note": "The pack ran without it, and the only sign was in the values.",
+      "files": {
+        "src/people.csv": "name,count\nAnn,50\nBob,50\n",
+        "packs/en/shop/who.txt": "---\nfile: ../../../src/people.csv\ncolumn: 1\nheadr: true\n---\n",
+        "run.tdc": "<tdc><env count=\"6\" seed=\"s\"><sequence name=\"V\"><gen type=\"template\" value=\"en.shop.who\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC170]",
+        "has an unknown header key \"headr\" — did you mean \"header\"?"
+      ]
+    },
+    {
+      "name": "a header key like no other is refused with the keys a pack reads",
+      "files": {
+        "src/people.csv": "name,count\nAnn,50\nBob,50\n",
+        "packs/en/shop/who.txt": "---\nCopyright-Holder: somebody\n---\nAnn\n",
+        "run.tdc": "<tdc><env count=\"6\" seed=\"s\"><sequence name=\"V\"><gen type=\"template\" value=\"en.shop.who\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC170]",
+        "has an unknown header key \"Copyright-Holder\" — a pack reads address, column, delimiter, description, file, generator, header, inject, locale, weight, weighted; start a note with # and indent the rest of a long value"
+      ]
+    },
+    {
+      "name": "a header line with no colon is refused",
+      "files": {
+        "src/people.csv": "name,count\nAnn,50\nBob,50\n",
+        "packs/en/shop/who.txt": "---\nweighted true\n---\nAnn,60\nBob,40\n",
+        "run.tdc": "<tdc><env count=\"6\" seed=\"s\"><sequence name=\"V\"><gen type=\"template\" value=\"en.shop.who\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC170]",
+        "has a header line that is not \"key: value\": \"weighted true\""
+      ]
+    },
+    {
+      "name": "a note and the indented rest of a long value are no keys",
+      "files": {
+        "src/people.csv": "name,count\nAnn,50\nBob,50\n",
+        "packs/en/shop/who.txt": "---\n# source: a list of our own\ndescription: Two people, and one\n  thing to note: the second is Bob\n  who has no colon\n---\nAnn\nBob\n",
+        "run.tdc": "<tdc><env count=\"6\" seed=\"s\"><sequence name=\"V\"><gen type=\"template\" value=\"en.shop.who\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "Ann\nBob\nAnn\nAnn\nBob\nBob\n"
+    },
+    {
+      "name": "weighted: takes true or false",
+      "note": "Any other word meant false, and the counts were drawn with the values.",
+      "files": {
+        "src/people.csv": "name,count\nAnn,50\nBob,50\n",
+        "packs/en/shop/who.txt": "---\nweighted: yes\n---\nAnn,60\nBob,40\n",
+        "run.tdc": "<tdc><env count=\"6\" seed=\"s\"><sequence name=\"V\"><gen type=\"template\" value=\"en.shop.who\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC170]",
+        "has \"weighted: yes\" in its header — write true or false"
+      ]
+    },
+    {
+      "name": "a header key with nothing to work on is refused",
+      "note": "`weight:` names a column of the table in `file:`. In a list it did nothing, and the counts were drawn with the values.",
+      "files": {
+        "src/people.csv": "name,count\nAnn,50\nBob,50\n",
+        "packs/en/shop/who.txt": "---\nweight: true\n---\nAnn,60\nBob,40\n",
+        "run.tdc": "<tdc><env count=\"6\" seed=\"s\"><sequence name=\"V\"><gen type=\"template\" value=\"en.shop.who\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC170]",
+        "has the header key \"weight\", which does nothing without \"file:\""
+      ]
+    },
+    {
+      "name": "a pack is a table or a weighted list, not both",
+      "files": {
+        "src/people.csv": "name,count\nAnn,50\nBob,50\n",
+        "packs/en/shop/who.txt": "---\nfile: ../../../src/people.csv\nweighted: true\n---\n",
+        "run.tdc": "<tdc><env count=\"6\" seed=\"s\"><sequence name=\"V\"><gen type=\"template\" value=\"en.shop.who\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC170]",
+        "has the header key \"weighted\", which does nothing beside \"file:\""
+      ]
+    },
+    {
+      "name": "a generator pack takes no list",
+      "files": {
+        "src/people.csv": "name,count\nAnn,50\nBob,50\n",
+        "packs/en/shop/who.txt": "---\ngenerator: tdc\nfile: ../../../src/people.csv\n---\n<gen type=\"text\" value=\"a\"/>\n",
+        "run.tdc": "<tdc><env count=\"6\" seed=\"s\"><sequence name=\"V\"><gen type=\"template\" value=\"en.shop.who\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC170]",
+        "has the header key \"file\", which does nothing beside \"generator:\""
+      ]
+    },
+    {
       "name": "two files claiming one address are refused, not resolved to whichever is first",
       "note": "The extension is not part of an address, so thing.txt and thing.tdc are the same address. Picking the first would make the other dead weight its author cannot see.",
       "files": {
