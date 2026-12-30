@@ -231,5 +231,58 @@
     "config": "<tdc><env count=\"11\" seed=\"a\"><sequence name=\"A\"><gen type=\"text\" value=\"a,b\" percent=\"6,94\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"a,b\" percent=\"60,60\"/></sequence></env><block><line><data>${{A}}${{B}}</data></line></block></tdc>",
     "message": "percent values sum to 120, expected <= 100",
     "notInTheMessage": "fewer than one"
+  },
+  "aNestedRowLosesNothing": {
+    "description": "A row read as an object nests the fields of a sequence under its name, the way toArray() gives it in TypeScript and nested() in the other four. A sequence with a value of its own beside a named part has one name for two things: the value keeps the name, and the part stays under its full Name.field, on the rows without the value too. Python and C# used to lose the value, Rust the part, and Java one or the other by engine. A cell with no value is left out here.",
+    "configs": [
+      "<tdc><env count=\"3\" seed=\"s\"><pool name=\"P\" per=\"row\" count=\"2\"><sequence name=\"c\"><gen type=\"text\" value=\"x\"/></sequence></pool><sequence name=\"N\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"G\"><data name=\"scheme\">who</data><gen if=\"N < 3\" type=\"text\" value=\"low\"/></sequence><sequence name=\"T\"><gen if=\"N < 2\" type=\"text\" value=\"one\"/><gen type=\"text\" value=\"more\"/><data name=\"f\">z</data></sequence><sequence name=\"C\"><gen name=\"a\" type=\"text\" value=\"p\"/><gen name=\"b\" type=\"text\" value=\"q\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "<tdc><env count=\"3\" seed=\"s\" mode=\"memory\"><pool name=\"P\" per=\"row\" count=\"2\"><sequence name=\"c\"><gen type=\"text\" value=\"x\"/></sequence></pool><sequence name=\"N\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"G\"><data name=\"scheme\">who</data><gen if=\"N < 3\" type=\"text\" value=\"low\"/></sequence><sequence name=\"T\"><gen if=\"N < 2\" type=\"text\" value=\"one\"/><gen type=\"text\" value=\"more\"/><data name=\"f\">z</data></sequence><sequence name=\"C\"><gen name=\"a\" type=\"text\" value=\"p\"/><gen name=\"b\" type=\"text\" value=\"q\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>"
+    ],
+    "rows": [
+      {
+        "P": {
+          "c": "x,x",
+          "_length": "2"
+        },
+        "N": "1",
+        "G": "low",
+        "G.scheme": "who",
+        "T": "one",
+        "T.f": "z",
+        "C": {
+          "a": "p",
+          "b": "q"
+        }
+      },
+      {
+        "P": {
+          "c": "x,x",
+          "_length": "2"
+        },
+        "N": "2",
+        "G": "low",
+        "G.scheme": "who",
+        "T": "more",
+        "T.f": "z",
+        "C": {
+          "a": "p",
+          "b": "q"
+        }
+      },
+      {
+        "P": {
+          "c": "x,x",
+          "_length": "2"
+        },
+        "N": "3",
+        "G.scheme": "who",
+        "T": "more",
+        "T.f": "z",
+        "C": {
+          "a": "p",
+          "b": "q"
+        }
+      }
+    ]
   }
 }

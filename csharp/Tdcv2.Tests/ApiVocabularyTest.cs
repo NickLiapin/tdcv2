@@ -126,4 +126,29 @@ public class ApiVocabularyTest
             Assert.Equal(rows[i], new Dictionary<string, string>(tdc.GetAt(i).ToDictionary()));
         }
     }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void ANestedRowLosesNothing(int at)
+    {
+        JsonElement rule = Fixture.Value.RootElement.GetProperty("aNestedRowLosesNothing");
+        var tdc = new Tdc(new Tdc.Options { ConfigString = rule.GetProperty("configs")[at].GetString()! });
+
+        IEnumerable<string> expected = rule.GetProperty("rows").EnumerateArray()
+            .Select(row => string.Join(", ", row.EnumerateObject().SelectMany(CellsOf).OrderBy(c => c, StringComparer.Ordinal)));
+        IEnumerable<string> read = tdc.ToArray()
+            .Select(row => string.Join(", ", row.Nested().SelectMany(CellsOf).OrderBy(c => c, StringComparer.Ordinal)));
+        Assert.Equal(expected, read);
+    }
+
+    /// <summary>A cell as <c>name=text</c>, a part inside a sequence as <c>name[part]=text</c>.</summary>
+    private static IEnumerable<string> CellsOf(JsonProperty cell) => cell.Value.ValueKind == JsonValueKind.Object
+        ? cell.Value.EnumerateObject().Select(part => $"{cell.Name}[{part.Name}]={part.Value.GetString()}")
+        : new[] { $"{cell.Name}={cell.Value.GetString()}" };
+
+    private static IEnumerable<string> CellsOf(KeyValuePair<string, object> cell) =>
+        cell.Value is IReadOnlyDictionary<string, string> parts
+            ? parts.Select(part => $"{cell.Key}[{part.Key}]={part.Value}")
+            : new[] { $"{cell.Key}={cell.Value}" };
 }

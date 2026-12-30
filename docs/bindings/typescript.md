@@ -140,6 +140,8 @@ the columns of the run:
 - a simple sequence becomes a scalar property;
 - a compound sequence becomes a **nested** object, and so does a `<pool>` with `per=`, its
   `_length` included;
+- a named part of a sequence that also has a value of its own is a property under its full
+  name: `row.AgeGroup` and `row['AgeGroup.scheme']`;
 - a column named by `anomaly_flag=` or by the `flag=` of a `<mix>` is a property of its own;
 - a parent-filtered sequence is `undefined` on rows where it doesn't apply.
 

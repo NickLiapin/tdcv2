@@ -41,6 +41,24 @@ En Rust `preflight` necesita un argumento: si toda la salida se va a sostener co
 cadena. Además, un `Tdc` de Rust es la corrida ya terminada, así que para conocer el coste antes
 de pagarlo pregunte al plan; vea [Rust](rust.md#una-corrida-más-grande-que-la-memoria).
 
+## Los campos de una secuencia, como un solo objeto
+
+En Python, Java, C# y Rust un registro es plano: el campo de una secuencia compuesta se lee por
+su nombre completo, `Address.city`. Si quiere la dirección entera, pida al registro su forma
+anidada. TypeScript entrega anidados todos los registros.
+
+| Lenguaje   | Registro anidado                     |
+| ---------- | ------------------------------------ |
+| Python     | `row.nested()`                       |
+| Java       | `row.nested()`                       |
+| C#         | `row.Nested()`                       |
+| Rust       | `row.nested()`                       |
+| TypeScript | `toArray()`, `iterate()`, `getAt(i)` |
+
+Una secuencia también puede imprimir un valor propio y tener al lado una parte con nombre, como
+`AgeGroup`, que imprime `Minor` y lleva `<data name="scheme">`. El valor se queda con el nombre
+y la parte sigue bajo el suyo completo: `AgeGroup` y `AgeGroup.scheme`.
+
 ## La grafía propia de su lenguaje sigue valiendo
 
 Cada paquete tiene además nombres propios, y todos ellos funcionan. Ninguno está marcado como

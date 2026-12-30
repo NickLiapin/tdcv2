@@ -150,15 +150,18 @@ public sealed class Tdc
         /// <remarks>
         /// A compound is one thing with parts, so it reads as one entry holding a map rather than as
         /// several sibling entries whose shared prefix the caller has to notice:
-        /// <c>row.Nested()["Address"]</c> gives the whole address, keyed by field.
+        /// <c>row.Nested()["Address"]</c> gives the whole address, keyed by field. A sequence with a
+        /// value of its own beside a named part keeps the name for the value, and the part stays
+        /// under its full one: <c>row.Nested()["AgeGroup.scheme"]</c>.
         /// </remarks>
         public IReadOnlyDictionary<string, object> Nested()
         {
+            var names = new HashSet<string>(_source.SequenceNames, StringComparer.Ordinal);
             var result = new Dictionary<string, object>(StringComparer.Ordinal);
             foreach (KeyValuePair<string, string> entry in ToDictionary())
             {
                 int dot = entry.Key.IndexOf('.');
-                if (dot < 0)
+                if (dot < 0 || names.Contains(entry.Key[..dot]))
                 {
                     result[entry.Key] = entry.Value;
                     continue;

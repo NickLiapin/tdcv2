@@ -22,10 +22,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
@@ -140,24 +143,28 @@ public final class TDC {
      * <p>A compound is one thing with parts, so it reads as one entry holding a map rather than
      * as several sibling entries whose shared prefix the caller has to notice: {@code
      * row.nested().get("Address")} gives the whole address, keyed by field.
+     *
+     * <p>A sequence with a value of its own beside a named part keeps the name for the value, and
+     * the part stays under its full one: {@code row.nested().get("AgeGroup.scheme")}.
      */
-    @SuppressWarnings("unchecked")
     public Map<String, Object> nested() {
+      Set<String> names = new HashSet<>(source.sequenceNames());
       Map<String, Object> out = new LinkedHashMap<>();
-      for (Map.Entry<String, String> entry : toMap().entrySet()) {
-        int dot = entry.getKey().indexOf('.');
-        if (dot < 0) {
-          out.put(entry.getKey(), entry.getValue());
-          continue;
-        }
-        String parent = entry.getKey().substring(0, dot);
-        String field = entry.getKey().substring(dot + 1);
-        Object existing = out.get(parent);
-        Map<String, String> group =
-            existing instanceof Map ? (Map<String, String>) existing : new LinkedHashMap<>();
-        group.put(field, entry.getValue());
-        out.put(parent, group);
-      }
+      Map<String, Map<String, String>> groups = new HashMap<>();
+      toMap()
+          .forEach(
+              (key, value) -> {
+                int dot = key.indexOf('.');
+                if (dot < 0 || names.contains(key.substring(0, dot))) {
+                  out.put(key, value);
+                  return;
+                }
+                String parent = key.substring(0, dot);
+                Map<String, String> group =
+                    groups.computeIfAbsent(parent, unknown -> new LinkedHashMap<>());
+                group.put(key.substring(dot + 1), value);
+                out.put(parent, group);
+              });
       return out;
     }
 

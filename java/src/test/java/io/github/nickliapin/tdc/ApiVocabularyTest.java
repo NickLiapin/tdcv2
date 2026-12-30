@@ -166,6 +166,25 @@ final class ApiVocabularyTest {
     return tests;
   }
 
+  @TestFactory
+  List<DynamicTest> aNestedRowLosesNothing() throws IOException {
+    ObjectMapper json = new ObjectMapper();
+    JsonNode rule = json.readTree(Files.readString(FIXTURE)).get("aNestedRowLosesNothing");
+    List<DynamicTest> tests = new ArrayList<>();
+    for (JsonNode config : rule.get("configs")) {
+      tests.add(
+          DynamicTest.dynamicTest(
+              "config " + (tests.size() + 1),
+              () -> {
+                TDC tdc = TDC.options().configString(config.asText()).build();
+                List<Map<String, Object>> rows =
+                    tdc.toArray().stream().map(TDC.Row::nested).toList();
+                assertEquals(rule.get("rows"), json.valueToTree(rows));
+              }));
+    }
+    return tests;
+  }
+
   /** A column as a list, whichever of its two shapes it came in: numbers or text. */
   private static List<Object> cellsOf(Object column) {
     List<Object> cells = new ArrayList<>();

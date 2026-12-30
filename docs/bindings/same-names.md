@@ -41,6 +41,24 @@ object is not callable`; written `data.count` it answers.
 Rust `Tdc` is also the finished run, so to learn the cost before paying it, ask the plan — see
 [Rust](rust.md#a-run-bigger-than-memory).
 
+## The fields of a sequence, as one object
+
+A record is flat in Python, Java, C# and Rust: a field of a compound sequence is read by its
+full name, `Address.city`. When you want the whole address, ask the record for its nested
+form. TypeScript gives every record nested.
+
+| Language   | Nested record                        |
+| ---------- | ------------------------------------ |
+| Python     | `row.nested()`                       |
+| Java       | `row.nested()`                       |
+| C#         | `row.Nested()`                       |
+| Rust       | `row.nested()`                       |
+| TypeScript | `toArray()`, `iterate()`, `getAt(i)` |
+
+A sequence can also print a value of its own and hold a named part beside it, as `AgeGroup`
+does when it prints `Minor` and carries `<data name="scheme">`. The value keeps the name, and
+the part stays under its full one: `AgeGroup` and `AgeGroup.scheme`.
+
 ## Your language's own spelling still works
 
 Each package also has names of its own, and every one of them works. None of them is

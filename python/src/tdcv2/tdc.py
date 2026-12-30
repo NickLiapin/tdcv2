@@ -135,19 +135,20 @@ class Row:
         A compound is one thing with parts, so it reads as one entry holding a dict rather than as
         several sibling entries whose shared prefix the caller has to notice:
         ``row.nested()["Address"]`` gives the whole address, keyed by field.
+
+        A sequence with a value of its own beside a named part keeps the name for the value, and
+        the part stays under its full one: ``row.nested()["AgeGroup.scheme"]``.
         """
+        names = set(self._source.sequence_names())
         out: dict[str, object] = {}
+        groups: dict[str, dict[str, str]] = {}
         for key, value in self.to_dict().items():
-            dot = key.find(".")
-            if dot < 0:
+            parent, dot, field = key.partition(".")
+            if not dot or parent in names:
                 out[key] = value
-                continue
-            parent, field = key[:dot], key[dot + 1 :]
-            group = out.get(parent)
-            if not isinstance(group, dict):
-                group = {}
-            group[field] = value
-            out[parent] = group
+            else:
+                out[parent] = group = groups.setdefault(parent, {})
+                group[field] = value
         return out
 
     def __repr__(self) -> str:

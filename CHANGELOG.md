@@ -96,6 +96,10 @@ page — is tracked in that implementation's own changelog:
   `filter="dept == Lead.dept"`. The filter used to see an empty value there: the run stopped with "no
   member satisfies", or the filter was not kept. On the streaming engines TypeScript stopped with
   `Maximum call stack size exceeded`.
+- **`nested()` lost data when a sequence had both its own value and a named part**
+  ([#134](https://github.com/NickLiapin/tdcv2/issues/134)). Python and C# lost the value, Rust the
+  part, and Java one or the other by engine. Both are there now: the value under the name,
+  `AgeGroup`, and the part under its full one, `AgeGroup.scheme`, as in `toArray()` of TypeScript.
 - **An output filter on an empty cell stopped C#**
   ([#112](https://github.com/NickLiapin/tdcv2/issues/112)) with `Object reference not set to an instance
 of an object`, on the in-memory engine. It prints what the other four print.

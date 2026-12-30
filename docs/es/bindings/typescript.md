@@ -141,6 +141,8 @@ columnas de la corrida:
 - una secuencia simple se vuelve una propiedad escalar;
 - una secuencia compuesta se vuelve un objeto **anidado**, y un `<pool>` con `per=`
   también, con su `_length`;
+- una parte con nombre de una secuencia que además tiene un valor propio es una propiedad bajo su
+  nombre completo: `row.AgeGroup` y `row['AgeGroup.scheme']`;
 - una columna nombrada por `anomaly_flag=` o por el `flag=` de un `<mix>` es una propiedad
   aparte;
 - una secuencia filtrada por `parent` queda como `undefined` en las filas donde no

@@ -17,7 +17,7 @@ mod common;
 use std::collections::BTreeMap;
 
 use tdcv2::json::Value;
-use tdcv2::tdc::Column;
+use tdcv2::tdc::{Column, Nested};
 use tdcv2::Tdc;
 
 /// Every `rust` spelling this test actually calls, in fixture order.
@@ -164,6 +164,42 @@ fn every_column_reaches_every_reader() {
             assert_eq!(&tdc.get_at(index).expect("a row of the run").to_map(), row);
         }
     }
+}
+
+#[test]
+fn a_nested_row_loses_nothing() {
+    let fixture = common::read_fixture("api.json");
+    let rule = fixture
+        .get("aNestedRowLosesNothing")
+        .expect("api.json has the nested rule");
+    let (Some(Value::Array(configs)), Some(Value::Array(rows))) =
+        (rule.get("configs"), rule.get("rows"))
+    else {
+        panic!("the rule has no configs or no rows");
+    };
+    let rows: Vec<BTreeMap<String, Nested>> = rows.iter().map(nested_of).collect();
+    for config in configs {
+        let Value::String(config) = config else {
+            panic!("a config that is not text");
+        };
+        let tdc = Tdc::from_string(config).expect("the config is valid");
+        let read: Vec<_> = tdc.to_array().iter().map(|row| row.nested()).collect();
+        assert_eq!(read, rows);
+    }
+}
+
+fn nested_of(row: &Value) -> BTreeMap<String, Nested> {
+    let Value::Object(cells) = row else {
+        panic!("a record that is not an object");
+    };
+    let nested = |cell: &Value| match cell {
+        Value::String(text) => Nested::Value(text.clone()),
+        parts => Nested::Group(record_of(parts)),
+    };
+    cells
+        .iter()
+        .map(|(name, cell)| (name.clone(), nested(cell)))
+        .collect()
 }
 
 /// A column of the fixture: numbers when it is written as numbers, text otherwise.

@@ -24,7 +24,7 @@
 //! describe a file format, and a row has no format.
 
 use crate::output::atomic::Pending;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use crate::engine::router::EngineChoice;
@@ -281,26 +281,27 @@ impl<'a> Row<'a> {
     /// map rather than as several siblings whose shared prefix the caller has to
     /// notice: `row.nested()["Address"]` gives the whole address, keyed by
     /// field.
+    ///
+    /// A sequence with a value of its own beside a named part keeps the name
+    /// for the value, and the part stays under its full one:
+    /// `row.nested()["AgeGroup.scheme"]`.
     pub fn nested(&self) -> BTreeMap<String, Nested> {
+        let names = self.source.sequence_names();
+        let names: BTreeSet<&str> = names.iter().map(String::as_str).collect();
         let mut result: BTreeMap<String, Nested> = BTreeMap::new();
         for (key, value) in self.to_map() {
-            match key.split_once('.') {
-                None => {
-                    result.insert(key, Nested::Value(value));
-                }
-                Some((parent, field)) => match result
-                    .entry(parent.to_string())
-                    .or_insert_with(|| Nested::Group(BTreeMap::new()))
-                {
-                    Nested::Group(group) => {
+            if let Some((parent, field)) = key.split_once('.') {
+                if !names.contains(parent) {
+                    let group = result
+                        .entry(parent.to_string())
+                        .or_insert_with(|| Nested::Group(BTreeMap::new()));
+                    if let Nested::Group(group) = group {
                         group.insert(field.to_string(), value);
                     }
-                    // A name used both alone and as a prefix. The engine does not
-                    // produce one, and inventing a merge here would hide it if it
-                    // ever did.
-                    Nested::Value(_) => {}
-                },
+                    continue;
+                }
             }
+            result.insert(key, Nested::Value(value));
         }
         result
     }

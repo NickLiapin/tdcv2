@@ -71,6 +71,15 @@ def test_every_column_reaches_every_reader(config: str) -> None:
     assert [tdc.get_at(i).to_dict() for i in range(tdc.count)] == EVERY["rows"]
 
 
+NESTED = DOC["aNestedRowLosesNothing"]
+
+
+@pytest.mark.parametrize("config", NESTED["configs"], ids=["streamed", "in memory"])
+def test_a_nested_row_loses_nothing(config: str) -> None:
+    rows = TDC(config_string=config).to_array()
+    assert [row.nested() for row in rows] == NESTED["rows"]
+
+
 def test_an_exception_names_the_first_error() -> None:
     rule = DOC["anExceptionNamesTheFirstError"]
     with pytest.raises(Exception, match=re.escape(rule["message"])) as raised:

@@ -40,6 +40,7 @@ const fixture = JSON.parse(readFileSync(FIXTURE, 'utf8')) as {
     columns: Record<string, readonly (string | number | null)[]>;
     rows: readonly Record<string, string>[];
   };
+  aNestedRowLosesNothing: { configs: readonly string[]; rows: readonly TdcObjectRow[] };
   anExceptionNamesTheFirstError: { config: string; message: string; notInTheMessage: string };
 };
 
@@ -109,6 +110,15 @@ describe('every column reaches every reader', () => {
       expect(tdc.toArray().map(flat)).toEqual(rule.rows);
       expect([...tdc.iterate()].map(flat)).toEqual(rule.rows);
       expect(rule.rows.map((_, index) => flat(tdc.getAt(index)))).toEqual(rule.rows);
+    });
+  });
+});
+
+describe('a nested row loses nothing', () => {
+  const rule = fixture.aNestedRowLosesNothing;
+  rule.configs.forEach((configString, at) => {
+    it(`config ${String(at + 1)}`, () => {
+      expect(new TDC({ configString }).toArray()).toEqual(rule.rows);
     });
   });
 });
