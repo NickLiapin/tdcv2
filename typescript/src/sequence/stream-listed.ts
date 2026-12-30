@@ -12,6 +12,7 @@ import { seekableUniforms } from '../prng/seekable.js';
 import type { DataSourceOptions } from '../data-source/index.js';
 import type { PackEntry } from '../data-pack/load.js';
 import { elementFlag } from './build-elements.js';
+import type { JointDecks } from './distinct-shares.js';
 import { drawDistinct, joinParts, repeatDeal, type RepeatSpec } from './repeat.js';
 import {
   dealtValue,
@@ -164,6 +165,7 @@ export function listedColumn(
   wrapLazy: (resolve: (i: number) => string | undefined) => Sequence,
   /** The generator itself, read for the `anomaly_flag` a repeating column labels. */
   gen?: GenSpec,
+  joint?: JointDecks,
 ): {
   sequence: Sequence;
   parentCapable?: ParentCapable;
@@ -176,6 +178,7 @@ export function listedColumn(
     weights,
     seed,
     streamId,
+    repeat ? undefined : joint,
   );
 
   if (!repeat) {

@@ -4,6 +4,8 @@ import io.github.nickliapin.tdc.format.Transforms;
 import io.github.nickliapin.tdc.generators.Imperfections;
 import io.github.nickliapin.tdc.model.Config;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -29,6 +31,9 @@ public final class DistinctRepair {
 
   /** Redraws that gave a value, all of them taken, before a {@code <distinct>} cell is given up. */
   private static final int FUSE = 1000;
+
+  /** Redraws a drawn cell is given before the others are asked to make room for it. */
+  private static final int FIRST_TRIES = 100;
 
   /**
    * Redraws of any kind. Only {@code missing=} close to 1 comes near it: an attempt it blanked says
@@ -103,58 +108,159 @@ public final class DistinctRepair {
     }
   }
 
-  /**
-   * The cell as its row keeps it: {@code value}, or the first redraw nothing in {@code seen} holds.
-   *
-   * @param seen takes what was settled
-   * @param redraw is told the attempt, 1 and up, which names the stream it draws on
-   */
-  public static String settle(
-      Set<String> seen,
-      String value,
-      Predicate<String> missed,
-      IntFunction<String> redraw,
-      IntFunction<RuntimeException> refuse) {
-    if (value.isEmpty() || missed.test(value)) {
-      return value;
-    }
-    String settled =
-        seen.contains(value)
-            ? redrawFresh(seen::contains, missed, FUSE, redraw, refuse).value()
-            : value;
-    if (!settled.isEmpty()) {
-      seen.add(settled);
-    }
-    return settled;
+  /** A cell drawn again: its text, and whatever the engine keeps beside it. */
+  public interface HasValue {
+    String value();
   }
 
-  /** A value that stood, and the attempt that drew it. */
-  public record Fresh(String value, int attempt) {}
+  /**
+   * How firmly a cell stands where another one of its row holds the same text. The least firm is
+   * drawn again first.
+   */
+  public enum Firmness {
+    /** It belongs to its row, a fellow member answers to it, or it has nothing else to be. */
+    FIXED,
+    /** It is a card of a deck, and its share would move. */
+    DEALT,
+    /** It holds no share, and any other draw is as good. */
+    DRAWN;
+
+    /** The less firm of the two. */
+    public Firmness or(Firmness other) {
+      return compareTo(other) >= 0 ? this : other;
+    }
+  }
+
+  /** Draws a cell again. */
+  public interface Redraw<T extends HasValue> {
+
+    /**
+     * @param attempt 1 and up, names the stream it draws on
+     * @param keep holds the cell to the case its mix dealt the row, or to its length group, so that
+     *     the redraw moves no share
+     */
+    T draw(int attempt, boolean keep);
+  }
+
+  /** One member's cell on one row of a {@code <distinct>}. */
+  public record RowCell<T extends HasValue>(
+      String value,
+      Firmness firmness,
+      Predicate<String> missed,
+      Redraw<T> redraw,
+      IntFunction<RuntimeException> refuse) {}
+
+  /** Do two of these texts repeat? A blank repeats nothing. */
+  public static boolean repeatsOnRow(List<String> values) {
+    Set<String> held = new HashSet<>();
+    for (String value : values) {
+      if (value != null && !value.isEmpty() && !held.add(value)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Settle a row: what each cell was drawn as again, null for one that keeps its value.
+   *
+   * <p>The firmest cell is settled first and the others make way, in the order they are declared. A
+   * cell that finds nothing else to be — one value in its source, a case of plain text — is then
+   * settled before all the others that can move, and they make way for it. Only when that has been
+   * tried too may a redraw leave its case, and only then is the row refused.
+   */
+  public static <T extends HasValue> List<T> settleRow(List<RowCell<T>> cells) {
+    List<Integer> order = new ArrayList<>();
+    for (int m = 0; m < cells.size(); m++) {
+      order.add(m);
+    }
+    order.sort(Comparator.comparing(m -> cells.get(m).firmness()));
+    Set<Integer> first = new HashSet<>();
+    Set<Integer> free = new HashSet<>();
+    while (true) {
+      Pass<T> pass = settleInOrder(cells, order, first, free);
+      if (pass.stuck() < 0) {
+        return pass.drawn();
+      }
+      Integer stuck = pass.stuck();
+      RowCell<T> cell = cells.get(stuck);
+      if (first.add(stuck)) {
+        order.remove(stuck);
+        int fixed = 0;
+        while (cell.firmness() != Firmness.FIXED
+            && fixed < order.size()
+            && cells.get(order.get(fixed)).firmness() == Firmness.FIXED) {
+          fixed++;
+        }
+        order.add(fixed, stuck);
+      } else if (cell.firmness() != Firmness.DRAWN || !free.add(stuck)) {
+        throw cell.refuse().apply(pass.tries());
+      }
+    }
+  }
+
+  /**
+   * One pass over a row: what was drawn, and the cell that found nothing in so many redraws, or -1.
+   */
+  private record Pass<T>(List<T> drawn, int stuck, int tries) {}
+
+  private static <T extends HasValue> Pass<T> settleInOrder(
+      List<RowCell<T>> cells, List<Integer> order, Set<Integer> first, Set<Integer> free) {
+    List<T> drawn = new ArrayList<>(Collections.nCopies(cells.size(), null));
+    Set<String> seen = new HashSet<>();
+    for (int m : order) {
+      RowCell<T> cell = cells.get(m);
+      String value = cell.value();
+      if (value.isEmpty() || cell.missed().test(value)) {
+        continue;
+      }
+      if (seen.contains(value)) {
+        boolean keep = cell.firmness() == Firmness.DRAWN && !free.contains(m);
+        // A share can sit on a value one draw in a hundred gives, and a drawn cell has no such.
+        int fuse = cell.firmness() == Firmness.DEALT || first.contains(m) ? FUSE : FIRST_TRIES;
+        Fresh<T> fresh =
+            redrawFresh(
+                seen::contains, cell.missed(), fuse, attempt -> cell.redraw().draw(attempt, keep));
+        if (fresh.drawn() == null) {
+          return new Pass<>(drawn, m, fresh.attempt());
+        }
+        drawn.set(m, fresh.drawn());
+        value = fresh.drawn().value();
+      }
+      if (!value.isEmpty()) {
+        seen.add(value);
+      }
+    }
+    return new Pass<>(drawn, -1, 0);
+  }
+
+  /**
+   * What stood, and the attempt that drew it.
+   *
+   * @param drawn null when nothing stood; {@code attempt} is then how many were tried
+   */
+  public record Fresh<T>(T drawn, int attempt) {}
 
   /**
    * The first redraw that {@code missing=} left alone and {@code taken} does not know, with its
-   * attempt.
+   * attempt; none when {@code fuse} redraws that gave a value were all taken.
    */
-  public static Fresh redrawFresh(
-      Predicate<String> taken,
-      Predicate<String> missed,
-      int fuse,
-      IntFunction<String> redraw,
-      IntFunction<RuntimeException> refuse) {
+  public static <T extends HasValue> Fresh<T> redrawFresh(
+      Predicate<String> taken, Predicate<String> missed, int fuse, IntFunction<T> redraw) {
     int tried = 0;
     for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
-      String value = redraw.apply(attempt);
-      if (missed.test(value)) {
+      T drawn = redraw.apply(attempt);
+      if (missed.test(drawn.value())) {
         continue;
       }
-      if (!taken.test(value)) {
-        return new Fresh(value, attempt);
+      if (!taken.test(drawn.value())) {
+        return new Fresh<>(drawn, attempt);
       }
       tried++;
       if (tried == fuse) {
-        throw refuse.apply(fuse);
+        return new Fresh<>(null, fuse);
       }
     }
-    throw refuse.apply(ATTEMPTS);
+    return new Fresh<>(null, ATTEMPTS);
   }
 }

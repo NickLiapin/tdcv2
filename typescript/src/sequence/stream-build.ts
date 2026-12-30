@@ -64,7 +64,14 @@ import { datedColumn, printsDate } from './stream-instants.js';
 import { isDynamicTemplateGen, streamDynamicTemplate } from './dynamic-template.js';
 import { instantReader, isDateOffset, lazyDateOffset } from './date-offset.js';
 import { parentRowFilter } from './assemble.js';
-import { cellGens, type MissingText, missingTextOf, settleDistinct } from './distinct-repair.js';
+import { cellGens, missingTextOf, repeatsOnRow, settleRow } from './distinct-repair.js';
+import {
+  firmnessOf,
+  firmnessOfGen,
+  jointDecksOf,
+  keepingPick,
+  readByFellows,
+} from './distinct-shares.js';
 import {
   distinctFuseError,
   distinctValues,
@@ -181,7 +188,20 @@ export function buildLazyRegistry(
   // through this instead — lazily, so the column it names need only exist by the
   // time a row is asked for.
   const dealt = (name: string): ParentCapable | undefined => parents.get(name);
-  const runOptions = readingFrom({ ...baseOptions, total: count, dealt }, registry);
+  const inUniq = new Set(envGroups.uniq.flat());
+  const jointDecks = jointDecksOf(
+    specs,
+    envGroups.distinct,
+    (name) => inUniq.has(name),
+    seed,
+    locale,
+    {
+      packs: baseOptions.packs,
+      dataSources: baseOptions.dataSources ?? {},
+      inject: baseOptions.inject,
+    },
+  );
+  const runOptions = readingFrom({ ...baseOptions, total: count, dealt, jointDecks }, registry);
 
   const specByName = new Map(specs.map((s) => [s.name, s]));
 
@@ -489,6 +509,7 @@ function buildConditionalSeq(
       ? { items: (i: number) => elementsAt(built[winnerAt(i)]?.seq, i) }
       : {}),
     instantAt: (i) => built[winnerAt(i)]?.seq.instantAt?.(i),
+    pickAt: (i) => built[winnerAt(i)]?.seq.pickAt?.(i),
   };
 
   // One column per distinct `anomaly_flag` name; branches sharing a name share
@@ -802,7 +823,18 @@ function buildValueSequence(
 
   const listed = streamListedValues(gen, weightColumn, weightedPack, options, locale);
   if (listed) {
-    return listedColumn(streamId, listed, genRepeat, domain, seed, mod ?? undefined, wrapLazy, gen);
+    const { jointDecks } = options;
+    return listedColumn(
+      streamId,
+      listed,
+      genRepeat,
+      domain,
+      seed,
+      mod ?? undefined,
+      wrapLazy,
+      gen,
+      jointDecks,
+    );
   }
 
   // `length="2,10-12" percent="85,15"`: the LENGTH GROUP is dealt from a deck on
@@ -814,14 +846,16 @@ function buildValueSequence(
   if (lengthChoices && lengthChoices.length > 1) {
     const weights = percentWeights(gen.attrs['percent'], lengthChoices.length);
     const deckAt = deckOver(domain, weights, seed, `${streamId}#lenpct`);
-    return {
-      sequence: wrapLazy((i) => {
-        const r = popIndexAt(i);
-        const group = r === undefined ? undefined : lengthChoices[categoryAt(deckAt(), r)];
-        if (!group) return undefined;
-        return resolveGenValueAt(pinLength(gen, group), i, seed, streamId, locale, now, options);
-      }),
+    const pickAt = (i: number): number | undefined => {
+      const r = popIndexAt(i);
+      return r === undefined ? undefined : categoryAt(deckAt(), r);
     };
+    const sequence = wrapLazy((i) => {
+      const group = lengthChoices[pickAt(i) ?? -1];
+      if (!group) return undefined;
+      return resolveGenValueAt(pinLength(gen, group), i, seed, streamId, locale, now, options);
+    });
+    return { sequence: { ...sequence, pickAt } };
   }
 
   // Independent generator: draw per active row, reusing the existing generator.
@@ -982,14 +1016,19 @@ export function buildCaseResolver(
   };
 }
 
+/** A field drawn again for one row: its value, the stream it came from and the generator as drawn. */
+interface DrawnField {
+  readonly value: string;
+  readonly key: string;
+  readonly gen: GenSpec;
+}
+
 /**
- * In-sequence `<distinct>`: within a row, the fields of a group must all differ.
- * Row-local — no cross-row coordination — so it's a per-row repair over the
- * base resolvers. For each group (declaration order), a field whose value
- * collides with an already-accepted one in the group is redrawn from its own
- * gen (a fresh per-row seekable draw with a bumped key) until it differs.
- * Ungrouped fields keep their base resolver. A shared 1-row memo means the
- * repair runs once per row even though each field reads through it.
+ * In-sequence `<distinct>`: within a row, the fields of a group must all differ. Fields dealt from
+ * decks were dealt together already (`distinct-shares.ts`); a row that still repeats a value is
+ * settled by `settleRow`, each redraw a fresh per-row seekable draw with a bumped key. Row-local, so
+ * a shared one-row memo means the row is settled once even though each field reads through it.
+ * Ungrouped fields keep their base resolver.
  */
 function applyDistinct(
   spec: SequenceSpec,
@@ -999,72 +1038,76 @@ function applyDistinct(
   now: number,
   options: SequenceBuildOptions,
 ): Map<string, Sequence> {
+  const genByField = fieldGens(spec);
+  const ctx = streamCtx(options);
   const groups = (spec.distinctGroups ?? [])
-    .map((g) => g.filter((f) => base.has(f)))
-    .filter((g) => g.length >= 2);
+    .map((group) =>
+      group.flatMap((name) => {
+        const column = base.get(name);
+        const gen = genByField.get(name);
+        if (!column || !gen) return [];
+        const firmness = firmnessOfGen(gen, locale, ctx);
+        return [{ name, column, gen, missed: missingTextOf([gen]), firmness }];
+      }),
+    )
+    .filter((group) => group.length >= 2);
   if (groups.length === 0) return base;
 
-  const genByField = fieldGens(spec);
-  const missed = new Map([...genByField].map(([field, gen]) => [field, missingTextOf([gen])]));
-
   let cachedRow = -1;
-  let cached = new Map<string, string | undefined>();
-  // The stream each field drawn again on the cached row was drawn from.
-  const redrawnOn = new Map<string, string>();
-  const repairedRow = (i: number): Map<string, string | undefined> => {
-    if (i === cachedRow) return cached;
-    redrawnOn.clear();
-    const values = new Map<string, string | undefined>();
-    for (const [name, seq] of base) values.set(name, sequenceValueAt(seq, i));
+  // The fields drawn again on the cached row.
+  const redrawn = new Map<string, DrawnField>();
+  const settledRow = (i: number): ReadonlyMap<string, DrawnField> => {
+    if (i === cachedRow) return redrawn;
+    redrawn.clear();
     for (const group of groups) {
-      const seen = new Set<string>();
-      for (const fieldName of group) {
-        const value = values.get(fieldName);
-        const gen = genByField.get(fieldName);
-        if (value === undefined || !gen) continue; // inactive row (parent-filtered)
-        const settled = settleDistinct(
-          seen,
-          value,
-          missed.get(fieldName) ?? (() => false),
-          (attempt) => {
-            const key = `${spec.name}.${fieldName}#d${String(attempt)}`;
-            redrawnOn.set(fieldName, key);
-            return resolveGenValueAt(gen, i, seed, key, locale, now, options);
+      const values = group.map(({ column }) => sequenceValueAt(column, i));
+      if (!repeatsOnRow(values)) continue;
+      const drawn = settleRow(
+        group.map(({ name, column, gen, missed, firmness }, m) => ({
+          value: values[m] ?? '',
+          firmness,
+          missed,
+          redraw: (attempt: number, keep: boolean): DrawnField => {
+            const key = `${spec.name}.${name}#d${String(attempt)}`;
+            const kept = keepingPick(gen, keep ? column.pickAt?.(i) : undefined);
+            const value = resolveGenValueAt(kept, i, seed, key, locale, now, options);
+            return { value, key, gen: kept };
           },
-          (attempts) => distinctFuseError(spec.name, fieldName, attempts),
-        );
-        values.set(fieldName, settled);
-      }
+          refuse: (attempts: number) => distinctFuseError(spec.name, name, attempts),
+        })),
+      );
+      group.forEach(({ name }, m) => {
+        const again = drawn[m];
+        if (again) redrawn.set(name, again);
+      });
     }
     cachedRow = i;
-    cached = values;
-    return values;
+    return redrawn;
   };
 
   const out = new Map(base);
-  for (const fieldName of new Set(groups.flat())) {
-    const id = `${spec.name}.${fieldName}`;
-    const gen = genByField.get(fieldName);
-    const drawn = base.get(fieldName)?.instantAt;
+  for (const { name, column, gen } of groups.flat()) {
+    const settled = lazy(`${spec.name}.${name}`, (i) => {
+      const again = settledRow(i).get(name);
+      return again ? again.value : sequenceValueAt(column, i);
+    });
+    const { instantAt: dateOf } = column;
     const instantAt = (i: number): CellInstant => {
-      repairedRow(i);
-      const key = redrawnOn.get(fieldName);
-      return gen && key !== undefined
-        ? resolveGenInstantAt(gen, i, seed, key, locale, now, options)
-        : drawn?.(i);
+      const again = settledRow(i).get(name);
+      return again
+        ? resolveGenInstantAt(again.gen, i, seed, again.key, locale, now, options)
+        : dateOf?.(i);
     };
-    const repaired = lazy(id, (i) => repairedRow(i).get(fieldName));
-    out.set(fieldName, withGenItems(gen, drawn ? { ...repaired, instantAt } : repaired));
+    out.set(name, withGenItems(gen, dateOf ? { ...settled, instantAt } : settled));
   }
   return out;
 }
 
 /**
- * Env-level `<distinct>`: the wrapped scalar sequences must differ from each
- * other within a row. Same per-row repair as in-sequence `<distinct>`, but the
- * "fields" are separate top-level sequences (already built). A member of any shape
- * is redrawn by the in-memory engine's own function, on the same stream, so the
- * two engines repair a row alike. Replaces each member's registry entry with a
+ * Env-level `<distinct>`: the wrapped scalar sequences must differ from each other within a row.
+ * The same as in-sequence `<distinct>`, but the "fields" are separate top-level sequences (already
+ * built). A member of any shape is redrawn by the in-memory engine's own function, on the same
+ * stream, so the two engines settle a row alike. Replaces each member's registry entry with a
  * wrapped resolver sharing one per-row memo.
  */
 function applyEnvDistinct(
@@ -1076,66 +1119,66 @@ function applyEnvDistinct(
   now: number,
   options: SequenceBuildOptions,
 ): void {
-  const members = group.filter((name) => registry[name] !== undefined && specByName.has(name));
+  const ctx = streamCtx(options);
+  const read = readByFellows(
+    group.flatMap((name) => specByName.get(name) ?? []),
+    options.inject,
+  );
+  const members = group.flatMap((name) => {
+    const column = registry[name];
+    const spec = specByName.get(name);
+    if (!column || !spec) return [];
+    const firmness = firmnessOf(spec, read.has(name), locale, ctx);
+    return [{ name, column, spec, missed: missingTextOf(cellGens(spec)), firmness }];
+  });
   if (members.length < 2) return;
 
-  const base = new Map<string, Sequence>();
-  const missed = new Map<string, MissingText>();
-  for (const name of members) {
-    const seq = registry[name];
-    if (seq) base.set(name, seq);
-    const spec = specByName.get(name);
-    if (spec) missed.set(name, missingTextOf(cellGens(spec)));
-  }
   // A redraw may read a fellow member too: `missing_when=`, a template's address, a switch's subject.
-  const reads = beforeTheGroup(registry, members);
+  const reads = beforeTheGroup(registry, group);
   const drawing = { ...streamCtx(readingFrom(options, reads)), seed };
 
   let cachedRow = -1;
-  let cached = new Map<string, string | undefined>();
   // Each member drawn again on the cached row.
-  const redrawn = new Map<string, DrawnCell>();
-  const repairedRow = (i: number): Map<string, string | undefined> => {
-    if (i === cachedRow) return cached;
-    redrawn.clear();
-    const values = new Map<string, string | undefined>();
-    for (const name of members) {
-      const b = base.get(name);
-      values.set(name, b ? sequenceValueAt(b, i) : undefined);
-    }
-    const seen = new Set<string>();
-    for (const name of members) {
-      const value = values.get(name);
-      const spec = specByName.get(name);
-      if (value === undefined || !spec) continue; // inactive (parent-filtered) row
-      const settled = settleDistinct(
-        seen,
-        value,
-        missed.get(name) ?? (() => false),
-        (attempt) => {
-          const key = `${name}#ed${String(attempt)}`;
-          const oneRow = redrawCtx(drawing, i, key);
-          const draw = seekableGen(seed, key, i);
-          const drawn = produceOneScalar(spec, draw, locale, now, oneRow, reads, i);
-          redrawn.set(name, drawn);
-          return drawn.value;
-        },
-        (attempts) => envDistinctFuseError(name, attempts),
-      );
-      values.set(name, settled);
-    }
+  let redrawn: readonly (DrawnCell | undefined)[] = [];
+  const settledRow = (i: number): readonly (DrawnCell | undefined)[] => {
+    if (i === cachedRow) return redrawn;
+    // Undefined on a row the member's parent filtered out: nothing to settle there.
+    const values = members.map(({ column }) => sequenceValueAt(column, i));
+    const subject = (name: string): string => {
+      const column = reads[name];
+      return (column && sequenceValueAt(column, i)) ?? '';
+    };
+    redrawn = !repeatsOnRow(values)
+      ? []
+      : settleRow(
+          members.map(({ name, column, spec, missed, firmness }, m) => {
+            const pick = column.pickAt?.(i);
+            return {
+              value: values[m] ?? '',
+              firmness: firmness({ pick, subject }),
+              missed,
+              redraw: (attempt: number, keep: boolean): DrawnCell => {
+                const key = `${name}#ed${String(attempt)}`;
+                const oneRow = redrawCtx(drawing, i, key);
+                const draw = seekableGen(seed, key, i);
+                const kept = keep ? pick : undefined;
+                return produceOneScalar(spec, draw, locale, now, oneRow, reads, i, kept);
+              },
+              refuse: (attempts: number) => envDistinctFuseError(name, attempts),
+            };
+          }),
+        );
     cachedRow = i;
-    cached = values;
-    return values;
+    return redrawn;
   };
 
-  for (const [name, before] of base) {
-    const settled = lazy(name, (i) => repairedRow(i).get(name));
-    registry[name] = redrawnCells(before, settled, (i) => {
-      repairedRow(i);
-      return redrawn.get(name);
+  members.forEach(({ name, column }, m) => {
+    const settled = lazy(name, (i) => {
+      const again = settledRow(i)[m];
+      return again ? again.value : sequenceValueAt(column, i);
     });
-  }
+    registry[name] = redrawnCells(column, settled, (i) => settledRow(i)[m]);
+  });
 }
 
 /**

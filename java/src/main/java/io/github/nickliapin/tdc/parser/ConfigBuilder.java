@@ -220,6 +220,14 @@ public final class ConfigBuilder {
   }
 
   /**
+   * The columns an {@code <env>} or a {@code <pool>} declares and its groups, for a check that asks
+   * about them. Meant for a config found right in every other way.
+   */
+  public static Config.PoolSpec columnsOf(TDCParser.OpenCloseElementContext container) {
+    return pool(container);
+  }
+
+  /**
    * A {@code <pool per="row">}, {@code per="Day"} or {@code renew="…"}: the body exactly as a
    * run-wide pool's, its count as written — a row turns that into a size, not the parser — and,
    * for a pool shared by a group of rows, how long its table lasts.

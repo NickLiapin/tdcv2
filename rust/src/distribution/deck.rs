@@ -32,6 +32,7 @@ use std::sync::Arc;
 
 pub use crate::distribution::even_deal::window_key;
 use crate::distribution::even_deal::EvenDeal;
+use crate::distribution::joint_deal::Seat;
 use crate::distribution::percent_mask;
 use crate::engine::{EngineError, EngineResult};
 use crate::prng::{self, permute};
@@ -64,6 +65,9 @@ pub struct DeckShape {
 pub struct Deck {
     pub shape: Arc<DeckShape>,
     pub key: u32,
+    /// Its place among the decks it is dealt together with, when there are any
+    /// ([`joint_deal`](super::joint_deal)).
+    pub seat: Option<Seat>,
 }
 
 /// The fixed shape for these weights. Fails when no weight is positive.
@@ -121,6 +125,7 @@ pub fn deck_of(weights: &[u64], key: u32) -> EngineResult<Deck> {
     Ok(Deck {
         shape: Arc::new(deck_shape(weights)?),
         key,
+        seat: None,
     })
 }
 
@@ -154,7 +159,11 @@ pub fn shared_deck(weights: &Arc<[u64]>, key: u32) -> EngineResult<Deck> {
             .filter(|(held, _)| Arc::ptr_eq(held, weights))
             .map(|(_, shape)| shape.clone())
     }) {
-        return Ok(Deck { shape, key });
+        return Ok(Deck {
+            shape,
+            key,
+            seat: None,
+        });
     }
     let shape = Arc::new(deck_shape(weights)?);
     SHARED.with(|cache| {
@@ -166,7 +175,11 @@ pub fn shared_deck(weights: &Arc<[u64]>, key: u32) -> EngineResult<Deck> {
         }
         cache.insert(at, (weights.clone(), shape.clone()));
     });
-    Ok(Deck { shape, key })
+    Ok(Deck {
+        shape,
+        key,
+        seat: None,
+    })
 }
 
 /// One weight per value — a plain list, where every value is as likely as any other. The same
@@ -200,7 +213,7 @@ fn rescale(weights: &[u128], sum: u128) -> Vec<u128> {
     seats
 }
 
-fn gcd<T>(x: T, y: T) -> T
+pub(super) fn gcd<T>(x: T, y: T) -> T
 where
     T: Copy + PartialEq + Default + std::ops::Rem<Output = T>,
 {
@@ -273,6 +286,7 @@ pub fn deck_for_whole_run(
             even: None,
         }),
         key: permute_key(seed, stream_id),
+        seat: None,
     })
 }
 
@@ -324,7 +338,10 @@ impl Deck {
 
     /// The value row `idx` is dealt.
     pub fn category_at(&self, idx: u64) -> usize {
-        self.value_of_slot(self.slot_at(idx))
+        match &self.seat {
+            Some(seat) => seat.card(idx),
+            None => self.value_of_slot(self.slot_at(idx)),
+        }
     }
 }
 

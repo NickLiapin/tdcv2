@@ -81,11 +81,12 @@ final class PerRow {
    * @param wholeRun the sequence takes part in a {@code uniq}, so it is dealt over the whole run
    * @param oneRow the build is ONE ROW of a bigger one: the body of a pack generator, asked for a
    *     single row of the column that names it
+   * @param joint the decks dealt together, by the stream each belongs to ({@link DistinctShares})
    */
-  record Keys(String seed, boolean wholeRun, boolean oneRow) {
+  record Keys(String seed, boolean wholeRun, boolean oneRow, Map<String, Deck> joint) {
 
     Stream stream(String id, List<Integer> rows) {
-      return new Stream(seed, id, rows, oneRow, null, wholeRun, null, null);
+      return new Stream(seed, id, rows, oneRow, null, wholeRun, null, null, joint);
     }
   }
 
@@ -108,6 +109,9 @@ final class PerRow {
    * <p>{@code lengths} are the lengths of a {@code repeat=} column, by position, when something
    * wider than this build dealt them: the rows of one address of a <code>${{…}}</code> template
    * share the lengths of the whole column. Null otherwise, and no other build inherits them.
+   *
+   * <p>{@code joint} are the decks a {@code <distinct>} dealt together, by stream: a layout on one
+   * of those streams is dealt from the deck here.
    */
   record Stream(
       String seed,
@@ -117,7 +121,8 @@ final class PerRow {
       Function<String, IntFunction<Long>> instants,
       boolean wholeRun,
       String column,
-      Repeat.Deal lengths) {
+      Repeat.Deal lengths,
+      Map<String, Deck> joint) {
 
     private Stream(
         String seed,
@@ -127,7 +132,7 @@ final class PerRow {
         Function<String, IntFunction<Long>> instants,
         boolean wholeRun,
         String column) {
-      this(seed, id, rows, oneRow, instants, wholeRun, column, null);
+      this(seed, id, rows, oneRow, instants, wholeRun, column, null, Map.of());
     }
 
     /** A stream over a whole column — the ordinary case. */
@@ -176,7 +181,7 @@ final class PerRow {
      * are drawn on, {@code dealt} what the whole column dealt them of its lengths.
      */
     Stream ofAddress(String other, List<Integer> rowsAt, Repeat.Deal dealt) {
-      return new Stream(seed, other, rowsAt, oneRow, instants, wholeRun, column, dealt);
+      return new Stream(seed, other, rowsAt, oneRow, instants, wholeRun, column, dealt, joint);
     }
 
     /** What a pack body is seeded from and a message names: the column this build is for. */
@@ -186,7 +191,7 @@ final class PerRow {
 
     /** The same stream under a different name, keeping the row list. */
     Stream named(String other) {
-      return new Stream(seed, other, rows, oneRow, instants, wholeRun, column);
+      return new Stream(seed, other, rows, oneRow, instants, wholeRun, column, null, joint);
     }
 
     /** Part {@code p} of a {@code <case>}: a stream of its own, where the case has a name. */
@@ -199,7 +204,7 @@ final class PerRow {
      * <switch>} branch, an {@code if=} branch.
      */
     Stream over(String other, List<Integer> rowsAt) {
-      return new Stream(seed, other, rowsAt, oneRow, instants, wholeRun, column);
+      return new Stream(seed, other, rowsAt, oneRow, instants, wholeRun, column, null, joint);
     }
 
     /**
@@ -207,7 +212,7 @@ final class PerRow {
      * a single row of the column that names it.
      */
     Stream forOneRow() {
-      return new Stream(seed, id, rows, true, instants, wholeRun, column);
+      return new Stream(seed, id, rows, true, instants, wholeRun, column, null, joint);
     }
 
     /**
@@ -215,7 +220,7 @@ final class PerRow {
      * from — what a date offset inside a {@code <case>} or an {@code if=} branch reads.
      */
     Stream withInstants(Function<String, IntFunction<Long>> kept) {
-      return new Stream(seed, id, rows, oneRow, kept, wholeRun, column);
+      return new Stream(seed, id, rows, oneRow, kept, wholeRun, column, null, joint);
     }
 
     /**
@@ -336,15 +341,17 @@ final class PerRow {
    * The deck a layout over {@code count} positions deals from, read at the positions.
    *
    * <p>Windowed everywhere but inside a uniq; there, whole-run over the positions (see {@link
-   * #dealsWholeRun}). A listed column, a {@code <mix>} and a number's length groups take their
-   * deck from here, so each has one road whichever kind it gets. A weighted choice inside an
-   * advanced_regex, repeat lengths and exact quantile sweeps stay windowed even inside a uniq, as
-   * in the reference.
+   * #dealsWholeRun}). A member of a {@code <distinct>} takes the deck its group was dealt. A listed
+   * column, a {@code <mix>} and a number's length groups take their deck from here, so each has one
+   * road whichever kind it gets. A weighted choice inside an advanced_regex, repeat lengths and
+   * exact quantile sweeps stay windowed even inside a uniq, as in the reference.
    */
   static Deck layoutDeck(Stream stream, int count, long[] weights, Draws draws) {
-    return dealsWholeRun(stream, count)
-        ? Deck.forWholeRun(count, weights, draws.seed(), draws.id())
-        : Deck.of(weights, Permute.key(draws.seed(), draws.id()));
+    if (dealsWholeRun(stream, count)) {
+      return Deck.forWholeRun(count, weights, draws.seed(), draws.id());
+    }
+    Deck joint = stream == null ? null : stream.joint().get(draws.id());
+    return joint != null ? joint : Deck.of(weights, Permute.key(draws.seed(), draws.id()));
   }
 
   /**

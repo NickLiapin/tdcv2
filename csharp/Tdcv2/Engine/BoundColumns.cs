@@ -177,7 +177,7 @@ internal static class BoundColumns
     private static readonly string[] Courses = { "timeseries", "pattern", "increment", "decrement" };
 
     /// <summary>Is what this generator makes decided by the row it stands on?</summary>
-    private static bool BelongsToItsRow(Gen gen) =>
+    internal static bool BelongsToItsRow(Gen gen) =>
         (gen.Type == "file" && !string.IsNullOrWhiteSpace(gen.Attr("row")))
         || (Walked.Contains(gen.Type) && gen.Attr("order") == "sequential")
         || Courses.Contains(gen.Type);

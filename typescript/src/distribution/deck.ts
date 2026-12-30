@@ -64,6 +64,8 @@ export interface DeckShape {
 /** A deck and the key it is dealt with — `permuteKey(seed, streamId)`. */
 export interface Deck extends DeckShape {
   readonly key: number;
+  /** The card of a row, when the deck is dealt together with others (`joint-deal.ts`). */
+  readonly dealt?: ((idx: number) => number) | undefined;
 }
 
 /**
@@ -228,6 +230,7 @@ function valueOfSlot(deck: DeckShape, slot: number): number {
 
 /** The value row `idx` is dealt. */
 export function categoryAt(deck: Deck, idx: number): number {
+  if (deck.dealt !== undefined) return deck.dealt(idx);
   return valueOfSlot(deck, slotAt(deck, idx));
 }
 

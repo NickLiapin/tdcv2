@@ -1153,6 +1153,11 @@ public final class Validator {
     // Asked of a config that is right in every other way: it reads the columns as the run does.
     if (env != null && !Diagnostic.hasErrors(diagnostics)) {
       checkUniqGroupsFit(document, env);
+      String inject =
+          attributes(env.attr()).getOrDefault("inject", ConfigBuilder.DEFAULT_INJECT);
+      for (DistinctGroups.Problem p : DistinctGroups.check(env, inject)) {
+        warn("TDC345", p.message(), p.hint(), line(p.group()), column(p.group()));
+      }
     }
   }
 

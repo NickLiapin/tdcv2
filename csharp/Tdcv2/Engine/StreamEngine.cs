@@ -45,12 +45,14 @@ public sealed partial class StreamEngine
 
     /// <summary>
     /// One generator's contribution: its column, whether a child may filter on it, its flag, what
-    /// reads the elements of a row when a row of it can hold a list, and what answers the date a row
-    /// was printed from when a row of it can be one (<see cref="Instants"/>).
+    /// reads the elements of a row when a row of it can hold a list, what answers the date a row was
+    /// printed from when a row of it can be one (<see cref="Instants"/>), and what a deck chose for a
+    /// row before its value was drawn: the case of a mix, the length group of a number.
     /// </summary>
     internal sealed record Built(
         Column Column, ParentCapable? Parent = null, string? FlagName = null, Column? Flag = null,
-        Func<int, IReadOnlyList<string>>? Items = null, Func<int, long?>? Dates = null);
+        Func<int, IReadOnlyList<string>>? Items = null, Func<int, long?>? Dates = null,
+        Func<int, int?>? PickAt = null);
 
     /// <summary>The elements of a row that holds no value.</summary>
     private static readonly IReadOnlyList<string> NoElements = Array.Empty<string>();
@@ -109,6 +111,15 @@ public sealed partial class StreamEngine
     /// </summary>
     private readonly Dictionary<string, Func<int, IReadOnlyList<string>>> _lists =
         new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// What a deck chose for a row before its value was drawn, by column
+    /// (<see cref="Built.PickAt"/>).
+    /// </summary>
+    private readonly Dictionary<string, Func<int, int?>> _picks = new(StringComparer.Ordinal);
+
+    /// <summary>The decks dealt together, by stream (<see cref="DistinctShares"/>).</summary>
+    private JointDecks? _joint;
 
     /// <summary>Every per-row pool, by name, for an <c>each</c> over it.</summary>
     private readonly Dictionary<string, RowPoolAccess> _rowPools = new(StringComparer.Ordinal);
@@ -937,6 +948,11 @@ public sealed partial class StreamEngine
             _parents.Remove(name);
         });
 
+        _joint = DistinctShares.JointDecksOf(
+            _config,
+            _config.EnvUniqGroups.SelectMany(group => group).ToHashSet(StringComparer.Ordinal),
+            gen => MemoryEngine.ListedValues(gen, OneRowCtx(_run, 0, "")));
+
         for (int index = 0; index < _config.Sequences.Count; index++)
         {
             SequenceSpec spec = _config.Sequences[index];
@@ -1316,10 +1332,10 @@ public sealed partial class StreamEngine
     /// </summary>
     /// <remarks>
     /// Layered over the columns already built rather than folded into them, because the constraint is
-    /// between sequences that are otherwise independent. A collision redraws on a fresh stream, in a
-    /// fixed order, so every implementation repairs the same row the same way. A member of any shape
-    /// is redrawn by the in-memory engine's own method, on the same stream, so the two engines
-    /// repair a row alike.
+    /// between sequences that are otherwise independent. Members dealt from decks were dealt together
+    /// already (<see cref="DistinctShares"/>); a row that still repeats a value is settled by
+    /// <see cref="DistinctRepair.SettleRow"/>. A member of any shape is redrawn by the in-memory
+    /// engine's own method, on the same stream, so the two engines repair a row alike.
     /// </remarks>
     private void ApplyEnvDistinct(
         IReadOnlyList<string> group, IReadOnlyDictionary<string, SequenceSpec> byName)
@@ -1334,78 +1350,76 @@ public sealed partial class StreamEngine
             return;
         }
 
-        var baseColumns = members.ToDictionary(n => n, n => _columns[n], StringComparer.Ordinal);
-        Dictionary<string, Func<string, bool>> missed = members.ToDictionary(
-            n => n,
-            n => DistinctRepair.MissingTextOf(DistinctRepair.CellGens(byName[n])),
-            StringComparer.Ordinal);
+        IReadOnlySet<string> read = DistinctShares.ReadByFellows(
+            group.Where(byName.ContainsKey).Select(name => byName[name]).ToList(), _config.Inject);
         // A redraw may read a fellow member too: `missing_when=`, a template's address, a switch's
         // subject.
         var reads = new Reads(this, members);
+        var repair = new RowRepair(
+            members, members.ConvertAll(name => _columns[name]), members.ConvertAll(CellsOf));
 
-        var repair = new RowRepair(row =>
+        foreach (string name in members)
         {
-            var values = members.ToDictionary(
-                n => n, n => baseColumns[n](row), StringComparer.Ordinal);
-            // Each member drawn again on this row.
-            var redrawn = new Dictionary<string, DrawnCell>(StringComparer.Ordinal);
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (string name in members)
-            {
-                string? value = values[name];
-                if (value is null)
-                {
-                    // An inactive row, filtered out by its parent.
-                    continue;
-                }
+            string captured = name;
+            Column settled = repair.Over(name, _columns[name]);
+            Func<int, IReadOnlyList<string>>? before = _lists.GetValueOrDefault(name);
+            Put(
+                name,
+                settled,
+                // A row the group left alone keeps its elements; one it drew again has those of the
+                // new draw.
+                before is null
+                    ? null
+                    : row => repair.At(row).Redrawn.TryGetValue(captured, out DrawnCell again)
+                        ? ListItems.OfCell(settled(row), again.Separator)
+                        : before(row),
+                RedrawnDates(repair, name, _instants.GetValueOrDefault(name)));
+        }
 
-                values[name] = DistinctRepair.Settle(
-                    seen,
-                    value,
-                    missed[name],
-                    attempt =>
+        Func<string?, int, RowCell> CellsOf(string name)
+        {
+            SequenceSpec spec = byName[name];
+            DistinctShares.Stands stands =
+                DistinctShares.StandsOf(spec, read.Contains(name), OneRowCtx(_run, 0, ""));
+            Func<string, bool> missed = DistinctRepair.MissingTextOf(DistinctRepair.CellGens(spec));
+            Func<int, int?>? pickAt = _picks.GetValueOrDefault(name);
+            return (value, row) =>
+            {
+                int? pick = value is null ? null : pickAt?.Invoke(row);
+                return new RowCell(
+                    value ?? "",
+                    stands(pick, on => reads.ValueAt(on, row) ?? ""),
+                    missed,
+                    (attempt, keep) =>
                     {
                         string key = name + "#ed" + attempt;
-                        DrawnCell cell = MemoryEngine.OneScalar(
-                            byName[name], Seekable.Generator(_seed, key, row),
-                            OneRowCtx(reads, row, key), row);
-                        redrawn[name] = cell;
-                        return cell.Value;
+                        return MemoryEngine.OneScalar(
+                            spec, Seekable.Generator(_seed, key, row), OneRowCtx(reads, row, key),
+                            row, keep ? pick : null);
                     },
                     attempts => new InvalidOperationException(
                         "stream mode: <distinct> across sequences: could not find a value for "
                         + $"sequence \"{name}\" different from the others after {attempts} "
                         + "attempts — its source likely has too few distinct values."));
-            }
+            };
+        }
+    }
 
-            return new RepairedRow(row, values, redrawn);
-        });
-
-        foreach (string name in members)
+    /// <summary>
+    /// The column of a generator under its name, with everything that stands beside its text.
+    /// </summary>
+    private void PutBuilt(string name, Built built)
+    {
+        Put(name, built.Column, built.Items, built.Dates);
+        if (built.PickAt is not null)
         {
-            string captured = name;
-            Func<int, IReadOnlyList<string>>? before = _lists.GetValueOrDefault(name);
-            Put(
-                name,
-                row => repair.At(row).Values.GetValueOrDefault(captured),
-                // A row the group left alone keeps its elements; one it drew again has those of the
-                // new draw.
-                before is null
-                    ? null
-                    : row =>
-                    {
-                        RepairedRow repaired = repair.At(row);
-                        return repaired.Redrawn.TryGetValue(captured, out DrawnCell again)
-                            ? ListItems.OfCell(repaired.Values.GetValueOrDefault(captured), again.Separator)
-                            : before(row);
-                    },
-                RedrawnDates(repair, name, _instants.GetValueOrDefault(name)));
+            _picks[name] = built.PickAt;
         }
     }
 
     private void Register(string name, Built built)
     {
-        Put(name, built.Column, built.Items, built.Dates);
+        PutBuilt(name, built);
         if (built.Parent is not null)
         {
             _parents[name] = built.Parent;
@@ -1467,7 +1481,7 @@ public sealed partial class StreamEngine
                 string fieldId = spec.Name + "." + item.Field.Name;
                 Built built = BuildGen(fieldId, item.Field.Gen, domain);
                 Column field = built.Column;
-                Put(fieldId, field, built.Items, built.Dates);
+                PutBuilt(fieldId, built);
                 fields[item.Field.Name] = field;
                 if (built.Parent is not null)
                 {
@@ -1543,7 +1557,7 @@ public sealed partial class StreamEngine
             // a field is not something the reference offers.
             string fieldId = spec.Name + "." + field.Name;
             Built built = BuildGen(fieldId, field.Gen, domain);
-            Put(fieldId, built.Column, built.Items, built.Dates);
+            PutBuilt(fieldId, built);
             fields[field.Name] = built.Column;
             if (built.Parent is not null)
             {
@@ -1920,18 +1934,22 @@ public sealed partial class StreamEngine
             double[] weights =
                 Deck.PercentWeights(attrs.GetValueOrDefault("percent"), lengthChoices.Count);
             Func<Deck> deckAt = domain.DeckOf(weights, _seed, streamId + "#lenpct");
-            return InlineBuilt(mod, row =>
+            int? GroupAt(int row)
             {
                 int r = domain.PopIndexAt(row);
-                if (r < 0)
+                return r < 0 ? null : deckAt().CategoryAt(r);
+            }
+
+            return InlineBuilt(mod, row =>
+            {
+                if (GroupAt(row) is not { } group)
                 {
                     return null;
                 }
 
-                NumberGen.LengthChoice group = lengthChoices[deckAt().CategoryAt(r)];
-                var pinned = new Gen(type, NumberGen.PinLength(attrs, group));
+                var pinned = new Gen(type, NumberGen.PinLength(attrs, lengthChoices[group]));
                 return First(GenValues(reads, pinned, Seekable.Generator(_seed, streamId, row), null, row, streamId));
-            }, streamId, gen, domain);
+            }, streamId, gen, domain) with { PickAt = GroupAt };
         }
 
         // With `repeat`, each element of the cell is an independent draw on a stream of its own, so
@@ -2377,7 +2395,7 @@ public sealed partial class StreamEngine
     {
         // A repeating column deals its slots in windows on either engine, uniq or not.
         Func<Deck> deckAt = (repeat is null ? domain : domain with { WholeRun = false })
-            .DeckOf(weights, _seed, streamId);
+            .DeckOf(weights, _seed, streamId, repeat is null ? _joint : null);
 
         if (repeat is not { } r2)
         {
@@ -2532,7 +2550,7 @@ public sealed partial class StreamEngine
 
         double[] weights = Deck.PercentWeights(mix.Percent, cases.Count);
         Partition dealt = Partition.Dealt(
-            domain.DeckOf(weights, _seed, streamId), domain, cases.Count, null);
+            domain.DeckOf(weights, _seed, streamId, _joint), domain, cases.Count, null);
         List<CaseCells> resolvers = cases
             .Select((body, c) => CaseResolver(body, streamId + "#c" + c, dealt.Domain(c)))
             .ToList();
@@ -2545,10 +2563,15 @@ public sealed partial class StreamEngine
         Func<int, IReadOnlyList<string>>? items =
             ListItems.MixHoldsList(mix) ? ItemsOfPart(dealt, resolvers) : null;
         Func<int, long?>? dates = DatesOfPart(dealt, resolvers);
+        int? CaseAt(int row)
+        {
+            int c = dealt.PartAt(row);
+            return c < 0 ? null : c;
+        }
 
         if (flagName is null)
         {
-            return new Built(column, Items: items, Dates: dates);
+            return new Built(column, Items: items, Dates: dates, PickAt: CaseAt);
         }
 
         // The label reads the SAME deal the value does, so the two cannot disagree on any row —
@@ -2557,7 +2580,7 @@ public sealed partial class StreamEngine
         {
             int c = dealt.PartAt(row);
             return c < 0 ? null : cases[c].Anomaly ? "true" : "false";
-        }, items, dates);
+        }, items, dates, CaseAt);
     }
 
     /// <summary>
@@ -2698,6 +2721,12 @@ public sealed partial class StreamEngine
                     int b = rows.PartAt(row);
                     return b < 0 ? null : branches[b].Dates?.Invoke(row);
                 });
+        // And what a deck chose for it there.
+        _picks[spec.Name] = row =>
+        {
+            int b = rows.PartAt(row);
+            return b < 0 ? null : branches[b].PickAt?.Invoke(row);
+        };
 
         // A branch carrying anomaly_flag="NAME" mints the companion ground-truth column. It
         // answers over the SAME conditions: the row's flag comes from whichever branch produced
@@ -2799,9 +2828,10 @@ public sealed partial class StreamEngine
     /// </summary>
     /// <remarks>
     /// Two independent draws from the same pool collide about as often as chance says they should,
-    /// which reads as a bug in a record where a person cannot be their own manager. The repair is per
-    /// row and needs nothing else: a colliding field redraws on a fresh stream until it differs, and
-    /// every implementation redraws in the same order on the same streams.
+    /// which reads as a bug in a record where a person cannot be their own manager. Fields dealt from
+    /// decks were dealt together already (<see cref="DistinctShares"/>). A row that still repeats a
+    /// value is settled by <see cref="DistinctRepair.SettleRow"/>, which needs nothing but the row,
+    /// and every implementation redraws in the same order on the same streams.
     /// </remarks>
     private void ApplyDistinct(SequenceSpec spec, IReadOnlyDictionary<string, Column> fields)
     {
@@ -2810,92 +2840,73 @@ public sealed partial class StreamEngine
             return;
         }
 
-        var groups = new List<List<string>>();
-        foreach (IReadOnlyList<string> group in spec.DistinctGroups)
-        {
-            List<string> present = group.Where(fields.ContainsKey).ToList();
-            if (present.Count >= 2)
-            {
-                groups.Add(present);
-            }
-        }
-
-        if (groups.Count == 0)
-        {
-            return;
-        }
-
         // The named fields' generators, whichever shape the body has: all named, or named ones beside
         // the parts of a composed value.
         var genByField = ListItems.FieldGens(spec)
             .ToDictionary(f => f.Name, f => f.Gen, StringComparer.Ordinal);
-        Dictionary<string, Func<string, bool>> missed = genByField.ToDictionary(
-            f => f.Key, f => DistinctRepair.MissingTextOf(f.Value), StringComparer.Ordinal);
+        foreach (IReadOnlyList<string> group in spec.DistinctGroups)
+        {
+            List<string> present = group
+                .Where(name => fields.ContainsKey(name) && genByField.ContainsKey(name))
+                .ToList();
+            if (present.Count >= 2)
+            {
+                SettleFields(spec.Name, present, fields, genByField);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The fields of one <c>&lt;distinct&gt;</c>, each read through the row the group settled.
+    /// </summary>
+    private void SettleFields(
+        string sequence, List<string> group, IReadOnlyDictionary<string, Column> fields,
+        IReadOnlyDictionary<string, Gen> genByField)
+    {
         Reads reads = _reads;
+        var repair = new RowRepair(
+            group, group.ConvertAll(name => fields[name]), group.ConvertAll(CellsOf));
 
-        // One row's repair, remembered: the fields of a row are asked for one after another, so a
-        // single-entry memo turns N lookups into one repair rather than N.
-        var repair = new RowRepair(row =>
+        foreach (string fieldName in group)
         {
-            var values = new Dictionary<string, string?>(StringComparer.Ordinal);
-            foreach (KeyValuePair<string, Column> entry in fields)
-            {
-                values[entry.Key] = entry.Value(row);
-            }
-
-            var redrawn = new Dictionary<string, DrawnCell>(StringComparer.Ordinal);
-            foreach (List<string> group in groups)
-            {
-                var seen = new HashSet<string>(StringComparer.Ordinal);
-                foreach (string fieldName in group)
-                {
-                    if (values[fieldName] is not { } value
-                        || genByField.GetValueOrDefault(fieldName) is not { } gen)
-                    {
-                        // An inactive row, filtered out by its parent.
-                        continue;
-                    }
-
-                    values[fieldName] = DistinctRepair.Settle(
-                        seen,
-                        value,
-                        missed[fieldName],
-                        attempt =>
-                        {
-                            string key = spec.Name + "." + fieldName + "#d" + attempt;
-                            var date = new List<long?>(1);
-                            string drawn = First(
-                                GenValues(
-                                    reads, gen, Seekable.Generator(_seed, key, row), null, row, key,
-                                    date));
-                            redrawn[fieldName] =
-                                new DrawnCell(drawn, null, date.Count > 0 ? date[0] : null);
-                            return drawn;
-                        },
-                        attempts => new InvalidOperationException(
-                            $"stream mode: <distinct> in sequence \"{spec.Name}\": could not "
-                            + $"find a value for field \"{fieldName}\" different from the "
-                            + $"others after {attempts} attempts — its source likely has "
-                            + "too few distinct values."));
-                }
-            }
-
-            return new RepairedRow(row, values, redrawn);
-        });
-
-        foreach (string fieldName in groups.SelectMany(g => g).Distinct(StringComparer.Ordinal))
-        {
-            string captured = fieldName;
-            string id = spec.Name + "." + fieldName;
+            string id = sequence + "." + fieldName;
             // A field is always made by the same generator, so its repaired text is cut as any
             // other cell of it is.
             Register(
                 id,
                 WithItems(
-                    genByField.GetValueOrDefault(fieldName),
+                    genByField[fieldName],
                     new Built(
-                        row => repair.At(row).Values.GetValueOrDefault(captured),
+                        repair.Over(fieldName, fields[fieldName]),
                         Dates: RedrawnDates(repair, fieldName, _instants.GetValueOrDefault(id)))));
+        }
+
+        Func<string?, int, RowCell> CellsOf(string fieldName)
+        {
+            Gen gen = genByField[fieldName];
+            string id = sequence + "." + fieldName;
+            Firmness firmness = DistinctShares.FirmnessOf(gen, OneRowCtx(reads, 0, id));
+            Func<string, bool> missed = DistinctRepair.MissingTextOf(gen);
+            Func<int, int?>? pickAt = _picks.GetValueOrDefault(id);
+            return (value, row) => new RowCell(
+                value ?? "",
+                firmness,
+                missed,
+                (attempt, keep) =>
+                {
+                    string key = id + "#d" + attempt;
+                    var date = new List<long?>(1);
+                    string drawn = First(
+                        GenValues(
+                            reads, DistinctShares.KeepingPick(gen, keep ? pickAt?.Invoke(row) : null),
+                            Seekable.Generator(_seed, key, row), null, row, key, date));
+                    return new DrawnCell(drawn, null, date.Count > 0 ? date[0] : null);
+                },
+                attempts => new InvalidOperationException(
+                    $"stream mode: <distinct> in sequence \"{sequence}\": could not "
+                    + $"find a value for field \"{fieldName}\" different from the "
+                    + $"others after {attempts} attempts — its source likely has "
+                    + "too few distinct values."));
         }
     }
 
@@ -2911,21 +2922,38 @@ public sealed partial class StreamEngine
                 ? again.Instant
                 : drawn(row);
 
-    /// <summary>
-    /// One row a group settled: every member's value, and each member drawn again on it.
-    /// </summary>
-    private sealed record RepairedRow(
-        int Row,
-        IReadOnlyDictionary<string, string?> Values,
-        IReadOnlyDictionary<string, DrawnCell> Redrawn);
+    /// <summary>One row a group settled: each member drawn again on it.</summary>
+    private sealed record RepairedRow(int Row, IReadOnlyDictionary<string, DrawnCell> Redrawn);
 
-    /// <summary>One row's repaired values, kept for as long as that row is the one being asked about.</summary>
+    /// <summary>
+    /// What one row's repair drew again, kept for as long as that row is the one being asked about:
+    /// the members of a row are read one after another, and the row is settled once.
+    /// </summary>
     private sealed class RowRepair
     {
-        private readonly Func<int, RepairedRow> _compute;
+        private static readonly Dictionary<string, DrawnCell> Nothing = new(StringComparer.Ordinal);
+
+        private readonly List<string> _names;
+        private readonly List<Column> _drawn;
+        private readonly List<Func<string?, int, RowCell>> _cells;
         private RepairedRow? _last;
 
-        internal RowRepair(Func<int, RepairedRow> compute) => _compute = compute;
+        /// <param name="names">The members, in the order they are declared.</param>
+        /// <param name="drawn">What each of them drew.</param>
+        /// <param name="cells">The cell of each on a row that holds a value.</param>
+        internal RowRepair(
+            List<string> names, List<Column> drawn, List<Func<string?, int, RowCell>> cells)
+        {
+            _names = names;
+            _drawn = drawn;
+            _cells = cells;
+        }
+
+        /// <summary>The column of a member as the repair leaves it.</summary>
+        internal Column Over(string member, Column drawn) =>
+            row => At(row).Redrawn.TryGetValue(member, out DrawnCell again)
+                ? again.Value
+                : drawn(row);
 
         internal RepairedRow At(int row)
         {
@@ -2935,9 +2963,32 @@ public sealed partial class StreamEngine
                 return seen;
             }
 
-            RepairedRow repaired = _compute(row);
+            var repaired = new RepairedRow(row, Repaired(row));
             Volatile.Write(ref _last, repaired);
             return repaired;
+        }
+
+        private Dictionary<string, DrawnCell> Repaired(int row)
+        {
+            // Null on a row the member's parent filtered out: nothing to settle there.
+            List<string?> values = _drawn.ConvertAll(column => column(row));
+            if (!DistinctRepair.RepeatsOnRow(values))
+            {
+                return Nothing;
+            }
+
+            DrawnCell?[] drawn = DistinctRepair.SettleRow(
+                _cells.Select((cellOf, m) => cellOf(values[m], row)).ToList());
+            var redrawn = new Dictionary<string, DrawnCell>(StringComparer.Ordinal);
+            for (int m = 0; m < drawn.Length; m++)
+            {
+                if (drawn[m] is { } again)
+                {
+                    redrawn[_names[m]] = again;
+                }
+            }
+
+            return redrawn;
         }
     }
 

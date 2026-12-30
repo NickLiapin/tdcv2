@@ -52,18 +52,19 @@ export function redrawUntilFreshAt(
   const missed = missingTextOf([gen]);
   const first = draw('');
   if (missed(first) || !seen.includes(first)) return { value: first, suffix: '' };
-  const { value, attempt } = redrawFresh(
+  const { drawn, attempt } = redrawFresh(
     (text) => seen.includes(text),
     missed,
     DISTINCT_MAX_TRIES,
-    (n) => draw(`r${String(n)}`),
-    (attempts) =>
-      new RepeatError(
-        `repeat with distinct="true" could not find ` +
-          `${String(seen.filter((text) => !missed(text)).length + 1)} different values for ` +
-          `<gen type="${gen.type}"> after ${String(attempts)} tries — the generator does ` +
-          'not produce that many',
-      ),
+    (n) => ({ value: draw(`r${String(n)}`) }),
   );
-  return { value, suffix: `r${String(attempt)}` };
+  if (!drawn) {
+    throw new RepeatError(
+      `repeat with distinct="true" could not find ` +
+        `${String(seen.filter((text) => !missed(text)).length + 1)} different values for ` +
+        `<gen type="${gen.type}"> after ${String(attempt)} tries — the generator does ` +
+        'not produce that many',
+    );
+  }
+  return { value: drawn.value, suffix: `r${String(attempt)}` };
 }

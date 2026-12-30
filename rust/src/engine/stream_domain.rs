@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use std::sync::Arc;
 
+use super::distinct_shares::JointDecks;
 use super::row_pool::Rows;
 use super::stream::here;
 use super::EngineResult;
@@ -390,10 +391,14 @@ impl LaidDeck {
         weights: &Arc<[u64]>,
         seed: &str,
         stream_id: &str,
+        joint: &JointDecks,
     ) -> EngineResult<Rc<Self>> {
         if !domain.whole_run {
-            let key = deck::permute_key(seed, stream_id);
-            return Ok(Rc::new(Self::Windows(deck::deck_with(weights, key)?)));
+            let deck = match joint.get(stream_id) {
+                Some(deck) => deck.clone(),
+                None => deck::deck_with(weights, deck::permute_key(seed, stream_id))?,
+            };
+            return Ok(Rc::new(Self::Windows(deck)));
         }
         // Weights that cannot be dealt are refused here, not at the first row.
         deck::deck_shape(weights)?;

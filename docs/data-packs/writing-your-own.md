@@ -378,8 +378,8 @@ William and John
 Michael and David
 ```
 
-`James and Robert` is fine; `James and James` never appears. On a collision the engine
-redraws one of the values, and determinism per seed still holds. It works both inside a
+`James and Robert` is fine; `James and James` never appears. Where the two would be
+equal, the engine changes one of them, and determinism per seed still holds. It works both inside a
 [`<sequence>`](../core-concepts/sequences.md#top), wrapping `<gen>`, and inside `<env>`,
 wrapping whole sequences.
 

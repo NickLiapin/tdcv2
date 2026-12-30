@@ -397,8 +397,8 @@ adding one more, leaves the values as they were**:
 **The name does take part.** Rename a field or the sequence, and its values change. The order
 matters in two places: among the **unnamed** `<gen>`s of
 [a composed sequence](#a-composed-sequence), which are told apart by their position, and
-inside [`<distinct>`](../constructs/unique-values.md#top), where the later field is the one drawn
-again when two are equal. For more on what the seed does and doesn't guarantee, see
+inside [`<distinct>`](../constructs/unique-values.md#top), where the later field is the one that
+gives way when two are equal. For more on what the seed does and doesn't guarantee, see
 [Determinism & proportions](determinism.md#top).
 
 ## Related value sources

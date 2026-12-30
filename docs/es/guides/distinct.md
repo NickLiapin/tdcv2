@@ -55,17 +55,17 @@ corta de cuatro nombres, así que las colisiones salen a la luz de inmediato:
 `tdcv2 person.tdc (8 rows)`
 
 ```
+José Juan
+Manuel José
 José Manuel
-Antonio José
-Manuel Juan
+Antonio Antonio
+Manuel José
+Juan José
 Juan Juan
-Manuel Antonio
-José José
-Juan Antonio
 Antonio Manuel
 ```
 
-Las filas 4 y 6 son `Juan Juan` y `José José` — una persona con el mismo primer y
+Las filas 4 y 7 son `Antonio Antonio` y `Juan Juan` — una persona con el mismo primer y
 segundo nombre no debería existir en los datos.
 
 ## La solución: envolver los campos
@@ -85,20 +85,20 @@ generadores, la misma lista, incluso el mismo `seed`:
 `tdcv2 person.tdc (8 rows)`
 
 ```
+José Juan
+Manuel José
 José Manuel
 Antonio José
-Manuel Juan
-Juan José
 Manuel Antonio
-José Juan
-Juan Antonio
-Antonio Manuel
+Juan José
+Juan Manuel
+Antonio Juan
 ```
 
-**La ganancia.** Las filas que no tenían colisión quedan **idénticas byte por byte** —
-el motor no las tocó. Solo se repararon las dos colisiones: `Juan Juan` pasó a
-`Juan José` y `José José` pasó a `José Juan`. Únicamente se volvió a extraer el
-segundo campo, y solo donde hacía falta. El orden y el `seed` se conservan.
+**La ganancia.** Ahora ninguna fila lleva dos veces el mismo nombre. La fila 4 cambió su segundo `Antonio` por el
+`José` de la fila 5, y la fila 7 cambió su segundo `Juan` por el `Manuel` de la fila 8. Las demás
+filas quedan **idénticas byte por byte**. Un intercambio no crea valores nuevos, así que en la
+segunda columna cada nombre aparece exactamente las mismas veces que antes.
 
 ## Dos niveles
 
@@ -174,16 +174,31 @@ secuencia por sí sola puede compararlos — el grupo tiene que subir un nivel, 
 
 ## Cómo funciona
 
-El motor genera los campos como siempre. Si dos valores dentro de un grupo colisionan en
-una fila, **vuelve a extraer** el que está escrito después en el grupo con el siguiente valor
-del generador, y repite hasta que difieran. El que está escrito antes no se toca nunca. Por
-eso, si un miembro solo puede dar un valor en alguna fila — una rama de
-[`<switch>`](../constructs/switch.md#top) con un literal, una lista de una sola palabra —,
-escríbalo primero. Si está escrito al final, no tiene otro valor que extraer, y la corrida se
-detiene con el error que se muestra [más abajo](#con-muy-pocos-valores-falla-de-forma-limpia).
-El determinismo se conserva: las reextracciones corren en un
-orden fijo, así que la salida para un `seed` dado no cambia. Funciona igual en el motor
-en memoria que en streaming — vea [Salidas grandes](large-outputs.md#top).
+Los miembros que toman sus valores de una lista **se reparten juntos**: una lista `text`, un
+[pack](../data-packs/overview.md#top), un archivo, los casos de un [`<mix>`](../constructs/mix.md#top).
+Cuando a una fila le tocaría dos veces el mismo texto, cambia un valor con una fila cercana. Un
+intercambio solo mueve valores, así que cada [`percent`](../generators/text.md#top) sigue siendo exacto en
+cada miembro, y también los pesos de un pack:
+
+```xml
+<sequence name="Case">
+    <distinct>
+        <gen name="A" type="text" value="Fiebre,Tos,Dolor de cabeza" percent="50,30,20"/>
+        <gen name="B" type="text" value="Fiebre,Tos,Dolor de cabeza" percent="50,30,20"/>
+    </distinct>
+</sequence>
+```
+
+En 1000 filas cada columna tiene 500 veces `Fiebre`, 300 veces `Tos` y 200 veces `Dolor de cabeza`, y
+ninguna fila repite una de ellas.
+
+Un miembro sin cuotas, como un número, una fecha o un patrón, **se vuelve a extraer** hasta que
+difiere. Junto a una lista, es él quien cede. Un miembro que solo puede dar un valor, como una rama de
+[`<switch>`](../constructs/switch.md#top) con texto simple, lo conserva, y ceden los demás. No hace falta
+pensar en qué orden escribir los miembros.
+
+La salida para un `seed` dado no cambia. Es la misma en el motor en memoria y en streaming — vea
+[Salidas grandes](large-outputs.md#top).
 
 ## Detalles y trampas
 
@@ -193,7 +208,7 @@ Cada uno de estos puntos es una regla que conviene tener presente:
 
 `<distinct>` mira la **cadena** producida, no de dónde vino. Si dos campos leen de
 archivos distintos pero resulta que emiten la misma palabra, sigue contando como
-colisión y uno de ellos se vuelve a extraer.
+colisión, y el grupo los separa.
 
 ### Los grupos son independientes
 
@@ -224,6 +239,19 @@ dos grupos no se ven el uno al otro.
 Solo los hijos directos de un grupo `<distinct>` quedan restringidos. Cualquier campo
 que se deje afuera se genera con normalidad y puede repetir libremente un valor que haya
 producido un campo del grupo.
+
+### Cuando una cuota no se puede conservar
+
+En dos configuraciones una cuota se mueve. Los valores siguen siendo distintos en cada fila, y [`check`](../reference/errors.md#top) avisa con `TDC345`:
+
+- **Un texto sin sitio.** Una fila solo puede llevar un texto una vez, así que las cuotas de un mismo
+  texto pueden sumar como máximo 100% entre todos los miembros. Pida `Fiebre` en el 60% de las filas en
+  un miembro y en el 50% en otro, y una fila de cada diez tendrá que romper una cuota. El miembro escrito
+  primero conserva la suya, y el otro se vuelve a extraer en esas filas.
+- **Miembros en filas distintas.** Un miembro con [`parent`](hierarchical-dependencies.md#top) o `if=` está
+  solo en algunas filas, así que no se reparte junto con uno que está en todas. Donde los dos coinciden,
+  uno se vuelve a extraer y su cuota se mueve. Dé a los dos el mismo `parent=` y ambos conservan sus
+  cuotas.
 
 ### Con muy pocos valores falla de forma limpia
 
@@ -347,7 +375,7 @@ deshace. Para la regla vertical, vea [Valores únicos](../constructs/unique-valu
 - **[Secuencias](../core-concepts/sequences.md#top)** — las secuencias compuestas y los
   campos, las estructuras sobre las que opera `<distinct>`.
 - **[Determinismo y proporciones](../core-concepts/determinism.md#top)** — por qué un
-  `seed` fijo reproduce la misma salida, con reextracciones y todo.
+  `seed` fijo reproduce la misma salida y qué significa una cuota exacta.
 
 ---
 

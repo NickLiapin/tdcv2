@@ -12,6 +12,7 @@ import { categoryAt, deckForWholeRun, deckOf, deckShape, type Deck } from '../di
 import { Tally, deckTally } from '../distribution/tally.js';
 import { permuteKey } from '../prng/permute.js';
 
+import type { JointDecks } from './distinct-shares.js';
 import { parentColumn } from './drawn-values.js';
 import type { RepeatDeal } from './repeat.js';
 import { unsupported } from './stream-errors.js';
@@ -117,15 +118,19 @@ export function countedPartition(
   };
 }
 
-/** The deck a layout over `domain` is dealt from: in windows, or whole-run inside a uniq. */
+/**
+ * The deck a layout over `domain` is dealt from: in windows, whole-run inside a uniq, or together
+ * with the other members of a `<distinct>`.
+ */
 export function deckOver(
   domain: Domain,
   weights: readonly number[],
   seed: string,
   streamId: string,
+  joint?: JointDecks,
 ): () => Deck {
   if (!domain.wholeRun) {
-    const deck = deckOf(weights, permuteKey(seed, streamId));
+    const deck = joint?.get(streamId) ?? deckOf(weights, permuteKey(seed, streamId));
     return () => deck;
   }
   // Weights that cannot be dealt are refused here, not at the first row. The deck itself waits:

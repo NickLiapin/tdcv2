@@ -78,7 +78,7 @@ def ties_of_gen(gen: Gen, is_column: IsColumn, moves: IsColumn) -> RowTies:
         (*columns, *held),
         (when,) if when is not None and tested and not by_value else (),
         tuple(tested),
-        _belongs_to_its_row(gen),
+        belongs_to_its_row(gen),
     )
 
 
@@ -143,7 +143,7 @@ _WALKED = frozenset({"text", "file", "date"})
 _COURSES = frozenset({"timeseries", "pattern", "increment", "decrement"})
 
 
-def _belongs_to_its_row(gen: Gen) -> bool:
+def belongs_to_its_row(gen: Gen) -> bool:
     """Is what this generator makes decided by the row it stands on — see the top of this file?"""
     return (
         (gen.type == "file" and (gen.attrs.get("row") or "").strip() != "")

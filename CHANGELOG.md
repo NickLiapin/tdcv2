@@ -59,6 +59,19 @@ page — is tracked in that implementation's own changelog:
   ([#113](https://github.com/NickLiapin/tdcv2/issues/113)) with `"V" is not in scope` when `parent=`, an
   `if=` with no fallback or a `<switch>` with no matching case had left the cell empty. It reads
   empty text there, as it does after `missing=`. Python did so already.
+- **`<distinct>` moved the shares of its members**
+  ([#153](https://github.com/NickLiapin/tdcv2/issues/153)). Two members with `percent="50,30,20"` over one
+  list were dealt apart, and wherever they met, the later one was drawn again: its shares came out far
+  from the ones asked for, and nothing said so. Members that take their values from a list, a pack, a
+  file or the cases of a `<mix>` or a `<switch>` are dealt together now, and where one row would get a
+  text twice it trades a value with a row nearby, so every share stays exact in every member. A number,
+  a date or a pattern beside a list is the one that is drawn again, and a number keeps the shares of its
+  `length=`. The order of the members no longer matters: one that can print a single value may be written
+  last, where a collision used to stop the run. **Rows of a `<distinct>` whose members can print the same
+  text change once.**
+- **`check` warns when a `<distinct>` cannot keep its shares (TDC345):** one text is asked for on more
+  than 100% of the rows between the members, or a member that stands on some of the rows shares a text
+  with one that stands on all of them. The values still differ in every row.
 - **An output filter on an empty cell stopped C#**
   ([#112](https://github.com/NickLiapin/tdcv2/issues/112)) with `Object reference not set to an instance
 of an object`, on the in-memory engine. It prints what the other four print.

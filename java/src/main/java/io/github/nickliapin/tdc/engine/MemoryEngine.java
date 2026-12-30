@@ -5,6 +5,7 @@ import io.github.nickliapin.tdc.compute.Compute;
 import io.github.nickliapin.tdc.date.DateGen;
 import io.github.nickliapin.tdc.date.KeptDate;
 import io.github.nickliapin.tdc.distribution.Deck;
+import io.github.nickliapin.tdc.engine.DistinctShares.Listed;
 import io.github.nickliapin.tdc.expr.Evaluate;
 import io.github.nickliapin.tdc.format.Interpolate;
 import io.github.nickliapin.tdc.format.Transforms;
@@ -53,6 +54,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * The in-memory engine: materialize every column up front, then render row by row.
@@ -1292,7 +1294,6 @@ public final class MemoryEngine {
     // group then repaired. Members sit together inside their group's tag and a column reads only
     // what is declared above it, so "after the last member" is early enough for every reader.
     // Both draw from keyed streams, so settling earlier moves no other column.
-    PendingGroups groups = new PendingGroups(config);
     List<Config.SequenceSpec> specs = config.sequences();
     // A column that takes part in a uniq is dealt over the whole run: one window of n cards with
     // exact Hamilton quotas, so a group fills exactly where it would without the windows. Every
@@ -1301,6 +1302,17 @@ public final class MemoryEngine {
     for (List<String> group : config.envUniqGroups()) {
       uniqMembers.addAll(group);
     }
+    boolean oneRow = body != null && body.oneRow();
+    // One row built on its own is dealt by a draw, not from the column's deck.
+    Map<String, Deck> joint =
+        oneRow && count == 1
+            ? Map.of()
+            : DistinctShares.jointDecks(
+                config, uniqMembers, new DistinctShares.Lists(packs, config, baseDir));
+    PendingGroups groups =
+        new PendingGroups(
+            config,
+            name -> new PerRow.Keys(config.seed(), uniqMembers.contains(name), oneRow, joint));
     for (int index = 0; index < specs.size(); index++) {
       groups.settle(index, config, columns, instants, count, packs, nowMillis, baseDir);
       Config.SequenceSpec spec = specs.get(index);
@@ -1312,7 +1324,8 @@ public final class MemoryEngine {
           new PerRow.Keys(
               config.seed(),
               uniqMembers.contains(spec.name()) || !Composed.uniqFields(spec).isEmpty(),
-              body != null && body.oneRow());
+              oneRow,
+              joint);
       int applicable = rows.size();
       // A pool built again for every row, standing among the sequences: it reads the columns
       // above it and the ones below read it, by its fields.
@@ -1474,7 +1487,7 @@ public final class MemoryEngine {
           // constraint is checked against a spec that spells them out.
           enforceDistinct(
               withFieldsOf(spec), built, dates.fields(), applicable, packs, config, nowMillis,
-              baseDir, rows, Siblings.of(columns), readerOf(instants));
+              baseDir, rows, Siblings.of(columns), readerOf(instants), keys);
         }
 
         if (applicable > 0 && !Composed.uniqFields(spec).isEmpty()) {
@@ -1529,7 +1542,7 @@ public final class MemoryEngine {
         if (applicable > 0 && spec.distinctGroups() != null) {
           enforceDistinct(
               spec, produced, dates.fields(), applicable, packs, config, nowMillis, baseDir, rows,
-              Siblings.of(columns), readerOf(instants));
+              Siblings.of(columns), readerOf(instants), keys);
         }
         if (applicable > 0 && spec.uniq()) {
           enforceUniqRedrawing(
@@ -1714,10 +1727,15 @@ public final class MemoryEngine {
   private static final class PendingGroups {
     private final Map<String, Integer> position = new LinkedHashMap<>();
     private final DrawnValues.Settling drawn;
+    private final Function<String, PerRow.Keys> keysOf;
     private List<List<String>> distinct;
     private List<List<String>> uniq;
 
-    PendingGroups(Config config) {
+    /**
+     * @param keysOf what the streams of a member share
+     */
+    PendingGroups(Config config, Function<String, PerRow.Keys> keysOf) {
+      this.keysOf = keysOf;
       drawn = new DrawnValues.Settling(config);
       List<Config.SequenceSpec> specs = config.sequences();
       for (int i = 0; i < specs.size(); i++) {
@@ -1761,7 +1779,7 @@ public final class MemoryEngine {
       uniq = uniqLater;
       if (!distinctNow.isEmpty()) {
         enforceEnvDistinct(
-            config, columns, instants, count, packs, nowMillis, baseDir, distinctNow);
+            config, columns, instants, count, packs, nowMillis, baseDir, distinctNow, keysOf);
       }
       if (!uniqNow.isEmpty()) {
         enforceEnvUniq(config, columns, instants, count, uniqNow);
@@ -1772,9 +1790,9 @@ public final class MemoryEngine {
   /**
    * Env-level {@code <distinct>}: the wrapped sequences differ from each other on every row.
    *
-   * <p>Same idea as {@code <distinct>} inside one compound, one level up. A colliding sequence
-   * redraws until it differs, which is cheap because a collision is rare and the alternative —
-   * planning the whole group together — would tie sequences that are otherwise independent.
+   * <p>Same idea as {@code <distinct>} inside one compound, one level up. Members dealt from decks
+   * were dealt together already ({@link DistinctShares}); a row that still repeats a value is
+   * settled by {@link DistinctRepair#settleRow}.
    *
    * <p>The members are repaired in copies: a redraw that reads a fellow member ({@code
    * missing_when=}, a switch subject) reads what the fellow drew, as in the streaming engines.
@@ -1787,64 +1805,62 @@ public final class MemoryEngine {
       DataPacks packs,
       long nowMillis,
       Path baseDir,
-      List<List<String>> groups) {
+      List<List<String>> groups,
+      Function<String, PerRow.Keys> keysOf) {
     Map<String, Config.SequenceSpec> byName = new LinkedHashMap<>();
     for (Config.SequenceSpec spec : config.sequences()) {
       byName.put(spec.name(), spec);
     }
 
     for (List<String> group : groups) {
-      List<String> members = scalarMembers(group, byName, columns);
-      if (members.size() < 2) {
+      List<String> names = scalarMembers(group, byName, columns);
+      if (names.size() < 2) {
         continue;
       }
+      List<Config.SequenceSpec> fellows =
+          group.stream().filter(byName::containsKey).map(byName::get).toList();
+      Set<String> read = DistinctShares.readByFellows(fellows, config.inject());
+      List<DistinctMember> members = new ArrayList<>();
+      for (String name : names) {
+        DistinctShares.Lists lists = new DistinctShares.Lists(packs, config, baseDir);
+        DistinctShares.Stands stands =
+            DistinctShares.standsOf(byName.get(name), read.contains(name), lists);
+        members.add(
+            new DistinctMember(byName.get(name), columns.get(name), stands, keysOf.apply(name)) {
+              @Override
+              SettledCells.Drawn redraw(int row, Integer pick, int attempt) {
+                // Named for the sequence and the attempt, and told its row, exactly as in the
+                // streaming engines, so the replacement is the same value on all of them.
+                PerRow.Stream stream =
+                    PerRow.Stream.oneRow(config.seed(), name + "#ed" + attempt, row)
+                        .withInstants(readerOf(instants));
+                return oneScalar(
+                    spec, packs, config, nowMillis, baseDir, Siblings.of(columns), stream, pick);
+              }
+            });
+      }
       Map<String, String[]> repaired = new LinkedHashMap<>();
-      Map<String, java.util.function.Predicate<String>> missed = new LinkedHashMap<>();
       // For a member that keeps something beside its text: each row drawn again.
       Map<String, Map<Integer, SettledCells.Drawn>> redrawn = new LinkedHashMap<>();
-      for (String name : members) {
-        repaired.put(name, columns.get(name).clone());
-        missed.put(name, DistinctRepair.missingTextOf(DistinctRepair.cellGens(byName.get(name))));
-        if (columns.items.containsKey(name) || instants.containsKey(name)) {
-          redrawn.put(name, new HashMap<>());
-        }
+      for (DistinctMember member : members) {
+        repaired.put(member.spec.name(), member.values);
+        redrawn.put(member.spec.name(), member.redrawn);
       }
       for (int i = 0; i < count; i++) {
-        Set<String> seen = new java.util.LinkedHashSet<>();
-        for (String name : members) {
-          String[] values = repaired.get(name);
-          String value = values[i];
-          if (value == null) {
-            continue; // a row this sequence does not apply to
+        int row = i;
+        if (!DistinctRepair.repeatsOnRow(members.stream().map(m -> m.values[row]).toList())) {
+          continue;
+        }
+        List<SettledCells.Drawn> drawn =
+            DistinctRepair.settleRow(
+                members.stream()
+                    .map(member -> member.cell(row, name -> cell(Siblings.of(columns), name, row)))
+                    .toList());
+        for (int m = 0; m < members.size(); m++) {
+          if (drawn.get(m) != null) {
+            members.get(m).values[row] = drawn.get(m).value();
+            members.get(m).redrawn.put(row, drawn.get(m));
           }
-          int row = i;
-          values[i] =
-              DistinctRepair.settle(
-                  seen,
-                  value,
-                  missed.get(name),
-                  attempt -> {
-                    // Named for the sequence and the attempt, and told its row, exactly as in the
-                    // streaming engines, so the replacement is the same value on all of them.
-                    PerRow.Stream stream =
-                        PerRow.Stream.oneRow(config.seed(), name + "#ed" + attempt, row)
-                            .withInstants(readerOf(instants));
-                    SettledCells.Drawn drawn =
-                        oneScalar(
-                            byName.get(name), packs, config, nowMillis, baseDir,
-                            Siblings.of(columns), stream);
-                    if (redrawn.containsKey(name)) {
-                      redrawn.get(name).put(row, drawn);
-                    }
-                    return drawn.value();
-                  },
-                  attempts ->
-                      new IllegalStateException(
-                          "<distinct> across sequences: could not find a value for sequence \""
-                              + name
-                              + "\" different from the others after "
-                              + attempts
-                              + " attempts — its source likely has too few distinct values."));
         }
       }
       // A row the group left alone keeps what stands beside its text; one it drew again has what
@@ -1868,6 +1884,56 @@ public final class MemoryEngine {
             }
           });
       columns.putAll(repaired);
+    }
+  }
+
+  /** One sequence of a {@code <distinct>} around sequences, with what a row asks of it. */
+  private abstract static class DistinctMember {
+
+    final Config.SequenceSpec spec;
+    final String[] values;
+    final Map<Integer, SettledCells.Drawn> redrawn = new HashMap<>();
+    private final DistinctShares.Stands stands;
+    private final java.util.function.Predicate<String> missed;
+    /** The number of each row among the rows the member has; -1 for a row it does not. */
+    private final int[] places;
+    private final java.util.function.IntFunction<Integer> pickAt;
+
+    DistinctMember(
+        Config.SequenceSpec spec,
+        String[] column,
+        DistinctShares.Stands stands,
+        PerRow.Keys keys) {
+      this.spec = spec;
+      this.values = column.clone();
+      this.stands = stands;
+      this.missed = DistinctRepair.missingTextOf(DistinctRepair.cellGens(spec));
+      this.places = new int[column.length];
+      int filled = 0;
+      for (int i = 0; i < column.length; i++) {
+        places[i] = column[i] == null ? -1 : filled++;
+      }
+      this.pickAt = DistinctShares.picksOf(DistinctShares.pickDeckOf(spec), filled, keys);
+    }
+
+    /** Draw the member again on one row, held to the case it was dealt when there is one. */
+    abstract SettledCells.Drawn redraw(int row, Integer pick, int attempt);
+
+    DistinctRepair.RowCell<SettledCells.Drawn> cell(
+        int row, java.util.function.UnaryOperator<String> subject) {
+      Integer pick = places[row] < 0 ? null : pickAt.apply(places[row]);
+      return new DistinctRepair.RowCell<>(
+          values[row] == null ? "" : values[row],
+          stands.at(pick, subject),
+          missed,
+          (attempt, keep) -> redraw(row, keep ? pick : null, attempt),
+          attempts ->
+              new IllegalStateException(
+                  "<distinct> across sequences: could not find a value for sequence \""
+                      + spec.name()
+                      + "\" different from the others after "
+                      + attempts
+                      + " attempts — its source likely has too few distinct values."));
     }
   }
 
@@ -2123,6 +2189,9 @@ public final class MemoryEngine {
    * <p>A switch needs the ROW for more than its generators: its branch is chosen by the subject
    * column's value on that row, so a redraw has to land in the branch the original did — a
    * {@code <case is="p">} row must come back with another p value.
+   *
+   * @param pick the case, or the length group, the row was dealt, when the redraw is to stay with
+   *     it; null otherwise
    */
   static SettledCells.Drawn oneScalar(
       Config.SequenceSpec spec,
@@ -2131,7 +2200,8 @@ public final class MemoryEngine {
       long nowMillis,
       Path baseDir,
       Siblings columns,
-      PerRow.Stream stream) {
+      PerRow.Stream stream,
+      Integer pick) {
     int row = stream.rowAt(0);
     Prng.Sfc32 prng = Seekable.generator(stream.seed(), stream.builtFor(), row);
     java.util.function.Function<Config.Gen, SettledCells.Drawn> fromGen =
@@ -2144,14 +2214,18 @@ public final class MemoryEngine {
           return new SettledCells.Drawn(value, ListItems.separator(gen), Instants.only(instant));
         };
     if (spec.gen() != null) {
-      return fromGen.apply(spec.gen());
+      return fromGen.apply(DistinctShares.keepingPick(spec.gen(), pick));
     }
     CellNotes notes = CellNotes.of(1, true, true);
     if (spec.isMix()) {
       List<String> built =
-          mixValues(
-              spec.mix(), 1, prng, packs, config, nowMillis, baseDir, new LinkedHashMap<>(),
-              new boolean[1], stream, columns, notes);
+          pick != null
+              ? caseValues(
+                  spec.mix().cases().get(pick), 1, prng, packs, config, nowMillis, baseDir,
+                  new LinkedHashMap<>(), stream, columns, notes)
+              : mixValues(
+                  spec.mix(), 1, prng, packs, config, nowMillis, baseDir, new LinkedHashMap<>(),
+                  new boolean[1], stream, columns, notes);
       return new SettledCells.Drawn(firstOf(built), notes.separators()[0], notes.instants()[0]);
     }
     if (spec.isSwitch()) {
@@ -2169,7 +2243,7 @@ public final class MemoryEngine {
     if (spec.isConditional()) {
       // A group takes one generator per member (TDC129), so there is one branch, and a row that
       // holds a value to redraw is a row it took.
-      return fromGen.apply(spec.branches().get(0).gen());
+      return fromGen.apply(DistinctShares.keepingPick(spec.branches().get(0).gen(), pick));
     }
     Config.Gen sole = ListItems.soleItem(spec.items());
     if (sole != null) {
@@ -2193,12 +2267,12 @@ public final class MemoryEngine {
   /**
    * {@code <distinct>} — fields inside one group must differ from each other within a row.
    *
-   * <p>Redraw on collision, field by field, in declaration order. A person's city of birth and
-   * city of residence come from the same list and are usually different; without this they
-   * coincide about as often as the list is short.
+   * <p>A person's city of birth and city of residence come from the same list and are usually
+   * different; without this they coincide about as often as the list is short.
    *
-   * <p>Every attempt has a stream of its own, so the result stays deterministic. What counts as a
-   * collision, and when to give up, is {@link DistinctRepair}'s.
+   * <p>Fields dealt from decks were dealt together already ({@link DistinctShares}); a row that
+   * still repeats a value is settled by {@link DistinctRepair#settleRow}. Every attempt has a
+   * stream of its own, so the result stays deterministic.
    *
    * <p>A pack body is repaired the same way, under the seed the body is built with: a Spanish or
    * Portuguese full name is two given names and two surnames, each pair {@code <distinct>}.
@@ -2206,6 +2280,7 @@ public final class MemoryEngine {
    * @param dates the dates behind the fields measured from; a field drawn again takes the new
    *     draw's
    * @param others the columns the fields may read, by name and row
+   * @param keys what the streams of the sequence share
    */
   private static void enforceDistinct(
       Config.SequenceSpec spec,
@@ -2218,13 +2293,13 @@ public final class MemoryEngine {
       Path baseDir,
       List<Integer> rows,
       Siblings others,
-      java.util.function.Function<String, java.util.function.IntFunction<Long>> instants) {
+      java.util.function.Function<String, java.util.function.IntFunction<Long>> instants,
+      PerRow.Keys keys) {
     Map<String, Config.Gen> genByField = new LinkedHashMap<>();
-    Map<String, java.util.function.Predicate<String>> missed = new LinkedHashMap<>();
     for (Config.Field field : spec.fields()) {
       genByField.put(field.name(), field.gen());
-      missed.put(field.name(), DistinctRepair.missingTextOf(List.of(field.gen())));
     }
+    DistinctShares.Lists lists = new DistinctShares.Lists(packs, config, baseDir);
 
     for (List<String> group : spec.distinctGroups()) {
       List<String> fields = new ArrayList<>();
@@ -2237,45 +2312,65 @@ public final class MemoryEngine {
         continue;
       }
 
+      List<java.util.function.IntFunction<DistinctRepair.RowCell<SettledCells.Drawn>>> cells =
+          new ArrayList<>();
+      for (String fieldName : fields) {
+        List<String> values = produced.get(fieldName);
+        Config.Gen gen = genByField.get(fieldName);
+        String id = spec.name() + "." + fieldName;
+        DistinctRepair.Firmness firmness = DistinctShares.firmnessOf(gen, lists);
+        java.util.function.Predicate<String> missed = DistinctRepair.missingTextOf(List.of(gen));
+        java.util.function.IntFunction<Integer> pickAt =
+            DistinctShares.picksOf(DistinctShares.pickDeckOf(gen, id), count, keys);
+        cells.add(
+            i ->
+                new DistinctRepair.RowCell<>(
+                    values.get(i),
+                    firmness,
+                    missed,
+                    (attempt, keep) -> {
+                      // Named for the field and the attempt number — the names the streaming
+                      // engine redraws under, so both engines land on the same replacement.
+                      String stream = id + "#d" + attempt;
+                      int row = i < rows.size() ? rows.get(i) : i;
+                      List<Long> one = new ArrayList<>(1);
+                      List<String> drawn =
+                          oneRowValues(
+                              DistinctShares.keepingPick(gen, keep ? pickAt.apply(i) : null),
+                              Seekable.generator(config.seed(), stream, row), packs, config,
+                              nowMillis, baseDir, others,
+                              PerRow.Stream.oneRow(config.seed(), stream, row)
+                                  .withInstants(instants),
+                              null, one);
+                      return new SettledCells.Drawn(drawn.get(0), null, Instants.only(one));
+                    },
+                    attempts ->
+                        new IllegalStateException(
+                            "<distinct> in sequence \""
+                                + spec.name()
+                                + "\": could not find a value for field \""
+                                + fieldName
+                                + "\" different from the others after "
+                                + attempts
+                                + " attempts — its source likely has too few distinct values.")));
+      }
+
       for (int i = 0; i < count; i++) {
-        Set<String> seen = new java.util.HashSet<>();
-        for (String fieldName : fields) {
-          List<String> values = produced.get(fieldName);
-          Config.Gen gen = genByField.get(fieldName);
-          int at = i;
-          int row = i < rows.size() ? rows.get(i) : i;
-          values.set(
-              i,
-              DistinctRepair.settle(
-                  seen,
-                  values.get(i),
-                  missed.get(fieldName),
-                  attempt -> {
-                    // Named for the field and the attempt number — the names the streaming engine
-                    // redraws under, so both engines land on the same replacement.
-                    String stream = spec.name() + "." + fieldName + "#d" + attempt;
-                    List<Long> one = Instants.collect(dates.containsKey(fieldName));
-                    String drawn =
-                        oneRowValues(
-                            gen, Seekable.generator(config.seed(), stream, row), packs, config,
-                            nowMillis, baseDir, others,
-                            PerRow.Stream.oneRow(config.seed(), stream, row).withInstants(instants),
-                            null, one)
-                        .get(0);
-                    if (one != null) {
-                      dates.get(fieldName).set(at, Instants.only(one));
-                    }
-                    return drawn;
-                  },
-                  attempts ->
-                      new IllegalStateException(
-                          "<distinct> in sequence \""
-                              + spec.name()
-                              + "\": could not find a value for field \""
-                              + fieldName
-                              + "\" different from the others after "
-                              + attempts
-                              + " attempts — its source likely has too few distinct values.")));
+        int at = i;
+        if (!DistinctRepair.repeatsOnRow(
+            fields.stream().map(name -> produced.get(name).get(at)).toList())) {
+          continue;
+        }
+        List<SettledCells.Drawn> drawn =
+            DistinctRepair.settleRow(cells.stream().map(cell -> cell.apply(at)).toList());
+        for (int m = 0; m < fields.size(); m++) {
+          if (drawn.get(m) == null) {
+            continue;
+          }
+          produced.get(fields.get(m)).set(at, drawn.get(m).value());
+          if (dates.containsKey(fields.get(m))) {
+            dates.get(fields.get(m)).set(at, drawn.get(m).instant());
+          }
         }
       }
     }
@@ -3565,11 +3660,8 @@ public final class MemoryEngine {
     return out;
   }
 
-  /** A value list and the integer weights of the deck it is dealt from. */
-  private record Listed(List<String> values, long[] weights) {}
-
   /** The value list and the shares a column lays out, when its values are LISTED. */
-  private static Listed listedValues(
+  static Listed listedValues(
       Config.Gen gen, DataPacks packs, Config config, Path baseDir) {
     Listed listed = listedWeightedOrText(gen, packs, config, baseDir);
     if (listed != null) {

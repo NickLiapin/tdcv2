@@ -15,6 +15,7 @@
 //! divergence this file is meant to prevent.
 
 mod compute_check;
+mod distinct_shares;
 mod dynamic_params;
 mod expr_reads;
 mod list_names;
@@ -931,6 +932,10 @@ impl Validator {
         // does.
         if let Some(env) = env.filter(|_| !crate::errors::has_errors(&self.diagnostics)) {
             self.check_uniq_groups_fit(document, env);
+            let inject = env.attr_value("inject").unwrap_or(DEFAULT_INJECT);
+            for found in distinct_shares::check(env, inject) {
+                self.warn("TDC345", found.message, found.hint, found.group.pos);
+            }
         }
     }
 

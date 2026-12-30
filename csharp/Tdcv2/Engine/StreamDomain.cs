@@ -91,17 +91,20 @@ internal sealed record Domain(
     }
 
     /// <summary>
-    /// The deck a layout over this domain is dealt from: in windows, or whole-run inside a uniq.
+    /// The deck a layout over this domain is dealt from: in windows, whole-run inside a uniq, or
+    /// together with the other members of a <c>&lt;distinct&gt;</c> (<paramref name="joint"/>).
     /// </summary>
     /// <remarks>
     /// Weights that cannot be dealt are refused here, not at the first row. A whole-run deck itself
     /// waits: how many rows it holds may be known only once every column above this one is settled.
     /// </remarks>
-    internal Func<Deck> DeckOf(double[] weights, string seed, string streamId)
+    internal Func<Deck> DeckOf(
+        double[] weights, string seed, string streamId, JointDecks? joint = null)
     {
         if (!WholeRun)
         {
-            Deck windowed = Deck.Of(weights, Permute.Key(seed, streamId));
+            Deck windowed =
+                joint?.Of(seed, streamId) ?? Deck.Of(weights, Permute.Key(seed, streamId));
             return () => windowed;
         }
 

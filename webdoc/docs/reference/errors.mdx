@@ -383,6 +383,7 @@ have them: they compile a config into a model that has no place to put such a `<
 | `TDC342` | The config names the streaming engine, and that engine cannot build one of its columns | Leave `engine=` out, and the run picks an engine that can build every column |
 | `TDC343` | A `<distinct>` inside a `<sequence>` holds a `<gen>` without a `name=`, or stands around `<gen if="…">` branches | `<distinct>` finds the values of a row by the names of their fields. Name every `<gen>` in it; take it away from around branches, where one branch writes the row |
 | `TDC344` | `<`, `>`, `<=` or `>=` compares something that has no order | Numbers can be compared, and [dates written year first](comparison.mdx#dates). The message says which side is neither: a column that prints dates like `11/25/2034`, a date without quotes, or a word. Give the column `format="YYYY-MM-DD"`, or put the date in quotes |
+| `TDC345` | A `<distinct>` cannot keep the shares its members write | A warning: the values still differ in every row. Either one text is asked for on more than 100% of the rows between the members, or a member that stands on some of the rows (`parent=`, `if=`, a `<switch>`) shares a text with one that stands on all of them. See [When a share can't be kept](../guides/distinct.mdx#when-a-share-cant-be-kept) |
 
 ## See also
 

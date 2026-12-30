@@ -59,17 +59,17 @@ immediately:
 `tdcv2 case.tdc (8 rows)`
 
 ```
+Cough, Headache
+Fever, Fever
+Nausea, Cough
+Headache, Nausea
+Headache, Cough
 Nausea, Headache
-Headache, Headache
-Fever, Cough
-Nausea, Nausea
-Headache, Fever
-Cough, Nausea
-Cough, Fever
-Fever, Cough
+Cough, Cough
+Headache, Nausea
 ```
 
-Rows 2 and 4 are `Headache, Headache` and `Nausea, Nausea` — not a patient with two
+Rows 2 and 7 are `Fever, Fever` and `Cough, Cough` — not a patient with two
 complaints, but a patient with one complaint written down twice.
 
 **The fix.** Wrap both fields in `<distinct>` — everything else stays the same,
@@ -87,20 +87,20 @@ even the `seed`:
 `tdcv2 case.tdc (8 rows)`
 
 ```
-Nausea, Headache
+Cough, Headache
+Fever, Cough
+Nausea, Fever
 Headache, Nausea
-Fever, Cough
-Nausea, Cough
-Headache, Fever
+Headache, Cough
+Nausea, Headache
 Cough, Nausea
-Cough, Fever
-Fever, Cough
+Headache, Cough
 ```
 
-The rows that had no clash are **byte-for-byte the same** — the engine left them
-alone. The two collisions were repaired: `Headache, Headache` became `Headache,
-Nausea`, and `Nausea, Nausea` became `Nausea, Cough`. Only the second field was redrawn, and only where
-it had to be; order and `seed` are untouched.
+No row holds one symptom twice now. Row 2 traded its second `Fever` for the `Cough` of row 3, and
+row 7 traded its second `Cough` for the `Nausea` of row 8. The other rows are **byte-for-byte the
+same**. A trade creates no new values, so the second column holds each symptom exactly as many times
+as before.
 
 ### Two levels
 
@@ -162,16 +162,19 @@ Now the birth country and the residence country in a single row never match.
 
 ### How it works, and the details
 
-The engine generates the fields as usual; if two values inside a group collide in a
-row, it **redraws** the one written **later** with the generator's next value until they differ.
-Determinism is preserved — the redraws happen in a fixed order, so the output for a
-given `seed` doesn't change. It works the same in the in-memory engine and in
-streaming.
+Members that take their values from a list (a `text` list, a data pack, a file, the cases of a
+[`<mix>`](mix.md#top)) are **dealt together**. Where one row would get the same text twice, it trades a
+value with a row nearby. A trade only moves values, so every
+[`percent`](../generators/text.md#top) stays exact in every member.
+
+A member that holds no share, such as a number, a date, or a pattern, is **drawn again** until it
+differs. Beside a list, it is the one that gives way. The output for a given `seed` doesn't change,
+in the in-memory engine and in streaming alike.
 
 Details worth knowing:
 
 - **Values are compared, not sources.** If two fields read from different files but
-  happen to produce the same word, `<distinct>` still redraws.
+  happen to produce the same word, `<distinct>` still keeps them apart.
 - **Groups are independent.** A `<distinct>` for first and middle names and a
   separate one for something else don't interfere with each other; you can have as
   many as you like.
@@ -185,9 +188,12 @@ Details worth knowing:
 - **A list that's too short fails cleanly.** If a list has fewer distinct values
   than the number of fields that must differ (say, one word for two fields), TDC
   raises a clear error instead of looping forever.
-- **A fixed value goes first.** A [`<switch>`](switch.md#top) whose cases are plain text gives
-  the same value every time, so there is nothing to redraw in it. Write it before the member
-  that can change; written after, a collision stops the run with the same error.
+- **A member with one value keeps it.** A [`<switch>`](switch.md#top) whose cases are plain text gives
+  the same value every time. The other members make way for it, wherever it is written.
+- **Two configs can't keep every share.** One text is asked for on more than 100% of the rows between
+  the members, or a member under `parent=` stands beside one without it. The values still differ in
+  every row, and `check` warns with `TDC345`. See
+  [When a share can't be kept](../guides/distinct.md#when-a-share-cant-be-kept).
 - **At the `<env>` level the group takes single-value sequences only** — a plain
   `<gen>`, a [`<mix>`](mix.md#top) or a [`<switch>`](switch.md#top). A compound (multi-field)
   sequence there is rejected with error `TDC129`.

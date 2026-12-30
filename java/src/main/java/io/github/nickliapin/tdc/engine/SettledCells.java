@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.engine;
 
+import io.github.nickliapin.tdc.sequence.DistinctRepair;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -28,7 +29,8 @@ final class SettledCells {
    * @param separator what joins it when it is a list; null for a single value
    * @param instant the date it was printed from; null for a text
    */
-  record Drawn(String value, String separator, Long instant) {}
+  record Drawn(String value, String separator, Long instant)
+      implements DistinctRepair.HasValue {}
 
   /**
    * Which row each cell of a {@code <uniq>} member came from, once its group moved them: a row not

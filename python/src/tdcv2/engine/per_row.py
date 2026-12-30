@@ -329,13 +329,15 @@ def layout_deck(run: _Run, count: int, weights: Sequence[int], draws: tuple[str,
     """The deck a layout over ``count`` positions deals from, read at the positions.
 
     Windowed everywhere but inside a uniq; there, whole-run over the positions (see
-    :func:`deals_whole_run`). A listed column, a ``<mix>`` and a number's length groups take
-    their deck from here, so each has one road whichever kind it gets.
+    :func:`deals_whole_run`). A member of a ``<distinct>`` may be dealt together with its fellows
+    (``run.joint_decks``). A listed column, a ``<mix>`` and a number's length groups take their
+    deck from here, so each has one road whichever kind it gets.
     """
     seed, stream_id = draws
     if deals_whole_run(run, count):
         return deck.deck_for_whole_run(count, weights, seed, stream_id)
-    return deck.deck_of(weights, permute.key(seed, stream_id))
+    joint = run.joint_decks.get(stream_id)
+    return deck.deck_of(weights, permute.key(seed, stream_id)) if joint is None else joint
 
 
 def exact_text_layout(

@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongToIntFunction;
 
 /**
  * Decks — how every exact share in TDC is laid out over rows. The port of the reference's
@@ -78,10 +79,30 @@ public final class Deck {
 
   private final Shape shape;
   private final int key;
+  /** The card of a row, when the deck is dealt together with others ({@link JointDeal}). */
+  private final LongToIntFunction dealt;
 
   private Deck(Shape shape, int key) {
+    this(shape, key, null);
+  }
+
+  private Deck(Shape shape, int key, LongToIntFunction dealt) {
     this.shape = shape;
     this.key = key;
+    this.dealt = dealt;
+  }
+
+  /** This deck with its cards given out by {@code dealt}, {@code times} windows being one. */
+  Deck dealtAs(int times, LongToIntFunction dealt) {
+    Shape all = shape;
+    if (times > 1) {
+      int[] q = Arrays.stream(shape.q()).map(cards -> cards * times).toArray();
+      all =
+          new Shape(
+              shape.a(), shape.sum(), shape.window() * times, q, shape.lo(), shape.hi(),
+              shape.even());
+    }
+    return new Deck(all, key, dealt);
   }
 
   /** The fixed shape for these weights. Throws when no weight is positive. */
@@ -185,7 +206,7 @@ public final class Deck {
     return seats;
   }
 
-  private static long gcd(long x, long y) {
+  static long gcd(long x, long y) {
     long p = x;
     long r = y;
     while (r != 0) {
@@ -291,7 +312,7 @@ public final class Deck {
 
   /** The value row {@code idx} is dealt. */
   public int categoryAt(long idx) {
-    return valueOfSlot(slotAt(idx));
+    return dealt != null ? dealt.applyAsInt(idx) : valueOfSlot(slotAt(idx));
   }
 
   /**

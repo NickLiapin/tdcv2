@@ -1217,6 +1217,12 @@ public sealed partial class Validator
         if (env is not null && !Diagnostic.HasErrors(_diagnostics))
         {
             CheckUniqGroupsFit(document, env);
+            string inject =
+                Attributes(env.attr()).GetValueOrDefault("inject") ?? ConfigBuilder.DefaultInject;
+            foreach (DistinctGroups.Problem p in DistinctGroups.Check(env, inject))
+            {
+                Warn("TDC345", p.Message, p.Hint, Line(p.Group), Column(p.Group));
+            }
         }
     }
 

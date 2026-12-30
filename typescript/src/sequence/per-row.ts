@@ -354,7 +354,8 @@ export function dealsWholeRun(ctx: SequenceBuildContext, count: number): boolean
  * The deck a layout over `count` positions deals from, read at the positions.
  *
  * Windowed everywhere but inside a uniq; there, whole-run over the positions
- * (see `dealsWholeRun`). A listed column, a `<mix>` and a number's length groups
+ * (see `dealsWholeRun`). A member of a `<distinct>` may be dealt together with its
+ * fellows (`ctx.jointDecks`). A listed column, a `<mix>` and a number's length groups
  * take their deck from here, so each has one road whichever kind it gets. Three
  * layouts stay windowed even inside a uniq: a weighted choice inside an
  * advanced_regex, whose rows are known only as the pattern is walked, and repeat
@@ -366,9 +367,12 @@ export function layoutDeck(
   weights: readonly number[],
   draws: { seed: string; streamId: string },
 ): Deck {
-  return dealsWholeRun(ctx, count)
-    ? deckForWholeRun(count, weights, draws.seed, draws.streamId)
-    : deckOf(weights, permuteKey(draws.seed, draws.streamId));
+  if (dealsWholeRun(ctx, count)) {
+    return deckForWholeRun(count, weights, draws.seed, draws.streamId);
+  }
+  return (
+    ctx.jointDecks?.get(draws.streamId) ?? deckOf(weights, permuteKey(draws.seed, draws.streamId))
+  );
 }
 
 /**

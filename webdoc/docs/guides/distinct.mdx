@@ -52,17 +52,17 @@ so the collisions show up right away:
 ```
 
 <Terminal title="tdcv2 case.tdc (8 rows)">
-{`Nausea, Headache
-Headache, Headache
-Fever, Cough
-Nausea, Nausea
-Headache, Fever
-Cough, Nausea
-Cough, Fever
-Fever, Cough`}
+{`Cough, Headache
+Fever, Fever
+Nausea, Cough
+Headache, Nausea
+Headache, Cough
+Nausea, Headache
+Cough, Cough
+Headache, Nausea`}
 </Terminal>
 
-Rows 2 and 4 are `Headache, Headache` and `Nausea, Nausea` — not a patient with two
+Rows 2 and 7 are `Fever, Fever` and `Cough, Cough` — not a patient with two
 complaints, but a patient with one complaint written down twice.
 
 ## The fix: wrap the fields
@@ -80,20 +80,20 @@ generators, same list, even the same `seed`:
 ```
 
 <Terminal title="tdcv2 case.tdc (8 rows)">
-{`Nausea, Headache
-Headache, Nausea
+{`Cough, Headache
 Fever, Cough
-Nausea, Cough
-Headache, Fever
+Nausea, Fever
+Headache, Nausea
+Headache, Cough
+Nausea, Headache
 Cough, Nausea
-Cough, Fever
-Fever, Cough`}
+Headache, Cough`}
 </Terminal>
 
-**The payoff.** The rows that had no collision are **byte-for-byte the same** — the
-engine left them alone. Only the two collisions were repaired: `Headache, Headache`
-became `Headache, Nausea`, and `Nausea, Nausea` became `Nausea, Cough`. Only the second
-field was redrawn, and only where it had to be. Order and `seed` are preserved.
+**The payoff.** No row holds one symptom twice now. Row 2 traded its second `Fever` for the `Cough` of row 3, and
+row 7 traded its second `Cough` for the `Nausea` of row 8. The other rows are **byte-for-byte the
+same**. A trade creates no new values, so the second column holds each symptom exactly as many times
+as before.
 
 ## Two levels
 
@@ -164,14 +164,31 @@ birth country and the country of residence never match.
 
 ## How it works
 
-The engine generates the fields as usual. If two values inside a group collide in a
-row, it **redraws** the one written later in the group with the generator's next value, and
-keeps going until they differ. The one written earlier is never touched, so if one member can
-give only a single value on some row — a [`<switch>`](../constructs/switch.mdx) branch with a
-literal, a list of one word — write that member first. Written last, it has nothing to redraw,
-and the run stops with the error shown [below](#too-few-values-fails-cleanly). Determinism is preserved: the redraws run in a fixed order, so the output
-for a given `seed` doesn't change. It works the same in the in-memory engine and in
-streaming mode — see [Large outputs](large-outputs.mdx).
+Members that take their values from a list are **dealt together**: a `text` list, a
+[data pack](../data-packs/overview.mdx), a file, the cases of a [`<mix>`](../constructs/mix.mdx).
+Where one row would get the same text twice, it trades a value with a row nearby. A trade only moves
+values, so every [`percent`](../generators/text.mdx) stays exact in every member, and so do the
+weights of a pack:
+
+```xml
+<sequence name="Case">
+    <distinct>
+        <gen name="A" type="text" value="Fever,Cough,Headache" percent="50,30,20"/>
+        <gen name="B" type="text" value="Fever,Cough,Headache" percent="50,30,20"/>
+    </distinct>
+</sequence>
+```
+
+Over 1,000 rows each column holds 500 `Fever`, 300 `Cough`, and 200 `Headache`, and no row holds one of
+them twice.
+
+A member that holds no share, such as a number, a date, or a pattern, is **drawn again** until it
+differs. Beside a list, it is the one that gives way. A member that can print one value only, such as a
+[`<switch>`](../constructs/switch.mdx) branch with plain text, keeps it, and the others make way. You
+don't have to think about the order in which you write the members.
+
+The output for a given `seed` doesn't change. It is the same in the in-memory engine and in streaming
+mode — see [Large outputs](large-outputs.mdx).
 
 ## Details and gotchas
 
@@ -181,7 +198,7 @@ A few rules worth keeping in mind:
 
 `<distinct>` looks at the produced **string**, not where it came from. If two
 fields read from different files but happen to emit the same word, they still
-count as a collision and one gets redrawn.
+count as a collision, and the group keeps them apart.
 
 ### Groups are independent
 
@@ -212,6 +229,20 @@ each other.
 Only the direct children of a `<distinct>` group are constrained. Any field left
 outside the group is generated normally and is free to repeat a value that one of the
 distinct fields produced.
+
+### When a share can't be kept
+
+In two configs a share moves. The values still differ in every row, and
+[`check`](../reference/errors.mdx) warns with `TDC345`:
+
+- **A text with no room.** A row can hold a text once, so between the members the shares of one text may
+  add up to 100%. Ask for `Fever` on 60% of the rows in one member and on 50% in another, and one row in
+  ten has to break a share. The member written first keeps its own, and the other one is drawn again on
+  those rows.
+- **Members on different rows.** A member with [`parent`](hierarchical-dependencies.mdx) or `if=` stands
+  on some of the rows only, so it isn't dealt together with a member that stands on all of them. Where
+  the two meet, one is drawn again, and its share moves. Give both the same `parent=`, and both keep
+  their shares.
 
 ### Too few values fails cleanly
 
@@ -330,4 +361,4 @@ undone. For the vertical rule, see [Unique values](../constructs/unique-values.m
 - **[Sequences](../core-concepts/sequences.mdx)** — compound sequences and fields,
   the structures `<distinct>` operates on.
 - **[Determinism & proportions](../core-concepts/determinism.mdx)** — why a fixed
-  `seed` reproduces the same output, redraws and all.
+  `seed` reproduces the same output, and what an exact share means.

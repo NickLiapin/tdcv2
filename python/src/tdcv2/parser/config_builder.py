@@ -175,7 +175,7 @@ def _pool(node) -> PoolSpec:
     except ValueError:
         count = 0
 
-    sequences, uniq, distinct = _pool_body(node)
+    sequences, uniq, distinct = columns_of(node)
     return PoolSpec(
         name=attrs.get("name", ""),
         count=count,
@@ -192,7 +192,7 @@ def _row_pool(node) -> RowPoolSpec:
     than guessed at.
     """
     attrs = attributes(node.attr())
-    sequences, uniq, distinct = _pool_body(node)
+    sequences, uniq, distinct = columns_of(node)
     per = (attrs.get("per") or "").strip()
     renew = attrs.get("renew")
     # `renew=` first: with both written the validator refuses the pool (TDC322), and a refused
@@ -214,8 +214,9 @@ def _row_pool(node) -> RowPoolSpec:
     )
 
 
-def _pool_body(node) -> tuple[list[SequenceSpec], list[list[str]], list[list[str]]]:
-    """A pool's members and its ``<uniq>``/``<distinct>`` groups, in declaration order."""
+def columns_of(node) -> tuple[list[SequenceSpec], list[list[str]], list[list[str]]]:
+    """The columns of a pool, or of an ``<env>``, and its ``<uniq>``/``<distinct>`` groups, in
+    declaration order."""
     sequences: list[SequenceSpec] = []
     uniq: list[list[str]] = []
     distinct: list[list[str]] = []

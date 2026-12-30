@@ -50,7 +50,7 @@ export function buildMixSeq(
 
   const weights = percentWeights(mixSpec.attrs['percent'], cases.length);
   const dealt = dealtPartition(
-    deckOver(domain, weights, seed, streamId),
+    deckOver(domain, weights, seed, streamId, options.jointDecks),
     domain,
     cases.length,
     (card) => card,
@@ -78,6 +78,7 @@ export function buildMixSeq(
       ? { items: (i: number) => caseResolvers[dealt.partAt(i)]?.itemsAt(i) ?? [] }
       : {}),
     instantAt: (i) => caseResolvers[dealt.partAt(i)]?.instantAt(i),
+    pickAt: dealt.partAt,
   };
   if (flagName === undefined) return { sequence };
 

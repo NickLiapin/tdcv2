@@ -130,11 +130,18 @@ def counted_partition(
 
 
 def deck_over(
-    domain: Domain, weights: Sequence[int], seed: str, stream_id: str
+    domain: Domain,
+    weights: Sequence[int],
+    seed: str,
+    stream_id: str,
+    joint: Mapping[str, deck.Deck] | None = None,
 ) -> Callable[[], deck.Deck]:
-    """The deck a layout over ``domain`` is dealt from: in windows, or whole-run inside a uniq."""
+    """The deck a layout over ``domain`` is dealt from: in windows, whole-run inside a uniq, or
+    together with the other members of a ``<distinct>`` (``joint``)."""
     if not domain.whole_run:
-        windowed = deck.deck_of(weights, permute.key(seed, stream_id))
+        windowed = (joint or {}).get(stream_id) or deck.deck_of(
+            weights, permute.key(seed, stream_id)
+        )
         return lambda: windowed
     # Weights that cannot be dealt are refused here, not at the first row. The deck itself waits:
     # how many rows it holds may be known only once every column above this one is settled.

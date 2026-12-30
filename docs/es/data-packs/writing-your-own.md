@@ -395,7 +395,7 @@ Josué y Ladislao
 ```
 
 `Saúl y Esteban` está bien; `Saúl y Saúl` nunca aparece. Ante una coincidencia, el
-motor vuelve a extraer uno de los valores, y el determinismo por semilla se conserva.
+motor cambia uno de los valores, y el determinismo por semilla se conserva.
 Funciona tanto dentro de una [`<sequence>`](../core-concepts/sequences.md#top) (envolviendo
 `<gen>`) como dentro de `<env>` (envolviendo secuencias enteras).
 

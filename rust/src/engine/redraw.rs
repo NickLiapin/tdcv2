@@ -7,6 +7,7 @@
 //! parameter, a `${{Name}}` in a case — and it is the redrawn row's cells it has to read.
 
 use super::branch_derived;
+use super::distinct_shares::{keeping_pick, JointDecks};
 use super::dynamic_template;
 use super::memory::{self, Around, Beside, BesideRow, Env, Neighbours, SiblingScope, Siblings};
 use super::per_row::{self, Stream};
@@ -109,12 +110,21 @@ impl Cell<'_, '_> {
 
     /// One value of a whole sequence, whatever its shape: a generator, one with a literal glued to
     /// it, an `if=` branch, a `<mix>`, or the branch of a `<switch>` the row's subject selects — a
-    /// `<case is="p">` row comes back with another p value.
-    pub fn of_sequence(&self, spec: &SequenceSpec, columns: &dyn Beside) -> EngineResult<Drawn> {
+    /// `<case is="p">` row comes back with another p value. `pick` is the case, or the length group,
+    /// the row was dealt, when the redraw is to stay with it.
+    pub fn of_sequence(
+        &self,
+        spec: &SequenceSpec,
+        columns: &dyn Beside,
+        pick: Option<usize>,
+    ) -> EngineResult<Drawn> {
         let mut prng = self.generator();
         match &spec.source {
-            Source::Gen(gen) => self.of_sole_gen(gen, &mut prng),
-            Source::Mix(mix) => self.of_mix(mix, &mut prng, columns),
+            Source::Gen(gen) => self.of_sole_gen(&keeping_pick(gen, pick), &mut prng),
+            Source::Mix(mix) => match pick.and_then(|case| mix.cases.get(case)) {
+                Some(case) => self.of_case(case, &mut prng, columns),
+                None => self.of_mix(mix, &mut prng, columns),
+            },
             Source::Switch(sw) => match branch_on_row(sw, columns, self.row) {
                 Some((_, case)) => self.of_case(case, &mut prng, columns),
                 None => Ok(Drawn::default()),
@@ -122,7 +132,7 @@ impl Cell<'_, '_> {
             // A group takes one generator per member (TDC129), so there is one branch, and a row
             // that holds a value to redraw is a row it took.
             Source::Branches(branches, _) => match branches.first() {
-                Some(branch) => self.of_sole_gen(&branch.gen, &mut prng),
+                Some(branch) => self.of_sole_gen(&keeping_pick(&branch.gen, pick), &mut prng),
                 None => Ok(Drawn::default()),
             },
             Source::Items(items) => {
@@ -164,7 +174,8 @@ impl Cell<'_, '_> {
             return Ok(Drawn::default());
         }
         let weights = deck::percent_weights(mix.percent.as_deref(), mix.cases.len())?;
-        let dealt = per_row::layout_deck(None, 1, &weights, &per_row::layout_draws(None, 1, prng))?;
+        let draws = per_row::layout_draws(None, 1, prng);
+        let dealt = per_row::layout_deck(None, 1, &weights, &draws, &JointDecks::new())?;
         match mix.cases.get(dealt.category_at(0)) {
             Some(case) => self.of_case(case, prng, columns),
             None => Ok(Drawn::default()),

@@ -20,6 +20,7 @@
 
 use std::sync::Arc;
 
+use super::distinct_shares::JointDecks;
 use super::EngineResult;
 use crate::distribution::deck::{self, Deck};
 use crate::generators::repeat::LengthsAt;
@@ -315,16 +316,20 @@ pub fn deals_whole_run(stream: Option<&Stream>, count: usize) -> bool {
 /// The deck a layout over `count` positions deals from, read at the position itself.
 ///
 /// Windowed everywhere but inside a uniq; there, whole-run over the positions (see
-/// [`deals_whole_run`]). A listed column, a `<mix>` and a number's length groups take their deck
-/// from here, so each has one road whichever kind it gets.
+/// [`deals_whole_run`]). A member of a `<distinct>` may be dealt together with its fellows
+/// (`joint`). A listed column, a `<mix>` and a number's length groups take their deck from here, so
+/// each has one road whichever kind it gets.
 pub fn layout_deck(
     stream: Option<&Stream>,
     count: usize,
     weights: &Arc<[u64]>,
     draws: &Draws,
+    joint: &JointDecks,
 ) -> EngineResult<Deck> {
     if deals_whole_run(stream, count) {
         deck::deck_for_whole_run(count, weights, &draws.seed, &draws.id)
+    } else if let Some(deck) = joint.get(&draws.id) {
+        Ok(deck.clone())
     } else {
         deck::deck_with(weights, deck::permute_key(&draws.seed, &draws.id))
     }
@@ -342,11 +347,13 @@ pub fn exact_text_layout(
     count: usize,
     stream: Option<&Stream>,
     prng: &mut Sfc32,
+    joint: &JointDecks,
 ) -> EngineResult<Vec<String>> {
     if count == 0 {
         return Ok(Vec::new());
     }
-    let deck = layout_deck(stream, count, weights, &layout_draws(stream, count, prng))?;
+    let draws = layout_draws(stream, count, prng);
+    let deck = layout_deck(stream, count, weights, &draws, joint)?;
     Ok((0..count as u64)
         .map(|i| values.get(deck.category_at(i)).cloned().unwrap_or_default())
         .collect())

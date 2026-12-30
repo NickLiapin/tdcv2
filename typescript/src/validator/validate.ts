@@ -143,6 +143,7 @@ import { checkAttrInterpolation } from './interpolation.js';
 import { FIXTURE_TAGS, checkFixture } from './fixture.js';
 import { checkData } from './data-element.js';
 import { checkDataEntities } from './data-entities.js';
+import { checkDistinctShares } from './distinct-shares.js';
 import { checkUniqGroupsFit, checkWalkIsLongEnough, type ColumnSize } from './too-few.js';
 import { readEnvCount } from './env-count.js';
 import { checkEnvSeed } from './env-seed.js';
@@ -359,7 +360,10 @@ export function validate(tree: DocumentContext, options: ValidationOptions = {})
   checkDataEntities(tdc, diags);
 
   // Asked of a config that is right in every other way: it reads the columns as the run does.
-  if (envEl && !hasErrors(diags)) checkUniqGroupsFit(envEl, ctx.rows, diags);
+  if (envEl && !hasErrors(diags)) {
+    checkUniqGroupsFit(envEl, ctx.rows, diags);
+    checkDistinctShares(envEl, ctx.inject, diags);
+  }
 
   return { diagnostics: diags };
 }

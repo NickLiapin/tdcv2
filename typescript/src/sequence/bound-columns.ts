@@ -120,7 +120,7 @@ export function tiesOf(
 }
 
 /** Is what this generator makes decided by the row it stands on — see the top of this file? */
-function belongsToItsRow({ type, attrs }: GenSpec): boolean {
+export function belongsToItsRow({ type, attrs }: GenSpec): boolean {
   return (
     (type === 'file' && (attrs['row'] ?? '').trim() !== '') ||
     (WALKED.has(type) && attrs['order'] === 'sequential') ||

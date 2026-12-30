@@ -20,6 +20,7 @@ use std::sync::Arc;
 
 use super::branch_derived;
 use super::date_keeper::{DateKeeper, FieldDates};
+use super::distinct_shares::{self, JointDecks, Picks, Stands};
 use super::drawn_values::{drawn_gen, drawn_name, is_kept_beside};
 use super::dynamic_template;
 use super::pack_generator;
@@ -58,7 +59,9 @@ use crate::sequence::cell_notes::CellNotes;
 use crate::sequence::composed::{
     composes_own_value, is_scalar, named_fields, uniq_fields, uniq_needs_column,
 };
-use crate::sequence::distinct_repair::{cell_gens, settle, MissingText};
+use crate::sequence::distinct_repair::{
+    cell_gens, repeats_on_row, settle_row, Firmness, MissingText, RowCell,
+};
 use crate::sequence::instants::{self, PoolDates};
 use crate::sequence::list_items::{
     self, branches_hold_list, list_separator, sole_item, sole_part, Cuts, Separator,
@@ -164,6 +167,8 @@ pub struct Env<'a> {
     /// The columns that are lists, and the per-row pools built so far — what the list
     /// functions of an expression read, and what an `each` over a per-row pool walks.
     lists: RefCell<row_pool::Lists>,
+    /// The decks a `<distinct>` deals together, by stream (see [`distinct_shares`]).
+    pub(super) joint_decks: RefCell<JointDecks>,
 }
 
 impl<'a> Env<'a> {
@@ -202,6 +207,7 @@ impl<'a> Env<'a> {
                 !super::http_uniq::sequences(config).is_empty(),
             ),
             lists: RefCell::new(row_pool::Lists::default()),
+            joint_decks: RefCell::default(),
         }
     }
 
@@ -358,7 +364,7 @@ impl Siblings for Env<'_> {
 }
 
 /// A listed column's values and the integer weights of the deck it is dealt from.
-pub(super) type Listed = (Vec<String>, Arc<[u64]>);
+pub(crate) type Listed = (Vec<String>, Arc<[u64]>);
 
 /// Where a per-row expression reads the columns beside it.
 ///
@@ -1632,6 +1638,12 @@ pub(super) fn build_columns_into(
         }
     }
 
+    // One row built on its own is dealt by a draw, not from the column's deck.
+    if !(one_row && count == 1) {
+        env.joint_decks
+            .replace(distinct_shares::joint_decks_of(specs, env)?);
+    }
+
     // Pools first, and off a DERIVED seed. A pool must be invisible to every
     // column it does not feed: adding one leaves the ids, the ages and the names
     // exactly where they were, so an old snapshot still matches.
@@ -1648,7 +1660,7 @@ pub(super) fn build_columns_into(
     // group's tag and a column reads only what is declared above it, so "after the last
     // member" is early enough for every reader. Both draw from keyed streams, so settling
     // earlier moves no other column.
-    let mut groups = PendingGroups::of(env.config);
+    let mut groups = PendingGroups::of(env.config, one_row);
     for (index, &spec) in specs.iter().enumerate() {
         groups.settle(env, &mut columns, count, index)?;
         // Everything published so far, kept only if an expression somewhere can name it.
@@ -2038,9 +2050,9 @@ pub(super) fn build_columns_into(
 
                 let fields: Vec<&Field> = named_fields(items).collect();
                 if !spec.distinct_groups.is_empty() {
-                    let seed = &env.config.seed;
+                    let stream = column_stream(&spec.name);
                     let kept = &mut dates.fields;
-                    enforce_distinct(spec, &fields, &mut produced, seed, env, &rows, kept)?;
+                    enforce_distinct(spec, &fields, &mut produced, &stream, env, kept)?;
                 }
                 // The fields alone: a constant has nothing to rearrange, and every row holding it
                 // takes no combination away.
@@ -2109,9 +2121,9 @@ pub(super) fn build_columns_into(
                 // Both run over FINISHED fields: a group's members must all
                 // exist before the constraint between them means anything.
                 if !spec.distinct_groups.is_empty() {
-                    let seed = &env.config.seed;
+                    let stream = column_stream(&spec.name);
                     let kept = &mut dates.fields;
-                    enforce_distinct(spec, &fields, &mut produced, seed, env, &rows, kept)?;
+                    enforce_distinct(spec, &fields, &mut produced, &stream, env, kept)?;
                 }
                 if spec.uniq {
                     enforce_uniq_redrawing(
@@ -2224,10 +2236,11 @@ struct PendingGroups {
     position: BTreeMap<String, usize>,
     distinct: Vec<Vec<String>>,
     uniq: Vec<Vec<String>>,
+    one_row: bool,
 }
 
 impl PendingGroups {
-    fn of(config: &Config) -> Self {
+    fn of(config: &Config, one_row: bool) -> Self {
         Self {
             position: config
                 .sequences
@@ -2237,6 +2250,7 @@ impl PendingGroups {
                 .collect(),
             distinct: config.env_distinct_groups.clone(),
             uniq: config.env_uniq_groups.clone(),
+            one_row,
         }
     }
 
@@ -2266,7 +2280,7 @@ impl PendingGroups {
             columns.remove(&drawn_name(name));
         }
         if !distinct.is_empty() {
-            enforce_env_distinct(env, columns, count, &distinct)?;
+            enforce_env_distinct(env, columns, count, &distinct, self.one_row)?;
         }
         if !uniq.is_empty() {
             enforce_env_uniq(env, columns, count, &uniq)?;
@@ -2285,71 +2299,109 @@ impl PendingGroups {
 /// How many independent redraws before a `uniq=` config is declared impossible.
 const UNIQ_REDRAW_ATTEMPTS: usize = 8;
 
+/// One field of a `<distinct>` inside a sequence.
+struct DistinctField<'f> {
+    /// Its place among the fields built.
+    slot: usize,
+    field: &'f Field,
+    id: String,
+    missed: MissingText,
+    firmness: Firmness,
+    picks: Picks,
+}
+
 /// `<distinct>` — fields inside one group must differ from each other within a row.
 ///
-/// Redraw on collision, field by field, in declaration order. A person's city of
-/// birth and city of residence come from the same list and are usually
+/// A person's city of birth and city of residence come from the same list and are usually
 /// different; without this they coincide about as often as the list is short.
 ///
-/// Every attempt has a stream of its own, named for the field and the attempt number and keyed by
-/// `seed` — the run's, or a pack body's own. The streaming engines redraw under the same names,
-/// so every engine lands on the same replacement. `rows` are the absolute rows of the positions,
-/// empty when the two are the same. What counts as a collision, and when to give up, is
-/// [`distinct_repair`](crate::sequence::distinct_repair)'s.
+/// Fields dealt from decks were dealt together already ([`distinct_shares`]); a row that still
+/// repeats a value is settled by [`settle_row`]. Every attempt has a stream of its own, named for
+/// the field and the attempt number and keyed by the seed of `stream` — the run's, or a pack body's
+/// own. The streaming engines redraw under the same names, so every engine lands on the same
+/// replacement.
 fn enforce_distinct(
     spec: &SequenceSpec,
     fields: &[&Field],
     produced: &mut [(String, Vec<String>)],
-    seed: &str,
+    // The sequence's: the rows its fields were built over, and how.
+    stream: &per_row::Stream,
     env: &Env,
-    rows: &[usize],
     // The dates behind the fields measured from: a field drawn again takes the new draw's.
     dates: &mut FieldDates,
 ) -> EngineResult<()> {
     for group in &spec.distinct_groups {
-        let mut members: Vec<(usize, &Field, MissingText)> = Vec::new();
+        let mut members: Vec<DistinctField> = Vec::new();
         for name in group {
             let slot = produced.iter().position(|(n, _)| n == name);
             let field = fields.iter().find(|f| f.name == *name);
             if let (Some(slot), Some(field)) = (slot, field) {
-                members.push((slot, field, MissingText::of([&field.gen])?));
+                let id = format!("{}.{name}", spec.name);
+                let pick = distinct_shares::pick_deck_of_gen(&field.gen, &id)?;
+                let built = produced[slot].1.len();
+                members.push(DistinctField {
+                    slot,
+                    field,
+                    missed: MissingText::of([&field.gen])?,
+                    firmness: distinct_shares::firmness_of_gen(&field.gen, env)?,
+                    picks: Picks::of(pick, built, stream, &env.joint_decks.borrow())?,
+                    id,
+                });
             }
         }
         if members.len() < 2 {
             continue;
         }
 
-        for i in 0..produced[members[0].0].1.len() {
-            let row = rows.get(i).copied().unwrap_or(i);
-            let mut seen: Vec<String> = Vec::new();
-            for (slot, field, missed) in &members {
-                let drawn = std::mem::take(&mut produced[*slot].1[i]);
-                let redraw = |attempt: usize| {
-                    let cell = Cell {
-                        seed,
-                        stream_id: &format!("{}.{}#d{attempt}", spec.name, field.name),
-                        row,
-                        env,
-                        siblings: env,
-                    };
-                    let mut own = Vec::new();
-                    let value = cell
-                        .of_gen(&field.gen, &mut cell.generator(), Some(&mut own))?
-                        .0;
-                    if let Some(kept) = dates.get_mut(&field.name) {
-                        kept[i] = instants::only(&own);
-                    }
-                    Ok(value)
+        for i in 0..produced[members[0].slot].1.len() {
+            let texts = members.iter().map(|m| Some(produced[m.slot].1[i].as_str()));
+            if !repeats_on_row(&texts.collect::<Vec<_>>()) {
+                continue;
+            }
+            let cells: Vec<RowCell> = members
+                .iter()
+                .map(|m| RowCell {
+                    value: &produced[m.slot].1[i],
+                    firmness: m.firmness,
+                    missed: &m.missed,
+                })
+                .collect();
+            let redraw = |m: usize, attempt: usize, keep: bool| {
+                let member = &members[m];
+                let cell = Cell {
+                    seed: &stream.seed,
+                    stream_id: &format!("{}#d{attempt}", member.id),
+                    row: stream.row_at(i),
+                    env,
+                    siblings: env,
                 };
-                let refuse = |attempts: usize| {
-                    EngineError::Invalid(format!(
-                        "<distinct> in sequence \"{}\": could not find a value for field \"{}\" \
-                         different from the others after {attempts} attempts — its source likely \
-                         has too few distinct values.",
-                        spec.name, field.name
-                    ))
+                let pick = member.picks.at(i).filter(|_| keep);
+                let gen = distinct_shares::keeping_pick(&member.field.gen, pick);
+                let mut own = Vec::new();
+                let (value, _) = cell.of_gen(&gen, &mut cell.generator(), Some(&mut own))?;
+                Ok(Drawn {
+                    value,
+                    instant: instants::only(&own),
+                    ..Drawn::default()
+                })
+            };
+            let refuse = |m: usize, attempts: usize| {
+                EngineError::Invalid(format!(
+                    "<distinct> in sequence \"{}\": could not find a value for field \"{}\" \
+                     different from the others after {attempts} attempts — its source likely \
+                     has too few distinct values.",
+                    spec.name, members[m].field.name
+                ))
+            };
+            let settled = settle_row(&cells, redraw, refuse)?;
+            for (member, again) in members.iter().zip(settled) {
+                let Some(again) = again else {
+                    continue;
                 };
-                produced[*slot].1[i] = settle(&mut seen, drawn, missed, redraw, refuse)?;
+                produced[member.slot].1[i] = again.value;
+                if let Some(kept) = dates.get_mut(&member.field.name) {
+                    kept[i] = again.instant;
+                }
             }
         }
     }
@@ -2552,86 +2604,142 @@ fn uniq_signature(produced: &[(String, Vec<String>)]) -> String {
         .join("|")
 }
 
+/// One sequence of a `<distinct>` around sequences.
+struct DistinctMember<'c> {
+    spec: &'c SequenceSpec,
+    values: Vec<Option<String>>,
+    /// The number of each row among the rows the member has.
+    places: Vec<Option<usize>>,
+    missed: MissingText,
+    stands: Stands,
+    picks: Picks,
+    /// Each row drawn again.
+    redrawn: Vec<(usize, Drawn)>,
+}
+
+impl<'c> DistinctMember<'c> {
+    fn of(
+        spec: &'c SequenceSpec,
+        column: &[Option<String>],
+        read: bool,
+        env: &Env,
+        one_row: bool,
+    ) -> EngineResult<Self> {
+        let mut filled = 0;
+        let places = column.iter().map(|value| {
+            value.as_ref()?;
+            filled += 1;
+            Some(filled - 1)
+        });
+        let places = places.collect();
+        let mut stream = per_row::Stream::new(&env.config.seed, &spec.name)
+            .dealt_whole_run(distinct_shares::in_uniq_group(env.config, &spec.name));
+        stream.one_row = one_row;
+        let pick = distinct_shares::pick_deck_of(spec)?;
+        Ok(Self {
+            spec,
+            values: column.to_vec(),
+            places,
+            missed: MissingText::of(cell_gens(spec))?,
+            stands: Stands::of(spec, read, env)?,
+            picks: Picks::of(pick, filled, &stream, &env.joint_decks.borrow())?,
+            redrawn: Vec::new(),
+        })
+    }
+
+    /// The case, or the length group, row `i` was dealt.
+    fn pick(&self, i: usize) -> Option<usize> {
+        self.picks.at(self.places[i]?)
+    }
+}
+
 /// Env-level `<distinct>`: the wrapped sequences differ from each other on every
 /// row.
+///
+/// Members dealt from decks were dealt together already ([`distinct_shares`]); a row that still
+/// repeats a value is settled by [`settle_row`].
 fn enforce_env_distinct(
     env: &Env,
     columns: &mut BTreeMap<String, Vec<Option<String>>>,
     count: usize,
     groups: &[Vec<String>],
+    one_row: bool,
 ) -> EngineResult<()> {
+    let config = env.config;
     for group in groups {
-        let members = scalar_members(group, env.config, columns);
+        let fellows: Vec<&SequenceSpec> = group.iter().filter_map(|n| config.sequence(n)).collect();
+        let read = distinct_shares::read_by_fellows(&fellows, config.inject.as_deref());
+        // Settled beside the columns rather than in them: a redraw that reads a fellow member
+        // reads it as it was drawn, as the first draw did.
+        let mut members = Vec::new();
+        for name in scalar_members(group, config, columns) {
+            if let (Some(spec), Some(column)) = (config.sequence(&name), columns.get(&name)) {
+                let read = read.contains(&name);
+                members.push(DistinctMember::of(spec, column, read, env, one_row)?);
+            }
+        }
         if members.len() < 2 {
             continue;
         }
 
-        // Repaired beside the columns rather than in them: a redraw that reads a fellow member
-        // reads it as it was drawn, as the first draw did.
-        let mut repaired: Vec<Vec<Option<String>>> = members
-            .iter()
-            .map(|name| columns.get(name).cloned().unwrap_or_default())
-            .collect();
-        let mut missed = Vec::with_capacity(members.len());
-        for name in &members {
-            let gens = env.config.sequence(name).map_or_else(Vec::new, cell_gens);
-            missed.push(MissingText::of(gens)?);
-        }
-        // Each member's rows drawn again.
-        let mut redrawn: Vec<Vec<(usize, Drawn)>> = vec![Vec::new(); members.len()];
         for i in 0..count {
-            let mut seen: Vec<String> = Vec::new();
-            for (m, name) in members.iter().enumerate() {
-                // A row the member's parent filtered out holds nothing to repair.
-                let (Some(spec), Some(Some(drawn))) =
-                    (env.config.sequence(name), repaired[m].get(i).cloned())
-                else {
-                    continue;
+            let texts = members.iter().map(|m| m.values[i].as_deref());
+            if !repeats_on_row(&texts.collect::<Vec<_>>()) {
+                continue;
+            }
+            let subject = |on: &str| cell_text(columns, on, i).unwrap_or_default();
+            let cells: Vec<RowCell> = members
+                .iter()
+                .map(|m| RowCell {
+                    // A row the member's parent filtered out holds nothing to settle.
+                    value: m.values[i].as_deref().unwrap_or_default(),
+                    firmness: m.stands.at(m.pick(i), subject),
+                    missed: &m.missed,
+                })
+                .collect();
+            let redraw = |m: usize, attempt: usize, keep: bool| {
+                let member = &members[m];
+                // Named for the sequence and the attempt, exactly as the streaming engine
+                // names it, so the replacement is the same value on both engines.
+                let cell = Cell {
+                    seed: &config.seed,
+                    stream_id: &format!("{}#ed{attempt}", member.spec.name),
+                    row: i,
+                    env,
+                    siblings: env,
                 };
-                let mut last = None;
-                let redraw = |attempt: usize| {
-                    // Named for the sequence and the attempt, exactly as the streaming engine
-                    // names it, so the replacement is the same value on both engines.
-                    let cell = Cell {
-                        seed: &env.config.seed,
-                        stream_id: &format!("{name}#ed{attempt}"),
-                        row: i,
-                        env,
-                        siblings: env,
-                    };
-                    let mut drawn = cell.of_sequence(spec, columns)?;
-                    let value = std::mem::take(&mut drawn.value);
-                    last = Some(drawn);
-                    Ok(value)
-                };
-                let refuse = |attempts: usize| {
-                    EngineError::Invalid(format!(
-                        "<distinct> across sequences: could not find a value for sequence \
-                         \"{name}\" different from the others after {attempts} attempts — its \
-                         source likely has too few distinct values."
-                    ))
-                };
-                repaired[m][i] = Some(settle(&mut seen, drawn, &missed[m], redraw, refuse)?);
-                if let Some(drawn) = last {
-                    redrawn[m].push((i, drawn));
+                cell.of_sequence(member.spec, columns, member.pick(i).filter(|_| keep))
+            };
+            let refuse = |m: usize, attempts: usize| {
+                EngineError::Invalid(format!(
+                    "<distinct> across sequences: could not find a value for sequence \
+                     \"{}\" different from the others after {attempts} attempts — its \
+                     source likely has too few distinct values.",
+                    members[m].spec.name
+                ))
+            };
+            let settled = settle_row(&cells, redraw, refuse)?;
+            for (member, again) in members.iter_mut().zip(settled) {
+                if let Some(again) = again {
+                    member.values[i] = Some(again.value.clone());
+                    member.redrawn.push((i, again));
                 }
             }
         }
-        for ((name, values), again) in members.into_iter().zip(repaired).zip(redrawn) {
-            if let Some(kept) = env.instants_of(&name) {
+        for member in members {
+            let name = &member.spec.name;
+            if let Some(kept) = env.instants_of(name) {
                 let mut kept = kept.to_vec();
-                for (row, drawn) in &again {
+                for (row, drawn) in &member.redrawn {
                     kept[*row] = drawn.instant;
                 }
-                env.keep_instants(&name, kept);
+                env.keep_instants(name, kept);
             }
-            let before = env.lists.borrow().cuts(&name).cloned();
-            let joined = again.into_iter().map(|(row, drawn)| (row, drawn.separator));
-            env.keep_cuts(
-                &name,
-                before.map(|cuts| cuts.redrawn(count, joined.collect())),
-            );
-            columns.insert(name, values);
+            let before = env.lists.borrow().cuts(name).cloned();
+            let joined = member.redrawn.into_iter();
+            let joined = joined.map(|(row, drawn)| (row, drawn.separator)).collect();
+            env.keep_cuts(name, before.map(|cuts| cuts.redrawn(count, joined)));
+            columns.insert(name.clone(), member.values);
         }
     }
     Ok(())
@@ -3578,7 +3686,14 @@ fn column_cells(
     };
 
     if let Some((values, weights)) = listed_values(gen, env)? {
-        let laid = per_row::exact_text_layout(&values, &weights, count, Some(stream), prng)?;
+        let laid = per_row::exact_text_layout(
+            &values,
+            &weights,
+            count,
+            Some(stream),
+            prng,
+            &env.joint_decks.borrow(),
+        )?;
         return finish_keyed(laid, gen, prng, anomaly_flags, None, Some(stream), cols);
     }
 
@@ -3742,6 +3857,7 @@ fn number_length_values(
             seed: draws.seed.clone(),
             id: format!("{}#lenpct", draws.id),
         },
+        &env.joint_decks.borrow(),
     )?;
     let keyed = stream.is_some_and(|s| s.id == draws.id);
     // Where the row's siblings are read from: the caller's registry when it handed one — the
@@ -3968,7 +4084,7 @@ fn finish_keyed(
 /// These are the ones the streaming engine sends down one path — it has no separate uniform
 /// case, so an unweighted `text` list arrives here too, with equal weights. Anything else returns
 /// `None` and is drawn per row.
-fn listed_values(gen: &Gen, env: &Env) -> EngineResult<Option<Listed>> {
+pub(super) fn listed_values(gen: &Gen, env: &Env) -> EngineResult<Option<Listed>> {
     // `order="sequential"` reads the position, so there is no layout to speak of.
     if gen.attr("order") == Some("sequential") {
         return Ok(None);
@@ -4097,7 +4213,7 @@ pub(super) fn generate_in_column(
     }
 
     match gen.gen_type.as_str() {
-        "text" => text(gen, count, prng, stream),
+        "text" => text(gen, count, prng, env, stream),
         "number" if gen.attrs.get("distribution").is_some_and(|d| !d.is_empty()) => {
             distributed(&gen.attrs, count, prng, scope)
         }
@@ -4310,14 +4426,28 @@ fn file_values(
     // weighted coin flip.
     if let Some(weighted) = file::load_weighted(attrs, env.base_dir, roots)? {
         let weights: Arc<[u64]> = Arc::from(weighted.weights);
-        return per_row::exact_text_layout(&weighted.values, &weights, count, stream, prng);
+        return per_row::exact_text_layout(
+            &weighted.values,
+            &weights,
+            count,
+            stream,
+            prng,
+            &env.joint_decks.borrow(),
+        );
     }
 
     // A plain file list takes the same road as a plain text list and a plain pack: dealt from a
     // deck of equal weights, not picked row by row.
     let values = file::load(attrs, env.base_dir, roots)?;
     let weights = deck::equal_weights(values.len());
-    per_row::exact_text_layout(&values, &weights, count, stream, prng)
+    per_row::exact_text_layout(
+        &values,
+        &weights,
+        count,
+        stream,
+        prng,
+        &env.joint_decks.borrow(),
+    )
 }
 
 /// `row="key"` — every sequence on the same key reads the same row of the file.
@@ -4518,7 +4648,7 @@ fn mix_values(
     // deck is keyed by a draw and the cases are built the way a nameless body is.
     let draws = per_row::layout_draws(stream, count, prng);
     let own = stream.filter(|s| s.id == draws.id);
-    let dealt = deal_cases(mix, count, stream, &draws, flags)?;
+    let dealt = deal_cases(mix, count, stream, &draws, flags, &env.joint_decks.borrow())?;
     let mut result = vec![String::new(); count];
     for (c, (case, positions)) in mix.cases.iter().zip(dealt).enumerate() {
         if positions.is_empty() {
@@ -4560,9 +4690,10 @@ fn deal_cases(
     stream: Option<&per_row::Stream>,
     draws: &per_row::Draws,
     mut flags: Option<&mut Vec<bool>>,
+    joint: &JointDecks,
 ) -> EngineResult<Vec<Vec<usize>>> {
     let weights = deck::percent_weights(mix.percent.as_deref(), mix.cases.len())?;
-    let deck = per_row::layout_deck(stream, count, &weights, draws)?;
+    let deck = per_row::layout_deck(stream, count, &weights, draws, joint)?;
     let mut dealt: Vec<Vec<usize>> = vec![Vec::new(); mix.cases.len()];
     for i in 0..count {
         let c = deck.category_at(i as u64);
@@ -5187,7 +5318,14 @@ fn template_values(
         .weights
         .clone()
         .unwrap_or_else(|| deck::equal_weights(entry.values.len()));
-    per_row::exact_text_layout(&entry.values, &weights, count, stream, prng)
+    per_row::exact_text_layout(
+        &entry.values,
+        &weights,
+        count,
+        stream,
+        prng,
+        &env.joint_decks.borrow(),
+    )
 }
 
 /// `<gen type="text" value="a,b,c"/>` — one of a written-down list.
@@ -5199,6 +5337,7 @@ fn text(
     gen: &Gen,
     count: usize,
     prng: &mut Sfc32,
+    env: &Env,
     stream: Option<&per_row::Stream>,
 ) -> EngineResult<Vec<String>> {
     let list = split_text(gen.attr_or("value", ""));
@@ -5213,7 +5352,14 @@ fn text(
     }
 
     let weights = deck::percent_weights(gen.attr("percent"), list.len())?;
-    per_row::exact_text_layout(&list, &weights, count, stream, prng)
+    per_row::exact_text_layout(
+        &list,
+        &weights,
+        count,
+        stream,
+        prng,
+        &env.joint_decks.borrow(),
+    )
 }
 
 /// `value="a, b ,c"` — commas separate, and the space around one does not count.

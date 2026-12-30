@@ -98,6 +98,69 @@
       "description": "The counter-case that keeps the warning worth reading: percent=\"50,0,50\" says \"never this one\" in as many words. Answering a clear statement with a warning is how a gate teaches people to ignore it, so only an INFERRED zero is reported.",
       "config": "<tdc><env count=\"6\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"a,b,c\" percent=\"50,0,50\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
       "expected": []
+    },
+    {
+      "name": "distinct-shares-with-no-room",
+      "demonstrates": "TDC345",
+      "description": "a on 60 + 50 percent of the rows: on some row both members have to hold it.",
+      "config": "<tdc><env count=\"100\" seed=\"s\" local=\"en\"><distinct><sequence name=\"A\"><gen type=\"text\" value=\"a,b\" percent=\"60,40\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"a,b,c\" percent=\"50,30,20\"/></sequence></distinct></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["warning TDC345 1:42"]
+    },
+    {
+      "name": "distinct-fields-with-no-room",
+      "demonstrates": "TDC345",
+      "description": "The same between the fields of a sequence, where case= makes the texts equal.",
+      "config": "<tdc><env count=\"100\" seed=\"s\" local=\"en\"><sequence name=\"P\"><distinct><gen name=\"a\" type=\"text\" value=\"a,b\" percent=\"60,40\" case=\"upper\"/><gen name=\"b\" type=\"text\" value=\"A,C\" percent=\"45,55\"/></distinct></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["warning TDC345 1:61"]
+    },
+    {
+      "name": "distinct-mix-with-no-room",
+      "demonstrates": "TDC345",
+      "description": "The cases of a mix that are plain text count with the lists.",
+      "config": "<tdc><env count=\"100\" seed=\"s\" local=\"en\"><distinct><mix name=\"A\" percent=\"80,20\"><case><data>a</data></case><case><data>b</data></case></mix><sequence name=\"B\"><gen type=\"text\" value=\"a,b,c\"/></sequence></distinct></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["warning TDC345 1:42"]
+    },
+    {
+      "name": "distinct-in-a-pool-with-no-room",
+      "demonstrates": "TDC345",
+      "description": "And in the body of a pool.",
+      "config": "<tdc><env count=\"100\" seed=\"s\" local=\"en\"><pool name=\"L\" count=\"100\"><distinct><sequence name=\"A\"><gen type=\"text\" value=\"a,b\" percent=\"60,40\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"a,b,c\" percent=\"50,30,20\"/></sequence></distinct></pool></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["warning TDC231 1:42", "warning TDC345 1:69"]
+    },
+    {
+      "name": "distinct-shares-that-fit-exactly",
+      "demonstrates": "",
+      "description": "50 + 50 percent is every row and no more, and so is 33 + 33 + 34.",
+      "config": "<tdc><env count=\"100\" seed=\"s\" local=\"en\"><distinct><sequence name=\"A\"><gen type=\"text\" value=\"a,b\" percent=\"50,50\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"a,c\" percent=\"50,50\"/></sequence></distinct><distinct><sequence name=\"C\"><gen type=\"text\" value=\"a,b,c\" percent=\"33,33,34\"/></sequence><sequence name=\"D\"><gen type=\"text\" value=\"a,b,c\" percent=\"33,34,33\"/></sequence><sequence name=\"E\"><gen type=\"text\" value=\"a,b,c\" percent=\"34,33,33\"/></sequence></distinct></env><block><line><data>x</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "distinct-lists-without-percent",
+      "demonstrates": "",
+      "description": "No share is written, so none is broken.",
+      "config": "<tdc><env count=\"100\" seed=\"s\" local=\"en\"><distinct><sequence name=\"A\"><gen type=\"text\" value=\"a\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"a,b\"/></sequence></distinct></env><block><line><data>x</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "distinct-member-under-a-parent",
+      "demonstrates": "TDC345",
+      "description": "A is dealt over every row and B over some of them, so they are not dealt together.",
+      "config": "<tdc><env count=\"100\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><distinct><sequence name=\"A\"><gen type=\"text\" value=\"a,b\" percent=\"50,50\"/></sequence><sequence name=\"B\" parent=\"G.M\"><gen type=\"text\" value=\"b,c\" percent=\"50,50\"/></sequence></distinct></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["warning TDC345 1:102"]
+    },
+    {
+      "name": "distinct-member-in-a-switch",
+      "demonstrates": "TDC345",
+      "description": "A case of a switch stands on some of the rows too, and may be written first.",
+      "config": "<tdc><env count=\"100\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><distinct><switch name=\"A\" on=\"G\"><case is=\"M\"><mix percent=\"50,50\"><case><data>a</data></case><case><data>b</data></case></mix></case><default><data>z</data></default></switch><sequence name=\"B\"><gen type=\"text\" value=\"c,b\"/></sequence></distinct></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["warning TDC345 1:102"]
+    },
+    {
+      "name": "distinct-members-on-the-same-rows",
+      "demonstrates": "",
+      "description": "One parent=, or one if=, is one set of rows. Texts that never meet need none.",
+      "config": "<tdc><env count=\"100\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><distinct><sequence name=\"A\" parent=\"G.M\"><gen type=\"text\" value=\"a,b\" percent=\"50,50\"/></sequence><sequence name=\"B\" parent=\"G.M\"><gen type=\"text\" value=\"b,c\" percent=\"50,50\"/></sequence></distinct><distinct><sequence name=\"C\"><gen type=\"text\" value=\"a,b\" percent=\"50,50\" if=\"G == 'M'\"/></sequence><sequence name=\"E\"><gen type=\"text\" value=\"b,c\" percent=\"50,50\" if=\"G == 'M'\"/></sequence></distinct><distinct><sequence name=\"H\"><gen type=\"text\" value=\"a,b\" percent=\"50,50\"/></sequence><sequence name=\"I\" parent=\"G.M\"><gen type=\"text\" value=\"x,y\" percent=\"50,50\"/></sequence></distinct></env><block><line><data>x</data></line></block></tdc>",
+      "expected": []
     }
   ]
 }

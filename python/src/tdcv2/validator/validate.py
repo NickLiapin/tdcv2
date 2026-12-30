@@ -81,6 +81,7 @@ from ..stats import distribution as dist
 from ..unicode import char_set
 from . import (
     checks,
+    distinct_shares,
     dynamic_params,
     expr_reads,
     json_lists,
@@ -1470,6 +1471,9 @@ class _Validator:
         # Asked of a config that is right in every other way: it reads the columns as the run does.
         if env is not None and not has_errors(self.diagnostics):
             self._check_uniq_groups_fit(document, env)
+            inject = _attrs(env.attr()).get("inject", interpolate.DEFAULT_INJECT)
+            for p in distinct_shares.check(env, inject):
+                self._warn("TDC345", p.message, p.hint, _line(p.group), _column(p.group))
 
     def _check_data_entities(self, node) -> None:
         """An XML entity inside ``<data>``: printed as written, because TDC expands none.

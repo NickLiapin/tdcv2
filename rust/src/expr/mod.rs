@@ -147,7 +147,6 @@ pub fn parse(source: &str) -> EngineResult<Expr> {
     }
     let mut parser = Parser {
         src: source.chars().collect(),
-        raw: source,
         pos: 0,
     };
     let result = parser.ternary(0)?;
@@ -195,13 +194,12 @@ fn in_name(c: char) -> bool {
 }
 
 /// Precedence climbing over a hand-written tokenizer.
-struct Parser<'a> {
+struct Parser {
     src: Vec<char>,
-    raw: &'a str,
     pos: usize,
 }
 
-impl Parser<'_> {
+impl Parser {
     fn done(&self) -> bool {
         self.pos >= self.src.len()
     }

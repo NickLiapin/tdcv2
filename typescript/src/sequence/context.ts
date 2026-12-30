@@ -9,6 +9,7 @@
 import type { DataSourceOptions } from '../data-source/index.js';
 import type { HttpSession } from '../generators/http-column.js';
 import type { PackRegistry } from '../data-pack/index.js';
+import type { JointDecks } from './distinct-shares.js';
 import type { RepeatDeal } from './repeat.js';
 import type { CellInstant } from './types.js';
 
@@ -91,6 +92,8 @@ export interface SequenceBuildContext {
    * feasible when each share is exact over it. See `layoutDeck`.
    */
   readonly wholeRun?: boolean | undefined;
+  /** The decks a `<distinct>` deals together, by stream — see `distinct-shares.ts`. */
+  readonly jointDecks?: JointDecks | undefined;
   /**
    * The rows of the whole run this column belongs to. A subset — a `parent=`
    * child, a `<mix>` case — is built over fewer, but a time axis (`timeseries`,

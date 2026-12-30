@@ -105,7 +105,15 @@ import { registerLivedPool } from './group-pool.js';
 import { soleItem, withGenItems } from './list-items.js';
 import { enforceUniqRedrawing, type Redraw } from './enforce-uniq.js';
 import { blocksOfRecord } from './uniq-blocks.js';
-import { missingTextOf, settleDistinct } from './distinct-repair.js';
+import { missingTextOf, repeatsOnRow, settleRow } from './distinct-repair.js';
+import {
+  firmnessOfGen,
+  jointDecksOf,
+  type JointDecks,
+  keepingPick,
+  pickDeckOfGen,
+  picksOf,
+} from './distinct-shares.js';
 import { enforceEnvDistinct, enforceEnvUniq } from './env-groups.js';
 import { checkEnvUniqCapacity } from './uniq-capacity.js';
 import { poolRefName, type PoolTables } from './pool.js';
@@ -260,6 +268,8 @@ export interface SequenceBuildOptions {
   readonly siblings?: readonly SequenceSpec[] | undefined;
   readonly dataSources?: DataSourceOptions | undefined;
   readonly packs?: PackRegistry | undefined;
+  /** The decks a `<distinct>` deals together; the streaming builder works them out for itself. */
+  readonly jointDecks?: JointDecks | undefined;
   /**
    * Config-level `<distinct>` groups: each inner array holds the names of
    * scalar sequences that must produce different values from each other
@@ -407,7 +417,17 @@ export function buildSequences(
   options: SequenceBuildOptions = {},
 ): SequenceRegistry {
   const total = options.runTotal ?? count;
+  const uniqMembers = new Set((options.envUniqGroups ?? []).flat());
   const ctx: SequenceBuildContext = {
+    jointDecks: jointDecksOf(
+      specs,
+      options.envDistinctGroups ?? [],
+      (name) => uniqMembers.has(name) || options.overrides?.[name] !== undefined,
+      // One row built on its own is dealt by a draw, not from the column's deck.
+      options.perRow === true && count === 1 ? undefined : options.seed,
+      locale,
+      { packs: options.packs, dataSources: options.dataSources ?? {}, inject: options.inject },
+    ),
     total,
     regexMaxLength: options.regexMaxLength,
     dataSources: options.dataSources ?? {},
@@ -501,7 +521,6 @@ export function buildSequences(
   // together inside their group's tag and a column reads only what is declared
   // above it, so "after the last member" is early enough for every reader.
   const settle = groupSettler(options, specs, registry, count, prng, locale, now, ctx);
-  const uniqMembers = new Set((options.envUniqGroups ?? []).flat());
 
   for (const [index, spec] of specs.entries()) {
     settle(index);
@@ -798,6 +817,8 @@ function groupSettler(
     uniq: [...(options.envUniqGroups ?? [])],
   };
   const forgetDrawn = groupsToSettle(pending, specs, registry);
+  const uniqMembers = new Set(pending.uniq.flat());
+  const inUniq = (name: string): boolean => uniqMembers.has(name);
   return (index) => {
     forgetDrawn(index);
     const ready = (group: readonly string[]): boolean => lastOf(group) < index;
@@ -805,7 +826,7 @@ function groupSettler(
     const uniq = pending.uniq.filter(ready);
     if (distinct.length > 0) {
       pending.distinct = pending.distinct.filter((group) => !ready(group));
-      enforceEnvDistinct(distinct, specs, registry, count, prng, locale, now, ctx);
+      enforceEnvDistinct(distinct, specs, registry, count, prng, locale, now, ctx, inUniq);
     }
     if (uniq.length > 0) {
       pending.uniq = pending.uniq.filter((group) => !ready(group));
@@ -877,17 +898,13 @@ function materializeSimple(
 }
 
 /**
- * Enforce `<distinct>` groups on a compound sequence's materialized fields.
+ * Enforce `<distinct>` groups on a compound sequence's materialized fields. Mutates the arrays in
+ * `produced` in place.
  *
- * For each group and each applicable row, walk the group's fields in
- * declaration order: the first is accepted as-is; each subsequent field
- * whose value already appeared in that row's group is redrawn (one fresh
- * draw from its own `<gen>` on the shared PRNG) until it differs. Mutates
- * the arrays in `produced` in place.
- *
- * Deterministic: row order and field order are fixed, and repair draws are
- * appended after the initial stream, so output is reproducible. Throws a
- * clear error if a field cannot be made distinct within the fuse.
+ * Fields dealt from decks were dealt together already (`distinct-shares.ts`); a row that still
+ * repeats a value is settled by `settleRow`. A redraw has a stream of its own, named for the field
+ * and the attempt — the names the streaming engine redraws under, so both engines land on the same
+ * replacement. Throws a clear error if a field cannot be made distinct within the fuse.
  */
 function enforceDistinct(
   spec: SequenceSpec,
@@ -904,45 +921,51 @@ function enforceDistinct(
   // attempt below names one for its field.
   const keyed = ctx.seed === undefined ? undefined : { seed: ctx.seed };
   const genByField = fieldGens(spec);
-  const missed = new Map([...genByField].map(([field, gen]) => [field, missingTextOf([gen])]));
 
   for (const group of spec.distinctGroups ?? []) {
-    const fields = group.filter((f) => produced.has(f) && genByField.has(f));
+    const fields = group.flatMap((name) => {
+      const values = produced.get(name);
+      const gen = genByField.get(name);
+      if (!values || !gen) return [];
+      const id = `${spec.name}.${name}`;
+      const pickAt = picksOf(pickDeckOfGen(gen, id), rows.length, ctx);
+      const missed = missingTextOf([gen]);
+      const firmness = firmnessOfGen(gen, locale, ctx);
+      return [{ name, id, gen, values, missed, firmness, pickAt, dates: instants.get(name) }];
+    });
     if (fields.length < 2) continue;
 
     for (let i = 0; i < rows.length; i++) {
+      if (!repeatsOnRow(fields.map((field) => field.values[i]))) continue;
       const row = rows[i] ?? i;
-      const seen = new Set<string>();
-      for (const fieldName of fields) {
-        const values = produced.get(fieldName);
-        const gen = genByField.get(fieldName);
-        if (!values || !gen) continue;
-        const value = settleDistinct(
-          seen,
-          values[i] ?? '',
-          missed.get(fieldName) ?? (() => false),
-          (attempt) => {
-            // Each attempt has a stream of its own, named for the field and the
-            // attempt number — the same names the streaming engine redraws under,
-            // so both engines land on the same replacement.
-            const stream = `${spec.name}.${fieldName}#d${String(attempt)}`;
+      const drawn = settleRow(
+        fields.map(({ name, id, gen, values, missed, firmness, pickAt }) => ({
+          value: values[i] ?? '',
+          firmness,
+          missed,
+          redraw: (attempt: number, keep: boolean) => {
+            const stream = `${id}#d${String(attempt)}`;
             const draw = keyed ? seekableGen(keyed.seed, stream, row) : prng;
             const oneRow = keyed ? redrawCtx(ctx, row, stream) : ctx;
-            const dates = instants.get(fieldName);
-            const one: CellInstant[] | undefined = dates && [];
-            const drawn = buildGenValues(gen, 1, draw, locale, now, oneRow, undefined, one)[0];
-            if (dates) dates[i] = one?.[0];
-            return drawn ?? '';
+            const one: CellInstant[] = [];
+            const kept = keepingPick(gen, keep ? pickAt(i) : undefined);
+            const value = buildGenValues(kept, 1, draw, locale, now, oneRow, undefined, one)[0];
+            return { value: value ?? '', instant: one[0] };
           },
-          (attempts) =>
+          refuse: (attempts: number) =>
             new Error(
               `<distinct> in sequence "${spec.name}": could not find a value for field ` +
-                `"${fieldName}" different from the others after ${String(attempts)} attempts — ` +
+                `"${name}" different from the others after ${String(attempts)} attempts — ` +
                 'its source likely has too few distinct values.',
             ),
-        );
-        values[i] = value;
-      }
+        })),
+      );
+      drawn.forEach((again, m) => {
+        const field = fields[m];
+        if (!again || !field) return;
+        field.values[i] = again.value;
+        if (field.dates) field.dates[i] = again.instant;
+      });
     }
   }
 }

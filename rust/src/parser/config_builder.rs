@@ -207,7 +207,7 @@ pub fn build(document: &Document, default_locale: Option<&str>) -> Result<Config
 /// is, because a member of a pool is a member of an `<env>`. Lenient about a
 /// missing name or an unreadable count — the validator is what says so, and
 /// declaring the failure twice lets the two drift apart.
-fn pool(node: &Element) -> Result<PoolSpec, BuildError> {
+pub(crate) fn pool(node: &Element) -> Result<PoolSpec, BuildError> {
     let attrs = node.attr_map();
     let count = attrs
         .get("count")

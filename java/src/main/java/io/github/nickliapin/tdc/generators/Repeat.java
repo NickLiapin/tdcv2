@@ -394,21 +394,25 @@ public final class Repeat {
     if (missed.test(first) || !seen.contains(first)) {
       return new String[] {first, ""};
     }
-    DistinctRepair.Fresh fresh =
+    DistinctRepair.Fresh<Element> fresh =
         DistinctRepair.redrawFresh(
             seen::contains,
             missed,
             DISTINCT_MAX_TRIES,
-            attempt -> draw.apply("r" + attempt),
-            attempts ->
-                new IllegalArgumentException(
-                    "repeat with distinct=\"true\" could not find "
-                        + (seen.stream().filter(missed.negate()).count() + 1)
-                        + " different values for <gen type=\""
-                        + gen.type()
-                        + "\"> after "
-                        + attempts
-                        + " tries — the generator does not produce that many"));
-    return new String[] {fresh.value(), "r" + fresh.attempt()};
+            attempt -> new Element(draw.apply("r" + attempt)));
+    if (fresh.drawn() == null) {
+      throw new IllegalArgumentException(
+          "repeat with distinct=\"true\" could not find "
+              + (seen.stream().filter(missed.negate()).count() + 1)
+              + " different values for <gen type=\""
+              + gen.type()
+              + "\"> after "
+              + fresh.attempt()
+              + " tries — the generator does not produce that many");
+    }
+    return new String[] {fresh.drawn().value(), "r" + fresh.attempt()};
   }
+
+  /** An element of a list, drawn again. */
+  private record Element(String value) implements DistinctRepair.HasValue {}
 }

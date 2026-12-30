@@ -10,7 +10,7 @@ public static class ConfigBuilder
 {
     private const int DefaultCount = 10;
     private const string DefaultLocale = "en";
-    private const string DefaultInject = "${{%}}";
+    internal const string DefaultInject = "${{%}}";
 
     /// <summary>The cap on what one regex generator may expand to, when nothing says otherwise.</summary>
     public const int DefaultRegexMaxLength = 32;
@@ -275,6 +275,13 @@ public static class ConfigBuilder
             uniq,
             distinct);
     }
+
+    /// <summary>
+    /// The columns an <c>&lt;env&gt;</c> or a <c>&lt;pool&gt;</c> declares and its groups, for a check
+    /// that asks about them. Meant for a config found right in every other way.
+    /// </summary>
+    internal static PoolSpec ColumnsOf(TDCParser.OpenCloseElementContext container) =>
+        Pool(container);
 
     /// <summary>A positive <c>regex_max_length</c>, or the default when the attribute is absent.</summary>
     public static int ParseMaxLength(string? raw)

@@ -111,7 +111,10 @@ public static class MemoryEngine
         Func<Sfc32, string>? ElementWalk = null,
         // The rows of the run behind the positions of a build with no stream of its own: a record
         // drawn again for uniq="true" under a parent= stands on these, and reads its columns here.
-        IReadOnlyList<int>? Rows = null)
+        IReadOnlyList<int>? Rows = null,
+        // The decks this build's `<distinct>` groups were dealt together. A layout on one of their
+        // streams is dealt from the deck here (DistinctShares).
+        JointDecks? Joint = null)
     {
         /// <summary>The row of the run behind position <paramref name="i"/> of this build.</summary>
         /// <remarks>
@@ -1281,6 +1284,15 @@ public static class MemoryEngine
         // context for why uniq keeps that guarantee.
         var uniqMembers = new HashSet<string>(
             config.EnvUniqGroups.SelectMany(group => group), StringComparer.Ordinal);
+        Ctx listing = ctx;
+        ctx = ctx with
+        {
+            // One row built on its own is dealt by a draw, not from the column's deck.
+            Joint = ctx.OneRow && count == 1
+                ? null
+                : DistinctShares.JointDecksOf(
+                    config, uniqMembers, gen => ListedValues(gen, listing)),
+        };
         Ctx baseCtx = ctx;
 
         // Pools first, and off a DERIVED seed. A pool must be invisible to every column it does
@@ -1300,7 +1312,7 @@ public static class MemoryEngine
         for (int index = 0; index < config.Sequences.Count; index++)
         {
             settler.Reach(index);
-            groups.Settle(index, baseCtx, columns, count, prng);
+            groups.Settle(index, baseCtx, columns, count, uniqMembers);
             SequenceSpec spec = config.Sequences[index];
             IReadOnlyList<Field> uniqFields = UniqShape.Fields(spec);
             ctx = uniqMembers.Contains(spec.Name) || uniqFields.Count > 0
@@ -1618,8 +1630,8 @@ public static class MemoryEngine
                     // The groups name FIELDS, and a composed body carries its fields in `Items` —
                     // so the constraint is checked against a spec that spells them out.
                     EnforceDistinct(
-                        spec with { Fields = FieldsOf(spec.Items!) }, built, applicable, prng,
-                        ctx, rows, dates.Fields);
+                        spec with { Fields = FieldsOf(spec.Items!) }, built, applicable, ctx,
+                        rows, dates.Fields);
                 }
 
                 // Nothing but named fields, with constants or literals beside them: the attribute
@@ -1674,7 +1686,7 @@ public static class MemoryEngine
 
                 if (spec.DistinctGroups is not null)
                 {
-                    EnforceDistinct(spec, produced, applicable, prng, ctx, rows, dates.Fields);
+                    EnforceDistinct(spec, produced, applicable, ctx, rows, dates.Fields);
                 }
 
                 if (spec.Uniq)
@@ -1757,7 +1769,7 @@ public static class MemoryEngine
         }
 
         // Whatever is left: a group whose last member is the last sequence.
-        groups.Settle(config.Sequences.Count, baseCtx, columns, count, prng);
+        groups.Settle(config.Sequences.Count, baseCtx, columns, count, uniqMembers);
         return columns;
     }
 
@@ -1809,7 +1821,7 @@ public static class MemoryEngine
             group.All(name => !_position.TryGetValue(name, out int at) || at < index);
 
         public void Settle(
-            int index, Ctx ctx, RunColumns columns, int count, Sfc32 prng)
+            int index, Ctx ctx, RunColumns columns, int count, IReadOnlySet<string> uniqMembers)
         {
             var distinct = _distinct.Where(g => Ready(g, index)).ToList();
             var uniq = _uniq.Where(g => Ready(g, index)).ToList();
@@ -1817,7 +1829,7 @@ public static class MemoryEngine
             _uniq = _uniq.Where(g => !Ready(g, index)).ToList();
             if (distinct.Count > 0)
             {
-                EnforceEnvDistinct(ctx, columns, count, prng, distinct);
+                EnforceEnvDistinct(ctx, columns, count, uniqMembers, distinct);
             }
 
             if (uniq.Count > 0)
@@ -1878,7 +1890,7 @@ public static class MemoryEngine
                 // of its own deals under a key drawn from its PRNG.
                 return PerRow.ExactTextLayout(
                     list, Deck.PercentWeights(gen.Attr("percent"), list.Count), count, stream,
-                    ctx.OneRow, ctx.WholeRun, prng);
+                    ctx, prng);
             }
 
             case "number":
@@ -2043,14 +2055,12 @@ public static class MemoryEngine
                 if (weighted is not null)
                 {
                     return PerRow.ExactTextLayout(
-                        weighted.Values, weighted.Weights, count, stream, ctx.OneRow,
-                        ctx.WholeRun, prng);
+                        weighted.Values, weighted.Weights, count, stream, ctx, prng);
                 }
 
                 IReadOnlyList<string> plain = FileGen.Load(gen.Attrs, ctx.BaseDir, ctx.Packs.DataRoots);
                 return PerRow.ExactTextLayout(
-                    plain, Deck.EqualWeights(plain.Count), count, stream, ctx.OneRow,
-                    ctx.WholeRun, prng);
+                    plain, Deck.EqualWeights(plain.Count), count, stream, ctx, prng);
             }
             case "increment":
             case "decrement":
@@ -2134,8 +2144,7 @@ public static class MemoryEngine
             entry.Weights ?? Deck.EqualWeights(entry.Values.Count),
             count,
             stream,
-            ctx.OneRow,
-            ctx.WholeRun,
+            ctx,
             prng);
     }
 
@@ -2351,21 +2360,17 @@ public static class MemoryEngine
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Redraw on collision, field by field, in declaration order. A person's city of birth and city
-    /// of residence come from the same list and are usually different; without this they coincide
-    /// about as often as the list is short.
+    /// A person's city of birth and city of residence come from the same list and are usually
+    /// different; without this they coincide about as often as the list is short.
     /// </para>
     /// <para>
-    /// Every redraw has a stream of its own, so the result stays deterministic. The fuse is there
-    /// because a one-value list can never satisfy two fields, and spinning forever would say far
-    /// less than naming the problem.
+    /// Fields dealt from decks were dealt together already (<see cref="DistinctShares"/>); a row that
+    /// still repeats a value is settled by <see cref="DistinctRepair.SettleRow"/>. Every attempt has
+    /// a stream of its own, so the result stays deterministic.
     /// </para>
     /// <para>
-    /// <paramref name="sharedPrng"/> is for a PACK BODY, which is a nested build with no seed of
-    /// its own: there is nothing to key a repair stream by, so the replacement comes off the prng
-    /// the body was handed. The reference draws exactly this distinction, and a Spanish or
-    /// Portuguese full name — two given names and two surnames, each pair <c>&lt;distinct&gt;</c>
-    /// — is where it shows.
+    /// A pack body is repaired the same way, under the seed the body is built with: a Spanish or
+    /// Portuguese full name is two given names and two surnames, each pair <c>&lt;distinct&gt;</c>.
     /// </para>
     /// <para>
     /// <paramref name="instants"/> holds the dates behind the fields measured from; a field drawn
@@ -2373,13 +2378,10 @@ public static class MemoryEngine
     /// </para>
     /// </remarks>
     private static void EnforceDistinct(
-        SequenceSpec spec, Dictionary<string, List<string>> produced, int count,
-        Sfc32 prng, Ctx ctx, IReadOnlyList<int> rows,
-        IReadOnlyDictionary<string, List<long?>> instants, bool sharedPrng = false)
+        SequenceSpec spec, Dictionary<string, List<string>> produced, int count, Ctx ctx,
+        IReadOnlyList<int> rows, IReadOnlyDictionary<string, List<long?>> instants)
     {
         var genByField = spec.Fields!.ToDictionary(f => f.Name, f => f.Gen, StringComparer.Ordinal);
-        var missed = spec.Fields!.ToDictionary(
-            f => f.Name, f => DistinctRepair.MissingTextOf(f.Gen), StringComparer.Ordinal);
 
         foreach (IReadOnlyList<string> group in spec.DistinctGroups!)
         {
@@ -2391,45 +2393,63 @@ public static class MemoryEngine
                 continue;
             }
 
+            Func<int, RowCell>[] cells = fields.Select(CellsOf).ToArray();
             for (int i = 0; i < count; i++)
             {
-                var seen = new HashSet<string>(StringComparer.Ordinal);
-                foreach (string fieldName in fields)
+                int at = i;
+                if (!DistinctRepair.RepeatsOnRow(fields.Select(name => produced[name][at])))
                 {
-                    List<string> values = produced[fieldName];
-                    Gen gen = genByField[fieldName];
-                    int row = i < rows.Count ? rows[i] : i;
-                    values[i] = DistinctRepair.Settle(
-                        seen,
-                        values[i],
-                        missed[fieldName],
-                        attempt =>
-                        {
-                            // Each attempt has a stream of its own, named for the field and the
-                            // attempt number — the same names the streaming engine redraws under,
-                            // so both engines land on the same replacement.
-                            string stream = $"{spec.Name}.{fieldName}#d{attempt}";
-                            List<long?>? dates = instants.GetValueOrDefault(fieldName);
-                            List<long?>? one = dates is null ? null : new List<long?>(1);
-                            string drawn = sharedPrng
-                                ? OneRowValues(gen, row, prng, ctx, null, one)[0]
-                                : OneRowValues(
-                                    gen, row, Seekable.Generator(ctx.Config.Seed, stream, row),
-                                    RedrawCtx(ctx, row, stream), null, one)[0];
-                            if (dates is not null)
-                            {
-                                dates[i] = one is { Count: > 0 } ? one[0] : null;
-                            }
+                    continue;
+                }
 
-                            return drawn;
-                        },
-                        attempts => new InvalidOperationException(
-                            $"<distinct> in sequence \"{spec.Name}\": could not find a value "
-                            + $"for field \"{fieldName}\" different from the others after "
-                            + $"{attempts} attempts — its source likely has too few "
-                            + "distinct values."));
+                DrawnCell?[] drawn = DistinctRepair.SettleRow(Array.ConvertAll(cells, cell => cell(at)));
+                for (int m = 0; m < fields.Count; m++)
+                {
+                    if (drawn[m] is not { } again)
+                    {
+                        continue;
+                    }
+
+                    produced[fields[m]][at] = again.Value;
+                    if (instants.TryGetValue(fields[m], out List<long?>? dates))
+                    {
+                        dates[at] = again.Instant;
+                    }
                 }
             }
+        }
+
+        Func<int, RowCell> CellsOf(string fieldName)
+        {
+            List<string> values = produced[fieldName];
+            Gen gen = genByField[fieldName];
+            string id = $"{spec.Name}.{fieldName}";
+            Firmness firmness = DistinctShares.FirmnessOf(gen, ctx);
+            Func<string, bool> missed = DistinctRepair.MissingTextOf(gen);
+            Func<int, int?> pickAt =
+                DistinctShares.PicksOf(DistinctShares.PickDeckOf(gen, id), count, ctx);
+            return i => new RowCell(
+                values[i],
+                firmness,
+                missed,
+                (attempt, keep) =>
+                {
+                    // Named for the field and the attempt number — the names the streaming engine
+                    // redraws under, so both engines land on the same replacement.
+                    string stream = $"{id}#d{attempt}";
+                    int row = i < rows.Count ? rows[i] : i;
+                    var one = new List<long?>(1);
+                    string drawn = OneRowValues(
+                        DistinctShares.KeepingPick(gen, keep ? pickAt(i) : null), row,
+                        Seekable.Generator(ctx.Config.Seed, stream, row),
+                        RedrawCtx(ctx, row, stream), null, one)[0];
+                    return new DrawnCell(drawn, null, one.Count > 0 ? one[0] : null);
+                },
+                attempts => new InvalidOperationException(
+                    $"<distinct> in sequence \"{spec.Name}\": could not find a value "
+                    + $"for field \"{fieldName}\" different from the others after "
+                    + $"{attempts} attempts — its source likely has too few "
+                    + "distinct values."));
         }
     }
 
@@ -2606,7 +2626,8 @@ public static class MemoryEngine
     /// Env-level <c>&lt;distinct&gt;</c>: the wrapped sequences differ from each other on every row.
     /// </summary>
     /// <remarks>
-    /// The repaired cells are gathered beside the columns and published once the group is done: a
+    /// Members dealt from decks were dealt together already (<see cref="DistinctShares"/>); a row
+    /// that still repeats a value is settled by <see cref="DistinctRepair.SettleRow"/>. The repaired cells are gathered beside the columns and published once the group is done: a
     /// redraw that reads a fellow member — a <c>missing_when=</c>, a <c>&lt;switch&gt;</c> subject —
     /// reads it as it was DRAWN, which is what the streaming engines have to read.
     /// </remarks>
@@ -2614,7 +2635,7 @@ public static class MemoryEngine
         Ctx ctx,
         RunColumns columns,
         int count,
-        Sfc32 prng,
+        IReadOnlySet<string> uniqMembers,
         IReadOnlyList<IReadOnlyList<string>> groups)
     {
         if (groups.Count == 0)
@@ -2626,79 +2647,59 @@ public static class MemoryEngine
 
         foreach (IReadOnlyList<string> group in groups)
         {
-            List<string> members = ScalarMembers(group, byName, columns);
-            if (members.Count < 2)
+            List<string> names = ScalarMembers(group, byName, columns);
+            if (names.Count < 2)
             {
                 continue;
             }
 
-            Dictionary<string, string[]> repaired = members.ToDictionary(
-                name => name, name => (string[])columns[name].Clone(), StringComparer.Ordinal);
-            Dictionary<string, Func<string, bool>> missed = members.ToDictionary(
-                name => name,
-                name => DistinctRepair.MissingTextOf(DistinctRepair.CellGens(byName[name])),
-                StringComparer.Ordinal);
-            // For a member that keeps something beside its text: each row drawn again.
-            var redrawn = members
-                .Where(name => columns.ListOf(name) is not null || ctx.Instants?.ContainsKey(name) == true)
-                .ToDictionary(
-                    name => name, _ => new Dictionary<int, DrawnCell>(), StringComparer.Ordinal);
+            IReadOnlySet<string> read = DistinctShares.ReadByFellows(
+                group.Where(byName.ContainsKey).Select(name => byName[name]).ToList(),
+                ctx.Config.Inject);
+            DistinctMember[] members = names
+                .Select(name => new DistinctMember(
+                    byName[name], columns[name],
+                    DistinctShares.StandsOf(byName[name], read.Contains(name), ctx),
+                    ctx with { WholeRun = uniqMembers.Contains(name) }))
+                .ToArray();
             for (int i = 0; i < count; i++)
             {
-                var seen = new HashSet<string>(StringComparer.Ordinal);
-                foreach (string name in members)
+                int row = i;
+                if (!DistinctRepair.RepeatsOnRow(members.Select(member => member.Values[row])))
                 {
-                    string[] values = repaired[name];
-                    if (values[i] is not { } value)
+                    continue;
+                }
+
+                DrawnCell?[] drawn = DistinctRepair.SettleRow(
+                    Array.ConvertAll(members, member => member.CellAt(row)));
+                for (int m = 0; m < members.Length; m++)
+                {
+                    if (drawn[m] is { } again)
                     {
-                        // A row this sequence's parent filtered out.
-                        continue;
+                        members[m].Values[row] = again.Value;
+                        members[m].Redrawn[row] = again;
                     }
-
-                    int row = i;
-                    values[i] = DistinctRepair.Settle(
-                        seen,
-                        value,
-                        missed[name],
-                        attempt =>
-                        {
-                            // Named for the sequence and the attempt, exactly as the streaming
-                            // engine names it, so the replacement is the same on both engines.
-                            string stream = $"{name}#ed{attempt}";
-                            DrawnCell cell = OneScalar(
-                                byName[name], Seekable.Generator(ctx.Config.Seed, stream, row),
-                                RedrawCtx(ctx, row, stream), row);
-                            if (redrawn.TryGetValue(name, out Dictionary<int, DrawnCell>? again))
-                            {
-                                again[row] = cell;
-                            }
-
-                            return cell.Value;
-                        },
-                        attempts => new InvalidOperationException(
-                            "<distinct> across sequences: could not find a value for sequence "
-                            + $"\"{name}\" different from the others after {attempts} "
-                            + "attempts — its source likely has too few distinct values."));
                 }
             }
 
-            foreach (string name in members)
+            foreach (DistinctMember member in members)
             {
-                columns[name] = repaired[name];
+                string name = member.Spec.Name;
+                string[] after = member.Values;
+                Dictionary<int, DrawnCell> again = member.Redrawn;
+                columns[name] = after;
 
                 // A row the group left alone keeps its elements; one it drew again has those of the
                 // new draw, cut at the separator of the branch or case that made it.
-                Dictionary<int, DrawnCell>? again = redrawn.GetValueOrDefault(name);
-                if (again is not null && columns.ListOf(name) is { } before)
+                if (columns.ListOf(name) is { } before)
                 {
-                    string[] after = repaired[name];
                     columns.ListOf(name, row => again.TryGetValue(row, out DrawnCell cell)
                         ? ListItems.OfCell(after[row], cell.Separator)
                         : before(row));
                 }
 
                 // The date goes the same way: the row's own, or the new draw's.
-                if (again is not null && ctx.Instants?.GetValueOrDefault(name) is { } drawn)
+                if (ctx.Instants?.GetValueOrDefault(name) is { } drawn)
                 {
                     var dates = (long?[])drawn.Clone();
                     foreach ((int row, DrawnCell cell) in again)
@@ -2709,6 +2710,64 @@ public static class MemoryEngine
                     ctx.Instants[name] = dates;
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// One sequence of a <c>&lt;distinct&gt;</c> around sequences, with what a row asks of it.
+    /// </summary>
+    private sealed class DistinctMember
+    {
+        private readonly Ctx _ctx;
+        private readonly DistinctShares.Stands _stands;
+        private readonly Func<string, bool> _missed;
+
+        /// <summary>
+        /// The number of each row among the rows the member has; −1 for a row it does not.
+        /// </summary>
+        private readonly int[] _places;
+        private readonly Func<int, int?> _pickAt;
+
+        internal DistinctMember(
+            SequenceSpec spec, string[] column, DistinctShares.Stands stands, Ctx ctx)
+        {
+            Spec = spec;
+            Values = (string[])column.Clone();
+            _ctx = ctx;
+            _stands = stands;
+            _missed = DistinctRepair.MissingTextOf(DistinctRepair.CellGens(spec));
+            int filled = 0;
+            _places = Array.ConvertAll(column, value => value is null ? -1 : filled++);
+            _pickAt = DistinctShares.PicksOf(DistinctShares.PickDeckOf(spec), filled, ctx);
+        }
+
+        internal SequenceSpec Spec { get; }
+
+        internal string[] Values { get; }
+
+        /// <summary>Each row drawn again.</summary>
+        internal Dictionary<int, DrawnCell> Redrawn { get; } = new();
+
+        internal RowCell CellAt(int row)
+        {
+            int? pick = _places[row] < 0 ? null : _pickAt(_places[row]);
+            return new RowCell(
+                Values[row] ?? "",
+                _stands(pick, name => _ctx.SiblingAt?.Invoke(name, row) ?? ""),
+                _missed,
+                (attempt, keep) =>
+                {
+                    // Named for the sequence and the attempt, exactly as the streaming engine names
+                    // it, so the replacement is the same on both engines.
+                    string stream = $"{Spec.Name}#ed{attempt}";
+                    return OneScalar(
+                        Spec, Seekable.Generator(_ctx.Config.Seed, stream, row),
+                        RedrawCtx(_ctx, row, stream), row, keep ? pick : null);
+                },
+                attempts => new InvalidOperationException(
+                    "<distinct> across sequences: could not find a value for sequence "
+                    + $"\"{Spec.Name}\" different from the others after {attempts} "
+                    + "attempts — its source likely has too few distinct values."));
         }
     }
 
@@ -3041,7 +3100,15 @@ public static class MemoryEngine
     /// the docs describe as supported.
     /// </para>
     /// </remarks>
-    internal static DrawnCell OneScalar(SequenceSpec spec, Sfc32 prng, Ctx ctx, int row)
+    /// <param name="spec">The member.</param>
+    /// <param name="prng">The generator of this redraw.</param>
+    /// <param name="ctx">The build the redraw reads.</param>
+    /// <param name="row">The row it is drawn for.</param>
+    /// <param name="pick">
+    /// The case, or the length group, the row was dealt, when the redraw is to stay with it.
+    /// </param>
+    internal static DrawnCell OneScalar(
+        SequenceSpec spec, Sfc32 prng, Ctx ctx, int row, int? pick)
     {
         DrawnCell FromGen(Gen gen)
         {
@@ -3055,7 +3122,7 @@ public static class MemoryEngine
 
         if (spec.Gen is not null)
         {
-            return FromGen(spec.Gen);
+            return FromGen(DistinctShares.KeepingPick(spec.Gen, pick));
         }
 
         CellNotes notes = CellNotes.Of(1, true, true)!;
@@ -3063,7 +3130,9 @@ public static class MemoryEngine
             new(built.Count == 0 ? "" : built[0], notes.Separators![0], notes.Instants![0]);
         if (spec.IsMix)
         {
-            return Noted(MixValues(spec.Mix!, 1, prng, new bool[1], ctx, null, notes));
+            return Noted(pick is { } dealt
+                ? CaseValues(spec.Mix!.Cases[dealt], 1, prng, ctx, null, notes)
+                : MixValues(spec.Mix!, 1, prng, new bool[1], ctx, null, notes));
         }
 
         if (spec.SwitchSpec is not null)
@@ -3086,7 +3155,7 @@ public static class MemoryEngine
         // holds a value to redraw is a row it took.
         if (spec.Branches is { Count: > 0 } branches)
         {
-            return FromGen(branches[0].Gen);
+            return FromGen(DistinctShares.KeepingPick(branches[0].Gen, pick));
         }
 
         if (ListItems.SoleItem(spec.Items) is { } sole)
@@ -3421,7 +3490,7 @@ public static class MemoryEngine
     {
         IReadOnlyList<Case> cases = mix.Cases;
         Deck deck = PerRow.LayoutDeck(
-            ctx.WholeRun, ctx.OneRow, count, Deck.PercentWeights(mix.Percent, cases.Count), seed, id);
+            ctx, count, Deck.PercentWeights(mix.Percent, cases.Count), seed, id);
         List<int>[] dealt = cases.Select(_ => new List<int>()).ToArray();
         for (int i = 0; i < count; i++)
         {
@@ -3948,7 +4017,7 @@ public static class MemoryEngine
         if (ListedValues(gen, ctx) is { } list)
         {
             string[] laid = PerRow.ExactTextLayout(
-                list.Values, list.Weights, count, stream, ctx.OneRow, ctx.WholeRun, prng);
+                list.Values, list.Weights, count, stream, ctx, prng);
             return FinishKeyed(laid, gen, prng, anomalyFlags, stream, ctx);
         }
 
@@ -4100,8 +4169,7 @@ public static class MemoryEngine
     {
         (string seed, string id, bool keyed) = PerRow.LayoutDraws(stream, ctx.OneRow, count, prng);
         Deck deck = PerRow.LayoutDeck(
-            ctx.WholeRun,
-            ctx.OneRow,
+            ctx,
             count,
             Deck.PercentWeights(gen.Attr("percent"), lengths.Count),
             seed,
@@ -4249,7 +4317,7 @@ public static class MemoryEngine
     /// case, so an unweighted list arrives here too, with equal weights. Anything else returns null
     /// and is drawn per row.
     /// </remarks>
-    private static (IReadOnlyList<string> Values, double[] Weights)? ListedValues(Gen gen, Ctx ctx)
+    internal static Listed? ListedValues(Gen gen, Ctx ctx)
     {
         // `order="sequential"` reads the position, so there is no layout to speak of.
         if (gen.Attrs.GetValueOrDefault("order") == "sequential")
@@ -4267,12 +4335,12 @@ public static class MemoryEngine
 
             FileGen.Weighted? weighted =
                 FileGen.LoadWeighted(gen.Attrs, ctx.BaseDir, ctx.Packs.DataRoots);
-            return weighted is null ? null : (weighted.Values, weighted.Weights);
+            return weighted is null ? null : new Listed(weighted.Values, weighted.Weights);
         }
 
         if (WeightedTemplatePack(gen, ctx) is { } pack)
         {
-            return pack;
+            return new Listed(pack.Values, pack.Weights);
         }
 
         // A PLAIN pack and a PLAIN file list take the same road as a plain text list: dealt from a
@@ -4280,7 +4348,7 @@ public static class MemoryEngine
         // to chance, and inside a <uniq> that chance decided whether the run collects.
         if (PlainListedValues(gen, ctx) is { } plain)
         {
-            return (plain, Deck.EqualWeights(plain.Count));
+            return new Listed(plain, Deck.EqualWeights(plain.Count));
         }
 
         if (gen.Type != "text")
@@ -4289,7 +4357,7 @@ public static class MemoryEngine
         }
 
         IReadOnlyList<string> values = SplitText(gen.Attr("value") ?? "");
-        return (values, Deck.PercentWeights(gen.Attr("percent"), values.Count));
+        return new Listed(values, Deck.PercentWeights(gen.Attr("percent"), values.Count));
     }
 
     /// <summary>The value list of a PLAIN pack or a PLAIN file — no weights, no rows, no quantile.</summary>

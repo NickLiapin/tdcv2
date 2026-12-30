@@ -422,15 +422,16 @@ public static class Repeat
             return (first, "");
         }
 
-        (string value, int attempt) = DistinctRepair.RedrawFresh(
-            seen.Contains,
-            missed,
-            DistinctMaxTries,
-            n => draw($"r{n}"),
-            attempts => new ArgumentException(
+        (DrawnCell? fresh, int attempt) = DistinctRepair.RedrawFresh(
+            seen.Contains, missed, DistinctMaxTries, n => new DrawnCell(draw($"r{n}"), null, null));
+        if (fresh is not { } drawn)
+        {
+            throw new ArgumentException(
                 $"repeat with distinct=\"true\" could not find {seen.Count(text => !missed(text)) + 1} "
-                    + $"different values for <gen type=\"{gen.Type}\"> after {attempts} tries — the "
-                    + "generator does not produce that many"));
-        return (value, $"r{attempt}");
+                    + $"different values for <gen type=\"{gen.Type}\"> after {attempt} tries — the "
+                    + "generator does not produce that many");
+        }
+
+        return (drawn.Value, $"r{attempt}");
     }
 }

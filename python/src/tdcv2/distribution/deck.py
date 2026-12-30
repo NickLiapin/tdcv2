@@ -34,7 +34,7 @@ from __future__ import annotations
 
 import math
 from bisect import bisect_right
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from ..prng import permute
@@ -78,6 +78,8 @@ class Deck:
     hi: tuple[int, ...]
     even: EvenDeal | None
     key: int
+    #: The card of a row, when the deck is dealt together with others (``joint_deal.py``).
+    dealt: Callable[[int], int] | None = None
 
 
 # Shapes already worked out. A pack's weights are one list for the life of a run, and a one-row
@@ -236,12 +238,16 @@ def slot_at(deck: Deck, idx: int) -> int:
 
 def category_at(deck: Deck, idx: int) -> int:
     """The value row ``idx`` is dealt — never a value with no cards."""
+    if deck.dealt is not None:
+        return deck.dealt(idx)
     return bisect_right(deck.hi, slot_at(deck, idx))
 
 
 def categories(deck: Deck, start: int, stop: int) -> list[int]:
     """The values rows ``[start, stop)`` are dealt: ``category_at`` for a run of rows, with each
     window's key worked out once."""
+    if deck.dealt is not None:
+        return [deck.dealt(idx) for idx in range(start, stop)]
     out: list[int] = []
     hi = deck.hi
     rows = deck.W

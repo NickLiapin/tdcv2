@@ -58,15 +58,18 @@ from ..sequence import instants as instants_mod
 from ..sequence import pool as pool_mod
 from ..sequence.composed import composes_own_value, field_gens, uniq_fields, uniq_needs_column
 from ..sequence.distinct_repair import (
+    RowCell,
     cell_gens,
     missing_text_of,
     redraw_until_fresh,
     redraw_until_fresh_at,
-    settle,
+    repeats_on_row,
+    settle_row,
 )
 from ..sequence.uniq_blocks import RowReader, group_keys, ties_of_group
 from ..stats import timeseries
 from . import (
+    distinct_shares,
     dynamic_template,
     each,
     http_uniq,
@@ -131,6 +134,9 @@ class Built:
     flag: Column | None = None
     items: list_items.Items | None = None
     dates: Dates | None = None
+    #: What a deck chose for a row before the value was drawn: a ``<mix>``'s case, a number's
+    #: length group. A ``<distinct>`` that draws the cell again stays with it.
+    pick_at: Callable[[int], int | None] | None = None
 
     def elements(self) -> list_items.Items:
         """The elements of a row: its list, or its single value as a list of one."""
@@ -241,12 +247,14 @@ class StreamEngine:
         "exact_uniq",
         "http",
         "instant_columns",
+        "joint_decks",
         "lists",
         "now_millis",
         "on_progress",
         "on_uniq_plan",
         "packs",
         "parents",
+        "picks",
         "pool_tables",
         "row_pools",
         "seed",
@@ -298,6 +306,10 @@ class StreamEngine:
         # answers only when an offset asks: a drawn date rebuilds the row's draw with the date
         # kept, a walked axis reads its own step, a pack body asks the column it prints.
         self.instant_columns: MutableMapping[str, Dates] = {}
+        #: What a deck chose for a row before its value was drawn, by column (``Built.pick_at``).
+        self.picks: dict[str, Callable[[int], int | None]] = {}
+        #: The decks a ``<distinct>`` deals together, by stream (``distinct_shares.py``).
+        self.joint_decks: distinct_shares.JointDecks = {}
         self._build_columns()
         if build_only:
             return
@@ -670,6 +682,14 @@ class StreamEngine:
         )
 
         groups = [*self.config.env_distinct_groups, *self.config.env_uniq_groups]
+        self.joint_decks = distinct_shares.joint_decks_of(
+            specs,
+            self.config.env_distinct_groups,
+            {name for group in self.config.env_uniq_groups for name in group},
+            self.seed,
+            self.config.inject,
+            distinct_shares.lists_of(self._case_run()),
+        )
         for index, spec in enumerate(specs):
             settle(index)
             # A member of a `<distinct>` or `<uniq>` that reads another one reads it as it was
@@ -965,6 +985,8 @@ class StreamEngine:
             self.lists[field_id] = built.items
         if built.dates is not None:
             self.instant_columns[field_id] = built.dates
+        if built.pick_at is not None:
+            self.picks[field_id] = built.pick_at
 
     def _build_compound(self, spec: SequenceSpec, domain: Domain) -> None:
         assert spec.fields is not None
@@ -1256,15 +1278,19 @@ class StreamEngine:
             length_weights = deck.percent_weights(attrs.get("percent"), len(length_choices))
             lengths = deck_over(domain, length_weights, self.seed, f"{stream_id}#lenpct")
 
-            def by_length(row: int) -> str | None:
+            def group_at(row: int) -> int | None:
                 r = domain.pop_index_at(row)
-                if r is None:
+                return None if r is None else deck.category_at(lengths(), r)
+
+            def by_length(row: int) -> str | None:
+                group = group_at(row)
+                if group is None:
                     return None
-                group = length_choices[deck.category_at(lengths(), r)]
-                pinned = Gen(type_, number.pin_length(attrs, group))
+                pinned = Gen(type_, number.pin_length(attrs, length_choices[group]))
                 return self._draw(pinned, stream_id, row)
 
-            return self._inline_built(mod, by_length, stream_id, gen, domain)
+            built = self._inline_built(mod, by_length, stream_id, gen, domain)
+            return replace(built, pick_at=group_at)
 
         # With `repeat`, each element of the cell is an independent draw on a stream of its own, so
         # the cell is reproducible without the row ever knowing what its neighbours produced.
@@ -1734,7 +1760,7 @@ class StreamEngine:
         flag_name = _anomaly_flag_name(gen.attrs)
 
         if repeat is None:
-            deck_at = deck_over(domain, weights, self.seed, stream_id)
+            deck_at = deck_over(domain, weights, self.seed, stream_id, self.joint_decks)
             pop_index_at = domain.pop_index_at
 
             def base(row: int) -> str | None:
@@ -1806,7 +1832,7 @@ class StreamEngine:
 
         weights = deck.percent_weights(mix.percent, len(cases))
         dealt = dealt_partition(
-            deck_over(domain, weights, self.seed, stream_id),
+            deck_over(domain, weights, self.seed, stream_id, self.joint_decks),
             domain,
             len(cases),
             range(len(cases)),
@@ -1827,8 +1853,13 @@ class StreamEngine:
 
         items = elements if list_items.mix_holds_list(mix) else None
         dates = _dates_of_part(part_at, [r.dates for r in resolvers])
+
+        def case_at(row: int) -> int | None:
+            c = part_at(row)
+            return None if c < 0 else c
+
         if flag_name is None:
-            return Built(column, items=items, dates=dates)
+            return Built(column, items=items, dates=dates, pick_at=case_at)
 
         # The label reads the SAME deal the value does, so the two cannot disagree on any row —
         # that is the point of a ground-truth column.
@@ -1836,7 +1867,7 @@ class StreamEngine:
             c = part_at(row)
             return None if c < 0 else str(cases[c].anomaly).lower()
 
-        return Built(column, None, flag_name, flag_column, items, dates)
+        return Built(column, None, flag_name, flag_column, items, dates, case_at)
 
     def _case_resolver(self, case, stream_id: str, domain: Domain) -> CaseRows:
         """A case body assembled from its pieces: literal text, a generator, or a nested mix."""
@@ -1977,6 +2008,13 @@ class StreamEngine:
         if dates is not None:
             self.instant_columns[name] = dates
 
+        def pick_at(row: int) -> int | None:
+            k = winner_at(row)
+            pick = None if k < 0 else made[k].pick_at
+            return None if pick is None else pick(row)
+
+        self.picks[name] = pick_at
+
         # A branch carrying ``anomaly_flag="NAME"`` mints the companion ground-truth column.
         # It answers over the SAME conditions: the row's flag comes from whichever branch
         # produced the row's value. A branch that did not declare this name answers ``false``
@@ -2012,139 +2050,136 @@ class StreamEngine:
     def _apply_distinct(self, spec: SequenceSpec, fields: dict[str, Column]) -> None:
         """``<distinct>``: fields of one record that must not repeat each other.
 
-        Two independent draws from the same pool collide about as often as chance says they
-        should, which reads as a bug in a record where a person cannot be their own manager. The
-        repair is per row and needs nothing else: a colliding field redraws on a fresh stream until
-        it differs, and every implementation redraws in the same order on the same streams.
+        Fields dealt from decks were dealt together already (``distinct_shares.py``). A row that
+        still repeats a value is settled by ``settle_row``, which needs nothing but the row, each
+        redraw on the stream the in-memory engine redraws the field on.
         """
-        if spec.distinct_groups is None:
-            return
         gen_by_field = field_gens(spec)
-        groups = [
-            [f for f in group if f in fields and f in gen_by_field]
-            for group in spec.distinct_groups
-        ]
-        groups = [g for g in groups if len(g) >= 2]
-        if not groups:
-            return
+        run = self._case_run()
+        for group in spec.distinct_groups or []:
+            members = [
+                _DistinctField(
+                    f"{spec.name}.{name}",
+                    name,
+                    fields[name],
+                    gen_by_field[name],
+                    missing_text_of([gen_by_field[name]]),
+                    distinct_shares.firmness_of_gen(gen_by_field[name], run),
+                )
+                for name in group
+                if name in fields and name in gen_by_field
+            ]
+            if len(members) >= 2:
+                self._settle_fields(spec.name, members)
 
-        gen_by_field = field_gens(spec)
-        missed = {name: missing_text_of([gen]) for name, gen in gen_by_field.items()}
-        # Each field drawn again on the row in hand.
-        redrawn: dict[str, settled_cells.Drawn] = {}
+    def _settle_fields(self, sequence: str | None, members: list[_DistinctField]) -> None:
+        """The fields of one ``<distinct>``, each read through the row the group settled."""
 
-        def repair(row: int) -> dict[str, str | None]:
-            redrawn.clear()
-            values = {name: column(row) for name, column in fields.items()}
-            for group in groups:
-                seen: set[str] = set()
-                for field_name in group:
-                    value = values[field_name]
-                    if value is None:
-                        continue  # an inactive row, filtered out by its parent
+        def cell(member: _DistinctField, value: str | None, row: int):
+            def redraw(attempt: int, keep: bool) -> settled_cells.Drawn:
+                pick_at = self.picks.get(member.id) if keep else None
+                kept = distinct_shares.keeping_pick(
+                    member.gen, None if pick_at is None else pick_at(row)
+                )
+                made: list[Instant] = []
+                text = self._draw(kept, f"{member.id}#d{attempt}", row, None, made)
+                return settled_cells.Drawn(text, instant=instants_mod.only(made))
 
-                    def redraw(attempt: int, field_name: str = field_name) -> str:
-                        made: list[Instant] = []
-                        stream = f"{spec.name}.{field_name}#d{attempt}"
-                        text = self._draw(gen_by_field[field_name], stream, row, None, made)
-                        redrawn[field_name] = settled_cells.Drawn(
-                            text, instant=instants_mod.only(made)
-                        )
-                        return text
+            def refuse(attempts: int) -> StreamError:
+                return StreamError(
+                    f'stream mode: <distinct> in sequence "{sequence}": could not '
+                    f'find a value for field "{member.name}" different from the others '
+                    f"after {attempts} attempts — its source likely has too few "
+                    "distinct values."
+                )
 
-                    def refuse(attempts: int, field_name: str = field_name) -> StreamError:
-                        return StreamError(
-                            f'stream mode: <distinct> in sequence "{spec.name}": could not '
-                            f'find a value for field "{field_name}" different from the others '
-                            f"after {attempts} attempts — its source likely has too few "
-                            "distinct values."
-                        )
+            return RowCell(value or "", member.firmness, member.missed, redraw, refuse)
 
-                    values[field_name] = settle(seen, value, missed[field_name], redraw, refuse)
-            return values
+        def settled(row: int) -> dict[str, settled_cells.Drawn]:
+            values = [member.column(row) for member in members]
+            if not repeats_on_row(values):
+                return {}
+            drawn = settle_row([cell(m, v, row) for m, v in zip(members, values, strict=True)])
+            return {m.id: a for m, a in zip(members, drawn, strict=True) if a is not None}
 
-        memo = _RowRepair(repair)
-        for field_name in {name for group in groups for name in group}:
-            field_id = f"{spec.name}.{field_name}"
-
-            def repaired(row: int, name: str = field_name) -> str | None:
-                return memo.at(row).get(name)
-
-            def redrawn_at(row: int, name: str = field_name) -> settled_cells.Drawn | None:
-                memo.at(row)
-                return redrawn.get(name)
-
-            self.columns[field_id] = repaired
-            items = list_items.gen_items(gen_by_field.get(field_name), repaired)
+        memo = _SettledRow(settled)
+        for member in members:
+            column = memo.over(member.id, member.column)
+            self.columns[member.id] = column
+            items = list_items.gen_items(member.gen, column)
             if items is not None:
-                self.lists[field_id] = items
-            drawn = self.instant_columns.get(field_id)
-            if drawn is not None:
-                self.instant_columns[field_id] = settled_cells.redrawn_instants(drawn, redrawn_at)
+                self.lists[member.id] = items
+            dates = self.instant_columns.get(member.id)
+            if dates is not None:
+                self.instant_columns[member.id] = settled_cells.redrawn_instants(
+                    dates, memo.redrawn_at(member.id)
+                )
 
     def _apply_env_distinct(self, group: list[str], by_name) -> None:
         """Env-level ``<distinct>``: the named sequences differ from each other on every row.
 
         Layered over the columns already built rather than folded into them, because the constraint
         is between sequences that are otherwise independent. A member of any shape is redrawn by
-        the in-memory engine's own function, on the same stream, so the two repair a row alike.
+        the in-memory engine's own function, on the same stream, so the two settle a row alike.
         """
         members = [name for name in group if name in self.columns and name in by_name]
         if len(members) < 2:
             return
-
+        read = distinct_shares.read_by_fellows(
+            [by_name[name] for name in group if name in by_name], self.config.inject
+        )
+        run = self._case_run()
         base = {name: self.columns[name] for name in members}
         missed = {name: missing_text_of(cell_gens(by_name[name])) for name in members}
+        firmness = {
+            name: distinct_shares.firmness_of(by_name[name], name in read, run) for name in members
+        }
         # A redraw may read a fellow member too: `missing_when=`, a template's address, a switch's
         # subject.
-        drawing = self._before_the_group(members)
-        # Each member drawn again on the row in hand.
-        redrawn: dict[str, settled_cells.Drawn] = {}
+        drawing = self._before_the_group(group)
 
-        def repair(row: int) -> dict[str, str | None]:
-            redrawn.clear()
-            values = {name: base[name](row) for name in members}
-            seen: set[str] = set()
-            for name in members:
-                value = values[name]
-                if value is None:
-                    continue  # an inactive row, filtered out by its parent
+        def cell(name: str, value: str | None, row: int):
+            pick_at = self.picks.get(name)
+            pick = None if pick_at is None or value is None else pick_at(row)
 
-                def redraw(attempt: int, name: str = name) -> str:
-                    stream = f"{name}#ed{attempt}"
-                    prng = seekable.generator(self.seed, stream, row)
-                    drawn = memory.one_scalar(by_name[name], drawing._row_run(prng, row, stream))
-                    redrawn[name] = drawn
-                    return drawn.value
+            def subject(on: str) -> str:
+                return _none_to_empty(drawing.columns[on](row)) if on in drawing.columns else ""
 
-                def refuse(attempts: int, name: str = name) -> StreamError:
-                    return StreamError(
-                        "stream mode: <distinct> across sequences: could not find a value for "
-                        f'sequence "{name}" different from the others after {attempts} '
-                        "attempts — its source likely has too few distinct values."
-                    )
+            def redraw(attempt: int, keep: bool) -> settled_cells.Drawn:
+                stream = f"{name}#ed{attempt}"
+                prng = seekable.generator(self.seed, stream, row)
+                one_row = drawing._row_run(prng, row, stream)
+                return memory.one_scalar(by_name[name], one_row, pick if keep else None)
 
-                values[name] = settle(seen, value, missed[name], redraw, refuse)
-            return values
+            def refuse(attempts: int) -> StreamError:
+                return StreamError(
+                    "stream mode: <distinct> across sequences: could not find a value for "
+                    f'sequence "{name}" different from the others after {attempts} '
+                    "attempts — its source likely has too few distinct values."
+                )
 
-        memo = _RowRepair(repair)
+            stands = firmness[name](distinct_shares.RowChoice(pick, subject))
+            return RowCell(value or "", stands, missed[name], redraw, refuse)
+
+        def settled(row: int) -> dict[str, settled_cells.Drawn]:
+            # None on a row the member's parent filtered out: nothing to settle there.
+            values = [base[name](row) for name in members]
+            if not repeats_on_row(values):
+                return {}
+            drawn = settle_row([cell(n, v, row) for n, v in zip(members, values, strict=True)])
+            return {n: a for n, a in zip(members, drawn, strict=True) if a is not None}
+
+        memo = _SettledRow(settled)
         for name in members:
-
-            def settled(row: int, key: str = name) -> str | None:
-                return memo.at(row).get(key)
-
-            def redrawn_at(row: int, key: str = name) -> settled_cells.Drawn | None:
-                memo.at(row)
-                return redrawn.get(key)
-
-            self.columns[name] = settled
+            column = memo.over(name, base[name])
+            self.columns[name] = column
             if name in self.lists:
                 self.lists[name] = settled_cells.redrawn_items(
-                    self.lists[name], settled, redrawn_at
+                    self.lists[name], column, memo.redrawn_at(name)
                 )
             if name in self.instant_columns:
                 self.instant_columns[name] = settled_cells.redrawn_instants(
-                    self.instant_columns[name], redrawn_at
+                    self.instant_columns[name], memo.redrawn_at(name)
                 )
 
     # ── uniq ────────────────────────────────────────────────────────────────────────────────
@@ -2475,25 +2510,48 @@ class StreamEngine:
         )
 
 
-class _RowRepair:
-    """One row's repaired values, kept for as long as that row is the one being asked about.
+class _DistinctField(NamedTuple):
+    """One field of a ``<distinct>`` inside a sequence, as it was built."""
 
-    The fields of a row are asked for one after another, so a single-entry memo turns N lookups
-    into one repair rather than N.
+    id: str
+    name: str
+    column: Column
+    gen: Gen
+    missed: Callable[[str], bool]
+    firmness: int
+
+
+class _SettledRow:
+    """What a ``<distinct>`` drew again on one row, kept for as long as that row is asked about.
+
+    The members of a row are asked for one after another, so a single-entry memo turns N lookups
+    into one settling rather than N.
     """
 
-    __slots__ = ("_compute", "_row", "_values")
+    __slots__ = ("_redrawn", "_row", "_settle")
 
-    def __init__(self, compute) -> None:
-        self._compute = compute
+    def __init__(self, settle: Callable[[int], dict[str, settled_cells.Drawn]]) -> None:
+        self._settle = settle
         self._row = -1
-        self._values: dict[str, str | None] = {}
+        self._redrawn: dict[str, settled_cells.Drawn] = {}
 
-    def at(self, row: int) -> dict[str, str | None]:
+    def at(self, row: int) -> dict[str, settled_cells.Drawn]:
         if row != self._row:
-            self._values = self._compute(row)
+            self._redrawn = self._settle(row)
             self._row = row
-        return self._values
+        return self._redrawn
+
+    def redrawn_at(self, name: str) -> Callable[[int], settled_cells.Drawn | None]:
+        return lambda row: self.at(row).get(name)
+
+    def over(self, name: str, base: Column) -> Column:
+        """The member's column once the row is settled."""
+
+        def column(row: int) -> str | None:
+            again = self.at(row).get(name)
+            return base(row) if again is None else again.value
+
+        return column
 
 
 # ── entry points ────────────────────────────────────────────────────────────────────────────

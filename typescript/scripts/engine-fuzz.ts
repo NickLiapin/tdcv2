@@ -370,6 +370,46 @@ function build(index: number): Built {
     features.add('distinct members that read each other');
   }
 
+  // A `<distinct>` whose members keep shares: dealt together where they stand over the same rows,
+  // settled a row at a time where one of them is drawn or stands over other rows.
+  if (chance(0.35)) {
+    const list = (): string =>
+      pick([
+        'type="text" value="a,b,c" percent="50,30,20"',
+        'type="text" value="a,b,c,d" percent="10,20,30,40"',
+        'type="text" value="A,b,c,d" case="lower"',
+        'type="text" value="a,e,f" percent="33,33,34"',
+        'type="text" value="b,c,d,e,f"',
+        'type="regex" value="[a-f]"',
+        'type="text" value="a,b,c,d" percent="25,25,25,25" missing="0.2"',
+      ]);
+    const mix = (id: string): string =>
+      `<mix${id} percent="40,30,30"><case><data>a</data></case><case><data>g</data></case><case><gen ${list()}/></case></mix>`;
+    const [on, s1, s2, s3, held] = [name(), name(), name(), name(), name()];
+    const member = (id: string): string =>
+      pick([
+        () => `<sequence name="${id}"><gen ${list()}/></sequence>`,
+        () => `<sequence name="${id}" parent="${on}.M"><gen ${list()}/></sequence>`,
+        () => `<sequence name="${id}"><gen if="${on} == 'M'" ${list()}/></sequence>`,
+        () => mix(` name="${id}"`),
+        () =>
+          `<switch name="${id}" on="${on}"><case is="M"><gen ${list()}/></case><case is="F|M">${mix('')}</case><default><gen ${list()}/></default></switch>`,
+      ])();
+    env.push(
+      `<sequence name="${on}"><gen type="text" value="M,F,X" percent="50,30,20"/></sequence>`,
+      `<distinct>${[s1, s2, s3].map(member).join('')}</distinct>`,
+      `<sequence name="${held}"><distinct><gen name="a" ${list()}/><gen name="b" ${list()}/><gen name="c" type="text" value="a,b,c,d,e,f,g"/></distinct></sequence>`,
+    );
+    asserts.push(
+      ...[`${s1}|${s2}`, `${s1}|${s3}`, `${s2}|${s3}`, `${held}.a|${held}.b`].map((pair) => {
+        const [x, y] = pair.split('|');
+        return `<assert each="${x ?? ''} == '' || ${x ?? ''} != ${y ?? ''}" says="the members differ"/>`;
+      }),
+    );
+    shown.push(on, s1, s2, s3, `${held}.a`, `${held}.b`, `${held}.c`);
+    features.add('distinct members that keep shares');
+  }
+
   // The same inside a `<uniq>`. The engines arrange the members differently, so what is compared is
   // the counter below: it stands on the rows where a member holds a value, and those never move.
   if (chance(0.3)) {

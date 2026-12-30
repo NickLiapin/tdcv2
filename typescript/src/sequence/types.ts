@@ -282,6 +282,11 @@ export interface Sequence {
    * element, where splitting the joined text would make two.
    */
   readonly items?: (i: number) => readonly string[] | undefined;
+  /**
+   * What a deck chose for row `i` before the value was drawn — a `<mix>`'s case, a number's length
+   * group — for a streaming column. A `<distinct>` that draws the cell again stays with it.
+   */
+  readonly pickAt?: (i: number) => number | undefined;
 }
 
 /** Read a sequence's value for row `i` — lazy resolver if present, else array. */

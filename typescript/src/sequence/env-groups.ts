@@ -25,7 +25,8 @@ import { seekableGen } from '../prng/seekable.js';
 import { buildGenValues } from './build.js';
 import { composesOwnValue } from './composed.js';
 import type { SequenceBuildContext } from './context.js';
-import { cellGens, type MissingText, missingTextOf, settleDistinct } from './distinct-repair.js';
+import { cellGens, missingTextOf, repeatsOnRow, settleRow } from './distinct-repair.js';
+import { firmnessOf, keepingPick, pickDeckOf, picksOf, readByFellows } from './distinct-shares.js';
 import { buildCaseValues, buildMixValues } from './mix-values.js';
 import { redrawCtx } from './per-row.js';
 import type { CellNotes } from './cell-notes.js';
@@ -117,18 +118,15 @@ export function enforceEnvUniq(
 }
 
 /**
- * Enforce config-level `<distinct>` groups. Each group names scalar
- * sequences whose values must differ from each other within one row. For
- * each group and applicable row, walk the group's sequences in declaration
- * order; a value that collides with an already-accepted one is redrawn
- * (one fresh scalar from that sequence's own gen/switch, on a stream named
- * for the sequence and the attempt — the same one the streaming engine uses)
- * until it differs. Rows where a sequence produced `undefined` (filtered
- * out by a parent) are skipped for that sequence.
+ * Enforce config-level `<distinct>` groups: the values of the named scalar sequences differ from
+ * each other within one row. Members dealt over the same rows were dealt together, so that they do
+ * not collide at all (`distinct-shares.ts`); a row that still repeats a value is settled by
+ * `settleRow`, which draws a cell again on a stream named for the sequence and the attempt — the
+ * same one the streaming engine uses — until it differs. A row where a sequence is `undefined`
+ * (filtered out by a parent) has nothing of that sequence to settle.
  *
- * Only scalar sequences participate (see `isScalarSpec`);
- * compound sequences have no single value and are excluded (the validator
- * rejects them in a group). Deterministic and fuse-bounded like the
+ * Only scalar sequences participate (see `isScalarSpec`); compound sequences have no single value
+ * and are excluded (the validator rejects them in a group). Deterministic and fuse-bounded like the
  * field-level repair (see enforceDistinct).
  */
 export function enforceEnvDistinct(
@@ -140,66 +138,86 @@ export function enforceEnvDistinct(
   locale: string,
   now: number,
   ctx: SequenceBuildContext,
+  /** Is this column dealt over the whole run, as a member of a `<uniq>` is? */
+  wholeRun: (name: string) => boolean,
 ): void {
   const specByName = new Map<string, SequenceSpec>();
   for (const spec of specs) specByName.set(spec.name, spec);
   const keyed = ctx.seed === undefined ? undefined : { seed: ctx.seed };
 
   for (const group of groups) {
-    const members = group.filter((name) => {
+    const read = readByFellows(
+      group.flatMap((name) => specByName.get(name) ?? []),
+      ctx.inject,
+    );
+    const members = group.flatMap((name) => {
       const spec = specByName.get(name);
-      return spec !== undefined && isScalarSpec(spec) && registry[name] !== undefined;
+      const column = registry[name];
+      if (!spec || !column || !isScalarSpec(spec)) return [];
+      // A working copy of its values, and the number of each row among the rows it has.
+      const values = [...column.values];
+      let filled = 0;
+      const places = values.map((value) => (value === undefined ? -1 : filled++));
+      const own = wholeRun(name) ? { ...ctx, wholeRun: true } : ctx;
+      const pickOf = picksOf(pickDeckOf(spec), filled, own);
+      return [
+        {
+          name,
+          spec,
+          column,
+          values,
+          missed: missingTextOf(cellGens(spec)),
+          firmness: firmnessOf(spec, read.has(name), locale, ctx),
+          pickAt: (row: number) => pickOf(places[row] ?? -1),
+          redrawn: new Map<number, DrawnCell>(),
+        },
+      ];
     });
     if (members.length < 2) continue;
 
-    // Mutable working copies of each member's values.
-    const arrays = new Map<string, (string | undefined)[]>();
-    const missed = new Map<string, MissingText>();
-    // For a member that keeps something beside its text: each row drawn again.
-    const redrawn = new Map<string, Map<number, DrawnCell>>();
-    for (const name of members) {
-      const column = registry[name];
-      arrays.set(name, [...(column?.values ?? [])]);
-      if (column?.items !== undefined || keepsInstants(column)) redrawn.set(name, new Map());
-      const spec = specByName.get(name);
-      if (spec) missed.set(name, missingTextOf(cellGens(spec)));
-    }
-
     for (let i = 0; i < count; i++) {
-      const seen = new Set<string>();
-      for (const name of members) {
-        const values = arrays.get(name);
-        if (!values) continue;
-        const value = values[i];
-        const memberSpec = specByName.get(name);
-        if (value === undefined || !memberSpec) continue; // filtered-out row for this sequence
-        values[i] = settleDistinct(
-          seen,
-          value,
-          missed.get(name) ?? (() => false),
-          (attempt) => {
-            const stream = `${name}#ed${String(attempt)}`;
-            const draw = keyed ? seekableGen(keyed.seed, stream, i) : prng;
-            const oneRow = keyed ? redrawCtx(ctx, i, stream) : ctx;
-            const drawn = produceOneScalar(memberSpec, draw, locale, now, oneRow, registry, i);
-            redrawn.get(name)?.set(i, drawn);
-            return drawn.value;
-          },
-          (attempts) =>
-            new Error(
-              `<distinct> across sequences: could not find a value for sequence ` +
-                `"${name}" different from the others after ${String(attempts)} attempts — ` +
-                'its source likely has too few distinct values.',
-            ),
-        );
-      }
+      if (!repeatsOnRow(members.map((member) => member.values[i]))) continue;
+      const subject = (name: string): string => {
+        const column = registry[name];
+        return (column && sequenceValueAt(column, i)) ?? '';
+      };
+      const drawn = settleRow(
+        members.map(({ name, spec, values, missed, firmness, pickAt }) => {
+          const pick = pickAt(i);
+          return {
+            // Undefined on a row the member's parent filtered out: nothing to settle there.
+            value: values[i] ?? '',
+            firmness: firmness({ pick, subject }),
+            missed,
+            redraw: (attempt: number, keep: boolean): DrawnCell => {
+              const stream = `${name}#ed${String(attempt)}`;
+              const draw = keyed ? seekableGen(keyed.seed, stream, i) : prng;
+              const oneRow = keyed ? redrawCtx(ctx, i, stream) : ctx;
+              const kept = keep ? pick : undefined;
+              return produceOneScalar(spec, draw, locale, now, oneRow, registry, i, kept);
+            },
+            refuse: (attempts: number) =>
+              new Error(
+                `<distinct> across sequences: could not find a value for sequence ` +
+                  `"${name}" different from the others after ${String(attempts)} attempts — ` +
+                  'its source likely has too few distinct values.',
+              ),
+          };
+        }),
+      );
+      drawn.forEach((again, m) => {
+        const member = members[m];
+        if (!again || !member) return;
+        member.values[i] = again.value;
+        member.redrawn.set(i, again);
+      });
     }
 
-    for (const name of members) {
-      const before = registry[name];
-      const after = { name, values: arrays.get(name) ?? [] };
-      const again = redrawn.get(name);
-      if (before) registry[name] = redrawnCells(before, after, (row) => again?.get(row));
+    for (const { name, column, values, redrawn } of members) {
+      registry[name] =
+        column.items !== undefined || keepsInstants(column)
+          ? redrawnCells(column, { name, values }, (row) => redrawn.get(row))
+          : { name, values };
     }
   }
 }
@@ -227,6 +245,8 @@ export function produceOneScalar(
   ctx: SequenceBuildContext,
   registry: Record<string, Sequence>,
   row: number,
+  /** The case, or the length group, the row was dealt, when the redraw is to stay with it. */
+  pick?: number,
 ): DrawnCell {
   // One row, so the build must not reach for a whole-column plan — `perRow`
   // is the same mark the streaming engines put on their one-row contexts.
@@ -245,8 +265,10 @@ export function produceOneScalar(
     separator: separators[0],
     instant: instants[0],
   });
-  if (spec.gen) return alone(spec.gen);
+  if (spec.gen) return alone(keepingPick(spec.gen, pick));
   if (spec.mixSpec) {
+    const dealt = pick === undefined ? undefined : spec.mixSpec.cases[pick];
+    if (dealt) return drawnAs(buildCaseValues(dealt, 1, prng, locale, now, oneRow, notes));
     return drawnAs(buildMixValues(spec.mixSpec, 1, prng, locale, now, oneRow, undefined, notes));
   }
   if (spec.switchSpec) {
@@ -257,7 +279,7 @@ export function produceOneScalar(
   // A group takes one generator per member (TDC129), so there is one branch, and a row that holds
   // a value to redraw is a row it took.
   const branch = spec.conditional?.[0];
-  if (branch) return alone(branch.gen);
+  if (branch) return alone(keepingPick(branch.gen, pick));
   const sole = soleItem(spec.items ?? []);
   if (sole) return alone(sole);
   let text = '';

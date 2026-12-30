@@ -12,7 +12,7 @@ perfectly valid data that matches nothing.
 from __future__ import annotations
 
 from array import array
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -60,7 +60,13 @@ from ..sequence.composed import (
     uniq_fields,
     uniq_needs_column,
 )
-from ..sequence.distinct_repair import cell_gens, missing_text_of, settle
+from ..sequence.distinct_repair import (
+    RowCell,
+    cell_gens,
+    missing_text_of,
+    repeats_on_row,
+    settle_row,
+)
 from ..sequence.instants import DateKeeper
 from ..sequence.uniq_blocks import (
     GroupTies,
@@ -74,6 +80,7 @@ from ..stats import distribution as dist
 from . import (
     branch_derived,
     deck_columns,
+    distinct_shares,
     dynamic_template,
     each,
     http_uniq,
@@ -210,6 +217,8 @@ class _Run:
     #: them: the rows of one address of a ``${{…}}`` template share the lengths of the whole
     #: column. ``_repeat_values`` takes them and hands nothing on.
     lengths: repeat_gen.Lengths | None = None
+    #: The decks a ``<distinct>`` deals together, by stream (``distinct_shares.py``).
+    joint_decks: Mapping[str, deck.Deck] = field(default_factory=dict)
 
 
 def render(config: Config, packs: DataPacks, now_millis: int, base_dir: Path | None = None) -> str:
@@ -1001,6 +1010,16 @@ def _build_columns(
         http=http_column.HttpSession(config.seed, str(base_dir) if base_dir else "."),
         lists=lists,
     )
+    # One row built on its own is dealt by a draw, not from the column's deck.
+    if not (run.per_row and count == 1):
+        run.joint_decks = distinct_shares.joint_decks_of(
+            config.sequences,
+            config.env_distinct_groups,
+            {name for group in config.env_uniq_groups for name in group},
+            config.seed,
+            config.inject,
+            distinct_shares.lists_of(run),
+        )
 
     # Pools first, and off a DERIVED seed. A pool must be invisible to every column it does not
     # feed: adding one to a config leaves the ids, the ages and the names exactly where they
@@ -2139,54 +2158,76 @@ def _enforce_distinct(
 ) -> None:
     """``<distinct>`` — fields inside one group must differ from each other within a row.
 
-    Redraw on collision, field by field, in declaration order. A person's city of birth and city
-    of residence come from the same list and are usually different; without this they coincide
-    about as often as the list is short.
+    A person's city of birth and city of residence come from the same list and are usually
+    different; without this they coincide about as often as the list is short.
 
-    Every attempt draws on a stream of its own, named for the field and the attempt number, so a
-    repair moves nothing around it — in a pack body too, whose seed is the one its own columns
-    draw under. What counts as a collision, and when to give up, is ``distinct_repair``'s.
+    Fields dealt from decks were dealt together already (``distinct_shares.py``); a row that still
+    repeats a value is settled by ``settle_row``. Every attempt draws on a stream of its own, named
+    for the field and the attempt number, so a repair moves nothing around it — in a pack body too,
+    whose seed is the one its own columns draw under.
 
     ``dates`` are the dates behind the fields measured from: a field drawn again takes the new
     draw's.
     """
     gen_by_field = field_gens(spec)
-    missed = {name: missing_text_of([gen]) for name, gen in gen_by_field.items()}
-    seed = run.config.seed
-
     for group in spec.distinct_groups or []:
-        fields = [name for name in group if name in produced and name in gen_by_field]
-        if len(fields) < 2:
+        members = [
+            _DistinctField(spec, name, gen_by_field[name], produced[name], len(rows), run)
+            for name in group
+            if name in produced and name in gen_by_field
+        ]
+        if len(members) < 2:
             continue
-
         for i, row in enumerate(rows):
-            seen: set[str] = set()
-            for field_name in fields:
+            if not repeats_on_row(member.values[i] for member in members):
+                continue
+            drawn = settle_row([member.cell(i, row) for member in members])
+            for member, again in zip(members, drawn, strict=True):
+                if again is None:
+                    continue
+                member.values[i] = again.value
+                if member.name in dates:
+                    dates[member.name][i] = again.instant
 
-                def redraw(
-                    attempt: int, field_name: str = field_name, i: int = i, row: int = row
-                ) -> str:
-                    # The same names the streaming engine redraws under, so both engines land on
-                    # the same replacement.
-                    stream = f"{spec.name}.{field_name}#d{attempt}"
-                    draw = seekable.generator(seed, stream, row)
-                    one: list[Instant] | None = [] if field_name in dates else None
-                    value = one_value(
-                        gen_by_field[field_name], per_row.redraw(run, row, stream, draw), None, one
-                    )
-                    if one is not None:
-                        dates[field_name][i] = instants_mod.only(one)
-                    return value
 
-                def refuse(attempts: int, field_name: str = field_name) -> EngineError:
-                    return EngineError(
-                        f'<distinct> in sequence "{spec.name}": could not find a value for '
-                        f'field "{field_name}" different from the others after '
-                        f"{attempts} attempts — its source likely has too few distinct values."
-                    )
+class _DistinctField:
+    """One field of a ``<distinct>`` inside a sequence, with what a row asks of it."""
 
-                values = produced[field_name]
-                values[i] = settle(seen, values[i], missed[field_name], redraw, refuse)
+    def __init__(
+        self, spec: SequenceSpec, name: str, gen: Gen, values: list[str], applicable: int, run: _Run
+    ) -> None:
+        self.name = name
+        self.values = values
+        self._gen = gen
+        self._run = run
+        self._sequence = spec.name
+        self._id = f"{spec.name}.{name}"
+        self._missed = missing_text_of([gen])
+        self._firmness = distinct_shares.firmness_of_gen(gen, run)
+        pick = distinct_shares.pick_deck_of_gen(gen, self._id)
+        self._pick_at = distinct_shares.picks_of(pick, applicable, run)
+
+    def cell(self, i: int, row: int) -> RowCell[settled_cells.Drawn]:
+        """The cell at position ``i`` of the field, which is the row ``row`` of the run."""
+
+        def redraw(attempt: int, keep: bool) -> settled_cells.Drawn:
+            # The same names the streaming engine redraws under, so both engines land on the same
+            # replacement.
+            stream = f"{self._id}#d{attempt}"
+            draw = seekable.generator(self._run.config.seed, stream, row)
+            kept = distinct_shares.keeping_pick(self._gen, self._pick_at(i) if keep else None)
+            one: list[Instant] = []
+            value = one_value(kept, per_row.redraw(self._run, row, stream, draw), None, one)
+            return settled_cells.Drawn(value, instant=instants_mod.only(one))
+
+        def refuse(attempts: int) -> EngineError:
+            return EngineError(
+                f'<distinct> in sequence "{self._sequence}": could not find a value for '
+                f'field "{self.name}" different from the others after '
+                f"{attempts} attempts — its source likely has too few distinct values."
+            )
+
+        return RowCell(self.values[i], self._firmness, self._missed, redraw, refuse)
 
 
 class _UniqInfeasibleError(Exception):
@@ -2366,64 +2407,98 @@ def _enforce_env_distinct(
 ) -> None:
     """Env-level ``<distinct>``: the wrapped sequences differ from each other on every row.
 
-    The same idea as ``<distinct>`` inside one compound, one level up. A colliding sequence
-    redraws until it differs, which is cheap because a collision is rare and the alternative —
-    planning the whole group together — would tie sequences that are otherwise independent.
+    The same idea as ``<distinct>`` inside one compound, one level up. Members dealt from decks
+    were dealt together already; a row that still repeats a value is settled by ``settle_row``.
     """
     by_name = {spec.name: spec for spec in config.sequences}
-    seed = config.seed
+    in_uniq = {name for group in config.env_uniq_groups for name in group}
 
     for group in groups:
-        members = _scalar_members(group, by_name, columns)
+        fellows = [by_name[name] for name in group if name in by_name]
+        read = distinct_shares.read_by_fellows(fellows, config.inject)
+        # Settled in copies that replace the columns once the whole group is done: a redraw may
+        # ask about a fellow member (`missing_when=`), and it reads that one as it was drawn.
+        members = [
+            _DistinctMember(
+                by_name[name],
+                columns[name],
+                name in read,
+                replace(run, whole_run=True) if name in in_uniq else run,
+            )
+            for name in _scalar_members(group, by_name, columns)
+        ]
         if len(members) < 2:
             continue
-        # Repaired in copies that replace the columns once the whole group is done: a redraw may
-        # ask about a fellow member (`missing_when=`), and it reads that one as it was drawn.
-        repaired = {name: list(columns[name]) for name in members}
-        missed = {name: missing_text_of(cell_gens(by_name[name])) for name in members}
-        # For a member that keeps something beside its text: each row drawn again.
-        redrawn: dict[str, dict[int, settled_cells.Drawn]] = {
-            n: {} for n in members if n in lists or n in instants
-        }
         for i in range(count):
-            seen: set[str] = set()
-            for name in members:
-                values = repaired[name]
-                value = values[i]
-                if value is None:
-                    continue  # a row this sequence does not apply to
-
-                again = redrawn.get(name)
-
-                def redraw(attempt: int, name: str = name, i: int = i, again=again) -> str:
-                    # Named for the sequence and the attempt, exactly as the streaming engine
-                    # names it, so the replacement is the same value on both engines.
-                    stream = f"{name}#ed{attempt}"
-                    draw = seekable.generator(seed, stream, i)
-                    drawn = one_scalar(by_name[name], per_row.redraw(run, i, stream, draw))
-                    if again is not None:
-                        again[i] = drawn
-                    return drawn.value
-
-                def refuse(attempts: int, name: str = name) -> EngineError:
-                    return EngineError(
-                        "<distinct> across sequences: could not find a value for sequence "
-                        f'"{name}" different from the others after {attempts} attempts '
-                        "— its source likely has too few distinct values."
-                    )
-
-                values[i] = settle(seen, value, missed[name], redraw, refuse)
-        columns.update(repaired)
-        for name, again in redrawn.items():
+            if not repeats_on_row(member.values[i] for member in members):
+                continue
+            for member, again in zip(
+                members, settle_row([member.cell(i) for member in members]), strict=True
+            ):
+                if again is not None:
+                    member.values[i] = again.value
+                    member.redrawn[i] = again
+        for member in members:
+            name = member.name
+            columns[name] = member.values
             if name in lists:
                 lists[name] = settled_cells.redrawn_items(
-                    lists[name], columns[name].__getitem__, again.get
+                    lists[name], member.values.__getitem__, member.redrawn.get
                 )
             if name in instants:
                 kept = list(instants[name])
-                for row, drawn in again.items():
+                for row, drawn in member.redrawn.items():
                     kept[row] = drawn.instant
                 instants[name] = kept
+
+
+class _DistinctMember:
+    """One sequence of a ``<distinct>`` around sequences, with what a row asks of it."""
+
+    def __init__(self, spec: SequenceSpec, column: list[str | None], read: bool, run: _Run) -> None:
+        self.name = spec.name or ""
+        self.values = list(column)
+        #: Each row drawn again.
+        self.redrawn: dict[int, settled_cells.Drawn] = {}
+        self._spec = spec
+        self._run = run
+        self._missed = missing_text_of(cell_gens(spec))
+        self._firmness = distinct_shares.firmness_of(spec, read, run)
+        # The number of each row among the rows the member has.
+        filled = 0
+        self._places: list[int] = []
+        for value in column:
+            self._places.append(-1 if value is None else filled)
+            filled += value is not None
+        pick = distinct_shares.pick_deck_of(spec)
+        self._pick_of = distinct_shares.picks_of(pick, filled, run)
+
+    def cell(self, i: int) -> RowCell[settled_cells.Drawn]:
+        place = self._places[i]
+        pick = None if place < 0 else self._pick_of(place)
+
+        def subject(name: str) -> str:
+            read = self._run.value_at
+            return (None if read is None else read(name, i)) or ""
+
+        def redraw(attempt: int, keep: bool) -> settled_cells.Drawn:
+            # Named for the sequence and the attempt, exactly as the streaming engine names it, so
+            # the replacement is the same value on both engines.
+            stream = f"{self.name}#ed{attempt}"
+            draw = seekable.generator(self._run.config.seed, stream, i)
+            one_row = per_row.redraw(self._run, i, stream, draw)
+            return one_scalar(self._spec, one_row, pick if keep else None)
+
+        def refuse(attempts: int) -> EngineError:
+            return EngineError(
+                "<distinct> across sequences: could not find a value for sequence "
+                f'"{self.name}" different from the others after {attempts} attempts '
+                "— its source likely has too few distinct values."
+            )
+
+        # None on a row the member's parent filtered out: nothing to settle there.
+        firmness = self._firmness(distinct_shares.RowChoice(pick, subject))
+        return RowCell(self.values[i] or "", firmness, self._missed, redraw, refuse)
 
 
 def _filled(column: list[str | None], rows: list[int]) -> Callable[[int], bool] | None:
@@ -2617,10 +2692,11 @@ def one_value(
     return built[0] if built else ""
 
 
-def one_scalar(spec: SequenceSpec, run: _Run) -> settled_cells.Drawn:
+def one_scalar(spec: SequenceSpec, run: _Run, pick: int | None = None) -> settled_cells.Drawn:
     """One fresh value for a member of a ``<distinct>`` group, whatever its shape, and what is
     known of it beside the text. One function for both kinds of engine: the streaming one calls it
-    with the same stream and the same row.
+    with the same stream and the same row. ``pick`` is the case, or the length group, the row was
+    dealt, when the redraw is to stay with it.
 
     A switch needs the ROW, which the other shapes do not: its branch is chosen by the subject
     column's value on that row, so a redraw has to land in the branch the original did — a
@@ -2630,16 +2706,18 @@ def one_scalar(spec: SequenceSpec, run: _Run) -> settled_cells.Drawn:
     as supported.
     """
     if spec.gen is not None:
-        return _one_drawn(spec.gen, run)
+        return _one_drawn(distinct_shares.keeping_pick(spec.gen, pick), run)
     if spec.mix is not None:
         notes = CellNotes(1, lists=True, dates=True)
+        if pick is not None:
+            return _noted(_case_values(spec.mix.cases[pick], 1, run, notes), notes)
         return _noted(_mix_values(spec.mix, 1, run, [False], notes), notes)
     if spec.switch_spec is not None:
         return _one_switch(spec.switch_spec, run)
     if spec.branches:
         # A group takes one generator per member (TDC129), so there is one branch, and a row that
         # holds a value to redraw is a row it took.
-        return _one_drawn(spec.branches[0].gen, run)
+        return _one_drawn(distinct_shares.keeping_pick(spec.branches[0].gen, pick), run)
     items = spec.items or []
     sole = list_items.sole_item(items)
     if sole is not None:

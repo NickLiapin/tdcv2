@@ -31,6 +31,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
+use super::distinct_shares::{self, JointDecks, Stands};
 use super::drawn_values::{drawn_gen, drawn_name, GroupsToSettle};
 use super::dynamic_template::ByAddress;
 use super::memory::{self, Env};
@@ -70,7 +71,9 @@ use crate::parser::config_builder::DEFAULT_INJECT;
 use crate::pattern::PatternGen;
 use crate::prng::seekable;
 use crate::sequence::composed::{composes_own_value, named_fields, uniq_fields, uniq_needs_column};
-use crate::sequence::distinct_repair::{cell_gens, redraw_until_fresh_at, settle, MissingText};
+use crate::sequence::distinct_repair::{
+    cell_gens, redraw_until_fresh_at, repeats_on_row, settle_row, MissingText, RowCell,
+};
 use crate::sequence::instants;
 use crate::sequence::list_items::{items_of_cell, list_separator, sole_item, sole_part, Separator};
 use crate::sequence::pool::{self, PoolTable};
@@ -604,6 +607,8 @@ struct DistinctMember {
     base: Box<Column>,
     /// What `missing=` prints in its cell, which never collides.
     missed: MissingText,
+    /// How firmly its cell stands when another member holds its text.
+    stands: Stands,
     /// A named field is a sequence of its one generator here, so both kinds of group redraw a
     /// member through the same code — the in-memory engine's own.
     spec: SequenceSpec,
@@ -611,7 +616,8 @@ struct DistinctMember {
     stream: String,
 }
 
-/// One member's cell in a repaired row.
+/// One member's cell in a settled row.
+#[derive(Debug)]
 enum Repaired {
     /// The value it had; `None` on a row its `parent=` leaves out.
     Kept(Option<String>),
@@ -619,10 +625,10 @@ enum Repaired {
 }
 
 impl Repaired {
-    fn into_value(self) -> Option<String> {
+    fn value(&self) -> Option<&str> {
         match self {
-            Repaired::Kept(value) => value,
-            Repaired::Redrawn(drawn) => Some(drawn.value),
+            Repaired::Kept(value) => value.as_deref(),
+            Repaired::Redrawn(drawn) => Some(&drawn.value),
         }
     }
 }
@@ -638,6 +644,8 @@ struct DistinctGroup {
     complaint: String,
     /// The members of an env-level group as they were drawn — see [`Scope::Fellows`].
     drawn: Option<Overlay>,
+    /// The last row settled: its members are asked for one after another.
+    last: RefCell<Option<(i32, std::rc::Rc<Vec<Repaired>>)>>,
 }
 
 // ── the engine ───────────────────────────────────────────────────────────────
@@ -1057,6 +1065,9 @@ impl<'a> StreamEngine<'a> {
 
         let config = self.env.config;
         let by_name = specs_by_name(config);
+        let specs: Vec<&SequenceSpec> = config.sequences.iter().collect();
+        let joint = distinct_shares::joint_decks_of(&specs, &self.env)?;
+        self.env.joint_decks.replace(joint);
 
         for (index, spec) in config.sequences.iter().enumerate() {
             // A column declared below a `<distinct>` or `<uniq>` group reads the values the
@@ -1499,12 +1510,10 @@ impl<'a> StreamEngine<'a> {
                     _ => Ok(None),
                 }
             }
-            Cut::Distinct { group, at, before } => {
-                match self.repaired_row(group, row)?.into_iter().nth(*at) {
-                    Some(Repaired::Redrawn(drawn)) => Ok(drawn.separator),
-                    _ => self.as_drawn(group, || self.separator_at(before, row)),
-                }
-            }
+            Cut::Distinct { group, at, before } => match self.settled_row(group, row)?.get(*at) {
+                Some(Repaired::Redrawn(drawn)) => Ok(drawn.separator.clone()),
+                _ => self.as_drawn(group, || self.separator_at(before, row)),
+            },
             Cut::Moved {
                 before,
                 from,
@@ -1576,6 +1585,18 @@ impl<'a> StreamEngine<'a> {
     fn part_at(&self, rows: &Partition, row: i32) -> EngineResult<Option<usize>> {
         let part = rows.part_at(row, &LiveRows { engine: self })?;
         Ok(usize::try_from(part).ok())
+    }
+
+    /// The deck a column is dealt from over `domain`, together with the other members of its
+    /// `<distinct>` when it has any.
+    fn laid_deck(
+        &self,
+        domain: &Domain,
+        weights: &Arc<[u64]>,
+        stream_id: &str,
+    ) -> EngineResult<std::rc::Rc<LaidDeck>> {
+        let joint = self.env.joint_decks.borrow();
+        LaidDeck::over(domain, weights, &self.seed, stream_id, &joint)
     }
 
     /// Advertise a compound's fields as parents under their dotted names (`P.g`), so a
@@ -1998,12 +2019,7 @@ impl StreamEngine<'_> {
         if let Some(choices) = length_choices {
             let weights =
                 deck::percent_weights(attrs.get("percent").map(String::as_str), choices.len())?;
-            let dealt = LaidDeck::over(
-                &domain,
-                &weights,
-                &self.seed,
-                &format!("{stream_id}#lenpct"),
-            )?;
+            let dealt = self.laid_deck(&domain, &weights, &format!("{stream_id}#lenpct"))?;
             let groups = |modifier: Option<Modifier>| Column::LengthGroups {
                 domain: domain.clone(),
                 gen: gen.clone(),
@@ -2116,7 +2132,7 @@ impl StreamEngine<'_> {
         }
 
         let weights = deck::percent_weights(mix.percent.as_deref(), mix.cases.len())?;
-        let dealt = LaidDeck::over(&domain, &weights, &self.seed, stream_id)?;
+        let dealt = self.laid_deck(&domain, &weights, stream_id)?;
         let whole_run = domain.whole_run;
         // A card is a case.
         let own = (0..mix.cases.len() as i32).collect();
@@ -2692,11 +2708,9 @@ impl StreamEngine<'_> {
 
     /// `<distinct>`: fields of one record that must not repeat each other.
     ///
-    /// Two independent draws from the same pool collide about as often as chance
-    /// says they should, which reads as a bug in a record where a person cannot
-    /// be their own manager. The repair is per row and needs nothing else: a
-    /// colliding field redraws on a fresh stream until it differs, and every
-    /// implementation redraws in the same order on the same streams.
+    /// Fields dealt from decks were dealt together already ([`distinct_shares`]). A row that still
+    /// repeats a value is settled by [`settle_row`], which needs nothing but the row, each redraw
+    /// on the stream the in-memory engine redraws the field on.
     fn apply_distinct(&mut self, spec: &SequenceSpec, fields: &[&Field]) -> EngineResult<()> {
         let mut names: Vec<String> = Vec::new();
         let mut groups: Vec<Vec<String>> = Vec::new();
@@ -2732,6 +2746,7 @@ impl StreamEngine<'_> {
                 Ok(DistinctMember {
                     base: Box::new(self.columns[&column].clone()),
                     missed: MissingText::of([&gen])?,
+                    stands: Stands::Always(distinct_shares::firmness_of_gen(&gen, &self.env)?),
                     stream: format!("{column}#d"),
                     name: name.clone(),
                     spec: SequenceSpec {
@@ -2759,7 +2774,7 @@ impl StreamEngine<'_> {
     /// Layered over the columns already built rather than folded into them,
     /// because the constraint is between sequences that are otherwise
     /// independent. A member of any shape is drawn again by the in-memory engine's own
-    /// function, on the same stream, so the two engines repair a row alike.
+    /// function, on the same stream, so the two engines settle a row alike.
     fn apply_env_distinct(
         &mut self,
         group: &[String],
@@ -2767,6 +2782,10 @@ impl StreamEngine<'_> {
     ) -> EngineResult<()> {
         let mut names = Vec::new();
         let mut members = Vec::new();
+        let fellows = group.iter().filter_map(|name| by_name.get(name.as_str()));
+        let fellows: Vec<&SequenceSpec> = fellows.copied().collect();
+        let inject = self.env.config.inject.as_deref();
+        let read = distinct_shares::read_by_fellows(&fellows, inject);
         for name in group {
             let Some(member) = by_name.get(name.as_str()) else {
                 continue;
@@ -2779,6 +2798,7 @@ impl StreamEngine<'_> {
                 name: name.clone(),
                 base: Box::new(self.columns[name].clone()),
                 missed: MissingText::of(cell_gens(member))?,
+                stands: Stands::of(member, read.contains(name), &self.env)?,
                 spec: (*member).clone(),
                 stream: format!("{name}#ed"),
             });
@@ -2797,7 +2817,7 @@ impl StreamEngine<'_> {
         Ok(())
     }
 
-    /// Replace each member's column by its cell of the repaired row.
+    /// Replace each member's column by its cell of the settled row.
     fn put_distinct(
         &mut self,
         members: Vec<DistinctMember>,
@@ -2820,6 +2840,7 @@ impl StreamEngine<'_> {
             groups,
             complaint,
             drawn,
+            last: RefCell::new(None),
         });
         for (at, name) in columns.iter().enumerate() {
             let group = group.clone();
@@ -2856,9 +2877,15 @@ impl StreamEngine<'_> {
         let dealt = match &repeat {
             Some(_) => {
                 let windows = domain.clone().dealt_whole_run(false);
-                LaidDeck::over(&windows, &weights, &self.seed, stream_id)?
+                LaidDeck::over(
+                    &windows,
+                    &weights,
+                    &self.seed,
+                    stream_id,
+                    &JointDecks::new(),
+                )?
             }
-            None => LaidDeck::over(&domain, &weights, &self.seed, stream_id)?,
+            None => self.laid_deck(&domain, &weights, stream_id)?,
         };
         let deal = match &repeat {
             Some(spec) => Some(std::rc::Rc::new(repeat::deal(spec, &self.seed, stream_id)?)),
@@ -4024,8 +4051,9 @@ impl StreamEngine<'_> {
             }
 
             Column::Distinct { group, at } => {
-                let cell = self.repaired_row(group, row)?.into_iter().nth(*at);
-                Ok(cell.and_then(Repaired::into_value))
+                let cells = self.settled_row(group, row)?;
+                let value = cells.get(*at).and_then(Repaired::value);
+                Ok(value.map(str::to_string))
             }
 
             Column::Composed { parts, witness } => {
@@ -4255,12 +4283,10 @@ impl StreamEngine<'_> {
                 }
             }
             // A row the group drew again was printed from the new draw's date.
-            Column::Distinct { group, at } => {
-                match self.repaired_row(group, row)?.into_iter().nth(*at) {
-                    Some(Repaired::Redrawn(drawn)) => Ok(drawn.instant),
-                    _ => self.as_drawn(group, || self.date_of(&group.members[*at].base, row)),
-                }
-            }
+            Column::Distinct { group, at } => match self.settled_row(group, row)?.get(*at) {
+                Some(Repaired::Redrawn(drawn)) => Ok(drawn.instant),
+                _ => self.as_drawn(group, || self.date_of(&group.members[*at].base, row)),
+            },
             // A cell the group moved brought its date along.
             Column::EnvUniq {
                 base, from, drawn, ..
@@ -4330,73 +4356,103 @@ impl StreamEngine<'_> {
         })
     }
 
-    /// The whole group's values for one row, with collisions redrawn.
-    ///
-    /// Computed once per member asked rather than memoised: the repair is a pure
-    /// function of the row, so recomputing gives the same answer, and a memo
-    /// would need interior mutability for no change in the data.
-    fn repair_distinct(&self, group: &DistinctGroup, row: i32) -> EngineResult<Vec<Repaired>> {
-        let DistinctGroup {
-            members,
-            groups,
-            complaint,
-            ..
-        } = group;
+    /// The whole group's cells on one row, the ones that repeated another drawn again.
+    fn settle_group(&self, group: &DistinctGroup, row: i32) -> EngineResult<Vec<Repaired>> {
+        let members = &group.members;
         let mut cells: Vec<Repaired> = Vec::with_capacity(members.len());
         for member in members {
             cells.push(Repaired::Kept(self.value_of(&member.base, row)?));
         }
 
-        for group in groups {
-            let mut seen: Vec<String> = Vec::new();
-            for at in group {
-                let member = &members[*at];
-                let held = match &cells[*at] {
-                    Repaired::Kept(value) => value.clone(),
-                    Repaired::Redrawn(drawn) => Some(drawn.value.clone()),
+        for held in &group.groups {
+            let texts: Vec<Option<&str>> = held.iter().map(|&at| cells[at].value()).collect();
+            if !repeats_on_row(&texts) {
+                continue;
+            }
+            let mut picks = Vec::with_capacity(held.len());
+            let mut asked = Vec::with_capacity(held.len());
+            for (&at, text) in held.iter().zip(texts) {
+                let member = &members[at];
+                // A row its parent filtered out has nothing to settle.
+                let pick = match text {
+                    Some(_) => self.pick_at(&member.spec, &member.base, row)?,
+                    None => None,
                 };
-                // An inactive row, filtered out by its parent.
-                let Some(value) = held else {
-                    continue;
+                let subject = |on: &str| self.made(self.value_at(on, row)).unwrap_or_default();
+                asked.push(RowCell {
+                    value: text.unwrap_or_default(),
+                    firmness: self.settled(Ok(member.stands.at(pick, subject)))?,
+                    missed: &member.missed,
+                });
+                picks.push(pick);
+            }
+            let redraw = |m: usize, attempt: usize, keep: bool| {
+                let member = &members[held[m]];
+                let cell = Cell {
+                    seed: &self.drawing_seed(),
+                    stream_id: &format!("{}{attempt}", member.stream),
+                    row: row.max(0) as usize,
+                    env: &self.env,
+                    siblings: self,
                 };
-                let mut last = None;
-                let redraw = |attempt: usize| {
-                    let drawn = self.redraw(member, attempt, row)?;
-                    let value = drawn.value.clone();
-                    last = Some(drawn);
-                    Ok(value)
-                };
-                let refuse = |attempts: usize| {
-                    EngineError::Invalid(format!(
-                        "{complaint} \"{}\" different from the others after {attempts} attempts — \
-                         its source likely has too few distinct values.",
-                        member.name
-                    ))
-                };
-                settle(&mut seen, value, &member.missed, redraw, refuse)?;
-                if let Some(drawn) = last {
-                    cells[*at] = Repaired::Redrawn(drawn);
+                self.settled(cell.of_sequence(&member.spec, self, picks[m].filter(|_| keep)))
+            };
+            let refuse = |m: usize, attempts: usize| {
+                EngineError::Invalid(format!(
+                    "{} \"{}\" different from the others after {attempts} attempts — \
+                     its source likely has too few distinct values.",
+                    group.complaint, members[held[m]].name
+                ))
+            };
+            let settled = settle_row(&asked, redraw, refuse)?;
+            for (&at, again) in held.iter().zip(settled) {
+                if let Some(again) = again {
+                    cells[at] = Repaired::Redrawn(again);
                 }
             }
         }
         Ok(cells)
     }
 
-    /// Member `member`'s cell on `row`, drawn again for the `attempt`-th time.
-    fn redraw(&self, member: &DistinctMember, attempt: usize, row: i32) -> EngineResult<Drawn> {
-        let cell = Cell {
-            seed: &self.drawing_seed(),
-            stream_id: &format!("{}{attempt}", member.stream),
-            row: row.max(0) as usize,
-            env: &self.env,
-            siblings: self,
-        };
-        self.settled(cell.of_sequence(&member.spec, self))
+    /// What a deck chose for a row before the value was drawn: the case of a `<mix>`, the length
+    /// group of a number.
+    fn pick_at(
+        &self,
+        spec: &SequenceSpec,
+        column: &Column,
+        row: i32,
+    ) -> EngineResult<Option<usize>> {
+        match column {
+            Column::Cases { rows, .. } if spec.is_mix() => self.part_at(rows, row),
+            // A group takes one generator per member (TDC129), so there is one branch.
+            Column::Branches { branches, .. } => match branches.first() {
+                Some(branch) => self.pick_at(spec, branch, row),
+                None => Ok(None),
+            },
+            Column::LengthGroups { domain, deck, .. } => match self.pop_index_at(domain, row)? {
+                Some(r) => deck.card(r as u64, &LiveRows { engine: self }).map(Some),
+                None => Ok(None),
+            },
+            // Settled by another group already.
+            Column::Distinct { group, at } => self.pick_at(spec, &group.members[*at].base, row),
+            _ => Ok(None),
+        }
     }
 
     /// The group's row, its members reading one another as they were drawn.
-    fn repaired_row(&self, group: &DistinctGroup, row: i32) -> EngineResult<Vec<Repaired>> {
-        self.as_drawn(group, || self.repair_distinct(group, row))
+    fn settled_row(
+        &self,
+        group: &DistinctGroup,
+        row: i32,
+    ) -> EngineResult<std::rc::Rc<Vec<Repaired>>> {
+        if let Some((held, cells)) = group.last.borrow().as_ref() {
+            if *held == row {
+                return Ok(cells.clone());
+            }
+        }
+        let cells = std::rc::Rc::new(self.as_drawn(group, || self.settle_group(group, row))?);
+        *group.last.borrow_mut() = Some((row, cells.clone()));
+        Ok(cells)
     }
 
     /// Read something while the members of an env-level group are what they were before it.

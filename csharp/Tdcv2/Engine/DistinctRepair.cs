@@ -5,6 +5,38 @@ using Tdcv2.Model;
 namespace Tdcv2.Engine;
 
 /// <summary>
+/// How firmly a cell stands where another one of its row holds the same text. The least firm is
+/// drawn again first.
+/// </summary>
+internal enum Firmness
+{
+    /// <summary>It belongs to its row, a fellow member answers to it, or it has nothing else to be.</summary>
+    Fixed,
+
+    /// <summary>It is a card of a deck, and its share would move.</summary>
+    Dealt,
+
+    /// <summary>It holds no share, and any other draw is as good.</summary>
+    Drawn,
+}
+
+/// <summary>One member's cell on one row of a <c>&lt;distinct&gt;</c>.</summary>
+/// <param name="Value">What the row holds; empty for a blank.</param>
+/// <param name="Firmness">How firmly it stands.</param>
+/// <param name="Missed">Is this the text of <c>missing=</c>?</param>
+/// <param name="Redraw">
+/// Draws the cell again. The attempt, 1 and up, names the stream it draws on; true holds the cell to
+/// the case its mix dealt the row, or to its length group, so that the redraw moves no share.
+/// </param>
+/// <param name="Refuse">The refusal after so many attempts.</param>
+internal sealed record RowCell(
+    string Value,
+    Firmness Firmness,
+    Func<string, bool> Missed,
+    Func<int, bool, DrawnCell> Redraw,
+    Func<int, Exception> Refuse);
+
+/// <summary>
 /// The one loop behind every <c>&lt;distinct&gt;</c>: settle a cell against what its row already
 /// holds.
 /// </summary>
@@ -28,6 +60,9 @@ internal static class DistinctRepair
 {
     /// <summary>Redraws that gave a value, all of them taken, before a <c>&lt;distinct&gt;</c> cell is given up.</summary>
     private const int Fuse = 1000;
+
+    /// <summary>Redraws a drawn cell is given before the others are asked to make room for it.</summary>
+    private const int FirstTries = 100;
 
     /// <summary>Redraws of any kind.</summary>
     /// <remarks>
@@ -85,69 +120,123 @@ internal static class DistinctRepair
             : OfMix(part.Mix).Concat(OfSwitch(part.SwitchSpec));
     }
 
-    /// <summary>
-    /// The cell as its row keeps it: <paramref name="value"/>, or the first redraw nothing in
-    /// <paramref name="seen"/> holds.
-    /// </summary>
-    /// <remarks>
-    /// <paramref name="redraw"/> is told the attempt, 1 and up, which names the stream it draws on.
-    /// <paramref name="seen"/> takes what was settled.
-    /// </remarks>
-    internal static string Settle(
-        HashSet<string> seen,
-        string value,
-        Func<string, bool> missed,
-        Func<int, string> redraw,
-        Func<int, Exception> refuse)
+    /// <summary>Do two of these texts repeat? A blank repeats nothing.</summary>
+    internal static bool RepeatsOnRow(IEnumerable<string?> values)
     {
-        if (value.Length == 0 || missed(value))
-        {
-            return value;
-        }
-
-        string settled = seen.Contains(value)
-            ? RedrawFresh(seen.Contains, missed, Fuse, redraw, refuse).Value
-            : value;
-        if (settled.Length > 0)
-        {
-            seen.Add(settled);
-        }
-
-        return settled;
+        var held = new HashSet<string>(StringComparer.Ordinal);
+        return values.Any(value => !string.IsNullOrEmpty(value) && !held.Add(value));
     }
 
     /// <summary>
-    /// The first redraw that <c>missing=</c> left alone and <paramref name="taken"/> does not know,
-    /// with its attempt.
+    /// Settle a row: what each cell was drawn as again, null for one that keeps its value.
     /// </summary>
-    internal static (string Value, int Attempt) RedrawFresh(
-        Func<string, bool> taken,
-        Func<string, bool> missed,
-        int fuse,
-        Func<int, string> redraw,
-        Func<int, Exception> refuse)
+    /// <remarks>
+    /// The firmest cell is settled first and the others make way, in the order they are declared. A
+    /// cell that finds nothing else to be — one value in its source, a case of plain text — is then
+    /// settled before all the others that can move, and they make way for it. Only when that has been
+    /// tried too may a redraw leave its case, and only then is the row refused.
+    /// </remarks>
+    internal static DrawnCell?[] SettleRow(IReadOnlyList<RowCell> cells)
     {
-        int tried = 0;
-        for (int attempt = 1; attempt <= Attempts; attempt++)
+        List<int> order = Enumerable.Range(0, cells.Count).OrderBy(m => cells[m].Firmness).ToList();
+        var first = new HashSet<int>();
+        var free = new HashSet<int>();
+        while (true)
         {
-            string value = redraw(attempt);
-            if (missed(value))
+            (DrawnCell?[] drawn, int stuck, int tries) = SettleInOrder(cells, order, first, free);
+            if (stuck < 0)
+            {
+                return drawn;
+            }
+
+            RowCell cell = cells[stuck];
+            if (first.Add(stuck))
+            {
+                order.Remove(stuck);
+                int ahead = cell.Firmness == Firmness.Fixed
+                    ? 0
+                    : order.TakeWhile(m => cells[m].Firmness == Firmness.Fixed).Count();
+                order.Insert(ahead, stuck);
+            }
+            else if (cell.Firmness != Firmness.Drawn || !free.Add(stuck))
+            {
+                throw cell.Refuse(tries);
+            }
+        }
+    }
+
+    /// <summary>
+    /// One pass over a row: what was drawn, and the cell that found nothing in so many redraws, or −1.
+    /// </summary>
+    private static (DrawnCell?[] Drawn, int Stuck, int Tries) SettleInOrder(
+        IReadOnlyList<RowCell> cells, List<int> order, HashSet<int> first, HashSet<int> free)
+    {
+        var drawn = new DrawnCell?[cells.Count];
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (int m in order)
+        {
+            RowCell cell = cells[m];
+            string value = cell.Value;
+            if (value.Length == 0 || cell.Missed(value))
             {
                 continue;
             }
 
-            if (!taken(value))
+            if (seen.Contains(value))
             {
-                return (value, attempt);
+                bool keep = cell.Firmness == Firmness.Drawn && !free.Contains(m);
+                // A share can sit on a value one draw in a hundred gives, and a drawn cell has no
+                // such.
+                int fuse = cell.Firmness == Firmness.Dealt || first.Contains(m) ? Fuse : FirstTries;
+                (DrawnCell? fresh, int attempt) = RedrawFresh(
+                    seen.Contains, cell.Missed, fuse, n => cell.Redraw(n, keep));
+                if (fresh is not { } found)
+                {
+                    return (drawn, m, attempt);
+                }
+
+                drawn[m] = found;
+                value = found.Value;
+            }
+
+            if (value.Length > 0)
+            {
+                seen.Add(value);
+            }
+        }
+
+        return (drawn, -1, 0);
+    }
+
+    /// <summary>
+    /// The first redraw that <c>missing=</c> left alone and <paramref name="taken"/> does not know,
+    /// with its attempt; none, and how many were tried, when <paramref name="fuse"/> redraws that gave
+    /// a value were all taken.
+    /// </summary>
+    internal static (DrawnCell? Drawn, int Attempt) RedrawFresh(
+        Func<string, bool> taken, Func<string, bool> missed, int fuse, Func<int, DrawnCell> redraw)
+    {
+        int tried = 0;
+        for (int attempt = 1; attempt <= Attempts; attempt++)
+        {
+            DrawnCell drawn = redraw(attempt);
+            if (missed(drawn.Value))
+            {
+                continue;
+            }
+
+            if (!taken(drawn.Value))
+            {
+                return (drawn, attempt);
             }
 
             tried++;
             if (tried == fuse)
             {
-                throw refuse(fuse);
+                return (null, fuse);
             }
         }
 
-        throw refuse(Attempts);
+        return (null, Attempts);
     }
 }

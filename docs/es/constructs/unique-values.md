@@ -60,17 +60,17 @@ cuatro nombres, así que las colisiones aparecen de inmediato:
 `tdcv2 person.tdc (8 rows)`
 
 ```
+José Juan
+Manuel José
 José Manuel
-Antonio José
-Manuel Juan
+Antonio Antonio
+Manuel José
+Juan José
 Juan Juan
-Manuel Antonio
-José José
-Juan Antonio
 Antonio Manuel
 ```
 
-Las filas 4 y 6 son `Juan Juan` y `José José` — una persona con el mismo primer y
+Las filas 4 y 7 son `Antonio Antonio` y `Juan Juan` — una persona con el mismo primer y
 segundo nombre no debería existir en los datos.
 
 **La solución.** Se envuelven ambos campos en `<distinct>` — todo lo demás queda igual,
@@ -88,20 +88,20 @@ incluso el `seed`:
 `tdcv2 person.tdc (8 rows)`
 
 ```
+José Juan
+Manuel José
 José Manuel
 Antonio José
-Manuel Juan
-Juan José
 Manuel Antonio
-José Juan
-Juan Antonio
-Antonio Manuel
+Juan José
+Juan Manuel
+Antonio Juan
 ```
 
-Las filas que no tenían colisión quedan **idénticas byte por byte** — el motor no las
-tocó. Las dos colisiones se repararon: `Juan Juan` pasó a `Juan José` y
-`José José` pasó a `José Juan`. Solo se volvió a extraer el segundo campo, y solo
-donde hacía falta; el orden y el `seed` quedan intactos.
+Ahora ninguna fila lleva dos veces el mismo nombre. La fila 4 cambió su segundo `Antonio` por el
+`José` de la fila 5, y la fila 7 cambió su segundo `Juan` por el `Manuel` de la fila 8. Las demás
+filas quedan **idénticas byte por byte**. Un intercambio no crea valores nuevos, así que en la
+segunda columna cada nombre aparece exactamente las mismas veces que antes.
 
 ### Dos niveles
 
@@ -165,17 +165,19 @@ Ahora el país de nacimiento y el país de residencia de una misma fila nunca co
 
 ### Cómo funciona, y los detalles
 
-El motor genera los campos como siempre; si dos valores dentro de un grupo colisionan en
-una fila, **vuelve a extraer** el que está escrito **después**, con el siguiente valor del generador, hasta
-que difieran. El determinismo se conserva — las reextracciones ocurren en un orden fijo,
-así que la salida para un `seed` dado no cambia. Funciona igual en el motor en memoria
-que en streaming.
+Los miembros que toman sus valores de una lista (una lista `text`, un pack, un archivo, los casos de
+un [`<mix>`](mix.md#top)) **se reparten juntos**. Cuando a una fila le tocaría dos veces el mismo texto,
+cambia un valor con una fila cercana. Un intercambio solo mueve valores, así que cada
+[`percent`](../generators/text.md#top) sigue siendo exacto en cada miembro.
+
+Un miembro sin cuotas, como un número, una fecha o un patrón, **se vuelve a extraer** hasta que
+difiere. Junto a una lista, es él quien cede. La salida para un `seed` dado no cambia, ni en el motor
+en memoria ni en streaming.
 
 Detalles que vale la pena conocer:
 
 - **Se comparan los valores, no las fuentes.** Si dos campos leen de archivos distintos
-  pero resulta que producen la misma palabra, `<distinct>` vuelve a extraer de todos
-  modos.
+  pero resulta que producen la misma palabra, `<distinct>` los separa de todos modos.
 - **Los grupos son independientes.** Un `<distinct>` para el primer y segundo nombre y
   otro aparte para otra cosa no se estorban; puede tener varios.
 - **Un vacío no es un valor.** Se permiten dos celdas vacías en una fila, vengan de donde vengan,
@@ -189,9 +191,12 @@ Detalles que vale la pena conocer:
 - **Con muy pocos valores falla de forma limpia.** Si una lista tiene menos valores
   distintos que la cantidad de campos que deben diferir (digamos, una palabra para dos
   campos), TDC lanza un error claro en vez de quedarse en un ciclo infinito.
-- **Un valor fijo va primero.** Un [`<switch>`](switch.md#top) cuyos casos son texto simple da siempre
-  el mismo valor, así que en él no hay nada que volver a extraer. Escríbalo antes del miembro que
-  puede cambiar; escrito después, una colisión detiene la corrida con el mismo error.
+- **Un miembro con un solo valor lo conserva.** Un [`<switch>`](switch.md#top) cuyos casos son texto
+  simple da siempre el mismo valor. Los demás miembros le ceden el sitio, esté escrito donde esté.
+- **Dos configuraciones no pueden conservar todas las cuotas.** Los miembros piden entre todos un mismo
+  texto en más del 100% de las filas, o un miembro con `parent=` está junto a uno sin él. Los valores
+  siguen siendo distintos en cada fila, y `check` avisa con `TDC345`. Vea
+  [Cuando una cuota no se puede conservar](../guides/distinct.md#cuando-una-cuota-no-se-puede-conservar).
 - **En el nivel `<env>` el grupo acepta solo secuencias de un valor** — un `<gen>`
   simple, un [`<mix>`](mix.md#top) o un [`<switch>`](switch.md#top). Una secuencia compuesta
   (de varios campos) se rechaza ahí con el error `TDC129`.

@@ -173,7 +173,7 @@
         "Lyon -> Paris",
         "Paris -> Lyon",
         "Lyon -> Rome",
-        "Paris -> Rome",
+        "Paris -> Lyon",
         "Lyon -> Rome"
       ]
     },
@@ -181,7 +181,7 @@
       "name": "env-distinct-three-members",
       "description": "three sequences that must all differ from each other within a row",
       "config": "<tdc><env count=\"8\" seed=\"env-d3\" local=\"en\" mode=\"memory\"><distinct><sequence name=\"A\"><gen type=\"text\" value=\"1,2,3,4\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"1,2,3,4\"/></sequence><sequence name=\"C\"><gen type=\"text\" value=\"1,2,3,4\"/></sequence></distinct></env><block><line><data>${{A}}${{B}}${{C}}</data></line></block></tdc>",
-      "expected": ["412", "231", "142", "243", "312", "312", "431", "124"]
+      "expected": ["432", "213", "124", "241", "342", "312", "423", "134"]
     },
     {
       "name": "uniq-simple-list",

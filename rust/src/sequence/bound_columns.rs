@@ -130,7 +130,7 @@ pub fn ties_of_gen(gen: &Gen, is_column: IsColumn<'_>, moves: IsColumn<'_>) -> R
 }
 
 /// Is what this generator makes decided by the row it stands on?
-fn belongs_to_its_row(gen: &Gen) -> bool {
+pub fn belongs_to_its_row(gen: &Gen) -> bool {
     let gen_type = gen.gen_type.as_str();
     // The types `order="sequential"` walks, and the ones that say something about the order of the
     // rows themselves.

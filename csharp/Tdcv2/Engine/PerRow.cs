@@ -206,15 +206,16 @@ internal static class PerRow
     /// The deck a layout over <paramref name="count"/> positions deals from, read at the positions.
     /// </summary>
     /// <remarks>
-    /// Windowed everywhere but inside a uniq; there, whole-run over the positions. A listed column,
-    /// a <c>&lt;mix&gt;</c> and a number's length groups take their deck from here, so each has one
-    /// road whichever kind it gets.
+    /// Windowed everywhere but inside a uniq; there, whole-run over the positions. A member of a
+    /// <c>&lt;distinct&gt;</c> takes the deck its group was dealt. A listed column, a
+    /// <c>&lt;mix&gt;</c> and a number's length groups take their deck from here, so each has one road
+    /// whichever kind it gets.
     /// </remarks>
     internal static Deck LayoutDeck(
-        bool wholeRun, bool oneRow, int count, double[] weights, string seed, string streamId) =>
-        DealsWholeRun(wholeRun, oneRow, count)
+        MemoryEngine.Ctx ctx, int count, double[] weights, string seed, string streamId) =>
+        DealsWholeRun(ctx.WholeRun, ctx.OneRow, count)
             ? Deck.ForWholeRun(count, weights, seed, streamId)
-            : Deck.Of(weights, Permute.Key(seed, streamId));
+            : ctx.Joint?.Of(seed, streamId) ?? Deck.Of(weights, Permute.Key(seed, streamId));
 
     /// <summary>
     /// A list of values dealt from a deck, the way the streaming engine deals it.
@@ -230,8 +231,7 @@ internal static class PerRow
         double[] weights,
         int count,
         Stream? stream,
-        bool oneRow,
-        bool wholeRun,
+        MemoryEngine.Ctx ctx,
         Sfc32 prng)
     {
         if (count <= 0)
@@ -239,8 +239,8 @@ internal static class PerRow
             return Array.Empty<string>();
         }
 
-        (string seed, string id, _) = LayoutDraws(stream, oneRow, count, prng);
-        Deck deck = LayoutDeck(wholeRun, oneRow, count, weights, seed, id);
+        (string seed, string id, _) = LayoutDraws(stream, ctx.OneRow, count, prng);
+        Deck deck = LayoutDeck(ctx, count, weights, seed, id);
         var result = new string[count];
         for (int i = 0; i < count; i++)
         {

@@ -108,7 +108,7 @@ final class BoundColumns {
       Set.of("timeseries", "pattern", "increment", "decrement");
 
   /** Is what this generator makes decided by the row it stands on? */
-  private static boolean belongsToItsRow(Config.Gen gen) {
+  static boolean belongsToItsRow(Config.Gen gen) {
     return ("file".equals(gen.type()) && !Whitespace.trim(gen.attr("row", "")).isEmpty())
         || (WALKED.contains(gen.type()) && "sequential".equals(gen.attr("order", "")))
         || COURSES.contains(gen.type());

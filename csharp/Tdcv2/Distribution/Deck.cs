@@ -61,8 +61,16 @@ internal sealed class Deck
 
     private static readonly ConcurrentDictionary<int, double[]> EqualOf = new();
 
-    private Deck(int[] a, int s, int w, int[] q, int[] lo, int[] hi, EvenDeal? even, int key)
+    /// <summary>
+    /// The card of a row, when the deck is dealt together with others (<see cref="JointDeal"/>).
+    /// </summary>
+    private readonly Func<long, int>? _dealt;
+
+    private Deck(
+        int[] a, int s, int w, int[] q, int[] lo, int[] hi, EvenDeal? even, int key,
+        Func<long, int>? dealt = null)
     {
+        _dealt = dealt;
         A = a;
         S = s;
         W = w;
@@ -115,6 +123,15 @@ internal sealed class Deck
     }
 
     /// <summary>
+    /// This deck with its cards given out by <paramref name="dealt"/>, <paramref name="times"/>
+    /// windows being one.
+    /// </summary>
+    internal Deck DealtAs(int times, Func<long, int> dealt) =>
+        new(
+            A, S, W * times, times == 1 ? Q : Array.ConvertAll(Q, cards => cards * times), Lo, Hi,
+            Even, Key, dealt);
+
+    /// <summary>
     /// A deck dealt ONCE over a whole population of <paramref name="n"/> rows — the layout of a
     /// column that takes part in a <c>uniq</c>.
     /// </summary>
@@ -165,7 +182,7 @@ internal sealed class Deck
     }
 
     /// <summary>The value row <paramref name="idx"/> is dealt.</summary>
-    internal int CategoryAt(long idx) => ValueOfSlot(SlotAt(idx));
+    internal int CategoryAt(long idx) => _dealt is null ? ValueOfSlot(SlotAt(idx)) : _dealt(idx);
 
     /// <summary>
     /// One weight per value — a plain list, where every value is as likely as any other.

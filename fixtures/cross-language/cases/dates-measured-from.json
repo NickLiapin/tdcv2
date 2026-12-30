@@ -235,15 +235,15 @@
       "description": "The second date of a `<distinct>` over the run is a mix of two ranges, and is drawn again where it met the first. The offset measures from the date that stayed.",
       "config": "<tdc><env count=\"10\" seed=\"demo\" local=\"en\" mode=\"memory\"><distinct><sequence name=\"B\"><gen type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-01-03T00:00\" format=\"ddd\"/></sequence><mix name=\"A\" percent=\"60,40\"><case><gen type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-01-03T00:00\" format=\"ddd\"/></case><case><gen type=\"date\" from=\"2026-01-01T00:00\" to=\"2026-01-04T00:00\" format=\"ddd\"/></case></mix></distinct><sequence name=\"Out\"><gen type=\"date\" of=\"A\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></env><block><line><data>${{A}} | ${{Out}}</data></line></block></tdc>",
       "expected": [
-        "Thu | 2026-01-02 00:16",
+        "Thu | 2026-01-02 00:41",
         "Fri | 2026-01-02 12:04",
         "Thu | 2026-01-01 05:22",
-        "Fri | 2026-01-02 10:39",
+        "Sat | 2026-01-03 05:02",
         "Thu | 2026-01-01 19:49",
         "Thu | 2026-01-01 22:06",
-        "Thu | 2026-01-01 02:33",
+        "Thu | 2026-01-01 17:16",
         "Thu | 2026-01-01 22:40",
-        "Thu | 2026-01-01 04:40",
+        "Thu | 2026-01-01 06:09",
         "Thu | 2026-01-01 18:16"
       ]
     },

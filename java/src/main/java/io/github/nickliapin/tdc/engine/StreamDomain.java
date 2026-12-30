@@ -313,8 +313,18 @@ final class StreamDomain {
 
   /** The deck a layout over {@code domain} is dealt from: in windows, or whole-run inside a uniq. */
   static Supplier<Deck> deckOver(Domain domain, long[] weights, String seed, String streamId) {
+    return deckOver(domain, weights, seed, streamId, Map.of());
+  }
+
+  /**
+   * The same, or the deck {@code joint} holds for the stream: the one a member of a {@code
+   * <distinct>} was dealt together with its fellows ({@link DistinctShares}).
+   */
+  static Supplier<Deck> deckOver(
+      Domain domain, long[] weights, String seed, String streamId, Map<String, Deck> joint) {
     if (!domain.wholeRun()) {
-      Deck deck = Deck.of(weights, Permute.key(seed, streamId));
+      Deck together = joint.get(streamId);
+      Deck deck = together != null ? together : Deck.of(weights, Permute.key(seed, streamId));
       return () -> deck;
     }
     // Weights that cannot be dealt are refused here, not at the first row. The deck itself waits:

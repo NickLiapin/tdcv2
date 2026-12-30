@@ -15,18 +15,29 @@ asked. Counted as a collision instead, two members blank on 60% of rows came out
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection, Iterable, Sequence
+from dataclasses import dataclass
+from typing import Generic, Protocol, TypeVar
 
 from ..format.transforms import gen_formatter
 from ..generators import imperfections
 from ..generators import repeat as repeat_gen
 from ..model.config import Case, Gen, Mix, SequenceSpec, Switch
 from . import list_items
+from .settled_cells import Drawn
 
 #: Redraws that gave a value, all of them taken, before a ``<distinct>`` cell is given up. A fuse,
 #: not a tuning knob: without one, three fields over a pool of two values would loop for as long as
 #: the run lasts and look like a hang rather than the impossible request it is.
 DISTINCT_FUSE = 1000
+
+#: Redraws a drawn cell is given before the others are asked to make room for it.
+_FIRST_TRIES = 100
+
+#: How firmly a cell stands where another one of its row holds the same text. ``FIXED`` belongs to
+#: its row or has nothing else to be; ``DEALT`` is a card of a deck, and its share would move;
+#: ``DRAWN`` holds no share, so it is the first to be drawn again.
+FIXED, DEALT, DRAWN = 0, 1, 2
 
 #: Redraws of any kind. Only ``missing=`` close to 1 comes near it: an attempt it blanked says
 #: nothing about whether the source has another value, so those are not counted against the fuse.
@@ -84,50 +95,116 @@ def _of_case(case: Case | None) -> list[Gen]:
     ]
 
 
-def settle(
-    seen: set[str],
-    value: str,
-    missed: MissingText,
-    redraw: Callable[[int], str],
-    refuse: Callable[[int], Exception],
-) -> str:
-    """The cell as its row keeps it: ``value``, or the first redraw nothing in ``seen`` holds.
+class HasValue(Protocol):
+    """A cell drawn again: its text, and whatever the engine keeps beside it."""
 
-    ``redraw`` is told the attempt, 1 and up, which names the stream it draws on. ``seen`` takes
-    what was settled.
+    @property
+    def value(self) -> str: ...
+
+
+T = TypeVar("T", bound=HasValue)
+
+
+@dataclass(frozen=True, slots=True)
+class RowCell(Generic[T]):
+    """One member's cell on one row of a ``<distinct>``."""
+
+    value: str
+    #: How firmly it stands where another cell holds its text: the highest is drawn again first.
+    firmness: int
+    missed: MissingText
+    #: Draws the cell again, on the stream the attempt names. ``keep`` holds it to the case its
+    #: mix dealt the row, or to the length group, so that the redraw moves no share.
+    redraw: Callable[[int, bool], T]
+    refuse: Callable[[int], Exception]
+
+
+def repeats_on_row(values: Iterable[str | None]) -> bool:
+    """Do two of these texts repeat? A blank repeats nothing."""
+    held = [value for value in values if value]
+    return len(set(held)) < len(held)
+
+
+def settle_row(cells: Sequence[RowCell[T]]) -> list[T | None]:
+    """Settle a row: what each cell was drawn as again, ``None`` for one that keeps its value.
+
+    The firmest cell is settled first and the others make way, in the order they are declared. A
+    cell that finds nothing else to be — one value in its source, a case of plain text — is then
+    settled before all the others that can move, and they make way for it. Only when that has been
+    tried too may a redraw leave its case, and only then is the row refused.
     """
-    if value == "" or missed(value):
-        return value
-    settled = (
-        redraw_fresh(seen.__contains__, missed, DISTINCT_FUSE, redraw, refuse)[0]
-        if value in seen
-        else value
-    )
-    if settled != "":
-        seen.add(settled)
-    return settled
+    order = sorted(range(len(cells)), key=lambda m: cells[m].firmness)
+    fixed = [m for m in order if cells[m].firmness == FIXED]
+    first: set[int] = set()
+    free: set[int] = set()
+    while True:
+        drawn, stuck, tries = _settle_in_order(cells, order, first, free)
+        if stuck is None:
+            return drawn
+        if stuck not in first:
+            first.add(stuck)
+            before = [] if cells[stuck].firmness == FIXED else fixed
+            rest = [m for m in order if m != stuck and m not in before]
+            order = [*before, stuck, *rest]
+        elif cells[stuck].firmness == DRAWN and stuck not in free:
+            free.add(stuck)
+        else:
+            raise cells[stuck].refuse(tries)
+
+
+def _settle_in_order(
+    cells: Sequence[RowCell[T]],
+    order: Sequence[int],
+    first: Collection[int],
+    free: Collection[int],
+) -> tuple[list[T | None], int | None, int]:
+    """One pass over the row: what was drawn, and the cell that found nothing in so many redraws
+    when there is one."""
+    drawn: list[T | None] = [None] * len(cells)
+    seen: set[str] = set()
+    for m in order:
+        cell = cells[m]
+        value = cell.value
+        if value == "" or cell.missed(value):
+            continue
+        if value in seen:
+            keep = cell.firmness == DRAWN and m not in free
+            # A share can sit on a value one draw in a hundred gives, and a drawn cell has no such.
+            fuse = DISTINCT_FUSE if cell.firmness == DEALT or m in first else _FIRST_TRIES
+            again, tries = redraw_fresh(
+                seen.__contains__,
+                cell.missed,
+                fuse,
+                lambda attempt, cell=cell, keep=keep: cell.redraw(attempt, keep),
+            )
+            if again is None:
+                return drawn, m, tries
+            drawn[m] = again
+            value = again.value
+        if value != "":
+            seen.add(value)
+    return drawn, None, 0
 
 
 def redraw_fresh(
     taken: Callable[[str], bool],
     missed: MissingText,
     fuse: int,
-    redraw: Callable[[int], str],
-    refuse: Callable[[int], Exception],
-) -> tuple[str, int]:
-    """The first redraw that ``missing=`` left alone and ``taken`` does not know, with its
-    attempt."""
+    redraw: Callable[[int], T],
+) -> tuple[T | None, int]:
+    """The first redraw that ``missing=`` left alone and ``taken`` does not know, with its attempt;
+    ``None``, and how many were tried, when ``fuse`` redraws that gave a value were all taken."""
     tried = 0
     for attempt in range(1, _ATTEMPTS + 1):
-        value = redraw(attempt)
-        if missed(value):
+        drawn = redraw(attempt)
+        if missed(drawn.value):
             continue
-        if not taken(value):
-            return value, attempt
+        if not taken(drawn.value):
+            return drawn, attempt
         tried += 1
         if tried == fuse:
-            raise refuse(fuse)
-    raise refuse(_ATTEMPTS)
+            return None, fuse
+    return None, _ATTEMPTS
 
 
 def redraw_until_fresh(seen: list[str], gen: Gen, draw: Callable[[str], str]) -> str:
@@ -157,19 +234,17 @@ def redraw_until_fresh_at(seen: list[str], gen: Gen, draw: Callable[[str], str])
     if missed(first) or first not in seen:
         return first, ""
 
-    def refuse(attempts: int) -> ValueError:
-        held = sum(1 for text in seen if not missed(text))
-        return ValueError(
-            f'repeat with distinct="true" could not find {held + 1} different values '
-            f'for <gen type="{gen.type}"> after {attempts} tries — '
-            "the generator does not produce that many"
-        )
-
-    value, attempt = redraw_fresh(
+    drawn, attempt = redraw_fresh(
         seen.__contains__,
         missed,
         repeat_gen.DISTINCT_MAX_TRIES,
-        lambda n: draw(f"r{n}"),
-        refuse,
+        lambda n: Drawn(draw(f"r{n}")),
     )
-    return value, f"r{attempt}"
+    if drawn is None:
+        held = sum(1 for text in seen if not missed(text))
+        raise ValueError(
+            f'repeat with distinct="true" could not find {held + 1} different values '
+            f'for <gen type="{gen.type}"> after {attempt} tries — '
+            "the generator does not produce that many"
+        )
+    return drawn.value, f"r{attempt}"

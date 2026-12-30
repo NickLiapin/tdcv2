@@ -15,6 +15,7 @@
 use std::collections::BTreeSet;
 
 use super::list_items::{sole_item, sole_part};
+use super::settled_cells::Drawn;
 use crate::engine::{EngineError, EngineResult};
 use crate::format::transforms;
 use crate::generators::imperfections;
@@ -27,6 +28,22 @@ use crate::model::{Case, CasePart, Gen, Mix, SequenceSpec, Source, Switch};
 /// long as the run lasts and look like a hang rather than the impossible request it is. One number
 /// for every engine: a config one of them can finish is never refused by another.
 const FUSE: usize = 1000;
+
+/// Redraws a drawn cell is given before the others are asked to make room for it.
+const FIRST_TRIES: usize = 100;
+
+/// How firmly a cell stands on its row when another member holds its text: the last kind is drawn
+/// again first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Firmness {
+    /// It answers to its row, a fellow member answers to it, or there is nothing in it to draw
+    /// again.
+    Fixed,
+    /// It was dealt, and a redraw would move a share.
+    Dealt,
+    /// It was drawn, and any other draw is as good.
+    Drawn,
+}
 
 /// Redraws of any kind. Only `missing=` close to 1 comes near it: an attempt it blanked says
 /// nothing about whether the source has another value, so those are not counted against the fuse.
@@ -86,54 +103,143 @@ fn of_case(case: &Case) -> Vec<&Gen> {
     }
 }
 
-/// The cell as its row keeps it: `value`, or the first redraw nothing in `seen` holds.
-///
-/// `redraw` is told the attempt, 1 and up, which names the stream it draws on. `seen` takes what
-/// was settled.
-pub fn settle(
-    seen: &mut Vec<String>,
-    value: String,
-    missed: &MissingText,
-    redraw: impl FnMut(usize) -> EngineResult<String>,
-    refuse: impl Fn(usize) -> EngineError,
-) -> EngineResult<String> {
-    if value.is_empty() || missed.is(&value) {
-        return Ok(value);
-    }
-    let settled = if seen.contains(&value) {
-        redraw_fresh(seen, missed, FUSE, redraw, refuse)?.0
-    } else {
-        value
-    };
-    if !settled.is_empty() {
-        seen.push(settled.clone());
-    }
-    Ok(settled)
+/// One member's cell on one row of a `<distinct>`.
+pub struct RowCell<'a> {
+    pub value: &'a str,
+    pub firmness: Firmness,
+    pub missed: &'a MissingText,
 }
 
-/// The first redraw that `missing=` left alone and `taken` does not hold, with its attempt.
+/// Do two of these texts repeat? A blank repeats nothing.
+pub fn repeats_on_row(values: &[Option<&str>]) -> bool {
+    values
+        .iter()
+        .enumerate()
+        .any(|(m, value)| value.is_some_and(|text| !text.is_empty()) && values[..m].contains(value))
+}
+
+/// Settle a row: what each cell was drawn as again, `None` for one that keeps its value.
+///
+/// The firmest cell is settled first and the others make way, in the order they are declared. A
+/// cell that finds nothing else to be — one value in its source, a case of plain text — is then
+/// settled before all the others that can move, and they make way for it. Only when that has been
+/// tried too may a redraw leave its case, and only then is the row refused.
+///
+/// `redraw` draws a cell again, on the stream the attempt names. Its last argument holds it to the
+/// case its mix dealt the row, or to the length group, so that the redraw moves no share.
+pub fn settle_row(
+    cells: &[RowCell],
+    mut redraw: impl FnMut(usize, usize, bool) -> EngineResult<Drawn>,
+    refuse: impl Fn(usize, usize) -> EngineError,
+) -> EngineResult<Vec<Option<Drawn>>> {
+    let mut order: Vec<usize> = (0..cells.len()).collect();
+    order.sort_by_key(|&m| cells[m].firmness);
+    let fixed: Vec<usize> = order
+        .iter()
+        .copied()
+        .filter(|&m| cells[m].firmness == Firmness::Fixed)
+        .collect();
+    let mut stands = vec![Stand::default(); cells.len()];
+    loop {
+        let (m, tries) = match settle_in_order(cells, &order, &stands, &mut redraw)? {
+            Pass::Settled(drawn) => return Ok(drawn),
+            Pass::Stuck(m, tries) => (m, tries),
+        };
+        if !stands[m].first {
+            stands[m].first = true;
+            let mut next = match cells[m].firmness {
+                Firmness::Fixed => Vec::new(),
+                _ => fixed.clone(),
+            };
+            next.push(m);
+            order.retain(|other| !next.contains(other));
+            next.append(&mut order);
+            order = next;
+        } else if cells[m].firmness == Firmness::Drawn && !stands[m].free {
+            stands[m].free = true;
+        } else {
+            return Err(refuse(m, tries));
+        }
+    }
+}
+
+/// What a cell that got stuck was granted.
+#[derive(Clone, Copy, Debug, Default)]
+struct Stand {
+    /// It is settled before the others that can move.
+    first: bool,
+    /// Its redraw may leave the case it was dealt.
+    free: bool,
+}
+
+/// How one pass over a row ended.
+enum Pass {
+    Settled(Vec<Option<Drawn>>),
+    /// The cell that found nothing, in so many redraws.
+    Stuck(usize, usize),
+}
+
+fn settle_in_order(
+    cells: &[RowCell],
+    order: &[usize],
+    stands: &[Stand],
+    redraw: &mut impl FnMut(usize, usize, bool) -> EngineResult<Drawn>,
+) -> EngineResult<Pass> {
+    let mut drawn: Vec<Option<Drawn>> = vec![None; cells.len()];
+    let mut seen: Vec<String> = Vec::new();
+    for &m in order {
+        let cell = &cells[m];
+        if cell.value.is_empty() || cell.missed.is(cell.value) {
+            continue;
+        }
+        let mut value = cell.value.to_string();
+        if seen.contains(&value) {
+            let keep = cell.firmness == Firmness::Drawn && !stands[m].free;
+            // A share can sit on a value one draw in a hundred gives, and a drawn cell has no such.
+            let fuse = if cell.firmness == Firmness::Dealt || stands[m].first {
+                FUSE
+            } else {
+                FIRST_TRIES
+            };
+            let again = |attempt: usize| redraw(m, attempt, keep);
+            match redraw_fresh(&seen, cell.missed, fuse, again)? {
+                (Some(again), _) => {
+                    value.clone_from(&again.value);
+                    drawn[m] = Some(again);
+                }
+                (None, tries) => return Ok(Pass::Stuck(m, tries)),
+            }
+        }
+        if !value.is_empty() {
+            seen.push(value);
+        }
+    }
+    Ok(Pass::Settled(drawn))
+}
+
+/// The first redraw that `missing=` left alone and `taken` does not hold, with its attempt; none,
+/// and how many were tried, when `fuse` redraws that gave a value were all taken.
 fn redraw_fresh(
     taken: &[String],
     missed: &MissingText,
     fuse: usize,
-    mut redraw: impl FnMut(usize) -> EngineResult<String>,
-    refuse: impl Fn(usize) -> EngineError,
-) -> EngineResult<(String, usize)> {
+    mut redraw: impl FnMut(usize) -> EngineResult<Drawn>,
+) -> EngineResult<(Option<Drawn>, usize)> {
     let mut tried = 0;
     for attempt in 1..=ATTEMPTS {
-        let value = redraw(attempt)?;
-        if missed.is(&value) {
+        let drawn = redraw(attempt)?;
+        if missed.is(&drawn.value) {
             continue;
         }
-        if !taken.contains(&value) {
-            return Ok((value, attempt));
+        if !taken.contains(&drawn.value) {
+            return Ok((Some(drawn), attempt));
         }
         tried += 1;
         if tried == fuse {
-            return Err(refuse(fuse));
+            return Ok((None, fuse));
         }
     }
-    Err(refuse(ATTEMPTS))
+    Ok((None, ATTEMPTS))
 }
 
 /// Ask `draw` for an element that is not already in `seen`, and say WHICH sub-stream won.
@@ -161,20 +267,20 @@ pub fn redraw_until_fresh_at(
     if missed.is(&first) || !seen.contains(&first) {
         return Ok((first, String::new()));
     }
-    let refuse = |attempts: usize| {
-        let held = seen.iter().filter(|text| !missed.is(text)).count();
-        EngineError::Invalid(format!(
-            "repeat with distinct=\"true\" could not find {} different values for <gen \
-             type=\"{gen_type}\"> after {attempts} tries — the generator does not produce that many",
-            held + 1
-        ))
+    let again = |n: usize| -> EngineResult<Drawn> {
+        Ok(Drawn {
+            value: draw(&format!("r{n}"))?,
+            ..Drawn::default()
+        })
     };
-    let (value, attempt) = redraw_fresh(
-        seen,
-        missed,
-        DISTINCT_MAX_TRIES,
-        |n| draw(&format!("r{n}")),
-        refuse,
-    )?;
-    Ok((value, format!("r{attempt}")))
+    let (drawn, attempt) = redraw_fresh(seen, missed, DISTINCT_MAX_TRIES, again)?;
+    let Some(drawn) = drawn else {
+        let held = seen.iter().filter(|text| !missed.is(text)).count();
+        return Err(EngineError::Invalid(format!(
+            "repeat with distinct=\"true\" could not find {} different values for <gen \
+             type=\"{gen_type}\"> after {attempt} tries — the generator does not produce that many",
+            held + 1
+        )));
+    };
+    Ok((drawn.value, format!("r{attempt}")))
 }
