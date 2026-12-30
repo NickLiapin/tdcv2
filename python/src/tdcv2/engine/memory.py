@@ -1137,6 +1137,8 @@ def _build_columns(
             name = spec.name or ""
             columns[name] = [
                 compute_row(name, spec.compute, row, _row_lookup(columns, row))
+                if mask[row]
+                else None
                 for row in range(count)
             ]
             continue

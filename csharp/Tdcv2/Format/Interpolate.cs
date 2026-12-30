@@ -57,7 +57,8 @@ public static class Interpolate
             }
             else
             {
-                string value = lookup.Value(reference.Name);
+                // A cell with no value on this row prints as empty text, and so a filter reads it.
+                string value = lookup.Value(reference.Name) ?? "";
                 foreach (Filter f in reference.Filters)
                 {
                     value = Transforms.ApplyFilter(f.Kind, f.Arg, value);

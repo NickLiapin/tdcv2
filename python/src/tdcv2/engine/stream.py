@@ -859,8 +859,11 @@ class StreamEngine:
 
     def _computed_column(self, spec: SequenceSpec) -> Column:
         name = spec.name or ""
+        keep = self._parent_row_filter(spec) if spec.parent else None
 
         def column(row: int) -> str | None:
+            if keep is not None and not keep(row):
+                return None
             return compute_row(
                 name, spec.compute, row, lambda field: self._value_or_none(field, row)
             )

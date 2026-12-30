@@ -181,10 +181,16 @@ impl Redraw<'_, '_> {
         for &at in behind {
             let spec = &self.specs[at];
             if let crate::model::Source::Compute(tree) = &spec.source {
+                let mask = memory::parent_mask(spec, &self.standing.columns, self.count)?;
                 for &row in rows {
-                    let value = memory::compute_row(&spec.name, tree, &self.standing.columns, row)?;
+                    let columns = &self.standing.columns;
+                    let value = if mask[row] {
+                        Some(memory::compute_row(&spec.name, tree, columns, row)?)
+                    } else {
+                        None
+                    };
                     if let Some(column) = self.standing.columns.get_mut(&spec.name) {
-                        column[row] = Some(value);
+                        column[row] = value;
                     }
                 }
                 continue;

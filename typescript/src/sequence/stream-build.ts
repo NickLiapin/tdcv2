@@ -49,7 +49,7 @@ import { anomalyFlagSequence, missingAnomalyMod, type RawAt } from './stream-ano
 import { buildMixSeq } from './stream-mix.js';
 import { httpInputWindows, lazy, rememberLastRow, rememberRows } from './stream-lazy.js';
 import { lazyFormula } from './formula.js';
-import { computeRow } from './compute-sequence.js';
+import { computeCell } from './compute-sequence.js';
 import { registerLazyLivedPool } from './group-pool.js';
 import {
   branchesHoldList,
@@ -301,14 +301,7 @@ export function buildLazyRegistry(
       // Pure derived value: resolve(i) evaluates the compute tree against the
       // registry at row `i` (captured by reference, fully populated by render
       // time — the same pattern as conditional/switch). No PRNG, so no domain.
-      const computeNode = spec.compute.node;
-      const column = spec.name;
-      registry[spec.name] = lazy(spec.name, (i) =>
-        computeRow(column, computeNode, i, (fieldName) => {
-          const seq = registry[fieldName];
-          return seq ? sequenceValueAt(seq, i) : undefined;
-        }),
-      );
+      registry[spec.name] = lazy(spec.name, computeCell(spec, spec.compute, registry));
       continue;
     }
 

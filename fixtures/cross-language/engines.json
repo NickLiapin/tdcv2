@@ -3952,6 +3952,84 @@
         ]
       }
     },
+    "compute/a-compute-that-reads-an-empty-cell": {
+      "engine2": {
+        "lines": [
+          "[x] [X] [w-] [x.]",
+          "[] [] [-r] [.]",
+          "[] [] [-] [.]",
+          "[y] [Y] [v-] [y.]",
+          "[] [] [-q] [.]",
+          "[] [] [-] [.]"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "[x] [X] [w-] [x.]",
+          "[] [] [-r] [.]",
+          "[] [] [-] [.]",
+          "[y] [Y] [v-] [y.]",
+          "[] [] [-q] [.]",
+          "[] [] [-] [.]"
+        ]
+      }
+    },
+    "compute/parent-on-a-sequence-that-holds-a-compute": {
+      "engine2": {
+        "lines": [
+          "a C=[Y] D=[1] E=[e] F=[] G=[Y!]",
+          "b C=[] D=[] E=[] F=[] G=[!]",
+          "c C=[] D=[] E=[] F=[] G=[!]",
+          "a C=[X] D=[1] E=[e] F=[x] G=[X!]",
+          "b C=[] D=[] E=[] F=[] G=[!]",
+          "c C=[] D=[] E=[] F=[] G=[!]"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "a C=[Y] D=[1] E=[e] F=[] G=[Y!]",
+          "b C=[] D=[] E=[] F=[] G=[!]",
+          "c C=[] D=[] E=[] F=[] G=[!]",
+          "a C=[X] D=[1] E=[e] F=[x] G=[X!]",
+          "b C=[] D=[] E=[] F=[] G=[!]",
+          "c C=[] D=[] E=[] F=[] G=[!]"
+        ]
+      }
+    },
+    "compute/parent-on-a-compute-inside-a-pack": {
+      "engine2": {
+        "lines": [
+          "a-0!-00!//2",
+          "a-3!-33!//4",
+          "a-8!-88!//0",
+          "a-2!-22!//5",
+          "b--/8/8",
+          "b--/8/8",
+          "b--/5/5",
+          "a-2!-22!//2",
+          "b--/7/7",
+          "a-5!-55!//6",
+          "a-3!-33!//4",
+          "a-3!-33!//7"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "a-0!-00!//2",
+          "a-3!-33!//4",
+          "a-8!-88!//0",
+          "a-2!-22!//5",
+          "b--/8/8",
+          "b--/8/8",
+          "b--/5/5",
+          "a-2!-22!//2",
+          "b--/7/7",
+          "a-5!-55!//6",
+          "a-3!-33!//4",
+          "a-3!-33!//7"
+        ]
+      }
+    },
     "containers/a-tag-inside-data-is-text-not-a-mistake": {
       "engine2": {
         "lines": ["x<bogus_tag/>y", "x<bogus_tag/>y"]
@@ -12374,6 +12452,21 @@
           "0.004 0.00 0.00",
           "-0 0.00 0.00",
           "-0.006 -0.01 0.00"
+        ]
+      }
+    },
+    "formatting/an-output-filter-on-an-empty-cell": {
+      "engine2": {
+        "refused": "stream mode: uniq (a whole-column rearrangement) (\"U\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": [
+          "95 [X] [[\"y\", \"x\"]] [-] []",
+          "45 [] [[]] [r-] [R]",
+          "96 [] [[]] [-] []",
+          "24 [Y] [[\"z\", \"y\"]] [-] []",
+          "62 [] [[]] [q-] [Q]",
+          "12 [] [[]] [-] []"
         ]
       }
     },

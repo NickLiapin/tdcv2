@@ -81,12 +81,7 @@ final class PackValid {
     }
     IntPredicate holds =
         row ->
-            Compute.evaluatePredicate(
-                guard,
-                name -> {
-                  String[] column = columns.get(name);
-                  return column == null ? null : column[row];
-                });
+            Compute.evaluatePredicate(guard, MemoryEngine.fieldsOfRow(columns, row));
     List<Integer> rejected = rowsWhere(count, row -> !holds.test(row));
     if (!rejected.isEmpty()) {
       new PackValid(pinned.specs(), columns, build, count, run).run(guard, pinned, rejected, holds);
@@ -203,8 +198,10 @@ final class PackValid {
   private void follow(List<Config.SequenceSpec> behind, List<Integer> rows) {
     for (Config.SequenceSpec spec : behind) {
       if (spec.isComputed()) {
+        boolean[] mask = MemoryEngine.parentMask(spec, columns, count);
         for (int row : rows) {
-          columns.get(spec.name())[row] = MemoryEngine.computeRow(spec, columns, row);
+          columns.get(spec.name())[row] =
+              mask[row] ? MemoryEngine.computeRow(spec, columns, row) : null;
         }
         continue;
       }

@@ -298,6 +298,9 @@ error names the tag that received the wrong type.
 
 The reverse crossing is automatic: a number placed in `<concat>` becomes its digits.
 
+An empty cell is an empty string, whatever left it empty: `missing=`, a `parent=` that does
+not match, an `if=` with no fallback or a `<switch>` with no matching case.
+
 Two names are the exception, because they are counts rather than data: `_count` and
 `_total` arrive as **numbers**. They go straight into `<mod>` or `<add>` with no
 `<to_number>` — and, for the same reason, `<is_digit>` and `<encode>` will not take them,

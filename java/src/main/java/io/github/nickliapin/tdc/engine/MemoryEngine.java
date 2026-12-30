@@ -51,6 +51,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -1605,7 +1606,7 @@ public final class MemoryEngine {
         // in the row, so it takes nothing from the stream and adding one shifts nothing.
         String[] values = new String[count];
         for (int i = 0; i < count; i++) {
-          values[i] = computeRow(spec, columns, i);
+          values[i] = mask[i] ? computeRow(spec, columns, i) : null;
         }
         columns.put(spec.name(), values);
         continue;
@@ -4251,14 +4252,23 @@ public final class MemoryEngine {
         spec.name(),
         (TDCParser.OpenCloseElementContext) spec.compute(),
         row,
-        name -> {
-          String[] column = local.get(name);
-          return column == null ? null : column[row];
-        });
+        fieldsOfRow(local, row));
+  }
+
+  /**
+   * What {@code <field name="…"/>} reads on one row. A cell left empty by {@code parent=}, an
+   * {@code if=} or a {@code <switch>} is empty text, as one blanked by {@code missing=} is.
+   * {@code null} means there is no such column.
+   */
+  static Compute.Fields fieldsOfRow(Map<String, String[]> columns, int row) {
+    return name -> {
+      String[] column = columns.get(name);
+      return column == null ? null : Objects.requireNonNullElse(column[row], "");
+    };
   }
 
   /** Which rows a column applies to. */
-  private static boolean[] parentMask(
+  static boolean[] parentMask(
       Config.SequenceSpec spec, Map<String, String[]> columns, int count) {
     boolean[] mask = new boolean[count];
     DrawnValues.ParentRef ref = DrawnValues.ParentRef.of(spec);

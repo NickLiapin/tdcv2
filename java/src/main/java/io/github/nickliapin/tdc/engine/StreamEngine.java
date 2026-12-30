@@ -49,6 +49,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.IntFunction;
 import java.util.function.LongFunction;
@@ -586,15 +587,24 @@ public final class StreamEngine {
         // Derived from other columns and nothing else, so it resolves per row for free.
         Config.SequenceSpec computed = spec;
         StreamReads from = reads;
+        java.util.function.IntPredicate keeps = DrawnValues.rowFilter(spec, reads);
         columns.put(
             spec.name(),
-            row ->
-                io.github.nickliapin.tdc.compute.Compute.evaluateRow(
-                    computed.name(),
-                    (io.github.nickliapin.tdc.parser.generated.TDCParser.OpenCloseElementContext)
-                        computed.compute(),
-                    row,
-                    name -> from.valueAt(name, row)));
+            row -> {
+              if (keeps != null && !keeps.test(row)) {
+                return null;
+              }
+              return io.github.nickliapin.tdc.compute.Compute.evaluateRow(
+                  computed.name(),
+                  (io.github.nickliapin.tdc.parser.generated.TDCParser.OpenCloseElementContext)
+                      computed.compute(),
+                  row,
+                  // An empty cell is empty text; null means there is no such column.
+                  name ->
+                      from.has(name)
+                          ? Objects.requireNonNullElse(from.valueAt(name, row), "")
+                          : null);
+            });
         continue;
       }
       if (spec.isMix()) {

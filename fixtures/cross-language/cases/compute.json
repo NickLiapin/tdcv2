@@ -131,6 +131,52 @@
         "[*****ﬁne] ﬁne | ﬁne | FIne | FIne | οδος αθηνας",
         "[******İi] i̇i | i̇i | İi | İi | οδος αθηνας"
       ]
+    },
+    {
+      "name": "a-compute-that-reads-an-empty-cell",
+      "description": "A cell left empty by parent=, by an if= with no fallback or by a <switch> with no matching case reads as empty text, as one blanked by missing= does. It used to stop the run with \"is not in scope\", though the column is declared.",
+      "config": "<tdc><env count=\"6\" seed=\"1\" local=\"en\"><sequence name=\"K\"><gen type=\"text\" value=\"a,b,c\" order=\"sequential\"/></sequence><sequence name=\"P\" parent=\"K.a\"><gen type=\"text\" value=\"x,y\"/></sequence><sequence name=\"I\"><gen if=\"K == a\" type=\"text\" value=\"v,w\"/></sequence><switch name=\"S\" on=\"K\"><case is=\"b\"><gen type=\"text\" value=\"q,r\"/></case></switch><sequence name=\"A\"><compute><result><upper><field name=\"P\"/></upper></result></compute></sequence><sequence name=\"B\"><compute><result><concat><field name=\"I\"/><str v=\"-\"/><field name=\"S\"/></concat></result></compute></sequence><sequence name=\"C\"><compute><result><choose><when><test><is_digit><field name=\"P\"/></is_digit></test><then><str v=\"digit\"/></then></when><otherwise><concat><field name=\"P\"/><str v=\".\"/></concat></otherwise></choose></result></compute></sequence></env><block><line><data>[${{P}}] [${{A}}] [${{B}}] [${{C}}]</data></line></block></tdc>",
+      "expected": [
+        "[x] [X] [w-] [x.]",
+        "[] [] [-r] [.]",
+        "[] [] [-] [.]",
+        "[y] [Y] [v-] [y.]",
+        "[] [] [-q] [.]",
+        "[] [] [-] [.]"
+      ]
+    },
+    {
+      "name": "parent-on-a-sequence-that-holds-a-compute",
+      "description": "parent= keeps a computed column off the rows its parent did not pick, as it keeps a formula off them, and a child of the computed column is empty there too. It used to be ignored, so the column was filled on every row.",
+      "config": "<tdc><env count=\"6\" seed=\"1\" local=\"en\"><sequence name=\"K\"><gen type=\"text\" value=\"a,b,c\" order=\"sequential\"/></sequence><sequence name=\"V\"><gen type=\"text\" value=\"x,y\"/></sequence><sequence name=\"C\" parent=\"K.a\"><compute><result><upper><field name=\"V\"/></upper></result></compute></sequence><sequence name=\"D\" parent=\"K.a\"><gen type=\"formula\" expr=\"len(V)\"/></sequence><sequence name=\"E\" parent=\"C\"><gen type=\"text\" value=\"e\"/></sequence><sequence name=\"F\" parent=\"C.X\"><compute><result><lower><field name=\"C\"/></lower></result></compute></sequence><sequence name=\"G\"><compute><result><concat><field name=\"C\"/><str v=\"!\"/></concat></result></compute></sequence></env><block><line><data>${{K}} C=[${{C}}] D=[${{D}}] E=[${{E}}] F=[${{F}}] G=[${{G}}]</data></line></block></tdc>",
+      "expected": [
+        "a C=[Y] D=[1] E=[e] F=[] G=[Y!]",
+        "b C=[] D=[] E=[] F=[] G=[!]",
+        "c C=[] D=[] E=[] F=[] G=[!]",
+        "a C=[X] D=[1] E=[e] F=[x] G=[X!]",
+        "b C=[] D=[] E=[] F=[] G=[!]",
+        "c C=[] D=[] E=[] F=[] G=[!]"
+      ]
+    },
+    {
+      "name": "parent-on-a-compute-inside-a-pack",
+      "description": "The same two rules inside a pack body, where the <valid> guard reads the empty cells too and a row that is drawn again keeps its computed column empty when the parent leaves it out.",
+      "config": "<tdc><env count=\"12\" seed=\"1\" local=\"en\"><sequence name=\"B\"><gen type=\"template\" value=\"common.demo.blank_and_valid\"/></sequence></env><block><line><data>${{B}}</data></line></block></tdc>",
+      "expected": [
+        "a-0!-00!//2",
+        "a-3!-33!//4",
+        "a-8!-88!//0",
+        "a-2!-22!//5",
+        "b--/8/8",
+        "b--/8/8",
+        "b--/5/5",
+        "a-2!-22!//2",
+        "b--/7/7",
+        "a-5!-55!//6",
+        "a-3!-33!//4",
+        "a-3!-33!//7"
+      ],
+      "dataPath": "data"
     }
   ]
 }

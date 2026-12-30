@@ -117,6 +117,19 @@
         "-0 0.00 0.00",
         "-0.006 -0.01 0.00"
       ]
+    },
+    {
+      "name": "an-output-filter-on-an-empty-cell",
+      "description": "A cell left empty by parent=, by an if= with no fallback or by a <switch> with no matching case goes through a filter as empty text. uniq=\"true\" keeps the config on the in-memory engine, where C# handed the filter a null and stopped.",
+      "config": "<tdc><env count=\"6\" seed=\"1\" local=\"en\"><sequence name=\"K\"><gen type=\"text\" value=\"a,b,c\" order=\"sequential\"/></sequence><sequence name=\"P\" parent=\"K.a\"><gen type=\"text\" value=\"x,y\"/></sequence><sequence name=\"I\"><gen if=\"K == a\" type=\"text\" value=\"x,y,z\" repeat=\"2\" separator=\";\"/></sequence><switch name=\"S\" on=\"K\"><case is=\"b\"><gen type=\"text\" value=\"q,r\"/></case></switch><sequence name=\"U\" uniq=\"true\"><gen type=\"number\" value=\"1..99\"/></sequence></env><block><line><data>${{U}} [${{P | upper}}] [${{I | json:;}}] [${{S | mask:x-x}}] [${{S | capitalize}}]</data></line></block></tdc>",
+      "expected": [
+        "95 [X] [[\"y\", \"x\"]] [-] []",
+        "45 [] [[]] [r-] [R]",
+        "96 [] [[]] [-] []",
+        "24 [Y] [[\"z\", \"y\"]] [-] []",
+        "62 [] [[]] [q-] [Q]",
+        "12 [] [[]] [-] []"
+      ]
     }
   ]
 }

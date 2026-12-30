@@ -1063,13 +1063,19 @@ public sealed partial class StreamEngine
             {
                 // Derived from other columns and nothing else, so it resolves per row for free.
                 SequenceSpec computed = spec;
+                Reads from = _reads;
+                Func<int, bool>? covers = ParentFilter(spec, from);
                 Put(
                     spec.Name,
-                    row => Compute.Compute.EvaluateRow(
-                        computed.Name,
-                        row,
-                        (TDCParser.OpenCloseElementContext)computed.Compute!,
-                        Compute.Compute.FieldsOf(name => ValueAt(name, row))));
+                    row => covers is not null && !covers(row)
+                        ? null
+                        : Compute.Compute.EvaluateRow(
+                            computed.Name,
+                            row,
+                            (TDCParser.OpenCloseElementContext)computed.Compute!,
+                            // An empty cell is empty text; null means there is no such column.
+                            Compute.Compute.FieldsOf(
+                                name => from.Has(name) ? from.ValueAt(name, row) ?? "" : null)));
                 continue;
             }
 

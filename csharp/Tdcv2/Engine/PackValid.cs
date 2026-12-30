@@ -69,9 +69,7 @@ internal sealed class PackValid
         }
 
         bool Holds(int row) => Tdcv2.Compute.Compute.EvaluatePredicate(
-            guard,
-            Tdcv2.Compute.Compute.FieldsOf(
-                name => columns.TryGetValue(name, out string[]? column) ? column[row] : null));
+            guard, MemoryEngine.FieldsOfRow(columns, row));
         List<int> rejected = Enumerable.Range(0, count).Where(row => !Holds(row)).ToList();
         if (rejected.Count > 0)
         {
@@ -184,9 +182,11 @@ internal sealed class PackValid
         {
             if (spec.IsComputed)
             {
+                bool[] mask = MemoryEngine.ParentMask(spec, _columns, _count);
                 foreach (int row in rows)
                 {
-                    _columns[spec.Name][row] = MemoryEngine.ComputeRow(spec, _columns, row);
+                    _columns[spec.Name][row] =
+                        mask[row] ? MemoryEngine.ComputeRow(spec, _columns, row) : null!;
                 }
 
                 continue;

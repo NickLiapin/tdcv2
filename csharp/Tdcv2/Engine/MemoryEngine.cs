@@ -1426,7 +1426,7 @@ public static class MemoryEngine
                 var derived = new string[count];
                 for (int i = 0; i < count; i++)
                 {
-                    derived[i] = ComputeRow(spec, columns, i);
+                    derived[i] = mask[i] ? ComputeRow(spec, columns, i) : null!;
                 }
 
                 columns[spec.Name] = derived;
@@ -2145,8 +2145,17 @@ public static class MemoryEngine
             spec.Name,
             row,
             (TDCParser.OpenCloseElementContext)spec.Compute!,
-            Tdcv2.Compute.Compute.FieldsOf(
-                name => columns.TryGetValue(name, out string[]? column) ? column[row] : null));
+            FieldsOfRow(columns, row));
+
+    /// <summary>What <c>&lt;field name="…"/&gt;</c> reads on one row.</summary>
+    /// <remarks>
+    /// A cell left empty by <c>parent=</c>, an <c>if=</c> or a <c>&lt;switch&gt;</c> is empty text,
+    /// as one blanked by <c>missing=</c> is. Null means there is no such column.
+    /// </remarks>
+    internal static Tdcv2.Compute.Compute.IFields FieldsOfRow(
+        IReadOnlyDictionary<string, string[]> columns, int row) =>
+        Tdcv2.Compute.Compute.FieldsOf(
+            name => columns.TryGetValue(name, out string[]? column) ? column[row] ?? "" : null);
 
     // ── row-linked files ─────────────────────────────────────────────────────────────────────
 
@@ -2284,7 +2293,7 @@ public static class MemoryEngine
     /// where the parent produced anything. <c>parent="Name.value"</c>: rows where the parent DREW
     /// exactly that value (see <see cref="DrawnValues"/>).
     /// </summary>
-    private static bool[] ParentMask(
+    internal static bool[] ParentMask(
         SequenceSpec spec, IReadOnlyDictionary<string, string[]> columns, int count)
     {
         var mask = new bool[count];

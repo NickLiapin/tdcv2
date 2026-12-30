@@ -302,6 +302,9 @@ olvida, el error nombra la etiqueta que recibió el tipo equivocado.
 
 El cruce inverso es automático: un número puesto en `<concat>` se vuelve sus dígitos.
 
+Una celda vacía es un string vacío, sin importar por qué quedó vacía: por `missing=`, un
+`parent=` que no coincide, un `if=` sin alternativa o un `<switch>` sin un caso que coincida.
+
 Dos nombres son la excepción, porque son conteos y no datos: `_count` y `_total` llegan como
 **números**. Van directo a `<mod>` o `<add>` sin `<to_number>` — y, por la misma razón,
 `<is_digit>` y `<encode>` no los aceptan: ambos esperan un solo carácter de texto. `check`

@@ -1,0 +1,10 @@
+---
+address: common.demo.blank_and_valid
+generator: tdc
+---
+<sequence name="K"><gen type="text" value="a,b"/></sequence>
+<sequence name="V" parent="K.a"><gen type="number" value="0..9"/></sequence>
+<sequence name="C" parent="K.a"><compute><result><concat><field name="V"/><str v="!"/></concat></result></compute></sequence>
+<sequence name="D"><compute><result><concat><field name="V"/><field name="C"/></concat></result></compute></sequence>
+<sequence name="N"><gen type="number" value="0..9"/></sequence><sequence name="M" parent="K.b"><compute><result><concat><field name="N"/></concat></result></compute></sequence><valid><is_digit><choose><when><test><is_digit><field name="M"/></is_digit></test><then><choose><when><test><greater_than><to_number><field name="M"/></to_number><int v="4"/></greater_than></test><then><str v="1"/></then></when><otherwise><str v="x"/></otherwise></choose></then></when><otherwise><choose><when><test><is_digit><field name="V"/></is_digit></test><then><str v="1"/></then></when><otherwise><str v="1"/></otherwise></choose></otherwise></choose></is_digit></valid>
+<data>${{K}}-${{C}}-${{D}}/${{M}}/${{N}}</data>

@@ -8,6 +8,7 @@
 import { ComputeError, evaluateCompute } from '../compute/index.js';
 import type { OpenCloseElementContext } from '../generated/TDCParser.js';
 
+import { parentRowFilter } from './assemble.js';
 import {
   type ComputeSpec,
   type Sequence,
@@ -28,14 +29,36 @@ export function materializeCompute(
   registry: SequenceRegistry,
   count: number,
 ): Sequence {
-  const values = new Array<string | undefined>(count);
-  for (let i = 0; i < count; i++) {
-    values[i] = computeRow(spec.name, compute.node, i, (fieldName) => {
-      const seq = registry[fieldName];
-      return seq ? sequenceValueAt(seq, i) : undefined;
-    });
-  }
-  return { name: spec.name, values };
+  const cell = computeCell(spec, compute, registry);
+  return { name: spec.name, values: Array.from({ length: count }, (_, i) => cell(i)) };
+}
+
+/**
+ * A `<compute>` column as a question about one row, asked of `registry` when the row is.
+ * Undefined on a row its `parent=` leaves out, where nothing is computed.
+ */
+export function computeCell(
+  spec: SequenceSpec,
+  compute: ComputeSpec,
+  registry: SequenceRegistry,
+): (i: number) => string | undefined {
+  const keep = parentRowFilter(spec, registry);
+  return (i) =>
+    keep && !keep(i) ? undefined : computeRow(spec.name, compute.node, i, fieldsOfRow(registry, i));
+}
+
+/**
+ * What `<field name="…"/>` reads on row `i`. A cell left empty by `parent=`, an `if=` or a
+ * `<switch>` is empty text, as one blanked by `missing=` is. Undefined means no such column.
+ */
+export function fieldsOfRow(
+  registry: SequenceRegistry,
+  i: number,
+): (fieldName: string) => string | undefined {
+  return (fieldName) => {
+    const seq = registry[fieldName];
+    return seq ? (sequenceValueAt(seq, i) ?? '') : undefined;
+  };
 }
 
 /**
@@ -46,7 +69,7 @@ export function materializeCompute(
  * range` alone left a config with ten `<compute>` columns to be searched by hand. Every engine
  * evaluates a row through here, so all of them name the column and the row the same way.
  */
-export function computeRow(
+function computeRow(
   column: string,
   node: OpenCloseElementContext,
   row: number,

@@ -396,6 +396,7 @@ enum Column {
     /// `<compute>`, named so that a row it cannot compute says which column it was.
     Compute {
         name: String,
+        domain: Domain,
         tree: Box<Element>,
     },
     /// `<gen type="formula">` — arithmetic over this row's other columns.
@@ -1161,10 +1162,12 @@ impl<'a> StreamEngine<'a> {
                 Source::Compute(tree) => {
                     // Derived from other columns and nothing else, so it
                     // resolves per row for free.
+                    let domain = self.asked_domain(spec);
                     self.put(
                         &spec.name,
                         Column::Compute {
                             name: spec.name.clone(),
+                            domain,
                             tree: tree.clone(),
                         },
                     );
@@ -4064,7 +4067,8 @@ impl StreamEngine<'_> {
                 None => self.within(Scope::Fellows(drawn.clone()), || self.value_of(base, row)),
             },
 
-            Column::Compute { name, tree } => {
+            Column::Compute { domain, .. } if !self.has_row(domain, row)? => Ok(None),
+            Column::Compute { name, tree, .. } => {
                 let fields = StreamFields { engine: self, row };
                 let made = compute::evaluate_row(name, tree, row.max(0) as usize, &fields);
                 self.settled(made.map(Some).map_err(|e| EngineError::Invalid(e.message)))
@@ -5067,13 +5071,11 @@ struct StreamFields<'a, 'b> {
     row: i32,
 }
 
-/// One row of a pack body's own columns, for the text they assemble into and for
-/// a `<compute>` inside the body that reads its siblings.
+/// One row of a pack body's own columns, for the text they assemble into.
 ///
 /// A body's names are private to it, so they are resolved against the body's map
-/// rather than the run's. Everything else about a column is self-contained, so
-/// the parent engine evaluates it unchanged — only a `<compute>` asks for a
-/// sibling by name, and that is what this exists for.
+/// rather than the run's. A column that reads a sibling finds it through
+/// [`Scope::Body`], which stands while the text is put together.
 struct BodyLookup<'a, 'b> {
     engine: &'a StreamEngine<'b>,
     columns: &'a BTreeMap<String, Column>,
@@ -5083,15 +5085,7 @@ struct BodyLookup<'a, 'b> {
 impl BodyLookup<'_, '_> {
     fn value(&self, name: &str) -> Option<String> {
         let column = self.columns.get(name)?;
-        match column {
-            Column::Compute { tree, .. } => {
-                let fields = BodyFields { body: self };
-                let made = compute::evaluate(tree, &fields);
-                self.engine
-                    .made(made.map(Some).map_err(|e| EngineError::Invalid(e.message)))
-            }
-            other => self.engine.made(self.engine.value_of(other, self.row)),
-        }
+        self.engine.made(self.engine.value_of(column, self.row))
     }
 }
 
@@ -5105,19 +5099,14 @@ impl interpolate::Lookup for BodyLookup<'_, '_> {
     }
 }
 
-struct BodyFields<'a, 'b, 'c> {
-    body: &'a BodyLookup<'b, 'c>,
-}
-
-impl compute::Fields for BodyFields<'_, '_, '_> {
-    fn get(&self, name: &str) -> Option<String> {
-        self.body.value(name)
-    }
-}
-
 impl compute::Fields for StreamFields<'_, '_> {
     fn get(&self, name: &str) -> Option<String> {
-        self.engine.made(self.engine.value_at(name, self.row))
+        // An empty cell is empty text; `None` means there is no such column.
+        self.engine.has_column(name).then(|| {
+            self.engine
+                .made(self.engine.value_at(name, self.row))
+                .unwrap_or_default()
+        })
     }
 }
 

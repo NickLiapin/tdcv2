@@ -26,7 +26,7 @@ import { gensOf } from '../data-pack/body-walk.js';
 
 import { fieldNamesIn, namesOfSpec, readBy, readersOf } from './body-reads.js';
 import { buildSequences, type SequenceBuildOptions } from './build.js';
-import { computeRow } from './compute-sequence.js';
+import { computeCell, fieldsOfRow } from './compute-sequence.js';
 import { drawnName } from './drawn-values.js';
 import type { Sequence, SequenceSpec } from './types.js';
 import { sequenceValueAt } from './types.js';
@@ -67,10 +67,7 @@ export function enforceValid(
 ): void {
   if (validate === undefined) return;
   const holds = (i: number): boolean =>
-    evaluateComputePredicate(validate, (name) => {
-      const seq = registry[name];
-      return seq ? sequenceValueAt(seq, i) : undefined;
-    });
+    evaluateComputePredicate(validate, fieldsOfRow(registry, i));
   let rejected = Array.from({ length: count }, (_, i) => i).filter((i) => !holds(i));
   if (rejected.length === 0) return;
 
@@ -184,12 +181,8 @@ function follow(body: Body, specs: readonly SequenceSpec[], rows?: readonly numb
   for (const spec of specs) {
     if (spec.compute) {
       const values = registry[spec.name]?.values as (string | undefined)[];
-      for (const i of rows ?? all) {
-        values[i] = computeRow(spec.name, spec.compute.node, i, (name) => {
-          const seq = registry[name];
-          return seq ? sequenceValueAt(seq, i) : undefined;
-        });
-      }
+      const cell = computeCell(spec, spec.compute, registry);
+      for (const i of rows ?? all) values[i] = cell(i);
       continue;
     }
     const built = buildSequences([spec], count, prng, locale, now, {

@@ -51,6 +51,17 @@ page — is tracked in that implementation's own changelog:
   ([#111](https://github.com/NickLiapin/tdcv2/issues/111)) for some `<uniq>` groups and some
   patterns drawn from an SVG path. The built-in `sum()` rounds sums of fractions differently since
   Python 3.12. **On Python 3.12 and newer such a config prints other rows once.**
+- **`parent=` on a sequence that holds `<compute>` was ignored**
+  ([#114](https://github.com/NickLiapin/tdcv2/issues/114)), so the column was filled on every row. It
+  is empty now where the parent does not match, as a formula or a `<gen>` is, and so are the
+  sequences with `parent=` on it. **Such a config prints other rows.**
+- **A `<compute>` that read an empty cell stopped the run**
+  ([#113](https://github.com/NickLiapin/tdcv2/issues/113)) with `"V" is not in scope` when `parent=`, an
+  `if=` with no fallback or a `<switch>` with no matching case had left the cell empty. It reads
+  empty text there, as it does after `missing=`. Python did so already.
+- **An output filter on an empty cell stopped C#**
+  ([#112](https://github.com/NickLiapin/tdcv2/issues/112)) with `Object reference not set to an instance
+of an object`, on the in-memory engine. It prints what the other four print.
 - **`is_empty()` asked of a blank cell left the formula blank**
   ([#160](https://github.com/NickLiapin/tdcv2/issues/160)). A formula that reads an empty cell is
   empty, so `is_empty(N) ? 0 : N` never gave the `0`. The question no longer counts as reading the

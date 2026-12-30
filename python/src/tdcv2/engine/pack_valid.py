@@ -162,9 +162,12 @@ class _Redraw:
         for spec in behind:
             if spec.is_computed:
                 name = spec.name or ""
+                mask = memory._parent_mask(spec, self._columns, self._count)
                 for row in rows:
                     lookup = memory._row_lookup(self._columns, row)
-                    self._columns[name][row] = compute_row(name, spec.compute, row, lookup)
+                    self._columns[name][row] = (
+                        compute_row(name, spec.compute, row, lookup) if mask[row] else None
+                    )
                 continue
             built = self._built([spec], list(range(self._count)), self._run.config.seed)
             self._copy([spec], built, [(row, row) for row in rows])

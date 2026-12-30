@@ -1940,8 +1940,12 @@ pub(super) fn build_columns_into(
                 // takes no randomness, which is why declaration order alone
                 // decides what it can see.
                 let mut derived = Vec::with_capacity(count);
-                for row in 0..count {
-                    derived.push(Some(compute_row(&spec.name, tree, &columns, row)?));
+                for (row, kept) in mask.iter().enumerate() {
+                    derived.push(if *kept {
+                        Some(compute_row(&spec.name, tree, &columns, row)?)
+                    } else {
+                        None
+                    });
                 }
                 columns.insert(spec.name.clone(), derived);
             }
@@ -4742,7 +4746,7 @@ fn distributed(
 /// means "wherever Gender is Male". A child may only name a parent declared
 /// BEFORE it, which is why this reads the columns built so far rather than the
 /// config.
-fn parent_mask(
+pub(super) fn parent_mask(
     spec: &SequenceSpec,
     columns: &BTreeMap<String, Vec<Option<String>>>,
     count: usize,
@@ -5081,7 +5085,8 @@ pub(super) struct ColumnFields<'a> {
 
 impl compute::Fields for ColumnFields<'_> {
     fn get(&self, name: &str) -> Option<String> {
-        self.columns.get(name)?.get(self.row)?.clone()
+        // An empty cell is empty text; `None` means there is no such column.
+        cell_text(self.columns, name, self.row)
     }
 }
 
