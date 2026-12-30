@@ -1,5 +1,7 @@
 package io.github.nickliapin.tdc.engine;
 
+import io.github.nickliapin.tdc.date.KeptDate;
+import io.github.nickliapin.tdc.generators.DateOffset;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.packs.DataPacks;
 import io.github.nickliapin.tdc.prng.Seekable;
@@ -8,6 +10,7 @@ import io.github.nickliapin.tdc.sequence.RowPool;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiFunction;
@@ -15,7 +18,6 @@ import java.util.function.Function;
 import java.util.function.IntFunction;
 import java.util.function.IntPredicate;
 import java.util.function.Predicate;
-import java.util.function.UnaryOperator;
 
 /**
  * Group pools — {@code <pool per="Day">} and {@code <pool renew="…">} — one table shared by a
@@ -49,11 +51,26 @@ final class GroupPools {
 
   private GroupPools() {}
 
-  /** The group a row is in: the seed its table is drawn from, and the row its members read. */
-  private record Group(String seed, int readRow) {}
+  /**
+   * The group a row is in: the seed its table is drawn from, and the row its members read.
+   *
+   * <p>{@code date} is the one a member measures from under {@code per=}, when one does: two
+   * branches of the key may print one text for two dates ({@code DD/MM/YYYY} and {@code
+   * MM/DD/YYYY}), and each row measures from its own.
+   */
+  private record Group(String seed, int readRow, Long date) {
 
-  /** One group's table, kept whole with the seed that names the group. */
-  private record Built(String seed, Pool.Table table) {}
+    /** Whether both rows read one table. */
+    boolean sameAs(Group other) {
+      return other != null && seed.equals(other.seed()) && Objects.equals(date, other.date());
+    }
+  }
+
+  /** One group's table, kept whole with the group it was built for. */
+  private record Built(Group group, Pool.Table table) {}
+
+  /** The last row's date under {@code per=}, which every field of the row asks about. */
+  private record Dated(int row, Long date) {}
 
   /** The row a {@code renew=} walk last answered, and the row its group started on. */
   private record Walked(int row, int start) {}
@@ -89,6 +106,7 @@ final class GroupPools {
     private final Pool.Table empty;
     private volatile Walked walked = new Walked(-1, 0);
     private volatile Built last;
+    private volatile Dated dated = new Dated(-1, null);
 
     /**
      * @param above the row's columns declared above the pool, builtins left out; a {@code
@@ -115,18 +133,12 @@ final class GroupPools {
       this.count = RowPool.parseCount(spec.count());
       // A per-Day pool's members see the day and nothing else of the row: the rows of the group
       // differ in every other column, and the table is the group's, not one row's. That includes
-      // what the day drew and the time it does not print: two draws that print alike are one
-      // group.
+      // what the day drew and the time it does not print.
       // Under renew= they see the whole row the group started on.
       this.above =
           lifetime instanceof Config.GroupLifetime.Per per ? List.of(per.column()) : above;
       this.valueAt = valueAt;
-      if (lifetime instanceof Config.GroupLifetime.Per per) {
-        UnaryOperator<Long> printed = Instants.printed(specs, per.column());
-        this.instantAt = (name, row) -> printed.apply(instantAt.apply(name, row));
-      } else {
-        this.instantAt = instantAt;
-      }
+      this.instantAt = instantAt;
       this.keepsInstants = keepsInstants;
       this.itemsAt = itemsAt;
       this.condition = condition;
@@ -196,10 +208,49 @@ final class GroupPools {
           return null;
         }
         // The members read the day, which every row of the group holds alike.
-        return new Group(RowPool.groupSeed(config.seed(), spec.name(), value), row);
+        return new Group(
+            RowPool.groupSeed(config.seed(), spec.name(), value),
+            row,
+            printedDate(per.column(), row, value));
       }
       int start = startOf(row);
-      return new Group(RowPool.seed(config.seed(), spec.name(), start), start);
+      return new Group(RowPool.seed(config.seed(), spec.name(), start), start, null);
+    }
+
+    /**
+     * The date a member measures from: the one the row's Day prints, and nothing it does not.
+     *
+     * <p>The rows of a day share a table because they print the same Day, and each may have drawn
+     * a time of its own that the cell does not show.
+     */
+    private Long printedDate(String column, int row, String text) {
+      if (!dates.read().contains(column) || !keepsInstants.test(column)) {
+        return null;
+      }
+      Dated seen = dated;
+      if (seen.row() == row) {
+        return seen.date();
+      }
+      Long drawn = instantAt.apply(column, row);
+      Long date =
+          drawn == null || drawn == DateOffset.NO_DATE ? drawn : KeptDate.asPrinted(drawn);
+      if (date == null && drawn != null) {
+        throw new RowPool.Error(
+            "pool \""
+                + spec.name()
+                + "\" on row "
+                + (row + 1)
+                + ": \""
+                + text
+                + "\" in column \""
+                + column
+                + "\" does not print a whole date, and every row that prints the same "
+                + column
+                + " shares this table. Print the year in four digits, the month and the day: "
+                + "format=\"YYYY-MM-DD\".");
+      }
+      dated = new Dated(row, date);
+      return date;
     }
 
     /** How many members the group gets — the per-row rule, read on the group's first row. */
@@ -221,11 +272,13 @@ final class GroupPools {
         return empty;
       }
       Built seen = last;
-      if (seen != null && seen.seed().equals(group.seed())) {
+      if (seen != null && group.sameAs(seen.group())) {
         return seen.table();
       }
       int size = sizeOf(group);
       int readRow = group.readRow();
+      BiFunction<String, Integer, Long> seenDate =
+          lifetime instanceof Config.GroupLifetime.Per ? (name, at) -> group.date() : instantAt;
       Pool.Table table;
       try {
         table =
@@ -240,29 +293,27 @@ final class GroupPools {
                 pools,
                 dates.kept(),
                 RowPools.rowSeen(
-                    above, dates, valueAt, keepsInstants, instantAt, itemsAt, readRow));
+                    above, dates, valueAt, keepsInstants, seenDate, itemsAt, readRow));
       } catch (Pool.UniqError e) {
         throw new RowPool.Error(
             "pool \"" + spec.name() + "\" on row " + (readRow + 1) + ": " + e.getMessage());
       }
-      last = new Built(group.seed(), table);
+      last = new Built(group, table);
       return table;
     }
 
     /**
      * True on a row whose group differs from the row before it's, and on row 1 with a group.
      *
-     * <p>Asked of the row itself, not by comparing two groups: under {@code renew=} that would
+     * <p>Under {@code renew=} asked of the row itself, not by comparing two groups: that would
      * walk back to the previous row's group start and spoil the forward walk {@link #startOf}
      * keeps.
      */
     boolean renewedAt(int row) {
-      if (lifetime instanceof Config.GroupLifetime.Per per) {
-        String value = valueAt.apply(per.column(), row);
-        if (value == null || value.isEmpty()) {
-          return false;
-        }
-        return row == 0 || !value.equals(valueAt.apply(per.column(), row - 1));
+      if (lifetime instanceof Config.GroupLifetime.Per) {
+        Group before = row == 0 ? null : groupAt(row - 1);
+        Group group = groupAt(row);
+        return group != null && !group.sameAs(before);
       }
       return holds(row);
     }

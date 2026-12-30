@@ -34,6 +34,13 @@ page — is tracked in that implementation's own changelog:
 
 ### Fixed
 
+- **A `per="Day"` pool stopped on a `Day` it had printed itself**
+  ([#115](https://github.com/NickLiapin/tdcv2/issues/115)). When `Day` was a template, a field of
+  another pool, or `if=` branches with different formats, a member measuring a date from it stopped
+  with `"01/03/2024" in column "Day" is not a date this can measure from`. In 0.7.0 it ran. The
+  member measures from what the row's `Day` prints now, whatever made it. Two branches that print
+  one text for two dates, such as `DD/MM/YYYY` and `MM/DD/YYYY`, are two groups when a member
+  measures from `Day`.
 - **`is_empty()` asked of a blank cell left the formula blank**
   ([#160](https://github.com/NickLiapin/tdcv2/issues/160)). A formula that reads an empty cell is
   empty, so `is_empty(N) ? 0 : N` never gave the `0`. The question no longer counts as reading the

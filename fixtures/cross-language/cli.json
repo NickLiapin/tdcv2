@@ -1320,6 +1320,32 @@
       ]
     },
     {
+      "name": "a per= key that prints no whole date is refused with the row and the column",
+      "note": "The key is a field of another pool, so only the run knows its format. 31.01 names no year: the rows that print it share one table, and there is no one date for its members to measure from. It used to say that the text is not a date, as if it had come from a file.",
+      "files": {
+        "shifts.tdc": "<tdc>\n  <env count=\"4\" seed=\"s\" local=\"en\">\n    <pool name=\"Plan\" count=\"5\"><sequence name=\"day\"><gen type=\"date\" from=\"2024-01-30\" to=\"2024-02-02\" format=\"DD.MM\"/></sequence></pool>\n    <sequence name=\"Row\"><gen type=\"pool\" value=\"Plan\"/></sequence>\n    <pool name=\"Shift\" per=\"Row.day\" count=\"1\"><sequence name=\"starts\"><gen type=\"date\" of=\"Row.day\" plus=\"8h\"/></sequence></pool>\n  </env>\n  <block><line><data>${{Row.day}} ${{Shift.starts}}</data></line></block>\n</tdc>\n"
+      },
+      "argv": ["{dir}/shifts.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: pool \"Shift\" on row 1: \"31.01\" in column \"Row.day\" does not print a whole date, and every row that prints the same Row.day shares this table. Print the year in four digits, the month and the day: format=\"YYYY-MM-DD\"."
+      ]
+    },
+    {
+      "name": "a per= key that prints no whole date is refused in the same words by the in-memory engine",
+      "note": "The same config on engine 1, which builds every table up front.",
+      "files": {
+        "shifts.tdc": "<tdc>\n  <env count=\"4\" seed=\"s\" local=\"en\">\n    <pool name=\"Plan\" count=\"5\"><sequence name=\"day\"><gen type=\"date\" from=\"2024-01-30\" to=\"2024-02-02\" format=\"DD.MM\"/></sequence></pool>\n    <sequence name=\"Row\"><gen type=\"pool\" value=\"Plan\"/></sequence>\n    <pool name=\"Shift\" per=\"Row.day\" count=\"1\"><sequence name=\"starts\"><gen type=\"date\" of=\"Row.day\" plus=\"8h\"/></sequence></pool>\n  </env>\n  <block><line><data>${{Row.day}} ${{Shift.starts}}</data></line></block>\n</tdc>\n"
+      },
+      "argv": ["{dir}/shifts.tdc", "--engine", "1"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: pool \"Shift\" on row 1: \"31.01\" in column \"Row.day\" does not print a whole date, and every row that prints the same Row.day shares this table. Print the year in four digits, the month and the day: format=\"YYYY-MM-DD\"."
+      ]
+    },
+    {
       "name": "a pool reference inside a config-level <uniq> is refused in the one refusal sentence",
       "note": "The other shape: a refusal built from the shared template, which names the feature and the sequence that asked for it and then says the same thing every time. `--engine 2` is what makes the wording observable at all — left alone, the router quietly sends this config to the in-memory engine and nobody sees a message.",
       "files": {

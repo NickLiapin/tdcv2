@@ -3,6 +3,7 @@ package io.github.nickliapin.tdc.engine;
 import io.github.nickliapin.tdc.expr.MatchKey;
 import io.github.nickliapin.tdc.compute.Compute;
 import io.github.nickliapin.tdc.date.DateGen;
+import io.github.nickliapin.tdc.date.KeptDate;
 import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.expr.Evaluate;
 import io.github.nickliapin.tdc.format.Interpolate;
@@ -4452,7 +4453,7 @@ public final class MemoryEngine {
         // the offset read every row as "this row has no date". A silent empty column, from a
         // config that was right.
         if (instants != null) {
-          instants.add(io.github.nickliapin.tdc.date.Calendar.toEpochMillis(axis.valueAt(k)));
+          instants.add(KeptDate.of(axis.valueAt(k), KeptDate.partsOf(gen.attrs().get("format"))));
         }
         out.add(axis.at(k));
       }

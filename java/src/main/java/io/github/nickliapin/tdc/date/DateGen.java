@@ -55,7 +55,8 @@ public final class DateGen {
   /**
    * {@code count} formatted dates, optionally keeping the value behind each one.
    *
-   * <p>{@code instants}, when given, receives the epoch millis the generator actually produced,
+   * <p>{@code instants}, when given, receives the date the generator actually produced ({@link
+   * KeptDate}),
    * before {@code format=} turned it into one locale's spelling of it. A column another one
    * measures from asks for this; everything else passes null and nothing is collected.
    */
@@ -67,11 +68,12 @@ public final class DateGen {
       Prng.Sfc32 prng,
       List<Long> instants) {
     Plan plan = plan(attrs, locale, nowMillis);
+    int parts = instants == null ? 0 : KeptDate.partsOf(plan.format());
     List<String> out = new ArrayList<>(count);
     for (int i = 0; i < count; i++) {
       PlainDateTime value = plan.fixed() != null ? plan.fixed() : pick(plan, prng);
       if (instants != null) {
-        instants.add(Calendar.toEpochMillis(value));
+        instants.add(KeptDate.of(value, parts));
       }
       out.add(DateFormatter.format(value, plan.format(), plan.locale()));
     }

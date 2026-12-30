@@ -32,7 +32,7 @@ from typing import NamedTuple
 
 from ..compute import evaluate_row as compute_row
 from ..date import gen as date_gen
-from ..date.plain import to_epoch_millis
+from ..date.kept import keep_date, parts_of
 from ..distribution import deck
 from ..expr import as_condition
 from ..expr.match_key import match_key
@@ -1104,7 +1104,7 @@ class StreamEngine:
             return self._dated_built(
                 mod,
                 lambda r: axis.at(step_at(r)),
-                lambda r: to_epoch_millis(axis.value_at(step_at(r))),
+                lambda r: keep_date(axis.value_at(step_at(r)), parts_of(attrs.get("format"))),
                 stream_id,
                 gen,
                 domain,

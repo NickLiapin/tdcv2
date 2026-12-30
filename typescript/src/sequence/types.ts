@@ -237,7 +237,7 @@ export type CasePart =
   | { readonly kind: 'switch'; readonly switchSpec: SwitchSpec };
 
 /**
- * The date a cell was printed from, in epoch milliseconds; `NO_DATE` (`instants.ts`) for a cell of
+ * The date a cell was printed from, as `date/kept.ts` keeps it; `NO_DATE` (`instants.ts`) for a cell of
  * a date generator that `missing=` blanked; `undefined` when no date generator made the cell, and
  * its text is all there is to read.
  */

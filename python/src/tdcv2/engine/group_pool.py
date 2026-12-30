@@ -28,6 +28,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from ..date.kept import as_printed
 from ..expr.evaluate import Lists
 from ..expr.match_key import match_key
 from ..generators import date_offset as date_offset_gen
@@ -38,14 +39,17 @@ from ..sequence.instants import RowPoolDates
 from ..sequence.row_pool_count import ROW_POOL_MAX_MEMBERS
 from .row_pool import RowPoolAccess, RowPoolError, TableBuilder, row_pool_seed
 
-#: Which group a row is in: ``("value", "Mon")`` under ``per=``, ``("row", 4)`` — the row its
-#: group started on, from 0 — under ``renew=``; ``None`` for a row with no group.
-GroupKey = tuple[str, "str | int"]
+#: Which group a row is in: ``("value", "Mon", None)`` under ``per=``, ``("row", 4, None)`` — the
+#: row its group started on, from 0 — under ``renew=``; ``None`` for a row with no group. The third
+#: is the date a member measures from under ``per=``, when one does: two branches of the key may
+#: print one text for two dates (``DD/MM/YYYY`` and ``MM/DD/YYYY``), and each row measures from its
+#: own.
+GroupKey = tuple[str, "str | int", date_offset_gen.Instant]
 
 
 def group_pool_seed(seed: str, name: str, key: GroupKey) -> str:
     """The seed a group's table is drawn from. Part of the cross-language contract."""
-    kind, at = key
+    kind, at, _ = key
     if kind == "value":
         return f"{seed}#pool:{name}#={at}"
     assert isinstance(at, int)
@@ -62,6 +66,7 @@ class GroupPoolAccess(RowPoolAccess):
 
     __slots__ = (
         "_cached_key",
+        "_dated",
         "_holds",
         "_lifetime",
         "_walked_row",
@@ -83,12 +88,10 @@ class GroupPoolAccess(RowPoolAccess):
         fields: list[str],
         list_fields: frozenset[str],
         dates: RowPoolDates,
-        printed: Callable[[date_offset_gen.Instant], date_offset_gen.Instant] | None = None,
     ) -> None:
         # A per-Day pool's members see the day and nothing else of the row: the rows of the group
         # differ in every other column, and the table is the group's, not one row's. That includes
-        # what the day drew and the time it does not print: two draws that print alike are one
-        # group.
+        # what the day drew and the time it does not print.
         visible = [lifetime.column] if lifetime.kind == "per" else above
         super().__init__(
             spec,
@@ -104,12 +107,13 @@ class GroupPoolAccess(RowPoolAccess):
             dates,
         )
         self._lifetime = lifetime
-        self._printed = printed if lifetime.kind == "per" else None
         self._holds = holds
         self._cached_key: GroupKey | None = None
         # `renew=`: the row its group started on, remembered for the next row.
         self._walked_row = -1
         self._walked_start = 0
+        # `per=`: the last row's date, which every field of the row asks about.
+        self._dated: tuple[int, date_offset_gen.Instant] = (-1, None)
 
     def materialize(self, count: int) -> list[pool_mod.PoolTable]:
         """Every row's table, in row order; the rows of one group share their table object."""
@@ -134,16 +138,15 @@ class GroupPoolAccess(RowPoolAccess):
     def renewed_at(self, row: int) -> bool:
         """True on a row whose group differs from the row before it's, and on row 1 with a group.
 
-        Asked of the row itself, not by comparing two keys: under ``renew=`` that would walk back
+        Under ``renew=`` asked of the row itself, not by comparing two keys: that would walk back
         to the previous row's group start and spoil the forward walk ``_start_of`` keeps.
         """
         lifetime = self._lifetime
         if lifetime.kind == "renew":
             return row == 0 or self._holds(lifetime.expr, row)
-        value = self._read(lifetime.column, row)
-        if value is None or value == "":
-            return False
-        return row == 0 or self._read(lifetime.column, row - 1) != value
+        before = None if row == 0 else self._key_at(row - 1)
+        key = self._key_at(row)
+        return key is not None and key != before
 
     def _start_of(self, row: int) -> int:
         """The row the group of ``row`` started on: the last one at or above it where the
@@ -168,9 +171,35 @@ class GroupPoolAccess(RowPoolAccess):
     def _key_at(self, row: int) -> GroupKey | None:
         lifetime = self._lifetime
         if lifetime.kind == "renew":
-            return ("row", self._start_of(row))
+            return ("row", self._start_of(row), None)
         value = self._read(lifetime.column, row)
-        return None if value is None or value == "" else ("value", value)
+        if value is None or value == "":
+            return None
+        return ("value", value, self._printed_date(lifetime.column, row, value))
+
+    def _printed_date(self, column: str, row: int, text: str) -> date_offset_gen.Instant:
+        """The date a member measures from: the one the row's Day prints, and nothing it does not.
+
+        The rows of a day share a table because they print the same Day, and each may have drawn a
+        time of its own that the cell does not show.
+        """
+        if self._instants_of is None or column not in self._dates.read:
+            return None
+        seen, date = self._dated
+        if seen == row:
+            return date
+        kept = self._instants_of(column)
+        drawn = None if kept is None else date_offset_gen.instant_at(kept, row)
+        date = drawn if drawn is None or drawn == date_offset_gen.NO_DATE else as_printed(drawn)
+        if date is None and drawn is not None:
+            raise RowPoolError(
+                f'pool "{self._spec.name}" on row {row + 1}: "{text}" in column "{column}" does '
+                f"not print a whole date, and every row that prints the same {column} shares this "
+                "table. Print the year in four digits, the month and the day: "
+                'format="YYYY-MM-DD".'
+            )
+        self._dated = (row, date)
+        return date
 
     def _size_of(self, key: GroupKey, table_seed: str) -> int:
         """How many members the group gets — the per-row rule, read on the group's first row."""
@@ -202,8 +231,11 @@ class GroupPoolAccess(RowPoolAccess):
         read_row = key[1] if key[0] == "row" else row
         assert isinstance(read_row, int)
         size = self._size_of(key, table_seed)
+        columns = self._row_columns(read_row)
+        if self._lifetime.kind == "per" and self._lifetime.column in columns[1]:
+            columns[1][self._lifetime.column] = key[2]
         try:
-            return self._build(spec, size, table_seed, self._row_columns(read_row))
+            return self._build(spec, size, table_seed, columns)
         except pool_mod.PoolUniqError as error:
             raise RowPoolError(f'pool "{spec.name}" on row {read_row + 1}: {error}') from None
 

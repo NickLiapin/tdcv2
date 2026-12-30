@@ -29,15 +29,14 @@
  */
 
 import { formatDateTime, parseDateTimeStrict } from '../date/index.js';
+import { drawnDate, keepDate, partsOf } from '../date/kept.js';
 import type { PlainDateTime } from '../date/index.js';
 import {
   addStep,
   applyOffset,
-  fromEpochMillis,
   inPrintableYears,
   parseColumnOffset,
   parseOffset,
-  toEpochMillis,
 } from '../date/calendar.js';
 import type { ColumnOffset, OffsetSpec } from '../date/calendar.js';
 import { parentRowFilter } from './assemble.js';
@@ -105,6 +104,7 @@ export function registerDateOffset(
   const instants = instantColumns?.has(spec.name)
     ? new Array<CellInstant>(count).fill(undefined)
     : undefined;
+  const parts = instants ? partsOf(format) : 0;
 
   const keep = parentRowFilter(spec, registry);
   for (let i = 0; i < count; i++) {
@@ -134,7 +134,7 @@ export function registerDateOffset(
       if (keep && !keep(i)) continue;
       throw outsideTheCalendar(spec.name, i);
     }
-    if (instants) instants[i] = toEpochMillis(landed);
+    if (instants) instants[i] = keepDate(landed, parts);
     values[i] = formatDateTime(landed, format, printIn);
   }
   // `parent=` blanks the rows its parent did not pick. Applied AFTER the loop rather
@@ -186,7 +186,7 @@ export function startOfRow(
 ): PlainDateTime | undefined {
   const instant = instantAt?.(i);
   if (instant === NO_DATE) return undefined;
-  if (instant !== undefined) return fromEpochMillis(instant);
+  if (instant !== undefined) return drawnDate(instant);
   try {
     return parseDateTimeStrict(from.trim()).value;
   } catch {
@@ -328,7 +328,7 @@ export function lazyDateOffset(
     },
     instantAt: (i) => {
       const landed = landedAt(i);
-      return landed ? toEpochMillis(landed) : undefined;
+      return landed ? keepDate(landed, partsOf(format)) : undefined;
     },
   };
 }

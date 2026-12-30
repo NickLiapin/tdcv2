@@ -1765,7 +1765,8 @@ public sealed partial class StreamEngine
             return DatedBuilt(
                 mod,
                 r => axis.At(StepAt(r)),
-                r => Tdcv2.Date.Calendar.ToEpochMillis(axis.ValueAt(StepAt(r))),
+                r => KeptDate.Of(
+                    axis.ValueAt(StepAt(r)), KeptDate.PartsOf(attrs.GetValueOrDefault("format"))),
                 streamId, gen, domain);
         }
 

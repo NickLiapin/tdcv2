@@ -28,7 +28,8 @@ from ..date.calendar import (
     parse_offset,
 )
 from ..date.formatter import format_date_time
-from ..date.plain import PlainDateTime, from_epoch_millis, in_printable_years, to_epoch_millis
+from ..date.kept import drawn_date, keep_date, parts_of
+from ..date.plain import PlainDateTime, in_printable_years
 from ..prng import rand, seekable
 from ..prng.prng import Sfc32
 
@@ -101,6 +102,7 @@ def build(
     # An offset is itself a date this engine produced, so it keeps its own value when a THIRD
     # column measures from it — signed, expires a year later, remind a month before that.
     own: list[int | None] | None = [None] * count if keep_instants else None
+    parts = parts_of(fmt) if keep_instants else 0
 
     for i in range(count):
         text = source[i] if i < len(source) else None
@@ -125,7 +127,7 @@ def build(
                 continue
             raise outside_the_calendar(name, i)
         if own is not None:
-            own[i] = to_epoch_millis(landed)
+            own[i] = keep_date(landed, parts)
         values[i] = format_date_time(landed, fmt, print_in)
     return (values, own)
 
@@ -179,7 +181,7 @@ def start_of_row(
     """
     millis = None if instants is None else instant_at(instants, i)
     if millis is not None:
-        return None if millis == NO_DATE else from_epoch_millis(millis)
+        return None if millis == NO_DATE else drawn_date(millis)
     try:
         return date_parse.date_time(text.strip()).value
     except Exception as error:
@@ -306,6 +308,6 @@ def lazy(
 
     def millis_at(i: int) -> int | None:
         landed = landed_at(i)
-        return None if landed is None else to_epoch_millis(landed)
+        return None if landed is None else keep_date(landed, parts_of(fmt))
 
     return (text_at, millis_at)

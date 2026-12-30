@@ -46,10 +46,11 @@ use std::rc::Rc;
 
 use super::memory;
 use super::{EngineError, EngineResult};
-use crate::generators::date_offset::Instant;
+use crate::date::kept;
+use crate::generators::date_offset::{Instant, NO_DATE};
 use crate::model::{Config, GroupLifetime, RowPoolSpec};
 use crate::packs::DataPacks;
-use crate::sequence::instants::{self, PoolDates};
+use crate::sequence::instants::PoolDates;
 use crate::sequence::list_items::Cuts;
 use crate::sequence::pool::{self, PoolTable};
 use crate::sequence::row_pool;
@@ -99,8 +100,10 @@ pub(super) trait Rows {
 enum Key {
     /// A per-row pool's: the row's own (from 0).
     Row(usize),
-    /// A `per="Day"` pool's: the day.
-    Value(String),
+    /// A `per="Day"` pool's: the day, and the date a member measures from, when one does. Two
+    /// branches of Day may print one text for two dates (`DD/MM/YYYY` and `MM/DD/YYYY`), and
+    /// each row measures from its own.
+    Value(String, Instant),
     /// A `renew=` pool's: the row its group started on (from 0).
     Start(usize),
 }
@@ -136,14 +139,14 @@ pub(super) struct Access {
     pub list_fields: BTreeSet<String>,
     /// The dates the members and the rows measure from in each other.
     pub dates: PoolDates,
-    /// Under `per="Day"`, how much of its date Day prints: what the members may measure from.
-    printed_parts: Option<usize>,
     /// The last table built and whose it was. A row reads its pool's fields several times, and
     /// the rows of one group follow each other — so one build serves them all.
     last: RefCell<Option<(Key, Rc<PoolTable>)>>,
     /// `renew=`: the last row asked and the row its group started on, so a forward walk asks
     /// the condition once per row.
     walked: Cell<Option<(usize, usize)>>,
+    /// `per=`: the last row's date, which every field of the row asks about.
+    dated: Cell<Option<(usize, Instant)>>,
 }
 
 impl std::fmt::Debug for Access {
@@ -167,8 +170,7 @@ impl Access {
         let above: Vec<String> = above.into_iter().filter(|n| !n.starts_with('_')).collect();
         // A per-Day pool's members see the day and nothing else of the row: the rows of the group
         // differ in every other column, and the table is the group's, not one row's. That includes
-        // what the day drew and the time it does not print: two draws that print alike are one
-        // group.
+        // what the day drew and the time it does not print.
         let above = match &spec.lifetime {
             Some(GroupLifetime::Per(column)) => above.into_iter().filter(|n| n == column).collect(),
             _ => above,
@@ -179,17 +181,12 @@ impl Access {
             fields: row_pool::fields_of(spec, &tables),
             list_fields: row_pool::list_fields_of(spec, &tables),
             dates: PoolDates::of_row_pool(spec, run),
-            printed_parts: match &spec.lifetime {
-                Some(GroupLifetime::Per(column)) => {
-                    Some(instants::parts_printed(&run.sequences, column))
-                }
-                _ => None,
-            },
             spec: spec.clone(),
             tables,
             above,
             last: RefCell::new(None),
             walked: Cell::new(None),
+            dated: Cell::new(None),
         }
     }
 
@@ -234,30 +231,72 @@ impl Access {
     fn key_at(&self, row: usize, rows: &dyn Rows) -> EngineResult<Option<Key>> {
         Ok(match &self.spec.lifetime {
             None => Some(Key::Row(row)),
-            Some(GroupLifetime::Per(column)) => rows
-                .cell(column, row)?
-                .filter(|value| !value.is_empty())
-                .map(Key::Value),
+            Some(GroupLifetime::Per(column)) => {
+                match rows.cell(column, row)?.filter(|value| !value.is_empty()) {
+                    None => None,
+                    Some(value) => {
+                        let date = self.printed_date(column, row, &value, rows)?;
+                        Some(Key::Value(value, date))
+                    }
+                }
+            }
             Some(GroupLifetime::Renew(condition)) => {
                 Some(Key::Start(self.start_of(row, condition, rows)?))
             }
         })
     }
 
+    /// The date a member measures from: the one the row's Day prints, and nothing it does not.
+    ///
+    /// The rows of a day share a table because they print the same Day, and each may have drawn a
+    /// time of its own that the cell does not show.
+    fn printed_date(
+        &self,
+        column: &str,
+        row: usize,
+        text: &str,
+        rows: &dyn Rows,
+    ) -> EngineResult<Instant> {
+        if !self.dates.measured.contains(column) {
+            return Ok(None);
+        }
+        if let Some((seen, date)) = self.dated.get() {
+            if seen == row {
+                return Ok(date);
+            }
+        }
+        let date = match rows.instant(column, row)? {
+            Some(drawn) if drawn != NO_DATE => Some(kept::as_printed(drawn).ok_or_else(|| {
+                EngineError::Invalid(format!(
+                    "pool \"{}\" on row {}: \"{text}\" in column \"{column}\" does not print a \
+                     whole date, and every row that prints the same {column} shares this table. \
+                     Print the year in four digits, the month and the day: format=\"YYYY-MM-DD\".",
+                    self.name(),
+                    row + 1,
+                ))
+            })?),
+            none => none,
+        };
+        self.dated.set(Some((row, date)));
+        Ok(date)
+    }
+
     /// Whether `row` starts a new group: its group differs from the row before it's, or it is
     /// row 0 with a group. False for a per-row pool, which has no groups.
     ///
-    /// Asked of the row itself, not by comparing two keys: under `renew=` that would walk back
+    /// Under `renew=` asked of the row itself, not by comparing two keys: that would walk back
     /// to the previous row's group start and spoil the forward walk [`Access::start_of`] keeps.
     pub fn renewed_at(&self, row: usize, rows: &dyn Rows) -> EngineResult<bool> {
         match &self.spec.lifetime {
             None => Ok(false),
             Some(GroupLifetime::Renew(condition)) => Ok(row == 0 || rows.holds(condition, row)?),
-            Some(GroupLifetime::Per(column)) => {
-                let Some(value) = rows.cell(column, row)?.filter(|v| !v.is_empty()) else {
-                    return Ok(false);
+            Some(GroupLifetime::Per(_)) => {
+                let before = match row {
+                    0 => None,
+                    _ => self.key_at(row - 1, rows)?,
                 };
-                Ok(row == 0 || rows.cell(column, row - 1)?.as_deref() != Some(value.as_str()))
+                let key = self.key_at(row, rows)?;
+                Ok(key.is_some() && key != before)
             }
         }
     }
@@ -282,7 +321,7 @@ impl Access {
         // of the day under per= (they all hold the same day).
         let (read_row, seed) = match &key {
             Key::Row(row) => (*row, row_pool::row_seed(reach.seed, name, *row)),
-            Key::Value(value) => (row, row_pool::value_seed(reach.seed, name, value)),
+            Key::Value(value, _) => (row, row_pool::value_seed(reach.seed, name, value)),
             Key::Start(start) => (*start, row_pool::row_seed(reach.seed, name, *start)),
         };
 
@@ -294,8 +333,8 @@ impl Access {
                 None
             })
         };
-        let size = match key {
-            Key::Row(row) => row_pool::size_of_row(&self.spec, reach.seed, row, &read),
+        let size = match &key {
+            Key::Row(row) => row_pool::size_of_row(&self.spec, reach.seed, *row, &read),
             _ => row_pool::size_of_group(&self.spec, &seed, read_row, &read),
         };
         if let Some(e) = failed.borrow_mut().take() {
@@ -308,10 +347,10 @@ impl Access {
             for column in &self.above {
                 let value = rows.cell(column, read_row)?;
                 if self.dates.measured.contains(column) {
-                    let mut instant = rows.instant(column, read_row)?;
-                    if let Some(parts) = self.printed_parts {
-                        instant = instants::as_printed(instant, parts);
-                    }
+                    let instant = match &key {
+                        Key::Value(_, date) => *date,
+                        _ => rows.instant(column, read_row)?,
+                    };
                     outer.instants.insert(column.clone(), vec![instant; size]);
                 }
                 if let Some(items) = rows.list(column, read_row)? {

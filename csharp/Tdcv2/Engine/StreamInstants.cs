@@ -151,7 +151,7 @@ public sealed partial class StreamEngine
                 : LandedAt(row) is { } landed ? DateFormatter.Format(landed, format, printIn)
                 : "",
             Dates: row => domain.Has(row) && LandedAt(row) is { } landed
-                ? Calendar.ToEpochMillis(landed)
+                ? KeptDate.Of(landed, KeptDate.PartsOf(format))
                 : null);
     }
 

@@ -90,6 +90,7 @@ public static class DateOffset
         // An offset is itself a date this engine produced, so it keeps its own value when a THIRD
         // column measures from it — signed, expires a year later, remind a month before that.
         long?[]? own = keepInstants ? new long?[count] : null;
+        int parts = keepInstants ? KeptDate.PartsOf(format) : 0;
 
         for (int i = 0; i < count; i++)
         {
@@ -138,7 +139,7 @@ public static class DateOffset
 
             if (own is not null)
             {
-                own[i] = Calendar.ToEpochMillis(landed);
+                own[i] = KeptDate.Of(landed, parts);
             }
 
             values[i] = DateFormatter.Format(landed, format, printIn);
@@ -232,7 +233,7 @@ public static class DateOffset
     {
         if (instantAt?.Invoke(i) is { } millis)
         {
-            return millis == Instants.NoDate ? null : Calendar.FromEpochMillis(millis);
+            return millis == Instants.NoDate ? null : KeptDate.Drawn(millis);
         }
 
         try
@@ -346,7 +347,7 @@ internal sealed class LazyDateOffset
 
     /// <summary>Row <c>i</c>'s instant — what a third column measuring from this one reads.</summary>
     public long? InstantAt(int i) =>
-        LandedAt(i) is { } landed ? Calendar.ToEpochMillis(landed) : null;
+        LandedAt(i) is { } landed ? KeptDate.Of(landed, KeptDate.PartsOf(_format)) : null;
 
     private PlainDateTime? LandedAt(int i)
     {

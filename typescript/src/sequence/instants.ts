@@ -12,8 +12,6 @@
  * nothing at all: it draws the row again when it is asked.
  */
 
-import { fromEpochMillis, toEpochMillis } from '../date/calendar.js';
-import { keepParts, printedParts } from '../date/format.js';
 import { poolRefName, type PoolSpec } from './pool.js';
 import type { CasePart, CellInstant, GenSpec, Sequence, SequenceSpec } from './types.js';
 
@@ -102,62 +100,6 @@ export function measuredColumns(specs: readonly SequenceSpec[]): Set<string> {
     if (spec.rowPool) for (const source of measuredColumns(spec.rowPool.specs)) sources.add(source);
   }
   return sources;
-}
-
-/** The `<gen>`s one of which makes the whole value of `column`, a sequence or a field of one. */
-function valueGens(specs: readonly SequenceSpec[], column: string): GenSpec[] {
-  const gens: GenSpec[] = [];
-  const addParts = (parts: readonly CasePart[]): void => {
-    for (const part of parts) {
-      if (part.kind === 'gen') gens.push(part.gen);
-      else if (part.kind === 'mix') for (const c of part.mixSpec.cases) addParts(c.parts);
-      else if (part.kind === 'switch') {
-        for (const e of part.switchSpec.entries) addParts(e.value.parts);
-        if (part.switchSpec.fallback) addParts(part.switchSpec.fallback.parts);
-      }
-    }
-  };
-  for (const spec of specs) {
-    if (spec.name === column) {
-      if (spec.gen) gens.push(spec.gen);
-      for (const branch of spec.conditional ?? []) gens.push(branch.gen);
-      for (const c of spec.mixSpec?.cases ?? []) addParts(c.parts);
-      for (const e of spec.switchSpec?.entries ?? []) addParts(e.value.parts);
-      if (spec.switchSpec?.fallback) addParts(spec.switchSpec.fallback.parts);
-    }
-    for (const field of [...(spec.gens ?? []), ...(spec.items ?? [])]) {
-      if ('name' in field && 'gen' in field && `${spec.name}.${field.name}` === column) {
-        gens.push(field.gen);
-      }
-    }
-  }
-  return gens;
-}
-
-/**
- * The date a `per="Day"` pool's members measure from: the one `column` prints, and nothing it
- * does not. Its rows share a table because they print the same Day, and each drew a time of its
- * own that the cell does not show; measured from that, the table would be the first row's to ask.
- *
- * With `format="YYYY-MM-DD"` that is midnight, with `format="YYYY-MM"` the first of the month. A
- * cell whose format is not known here, a pack's, or names no one day, is read as text.
- */
-export function printedInstant(
-  specs: readonly SequenceSpec[],
-  column: string,
-): (drawn: CellInstant) => CellInstant {
-  // A word or a line of a file has no instant to cut; a pack's or another pool's date has one,
-  // and a format this column does not say.
-  const parts = new Set<number>();
-  for (const gen of valueGens(specs, column)) {
-    if (gen.type === 'date') parts.add(printedParts((gen.attrs['format'] ?? '').trim() || 'L'));
-    else if (gen.type === 'template' || gen.type === 'pool') parts.add(0);
-  }
-  const only = parts.size === 1 ? Math.max(...parts) : 0;
-  return (drawn) => {
-    if (drawn === undefined || drawn === NO_DATE) return drawn;
-    return only === 0 ? undefined : toEpochMillis(keepParts(fromEpochMillis(drawn), only));
-  };
 }
 
 /**

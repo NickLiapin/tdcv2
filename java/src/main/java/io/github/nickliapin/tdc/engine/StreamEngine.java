@@ -5,6 +5,7 @@ import io.github.nickliapin.tdc.expr.MatchKey;
 import io.github.nickliapin.tdc.date.DateFormatter;
 import io.github.nickliapin.tdc.date.DateGen;
 import io.github.nickliapin.tdc.date.DateStep;
+import io.github.nickliapin.tdc.date.KeptDate;
 import io.github.nickliapin.tdc.date.PlainDateTime;
 import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.engine.StreamDomain.Domain;
@@ -1709,7 +1710,7 @@ public final class StreamEngine {
                   domain.has(row) ? branchOffsetAt(gen.attrs(), streamId, row, from) : null;
               return landed == null
                   ? null
-                  : (Long) io.github.nickliapin.tdc.date.Calendar.toEpochMillis(landed);
+                  : (Long) KeptDate.of(landed, KeptDate.partsOf(format));
             });
   }
 
@@ -1887,8 +1888,8 @@ public final class StreamEngine {
           mod,
           r -> axis.at(stepAt.applyAsLong(r)),
           r ->
-              io.github.nickliapin.tdc.date.Calendar.toEpochMillis(
-                  axis.valueAt(stepAt.applyAsLong(r))),
+              KeptDate.of(
+                  axis.valueAt(stepAt.applyAsLong(r)), KeptDate.partsOf(attrs.get("format"))),
           streamId,
           gen,
           domain);

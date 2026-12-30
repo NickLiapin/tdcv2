@@ -14,7 +14,8 @@ use super::memory::{Env, Siblings};
 use super::per_row::{self, Stream};
 use super::EngineResult;
 use crate::date::calendar::{add_step, apply_offset, parse_column_offset, parse_offset};
-use crate::date::{format, in_printable_years, to_epoch_millis};
+use crate::date::kept::{keep_date, parts_of};
+use crate::date::{format, in_printable_years};
 use crate::generators::date_offset::{self, Instant};
 use crate::generators::formula;
 use crate::model::Gen;
@@ -81,6 +82,7 @@ pub(super) fn values(
     if siblings.has(&source) && readable && (parsed.is_ok() || by_column.is_some()) {
         let fmt = gen.attrs.get("format").map(|s| s.trim()).unwrap_or("");
         let fmt = if fmt.is_empty() { "L" } else { fmt };
+        let parts = parts_of(Some(fmt));
         // Its own `local=` first, as the whole-column offset reads it: the branch is a different
         // builder, and a language read in one of the two and not the other printed half a
         // column in the environment's.
@@ -129,7 +131,7 @@ pub(super) fn values(
             if !in_printable_years(landed) {
                 return date_offset::outside_the_calendar(&column, row);
             }
-            stamps[i] = Some(to_epoch_millis(landed));
+            stamps[i] = Some(keep_date(landed, parts));
             out[i] = format::format(landed, Some(fmt), print_in);
         }
     }

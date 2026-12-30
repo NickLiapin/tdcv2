@@ -5,6 +5,7 @@ import io.github.nickliapin.tdc.date.Calendar;
 import io.github.nickliapin.tdc.date.DateFormatter;
 import io.github.nickliapin.tdc.date.DateParse;
 import io.github.nickliapin.tdc.date.DateStep;
+import io.github.nickliapin.tdc.date.KeptDate;
 import io.github.nickliapin.tdc.date.PlainDateTime;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.prng.Prng;
@@ -109,6 +110,7 @@ public final class DateOffset {
     // An offset is itself a date this engine produced, so it keeps its own value when a THIRD
     // column measures from it — signed, expires a year later, remind a month before that.
     Long[] own = keepInstants ? new Long[count] : null;
+    int parts = keepInstants ? KeptDate.partsOf(format) : 0;
 
     for (int i = 0; i < count; i++) {
       String text = i < source.length ? source[i] : null;
@@ -138,7 +140,7 @@ public final class DateOffset {
         throw outsideTheCalendar(name, i);
       }
       if (own != null) {
-        own[i] = Calendar.toEpochMillis(landed);
+        own[i] = KeptDate.of(landed, parts);
       }
       values[i] = DateFormatter.format(landed, format, printIn);
     }
@@ -199,7 +201,7 @@ public final class DateOffset {
         },
         i -> {
           PlainDateTime landed = landedAt.apply(i);
-          return landed == null ? null : Calendar.toEpochMillis(landed);
+          return landed == null ? null : (Long) KeptDate.of(landed, KeptDate.partsOf(format));
         });
   }
 
@@ -348,7 +350,7 @@ public final class DateOffset {
       String name, Map<String, String> attrs, IntFunction<Long> instantAt, int i, String text) {
     Long kept = instantAt == null ? null : instantAt.apply(i);
     if (kept != null) {
-      return kept == NO_DATE ? null : Calendar.fromEpochMillis(kept);
+      return kept == NO_DATE ? null : KeptDate.drawn(kept);
     }
     try {
       return DateParse.dateTime(Whitespace.trim(text)).value();

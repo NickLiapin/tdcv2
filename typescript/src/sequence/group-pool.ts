@@ -28,7 +28,8 @@
 import { evaluateIf } from '../expr/evaluate.js';
 import { seekableInt } from '../prng/seekable.js';
 import type { SequenceBuildOptions } from './build.js';
-import { measuredColumns, measuredFields, printedInstant } from './instants.js';
+import { asPrinted } from '../date/kept.js';
+import { measuredColumns, measuredFields, NO_DATE } from './instants.js';
 import { buildPoolTable } from './pool-build.js';
 import { PoolUniqError } from './pool-ref.js';
 import type { PoolTable } from './pool.js';
@@ -45,17 +46,21 @@ import {
   type RowPoolAccess,
   type RowPoolSpec,
 } from './row-pool.js';
-import { sequenceValueAt } from './types.js';
-import type { Sequence, SequenceSpec } from './types.js';
+import { sequenceInstantAt, sequenceValueAt } from './types.js';
+import type { CellInstant, Sequence, SequenceSpec } from './types.js';
 
 /** How long a group pool's table lasts. */
 export type GroupLifetime =
   | { readonly kind: 'per'; readonly column: string }
   | { readonly kind: 'renew'; readonly expr: string };
 
-/** Which group a row is in: the key's value, or the row its group started on (from 0). */
+/**
+ * Which group a row is in: the key's value, or the row its group started on (from 0). `date` is
+ * the date a member measures from, when one does. Two branches of the key may print one text for
+ * two dates (`DD/MM/YYYY` and `MM/DD/YYYY`), and each row measures from its own.
+ */
 type GroupKey =
-  | { readonly kind: 'value'; readonly value: string }
+  | { readonly kind: 'value'; readonly value: string; readonly date: CellInstant }
   | { readonly kind: 'row'; readonly row: number };
 
 const EMPTY = (name: string): PoolTable => ({ name, count: 0, fields: [], columns: {} });
@@ -69,7 +74,7 @@ export function groupPoolSeed(seed: string, name: string, key: GroupKey): string
 
 function sameKey(a: GroupKey | undefined, b: GroupKey | undefined): boolean {
   if (a === undefined || b === undefined) return a === b;
-  if (a.kind === 'value' && b.kind === 'value') return a.value === b.value;
+  if (a.kind === 'value' && b.kind === 'value') return a.value === b.value && a.date === b.date;
   if (a.kind === 'row' && b.kind === 'row') return a.row === b.row;
   return false;
 }
@@ -109,14 +114,11 @@ export function groupPoolAccess(
   };
   // A per-Day pool's members see the day and nothing else of the row: the rows of the group
   // differ in every other column, and the table is the group's, not one row's. That includes
-  // what the day drew (`Day#drawn`) and the time it does not print: two draws that print alike
-  // are one group.
+  // what the day drew (`Day#drawn`) and the time it does not print.
   const above =
     lifetime.kind === 'per'
       ? [lifetime.column]
       : Object.keys(registry).filter((n) => !n.startsWith('_') && !registry[n]?.rowPool);
-
-  const seen = lifetime.kind === 'per' ? printedInstant(specs, lifetime.column) : undefined;
 
   const cell = (name: string, row: number): string | undefined => {
     const seq = registry[name];
@@ -142,10 +144,35 @@ export function groupPoolAccess(
     return start;
   };
 
+  /**
+   * The date a member measures from: the one the row's Day prints, and nothing it does not. The
+   * rows of a day share a table because they print the same Day, and each may have drawn a time of
+   * its own that the cell does not show. Kept for the last row, which every field asks about.
+   */
+  let datedRow = -1;
+  let date: CellInstant;
+  const printedDateAt = (column: string, row: number, text: string): CellInstant => {
+    const seq = registry[column];
+    if (!seq || !read.has(column)) return undefined;
+    if (row === datedRow) return date;
+    const drawn = sequenceInstantAt(seq, row);
+    date = drawn === undefined || drawn === NO_DATE ? drawn : asPrinted(drawn);
+    if (date === undefined && drawn !== undefined) {
+      throw new RowPoolError(
+        `pool "${spec.name}" on row ${String(row + 1)}: "${text}" in column "${column}" does not ` +
+          `print a whole date, and every row that prints the same ${column} shares this table. ` +
+          'Print the year in four digits, the month and the day: format="YYYY-MM-DD".',
+      );
+    }
+    datedRow = row;
+    return date;
+  };
+
   const keyAt = (row: number): GroupKey | undefined => {
     if (lifetime.kind === 'renew') return { kind: 'row', row: startOf(row) };
     const value = cell(lifetime.column, row);
-    return value === undefined || value === '' ? undefined : { kind: 'value', value };
+    if (value === undefined || value === '') return undefined;
+    return { kind: 'value', value, date: printedDateAt(lifetime.column, row, value) };
   };
 
   /** How many members the group gets — the per-row rule, read on the group's first row. */
@@ -169,7 +196,8 @@ export function groupPoolAccess(
   };
 
   /** The row's columns the members may read, one value each, spread over every member. */
-  const outerAt = (row: number, size: number): Record<string, Sequence> => {
+  const outerAt = (key: GroupKey, row: number, size: number): Record<string, Sequence> => {
+    const seen = key.kind === 'value' ? (): CellInstant => key.date : undefined;
     const outer: Record<string, Sequence> = {};
     for (const name of above) {
       const seq = registry[name];
@@ -194,7 +222,7 @@ export function groupPoolAccess(
       cached = buildPoolTable(spec, size, tableSeed, locale, now, {
         ...memberOptions,
         pools,
-        outer: outerAt(readRow, size),
+        outer: outerAt(key, readRow, size),
         measured,
       });
     } catch (error) {
@@ -212,13 +240,13 @@ export function groupPoolAccess(
     listFields: rowPoolListFields(spec, pools),
     measured,
     tableAt,
-    // Asked of the row itself, not by comparing two keys: under renew= that would walk back to
+    // Under renew= asked of the row itself, not by comparing two keys: that would walk back to
     // the previous row's group start and spoil the forward walk `startOf` keeps.
     renewedAt(row: number): boolean {
       if (lifetime.kind === 'renew') return row === 0 || evaluateIf(lifetime.expr, registry, row);
-      const value = cell(lifetime.column, row);
-      if (value === undefined || value === '') return false;
-      return row === 0 || cell(lifetime.column, row - 1) !== value;
+      const before = row === 0 ? undefined : keyAt(row - 1);
+      const key = keyAt(row);
+      return key !== undefined && !sameKey(key, before);
     },
   };
 }

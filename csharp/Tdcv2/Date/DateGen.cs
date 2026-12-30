@@ -52,7 +52,7 @@ public static class DateGen
 
     /// <summary><c>count</c> formatted dates, optionally keeping the value behind each one.</summary>
     /// <param name="instants">
-    /// When given, receives the epoch millis the generator actually produced, before
+    /// When given, receives the date the generator actually produced (<see cref="KeptDate"/>), before
     /// <c>format=</c> turned it into one locale's spelling of it. A column another one measures
     /// from asks for this; everything else passes null and nothing is collected.
     /// </param>
@@ -61,11 +61,12 @@ public static class DateGen
         Sfc32 prng, List<long?>? instants)
     {
         Plan plan = BuildPlan(attrs, locale, nowMillis);
+        int parts = instants is null ? 0 : KeptDate.PartsOf(plan.Format);
         var result = new List<string>(count);
         for (int i = 0; i < count; i++)
         {
             PlainDateTime value = plan.Fixed ?? Pick(plan, prng);
-            instants?.Add(Calendar.ToEpochMillis(value));
+            instants?.Add(KeptDate.Of(value, parts));
             result.Add(DateFormatter.Format(value, plan.Format, plan.Locale));
         }
 

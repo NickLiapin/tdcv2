@@ -31,6 +31,7 @@ import {
   type PlainDateTime,
   type StepSpec,
 } from '../date/index.js';
+import { keepDate, partsOf } from '../date/kept.js';
 import { drawIndex } from '../prng/random.js';
 import type { AttrMap } from '../processor/attrs.js';
 
@@ -67,9 +68,9 @@ const DEFAULT_DATE_START = '1970-01-01';
 const DEFAULT_FORMAT = 'L';
 
 /**
- * @param instantsOut when given, receives the epoch millis behind each rendered
- *   cell — the value the generator actually produced, before `format=` turned it
- *   into one locale's spelling of it. A column another one measures from asks for
+ * @param instantsOut when given, receives the date behind each rendered cell
+ *   (`date/kept.ts`) — the value the generator actually produced, before `format=`
+ *   turned it into one locale's spelling of it. A column another one measures from asks for
  *   this; everything else passes nothing and the array is never built.
  */
 export function dateGenerator(
@@ -79,12 +80,13 @@ export function dateGenerator(
   instantsOut?: (number | undefined)[],
 ): Generator {
   const plan = buildDatePlan(attrs, locale, now);
+  const parts = instantsOut ? partsOf(plan.format) : 0;
   return (count, prng) => {
     const out: string[] = new Array<string>(count);
     for (let i = 0; i < count; i++) {
       const value = plan.kind === 'fixed' ? plan.fixed : pickRangeDate(plan, prng);
       if (!value) throw new DateRuntimeError('date generator: invalid generation plan');
-      if (instantsOut) instantsOut[i] = toEpochMillis(value);
+      if (instantsOut) instantsOut[i] = keepDate(value, parts);
       out[i] = formatDateTime(value, plan.format, plan.locale);
     }
     return out;

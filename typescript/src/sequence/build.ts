@@ -27,7 +27,7 @@ import { equalWeights, percentWeights } from '../distribution/deck.js';
 import { type DataSourceOptions } from '../data-source/index.js';
 import type { HttpSession } from '../generators/http-column.js';
 import { dateAxis, dateGenerator } from '../generators/date.js';
-import { toEpochMillis } from '../date/index.js';
+import { keepDate, partsOf } from '../date/kept.js';
 
 import { applyAnomaly, parseAnomaly } from '../generators/anomaly.js';
 import { applyMissing, missingEligibility, parseMissing } from '../generators/missing.js';
@@ -1189,7 +1189,8 @@ function buildGenValuesRaw(
     // offset read every row as "this row has no date". A silent empty column, from a config
     // that was right.
     if (instantsOut) {
-      for (let i = 0; i < count; i++) instantsOut[i] = toEpochMillis(axis.valueAt(stepAt(i)));
+      const parts = partsOf(gen.attrs['format']);
+      for (let i = 0; i < count; i++) instantsOut[i] = keepDate(axis.valueAt(stepAt(i)), parts);
     }
     return Array.from({ length: count }, (_, i) => axis.at(stepAt(i)));
   }

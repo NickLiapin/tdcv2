@@ -1975,7 +1975,8 @@ public static class MemoryEngine
                         // so without this the sink stayed empty and the offset read every row as
                         // "this row has no date". A silent empty column, from a config that was
                         // right.
-                        instants?.Add(Tdcv2.Date.Calendar.ToEpochMillis(axis.ValueAt(k)));
+                        instants?.Add(KeptDate.Of(
+                            axis.ValueAt(k), KeptDate.PartsOf(gen.Attrs.GetValueOrDefault("format"))));
                         walked.Add(axis.At(k));
                     }
 

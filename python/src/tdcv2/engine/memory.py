@@ -18,7 +18,7 @@ from pathlib import Path
 
 from ..compute import evaluate_row as compute_row
 from ..date import gen as date_gen
-from ..date.plain import to_epoch_millis
+from ..date.kept import keep_date, parts_of
 from ..distribution import deck
 from ..expr import as_condition
 from ..expr.match_key import match_key
@@ -543,7 +543,6 @@ def row_pool_access(
             fields,
             list_fields,
             dates,
-            instants_mod.printed_instant(config.sequences, spec.lifetime.column),
         )
     return row_pool_mod.RowPoolAccess(
         spec,
@@ -2820,8 +2819,9 @@ def _generate(
         # the offset read every row as "this row has no date". A silent empty column, from a
         # config that was right.
         if instants_out is not None:
+            parts = parts_of(attrs.get("format"))
             for i in range(count):
-                instants_out.append(to_epoch_millis(axis.value_at(step_at(i))))
+                instants_out.append(keep_date(axis.value_at(step_at(i)), parts))
         return [axis.at(step_at(i)) for i in range(count)]
 
     if gen.type in ("increment", "decrement"):

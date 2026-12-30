@@ -15,7 +15,8 @@ from __future__ import annotations
 
 from ..date.calendar import add_step, apply_offset, parse_column_offset, parse_offset
 from ..date.formatter import format_date_time
-from ..date.plain import in_printable_years, to_epoch_millis
+from ..date.kept import keep_date, parts_of
+from ..date.plain import in_printable_years
 from ..expr.evaluate import as_value
 from ..generators import date_offset as date_offset_gen
 from ..generators import formula as formula_gen
@@ -84,6 +85,7 @@ def _date_offset(gen, count: int, run, instants_out: list[Instant] | None) -> li
     if known and (parsed.offset is not None or by_column is not None):
         fmt = (gen.attrs.get("format") or "").strip() or "L"
         print_in = gen.attrs.get("local", run.config.locale)
+        parts = parts_of(fmt) if instants_out is not None else 0
         instants = run.instants_of(source) if run.instants_of else None
         # The streaming engines carry the column's stream under its own name (see
         # `_Run.column_stream_id`).
@@ -111,7 +113,7 @@ def _date_offset(gen, count: int, run, instants_out: list[Instant] | None) -> li
                 continue
             if not in_printable_years(landed):
                 raise date_offset_gen.outside_the_calendar(column, row)
-            stamps[i] = to_epoch_millis(landed)
+            stamps[i] = keep_date(landed, parts)
             out[i] = format_date_time(landed, fmt, print_in)
     if instants_out is not None:
         instants_out.extend(stamps)

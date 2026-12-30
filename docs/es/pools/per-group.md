@@ -110,8 +110,10 @@ entrega y las filas 5 a 8 de la siguiente.
   comparten la tabla y difieren en todas las demás columnas.
 - Un miembro que mide una fecha desde `Day` mide desde lo que `Day` imprime. Con
   `format="YYYY-MM-DD"` es la medianoche, aunque la columna haya sacado también una hora; con
-  `format="YYYY-MM"` es el primer día del mes. Un formato sin el año, como `DD.MM`, no nombra
-  una fecha concreta y se rechaza (`TDC240`).
+  `format="YYYY-MM"` es el primer día del mes. Esto vale para cualquier `Day`: una plantilla, un
+  campo de otro pool o ramas `if=` con formatos propios. Un formato sin el año, como `DD.MM`, no
+  nombra una fecha concreta y se rechaza: lo hace `check` (`TDC240`), o la ejecución cuando solo
+  ella conoce el formato.
 - Con `renew=`, un miembro lee cada columna declarada encima del pool, tal como está en la
   primera fila del grupo. `count=` puede nombrar una columna así: aquí `Delivered` de la fila de
   la entrega le da tamaño.

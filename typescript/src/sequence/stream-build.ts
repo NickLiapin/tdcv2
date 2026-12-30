@@ -85,7 +85,7 @@ import {
   type SequenceBuildOptions,
 } from './build.js';
 import { caseDataReader } from '../processor/interpolate.js';
-import { toEpochMillis } from '../date/index.js';
+import { keepDate, partsOf } from '../date/kept.js';
 import { dateAxis } from '../generators/date.js';
 import {
   resolveGenAnomalyFlagTextAt,
@@ -738,7 +738,7 @@ function buildValueSequence(
     return {
       sequence: dated(
         wrapLazy((i) => atRow(popIndexAt(i), (r) => axis.at(stepAt(r)))),
-        (r) => toEpochMillis(axis.valueAt(stepAt(r))),
+        (r) => keepDate(axis.valueAt(stepAt(r)), partsOf(gen.attrs['format'])),
       ),
     };
   }

@@ -18,9 +18,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use crate::date::{format, from_epoch_millis, to_epoch_millis};
-use crate::generators::date_offset::{self, Instant, NO_DATE};
-use crate::model::{Case, CasePart, Config, Gen, Item, RowPoolSpec, SequenceSpec, Source, Switch};
+use crate::generators::date_offset::{self, Instant};
+use crate::model::{Case, CasePart, Config, Gen, RowPoolSpec, SequenceSpec, Source, Switch};
 
 /// Every column some date offset measures from, wherever the offset stands — a whole column, a
 /// `<case>` at any depth, an `if=` branch, a member of a pool built inside the rows.
@@ -66,91 +65,6 @@ fn visit_switch(sw: &Switch, out: &mut BTreeSet<String>) {
     sw.entries.iter().for_each(|e| visit_case(&e.value, out));
     if let Some(fallback) = &sw.fallback {
         visit_case(fallback, out);
-    }
-}
-
-/// The `<gen>`s one of which makes the whole value of `column`, a sequence or a field of one.
-fn value_gens<'a>(specs: &'a [SequenceSpec], column: &str) -> Vec<&'a Gen> {
-    fn of_case<'a>(case: &'a Case, out: &mut Vec<&'a Gen>) {
-        for part in &case.parts {
-            match part {
-                CasePart::Gen(gen) => out.push(gen),
-                CasePart::Mix(mix) => mix.cases.iter().for_each(|c| of_case(c, out)),
-                CasePart::Switch(sw) => of_switch(sw, out),
-                CasePart::Text(_) => {}
-            }
-        }
-    }
-    fn of_switch<'a>(sw: &'a Switch, out: &mut Vec<&'a Gen>) {
-        sw.entries.iter().for_each(|e| of_case(&e.value, out));
-        if let Some(fallback) = &sw.fallback {
-            of_case(fallback, out);
-        }
-    }
-    let mut out = Vec::new();
-    for spec in specs {
-        let field = column
-            .strip_prefix(spec.name.as_str())
-            .and_then(|rest| rest.strip_prefix('.'));
-        match &spec.source {
-            Source::Fields(fields) => {
-                out.extend(
-                    fields
-                        .iter()
-                        .filter(|f| field == Some(&f.name))
-                        .map(|f| &f.gen),
-                );
-            }
-            Source::Items(items) => out.extend(items.iter().filter_map(|item| match item {
-                Item::Field(f) if field == Some(&f.name) => Some(&f.gen),
-                _ => None,
-            })),
-            _ if spec.name != column => {}
-            Source::Gen(gen) => out.push(gen),
-            Source::Branches(branches, _) => out.extend(branches.iter().map(|b| &b.gen)),
-            Source::Mix(mix) => mix.cases.iter().for_each(|c| of_case(c, &mut out)),
-            Source::Switch(sw) => of_switch(sw, &mut out),
-            _ => {}
-        }
-    }
-    out
-}
-
-/// How much of its date `column` prints (`format::printed_parts`), when every `<gen>` that can
-/// make it prints the same; 0 when it names no one day, or a format this column does not say: a
-/// pack's, or another pool's.
-pub fn parts_printed(specs: &[SequenceSpec], column: &str) -> usize {
-    let parts: BTreeSet<usize> = value_gens(specs, column)
-        .into_iter()
-        // A word or a line of a file has no instant to cut.
-        .filter(|gen| matches!(gen.gen_type.as_str(), "date" | "template" | "pool"))
-        .map(|gen| match gen.attr_or("format", "").trim() {
-            _ if gen.gen_type != "date" => 0,
-            "" => format::printed_parts("L"),
-            pattern => format::printed_parts(pattern),
-        })
-        .collect();
-    if parts.len() == 1 {
-        parts.into_iter().next().unwrap_or(0)
-    } else {
-        0
-    }
-}
-
-/// The date a `per="Day"` pool's members measure from: the one Day prints, and nothing it does not.
-///
-/// Its rows share a table because they print the same Day, and each drew a time of its own that the
-/// cell does not show; measured from that, the table would be the first row's to ask. With
-/// `format="YYYY-MM-DD"` that is midnight, with `format="YYYY-MM"` the first of the month. With
-/// `parts` 0 the cell is read as text.
-pub fn as_printed(drawn: Instant, parts: usize) -> Instant {
-    match drawn {
-        None | Some(NO_DATE) => drawn,
-        Some(_) if parts == 0 => None,
-        Some(ms) => Some(to_epoch_millis(format::keep_parts(
-            from_epoch_millis(ms),
-            parts,
-        ))),
     }
 }
 

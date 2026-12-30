@@ -31,7 +31,6 @@ use super::switch_branches::{bodies, Branches};
 use super::{invalid, not_ported, EngineError, EngineResult, RowSource};
 use crate::compute;
 use crate::date;
-use crate::date::to_epoch_millis;
 use crate::distribution::deck::{self, Deck};
 use crate::expr::evaluate;
 use crate::expr::evaluate as expr;
@@ -4119,7 +4118,7 @@ pub(super) fn generate_in_column(
             // sink stayed empty and the offset read every row as "this row has no date".
             if let Some(sink) = instants {
                 for i in 0..count {
-                    sink.push(Some(to_epoch_millis(axis.value_at(step_at(i)?)?)));
+                    sink.push(Some(axis.kept_at(step_at(i)?)?));
                 }
             }
             (0..count).map(|i| axis.at(step_at(i)?)).collect()

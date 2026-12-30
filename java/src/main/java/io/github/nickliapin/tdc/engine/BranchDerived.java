@@ -4,6 +4,7 @@ import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.date.Calendar;
 import io.github.nickliapin.tdc.date.DateFormatter;
 import io.github.nickliapin.tdc.date.DateStep;
+import io.github.nickliapin.tdc.date.KeptDate;
 import io.github.nickliapin.tdc.date.PlainDateTime;
 import io.github.nickliapin.tdc.generators.DateOffset;
 import io.github.nickliapin.tdc.generators.Formula;
@@ -88,6 +89,7 @@ final class BranchDerived {
     if (readable) {
       String format = Whitespace.trim(gen.attr("format", ""));
       format = format.isEmpty() ? "L" : format;
+      int parts = instants == null ? 0 : KeptDate.partsOf(format);
       // Its own `local=`, read here as it is on the whole-column offset: this builder is the
       // only one an offset inside a `<case>` meets, so the language it prints in is chosen here.
       String printIn = gen.attrs().getOrDefault("local", locale);
@@ -122,7 +124,7 @@ final class BranchDerived {
         if (!Calendar.inPrintableYears(landed)) {
           throw DateOffset.outsideTheCalendar(column, row);
         }
-        stamps[i] = Calendar.toEpochMillis(landed);
+        stamps[i] = KeptDate.of(landed, parts);
         out.set(i, DateFormatter.format(landed, format, printIn));
       }
     }

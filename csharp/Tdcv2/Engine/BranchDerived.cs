@@ -89,6 +89,7 @@ internal static class BranchDerived
                 format = "L";
             }
 
+            int parts = instants is null ? 0 : KeptDate.PartsOf(format);
             // Its own `local=` first, as the whole-column offset reads it.
             string? printIn = gen.Attrs.GetValueOrDefault("local") ?? ctx.Locale;
             Func<int, long?>? kept = ctx.InstantsOf?.Invoke(of);
@@ -134,7 +135,7 @@ internal static class BranchDerived
                     throw DateOffset.OutsideTheCalendar(column, row);
                 }
 
-                stamps[i] = Calendar.ToEpochMillis(landed);
+                stamps[i] = KeptDate.Of(landed, parts);
                 output[i] = DateFormatter.Format(landed, format, printIn);
             }
         }

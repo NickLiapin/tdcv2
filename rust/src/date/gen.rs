@@ -10,6 +10,7 @@
 
 use std::collections::BTreeMap;
 
+use super::kept::{keep_date, parts_of};
 use super::{
     calendar, floor_div, format, from_epoch_day, from_epoch_millis, in_printable_years, parse,
     subtract_utc_years, to_epoch_day, to_epoch_millis, PlainDateTime, MS_PER_DAY,
@@ -68,6 +69,9 @@ pub fn generate_into(
 ) -> EngineResult<Vec<String>> {
     let plan = build_plan(attrs, locale, now_millis)?;
     format::check_format(&plan.format)?;
+    let parts = instants
+        .as_ref()
+        .map_or(0, |_| parts_of(Some(&plan.format)));
     let mut result = Vec::with_capacity(count);
     for _ in 0..count {
         let value = match plan.fixed {
@@ -75,7 +79,7 @@ pub fn generate_into(
             None => pick(&plan, prng),
         };
         if let Some(sink) = instants.as_deref_mut() {
-            sink.push(Some(to_epoch_millis(value)));
+            sink.push(Some(keep_date(value, parts)));
         }
         result.push(format::format(
             value,
@@ -395,6 +399,11 @@ impl Axis {
             Some(&self.format),
             self.locale.as_deref(),
         ))
+    }
+
+    /// What a cell of the walk keeps for a column measuring from it.
+    pub fn kept_at(&self, k: i64) -> EngineResult<i64> {
+        Ok(keep_date(self.value_at(k)?, parts_of(Some(&self.format))))
     }
 
     /// The k-th value of the axis, BEFORE `format=` turns it into one locale's

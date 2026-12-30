@@ -49,7 +49,7 @@ use super::stream_refusals;
 use super::switch_branches::bodies;
 use super::{invalid, unsupported, EngineError, EngineResult, RowSource};
 use crate::compute;
-use crate::date;
+use crate::date::{self, kept};
 use crate::distribution::deck;
 use crate::engine::exact_uniq;
 use crate::expr::evaluate;
@@ -4174,7 +4174,10 @@ impl StreamEngine<'_> {
         match column {
             Column::DateOffset(offset) => {
                 let landed = self.offset_landed(offset, row)?;
-                Ok(Some(landed.map_or(NO_DATE, date::to_epoch_millis)))
+                let format = offset.gen.attrs.get("format").map(String::as_str);
+                Ok(Some(landed.map_or(NO_DATE, |at| {
+                    kept::keep_date(at, kept::parts_of(format))
+                })))
             }
             Column::WalkedDate {
                 domain,
@@ -4186,7 +4189,7 @@ impl StreamEngine<'_> {
                     return Ok(None);
                 };
                 let step = walked_step(axis, r, *cycle)?;
-                let date = date::to_epoch_millis(axis.value_at(step)?);
+                let date = axis.kept_at(step)?;
                 self.unless_blanked(modifier, row, axis.at(step)?, date)
             }
             Column::ByAddress(by) => match self.address_at(by, row)? {

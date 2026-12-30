@@ -15,14 +15,9 @@
  * TDC268). They never reach this file.
  */
 
-import {
-  addStep,
-  applyOffset,
-  parseColumnOffset,
-  parseOffset,
-  toEpochMillis,
-} from '../date/calendar.js';
+import { addStep, applyOffset, parseColumnOffset, parseOffset } from '../date/calendar.js';
 import { formatDateTime, inPrintableYears } from '../date/index.js';
+import { keepDate, partsOf } from '../date/kept.js';
 import { evaluateValueInScope } from '../expr/index.js';
 import { seekableGen } from '../prng/seekable.js';
 
@@ -117,6 +112,7 @@ function branchDateOffset(
   if (byColumn && !ctx.hasColumn(byColumn.column)) return out;
   const format = (gen.attrs['format'] ?? '').trim() || 'L';
   const printIn = gen.attrs['local'] ?? locale;
+  const parts = instantsOut ? partsOf(format) : 0;
   const instantAt = ctx.instantsOf?.(of);
   // The streaming engines carry the column's stream under its own name (see gen-resolve.ts).
   const column = (ctx.streamId ?? ctx.columnStreamId ?? '').split('#')[0] ?? '';
@@ -140,7 +136,7 @@ function branchDateOffset(
       landed = applyOffset(start, parsed.offset, drawSteps(parsed.offset, draw));
     } else continue;
     if (!inPrintableYears(landed)) throw outsideTheCalendar(column, row);
-    if (instantsOut) instantsOut[i] = toEpochMillis(landed);
+    if (instantsOut) instantsOut[i] = keepDate(landed, parts);
     out[i] = formatDateTime(landed, format, printIn);
   }
   return out;

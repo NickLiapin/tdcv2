@@ -103,8 +103,10 @@ share its table until the next such row. Here rows 1 to 4 sell from one delivery
   one day share the table and differ in every other column.
 - A member that measures a date from `Day` measures from what `Day` prints. With
   `format="YYYY-MM-DD"` that is midnight, also when the column drew a time of day; with
-  `format="YYYY-MM"` it is the first of the month. A format that leaves out the year, such as
-  `DD.MM`, names no one date and is refused (`TDC240`).
+  `format="YYYY-MM"` it is the first of the month. This holds for any `Day`: a template, a field
+  of another pool, or `if=` branches with formats of their own. A format that leaves out the
+  year, such as `DD.MM`, names no one date and is refused, by `check` (`TDC240`) or by the run
+  when only the run knows the format.
 - Under `renew=`, a member reads every column declared above the pool, as it stands on the
   group's first row. `count=` may name such a column: here `Delivered` on the restock row sizes
   the delivery.

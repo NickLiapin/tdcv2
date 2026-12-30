@@ -164,6 +164,75 @@
         "31.01.2024, room 9 | 2024-01-31 08:00",
         "01.02.2024, room 4 | 2024-02-01 08:00"
       ]
+    },
+    {
+      "name": "a-template-key-is-measured-as-printed",
+      "description": "The key is a template that prints a date in its own format. The template's date reaches the members, so they measure from it and not from a text nobody could parse back.",
+      "config": "<tdc><env count=\"6\" seed=\"s\" local=\"en\"><sequence name=\"Day\"><gen type=\"template\" value=\"date.range\" range=\"2024.01.01 - 2024.01.04\"/></sequence><pool name=\"Shift\" per=\"Day\" count=\"1\"><sequence name=\"starts\"><gen type=\"date\" of=\"Day\" plus=\"8h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></pool></env><block><line><data>${{Day}} | ${{Shift.starts}}</data></line></block></tdc>",
+      "expected": [
+        "01/03/2024 | 2024-01-03 08:00",
+        "01/03/2024 | 2024-01-03 08:00",
+        "01/03/2024 | 2024-01-03 08:00",
+        "01/04/2024 | 2024-01-04 08:00",
+        "01/03/2024 | 2024-01-03 08:00",
+        "01/03/2024 | 2024-01-03 08:00"
+      ]
+    },
+    {
+      "name": "a-field-of-a-pool-as-a-key-is-measured-as-printed",
+      "description": "The key is a field of a run-wide pool. The pool's own column wrote the date and knows how much of it the cell prints: here the day without the time it drew.",
+      "config": "<tdc><env count=\"6\" seed=\"s\" local=\"en\"><pool name=\"Plan\" count=\"5\"><sequence name=\"day\"><gen type=\"date\" from=\"2024-01-30T00:00\" to=\"2024-02-02T23:59\" format=\"DD.MM.YYYY\"/></sequence></pool><sequence name=\"Row\"><gen type=\"pool\" value=\"Plan\"/></sequence><pool name=\"Shift\" per=\"Row.day\" count=\"1\"><sequence name=\"starts\"><gen type=\"date\" of=\"Row.day\" plus=\"8h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></pool></env><block><line><data>${{Row.day}} | ${{Shift.starts}}</data></line></block></tdc>",
+      "expected": [
+        "31.01.2024 | 2024-01-31 08:00",
+        "31.01.2024 | 2024-01-31 08:00",
+        "31.01.2024 | 2024-01-31 08:00",
+        "31.01.2024 | 2024-01-31 08:00",
+        "30.01.2024 | 2024-01-30 08:00",
+        "31.01.2024 | 2024-01-31 08:00"
+      ]
+    },
+    {
+      "name": "branches-of-a-key-each-measure-from-what-they-print",
+      "description": "Two branches print the key in two formats nobody could parse back. A row measures from what its own branch prints: midnight of the day, or the minute.",
+      "config": "<tdc><env count=\"8\" seed=\"s\" local=\"en\"><sequence name=\"Kind\"><gen type=\"text\" value=\"day,minute\" percent=\"50,50\"/></sequence><sequence name=\"Day\"><gen if=\"Kind == day\" type=\"date\" from=\"2024-01-30T00:00\" to=\"2024-02-02T23:59\" format=\"DD.MM.YYYY\"/><gen type=\"date\" from=\"2024-01-30T00:00\" to=\"2024-02-02T23:59\" format=\"DD.MM.YYYY HH:mm\"/></sequence><pool name=\"Shift\" per=\"Day\" count=\"1\"><sequence name=\"starts\"><gen type=\"date\" of=\"Day\" plus=\"8h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></pool></env><block><line><data>${{Day}} | ${{Shift.starts}}</data></line></block></tdc>",
+      "expected": [
+        "30.01.2024 03:59 | 2024-01-30 11:59",
+        "31.01.2024 22:47 | 2024-02-01 06:47",
+        "30.01.2024 | 2024-01-30 08:00",
+        "31.01.2024 05:05 | 2024-01-31 13:05",
+        "30.01.2024 | 2024-01-30 08:00",
+        "01.02.2024 | 2024-02-01 08:00",
+        "01.02.2024 20:05 | 2024-02-02 04:05",
+        "02.02.2024 | 2024-02-02 08:00"
+      ]
+    },
+    {
+      "name": "one-text-for-two-dates-is-two-groups-when-a-member-measures",
+      "description": "02/03/2024 is the 2nd of March in one branch and the 3rd of February in the other. The rows print one text, and each still measures from its own date: they are two groups.",
+      "config": "<tdc><env count=\"8\" seed=\"s\" local=\"en\"><sequence name=\"Order\"><gen type=\"text\" value=\"day first,month first\" percent=\"50,50\"/></sequence><sequence name=\"Day\"><gen if=\"Order == 'day first'\" type=\"date\" value=\"2024-03-02\" format=\"DD/MM/YYYY\"/><gen type=\"date\" value=\"2024-02-03\" format=\"MM/DD/YYYY\"/></sequence><pool name=\"Shift\" per=\"Day\" count=\"1\"><sequence name=\"starts\"><gen type=\"date\" of=\"Day\" plus=\"8h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></pool></env><block><line><data>${{Order}}: ${{Day}} | ${{Shift.starts}} ${{Shift._renewed}}</data></line></block></tdc>",
+      "expected": [
+        "day first: 02/03/2024 | 2024-03-02 08:00 true",
+        "day first: 02/03/2024 | 2024-03-02 08:00 false",
+        "month first: 02/03/2024 | 2024-02-03 08:00 true",
+        "month first: 02/03/2024 | 2024-02-03 08:00 false",
+        "month first: 02/03/2024 | 2024-02-03 08:00 false",
+        "month first: 02/03/2024 | 2024-02-03 08:00 false",
+        "day first: 02/03/2024 | 2024-03-02 08:00 true",
+        "day first: 02/03/2024 | 2024-03-02 08:00 false"
+      ]
+    },
+    {
+      "name": "a-key-before-1970-is-measured-as-printed",
+      "description": "Dates before 1970 are negative numbers of milliseconds. The printed day is still the day the date falls on, not the one after it.",
+      "config": "<tdc><env count=\"6\" seed=\"s\" local=\"en\"><pool name=\"Plan\" count=\"5\"><sequence name=\"day\"><gen type=\"date\" from=\"1969-12-30T00:00\" to=\"1970-01-01T23:59\" format=\"DD.MM.YYYY\"/></sequence></pool><sequence name=\"Row\"><gen type=\"pool\" value=\"Plan\"/></sequence><pool name=\"Shift\" per=\"Row.day\" count=\"1\"><sequence name=\"starts\"><gen type=\"date\" of=\"Row.day\" plus=\"8h\" format=\"YYYY-MM-DD HH:mm\"/></sequence></pool><sequence name=\"Later\"><gen type=\"date\" of=\"Row.day\" plus=\"1h\" format=\"YYYY-MM-DD HH:mm:ss.SSS\"/></sequence></env><block><line><data>${{Row.day}} | ${{Shift.starts}} | ${{Later}}</data></line></block></tdc>",
+      "expected": [
+        "31.12.1969 | 1969-12-31 08:00 | 1969-12-31 08:54:58.189",
+        "31.12.1969 | 1969-12-31 08:00 | 1969-12-31 08:54:58.189",
+        "31.12.1969 | 1969-12-31 08:00 | 1969-12-31 08:54:58.189",
+        "31.12.1969 | 1969-12-31 08:00 | 1969-12-31 08:54:58.189",
+        "30.12.1969 | 1969-12-30 08:00 | 1969-12-30 01:27:34.766",
+        "31.12.1969 | 1969-12-31 08:00 | 1969-12-31 08:54:58.189"
+      ]
     }
   ]
 }

@@ -23,6 +23,7 @@ from ..prng import rand
 from ..prng.prng import Sfc32
 from . import calendar, parse
 from .formatter import format_date_time
+from .kept import keep_date, parts_of
 from .plain import (
     MS_PER_SECOND,
     DateError,
@@ -65,17 +66,18 @@ def generate(
 ) -> list[str]:
     """``count`` formatted dates.
 
-    ``instants_out``, when given, receives the epoch millis behind each rendered cell — the value
-    the generator actually produced, before ``format=`` turned it into one locale's spelling of
-    it. A column another one measures from asks for this; everything else passes nothing and the
-    list is never built.
+    ``instants_out``, when given, receives the date behind each rendered cell (``kept.py``) — the
+    value the generator actually produced, before ``format=`` turned it into one locale's spelling
+    of it. A column another one measures from asks for this; everything else passes nothing and
+    the list is never built.
     """
     plan = build_plan(attrs, locale, now)
+    parts = 0 if instants_out is None else parts_of(plan.format)
     out: list[str] = []
     for _ in range(count):
         value = plan.fixed if plan.fixed is not None else _pick(plan, prng)
         if instants_out is not None:
-            instants_out.append(to_epoch_millis(value))
+            instants_out.append(keep_date(value, parts))
         out.append(format_date_time(value, plan.format, plan.locale))
     return out
 

@@ -16,11 +16,9 @@ keeps nothing at all: it draws the row again when it is asked.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Iterable
 from typing import NamedTuple
 
-from ..date.formatter import keep_parts, printed_parts
-from ..date.plain import from_epoch_millis, to_epoch_millis
 from ..generators import date_offset as date_offset_gen
 from ..generators.date_offset import Instant
 from ..model.config import Case, Config, Gen, RowPoolSpec, SequenceSpec, Switch
@@ -65,68 +63,6 @@ def measured_columns(sequences: Iterable[SequenceSpec]) -> set[str]:
         if spec.row_pool is not None:
             measured |= measured_columns(spec.row_pool.sequences)
     return measured
-
-
-def _value_gens(sequences: Iterable[SequenceSpec], column: str) -> list[Gen]:
-    """The ``<gen>``s one of which makes the whole value of ``column``, a sequence or a field of
-    one."""
-    gens: list[Gen] = []
-
-    def add_case(case: Case) -> None:
-        for part in case.parts:
-            if part.gen is not None:
-                gens.append(part.gen)
-            elif part.mix is not None:
-                for inner in part.mix.cases:
-                    add_case(inner)
-            elif part.switch is not None:
-                add_switch(part.switch)
-
-    def add_switch(sw: Switch) -> None:
-        for entry in sw.entries:
-            add_case(entry.value)
-        if sw.fallback is not None:
-            add_case(sw.fallback)
-
-    for spec in sequences:
-        if spec.name == column:
-            if spec.gen is not None:
-                gens.append(spec.gen)
-            gens.extend(branch.gen for branch in spec.branches or [])
-            for case in spec.mix.cases if spec.mix is not None else []:
-                add_case(case)
-            if spec.switch_spec is not None:
-                add_switch(spec.switch_spec)
-        for field in [*(spec.fields or []), *(item.field for item in spec.items or [])]:
-            if field is not None and f"{spec.name}.{field.name}" == column:
-                gens.append(field.gen)
-    return gens
-
-
-def printed_instant(sequences: Iterable[SequenceSpec], column: str) -> Callable[[Instant], Instant]:
-    """The date a ``per="Day"`` pool's members measure from: the one ``column`` prints, and
-    nothing it does not.
-
-    Its rows share a table because they print the same Day, and each drew a time of its own that
-    the cell does not show; measured from that, the table would be the first row's to ask. With
-    ``format="YYYY-MM-DD"`` that is midnight, with ``format="YYYY-MM"`` the first of the month. A
-    cell whose format is not known here, a pack's, or names no one day, is read as text.
-    """
-    # A word or a line of a file has no instant to cut; a pack's or another pool's date has one,
-    # and a format this column does not say.
-    parts = {
-        printed_parts((gen.attrs.get("format") or "").strip() or "L") if gen.type == "date" else 0
-        for gen in _value_gens(sequences, column)
-        if gen.type in ("date", "template", "pool")
-    }
-    only = parts.pop() if len(parts) == 1 else 0
-
-    def seen(drawn: Instant) -> Instant:
-        if drawn is None or drawn == date_offset_gen.NO_DATE:
-            return drawn
-        return None if only == 0 else to_epoch_millis(keep_parts(from_epoch_millis(drawn), only))
-
-    return seen
 
 
 def measured_fields(pool: str, sequences: Iterable[SequenceSpec], measured: set[str]) -> set[str]:

@@ -1,4 +1,6 @@
 using System.Globalization;
+using Tdcv2.Date;
+using Tdcv2.Engine;
 using Tdcv2.Model;
 using Tdcv2.Prng;
 
@@ -87,7 +89,12 @@ internal static class GroupPool
 }
 
 /// <summary>Which group a row is in: the key's value (<c>per=</c>), or the row its group started on, from 0 (<c>renew=</c>).</summary>
-internal readonly record struct GroupKey(string? Value, int Row);
+/// <remarks>
+/// <paramref name="Date"/> is the one a member measures from under <c>per=</c>, when one does: two
+/// branches of the key may print one text for two dates (<c>DD/MM/YYYY</c> and <c>MM/DD/YYYY</c>),
+/// and each row measures from its own.
+/// </remarks>
+internal readonly record struct GroupKey(string? Value, int Row, long? Date);
 
 /// <summary>
 /// Row by row access to a group pool, shared by the engines: which group a row is in, that
@@ -107,19 +114,24 @@ internal sealed class GroupTables
     private readonly string _seed;
     private readonly Func<string, int, string?> _cell;
     private readonly Func<int, bool> _holds;
-    private readonly Func<int, int, string, PoolTable> _build;
+    private readonly Func<int, long?>? _keyDate;
+    private readonly Func<GroupKey, int, int, string, PoolTable> _build;
     private readonly PoolTable _empty;
     private Walked? _walked;
     private Cached? _cached;
+    private Dated? _dated;
 
     /// <param name="spec">The pool.</param>
     /// <param name="lifetime">How long one table lasts.</param>
     /// <param name="seed">The run's seed.</param>
     /// <param name="cell">A column's value on a row: <c>(column, row)</c>.</param>
     /// <param name="holds">The <c>renew=</c> condition on a row; never asked for row 0.</param>
+    /// <param name="keyDate">
+    /// The date behind the <c>per=</c> column's cell on a row, or null when no member measures from it.
+    /// </param>
     /// <param name="build">
     /// The table of <c>size</c> members drawn from <c>tableSeed</c>, its members reading the row
-    /// <c>readRow</c>: <c>(readRow, size, tableSeed)</c>.
+    /// <c>readRow</c>: <c>(key, readRow, size, tableSeed)</c>.
     /// </param>
     /// <param name="empty">The table of a row with no group.</param>
     public GroupTables(
@@ -128,7 +140,8 @@ internal sealed class GroupTables
         string seed,
         Func<string, int, string?> cell,
         Func<int, bool> holds,
-        Func<int, int, string, PoolTable> build,
+        Func<int, long?>? keyDate,
+        Func<GroupKey, int, int, string, PoolTable> build,
         PoolTable empty)
     {
         _spec = spec;
@@ -136,6 +149,7 @@ internal sealed class GroupTables
         _seed = seed;
         _cell = cell;
         _holds = holds;
+        _keyDate = keyDate;
         _build = build;
         _empty = empty;
     }
@@ -160,14 +174,14 @@ internal sealed class GroupTables
         // per= (they all hold the same day).
         int readRow = key.Value is null ? key.Row : row;
         int size = GroupPool.Size(_spec, key, tableSeed, column => _cell(column, readRow));
-        PoolTable table = _build(readRow, size, tableSeed);
+        PoolTable table = _build(key, readRow, size, tableSeed);
         Volatile.Write(ref _cached, new Cached(key, table));
         return table;
     }
 
     /// <summary>True on a row whose group differs from the row before it's, and on row 1 with a group.</summary>
     /// <remarks>
-    /// Asked of the row itself, not by comparing two keys: under renew= that would walk back to
+    /// Under renew= asked of the row itself, not by comparing two keys: that would walk back to
     /// the previous row's group start and spoil the forward walk the key keeps.
     /// </remarks>
     public bool RenewedAt(int row)
@@ -177,14 +191,9 @@ internal sealed class GroupTables
             return row == 0 || _holds(row);
         }
 
-        string column = ((GroupLifetime.Per)_lifetime).Column;
-        string? value = _cell(column, row);
-        if (string.IsNullOrEmpty(value))
-        {
-            return false;
-        }
-
-        return row == 0 || _cell(column, row - 1) != value;
+        GroupKey? before = row == 0 ? null : this.KeyAt(row - 1);
+        GroupKey? key = this.KeyAt(row);
+        return key is not null && key != before;
     }
 
     /// <summary>The row's group, or <c>null</c> for a blank key cell under <c>per=</c>.</summary>
@@ -192,11 +201,46 @@ internal sealed class GroupTables
     {
         if (_lifetime is GroupLifetime.Renew)
         {
-            return new GroupKey(null, this.StartOf(row));
+            return new GroupKey(null, this.StartOf(row), null);
         }
 
         string? value = _cell(((GroupLifetime.Per)_lifetime).Column, row);
-        return string.IsNullOrEmpty(value) ? null : new GroupKey(value, 0);
+        return string.IsNullOrEmpty(value) ? null : new GroupKey(value, 0, this.PrintedDate(row, value));
+    }
+
+    /// <summary>
+    /// The date a member measures from: the one the row's Day prints, and nothing it does not.
+    /// </summary>
+    /// <remarks>
+    /// The rows of a day share a table because they print the same Day, and each may have drawn a
+    /// time of its own that the cell does not show.
+    /// </remarks>
+    private long? PrintedDate(int row, string text)
+    {
+        if (_keyDate is null)
+        {
+            return null;
+        }
+
+        Dated? seen = Volatile.Read(ref _dated);
+        if (seen is not null && seen.Row == row)
+        {
+            return seen.Date;
+        }
+
+        long? drawn = _keyDate(row);
+        long? date = drawn is null or Instants.NoDate ? drawn : KeptDate.AsPrinted(drawn.Value);
+        if (date is null && drawn is not null)
+        {
+            string column = ((GroupLifetime.Per)_lifetime).Column;
+            throw new RowPoolException(
+                $"pool \"{_spec.Name}\" on row {row + 1}: \"{text}\" in column \"{column}\" does not "
+                + $"print a whole date, and every row that prints the same {column} shares this table. "
+                + "Print the year in four digits, the month and the day: format=\"YYYY-MM-DD\".");
+        }
+
+        Volatile.Write(ref _dated, new Dated(row, date));
+        return date;
     }
 
     /// <summary>
@@ -235,6 +279,9 @@ internal sealed class GroupTables
 
     /// <summary>The last row whose group start was found, and that start.</summary>
     private sealed record Walked(int Row, int Start);
+
+    /// <summary>The last row's date under <c>per=</c>, which every field of the row asks about.</summary>
+    private sealed record Dated(int Row, long? Date);
 
     /// <summary>The last group's table, kept whole.</summary>
     private sealed record Cached(GroupKey Key, PoolTable Table);

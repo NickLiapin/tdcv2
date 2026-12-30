@@ -18,9 +18,8 @@ use std::collections::BTreeMap;
 use crate::date::calendar::{
     add_step, apply_offset, parse_column_offset, parse_offset, ColumnOffset, OffsetSpec,
 };
-use crate::date::{
-    format, from_epoch_millis, in_printable_years, parse, to_epoch_millis, PlainDateTime,
-};
+use crate::date::kept::{drawn_date, keep_date, parts_of};
+use crate::date::{format, in_printable_years, parse, PlainDateTime};
 use crate::engine::{invalid, EngineResult};
 use crate::generators::rand;
 use crate::prng::{seekable, Sfc32};
@@ -95,6 +94,11 @@ pub fn build(
     // when a THIRD column measures from it — signed, expires a year later, remind
     // a month before that.
     let mut own: Option<Vec<Instant>> = keep_instants.then(|| vec![None; count]);
+    let parts = if keep_instants {
+        parts_of(Some(fmt))
+    } else {
+        0
+    };
 
     for (i, cell) in values.iter_mut().enumerate().take(count) {
         let Some(text) = source.get(i).and_then(Option::as_deref) else {
@@ -126,7 +130,7 @@ pub fn build(
             return outside_the_calendar(name, i);
         }
         if let Some(sink) = own.as_mut() {
-            sink[i] = Some(to_epoch_millis(landed));
+            sink[i] = Some(keep_date(landed, parts));
         }
         *cell = Some(format::format(landed, Some(fmt), print_in));
     }
@@ -175,7 +179,7 @@ pub fn start_of_row(
 ) -> EngineResult<Option<PlainDateTime>> {
     match instant {
         Some(NO_DATE) => return Ok(None),
-        Some(millis) => return Ok(Some(from_epoch_millis(millis))),
+        Some(kept) => return Ok(Some(drawn_date(kept))),
         None => {}
     }
     match parse::date_time(text.trim()) {
