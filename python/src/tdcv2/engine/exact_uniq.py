@@ -23,15 +23,23 @@ from __future__ import annotations
 
 import os
 import tempfile
-from collections.abc import Callable, Hashable, Iterator
+from collections.abc import Callable, Hashable, Iterator, Mapping
 from contextlib import suppress
 from dataclasses import dataclass
 from itertools import chain
 from pathlib import Path
+from typing import NamedTuple
 
 from ..distribution import deck as deck_mod
 from ..sequence import uniq as uniq_lib
 from ..sequence.uniq_blocks import RowKey
+from ..sequence.uniq_redraw import (
+    Redraws,
+    TakenRecords,
+    UniqCells,
+    redraw_repeats,
+    redrawn_cell_at,
+)
 from . import external_sort, fingerprint
 from .uniq_pool import (
     JOIN,
@@ -63,6 +71,15 @@ def max_repair_rows_for(count: int) -> int:
     keeps small runs as permissive as they were.
     """
     return max(20_000, count // 1000)
+
+
+def max_redrawn_rows_for(count: int) -> int:
+    """How many colliding rows may be drawn again, for a run of ``count``.
+
+    A row drawn again (``uniq_redraw.py``) costs a few draws and one number to remember, against
+    the nine rows held as tuples that a rearranged one needs.
+    """
+    return max(200_000, count // 50)
 
 
 #: Rows past which the in-memory engine is NOT a fallback. Past this it cannot hold the table at
@@ -97,6 +114,16 @@ class RepairNeededError(RuntimeError):
         )
 
 
+class UniqArrangement(NamedTuple):
+    """How a uniq group was settled, as it travels between processes, by row. Only the rows that
+    changed are in it."""
+
+    #: The attempt that gave a row a new record (``uniq_redraw.py``).
+    drawn: dict[int, int]
+    #: The members' values of each row that moved.
+    moved: dict[int, list[str]]
+
+
 @dataclass(frozen=True, slots=True)
 class Plan:
     """How an arrangement travels between the process that works it out and the ones that do not.
@@ -112,8 +139,8 @@ class Plan:
     JSON for nothing.
     """
 
-    preset: dict[int, list[str]] | None = None
-    on_computed: Callable[[dict[int, list[str]]], None] | None = None
+    preset: UniqArrangement | None = None
+    on_computed: Callable[[UniqArrangement], None] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -223,6 +250,7 @@ def repair(
     plan: Plan | None = None,
     fingerprint_buckets: int = 0,
     each: list[RowKey | None] | None = None,
+    cells: UniqCells | None = None,
 ) -> dict[str, Resolver]:
     """Verified, and whatever the construction left colliding repaired.
 
@@ -237,6 +265,9 @@ def repair(
     With it, ``each`` says for every column what two rows of different blocks must agree on to trade
     it.
 
+    ``cells`` are the cells of the columns, by row, when some may be drawn again; then only the
+    others move.
+
     ``fingerprint_buckets`` names the pile count instead of working it out from ``count``. Zero
     means work it out, which is what every production caller passes. A test names it, because
     otherwise the fingerprint carrier is unreachable below a MILLION rows — and that left the whole
@@ -246,36 +277,67 @@ def repair(
     """
     # Told rather than worked out: the whole point of a plan. Nothing below this line runs.
     if plan is not None and plan.preset is not None:
-        return _apply_override(ids, resolvers, plan.preset)
+        told = plan.preset
+        return _apply_override(ids, _redrawn_resolvers(resolvers, cells, told.drawn), told.moved)
 
     # How the duplicates are hunted: by fingerprint on a large run, by tuple text on a small one.
     # The carrier is all that differs — the rows found are the same rows either way, because a
     # matching fingerprint is verified against the true tuples before it is believed.
     report = _RepairReport(on_progress)
-    scan = _fingerprint_scan(resolvers, count, tmp_dir, on_progress, report, fingerprint_buckets)
+    cap = max_repair_rows_for(count)
+    drawn_cap = cap if cells is None else max_redrawn_rows_for(count)
+    scan = _fingerprint_scan(
+        resolvers, count, tmp_dir, drawn_cap, on_progress, report, fingerprint_buckets
+    )
 
-    excess: list[int] = []
+    repeated: list[int] = []
     if scan is not None:
-        excess = list(scan.excess)
+        repeated = list(scan.excess)
     else:
-        # The first row of every colliding group stays; the rest have to move.
+        # The first row of every colliding group stays; the rest have to change.
         for group in _duplicate_groups(resolvers, count, tmp_dir):
-            excess.extend(group[1:])
-    if not excess:
+            repeated.extend(group[1:])
+    if not repeated:
         if scan is not None:
             scan.drop()
         if plan is not None and plan.on_computed is not None:
-            plan.on_computed({})
+            plan.on_computed(UniqArrangement({}, {}))
         return _registry(ids, resolvers)
-    cap = max_repair_rows_for(count)
-    if len(excess) > cap:
+    if len(repeated) > drawn_cap:
         if scan is not None:
             scan.drop()
         # The fingerprint path stops counting once it is past the cap, so its figure is a floor.
         # Said as a floor; everywhere else it is exact.
         partial = scan is not None and scan.partial
-        raise RepairNeededError(cap if partial else len(excess), label, partial)
-    excess.sort()
+        raise RepairNeededError(drawn_cap if partial else len(repeated), label, partial)
+    repeated.sort()
+
+    k = len(resolvers)
+    drawn: dict[int, int] = {}
+    excess = repeated
+    if cells is not None:
+        try:
+            drawn, excess, tight = _redraw(resolvers, count, repeated, cells, scan)
+        except BaseException:
+            if scan is not None:
+                scan.drop()
+            raise
+        if tight or len(excess) > cap:
+            if scan is not None:
+                scan.drop()
+            raise RepairNeededError(len(excess), label)
+    settled = _redrawn_resolvers(resolvers, cells, drawn)
+
+    def done(override: dict[int, list[str]]) -> dict[str, Resolver]:
+        report.finish()
+        if scan is not None:
+            scan.drop()
+        if plan is not None and plan.on_computed is not None:
+            plan.on_computed(UniqArrangement(drawn, override))
+        return _apply_override(ids, settled, override)
+
+    if not excess:
+        return done({})
 
     # The colliding rows on their own often lack the variety to move — a lone duplicate can only
     # re-form the tuple it already has. So the pool takes in donor rows sampled across the run,
@@ -308,13 +370,11 @@ def repair(
             wanted[block] = left - 1
             in_pool.add(i)
 
-    k = len(resolvers)
-
     def settle(arrange: ArrangePool) -> dict[int, list[str]] | None:
         """The new values of the pool's rows, or ``None`` when no arrangement was found."""
         pool = sorted(in_pool)
         report.step(len(pool))
-        pool_columns = [[resolvers[j](row) for row in pool] for j in range(k)]
+        pool_columns = [[settled[j](row) for row in pool] for j in range(k)]
         pool_space = [set(column) for column in pool_columns]
 
         # "Is this tuple taken?" — answered one of two ways.
@@ -325,8 +385,10 @@ def repair(
         ledger: fingerprint.Ledger | None = None
         forbidden: Membership
         if scan is not None:
-            ledger = fingerprint.Ledger(scan.sorted_paths, in_pool)
-            forbidden = ledger
+            # A row drawn again left the record its fingerprint was taken of, and holds another.
+            ledger = fingerprint.Ledger(scan.sorted_paths, in_pool.union(drawn))
+            again = {_key_at(settled, row) for row in drawn if row not in in_pool}
+            forbidden = _DrawnMembership(again, ledger)
         else:
             exact: set[str] = set()
             for i in range(count):
@@ -335,7 +397,7 @@ def repair(
                 tuple_values = []
                 in_space = True
                 for j in range(k):
-                    value = resolvers[j](i)
+                    value = settled[j](i)
                     if value not in pool_space[j]:
                         in_space = False
                         break
@@ -371,14 +433,58 @@ def repair(
             override = settle(arrange_across_blocks(each))
         if override is None:
             raise RepairNeededError(len(excess), label)
-    finally:
+    except BaseException:
         if scan is not None:
             scan.drop()
+        raise
+    return done(override)
 
-    report.finish()
-    if plan is not None and plan.on_computed is not None:
-        plan.on_computed(override)
-    return _apply_override(ids, resolvers, override)
+
+def _redraw(
+    resolvers: list[Resolver],
+    count: int,
+    repeated: list[int],
+    cells: UniqCells,
+    scan: _FingerprintScan | None,
+) -> Redraws:
+    """A row with a cell that may be drawn again needs no other row: its record is asked for until
+    it is new, which is told by the records as they were drawn — the fingerprints on a large
+    run."""
+    ledger: fingerprint.Ledger | None = None
+
+    def records() -> TakenRecords:
+        nonlocal ledger
+        if scan is None:
+            return {_key_at(resolvers, i) for i in range(count)}.__contains__
+        ledger = fingerprint.Ledger(scan.sorted_paths, set())
+        return ledger.has
+
+    try:
+        return redraw_repeats(repeated, len(resolvers), cells, records)
+    finally:
+        if ledger is not None:
+            ledger.close()
+
+
+def _key_at(resolvers: list[Resolver], row: int) -> str:
+    return JOIN.join(resolver(row) for resolver in resolvers)
+
+
+def _redrawn_resolvers(
+    resolvers: list[Resolver], cells: UniqCells | None, drawn: Mapping[int, int]
+) -> list[Resolver]:
+    """The columns with the free cells of some rows drawn again, each row on its attempt."""
+    if cells is None or not drawn:
+        return resolvers
+
+    def redrawn(m: int, base: Resolver) -> Resolver:
+        def resolve(row: int) -> str:
+            again = redrawn_cell_at(cells, m, drawn, row)
+            return base(row) if again is None else again.value
+
+        return resolve
+
+    return [redrawn(m, base) for m, base in enumerate(resolvers)]
 
 
 def _apply_override(
@@ -407,6 +513,17 @@ class _ExactMembership:
         return key in self._keys
 
 
+class _DrawnMembership:
+    """The large-run answer once some rows were drawn again: their new records, then the piles."""
+
+    def __init__(self, again: set[str], ledger: fingerprint.Ledger) -> None:
+        self._again = again
+        self._ledger = ledger
+
+    def has(self, key: str) -> bool:
+        return key in self._again or self._ledger.has(key)
+
+
 @dataclass
 class _FingerprintScan:
     """What the fingerprint hunt produced: the sorted piles, their home, and the verified rows."""
@@ -428,6 +545,7 @@ def _fingerprint_scan(
     resolvers: list[Resolver],
     count: int,
     tmp_dir: Path | None,
+    stop_after: int,
     on_progress=None,
     report=None,
     buckets_named: int = 0,
@@ -459,7 +577,6 @@ def _fingerprint_scan(
 
     # Past the cap the caller refuses whatever the exact figure is, so the verify is told where
     # the answer stops mattering.
-    stop_after = max_repair_rows_for(count)
     excess = _verify(resolvers, candidates, report, stop_after)
     return _FingerprintScan(sorted_paths, directory, excess, len(excess) > stop_after)
 

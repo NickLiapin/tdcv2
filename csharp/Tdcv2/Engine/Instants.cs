@@ -183,17 +183,6 @@ internal static class Instants
     }
 
     /// <summary>
-    /// One instant per value built: a builder that made no date wrote none, and its cells are texts.
-    /// </summary>
-    internal static void Fill(List<long?>? instants, int count)
-    {
-        while (instants is not null && instants.Count < count)
-        {
-            instants.Add(null);
-        }
-    }
-
-    /// <summary>
     /// The instants laid over the real rows exactly as the values are: a filtered column builds
     /// compacted and is spread afterwards, and an offset must not measure row 3 from row 1's date.
     /// </summary>

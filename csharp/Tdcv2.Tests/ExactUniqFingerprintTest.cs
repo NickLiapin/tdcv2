@@ -117,6 +117,45 @@ public class ExactUniqFingerprintTest
         }
     }
 
+    /// <summary>Every third row may draw its first cell again; the others can only trade.</summary>
+    private static UniqCells EveryThird(IReadOnlyList<ExactUniq.Resolver> columns) => new(
+        (m, k) => columns[m](k),
+        (m, k) => m == 0 && k % 3 == 0,
+        (_, _) => null,
+        (_, k, attempt) => new DrawnCell("n" + (((k * 7) + (attempt * 13)) % 90), null, null));
+
+    private static (List<string> Rows, ExactUniq.Arrangement Arrangement) Repaired(
+        IReadOnlyList<ExactUniq.Resolver> columns, int buckets, ExactUniq.Arrangement? told = null)
+    {
+        var ids = new[] { "A", "B" };
+        ExactUniq.Arrangement? made = told;
+        IReadOnlyDictionary<string, ExactUniq.Resolver> built = ExactUniq.Repair(
+            ids, columns, 900, "\"A × B\"", string.Empty, null, null,
+            new ExactUniq.Plan(told, settled => made = settled), buckets,
+            cells: EveryThird(columns));
+        return (RowsOf(built, ids, 900), made!);
+    }
+
+    [Fact]
+    public void RowsDrawnAgainAndRowsThatTradeBesideThemAreTheSameTable()
+    {
+        var columns = new[] { Column(Many(60, "a"), 1), Column(Many(25, "b"), 7) };
+        (List<string> text, ExactUniq.Arrangement arrangement) = Repaired(columns, 1);
+        Assert.Equal(900, new HashSet<string>(text, StringComparer.Ordinal).Count);
+        Assert.NotEmpty(arrangement.Drawn);
+        Assert.NotEmpty(arrangement.Moved);
+        foreach (int buckets in new[] { 2, 8 })
+        {
+            (List<string> printed, ExactUniq.Arrangement same) = Repaired(columns, buckets);
+            Assert.Equal(text, printed);
+            Assert.Equal(arrangement.Drawn, same.Drawn);
+            Assert.Equal(arrangement.Moved, same.Moved);
+        }
+
+        // And what was worked out once answers the same when it is handed on.
+        Assert.Equal(text, Repaired(columns, 0, arrangement).Rows);
+    }
+
     [Fact]
     public void AHashCollisionBetweenDifferentTuplesNeverBecomesADuplicate()
     {

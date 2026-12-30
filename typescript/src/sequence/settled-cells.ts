@@ -22,13 +22,14 @@ export function keepsInstants(seq: Sequence | undefined): boolean {
 }
 
 /**
- * A `<distinct>` member once its group settled it: a row the group left alone keeps what it had,
- * and a row it drew again has what the new draw gave. `redrawnAt` answers with that draw.
+ * A member of a group once some of its cells were drawn again: a row the group left alone keeps
+ * what it had, and a row it drew again has what the new draw gave. `redrawnAt` answers with that
+ * draw, or with the row whose cell was put there.
  */
 export function redrawnCells(
   before: Sequence,
   after: Sequence,
-  redrawnAt: (row: number) => DrawnCell | undefined,
+  redrawnAt: (row: number) => DrawnCell | number | undefined,
 ): Sequence {
   const { items } = before;
   return {
@@ -36,16 +37,18 @@ export function redrawnCells(
     ...(items
       ? {
           items: (row: number) => {
-            const again = redrawnAt(row);
-            return again ? itemsOfCell(sequenceValueAt(after, row), again.separator) : items(row);
+            const again = redrawnAt(row) ?? row;
+            return typeof again === 'number'
+              ? items(again)
+              : itemsOfCell(sequenceValueAt(after, row), again.separator);
           },
         }
       : {}),
     ...(keepsInstants(before)
       ? {
           instantAt: (row: number) => {
-            const again = redrawnAt(row);
-            return again ? again.instant : sequenceInstantAt(before, row);
+            const again = redrawnAt(row) ?? row;
+            return typeof again === 'number' ? sequenceInstantAt(before, again) : again.instant;
           },
         }
       : {}),

@@ -188,9 +188,9 @@ public final class StreamEngine {
   /** Every {@code type="http"} column of the run, fetched batch by batch as rows are read. */
   private final HttpColumn.Session http;
   /** Arrangements worked out elsewhere, keyed by the group's label. */
-  private final Map<String, Map<Integer, List<String>>> uniqPlan;
+  private final Map<String, ExactUniq.Arrangement> uniqPlan;
   /** Where an arrangement worked out HERE goes, so the others need not repeat it. */
-  private final java.util.function.BiConsumer<String, Map<Integer, List<String>>> onUniqPlan;
+  private final java.util.function.BiConsumer<String, ExactUniq.Arrangement> onUniqPlan;
   private Map<String, Pool.Table> poolTables = Map.of();
   /** The elements by row of every column that can hold a list, and of a per-row pool's fields. */
   private final Map<String, IntFunction<List<String>>> items = new LinkedHashMap<>();
@@ -239,8 +239,8 @@ public final class StreamEngine {
       Path baseDir,
       boolean exactUniq,
       Progress onProgress,
-      Map<String, Map<Integer, List<String>>> uniqPlan,
-      java.util.function.BiConsumer<String, Map<Integer, List<String>>> onUniqPlan) {
+      Map<String, ExactUniq.Arrangement> uniqPlan,
+      java.util.function.BiConsumer<String, ExactUniq.Arrangement> onUniqPlan) {
     this.uniqPlan = uniqPlan;
     this.onUniqPlan = onUniqPlan;
     this.config = config;
@@ -325,7 +325,7 @@ public final class StreamEngine {
       int stop,
       Progress onProgress,
       boolean exactUniq,
-      Map<String, Map<Integer, List<String>>> uniqPlan) {
+      Map<String, ExactUniq.Arrangement> uniqPlan) {
     StreamEngine engine =
         new StreamEngine(config, packs, nowMillis, baseDir, exactUniq, onProgress, uniqPlan, null);
     engine.buildColumns();
@@ -370,7 +370,7 @@ public final class StreamEngine {
       Path baseDir,
       Progress onProgress,
       boolean exactUniq,
-      Map<String, Map<Integer, List<String>>> uniqPlan,
+      Map<String, ExactUniq.Arrangement> uniqPlan,
       int blockSize,
       int stride,
       int offset) {
@@ -395,7 +395,7 @@ public final class StreamEngine {
       Path baseDir,
       boolean exactUniq,
       Progress onProgress,
-      java.util.function.BiConsumer<String, Map<Integer, List<String>>> onUniqPlan) {
+      java.util.function.BiConsumer<String, ExactUniq.Arrangement> onUniqPlan) {
     StreamEngine engine =
         new StreamEngine(config, packs, nowMillis, baseDir, exactUniq, onProgress, null, onUniqPlan);
     engine.buildColumns();
@@ -660,7 +660,7 @@ public final class StreamEngine {
     reads = live;
 
     for (List<String> group : config.envDistinctGroups()) {
-      applyEnvDistinct(group, byName);
+      applyEnvDistinct(membersOf(group, byName));
     }
 
     // Env-level <uniq> comes last, for the same reason <distinct> comes second-to-last: the
@@ -668,7 +668,7 @@ public final class StreamEngine {
     // Finding the tuples that repeat is a pass over every row, which is the run's to make.
     if (!buildOnly) {
       for (List<String> group : config.envUniqGroups()) {
-        applyEnvUniq(group, byName);
+        applyEnvUniq(membersOf(group, byName), byName);
       }
     }
 
@@ -741,7 +741,8 @@ public final class StreamEngine {
    *
    * <p>Here the columns stay seekable — each is already a function of the row number — and only
    * the repeats are touched. The repair streams every tuple through a sort to find them, which is
-   * bounded memory, then rearranges the few offenders in RAM. Its own refusal hands a
+   * bounded memory, then draws their free cells again and rearranges the few offenders that have
+   * none in RAM. Its own refusal hands a
    * pathologically tight config back to the in-memory engine, so nothing is lost when the space
    * really is too small.
    *
@@ -749,13 +750,9 @@ public final class StreamEngine {
    * produced from the same seed. Both are correct — every tuple distinct, every column's multiset
    * untouched, so the percentages hold — but they are different arrangements.
    */
-  private void applyEnvUniq(List<String> group, Map<String, Config.SequenceSpec> byName) {
-    List<String> members = new ArrayList<>();
-    for (String name : group) {
-      if (columns.containsKey(name)) {
-        members.add(name);
-      }
-    }
+  private void applyEnvUniq(
+      List<GroupMembers.Member> group, Map<String, Config.SequenceSpec> byName) {
+    List<String> members = group.stream().map(GroupMembers.Member::name).toList();
     if (members.size() < 2) {
       return;
     }
@@ -824,19 +821,22 @@ public final class StreamEngine {
           };
     }
 
+    UniqRedraw.Cells cells = GroupMembers.uniqCells(group, row -> row);
+
     // Told rather than worked out, when a coordinator already did it — and told back when
     // this IS the coordinator. The label is the key on both sides.
-    Map<Integer, List<String>> preset = uniqPlan == null ? null : uniqPlan.get(label);
-    // Which rows the group moved, kept for what stands beside a member's text.
-    java.util.concurrent.atomic.AtomicReference<Map<Integer, List<String>>> arrangement =
-        new java.util.concurrent.atomic.AtomicReference<>(preset == null ? Map.of() : preset);
+    ExactUniq.Arrangement preset = uniqPlan == null ? null : uniqPlan.get(label);
+    // Which rows the group changed, kept for what stands beside a member's text.
+    java.util.concurrent.atomic.AtomicReference<ExactUniq.Arrangement> arrangement =
+        new java.util.concurrent.atomic.AtomicReference<>(
+            preset == null ? ExactUniq.Arrangement.NONE : preset);
     ExactUniq.Plan plan =
         new ExactUniq.Plan(
             preset,
-            moved -> {
-              arrangement.set(moved);
+            settled -> {
+              arrangement.set(settled);
               if (onUniqPlan != null) {
-                onUniqPlan.accept(label, moved);
+                onUniqPlan.accept(label, settled);
               }
             });
     Map<String, ExactUniq.Resolver> repaired =
@@ -850,8 +850,13 @@ public final class StreamEngine {
             onProgress,
             plan,
             0,
-            key == null ? null : keys.each());
-    for (String name : members) {
+            key == null ? null : keys.each(),
+            cells);
+    Map<Integer, Integer> redrawn = arrangement.get().drawn();
+    int[] moved = arrangement.get().moved().keySet().stream().mapToInt(row -> row).sorted().toArray();
+    for (int at = 0; at < members.size(); at++) {
+      int m = at;
+      String name = members.get(m);
       ExactUniq.Resolver resolver = repaired.get(name);
       Column original = columns.get(name);
       Column settled = resolver::valueAt;
@@ -867,24 +872,39 @@ public final class StreamEngine {
               return mayBeBlank && original.valueAt(row) == null ? null : value;
             };
       }
-      // What stands beside a cell moves with it.
+      columns.put(name, settled);
+      if (!items.containsKey(name) && !instants.containsKey(name)) {
+        continue;
+      }
+      // What stands beside a cell follows it twice: from the draw it was given, then to the row it
+      // moved to.
+      IntFunction<SettledCells.Drawn> redrawnAt =
+          row -> UniqRedraw.redrawnCellAt(cells, m, redrawn, row);
+      IntFunction<String> between =
+          row -> {
+            SettledCells.Drawn again = redrawnAt.apply(row);
+            return again == null ? original.valueAt(row) : again.value();
+          };
+      followRedraws(name, between, redrawnAt);
       java.util.function.IntUnaryOperator sourceOf =
-          SettledCells.sourceOf(
-              original::valueAt,
-              settled::valueAt,
-              () ->
-                  arrangement.get().keySet().stream()
-                      .mapToInt(Integer::intValue)
-                      .sorted()
-                      .toArray());
-      IntFunction<List<String>> elements = items.get(name);
-      IntFunction<Long> dates = instants.get(name);
-      settle(
-          name,
-          settled,
-          elements == null ? null : row -> elements.apply(sourceOf.applyAsInt(row)),
-          dates == null ? null : row -> dates.apply(sourceOf.applyAsInt(row)));
+          SettledCells.sourceOf(between, settled::valueAt, () -> moved);
+      items.computeIfPresent(
+          name, (n, elements) -> row -> elements.apply(sourceOf.applyAsInt(row)));
+      instants.computeIfPresent(name, (n, dates) -> row -> dates.apply(sourceOf.applyAsInt(row)));
     }
+  }
+
+  /**
+   * What stands beside the cells of a member once some were drawn again.
+   *
+   * @param after the column with the new cells in it
+   */
+  private void followRedraws(
+      String name, IntFunction<String> after, IntFunction<SettledCells.Drawn> redrawnAt) {
+    IntFunction<SettledCells.Became> became =
+        row -> SettledCells.Became.drawn(redrawnAt.apply(row));
+    items.computeIfPresent(name, (n, before) -> SettledCells.itemsOf(before, after, became));
+    instants.computeIfPresent(name, (n, before) -> SettledCells.instantsOf(before, became));
   }
 
   /** Can this member of a uniq group have no value on a row? */
@@ -902,68 +922,57 @@ public final class StreamEngine {
    * DistinctRepair#settleRow}, each redraw on a fresh stream, so every implementation repairs the
    * same row the same way.
    */
-  private void applyEnvDistinct(List<String> group, Map<String, Config.SequenceSpec> byName) {
-    List<String> members = new ArrayList<>();
-    for (String name : group) {
-      if (byName.containsKey(name) && columns.containsKey(name)) {
-        members.add(name);
-      }
-    }
+  private void applyEnvDistinct(List<GroupMembers.Member> members) {
     if (members.size() < 2) {
       return;
     }
-
-    Set<String> read =
-        DistinctShares.readByFellows(
-            group.stream().filter(byName::containsKey).map(byName::get).toList(),
-            config.inject());
-    // A redraw may read a fellow member too: `missing_when=`, a template's address, a switch's
-    // subject.
-    StreamReads drawing = live.beforeTheGroup(members);
     List<DistinctMember> cells = new ArrayList<>();
-    for (String name : members) {
-      Config.SequenceSpec spec = byName.get(name);
-      DistinctShares.Stands stands = DistinctShares.standsOf(spec, read.contains(name), lists());
-      Predicate<String> missed = DistinctRepair.missingTextOf(DistinctRepair.cellGens(spec));
-      IntFunction<Integer> pickAt = picks.getOrDefault(name, row -> null);
+    for (GroupMembers.Member member : members) {
       cells.add(
-          (value, row) -> {
-            Integer pick = value == null ? null : pickAt.apply(row);
-            return new DistinctRepair.RowCell<>(
-                nullToEmpty(value),
-                stands.at(pick, on -> nullToEmpty(drawing.valueAt(on, row))),
-                missed,
-                (attempt, keep) ->
-                    drawAgain(spec, name + "#ed" + attempt, row, drawing, keep ? pick : null),
-                attempts ->
-                    new IllegalStateException(
-                        "stream mode: <distinct> across sequences: could not find a value"
-                            + " for sequence \""
-                            + name
-                            + "\" different from the others after "
-                            + attempts
-                            + " attempts — its source likely has too few distinct"
-                            + " values."));
-          });
+          (value, row) ->
+              new DistinctRepair.RowCell<>(
+                  nullToEmpty(value),
+                  member.firmnessAt().apply(row),
+                  member.missed(),
+                  (attempt, keep) -> member.redraw().at(row, "ed" + attempt, keep),
+                  attempts ->
+                      new IllegalStateException(
+                          "stream mode: <distinct> across sequences: could not find a value"
+                              + " for sequence \""
+                              + member.name()
+                              + "\" different from the others after "
+                              + attempts
+                              + " attempts — its source likely has too few distinct"
+                              + " values.")));
     }
-    RowRepair repair = RowRepair.of(members, members.stream().map(columns::get).toList(), cells);
+    List<String> names = members.stream().map(GroupMembers.Member::name).toList();
+    RowRepair repair = RowRepair.of(names, names.stream().map(columns::get).toList(), cells);
 
-    for (String name : members) {
+    for (String name : names) {
       Column settled = repair.over(name, columns.get(name));
-      IntFunction<List<String>> before = items.get(name);
-      settle(
-          name,
-          settled,
-          before == null
-              ? null
-              : row -> {
-                SettledCells.Drawn again = repair.at(row).redrawn().get(name);
-                return again == null
-                    ? before.apply(row)
-                    : ListItems.ofCell(settled.valueAt(row), again.separator());
-              },
-          redrawnDates(repair, name, instants.get(name)));
+      columns.put(name, settled);
+      followRedraws(name, settled::valueAt, row -> repair.at(row).redrawn().get(name));
     }
+  }
+
+  /**
+   * The members of an env-level group, drawing as the in-memory engine draws them. A redraw may read
+   * a fellow member too: {@code missing_when=}, a template's address, a switch's subject.
+   */
+  private List<GroupMembers.Member> membersOf(
+      List<String> group, Map<String, Config.SequenceSpec> byName) {
+    StreamReads drawing = live.beforeTheGroup(group);
+    return GroupMembers.of(
+        group,
+        byName,
+        name -> {
+          Column column = drawing.column(name);
+          return column == null ? null : column::valueAt;
+        },
+        config.inject(),
+        lists(),
+        spec -> picks.getOrDefault(spec.name(), row -> null),
+        (spec, stream, row, pick) -> drawAgain(spec, stream, row, drawing, pick));
   }
 
   /** The lists this run reads. */
@@ -972,22 +981,7 @@ public final class StreamEngine {
   }
 
   /**
-   * The dates of a member a group settled: the row's own, or the new draw's where it drew again.
-   * Null for a member whose cells are never dates.
-   */
-  private static IntFunction<Long> redrawnDates(
-      RowRepair repair, String name, IntFunction<Long> drawn) {
-    if (drawn == null) {
-      return null;
-    }
-    return row -> {
-      SettledCells.Drawn again = repair.at(row).redrawn().get(name);
-      return again == null ? drawn.apply(row) : again.instant();
-    };
-  }
-
-  /**
-   * One fresh value for a member of a {@code <distinct>} group, whatever its shape: the in-memory
+   * One fresh value for a member of a group, whatever its shape: the in-memory
    * engine's own redraw, on the same stream, so the two engines repair a row alike.
    */
   private SettledCells.Drawn drawAgain(
@@ -3079,7 +3073,14 @@ public final class StreamEngine {
       put(
           path,
           drawnBy(genByField.get(fieldName), repair.over(fieldName, fields.get(fieldName)))
-              .datedBy(redrawnDates(repair, fieldName, instants.get(path))));
+              .datedBy(
+                  instants.get(path) == null
+                      ? null
+                      : SettledCells.instantsOf(
+                          instants.get(path),
+                          row ->
+                              SettledCells.Became.drawn(
+                                  repair.at(row).redrawn().get(fieldName)))));
     }
   }
 

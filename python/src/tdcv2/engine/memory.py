@@ -12,7 +12,7 @@ perfectly valid data that matches nothing.
 from __future__ import annotations
 
 from array import array
-from collections.abc import Callable, Collection, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -50,7 +50,6 @@ from ..prng.seekable import open_unit
 from ..sequence import assertions, list_items, row_link_scope, settled_cells, uniq_simple
 from ..sequence import instants as instants_mod
 from ..sequence import pool as pool_mod
-from ..sequence import uniq as uniq_lib
 from ..sequence.bound_columns import RowTies
 from ..sequence.cell_notes import CellNotes, move_note, notes_like, notes_of
 from ..sequence.composed import (
@@ -62,8 +61,6 @@ from ..sequence.composed import (
 )
 from ..sequence.distinct_repair import (
     RowCell,
-    cell_gens,
-    missing_text_of,
     repeats_on_row,
     settle_row,
 )
@@ -75,6 +72,7 @@ from ..sequence.uniq_blocks import (
     group_keys,
     ties_of_group,
 )
+from ..sequence.uniq_redraw import Settled, UniqCells, settle_records
 from ..stats import dist_params, timeseries
 from ..stats import distribution as dist
 from . import (
@@ -83,6 +81,7 @@ from . import (
     distinct_shares,
     dynamic_template,
     each,
+    group_members,
     http_uniq,
     no_rows,
     pack_generator,
@@ -93,9 +92,6 @@ from . import group_pool as group_pool_mod
 from . import row_pool as row_pool_mod
 from .drawn_values import drawn_gen, drawn_name, groups_to_settle, parent_column, printed
 from .switch_branches import branch_bodies, branch_of
-
-# How many independent redraws before a uniq= config is declared genuinely impossible.
-UNIQ_REDRAW_ATTEMPTS = 8
 
 
 class EngineError(RuntimeError):
@@ -2166,6 +2162,17 @@ def _conditional(
 # ── distinct and uniq ───────────────────────────────────────────────────────────────────────
 
 
+def _drawing(run: _Run) -> group_members.Drawing:
+    """How a cell of a finished column is drawn again: on one row alone, off a stream of its own.
+    The streaming engine names the streams alike, so both engines land on the same replacement."""
+
+    def one_row(row: int, stream: str) -> _Run:
+        draw = seekable.generator(run.config.seed, stream, row)
+        return per_row.redraw(run, row, stream, draw)
+
+    return group_members.Drawing(run, one_row)
+
+
 def _enforce_distinct(
     spec: SequenceSpec,
     produced,
@@ -2187,109 +2194,42 @@ def _enforce_distinct(
     draw's.
     """
     gen_by_field = field_gens(spec)
+    drawing = _drawing(run)
     for group in spec.distinct_groups or []:
         members = [
-            _DistinctField(spec, name, gen_by_field[name], produced[name], len(rows), run)
+            group_members.record_field(spec.name, name, gen_by_field[name], rows, drawing)
             for name in group
             if name in produced and name in gen_by_field
         ]
         if len(members) < 2:
             continue
-        for i, row in enumerate(rows):
-            if not repeats_on_row(member.values[i] for member in members):
+
+        def cell(member: group_members.RecordField, i: int) -> RowCell[settled_cells.Drawn]:
+            def refuse(attempts: int) -> EngineError:
+                return EngineError(
+                    f'<distinct> in sequence "{spec.name}": could not find a value for '
+                    f'field "{member.name}" different from the others after '
+                    f"{attempts} attempts — its source likely has too few distinct values."
+                )
+
+            return RowCell(
+                produced[member.name][i],
+                member.firmness,
+                member.missed,
+                lambda attempt, keep: member.redraw(i, f"d{attempt}", keep),
+                refuse,
+            )
+
+        for i in range(len(rows)):
+            if not repeats_on_row(produced[member.name][i] for member in members):
                 continue
-            drawn = settle_row([member.cell(i, row) for member in members])
+            drawn = settle_row([cell(member, i) for member in members])
             for member, again in zip(members, drawn, strict=True):
                 if again is None:
                     continue
-                member.values[i] = again.value
+                produced[member.name][i] = again.value
                 if member.name in dates:
                     dates[member.name][i] = again.instant
-
-
-class _DistinctField:
-    """One field of a ``<distinct>`` inside a sequence, with what a row asks of it."""
-
-    def __init__(
-        self, spec: SequenceSpec, name: str, gen: Gen, values: list[str], applicable: int, run: _Run
-    ) -> None:
-        self.name = name
-        self.values = values
-        self._gen = gen
-        self._run = run
-        self._sequence = spec.name
-        self._id = f"{spec.name}.{name}"
-        self._missed = missing_text_of([gen])
-        self._firmness = distinct_shares.firmness_of_gen(gen, run)
-        pick = distinct_shares.pick_deck_of_gen(gen, self._id)
-        self._pick_at = distinct_shares.picks_of(pick, applicable, run)
-
-    def cell(self, i: int, row: int) -> RowCell[settled_cells.Drawn]:
-        """The cell at position ``i`` of the field, which is the row ``row`` of the run."""
-
-        def redraw(attempt: int, keep: bool) -> settled_cells.Drawn:
-            # The same names the streaming engine redraws under, so both engines land on the same
-            # replacement.
-            stream = f"{self._id}#d{attempt}"
-            draw = seekable.generator(self._run.config.seed, stream, row)
-            kept = distinct_shares.keeping_pick(self._gen, self._pick_at(i) if keep else None)
-            one: list[Instant] = []
-            value = one_value(kept, per_row.redraw(self._run, row, stream, draw), None, one)
-            return settled_cells.Drawn(value, instant=instants_mod.only(one))
-
-        def refuse(attempts: int) -> EngineError:
-            return EngineError(
-                f'<distinct> in sequence "{self._sequence}": could not find a value for '
-                f'field "{self.name}" different from the others after '
-                f"{attempts} attempts — its source likely has too few distinct values."
-            )
-
-        return RowCell(self.values[i], self._firmness, self._missed, redraw, refuse)
-
-
-class _UniqInfeasibleError(Exception):
-    """Raised by the arranger alone, so the retry can tell it from a real failure."""
-
-    def __init__(self, achievable: int) -> None:
-        super().__init__("uniq is infeasible")
-        self.achievable = achievable
-
-
-def _arrange_unique(
-    spec: SequenceSpec, produced, count: int, dates: dict[str, list[Instant]], ties: UniqBlocks
-) -> None:
-    fields = uniq_fields(spec)
-    columns = [produced[f.name] for f in fields]
-
-    # Already unique as drawn? Then there is nothing to rearrange, and moving values anyway
-    # would only make this engine disagree with the exact one, which checks the same thing
-    # first and leaves a passing draw untouched. Cheap enough to always ask: one pass, one set.
-    # NUL joins the tuple because a generated value cannot contain it, so no two different
-    # tuples can join into the same key.
-    seen: set[str] = set()
-    collided = False
-    for i in range(count):
-        key = "\0".join(c[i] if i < len(c) else "" for c in columns)
-        if key in seen:
-            collided = True
-            break
-        seen.add(key)
-    if not collided:
-        return
-
-    arranged = ties.arrange(columns)
-    if arranged.distinct < count:
-        raise _UniqInfeasibleError(arranged.distinct)
-    for i, f in enumerate(fields):
-        after = arranged.columns[i]
-        kept = dates.get(f.name)
-        if kept is not None:
-            # A date moves with the cell printed from it.
-            source = settled_cells.source_of(
-                produced[f.name].__getitem__, after.__getitem__, lambda: range(count)
-            )
-            dates[f.name] = [kept[source(row)] for row in range(count)]
-        produced[f.name] = after
 
 
 def _enforce_uniq(
@@ -2300,61 +2240,50 @@ def _enforce_uniq(
     run: _Run,
     dates: dict[str, list[Instant]],
 ) -> None:
-    """``uniq="true"``, and a fresh draw when the first one happened to be unarrangeable.
+    """``uniq="true"`` on the fields ``produced`` for ``rows``. A record that repeats draws its
+    numbers, dates and patterns again; what comes from a list moves between rows, so its shares are
+    untouched. Refuses before any output when that cannot give every row a record of its own.
 
-    The arranger may only rearrange what was drawn — that is what keeps ``percent=`` exact. But
-    when nothing pins the proportions, a lopsided draw is an accident of sampling rather than
-    something to protect, and refusing the whole run over it blames the value lists for a problem
-    they do not have: four values by eight values over twenty rows offers 32 combinations, and a
-    draw of a×7 a×6 a×3 a×4 tops out at nineteen.
-
-    So it draws again. This runs only where the previous behaviour failed, so no config that works
-    today shifts by a byte. When the columns come from an exact quota, a redraw returns the same
-    multiset in a different order and cannot help; that is detected after one attempt and reported
-    as what it is, rather than retried seven more times for nothing.
+    ``dates`` holds the dates behind the fields some date offset measures from, and follows them.
+    A field that reads a column trades only between the rows that agree on it. One that belongs to
+    its own row is not drawn again either: half of a ``row=`` link would leave the other half.
     """
-    count = len(rows)
-    # A field that reads a column belongs to the rows that agree on it, and drawn again it reads it
-    # on the rows of the record. One that belongs to its own row is not drawn again: half of a
-    # `row=` link would leave the other half, and a list walked from its start again is the same
-    # list.
-    ties = UniqBlocks.of_record(uniq_fields(spec), rows, _row_reader(columns, run.lists), produced)
-    again = replace(run, rows=rows)
-    try:
-        _arrange_unique(spec, produced, count, dates, ties)
-        return
-    except _UniqInfeasibleError:
-        pass
-
-    first_signature = _uniq_signature(spec, produced)
-    best = 0
-    for attempt in range(UNIQ_REDRAW_ATTEMPTS):
-        for c, f in enumerate(uniq_fields(spec)):
-            if ties.kept is not None and ties.kept[c]:
-                continue
-            made: list[Instant] | None = [] if f.name in dates else None
-            produced[f.name] = _column_values(f.gen, count, again, None, made)
-            if made is not None:
-                dates[f.name] = made
-        # The same value frequencies mean the draw is quota-fixed: every further attempt would
-        # produce this multiset again.
-        quota_fixed = attempt == 0 and _uniq_signature(spec, produced) == first_signature
-        try:
-            _arrange_unique(spec, produced, count, dates, ties)
-            return
-        except _UniqInfeasibleError as e:
-            best = max(best, e.achievable)
-            if quota_fixed:
-                raise EngineError(_uniq_quota_message(spec.name, count, e.achievable)) from None
-    raise EngineError(_uniq_redrawn_message(spec.name, count, best))
-
-
-def _uniq_signature(spec: SequenceSpec, produced) -> str:
-    """Per field, its value frequencies sorted — what changes when a draw is not quota-fixed."""
-    return "|".join(
-        ",".join(str(c) for c in sorted(uniq_lib.value_counts(produced[f.name])))
+    drawing = _drawing(run)
+    fields = [
+        group_members.record_field(spec.name, f.name, f.gen, rows, drawing)
         for f in uniq_fields(spec)
+    ]
+    drawn = [produced[f.name] for f in fields]
+    ties = UniqBlocks.of_record(uniq_fields(spec), rows, _row_reader(columns, run.lists), produced)
+    cells = group_members.record_cells(fields, drawn, ties.kept)
+    settled = settle_records(drawn, cells, lambda: ties)
+    if settled.distinct < len(rows):
+        free = any(cells.free(m, k) for m in range(len(fields)) for k in range(len(rows)))
+        message = _uniq_short_message if free else _uniq_quota_message
+        raise EngineError(message(spec.name, len(rows), settled.distinct))
+    for m, f in enumerate(fields):
+        produced[f.name] = settled.columns[m]
+        if f.name in dates:
+            dates[f.name] = _settled_dates(m, drawn[m], dates[f.name], settled, cells)
+
+
+def _settled_dates(
+    m: int, texts: list[str], dates: list[Instant], settled: Settled, cells: UniqCells
+) -> list[Instant]:
+    """The date a cell of field ``m`` was printed from goes where the cell went."""
+    places = range(len(texts))
+    redrawn = _redrawn_rows(m, places, settled, cells)
+    between, after = list(texts), list(dates)
+    for k, again in redrawn.items():
+        moved = isinstance(again, int)
+        between[k] = texts[again] if moved else again.value
+        after[k] = dates[again] if moved else again.instant
+    if not settled.moved:
+        return after
+    source = settled_cells.source_of(
+        between.__getitem__, settled.columns[m].__getitem__, lambda: places
     )
+    return [after[source(k)] for k in places]
 
 
 def _uniq_quota_message(name: str | None, requested: int, achievable: int) -> str:
@@ -2368,13 +2297,12 @@ def _uniq_quota_message(name: str | None, requested: int, achievable: int) -> st
     )
 
 
-def _uniq_redrawn_message(name: str | None, requested: int, achievable: int) -> str:
-    """Nothing pinned the draw, and redrawing still could not get there."""
+def _uniq_short_message(name: str | None, requested: int, achievable: int) -> str:
+    """Some field may be drawn again, and even so there are fewer records than rows."""
     return (
-        f'uniq: sequence "{name}" cannot produce {requested} unique combinations — '
-        f"{UNIQ_REDRAW_ATTEMPTS} independent draws each topped out around {achievable} distinct "
-        "rows. Its fields do not hold enough distinct values between them. Add more values to a "
-        "field (more distinct names, wider ranges…) or lower the count."
+        f'uniq: sequence "{name}" cannot produce {requested} unique combinations — its fields '
+        f"allow about {achievable}. Add more values to a field (more distinct names, wider "
+        "ranges…) or lower the count."
     )
 
 
@@ -2408,9 +2336,35 @@ def _group_settler(config: Config, columns, lists, instants, count: int, run: _R
             _enforce_env_distinct(config, columns, lists, instants, count, run, distinct)
         if uniq:
             pending["uniq"] = [g for g in pending["uniq"] if last_of(g) >= index]
-            _enforce_env_uniq(config, columns, lists, instants, count, uniq)
+            _enforce_env_uniq(config, columns, lists, instants, count, run, uniq)
 
     return settle
+
+
+def _built_members(
+    config: Config, group: list[str], columns, run: _Run, whole_run: Collection[str]
+) -> list[group_members.GroupMember]:
+    """The members of a group on finished columns, each with the shares it was dealt over them.
+    ``whole_run`` names the columns dealt over the whole run, as a member of a ``<uniq>`` is."""
+
+    def picks_of_member(spec: SequenceSpec) -> group_members.Picks:
+        # The number of each row among the rows the column has.
+        places: list[int] = []
+        filled = 0
+        for value in columns[spec.name]:
+            places.append(filled)
+            filled += value is not None
+        own = replace(run, whole_run=True) if spec.name in whole_run else run
+        pick_of = distinct_shares.picks_of(distinct_shares.pick_deck_of(spec), filled, own)
+        return lambda row: pick_of(places[row])
+
+    return group_members.group_members(
+        group,
+        {spec.name: spec for spec in config.sequences},
+        lambda name: columns[name].__getitem__ if name in columns else None,
+        _drawing(run),
+        picks_of_member,
+    )
 
 
 def _enforce_env_distinct(
@@ -2427,95 +2381,63 @@ def _enforce_env_distinct(
     The same idea as ``<distinct>`` inside one compound, one level up. Members dealt from decks
     were dealt together already; a row that still repeats a value is settled by ``settle_row``.
     """
-    by_name = {spec.name: spec for spec in config.sequences}
     in_uniq = {name for group in config.env_uniq_groups for name in group}
 
-    for group in groups:
-        fellows = [by_name[name] for name in group if name in by_name]
-        read = distinct_shares.read_by_fellows(fellows, config.inject)
-        # Settled in copies that replace the columns once the whole group is done: a redraw may
-        # ask about a fellow member (`missing_when=`), and it reads that one as it was drawn.
-        members = [
-            _DistinctMember(
-                by_name[name],
-                columns[name],
-                name in read,
-                replace(run, whole_run=True) if name in in_uniq else run,
-            )
-            for name in _scalar_members(group, by_name, columns)
-        ]
-        if len(members) < 2:
-            continue
-        for i in range(count):
-            if not repeats_on_row(member.values[i] for member in members):
-                continue
-            for member, again in zip(
-                members, settle_row([member.cell(i) for member in members]), strict=True
-            ):
-                if again is not None:
-                    member.values[i] = again.value
-                    member.redrawn[i] = again
-        for member in members:
-            name = member.name
-            columns[name] = member.values
-            if name in lists:
-                lists[name] = settled_cells.redrawn_items(
-                    lists[name], member.values.__getitem__, member.redrawn.get
-                )
-            if name in instants:
-                kept = list(instants[name])
-                for row, drawn in member.redrawn.items():
-                    kept[row] = drawn.instant
-                instants[name] = kept
-
-
-class _DistinctMember:
-    """One sequence of a ``<distinct>`` around sequences, with what a row asks of it."""
-
-    def __init__(self, spec: SequenceSpec, column: list[str | None], read: bool, run: _Run) -> None:
-        self.name = spec.name or ""
-        self.values = list(column)
-        #: Each row drawn again.
-        self.redrawn: dict[int, settled_cells.Drawn] = {}
-        self._spec = spec
-        self._run = run
-        self._missed = missing_text_of(cell_gens(spec))
-        self._firmness = distinct_shares.firmness_of(spec, read, run)
-        # The number of each row among the rows the member has.
-        filled = 0
-        self._places: list[int] = []
-        for value in column:
-            self._places.append(-1 if value is None else filled)
-            filled += value is not None
-        pick = distinct_shares.pick_deck_of(spec)
-        self._pick_of = distinct_shares.picks_of(pick, filled, run)
-
-    def cell(self, i: int) -> RowCell[settled_cells.Drawn]:
-        place = self._places[i]
-        pick = None if place < 0 else self._pick_of(place)
-
-        def subject(name: str) -> str:
-            read = self._run.value_at
-            return (None if read is None else read(name, i)) or ""
-
-        def redraw(attempt: int, keep: bool) -> settled_cells.Drawn:
-            # Named for the sequence and the attempt, exactly as the streaming engine names it, so
-            # the replacement is the same value on both engines.
-            stream = f"{self.name}#ed{attempt}"
-            draw = seekable.generator(self._run.config.seed, stream, i)
-            one_row = per_row.redraw(self._run, i, stream, draw)
-            return one_scalar(self._spec, one_row, pick if keep else None)
-
+    def cell(member: group_members.GroupMember, value: str, i: int) -> RowCell[settled_cells.Drawn]:
         def refuse(attempts: int) -> EngineError:
             return EngineError(
                 "<distinct> across sequences: could not find a value for sequence "
-                f'"{self.name}" different from the others after {attempts} attempts '
+                f'"{member.name}" different from the others after {attempts} attempts '
                 "— its source likely has too few distinct values."
             )
 
-        # None on a row the member's parent filtered out: nothing to settle there.
-        firmness = self._firmness(distinct_shares.RowChoice(pick, subject))
-        return RowCell(self.values[i] or "", firmness, self._missed, redraw, refuse)
+        return RowCell(
+            value,
+            member.firmness_at(i),
+            member.missed,
+            lambda attempt, keep: member.redraw(i, f"ed{attempt}", keep),
+            refuse,
+        )
+
+    for group in groups:
+        members = _built_members(config, group, columns, run, in_uniq)
+        if len(members) < 2:
+            continue
+        # Settled in copies that replace the columns once the whole group is done: a redraw may
+        # ask about a fellow member (`missing_when=`), and it reads that one as it was drawn.
+        after = [list(columns[member.name]) for member in members]
+        redrawn: list[dict[int, settled_cells.Drawn]] = [{} for _ in members]
+        for i in range(count):
+            # None on a row the member's parent filtered out: nothing to settle there.
+            values = [column[i] for column in after]
+            if not repeats_on_row(values):
+                continue
+            drawn = settle_row(
+                [cell(member, v or "", i) for member, v in zip(members, values, strict=True)]
+            )
+            for m, again in enumerate(drawn):
+                if again is not None:
+                    after[m][i] = again.value
+                    redrawn[m][i] = again
+        for member, column, drawn_again in zip(members, after, redrawn, strict=True):
+            columns[member.name] = column
+            _follow_redraws(member.name, column, drawn_again, lists, instants)
+
+
+def _follow_redraws(
+    name: str,
+    column: list[str | None],
+    redrawn: Mapping[int, settled_cells.Drawn | int],
+    lists: dict[str, Callable[[int], list[str]]],
+    instants: dict[str, list[Instant]],
+) -> None:
+    """What stands beside the cells of a member once some were drawn again, by ``redrawn``: the new
+    draw, or the row whose cell was put there."""
+    if name in lists:
+        lists[name] = settled_cells.redrawn_items(lists[name], column.__getitem__, redrawn.get)
+    if name in instants:
+        dates = settled_cells.redrawn_instants(instants[name].__getitem__, redrawn.get)
+        instants[name] = [dates(row) for row in range(len(column))]
 
 
 def _filled(column: list[str | None], rows: list[int]) -> Callable[[int], bool] | None:
@@ -2531,48 +2453,71 @@ def _enforce_env_uniq(
     lists: dict[str, Callable[[int], list[str]]],
     instants: dict[str, list[Instant]],
     count: int,
+    run: _Run,
     groups: list[list[str]],
 ) -> None:
     """Env-level ``<uniq>``: the tuple of the wrapped sequences is unique across the run.
 
-    The values are already drawn, so this rearranges rather than redraws — each column keeps the
-    multiset it produced and only the pairings change. That is what keeps a weighted member's
-    proportions intact while the combinations become distinct.
+    A row that repeats draws its numbers, dates and patterns again (``uniq_redraw.py``): they hold
+    no share, so nothing is lost with the old value. A list is never drawn again. Its values MOVE
+    between rows, so the column keeps its multiset and every declared percentage stays exactly what
+    it was.
     """
     by_name = {spec.name: spec for spec in config.sequences}
 
     for group in groups:
-        members = _scalar_members(group, by_name, columns)
+        members = _built_members(config, group, columns, run, group)
         if len(members) < 2:
             continue
+        names = [member.name for member in members]
         # Only a row where every member is blank holds no record. One blank beside a value is a
         # record like any other, and may not repeat.
-        rows = [i for i in range(count) if any(columns[name][i] is not None for name in members)]
+        rows = [i for i in range(count) if any(columns[name][i] is not None for name in names)]
         if not rows:
             continue
 
-        label = " × ".join(members)
         # What each member answers to in its row, and so which rows may trade with which. A member
         # that another one reads is held back too: the blocks were cut by its values.
         read = _row_reader(columns, lists)
-        ties = ties_of_group(members, by_name, config.inject, read.is_column)
-        filled = [_filled(columns[name], rows) for name in members]
-        arranged = UniqBlocks.cut(rows, *group_keys(ties, read, filled)).arrange(
-            [[columns[name][i] or "" for i in rows] for name in members]
+        ties = ties_of_group(names, by_name, config.inject, read.is_column)
+        filled = [_filled(columns[name], rows) for name in names]
+        cells = group_members.uniq_cells(members, rows)
+        settled = settle_records(
+            [[columns[name][i] or "" for i in rows] for name in names],
+            cells,
+            lambda rows=rows, ties=ties, read=read, filled=filled: UniqBlocks.cut(
+                rows, *group_keys(ties, read, filled)
+            ),
         )
-        if arranged.distinct < len(rows):
-            raise EngineError(_uniq_group_message(label, len(rows), arranged.distinct))
+        if settled.distinct < len(rows):
+            label = " × ".join(names)
+            raise EngineError(_uniq_group_message(label, len(rows), settled.distinct))
 
-        for m, name in enumerate(members):
+        # A member is replaced once all of them are drawn again: a redraw reads the columns as they
+        # were.
+        redrawn = [
+            _redrawn_rows(m, rows, settled, cells) if name in lists or name in instants else {}
+            for m, name in enumerate(names)
+        ]
+        for m, name in enumerate(names):
             before = columns[name]
             after = list(before)
-            for row, value in zip(rows, arranged.columns[m], strict=True):
+            for row, value in zip(rows, settled.columns[m], strict=True):
                 if before[row] is not None:
                     after[row] = value
             columns[name] = after
-            # What stands beside a cell moves with it.
+            if name not in lists and name not in instants:
+                continue
+            # The cells move after they were drawn again, so what they were is told by the texts of
+            # then.
+            between = list(before)
+            for row, again in redrawn[m].items():
+                between[row] = before[again] if isinstance(again, int) else again.value
+            _follow_redraws(name, between, redrawn[m], lists, instants)
+            if not settled.moved:
+                continue
             source = settled_cells.source_of(
-                before.__getitem__, after.__getitem__, lambda rows=rows: rows
+                between.__getitem__, after.__getitem__, lambda rows=rows: rows
             )
             items = lists.get(name)
             if items is not None:
@@ -2580,6 +2525,22 @@ def _enforce_env_uniq(
             kept = instants.get(name)
             if kept is not None:
                 instants[name] = [kept[source(row)] for row in range(count)]
+
+
+def _redrawn_rows(
+    m: int, rows: Sequence[int], settled: Settled, cells: UniqCells
+) -> dict[int, settled_cells.Drawn | int]:
+    """The cells of member ``m`` that are not the ones first drawn, by row: the new draw, or the
+    row whose cell was put there."""
+    out: dict[int, settled_cells.Drawn | int] = {}
+    for k in settled.drawn:
+        origin = settled.origin(m, k)
+        again = cells.redraw(m, *origin) if origin.attempt else None
+        if again is not None:
+            out[rows[k]] = again
+        elif origin.k != k:
+            out[rows[k]] = rows[origin.k]
+    return out
 
 
 def _static_capacity(spec: SequenceSpec) -> int | None:
@@ -2663,16 +2624,6 @@ def _uniq_group_message(label: str, need: int, available: int) -> str:
         f"these sequences allow at most {available} distinct rows. Add more values to a member "
         "(more distinct names, wider ranges…) or lower the count."
     )
-
-
-def _scalar_members(group: list[str], by_name, columns) -> list[str]:
-    """The members of a group that are single-valued sequences and were actually built."""
-    out = []
-    for name in group:
-        spec = by_name.get(name)
-        if spec is not None and is_scalar_spec(spec) and name in columns:
-            out.append(name)
-    return out
 
 
 def one_value(

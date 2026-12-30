@@ -180,7 +180,7 @@ public static class ParallelWrite
     /// <param name="packsFor">
     /// Builds a fresh <see cref="DataPacks"/> for a worker — see the note about caches above.
     /// </param>
-    public static void WriteFile(
+    internal static void WriteFile(
         Config config,
         Func<DataPacks> packsFor,
         long nowMillis,
@@ -191,7 +191,7 @@ public static class ParallelWrite
         Progress? onProgress = null,
         bool exactUniq = false,
         bool named = false,
-        IReadOnlyDictionary<string, Dictionary<int, List<string>>>? given = null)
+        IReadOnlyDictionary<string, ExactUniq.Arrangement>? given = null)
     {
         using Output.AtomicFile file = Output.AtomicFile.Open(target);
         // No byte-order mark: the output is data another program reads, and a single thread
@@ -221,7 +221,7 @@ public static class ParallelWrite
     /// writes the run on one thread instead finds <paramref name="output"/> untouched.
     /// </para>
     /// </remarks>
-    public static void WriteTo(
+    internal static void WriteTo(
         Config config,
         Func<DataPacks> packsFor,
         long nowMillis,
@@ -232,14 +232,14 @@ public static class ParallelWrite
         Progress? onProgress = null,
         bool exactUniq = false,
         bool named = false,
-        IReadOnlyDictionary<string, Dictionary<int, List<string>>>? given = null)
+        IReadOnlyDictionary<string, ExactUniq.Arrangement>? given = null)
     {
         // Can the uniq groups cover the count at all? Asked here as Engines.Run asks it for one
         // thread, because this path never goes through there. Without it a group that cannot
         // produce a billion distinct rows was not refused in milliseconds: the arrangement below
         // went looking for them, and filled the disk with fingerprint piles first.
         MemoryEngine.CheckEnvUniqCapacity(config, count);
-        IReadOnlyDictionary<string, Dictionary<int, List<string>>> uniqPlan =
+        IReadOnlyDictionary<string, ExactUniq.Arrangement> uniqPlan =
             PlanUniq(config, packsFor, nowMillis, baseDir, onProgress, exactUniq, named, given);
         // Seams on http batch boundaries, so no batch is fetched by two workers.
         BlockPlan plan = PlanBlocks(count, workers, Tdcv2.Generators.HttpColumn.Alignment(config));
@@ -303,7 +303,7 @@ public static class ParallelWrite
     /// test that proves the workers actually OBEY it: told something false, the run has to come
     /// out different, or the arrangement was never used.
     /// </remarks>
-    private static IReadOnlyDictionary<string, Dictionary<int, List<string>>> PlanUniq(
+    private static IReadOnlyDictionary<string, ExactUniq.Arrangement> PlanUniq(
         Config config,
         Func<DataPacks> packsFor,
         long nowMillis,
@@ -311,12 +311,12 @@ public static class ParallelWrite
         Progress? onProgress,
         bool exactUniq,
         bool named,
-        IReadOnlyDictionary<string, Dictionary<int, List<string>>>? given)
+        IReadOnlyDictionary<string, ExactUniq.Arrangement>? given)
     {
-        var uniqPlan = new Dictionary<string, Dictionary<int, List<string>>>(StringComparer.Ordinal);
+        var uniqPlan = new Dictionary<string, ExactUniq.Arrangement>(StringComparer.Ordinal);
         if (given is not null)
         {
-            foreach (KeyValuePair<string, Dictionary<int, List<string>>> entry in given)
+            foreach (KeyValuePair<string, ExactUniq.Arrangement> entry in given)
             {
                 uniqPlan[entry.Key] = entry.Value;
             }
@@ -327,7 +327,7 @@ public static class ParallelWrite
             {
                 StreamEngine.PlanUniq(
                     config, packsFor(), nowMillis, baseDir, exactUniq, onProgress,
-                    (label, moved) => uniqPlan[label] = moved);
+                    (label, settled) => uniqPlan[label] = settled);
             }
             catch (ExactUniq.RepairNeeded e)
             {
@@ -352,7 +352,7 @@ public static class ParallelWrite
         long nowMillis,
         string? baseDir,
         bool exactUniq,
-        IReadOnlyDictionary<string, Dictionary<int, List<string>>> uniqPlan,
+        IReadOnlyDictionary<string, ExactUniq.Arrangement> uniqPlan,
         BlockPlan plan,
         int count,
         int stride,

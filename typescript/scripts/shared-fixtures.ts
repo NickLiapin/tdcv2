@@ -36,11 +36,10 @@ export const ENGINES = [2, 3] as const satisfies readonly NonNullable<TdcOptions
 
 /**
  * Configs whose engines arrange a `<uniq>` group differently, both correctly — named, not
- * inferred, so a new difference cannot hide among them. The in-memory engine settles the group
- * over the whole table; the disk engines repair only the rows that need it. Every column keeps
- * the multiset it was dealt and every tuple stays distinct either way. `engines.json` pins the
- * first three line for line; the last two are invisible there because their default engine is
- * 2, so engine 1 is never asked.
+ * inferred, so a new difference cannot hide among them. A row that repeats and has a number, a
+ * date or a pattern draws it again, alike on every engine. Where values have to MOVE between rows,
+ * the in-memory engine arranges the whole table and the disk engines only the rows that need it.
+ * Every column keeps the multiset it was dealt and every tuple stays distinct either way.
  *
  * Since every share is dealt from a deck, no exact share layout differs between the engines any
  * more, so nothing but a uniq group belongs here. A uniq member is dealt over its whole
@@ -50,25 +49,11 @@ export const ARRANGED_DIFFERENTLY: ReadonlySet<string> = new Set([
   'uniq-distinct/a-uniq-group-a-switch-cuts-into-blocks',
   'uniq-distinct/the-block-order-is-the-order-the-subjects-appear',
   'uniq-distinct/a-switched-mix-inside-a-uniq-group',
-  'uniq-distinct/a-plain-pack-is-laid-out-not-picked',
   'uniq-distinct/a-parent-child-in-a-uniq-group-keeps-to-its-rows',
-  'uniq-distinct/a-group-with-a-blank-member-takes-a-value-from-the-other-rows',
-  'list-columns/a-list-in-a-uniq-group',
-  'draws/a-switch-in-uniq-on-a-column-with-blanks',
-  'draws/a-pack-address-from-a-column-in-uniq',
   'draws/uniq-group-under-a-condition-on-a-counter',
-  'draws/uniq-group-under-a-condition-on-a-member',
-  'draws/uniq-group-dealt-over-six-subjects',
-  'draws/a-case-that-reads-its-row-in-uniq',
-  'draws/uniq-group-around-a-column-that-hardly-repeats',
-  'draws/uniq-group-keeps-a-number-on-the-row-it-was-drawn-around',
-  'group-rows/a-uniq-member-under-a-fellow-member-memory',
-  'group-rows/a-uniq-member-under-a-fellow-member-disk',
-  'group-rows/a-bare-parent-over-an-empty-uniq-member-memory',
-  'group-rows/a-bare-parent-over-an-empty-uniq-member-disk',
-  'uniq-distinct/a-blank-from-parent-counts-in-a-uniq-group',
-  'uniq-distinct/a-blank-from-a-switch-counts-in-a-uniq-group',
-  'uniq-distinct/a-blank-from-if-on-a-fellow-counts-in-a-uniq-group',
+  'uniq-redraw/a-switch-keeps-its-subject',
+  'uniq-redraw/a-flagged-number-stays',
+  'uniq-redraw/a-length-inside-a-case-keeps-its-share',
 ]);
 
 /** One case, as much of it as running the case needs. */

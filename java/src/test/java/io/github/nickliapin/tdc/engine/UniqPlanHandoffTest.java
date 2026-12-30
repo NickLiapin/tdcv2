@@ -39,7 +39,10 @@ class UniqPlanHandoffTest {
       "<tdc><env count=\"400\" seed=\"pu\" local=\"en\"><uniq>"
           + "<sequence name=\"A\"><gen type=\"text\" value=\"a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t\"/></sequence>"
           + "<sequence name=\"B\"><gen type=\"number\" value=\"1..40\"/></sequence>"
-          + "</uniq></env><block><line><data>${{A}}-${{B}}</data></line></block></tdc>";
+          + "</uniq><uniq>"
+          + "<sequence name=\"C\"><gen type=\"text\" value=\"a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t\"/></sequence>"
+          + "<sequence name=\"D\"><gen type=\"text\" value=\"0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39\"/></sequence>"
+          + "</uniq></env><block><line><data>${{A}}-${{B}} ${{C}}-${{D}}</data></line></block></tdc>";
 
   private static final long NOW = 1_776_945_600_000L;
   private static final int WORKERS = 4;
@@ -55,9 +58,11 @@ class UniqPlanHandoffTest {
 
       Config config = ConfigBuilder.build(TdcParserFacade.parse(CONFIG).tree());
       DataPacks packs = DataPacks.bundled();
-      Map<String, Map<Integer, List<String>>> plan = new LinkedHashMap<>();
+      Map<String, ExactUniq.Arrangement> plan = new LinkedHashMap<>();
       StreamEngine.planUniq(config, packs, NOW, null, true, null, plan::put);
-      assertFalse(plan.isEmpty(), "an env-level <uniq> group must produce an arrangement");
+      // One group draws its numbers again, the other can only trade its words.
+      assertFalse(plan.get("A × B").drawn().isEmpty(), "a repeated number is drawn again");
+      assertFalse(plan.get("C × D").moved().isEmpty(), "a repeated pair of words trades one");
 
       Path many = dir.resolve("many.txt");
       Parallel.writeFile(
@@ -67,20 +72,9 @@ class UniqPlanHandoffTest {
           Files.readAllBytes(many),
           "four workers wrote different bytes than one");
 
-      // The same run told something false: every moved row sent to one tuple, which cannot be
-      // what the honest analysis produced.
-      Map<String, Map<Integer, List<String>>> forged = new LinkedHashMap<>();
-      for (Map.Entry<String, Map<Integer, List<String>>> entry : plan.entrySet()) {
-        Map<Integer, List<String>> moved = new LinkedHashMap<>();
-        for (Integer row : entry.getValue().keySet()) {
-          List<String> tuple = new ArrayList<>();
-          tuple.add("zzz");
-          tuple.add("1");
-          moved.put(row, tuple);
-        }
-        forged.put(entry.getKey(), moved);
-      }
-      assertNotNull(forged);
+      // The same run told something false: a record the honest analysis cannot have produced.
+      Map<String, ExactUniq.Arrangement> forged = new LinkedHashMap<>(plan);
+      forged.put("A × B", new ExactUniq.Arrangement(Map.of(), Map.of(0, List.of("zzz", "1"))));
 
       Path wrong = dir.resolve("wrong.txt");
       Parallel.writeFile(

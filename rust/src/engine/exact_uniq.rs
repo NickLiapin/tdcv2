@@ -21,7 +21,7 @@
 //! A pool too tight to solve hands the config back to the in-memory engine
 //! rather than shipping data that is nearly unique.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -31,6 +31,7 @@ use crate::distribution::deck::{self, Deck};
 use crate::engine::{invalid, EngineError, EngineResult};
 use crate::sequence::uniq;
 use crate::sequence::uniq_blocks::RowKey;
+use crate::sequence::uniq_redraw::{redraw_repeats, redrawn_cell_at, Redraws, UniqCells};
 
 /// Separates a tuple's columns. Control characters cannot appear in a generated
 /// value.
@@ -73,6 +74,12 @@ impl Membership for BTreeSet<String> {
     }
 }
 
+impl Membership for HashSet<String> {
+    fn has(&mut self, key: &str) -> bool {
+        self.contains(key)
+    }
+}
+
 impl Membership for fingerprint::Ledger {
     fn has(&mut self, key: &str) -> bool {
         fingerprint::Ledger::has(self, key)
@@ -88,6 +95,14 @@ impl Membership for fingerprint::Ledger {
 /// as permissive as they were.
 fn max_repair_rows_for(count: i32) -> usize {
     (count as usize / 1000).max(20_000)
+}
+
+/// How many colliding rows may be drawn again, for a run of `count`.
+///
+/// A row drawn again ([`uniq_redraw`](crate::sequence::uniq_redraw)) costs a few draws and one
+/// number to remember, against the nine rows held as tuples that a rearranged one needs.
+fn max_redrawn_rows_for(count: i32) -> usize {
+    (count as usize / 50).max(200_000)
 }
 
 /// Rows past which the in-memory engine is NOT a fallback: past this it cannot
@@ -171,6 +186,15 @@ pub type Source<'a> = Box<dyn Fn(i32) -> String + 'a>;
 /// The rows the repair moved, and the values they hold now — one per column.
 pub type Overrides = BTreeMap<i32, Vec<String>>;
 
+/// How a uniq group was settled, by row.
+#[derive(Debug, Default)]
+pub struct Arrangement {
+    /// The attempt whose draws the free cells of a row hold.
+    pub drawn: HashMap<usize, usize>,
+    /// The values of a row that traded; they stand over what it drew.
+    pub moved: Overrides,
+}
+
 /// Build the uniq columns with exact shares, and make sure the tuples really are
 /// distinct.
 pub fn arrange(
@@ -227,7 +251,7 @@ pub fn arrange(
             .iter()
             .map(|r| Box::new(move |row: i32| r.value_at(row)) as Source<'_>)
             .collect();
-        repair(&sources, count, label, tmp_dir, None, on_progress)?
+        repair(&sources, count, label, tmp_dir, None, on_progress, None)?.moved
     };
     for (row, values) in &overrides {
         for (j, resolver) in resolvers.iter_mut().enumerate() {
@@ -248,7 +272,8 @@ fn named(fields: &[Field], resolvers: Vec<Resolver>) -> Vec<(String, Resolver)> 
 /// the pool, so every column ends the pass with the multiset it started with.
 ///
 /// `blocks` names which rows may trade values with each other. `None` means one
-/// block holding everything, which is the ordinary case.
+/// block holding everything, which is the ordinary case. `cells` are the cells of
+/// the columns, by row, when some may be drawn again; then only the others move.
 pub fn repair(
     sources: &[Source<'_>],
     count: i32,
@@ -256,8 +281,18 @@ pub fn repair(
     tmp_dir: &Path,
     blocks: Option<&Blocks<'_>>,
     on_progress: crate::engine::Watch<'_>,
-) -> EngineResult<Overrides> {
-    repair_with_buckets(sources, count, label, tmp_dir, blocks, on_progress, 0)
+    cells: Option<&dyn UniqCells>,
+) -> EngineResult<Arrangement> {
+    repair_with_buckets(
+        sources,
+        count,
+        label,
+        tmp_dir,
+        blocks,
+        on_progress,
+        cells,
+        0,
+    )
 }
 
 /// The same, with the pile count named instead of worked out from `count`.
@@ -267,6 +302,7 @@ pub fn repair(
 /// on-disk duplicate hunt, the part engine 3 leans on for exactly the runs nobody can hold in
 /// memory, with no test at all in this port. The reference has carried the same knob for the same
 /// reason since the carrier was written.
+#[allow(clippy::too_many_arguments)]
 pub fn repair_with_buckets(
     sources: &[Source<'_>],
     count: i32,
@@ -274,13 +310,16 @@ pub fn repair_with_buckets(
     tmp_dir: &Path,
     blocks: Option<&Blocks<'_>>,
     on_progress: crate::engine::Watch<'_>,
+    cells: Option<&dyn UniqCells>,
     fingerprint_buckets: usize,
-) -> EngineResult<Overrides> {
+) -> EngineResult<Arrangement> {
     // How the duplicates are hunted: by fingerprint on a large run, by tuple
     // text on a small one. The carrier is all that differs — the rows found are
     // the same either way, because a matching fingerprint is verified against
     // the true tuples before it is believed.
     let mut report = RepairReport::new(on_progress);
+    let cap = max_repair_rows_for(count);
+    let drawn_cap = cells.map_or(cap, |_| max_redrawn_rows_for(count));
     let scan = fingerprint_scan(
         sources,
         count,
@@ -288,37 +327,88 @@ pub fn repair_with_buckets(
         on_progress,
         &mut report,
         fingerprint_buckets,
+        drawn_cap,
     )?;
 
-    let mut excess: Vec<i32> = Vec::new();
+    let mut repeated: Vec<usize> = Vec::new();
     match &scan {
-        Some(found) => excess.extend(found.excess.iter().copied()),
+        Some(found) => repeated.extend(found.excess.iter().map(|row| *row as usize)),
         None => {
             // Keep the first row of every colliding group; the rest have to move.
             for group in duplicate_groups(sources, count, tmp_dir)? {
-                excess.extend(group.into_iter().skip(1));
+                repeated.extend(group.into_iter().skip(1).map(|row| row as usize));
             }
         }
     }
 
-    if excess.is_empty() {
-        if let Some(found) = &scan {
-            found.drop_files();
-        }
-        return Ok(Overrides::new());
+    if repeated.is_empty() {
+        return Ok(Arrangement::default());
     }
-    let cap = max_repair_rows_for(count);
-    if excess.len() > cap {
-        if let Some(found) = &scan {
-            found.drop_files();
-        }
+    if repeated.len() > drawn_cap {
         // The fingerprint path stops counting once it is past the cap, so its
         // figure is a floor. Said as a floor; everywhere else it is exact.
         let partial = scan.as_ref().is_some_and(|found| found.partial);
-        let named = if partial { cap } else { excess.len() };
+        let named = if partial { drawn_cap } else { repeated.len() };
         return Err(repair_needed_at_least(named, label, partial));
     }
-    excess.sort_unstable();
+    repeated.sort_unstable();
+
+    // A row with a cell that may be drawn again needs no other row: its record is asked for until
+    // it is new, which is told by the records as they were drawn — the fingerprints on a large run.
+    let Redraws { drawn, left, tight } = match cells {
+        None => Redraws {
+            left: repeated,
+            ..Redraws::default()
+        },
+        Some(cells) => {
+            let mut records: Option<Box<dyn Membership>> = None;
+            redraw_repeats(&repeated, sources.len(), cells, |key| {
+                let records = match &mut records {
+                    Some(records) => records,
+                    none => none.insert(match &scan {
+                        Some(found) => Box::new(found.ledger(HashSet::new())?),
+                        None => Box::new(
+                            (0..count)
+                                .map(|row| key_at(sources, row))
+                                .collect::<HashSet<String>>(),
+                        ),
+                    }),
+                };
+                Ok(records.has(key))
+            })?
+        }
+    };
+    if tight || left.len() > cap {
+        return Err(repair_needed(left.len(), label));
+    }
+    if left.is_empty() {
+        report.finish();
+        let moved = Overrides::new();
+        return Ok(Arrangement { drawn, moved });
+    }
+    let excess: Vec<i32> = left.into_iter().map(|row| row as i32).collect();
+
+    // The columns with those cells drawn again. Each of them was drawn once already, to be compared,
+    // so there is no failure left to meet here.
+    let again = |m: usize, row: i32| {
+        let cell = redrawn_cell_at(cells?, m, &drawn, row as usize);
+        cell.ok().flatten().map(|cell| cell.value)
+    };
+    let again = &again;
+    let settled: Vec<Source<'_>> = sources
+        .iter()
+        .enumerate()
+        .map(|(m, source)| {
+            Box::new(move |row: i32| again(m, row).unwrap_or_else(|| source(row))) as Source<'_>
+        })
+        .collect();
+    let run = Run {
+        sources: &settled,
+        count,
+        drawn: &drawn,
+        blocks,
+        scan: &scan,
+    };
 
     // The colliding rows on their own often lack the variety to move — a lone
     // duplicate can only re-form the tuple it already has. So the pool takes in
@@ -363,8 +453,8 @@ pub fn repair_with_buckets(
         }
     }
 
-    let mut settled = settle(sources, count, &in_pool, blocks, None, &scan, &mut report);
-    if let (Ok(None), Some(Blocks { block_of, each })) = (&settled, blocks) {
+    let mut moved = run.settle(&in_pool, None, &mut report)?;
+    if let (None, Some(Blocks { block_of, each })) = (&moved, blocks) {
         if each.is_some() {
             // The rows of a block have nothing left to trade, and a column may ask less than the
             // block does: its value may come from any row of its class. Every row is looked at when
@@ -378,70 +468,113 @@ pub fn repair_with_buckets(
                 .take(donor_target)
                 .collect();
             in_pool.extend(outside);
-            settled = settle(sources, count, &in_pool, blocks, *each, &scan, &mut report);
+            moved = run.settle(&in_pool, *each, &mut report)?;
         }
     }
-    if let Some(found) = &scan {
-        found.drop_files();
-    }
-    let Some(overrides) = settled? else {
+    let Some(moved) = moved else {
         return Err(repair_needed(excess.len(), label));
     };
     report.finish();
-    Ok(overrides)
+    drop(settled);
+    Ok(Arrangement { drawn, moved })
 }
 
-/// The new values of the pool's rows, or `None` when no arrangement was found: block by block, or
-/// across them when `each` says how far a column may go.
-fn settle(
-    sources: &[Source<'_>],
+/// A run whose last repeats are to trade values.
+struct Run<'a, 's> {
+    /// The columns, the cells drawn again in their places.
+    sources: &'a [Source<'s>],
     count: i32,
-    in_pool: &BTreeSet<i32>,
-    blocks: Option<&Blocks<'_>>,
-    each: Option<&[Option<RowKey<'_>>]>,
-    scan: &Option<FingerprintScan>,
-    report: &mut RepairReport<'_>,
-) -> EngineResult<Option<Overrides>> {
-    let rows: Vec<usize> = in_pool.iter().map(|row| *row as usize).collect();
-    report.step(rows.len());
-    let pool_columns: Vec<Vec<String>> = sources
-        .iter()
-        .map(|source| in_pool.iter().map(|row| source(*row)).collect())
-        .collect();
+    /// The rows some cell of which was drawn again.
+    drawn: &'a HashMap<usize, usize>,
+    blocks: Option<&'a Blocks<'a>>,
+    scan: &'a Option<FingerprintScan>,
+}
 
-    // "Is this tuple taken?" — answered one of two ways.
-    //
-    // Large run: no structure at all. The sorted fingerprint piles on disk ARE
-    // the ledger, and a query is a binary search. Small run: derive every row's
-    // tuple once more and hold the ones inside the pool's value space in an
-    // exact set, exactly as before.
-    let mut taken: Box<dyn Membership> = match scan {
-        Some(found) => {
-            let moving: HashSet<usize> = rows.iter().copied().collect();
-            Box::new(
-                fingerprint::Ledger::open(&found.sorted_paths, moving).map_err(|e| {
-                    EngineError::Unsupported(format!("uniq fingerprint ledger: {e}"))
-                })?,
-            )
-        }
-        None => Box::new(taken_outside(sources, count, in_pool, &pool_columns)),
-    };
-    let pool = PoolRows {
-        rows: &rows,
-        block_of: blocks.map(|blocks| blocks.block_of),
-    };
-    let arranged = match each {
-        None => arrange_each_block(&pool_columns, &pool, taken.as_mut(), report),
-        Some(each) => arrange_across_blocks(&pool_columns, &pool, each, taken.as_mut(), report),
-    };
-    Ok(arranged.map(|columns| {
-        let record = |m: usize| columns.iter().map(|column| column[m].clone()).collect();
-        in_pool
+impl Run<'_, '_> {
+    /// The new values of the pool's rows, or `None` when no arrangement was found: block by block,
+    /// or across them when `each` says how far a column may go.
+    fn settle(
+        &self,
+        in_pool: &BTreeSet<i32>,
+        each: Option<&[Option<RowKey<'_>>]>,
+        report: &mut RepairReport<'_>,
+    ) -> EngineResult<Option<Overrides>> {
+        let rows: Vec<usize> = in_pool.iter().map(|row| *row as usize).collect();
+        report.step(rows.len());
+        let pool_columns: Vec<Vec<String>> = self
+            .sources
             .iter()
-            .enumerate()
-            .map(|(m, row)| (*row, record(m)))
-            .collect()
-    }))
+            .map(|source| in_pool.iter().map(|row| source(*row)).collect())
+            .collect();
+
+        // "Is this tuple taken?" — answered one of two ways.
+        //
+        // Large run: no structure at all. The sorted fingerprint piles on disk ARE
+        // the ledger, and a query is a binary search. Small run: derive every row's
+        // tuple once more and hold the ones inside the pool's value space in an
+        // exact set, exactly as before.
+        let mut taken: Box<dyn Membership> = match self.scan {
+            Some(found) => {
+                // A row drawn again left the record its fingerprint was taken of, and holds another.
+                let moving = rows.iter().chain(self.drawn.keys()).copied().collect();
+                let elsewhere = self.drawn.keys().map(|row| *row as i32);
+                Box::new(Redrawn {
+                    ledger: found.ledger(moving)?,
+                    again: elsewhere
+                        .filter(|row| !in_pool.contains(row))
+                        .map(|row| key_at(self.sources, row))
+                        .collect(),
+                })
+            }
+            None => Box::new(taken_outside(
+                self.sources,
+                self.count,
+                in_pool,
+                &pool_columns,
+            )),
+        };
+        let pool = PoolRows {
+            rows: &rows,
+            block_of: self.blocks.map(|blocks| blocks.block_of),
+        };
+        let arranged = match each {
+            None => arrange_each_block(&pool_columns, &pool, taken.as_mut(), report),
+            Some(each) => arrange_across_blocks(&pool_columns, &pool, each, taken.as_mut(), report),
+        };
+        Ok(arranged.map(|columns| {
+            let record = |m: usize| columns.iter().map(|column| column[m].clone()).collect();
+            in_pool
+                .iter()
+                .enumerate()
+                .map(|(m, row)| (*row, record(m)))
+                .collect()
+        }))
+    }
+}
+
+/// The records of a large run once some rows were drawn again: the fingerprints of the others, and
+/// what those rows hold now.
+struct Redrawn {
+    ledger: fingerprint::Ledger,
+    again: HashSet<String>,
+}
+
+impl Membership for Redrawn {
+    fn has(&mut self, key: &str) -> bool {
+        self.again.contains(key) || self.ledger.has(key)
+    }
+}
+
+/// The record of one row, as the text it is compared by.
+fn key_at(sources: &[Source<'_>], row: i32) -> String {
+    let mut key = String::new();
+    for (j, source) in sources.iter().enumerate() {
+        if j > 0 {
+            key.push(JOIN);
+        }
+        key.push_str(&source(row));
+    }
+    key
 }
 
 /// The records of the rows outside the pool that the pool's own values could make, held exactly.
@@ -494,7 +627,16 @@ struct FingerprintScan {
 }
 
 impl FingerprintScan {
-    fn drop_files(&self) {
+    /// The records of the run but for the rows `moving`.
+    fn ledger(&self, moving: HashSet<usize>) -> EngineResult<fingerprint::Ledger> {
+        fingerprint::Ledger::open(&self.sorted_paths, moving)
+            .map_err(|e| EngineError::Unsupported(format!("uniq fingerprint ledger: {e}")))
+    }
+}
+
+/// The piles are the ledger the arrangement asks, so they go when it is done, however it ended.
+impl Drop for FingerprintScan {
+    fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.directory);
     }
 }
@@ -513,6 +655,9 @@ fn fingerprint_scan(
     on_progress: crate::engine::Watch<'_>,
     report: &mut RepairReport<'_>,
     buckets_named: usize,
+    // Past this many repeats the caller refuses whatever the exact figure is, so the verify is told
+    // where the answer stops mattering.
+    stop_after: usize,
 ) -> EngineResult<Option<FingerprintScan>> {
     let cores = std::thread::available_parallelism()
         .map(std::num::NonZeroUsize::get)
@@ -566,9 +711,6 @@ fn fingerprint_scan(
         sorted_paths.push(out);
     }
 
-    // Past the cap the caller refuses whatever the exact figure is, so the verify
-    // is told where the answer stops mattering.
-    let stop_after = max_repair_rows_for(count);
     let excess = verify(sources, &candidates, report, stop_after);
     let partial = excess.len() > stop_after;
     Ok(Some(FingerprintScan {
@@ -658,13 +800,7 @@ fn verify(
         }
         let mut by_key: BTreeMap<String, Vec<i32>> = BTreeMap::new();
         for row in group {
-            let mut key = String::new();
-            for (j, source) in sources.iter().enumerate() {
-                if j > 0 {
-                    key.push(JOIN);
-                }
-                key.push_str(&source(*row as i32));
-            }
+            let key = key_at(sources, *row as i32);
             by_key.entry(key).or_default().push(*row as i32);
         }
         for (_, mut rows) in by_key {
@@ -693,13 +829,7 @@ fn duplicate_groups(
     tmp_dir: &Path,
 ) -> EngineResult<Vec<Vec<i32>>> {
     let records = (0..count).map(|i| {
-        let mut key = String::new();
-        for (j, source) in sources.iter().enumerate() {
-            if j > 0 {
-                key.push(JOIN);
-            }
-            key.push_str(&source(i));
-        }
+        let mut key = key_at(sources, i);
         key.push(SEP);
         key.push_str(&format!("{i:0>INDEX_WIDTH$}"));
         key

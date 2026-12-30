@@ -22,7 +22,7 @@ internal static class UniqPool
         Func<int, string>? blockOf, ExactUniq.IMembership taken, ExactUniq.RepairReport report);
 
     /// <summary>What the run already holds, and what the repair has handed out so far.</summary>
-    private sealed class TakenToo : ExactUniq.IMembership
+    internal sealed class TakenToo : ExactUniq.IMembership
     {
         private readonly ExactUniq.IMembership _held;
         private readonly HashSet<string> _placed;

@@ -145,7 +145,7 @@ internal sealed record UniqBlocks(
 
     /// <summary>
     /// Whether each column of a record belongs to its row, and is not drawn again either. Null for a
-    /// group, which draws nothing again.
+    /// group, whose members say it themselves (<see cref="GroupMembers"/>).
     /// </summary>
     internal IReadOnlyList<bool>? Kept { get; init; }
 
@@ -343,7 +343,11 @@ internal sealed record UniqBlocks(
         return dealt;
     }
 
-    private static string KeyOf(string[] record) => string.Join((char)1, record);
+    /// <summary>A record as one text, which no two different records share.</summary>
+    /// <remarks>
+    /// SOH joins the cells, as in the keys of <see cref="ExactUniq"/>, and a value cannot contain it.
+    /// </remarks>
+    internal static string KeyOf(string[] record) => string.Join(ExactUniq.Join, record);
 
     private static string[] With(string[] record, int c, string value)
     {

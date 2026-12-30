@@ -25,25 +25,35 @@ class Drawn(NamedTuple):
     instant: Instant = None
 
 
-def redrawn_items(before: Items, after: Cell, redrawn_at: Callable[[int], Drawn | None]) -> Items:
-    """The elements of a ``<distinct>`` member once its group settled it: a row the group left
-    alone keeps its own, and a row it drew again has those of the new draw."""
+#: What a cell of a row became: another draw, or the cell of the row named; ``None`` when the group
+#: left it alone.
+RedrawnAt = Callable[[int], "Drawn | int | None"]
+
+
+def redrawn_items(before: Items, after: Cell, redrawn_at: RedrawnAt) -> Items:
+    """The elements of a member of a group once some of its cells were drawn again: a row the group
+    left alone keeps its own, and a row it drew again has those of the new draw."""
 
     def items(row: int) -> list[str]:
         again = redrawn_at(row)
-        return before(row) if again is None else items_of_cell(after(row), again.separator)
+        if isinstance(again, Drawn):
+            return items_of_cell(after(row), again.separator)
+        return before(row if again is None else again)
 
     return items
 
 
 def redrawn_instants(
-    before: Callable[[int], Instant], redrawn_at: Callable[[int], Drawn | None]
+    before: Callable[[int], Instant], redrawn_at: RedrawnAt
 ) -> Callable[[int], Instant]:
-    """The dates of a ``<distinct>`` member once its group settled it, by the same rule."""
+    """The dates of a member of a group once some of its cells were drawn again, by the same
+    rule."""
 
     def instant(row: int) -> Instant:
         again = redrawn_at(row)
-        return before(row) if again is None else again.instant
+        if isinstance(again, Drawn):
+            return again.instant
+        return before(row if again is None else again)
 
     return instant
 

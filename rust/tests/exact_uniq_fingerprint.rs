@@ -17,6 +17,9 @@
 use std::collections::BTreeSet;
 
 use tdcv2::engine::exact_uniq::{self, Overrides, Source};
+use tdcv2::engine::EngineResult;
+use tdcv2::sequence::settled_cells::Drawn;
+use tdcv2::sequence::uniq_redraw::UniqCells;
 
 /// A column that cycles through `values`, holding each for `stride` rows.
 fn column(values: Vec<String>, stride: i32) -> Source<'static> {
@@ -92,8 +95,9 @@ fn the_carrier_does_not_change_the_answer() {
             "{name}: nothing to repair, so the case proves nothing"
         );
 
-        let text_moves = exact_uniq::repair(&sources, count, "\"A × B\"", &tmp, None, None)
-            .expect("the text repair should succeed");
+        let text_moves = exact_uniq::repair(&sources, count, "\"A × B\"", &tmp, None, None, None)
+            .expect("the text repair should succeed")
+            .moved;
         let text = rows_of(&text_moves, &sources, count);
         let distinct: BTreeSet<&String> = text.iter().collect();
         assert_eq!(
@@ -110,15 +114,87 @@ fn the_carrier_does_not_change_the_answer() {
                 &tmp,
                 None,
                 None,
+                None,
                 buckets,
             )
-            .expect("the fingerprint repair should succeed");
+            .expect("the fingerprint repair should succeed")
+            .moved;
             assert_eq!(
                 rows_of(&moves, &sources, count),
                 text,
                 "{name}: {buckets} piles produced a different table"
             );
         }
+    }
+}
+
+/// Every third row may draw its first cell again; the others can only trade.
+struct EveryThird<'a>(&'a [Source<'static>]);
+
+impl EveryThird<'_> {
+    fn again(row: usize, attempt: usize) -> String {
+        format!("n{}", (row * 7 + attempt * 13) % 90)
+    }
+}
+
+impl UniqCells for EveryThird<'_> {
+    fn at(&self, m: usize, row: usize) -> EngineResult<String> {
+        Ok(self.0[m](row as i32))
+    }
+
+    fn free(&self, m: usize, row: usize) -> EngineResult<bool> {
+        Ok(m == 0 && row % 3 == 0)
+    }
+
+    fn pick(&self, _: usize, _: usize) -> EngineResult<Option<usize>> {
+        Ok(None)
+    }
+
+    fn redraw(&self, _: usize, row: usize, attempt: usize) -> EngineResult<Option<Drawn>> {
+        Ok(Some(Drawn {
+            value: Self::again(row, attempt),
+            ..Drawn::default()
+        }))
+    }
+}
+
+#[test]
+fn rows_drawn_again_and_rows_that_trade_beside_them_are_the_same_table() {
+    let tmp = std::env::temp_dir();
+    let sources = vec![column(many(60, "a"), 1), column(many(25, "b"), 7)];
+    let cells = EveryThird(&sources);
+    let build = |buckets: usize| {
+        exact_uniq::repair_with_buckets(
+            &sources,
+            900,
+            "\"A × B\"",
+            &tmp,
+            None,
+            None,
+            Some(&cells),
+            buckets,
+        )
+        .expect("the repair should succeed")
+    };
+    let text = build(1);
+    assert!(!text.drawn.is_empty() && !text.moved.is_empty());
+    let rows: BTreeSet<String> = (0..900)
+        .map(
+            |row| match (text.moved.get(&row), text.drawn.get(&(row as usize))) {
+                (Some(values), _) => values.join("|"),
+                (None, Some(&attempt)) => {
+                    let first = EveryThird::again(row as usize, attempt);
+                    format!("{first}|{}", sources[1](row))
+                }
+                (None, None) => format!("{}|{}", sources[0](row), sources[1](row)),
+            },
+        )
+        .collect();
+    assert_eq!(rows.len(), 900);
+    for buckets in [2, 8] {
+        let piles = build(buckets);
+        assert_eq!(piles.drawn, text.drawn);
+        assert_eq!(piles.moved, text.moved);
     }
 }
 
@@ -132,8 +208,8 @@ fn repairs_at_the_same_time_in_one_process_do_not_share_files() {
         let label = "\"A × B\"";
         (0..3)
             .map(|_| {
-                exact_uniq::repair_with_buckets(&sources, count, label, &tmp, None, None, 8)
-                    .map(|moves| rows_of(&moves, &sources, count))
+                exact_uniq::repair_with_buckets(&sources, count, label, &tmp, None, None, None, 8)
+                    .map(|settled| rows_of(&settled.moved, &sources, count))
                     .expect("the fingerprint repair should succeed")
             })
             .collect::<Vec<_>>()
@@ -201,7 +277,9 @@ fn a_run_with_nothing_to_repair_passes_through_untouched() {
     let tmp = std::env::temp_dir();
     let sources: Vec<Source<'static>> = vec![column(many(400, "a"), 1), column(many(400, "b"), 1)];
     let moves =
-        exact_uniq::repair_with_buckets(&sources, 400, "\"A × B\"", &tmp, None, None, 8).unwrap();
+        exact_uniq::repair_with_buckets(&sources, 400, "\"A × B\"", &tmp, None, None, None, 8)
+            .unwrap()
+            .moved;
     assert!(
         moves.is_empty(),
         "nothing needed repairing, so nothing may move"

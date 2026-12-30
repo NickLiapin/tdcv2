@@ -27,7 +27,7 @@ use crate::model::{Case, CasePart, Gen, Mix, SequenceSpec, Source, Switch};
 /// A fuse, not a tuning knob. Without one, three fields over a pool of two values would loop for as
 /// long as the run lasts and look like a hang rather than the impossible request it is. One number
 /// for every engine: a config one of them can finish is never refused by another.
-const FUSE: usize = 1000;
+pub(super) const FUSE: usize = 1000;
 
 /// Redraws a drawn cell is given before the others are asked to make room for it.
 const FIRST_TRIES: usize = 100;
@@ -47,7 +47,7 @@ pub enum Firmness {
 
 /// Redraws of any kind. Only `missing=` close to 1 comes near it: an attempt it blanked says
 /// nothing about whether the source has another value, so those are not counted against the fuse.
-const ATTEMPTS: usize = 100_000;
+pub(super) const ATTEMPTS: usize = 100_000;
 
 /// What `missing=` leaves in a cell that some generators fill on their own.
 #[derive(Clone, Debug, Default)]
@@ -68,7 +68,8 @@ impl MissingText {
         Ok(Self(texts))
     }
 
-    fn is(&self, text: &str) -> bool {
+    /// Is this text what `missing=` leaves in the cell?
+    pub fn is(&self, text: &str) -> bool {
         self.0.contains(text)
     }
 }

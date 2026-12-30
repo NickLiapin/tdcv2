@@ -59,7 +59,7 @@ internal sealed record RowCell(
 internal static class DistinctRepair
 {
     /// <summary>Redraws that gave a value, all of them taken, before a <c>&lt;distinct&gt;</c> cell is given up.</summary>
-    private const int Fuse = 1000;
+    internal const int Fuse = 1000;
 
     /// <summary>Redraws a drawn cell is given before the others are asked to make room for it.</summary>
     private const int FirstTries = 100;
@@ -69,7 +69,7 @@ internal static class DistinctRepair
     /// Only <c>missing=</c> close to 1 comes near it: an attempt it blanked says nothing about
     /// whether the source has another value, so those are not counted against the fuse.
     /// </remarks>
-    private const int Attempts = 100_000;
+    internal const int Attempts = 100_000;
 
     /// <summary>
     /// What <c>missing=</c> prints in a cell these generators fill on their own — its token, after

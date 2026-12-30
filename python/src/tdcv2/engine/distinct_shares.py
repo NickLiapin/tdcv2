@@ -495,10 +495,7 @@ def firmness_of_gen(gen: Gen, run: _Run) -> int:
         return FIXED
     shared = _shared_list(gen, lists_of(run))
     if shared is not None:
-        values, weights = shared
-        given = (value for value, weight in zip(values, weights, strict=True) if weight > 0)
-        first = next(given, None)
-        return DEALT if any(value != first for value in given) else FIXED
+        return DEALT if _several_texts(*shared) else FIXED
     keeps_share = (
         gen.attrs.get("sample") == "exact"
         or (
@@ -508,6 +505,13 @@ def firmness_of_gen(gen: Gen, run: _Run) -> int:
         or (gen.type == "template" and per_row._pack_needs_whole_column(gen, run))
     )
     return DEALT if keeps_share else DRAWN
+
+
+def _several_texts(values: Sequence[str], weights: Sequence[int]) -> bool:
+    """Can a deck of these cards print more than one text?"""
+    given = (value for value, weight in zip(values, weights, strict=True) if weight > 0)
+    first = next(given, None)
+    return any(value != first for value in given)
 
 
 def _of_body(case: Case, run: _Run) -> int:
@@ -523,6 +527,66 @@ def _of_body(case: Case, run: _Run) -> int:
         elif part.switch is not None:
             firmness = max(firmness, of_switch(part.switch))
     return firmness
+
+
+def free_to_redraw(spec: SequenceSpec, read: bool, run: _Run) -> Callable[[RowChoice], bool]:
+    """May this member's cell be drawn again without moving a share? Row by row, for a ``<uniq>``,
+    which can trade the values of the others.
+
+    Stricter than ``DRAWN``. A ``<distinct>`` has to change the cell of a row whatever is in it, and
+    a list of more than a hundred plain values prints each of them equally often all the same."""
+    if read:
+        return lambda _choice: False
+    if spec.mix is not None:
+        cases = [_free_body(case, run) is True for case in spec.mix.cases]
+        return lambda choice: choice.pick is not None and cases[choice.pick]
+    if spec.switch_spec is not None:
+        sw = spec.switch_spec
+        # One more for the row no branch takes: it has no value to draw again.
+        branches = [*(_free_body(body, run) is True for _, body in branch_bodies(sw)), False]
+        branch = branch_of(sw)
+        return lambda choice: branches[branch(choice.subject(sw.on))]
+    parts = [free_gen(gen, run) for gen in (spec.gen, *_branch_gens(spec)) if gen is not None]
+    items = [item.gen for item in spec.items or () if item.field is None]
+    parts += [_free_inside(gen, run) for gen in items if gen is not None]
+    free = _all_free(parts) is True
+    return lambda _choice: free
+
+
+def _branch_gens(spec: SequenceSpec) -> list[Gen]:
+    return [branch.gen for branch in spec.branches or ()]
+
+
+def free_gen(gen: Gen, run: _Run) -> bool | None:
+    """``free_to_redraw`` of one generator; None when it prints one text whatever is drawn."""
+    if belongs_to_its_row(gen):
+        return False
+    listed = per_row.listed_values(gen, run)
+    if listed is not None:
+        return False if _several_texts(*listed) else None
+    return firmness_of_gen(gen, run) == DRAWN
+
+
+def _free_inside(gen: Gen, run: _Run) -> bool | None:
+    """Beside something else in a cell a number is not held to the length its row was dealt."""
+    return free_gen(gen, run) if _lengths_of(gen) is None else False
+
+
+def _free_body(case: Case, run: _Run) -> bool | None:
+    parts: list[bool | None] = []
+    for part in case.parts:
+        if part.gen is not None:
+            parts.append(_free_inside(part.gen, run))
+        elif part.mix is not None:
+            # Which case it takes is a share.
+            parts.append(False)
+        elif part.switch is not None:
+            parts.append(_all_free([_free_body(b, run) for _, b in branch_bodies(part.switch)]))
+    return _all_free(parts)
+
+
+def _all_free(parts: Sequence[bool | None]) -> bool | None:
+    return False if False in parts else True if True in parts else None
 
 
 @dataclass(frozen=True, slots=True)

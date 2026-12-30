@@ -683,6 +683,87 @@ internal static class DistinctShares
                 .Aggregate(Firmness.Fixed, Least);
     }
 
+    /// <summary>May the cell of one row be drawn again without moving a share?</summary>
+    /// <param name="pick">The case its mix dealt the row; null when none did.</param>
+    /// <param name="subject">Reads a column on the row.</param>
+    internal delegate bool Free(int? pick, Func<string, string> subject);
+
+    /// <summary>
+    /// May each cell of this member be drawn again without moving a share? For a
+    /// <c>&lt;uniq&gt;</c>, which can trade the values of the others.
+    /// </summary>
+    /// <remarks>
+    /// Stricter than <see cref="Firmness.Drawn"/>. A <c>&lt;distinct&gt;</c> has to change the cell
+    /// of a row whatever is in it, and a list of more than a hundred plain values prints each of them
+    /// equally often all the same.
+    /// </remarks>
+    internal static Free FreeToRedraw(SequenceSpec spec, bool read, MemoryEngine.Ctx ctx)
+    {
+        if (read)
+        {
+            return (_, _) => false;
+        }
+
+        if (spec.Mix is not null)
+        {
+            bool[] cases = spec.Mix.Cases.Select(body => FreeBody(body, ctx) == true).ToArray();
+            return (pick, _) => pick is { } dealt && cases[dealt];
+        }
+
+        if (spec.SwitchSpec is { } sw)
+        {
+            Func<string, int> branchOf = SwitchBranches.Of(sw);
+            bool[] each = Enumerable.Range(0, SwitchBranches.Count(sw))
+                .Select(k => FreeBody(SwitchBranches.Body(sw, k), ctx) == true)
+                .ToArray();
+            // A row no branch takes has no value to draw again.
+            return (_, subject) => branchOf(subject(sw.On)) is >= 0 and var branch && each[branch];
+        }
+
+        // Beside something else in a cell a number is not held to the length its row was dealt.
+        bool glued = spec.Items is not null;
+        bool free = AllFree(OwnGens(spec)
+            .Select(gen => glued ? FreeInside(gen, ctx) : FreeGen(gen, ctx))) == true;
+        return (_, _) => free;
+    }
+
+    /// <summary>
+    /// <see cref="FreeToRedraw"/> of one generator; null when it prints one text whatever is drawn.
+    /// </summary>
+    internal static bool? FreeGen(Gen gen, MemoryEngine.Ctx ctx)
+    {
+        if (BoundColumns.BelongsToItsRow(gen))
+        {
+            return false;
+        }
+
+        if (MemoryEngine.ListedValues(gen, ctx) is { } listed)
+        {
+            return SeveralTexts(listed) ? false : null;
+        }
+
+        return FirmnessOf(gen, ctx) == Firmness.Drawn;
+    }
+
+    private static bool? FreeInside(Gen gen, MemoryEngine.Ctx ctx) =>
+        LengthsOf(gen) is null ? FreeGen(gen, ctx) : false;
+
+    private static bool? FreeBody(Case body, MemoryEngine.Ctx ctx) =>
+        AllFree(body.Parts.Select(part =>
+            part.Gen is not null ? FreeInside(part.Gen, ctx)
+            // Which case it takes is a share.
+            : part.Mix is not null ? false
+            : part.SwitchSpec is { } sw
+                ? AllFree(Enumerable.Range(0, SwitchBranches.Count(sw))
+                    .Select(k => FreeBody(SwitchBranches.Body(sw, k), ctx)))
+                : null));
+
+    private static bool? AllFree(IEnumerable<bool?> parts)
+    {
+        bool?[] all = parts.ToArray();
+        return all.Contains(false) ? false : all.Contains(true) ? true : null;
+    }
+
     /// <summary>The deck a member's cell was picked by before anything in it was drawn.</summary>
     internal sealed record PickDeck(string StreamId, double[] Weights);
 

@@ -266,10 +266,17 @@ All 4 pairs, once each, no repeats.
 
 ### Proportions are preserved
 
-The engine only **rearranges** field values between rows; it never changes how many
+A value that comes from a list only **moves** between rows; the engine never changes how many
 of each there are. So a [`percent`](../generators/text.mdx) list stays exact —
 uniqueness and an exact distribution can coexist. `percent="70,30"` still splits
 70/30 even while every combination stays unique.
+
+A [`number`](../generators/number.mdx), a [`date`](../generators/date.mdx) or a pattern holds no
+share. Where a combination repeats, the later row draws that field again until the combination is
+new, and no other row changes. A number with several lengths stays in the length its row was given,
+so the shares of `length=` stay exact too. Beside a list in the same `<case>` the number moves
+together with the list, for a new draw would change the share. An empty cell stays empty, and a number with
+`anomaly_flag=` is never drawn again, because the flag beside it tells about the first draw.
 
 ### `uniq` changes with `count`
 
@@ -314,10 +321,12 @@ the same calculation without running the config (`TDC341`).
 :::note[Keep a comfortable margin]
 The maximum number of unique combinations is bounded by the product of the number of
 **distinct** values in each field. [`text`](../generators/text.mdx) lists without `percent` are
-dealt in equal shares, so they reach that maximum. Two things lower it: an uneven `percent`,
-and a field drawn at random, such as a [`number`](../generators/number.mdx) range, where some
-values may not come up at all. With those, keep a comfortable margin: many more possible
-combinations than `count`.
+dealt in equal shares and a [`number`](../generators/number.mdx) range is drawn again where it has
+to be, so they reach that maximum. An uneven `percent` lowers it: the frequent value runs out of
+partners first. With one, keep a comfortable margin: many more possible combinations than `count`.
+
+Keep one for a number with a `distribution=` as well. When nearly every combination is used, each
+number is needed about equally often, so they are dealt evenly and the curve is lost.
 :::
 
 ## `<uniq>` — across separate sequences
@@ -371,19 +380,17 @@ counter, a `timeseries` and a `pattern`. The free columns beside them do the mov
 
 #### How far a group reaches
 
-A group rearranges the values it drew; it does not draw again to fit. Inside a group the
-lists are laid out in exact shares over the whole run — a text, pack or file list
-alike — and the deal that spreads a
-free column across a `<switch>`'s blocks hands its leftover units out globally,
-so no block can be starved of a value. When every member is a list with equal shares, the
-result is a clean edge: with two subjects, three names each, and five shared values, **every
-count up to the ceiling of 30 renders, from every seed, and every count above it is refused**.
+Inside a group the lists are laid out in exact shares over the whole run — a text, pack or file
+list alike — and the deal that spreads a free column across a `<switch>`'s blocks hands its leftover
+units out globally, so no block can be starved of a value. A number, a date or a pattern is drawn
+again where a record repeats. When every list has equal shares, the result is a clean edge: with two
+subjects, three names each, and five shared values, **every count up to the ceiling of 30 renders,
+from every seed, and every count above it is refused**. Three names beside the range `1..9` make 27
+combinations, and every count up to 27 renders.
 
-The edge is not clean when a member is a [`number`](../generators/number.mdx) range or a list
-with uneven `percent`. The range may miss some of its values, and the frequent value of the
-list runs out of partners first. Then one seed renders and another is refused, well below the
-ceiling: three names beside the range `1..9` make 27 combinations at most, and a run of 15
-rows goes through on some seeds only. Leave a margin.
+An uneven `percent` brings the ceiling down, because the frequent value of the list runs out of
+partners first. With `percent="60,20,20"` on those three names the frequent one has nine numbers to
+stand beside, so it can fill nine rows at most, and the largest run is 15 rows.
 
 The refusal says what the data allowed:
 
@@ -394,7 +401,7 @@ member (more distinct names, wider ranges…) or lower the count.`}
 </Terminal>
 
 The figure is the reach of the **whole group** — the blocks a `<switch>` cut it
-into, added up — for the values this run drew. For lists with equal shares it is exactly the
+into, added up. For lists with equal shares and for ranges beside them it is exactly the
 largest count that renders; otherwise it is an upper bound. If a count is refused, the fix is
 more values in a member: more distinct names, wider ranges.
 

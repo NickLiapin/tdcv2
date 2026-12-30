@@ -8,8 +8,10 @@
 
 import { OUTSIDE_BLOCK, repairExactUniq } from './exact-uniq.js';
 import { sequenceValueAt } from './index.js';
-import { movedCells } from './settled-cells.js';
+import { type GroupMember, uniqCells } from './group-members.js';
+import { type DrawnCell, movedCells, redrawnCells } from './settled-cells.js';
 import { groupKeys, tiesOfGroup } from './uniq-blocks.js';
+import { redrawnCellAt } from './uniq-redraw.js';
 import type { UniqArrangement } from './build.js';
 import type { Sequence, SequenceBuildOptions, SequenceSpec } from './index.js';
 
@@ -40,13 +42,13 @@ import type { Sequence, SequenceBuildOptions, SequenceSpec } from './index.js';
  * this change produces different data after it.
  */
 export function applyEnvUniq(
-  group: readonly string[],
+  group: readonly GroupMember[],
   specByName: Map<string, SequenceSpec>,
   registry: Record<string, Sequence>,
   count: number,
   options: SequenceBuildOptions = {},
 ): void {
-  const members = group.filter((name) => registry[name] !== undefined);
+  const members = group.map((member) => member.name);
   if (members.length < 2) return;
   // The scan threads want the values as drawn, before any rearrangement — that
   // is the input the analysis reads, so producing it must not run the analysis.
@@ -78,13 +80,13 @@ export function applyEnvUniq(
   const ties = tiesOfGroup(members, specByName, options.inject, (n) => registry[n] !== undefined);
   const carrier = members.find((name) => canBeEmpty(name) && !ties.read.has(name));
   // The columns as drawn, captured before the repaired ones replace them.
-  const drawn = members.filter(canBeEmpty).map((name) => registry[name]);
+  const blanks = members.filter(canBeEmpty).map((name) => registry[name]);
   const blankAt = (seq: Sequence | undefined, i: number): boolean =>
     seq === undefined || sequenceValueAt(seq, i) === undefined;
   const outside =
-    carrier === undefined || drawn.length < members.length
+    carrier === undefined || blanks.length < members.length
       ? undefined
-      : (i: number): boolean => drawn.every((seq) => blankAt(seq, i));
+      : (i: number): boolean => blanks.every((seq) => blankAt(seq, i));
   const resolvers = members.map((name) => {
     const original = registry[name];
     return {
@@ -117,7 +119,8 @@ export function applyEnvUniq(
    * row and it answers the same way every time for a given config and seed, so
    * a thread rendering rows 40,000,000 to 50,000,000 should not repeat it.
    */
-  let moved: UniqArrangement = options.uniqPlan?.[label] ?? {};
+  let settledAs: UniqArrangement = options.uniqPlan?.[label] ?? { drawn: {}, moved: {} };
+  const cells = uniqCells(group);
   const repaired = repairExactUniq(
     resolvers,
     count,
@@ -138,15 +141,20 @@ export function applyEnvUniq(
     {
       preset: options.uniqPlan?.[label],
       onComputed: (arrangement) => {
-        moved = arrangement;
+        settledAs = arrangement;
         options.onUniqPlan?.(label, arrangement);
       },
     },
     key && each,
+    cells,
   );
-  for (const name of members) {
+  const drawn = new Map(Object.entries(settledAs.drawn).map(([row, at]) => [Number(row), at]));
+  const movedRows = Object.keys(settledAs.moved)
+    .map(Number)
+    .sort((a, b) => a - b);
+  for (const [m, name] of members.entries()) {
     const seq = repaired[name];
-    const original = registry[name];
+    const original = before[name];
     if (!seq || !original) continue;
     // A blank row is handed its blank back: the carrier may hold a private tuple there, and every
     // other member that can be empty holds '' — which is a value, where the row has none. A blank
@@ -162,10 +170,15 @@ export function applyEnvUniq(
           },
         }
       : seq;
-    registry[name] = movedCells(original, settled, () =>
-      Object.keys(moved)
-        .map(Number)
-        .sort((a, b) => a - b),
-    );
+    // What stands beside a cell follows it twice: from the draw it was given, then to the row it
+    // moved to.
+    const redrawnAt = (i: number): DrawnCell | undefined => redrawnCellAt(cells, m, drawn, i);
+    const between = {
+      name,
+      values: [],
+      resolve: (i: number) => redrawnAt(i)?.value ?? sequenceValueAt(original, i),
+    };
+    const redrawn = drawn.size === 0 ? original : redrawnCells(original, between, redrawnAt);
+    registry[name] = movedCells(redrawn, settled, () => movedRows);
   }
 }

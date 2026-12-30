@@ -27,7 +27,10 @@ public class UniqPlanHandoffTest
         "<tdc><env count=\"400\" seed=\"pu\" local=\"en\"><uniq>"
         + "<sequence name=\"A\"><gen type=\"text\" value=\"a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t\"/></sequence>"
         + "<sequence name=\"B\"><gen type=\"number\" value=\"1..40\"/></sequence>"
-        + "</uniq></env><block><line><data>${{A}}-${{B}}</data></line></block></tdc>";
+        + "</uniq><uniq>"
+        + "<sequence name=\"C\"><gen type=\"text\" value=\"a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t\"/></sequence>"
+        + "<sequence name=\"D\"><gen type=\"text\" value=\"0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39\"/></sequence>"
+        + "</uniq></env><block><line><data>${{A}}-${{B}} ${{C}}-${{D}}</data></line></block></tdc>";
 
     private const long Now = 1_776_945_600_000L;
     private const int Workers = 4;
@@ -47,30 +50,24 @@ public class UniqPlanHandoffTest
                     config, DataPacks.Discover(), Now, null, writer, 0, 400, null, true);
             }
 
-            var plan = new Dictionary<string, Dictionary<int, List<string>>>(StringComparer.Ordinal);
+            var plan = new Dictionary<string, ExactUniq.Arrangement>(StringComparer.Ordinal);
             StreamEngine.PlanUniq(
                 config, DataPacks.Discover(), Now, null, true, null,
-                (label, moved) => plan[label] = moved);
-            Assert.NotEmpty(plan);
+                (label, settled) => plan[label] = settled);
+            // One group draws its numbers again, the other can only trade its words.
+            Assert.NotEmpty(plan["A × B"].Drawn);
+            Assert.NotEmpty(plan["C × D"].Moved);
 
             string many = Path.Combine(dir, "many.txt");
             ParallelWrite.WriteFile(
                 config, DataPacks.Discover, Now, null, many, Workers, 400, null, true, given: plan);
             Assert.Equal(File.ReadAllBytes(single), File.ReadAllBytes(many));
 
-            // The same run told something false: every moved row sent to one tuple, which cannot
-            // be what the honest analysis produced.
-            var forged = new Dictionary<string, Dictionary<int, List<string>>>(StringComparer.Ordinal);
-            foreach (KeyValuePair<string, Dictionary<int, List<string>>> entry in plan)
+            // The same run told something false: a record the honest analysis cannot have produced.
+            var forged = new Dictionary<string, ExactUniq.Arrangement>(plan, StringComparer.Ordinal)
             {
-                var moved = new Dictionary<int, List<string>>();
-                foreach (int row in entry.Value.Keys)
-                {
-                    moved[row] = new List<string> { "zzz", "1" };
-                }
-
-                forged[entry.Key] = moved;
-            }
+                ["A × B"] = new(new(), new() { [0] = new List<string> { "zzz", "1" } }),
+            };
 
             string wrong = Path.Combine(dir, "wrong.txt");
             ParallelWrite.WriteFile(

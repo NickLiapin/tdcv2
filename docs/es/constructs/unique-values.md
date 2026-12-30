@@ -283,10 +283,18 @@ Los 4 pares, una vez cada uno, sin repeticiones.
 
 ### Las proporciones se conservan
 
-El motor solo **reacomoda** los valores de los campos entre filas; nunca cambia cuántos
-hay de cada uno. Por eso una máscara [`percent`](../generators/text.md#top) sigue siendo
+Un valor que sale de una lista solo **se mueve** de una fila a otra; nunca cambia cuántos
+hay de cada uno. Por eso una lista con [`percent`](../generators/text.md#top) sigue siendo
 exacta — la unicidad y una distribución exacta conviven. `percent="70,30"` sigue
 repartiendo 70/30 incluso mientras cada combinación se mantiene única.
+
+Un [`number`](../generators/number.md#top), una fecha ([`date`](../generators/date.md#top)) o un patrón no
+tienen partes que conservar. Donde una combinación se repite, la fila posterior vuelve a sortear ese
+campo hasta que la combinación es nueva, y ninguna otra fila cambia. Un número con varias longitudes
+se queda en la longitud que le tocó a su fila, así que las partes de `length=` también siguen
+exactas. Si en el mismo `<case>` hay una lista junto al número, el número se mueve con ella, porque
+otro sorteo cambiaría la parte. Una celda vacía sigue vacía, y un número con `anomaly_flag=` nunca se vuelve a sortear,
+porque la marca que lleva al lado habla del primer sorteo.
 
 ### `uniq` cambia con `count`
 
@@ -340,10 +348,13 @@ el mismo cálculo sin ejecutar la configuración (`TDC341`).
 >
 > El número máximo de combinaciones únicas está acotado por el producto de la cantidad de
 > valores **distintos** de cada campo. Las listas [`text`](../generators/text.md#top) sin `percent` se
-> reparten en partes iguales, así que alcanzan ese máximo. Dos cosas lo bajan: un `percent` desigual,
-> y un campo que se sortea al azar, como un rango [`number`](../generators/number.md#top), donde algunos
-> valores pueden no salir nunca. Con ellos deje un margen cómodo: muchas más combinaciones posibles
-> que el `count`.
+> reparten en partes iguales y un rango [`number`](../generators/number.md#top) se vuelve a sortear donde
+> hace falta, así que alcanzan ese máximo. Un `percent` desigual lo baja: al valor frecuente se le
+> acaban antes las parejas. Con él deje un margen cómodo: muchas más combinaciones posibles que el
+> `count`.
+>
+> Déjelo también para un número con `distribution=`. Cuando se usan casi todas las combinaciones, cada
+> número hace falta más o menos las mismas veces, así que se reparten por igual y la curva se pierde.
 
 ## `<uniq>` — entre secuencias separadas
 
@@ -399,20 +410,18 @@ que tienen al lado.
 
 #### Hasta dónde llega un grupo
 
-Un grupo reordena los valores que sacó; no vuelve a sacarlos para que encajen.
-Dentro de un grupo, las listas se disponen en partes exactas sobre toda la ejecución
-—una lista `text`, de pack o de archivo por igual—, y el reparto que divide una columna libre entre los bloques del `<switch>` entrega
-sus unidades sobrantes por una lista global de reclamos, de modo que ningún
-bloque se queda sin un valor. Cuando todos los miembros son listas con partes iguales, el
-resultado es un borde limpio: con dos sujetos, tres nombres cada uno y cinco valores compartidos,
-**todo count hasta el techo de 30 se genera, desde cualquier semilla, y todo count por encima se
-rechaza**.
+Dentro de un grupo, las listas se disponen en partes exactas sobre toda la ejecución —una lista
+`text`, de pack o de archivo por igual—, y el reparto que divide una columna libre entre los bloques
+del `<switch>` entrega sus unidades sobrantes por una lista global de reclamos, de modo que ningún
+bloque se queda sin un valor. Un número, una fecha o un patrón se vuelve a sortear donde un registro
+se repite. Cuando todas las listas tienen partes iguales, el resultado es un borde limpio: con dos
+sujetos, tres nombres cada uno y cinco valores compartidos, **todo count hasta el techo de 30 se
+genera, desde cualquier semilla, y todo count por encima se rechaza**. Tres nombres junto al rango
+`1..9` forman 27 combinaciones, y todo count hasta 27 se genera.
 
-El borde no es limpio cuando un miembro es un rango [`number`](../generators/number.md#top) o una lista
-con `percent` desigual. En el rango pueden faltar algunos valores, y al valor frecuente de la lista
-se le acaban antes las parejas. Entonces una semilla se genera y otra se rechaza, bastante por
-debajo del techo: tres nombres junto al rango `1..9` forman 27 combinaciones como mucho, y una
-corrida de 15 filas sale solo con algunas semillas. Deje un margen.
+Un `percent` desigual baja el techo, porque al valor frecuente de la lista se le acaban antes las
+parejas. Con `percent="60,20,20"` en esos tres nombres, el frecuente tiene nueve números a los que
+acompañar, así que llena nueve filas como mucho, y la corrida más grande es de 15 filas.
 
 El rechazo dice qué permitían los datos:
 
@@ -425,7 +434,7 @@ member (more distinct names, wider ranges…) or lower the count.
 ```
 
 La cifra es el alcance del **grupo entero** — los bloques en que lo cortó el
-`<switch>`, sumados — para los valores que sacó esta corrida. Con listas de partes iguales es
+`<switch>`, sumados. Con listas de partes iguales, y con rangos junto a ellas, es
 exactamente el count más alto que sí se genera; en los demás casos es una cota superior. Si un
 count es rechazado, el arreglo es más valores en algún miembro: más nombres distintos, rangos más
 anchos.

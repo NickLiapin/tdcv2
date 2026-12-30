@@ -19,7 +19,9 @@ from collections.abc import Callable
 
 import pytest
 
-from tdcv2.engine.exact_uniq import JOIN, _verify, repair
+from tdcv2.engine.exact_uniq import JOIN, Plan, UniqArrangement, _verify, repair
+from tdcv2.sequence.settled_cells import Drawn
+from tdcv2.sequence.uniq_redraw import UniqCells
 
 Resolver = Callable[[int], str]
 
@@ -85,6 +87,42 @@ def test_the_carrier_does_not_change_the_answer(name, count, ids, columns):
             repair(ids, columns, count, label, fingerprint_buckets=buckets), ids, count
         )
         assert printed == text, f"{name}: {buckets} piles produced a different table"
+
+
+def test_rows_drawn_again_and_rows_that_trade_beside_them_are_the_same_table():
+    # Every third row may draw its first cell again; the others can only trade.
+    columns = [column(many(60, "a"), 1), column(many(25, "b"), 7)]
+    ids = ["A", "B"]
+    cells = UniqCells(
+        at=lambda m, k: columns[m](k),
+        free=lambda m, k: m == 0 and k % 3 == 0,
+        pick=lambda m, k: None,
+        redraw=lambda m, k, attempt: Drawn(f"n{(k * 7 + attempt * 13) % 90}"),
+    )
+
+    def build(buckets: int) -> tuple[list[str], UniqArrangement]:
+        told: dict[str, UniqArrangement] = {}
+        built = repair(
+            ids,
+            columns,
+            900,
+            '"A × B"',
+            plan=Plan(None, lambda arrangement: told.setdefault("plan", arrangement)),
+            fingerprint_buckets=buckets,
+            cells=cells,
+        )
+        return rows_of(built, ids, 900), told["plan"]
+
+    rows, plan = build(1)
+    assert len(set(rows)) == 900
+    assert plan.drawn
+    assert plan.moved
+    for buckets in (2, 8):
+        assert build(buckets) == (rows, plan)
+
+    # And what was worked out once answers the same when it is handed on.
+    told = repair(ids, columns, 900, '"A × B"', plan=Plan(plan, None), cells=cells)
+    assert rows_of(told, ids, 900) == rows
 
 
 def test_a_hash_collision_between_different_tuples_never_becomes_a_duplicate():

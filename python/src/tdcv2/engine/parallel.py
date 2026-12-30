@@ -249,10 +249,7 @@ def write_to(
             # Worked out once by the parent. A worker that repeated it would make splitting the
             # file slower than not splitting it — and the JSON is small, because only the rows
             # that actually moved are in it.
-            "uniq_plan": {
-                label: {str(row): values for row, values in moved.items()}
-                for label, moved in (uniq_plan or {}).items()
-            },
+            "uniq_plan": {label: settled._asdict() for label, settled in (uniq_plan or {}).items()},
         }
     ).encode("utf-8")
 

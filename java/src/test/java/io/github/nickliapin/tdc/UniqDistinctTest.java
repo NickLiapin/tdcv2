@@ -76,9 +76,8 @@ class UniqDistinctTest {
     // Four combinations exist and ten were asked for. Emitting duplicates quietly would be the
     // worst outcome: the run would look successful and the data would fail downstream.
     //
-    // The wording is the reference's, verbatim. A list is dealt in exact shares, so drawing it
-    // again gives the same values; numbers are free to come out otherwise, and were tried eight
-    // times.
+    // The wording is the reference's, verbatim. A list is dealt in exact shares, and those decide
+    // how many records there can be; numbers are drawn again, so what stops them is their range.
     assertEquals(
         "uniq: sequence \"K\" cannot produce 10 unique combinations. Its values are drawn to an"
             + " exact share (percent=, or a weighted pack), so their proportions are fixed by the"
@@ -88,10 +87,8 @@ class UniqDistinctTest {
             "<gen name=\"a\" type=\"text\" value=\"x,y\"/>"
                 + "<gen name=\"b\" type=\"text\" value=\"p,q\"/>"));
     assertEquals(
-        "uniq: sequence \"K\" cannot produce 10 unique combinations — 8 independent draws each"
-            + " topped out around 4 distinct rows. Its fields do not hold enough distinct values"
-            + " between them. Add more values to a field (more distinct names, wider ranges…) or"
-            + " lower the count.",
+        "uniq: sequence \"K\" cannot produce 10 unique combinations — its fields allow about 4. Add"
+            + " more values to a field (more distinct names, wider ranges…) or lower the count.",
         tooFewFor(
             "<gen name=\"a\" type=\"number\" value=\"1..2\"/>"
                 + "<gen name=\"b\" type=\"number\" value=\"1..2\"/>"));
@@ -184,20 +181,23 @@ class UniqDistinctTest {
     List<String> rows =
         lines(
             """
-            <tdc><env count="9" seed="d" mode="memory" local="en">
+            <tdc><env count="9" seed="s12" mode="memory" local="en">
               <sequence name="G"><gen type="text" value="x,y"/></sequence>
               <sequence name="S" parent="G.x"><gen type="text" value="p,,q"/></sequence>
               <uniq>
                 <switch name="A" on="S">
-                  <case is="p"><gen type="number" value="1..3"/></case>
-                  <default><gen type="number" value="1..4"/></default>
+                  <case is="p"><gen type="text" value="1,2,3"/></case>
+                  <default><gen type="text" value="1,2,3,4"/></default>
                 </switch>
-                <sequence name="B"><gen type="text" value="a,b,c,d"/></sequence>
+                <switch name="B" on="S">
+                  <case is="p"><gen type="text" value="a,b,c"/></case>
+                  <default><gen type="text" value="a,b,c,d"/></default>
+                </switch>
               </uniq>
             </env><block><line><data>${{A}} ${{B}}</data></line></block></tdc>
             """);
     assertEquals(
-        List.of("3 a", "3 d", "2 c", "2 d", "2 a", "3 b", "1 d", "4 b", "1 c"), rows);
+        List.of("3 b", "4 b", "2 d", "2 b", "1 a", "4 c", "3 d", "3 a", "1 c"), rows);
   }
 
   @Test
@@ -218,10 +218,10 @@ class UniqDistinctTest {
   }
 
   @Test
-  @DisplayName("fields drawn again for uniq keep their shares exact over the run")
+  @DisplayName("a repeated record draws its number again and leaves the shares of the list alone")
   void aRedrawKeepsTheShares() {
-    // The first draw repeats a number three times, which two letters cannot tell apart, so the
-    // fields are drawn again. Nine rows of two equal values are five of one and four of the other.
+    // Two letters over nine rows are five of one and four of the other. The number holds no share,
+    // so a row that repeats an earlier one takes another number and every other row stays.
     List<String> rows =
         lines(
             """
@@ -233,7 +233,7 @@ class UniqDistinctTest {
             </env><block><line><data>${{P.a}} ${{P.h}}</data></line></block></tdc>
             """);
     assertEquals(
-        List.of("F 1", "F 3", "F 8", "M 8", "F 6", "M 1", "M 3", "M 6", "F 2"), rows);
+        List.of("M 8", "F 6", "F 2", "M 2", "M 1", "F 1", "M 3", "M 10", "F 5"), rows);
   }
 
   @Test

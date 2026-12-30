@@ -96,13 +96,14 @@ def test_a_row_with_no_subject_shares_a_block_with_a_row_whose_subject_is_empty(
     # Both take the switch's default, so their values may trade places. Kept apart they leave
     # blocks too small, and nine rows are refused.
     config = (
-        '<tdc><env count="9" seed="d" local="en" mode="memory">'
+        '<tdc><env count="9" seed="s12" local="en" mode="memory">'
         '<sequence name="G"><gen type="text" value="x,y"/></sequence>'
         '<sequence name="S" parent="G.x"><gen type="text" value="p,,q"/></sequence>'
-        '<uniq><switch name="A" on="S"><case is="p"><gen type="number" value="1..3"/></case>'
-        '<default><gen type="number" value="1..4"/></default></switch>'
-        '<sequence name="B"><gen type="text" value="a,b,c,d"/></sequence></uniq></env>'
+        '<uniq><switch name="A" on="S"><case is="p"><gen type="text" value="1,2,3"/></case>'
+        '<default><gen type="text" value="1,2,3,4"/></default></switch>'
+        '<switch name="B" on="S"><case is="p"><gen type="text" value="a,b,c"/></case>'
+        '<default><gen type="text" value="a,b,c,d"/></default></switch></uniq></env>'
         "<block><line><data>${{A}} ${{B}}</data></line></block></tdc>"
     )
-    want = ["3 a", "3 d", "2 c", "2 d", "2 a", "3 b", "1 d", "4 b", "1 c"]
+    want = ["3 b", "4 b", "2 d", "2 b", "1 a", "4 c", "3 d", "3 a", "1 c"]
     assert str(TDC(config_string=config)).splitlines() == want

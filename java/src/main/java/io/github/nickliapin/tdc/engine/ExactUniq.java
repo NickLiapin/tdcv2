@@ -79,6 +79,16 @@ final class ExactUniq {
   }
 
   /**
+   * How many colliding rows may be drawn again, for a run of {@code count}.
+   *
+   * <p>A row drawn again ({@link UniqRedraw}) costs a few draws and one number to remember, against
+   * the nine rows held as tuples that a rearranged one needs.
+   */
+  private static int maxRedrawnRowsFor(int count) {
+    return Math.max(200_000, count / 50);
+  }
+
+  /**
    * Rows past which the in-memory engine is NOT a fallback. Past this it cannot hold the table at
    * all, so falling back is not failing fast — it is failing after a long materialisation with
    * nothing written.
@@ -125,6 +135,17 @@ final class ExactUniq {
   record Field(String id, List<String> values, long[] weights) {}
 
   /**
+   * How a uniq group was settled, as it travels between threads, by row. Only the rows that changed
+   * are in it.
+   *
+   * @param drawn the attempt that gave a row a new record ({@link UniqRedraw})
+   * @param moved the members' values of each row that moved
+   */
+  record Arrangement(Map<Integer, Integer> drawn, Map<Integer, List<String>> moved) {
+    static final Arrangement NONE = new Arrangement(Map.of(), Map.of());
+  }
+
+  /**
    * How an arrangement travels between the thread that works it out and the ones that do not.
    *
    * <p>Deciding which rows a uniq group moves where is a pass over every row to find the
@@ -137,9 +158,7 @@ final class ExactUniq {
    * <p>The result is small — only the rows that actually moved — so it crosses a thread boundary
    * for nothing.
    */
-  record Plan(
-      Map<Integer, List<String>> preset,
-      java.util.function.Consumer<Map<Integer, List<String>>> onComputed) {}
+  record Plan(Arrangement preset, java.util.function.Consumer<Arrangement> onComputed) {}
 
   /** A column of the finished arrangement: the value it gives a row. */
   interface Resolver {
@@ -217,7 +236,7 @@ final class ExactUniq {
       if (injective) {
         // Nothing moves, and a worker waiting to be told must hear that rather than wait.
         if (plan != null && plan.onComputed() != null) {
-          plan.onComputed().accept(new HashMap<>());
+          plan.onComputed().accept(Arrangement.NONE);
         }
         return registryOf(idsOf(fields), resolvers);
       }
@@ -275,7 +294,7 @@ final class ExactUniq {
       IntFunction<String> blockOf,
       Progress onProgress,
       Plan plan) {
-    return repair(ids, resolvers, count, label, tmpDir, blockOf, onProgress, plan, 0, null);
+    return repair(ids, resolvers, count, label, tmpDir, blockOf, onProgress, plan, 0, null, null);
   }
 
   /**
@@ -289,6 +308,8 @@ final class ExactUniq {
    *
    * @param each with {@code blockOf}, what two rows of different blocks must agree on to trade each
    *     column; {@code null} when every value stays in its block
+   * @param cells the cells of the columns, by row, when some may be drawn again; then only the
+   *     others move
    */
   static Map<String, Resolver> repair(
       List<String> ids,
@@ -300,56 +321,93 @@ final class ExactUniq {
       Progress onProgress,
       Plan plan,
       int fingerprintBuckets,
-      List<RowTies.Answer> each) {
+      List<RowTies.Answer> each,
+      UniqRedraw.Cells cells) {
     // Told rather than worked out: the whole point of a plan. Nothing below this line runs.
     if (plan != null && plan.preset() != null) {
-      return applyOverride(ids, resolvers, plan.preset());
+      Arrangement told = plan.preset();
+      return applyOverride(
+          ids, redrawnResolvers(resolvers, cells, told.drawn()), told.moved());
     }
 
     // How the duplicates are hunted: by fingerprint on a large run, by tuple text on a small one.
     // The carrier is all that differs — the rows found are the same either way, because a matching
     // fingerprint is verified against the true tuples before it is believed.
     RepairReport report = new RepairReport(onProgress);
+    int drawnCap = cells == null ? maxRepairRowsFor(count) : maxRedrawnRowsFor(count);
     FingerprintScan scan =
-        fingerprintScan(resolvers, count, tmpDir, onProgress, report, fingerprintBuckets);
-
-    List<Integer> excess = new ArrayList<>();
-    if (scan != null) {
-      excess.addAll(scan.excess());
-    } else {
-      // Keep the first row of every colliding group; the rest have to move.
-      Iterator<List<Integer>> groups = duplicateGroups(resolvers, count, tmpDir);
-      while (groups.hasNext()) {
-        List<Integer> group = groups.next();
-        for (int m = 1; m < group.size(); m++) {
-          excess.add(group.get(m));
+        fingerprintScan(
+            resolvers, count, tmpDir, onProgress, report, fingerprintBuckets, drawnCap);
+    try {
+      List<Integer> repeated = new ArrayList<>();
+      if (scan != null) {
+        repeated.addAll(scan.excess());
+      } else {
+        // Keep the first row of every colliding group; the rest have to change.
+        Iterator<List<Integer>> groups = duplicateGroups(resolvers, count, tmpDir);
+        while (groups.hasNext()) {
+          List<Integer> group = groups.next();
+          repeated.addAll(group.subList(1, group.size()));
         }
       }
-    }
-    if (excess.isEmpty()) {
-      if (scan != null) {
-        scan.drop();
+      if (repeated.size() > drawnCap) {
+        // The fingerprint path stops counting once it is past the cap, so its figure is a floor.
+        // Said as a floor; everywhere else it is exact.
+        boolean partial = scan != null && scan.partial();
+        throw new RepairNeeded(partial ? drawnCap : repeated.size(), label, partial);
+      }
+      java.util.Collections.sort(repeated);
+
+      Arrangement settled = Arrangement.NONE;
+      if (!repeated.isEmpty()) {
+        settled =
+            settle(resolvers, count, repeated, label, blockOf, each, cells, scan, report);
+        report.finish();
       }
       if (plan != null && plan.onComputed() != null) {
-        plan.onComputed().accept(new HashMap<>());
+        plan.onComputed().accept(settled);
       }
-      return registryOf(ids, resolvers);
-    }
-    int cap = maxRepairRowsFor(count);
-    if (excess.size() > cap) {
+      return applyOverride(
+          ids, redrawnResolvers(resolvers, cells, settled.drawn()), settled.moved());
+    } finally {
       if (scan != null) {
         scan.drop();
       }
-      // The fingerprint path stops counting once it is past the cap, so its figure is a floor.
-      // Said as a floor; everywhere else it is exact.
-      boolean partial = scan != null && scan.partial();
-      throw new RepairNeeded(partial ? cap : excess.size(), label, partial);
     }
+  }
+
+  /**
+   * What the {@code repeated} rows become: drawn again where a cell of theirs is free, and given
+   * other values among the rest.
+   */
+  private static Arrangement settle(
+      List<Resolver> drawnFirst,
+      int count,
+      List<Integer> repeated,
+      String label,
+      IntFunction<String> blockOf,
+      List<RowTies.Answer> each,
+      UniqRedraw.Cells cells,
+      FingerprintScan scan,
+      RepairReport report) {
+    Map<Integer, Integer> drawn = Map.of();
+    List<Integer> excess = repeated;
+    if (cells != null) {
+      UniqRedraw.Redraws again = redraw(drawnFirst, count, repeated, cells, scan);
+      if (again.tight() || again.left().size() > maxRepairRowsFor(count)) {
+        throw new RepairNeeded(again.left().size(), label);
+      }
+      drawn = again.drawn();
+      excess = again.left();
+    }
+    if (excess.isEmpty()) {
+      return new Arrangement(drawn, Map.of());
+    }
+    Run run = new Run(redrawnResolvers(drawnFirst, cells, drawn), count, drawn, blockOf, scan);
 
     // The colliding rows on their own often lack the variety to move — a lone duplicate can only
     // re-form the tuple it already has. So the pool takes in donor rows sampled across the run,
     // which gives the arrangement room without letting any value leave the pool.
-    java.util.Collections.sort(excess);
     int donorTarget = Math.min(count - excess.size(), 8 * excess.size() + 24);
     Set<Integer> inPool = new HashSet<>(excess);
     if (donorTarget > 0 && blockOf == null) {
@@ -382,94 +440,154 @@ final class ExactUniq {
       }
     }
 
-    Map<Integer, List<String>> override;
-    try {
-      override = settle(UniqPool::eachBlock, resolvers, count, inPool, blockOf, scan, report);
-      if (override == null && blockOf != null && each != null) {
-        // The rows of a block have nothing left to trade, and a column may ask less than the block
-        // does: its value may come from any row of its class. Every row is looked at when the even
-        // walk does not meet enough of them: the children of one parent value can be a few rows of
-        // thousands.
-        int stride = Math.max(1, count / Math.max(1, donorTarget));
-        int left = donorTarget;
-        for (int first = 0; first < stride && left > 0; first++) {
-          for (int i = first; i < count && left > 0; i += stride) {
-            if (!inPool.contains(i) && !OUTSIDE_BLOCK.equals(blockOf.apply(i))) {
-              inPool.add(i);
-              left--;
-            }
+    Map<Integer, List<String>> moved = run.settle(UniqPool::eachBlock, inPool, report);
+    if (moved == null && blockOf != null && each != null) {
+      // The rows of a block have nothing left to trade, and a column may ask less than the block
+      // does: its value may come from any row of its class. Every row is looked at when the even
+      // walk does not meet enough of them: the children of one parent value can be a few rows of
+      // thousands.
+      int stride = Math.max(1, count / Math.max(1, donorTarget));
+      int left = donorTarget;
+      for (int first = 0; first < stride && left > 0; first++) {
+        for (int i = first; i < count && left > 0; i += stride) {
+          if (!inPool.contains(i) && !OUTSIDE_BLOCK.equals(blockOf.apply(i))) {
+            inPool.add(i);
+            left--;
           }
         }
-        override =
-            settle(
-                UniqPool.acrossBlocks(each), resolvers, count, inPool, blockOf, scan, report);
       }
-    } finally {
-      if (scan != null) {
-        scan.drop();
-      }
+      moved = run.settle(UniqPool.acrossBlocks(each), inPool, report);
     }
-    if (override == null) {
+    if (moved == null) {
       throw new RepairNeeded(excess.size(), label);
     }
-
-    report.finish();
-    if (plan != null && plan.onComputed() != null) {
-      plan.onComputed().accept(override);
-    }
-    return applyOverride(ids, resolvers, override);
+    return new Arrangement(drawn, moved);
   }
 
-  /** The new values of the pool's rows, or {@code null} when no arrangement was found. */
-  private static Map<Integer, List<String>> settle(
-      UniqPool.Arranger arranger,
+  /**
+   * A row with a cell that may be drawn again needs no other row: its record is asked for until it
+   * is new, which is told by the records as they were drawn — the fingerprints on a large run.
+   */
+  private static UniqRedraw.Redraws redraw(
       List<Resolver> resolvers,
       int count,
-      Set<Integer> inPool,
-      IntFunction<String> blockOf,
-      FingerprintScan scan,
-      RepairReport report) {
-    List<Integer> pool = new ArrayList<>(inPool);
-    java.util.Collections.sort(pool);
-    report.step(pool.size());
-    List<List<String>> poolColumns = new ArrayList<>();
-    for (Resolver resolver : resolvers) {
-      List<String> column = new ArrayList<>(pool.size());
-      for (int row : pool) {
-        column.add(resolver.valueAt(row));
+      List<Integer> repeated,
+      UniqRedraw.Cells cells,
+      FingerprintScan scan) {
+    if (scan == null) {
+      return UniqRedraw.redrawRepeats(
+          repeated,
+          resolvers.size(),
+          cells,
+          () -> {
+            Set<String> records = new HashSet<>();
+            for (int row = 0; row < count; row++) {
+              records.add(keyAt(resolvers, row));
+            }
+            return new ExactMembership(records);
+          });
+    }
+    try (Fingerprint.Ledger ledger = new Fingerprint.Ledger(scan.sortedPaths(), Set.of())) {
+      return UniqRedraw.redrawRepeats(repeated, resolvers.size(), cells, () -> ledger);
+    }
+  }
+
+  private static String keyAt(List<Resolver> resolvers, int row) {
+    StringBuilder key = new StringBuilder();
+    for (int j = 0; j < resolvers.size(); j++) {
+      if (j > 0) {
+        key.append(JOIN);
       }
-      poolColumns.add(column);
+      key.append(resolvers.get(j).valueAt(row));
+    }
+    return key.toString();
+  }
+
+  /** The columns with the free cells of some rows drawn again, each row on its attempt. */
+  private static List<Resolver> redrawnResolvers(
+      List<Resolver> resolvers, UniqRedraw.Cells cells, Map<Integer, Integer> drawn) {
+    if (cells == null || drawn.isEmpty()) {
+      return resolvers;
+    }
+    List<Resolver> out = new ArrayList<>();
+    for (int j = 0; j < resolvers.size(); j++) {
+      int m = j;
+      Resolver base = resolvers.get(j);
+      out.add(
+          row -> {
+            SettledCells.Drawn again = UniqRedraw.redrawnCellAt(cells, m, drawn, row);
+            return again == null ? base.valueAt(row) : again.value();
+          });
+    }
+    return out;
+  }
+
+  /** A run whose free cells are settled, and the rows of it that still have to trade values. */
+  private record Run(
+      List<Resolver> resolvers,
+      int count,
+      Map<Integer, Integer> drawn,
+      IntFunction<String> blockOf,
+      FingerprintScan scan) {
+
+    /** The new values of the pool's rows, or {@code null} when no arrangement was found. */
+    Map<Integer, List<String>> settle(
+        UniqPool.Arranger arranger, Set<Integer> inPool, RepairReport report) {
+      List<Integer> pool = new ArrayList<>(inPool);
+      java.util.Collections.sort(pool);
+      report.step(pool.size());
+      List<List<String>> poolColumns = new ArrayList<>();
+      for (Resolver resolver : resolvers) {
+        List<String> column = new ArrayList<>(pool.size());
+        for (int row : pool) {
+          column.add(resolver.valueAt(row));
+        }
+        poolColumns.add(column);
+      }
+      List<List<String>> arranged = arrange(arranger, poolColumns, pool, inPool, report);
+      if (arranged == null) {
+        return null;
+      }
+      Map<Integer, List<String>> moved = new HashMap<>();
+      for (int m = 0; m < pool.size(); m++) {
+        List<String> record = new ArrayList<>(arranged.size());
+        for (List<String> column : arranged) {
+          record.add(column.get(m));
+        }
+        moved.put(pool.get(m), record);
+      }
+      return moved;
     }
 
-    // "Is this tuple taken?" — answered one of two ways.
-    //
-    // Large run: no structure at all. The sorted fingerprint piles on disk ARE the ledger, and a
-    // query is a binary search. Small run: derive every row's tuple once more and hold the ones
-    // inside the pool's value space in an exact set, exactly as before.
-    List<List<String>> arranged;
-    if (scan == null) {
-      Membership taken = takenOutside(resolvers, count, inPool, poolColumns);
-      arranged = arranger.arrange(poolColumns, pool, blockOf, taken, report);
-    } else {
-      Fingerprint.Ledger ledger = new Fingerprint.Ledger(scan.sortedPaths(), inPool);
-      try {
-        arranged = arranger.arrange(poolColumns, pool, blockOf, ledger, report);
-      } finally {
-        ledger.close();
+    private List<List<String>> arrange(
+        UniqPool.Arranger arranger,
+        List<List<String>> poolColumns,
+        List<Integer> pool,
+        Set<Integer> inPool,
+        RepairReport report) {
+      // "Is this tuple taken?" — answered one of two ways.
+      //
+      // Large run: no structure at all. The sorted fingerprint piles on disk ARE the ledger, and a
+      // query is a binary search. Small run: derive every row's tuple once more and hold the ones
+      // inside the pool's value space in an exact set, exactly as before.
+      if (scan == null) {
+        Membership taken = takenOutside(resolvers, count, inPool, poolColumns);
+        return arranger.arrange(poolColumns, pool, blockOf, taken, report);
+      }
+      // A row drawn again left the record its fingerprint was taken of, and holds another.
+      Set<Integer> moving = new HashSet<>(inPool);
+      moving.addAll(drawn.keySet());
+      Set<String> again = new HashSet<>();
+      for (int row : drawn.keySet()) {
+        if (!inPool.contains(row)) {
+          again.add(keyAt(resolvers, row));
+        }
+      }
+      try (Fingerprint.Ledger ledger = new Fingerprint.Ledger(scan.sortedPaths(), moving)) {
+        return arranger.arrange(
+            poolColumns, pool, blockOf, key -> again.contains(key) || ledger.has(key), report);
       }
     }
-    if (arranged == null) {
-      return null;
-    }
-    Map<Integer, List<String>> moved = new HashMap<>();
-    for (int m = 0; m < pool.size(); m++) {
-      List<String> record = new ArrayList<>(arranged.size());
-      for (List<String> column : arranged) {
-        record.add(column.get(m));
-      }
-      moved.put(pool.get(m), record);
-    }
-    return moved;
   }
 
   /** The records of the rows outside the pool that the pool's own values could make, held exactly. */
@@ -508,6 +626,9 @@ final class ExactUniq {
    */
   private static Map<String, Resolver> applyOverride(
       List<String> ids, List<Resolver> resolvers, Map<Integer, List<String>> override) {
+    if (override.isEmpty()) {
+      return registryOf(ids, resolvers);
+    }
     Map<String, Resolver> out = new LinkedHashMap<>();
     for (int j = 0; j < ids.size(); j++) {
       int column = j;
@@ -564,7 +685,8 @@ final class ExactUniq {
       Path tmpDir,
       Progress onProgress,
       RepairReport report,
-      int bucketsNamed) {
+      int bucketsNamed,
+      int stopAfter) {
     int buckets =
         bucketsNamed > 0
             ? bucketsNamed
@@ -608,7 +730,6 @@ final class ExactUniq {
     }
     // Past the cap the caller refuses whatever the exact figure is, so the verify is told where
     // the answer stops mattering.
-    int stopAfter = maxRepairRowsFor(count);
     List<Integer> excess = verify(resolvers, candidates, report, stopAfter);
     return new FingerprintScan(sortedPaths, directory, excess, excess.size() > stopAfter);
   }
@@ -697,14 +818,9 @@ final class ExactUniq {
       done++;
       Map<String, List<Integer>> byKey = new HashMap<>();
       for (long row : group) {
-        StringBuilder key = new StringBuilder();
-        for (int r = 0; r < resolvers.size(); r++) {
-          if (r > 0) {
-            key.append(JOIN);
-          }
-          key.append(resolvers.get(r).valueAt((int) row));
-        }
-        byKey.computeIfAbsent(key.toString(), ignored -> new ArrayList<>()).add((int) row);
+        byKey
+            .computeIfAbsent(keyAt(resolvers, (int) row), ignored -> new ArrayList<>())
+            .add((int) row);
       }
       for (List<Integer> rows : byKey.values()) {
         if (rows.size() < 2) {

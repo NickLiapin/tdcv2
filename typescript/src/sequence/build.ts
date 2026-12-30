@@ -49,7 +49,6 @@ import { openUnit, seekableGen, seekableUniforms } from '../prng/seekable.js';
 import {
   absoluteRow,
   exactTextLayout,
-  redrawCtx,
   keysModifierDraws,
   keyedDraws,
   layoutDraws,
@@ -103,17 +102,11 @@ import { ownStream } from './build-elements.js';
 import { DateKeeper, measuredColumns, NO_DATE, withInstants } from './instants.js';
 import { registerLivedPool } from './group-pool.js';
 import { soleItem, withGenItems } from './list-items.js';
-import { enforceUniqRedrawing, type Redraw } from './enforce-uniq.js';
+import { enforceRecordUniq } from './enforce-uniq.js';
+import { type Drawing, recordField } from './group-members.js';
 import { blocksOfRecord } from './uniq-blocks.js';
-import { missingTextOf, repeatsOnRow, settleRow } from './distinct-repair.js';
-import {
-  firmnessOfGen,
-  jointDecksOf,
-  type JointDecks,
-  keepingPick,
-  pickDeckOfGen,
-  picksOf,
-} from './distinct-shares.js';
+import { repeatsOnRow, settleRow } from './distinct-repair.js';
+import { jointDecksOf, type JointDecks } from './distinct-shares.js';
 import { enforceEnvDistinct, enforceEnvUniq } from './env-groups.js';
 import { checkEnvUniqCapacity } from './uniq-capacity.js';
 import { poolRefName, type PoolTables } from './pool.js';
@@ -127,11 +120,16 @@ import { enforceValid } from './pack-valid.js';
 import { refusePackThatRejects } from './stream-refusals.js';
 
 /**
- * A uniq group's arrangement, as it travels: row index (as a string, so it
- * survives a structured clone) to the members' values for that row. Only the
- * rows that moved are in it, which is a few thousand out of a hundred million.
+ * How a uniq group was settled, as it travels: by row, as a string so that it survives a
+ * structured clone. Only the rows that repeated and those that traded with them are in it, which is
+ * a few thousand out of a hundred million.
  */
-export type UniqArrangement = Readonly<Record<string, readonly string[]>>;
+export interface UniqArrangement {
+  /** The attempt whose draws the free cells of a row hold (`uniq-redraw.ts`). */
+  readonly drawn: Readonly<Record<string, number>>;
+  /** The members' values for a row that traded; they stand over what it drew. */
+  readonly moved: Readonly<Record<string, readonly string[]>>;
+}
 
 /** Every env-level `<uniq>` group's arrangement, keyed by its members joined by ' × '. */
 export type UniqPlan = Readonly<Record<string, UniqArrangement>>;
@@ -535,6 +533,14 @@ export function buildSequences(
     // `wholeRun` on the context for why uniq keeps that guarantee.
     const specCtx: SequenceBuildContext =
       uniqMembers.has(spec.name) || uniqFields(spec).length > 0 ? { ...ctx, wholeRun: true } : ctx;
+    // A cell can be asked for twice, so what draws it has to have a name: a build without a seed
+    // takes one here.
+    const drawing = (): Drawing => ({
+      seed: ctx.seed ?? String(prng()),
+      locale,
+      now,
+      ctx: specCtx,
+    });
     // Parameter override (pack generators): a caller attribute whose name
     // matches this local sequence replaces it with a constant column. Consumes
     // no PRNG, so the rest of the body's deterministic stream is unchanged.
@@ -631,14 +637,12 @@ export function buildSequences(
       );
 
       if (spec.distinctGroups && applicableCount > 0) {
-        enforceDistinct(spec, produced, rows, prng, locale, now, specCtx, dates.fields);
+        enforceDistinct(spec, produced, rows, drawing(), dates.fields);
       }
 
       if (uniqFields(spec).length > 0 && applicableCount > 0) {
-        const redraw: Redraw = (gen, n, kept) =>
-          buildGenValues(gen, n, prng, locale, now, { ...specCtx, rows }, undefined, kept);
         const ties = blocksOfRecord(spec, rows, registry, produced);
-        enforceUniqRedrawing(spec, produced, applicableCount, redraw, dates.fields, ties);
+        enforceRecordUniq(spec, produced, rows, drawing(), dates.fields, ties);
       }
 
       if (composesOwnValue(spec.items)) {
@@ -683,15 +687,13 @@ export function buildSequences(
       // `<distinct>` groups: repair collisions per row (see enforceDistinct).
       // Runs after all initial draws so the base PRNG stream is unchanged.
       if (spec.distinctGroups && applicableCount > 0) {
-        enforceDistinct(spec, produced, rows, prng, locale, now, specCtx, dates.fields);
+        enforceDistinct(spec, produced, rows, drawing(), dates.fields);
       }
       // `uniq="true"`: rearrange the field columns so every row's tuple is
       // unique across the dataset. Errors before output if infeasible.
       if (spec.uniq && applicableCount > 0) {
-        const redraw: Redraw = (gen, n, kept) =>
-          buildGenValues(gen, n, prng, locale, now, { ...specCtx, rows }, undefined, kept);
         const ties = blocksOfRecord(spec, rows, registry, produced);
-        enforceUniqRedrawing(spec, produced, applicableCount, redraw, dates.fields, ties);
+        enforceRecordUniq(spec, produced, rows, drawing(), dates.fields, ties);
       }
       for (const field of spec.gens) {
         const key = `${spec.name}.${field.name}`;
@@ -831,13 +833,15 @@ function groupSettler(
     const ready = (group: readonly string[]): boolean => lastOf(group) < index;
     const distinct = pending.distinct.filter(ready);
     const uniq = pending.uniq.filter(ready);
+    if (distinct.length + uniq.length === 0) return;
+    const drawing = { seed: ctx.seed ?? String(prng()), locale, now, ctx };
     if (distinct.length > 0) {
       pending.distinct = pending.distinct.filter((group) => !ready(group));
-      enforceEnvDistinct(distinct, specs, registry, count, prng, locale, now, ctx, inUniq);
+      enforceEnvDistinct(distinct, specs, registry, count, drawing, inUniq);
     }
     if (uniq.length > 0) {
       pending.uniq = pending.uniq.filter((group) => !ready(group));
-      enforceEnvUniq(uniq, specs, registry, count, options.inject);
+      enforceEnvUniq(uniq, specs, registry, count, drawing);
     }
   };
 }
@@ -917,52 +921,33 @@ function enforceDistinct(
   spec: SequenceSpec,
   produced: Map<string, string[]>,
   rows: readonly number[],
-  prng: () => number,
-  locale: string,
-  now: number,
-  ctx: SequenceBuildContext,
+  drawing: Drawing,
   /** The dates behind the fields measured from; a field drawn again takes the new draw's. */
   instants: ReadonlyMap<string, CellInstant[]>,
 ): void {
-  // Keyed by the seed alone: a compound column has no stream of its own to name, and each
-  // attempt below names one for its field.
-  const keyed = ctx.seed === undefined ? undefined : { seed: ctx.seed };
   const genByField = fieldGens(spec);
-
   for (const group of spec.distinctGroups ?? []) {
     const fields = group.flatMap((name) => {
       const values = produced.get(name);
       const gen = genByField.get(name);
       if (!values || !gen) return [];
-      const id = `${spec.name}.${name}`;
-      const pickAt = picksOf(pickDeckOfGen(gen, id), rows.length, ctx);
-      const missed = missingTextOf([gen]);
-      const firmness = firmnessOfGen(gen, locale, ctx);
-      return [{ name, id, gen, values, missed, firmness, pickAt, dates: instants.get(name) }];
+      const field = recordField(spec.name, { name, gen }, rows, drawing);
+      return [{ field, values, dates: instants.get(name) }];
     });
     if (fields.length < 2) continue;
 
-    for (let i = 0; i < rows.length; i++) {
-      if (!repeatsOnRow(fields.map((field) => field.values[i]))) continue;
-      const row = rows[i] ?? i;
+    for (let k = 0; k < rows.length; k++) {
+      if (!repeatsOnRow(fields.map(({ values }) => values[k]))) continue;
       const drawn = settleRow(
-        fields.map(({ name, id, gen, values, missed, firmness, pickAt }) => ({
-          value: values[i] ?? '',
-          firmness,
-          missed,
-          redraw: (attempt: number, keep: boolean) => {
-            const stream = `${id}#d${String(attempt)}`;
-            const draw = keyed ? seekableGen(keyed.seed, stream, row) : prng;
-            const oneRow = keyed ? redrawCtx(ctx, row, stream) : ctx;
-            const one: CellInstant[] = [];
-            const kept = keepingPick(gen, keep ? pickAt(i) : undefined);
-            const value = buildGenValues(kept, 1, draw, locale, now, oneRow, undefined, one)[0];
-            return { value: value ?? '', instant: one[0] };
-          },
+        fields.map(({ field, values }) => ({
+          value: values[k] ?? '',
+          firmness: field.firmness,
+          missed: field.missed,
+          redraw: (attempt: number, keep: boolean) => field.redraw(k, `d${String(attempt)}`, keep),
           refuse: (attempts: number) =>
             new Error(
               `<distinct> in sequence "${spec.name}": could not find a value for field ` +
-                `"${name}" different from the others after ${String(attempts)} attempts — ` +
+                `"${field.name}" different from the others after ${String(attempts)} attempts — ` +
                 'its source likely has too few distinct values.',
             ),
         })),
@@ -970,8 +955,8 @@ function enforceDistinct(
       drawn.forEach((again, m) => {
         const field = fields[m];
         if (!again || !field) return;
-        field.values[i] = again.value;
-        if (field.dates) field.dates[i] = again.instant;
+        field.values[k] = again.value;
+        if (field.dates) field.dates[k] = again.instant;
       });
     }
   }

@@ -400,7 +400,7 @@ public final class Parallel {
       Progress onProgress,
       boolean exactUniq,
       boolean named,
-      Map<String, Map<Integer, List<String>>> given) {
+      Map<String, ExactUniq.Arrangement> given) {
     try (AtomicFile file = AtomicFile.open(target)) {
       write(
           config, packsFor, nowMillis, baseDir, file.stream(), workers, count, onProgress,
@@ -453,7 +453,7 @@ public final class Parallel {
       Progress onProgress,
       boolean exactUniq,
       boolean named,
-      Map<String, Map<Integer, List<String>>> given) {
+      Map<String, ExactUniq.Arrangement> given) {
     // Is the config even possible, before the arrangement is worked out? The check counts what
     // each member can produce from its spec, no row generated, and it is the first thing a single
     // thread asks too. Left until after the analysis, a group of ten by ten values over a billion
@@ -461,7 +461,7 @@ public final class Parallel {
     MemoryEngine.checkEnvUniqCapacity(config, count);
     // Worked out ONCE, before a single worker exists. Empty for the configs that have no
     // env-level group, which is most of them, and then this costs one build of the columns.
-    Map<String, Map<Integer, List<String>>> uniqPlan = new LinkedHashMap<>();
+    Map<String, ExactUniq.Arrangement> uniqPlan = new LinkedHashMap<>();
     if (given != null) {
       uniqPlan.putAll(given);
     } else if (!config.envUniqGroups().isEmpty()) {

@@ -59,7 +59,6 @@ from ..sequence import pool as pool_mod
 from ..sequence.composed import composes_own_value, field_gens, uniq_fields, uniq_needs_column
 from ..sequence.distinct_repair import (
     RowCell,
-    cell_gens,
     missing_text_of,
     redraw_until_fresh,
     redraw_until_fresh_at,
@@ -67,11 +66,13 @@ from ..sequence.distinct_repair import (
     settle_row,
 )
 from ..sequence.uniq_blocks import RowReader, group_keys, ties_of_group
+from ..sequence.uniq_redraw import redrawn_cell_at
 from ..stats import timeseries
 from . import (
     distinct_shares,
     dynamic_template,
     each,
+    group_members,
     http_uniq,
     memory,
     no_rows,
@@ -787,14 +788,14 @@ class StreamEngine:
                 ).column
 
         for group in self.config.env_distinct_groups:
-            self._apply_env_distinct(group, by_name)
+            self._apply_env_distinct(self._members_of(group, by_name))
 
         # Env-level <uniq> comes last, for the same reason <distinct> comes second-to-last: the
         # constraint is about a tuple, so every member has to exist before it can be looked at.
         # Finding the tuples that repeat is a pass over every row, which is the run's to make.
         if not self.build_only:
             for group in self.config.env_uniq_groups:
-                self._apply_env_uniq(group, by_name)
+                self._apply_env_uniq(self._members_of(group, by_name), by_name)
 
     def _before_the_group(self, members: list[str]) -> StreamEngine:
         """This engine, reading the members of a group as they stand now."""
@@ -2115,72 +2116,74 @@ class StreamEngine:
                     dates, memo.redrawn_at(member.id)
                 )
 
-    def _apply_env_distinct(self, group: list[str], by_name) -> None:
+    def _members_of(self, group: list[str], by_name) -> list[group_members.GroupMember]:
+        """The members of an env-level group, drawing as the in-memory engine draws them. A redraw
+        may read a fellow member too: ``missing_when=``, a template's address, a switch's
+        subject."""
+        reads = self._before_the_group(group)
+
+        def one_row(row: int, stream: str) -> memory._Run:
+            return reads._row_run(seekable.generator(self.seed, stream, row), row, stream)
+
+        def picks_of_member(spec: SequenceSpec) -> group_members.Picks:
+            return self.picks.get(spec.name or "") or (lambda _row: None)
+
+        return group_members.group_members(
+            group,
+            by_name,
+            reads.columns.get,
+            group_members.Drawing(self._case_run(), one_row),
+            picks_of_member,
+        )
+
+    def _apply_env_distinct(self, members: list[group_members.GroupMember]) -> None:
         """Env-level ``<distinct>``: the named sequences differ from each other on every row.
 
         Layered over the columns already built rather than folded into them, because the constraint
-        is between sequences that are otherwise independent. A member of any shape is redrawn by
-        the in-memory engine's own function, on the same stream, so the two settle a row alike.
+        is between sequences that are otherwise independent.
         """
-        members = [name for name in group if name in self.columns and name in by_name]
         if len(members) < 2:
             return
-        read = distinct_shares.read_by_fellows(
-            [by_name[name] for name in group if name in by_name], self.config.inject
-        )
-        run = self._case_run()
-        base = {name: self.columns[name] for name in members}
-        missed = {name: missing_text_of(cell_gens(by_name[name])) for name in members}
-        firmness = {
-            name: distinct_shares.firmness_of(by_name[name], name in read, run) for name in members
-        }
-        # A redraw may read a fellow member too: `missing_when=`, a template's address, a switch's
-        # subject.
-        drawing = self._before_the_group(group)
 
-        def cell(name: str, value: str | None, row: int):
-            pick_at = self.picks.get(name)
-            pick = None if pick_at is None or value is None else pick_at(row)
-
-            def subject(on: str) -> str:
-                return _none_to_empty(drawing.columns[on](row)) if on in drawing.columns else ""
-
-            def redraw(attempt: int, keep: bool) -> settled_cells.Drawn:
-                stream = f"{name}#ed{attempt}"
-                prng = seekable.generator(self.seed, stream, row)
-                one_row = drawing._row_run(prng, row, stream)
-                return memory.one_scalar(by_name[name], one_row, pick if keep else None)
-
+        def cell(member: group_members.GroupMember, value: str | None, row: int):
             def refuse(attempts: int) -> StreamError:
                 return StreamError(
                     "stream mode: <distinct> across sequences: could not find a value for "
-                    f'sequence "{name}" different from the others after {attempts} '
+                    f'sequence "{member.name}" different from the others after {attempts} '
                     "attempts — its source likely has too few distinct values."
                 )
 
-            stands = firmness[name](distinct_shares.RowChoice(pick, subject))
-            return RowCell(value or "", stands, missed[name], redraw, refuse)
+            return RowCell(
+                value or "",
+                member.firmness_at(row),
+                member.missed,
+                lambda attempt, keep: member.redraw(row, f"ed{attempt}", keep),
+                refuse,
+            )
 
         def settled(row: int) -> dict[str, settled_cells.Drawn]:
             # None on a row the member's parent filtered out: nothing to settle there.
-            values = [base[name](row) for name in members]
+            values = [member.at(row) for member in members]
             if not repeats_on_row(values):
                 return {}
-            drawn = settle_row([cell(n, v, row) for n, v in zip(members, values, strict=True)])
-            return {n: a for n, a in zip(members, drawn, strict=True) if a is not None}
+            drawn = settle_row([cell(m, v, row) for m, v in zip(members, values, strict=True)])
+            return {m.name: a for m, a in zip(members, drawn, strict=True) if a is not None}
 
         memo = _SettledRow(settled)
-        for name in members:
-            column = memo.over(name, base[name])
+        for member in members:
+            name = member.name
+            column = memo.over(name, member.at)
             self.columns[name] = column
-            if name in self.lists:
-                self.lists[name] = settled_cells.redrawn_items(
-                    self.lists[name], column, memo.redrawn_at(name)
-                )
-            if name in self.instant_columns:
-                self.instant_columns[name] = settled_cells.redrawn_instants(
-                    self.instant_columns[name], memo.redrawn_at(name)
-                )
+            self._follow_redraws(name, column, memo.redrawn_at(name))
+
+    def _follow_redraws(self, name: str, column: Column, redrawn_at) -> None:
+        """What stands beside the cells of a member once some were drawn again."""
+        if name in self.lists:
+            self.lists[name] = settled_cells.redrawn_items(self.lists[name], column, redrawn_at)
+        if name in self.instant_columns:
+            self.instant_columns[name] = settled_cells.redrawn_instants(
+                self.instant_columns[name], redrawn_at
+            )
 
     # ── uniq ────────────────────────────────────────────────────────────────────────────────
 
@@ -2199,7 +2202,7 @@ class StreamEngine:
             return
         raise unsupported("uniq (a whole-column rearrangement)", spec.name)
 
-    def _apply_env_uniq(self, group: list[str], by_name) -> None:
+    def _apply_env_uniq(self, group: list[group_members.GroupMember], by_name) -> None:
         """Env-level ``<uniq>``: the tuple of several sequences is unique across the run.
 
         The in-memory engine draws the whole table, finds the repeated tuples and swaps values
@@ -2219,7 +2222,7 @@ class StreamEngine:
         # Imported here: the exact engine and this one refer to each other.
         from . import exact_uniq
 
-        members = [name for name in group if name in self.columns]
+        members = [member.name for member in group]
         if len(members) < 2:
             return
         label = " × ".join(members)
@@ -2294,14 +2297,16 @@ class StreamEngine:
                     return exact_uniq.OUTSIDE_BLOCK
                 return "" if key is None else key(row, row)
 
+        cells = group_members.uniq_cells(group)
+
         # Told rather than worked out, when a coordinator already did it — and told back when
         # this IS the coordinator. The label is the key on both sides.
         preset = (self.uniq_plan or {}).get(label)
-        moved = {} if preset is None else preset
+        settled_as = exact_uniq.UniqArrangement({}, {}) if preset is None else preset
 
-        def computed(arrangement: dict[int, list[str]]) -> None:
-            nonlocal moved
-            moved = arrangement
+        def computed(arrangement: exact_uniq.UniqArrangement) -> None:
+            nonlocal settled_as
+            settled_as = arrangement
             if self.on_uniq_plan is not None:
                 self.on_uniq_plan(label, arrangement)
 
@@ -2315,10 +2320,12 @@ class StreamEngine:
             self.on_progress,
             exact_uniq.Plan(preset, computed),
             each=None if key is None else each,
+            cells=cells,
         )
-        for name in members:
+        moved = sorted(settled_as.moved)
+        for m, name in enumerate(members):
             fixed = repaired[name]
-            original = self.columns[name]
+            original = before[name]
 
             # A blank row is handed its blank back: the carrier may hold a private tuple there,
             # and every other member that can be empty holds "" — which is a value, where the row
@@ -2331,8 +2338,20 @@ class StreamEngine:
 
             settled = restored if can_be_empty(name) else fixed
             self.columns[name] = settled
-            # What stands beside a cell moves with it.
-            source = settled_cells.source_of(original, settled, lambda: sorted(moved))
+            # What stands beside a cell follows it twice: from the draw it was given, then to the
+            # row it moved to.
+            if name not in self.lists and name not in self.instant_columns:
+                continue
+
+            def redrawn_at(row: int, m: int = m) -> settled_cells.Drawn | None:
+                return redrawn_cell_at(cells, m, settled_as.drawn, row)
+
+            def between(row: int, original=original, redrawn_at=redrawn_at) -> str | None:
+                again = redrawn_at(row)
+                return original(row) if again is None else again.value
+
+            self._follow_redraws(name, between, redrawn_at)
+            source = settled_cells.source_of(between, settled, lambda: moved)
             items = self.lists.get(name)
             if items is not None:
                 self.lists[name] = lambda row, items=items, source=source: items(source(row))

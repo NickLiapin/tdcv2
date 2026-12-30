@@ -55,8 +55,8 @@ internal static class ExactUniq
         bool Has(string key);
     }
 
-    /// <summary>The small-run answer: every in-space tuple, held exactly.</summary>
-    private sealed class ExactMembership : IMembership
+    /// <summary>The small-run answer: the tuples themselves, held exactly.</summary>
+    internal sealed class ExactMembership : IMembership
     {
         private readonly HashSet<string> _keys;
 
@@ -75,6 +75,15 @@ internal static class ExactUniq
     /// the floor keeps small runs as permissive as they were.
     /// </remarks>
     private static int MaxRepairRowsFor(int count) => Math.Max(20_000, count / 1000);
+
+    /// <summary>
+    /// How many colliding rows may be drawn again, for a run of <paramref name="count"/>.
+    /// </summary>
+    /// <remarks>
+    /// A row drawn again (<see cref="UniqRedraw"/>) costs a few draws and one number to remember,
+    /// against the nine rows held as tuples that a rearranged one needs.
+    /// </remarks>
+    private static int MaxRedrawnRowsFor(int count) => Math.Max(200_000, count / 50);
 
     /// <summary>
     /// Rows past which the in-memory engine is NOT a fallback: past this it cannot hold the table
@@ -127,6 +136,20 @@ internal static class ExactUniq
     internal sealed record Field(string Id, IReadOnlyList<string> Values, double[] Weights);
 
     /// <summary>
+    /// How a uniq group was settled, as it travels between threads, by row. Only the rows that changed
+    /// are in it.
+    /// </summary>
+    /// <param name="Drawn">
+    /// The attempt that gave a row a new record (<see cref="UniqRedraw"/>).
+    /// </param>
+    /// <param name="Moved">The members' values of each row that moved.</param>
+    internal sealed record Arrangement(
+        Dictionary<int, int> Drawn, Dictionary<int, List<string>> Moved)
+    {
+        internal static readonly Arrangement None = new(new(), new());
+    }
+
+    /// <summary>
     /// How an arrangement travels between the thread that works it out and the ones that do not.
     /// </summary>
     /// <remarks>
@@ -138,9 +161,7 @@ internal static class ExactUniq
     /// uniq config instead of each repeating the whole hunt. The result is small — only the rows
     /// that actually moved — so it crosses a thread boundary for nothing.
     /// </remarks>
-    internal sealed record Plan(
-        Dictionary<int, List<string>>? Preset,
-        Action<Dictionary<int, List<string>>>? OnComputed);
+    internal sealed record Plan(Arrangement? Preset, Action<Arrangement>? OnComputed);
 
     /// <summary>A column of the finished arrangement: the value it gives a row.</summary>
     internal delegate string Resolver(int row);
@@ -188,7 +209,7 @@ internal static class ExactUniq
         if (counts.Any(c => c.All(v => v <= 1)))
         {
             // Nothing moves, and a worker waiting to be told must hear that rather than wait.
-            plan?.OnComputed?.Invoke(new Dictionary<int, List<string>>());
+            plan?.OnComputed?.Invoke(Arrangement.None);
             return RegistryOf(IdsOf(fields), resolvers);
         }
 
@@ -229,6 +250,9 @@ internal static class ExactUniq
     /// With <paramref name="blockOf"/>, what two rows of different blocks must agree on to trade each
     /// column.
     /// </param>
+    /// <param name="cells">
+    /// The cells of the columns, by row, when some may be drawn again; then only the others move.
+    /// </param>
     /// <param name="fingerprintBuckets">
     /// The pile count, named instead of worked out from <paramref name="count"/>. Zero means work
     /// it out, which is what every production caller passes. A test names it, because otherwise
@@ -240,59 +264,89 @@ internal static class ExactUniq
     internal static IReadOnlyDictionary<string, Resolver> Repair(
         IReadOnlyList<string> ids, IReadOnlyList<Resolver> resolvers, int count, string label,
         string tmpDir, Func<int, string>? blockOf, Progress? onProgress = null, Plan? plan = null,
-        int fingerprintBuckets = 0, IReadOnlyList<RowAnswer?>? each = null)
+        int fingerprintBuckets = 0, IReadOnlyList<RowAnswer?>? each = null, UniqCells? cells = null)
     {
         // Told rather than worked out: the whole point of a plan. Nothing below this line runs.
-        if (plan?.Preset is not null)
+        if (plan?.Preset is { } told)
         {
-            return ApplyOverride(ids, resolvers, plan.Preset);
+            return ApplyOverride(ids, RedrawnResolvers(resolvers, cells, told.Drawn), told.Moved);
         }
 
         // How the duplicates are hunted: by fingerprint on a large run, by tuple text on a small
         // one. The carrier is all that differs — the rows found are the same either way, because a
         // matching fingerprint is verified against the true tuples before it is believed.
         var report = new RepairReport(onProgress);
+        int drawnCap = cells is null ? MaxRepairRowsFor(count) : MaxRedrawnRowsFor(count);
         FingerprintScan? scan = RunFingerprintScan(
-            resolvers, count, tmpDir, onProgress, report, fingerprintBuckets);
-
-        var excess = new List<int>();
-        if (scan is not null)
+            resolvers, count, tmpDir, onProgress, report, fingerprintBuckets, drawnCap);
+        try
         {
-            excess.AddRange(scan.Excess);
-        }
-        else
-        {
-            // Keep the first row of every colliding group; the rest have to move.
-            foreach (List<int> group in DuplicateGroups(resolvers, count, tmpDir))
+            // Keep the first row of every colliding group; the rest have to change.
+            List<int> repeated = scan is not null
+                ? scan.Excess.ToList()
+                : DuplicateGroups(resolvers, count, tmpDir)
+                    .SelectMany(group => group.Skip(1))
+                    .ToList();
+            if (repeated.Count > drawnCap)
             {
-                for (int m = 1; m < group.Count; m++)
-                {
-                    excess.Add(group[m]);
-                }
+                // The fingerprint path stops counting once it is past the cap, so its figure is a
+                // floor. Said as a floor; everywhere else it is exact.
+                bool partial = scan?.Partial ?? false;
+                throw new RepairNeeded(partial ? drawnCap : repeated.Count, label, partial);
             }
+
+            repeated.Sort();
+            Arrangement settled = Arrangement.None;
+            if (repeated.Count > 0)
+            {
+                settled = Settle(
+                    resolvers, count, repeated, label, blockOf, each, cells, scan, report);
+                report.Finish();
+            }
+
+            plan?.OnComputed?.Invoke(settled);
+            return ApplyOverride(
+                ids, RedrawnResolvers(resolvers, cells, settled.Drawn), settled.Moved);
+        }
+        finally
+        {
+            scan?.Drop();
+        }
+    }
+
+    /// <summary>
+    /// What the <paramref name="repeated"/> rows become: drawn again where a cell of theirs is free,
+    /// and given other values among the rest.
+    /// </summary>
+    private static Arrangement Settle(
+        IReadOnlyList<Resolver> drawnFirst, int count, List<int> repeated, string label,
+        Func<int, string>? blockOf, IReadOnlyList<RowAnswer?>? each, UniqCells? cells,
+        FingerprintScan? scan, RepairReport report)
+    {
+        var drawn = new Dictionary<int, int>();
+        List<int> excess = repeated;
+        if (cells is not null)
+        {
+            UniqRedraw.Redraws again = Redraw(drawnFirst, count, repeated, cells, scan);
+            if (again.Tight || again.Left.Count > MaxRepairRowsFor(count))
+            {
+                throw new RepairNeeded(again.Left.Count, label);
+            }
+
+            drawn = again.Drawn;
+            excess = again.Left;
         }
 
         if (excess.Count == 0)
         {
-            scan?.Drop();
-            plan?.OnComputed?.Invoke(new Dictionary<int, List<string>>());
-            return RegistryOf(ids, resolvers);
+            return new Arrangement(drawn, new Dictionary<int, List<string>>());
         }
 
-        int cap = MaxRepairRowsFor(count);
-        if (excess.Count > cap)
-        {
-            scan?.Drop();
-            // The fingerprint path stops counting once it is past the cap, so its figure is a
-            // floor. Said as a floor; everywhere else it is exact.
-            bool partial = scan?.Partial ?? false;
-            throw new RepairNeeded(partial ? cap : excess.Count, label, partial);
-        }
+        IReadOnlyList<Resolver> resolvers = RedrawnResolvers(drawnFirst, cells, drawn);
 
         // The colliding rows on their own often lack the variety to move — a lone duplicate can
         // only re-form the tuple it already has. So the pool takes in donor rows sampled across the
         // run, which gives the arrangement room without letting any value leave the pool.
-        excess.Sort();
         int donorTarget = Math.Min(count - excess.Count, (8 * excess.Count) + 24);
         var inPool = new HashSet<int>(excess);
         if (donorTarget > 0 && blockOf is null)
@@ -339,7 +393,7 @@ internal static class ExactUniq
         }
 
         // The new values of the pool's rows, or null when no arrangement was found.
-        Dictionary<int, List<string>>? Settle(UniqPool.Arranger arrange)
+        Dictionary<int, List<string>>? Moved(UniqPool.Arranger arrange)
         {
             List<int> pool = inPool.OrderBy(row => row).ToList();
             report.Step(pool.Count);
@@ -350,12 +404,20 @@ internal static class ExactUniq
             // "Is this tuple taken?" — answered one of two ways.
             //
             // Large run: no structure at all. The sorted fingerprint piles on disk ARE the ledger,
-            // and a query is a binary search. Small run: derive every row's tuple once more and hold
-            // the ones inside the pool's value space in an exact set, exactly as before.
-            using Fingerprint.Ledger? ledger =
-                scan is null ? null : new Fingerprint.Ledger(scan.SortedPaths, inPool);
-            IMembership taken =
-                ledger is null ? TakenOutside(resolvers, count, inPool, poolColumns) : ledger;
+            // and a query is a binary search. A row drawn again left the record its fingerprint was
+            // taken of, and holds another. Small run: derive every row's tuple once more and hold
+            // the ones inside the pool's value space in an exact set.
+            using Fingerprint.Ledger? ledger = scan is null
+                ? null
+                : new Fingerprint.Ledger(scan.SortedPaths, inPool.Concat(drawn.Keys).ToHashSet());
+            IMembership taken = ledger is null
+                ? TakenOutside(resolvers, count, inPool, poolColumns)
+                : new UniqPool.TakenToo(
+                    ledger,
+                    drawn.Keys
+                        .Where(row => !inPool.Contains(row))
+                        .Select(row => KeyAt(resolvers, row))
+                        .ToHashSet(StringComparer.Ordinal));
             List<List<string>>? arranged = arrange(poolColumns, pool, blockOf, taken, report);
             return arranged is null
                 ? null
@@ -363,47 +425,86 @@ internal static class ExactUniq
                     m => pool[m], m => arranged.ConvertAll(column => column[m]));
         }
 
-        Dictionary<int, List<string>>? overrides;
-        try
+        Dictionary<int, List<string>>? moved = Moved(UniqPool.EachBlock);
+        if (moved is null && blockOf is not null && each is not null)
         {
-            overrides = Settle(UniqPool.EachBlock);
-            if (overrides is null && blockOf is not null && each is not null)
+            // The rows of a block have nothing left to trade, and a column may ask less than the
+            // block does: its value may come from any row of its class. Every row is looked at when
+            // the even walk does not meet enough of them: the children of one parent value can be a
+            // few rows of thousands.
+            int stride = Math.Max(1, count / Math.Max(1, donorTarget));
+            int left = donorTarget;
+            for (int first = 0; first < stride && left > 0; first++)
             {
-                // The rows of a block have nothing left to trade, and a column may ask less than the
-                // block does: its value may come from any row of its class. Every row is looked at when
-                // the even walk does not meet enough of them: the children of one parent value can be
-                // a few rows of thousands.
-                int stride = Math.Max(1, count / Math.Max(1, donorTarget));
-                int left = donorTarget;
-                for (int first = 0; first < stride && left > 0; first++)
+                for (int i = first; i < count && left > 0; i += stride)
                 {
-                    for (int i = first; i < count && left > 0; i += stride)
+                    if (!inPool.Contains(i) && blockOf(i) != OutsideBlock)
                     {
-                        if (!inPool.Contains(i) && blockOf(i) != OutsideBlock)
-                        {
-                            inPool.Add(i);
-                            left--;
-                        }
+                        inPool.Add(i);
+                        left--;
                     }
                 }
-
-                overrides = Settle(UniqPool.AcrossBlocks(each));
             }
 
-            if (overrides is null)
-            {
-                throw new RepairNeeded(excess.Count, label);
-            }
-        }
-        finally
-        {
-            scan?.Drop();
+            moved = Moved(UniqPool.AcrossBlocks(each));
         }
 
-        report.Finish();
-        plan?.OnComputed?.Invoke(overrides);
-        return ApplyOverride(ids, resolvers, overrides);
+        return moved is null
+            ? throw new RepairNeeded(excess.Count, label)
+            : new Arrangement(drawn, moved);
     }
+
+    /// <summary>
+    /// A row with a cell that may be drawn again needs no other row: its record is asked for until it
+    /// is new, which is told by the records as they were drawn — the fingerprints on a large run.
+    /// </summary>
+    private static UniqRedraw.Redraws Redraw(
+        IReadOnlyList<Resolver> resolvers, int count, List<int> repeated, UniqCells cells,
+        FingerprintScan? scan)
+    {
+        if (scan is null)
+        {
+            return UniqRedraw.RedrawRepeats(
+                repeated,
+                resolvers.Count,
+                cells,
+                () => new ExactMembership(
+                    Enumerable.Range(0, count)
+                        .Select(row => KeyAt(resolvers, row))
+                        .ToHashSet(StringComparer.Ordinal)));
+        }
+
+        using var ledger = new Fingerprint.Ledger(scan.SortedPaths, new HashSet<int>());
+        return UniqRedraw.RedrawRepeats(repeated, resolvers.Count, cells, () => ledger);
+    }
+
+    private static string KeyAt(IReadOnlyList<Resolver> resolvers, int row)
+    {
+        var key = new StringBuilder();
+        for (int j = 0; j < resolvers.Count; j++)
+        {
+            if (j > 0)
+            {
+                key.Append(Join);
+            }
+
+            key.Append(resolvers[j](row));
+        }
+
+        return key.ToString();
+    }
+
+    /// <summary>
+    /// The columns with the free cells of some rows drawn again, each row on its attempt.
+    /// </summary>
+    private static IReadOnlyList<Resolver> RedrawnResolvers(
+        IReadOnlyList<Resolver> resolvers, UniqCells? cells, Dictionary<int, int> drawn) =>
+        cells is null || drawn.Count == 0
+            ? resolvers
+            : resolvers
+                .Select((first, m) => (Resolver)(row =>
+                    UniqRedraw.RedrawnCellAt(cells, m, drawn, row)?.Value ?? first(row)))
+                .ToList();
 
     /// <summary>
     /// The records of the rows outside the pool that the pool's own values could make, held exactly.
@@ -459,6 +560,11 @@ internal static class ExactUniq
         IReadOnlyList<string> ids, IReadOnlyList<Resolver> resolvers,
         Dictionary<int, List<string>> overrides)
     {
+        if (overrides.Count == 0)
+        {
+            return RegistryOf(ids, resolvers);
+        }
+
         var result = new Dictionary<string, Resolver>(StringComparer.Ordinal);
         for (int j = 0; j < ids.Count; j++)
         {
@@ -566,7 +672,7 @@ internal static class ExactUniq
     /// </remarks>
     private static FingerprintScan? RunFingerprintScan(
         IReadOnlyList<Resolver> resolvers, int count, string tmpDir, Progress? onProgress,
-        RepairReport report, int bucketsNamed)
+        RepairReport report, int bucketsNamed, int stopAfter)
     {
         int buckets = bucketsNamed > 0
             ? bucketsNamed
@@ -603,7 +709,6 @@ internal static class ExactUniq
 
         // Past the cap the caller refuses whatever the exact figure is, so the verify is told
         // where the answer stops mattering.
-        int stopAfter = MaxRepairRowsFor(count);
         List<int> excess = Verify(resolvers, candidates, report, stopAfter);
         return new FingerprintScan(sortedPaths, directory, excess, excess.Count > stopAfter);
     }
@@ -643,18 +748,7 @@ internal static class ExactUniq
             var byKey = new Dictionary<string, List<int>>(StringComparer.Ordinal);
             foreach (int row in group)
             {
-                var key = new StringBuilder();
-                for (int r = 0; r < resolvers.Count; r++)
-                {
-                    if (r > 0)
-                    {
-                        key.Append(Join);
-                    }
-
-                    key.Append(resolvers[r](row));
-                }
-
-                string text = key.ToString();
+                string text = KeyAt(resolvers, row);
                 if (!byKey.TryGetValue(text, out List<int>? rows))
                 {
                     rows = new List<int>();

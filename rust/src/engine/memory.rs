@@ -20,12 +20,12 @@ use std::sync::Arc;
 
 use super::branch_derived;
 use super::date_keeper::{DateKeeper, FieldDates};
-use super::distinct_shares::{self, JointDecks, Picks, Stands};
+use super::distinct_shares::{self, JointDecks};
 use super::drawn_values::{drawn_gen, drawn_name, is_kept_beside};
 use super::dynamic_template;
+use super::group_members::{group_members, GroupCells, RecordCells, RecordField};
 use super::pack_generator;
 use super::per_row;
-use super::redraw::Cell;
 use super::repeat_keyed;
 use super::row_pool;
 use super::switch_branches::{bodies, Branches};
@@ -59,9 +59,7 @@ use crate::sequence::cell_notes::CellNotes;
 use crate::sequence::composed::{
     composes_own_value, is_scalar, named_fields, uniq_fields, uniq_needs_column,
 };
-use crate::sequence::distinct_repair::{
-    cell_gens, repeats_on_row, settle_row, Firmness, MissingText, RowCell,
-};
+use crate::sequence::distinct_repair::{repeats_on_row, settle_row, RowCell};
 use crate::sequence::instants::{self, PoolDates};
 use crate::sequence::list_items::{
     self, branches_hold_list, list_separator, sole_item, sole_part, Cuts, Separator,
@@ -69,8 +67,8 @@ use crate::sequence::list_items::{
 use crate::sequence::pool::{self, PoolTable};
 use crate::sequence::row_link_scope;
 use crate::sequence::settled_cells::{source_rows, Drawn};
-use crate::sequence::uniq;
 use crate::sequence::uniq_blocks::{Filled, GroupTies, RowReader, UniqBlocks};
+use crate::sequence::uniq_redraw::{settle_records, Origin, UniqCells};
 use crate::stats::{dist_params, distribution, timeseries};
 
 /// Every column already built; text is rendered on demand from those same values.
@@ -2070,13 +2068,13 @@ pub(super) fn build_columns_into(
                     let (mut arranged, constants) = produced
                         .into_iter()
                         .partition::<Vec<_>, _>(|(name, _)| uniq.iter().any(|f| f.name == *name));
-                    enforce_uniq_redrawing(
+                    enforce_record_uniq(
                         spec,
                         &uniq,
                         &mut arranged,
                         &rows,
                         &columns,
-                        prng,
+                        &column_stream(&spec.name),
                         env,
                         &mut dates.fields,
                     )?;
@@ -2135,13 +2133,13 @@ pub(super) fn build_columns_into(
                     enforce_distinct(spec, &fields, &mut produced, &stream, env, kept)?;
                 }
                 if spec.uniq {
-                    enforce_uniq_redrawing(
+                    enforce_record_uniq(
                         spec,
                         &fields,
                         &mut produced,
                         &rows,
                         &columns,
-                        prng,
+                        &column_stream(&spec.name),
                         env,
                         &mut dates.fields,
                     )?;
@@ -2288,36 +2286,17 @@ impl PendingGroups {
         for name in distinct.iter().chain(uniq.iter()).flatten() {
             columns.remove(&drawn_name(name));
         }
-        if !distinct.is_empty() {
-            enforce_env_distinct(env, columns, count, &distinct, self.one_row)?;
+        for group in &distinct {
+            enforce_env_distinct(env, columns, count, group, self.one_row)?;
         }
-        if !uniq.is_empty() {
-            enforce_env_uniq(env, columns, count, &uniq)?;
-        }
-        for name in distinct.iter().chain(uniq.iter()).flatten() {
-            if let Some(column) = columns.get(name) {
-                env.replace_sibling(name, column);
-            }
+        for group in &uniq {
+            enforce_env_uniq(env, columns, count, group, self.one_row)?;
         }
         Ok(())
     }
 }
 
 // ── uniq and distinct ────────────────────────────────────────────────────────
-
-/// How many independent redraws before a `uniq=` config is declared impossible.
-const UNIQ_REDRAW_ATTEMPTS: usize = 8;
-
-/// One field of a `<distinct>` inside a sequence.
-struct DistinctField<'f> {
-    /// Its place among the fields built.
-    slot: usize,
-    field: &'f Field,
-    id: String,
-    missed: MissingText,
-    firmness: Firmness,
-    picks: Picks,
-}
 
 /// `<distinct>` — fields inside one group must differ from each other within a row.
 ///
@@ -2340,128 +2319,58 @@ fn enforce_distinct(
     dates: &mut FieldDates,
 ) -> EngineResult<()> {
     for group in &spec.distinct_groups {
-        let mut members: Vec<DistinctField> = Vec::new();
+        // Each field with its place among the fields built.
+        let mut members: Vec<(usize, RecordField)> = Vec::new();
         for name in group {
             let slot = produced.iter().position(|(n, _)| n == name);
             let field = fields.iter().find(|f| f.name == *name);
             if let (Some(slot), Some(field)) = (slot, field) {
-                let id = format!("{}.{name}", spec.name);
-                let pick = distinct_shares::pick_deck_of_gen(&field.gen, &id)?;
                 let built = produced[slot].1.len();
-                members.push(DistinctField {
-                    slot,
-                    field,
-                    missed: MissingText::of([&field.gen])?,
-                    firmness: distinct_shares::firmness_of_gen(&field.gen, env)?,
-                    picks: Picks::of(pick, built, stream, &env.joint_decks.borrow())?,
-                    id,
-                });
+                let member = RecordField::of(&spec.name, field, built, stream, env)?;
+                members.push((slot, member));
             }
         }
         if members.len() < 2 {
             continue;
         }
 
-        for i in 0..produced[members[0].slot].1.len() {
-            let texts = members.iter().map(|m| Some(produced[m.slot].1[i].as_str()));
+        for k in 0..produced[members[0].0].1.len() {
+            let texts = members
+                .iter()
+                .map(|(slot, _)| Some(produced[*slot].1[k].as_str()));
             if !repeats_on_row(&texts.collect::<Vec<_>>()) {
                 continue;
             }
             let cells: Vec<RowCell> = members
                 .iter()
-                .map(|m| RowCell {
-                    value: &produced[m.slot].1[i],
-                    firmness: m.firmness,
-                    missed: &m.missed,
+                .map(|(slot, member)| RowCell {
+                    value: &produced[*slot].1[k],
+                    firmness: member.firmness,
+                    missed: &member.missed,
                 })
                 .collect();
             let redraw = |m: usize, attempt: usize, keep: bool| {
-                let member = &members[m];
-                let cell = Cell {
-                    seed: &stream.seed,
-                    stream_id: &format!("{}#d{attempt}", member.id),
-                    row: stream.row_at(i),
-                    env,
-                    siblings: env,
-                };
-                let pick = member.picks.at(i).filter(|_| keep);
-                let gen = distinct_shares::keeping_pick(&member.field.gen, pick);
-                let mut own = Vec::new();
-                let (value, _) = cell.of_gen(&gen, &mut cell.generator(), Some(&mut own))?;
-                Ok(Drawn {
-                    value,
-                    instant: instants::only(&own),
-                    ..Drawn::default()
-                })
+                members[m].1.redraw(k, &format!("d{attempt}"), keep, env)
             };
             let refuse = |m: usize, attempts: usize| {
                 EngineError::Invalid(format!(
                     "<distinct> in sequence \"{}\": could not find a value for field \"{}\" \
                      different from the others after {attempts} attempts — its source likely \
                      has too few distinct values.",
-                    spec.name, members[m].field.name
+                    spec.name, members[m].1.field.name
                 ))
             };
             let settled = settle_row(&cells, redraw, refuse)?;
-            for (member, again) in members.iter().zip(settled) {
+            for ((slot, member), again) in members.iter().zip(settled) {
                 let Some(again) = again else {
                     continue;
                 };
-                produced[member.slot].1[i] = again.value;
+                produced[*slot].1[k] = again.value;
                 if let Some(kept) = dates.get_mut(&member.field.name) {
-                    kept[i] = again.instant;
+                    kept[k] = again.instant;
                 }
             }
         }
-    }
-    Ok(())
-}
-
-/// `uniq="true"` — no two rows carry the same tuple, and each value stays on a row it fits
-/// (`ties`).
-///
-/// The values are only rearranged, never replaced, so a declared `percent=`
-/// share comes through untouched. Uniqueness and an exact distribution are not a
-/// trade here.
-fn arrange_unique(
-    produced: &mut [(String, Vec<String>)],
-    count: usize,
-    dates: &mut FieldDates,
-    ties: &UniqBlocks,
-) -> Result<(), usize> {
-    let columns: Vec<Vec<String>> = produced.iter().map(|(_, v)| v.clone()).collect();
-
-    // Already unique as drawn? Then there is nothing to rearrange, and moving values anyway
-    // would only make this engine disagree with the exact one, which checks the same thing
-    // first and leaves a passing draw untouched. Cheap enough to always ask: one pass, one set.
-    // NUL joins the tuple because a generated value cannot contain it, so no two different
-    // tuples can join into the same key.
-    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
-    let collided = (0..count).any(|i| {
-        let key = columns
-            .iter()
-            .map(|c| c.get(i).map(String::as_str).unwrap_or(""))
-            .collect::<Vec<_>>()
-            .join("\0");
-        !seen.insert(key)
-    });
-    if !collided {
-        return Ok(());
-    }
-
-    let arranged = ties.arrange(&columns);
-    if arranged.distinct < count {
-        return Err(arranged.distinct);
-    }
-
-    for (slot, column) in produced.iter_mut().zip(arranged.columns) {
-        // A date moves with the cell printed from it.
-        if let Some(kept) = dates.get_mut(&slot.0) {
-            let rows: Vec<usize> = (0..count).collect();
-            let from = source_rows(&rows, |row| &slot.1[row], |row| &column[row]);
-            *kept = moved(kept, &from);
-        }
-        slot.1 = column;
     }
     Ok(())
 }
@@ -2474,192 +2383,107 @@ fn moved(kept: &[Instant], from: &std::collections::HashMap<usize, usize>) -> Ve
         .collect()
 }
 
-/// `uniq="true"`, and a fresh draw when the first one happened to be
-/// unarrangeable.
+/// `uniq="true"` — every row's fields, taken together, are different.
 ///
-/// The arranger may only rearrange what was drawn — that is what keeps
-/// `percent=` exact. But when nothing pins the proportions, a lopsided draw is
-/// an accident of sampling rather than something to protect, and refusing the
-/// whole run over it blames the value lists for a problem they do not have.
-///
-/// This runs ONLY where the arranger failed, so no config that works today
-/// shifts by a byte — a successful run consumes exactly the draws it always did.
-///
-/// When the columns come from an exact quota, a redraw returns the same multiset
-/// in a different order and cannot help. That is detected after one attempt and
-/// reported as what it is, rather than retried seven more times for nothing.
+/// A record that repeats draws its numbers, dates and patterns again; what comes from a list moves
+/// between rows, so a declared `percent=` comes through untouched
+/// ([`uniq_redraw`](crate::sequence::uniq_redraw)). `dates` holds the dates behind the fields some
+/// date offset measures from, and follows them.
 #[allow(clippy::too_many_arguments)]
-fn enforce_uniq_redrawing(
+fn enforce_record_uniq(
     spec: &SequenceSpec,
     fields: &[&Field],
     produced: &mut [(String, Vec<String>)],
     rows: &[usize],
     columns: &BTreeMap<String, Vec<Option<String>>>,
-    prng: &mut Sfc32,
+    // The sequence's: the rows its fields were built over, and how.
+    stream: &per_row::Stream,
     env: &Env,
     dates: &mut FieldDates,
 ) -> EngineResult<()> {
     let count = rows.len();
-    // A field that reads a column belongs to the rows that agree on it, and drawn again it reads
-    // it on the rows of the record. One that belongs to its own row is not drawn again: half of a
-    // `row=` link would leave the other half, and a list walked from its start again is the same
-    // list.
+    // A field that reads a column belongs to the rows that agree on it. One that belongs to its own
+    // row is not drawn again: half of a `row=` link would leave the other half.
     let ties = Finished::ask(env, columns, |read| {
         UniqBlocks::of_record(fields, rows, read, produced)
     })?;
-    if arrange_unique(produced, count, dates, &ties).is_ok() {
-        return Ok(());
+    let mut members = Vec::with_capacity(fields.len());
+    for field in fields {
+        members.push(RecordField::of(&spec.name, field, count, stream, env)?);
     }
-
-    // A share is exact over the rows the group covers on every draw, not on the first one alone:
-    // dealt in windows, a redraw can be as uneven as the draw it replaces.
-    let over_the_run = per_row::Stream::redrawn_over_the_run(&env.config.seed, rows);
-    // A distribution parameter may name a column above. The redraw reads it at the row it fills.
-    let draw = |gen: &Gen,
-                rows: &[usize],
-                dealt: Option<&per_row::Stream>,
-                prng: &mut Sfc32,
-                mut dates: Option<&mut Vec<Instant>>|
-     -> EngineResult<Vec<String>> {
-        let beside = SiblingScope {
-            rows,
-            siblings: env,
-        };
-        let (count, sink) = (rows.len(), dates.as_deref_mut());
-        let drawn = generate_in_column(gen, count, prng, env, sink, Some(&beside), dealt)?;
-        finish_into(drawn, &gen.attrs, prng, None, dates, None)
+    let drawn: Vec<Vec<String>> = produced.iter().map(|(_, column)| column.clone()).collect();
+    let cells = RecordCells {
+        fields: &members,
+        columns: &drawn,
+        kept: &ties.kept,
+        env,
     };
-    let first_signature = uniq_signature(produced);
-    let mut best = 0usize;
-    for attempt in 0..UNIQ_REDRAW_ATTEMPTS {
-        for ((slot, field), kept) in produced.iter_mut().zip(fields).zip(&ties.kept) {
-            if *kept {
-                continue;
-            }
-            // The generators that deal a list; the others read nothing but the PRNG here.
-            let dealt = matches!(
-                field.gen.gen_type.as_str(),
-                "text" | "file" | "template" | "number"
-            )
-            .then_some(&over_the_run);
-            let mut own = dates.contains_key(&field.name).then(Vec::new);
-            slot.1 = if is_dynamic_template(&field.gen) {
-                let parts = dynamic_template::parts(
-                    &field.gen,
-                    count,
-                    |i| rows[i],
-                    dealt,
-                    env,
-                    env.packs,
-                    env.config,
-                )?;
-                cells_by_address(&parts, count, None, own.as_mut(), |part, _, dates| {
-                    draw(&part.gen, &part.rows, part.stream.as_ref(), prng, dates)
-                })?
-            } else {
-                draw(&field.gen, rows, dealt, prng, own.as_mut())?
-            };
-            if let Some(mut own) = own {
-                instants::fill(&mut own, count);
-                dates.insert(field.name.clone(), own);
+    let settled = settle_records(&drawn, &cells, || Ok(&ties))?;
+    if settled.distinct < count {
+        let mut free = false;
+        for m in 0..fields.len() {
+            for k in 0..count {
+                free = free || cells.free(m, k)?;
             }
         }
-
-        // The same value frequencies mean the draw is quota-fixed: every further
-        // attempt would produce this multiset again.
-        let quota_fixed = attempt == 0 && uniq_signature(produced) == first_signature;
-        match arrange_unique(produced, count, dates, &ties) {
-            Ok(()) => return Ok(()),
-            Err(achievable) => {
-                best = best.max(achievable);
-                if quota_fixed {
-                    return invalid(&format!(
-                        "uniq: sequence \"{}\" cannot produce {count} unique combinations. Its \
-                         values are drawn to an exact share (percent=, or a weighted pack), so \
-                         their proportions are fixed by the config, and those proportions allow \
-                         at most {achievable} distinct rows. Add more values to a field (more \
-                         distinct names, wider ranges…), relax the share, or lower the count.",
-                        spec.name
-                    ));
+        let message = if free {
+            uniq_short_message
+        } else {
+            uniq_quota_message
+        };
+        return invalid(&message(&spec.name, count, settled.distinct));
+    }
+    for (m, (name, column)) in produced.iter_mut().enumerate() {
+        let after = &settled.columns[m];
+        // The date a cell was printed from goes where the cell went.
+        if let Some(kept) = dates.get_mut(name) {
+            let (mut texts, mut own) = (drawn[m].clone(), kept.clone());
+            for &k in settled.drawn.keys() {
+                match settled.origin(m, k) {
+                    None => {}
+                    Some(Origin {
+                        k: from,
+                        attempt: 0,
+                    }) => {
+                        texts[k].clone_from(&drawn[m][from]);
+                        own[k] = kept[from];
+                    }
+                    Some(Origin { k: from, attempt }) => {
+                        let again = cells.redraw(m, from, attempt)?.unwrap_or_default();
+                        (texts[k], own[k]) = (again.value, again.instant);
+                    }
                 }
             }
+            if settled.moved {
+                let places: Vec<usize> = (0..count).collect();
+                let from = source_rows(&places, |k| &texts[k], |k| &after[k]);
+                own = moved(&own, &from);
+            }
+            *kept = own;
         }
+        column.clone_from(after);
     }
-
-    invalid(&format!(
-        "uniq: sequence \"{}\" cannot produce {count} unique combinations — \
-         {UNIQ_REDRAW_ATTEMPTS} independent draws each topped out around {best} distinct rows. \
-         Its fields do not hold enough distinct values between them. Add more values to a field \
-         (more distinct names, wider ranges…) or lower the count.",
-        spec.name
-    ))
+    Ok(())
 }
 
-/// Per field, its value frequencies sorted — what changes when a draw is not
-/// quota-fixed.
-fn uniq_signature(produced: &[(String, Vec<String>)]) -> String {
-    produced
-        .iter()
-        .map(|(_, values)| {
-            let mut counts = uniq::value_counts(values);
-            counts.sort_unstable();
-            counts
-                .iter()
-                .map(usize::to_string)
-                .collect::<Vec<_>>()
-                .join(",")
-        })
-        .collect::<Vec<_>>()
-        .join("|")
+/// The proportions are the user's requirement, so the draw cannot be changed.
+fn uniq_quota_message(name: &str, requested: usize, achievable: usize) -> String {
+    format!(
+        "uniq: sequence \"{name}\" cannot produce {requested} unique combinations. Its values are \
+         drawn to an exact share (percent=, or a weighted pack), so their proportions are fixed by \
+         the config, and those proportions allow at most {achievable} distinct rows. Add more \
+         values to a field (more distinct names, wider ranges…), relax the share, or lower the \
+         count."
+    )
 }
 
-/// One sequence of a `<distinct>` around sequences.
-struct DistinctMember<'c> {
-    spec: &'c SequenceSpec,
-    values: Vec<Option<String>>,
-    /// The number of each row among the rows the member has.
-    places: Vec<Option<usize>>,
-    missed: MissingText,
-    stands: Stands,
-    picks: Picks,
-    /// Each row drawn again.
-    redrawn: Vec<(usize, Drawn)>,
-}
-
-impl<'c> DistinctMember<'c> {
-    fn of(
-        spec: &'c SequenceSpec,
-        column: &[Option<String>],
-        read: bool,
-        env: &Env,
-        one_row: bool,
-    ) -> EngineResult<Self> {
-        let mut filled = 0;
-        let places = column.iter().map(|value| {
-            value.as_ref()?;
-            filled += 1;
-            Some(filled - 1)
-        });
-        let places = places.collect();
-        let mut stream = per_row::Stream::new(&env.config.seed, &spec.name)
-            .dealt_whole_run(distinct_shares::in_uniq_group(env.config, &spec.name));
-        stream.one_row = one_row;
-        let pick = distinct_shares::pick_deck_of(spec)?;
-        Ok(Self {
-            spec,
-            values: column.to_vec(),
-            places,
-            missed: MissingText::of(cell_gens(spec))?,
-            stands: Stands::of(spec, read, env)?,
-            picks: Picks::of(pick, filled, &stream, &env.joint_decks.borrow())?,
-            redrawn: Vec::new(),
-        })
-    }
-
-    /// The case, or the length group, row `i` was dealt.
-    fn pick(&self, i: usize) -> Option<usize> {
-        self.picks.at(self.places[i]?)
-    }
+/// Some field may be drawn again, and even so there are fewer records than rows.
+fn uniq_short_message(name: &str, requested: usize, achievable: usize) -> String {
+    format!(
+        "uniq: sequence \"{name}\" cannot produce {requested} unique combinations — its fields \
+         allow about {achievable}. Add more values to a field (more distinct names, wider ranges…) \
+         or lower the count."
+    )
 }
 
 /// Env-level `<distinct>`: the wrapped sequences differ from each other on every
@@ -2671,87 +2495,126 @@ fn enforce_env_distinct(
     env: &Env,
     columns: &mut BTreeMap<String, Vec<Option<String>>>,
     count: usize,
-    groups: &[Vec<String>],
+    group: &[String],
     one_row: bool,
 ) -> EngineResult<()> {
-    let config = env.config;
-    for group in groups {
-        let fellows: Vec<&SequenceSpec> = group.iter().filter_map(|n| config.sequence(n)).collect();
-        let read = distinct_shares::read_by_fellows(&fellows, config.inject.as_deref());
-        // Settled beside the columns rather than in them: a redraw that reads a fellow member
-        // reads it as it was drawn, as the first draw did.
-        let mut members = Vec::new();
-        for name in scalar_members(group, config, columns) {
-            if let (Some(spec), Some(column)) = (config.sequence(&name), columns.get(&name)) {
-                let read = read.contains(&name);
-                members.push(DistinctMember::of(spec, column, read, env, one_row)?);
-            }
-        }
-        if members.len() < 2 {
+    // Settled beside the columns rather than in them: a redraw that reads a fellow member reads it
+    // as it was drawn, as the first draw did.
+    let members = group_members(group, env, columns, one_row)?;
+    if members.len() < 2 {
+        return Ok(());
+    }
+    let mut redrawn: Vec<Vec<(usize, Drawn)>> = members.iter().map(|_| Vec::new()).collect();
+    for i in 0..count {
+        let texts = members
+            .iter()
+            .map(|member| columns[&member.spec.name][i].as_deref());
+        let texts: Vec<Option<&str>> = texts.collect();
+        if !repeats_on_row(&texts) {
             continue;
         }
-
-        for i in 0..count {
-            let texts = members.iter().map(|m| m.values[i].as_deref());
-            if !repeats_on_row(&texts.collect::<Vec<_>>()) {
-                continue;
-            }
-            let subject = |on: &str| cell_text(columns, on, i).unwrap_or_default();
-            let cells: Vec<RowCell> = members
-                .iter()
-                .map(|m| RowCell {
-                    // A row the member's parent filtered out holds nothing to settle.
-                    value: m.values[i].as_deref().unwrap_or_default(),
-                    firmness: m.stands.at(m.pick(i), subject),
-                    missed: &m.missed,
-                })
-                .collect();
-            let redraw = |m: usize, attempt: usize, keep: bool| {
-                let member = &members[m];
-                // Named for the sequence and the attempt, exactly as the streaming engine
-                // names it, so the replacement is the same value on both engines.
-                let cell = Cell {
-                    seed: &config.seed,
-                    stream_id: &format!("{}#ed{attempt}", member.spec.name),
-                    row: i,
-                    env,
-                    siblings: env,
-                };
-                cell.of_sequence(member.spec, columns, member.pick(i).filter(|_| keep))
-            };
-            let refuse = |m: usize, attempts: usize| {
-                EngineError::Invalid(format!(
-                    "<distinct> across sequences: could not find a value for sequence \
-                     \"{}\" different from the others after {attempts} attempts — its \
-                     source likely has too few distinct values.",
-                    members[m].spec.name
-                ))
-            };
-            let settled = settle_row(&cells, redraw, refuse)?;
-            for (member, again) in members.iter_mut().zip(settled) {
-                if let Some(again) = again {
-                    member.values[i] = Some(again.value.clone());
-                    member.redrawn.push((i, again));
-                }
-            }
-        }
-        for member in members {
-            let name = &member.spec.name;
-            if let Some(kept) = env.instants_of(name) {
-                let mut kept = kept.to_vec();
-                for (row, drawn) in &member.redrawn {
-                    kept[*row] = drawn.instant;
-                }
-                env.keep_instants(name, kept);
-            }
-            let before = env.lists.borrow().cuts(name).cloned();
-            let joined = member.redrawn.into_iter();
-            let joined = joined.map(|(row, drawn)| (row, drawn.separator)).collect();
-            env.keep_cuts(name, before.map(|cuts| cuts.redrawn(count, joined)));
-            columns.insert(name.clone(), member.values);
+        let cells: Vec<RowCell> = members
+            .iter()
+            .zip(&texts)
+            .map(|(member, text)| RowCell {
+                // A row the member's parent filtered out holds nothing to settle.
+                value: text.unwrap_or_default(),
+                firmness: member.firmness_at(i, columns),
+                missed: &member.missed,
+            })
+            .collect();
+        let redraw = |m: usize, attempt: usize, keep: bool| {
+            members[m].redraw(i, &format!("ed{attempt}"), keep, env, columns)
+        };
+        let refuse = |m: usize, attempts: usize| {
+            EngineError::Invalid(format!(
+                "<distinct> across sequences: could not find a value for sequence \"{}\" \
+                 different from the others after {attempts} attempts — its source likely has too \
+                 few distinct values.",
+                members[m].spec.name
+            ))
+        };
+        let settled = settle_row(&cells, redraw, refuse)?;
+        for (own, again) in redrawn.iter_mut().zip(settled) {
+            own.extend(again.map(|again| (i, again)));
         }
     }
+    let settled = members
+        .iter()
+        .zip(redrawn)
+        .map(|(member, redrawn)| SettledColumn::redrawn(env, &member.spec.name, columns, redrawn));
+    for column in settled.collect::<Vec<_>>() {
+        column.replace(env, columns);
+    }
     Ok(())
+}
+
+/// A member of a group once it is settled, with what its cells keep beside their text. Every member
+/// is replaced after all of them are read: a redraw reads the columns as they were.
+struct SettledColumn {
+    name: String,
+    values: Vec<Option<String>>,
+    cuts: Option<Cuts>,
+    dates: Option<Vec<Instant>>,
+}
+
+impl SettledColumn {
+    /// The column with the cells `redrawn` names in place of its own.
+    fn redrawn(
+        env: &Env,
+        name: &str,
+        columns: &BTreeMap<String, Vec<Option<String>>>,
+        redrawn: Vec<(usize, Drawn)>,
+    ) -> Self {
+        let mut values = columns[name].clone();
+        let mut dates = env.instants_of(name).map(|kept| kept.to_vec());
+        let mut joined = Vec::with_capacity(redrawn.len());
+        for (row, drawn) in redrawn {
+            values[row] = Some(drawn.value);
+            if let Some(dates) = &mut dates {
+                dates[row] = drawn.instant;
+            }
+            joined.push((row, drawn.separator));
+        }
+        let cuts = env.lists.borrow().cuts(name).cloned();
+        Self {
+            name: name.to_string(),
+            cuts: cuts.map(|cuts| cuts.redrawn(values.len(), joined)),
+            values,
+            dates,
+        }
+    }
+
+    /// The same column holding `after` on `rows`: its cells changed rows, and what stands beside a
+    /// cell moved with it. A blank stays on its row.
+    fn traded(mut self, rows: &[usize], after: &[String]) -> Self {
+        if self.cuts.is_some() || self.dates.is_some() {
+            let place: std::collections::HashMap<usize, usize> =
+                rows.iter().enumerate().map(|(k, &row)| (row, k)).collect();
+            let from = source_rows(
+                rows,
+                |row| self.values[row].as_deref().unwrap_or_default(),
+                |row| after[place[&row]].as_str(),
+            );
+            self.cuts = self.cuts.map(|cuts| cuts.moved(self.values.len(), &from));
+            self.dates = self.dates.map(|dates| moved(&dates, &from));
+        }
+        for (&row, value) in rows.iter().zip(after) {
+            if let Some(cell) = &mut self.values[row] {
+                cell.clone_from(value);
+            }
+        }
+        self
+    }
+
+    fn replace(self, env: &Env, columns: &mut BTreeMap<String, Vec<Option<String>>>) {
+        env.replace_sibling(&self.name, &self.values);
+        env.keep_cuts(&self.name, self.cuts);
+        if let Some(dates) = self.dates {
+            env.keep_instants(&self.name, dates);
+        }
+        columns.insert(self.name, self.values);
+    }
 }
 
 /// The finished columns of this engine, as a `uniq` asks about them.
@@ -2810,86 +2673,96 @@ fn enforce_env_uniq(
     env: &Env,
     columns: &mut BTreeMap<String, Vec<Option<String>>>,
     count: usize,
-    groups: &[Vec<String>],
+    group: &[String],
+    one_row: bool,
 ) -> EngineResult<()> {
     let config = env.config;
-    for group in groups {
-        let members = scalar_members(group, config, columns);
-        if members.len() < 2 {
-            continue;
-        }
+    let members = group_members(group, env, columns, one_row)?;
+    if members.len() < 2 {
+        return Ok(());
+    }
+    let names: Vec<String> = members.iter().map(|m| m.spec.name.clone()).collect();
 
-        // Only a row where EVERY member is blank holds no record. One blank
-        // beside a value is a record like any other, and may not repeat.
-        let rows: Vec<usize> = (0..count)
-            .filter(|i| {
-                members.iter().any(|name| {
-                    columns
-                        .get(name)
-                        .and_then(|c| c.get(*i))
-                        .is_some_and(Option::is_some)
-                })
-            })
-            .collect();
-        if rows.is_empty() {
-            continue;
-        }
+    // Only a row where EVERY member is blank holds no record. One blank beside a value is a record
+    // like any other, and may not repeat.
+    let rows: Vec<usize> = (0..count)
+        .filter(|&row| names.iter().any(|name| columns[name][row].is_some()))
+        .collect();
+    if rows.is_empty() {
+        return Ok(());
+    }
 
-        let label = members.join(" × ");
-        // What each member answers to in its row, and so which rows may trade with which. A member
-        // that another one reads is held back too: the blocks were cut by its values.
-        let blocks = Finished::ask(env, columns, |read| {
+    // What each member answers to in its row, and so which rows may trade with which. A member
+    // that another one reads is held back too: the blocks were cut by its values.
+    let cut = || {
+        Finished::ask(env, columns, |read| {
             let spec_of = |name: &str| config.sequence(name);
-            let ties = GroupTies::of(&members, spec_of, config.inject.as_deref(), read);
-            let filled: Vec<Option<Filled<'_>>> = members
+            let ties = GroupTies::of(&names, spec_of, config.inject.as_deref(), read);
+            let filled: Vec<Option<Filled<'_>>> = names
                 .iter()
                 .map(|name| {
                     let column = &columns[name];
                     filled(&rows, move |row| column[row].is_some())
                 })
                 .collect();
-            let (key, each) = ties.keys(&members, read, &filled);
+            let (key, each) = ties.keys(&names, read, &filled);
             UniqBlocks::cut(&rows, key.as_deref(), &each)
-        })?;
-        let cells: Vec<Vec<String>> = members
-            .iter()
-            .map(|name| {
-                let column = &columns[name];
-                rows.iter()
-                    .map(|&row| column[row].clone().unwrap_or_default())
-                    .collect()
-            })
-            .collect();
-        let arranged = blocks.arrange(&cells);
-        if arranged.distinct < rows.len() {
-            return invalid(&uniq_group_message(&label, rows.len(), arranged.distinct));
-        }
+        })
+    };
+    let drawn: Vec<Vec<String>> = names
+        .iter()
+        .map(|name| {
+            let column = &columns[name];
+            let cells = rows.iter().map(|&row| column[row].clone());
+            cells.map(Option::unwrap_or_default).collect()
+        })
+        .collect();
+    let cells = GroupCells {
+        members: &members,
+        rows: &rows,
+        columns,
+        env,
+    };
+    let settled = settle_records(&drawn, &cells, cut)?;
+    if settled.distinct < rows.len() {
+        let label = names.join(" × ");
+        return invalid(&uniq_group_message(&label, rows.len(), settled.distinct));
+    }
 
-        for ((name, before), after) in members.iter().zip(&cells).zip(arranged.columns) {
-            // What stands beside a cell moves with it.
-            let cuts = env.lists.borrow().cuts(name).cloned();
-            let kept = env.instants_of(name);
-            if cuts.is_some() || kept.is_some() {
-                let place: std::collections::HashMap<usize, usize> =
-                    rows.iter().enumerate().map(|(k, &row)| (row, k)).collect();
-                let from = source_rows(
-                    &rows,
-                    |row| before[place[&row]].as_str(),
-                    |row| after[place[&row]].as_str(),
-                );
-                env.keep_cuts(name, cuts.map(|cuts| cuts.moved(count, &from)));
-                if let Some(kept) = kept {
-                    env.keep_instants(name, moved(&kept, &from));
-                }
-            }
-            if let Some(column) = columns.get_mut(name) {
-                for (&row, value) in rows.iter().zip(after) {
-                    if column[row].is_some() {
-                        column[row] = Some(value);
-                    }
+    let mut after = Vec::with_capacity(names.len());
+    for (m, name) in names.iter().enumerate() {
+        let (cuts, dates) = (
+            env.lists.borrow().cuts(name).cloned(),
+            env.instants_of(name),
+        );
+        let made = |k: usize| Drawn {
+            value: drawn[m][k].clone(),
+            separator: cuts.as_ref().and_then(|cuts| cuts.separator_at(rows[k])),
+            instant: dates.as_ref().and_then(|dates| dates[rows[k]]),
+        };
+        let mut redrawn = Vec::new();
+        for (&k, origins) in &settled.drawn {
+            match origins[m] {
+                None => {}
+                Some(Origin {
+                    k: from,
+                    attempt: 0,
+                }) => redrawn.push((rows[k], made(from))),
+                Some(Origin { k: from, attempt }) => {
+                    let again = cells.redraw(m, from, attempt)?.unwrap_or_default();
+                    redrawn.push((rows[k], again));
                 }
             }
         }
+        let column = SettledColumn::redrawn(env, name, columns, redrawn);
+        after.push(if settled.moved {
+            column.traded(&rows, &settled.columns[m])
+        } else {
+            column
+        });
+    }
+    for column in after {
+        column.replace(env, columns);
     }
     Ok(())
 }
@@ -2992,18 +2865,6 @@ fn uniq_group_message(label: &str, need: usize, available: usize) -> String {
          for these sequences allow at most {available} distinct rows. Add more values to a member \
          (more distinct names, wider ranges…) or lower the count."
     )
-}
-
-fn scalar_members(
-    group: &[String],
-    config: &Config,
-    columns: &BTreeMap<String, Vec<Option<String>>>,
-) -> Vec<String> {
-    group
-        .iter()
-        .filter(|name| config.sequence(name).is_some_and(is_scalar) && columns.contains_key(*name))
-        .cloned()
-        .collect()
 }
 
 /// The passes that run over a FINISHED column, in this order: outliers, then
@@ -5196,7 +5057,7 @@ fn condition_at(
 
 /// A column's text on one row — `""` for a row it left empty, `None` when there is no such
 /// column at all. What a list column is split from.
-fn cell_text(
+pub(super) fn cell_text(
     columns: &BTreeMap<String, Vec<Option<String>>>,
     name: &str,
     row: usize,

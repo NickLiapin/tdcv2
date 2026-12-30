@@ -437,15 +437,16 @@ function literalOf(spec: CaseSpec, inject: string | undefined): string | undefin
   return text;
 }
 
+interface Listed {
+  readonly values: readonly string[];
+  readonly weights: readonly number[];
+}
+
 /**
  * The values and weights of a generator dealt from a deck that has shares to keep. A plain list of
  * more than a hundred values has none: it is shuffled, and any of its values is as good as another.
  */
-function sharedList(
-  gen: GenSpec,
-  locale: string,
-  build: Build,
-): { values: readonly string[]; weights: readonly number[] } | undefined {
+function sharedList(gen: GenSpec, locale: string, build: Build): Listed | undefined {
   if (build.writtenOnly === true && gen.type !== 'text') return undefined;
   const listed = listedValues(gen, { ...build, fileRowLinks: new Map() }, locale);
   return listed && deckShape(listed.weights).even !== null ? listed : undefined;
@@ -521,17 +522,18 @@ export function firmnessOfGen(gen: GenSpec, locale: string, build: Build): Firmn
   // An http answer is the service's word about its row.
   if (belongsToItsRow(gen) || gen.type === 'http') return FIXED;
   const listed = sharedList(gen, locale, build);
-  if (listed) {
-    const { values, weights } = listed;
-    const given = values.findIndex((_, card) => (weights[card] ?? 0) > 0);
-    const other = values.some((value, card) => value !== values[given] && (weights[card] ?? 0) > 0);
-    return other ? DEALT : FIXED;
-  }
+  if (listed) return severalTexts(listed) ? DEALT : FIXED;
   const keepsShare =
     gen.attrs['sample'] === 'exact' ||
     (gen.type === 'advanced_regex' && advancedRegexHasWeightedChoice(gen.attrs['value'] ?? '')) ||
     packKeepsShare(gen, build.packs, locale);
   return keepsShare ? DEALT : DRAWN;
+}
+
+/** Can a deck of these cards print more than one text? */
+function severalTexts({ values, weights }: Listed): boolean {
+  const given = values.findIndex((_, card) => (weights[card] ?? 0) > 0);
+  return values.some((value, card) => value !== values[given] && (weights[card] ?? 0) > 0);
 }
 
 function ofBody(spec: CaseSpec, locale: string, build: Build): Firmness {
@@ -553,6 +555,69 @@ const most = (all: readonly Firmness[]): Firmness =>
   all.includes(DRAWN) ? DRAWN : all.includes(DEALT) ? DEALT : FIXED;
 
 const atLeastDealt = (firmness: Firmness): Firmness => (firmness === FIXED ? DEALT : firmness);
+
+/**
+ * May this member's cell be drawn again without moving a share? Row by row, for a `<uniq>`, which can
+ * trade the values of the others.
+ *
+ * Stricter than `DRAWN`. A `<distinct>` has to change the cell of a row whatever is in it, and a
+ * list of more than a hundred plain values prints each of them equally often all the same.
+ */
+export function freeToRedraw(
+  spec: SequenceSpec,
+  read: boolean,
+  locale: string,
+  build: Build,
+): (choice: RowChoice) => boolean {
+  if (read) return () => false;
+  if (spec.mixSpec) {
+    const cases = spec.mixSpec.cases.map((body) => freeBody(body, locale, build) === true);
+    return ({ pick }) => pick !== undefined && cases[pick] === true;
+  }
+  if (spec.switchSpec) {
+    const { on, entries, fallback } = spec.switchSpec;
+    const bodies = [...entries.map((entry) => entry.value), ...(fallback ? [fallback] : [])];
+    const branches = bodies.map((body) => freeBody(body, locale, build) === true);
+    const branch = branchOf(spec.switchSpec);
+    return ({ subject }) => branches[branch(subject(on))] === true;
+  }
+  const free = allFree([
+    spec.gen && freeGen(spec.gen, locale, build),
+    ...(spec.conditional ?? []).map(({ gen }) => freeGen(gen, locale, build)),
+    ...(spec.items ?? []).map((item) =>
+      item.kind === 'gen' ? freeInside(item.gen, locale, build) : undefined,
+    ),
+  ]);
+  return () => free === true;
+}
+
+/** `freeToRedraw` of one generator; undefined when it prints one text whatever is drawn. */
+export function freeGen(gen: GenSpec, locale: string, build: Build): boolean | undefined {
+  if (belongsToItsRow(gen)) return false;
+  const listed = listedValues(gen, { ...build, fileRowLinks: new Map() }, locale);
+  if (listed) return severalTexts(listed) ? false : undefined;
+  return firmnessOfGen(gen, locale, build) === DRAWN;
+}
+
+/** Beside something else in a cell a number is not held to the length its row was dealt. */
+const freeInside = (gen: GenSpec, locale: string, build: Build): boolean | undefined =>
+  lengthsOf(gen) ? false : freeGen(gen, locale, build);
+
+const freeBody = (body: CaseSpec, locale: string, build: Build): boolean | undefined =>
+  allFree(
+    body.parts.map((part) => {
+      if (part.kind === 'data') return undefined;
+      if (part.kind === 'gen') return freeInside(part.gen, locale, build);
+      // Which case it takes is a share.
+      if (part.kind === 'mix') return false;
+      const { entries, fallback } = part.switchSpec;
+      const bodies = [...entries.map((entry) => entry.value), ...(fallback ? [fallback] : [])];
+      return allFree(bodies.map((inner) => freeBody(inner, locale, build)));
+    }),
+  );
+
+const allFree = (parts: readonly (boolean | undefined)[]): boolean | undefined =>
+  parts.includes(false) ? false : parts.includes(true) ? true : undefined;
 
 /** The deck a member's cell was picked by before anything in it was drawn. */
 export interface PickDeck {

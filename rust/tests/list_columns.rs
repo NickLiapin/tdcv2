@@ -76,10 +76,9 @@ fn a_list_joined_with_nothing_is_its_characters() {
     }
 }
 
-/// A compound `uniq=` whose first draw cannot be arranged draws again, and its lists are dealt
-/// over the whole run on that draw too: four of each value here, never five of one and three of
-/// another. Dealt in windows, a redraw can be as uneven as the draw it replaces, and this run was
-/// refused.
+/// A compound `uniq=` draws the number of a repeated row again, and its lists stay as they were
+/// dealt over the whole run: four of each value here, never five of one and three of another. Dealt
+/// in windows, the values of the list would run out of numbers to stand beside.
 #[test]
 fn a_uniq_that_draws_again_keeps_its_lists_even_over_the_run() {
     let env = concat!(
@@ -95,7 +94,7 @@ fn a_uniq_that_draws_again_keeps_its_lists_even_over_the_run() {
     );
     assert_eq!(
         text.lines().collect::<Vec<_>>().join(" "),
-        "45 25 43 55 23 35 21 15 41 14 33 24 53 13 32 51 44 12 54 31"
+        "11 24 44 41 53 52 34 12 35 14 43 25 21 32 55 54 42 22 15 33"
     );
 }
 

@@ -138,15 +138,15 @@ public sealed partial class StreamEngine
     /// <summary>Every <c>type="http"</c> column of the run, fetched batch by batch as rows are read.</summary>
     private readonly HttpColumn.Session _http;
     /// <summary>Arrangements worked out elsewhere, keyed by the group's label.</summary>
-    private readonly IReadOnlyDictionary<string, Dictionary<int, List<string>>>? _uniqPlan;
+    private readonly IReadOnlyDictionary<string, ExactUniq.Arrangement>? _uniqPlan;
     /// <summary>Where an arrangement worked out HERE goes, so the others need not repeat it.</summary>
-    private readonly Action<string, Dictionary<int, List<string>>>? _onUniqPlan;
+    private readonly Action<string, ExactUniq.Arrangement>? _onUniqPlan;
 
     private StreamEngine(
         Config config, DataPacks packs, long nowMillis, string? baseDir, bool exactUniq,
         Progress? onProgress,
-        IReadOnlyDictionary<string, Dictionary<int, List<string>>>? uniqPlan = null,
-        Action<string, Dictionary<int, List<string>>>? onUniqPlan = null)
+        IReadOnlyDictionary<string, ExactUniq.Arrangement>? uniqPlan = null,
+        Action<string, ExactUniq.Arrangement>? onUniqPlan = null)
     {
         _exactUniq = exactUniq;
         _onProgress = onProgress;
@@ -226,7 +226,7 @@ public sealed partial class StreamEngine
     /// the between-blocks delimiter is keyed to the global row number. A split run builds its
     /// engines with <see cref="ForBlocks"/> instead, once per worker rather than once per piece.
     /// </remarks>
-    public static void RenderRows(
+    internal static void RenderRows(
         Config config,
         DataPacks packs,
         long nowMillis,
@@ -236,7 +236,7 @@ public sealed partial class StreamEngine
         int to,
         Progress? onProgress = null,
         bool exactUniq = false,
-        IReadOnlyDictionary<string, Dictionary<int, List<string>>>? uniqPlan = null,
+        IReadOnlyDictionary<string, ExactUniq.Arrangement>? uniqPlan = null,
         Func<bool>? superseded = null)
     {
         // Both extra arguments matter for a <uniq> group: such a config runs on engine 3, so a
@@ -293,7 +293,7 @@ public sealed partial class StreamEngine
         long nowMillis,
         string? baseDir,
         bool exactUniq,
-        IReadOnlyDictionary<string, Dictionary<int, List<string>>>? uniqPlan,
+        IReadOnlyDictionary<string, ExactUniq.Arrangement>? uniqPlan,
         ParallelWrite.BlockPlan plan,
         int stride,
         int offset)
@@ -312,14 +312,14 @@ public sealed partial class StreamEngine
     /// rearrangement decided — so this costs exactly one pass and hands each answer over as it
     /// lands.
     /// </remarks>
-    public static void PlanUniq(
+    internal static void PlanUniq(
         Config config,
         DataPacks packs,
         long nowMillis,
         string? baseDir,
         bool exactUniq,
         Progress? onProgress,
-        Action<string, Dictionary<int, List<string>>> onUniqPlan)
+        Action<string, ExactUniq.Arrangement> onUniqPlan)
     {
         var engine = new StreamEngine(
             config, packs, nowMillis, baseDir, exactUniq, onProgress, null, onUniqPlan);
@@ -1127,7 +1127,7 @@ public sealed partial class StreamEngine
         _reads = _run;
         foreach (IReadOnlyList<string> group in _config.EnvDistinctGroups)
         {
-            ApplyEnvDistinct(group, byName);
+            ApplyEnvDistinct(MembersOf(group, byName));
         }
 
         // Env-level <uniq> comes last, for the same reason <distinct> comes second-to-last: the
@@ -1137,7 +1137,7 @@ public sealed partial class StreamEngine
         {
             foreach (IReadOnlyList<string> group in _config.EnvUniqGroups)
             {
-                ApplyEnvUniq(group, byName);
+                ApplyEnvUniq(MembersOf(group, byName), byName);
             }
         }
 
@@ -1192,9 +1192,9 @@ public sealed partial class StreamEngine
     /// <para>
     /// Here the columns stay seekable — each is already a function of the row number — and only the
     /// repeats are touched. The repair streams every tuple through a sort to find them, which is
-    /// bounded memory, then rearranges the few offenders in RAM. Its own refusal hands a
-    /// pathologically tight config back to the in-memory engine, so nothing is lost when the space
-    /// really is too small.
+    /// bounded memory, then draws their free cells again and rearranges the few offenders that have
+    /// none in RAM. Its own refusal hands a pathologically tight config back to the in-memory engine,
+    /// so nothing is lost when the space really is too small.
     /// </para>
     /// <para>
     /// <b>This changes the arrangement.</b> A repaired dataset is not the one the in-memory engine
@@ -1203,9 +1203,9 @@ public sealed partial class StreamEngine
     /// </para>
     /// </remarks>
     private void ApplyEnvUniq(
-        IReadOnlyList<string> group, IReadOnlyDictionary<string, SequenceSpec> byName)
+        List<GroupMembers.Member> group, IReadOnlyDictionary<string, SequenceSpec> byName)
     {
-        List<string> members = group.Where(name => _columns.ContainsKey(name)).ToList();
+        List<string> members = group.ConvertAll(member => member.Name);
         if (members.Count < 2)
         {
             return;
@@ -1276,32 +1276,50 @@ public sealed partial class StreamEngine
                 outside(row) ? ExactUniq.OutsideBlock : key?.Invoke(row, row) ?? string.Empty;
         }
 
+        UniqCells cells = GroupMembers.CellsOf(group, row => row);
+
         // Told rather than worked out, when a coordinator already did it — and told back when
         // this IS the coordinator. The label is the key on both sides. Either way the rows that
-        // moved are kept: a list's elements move with its cell.
-        Dictionary<int, List<string>>? moved = _uniqPlan?.GetValueOrDefault(label);
-        var plan = new ExactUniq.Plan(moved, arrangement =>
+        // changed are kept, for what stands beside a member's text.
+        ExactUniq.Arrangement? preset = _uniqPlan?.GetValueOrDefault(label);
+        ExactUniq.Arrangement arrangement = preset ?? ExactUniq.Arrangement.None;
+        var plan = new ExactUniq.Plan(preset, settled =>
         {
-            moved = arrangement;
-            _onUniqPlan?.Invoke(label, arrangement);
+            arrangement = settled;
+            _onUniqPlan?.Invoke(label, settled);
         });
-        IReadOnlyList<int> MovedRows() =>
-            moved is null ? Array.Empty<int>() : moved.Keys.OrderBy(row => row).ToList();
         IReadOnlyDictionary<string, ExactUniq.Resolver> repaired = ExactUniq.Repair(
             members, resolvers, _count, $"\"{label}\"", _baseDir ?? Path.GetTempPath(), blockOf,
-            _onProgress, plan,
-            each: key is null ? null : each);
-        foreach (string name in members)
+            _onProgress, plan, each: key is null ? null : each, cells: cells);
+        Dictionary<int, int> redrawn = arrangement.Drawn;
+        List<int> moved = arrangement.Moved.Keys.OrderBy(row => row).ToList();
+        for (int at = 0; at < members.Count; at++)
         {
+            int m = at;
+            string name = members[m];
             ExactUniq.Resolver resolver = repaired[name];
             Column original = _columns[name];
-            Func<int, IReadOnlyList<string>>? items = _lists.GetValueOrDefault(name);
-            Func<int, long?>? dates = _instants.GetValueOrDefault(name);
             void Settle(Column arranged)
             {
-                // What stands beside a cell moves with it.
+                Func<int, IReadOnlyList<string>>? items = _lists.GetValueOrDefault(name);
+                Func<int, long?>? dates = _instants.GetValueOrDefault(name);
+                if (items is null && dates is null)
+                {
+                    Put(name, arranged);
+                    return;
+                }
+
+                // What stands beside a cell follows it twice: from the draw it was given, then to the
+                // row it moved to.
+                SettledCells.Became? Became(int row) => SettledCells.Became.Drawn(
+                    UniqRedraw.RedrawnCellAt(cells, m, redrawn, row));
+                string? Between(int row) => Became(row) is { Again: { } again }
+                    ? again.Value
+                    : original(row);
                 Func<int, int> sourceOf =
-                    SettledCells.SourceOf(original.Invoke, arranged.Invoke, MovedRows);
+                    SettledCells.SourceOf(Between, arranged.Invoke, () => moved);
+                items = items is null ? null : SettledCells.ItemsOf(items, Between, Became);
+                dates = dates is null ? null : SettledCells.InstantsOf(dates, Became);
                 Put(
                     name,
                     arranged,
@@ -1338,72 +1356,60 @@ public sealed partial class StreamEngine
     /// <see cref="DistinctRepair.SettleRow"/>. A member of any shape is redrawn by the in-memory
     /// engine's own method, on the same stream, so the two engines repair a row alike.
     /// </remarks>
-    private void ApplyEnvDistinct(
-        IReadOnlyList<string> group, IReadOnlyDictionary<string, SequenceSpec> byName)
+    private void ApplyEnvDistinct(List<GroupMembers.Member> members)
     {
-        List<string> members = group
-            .Where(name => byName.TryGetValue(name, out SequenceSpec? member)
-                && MemoryEngine.IsScalarSpec(member)
-                && _columns.ContainsKey(name))
-            .ToList();
         if (members.Count < 2)
         {
             return;
         }
 
-        IReadOnlySet<string> read = DistinctShares.ReadByFellows(
-            group.Where(byName.ContainsKey).Select(name => byName[name]).ToList(), _config.Inject);
-        // A redraw may read a fellow member too: `missing_when=`, a template's address, a switch's
-        // subject.
-        var reads = new Reads(this, members);
+        List<string> names = members.ConvertAll(member => member.Name);
         var repair = new RowRepair(
-            members, members.ConvertAll(name => _columns[name]), members.ConvertAll(CellsOf));
+            names, names.ConvertAll(name => _columns[name]), members.ConvertAll(CellsOf));
 
-        foreach (string name in members)
+        foreach (string name in names)
         {
-            string captured = name;
             Column settled = repair.Over(name, _columns[name]);
-            Func<int, IReadOnlyList<string>>? before = _lists.GetValueOrDefault(name);
+            Func<int, IReadOnlyList<string>>? items = _lists.GetValueOrDefault(name);
             Put(
                 name,
                 settled,
-                // A row the group left alone keeps its elements; one it drew again has those of the
-                // new draw.
-                before is null
+                items is null
                     ? null
-                    : row => repair.At(row).Redrawn.TryGetValue(captured, out DrawnCell again)
-                        ? ListItems.OfCell(settled(row), again.Separator)
-                        : before(row),
+                    : SettledCells.ItemsOf(items, settled.Invoke, BecameIn(repair, name)),
                 RedrawnDates(repair, name, _instants.GetValueOrDefault(name)));
         }
 
-        Func<string?, int, RowCell> CellsOf(string name)
-        {
-            SequenceSpec spec = byName[name];
-            DistinctShares.Stands stands =
-                DistinctShares.StandsOf(spec, read.Contains(name), OneRowCtx(_run, 0, ""));
-            Func<string, bool> missed = DistinctRepair.MissingTextOf(DistinctRepair.CellGens(spec));
-            Func<int, int?>? pickAt = _picks.GetValueOrDefault(name);
-            return (value, row) =>
-            {
-                int? pick = value is null ? null : pickAt?.Invoke(row);
-                return new RowCell(
-                    value ?? "",
-                    stands(pick, on => reads.ValueAt(on, row) ?? ""),
-                    missed,
-                    (attempt, keep) =>
-                    {
-                        string key = name + "#ed" + attempt;
-                        return MemoryEngine.OneScalar(
-                            spec, Seekable.Generator(_seed, key, row), OneRowCtx(reads, row, key),
-                            row, keep ? pick : null);
-                    },
-                    attempts => new InvalidOperationException(
-                        "stream mode: <distinct> across sequences: could not find a value for "
-                        + $"sequence \"{name}\" different from the others after {attempts} "
-                        + "attempts — its source likely has too few distinct values."));
-            };
-        }
+        static Func<string?, int, RowCell> CellsOf(GroupMembers.Member member) =>
+            (value, row) => new RowCell(
+                value ?? "",
+                member.FirmnessAt(row),
+                member.Missed,
+                (attempt, keep) => member.Redraw(row, $"ed{attempt}", keep),
+                attempts => new InvalidOperationException(
+                    "stream mode: <distinct> across sequences: could not find a value for "
+                    + $"sequence \"{member.Name}\" different from the others after {attempts} "
+                    + "attempts — its source likely has too few distinct values."));
+    }
+
+    /// <summary>The members of an env-level group, drawing as the in-memory engine draws them.</summary>
+    /// <remarks>
+    /// A redraw may read a fellow member too: <c>missing_when=</c>, a template's address, a switch's
+    /// subject.
+    /// </remarks>
+    private List<GroupMembers.Member> MembersOf(
+        IReadOnlyList<string> group, IReadOnlyDictionary<string, SequenceSpec> byName)
+    {
+        var reads = new Reads(this, group);
+        return GroupMembers.Of(
+            group,
+            byName,
+            name => reads.Has(name) ? row => reads.ValueAt(name, row) : null,
+            OneRowCtx(_run, 0, ""),
+            spec => _picks.GetValueOrDefault(spec.Name) ?? (_ => null),
+            (spec, stream, row, pick) => MemoryEngine.OneScalar(
+                spec, Seekable.Generator(_seed, stream, row), OneRowCtx(reads, row, stream), row,
+                pick));
     }
 
     /// <summary>
@@ -2917,11 +2923,11 @@ public sealed partial class StreamEngine
     /// </summary>
     private static Func<int, long?>? RedrawnDates(
         RowRepair repair, string name, Func<int, long?>? drawn) =>
-        drawn is null
-            ? null
-            : row => repair.At(row).Redrawn.TryGetValue(name, out DrawnCell again)
-                ? again.Instant
-                : drawn(row);
+        drawn is null ? null : SettledCells.InstantsOf(drawn, BecameIn(repair, name));
+
+    private static Func<int, SettledCells.Became?> BecameIn(RowRepair repair, string name) =>
+        row => SettledCells.Became.Drawn(
+            repair.At(row).Redrawn.TryGetValue(name, out DrawnCell again) ? again : null);
 
     /// <summary>One row a group settled: each member drawn again on it.</summary>
     private sealed record RepairedRow(int Row, IReadOnlyDictionary<string, DrawnCell> Redrawn);

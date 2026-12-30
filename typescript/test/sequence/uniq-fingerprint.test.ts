@@ -24,7 +24,9 @@ import {
   verifyCandidates,
 } from '../../src/sequence/exact-uniq.js';
 
+import type { UniqArrangement } from '../../src/sequence/build.js';
 import type { Sequence } from '../../src/sequence/index.js';
+import type { UniqCells } from '../../src/sequence/uniq-redraw.js';
 
 const JOIN = String.fromCharCode(1);
 
@@ -96,6 +98,45 @@ describe('fingerprints find and fix what text finds and fixes', () => {
       }
     });
   }
+
+  it('rows drawn again and rows that trade beside them: identical tables', () => {
+    // Every third row may draw its first cell again; the others can only trade.
+    const columns = [column('A', many(60, 'a'), 1), column('B', many(25, 'b'), 7)];
+    const cells: UniqCells = {
+      at: (m, k) => columns[m]?.resolve(k) ?? '',
+      free: (m, k) => m === 0 && k % 3 === 0,
+      pick: () => undefined,
+      redraw: (_m, k, attempt) => ({
+        value: `n${String((k * 7 + attempt * 13) % 90)}`,
+        separator: undefined,
+        instant: undefined,
+      }),
+    };
+    const build = (buckets: number): { rows: string[]; plan: UniqArrangement | undefined } => {
+      let plan: UniqArrangement | undefined;
+      const built = repairExactUniq(
+        columns,
+        900,
+        '"A × B"',
+        { fingerprintBuckets: buckets },
+        undefined,
+        { onComputed: (arrangement) => (plan = arrangement) },
+        undefined,
+        cells,
+      );
+      return { rows: rowsOf(built, ['A', 'B'], 900), plan };
+    };
+    const text = build(1);
+    expect(new Set(text.rows).size).toBe(900);
+    expect(Object.keys(text.plan?.drawn ?? {}).length).toBeGreaterThan(0);
+    expect(Object.keys(text.plan?.moved ?? {}).length).toBeGreaterThan(0);
+    for (const buckets of [2, 8]) expect(build(buckets)).toEqual(text);
+
+    // And what was worked out once answers the same when it is handed on.
+    const plan = { preset: text.plan };
+    const told = repairExactUniq(columns, 900, '"A × B"', {}, undefined, plan, undefined, cells);
+    expect(rowsOf(told, ['A', 'B'], 900)).toEqual(text.rows);
+  });
 
   it('a hash collision between DIFFERENT tuples never becomes a duplicate', () => {
     /*

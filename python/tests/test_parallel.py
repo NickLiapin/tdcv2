@@ -22,6 +22,7 @@ import pytest
 from tdcv2 import TDC
 from tdcv2.engine import parallel
 from tdcv2.engine import stream as stream_engine
+from tdcv2.engine.exact_uniq import UniqArrangement
 from tdcv2.sequence.assertions import AssertionFailedError
 
 NOW = 1776945600000
@@ -57,9 +58,17 @@ UNIQ_CONFIG = """<tdc>
       </sequence>
       <sequence name="B"><gen type="number" value="1..40"/></sequence>
     </uniq>
+    <uniq>
+      <sequence name="C">
+        <gen type="text" value="a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t"/>
+      </sequence>
+      <sequence name="D">
+        <gen type="text" value="A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z,1,2,3,4"/>
+      </sequence>
+    </uniq>
   </env>
   <block>
-    <line><data>${{A}}-${{B}}</data></line>
+    <line><data>${{A}}-${{B}}-${{C}}-${{D}}</data></line>
   </block>
 </tdc>
 """
@@ -183,17 +192,17 @@ class TestParallelWriteFile:
             None,
             data.engine() == 3,
             None,
-            lambda label, moved: plan.__setitem__(label, moved),
+            plan.__setitem__,
         )
-        assert plan, "an env-level <uniq> group must produce an arrangement to hand out"
+        assert plan["A × B"].drawn, "a repeated number is drawn again"
+        assert plan["C × D"].moved, "values of two lists trade rows"
 
         parallel.write_file(config, split, {"now": NOW}, workers=4, count=400, uniq_plan=plan)
         assert split.read_bytes() == single.read_bytes()
 
-        # The same run told something false. Every row in the arrangement is sent to one tuple,
-        # which cannot be what the honest analysis produced.
-        label = next(iter(plan))
-        forged = {label: {row: ["zzz", "1"] for row in plan[label]} or {0: ["zzz", "1"]}}
+        # The same run told something false: no row was drawn again, and the first one moved to a
+        # tuple the honest analysis cannot have produced.
+        forged = {**plan, "A × B": UniqArrangement({}, {0: ["zzz", "1"]})}
         parallel.write_file(config, wrong, {"now": NOW}, workers=4, count=400, uniq_plan=forged)
         assert wrong.read_bytes() != single.read_bytes(), (
             "the shards ignored the arrangement they were handed"

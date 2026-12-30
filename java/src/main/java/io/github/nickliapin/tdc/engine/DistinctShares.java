@@ -708,6 +708,98 @@ public final class DistinctShares {
     return firmness;
   }
 
+  /** May the cells of one member be drawn again without moving a share? */
+  interface Free {
+
+    /**
+     * May the cell of one row?
+     *
+     * @param pick the case its mix dealt the row; null when none did
+     * @param subject reads a column on the row
+     */
+    boolean at(Integer pick, UnaryOperator<String> subject);
+  }
+
+  /**
+   * May each cell of this member be drawn again without moving a share? For a {@code <uniq>}, which
+   * can trade the values of the others.
+   *
+   * <p>Stricter than {@link Firmness#DRAWN}. A {@code <distinct>} has to change the cell of a row
+   * whatever is in it, and a list of more than a hundred plain values prints each of them equally
+   * often all the same.
+   */
+  static Free freeToRedraw(Config.SequenceSpec spec, boolean read, Lists lists) {
+    if (read) {
+      return (pick, subject) -> false;
+    }
+    if (spec.isMix()) {
+      List<Boolean> cases =
+          spec.mix().cases().stream().map(body -> isFree(freeBody(body, lists))).toList();
+      return (pick, subject) -> pick != null && cases.get(pick);
+    }
+    if (spec.isSwitch()) {
+      SwitchBranches branches = new SwitchBranches(spec.switchSpec());
+      List<Boolean> each =
+          branches.all().stream().map(branch -> isFree(freeBody(branch.body(), lists))).toList();
+      return (pick, subject) -> {
+        int branch = branches.of(subject.apply(spec.switchSpec().on()));
+        // A row no branch takes has no value to draw again.
+        return branch != SwitchBranches.NONE && each.get(branch);
+      };
+    }
+    // Beside something else in a cell a number is not held to the length its row was dealt.
+    boolean glued = spec.items() != null;
+    List<Boolean> parts = new ArrayList<>();
+    ownGens(spec)
+        .forEach(gen -> parts.add(glued ? freeInside(gen, lists) : freeGen(gen, lists)));
+    boolean free = isFree(allFree(parts));
+    return (pick, subject) -> free;
+  }
+
+  static boolean isFree(Boolean part) {
+    return Boolean.TRUE.equals(part);
+  }
+
+  /** {@link #freeToRedraw} of one generator; null when it prints one text whatever is drawn. */
+  static Boolean freeGen(Config.Gen gen, Lists lists) {
+    if (BoundColumns.belongsToItsRow(gen)) {
+      return false;
+    }
+    Listed listed = lists.apply(gen);
+    if (listed != null) {
+      return severalTexts(listed) ? false : null;
+    }
+    return firmnessOf(gen, lists) == Firmness.DRAWN;
+  }
+
+  private static Boolean freeInside(Config.Gen gen, Lists lists) {
+    return lengthsOf(gen) == null ? freeGen(gen, lists) : Boolean.FALSE;
+  }
+
+  private static Boolean freeBody(Config.Case body, Lists lists) {
+    List<Boolean> parts = new ArrayList<>();
+    for (Config.CasePart part : body.parts()) {
+      if (part.gen() != null) {
+        parts.add(freeInside(part.gen(), lists));
+      } else if (part.mix() != null) {
+        // Which case it takes is a share.
+        parts.add(false);
+      } else if (part.switchSpec() != null) {
+        for (SwitchBranches.Branch inner : new SwitchBranches(part.switchSpec()).all()) {
+          parts.add(freeBody(inner.body(), lists));
+        }
+      }
+    }
+    return allFree(parts);
+  }
+
+  private static Boolean allFree(List<Boolean> parts) {
+    if (parts.contains(Boolean.FALSE)) {
+      return false;
+    }
+    return parts.contains(Boolean.TRUE) ? true : null;
+  }
+
   /** The deck a member's cell was picked by before anything in it was drawn. */
   record PickDeck(String streamId, long[] weights) {}
 

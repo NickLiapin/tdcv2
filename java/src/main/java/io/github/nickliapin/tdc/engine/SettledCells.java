@@ -1,6 +1,7 @@
 package io.github.nickliapin.tdc.engine;
 
 import io.github.nickliapin.tdc.sequence.DistinctRepair;
+import io.github.nickliapin.tdc.sequence.ListItems;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -31,6 +32,47 @@ final class SettledCells {
    */
   record Drawn(String value, String separator, Long instant)
       implements DistinctRepair.HasValue {}
+
+  /**
+   * What the cell of a row became, where a group did not leave it alone.
+   *
+   * @param again the new draw; null when the cell of another row was put there
+   * @param from that row
+   */
+  record Became(Drawn again, int from) {
+
+    static Became drawn(Drawn again) {
+      return again == null ? null : new Became(again, -1);
+    }
+  }
+
+  /**
+   * The elements of a member of a group once some of its cells were drawn again: a row the group
+   * left alone keeps its own, and a row it drew again has those of the new draw.
+   *
+   * @param after the column with the new cells in it
+   */
+  static IntFunction<List<String>> itemsOf(
+      IntFunction<List<String>> before, IntFunction<String> after, IntFunction<Became> became) {
+    return row -> {
+      Became now = became.apply(row);
+      if (now == null || now.again() == null) {
+        return before.apply(now == null ? row : now.from());
+      }
+      return ListItems.ofCell(after.apply(row), now.again().separator());
+    };
+  }
+
+  /** The dates of a member of a group once some of its cells were drawn again, by the same rule. */
+  static IntFunction<Long> instantsOf(IntFunction<Long> before, IntFunction<Became> became) {
+    return row -> {
+      Became now = became.apply(row);
+      if (now == null || now.again() == null) {
+        return before.apply(now == null ? row : now.from());
+      }
+      return now.again().instant();
+    };
+  }
 
   /**
    * Which row each cell of a {@code <uniq>} member came from, once its group moved them: a row not

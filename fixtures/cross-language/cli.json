@@ -47,7 +47,7 @@
     "badMode": "<tdc><env count=\"2\" seed=\"w\" local=\"en\" mode=\"nonsense\"><sequence name=\"T\"><gen type=\"increment\" value=\"1\"/></sequence></env><block><line><data>${{T}}</data></line></block></tdc>",
     "badEngine": "<tdc><env count=\"2\" seed=\"w\" local=\"en\" engine=\"9\"><sequence name=\"T\"><gen type=\"increment\" value=\"1\"/></sequence></env><block><line><data>${{T}}</data></line></block></tdc>",
     "sequentialVsEngine": "<tdc><env count=\"2\" seed=\"w\" local=\"en\" mode=\"sequential\" engine=\"2\"><sequence name=\"T\"><gen type=\"increment\" value=\"1\"/></sequence></env><block><line><data>${{T}}</data></line></block></tdc>",
-    "tightUniq": "<tdc><env count=\"75000\" seed=\"t\" local=\"en\" mode=\"disk\"><uniq><sequence name=\"A\"><gen type=\"number\" value=\"1..300\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..300\"/></sequence></uniq></env><block><line><data>${{A}}-${{B}}</data></line></block></tdc>",
+    "tightUniq": "<tdc><env count=\"75000\" seed=\"t\" local=\"en\" mode=\"disk\"><uniq><sequence name=\"A\"><gen type=\"text\" value=\"1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17\"/></sequence><sequence name=\"C\"><gen type=\"text\" value=\"1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17\"/></sequence><sequence name=\"D\"><gen type=\"text\" value=\"1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17\"/></sequence></uniq></env><block><line><data>${{A}}-${{B}}-${{C}}-${{D}}</data></line></block></tdc>",
     "impossibleUniq": "<tdc><env count=\"1000000000\" seed=\"s\"><uniq><sequence name=\"A\"><gen type=\"text\" value=\"a,b,c\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"x,y,z\"/></sequence></uniq></env><block><line><data>${{A}}${{B}}</data></line></block></tdc>",
     "blockCutUniq": "<tdc><env count=\"31\" seed=\"blocks\" local=\"en\"><uniq><sequence name=\"G\"><gen type=\"text\" value=\"M,F\" percent=\"50,50\"/></sequence><switch name=\"F\" on=\"G\"><case is=\"M\"><gen type=\"text\" value=\"m1,m2,m3\"/></case><case is=\"F\"><gen type=\"text\" value=\"f1,f2,f3\"/></case></switch><sequence name=\"L\"><gen type=\"text\" value=\"a,b,c,d,e\"/></sequence></uniq></env><block><line><data>${{G}}|${{F}}|${{L}}</data></line></block></tdc>",
     "rowAssert": "<tdc><env count=\"20\" seed=\"cli\" local=\"en\"><sequence name=\"Fee\"><gen type=\"number\" value=\"-3..20\"/></sequence><assert each=\"Fee >= 0\" says=\"a fee is never negative\"/></env><block><line><data>${{Fee}}</data></line></block></tdc>",
@@ -1382,6 +1382,28 @@
       ]
     },
     {
+      "name": "a <uniq> group with a number refuses only when the records run out",
+      "note": "Fifty rows of the letter a and forty numbers to tell them apart by: ninety rows are the most there can be, however often a number is drawn again.",
+      "files": {
+        "short.tdc": "<tdc><env count=\"100\" seed=\"s\" local=\"en\"><uniq><sequence name=\"A\"><gen type=\"number\" value=\"1..40\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"a,b,c\" percent=\"50,30,20\"/></sequence></uniq></env><block><line><data>${{A}} ${{B}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/short.tdc", "--engine", "1"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: uniq: group \"A × B\" cannot produce 100 unique combinations — the values drawn for these sequences allow at most 90 distinct rows. Add more values to a member (more distinct names, wider ranges…) or lower the count.\n"
+    },
+    {
+      "name": "a record with uniq=\"true\" and a number refuses in its own words when the records run out",
+      "note": "The same shortage inside one record. A field that can be drawn again was, so the sentence speaks of the values there are and not of an exact share alone.",
+      "files": {
+        "short.tdc": "<tdc><env count=\"100\" seed=\"s\" local=\"en\"><sequence name=\"P\" uniq=\"true\"><gen name=\"A\" type=\"number\" value=\"1..40\"/><gen name=\"B\" type=\"text\" value=\"a,b,c\" percent=\"50,30,20\"/></sequence></env><block><line><data>${{P.A}} ${{P.B}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/short.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: uniq: sequence \"P\" cannot produce 100 unique combinations — its fields allow about 90. Add more values to a field (more distinct names, wider ranges…) or lower the count.\n"
+    },
+    {
       "name": "the named-engine refusal survives --jobs: engine 3 refuses a tight uniq in parallel too",
       "note": "Naming an engine is a promise about refusals, and the parallel coordinator has to keep it. It renders the plan, the scan and the workers itself, and the reference's coordinator used to do all of that with mode=\"disk\" — dropping the FORCED selection on the floor. The repair refusal then took exact-disk's silent in-memory fallback in every worker: --engine 3 --jobs 2 wrote engine 1's bytes and exited 0, and at 8,000,000 medical rows that silence was a 16 GB engine-1 run dying on a 4 GB default heap, reported as \"engine 3 runs out of memory\" when engine 3 never ran. Java and C# lost only the wording (their plan surfaced the streaming advice about a mode nobody wrote); Python and Rust were right all along. One sentence, five front ends, --jobs or not.",
       "files": {
@@ -1784,7 +1806,7 @@
     },
     {
       "name": "a named engine 3 refuses a uniq too tight for it, instead of running engine 1",
-      "note": "75,000 rows over 90,000 possible pairs — feasible, and past the repair cap: the bounded repair cannot place some 25,000 of them. The config says `mode=\"disk\"`, which is a COST, so the router may hand it to the in-memory engine; `--engine 3` says WHICH engine, and then quietly running another hides exactly what the author asked to be told. That is the rule the streaming engine has always followed and engine 3 never was. Narrow on purpose: only the repair CAP refuses. A shape the lazy path cannot express at all — a weighted pack generator, say — means engine 3 never got to run the config, and covering that is what engine 3 IS; every implementation has tests saying so, and three of them failed when this refusal was first written too broadly. Measured before this case existed: `--engine 3` and `--engine 1` wrote byte-identical files here while the same config inside the cap wrote different ones, so a benchmark of engine 3 was a benchmark of engine 1, silently. The case below is the other half — the same file, no engine named, still produces its rows.",
+      "note": "75,000 rows over the 83,521 records four lists of seventeen can make — feasible, and past the repair cap: the bounded repair cannot place some 25,000 of them. The config says `mode=\"disk\"`, which is a COST, so the router may hand it to the in-memory engine; `--engine 3` says WHICH engine, and then quietly running another hides exactly what the author asked to be told. That is the rule the streaming engine has always followed and engine 3 never was. Narrow on purpose: only the repair CAP refuses. A shape the lazy path cannot express at all — a weighted pack generator, say — means engine 3 never got to run the config, and covering that is what engine 3 IS; every implementation has tests saying so, and three of them failed when this refusal was first written too broadly. Measured before this case existed: `--engine 3` and `--engine 1` wrote byte-identical files here while the same config inside the cap wrote different ones, so a benchmark of engine 3 was a benchmark of engine 1, silently. The case below is the other half — the same file, no engine named, still produces its rows.",
       "files": {
         "tight.tdc": "@tightUniq"
       },
@@ -1792,7 +1814,7 @@
       "exit": 1,
       "stdout": "",
       "stderrContains": [
-        "uniq \"A × B\" is too tight to repair without holding the whole table",
+        "uniq \"A × B × C × D\" is too tight to repair without holding the whole table",
         "engine 3 was asked for by name, so it refuses rather than quietly running another engine"
       ]
     },
@@ -3225,11 +3247,11 @@
       "name": "--mode memory runs the in-memory engine",
       "note": "the two engines arrange a <uniq> group differently, so these rows are the in-memory ones",
       "files": {
-        "a.tdc": "<tdc><env count=\"20\" seed=\"s\" local=\"en\"><uniq><sequence name=\"A\"><gen type=\"number\" value=\"1..90\"/></sequence><sequence name=\"B\"><gen type=\"number\" value=\"1..90\"/></sequence></uniq></env><block><line><data>${{A}} ${{B}}</data></line></block></tdc>\n"
+        "a.tdc": "<tdc><env count=\"40\" seed=\"t\" local=\"en\"><uniq><sequence name=\"A\"><gen type=\"text\" value=\"1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p,q,r,s,t\"/></sequence></uniq></env><block><line><data>${{A}} ${{B}}</data></line></block></tdc>\n"
       },
       "argv": ["{dir}/a.tdc", "--mode", "memory"],
       "exit": 0,
-      "stdout": "70 37\n90 19\n72 89\n46 44\n70 90\n16 11\n22 53\n90 61\n72 64\n7 2\n26 45\n60 51\n46 6\n24 76\n27 15\n40 42\n83 24\n64 68\n69 58\n66 87\n",
+      "stdout": "18 m\n7 f\n8 j\n8 r\n11 s\n3 e\n17 a\n11 d\n7 g\n9 t\n3 n\n19 l\n19 p\n1 q\n16 k\n18 b\n10 m\n17 h\n13 f\n20 j\n4 s\n12 e\n9 i\n4 d\n14 a\n10 b\n1 o\n15 t\n5 l\n5 p\n20 r\n14 h\n6 q\n2 k\n13 g\n2 c\n15 i\n16 c\n12 n\n6 o\n",
       "stderr": ""
     },
     {

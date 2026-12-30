@@ -1,6 +1,7 @@
 package io.github.nickliapin.tdc.engine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -9,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -119,12 +121,64 @@ class ExactUniqFingerprintTest {
         List<String> printed =
             rowsOf(
                 ExactUniq.repair(
-                    c.ids(), c.columns(), c.count(), label, null, null, null, null, buckets, null),
+                    c.ids(), c.columns(), c.count(), label, null, null, null, null, buckets, null,
+                    null),
                 c.ids(),
                 c.count());
         assertEquals(text, printed, c.name() + ": " + buckets + " piles produced a different table");
       }
     }
+  }
+
+  /** Every third row may draw its first cell again; the others can only trade. */
+  private record EveryThird(List<ExactUniq.Resolver> columns) implements UniqRedraw.Cells {
+
+    @Override
+    public String at(int m, int k) {
+      return columns.get(m).valueAt(k);
+    }
+
+    @Override
+    public boolean free(int m, int k) {
+      return m == 0 && k % 3 == 0;
+    }
+
+    @Override
+    public Integer pick(int m, int k) {
+      return null;
+    }
+
+    @Override
+    public SettledCells.Drawn redraw(int m, int k, int attempt) {
+      return new SettledCells.Drawn("n" + (k * 7 + attempt * 13) % 90, null, null);
+    }
+  }
+
+  private record Repaired(List<String> rows, ExactUniq.Arrangement arrangement) {}
+
+  private static Repaired repaired(
+      List<ExactUniq.Resolver> columns, int buckets, ExactUniq.Arrangement told) {
+    AtomicReference<ExactUniq.Arrangement> made = new AtomicReference<>(told);
+    Map<String, ExactUniq.Resolver> built =
+        ExactUniq.repair(
+            List.of("A", "B"), columns, 900, "\"A × B\"", null, null, null,
+            new ExactUniq.Plan(told, made::set), buckets, null, new EveryThird(columns));
+    return new Repaired(rowsOf(built, List.of("A", "B"), 900), made.get());
+  }
+
+  @Test
+  @DisplayName("rows drawn again and rows that trade beside them: identical tables")
+  void redrawnBesideMoved() {
+    List<ExactUniq.Resolver> columns = List.of(column(many(60, "a"), 1), column(many(25, "b"), 7));
+    Repaired text = repaired(columns, 1, null);
+    assertEquals(900, new LinkedHashSet<>(text.rows()).size());
+    assertFalse(text.arrangement().drawn().isEmpty());
+    assertFalse(text.arrangement().moved().isEmpty());
+    for (int buckets : new int[] {2, 8}) {
+      assertEquals(text, repaired(columns, buckets, null));
+    }
+    // And what was worked out once answers the same when it is handed on.
+    assertEquals(text, repaired(columns, 0, text.arrangement()));
   }
 
   @Test
@@ -155,7 +209,7 @@ class ExactUniqFingerprintTest {
     List<ExactUniq.Resolver> columns = List.of(column(many(400, "a"), 1), column(many(400, "b"), 1));
     List<String> ids = List.of("A", "B");
     Map<String, ExactUniq.Resolver> built =
-        ExactUniq.repair(ids, columns, 400, "\"A × B\"", null, null, null, null, 8, null);
+        ExactUniq.repair(ids, columns, 400, "\"A × B\"", null, null, null, null, 8, null, null);
     List<String> rows = rowsOf(built, ids, 400);
     assertEquals(400, new LinkedHashSet<>(rows).size());
     // Untouched means untouched: every row still holds what it drew.

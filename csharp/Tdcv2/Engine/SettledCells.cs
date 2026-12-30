@@ -13,6 +13,36 @@ internal readonly record struct DrawnCell(string Value, string? Separator, long?
 /// </remarks>
 internal static class SettledCells
 {
+    /// <summary>What the cell of a row became, where a group did not leave it alone.</summary>
+    /// <param name="Again">The new draw; null when the cell of another row was put there.</param>
+    /// <param name="From">That row.</param>
+    internal readonly record struct Became(DrawnCell? Again, int From)
+    {
+        internal static Became? Drawn(DrawnCell? again) =>
+            again is null ? null : new Became(again, -1);
+    }
+
+    /// <summary>
+    /// The elements of a member of a group once some of its cells were drawn again: a row the group
+    /// left alone keeps its own, and a row it drew again has those of the new draw.
+    /// </summary>
+    /// <param name="after">The column with the new cells in it.</param>
+    internal static Func<int, IReadOnlyList<string>> ItemsOf(
+        Func<int, IReadOnlyList<string>> before, Func<int, string?> after,
+        Func<int, Became?> became) =>
+        row => became(row) is not { } now ? before(row)
+            : now.Again is { } again ? ListItems.OfCell(after(row), again.Separator)
+            : before(now.From);
+
+    /// <summary>
+    /// The dates of a member of a group once some of its cells were drawn again, by the same rule.
+    /// </summary>
+    internal static Func<int, long?> InstantsOf(
+        Func<int, long?> before, Func<int, Became?> became) =>
+        row => became(row) is not { } now ? before(row)
+            : now.Again is { } again ? again.Instant
+            : before(now.From);
+
     /// <summary>The row each cell came from, for the rows whose text changed.</summary>
     /// <remarks>
     /// The group rearranges texts, so between <paramref name="rows"/> the column holds the same ones

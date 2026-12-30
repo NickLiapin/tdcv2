@@ -32,7 +32,7 @@ import java.util.Map;
  * @param classes for each column, the class of each block: a value may go to any block of the same
  *     class
  * @param kept whether each column of a record belongs to its row, and is not drawn again either;
- *     {@code null} for a group, which draws nothing again
+ *     {@code null} for a group, whose members say it themselves ({@link GroupMembers})
  */
 record UniqBlocks(List<List<Integer>> blocks, List<List<Integer>> classes, List<Boolean> kept) {
 
@@ -230,8 +230,11 @@ record UniqBlocks(List<List<Integer>> blocks, List<List<Integer>> classes, List<
     return moved;
   }
 
-  /** SOH joins the cells, as in the keys of {@link ExactUniq}: a value cannot contain it. */
-  private static String keyOf(String[] record) {
+  /**
+   * A record as one text, which no two different records share: SOH joins the cells, as in the keys
+   * of {@link ExactUniq}, and a value cannot contain it.
+   */
+  static String keyOf(String[] record) {
     return String.join(String.valueOf(ExactUniq.JOIN), record);
   }
 

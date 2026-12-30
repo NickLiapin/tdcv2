@@ -559,20 +559,20 @@
     {
       "name": "a-list-in-a-uniq-group",
       "description": "A <uniq> group moves cells between rows, and the elements move with the cell.",
-      "config": "<tdc><env count=\"12\" seed=\"lst\" local=\"en\" mode=\"memory\"><sequence name=\"G\"><gen type=\"text\" value=\"p,q,r\"/></sequence><uniq><sequence name=\"B\"><gen type=\"text\" value=\"1,2,3,4,5,6\"/></sequence><mix name=\"A\" percent=\"50,50\"><case><gen type=\"text\" value=\"a,b,c\" repeat=\"1..3\" separator=\";\"/></case><case><gen type=\"text\" value=\"d,e\" repeat=\"0..2\" separator=\"|\"/></case></mix></uniq><sequence name=\"F\"><gen type=\"formula\" expr=\"count(A)\"/></sequence><sequence name=\"First\"><gen type=\"formula\" expr=\"at(A, 0)\"/></sequence><sequence name=\"I\"><gen if=\"count(A) == 0\" type=\"text\" value=\"none\"/><gen if=\"count(A) == 1\" type=\"text\" value=\"one\"/><gen type=\"text\" value=\"many\"/></sequence></env><block><line><data>${{G}} [${{A}}] ${{F}} ${{First}} ${{I}}</data></line></block></tdc>",
+      "config": "<tdc><env count=\"12\" seed=\"lst\" local=\"en\" mode=\"memory\"><sequence name=\"G\"><gen type=\"text\" value=\"p,q,r\"/></sequence><uniq><sequence name=\"B\"><gen type=\"text\" value=\"1,2,3\"/></sequence><mix name=\"A\" percent=\"50,50\"><case><gen type=\"text\" value=\"a,b,c\" repeat=\"1..3\" separator=\";\"/></case><case><gen type=\"text\" value=\"d,e\" repeat=\"0..2\" separator=\"|\"/></case></mix></uniq><sequence name=\"F\"><gen type=\"formula\" expr=\"count(A)\"/></sequence><sequence name=\"First\"><gen type=\"formula\" expr=\"at(A, 0)\"/></sequence><sequence name=\"I\"><gen if=\"count(A) == 0\" type=\"text\" value=\"none\"/><gen if=\"count(A) == 1\" type=\"text\" value=\"one\"/><gen type=\"text\" value=\"many\"/></sequence></env><block><line><data>${{G}} [${{A}}] ${{F}} ${{First}} ${{I}}</data></line></block></tdc>",
       "expected": [
         "r [] 0  none",
         "q [] 0  none",
-        "r [e|d] 2 e many",
-        "q [a;b] 2 a many",
-        "p [e|d] 2 e many",
-        "q [c;b;b] 3 c many",
         "r [a;b] 2 a many",
+        "q [] 0  none",
         "p [c;a;b] 3 c many",
-        "r [] 0  none",
+        "q [a;b] 2 a many",
+        "r [e|d] 2 e many",
         "p [c] 1 c one",
         "r [d] 1 d one",
-        "p [b;b] 2 b many"
+        "p [b;b] 2 b many",
+        "r [e|d] 2 e many",
+        "p [c;b;b] 3 c many"
       ]
     },
     {

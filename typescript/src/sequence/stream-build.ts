@@ -43,7 +43,7 @@ import {
   timeseriesValueAt,
 } from '../generators/timeseries.js';
 import { parseAnomaly } from '../generators/anomaly.js';
-import { seekableGen, seekableUniforms } from '../prng/seekable.js';
+import { seekableUniforms } from '../prng/seekable.js';
 import { atRow, exactQuantileSweep, rowLinkedFileValue } from './stream-quantile.js';
 import { anomalyFlagSequence, missingAnomalyMod, type RawAt } from './stream-anomaly.js';
 import { buildMixSeq } from './stream-mix.js';
@@ -64,22 +64,15 @@ import { datedColumn, printsDate } from './stream-instants.js';
 import { isDynamicTemplateGen, streamDynamicTemplate } from './dynamic-template.js';
 import { instantReader, isDateOffset, lazyDateOffset } from './date-offset.js';
 import { parentRowFilter } from './assemble.js';
-import { cellGens, missingTextOf, repeatsOnRow, settleRow } from './distinct-repair.js';
-import {
-  firmnessOf,
-  firmnessOfGen,
-  jointDecksOf,
-  keepingPick,
-  readByFellows,
-} from './distinct-shares.js';
+import { missingTextOf, repeatsOnRow, settleRow } from './distinct-repair.js';
+import { firmnessOfGen, jointDecksOf, keepingPick } from './distinct-shares.js';
 import {
   distinctFuseError,
   distinctValues,
   envDistinctFuseError,
 } from './stream-distinct-errors.js';
 import { redrawUntilFresh, redrawUntilFreshAt } from './repeat-distinct.js';
-import { produceOneScalar } from './env-groups.js';
-import { redrawCtx } from './per-row.js';
+import { type GroupMember, groupMembers } from './group-members.js';
 import { poolRefName } from './pool.js';
 import { poolGroupPicks } from './pool-member.js';
 import { lazyPoolRefColumns } from './pool-ref.js';
@@ -411,16 +404,29 @@ export function buildLazyRegistry(
     }
   }
 
+  // The members of an env-level group, drawing as the in-memory engine draws them. A redraw may read
+  // a fellow member too: `missing_when=`, a template's address, a switch's subject.
+  const membersOf = (group: readonly string[]): GroupMember[] => {
+    const reads = beforeTheGroup(registry, group);
+    const ctx = { ...streamCtx(readingFrom(runOptions, reads)), seed };
+    const drawing = { seed, locale, now, ctx };
+    return groupMembers(
+      group,
+      specByName,
+      drawing,
+      reads,
+      (_, column) => (row) => column.pickAt?.(row),
+    );
+  };
+
   // Env-level `<distinct>`: after all members exist, wrap them with a per-row
   // repair so their values differ within a row (row-local, like in-sequence).
-  for (const group of envGroups.distinct) {
-    applyEnvDistinct(group, specByName, registry, seed, locale, now, runOptions);
-  }
+  for (const group of envGroups.distinct) applyEnvDistinct(membersOf(group), registry);
 
   // Env-level `<uniq>`: the same, and for the same reason — every member has to
   // exist before the tuple can be looked at.
   for (const group of envGroups.uniq) {
-    applyEnvUniq(group, specByName, registry, count, runOptions);
+    applyEnvUniq(membersOf(group), specByName, registry, count, runOptions);
   }
   for (const [name, seq] of Object.entries(registry)) registry[name] = rememberLastRow(seq);
   for (const [name, window] of httpInputWindows(specs, count)) {
@@ -1111,32 +1117,10 @@ function applyDistinct(
  * wrapped resolver sharing one per-row memo.
  */
 function applyEnvDistinct(
-  group: readonly string[],
-  specByName: Map<string, SequenceSpec>,
+  members: readonly GroupMember[],
   registry: Record<string, Sequence>,
-  seed: string,
-  locale: string,
-  now: number,
-  options: SequenceBuildOptions,
 ): void {
-  const ctx = streamCtx(options);
-  const read = readByFellows(
-    group.flatMap((name) => specByName.get(name) ?? []),
-    options.inject,
-  );
-  const members = group.flatMap((name) => {
-    const column = registry[name];
-    const spec = specByName.get(name);
-    if (!column || !spec) return [];
-    const firmness = firmnessOf(spec, read.has(name), locale, ctx);
-    return [{ name, column, spec, missed: missingTextOf(cellGens(spec)), firmness }];
-  });
   if (members.length < 2) return;
-
-  // A redraw may read a fellow member too: `missing_when=`, a template's address, a switch's subject.
-  const reads = beforeTheGroup(registry, group);
-  const drawing = { ...streamCtx(readingFrom(options, reads)), seed };
-
   let cachedRow = -1;
   // Each member drawn again on the cached row.
   let redrawn: readonly (DrawnCell | undefined)[] = [];
@@ -1144,29 +1128,17 @@ function applyEnvDistinct(
     if (i === cachedRow) return redrawn;
     // Undefined on a row the member's parent filtered out: nothing to settle there.
     const values = members.map(({ column }) => sequenceValueAt(column, i));
-    const subject = (name: string): string => {
-      const column = reads[name];
-      return (column && sequenceValueAt(column, i)) ?? '';
-    };
     redrawn = !repeatsOnRow(values)
       ? []
       : settleRow(
-          members.map(({ name, column, spec, missed, firmness }, m) => {
-            const pick = column.pickAt?.(i);
-            return {
-              value: values[m] ?? '',
-              firmness: firmness({ pick, subject }),
-              missed,
-              redraw: (attempt: number, keep: boolean): DrawnCell => {
-                const key = `${name}#ed${String(attempt)}`;
-                const oneRow = redrawCtx(drawing, i, key);
-                const draw = seekableGen(seed, key, i);
-                const kept = keep ? pick : undefined;
-                return produceOneScalar(spec, draw, locale, now, oneRow, reads, i, kept);
-              },
-              refuse: (attempts: number) => envDistinctFuseError(name, attempts),
-            };
-          }),
+          members.map((member, m) => ({
+            value: values[m] ?? '',
+            firmness: member.firmnessAt(i),
+            missed: member.missed,
+            redraw: (attempt: number, keep: boolean) =>
+              member.redraw(i, `ed${String(attempt)}`, keep),
+            refuse: (attempts: number) => envDistinctFuseError(member.name, attempts),
+          })),
         );
     cachedRow = i;
     return redrawn;

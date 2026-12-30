@@ -119,12 +119,14 @@ measures what the run NEEDS.
 **What breaks the bound is repeats, not rows.** The repair works on the rows whose tuples
 collide, and it holds them. Past `max(20,000, count / 1000)` of them it stops. A run of up to
 20,000,000 rows then goes to the in-memory engine, where memory follows `count` again; a
-longer one stops with an error, because that many rows would not fit in memory. Same
-4,800,000 rows, two value spaces:
+longer one stops with an error, because that many rows would not fit in memory. A row that holds
+a number, a date or a pattern draws it again and hardly takes any memory, so the cap for such rows is
+ten times higher or more: `max(200,000, count / 50)`. The same 4,800,000 rows:
 
 ```
-20,000 x 20,000 values → failed even with the heap capped at 512 MB
-40,000 x 40,000 values → finished inside 256 MB
+two lists of 20,000 values     → failed even with the heap capped at 512 MB
+two lists of 40,000 values     → finished inside 256 MB
+two ranges of 20,000 numbers   → finished inside 256 MB
 ```
 
 So the number to reason about is how many tuples your values can make against how many rows
@@ -462,9 +464,10 @@ repeats are what the exact engine spends its time on. A column with a large shar
 gives fewer different combinations: two values at 50/50 combined with ten others make 20
 unique rows, and the same two at 70/30 make 15 at most.
 
-The repair cannot simply draw a new value for a repeated row either, because that would break
-the shares. It exchanges values between rows until no combination repeats, and the shares stay
-exact.
+A value from a list cannot simply be drawn again for a repeated row, because that would break
+the shares. The repair exchanges such values between rows until no combination repeats, and the
+shares stay exact. A number, a date or a pattern in the group holds no share, so the repeated row
+draws it again. That is much cheaper: one such column makes the whole repair fast.
 
 ## Parallelism — automatic
 

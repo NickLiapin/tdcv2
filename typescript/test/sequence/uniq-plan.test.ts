@@ -61,7 +61,7 @@ describe('a uniq arrangement can be handed on', () => {
     expect(analysed).toBeGreaterThan(count); // it really did walk the rows
 
     // Something actually moved, or the hand-off below would carry nothing.
-    expect(Object.keys(plan ?? {}).length).toBeGreaterThan(0);
+    expect(Object.keys(plan?.moved ?? {}).length).toBeGreaterThan(0);
 
     const before = asked();
     const told = repairExactUniq(columns, count, '"A × B"', {}, undefined, { preset: plan });
@@ -124,7 +124,7 @@ describe('a uniq arrangement can be handed on', () => {
     // Now a plan that says row 250 holds something else. The output has to say
     // so too, or the plan was never read.
     const altered: Record<string, UniqArrangement> = {
-      'A × B': { ...(collected['A × B'] ?? {}), '250': ['zz', 'zz'] },
+      'A × B': { drawn: {}, moved: { ...collected['A × B']?.moved, '250': ['zz', 'zz'] } },
     };
     const followed = render(document, {
       now: NOW,
@@ -134,5 +134,46 @@ describe('a uniq arrangement can be handed on', () => {
       .split('\n')
       .filter(Boolean);
     expect(followed).toEqual(['zz-zz']);
+  });
+
+  it('a plan of rows drawn again carries the attempts, and a range follows them', () => {
+    const document = parseStrict(`
+      <tdc>
+        <env count="300" seed="plan" local="en" mode="stream">
+          <uniq>
+            <sequence name="A"><gen type="number" value="1..200"/></sequence>
+            <sequence name="B"><gen type="text" value="m,n,o,p"/></sequence>
+          </uniq>
+        </env>
+        <block><line><data>\${{A}}-\${{B}}</data></line></block>
+      </tdc>`);
+    const collected: Record<string, UniqArrangement> = {};
+    const lines = (text: string): string[] => text.split('\n').filter(Boolean);
+    const whole = lines(
+      render(document, {
+        now: NOW,
+        onUniqPlan: (group, arrangement) => {
+          collected[group] = arrangement;
+        },
+      }),
+    );
+    expect(new Set(whole).size).toBe(300);
+    const drawn = collected['A × B']?.drawn ?? {};
+    const again = Object.keys(drawn).map(Number);
+    expect(again.length).toBeGreaterThan(0);
+    expect(collected['A × B']?.moved).toEqual({});
+
+    const range = { start: 100, end: 300 };
+    expect(lines(render(document, { now: NOW, uniqPlan: collected, range }))).toEqual(
+      whole.slice(100),
+    );
+
+    // Without its attempt the row is back to the record an earlier row holds.
+    const nothing = { 'A × B': { drawn: {}, moved: {} } };
+    const row = again.at(-1) ?? 0;
+    const bare = lines(
+      render(document, { now: NOW, uniqPlan: nothing, range: { start: 0, end: 300 } }),
+    );
+    expect(bare.indexOf(bare[row] ?? '')).toBeLessThan(row);
   });
 });

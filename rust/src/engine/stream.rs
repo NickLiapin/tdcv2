@@ -31,9 +31,10 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use super::distinct_shares::{self, JointDecks, Stands};
+use super::distinct_shares::{self, FreeToRedraw, JointDecks, Stands};
 use super::drawn_values::{drawn_gen, drawn_name, GroupsToSettle};
 use super::dynamic_template::ByAddress;
+use super::group_members::{has_flag, uniq_tag, unless_blank};
 use super::memory::{self, Env};
 use super::pack_generator;
 use super::redraw::Cell;
@@ -72,7 +73,7 @@ use crate::pattern::PatternGen;
 use crate::prng::seekable;
 use crate::sequence::composed::{composes_own_value, named_fields, uniq_fields, uniq_needs_column};
 use crate::sequence::distinct_repair::{
-    cell_gens, redraw_until_fresh_at, repeats_on_row, settle_row, MissingText, RowCell,
+    cell_gens, redraw_until_fresh_at, repeats_on_row, settle_row, Firmness, MissingText, RowCell,
 };
 use crate::sequence::instants;
 use crate::sequence::list_items::{items_of_cell, list_separator, sole_item, sole_part, Separator};
@@ -80,6 +81,7 @@ use crate::sequence::pool::{self, PoolTable};
 use crate::sequence::row_link_scope;
 use crate::sequence::settled_cells::{source_rows, Drawn};
 use crate::sequence::uniq_blocks::{Filled, GroupTies, RowKey, RowReader};
+use crate::sequence::uniq_redraw::{redrawn_cell_at, UniqCells};
 use crate::stats::timeseries;
 
 // ── the pieces a column is made of ───────────────────────────────────────────
@@ -185,11 +187,13 @@ enum Cut {
         at: usize,
         before: Box<Cut>,
     },
-    /// A member of an env-level `<uniq>`: a row holds the cell of row `from[row]`.
-    Moved {
+    /// A member of an env-level `<uniq>`: a row holds the cell of row `from[row]`, and a cell drawn
+    /// again is joined as its new draw is.
+    Uniq {
+        group: std::rc::Rc<UniqGroup>,
+        at: usize,
         before: Box<Cut>,
         from: std::rc::Rc<HashMap<usize, usize>>,
-        drawn: Overlay,
     },
 }
 
@@ -451,20 +455,19 @@ enum Column {
     /// One column of an exact-uniq arrangement: its quota walk, plus whatever
     /// the collision repair moved.
     ExactUniq(Box<exact_uniq::Resolver>),
-    /// A column an env-level `<uniq>` repaired: the column as it was drawn, plus
-    /// the handful of rows the repair moved.
+    /// A column an env-level `<uniq>` settled: the column as it was drawn, plus the cells the
+    /// group drew again and the handful of rows it moved.
     ///
     /// A wrapper rather than a rebuild, because the members of an env-level
     /// group are ordinary sequences built by every other path in this engine —
-    /// the repair changes a few hundred values, not how a column is made.
+    /// the group changes a few hundred values, not how a column is made.
     EnvUniq {
-        base: Box<Column>,
+        group: std::rc::Rc<UniqGroup>,
+        at: usize,
         overrides: std::rc::Rc<BTreeMap<i32, String>>,
         /// The row each moved cell came from, for a column that keeps something beside its text;
         /// a row not here holds its own.
         from: std::rc::Rc<HashMap<usize, usize>>,
-        /// Every member as it was drawn: what `base` reads by a fellow member's name.
-        drawn: Overlay,
     },
     /// A value the whole domain shares — an empty `<mix>`, and its flag.
     Constant {
@@ -597,23 +600,23 @@ enum Part {
     Column(Box<Column>),
 }
 
-/// One member of a `<distinct>` group: the column it would have had, and what it
-/// is drawn from again when it collides.
+/// One member of a `<distinct>` or a `<uniq>` group: the column it would have had, and what it is
+/// drawn from again when it collides.
 #[derive(Clone, Debug)]
-struct DistinctMember {
+struct GroupMember {
     /// The column's name in the run — `Name`, or `Name.field` — and the one the refusal gives.
     column: String,
     name: String,
     base: Box<Column>,
-    /// What `missing=` prints in its cell, which never collides.
+    /// What `missing=` prints in its cell, which never collides in a `<distinct>`.
     missed: MissingText,
     /// How firmly its cell stands when another member holds its text.
     stands: Stands,
+    /// May a `<uniq>` draw its cell again?
+    free: FreeToRedraw,
     /// A named field is a sequence of its one generator here, so both kinds of group redraw a
     /// member through the same code — the in-memory engine's own.
     spec: SequenceSpec,
-    /// The stream a redraw takes, with the attempt number appended.
-    stream: String,
 }
 
 /// One member's cell in a settled row.
@@ -636,9 +639,12 @@ impl Repaired {
 /// The `<distinct>` groups of one compound column, or one env-level group.
 #[derive(Debug)]
 struct DistinctGroup {
-    members: Vec<DistinctMember>,
+    members: Vec<GroupMember>,
     /// The groups, as positions in `members`.
     groups: Vec<Vec<usize>>,
+    /// What the streams of the redraws are called: `d` for the fields of a record, `ed` for
+    /// sequences.
+    tag: &'static str,
     /// The first half of the complaint, which differs between a compound's
     /// group and an env-level one.
     complaint: String,
@@ -646,6 +652,58 @@ struct DistinctGroup {
     drawn: Option<Overlay>,
     /// The last row settled: its members are asked for one after another.
     last: RefCell<Option<(i32, std::rc::Rc<Vec<Repaired>>)>>,
+}
+
+/// An env-level `<uniq>` group once its records are settled.
+#[derive(Debug)]
+struct UniqGroup {
+    members: Vec<GroupMember>,
+    /// Each row some cell of which was drawn again, with the attempt.
+    redrawn: HashMap<usize, usize>,
+    /// The members as they were drawn — see [`Scope::Fellows`].
+    drawn: Overlay,
+}
+
+/// The cells of a `<uniq>` group, by row.
+struct UniqRows<'a, 'e> {
+    engine: &'a StreamEngine<'e>,
+    members: &'a [GroupMember],
+}
+
+impl UniqCells for UniqRows<'_, '_> {
+    fn at(&self, m: usize, row: usize) -> EngineResult<String> {
+        let value = self.engine.value_of(&self.members[m].base, row as i32)?;
+        Ok(value.unwrap_or_default())
+    }
+
+    fn free(&self, m: usize, row: usize) -> EngineResult<bool> {
+        let member = &self.members[m];
+        let value = self.at(m, row)?;
+        if value.is_empty()
+            || member.missed.is(&value)
+            || cell_gens(&member.spec).into_iter().any(has_flag)
+        {
+            return Ok(false);
+        }
+        let pick = self.pick(m, row)?;
+        let engine = self.engine;
+        let subject = |on: &str| engine.made(engine.value_at(on, row as i32));
+        let free = member.free.at(pick, |on| subject(on).unwrap_or_default());
+        engine.settled(Ok(free))
+    }
+
+    fn pick(&self, m: usize, row: usize) -> EngineResult<Option<usize>> {
+        let member = &self.members[m];
+        self.engine.pick_at(&member.spec, &member.base, row as i32)
+    }
+
+    fn redraw(&self, m: usize, row: usize, attempt: usize) -> EngineResult<Option<Drawn>> {
+        let (member, pick) = (&self.members[m], self.pick(m, row)?);
+        let drawn = self
+            .engine
+            .redraw(member, &uniq_tag(attempt), pick, row as i32)?;
+        Ok(unless_blank(drawn, &member.missed))
+    }
 }
 
 // ── the engine ───────────────────────────────────────────────────────────────
@@ -1514,15 +1572,19 @@ impl<'a> StreamEngine<'a> {
                 Some(Repaired::Redrawn(drawn)) => Ok(drawn.separator.clone()),
                 _ => self.as_drawn(group, || self.separator_at(before, row)),
             },
-            Cut::Moved {
+            Cut::Uniq {
+                group,
+                at,
                 before,
                 from,
-                drawn,
             } => {
                 let held = from.get(&(row.max(0) as usize)).map_or(row, |r| *r as i32);
-                self.within(Scope::Fellows(drawn.clone()), || {
-                    self.separator_at(before, held)
-                })
+                match self.redrawn_by_uniq(group, *at, held)? {
+                    Some(drawn) => Ok(drawn.separator),
+                    None => self.within(Scope::Fellows(group.drawn.clone()), || {
+                        self.separator_at(before, held)
+                    }),
+                }
             }
         }
     }
@@ -2450,8 +2512,9 @@ impl StreamEngine<'_> {
     ///
     /// Here the columns stay seekable — each is already a function of the row
     /// number — and only the repeats are touched. The repair streams every tuple
-    /// through a sort to find them, which is bounded memory, then rearranges the
-    /// few offenders in RAM. Its own refusal hands a pathologically tight config
+    /// through a sort to find them, which is bounded memory, draws their numbers,
+    /// dates and patterns again, and rearranges the few offenders that have none in
+    /// RAM. Its own refusal hands a pathologically tight config
     /// back to the in-memory engine, so nothing is lost when the space really is
     /// too small.
     ///
@@ -2464,14 +2527,11 @@ impl StreamEngine<'_> {
         group: &[String],
         by_name: &BTreeMap<&str, &SequenceSpec>,
     ) -> EngineResult<()> {
-        let members: Vec<String> = group
-            .iter()
-            .filter(|name| self.columns.contains_key(name.as_str()))
-            .cloned()
-            .collect();
-        if members.len() < 2 {
+        let cells = self.members_of(group, by_name)?;
+        if cells.len() < 2 {
             return Ok(());
         }
+        let members: Vec<String> = cells.iter().map(|member| member.name.clone()).collect();
         let label = members.join(" \u{d7} ");
 
         // A row where one member has no value — outside a `parent=` child's rows, or where no
@@ -2574,6 +2634,10 @@ impl StreamEngine<'_> {
                 each: each.as_deref(),
             };
             let cut = carrier.is_some() || key.is_some();
+            let rows = UniqRows {
+                engine,
+                members: &cells,
+            };
             exact_uniq::repair(
                 &sources,
                 self.count,
@@ -2581,35 +2645,40 @@ impl StreamEngine<'_> {
                 &tmp,
                 cut.then_some(&blocks),
                 self.on_progress,
+                Some(&rows),
             )
         };
         if let Some(error) = failure.into_inner() {
             return Err(error);
         }
-        let overrides = repaired?;
-        if overrides.is_empty() {
+        let exact_uniq::Arrangement {
+            drawn: redrawn,
+            moved: overrides,
+        } = repaired?;
+        if redrawn.is_empty() && overrides.is_empty() {
             return Ok(());
         }
 
-        let as_drawn = self.shelve(&members);
-        for (j, name) in members.iter().enumerate() {
+        let group = std::rc::Rc::new(UniqGroup {
+            members: cells,
+            redrawn,
+            drawn: self.shelve(&members),
+        });
+        for (at, name) in members.iter().enumerate() {
+            // What a row held before any cell changed rows.
+            let cell_at = |row: i32| self.before_the_trade(&group, at, row);
             let mut moved: BTreeMap<i32, String> = BTreeMap::new();
             for (row, values) in &overrides {
                 // A blank row keeps its blank: the carrier may hold a private tuple there, and
                 // every other member that can be empty holds "" — which is a value, where the row
                 // has none. A blank is never moved.
-                if values[j].starts_with(exact_uniq::OUTSIDE_BLOCK) {
+                if values[at].starts_with(exact_uniq::OUTSIDE_BLOCK) {
                     continue;
                 }
-                if values[j].is_empty() && can_be_empty(name) {
-                    let cell = self.within(Scope::Fellows(as_drawn.clone()), || {
-                        self.value_at(name, *row)
-                    })?;
-                    if cell.is_none() {
-                        continue;
-                    }
+                if values[at].is_empty() && can_be_empty(name) && cell_at(*row)?.is_none() {
+                    continue;
                 }
-                moved.insert(*row, values[j].clone());
+                moved.insert(*row, values[at].clone());
             }
             // What stands beside a cell moves with it: the elements of its list, its date.
             let mut from = std::rc::Rc::new(HashMap::new());
@@ -2617,10 +2686,7 @@ impl StreamEngine<'_> {
             if before.is_some() || self.env.measures(name) {
                 let mut held = HashMap::new();
                 for row in moved.keys() {
-                    let cell = self.within(Scope::Fellows(as_drawn.clone()), || {
-                        self.value_at(name, *row)
-                    })?;
-                    held.insert(*row as usize, cell.unwrap_or_default());
+                    held.insert(*row as usize, cell_at(*row)?.unwrap_or_default());
                 }
                 let rows: Vec<usize> = moved.keys().map(|row| *row as usize).collect();
                 from = std::rc::Rc::new(source_rows(
@@ -2630,25 +2696,60 @@ impl StreamEngine<'_> {
                 ));
             }
             if let Some(before) = before {
-                let cut = Cut::Moved {
+                let cut = Cut::Uniq {
+                    group: group.clone(),
+                    at,
                     before: Box::new(before),
                     from: from.clone(),
-                    drawn: as_drawn.clone(),
                 };
                 self.keep_cut(name, Some(cut));
             }
-            let base = self.columns[name].clone();
             self.put(
                 name,
                 Column::EnvUniq {
-                    base: Box::new(base),
+                    group: group.clone(),
+                    at,
                     overrides: std::rc::Rc::new(moved),
                     from,
-                    drawn: as_drawn.clone(),
                 },
             );
         }
         Ok(())
+    }
+
+    /// A member's cell once the group has drawn again what it could, and moved nothing yet.
+    fn before_the_trade(
+        &self,
+        group: &UniqGroup,
+        at: usize,
+        row: i32,
+    ) -> EngineResult<Option<String>> {
+        match self.redrawn_by_uniq(group, at, row)? {
+            Some(drawn) => Ok(Some(drawn.value)),
+            None => self.within(Scope::Fellows(group.drawn.clone()), || {
+                self.value_of(&group.members[at].base, row)
+            }),
+        }
+    }
+
+    /// The cell a `<uniq>` drew again on this row; `None` for one that stayed.
+    fn redrawn_by_uniq(
+        &self,
+        group: &UniqGroup,
+        at: usize,
+        row: i32,
+    ) -> EngineResult<Option<Drawn>> {
+        let row = row.max(0) as usize;
+        if !group.redrawn.contains_key(&row) {
+            return Ok(None);
+        }
+        let cells = UniqRows {
+            engine: self,
+            members: &group.members,
+        };
+        self.within(Scope::Fellows(group.drawn.clone()), || {
+            redrawn_cell_at(&cells, at, &group.redrawn, row)
+        })
     }
 
     /// The columns by these names as they stand now, set aside before a group replaces them.
@@ -2735,7 +2836,7 @@ impl StreamEngine<'_> {
 
         let members = names
             .iter()
-            .map(|name| -> EngineResult<DistinctMember> {
+            .map(|name| -> EngineResult<GroupMember> {
                 let gen = fields
                     .iter()
                     .find(|f| f.name == *name)
@@ -2743,11 +2844,11 @@ impl StreamEngine<'_> {
                     .gen
                     .clone();
                 let column = format!("{}.{name}", spec.name);
-                Ok(DistinctMember {
+                Ok(GroupMember {
                     base: Box::new(self.columns[&column].clone()),
                     missed: MissingText::of([&gen])?,
-                    stands: Stands::Always(distinct_shares::firmness_of_gen(&gen, &self.env)?),
-                    stream: format!("{column}#d"),
+                    stands: Stands::always(distinct_shares::firmness_of_gen(&gen, &self.env)?),
+                    free: FreeToRedraw::never(),
                     name: name.clone(),
                     spec: SequenceSpec {
                         name: column.clone(),
@@ -2764,7 +2865,7 @@ impl StreamEngine<'_> {
             "stream mode: <distinct> in sequence \"{}\": could not find a value for field",
             spec.name
         );
-        self.put_distinct(members, &groups, complaint, None);
+        self.put_distinct(members, &groups, "d", complaint, None);
         Ok(())
     }
 
@@ -2780,48 +2881,55 @@ impl StreamEngine<'_> {
         group: &[String],
         by_name: &BTreeMap<&str, &SequenceSpec>,
     ) -> EngineResult<()> {
-        let mut names = Vec::new();
-        let mut members = Vec::new();
-        let fellows = group.iter().filter_map(|name| by_name.get(name.as_str()));
-        let fellows: Vec<&SequenceSpec> = fellows.copied().collect();
-        let inject = self.env.config.inject.as_deref();
-        let read = distinct_shares::read_by_fellows(&fellows, inject);
-        for name in group {
-            let Some(member) = by_name.get(name.as_str()) else {
-                continue;
-            };
-            if !self.columns.contains_key(name) {
-                continue;
-            }
-            members.push(DistinctMember {
-                column: name.clone(),
-                name: name.clone(),
-                base: Box::new(self.columns[name].clone()),
-                missed: MissingText::of(cell_gens(member))?,
-                stands: Stands::of(member, read.contains(name), &self.env)?,
-                spec: (*member).clone(),
-                stream: format!("{name}#ed"),
-            });
-            names.push(name.clone());
-        }
+        let members = self.members_of(group, by_name)?;
         if members.len() < 2 {
             return Ok(());
         }
+        let names: Vec<String> = members.iter().map(|member| member.name.clone()).collect();
 
         let drawn = self.shelve(&names);
         let groups = vec![names];
         let complaint =
             "stream mode: <distinct> across sequences: could not find a value for sequence"
                 .to_string();
-        self.put_distinct(members, &groups, complaint, Some(drawn));
+        self.put_distinct(members, &groups, "ed", complaint, Some(drawn));
         Ok(())
+    }
+
+    /// The members of an env-level group that have a column, in the order of the config.
+    fn members_of(
+        &self,
+        group: &[String],
+        by_name: &BTreeMap<&str, &SequenceSpec>,
+    ) -> EngineResult<Vec<GroupMember>> {
+        let fellows = group.iter().filter_map(|name| by_name.get(name.as_str()));
+        let fellows: Vec<&SequenceSpec> = fellows.copied().collect();
+        let inject = self.env.config.inject.as_deref();
+        let read = distinct_shares::read_by_fellows(&fellows, inject);
+        let mut members = Vec::new();
+        for spec in fellows {
+            let Some(base) = self.columns.get(&spec.name) else {
+                continue;
+            };
+            members.push(GroupMember {
+                column: spec.name.clone(),
+                name: spec.name.clone(),
+                base: Box::new(base.clone()),
+                missed: MissingText::of(cell_gens(spec))?,
+                stands: Stands::of(spec, read.contains(&spec.name), &self.env)?,
+                free: FreeToRedraw::of(spec, read.contains(&spec.name), &self.env)?,
+                spec: spec.clone(),
+            });
+        }
+        Ok(members)
     }
 
     /// Replace each member's column by its cell of the settled row.
     fn put_distinct(
         &mut self,
-        members: Vec<DistinctMember>,
+        members: Vec<GroupMember>,
         groups: &[Vec<String>],
+        tag: &'static str,
         complaint: String,
         drawn: Option<Overlay>,
     ) {
@@ -2838,6 +2946,7 @@ impl StreamEngine<'_> {
         let group = std::rc::Rc::new(DistinctGroup {
             members,
             groups,
+            tag,
             complaint,
             drawn,
             last: RefCell::new(None),
@@ -4089,13 +4198,13 @@ impl StreamEngine<'_> {
             Column::ExactUniq(resolver) => Ok(Some(resolver.value_at(row))),
 
             Column::EnvUniq {
-                base,
+                group,
+                at,
                 overrides,
-                drawn,
                 ..
             } => match overrides.get(&row) {
                 Some(replaced) => Ok(Some(replaced.clone())),
-                None => self.within(Scope::Fellows(drawn.clone()), || self.value_of(base, row)),
+                None => self.before_the_trade(group, *at, row),
             },
 
             Column::Compute { domain, .. } if !self.has_row(domain, row)? => Ok(None),
@@ -4292,10 +4401,15 @@ impl StreamEngine<'_> {
             },
             // A cell the group moved brought its date along.
             Column::EnvUniq {
-                base, from, drawn, ..
+                group, at, from, ..
             } => {
                 let held = from.get(&(row.max(0) as usize)).map_or(row, |r| *r as i32);
-                self.within(Scope::Fellows(drawn.clone()), || self.date_of(base, held))
+                match self.redrawn_by_uniq(group, *at, held)? {
+                    Some(drawn) => Ok(drawn.instant),
+                    None => self.within(Scope::Fellows(group.drawn.clone()), || {
+                        self.date_of(&group.members[*at].base, held)
+                    }),
+                }
             }
             // A member's own date, whatever the pool printed it as.
             Column::PoolField {
@@ -4381,24 +4495,16 @@ impl StreamEngine<'_> {
                     Some(_) => self.pick_at(&member.spec, &member.base, row)?,
                     None => None,
                 };
-                let subject = |on: &str| self.made(self.value_at(on, row)).unwrap_or_default();
                 asked.push(RowCell {
                     value: text.unwrap_or_default(),
-                    firmness: self.settled(Ok(member.stands.at(pick, subject)))?,
+                    firmness: self.firmness_at(member, pick, row)?,
                     missed: &member.missed,
                 });
                 picks.push(pick);
             }
             let redraw = |m: usize, attempt: usize, keep: bool| {
-                let member = &members[held[m]];
-                let cell = Cell {
-                    seed: &self.drawing_seed(),
-                    stream_id: &format!("{}{attempt}", member.stream),
-                    row: row.max(0) as usize,
-                    env: &self.env,
-                    siblings: self,
-                };
-                self.settled(cell.of_sequence(&member.spec, self, picks[m].filter(|_| keep)))
+                let tag = format!("{}{attempt}", group.tag);
+                self.redraw(&members[held[m]], &tag, picks[m].filter(|_| keep), row)
             };
             let refuse = |m: usize, attempts: usize| {
                 EngineError::Invalid(format!(
@@ -4415,6 +4521,36 @@ impl StreamEngine<'_> {
             }
         }
         Ok(cells)
+    }
+
+    /// How firmly a member's cell stands on this row, `pick` being what a deck chose for it.
+    fn firmness_at(
+        &self,
+        member: &GroupMember,
+        pick: Option<usize>,
+        row: i32,
+    ) -> EngineResult<Firmness> {
+        let subject = |on: &str| self.made(self.value_at(on, row)).unwrap_or_default();
+        self.settled(Ok(member.stands.at(pick, subject)))
+    }
+
+    /// A member's cell drawn again, on the stream `tag` names, which is the one the in-memory
+    /// engine redraws it on.
+    fn redraw(
+        &self,
+        member: &GroupMember,
+        tag: &str,
+        pick: Option<usize>,
+        row: i32,
+    ) -> EngineResult<Drawn> {
+        let cell = Cell {
+            seed: &self.drawing_seed(),
+            stream_id: &format!("{}#{tag}", member.spec.name),
+            row: row.max(0) as usize,
+            env: &self.env,
+            siblings: self,
+        };
+        self.settled(cell.of_sequence(&member.spec, self, pick))
     }
 
     /// What a deck chose for a row before the value was drawn: the case of a `<mix>`, the length

@@ -4,23 +4,105 @@ import { parseStrict } from '../../src/parser/index.js';
 import { render } from '../../src/processor/render.js';
 
 /**
- * `uniq="true"` used to refuse work it could do.
+ * A row that repeats draws its numbers, dates and patterns again.
  *
- * `enforceUniq` may only REARRANGE the values already drawn — rearranging is
- * what keeps `percent=` exact — so an uneven draw could make a perfectly
- * satisfiable config fail:
- *
- *     4 values × 8 values, count=20   ->  32 combinations exist
- *     drawn: a1×7 a2×6 a3×3 a4×4      ->  "its data supports at most 19"
- *
- * The lists were never short. Now an infeasible arrangement triggers a fresh
- * draw, up to a bounded number of attempts.
- *
- * The redraw runs ONLY where the old code threw, so nothing that worked can
- * change — `test/processor/fixtures.test.ts` and the cross-language goldens
- * are the guard for that half.
+ * A list holds shares, so its values may only move between rows. A number holds none, and moved
+ * like the rest it made whole groups impossible: 60 rows of `1..40` beside three words have 120
+ * records to choose from, but a number drawn four times has only three words to stand beside.
  */
-describe('uniq redraws an unlucky sample', () => {
+const rowsOf = (env: string, body: string, engine: 1 | 2 | 3): string[] =>
+  render(parseStrict(`<tdc>${env}<block><line><data>${body}</data></line></block></tdc>`), {
+    now: 0,
+    engine,
+  })
+    .trim()
+    .split('\n');
+
+describe('a repeated row draws its free cells again', () => {
+  const member = (name: string, gen: string): string =>
+    `<sequence name="${name}">${gen}</sequence>`;
+  const letters = member('B', '<gen type="text" value="a,b,c"/>');
+  const group = (count: number, seed: number, gen: string): string =>
+    `<env count="${String(count)}" seed="s${String(seed)}"><uniq>${member('A', gen)}${letters}</uniq></env>`;
+
+  for (const [what, gen] of [
+    ['a number', '<gen type="number" value="1..40"/>'],
+    ['a date', '<gen type="date" from="2024-01-01" to="2024-02-09" format="YYYY-MM-DD"/>'],
+    ['a pattern', '<gen type="regex" value="[a-t][01]"/>'],
+  ] as const) {
+    it(`${what} beside three letters fills 60 and all 120 of 120 rows on any seed`, () => {
+      for (let seed = 0; seed < 12; seed++) {
+        for (const count of [60, 120]) {
+          const rows = rowsOf(group(count, seed, gen), '${{A}} ${{B}}', 1);
+          expect(new Set(rows).size, `seed s${String(seed)}, ${String(count)} rows`).toBe(count);
+          const share = rows.filter((row) => row.endsWith(' a')).length;
+          expect(share, 'the list keeps its share').toBe(count / 3);
+        }
+      }
+    });
+  }
+
+  it('is the same table on every engine', () => {
+    const env = group(60, 1, '<gen type="number" value="1..40"/>');
+    const rows = rowsOf(env, '${{A}} ${{B}}', 1);
+    expect(rowsOf(env, '${{A}} ${{B}}', 2)).toEqual(rows);
+    expect(rowsOf(env, '${{A}} ${{B}}', 3)).toEqual(rows);
+  });
+
+  /** How often each kind of cell came up. */
+  const tally = (cells: readonly string[]): Map<string, number> => {
+    const counts = new Map<string, number>();
+    for (const cell of [...cells].sort()) counts.set(cell, (counts.get(cell) ?? 0) + 1);
+    return counts;
+  };
+  const words = Array.from({ length: 150 }, (_, i) => `w${String(i)}`).join(',');
+  const cases = (first: string): string =>
+    `<mix name="A" percent="50,50"><case>${first}</case>` +
+    '<case><data>c</data><gen type="number" value="1..60"/></case></mix>';
+  for (const [what, first, kindOf] of [
+    ['a long list', member('A', `<gen type="text" value="${words}"/>`), (cell) => cell],
+    [
+      'a list glued to a number',
+      cases('<gen type="text" value="a,b" percent="70,30"/><gen type="number" value="1..400"/>'),
+      (cell) => cell.charAt(0),
+    ],
+    [
+      'the digits of a number in a case',
+      cases('<gen type="number" length="2,3" percent="20,80"/>'),
+      (cell) => (cell.startsWith('c') ? 'c' : `${String(cell.length)} digits`),
+    ],
+  ] as readonly (readonly [string, string, (cell: string) => string])[]) {
+    it(`${what} keeps its shares`, () => {
+      const kinds = (seed: number, open: string, close: string): Map<string, number> => {
+        const env = `<env count="300" seed="s${String(seed)}">${open}${first}${letters}${close}</env>`;
+        const rows = rowsOf(env, '${{A}} ${{B}}', 1);
+        if (open !== '') expect(new Set(rows).size).toBe(300);
+        else expect(new Set(rows).size).toBeLessThan(300);
+        return tally(rows.map((row) => kindOf(row.split(' ')[0] ?? '')));
+      };
+      for (let seed = 0; seed < 6; seed++) {
+        expect(kinds(seed, '<uniq>', '</uniq>')).toEqual(kinds(seed, '', ''));
+      }
+    });
+  }
+
+  it('refuses when the records run out, and says how many there are', () => {
+    const short = '<gen type="text" value="a,b,c" percent="50,30,20"/>';
+    const number = '<gen type="number" value="1..40"/>';
+    const env = `<env count="100" seed="s"><uniq>${member('A', number)}${member('B', short)}</uniq></env>`;
+    expect(() => rowsOf(env, '${{A}}', 1)).toThrow(/allow at most 90 distinct rows/);
+    const record =
+      '<env count="100" seed="s"><sequence name="P" uniq="true">' +
+      `${number.replace('<gen', '<gen name="A"')}${short.replace('<gen', '<gen name="B"')}</sequence></env>`;
+    expect(() => rowsOf(record, '${{P.A}}', 1)).toThrow(/its fields allow about 90\./);
+  });
+});
+
+/**
+ * Records of nothing but lists. Their values only move, and every list is dealt in the shares it
+ * declares, or in equal ones, so what is arranged is the best there is.
+ */
+describe('uniq arranges a record of lists', () => {
   const out = (src: string): string[] =>
     render(parseStrict(src), { now: 0, mode: 'memory' }).trim().split('\n').filter(Boolean);
 
@@ -40,7 +122,7 @@ describe('uniq redraws an unlucky sample', () => {
     expect(new Set(rows).size).toBe(20);
   });
 
-  it('is deterministic — the same seed redraws to the same data', () => {
+  it('is deterministic — the same seed arranges the same data', () => {
     const src = wrap(
       '<env count="20" seed="u"><sequence name="K" uniq="true">' +
         '<gen name="a" type="text" value="a1,a2,a3,a4"/>' +
@@ -50,10 +132,6 @@ describe('uniq redraws an unlucky sample', () => {
     expect(out(src)).toEqual(out(src));
   });
 
-  /**
-   * The redraw must not become a way to paper over a real shortage: 2 × 2 is
-   * four combinations however many times it is sampled.
-   */
   it('still refuses a pool that genuinely cannot hold the count', () => {
     expect(() =>
       out(
@@ -67,11 +145,7 @@ describe('uniq redraws an unlucky sample', () => {
     ).toThrow(/cannot produce 10 unique combinations/);
   });
 
-  /**
-   * With `percent=` the proportions ARE the requirement, so every redraw
-   * returns the same multiset. Detected after one attempt rather than retried
-   * seven more times, and reported as what it is.
-   */
+  /** With `percent=` the proportions ARE the requirement, and the refusal says so. */
   it('says the shares are what limits it, when a share is declared', () => {
     let message = '';
     try {

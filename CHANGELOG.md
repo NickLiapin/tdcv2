@@ -75,6 +75,16 @@ page — is tracked in that implementation's own changelog:
   rows than there are, over the whole run or on the rows of one branch, or a member stands on rows that
   only the run can tell (`if="Age > 60"`) and shares a text with a member on other rows. The values still
   differ in every row.
+- **A `<uniq>` group beside a number, a date or a pattern refused runs it could have made**
+  ([#154](https://github.com/NickLiapin/tdcv2/issues/154)). The engine only moved the values it had drawn
+  between rows, and a range that had missed a few of its values stopped the run: three names beside
+  `1..9` make 27 rows, and a run of 15 went through on some seeds only. Now the row that repeats an
+  earlier one draws its number, date or pattern again until the record is new, and no other row changes.
+  Lists, packs, files and the cases of a `<mix>` keep their shares and move as before, a number keeps the
+  shares of its `length=`, an empty cell stays empty, and a number with `anomaly_flag=` keeps its first
+  draw. `uniq="true"` on a sequence with several fields works the same way. When every list in the group
+  has equal shares, every `count` up to the number of combinations runs, from every seed. **Rows of such
+  groups and sequences change once, where a combination used to repeat.**
 - **An output filter on an empty cell stopped C#**
   ([#112](https://github.com/NickLiapin/tdcv2/issues/112)) with `Object reference not set to an instance
 of an object`, on the in-memory engine. It prints what the other four print.

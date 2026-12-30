@@ -711,73 +711,183 @@ pub(super) fn read_by_fellows(members: &[&SequenceSpec], inject: Option<&str>) -
     read
 }
 
-/// How firmly the cells of one member stand, row by row.
+/// What is known of the cells of one member, by the case or the branch that made them.
 #[derive(Clone, Debug)]
-pub(super) enum Stands {
-    Always(Firmness),
+pub(super) enum ByRow<T> {
+    Always(T),
     /// By the case its mix dealt the row.
-    ByCase(Vec<Firmness>),
+    ByCase(Vec<T>),
     /// By the branch the row's subject takes.
     ByBranch {
         on: String,
         branches: Branches,
-        each: Vec<Firmness>,
+        each: Vec<T>,
     },
 }
 
-impl Stands {
-    /// `read` when a fellow member reads the column.
-    pub fn of(spec: &SequenceSpec, read: bool, env: &Env) -> EngineResult<Self> {
-        if read {
-            return Ok(Self::Always(Firmness::Fixed));
-        }
-        let firmest = |gens: Vec<&Gen>| -> EngineResult<Self> {
-            let mut firmness = Firmness::Fixed;
-            for gen in gens {
-                firmness = firmness.max(firmness_of_gen(gen, env)?);
-            }
-            Ok(Self::Always(firmness))
-        };
-        match &spec.source {
+impl<T: Copy> ByRow<T> {
+    /// `of_gens` is asked of the generators of a column without cases, and told whether there is
+    /// something else beside them in a cell.
+    fn of(
+        spec: &SequenceSpec,
+        of_gens: impl Fn(&[&Gen], bool) -> EngineResult<T>,
+        of_body: impl Fn(&Case) -> EngineResult<T>,
+    ) -> EngineResult<Self> {
+        Ok(match &spec.source {
             crate::model::Source::Mix(mix) => {
-                let cases = mix.cases.iter().map(|case| of_body(case, env));
-                let dealt = cases.map(|case| Ok(case?.max(Firmness::Dealt)));
-                Ok(Self::ByCase(dealt.collect::<EngineResult<_>>()?))
+                Self::ByCase(mix.cases.iter().map(of_body).collect::<EngineResult<_>>()?)
             }
-            crate::model::Source::Switch(sw) => Ok(Self::ByBranch {
+            crate::model::Source::Switch(sw) => Self::ByBranch {
                 on: sw.on.clone(),
                 branches: Branches::of(sw),
                 each: bodies(sw)
-                    .map(|(_, body)| of_body(body, env))
+                    .map(|(_, body)| of_body(body))
                     .collect::<EngineResult<_>>()?,
-            }),
-            crate::model::Source::Gen(gen) => firmest(vec![gen]),
+            },
+            crate::model::Source::Gen(gen) => Self::Always(of_gens(&[gen], false)?),
             crate::model::Source::Branches(branches, _) => {
-                firmest(branches.iter().map(|branch| &branch.gen).collect())
+                let gens: Vec<&Gen> = branches.iter().map(|branch| &branch.gen).collect();
+                Self::Always(of_gens(&gens, false)?)
             }
             crate::model::Source::Items(items) => {
                 let own = items.iter().filter_map(|item| match item {
                     Item::Gen(gen) => Some(gen),
                     _ => None,
                 });
-                firmest(own.collect())
+                Self::Always(of_gens(&own.collect::<Vec<_>>(), true)?)
             }
-            _ => Ok(Self::Always(Firmness::Fixed)),
-        }
+            _ => Self::Always(of_gens(&[], false)?),
+        })
     }
 
-    /// The firmness on one row: `pick` is the case its mix dealt, `subject` reads a column there.
-    pub fn at(&self, pick: Option<usize>, subject: impl FnOnce(&str) -> String) -> Firmness {
+    /// What is known on one row: `pick` is the case its mix dealt, `subject` reads a column there.
+    fn at(&self, pick: Option<usize>, subject: impl FnOnce(&str) -> String) -> Option<T> {
         match self {
-            Self::Always(firmness) => *firmness,
-            Self::ByCase(cases) => pick.map_or(Firmness::Dealt, |case| cases[case]),
+            Self::Always(known) => Some(*known),
+            Self::ByCase(cases) => pick.map(|case| cases[case]),
             Self::ByBranch { on, branches, each } => {
-                // A row no branch takes has no value to draw again.
                 let branch = usize::try_from(branches.at(&subject(on))).ok();
-                branch.map_or(Firmness::Fixed, |k| each[k])
+                branch.map(|k| each[k])
             }
         }
     }
+}
+
+/// How firmly the cells of one member stand, row by row.
+#[derive(Clone, Debug)]
+pub(super) struct Stands(ByRow<Firmness>);
+
+impl Stands {
+    /// `read` when a fellow member reads the column.
+    pub fn of(spec: &SequenceSpec, read: bool, env: &Env) -> EngineResult<Self> {
+        if read {
+            return Ok(Self::always(Firmness::Fixed));
+        }
+        let mix = matches!(spec.source, crate::model::Source::Mix(_));
+        let of_gens = |gens: &[&Gen], _| {
+            gens.iter().try_fold(Firmness::Fixed, |firmness, gen| {
+                Ok(firmness.max(firmness_of_gen(gen, env)?))
+            })
+        };
+        let of_case = |case: &Case| {
+            let least = if mix {
+                Firmness::Dealt
+            } else {
+                Firmness::Fixed
+            };
+            Ok(of_body(case, env)?.max(least))
+        };
+        Ok(Self(ByRow::of(spec, of_gens, of_case)?))
+    }
+
+    pub fn always(firmness: Firmness) -> Self {
+        Self(ByRow::Always(firmness))
+    }
+
+    pub fn at(&self, pick: Option<usize>, subject: impl FnOnce(&str) -> String) -> Firmness {
+        // A row no branch takes has no value to draw again.
+        let none = match self.0 {
+            ByRow::ByCase(_) => Firmness::Dealt,
+            _ => Firmness::Fixed,
+        };
+        self.0.at(pick, subject).unwrap_or(none)
+    }
+}
+
+/// May the cells of one member be drawn again without moving a share? Row by row, for a `<uniq>`,
+/// which can trade the values of the others.
+///
+/// Stricter than [`Firmness::Drawn`]. A `<distinct>` has to change the cell of a row whatever is in
+/// it, and a list of more than a hundred plain values prints each of them equally often all the
+/// same.
+#[derive(Clone, Debug)]
+pub(super) struct FreeToRedraw(ByRow<bool>);
+
+impl FreeToRedraw {
+    /// `read` when a fellow member reads the column.
+    pub fn of(spec: &SequenceSpec, read: bool, env: &Env) -> EngineResult<Self> {
+        if read {
+            return Ok(Self::never());
+        }
+        let of_gens = |gens: &[&Gen], glued| {
+            let parts = gens.iter().map(|gen| match glued {
+                true => free_inside(gen, env),
+                false => free_gen(gen, env),
+            });
+            Ok(all_free(parts)? == Some(true))
+        };
+        let of_case = |case: &Case| Ok(free_body(case, env)? == Some(true));
+        Ok(Self(ByRow::of(spec, of_gens, of_case)?))
+    }
+
+    pub fn never() -> Self {
+        Self(ByRow::Always(false))
+    }
+
+    pub fn at(&self, pick: Option<usize>, subject: impl FnOnce(&str) -> String) -> bool {
+        self.0.at(pick, subject).unwrap_or(false)
+    }
+}
+
+/// [`FreeToRedraw`] of one generator; `None` when it prints one text whatever is drawn.
+pub(super) fn free_gen(gen: &Gen, env: &Env) -> EngineResult<Option<bool>> {
+    if belongs_to_its_row(gen) {
+        return Ok(Some(false));
+    }
+    if let Some((values, weights)) = memory::listed_values(gen, env)? {
+        return Ok(several_texts(&values, &weights).then_some(false));
+    }
+    Ok(Some(firmness_of_gen(gen, env)? == Firmness::Drawn))
+}
+
+/// Beside something else in a cell a number is not held to the length its row was dealt.
+fn free_inside(gen: &Gen, env: &Env) -> EngineResult<Option<bool>> {
+    match lengths_of(gen) {
+        Some(_) => Ok(Some(false)),
+        None => free_gen(gen, env),
+    }
+}
+
+fn free_body(case: &Case, env: &Env) -> EngineResult<Option<bool>> {
+    all_free(case.parts.iter().map(|part| match part {
+        CasePart::Text(_) => Ok(None),
+        CasePart::Gen(gen) => free_inside(gen, env),
+        // Which case it takes is a share.
+        CasePart::Mix(_) => Ok(Some(false)),
+        CasePart::Switch(sw) => all_free(bodies(sw).map(|(_, body)| free_body(body, env))),
+    }))
+}
+
+fn all_free(parts: impl Iterator<Item = EngineResult<Option<bool>>>) -> EngineResult<Option<bool>> {
+    let mut all = None;
+    for part in parts {
+        match part? {
+            Some(false) => return Ok(Some(false)),
+            Some(true) => all = Some(true),
+            None => {}
+        }
+    }
+    Ok(all)
 }
 
 /// How firmly a cell made by this generator stands.
@@ -788,10 +898,7 @@ pub(super) fn firmness_of_gen(gen: &Gen, env: &Env) -> EngineResult<Firmness> {
     }
     let listed = |gen: &Gen| memory::listed_values(gen, env);
     if let Some((values, weights)) = shared_list(gen, &listed)? {
-        let mut dealt = values.iter().zip(weights.iter()).filter(|(_, w)| **w > 0);
-        let first = dealt.next().map(|(value, _)| value);
-        let several = dealt.any(|(value, _)| Some(value) != first);
-        return Ok(if several {
+        return Ok(if several_texts(&values, &weights) {
             Firmness::Dealt
         } else {
             Firmness::Fixed
@@ -806,6 +913,13 @@ pub(super) fn firmness_of_gen(gen: &Gen, env: &Env) -> EngineResult<Firmness> {
     } else {
         Firmness::Drawn
     })
+}
+
+/// Can a deck of these cards print more than one text?
+fn several_texts(values: &[String], weights: &[u64]) -> bool {
+    let mut dealt = values.iter().zip(weights).filter(|(_, w)| **w > 0);
+    let first = dealt.next().map(|(value, _)| value);
+    dealt.any(|(value, _)| Some(value) != first)
 }
 
 fn of_body(case: &Case, env: &Env) -> EngineResult<Firmness> {

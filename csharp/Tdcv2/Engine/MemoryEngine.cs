@@ -109,8 +109,8 @@ public static class MemoryEngine
         // Set while building ONE ELEMENT of a repeating pattern with weighted choices: the
         // element's branches are dealt by the column, not by this one-value build.
         Func<Sfc32, string>? ElementWalk = null,
-        // The rows of the run behind the positions of a build with no stream of its own: a record
-        // drawn again for uniq="true" under a parent= stands on these, and reads its columns here.
+        // The rows of the run behind the positions of a build with no stream of its own: the rows of
+        // one address of a ${{…}} template stand on these, and read their columns here.
         IReadOnlyList<int>? Rows = null,
         // The decks this build's `<distinct>` groups were dealt together. A layout on one of their
         // streams is dealt from the deck here (DistinctShares).
@@ -1645,9 +1645,8 @@ public static class MemoryEngine
                 // asks of them what it asks of a plain compound, that no combination repeats.
                 if (uniqFields.Count > 0 && applicable > 0)
                 {
-                    EnforceUniqRedrawing(
-                        spec with { Fields = uniqFields }, built, applicable, prng, ctx, dates.Fields,
-                        rows);
+                    EnforceUniq(
+                        spec with { Fields = uniqFields }, built, ctx, rows, dates.Fields);
                 }
 
                 // Only when something unnamed actually composed it. A body of nothing but named
@@ -1696,10 +1695,9 @@ public static class MemoryEngine
                     EnforceDistinct(spec, produced, applicable, ctx, rows, dates.Fields);
                 }
 
-                if (spec.Uniq)
+                if (spec.Uniq && applicable > 0)
                 {
-                    EnforceUniqRedrawing(
-                        spec, produced, applicable, prng, ctx, dates.Fields, rows);
+                    EnforceUniq(spec, produced, ctx, rows, dates.Fields);
                 }
 
                 foreach (Field field in spec.Fields!)
@@ -1841,7 +1839,7 @@ public static class MemoryEngine
 
             if (uniq.Count > 0)
             {
-                EnforceEnvUniq(ctx, columns, count, uniq);
+                EnforceEnvUniq(ctx, columns, count, uniqMembers, uniq);
             }
         }
     }
@@ -2359,9 +2357,6 @@ public static class MemoryEngine
 
     // ── uniq and distinct ────────────────────────────────────────────────────────────────────
 
-    /// <summary>How many independent redraws before a <c>uniq=</c> config is declared impossible.</summary>
-    private const int UniqRedrawAttempts = 8;
-
     /// <summary>
     /// <c>&lt;distinct&gt;</c> — fields inside one group must differ from each other within a row.
     /// </summary>
@@ -2388,28 +2383,29 @@ public static class MemoryEngine
         SequenceSpec spec, Dictionary<string, List<string>> produced, int count, Ctx ctx,
         IReadOnlyList<int> rows, IReadOnlyDictionary<string, List<long?>> instants)
     {
-        var genByField = spec.Fields!.ToDictionary(f => f.Name, f => f.Gen, StringComparer.Ordinal);
+        var byName = spec.Fields!.ToDictionary(f => f.Name, StringComparer.Ordinal);
 
         foreach (IReadOnlyList<string> group in spec.DistinctGroups!)
         {
-            List<string> fields = group
-                .Where(name => produced.ContainsKey(name) && genByField.ContainsKey(name))
+            List<GroupMembers.RecordField> fields = group
+                .Where(name => produced.ContainsKey(name) && byName.ContainsKey(name))
+                .Select(name => RecordFieldOf(spec.Name, byName[name], ctx, rows))
                 .ToList();
             if (fields.Count < 2)
             {
                 continue;
             }
 
-            Func<int, RowCell>[] cells = fields.Select(CellsOf).ToArray();
             for (int i = 0; i < count; i++)
             {
                 int at = i;
-                if (!DistinctRepair.RepeatsOnRow(fields.Select(name => produced[name][at])))
+                if (!DistinctRepair.RepeatsOnRow(fields.Select(field => produced[field.Name][at])))
                 {
                     continue;
                 }
 
-                DrawnCell?[] drawn = DistinctRepair.SettleRow(Array.ConvertAll(cells, cell => cell(at)));
+                DrawnCell?[] drawn =
+                    DistinctRepair.SettleRow(fields.ConvertAll(field => CellOf(field, at)));
                 for (int m = 0; m < fields.Count; m++)
                 {
                     if (drawn[m] is not { } again)
@@ -2417,8 +2413,8 @@ public static class MemoryEngine
                         continue;
                     }
 
-                    produced[fields[m]][at] = again.Value;
-                    if (instants.TryGetValue(fields[m], out List<long?>? dates))
+                    produced[fields[m].Name][at] = again.Value;
+                    if (instants.TryGetValue(fields[m].Name, out List<long?>? dates))
                     {
                         dates[at] = again.Instant;
                     }
@@ -2426,217 +2422,171 @@ public static class MemoryEngine
             }
         }
 
-        Func<int, RowCell> CellsOf(string fieldName)
-        {
-            List<string> values = produced[fieldName];
-            Gen gen = genByField[fieldName];
-            string id = $"{spec.Name}.{fieldName}";
-            Firmness firmness = DistinctShares.FirmnessOf(gen, ctx);
-            Func<string, bool> missed = DistinctRepair.MissingTextOf(gen);
-            Func<int, int?> pickAt =
-                DistinctShares.PicksOf(DistinctShares.PickDeckOf(gen, id), count, ctx);
-            return i => new RowCell(
-                values[i],
-                firmness,
-                missed,
-                (attempt, keep) =>
-                {
-                    // Named for the field and the attempt number — the names the streaming engine
-                    // redraws under, so both engines land on the same replacement.
-                    string stream = $"{id}#d{attempt}";
-                    int row = i < rows.Count ? rows[i] : i;
-                    var one = new List<long?>(1);
-                    string drawn = OneRowValues(
-                        DistinctShares.KeepingPick(gen, keep ? pickAt(i) : null), row,
-                        Seekable.Generator(ctx.Config.Seed, stream, row),
-                        RedrawCtx(ctx, row, stream), null, one)[0];
-                    return new DrawnCell(drawn, null, one.Count > 0 ? one[0] : null);
-                },
-                attempts => new InvalidOperationException(
-                    $"<distinct> in sequence \"{spec.Name}\": could not find a value "
-                    + $"for field \"{fieldName}\" different from the others after "
-                    + $"{attempts} attempts — its source likely has too few "
-                    + "distinct values."));
-        }
+        RowCell CellOf(GroupMembers.RecordField field, int k) => new(
+            produced[field.Name][k],
+            field.Firmness,
+            field.Missed,
+            (attempt, keep) => field.Redraw(k, $"d{attempt}", keep),
+            attempts => new InvalidOperationException(
+                $"<distinct> in sequence \"{spec.Name}\": could not find a value "
+                + $"for field \"{field.Name}\" different from the others after "
+                + $"{attempts} attempts — its source likely has too few "
+                + "distinct values."));
     }
 
-    /// <summary>Thrown by the arranger alone, so the retry below can tell it from a real failure.</summary>
-    private sealed class UniqInfeasible : Exception
-    {
-        internal readonly int Achievable;
-
-        internal UniqInfeasible(int achievable)
-            : base("uniq is infeasible") => Achievable = achievable;
-    }
-
-    /// <summary>
-    /// <c>uniq="true"</c> — no two rows carry the same tuple.
-    /// </summary>
+    /// <summary>One field of a record on <paramref name="rows"/>, as a group asks about it.</summary>
     /// <remarks>
-    /// The values are only rearranged, never replaced, so a declared <c>percent=</c> share comes
-    /// through untouched. Uniqueness and an exact distribution are not a trade here. Checked before
-    /// any output: a cheap upper bound first, then the builder's own answer.
+    /// Its streams are named for the field and the attempt, as in the streaming engine, so both
+    /// engines land on the same replacement.
     /// </remarks>
-    private static void ArrangeUnique(
-        SequenceSpec spec, Dictionary<string, List<string>> produced, int count,
-        Dictionary<string, List<long?>> instants, UniqBlocks ties)
+    private static GroupMembers.RecordField RecordFieldOf(
+        string record, Field field, Ctx ctx, IReadOnlyList<int> rows)
     {
-        var columns = new List<IReadOnlyList<string>>();
-        foreach (Field field in spec.Fields!)
-        {
-            columns.Add(produced[field.Name]);
-        }
-
-        // Already unique as drawn? Then there is nothing to rearrange, and moving values anyway
-        // would only make this engine disagree with the exact one, which checks the same thing
-        // first and leaves a passing draw untouched. Cheap enough to always ask: one pass, one
-        // set. NUL joins the tuple because a generated value cannot contain it, so no two
-        // different tuples can join into the same key.
-        var seenTuples = new HashSet<string>(StringComparer.Ordinal);
-        bool collided = false;
-        for (int i = 0; i < count && !collided; i++)
-        {
-            collided = !seenTuples.Add(string.Join(
-                '\0', columns.Select(c => i < c.Count ? c[i] : "")));
-        }
-
-        if (!collided)
-        {
-            return;
-        }
-
-        UniqBlocks.Arrangement arranged = ties.Arrange(columns);
-        if (arranged.Distinct < count)
-        {
-            throw new UniqInfeasible(arranged.Distinct);
-        }
-
-        for (int i = 0; i < spec.Fields.Count; i++)
-        {
-            string name = spec.Fields[i].Name;
-            List<string> before = produced[name];
-            List<string> after = arranged.Columns[i];
-            produced[name] = after;
-            if (instants.TryGetValue(name, out List<long?>? dates))
+        Gen gen = field.Gen;
+        string id = $"{record}.{field.Name}";
+        Func<int, int?> pickAt =
+            DistinctShares.PicksOf(DistinctShares.PickDeckOf(gen, id), rows.Count, ctx);
+        return new GroupMembers.RecordField(
+            field.Name,
+            DistinctRepair.MissingTextOf(gen),
+            DistinctShares.FirmnessOf(gen, ctx),
+            DistinctShares.FreeGen(gen, ctx) == true,
+            pickAt,
+            (k, tag, keep) =>
             {
-                // A date moves with the cell printed from it.
-                IReadOnlyDictionary<int, int> from = SettledCells.SourceRows(
-                    row => before[row], row => after[row], Enumerable.Range(0, count).ToList());
-                instants[name] = Enumerable.Range(0, count)
-                    .Select(row => dates[from.TryGetValue(row, out int source) ? source : row])
-                    .ToList();
-            }
-        }
+                string stream = $"{id}#{tag}";
+                int row = rows[k];
+                var one = new List<long?>(1);
+                string drawn = OneRowValues(
+                    DistinctShares.KeepingPick(gen, keep ? pickAt(k) : null), row,
+                    Seekable.Generator(ctx.Config.Seed, stream, row),
+                    RedrawCtx(ctx, row, stream), null, one)[0];
+                return new DrawnCell(
+                    drawn, ListItems.SeparatorOf(gen), one.Count > 0 ? one[0] : null);
+            },
+            GroupMembers.HasFlag(gen));
     }
 
     /// <summary>
-    /// <c>uniq="true"</c>, and a fresh draw when the first one happened to be unarrangeable.
+    /// <c>uniq="true"</c> — no two rows carry the same record.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The arranger may only rearrange what was drawn — that is what keeps <c>percent=</c> exact.
-    /// But when nothing pins the proportions, a lopsided draw is an accident of sampling rather than
-    /// something to protect, and refusing the whole run over it blames the value lists for a problem
-    /// they do not have: four values by eight values over twenty rows has thirty-two combinations,
-    /// and a draw of 7/6/3/4 would report "at most 19".
+    /// A record that repeats draws its numbers, dates and patterns again; what comes from a list
+    /// moves between rows, so its shares are untouched (<see cref="UniqRedraw"/>). Refuses before any
+    /// output when that cannot give every row a record of its own, with the number it could reach.
     /// </para>
     /// <para>
-    /// This runs only where the arranger threw, so no config that works today shifts by a byte — a
-    /// successful run consumes exactly the draws it always did.
-    /// </para>
-    /// <para>
-    /// When the columns come from an exact quota, a redraw returns the same multiset in a different
-    /// order and cannot help. That is detected after one attempt and reported as what it is, rather
-    /// than retried seven more times for nothing.
+    /// A field that reads a column trades only between the rows that agree on it. One that belongs to
+    /// its own row is not drawn again either: half of a <c>row=</c> link would leave the other half.
     /// </para>
     /// </remarks>
-    private static void EnforceUniqRedrawing(
-        SequenceSpec spec, Dictionary<string, List<string>> produced, int count, Sfc32 prng,
-        Ctx ctx, Dictionary<string, List<long?>> instants, IReadOnlyList<int> rows)
+    /// <param name="dates">
+    /// The dates behind the fields some date offset measures from; they follow the fields.
+    /// </param>
+    private static void EnforceUniq(
+        SequenceSpec spec, Dictionary<string, List<string>> produced, Ctx ctx,
+        IReadOnlyList<int> rows, Dictionary<string, List<long?>> dates)
     {
-        // A field that reads a column belongs to the rows that agree on it. One that belongs to its
-        // own row is not drawn again: half of a `row=` link would leave the other half, and a list
-        // walked from its start again is the same list.
+        List<GroupMembers.RecordField> fields =
+            spec.Fields!.Select(field => RecordFieldOf(spec.Name, field, ctx, rows)).ToList();
+        List<List<string>> drawn = fields.ConvertAll(field => produced[field.Name]);
         UniqBlocks ties = UniqBlocks.OfRecord(
             spec.Fields!, rows, ReaderOf(ctx.Columns!, ctx.ItemsOf), produced);
-        Ctx again = ctx with { Rows = rows };
-        try
+        UniqCells cells = GroupMembers.CellsOfRecord(fields, drawn, ties.Kept!);
+        UniqRedraw.Settled settled = UniqRedraw.SettleRecords(drawn, cells, () => ties);
+        if (settled.Distinct < rows.Count)
         {
-            ArrangeUnique(spec, produced, count, instants, ties);
-            return;
-        }
-        catch (UniqInfeasible)
-        {
-            // Fall through to the redraw.
-        }
-
-        string firstSignature = UniqSignature(spec, produced);
-        int best = 0;
-        for (int attempt = 0; attempt < UniqRedrawAttempts; attempt++)
-        {
-            foreach (Field field in spec.Fields!.Where((_, c) => !ties.Kept![c]))
-            {
-                List<long?>? dates = instants.ContainsKey(field.Name) ? new List<long?>(count) : null;
-                produced[field.Name] = ColumnValues(
-                    field.Gen, count, prng, again, null, null, dates).ToList();
-                if (dates is not null)
-                {
-                    Instants.Fill(dates, count);
-                    instants[field.Name] = dates;
-                }
-            }
-
-            // The same value frequencies mean the draw is quota-fixed: every further attempt would
-            // produce this multiset again.
-            bool quotaFixed = attempt == 0 && UniqSignature(spec, produced) == firstSignature;
-            try
-            {
-                ArrangeUnique(spec, produced, count, instants, ties);
-                return;
-            }
-            catch (UniqInfeasible e)
-            {
-                best = Math.Max(best, e.Achievable);
-                if (quotaFixed)
-                {
-                    throw new InvalidOperationException(
-                        $"uniq: sequence \"{spec.Name}\" cannot produce {count} unique "
-                        + "combinations. Its values are drawn to an exact share (percent=, or a "
-                        + "weighted pack), so their proportions are fixed by the config, and those "
-                        + $"proportions allow at most {e.Achievable} distinct rows. Add more values "
-                        + "to a field (more distinct names, wider ranges…), relax the share, or "
-                        + "lower the count.");
-                }
-            }
+            bool anyFree = Enumerable.Range(0, fields.Count)
+                .Any(m => Enumerable.Range(0, rows.Count).Any(k => cells.Free(m, k)));
+            throw new InvalidOperationException(
+                $"uniq: sequence \"{spec.Name}\" cannot produce {rows.Count} unique combinations"
+                + (anyFree
+                    ? $" — its fields allow about {settled.Distinct}. Add more values to a field "
+                    + "(more distinct names, wider ranges…) or lower the count."
+                    // The proportions are the config's requirement, so the draw is not the engine's
+                    // to change.
+                    : ". Its values are drawn to an exact share (percent=, or a weighted pack), so "
+                    + "their proportions are fixed by the config, and those proportions allow at "
+                    + $"most {settled.Distinct} distinct rows. Add more values to a field (more "
+                    + "distinct names, wider ranges…), relax the share, or lower the count."));
         }
 
-        throw new InvalidOperationException(
-            $"uniq: sequence \"{spec.Name}\" cannot produce {count} unique combinations — "
-            + $"{UniqRedrawAttempts} independent draws each topped out around {best} distinct rows. "
-            + "Its fields do not hold enough distinct values between them. Add more values to a "
-            + "field (more distinct names, wider ranges…) or lower the count.");
+        for (int m = 0; m < fields.Count; m++)
+        {
+            string name = fields[m].Name;
+            produced[name] = settled.Columns[m];
+            if (dates.TryGetValue(name, out List<long?>? kept))
+            {
+                dates[name] = SettledDates(m, drawn[m], kept, settled, cells);
+            }
+        }
     }
 
-    /// <summary>Per field, its value frequencies sorted — what changes when a draw is not quota-fixed.</summary>
-    private static string UniqSignature(
-        SequenceSpec spec, Dictionary<string, List<string>> produced) =>
-        string.Join(
-            "|",
-            spec.Fields!.Select(f =>
+    /// <summary>
+    /// The date a cell of field <paramref name="m"/> was printed from goes where the cell went.
+    /// </summary>
+    private static List<long?> SettledDates(
+        int m, List<string> texts, List<long?> dates, UniqRedraw.Settled settled, UniqCells cells)
+    {
+        List<int> places = Enumerable.Range(0, texts.Count).ToList();
+        Dictionary<int, SettledCells.Became> redrawn = RedrawnRows(m, places, settled, cells);
+        var between = new List<string>(texts);
+        foreach ((int k, SettledCells.Became now) in redrawn)
+        {
+            between[k] = now.Again?.Value ?? texts[now.From];
+        }
+
+        Func<int, long?> after = SettledCells.InstantsOf(k => dates[k], BecameIn(redrawn));
+        List<string> arranged = settled.Columns[m];
+        Func<int, int> sourceOf = settled.Moved
+            ? SettledCells.SourceOf(k => between[k], k => arranged[k], () => places)
+            : k => k;
+        return places.ConvertAll(k => after(sourceOf(k)));
+    }
+
+    /// <summary>
+    /// The cells of member <paramref name="m"/> that are not the ones first drawn, by row: the new
+    /// draw, or the row whose cell was put there.
+    /// </summary>
+    private static Dictionary<int, SettledCells.Became> RedrawnRows(
+        int m, IReadOnlyList<int> rows, UniqRedraw.Settled settled, UniqCells cells)
+    {
+        var redrawn = new Dictionary<int, SettledCells.Became>();
+        foreach ((int k, UniqRedraw.Origin?[] origins) in settled.Drawn)
+        {
+            if (origins[m] is not { } origin)
             {
-                List<int> counts = Uniq.ValueCounts(produced[f.Name]);
-                counts.Sort();
-                return string.Join(",", counts);
-            }));
+                continue;
+            }
+
+            if (origin.Attempt > 0)
+            {
+                redrawn[rows[k]] =
+                    new SettledCells.Became(cells.Redraw(m, origin.K, origin.Attempt), -1);
+            }
+            else if (origin.K != k)
+            {
+                redrawn[rows[k]] = new SettledCells.Became(null, rows[origin.K]);
+            }
+        }
+
+        return redrawn;
+    }
+
+    private static Func<int, SettledCells.Became?> BecameIn(
+        Dictionary<int, SettledCells.Became> redrawn) =>
+        row => redrawn.TryGetValue(row, out SettledCells.Became now) ? now : null;
 
     /// <summary>
     /// Env-level <c>&lt;distinct&gt;</c>: the wrapped sequences differ from each other on every row.
     /// </summary>
     /// <remarks>
     /// Members dealt from decks were dealt together already (<see cref="DistinctShares"/>); a row
-    /// that still repeats a value is settled by <see cref="DistinctRepair.SettleRow"/>. The repaired cells are gathered beside the columns and published once the group is done: a
-    /// redraw that reads a fellow member — a <c>missing_when=</c>, a <c>&lt;switch&gt;</c> subject —
-    /// reads it as it was DRAWN, which is what the streaming engines have to read.
+    /// that still repeats a value is settled by <see cref="DistinctRepair.SettleRow"/>. The repaired
+    /// cells are gathered beside the columns and published once the group is done: a redraw that reads
+    /// a fellow member — a <c>missing_when=</c>, a <c>&lt;switch&gt;</c> subject — reads it as it was
+    /// DRAWN, which is what the streaming engines have to read.
     /// </remarks>
     private static void EnforceEnvDistinct(
         Ctx ctx,
@@ -2645,136 +2595,102 @@ public static class MemoryEngine
         IReadOnlySet<string> uniqMembers,
         IReadOnlyList<IReadOnlyList<string>> groups)
     {
-        if (groups.Count == 0)
-        {
-            return;
-        }
-
-        var byName = ctx.Config.Sequences.ToDictionary(s => s.Name, StringComparer.Ordinal);
-
         foreach (IReadOnlyList<string> group in groups)
         {
-            List<string> names = ScalarMembers(group, byName, columns);
-            if (names.Count < 2)
+            List<GroupMembers.Member> members = BuiltMembers(group, ctx, columns, uniqMembers);
+            if (members.Count < 2)
             {
                 continue;
             }
 
-            IReadOnlySet<string> read = DistinctShares.ReadByFellows(
-                group.Where(byName.ContainsKey).Select(name => byName[name]).ToList(),
-                ctx.Config.Inject);
-            DistinctMember[] members = names
-                .Select(name => new DistinctMember(
-                    byName[name], columns[name],
-                    DistinctShares.StandsOf(byName[name], read.Contains(name), ctx),
-                    ctx with { WholeRun = uniqMembers.Contains(name) }))
-                .ToArray();
+            List<string[]> settled =
+                members.ConvertAll(member => (string[])columns[member.Name].Clone());
+            List<Dictionary<int, SettledCells.Became>> redrawn =
+                members.ConvertAll(_ => new Dictionary<int, SettledCells.Became>());
             for (int i = 0; i < count; i++)
             {
                 int row = i;
-                if (!DistinctRepair.RepeatsOnRow(members.Select(member => member.Values[row])))
+                if (!DistinctRepair.RepeatsOnRow(settled.Select(column => column[row])))
                 {
                     continue;
                 }
 
-                DrawnCell?[] drawn = DistinctRepair.SettleRow(
-                    Array.ConvertAll(members, member => member.CellAt(row)));
-                for (int m = 0; m < members.Length; m++)
+                DrawnCell?[] drawn =
+                    DistinctRepair.SettleRow(members.ConvertAll(member => CellOf(member, row)));
+                for (int m = 0; m < members.Count; m++)
                 {
                     if (drawn[m] is { } again)
                     {
-                        members[m].Values[row] = again.Value;
-                        members[m].Redrawn[row] = again;
+                        settled[m][row] = again.Value;
+                        redrawn[m][row] = new SettledCells.Became(again, -1);
                     }
                 }
             }
 
-            foreach (DistinctMember member in members)
+            for (int m = 0; m < members.Count; m++)
             {
-                string name = member.Spec.Name;
-                string[] after = member.Values;
-                Dictionary<int, DrawnCell> again = member.Redrawn;
-                columns[name] = after;
-
-                // A row the group left alone keeps its elements; one it drew again has those of the
-                // new draw, cut at the separator of the branch or case that made it.
-                if (columns.ListOf(name) is { } before)
-                {
-                    columns.ListOf(name, row => again.TryGetValue(row, out DrawnCell cell)
-                        ? ListItems.OfCell(after[row], cell.Separator)
-                        : before(row));
-                }
-
-                // The date goes the same way: the row's own, or the new draw's.
-                if (ctx.Instants?.GetValueOrDefault(name) is { } drawn)
-                {
-                    var dates = (long?[])drawn.Clone();
-                    foreach ((int row, DrawnCell cell) in again)
-                    {
-                        dates[row] = cell.Instant;
-                    }
-
-                    ctx.Instants[name] = dates;
-                }
+                columns[members[m].Name] = settled[m];
+                FollowRedraws(ctx, columns, members[m].Name, settled[m], BecameIn(redrawn[m]));
             }
         }
+
+        static RowCell CellOf(GroupMembers.Member member, int row) => new(
+            member.At(row) ?? "",
+            member.FirmnessAt(row),
+            member.Missed,
+            (attempt, keep) => member.Redraw(row, $"ed{attempt}", keep),
+            attempts => new InvalidOperationException(
+                "<distinct> across sequences: could not find a value for sequence "
+                + $"\"{member.Name}\" different from the others after {attempts} "
+                + "attempts — its source likely has too few distinct values."));
     }
 
     /// <summary>
-    /// One sequence of a <c>&lt;distinct&gt;</c> around sequences, with what a row asks of it.
+    /// The members of a group on finished columns, each with the shares it was dealt over them.
     /// </summary>
-    private sealed class DistinctMember
+    private static List<GroupMembers.Member> BuiltMembers(
+        IReadOnlyList<string> group, Ctx ctx, RunColumns columns, IReadOnlySet<string> uniqMembers)
     {
-        private readonly Ctx _ctx;
-        private readonly DistinctShares.Stands _stands;
-        private readonly Func<string, bool> _missed;
+        Ctx Own(SequenceSpec spec) => ctx with { WholeRun = uniqMembers.Contains(spec.Name) };
+        return GroupMembers.Of(
+            group,
+            ctx.Config.Sequences.ToDictionary(s => s.Name, StringComparer.Ordinal),
+            name => columns.TryGetValue(name, out string[]? column) ? row => column[row] : null,
+            ctx,
+            spec =>
+            {
+                // The number of each row among the rows the column has.
+                int filled = 0;
+                int[] places = Array.ConvertAll(
+                    columns[spec.Name], value => value is null ? filled : filled++);
+                Func<int, int?> pickOf =
+                    DistinctShares.PicksOf(DistinctShares.PickDeckOf(spec), filled, Own(spec));
+                return row => pickOf(places[row]);
+            },
+            // Told its row, exactly as in the streaming engines, so the replacement is the same value
+            // on all of them.
+            (spec, stream, row, pick) => OneScalar(
+                spec, Seekable.Generator(ctx.Config.Seed, stream, row),
+                RedrawCtx(Own(spec), row, stream), row, pick));
+    }
 
-        /// <summary>
-        /// The number of each row among the rows the member has; −1 for a row it does not.
-        /// </summary>
-        private readonly int[] _places;
-        private readonly Func<int, int?> _pickAt;
-
-        internal DistinctMember(
-            SequenceSpec spec, string[] column, DistinctShares.Stands stands, Ctx ctx)
+    /// <summary>
+    /// What stands beside the cells of a member once some of them became other cells.
+    /// </summary>
+    private static void FollowRedraws(
+        Ctx ctx, RunColumns columns, string name, string[] after,
+        Func<int, SettledCells.Became?> became)
+    {
+        if (columns.ListOf(name) is { } items)
         {
-            Spec = spec;
-            Values = (string[])column.Clone();
-            _ctx = ctx;
-            _stands = stands;
-            _missed = DistinctRepair.MissingTextOf(DistinctRepair.CellGens(spec));
-            int filled = 0;
-            _places = Array.ConvertAll(column, value => value is null ? -1 : filled++);
-            _pickAt = DistinctShares.PicksOf(DistinctShares.PickDeckOf(spec), filled, ctx);
+            columns.ListOf(name, SettledCells.ItemsOf(items, row => after[row], became));
         }
 
-        internal SequenceSpec Spec { get; }
-
-        internal string[] Values { get; }
-
-        /// <summary>Each row drawn again.</summary>
-        internal Dictionary<int, DrawnCell> Redrawn { get; } = new();
-
-        internal RowCell CellAt(int row)
+        if (ctx.Instants?.GetValueOrDefault(name) is { } dates)
         {
-            int? pick = _places[row] < 0 ? null : _pickAt(_places[row]);
-            return new RowCell(
-                Values[row] ?? "",
-                _stands(pick, name => _ctx.SiblingAt?.Invoke(name, row) ?? ""),
-                _missed,
-                (attempt, keep) =>
-                {
-                    // Named for the sequence and the attempt, exactly as the streaming engine names
-                    // it, so the replacement is the same on both engines.
-                    string stream = $"{Spec.Name}#ed{attempt}";
-                    return OneScalar(
-                        Spec, Seekable.Generator(_ctx.Config.Seed, stream, row),
-                        RedrawCtx(_ctx, row, stream), row, keep ? pick : null);
-                },
-                attempts => new InvalidOperationException(
-                    "<distinct> across sequences: could not find a value for sequence "
-                    + $"\"{Spec.Name}\" different from the others after {attempts} "
-                    + "attempts — its source likely has too few distinct values."));
+            ctx.Instants[name] = Enumerable.Range(0, after.Length)
+                .Select(SettledCells.InstantsOf(row => dates[row], became))
+                .ToArray();
         }
     }
 
@@ -2782,37 +2698,36 @@ public static class MemoryEngine
     /// Env-level <c>&lt;uniq&gt;</c>: the tuple of the wrapped sequences is unique across the run.
     /// </summary>
     /// <remarks>
-    /// The values are already drawn, so this rearranges rather than redraws — each column keeps the
-    /// multiset it produced and only the pairings change. That is what keeps a weighted member's
-    /// proportions intact while the combinations become distinct.
+    /// A row that repeats draws its numbers, dates and patterns again (<see cref="UniqRedraw"/>): they
+    /// hold no share, so nothing is lost with the old value. A list is never drawn again. Its values
+    /// MOVE between rows, so the column keeps its multiset and every declared percentage stays exactly
+    /// what it was.
     /// </remarks>
     private static void EnforceEnvUniq(
         Ctx ctx,
         RunColumns columns,
         int count,
+        IReadOnlySet<string> uniqMembers,
         IReadOnlyList<IReadOnlyList<string>> groups)
     {
-        if (groups.Count == 0)
-        {
-            return;
-        }
-
         var byName = ctx.Config.Sequences.ToDictionary(s => s.Name, StringComparer.Ordinal);
 
         foreach (IReadOnlyList<string> group in groups)
         {
-            List<string> members = ScalarMembers(group, byName, columns);
+            List<GroupMembers.Member> members = BuiltMembers(group, ctx, columns, uniqMembers);
             if (members.Count < 2)
             {
                 continue;
             }
+
+            List<string> names = members.ConvertAll(member => member.Name);
 
             // Only a row where every member is blank holds no record. One blank beside a value is a
             // record like any other, and may not repeat.
             var rows = new List<int>();
             for (int i = 0; i < count; i++)
             {
-                if (members.Exists(name => columns[name][i] is not null))
+                if (names.Exists(name => columns[name][i] is not null))
                 {
                     rows.Add(i);
                 }
@@ -2823,54 +2738,94 @@ public static class MemoryEngine
                 continue;
             }
 
-            string label = string.Join(" × ", members);
-
             // What each member answers to in its row, and so which rows may trade with which. A
             // member that another one reads is held back too: the blocks were cut by its values.
             RowReader reader = ReaderOf(columns, columns.ListAt);
-            GroupTies ties = GroupTies.Of(members, byName, ctx.Config.Inject, reader.IsColumn);
-            List<string?[]> drawn = members.ConvertAll(name => (string?[])columns[name]);
-            (RowAnswer? key, List<RowAnswer?> each) = ties.Keys(
-                reader, drawn.ConvertAll(column => Filled(rows, row => column[row] is not null)));
-            UniqBlocks.Arrangement arranged = UniqBlocks
-                .Cut(rows, key, each)
-                .Arrange(drawn.ConvertAll(
-                    column => (IReadOnlyList<string>)rows.ConvertAll(row => column[row] ?? string.Empty)));
-            if (arranged.Distinct < rows.Count)
+            GroupTies ties = GroupTies.Of(names, byName, ctx.Config.Inject, reader.IsColumn);
+            List<string?[]> drawn = names.ConvertAll(name => (string?[])columns[name]);
+            UniqCells cells = GroupMembers.CellsOf(members, k => rows[k]);
+            UniqRedraw.Settled settled = UniqRedraw.SettleRecords(
+                drawn.ConvertAll(column => rows.ConvertAll(row => column[row] ?? string.Empty)),
+                cells,
+                () =>
+                {
+                    (RowAnswer? key, List<RowAnswer?> each) = ties.Keys(
+                        reader,
+                        drawn.ConvertAll(column => Filled(rows, row => column[row] is not null)));
+                    return UniqBlocks.Cut(rows, key, each);
+                });
+            if (settled.Distinct < rows.Count)
             {
                 throw new InvalidOperationException(
-                    UniqGroupMessage(label, rows.Count, arranged.Distinct));
+                    UniqGroupMessage(string.Join(" × ", names), rows.Count, settled.Distinct));
             }
 
-            for (int m = 0; m < members.Count; m++)
+            // A member is replaced once all of them are drawn again: a redraw reads the columns as
+            // they were.
+            List<Dictionary<int, SettledCells.Became>> redrawn = names
+                .Select((name, m) =>
+                    columns.ListOf(name) is null && ctx.Instants?.ContainsKey(name) != true
+                        ? new Dictionary<int, SettledCells.Became>()
+                        : RedrawnRows(m, rows, settled, cells))
+                .ToList();
+            for (int m = 0; m < names.Count; m++)
             {
-                string name = members[m];
-                string[] before = columns[name];
-                var values = (string[])before.Clone();
-                for (int k = 0; k < rows.Count; k++)
-                {
-                    if (before[rows[k]] is not null)
-                    {
-                        values[rows[k]] = arranged.Columns[m][k];
-                    }
-                }
-
-                columns[name] = values;
-
-                // What stands beside a cell moves with it.
-                Func<int, int> sourceOf = SettledCells.SourceOf(
-                    row => before[row], row => values[row], () => rows);
-                if (columns.ListOf(name) is { } items)
-                {
-                    columns.ListOf(name, row => items(sourceOf(row)));
-                }
-
-                if (ctx.Instants?.GetValueOrDefault(name) is { } dates)
-                {
-                    ctx.Instants[name] =
-                        Enumerable.Range(0, count).Select(row => dates[sourceOf(row)]).ToArray();
-                }
+                SettleColumn(
+                    ctx, columns, names[m], rows, settled.Columns[m], redrawn[m], settled.Moved);
             }
+        }
+    }
+
+    /// <summary>
+    /// Put a settled member in place of what it drew, with what stands beside its cells.
+    /// </summary>
+    /// <param name="settled">
+    /// Its values on <paramref name="rows"/>; a row it had no value on keeps none.
+    /// </param>
+    private static void SettleColumn(
+        Ctx ctx, RunColumns columns, string name, List<int> rows, List<string> settled,
+        Dictionary<int, SettledCells.Became> redrawn, bool moved)
+    {
+        string[] before = columns[name];
+        var after = (string[])before.Clone();
+        for (int k = 0; k < rows.Count; k++)
+        {
+            if (before[rows[k]] is not null)
+            {
+                after[rows[k]] = settled[k];
+            }
+        }
+
+        columns[name] = after;
+        if (columns.ListOf(name) is null && ctx.Instants?.ContainsKey(name) != true)
+        {
+            return;
+        }
+
+        // The cells move after they were drawn again, so what they were is told by the texts of then.
+        var between = (string[])before.Clone();
+        foreach ((int row, SettledCells.Became now) in redrawn)
+        {
+            between[row] = now.Again?.Value ?? before[now.From];
+        }
+
+        FollowRedraws(ctx, columns, name, between, BecameIn(redrawn));
+        if (!moved)
+        {
+            return;
+        }
+
+        Func<int, int> sourceOf =
+            SettledCells.SourceOf(row => between[row], row => after[row], () => rows);
+        if (columns.ListOf(name) is { } items)
+        {
+            columns.ListOf(name, row => items(sourceOf(row)));
+        }
+
+        if (ctx.Instants?.GetValueOrDefault(name) is { } dates)
+        {
+            ctx.Instants[name] =
+                Enumerable.Range(0, after.Length).Select(row => dates[sourceOf(row)]).ToArray();
         }
     }
 
@@ -3014,16 +2969,6 @@ public static class MemoryEngine
         + $"these sequences allow at most {available} distinct rows. Add more values to a member "
         + "(more distinct names, wider ranges…) or lower the count.";
 
-    private static List<string> ScalarMembers(
-        IReadOnlyList<string> group, IReadOnlyDictionary<string, SequenceSpec> byName,
-        IReadOnlyDictionary<string, string[]> columns) =>
-        group
-            .Where(name =>
-                byName.TryGetValue(name, out SequenceSpec? spec)
-                && IsScalarSpec(spec)
-                && columns.ContainsKey(name))
-            .ToList();
-
     /// <summary>
     /// A sequence yields a single value per row (not a compound of fields): one generator, with or
     /// without <c>if=</c> or a literal glued to it, a <c>&lt;mix&gt;</c> or a <c>&lt;switch&gt;</c>.
@@ -3040,9 +2985,9 @@ public static class MemoryEngine
         || (spec.Items is not null && ComposesOwnValue(spec.Items));
 
     /// <summary>
-    /// The context a <c>&lt;distinct&gt;</c> repair draws ONE fresh value with — the one the streaming
-    /// engine redraws with, so no whole-column layout can kick in on a build of one row and hand back
-    /// the same value it was trying to replace.
+    /// The context a <c>&lt;distinct&gt;</c> or a <c>uniq</c> draws ONE fresh value with — the one the
+    /// streaming engine redraws with, so no whole-column layout can kick in on a build of one row and
+    /// hand back the same value it was trying to replace.
     /// </summary>
     /// <remarks>
     /// The caller supplies the draws through the PRNG it passes. The row stays named: a generator may

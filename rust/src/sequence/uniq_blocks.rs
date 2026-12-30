@@ -28,6 +28,11 @@ const DEAL_LIMIT: usize = 4_000_000;
 /// Joins the cells of a record: a generated value cannot contain it.
 const JOIN: &str = "\u{1}";
 
+/// The cells of one record as one text, which no other record can make.
+pub fn record_key<T: std::borrow::Borrow<str>>(cells: &[T]) -> String {
+    cells.join(JOIN)
+}
+
 /// A run's columns, as a `uniq` asks about them. Each engine keeps them its own way, and keeps the
 /// first failure for its caller to raise.
 pub trait RowReader {
@@ -197,7 +202,7 @@ pub struct UniqBlocks {
     /// For each column, the class of each block: a value may go to any block of the same class.
     pub classes: Vec<Vec<usize>>,
     /// Whether each column of a record belongs to its row, and is not drawn again either. Empty for
-    /// a group, which draws nothing again.
+    /// a group, where a member says so itself.
     pub kept: Vec<bool>,
 }
 
@@ -431,7 +436,7 @@ impl UniqBlocks {
         let size = records.len();
         let mut held: HashMap<String, usize> = HashMap::new();
         for record in records.iter() {
-            *held.entry(record.join(JOIN)).or_insert(0) += 1;
+            *held.entry(record_key(record)).or_insert(0) += 1;
         }
         let mut trader = Trader {
             held,
@@ -458,7 +463,7 @@ impl UniqBlocks {
             mates.push(by_class);
         }
         for i in 0..size {
-            let key = records[i].join(JOIN);
+            let key = record_key(&records[i]);
             let rows = trader.held.get(&key).copied().unwrap_or(0);
             if rows < 2 && !(trader.taken)(&key) {
                 continue;
@@ -521,8 +526,8 @@ impl Trader<'_> {
             if (self.taken)(&one) || (self.taken)(&other) {
                 continue;
             }
-            self.gone(&records[i].join(JOIN));
-            self.gone(&records[j].join(JOIN));
+            self.gone(&record_key(&records[i]));
+            self.gone(&record_key(&records[j]));
             self.held.insert(one, 1);
             self.held.insert(other, 1);
             let mine = std::mem::take(&mut records[i][c]);

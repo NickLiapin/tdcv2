@@ -14,3 +14,4 @@ pub mod row_pool;
 pub mod settled_cells;
 pub mod uniq;
 pub mod uniq_blocks;
+pub mod uniq_redraw;

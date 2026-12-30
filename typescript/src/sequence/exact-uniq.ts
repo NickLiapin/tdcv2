@@ -23,10 +23,12 @@
 import { categoryAt, deckForWholeRun } from '../distribution/deck.js';
 
 import { externalSort } from './external-sort.js';
+import type { UniqArrangement } from './build.js';
 import type { Sequence } from './types.js';
 import { uniqUpperBound } from './uniq.js';
 import type { RowAnswer, TakenRecords } from './uniq-blocks.js';
 import { arrangeAcrossBlocks, arrangeEachBlock, type ArrangePool } from './uniq-pool.js';
+import { redrawnCellAt, redrawRepeats, type UniqCells } from './uniq-redraw.js';
 import {
   candidateGroups,
   FingerprintLedger,
@@ -65,6 +67,16 @@ const INDEX_WIDTH = 16; // covers counts up to 10^16 (> JS safe integer range)
  */
 function maxRepairRowsFor(count: number): number {
   return Math.max(20_000, Math.floor(count / 1000));
+}
+
+/**
+ * How many colliding rows may be drawn again, for a run of `count`.
+ *
+ * A row drawn again (`uniq-redraw.ts`) costs a few draws and one number to remember, against the
+ * nine rows held as tuples that a rearranged one needs.
+ */
+function maxRedrawnRowsFor(count: number): number {
+  return Math.max(200_000, Math.floor(count / 50));
 }
 
 /**
@@ -375,11 +387,11 @@ function resolveFingerprints(
   resolvers: readonly UniqResolver[],
   count: number,
   options: DuplicateScanOptions,
-  report?: RepairReport,
-): FingerprintScan | undefined {
   // Past the cap the caller refuses whatever the exact figure is, so the verify
   // is told where the answer stops mattering.
-  const stopAfter = maxRepairRowsFor(count);
+  stopAfter: number,
+  report?: RepairReport,
+): FingerprintScan | undefined {
   if (
     options.fingerprintFiles !== undefined &&
     options.fingerprintFiles.length > 0 &&
@@ -579,13 +591,18 @@ export function repairExactUniq(
    * a run of a hundred million — so it crosses a thread boundary cheaply.
    */
   plan?: {
-    readonly preset?: Readonly<Record<string, readonly string[]>> | undefined;
-    readonly onComputed?: ((moved: Record<string, readonly string[]>) => void) | undefined;
+    readonly preset?: UniqArrangement | undefined;
+    readonly onComputed?: ((arrangement: UniqArrangement) => void) | undefined;
   },
   /** With `blockOf`: for each column, what two rows of different blocks must agree on to trade it. */
   each?: readonly (RowAnswer | undefined)[],
+  /** The cells of the columns, by row, when some may be drawn again; then only the others move. */
+  cells?: UniqCells,
 ): Record<string, Sequence> {
-  if (plan?.preset !== undefined) return applyOverride(resolvers, toOverride(plan.preset));
+  if (plan?.preset !== undefined) {
+    const { drawn, moved } = plan.preset;
+    return applyOverride(redrawnResolvers(resolvers, cells, byRow(drawn)), byRow(moved));
+  }
 
   const tuples = function* (): Generator<KeyedRow> {
     for (let i = 0; i < count; i++) yield { index: i, key: tupleKeyAt(resolvers, i) };
@@ -616,7 +633,9 @@ export function repairExactUniq(
    * wholesale: excess is already exact, and the sorted
    * piles answer the repair's membership question by binary search.
    */
-  const fingerprint = resolveFingerprints(resolvers, count, options, report);
+  const cap = maxRepairRowsFor(count);
+  const drawnCap = cells === undefined ? cap : maxRedrawnRowsFor(count);
+  const fingerprint = resolveFingerprints(resolvers, count, options, drawnCap, report);
 
   /*
    * Copied with a loop, not with a spread.
@@ -627,15 +646,15 @@ export function repairExactUniq(
    * by a 1,200,000-row config with 200,000 expected collisions: "Maximum call
    * stack size exceeded" instead of the refusal it had earned.
    */
-  const excess: number[] = [];
+  const repeated: number[] = [];
   const found = fingerprint?.excess ?? options.knownExcess;
   if (found !== undefined) {
-    for (const row of found) excess.push(row);
+    for (const row of found) repeated.push(row);
   } else {
     for (const group of findDuplicateGroups(tuples(), options)) {
       for (let m = 1; m < group.length; m++) {
         const idx = group[m];
-        if (idx !== undefined) excess.push(idx);
+        if (idx !== undefined) repeated.push(idx);
       }
     }
   }
@@ -653,9 +672,9 @@ export function repairExactUniq(
     }
   };
 
-  if (excess.length === 0) {
+  if (repeated.length === 0) {
     dropFingerprints();
-    plan?.onComputed?.({}); // nothing moved, and the other threads need to know that
+    plan?.onComputed?.({ drawn: {}, moved: {} }); // nothing moved, and the other threads need to know that
     const clean: Record<string, Sequence> = {};
     for (const r of resolvers) clean[r.id] = { name: r.id, values: [], resolve: r.resolve };
     return clean;
@@ -663,17 +682,51 @@ export function repairExactUniq(
   // Collisions grow as the square of the run; the cap grows with the run too.
   // Tripping it on a run small enough for the in-memory engine falls back
   // there; past that the caller refuses honestly (see exact-disk.ts).
-  const cap = maxRepairRowsFor(count);
-  if (excess.length > cap) {
+  if (repeated.length > drawnCap) {
     dropFingerprints();
     // The fingerprint path stops counting once it is past the cap, so the figure
     // it hands over is a floor. Said as a floor; everywhere else it is exact.
     const partial = fingerprint?.partial === true;
-    throw new ExactUniqRepairNeeded(partial ? cap : excess.length, label, partial);
+    throw new ExactUniqRepairNeeded(partial ? drawnCap : repeated.length, label, partial);
   }
-  excess.sort((a, b) => a - b);
+  repeated.sort((a, b) => a - b);
 
-  // 2. The excess rows alone often lack the value diversity to move (e.g. a
+  /*
+   * 2. A row with a cell that may be drawn again needs no other row: its record is asked for until
+   *    it is new, which is told by the records as they were drawn — the fingerprints on a large run.
+   */
+  let original: FingerprintLedger | undefined;
+  const records = (): TakenRecords => {
+    if (fingerprint !== undefined) {
+      return (original = new FingerprintLedger(fingerprint.sorted, new Set()));
+    }
+    const all = new Set<string>();
+    for (const { key } of tuples()) all.add(key);
+    return all;
+  };
+  const { drawn, left, tight } =
+    cells === undefined
+      ? { drawn: new Map<number, number>(), left: repeated, tight: false }
+      : redrawRepeats(repeated, resolvers.length, cells, records);
+  original?.close();
+  const settled = redrawnResolvers(resolvers, cells, drawn);
+  const excess = left;
+  if (tight || excess.length > cap) {
+    dropFingerprints();
+    throw new ExactUniqRepairNeeded(excess.length, label);
+  }
+  const done = (override: ReadonlyMap<number, readonly string[]>): Record<string, Sequence> => {
+    report.finish();
+    dropFingerprints();
+    plan?.onComputed?.({
+      drawn: Object.fromEntries(drawn),
+      moved: Object.fromEntries(override),
+    });
+    return applyOverride(settled, override);
+  };
+  if (excess.length === 0) return done(new Map());
+
+  // 3. The excess rows alone often lack the value diversity to move (e.g. a
   // single duplicate can only re-form its own tuple). So build a REPAIR POOL =
   // excess rows + donor rows sampled evenly across the dataset. Rearranging the
   // whole pool (preserving its multiset) gives room to place everything, and
@@ -729,7 +782,7 @@ export function repairExactUniq(
      * the piles 2 s, and everything below 56 s. It used to report nothing at all.
      */
     report.step(pool.length);
-    const poolColumns = resolvers.map((r) => pool.map((i) => r.resolve(i)));
+    const poolColumns = settled.map((r) => pool.map((i) => r.resolve(i)));
     const poolSpace = poolColumns.map((col) => new Set(col));
     const inPoolSpace = (values: readonly string[]): boolean => {
       for (let j = 0; j < k; j++) {
@@ -753,20 +806,27 @@ export function repairExactUniq(
     let forbidden: TakenRecords;
     let ledger: FingerprintLedger | undefined;
     if (fingerprint !== undefined) {
-      ledger = new FingerprintLedger(fingerprint.sorted, poolSet);
-      forbidden = ledger;
+      // A row drawn again left the record its fingerprint was taken of, and holds another.
+      const sorted = new FingerprintLedger(
+        fingerprint.sorted,
+        new Set([...poolSet, ...drawn.keys()]),
+      );
+      const again = new Set<string>();
+      for (const i of drawn.keys()) if (!poolSet.has(i)) again.add(tupleKeyAt(settled, i));
+      ledger = sorted;
+      forbidden = { has: (key) => again.has(key) || sorted.has(key) };
     } else {
       const seen = new Set<string>();
       for (let i = 0; i < count; i++) {
         if (poolSet.has(i)) continue; // pool rows are being reassigned
         const values: string[] = [];
-        for (let j = 0; j < k; j++) values.push(resolvers[j]?.resolve(i) ?? '');
+        for (let j = 0; j < k; j++) values.push(settled[j]?.resolve(i) ?? '');
         if (inPoolSpace(values)) seen.add(values.join(JOIN));
       }
       forbidden = seen;
     }
 
-    // 3. Arrange the pool's values into distinct tuples avoiding the present ones.
+    // 4. Arrange the pool's values into distinct tuples avoiding the present ones.
     const arranged = arrange(poolColumns, { rows: pool, blockOf }, forbidden, report);
     ledger?.close();
     return arranged && new Map(pool.map((row, m) => [row, arranged.map((col) => col[m] ?? '')]));
@@ -793,15 +853,7 @@ export function repairExactUniq(
     throw new ExactUniqRepairNeeded(excess.length, label);
   }
 
-  report.finish();
-  dropFingerprints();
-
-  if (plan?.onComputed) {
-    const moved: Record<string, readonly string[]> = {};
-    for (const [row, values] of override) moved[String(row)] = values;
-    plan.onComputed(moved);
-  }
-  return applyOverride(resolvers, override);
+  return done(override);
 }
 
 /** Names the block of a row — see `repairExactUniq`. */
@@ -810,11 +862,22 @@ export type BlockOfRow = (row: number) => string;
 /** The block of the rows that are not in the group at all: they give nothing and take nothing. */
 export const OUTSIDE_BLOCK = '\u0000';
 
-/** The plain object form of an override, as it travels between threads. */
-function toOverride(moved: Readonly<Record<string, readonly string[]>>): Map<number, string[]> {
-  const out = new Map<number, string[]>();
-  for (const [row, values] of Object.entries(moved)) out.set(Number(row), [...values]);
-  return out;
+/** What an arrangement says of its rows, by row number again. */
+function byRow<T>(said: Readonly<Record<string, T>>): Map<number, T> {
+  return new Map(Object.entries(said).map(([row, value]) => [Number(row), value]));
+}
+
+/** The columns with the free cells of some rows drawn again, each row on its attempt. */
+function redrawnResolvers(
+  resolvers: readonly UniqResolver[],
+  cells: UniqCells | undefined,
+  drawn: ReadonlyMap<number, number>,
+): readonly UniqResolver[] {
+  if (cells === undefined || drawn.size === 0) return resolvers;
+  return resolvers.map(({ id, resolve }, m) => ({
+    id,
+    resolve: (i) => redrawnCellAt(cells, m, drawn, i)?.value ?? resolve(i),
+  }));
 }
 
 /**

@@ -30,7 +30,7 @@ import java.util.function.Predicate;
 public final class DistinctRepair {
 
   /** Redraws that gave a value, all of them taken, before a {@code <distinct>} cell is given up. */
-  private static final int FUSE = 1000;
+  public static final int FUSE = 1000;
 
   /** Redraws a drawn cell is given before the others are asked to make room for it. */
   private static final int FIRST_TRIES = 100;
@@ -39,7 +39,7 @@ public final class DistinctRepair {
    * Redraws of any kind. Only {@code missing=} close to 1 comes near it: an attempt it blanked says
    * nothing about whether the source has another value, so those are not counted against the fuse.
    */
-  private static final int ATTEMPTS = 100_000;
+  public static final int ATTEMPTS = 100_000;
 
   private DistinctRepair() {}
 

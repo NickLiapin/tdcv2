@@ -193,11 +193,15 @@ def _build(job: dict):
         options["data_paths"] = [Path(p) for p in options["data_paths"]]
 
     from ..tdc import TDC
+    from .exact_uniq import UniqArrangement
 
     # Back into row numbers: JSON keys are strings, and the engine addresses rows by int.
     uniq_plan = {
-        label: {int(row): values for row, values in moved.items()}
-        for label, moved in job.get("uniq_plan", {}).items()
+        label: UniqArrangement(
+            {int(row): attempt for row, attempt in settled["drawn"].items()},
+            {int(row): values for row, values in settled["moved"].items()},
+        )
+        for label, settled in job.get("uniq_plan", {}).items()
     }
     return TDC(job["config_file"], uniq_plan=uniq_plan or None, **options)._run()
 

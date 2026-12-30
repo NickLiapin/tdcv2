@@ -128,11 +128,14 @@ residente máxima mide lo que el entorno ELIGIÓ; el techo mide lo que la corrid
 filas cuyas tuplas chocan, y las sostiene. Pasadas `max(20.000, count / 1000)` se detiene. Una
 corrida de hasta 20.000.000 de filas va entonces al motor en memoria, donde la memoria vuelve a
 seguir a `count`; una más larga se detiene con un error, porque tantas filas no cabrían en
-memoria. Las mismas 4.800.000 filas, dos espacios de valores:
+memoria. Una fila que tiene un número, una fecha o un patrón lo vuelve a sortear y casi no ocupa
+memoria, así que para esas filas el tope es diez veces mayor o más: `max(200.000, count / 50)`. Las
+mismas 4.800.000 filas:
 
 ```
-20.000 x 20.000 valores → falló incluso con el heap limitado a 512 MB
-40.000 x 40.000 valores → terminó dentro de 256 MB
+dos listas de 20.000 valores     → falló incluso con el heap limitado a 512 MB
+dos listas de 40.000 valores     → terminó dentro de 256 MB
+dos rangos de 20.000 números     → terminó dentro de 256 MB
 ```
 
 Así que lo que hay que razonar es cuántas tuplas pueden formar sus columnas frente a cuántas
@@ -457,9 +460,11 @@ el motor exacto gasta su tiempo. Una columna en la que un valor tiene una parte 
 combinaciones distintas: dos valores al 50/50 combinados con otros diez forman 20 filas únicas, y
 los mismos dos al 70/30 forman 15 como mucho.
 
-La reparación tampoco puede sortear sin más un valor nuevo para una fila repetida, porque eso
-rompería las proporciones. Intercambia valores entre filas hasta que ninguna combinación se
-repite, y las proporciones siguen siendo exactas.
+Un valor de una lista no se puede volver a sortear sin más para una fila repetida, porque eso
+rompería las proporciones. La reparación intercambia esos valores entre filas hasta que ninguna
+combinación se repite, y las proporciones siguen siendo exactas. Un número, una fecha o un patrón no
+tienen proporciones que conservar, así que la fila repetida los vuelve a sortear. Eso cuesta mucho
+menos: basta una columna así en el grupo para que toda la reparación sea rápida.
 
 ## Paralelismo — automático
 

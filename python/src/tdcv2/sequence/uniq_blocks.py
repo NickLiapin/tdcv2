@@ -31,6 +31,9 @@ _DEAL_LIMIT = 4_000_000
 #: Joins the cells of a record: a generated value cannot contain it.
 _JOIN = "\x01"
 
+#: A record as one text, which no two different records share.
+record_key = _JOIN.join
+
 
 #: What a row answers to its ties with: the row, and its place among the rows of the ``uniq``. A
 #: tuple rather than a joined text, so that no answer is mistaken for the mark of another kind of
@@ -275,7 +278,7 @@ class UniqBlocks:
                 held[key] = now
 
         for record in records:
-            count(_JOIN.join(record), 1)
+            count(record_key(record), 1)
 
         def is_taken(key: str) -> bool:
             return taken is not None and taken(key)
@@ -317,13 +320,13 @@ class UniqBlocks:
                     continue
                 one = (*mine[:c], theirs[c], *mine[c + 1 :])
                 other = (*theirs[:c], mine[c], *theirs[c + 1 :])
-                one_key, other_key = _JOIN.join(one), _JOIN.join(other)
+                one_key, other_key = record_key(one), record_key(other)
                 if one_key == other_key or one_key in held or other_key in held:
                     continue
                 if is_taken(one_key) or is_taken(other_key):
                     continue
-                count(_JOIN.join(mine), -1)
-                count(_JOIN.join(theirs), -1)
+                count(record_key(mine), -1)
+                count(record_key(theirs), -1)
                 count(one_key, 1)
                 count(other_key, 1)
                 records[i], records[j] = one, other
@@ -332,7 +335,7 @@ class UniqBlocks:
             return False
 
         for i in range(size):
-            key = _JOIN.join(records[i])
+            key = record_key(records[i])
             if held.get(key, 0) < 2 and not is_taken(key):
                 continue
             for c in order:

@@ -103,8 +103,7 @@ final class PerRow {
    * windows (see {@link #layoutDeck}).
    *
    * <p>{@code id} is null for a build off a PRNG of its own: one row — see {@link #oneRow(String,
-   * String, int)}, where {@code column} says which stream that PRNG came from — or a column drawn
-   * again, see {@link #redrawn}.
+   * String, int)}, where {@code column} says which stream that PRNG came from.
    *
    * <p>{@code lengths} are the lengths of a {@code repeat=} column, by position, when something
    * wider than this build dealt them: the rows of one address of a <code>${{…}}</code> template
@@ -156,19 +155,6 @@ final class PerRow {
      */
     static Stream oneRow(String seed, String column, int row) {
       return new Stream(seed, null, List.of(row), true, null, false, column);
-    }
-
-    /**
-     * A whole column of a {@code uniq} drawn afresh, off a PRNG the caller holds.
-     *
-     * <p>It has no name either: keyed by the column, every redraw would lay out the arrangement
-     * that has just been refused. What it keeps is that its shares are exact over the run, as
-     * they were in the first draw — windowed, they are exact only on each window, and a run that
-     * ends inside one can miss a combination the config allows. It keeps its rows too: a field
-     * that reads a column reads it there, not on the first rows of the run.
-     */
-    static Stream redrawn(List<Integer> rows) {
-      return new Stream(null, null, rows, false, null, true, null);
     }
 
     /** A build with no column of its own, over positions that are the rows. */
