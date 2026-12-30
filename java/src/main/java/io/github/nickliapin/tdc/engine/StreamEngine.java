@@ -506,7 +506,7 @@ public final class StreamEngine {
     }
     Set<String> uniqMembers = new HashSet<>();
     config.envUniqGroups().forEach(uniqMembers::addAll);
-    joint = DistinctShares.jointDecks(config, uniqMembers, lists());
+    joint = DistinctShares.jointDecks(config, uniqMembers, lists(), Long.MAX_VALUE);
     // A column declared below a `<distinct>` or `<uniq>` group reads the values the group left
     // behind, so the deck a member was dealt from no longer says which row holds which value.
     DrawnValues.Settling groups = new DrawnValues.Settling(config);

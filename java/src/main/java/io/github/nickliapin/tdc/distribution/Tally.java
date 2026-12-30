@@ -143,6 +143,24 @@ public final class Tally {
     return mine().totals(idx);
   }
 
+  /**
+   * The row for which {@link #before} answers {@code held} in this lane. For the rows of a deck
+   * whose cards add 1 each.
+   */
+  public long rowOf(int lane, long held) {
+    long low = held / adds[lane] * rows;
+    long high = low + rows - 1;
+    while (low < high) {
+      long mid = low + (high - low) / 2;
+      if (totals(mid + 1)[lane] > held) {
+        high = mid;
+      } else {
+        low = mid + 1;
+      }
+    }
+    return low;
+  }
+
   /** Whose place it is. Final fields, so a thread that sees the record sees it whole. */
   private record Place(Thread thread, Walk walk) {}
 

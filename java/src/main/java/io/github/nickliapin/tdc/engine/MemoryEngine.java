@@ -601,13 +601,17 @@ public final class MemoryEngine {
 
   /**
    * The columns of the ROW a per-row pool is built inside: one value each, the row's own, the
-   * instant behind a date for the columns that keep one, and the elements of the lists.
+   * instant behind a date for the columns that keep one, and the elements of the lists. {@code
+   * mostMembers} is the most members the pool can have on any row.
    *
    * <p>A member reads a name that is not one of its fields from here — the visit after the
    * patient's own admission. The validator has made sure none of them is also a field (TDC320).
    */
   record Outer(
-      Map<String, String> values, Map<String, Long> instants, Map<String, List<String>> lists) {}
+      Map<String, String> values,
+      Map<String, Long> instants,
+      Map<String, List<String>> lists,
+      int mostMembers) {}
 
   /**
    * One pool's table: {@code count} members built from {@code seed}.
@@ -1308,7 +1312,10 @@ public final class MemoryEngine {
         oneRow && count == 1
             ? Map.of()
             : DistinctShares.jointDecks(
-                config, uniqMembers, new DistinctShares.Lists(packs, config, baseDir));
+                config,
+                uniqMembers,
+                new DistinctShares.Lists(packs, config, baseDir),
+                outer == null ? Long.MAX_VALUE : outer.mostMembers());
     PendingGroups groups =
         new PendingGroups(
             config,

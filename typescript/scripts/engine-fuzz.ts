@@ -385,9 +385,13 @@ function build(index: number): Built {
       ]);
     const mix = (id: string): string =>
       `<mix${id} percent="40,30,30"><case><data>a</data></case><case><data>g</data></case><case><gen ${list()}/></case></mix>`;
-    const [on, s1, s2, s3, held] = [name(), name(), name(), name(), name()];
+    const [on, other, s1, s2, s3, held] = [name(), name(), name(), name(), name(), name()];
     const member = (id: string): string =>
       pick([
+        () =>
+          `<switch name="${id}" on="${other}"><case is="u"><data>a</data></case><default><data>b</data></default></switch>`,
+        () => `<sequence name="${id}" parent="${other}.v"><gen ${list()}/></sequence>`,
+        () => `<sequence name="${id}"><gen if="${on} != 'M'" ${list()}/></sequence>`,
         () => `<sequence name="${id}"><gen ${list()}/></sequence>`,
         () => `<sequence name="${id}" parent="${on}.M"><gen ${list()}/></sequence>`,
         () => `<sequence name="${id}"><gen if="${on} == 'M'" ${list()}/></sequence>`,
@@ -397,6 +401,7 @@ function build(index: number): Built {
       ])();
     env.push(
       `<sequence name="${on}"><gen type="text" value="M,F,X" percent="50,30,20"/></sequence>`,
+      `<sequence name="${other}"><gen type="text" value="u,v"${pick([' percent="67,33"', '', ' missing="0.2"'])}/></sequence>`,
       `<distinct>${[s1, s2, s3].map(member).join('')}</distinct>`,
       `<sequence name="${held}"><distinct><gen name="a" ${list()}/><gen name="b" ${list()}/><gen name="c" type="text" value="a,b,c,d,e,f,g"/></distinct></sequence>`,
     );
@@ -406,7 +411,7 @@ function build(index: number): Built {
         return `<assert each="${x ?? ''} == '' || ${x ?? ''} != ${y ?? ''}" says="the members differ"/>`;
       }),
     );
-    shown.push(on, s1, s2, s3, `${held}.a`, `${held}.b`, `${held}.c`);
+    shown.push(on, other, s1, s2, s3, `${held}.a`, `${held}.b`, `${held}.c`);
     features.add('distinct members that keep shares');
   }
 

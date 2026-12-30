@@ -59,6 +59,18 @@ public class TallyTest
     }
 
     [Fact]
+    public void FindsTheRowOfANumber()
+    {
+        Deck deck = ThreeValues();
+        long[] expected = Counted(deck, 2500);
+        Tally tally = Tally.OfDeck(deck, 3);
+        for (int i = 0; i < 2500; i++)
+        {
+            Assert.Equal(i, tally.RowOf(deck.CategoryAt(i), expected[i]));
+        }
+    }
+
+    [Fact]
     public void CountsSeveralValuesAsOneLaneAndLeavesOutACardInNoLane()
     {
         Deck deck = ThreeValues();

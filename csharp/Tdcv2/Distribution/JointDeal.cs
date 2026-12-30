@@ -18,7 +18,8 @@ namespace Tdcv2.Distribution;
 /// <c>o</c> gets <c>j</c>'s card <c>w</c>; if another member of <c>o</c> already holds a <c>w</c>,
 /// that member exchanges too, and so on along the members. The walk ends: it never comes back to a
 /// member, and <c>v</c> cannot come up in it, since <c>j</c> has none. Afterwards row <c>o</c>
-/// repeats one text less and row <c>j</c> repeats nothing new.
+/// repeats one text less and row <c>j</c> repeats nothing new. When the member finds no such row,
+/// the other one that holds <c>v</c> looks for its own.
 /// </para>
 /// <para>
 /// A row without <c>v</c> is there to be found exactly when the block holds <c>v</c> no more times
@@ -26,6 +27,19 @@ namespace Tdcv2.Distribution;
 /// shares of one text, added up over the members, must not pass 100%.</b> Below that every share
 /// stays exact; above it no arrangement exists, and the rows left over keep their repeat for the
 /// caller to deal with.
+/// </para>
+/// <para>
+/// <b>A member on some of the rows.</b> Under <c>parent="G.M"</c>, or in a <c>&lt;case&gt;</c>, a
+/// deck is dealt over the rows of its own, numbered on their own. It takes part with those:
+/// <see cref="Standing"/> says which rows of the run they are, and a card of it changes places only
+/// with another row it stands on. A <c>&lt;switch&gt;</c> is one member with a deck for every case.
+/// </para>
+/// <para>
+/// The rule holds there for the rows of each kind, the ones the same decks stand on. Where a text is
+/// dealt to more of them than there are, no trade among them helps: a member that stands on other
+/// rows too has to give that text away there, for one these rows have room for
+/// (<c>JointBlock.MakeRoom</c>). It is tried within a hundred rows before the whole block is asked,
+/// so a short file is even too.
 /// </para>
 /// <para>
 /// <b>The block.</b> Cards are exchanged inside a block of rows that is a whole number of windows of
@@ -48,6 +62,12 @@ namespace Tdcv2.Distribution;
 /// rows then keep the cards they were dealt, and three rows cost ten rows of work, not a thousand.
 /// Failing that, a hundred rows are asked the same.
 /// </para>
+/// <para>
+/// With a member on some of the rows there are no parts, and the block is never shorter than
+/// <see cref="LongBlock"/>: how many rows of ten the member stands on is as even as the column that
+/// decides it, and a wider block has room for the uneven tens. Only a pool built again on every row
+/// is worked out ten or a hundred rows at a time, when it can never have more members than that.
+/// </para>
 /// </remarks>
 internal sealed class JointDeal
 {
@@ -60,7 +80,11 @@ internal sealed class JointDeal
     /// <summary>The parts a block may be cut into.</summary>
     private static readonly int[] Parts = { 10, 100 };
 
-    private readonly IReadOnlyList<Member> _members;
+    /// <summary>The decks of each member: one, or several that stand on different rows.</summary>
+    private readonly IReadOnlyList<IReadOnlyList<Member>> _members;
+
+    /// <summary>Does some deck stand on some of the rows only?</summary>
+    private readonly bool _standing;
 
     /// <summary>The rows after which the block starts anew.</summary>
     private readonly int _block;
@@ -75,42 +99,77 @@ internal sealed class JointDeal
     /// The blocks kept: the members are read together, and a group's rows run ahead. A finished one
     /// is never written to, so several threads may read a plan.
     /// </summary>
-    private readonly Settled?[] _kept = new Settled?[4];
+    private readonly JointBlock?[] _kept = new JointBlock?[4];
     private int _settled = -1;
 
-    private JointDeal(IReadOnlyList<Member> members)
+    private JointDeal(IReadOnlyList<IReadOnlyList<Member>> members, long mostRows)
     {
         _members = members;
-        _block = BlockOf(members);
-        _part = Array.Find(
-            Parts, n => 2 * n <= _block && Settles(n) && Settles(n + (_block % n)));
-        _uneven = members
-            .Select(member => member.Deck.W)
+        _standing = members.Any(decks => decks.Any(one => one.Stands is not null));
+
+        // Cards dealt to rows nobody reads need not be traded: a pool of three on every row.
+        int few = Array.Find(Parts, n => mostRows <= n);
+        _block = few > 0 ? few : WholeWindows();
+        _part = _standing
+            ? 0
+            : Array.Find(Parts, n => 2 * n <= _block && Settles(n) && Settles(n + (_block % n)));
+        _uneven = Everywhere()
+            .Select(one => one.Deck.W)
             .Where(w => _part != 0 && w % _part != 0 && (_block % w != 0 || w % 10 != 0))
             .ToArray();
     }
 
-    /// <summary>One member of a group.</summary>
+    /// <summary>The rows of the run a deck is dealt over, when they are not all of them.</summary>
+    /// <param name="PlaceOf">
+    /// The number of a row among them, negative for a row that is not one of them.
+    /// </param>
+    /// <param name="RowOf">The row of this number.</param>
+    /// <param name="Window">The window of the deck that decides which rows they are.</param>
+    internal sealed record Standing(Func<long, long> PlaceOf, Func<long, long> RowOf, int Window);
+
+    /// <summary>A deck of a member.</summary>
     /// <param name="Deck">The deck it is dealt from.</param>
     /// <param name="TextOf">
     /// What a card prints: null for a blank and for a value still to be drawn, which repeat nothing.
     /// </param>
     /// <param name="Crowd"><see cref="CrowdOf"/> the deck and its texts.</param>
-    internal sealed record Member(Deck Deck, Func<int, string?> TextOf, long Crowd);
+    /// <param name="Stands">Null when it is dealt over every row.</param>
+    /// <param name="Still">Its cards stay where they were dealt: another column counts them.</param>
+    internal sealed record Member(
+        Deck Deck, Func<int, string?> TextOf, long Crowd, Standing? Stands = null, bool Still = false);
 
-    /// <summary>The rows worked out as one, up to <c>End</c>: the cards of every member there.</summary>
-    private sealed record Settled(long First, long End, int[][] Cards);
+    /// <summary>The decks dealt over every row.</summary>
+    private IEnumerable<Member> Everywhere() =>
+        _members.SelectMany(decks => decks).Where(one => one.Stands is null);
 
-    /// <summary>The decks of one group as decks that agree on every row.</summary>
-    internal static List<Deck> DealTogether(IReadOnlyList<Member> members)
+    /// <summary>
+    /// The decks of one group as decks that agree on every row, in the same order.
+    /// </summary>
+    /// <param name="members">
+    /// The decks of each member: one, or several that stand on different rows.
+    /// </param>
+    /// <param name="mostRows">
+    /// The most rows anybody can ever read, <see cref="long.MaxValue"/> when a longer run may follow.
+    /// </param>
+    internal static List<List<Deck>> DealTogether(
+        IReadOnlyList<IReadOnlyList<Member>> members, long mostRows)
     {
-        var group = new JointDeal(members);
+        var group = new JointDeal(members, mostRows);
         return members
-            .Select((member, m) => member.Deck.DealtAs(
-                // A block of several windows is the member's window now; a longer one stays its own.
-                group._block % member.Deck.W == 0 ? group._block / member.Deck.W : 1,
-                idx => group.Card(m, idx)))
+            .Select((decks, m) => decks.Select((one, d) => group.Dealt(one, m, d)).ToList())
             .ToList();
+    }
+
+    private Deck Dealt(Member one, int m, int d)
+    {
+        if (one.Stands is { } stands)
+        {
+            return one.Deck.DealtAs(1, place => CardAt(m, d, place, stands));
+        }
+
+        // A block of several windows is the member's window now; a longer window stays its own.
+        int times = _block % one.Deck.W == 0 ? _block / one.Deck.W : 1;
+        return one.Deck.DealtAs(times, idx => BlockAt(idx).CardOn(m, idx));
     }
 
     /// <summary>The most rows of ten on which this deck prints one text.</summary>
@@ -138,31 +197,45 @@ internal sealed class JointDeal
     /// The rows after which every window ends at once, or <see cref="LongBlock"/> when that is too
     /// far.
     /// </summary>
-    private static int BlockOf(IReadOnlyList<Member> members)
+    private int WholeWindows()
     {
         long rows = 1;
-        foreach (Member member in members)
+        foreach (Member one in Everywhere())
         {
-            int w = member.Deck.W;
-            rows *= w / (long)System.Numerics.BigInteger.GreatestCommonDivisor(rows, w);
+            rows = Lcm(rows, one.Deck.W);
             if (rows > BlockLimit)
             {
                 return LongBlock;
             }
         }
 
-        return (int)rows;
+        if (!_standing)
+        {
+            return (int)rows;
+        }
+
+        // The windows that say where the members on some of the rows stand.
+        foreach (Member one in _members.SelectMany(decks => decks))
+        {
+            long both = one.Stands is null ? rows : Lcm(rows, one.Stands.Window);
+            rows = both <= BlockLimit ? both : rows;
+        }
+
+        return (int)(rows * ((LongBlock + rows - 1) / rows));
     }
+
+    private static long Lcm(long rows, int window) =>
+        rows * (window / (long)System.Numerics.BigInteger.GreatestCommonDivisor(rows, window));
 
     /// <summary>
     /// Is no text on more of <paramref name="n"/> rows in a row than there are? They touch one ten of
     /// a window more where its tens do not start with the block's.
     /// </summary>
     private bool Settles(int n) =>
-        _members.Sum(member =>
+        Everywhere().Sum(one =>
         {
-            bool aligned = member.Deck.W % 10 == 0 || member.Deck.W == _block;
-            return member.Crowd * (((n + 9) / 10) + (aligned ? 0 : 1));
+            bool aligned = one.Deck.W % 10 == 0 || one.Deck.W == _block;
+            return one.Crowd * (((n + 9) / 10) + (aligned ? 0 : 1));
         }) <= n;
 
     /// <summary>
@@ -184,18 +257,33 @@ internal sealed class JointDeal
         return (from, k == last ? end : from + _part);
     }
 
-    /// <summary>The card member <paramref name="m"/> is dealt on row <paramref name="idx"/>.</summary>
-    private int Card(int m, long idx)
-    {
-        Settled rows = SettledAt(idx);
-        return rows.Cards[m][idx - rows.First];
-    }
-
-    private Settled SettledAt(long idx)
+    /// <summary>The card a deck that stands on some of the rows gives this place among them.</summary>
+    private int CardAt(int m, int d, long place, Standing stands)
     {
         for (int k = 0; k < _kept.Length; k++)
         {
-            Settled? rows = Volatile.Read(ref _kept[k]);
+            if (Volatile.Read(ref _kept[k])?.CardAt(m, d, place) is { } card and >= 0)
+            {
+                return card;
+            }
+        }
+
+        // Read forward, the next place is in the next block.
+        uint last = unchecked((uint)Volatile.Read(ref _settled));
+        if (Volatile.Read(ref _kept[last % (uint)_kept.Length]) is { } before
+            && BlockAt(before.End).CardAt(m, d, place) is >= 0 and var next)
+        {
+            return next;
+        }
+
+        return Math.Max(0, BlockAt(stands.RowOf(place)).CardAt(m, d, place));
+    }
+
+    private JointBlock BlockAt(long idx)
+    {
+        for (int k = 0; k < _kept.Length; k++)
+        {
+            JointBlock? rows = Volatile.Read(ref _kept[k]);
             if (rows is not null && rows.First <= idx && idx < rows.End)
             {
                 return rows;
@@ -203,160 +291,9 @@ internal sealed class JointDeal
         }
 
         (long first, long end) = RowsOf(idx);
-        var now = new Settled(first, end, new Block(this, first, (int)(end - first)).Cards);
+        var now = new JointBlock(_members, first, (int)(end - first), _block);
         uint at = unchecked((uint)Interlocked.Increment(ref _settled));
         Volatile.Write(ref _kept[at % (uint)_kept.Length], now);
         return now;
-    }
-
-    /// <summary>The cards every member was dealt on some rows, and their exchange.</summary>
-    private sealed class Block
-    {
-        private readonly long _first;
-        private readonly int _rows;
-        private readonly string?[][] _texts;
-
-        /// <summary>
-        /// The window a member's card may not leave; 0 when the block is made of whole windows.
-        /// </summary>
-        private readonly int[] _bounds;
-
-        internal Block(JointDeal group, long first, int rows)
-        {
-            IReadOnlyList<Member> members = group._members;
-            _first = first;
-            _rows = rows;
-            Cards = new int[members.Count][];
-            _texts = new string?[members.Count][];
-            _bounds = new int[members.Count];
-            for (int m = 0; m < members.Count; m++)
-            {
-                Member member = members[m];
-                Cards[m] = new int[rows];
-                _texts[m] = new string?[rows];
-                for (int o = 0; o < rows; o++)
-                {
-                    Cards[m][o] = member.Deck.CategoryAt(first + o);
-                    _texts[m][o] = member.TextOf(Cards[m][o]);
-                }
-
-                _bounds[m] = group._block % member.Deck.W == 0 ? 0 : member.Deck.W;
-            }
-
-            for (int o = 0; o < rows; o++)
-            {
-                Settle(o);
-            }
-        }
-
-        internal int[][] Cards { get; }
-
-        /// <summary>Trade until row <paramref name="o"/> repeats nothing, or nothing more can be traded.</summary>
-        private void Settle(int o)
-        {
-            int m = 1;
-            while (m < _texts.Length)
-            {
-                // Each trade takes one repeat off the row, so starting over comes to an end.
-                m = _texts[m][o] is { } text && Held(text, o, m) && Trade(o, m, text) ? 1 : m + 1;
-            }
-        }
-
-        /// <summary>Does a member below <paramref name="upTo"/> hold the text on row <paramref name="o"/>?</summary>
-        private bool Held(string text, int o, int upTo)
-        {
-            for (int m = 0; m < upTo; m++)
-            {
-                if (_texts[m][o] == text)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        /// <summary>
-        /// Give member <paramref name="m"/> of row <paramref name="o"/> another card; false when no
-        /// row can take its own.
-        /// </summary>
-        private bool Trade(int o, int m, string text)
-        {
-            int ten = o - (o % 10);
-            for (int d = 1; d < 10; d++)
-            {
-                if (Exchange(o, m, text, ten + ((o - ten + d) % 10)))
-                {
-                    return true;
-                }
-            }
-
-            for (int d = 1; d < _rows; d++)
-            {
-                if ((o + d >= ten + 10 && Exchange(o, m, text, o + d))
-                    || (o - d < ten && Exchange(o, m, text, o - d)))
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private bool Exchange(int o, int m, string text, int j)
-        {
-            if (j < 0 || j >= _rows || Held(text, j, _texts.Length) || Along(o, m, j) is not { } along)
-            {
-                return false;
-            }
-
-            foreach (int n in along)
-            {
-                (Cards[n][o], Cards[n][j]) = (Cards[n][j], Cards[n][o]);
-                (_texts[n][o], _texts[n][j]) = (_texts[n][j], _texts[n][o]);
-            }
-
-            return true;
-        }
-
-        /// <summary>
-        /// The members that exchange with row <paramref name="j"/> for <paramref name="m"/> to; null
-        /// when one may not.
-        /// </summary>
-        private List<int>? Along(int o, int m, int j)
-        {
-            var along = new List<int>();
-            int at = m;
-            while (at >= 0)
-            {
-                int window = _bounds[at];
-                if (window != 0 && (_first + o) / window != (_first + j) / window)
-                {
-                    return null;
-                }
-
-                along.Add(at);
-                at = HolderOf(_texts[at][j], o, along);
-            }
-
-            return along;
-        }
-
-        /// <summary>
-        /// The member outside <paramref name="but"/> that holds the text on row <paramref name="o"/>,
-        /// or −1.
-        /// </summary>
-        private int HolderOf(string? text, int o, List<int> but)
-        {
-            for (int n = 0; text is not null && n < _texts.Length; n++)
-            {
-                if (_texts[n][o] == text && !but.Contains(n))
-                {
-                    return n;
-                }
-            }
-
-            return -1;
-        }
     }
 }

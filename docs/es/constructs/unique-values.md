@@ -193,8 +193,9 @@ Detalles que vale la pena conocer:
   campos), TDC lanza un error claro en vez de quedarse en un ciclo infinito.
 - **Un miembro con un solo valor lo conserva.** Un [`<switch>`](switch.md#top) cuyos casos son texto
   simple da siempre el mismo valor. Los demás miembros le ceden el sitio, esté escrito donde esté.
-- **Dos configuraciones no pueden conservar todas las cuotas.** Los miembros piden entre todos un mismo
-  texto en más del 100% de las filas, o un miembro con `parent=` está junto a uno sin él. Los valores
+- **Dos configuraciones no pueden conservar todas las cuotas.** Se pide un mismo texto en más filas de
+  las que hay, o un miembro está en filas que solo se conocen durante la ejecución, como con
+  `if="Age > 60"`. Los valores
   siguen siendo distintos en cada fila, y `check` avisa con `TDC345`. Vea
   [Cuando una cuota no se puede conservar](../guides/distinct.md#cuando-una-cuota-no-se-puede-conservar).
 - **En el nivel `<env>` el grupo acepta solo secuencias de un valor** — un `<gen>`

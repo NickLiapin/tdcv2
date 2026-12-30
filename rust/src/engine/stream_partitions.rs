@@ -105,7 +105,7 @@ pub(super) fn branch_domain(
         if_branch_values(
             branches,
             k,
-            |name| plain(name).map(|subject| subject.values.to_vec()),
+            |name| plain(name).map(|subject| subject.values.clone()),
             is_column,
         )
     };

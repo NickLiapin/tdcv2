@@ -64,6 +64,7 @@ internal static class PackGenerator
             Outer = null,
             OuterInstants = null,
             OuterLists = null,
+            MostRows = null,
             Total = runTotal,
             Measured = printed is null ? null : new HashSet<string>(StringComparer.Ordinal) { printed },
         };

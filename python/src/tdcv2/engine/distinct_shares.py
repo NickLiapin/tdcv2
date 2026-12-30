@@ -4,8 +4,12 @@ that the decks can be dealt together, and which cell of a row gives way when two
 A ``<distinct>`` compares the finished texts of a row. Left to a redraw alone it broke the shares
 it met: the cell drawn again was a card no deck held. So the decks of a group are dealt together
 first (``joint_deal.py``), and what still collides afterwards — a number beside a list, a list
-under another ``parent=`` — is settled a row at a time (``distinct_repair.py``), the cell that
+on rows only the run can tell — is settled a row at a time (``distinct_repair.py``), the cell that
 holds no share giving way to the one that does.
+
+A member that stands on some of the rows — ``parent="G.M"``, a ``<case>``, ``if="G == 'M'"`` — is
+dealt over those. Where ``G`` is a plain list, its deck tells which rows they are before anything is
+built, and the members on every row are dealt around the ones that are not.
 
 The port of the reference's ``distinct-shares.ts``.
 """
@@ -13,11 +17,12 @@ The port of the reference's ``distinct-shares.ts``.
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from ..distribution import deck
-from ..distribution.joint_deal import CardText, JointMember, crowd_of, deal_together
+from ..distribution.joint_deal import CardText, JointDeck, Standing, crowd_of, deal_together
+from ..distribution.tally import deck_tally
 from ..format.interpolate import names_in
 from ..format.transforms import gen_formatter
 from ..generators import advanced_regex, number
@@ -29,6 +34,7 @@ from ..sequence.composed import field_gens
 from ..sequence.distinct_repair import DEALT, DRAWN, FIXED
 from . import per_row
 from .deck_columns import number_length_choices_of
+from .if_branch_key import BranchValues, if_branch_values
 from .switch_branches import branch_bodies, branch_of
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -55,6 +61,51 @@ class Source:
     crowd: Callable[[], int]
     #: The config writes the shares: ``percent=``.
     asked: bool
+    #: Which values of one other column its rows hold; None when it is not a column's to say.
+    stands_on: StandsOn | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Columns:
+    """What is known of the columns that decide where a member stands."""
+
+    #: The values of a plain list; None for any other column.
+    values_of: Callable[[str], Sequence[str] | None]
+    is_column: Callable[[str], bool]
+
+
+#: The column, and the values of it on whose rows a member stands; None when no list says.
+StandsOn = Callable[[Columns], "BranchValues | None"]
+
+
+@dataclass(frozen=True, slots=True)
+class PlainList:
+    """A plain list: every row of the run prints exactly the value it was dealt."""
+
+    stream_id: str
+    values: Sequence[str]
+    weights: Sequence[int]
+
+
+#: The plain lists of a build, by the name a ``parent=``, an ``on=`` or a condition gives them.
+PlainLists = Callable[[str], "PlainList | None"]
+
+
+@dataclass(frozen=True, slots=True)
+class Place:
+    """Where a member stands: on the rows of these values of a plain list."""
+
+    list: PlainList
+    values: frozenset[str]
+
+
+@dataclass(frozen=True, slots=True)
+class _Cell:
+    """A source of member ``m`` of a group, and its place."""
+
+    m: int
+    source: Source
+    place: Place | None
 
 
 def joint_decks_of(
@@ -64,42 +115,169 @@ def joint_decks_of(
     seed: str,
     inject: str,
     listed: Listed,
+    most_rows: int | None = None,
 ) -> JointDecks:
     """The decks of every ``<distinct>`` of this build, those of each group dealt together.
     ``alone`` names the columns that keep a deck of their own: a member of a ``<uniq>`` is dealt
-    over the whole run."""
+    over the whole run. ``most_rows`` is the most rows the build can ever have; None when a longer
+    run may follow."""
     joint: dict[str, deck.Deck] = {}
+    env_groups = list(env_groups)
+    moved = {name for group in env_groups for name in group}.union(alone)
+    lists = plain_lists_of(specs, moved, listed)
+    columns = Columns(_values_in(lists), is_column_of(specs))
 
-    def deal(sources: Iterable[Source]) -> None:
-        by_rows: dict[tuple[str, ...], list[Source]] = {}
-        for source in sources:
-            if source.stream_id not in joint:  # dealt with another group already
-                by_rows.setdefault(source.rows, []).append(source)
-        for held in by_rows.values():
-            if len(held) < 2:
+    def deal(members: Sequence[Sequence[Source]], read: Collection[int]) -> None:
+        """``read`` names the members another one of the group reads: it counts their rows by
+        their decks."""
+        cells = [
+            _Cell(m, source, place_of(source, lists, columns))
+            for m, sources in enumerate(members)
+            for source in sources
+        ]
+        known = [cell for cell in cells if not cell.source.rows or cell.place]
+        across = any(_meets_apart(one, other) for one in known for other in known)
+        by_rows: dict[tuple[str, ...], dict[int, list[_Cell]]] = {}
+        for cell in cells:
+            # Members on different rows are dealt over the rows of the run, the rest over their own.
+            over = () if across and cell.place else cell.source.rows
+            by_rows.setdefault(over, {}).setdefault(cell.m, []).append(cell)
+
+        def deck_for(cell: _Cell, over: tuple[str, ...]) -> JointDeck:
+            source = cell.source
+            own = joint.get(source.stream_id)
+            return JointDeck(
+                own or deck.deck_of(source.weights, permute.key(seed, source.stream_id)),
+                source.text_of,
+                source.crowd(),
+                _standing_of(cell.place, seed) if cell.place and not over else None,
+                # Dealt with another group already, or counted by its deck's windows.
+                own is not None or (cell.place is not None and cell.m in read),
+            )
+
+        for over, sides in by_rows.items():
+            if len(sides) < 2:
                 continue
             decks = deal_together(
-                [
-                    JointMember(
-                        deck.deck_of(s.weights, permute.key(seed, s.stream_id)),
-                        s.text_of,
-                        s.crowd(),
-                    )
-                    for s in held
-                ]
+                [[deck_for(cell, over) for cell in side] for side in sides.values()], most_rows
             )
-            joint.update((s.stream_id, dealt) for s, dealt in zip(held, decks, strict=True))
+            for side, dealt in zip(sides.values(), decks, strict=True):
+                for cell, one in zip(side, dealt, strict=True):
+                    joint.setdefault(cell.source.stream_id, one)
 
     by_name = {spec.name: spec for spec in specs}
     for group in env_groups:
-        members = [by_name[name] for name in group if name in by_name and name not in alone]
-        deal([source for spec in members for source in sources_of(spec, inject, listed)])
+        deal(
+            [
+                sources_of(by_name[name], inject, listed)
+                if name in by_name and name not in alone
+                else []
+                for name in group
+            ],
+            _places_read(group, by_name, inject),
+        )
     for spec in specs:
         if not spec.distinct_groups or spec.name in alone:
             continue
         for group in spec.distinct_groups:
-            deal([source for name in group for source in sources_of_field(spec, name, listed)])
+            deal([sources_of_field(spec, name, listed) for name in group], ())
     return joint
+
+
+def _places_read(
+    group: Sequence[str], by_name: Mapping[str | None, SequenceSpec], inject: str
+) -> set[int]:
+    read = read_by_fellows([by_name[name] for name in group if name in by_name], inject)
+    return {m for m, name in enumerate(group) if name in read}
+
+
+#: What may stand on a plain list: what names it, where its values are, and their shares.
+_PLAIN_ATTRS = frozenset(
+    (
+        "type",
+        "name",
+        "value",
+        "percent",
+        "local",
+        "src",
+        "column",
+        "header",
+        "delimiter",
+        "weight",
+    )
+)
+
+
+def plain_lists_of(
+    specs: Sequence[SequenceSpec], moved: Collection[str], listed: Listed
+) -> PlainLists:
+    """The plain lists of a build. ``moved`` names the columns whose finished cells are not the ones
+    their decks dealt."""
+    known: dict[str, PlainList | None] = {}
+
+    def find(column: str) -> PlainList | None:
+        gen = plain_gen_of(specs, moved, column)
+        found = None if gen is None else listed(gen)
+        return None if found is None else PlainList(column, *found)
+
+    def plain_list(column: str) -> PlainList | None:
+        if column not in known:
+            known[column] = find(column)
+        return known[column]
+
+    return plain_list
+
+
+def _values_in(lists: PlainLists) -> Callable[[str], Sequence[str] | None]:
+    def values_of(column: str) -> Sequence[str] | None:
+        found = lists(column)
+        return None if found is None else found.values
+
+    return values_of
+
+
+def plain_gen_of(specs: Sequence[SequenceSpec], moved: Collection[str], column: str) -> Gen | None:
+    """The generator of a column that prints on every row what it was dealt; None for any other."""
+    name, dot, field = column.partition(".")
+    spec = next((one for one in specs if one.name == name), None)
+    if spec is None or spec.parent is not None or spec.uniq or name in moved:
+        return None
+    if dot and spec.distinct_groups:
+        return None
+    gen = field_gens(spec).get(field) if dot else spec.gen
+    return gen if gen is not None and _PLAIN_ATTRS.issuperset(gen.attrs) else None
+
+
+def is_column_of(specs: Sequence[SequenceSpec]) -> Callable[[str], bool]:
+    """Is this the name of a column of the build, or of a field in one?"""
+    names = {spec.name for spec in specs}
+    return lambda name: name.partition(".")[0] in names
+
+
+def place_of(source: Source, lists: PlainLists, columns: Columns) -> Place | None:
+    """The place of a source; None for one on every row, and where no plain list says."""
+    on = None if source.stands_on is None else source.stands_on(columns)
+    found = None if on is None else lists(on.on)
+    return None if on is None or found is None else Place(found, on.values)
+
+
+def _meets_apart(one: _Cell, other: _Cell) -> bool:
+    """Do two sources of different members meet on a row though they stand on different ones?"""
+    if one.m == other.m or one.source.rows == other.source.rows:
+        return False
+    if one.place is None or other.place is None:
+        return True
+    if one.place.list.stream_id != other.place.list.stream_id:
+        return True
+    return not one.place.values.isdisjoint(other.place.values)
+
+
+def _standing_of(place: Place, seed: str) -> Standing:
+    """The rows of a place, counted by the deck of the list."""
+    deciding = deck.deck_of(place.list.weights, permute.key(seed, place.list.stream_id))
+    lanes = [0 if value in place.values else -1 for value in place.list.values]
+    rows = deck_tally(deciding, 1, lanes)
+    return Standing(rows.before, lambda number: rows.row_of(0, number), deciding.W)
 
 
 def sources_of_field(spec: SequenceSpec, field: str, listed: Listed) -> list[Source]:
@@ -116,13 +294,19 @@ def sources_of(spec: SequenceSpec, inject: str, listed: Listed) -> list[Source]:
     parent = (spec.parent or "").strip()
     rows = (parent,) if parent else ()
     if spec.gen is not None:
-        return _of_gen(spec.gen, name, rows, listed)
+        return _under_parent(parent, _of_gen(spec.gen, name, rows, listed))
     if spec.mix is not None:
-        return _of_mix(spec.mix, f"{name}#switch", rows, inject)
+        return _under_parent(parent, _of_mix(spec.mix, f"{name}#switch", rows, inject))
     if spec.branches is not None and len(spec.branches) == 1:
         branch = spec.branches[0]
-        over = rows if branch.if_expr is None else (parent, "if", branch.if_expr.strip())
-        return _of_gen(branch.gen, f"{name}#if0", over, listed)
+        if branch.if_expr is None:
+            return _under_parent(parent, _of_gen(branch.gen, f"{name}#if0", rows, listed))
+        over = (parent, "if", branch.if_expr.strip())
+        return _standing(
+            parent,
+            _of_gen(branch.gen, f"{name}#if0", over, listed),
+            lambda known: if_branch_values([branch], 0, known.values_of, known.is_column),
+        )
     if spec.switch_spec is None:
         return []
     sw = spec.switch_spec
@@ -134,17 +318,48 @@ def sources_of(spec: SequenceSpec, inject: str, listed: Listed) -> list[Source]:
         taken.update(own)
         if own:
             over = (parent, "is", sw.on, *own)
-            out += _of_case(entry.value, f"{name}#sw{k}", over, inject, listed)
+            sources = _of_case(entry.value, f"{name}#sw{k}", over, inject, listed)
+            out += _standing(parent, sources, _in_branch(sw, k))
     if sw.fallback is not None:
         over = (parent, "not", sw.on, *sorted(taken))
-        out += _of_case(sw.fallback, f"{name}#swdef", over, inject, listed)
+        sources = _of_case(sw.fallback, f"{name}#swdef", over, inject, listed)
+        out += _standing(parent, sources, _in_branch(sw, len(sw.entries)))
     return out
+
+
+def _standing(parent: str, sources: list[Source], stands_on: StandsOn) -> list[Source]:
+    # Under a `parent=` as well, two columns say where it stands.
+    return sources if parent else [replace(one, stands_on=stands_on) for one in sources]
+
+
+def _under_parent(parent: str, sources: list[Source]) -> list[Source]:
+    column, dot, value = parent.partition(".")
+    if not dot:
+        return sources
+    on = BranchValues(column, frozenset((value,)))
+
+    def stands_on(known: Columns) -> BranchValues | None:
+        return None if known.values_of(column) is None else on
+
+    return [replace(one, stands_on=stands_on) for one in sources]
+
+
+def _in_branch(sw: Switch, k: int) -> StandsOn:
+    branch = branch_of(sw)
+
+    def stands_on(known: Columns) -> BranchValues | None:
+        values = known.values_of(sw.on)
+        if values is None:
+            return None
+        return BranchValues(sw.on, frozenset(value for value in values if branch(value) == k))
+
+    return stands_on
 
 
 def _of_case(
     case: Case, stream_id: str, rows: tuple[str, ...], inject: str, listed: Listed
 ) -> list[Source]:
-    """A case whose whole value is one generator or one mix."""
+    """A case whose whole value is one generator, one mix, or plain text."""
     for p, part in enumerate(case.parts):
         if not list_items.is_sole_part(case, part):
             continue
@@ -152,7 +367,10 @@ def _of_case(
             return _of_gen(part.gen, f"{stream_id}#p{p}", rows, listed)
         if part.mix is not None:
             return _of_mix(part.mix, f"{stream_id}#p{p}", rows, inject)
-    return []
+    text = _literal_of(case, inject)
+    if not text:
+        return []
+    return [Source(stream_id, rows, deck.equal_weights(1), lambda _: text, lambda: 10, False)]
 
 
 def _of_gen(gen: Gen | None, stream_id: str, rows: tuple[str, ...], listed: Listed) -> list[Source]:

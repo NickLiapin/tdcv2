@@ -31,11 +31,19 @@ internal sealed class JointDecks
 /// one text. The port of the reference's <c>sequence/distinct-shares.ts</c>.
 /// </summary>
 /// <remarks>
+/// <para>
 /// A <c>&lt;distinct&gt;</c> compares the finished texts of a row. Left to a redraw alone it broke
 /// the shares it met: the cell drawn again was a card no deck held. So the decks of a group are dealt
 /// together first (<see cref="JointDeal"/>), and what still collides afterwards — a number beside a
-/// list, a list under another <c>parent=</c> — is settled a row at a time
+/// list, a list on rows only the run can tell — is settled a row at a time
 /// (<see cref="DistinctRepair"/>), the cell that holds no share giving way to the one that does.
+/// </para>
+/// <para>
+/// A member that stands on some of the rows — <c>parent="G.M"</c>, a <c>&lt;case&gt;</c>,
+/// <c>if="G == 'M'"</c> — is dealt over those. Where <c>G</c> is a plain list, its deck tells which
+/// rows they are before anything is built, and the members on every row are dealt around the ones
+/// that are not.
+/// </para>
 /// </remarks>
 internal static class DistinctShares
 {
@@ -49,9 +57,25 @@ internal static class DistinctShares
     /// <param name="TextOf">Null for a blank and for a value still to be drawn.</param>
     /// <param name="Crowd"><see cref="JointDeal.CrowdOf"/> the deck and its texts.</param>
     /// <param name="Asked">The config writes the shares: <c>percent=</c>.</param>
+    /// <param name="StandsOn">
+    /// Which values of one other column its rows hold, as far as these columns tell; null when it is
+    /// not a column's to say.
+    /// </param>
     internal sealed record Source(
         string StreamId, string Rows, double[] Weights, Func<int, string?> TextOf, Func<long> Crowd,
-        bool Asked);
+        bool Asked, Func<Columns, IfBranchValues.Taken?>? StandsOn = null);
+
+    /// <summary>What is known of the columns that decide where a member stands.</summary>
+    /// <param name="ValuesOf">The values of a plain list; null for any other column.</param>
+    /// <param name="IsColumn">Is this the name of a column of the build?</param>
+    internal sealed record Columns(
+        Func<string, IReadOnlyList<string>?> ValuesOf, Func<string, bool> IsColumn);
+
+    /// <summary>A plain list: every row of the run prints exactly the value it was dealt.</summary>
+    internal sealed record PlainList(string StreamId, IReadOnlyList<string> Values, double[] Weights);
+
+    /// <summary>Where a member stands: on the rows of these values of a plain list.</summary>
+    internal sealed record Place(PlainList List, IReadOnlySet<string> Values);
 
     /// <summary>
     /// The decks of every <c>&lt;distinct&gt;</c> of this build, those of each group dealt together.
@@ -62,10 +86,17 @@ internal static class DistinctShares
     /// whole run.
     /// </param>
     /// <param name="listed">The list a generator reads.</param>
+    /// <param name="mostRows">
+    /// The most rows the build can ever have, <see cref="long.MaxValue"/> when a longer run may
+    /// follow.
+    /// </param>
     internal static JointDecks JointDecksOf(
-        Config config, IReadOnlySet<string> alone, Func<Gen, Listed?> listed)
+        Config config, IReadOnlySet<string> alone, Func<Gen, Listed?> listed, long mostRows)
     {
-        var joint = new JointDecks();
+        var moved = new HashSet<string>(
+            config.EnvDistinctGroups.SelectMany(group => group).Concat(alone), StringComparer.Ordinal);
+        var dealing = new Dealing(
+            config, PlainLists(config.Sequences, moved.Contains, listed), mostRows);
         var byName = new Dictionary<string, SequenceSpec>(StringComparer.Ordinal);
         foreach (SequenceSpec spec in config.Sequences)
         {
@@ -74,11 +105,14 @@ internal static class DistinctShares
 
         foreach (IReadOnlyList<string> group in config.EnvDistinctGroups)
         {
-            Deal(
-                group
-                    .Where(name => byName.ContainsKey(name) && !alone.Contains(name))
-                    .SelectMany(name => SourcesOf(byName[name], config.Inject, listed)),
-                config.Seed, joint);
+            List<SequenceSpec> specs =
+                group.Where(byName.ContainsKey).Select(name => byName[name]).ToList();
+            IReadOnlySet<string> read = ReadByFellows(specs, config.Inject);
+            dealing.Deal(
+                specs.ConvertAll(spec => alone.Contains(spec.Name)
+                    ? Array.Empty<Source>()
+                    : SourcesOf(spec, config.Inject, listed)),
+                m => read.Contains(specs[m].Name));
         }
 
         foreach (SequenceSpec spec in config.Sequences.Where(spec => !alone.Contains(spec.Name)))
@@ -86,34 +120,197 @@ internal static class DistinctShares
             foreach (IReadOnlyList<string> group in
                      spec.DistinctGroups ?? Array.Empty<IReadOnlyList<string>>())
             {
-                Deal(
-                    group.SelectMany(name => SourcesOfField(spec, name, listed)), config.Seed, joint);
+                dealing.Deal(
+                    group.Select(name => SourcesOfField(spec, name, listed)).ToList(), _ => false);
             }
         }
 
-        return joint;
+        return dealing.Joint;
     }
 
-    private static void Deal(IEnumerable<Source> sources, string seed, JointDecks joint)
+    /// <summary>The groups of one build, dealt one after another.</summary>
+    private sealed class Dealing
     {
-        // A member dealt with another group already keeps that deck.
-        List<List<Source>> byRows = sources
-            .Where(source => joint.Of(seed, source.StreamId) is null)
-            .GroupBy(source => source.Rows, StringComparer.Ordinal)
-            .Select(held => held.ToList())
-            .Where(held => held.Count > 1)
-            .ToList();
-        foreach (List<Source> held in byRows)
+        private readonly string _seed;
+        private readonly Func<string, PlainList?> _lists;
+        private readonly Columns _columns;
+        private readonly long _mostRows;
+
+        internal Dealing(Config config, Func<string, PlainList?> lists, long mostRows)
         {
-            List<Deck> dealt = JointDeal.DealTogether(held.ConvertAll(source => new JointDeal.Member(
-                Deck.Of(source.Weights, Permute.Key(seed, source.StreamId)), source.TextOf,
-                source.Crowd())));
-            for (int m = 0; m < held.Count; m++)
+            _seed = config.Seed;
+            _lists = lists;
+            _columns = new Columns(column => lists(column)?.Values, IsColumnOf(config.Sequences));
+            _mostRows = mostRows;
+        }
+
+        internal JointDecks Joint { get; } = new();
+
+        /// <summary>Deal the decks of these members together.</summary>
+        /// <param name="members">The decks of each member.</param>
+        /// <param name="read">
+        /// The members another one of the group reads: it counts their rows by their decks.
+        /// </param>
+        internal void Deal(IReadOnlyList<IReadOnlyList<Source>> members, Func<int, bool> read)
+        {
+            List<Cell> placed = members
+                .SelectMany((sources, m) =>
+                    sources.Select(source => new Cell(m, source, PlaceOf(source, _lists, _columns))))
+                .ToList();
+            List<Cell> known = placed.FindAll(cell => cell.IsKnown);
+            bool across = known.Exists(one => known.Exists(one.MeetsApart));
+
+            // Members on different rows are dealt over the rows of the run, the rest over their own.
+            foreach (IGrouping<string, Cell> over in placed
+                         .GroupBy(
+                             cell => across && cell.IsKnown ? "" : cell.Source.Rows,
+                             StringComparer.Ordinal)
+                         .ToList())
             {
-                joint.Add(seed, held[m].StreamId, dealt[m]);
+                List<List<Cell>> sides = over
+                    .GroupBy(cell => cell.M)
+                    .Select(side => side.ToList())
+                    .ToList();
+                if (sides.Count > 1)
+                {
+                    DealSides(sides, over.Key.Length == 0, read);
+                }
             }
         }
+
+        private void DealSides(List<List<Cell>> sides, bool overTheRun, Func<int, bool> read)
+        {
+            List<List<Deck>> dealt = JointDeal.DealTogether(
+                sides.ConvertAll(side => side.ConvertAll(cell =>
+                {
+                    Source source = cell.Source;
+                    Deck? held = Joint.Of(_seed, source.StreamId);
+                    return new JointDeal.Member(
+                        held ?? DeckOf(source.Weights, source.StreamId),
+                        source.TextOf,
+                        source.Crowd(),
+                        overTheRun && cell.Place is not null ? StandingOf(cell.Place) : null,
+
+                        // Dealt with another group already, or counted by its deck's windows.
+                        held is not null || (cell.Place is not null && read(cell.M)));
+                })),
+                _mostRows);
+            for (int k = 0; k < sides.Count; k++)
+            {
+                for (int d = 0; d < sides[k].Count; d++)
+                {
+                    string streamId = sides[k][d].Source.StreamId;
+                    if (Joint.Of(_seed, streamId) is null)
+                    {
+                        Joint.Add(_seed, streamId, dealt[k][d]);
+                    }
+                }
+            }
+        }
+
+        private Deck DeckOf(double[] weights, string streamId) =>
+            Deck.Of(weights, Permute.Key(_seed, streamId));
+
+        /// <summary>The rows of a place, counted by the deck of the list.</summary>
+        private JointDeal.Standing StandingOf(Place place)
+        {
+            Deck deck = DeckOf(place.List.Weights, place.List.StreamId);
+            int[] laneOf = place.List.Values
+                .Select(value => place.Values.Contains(value) ? 0 : -1)
+                .ToArray();
+            Tally rows = Tally.OfDeck(deck, 1, laneOf);
+            return new JointDeal.Standing(rows.Before, held => rows.RowOf(0, held), deck.W);
+        }
     }
+
+    /// <summary>A source of member <c>M</c> of a group, and where it stands.</summary>
+    private sealed record Cell(int M, Source Source, Place? Place)
+    {
+        /// <summary>Is it told before the run which rows it stands on?</summary>
+        internal bool IsKnown => Source.Rows.Length == 0 || Place is not null;
+
+        /// <summary>
+        /// Do two sources of different members meet on a row though they stand on different ones?
+        /// </summary>
+        internal bool MeetsApart(Cell other) =>
+            M != other.M
+            && Source.Rows != other.Source.Rows
+            && (Place is null
+                || other.Place is null
+                || Place.List.StreamId != other.Place.List.StreamId
+                || Place.Values.Overlaps(other.Place.Values));
+    }
+
+    /// <summary>
+    /// What may stand on a plain list: what names it, where its values are, and their shares.
+    /// </summary>
+    private static readonly HashSet<string> PlainAttrs = new(StringComparer.Ordinal)
+    {
+        "type", "name", "value", "percent", "local", "src", "column", "header", "delimiter", "weight",
+    };
+
+    /// <summary>
+    /// The plain lists of a build by the name a <c>parent=</c>, an <c>on=</c> or a condition gives
+    /// them, null for any other column.
+    /// </summary>
+    /// <param name="specs">The columns of the build.</param>
+    /// <param name="moved">
+    /// The columns whose finished cells are not the ones their decks dealt.
+    /// </param>
+    /// <param name="listed">The list a generator reads.</param>
+    internal static Func<string, PlainList?> PlainLists(
+        IReadOnlyList<SequenceSpec> specs, Func<string, bool> moved, Func<Gen, Listed?> listed)
+    {
+        var known = new Dictionary<string, PlainList?>(StringComparer.Ordinal);
+        return column =>
+        {
+            if (!known.TryGetValue(column, out PlainList? list))
+            {
+                list = PlainGen(specs, moved, column) is { } gen && listed(gen) is { } held
+                    ? new PlainList(column, held.Values, held.Weights)
+                    : null;
+                known[column] = list;
+            }
+
+            return list;
+        };
+    }
+
+    /// <summary>
+    /// The generator of a column that prints on every row what it was dealt; null for any other.
+    /// </summary>
+    internal static Gen? PlainGen(
+        IReadOnlyList<SequenceSpec> specs, Func<string, bool> moved, string column)
+    {
+        int dot = column.IndexOf('.');
+        string name = dot < 0 ? column : column[..dot];
+        SequenceSpec? spec = specs.FirstOrDefault(one => one.Name == name);
+        if (spec is null || spec.Parent is not null || spec.Uniq || moved(name)
+            || (dot >= 0 && spec.DistinctGroups is { Count: > 0 }))
+        {
+            return null;
+        }
+
+        Gen? gen = dot < 0
+            ? spec.Gen
+            : ListItems.FieldGens(spec).FirstOrDefault(own => own.Name == column[(dot + 1)..])?.Gen;
+        return gen is not null && gen.Attrs.Keys.All(PlainAttrs.Contains) ? gen : null;
+    }
+
+    /// <summary>Is this the name of a column of the build, or of a field in one?</summary>
+    internal static Func<string, bool> IsColumnOf(IReadOnlyList<SequenceSpec> specs)
+    {
+        var names = new HashSet<string>(specs.Select(spec => spec.Name), StringComparer.Ordinal);
+        return name => names.Contains(name.Split('.', 2)[0]);
+    }
+
+    /// <summary>
+    /// The place of a source; null for one on every row, and where no plain list says.
+    /// </summary>
+    internal static Place? PlaceOf(Source source, Func<string, PlainList?> lists, Columns columns) =>
+        source.StandsOn?.Invoke(columns) is { } on && lists(on.On) is { } list
+            ? new Place(list, on.Values)
+            : null;
 
     /// <summary>The deck of one field of a compound sequence.</summary>
     internal static IReadOnlyList<Source> SourcesOfField(
@@ -137,20 +334,27 @@ internal static class DistinctShares
         string rows = (spec.Parent ?? "").Trim();
         if (spec.Gen is not null)
         {
-            return OfGen(spec.Gen, name, rows, listed);
+            return Standing(OfGen(spec.Gen, name, rows, listed), UnderParent(rows));
         }
 
         if (spec.Mix is not null)
         {
-            return OfMix(spec.Mix, name + "#switch", rows, inject);
+            return Standing(OfMix(spec.Mix, name + "#switch", rows, inject), UnderParent(rows));
         }
 
         if (spec.Branches is { Count: 1 } branches)
         {
-            string over = branches[0].IfExpr is { } condition
-                ? RowsNamed(rows, "if", condition.Trim())
-                : rows;
-            return OfGen(branches[0].Gen, name + "#if0", over, listed);
+            string stream = name + "#if0";
+            if (branches[0].IfExpr is not { } condition)
+            {
+                return Standing(OfGen(branches[0].Gen, stream, rows, listed), UnderParent(rows));
+            }
+
+            string over = RowsNamed(rows, "if", condition.Trim());
+            return Standing(
+                OfGen(branches[0].Gen, stream, over, listed),
+                Alone(rows, columns => IfBranchValues.Of(
+                    branches, 0, columns.ValuesOf, columns.IsColumn)));
         }
 
         return spec.SwitchSpec is { } sw
@@ -163,6 +367,7 @@ internal static class DistinctShares
     {
         var taken = new SortedSet<string>(StringComparer.Ordinal);
         var sources = new List<Source>();
+        Func<string, int> branchOf = SwitchBranches.Of(sw);
         for (int k = 0; k < SwitchBranches.Count(sw); k++)
         {
             string over;
@@ -184,16 +389,51 @@ internal static class DistinctShares
                 over = RowsNamed(taken.Prepend(sw.On).Prepend("not").Prepend(parent).ToArray());
             }
 
-            sources.AddRange(OfCase(
-                SwitchBranches.Body(sw, k), SwitchBranches.StreamId(sw, name, k), over, inject, listed));
+            sources.AddRange(Standing(
+                OfCase(
+                    SwitchBranches.Body(sw, k), SwitchBranches.StreamId(sw, name, k), over, inject,
+                    listed),
+                Alone(parent, InBranch(sw, branchOf, k))));
         }
 
         return sources;
     }
 
+    private static List<Source> Standing(
+        IEnumerable<Source> sources, Func<Columns, IfBranchValues.Taken?>? where) =>
+        sources.Select(source => source with { StandsOn = where }).ToList();
+
+    /// <summary>Under a <c>parent=</c> as well, two columns say where a member stands.</summary>
+    private static Func<Columns, IfBranchValues.Taken?>? Alone(
+        string parent, Func<Columns, IfBranchValues.Taken?> where) =>
+        parent.Length == 0 ? where : null;
+
+    /// <summary>The rows of <c>parent="G.M"</c>.</summary>
+    private static Func<Columns, IfBranchValues.Taken?>? UnderParent(string parent)
+    {
+        int dot = parent.IndexOf('.');
+        if (dot < 0)
+        {
+            return null;
+        }
+
+        var on = new IfBranchValues.Taken(
+            parent[..dot], new HashSet<string>(StringComparer.Ordinal) { parent[(dot + 1)..] });
+        return columns => columns.ValuesOf(on.On) is null ? null : on;
+    }
+
+    /// <summary>The rows a <c>&lt;switch&gt;</c> gives to its branch <paramref name="k"/>.</summary>
+    private static Func<Columns, IfBranchValues.Taken?> InBranch(
+        Switch sw, Func<string, int> branchOf, int k) =>
+        columns => columns.ValuesOf(sw.On) is { } values
+            ? new IfBranchValues.Taken(
+                sw.On,
+                new HashSet<string>(values.Where(value => branchOf(value) == k), StringComparer.Ordinal))
+            : null;
+
     private static string RowsNamed(params string[] by) => string.Join("\u0001", by);
 
-    /// <summary>A case whose whole value is one generator or one mix.</summary>
+    /// <summary>A case whose whole value is one generator, one mix, or plain text.</summary>
     private static IReadOnlyList<Source> OfCase(
         Case body, string streamId, string rows, string? inject, Func<Gen, Listed?> listed)
     {
@@ -216,7 +456,9 @@ internal static class DistinctShares
             }
         }
 
-        return Array.Empty<Source>();
+        return LiteralOf(body, inject) is { } text
+            ? new[] { new Source(streamId, rows, Deck.EqualWeights(1), _ => text, () => 10, false) }
+            : Array.Empty<Source>();
     }
 
     private static IReadOnlyList<Source> OfGen(

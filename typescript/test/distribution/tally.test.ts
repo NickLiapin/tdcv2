@@ -42,6 +42,13 @@ describe('a deck tallied in row order', () => {
     expect(want.map((_, i) => tally.before(i))).toEqual(want);
   });
 
+  it('finds the row of a number', () => {
+    const tally = deckTally(deck, 3, (card) => card);
+    expected.forEach((rank, i) => {
+      expect(tally.rowOf(categoryAt(deck, i), rank ?? 0)).toBe(i);
+    });
+  });
+
   it('says how much each lane holds before a row', () => {
     const tally = deckTally(deck, 3, (card) => card);
     for (const n of [0, 1, 99, 100, 101, 250, 2500]) {

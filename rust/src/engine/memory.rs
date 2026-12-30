@@ -169,6 +169,8 @@ pub struct Env<'a> {
     lists: RefCell<row_pool::Lists>,
     /// The decks a `<distinct>` deals together, by stream (see [`distinct_shares`]).
     pub(super) joint_decks: RefCell<JointDecks>,
+    /// The most rows this build can ever have, for a pool built again on every row.
+    pub(super) most_rows: Option<usize>,
 }
 
 impl<'a> Env<'a> {
@@ -208,6 +210,7 @@ impl<'a> Env<'a> {
             ),
             lists: RefCell::new(row_pool::Lists::default()),
             joint_decks: RefCell::default(),
+            most_rows: None,
         }
     }
 
@@ -364,7 +367,7 @@ impl Siblings for Env<'_> {
 }
 
 /// A listed column's values and the integer weights of the deck it is dealt from.
-pub(crate) type Listed = (Vec<String>, Arc<[u64]>);
+pub(crate) type Listed = (Arc<Vec<String>>, Arc<[u64]>);
 
 /// Where a per-row expression reads the columns beside it.
 ///
@@ -807,6 +810,7 @@ pub fn build_pool_tables(env: &Env) -> EngineResult<BTreeMap<String, PoolTable>>
                 &spec.sequences,
                 measured.remove(&spec.name).unwrap_or_default(),
             ),
+            None,
         )?;
         tables.insert(spec.name.clone(), table);
     }
@@ -833,7 +837,8 @@ pub(super) fn pool_config(run: &Config, spec: &PoolSpec) -> Config {
 ///
 /// Shared by the run-wide pools above and by a per-row pool, which calls it once per row with
 /// that row's size, a seed keyed by the row and the row's own columns as `outer` — so the two
-/// kinds of pool cannot drift apart in what a member may hold.
+/// kinds of pool cannot drift apart in what a member may hold. `most_rows` is the most members a
+/// pool built again on every row can have.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn build_pool_table(
     inner: &Config,
@@ -844,6 +849,7 @@ pub(super) fn build_pool_table(
     tables: &BTreeMap<String, PoolTable>,
     outer: Option<&row_pool::Outer>,
     dates: &PoolDates,
+    most_rows: Option<usize>,
 ) -> EngineResult<PoolTable> {
     if inner.count < 1 {
         return Ok(PoolTable {
@@ -851,7 +857,10 @@ pub(super) fn build_pool_table(
             ..PoolTable::default()
         });
     }
-    let inner_env = Env::measuring(inner, packs, now_millis, base_dir, dates.measured.clone());
+    let inner_env = Env {
+        most_rows,
+        ..Env::measuring(inner, packs, now_millis, base_dir, dates.measured.clone())
+    };
     let built = build_columns_with(&inner_env, Some(tables), outer)?;
 
     let mut fields: Vec<String> = Vec::new();
@@ -3229,7 +3238,7 @@ pub(super) fn pack_needs_whole_column(gen: &Gen, env: &Env) -> bool {
 fn weighted_file_values(gen: &Gen, env: &Env) -> EngineResult<Option<Listed>> {
     let roots = env.packs.data_roots();
     Ok(file::load_weighted(&gen.attrs, env.base_dir, roots)?
-        .map(|w| (w.values, Arc::from(w.weights))))
+        .map(|w| (Arc::new(w.values), Arc::from(w.weights))))
 }
 
 /// One generator's finished values for a whole column, keyed the way the streaming engine
@@ -4113,12 +4122,12 @@ pub(super) fn listed_values(gen: &Gen, env: &Env) -> EngineResult<Option<Listed>
     }
     let values = split_text(gen.attr_or("value", ""));
     let weights = deck::percent_weights(gen.attr("percent"), values.len())?;
-    Ok(Some((values, weights)))
+    Ok(Some((Arc::new(values), weights)))
 }
 
 /// The value list of a PLAIN pack or a PLAIN file — one that declares no
 /// weights and links no rows — or `None` when the gen is not that.
-fn plain_listed_values(gen: &Gen, env: &Env) -> EngineResult<Option<Vec<String>>> {
+fn plain_listed_values(gen: &Gen, env: &Env) -> EngineResult<Option<Arc<Vec<String>>>> {
     if gen.gen_type == "template" {
         let path = gen.attr_or("value", "");
         let locale = pack_locale(gen, env.config);
@@ -4141,7 +4150,7 @@ fn plain_listed_values(gen: &Gen, env: &Env) -> EngineResult<Option<Vec<String>>
         if values.is_empty() {
             return Ok(None);
         }
-        return Ok(Some(values));
+        return Ok(Some(Arc::new(values)));
     }
     Ok(None)
 }

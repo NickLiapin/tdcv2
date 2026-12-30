@@ -2,6 +2,7 @@ package io.github.nickliapin.tdc.engine;
 
 import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.distribution.JointDeal;
+import io.github.nickliapin.tdc.distribution.Tally;
 import io.github.nickliapin.tdc.format.Interpolate;
 import io.github.nickliapin.tdc.format.Transforms;
 import io.github.nickliapin.tdc.format.Whitespace;
@@ -20,15 +21,21 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.IntFunction;
+import java.util.function.IntPredicate;
 import java.util.function.LongSupplier;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
 /**
@@ -39,9 +46,14 @@ import java.util.function.UnaryOperator;
  * <p>A {@code <distinct>} compares the finished texts of a row. Left to a redraw alone it broke the
  * shares it met: the cell drawn again was a card no deck held. So the decks of a group are dealt
  * together first ({@link JointDeal}), and what still collides afterwards — a number beside a list, a
- * list under another {@code parent=} — is settled a row at a time ({@link
+ * list on rows only the run can tell — is settled a row at a time ({@link
  * io.github.nickliapin.tdc.sequence.DistinctRepair}), the cell that holds no share giving way to the
  * one that does.
+ *
+ * <p>A member that stands on some of the rows — {@code parent="G.M"}, a {@code <case>}, {@code
+ * if="G == 'M'"} — is dealt over those. Where {@code G} is a plain list, its deck tells which rows
+ * they are before anything is built, and the members on every row are dealt around the ones that are
+ * not.
  */
 public final class DistinctShares {
 
@@ -68,6 +80,8 @@ public final class DistinctShares {
    * @param textOf null for a blank and for a value still to be drawn
    * @param crowd {@link JointDeal#crowdOf} the deck and its texts
    * @param asked the config writes the shares: {@code percent=}
+   * @param standsOn which values of one other column its rows hold; null when it is not a column's
+   *     to say
    */
   public record Source(
       String streamId,
@@ -75,7 +89,30 @@ public final class DistinctShares {
       long[] weights,
       IntFunction<String> textOf,
       LongSupplier crowd,
-      boolean asked) {}
+      boolean asked,
+      StandsOn standsOn) {
+
+    private Source on(StandsOn where) {
+      return new Source(streamId, rows, weights, textOf, crowd, asked, where);
+    }
+  }
+
+  /**
+   * What is known of the columns that decide where a member stands.
+   *
+   * @param valuesOf the values of a plain list; null for any other column
+   */
+  public record Columns(Function<String, List<String>> valuesOf, Predicate<String> isColumn) {}
+
+  /** The column, and the values of it on whose rows a member stands; null when no list says. */
+  @FunctionalInterface
+  public interface StandsOn {
+    /** Where the member stands, as far as these columns tell. */
+    IfBranchKey.Taken in(Columns columns);
+  }
+
+  /** A plain list: every row of the run prints exactly the value it was dealt. */
+  public record PlainList(String streamId, List<String> values, long[] weights) {}
 
   /**
    * The decks of every {@code <distinct>} of this build, those of each group dealt together, by the
@@ -83,56 +120,236 @@ public final class DistinctShares {
    *
    * @param alone the columns that keep a deck of their own: a member of a {@code <uniq>} is dealt
    *     over the whole run
+   * @param mostRows the most rows the build can ever have, {@link Long#MAX_VALUE} when a longer run
+   *     may follow
    */
   static Map<String, Deck> jointDecks(
-      Config config, Collection<String> alone, Function<Config.Gen, Listed> listed) {
-    Map<String, Deck> joint = new HashMap<>();
+      Config config,
+      Collection<String> alone,
+      Function<Config.Gen, Listed> listed,
+      long mostRows) {
+    Set<String> moved = new HashSet<>(alone);
+    config.envDistinctGroups().forEach(moved::addAll);
+    Dealing dealing =
+        new Dealing(config, plainLists(config.sequences(), moved::contains, listed), mostRows);
     Map<String, Config.SequenceSpec> byName = new HashMap<>();
     config.sequences().forEach(spec -> byName.put(spec.name(), spec));
     for (List<String> group : config.envDistinctGroups()) {
-      List<Source> sources = new ArrayList<>();
-      for (String name : group) {
-        if (byName.containsKey(name) && !alone.contains(name)) {
-          sources.addAll(sourcesOf(byName.get(name), config.inject(), listed));
-        }
-      }
-      deal(sources, config.seed(), joint);
+      List<Config.SequenceSpec> specs =
+          group.stream().map(byName::get).filter(Objects::nonNull).toList();
+      List<List<Source>> members =
+          specs.stream()
+              .map(
+                  spec ->
+                      alone.contains(spec.name())
+                          ? List.<Source>of()
+                          : sourcesOf(spec, config.inject(), listed))
+              .toList();
+      Set<String> read = readByFellows(specs, config.inject());
+      dealing.deal(members, m -> read.contains(specs.get(m).name()));
     }
     for (Config.SequenceSpec spec : config.sequences()) {
       if (spec.distinctGroups() == null || alone.contains(spec.name())) {
         continue;
       }
       for (List<String> group : spec.distinctGroups()) {
-        List<Source> sources = new ArrayList<>();
-        group.forEach(name -> sources.addAll(sourcesOfField(spec, name, listed)));
-        deal(sources, config.seed(), joint);
+        dealing.deal(
+            group.stream().map(name -> sourcesOfField(spec, name, listed)).toList(), m -> false);
       }
     }
-    return joint;
+    return dealing.joint;
   }
 
-  private static void deal(List<Source> sources, String seed, Map<String, Deck> joint) {
-    Map<List<String>, List<Source>> byRows = new LinkedHashMap<>();
-    for (Source source : sources) {
-      if (!joint.containsKey(source.streamId())) { // else dealt with another group already
-        byRows.computeIfAbsent(source.rows(), rows -> new ArrayList<>()).add(source);
+  /** The groups of one build, dealt one after another. */
+  private static final class Dealing {
+
+    private final Map<String, Deck> joint = new HashMap<>();
+    private final String seed;
+    private final Function<String, PlainList> lists;
+    private final Columns columns;
+    private final long mostRows;
+
+    Dealing(Config config, Function<String, PlainList> lists, long mostRows) {
+      this.seed = config.seed();
+      this.lists = lists;
+      this.columns = new Columns(valuesIn(lists), isColumnOf(config.sequences()));
+      this.mostRows = mostRows;
+    }
+
+    /**
+     * Deal the decks of these members together.
+     *
+     * @param read the members another one of the group reads: it counts their rows by their decks
+     */
+    void deal(List<List<Source>> members, IntPredicate read) {
+      List<Cell> placed = new ArrayList<>();
+      for (int m = 0; m < members.size(); m++) {
+        for (Source source : members.get(m)) {
+          placed.add(new Cell(m, source, placeOf(source, lists, columns)));
+        }
+      }
+      List<Cell> known = placed.stream().filter(Cell::known).toList();
+      boolean across = known.stream().anyMatch(one -> known.stream().anyMatch(one::meetsApart));
+      Map<List<String>, Map<Integer, List<Cell>>> byRows = new LinkedHashMap<>();
+      for (Cell cell : placed) {
+        // Members on different rows are dealt over the rows of the run, the rest over their own.
+        List<String> over = across && cell.known() ? List.of() : cell.source().rows();
+        byRows
+            .computeIfAbsent(over, rows -> new TreeMap<>())
+            .computeIfAbsent(cell.m(), m -> new ArrayList<>())
+            .add(cell);
+      }
+      for (Map.Entry<List<String>, Map<Integer, List<Cell>>> group : byRows.entrySet()) {
+        List<List<Cell>> sides = List.copyOf(group.getValue().values());
+        if (sides.size() > 1) {
+          dealSides(sides, group.getKey().isEmpty(), read);
+        }
       }
     }
-    for (List<Source> held : byRows.values()) {
-      if (held.size() < 2) {
-        continue;
+
+    private void dealSides(List<List<Cell>> sides, boolean overTheRun, IntPredicate read) {
+      List<List<JointDeal.Member>> members = new ArrayList<>();
+      for (List<Cell> side : sides) {
+        List<JointDeal.Member> decks = new ArrayList<>();
+        for (Cell cell : side) {
+          Source source = cell.source();
+          Deck held = joint.get(source.streamId());
+          decks.add(
+              new JointDeal.Member(
+                  held != null ? held : deckOf(source.weights(), source.streamId()),
+                  source.textOf(),
+                  source.crowd().getAsLong(),
+                  overTheRun && cell.place() != null ? standing(cell.place()) : null,
+                  // Dealt with another group already, or counted by its deck's windows.
+                  held != null || (cell.place() != null && read.test(cell.m()))));
+        }
+        members.add(decks);
       }
-      List<JointDeal.Member> members = new ArrayList<>();
-      for (Source source : held) {
-        Deck own = Deck.of(source.weights(), Permute.key(seed, source.streamId()));
-        members.add(
-            new JointDeal.Member(own, source.textOf(), source.crowd().getAsLong()));
-      }
-      List<Deck> dealt = JointDeal.dealTogether(members);
-      for (int m = 0; m < held.size(); m++) {
-        joint.put(held.get(m).streamId(), dealt.get(m));
+      List<List<Deck>> dealt = JointDeal.dealTogether(members, mostRows);
+      for (int k = 0; k < sides.size(); k++) {
+        for (int d = 0; d < sides.get(k).size(); d++) {
+          joint.putIfAbsent(sides.get(k).get(d).source().streamId(), dealt.get(k).get(d));
+        }
       }
     }
+
+    private Deck deckOf(long[] weights, String streamId) {
+      return Deck.of(weights, Permute.key(seed, streamId));
+    }
+
+    /** The rows of a place, counted by the deck of the list. */
+    private JointDeal.Standing standing(Place place) {
+      PlainList list = place.list();
+      Deck deck = deckOf(list.weights(), list.streamId());
+      int[] laneOf =
+          list.values().stream()
+              .mapToInt(value -> place.values().contains(value) ? 0 : Tally.NONE)
+              .toArray();
+      Tally rows = Tally.of(deck, 1, laneOf);
+      return new JointDeal.Standing(
+          rows::before, held -> rows.rowOf(0, held), deck.window());
+    }
+  }
+
+  /** A source of member {@code m} of a group, and where it stands. */
+  private record Cell(int m, Source source, Place place) {
+
+    /** Is it told before the run which rows it stands on? */
+    boolean known() {
+      return source.rows().isEmpty() || place != null;
+    }
+
+    /** Do two sources of different members meet on a row though they stand on different ones? */
+    boolean meetsApart(Cell other) {
+      if (m == other.m || source.rows().equals(other.source.rows())) {
+        return false;
+      }
+      return place == null
+          || other.place == null
+          || !place.list().streamId().equals(other.place.list().streamId())
+          || !Collections.disjoint(place.values(), other.place.values());
+    }
+  }
+
+  /** What may stand on a plain list: what names it, where its values are, and their shares. */
+  private static final Set<String> PLAIN_ATTRS =
+      Set.of(
+          "type", "name", "value", "percent", "local", "src", "column", "header", "delimiter",
+          "weight");
+
+  /**
+   * The plain lists of a build by the name a {@code parent=}, an {@code on=} or a condition gives
+   * them, null for any other column.
+   *
+   * @param moved the columns whose finished cells are not the ones their decks dealt
+   */
+  public static Function<String, PlainList> plainLists(
+      List<Config.SequenceSpec> specs,
+      Predicate<String> moved,
+      Function<Config.Gen, Listed> listed) {
+    Map<String, Optional<PlainList>> known = new HashMap<>();
+    return column ->
+        known
+            .computeIfAbsent(
+                column,
+                name ->
+                    Optional.ofNullable(plainGen(specs, moved, name))
+                        .map(listed)
+                        .map(list -> new PlainList(name, list.values(), list.weights())))
+            .orElse(null);
+  }
+
+  /** The values of a plain list by its name, null for any other column. */
+  public static Function<String, List<String>> valuesIn(Function<String, PlainList> lists) {
+    return column -> {
+      PlainList list = lists.apply(column);
+      return list == null ? null : list.values();
+    };
+  }
+
+  /** The generator of a column that prints on every row what it was dealt; null for any other. */
+  public static Config.Gen plainGen(
+      List<Config.SequenceSpec> specs, Predicate<String> moved, String column) {
+    int dot = column.indexOf('.');
+    String name = dot < 0 ? column : column.substring(0, dot);
+    Config.SequenceSpec spec =
+        specs.stream().filter(one -> one.name().equals(name)).findFirst().orElse(null);
+    if (spec == null || spec.parent() != null || spec.uniq() || moved.test(name)) {
+      return null;
+    }
+    if (dot >= 0 && spec.distinctGroups() != null && !spec.distinctGroups().isEmpty()) {
+      return null;
+    }
+    Config.Gen gen =
+        dot < 0
+            ? spec.gen()
+            : Composed.fields(spec).stream()
+                .filter(field -> field.name().equals(column.substring(dot + 1)))
+                .map(Config.Field::gen)
+                .findFirst()
+                .orElse(null);
+    return gen != null && PLAIN_ATTRS.containsAll(gen.attrs().keySet()) ? gen : null;
+  }
+
+  /** Is this the name of a column of the build, or of a field in one? */
+  public static Predicate<String> isColumnOf(List<Config.SequenceSpec> specs) {
+    Set<String> names = new HashSet<>();
+    specs.forEach(spec -> names.add(spec.name()));
+    return name -> {
+      int dot = name.indexOf('.');
+      return names.contains(dot < 0 ? name : name.substring(0, dot));
+    };
+  }
+
+  /** Where a member stands: on the rows of these values of a plain list. */
+  public record Place(PlainList list, Set<String> values) {}
+
+  /** The place of a source; null for one on every row, and where no plain list says. */
+  public static Place placeOf(
+      Source source, Function<String, PlainList> lists, Columns columns) {
+    IfBranchKey.Taken on = source.standsOn() == null ? null : source.standsOn().in(columns);
+    PlainList list = on == null ? null : lists.apply(on.on());
+    return list == null ? null : new Place(list, on.values());
   }
 
   /** The deck of one field of a compound sequence. */
@@ -156,21 +373,31 @@ public final class DistinctShares {
     String parent = trimmed(spec.parent());
     List<String> rows = parent.isEmpty() ? List.of() : List.of(parent);
     if (spec.gen() != null) {
-      return ofGen(spec.gen(), name, rows, listed);
+      return standing(ofGen(spec.gen(), name, rows, listed), underParent(parent));
     }
     if (spec.isMix()) {
-      return ofMix(spec.mix(), name + "#switch", rows, inject);
+      return standing(ofMix(spec.mix(), name + "#switch", rows, inject), underParent(parent));
     }
     if (spec.isConditional() && spec.branches().size() == 1) {
       Config.Branch branch = spec.branches().get(0);
-      List<String> over =
-          branch.ifExpr() == null ? rows : List.of(parent, "if", trimmed(branch.ifExpr()));
-      return ofGen(branch.gen(), name + "#if0", over, listed);
+      String stream = name + "#if0";
+      if (branch.ifExpr() == null) {
+        return standing(ofGen(branch.gen(), stream, rows, listed), underParent(parent));
+      }
+      List<String> over = List.of(parent, "if", trimmed(branch.ifExpr()));
+      return standing(
+          ofGen(branch.gen(), stream, over, listed),
+          alone(
+              parent,
+              columns ->
+                  IfBranchKey.valuesTaken(
+                      List.of(branch), 0, columns.valuesOf(), columns.isColumn())));
     }
     if (!spec.isSwitch()) {
       return List.of();
     }
     Config.Switch sw = spec.switchSpec();
+    SwitchBranches branches = new SwitchBranches(sw);
     Set<String> taken = new TreeSet<>();
     List<Source> out = new ArrayList<>();
     for (int k = 0; k < sw.entries().size(); k++) {
@@ -181,14 +408,53 @@ public final class DistinctShares {
       taken.addAll(own);
       if (!own.isEmpty()) {
         List<String> over = rowsOfBranch(parent, "is", sw.on(), own);
-        out.addAll(ofCase(entry.value(), name + "#sw" + k, over, inject, listed));
+        out.addAll(
+            standing(
+                ofCase(entry.value(), name + "#sw" + k, over, inject, listed),
+                alone(parent, inBranch(sw, branches, k))));
       }
     }
     if (sw.fallback() != null) {
       List<String> over = rowsOfBranch(parent, "not", sw.on(), taken);
-      out.addAll(ofCase(sw.fallback(), name + "#swdef", over, inject, listed));
+      out.addAll(
+          standing(
+              ofCase(sw.fallback(), name + "#swdef", over, inject, listed),
+              alone(parent, inBranch(sw, branches, sw.entries().size()))));
     }
     return out;
+  }
+
+  private static List<Source> standing(List<Source> sources, StandsOn where) {
+    return sources.stream().map(source -> source.on(where)).toList();
+  }
+
+  /** Under a {@code parent=} as well, two columns say where a member stands. */
+  private static StandsOn alone(String parent, StandsOn where) {
+    return parent.isEmpty() ? where : null;
+  }
+
+  /** The rows of {@code parent="G.M"}. */
+  private static StandsOn underParent(String parent) {
+    int dot = parent.indexOf('.');
+    if (dot < 0) {
+      return null;
+    }
+    IfBranchKey.Taken on =
+        new IfBranchKey.Taken(parent.substring(0, dot), Set.of(parent.substring(dot + 1)));
+    return columns -> columns.valuesOf().apply(on.on()) == null ? null : on;
+  }
+
+  /** The rows a {@code <switch>} gives to its branch {@code k}. */
+  private static StandsOn inBranch(Config.Switch sw, SwitchBranches branches, int k) {
+    return columns -> {
+      List<String> values = columns.valuesOf().apply(sw.on());
+      if (values == null) {
+        return null;
+      }
+      Set<String> own = new LinkedHashSet<>(values);
+      own.removeIf(value -> branches.of(value) != k);
+      return new IfBranchKey.Taken(sw.on(), own);
+    };
   }
 
   private static List<String> rowsOfBranch(String parent, String how, String on, Set<String> keys) {
@@ -201,7 +467,7 @@ public final class DistinctShares {
     return text == null ? "" : Whitespace.trim(text);
   }
 
-  /** A case whose whole value is one generator or one mix. */
+  /** A case whose whole value is one generator, one mix, or plain text. */
   private static List<Source> ofCase(
       Config.Case body,
       String streamId,
@@ -220,7 +486,11 @@ public final class DistinctShares {
         return ofMix(part.mix(), streamId + "#p" + p, rows, inject);
       }
     }
-    return List.of();
+    String text = literalOf(body, inject);
+    return text == null
+        ? List.of()
+        : List.of(
+            new Source(streamId, rows, Deck.equalWeights(1), card -> text, () -> 10, false, null));
   }
 
   private static List<Source> ofGen(
@@ -250,7 +520,8 @@ public final class DistinctShares {
             list.weights(),
             textOf,
             read ? () -> crowdOfPack(list.weights(), mask + "\1" + caseName, crowd) : crowd,
-            gen.attrs().containsKey("percent")));
+            gen.attrs().containsKey("percent"),
+            null));
   }
 
   /**
@@ -282,7 +553,8 @@ public final class DistinctShares {
             weights,
             texts::get,
             () -> JointDeal.crowdOf(Deck.shape(weights), texts::get),
-            mix.percent() != null));
+            mix.percent() != null,
+            null));
   }
 
   /** What a case prints on every row; null when it prints nothing, draws or reads the row. */

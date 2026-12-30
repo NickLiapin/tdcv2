@@ -170,6 +170,21 @@ class Tally:
         self._add(out, s.cards[idx - s.start :], -1)
         return out
 
+    def row_of(self, lane: int, held: int) -> int:
+        """The row for which ``before`` answers ``held`` in this lane. For rows counted with a
+        window whose cards add 1 each."""
+        window = self._window
+        assert window is not None
+        low = held // window.adds[lane] * window.rows
+        high = low + window.rows - 1
+        while low < high:
+            mid = low + (high - low) // 2
+            if self.totals(mid + 1)[lane] > held:
+                high = mid
+            else:
+                low = mid + 1
+        return low
+
     def _widen(self, totals: list[int]) -> None:
         """Room in ``totals`` for the lanes the rows read last were the first to name."""
         if self._lanes_met is not None:

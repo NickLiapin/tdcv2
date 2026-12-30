@@ -64,14 +64,17 @@ page — is tracked in that implementation's own changelog:
   list were dealt apart, and wherever they met, the later one was drawn again: its shares came out far
   from the ones asked for, and nothing said so. Members that take their values from a list, a pack, a
   file or the cases of a `<mix>` or a `<switch>` are dealt together now, and where one row would get a
-  text twice it trades a value with a row nearby, so every share stays exact in every member. A number,
+  text twice it trades a value with a row nearby, so every share stays exact in every member. A member
+  that stands on some of the rows only (`parent=`, `if=`, a `<switch>` with plain text) keeps its shares
+  too when a list says which rows those are, and the others are dealt around it. A number,
   a date or a pattern beside a list is the one that is drawn again, and a number keeps the shares of its
   `length=`. The order of the members no longer matters: one that can print a single value may be written
   last, where a collision used to stop the run. **Rows of a `<distinct>` whose members can print the same
   text change once.**
 - **`check` warns when a `<distinct>` cannot keep its shares (TDC345):** one text is asked for on more
-  than 100% of the rows between the members, or a member that stands on some of the rows shares a text
-  with one that stands on all of them. The values still differ in every row.
+  rows than there are, over the whole run or on the rows of one branch, or a member stands on rows that
+  only the run can tell (`if="Age > 60"`) and shares a text with a member on other rows. The values still
+  differ in every row.
 - **An output filter on an empty cell stopped C#**
   ([#112](https://github.com/NickLiapin/tdcv2/issues/112)) with `Object reference not set to an instance
 of an object`, on the in-memory engine. It prints what the other four print.

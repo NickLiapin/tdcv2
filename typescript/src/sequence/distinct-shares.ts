@@ -4,13 +4,25 @@
  *
  * A `<distinct>` compares the finished texts of a row. Left to a redraw alone it broke the shares it
  * met: the cell drawn again was a card no deck held. So the decks of a group are dealt together
- * first (`joint-deal.ts`), and what still collides afterwards — a number beside a list, a list under
- * another `parent=` — is settled a row at a time (`distinct-repair.ts`), the cell that holds no share
- * giving way to the one that does.
+ * first (`joint-deal.ts`), and what still collides afterwards — a number beside a list, a list on
+ * rows only the run can tell — is settled a row at a time (`distinct-repair.ts`), the cell that holds
+ * no share giving way to the one that does.
+ *
+ * A member that stands on some of the rows — `parent="G.M"`, a `<case>`, `if="G == 'M'"` — is dealt
+ * over those. Where `G` is a plain list, its deck tells which rows they are before anything is built,
+ * and the members on every row are dealt around the ones that are not.
  */
 
-import { categoryAt, deckOf, deckShape, percentWeights, type Deck } from '../distribution/deck.js';
-import { crowdOf, dealTogether, type CardText } from '../distribution/joint-deal.js';
+import {
+  categoryAt,
+  deckOf,
+  deckShape,
+  equalWeights,
+  percentWeights,
+  type Deck,
+} from '../distribution/deck.js';
+import { crowdOf, dealTogether, type CardText, type Standing } from '../distribution/joint-deal.js';
+import { deckTally } from '../distribution/tally.js';
 import { advancedRegexHasWeightedChoice } from '../generators/advanced-regex.js';
 import { genFormatter } from '../format/transforms.js';
 import { permuteKey } from '../prng/permute.js';
@@ -19,6 +31,7 @@ import { DEFAULT_INJECT, hasInterpolation } from '../processor/interpolate.js';
 import { belongsToItsRow, tiesOf } from './bound-columns.js';
 import { fieldGens } from './composed.js';
 import type { SequenceBuildContext } from './context.js';
+import { ifBranchValues, type BranchValues } from './if-branch-key.js';
 import { isSolePart } from './list-items.js';
 import { layoutDeck, listedValues } from './per-row.js';
 import { numberLengthChoicesOf, packKeepsShare, withLength } from './stream-weighted.js';
@@ -32,6 +45,8 @@ export type JointDecks = ReadonlyMap<string, Deck>;
 interface Build extends Pick<SequenceBuildContext, 'packs' | 'dataSources' | 'inject'> {
   /** Only the lists the config itself writes: `check` opens neither a pack nor a file. */
   readonly writtenOnly?: boolean;
+  /** The most rows the build can ever have; absent when a longer run may follow. */
+  readonly mostRows?: number | undefined;
 }
 
 /** A deck of one member: over which rows it is dealt, and what its cards print. */
@@ -45,6 +60,25 @@ export interface Source {
   readonly crowd: () => number;
   /** The config writes the shares: `percent=`. */
   readonly asked: boolean;
+  /** Which values of one other column its rows hold; absent when it is not a column's to say. */
+  readonly standsOn?: StandsOn | undefined;
+}
+
+/** What is known of the columns that decide where a member stands. */
+export interface Columns {
+  /** The values of a plain list; undefined for any other column. */
+  readonly valuesOf: (column: string) => readonly string[] | undefined;
+  readonly isColumn: (name: string) => boolean;
+}
+
+/** The column, and the values of it on whose rows a member stands; undefined when no list says. */
+type StandsOn = (columns: Columns) => BranchValues | undefined;
+
+/** A plain list: every row of the run prints exactly the value it was dealt. */
+export interface PlainList {
+  readonly streamId: string;
+  readonly values: readonly string[];
+  readonly weights: readonly number[];
 }
 
 /**
@@ -61,47 +95,181 @@ export function jointDecksOf(
 ): JointDecks | undefined {
   if (seed === undefined) return undefined;
   const joint = new Map<string, Deck>();
-  const deal = (members: readonly (readonly Source[])[]): void => {
-    const byRows = new Map<string, Source[]>();
-    for (const source of members.flat()) {
-      if (joint.has(source.streamId)) continue; // dealt with another group already
-      const held = byRows.get(source.rows);
-      if (held) held.push(source);
-      else byRows.set(source.rows, [source]);
+  const keyOf = (streamId: string): number => permuteKey(seed, streamId);
+  const grouped = new Set(envGroups.flat());
+  const lists = plainListsOf(specs, (name) => grouped.has(name) || alone(name), locale, build);
+  const columns: Columns = {
+    valuesOf: (column) => lists(column)?.values,
+    isColumn: isColumnOf(specs),
+  };
+
+  /** `read` names the members another one of the group reads: it counts their rows by their decks. */
+  const deal = (members: readonly (readonly Source[])[], read: ReadonlySet<number>): void => {
+    const placed = members.map((sources, m) =>
+      sources.map((source) => ({ m, source, place: placeOf(source, lists, columns) })),
+    );
+    const known = placed.flat().filter(({ source, place }) => source.rows === '' || place);
+    const across = known.some((one) => known.some((other) => meetsApart(one, other)));
+    const groups = new Map<string, { m: number; source: Source; place?: Place | undefined }[]>();
+    for (const cell of placed.flat()) {
+      const { source, place } = cell;
+      // Members on different rows are dealt over the rows of the run, the rest over their own.
+      const over = across && (source.rows === '' || place) ? '' : source.rows;
+      const held = groups.get(over);
+      if (held) held.push(cell);
+      else groups.set(over, [cell]);
     }
-    for (const sources of byRows.values()) {
-      if (sources.length < 2) continue;
+    for (const [over, cells] of groups) {
+      const sides = members
+        .map((_, m) => cells.filter((cell) => cell.m === m))
+        .filter((side) => side.length > 0);
+      if (sides.length < 2) continue;
       const decks = dealTogether(
-        sources.map((s) => ({
-          deck: deckOf(s.weights, permuteKey(seed, s.streamId)),
-          textOf: s.textOf,
-          crowd: s.crowd(),
-        })),
+        sides.map((side) =>
+          side.map(({ m, source, place }) => ({
+            deck: joint.get(source.streamId) ?? deckOf(source.weights, keyOf(source.streamId)),
+            textOf: source.textOf,
+            crowd: source.crowd(),
+            stands: over === '' && place ? standingOf(place, keyOf) : undefined,
+            // Dealt with another group already, or counted by its deck's windows.
+            still: joint.has(source.streamId) || (place !== undefined && read.has(m)),
+          })),
+        ),
+        build.mostRows,
       );
-      sources.forEach((s, k) => {
-        const deck = decks[k];
-        if (deck) joint.set(s.streamId, deck);
+      sides.forEach((side, k) => {
+        side.forEach(({ source }, d) => {
+          const deck = decks[k]?.[d];
+          if (deck && !joint.has(source.streamId)) joint.set(source.streamId, deck);
+        });
       });
     }
   };
 
   const specByName = new Map(specs.map((spec) => [spec.name, spec]));
   for (const group of envGroups) {
-    deal(
-      group.map((name) => {
-        const spec = specByName.get(name);
-        return spec && !alone(name) ? sourcesOf(spec, locale, build) : [];
-      }),
+    const members = group.map((name) => {
+      const spec = specByName.get(name);
+      return spec && !alone(name) ? sourcesOf(spec, locale, build) : [];
+    });
+    const read = readByFellows(
+      group.flatMap((name) => specByName.get(name) ?? []),
+      build.inject,
     );
+    deal(members, new Set(group.flatMap((name, m) => (read.has(name) ? [m] : []))));
   }
   for (const spec of specs) {
     if (!spec.distinctGroups || alone(spec.name)) continue;
     const gens = fieldGens(spec);
     for (const group of spec.distinctGroups) {
-      deal(group.map((field) => sourcesOfField(spec.name, field, gens.get(field), locale, build)));
+      deal(
+        group.map((field) => sourcesOfField(spec.name, field, gens.get(field), locale, build)),
+        new Set(),
+      );
     }
   }
   return joint.size > 0 ? joint : undefined;
+}
+
+/** What may stand on a plain list: what names it, where its values are, and their shares. */
+const PLAIN_ATTRS: ReadonlySet<string> = new Set([
+  'type',
+  'name',
+  'value',
+  'percent',
+  'local',
+  'src',
+  'column',
+  'header',
+  'delimiter',
+  'weight',
+]);
+
+/**
+ * The plain lists of a build by the name a `parent=`, an `on=` or a condition gives them. `moved`
+ * names the columns whose finished cells are not the ones their decks dealt.
+ */
+export function plainListsOf(
+  specs: readonly SequenceSpec[],
+  moved: (name: string) => boolean,
+  locale: string,
+  build: Build,
+): (column: string) => PlainList | undefined {
+  const known = new Map<string, PlainList | undefined>();
+  const find = (column: string): PlainList | undefined => {
+    const gen = plainGenOf(specs, moved, column);
+    if (build.writtenOnly === true && gen?.type !== 'text') return undefined;
+    const listed = gen && listedValues(gen, { ...build, fileRowLinks: new Map() }, locale);
+    return listed && { streamId: column, ...listed };
+  };
+  return (column) => {
+    if (!known.has(column)) known.set(column, find(column));
+    return known.get(column);
+  };
+}
+
+/** The generator of a column that prints on every row what it was dealt; undefined for any other. */
+export function plainGenOf(
+  specs: readonly SequenceSpec[],
+  moved: (name: string) => boolean,
+  column: string,
+): GenSpec | undefined {
+  const dot = column.indexOf('.');
+  const name = dot < 0 ? column : column.slice(0, dot);
+  const spec = specs.find((one) => one.name === name);
+  if (!spec || spec.parent !== undefined || spec.uniq === true || moved(name)) return undefined;
+  if (dot >= 0 && spec.distinctGroups) return undefined;
+  const gen = dot < 0 ? spec.gen : fieldGens(spec).get(column.slice(dot + 1));
+  return gen && Object.keys(gen.attrs).every((attr) => PLAIN_ATTRS.has(attr)) ? gen : undefined;
+}
+
+/** Is this the name of a column of the build, or of a field in one? */
+export function isColumnOf(specs: readonly SequenceSpec[]): (name: string) => boolean {
+  const names = new Set(specs.map((spec) => spec.name));
+  return (name) => {
+    const dot = name.indexOf('.');
+    return names.has(dot < 0 ? name : name.slice(0, dot));
+  };
+}
+
+/** Where a member stands: on the rows of these values of a plain list. */
+export interface Place {
+  readonly list: PlainList;
+  readonly values: ReadonlySet<string>;
+}
+
+/** The place of a source; undefined for one on every row, and where no plain list says. */
+export function placeOf(
+  source: Source,
+  lists: (column: string) => PlainList | undefined,
+  columns: Columns,
+): Place | undefined {
+  const on = source.standsOn?.(columns);
+  const list = on && lists(on.on);
+  return on && list && { list, values: on.values };
+}
+
+/** Do two sources of different members meet on a row though they stand on different ones? */
+export function meetsApart(
+  one: { readonly m: number; readonly source: Source; readonly place?: Place | undefined },
+  other: { readonly m: number; readonly source: Source; readonly place?: Place | undefined },
+): boolean {
+  if (one.m === other.m || one.source.rows === other.source.rows) return false;
+  if (!one.place || !other.place) return true;
+  if (one.place.list.streamId !== other.place.list.streamId) return true;
+  const { values } = other.place;
+  return [...one.place.values].some((value) => values.has(value));
+}
+
+/** The rows of a place, counted by the deck of the list. */
+function standingOf({ list, values }: Place, keyOf: (streamId: string) => number): Standing {
+  const deck = deckOf(list.weights, keyOf(list.streamId));
+  const rows = deckTally(deck, 1, (card) => (values.has(list.values[card] ?? '') ? 0 : -1));
+  return {
+    placeOf: (idx) => rows.before(idx),
+    rowOf: (place) => rows.rowOf(0, place),
+    window: deck.W,
+  };
 }
 
 /** Set apart the parts of a `rows` text. */
@@ -123,15 +291,40 @@ export function sourcesOf(spec: SequenceSpec, locale: string, build: Build): Sou
   const { name } = spec;
   if (spec.uniq === true) return [];
   const rows = (spec.parent ?? '').trim();
-  if (spec.gen) return ofGen(spec.gen, name, rows, locale, build);
-  if (spec.mixSpec) return ofMix(spec.mixSpec, `${name}#switch`, rows, build);
+  const standing = (sources: Source[], standsOn: StandsOn): Source[] =>
+    // Under a `parent=` as well, two columns say where it stands.
+    sources.map((source) => ({ ...source, standsOn: rows === '' ? standsOn : undefined }));
+  const underParent = (sources: Source[]): Source[] => {
+    const dot = rows.indexOf('.');
+    if (dot < 0) return sources;
+    const on = { on: rows.slice(0, dot), values: new Set([rows.slice(dot + 1)]) };
+    return sources.map((source) => ({
+      ...source,
+      standsOn: ({ valuesOf }) => valuesOf(on.on) && on,
+    }));
+  };
+  if (spec.gen) return underParent(ofGen(spec.gen, name, rows, locale, build));
+  if (spec.mixSpec) return underParent(ofMix(spec.mixSpec, `${name}#switch`, rows, build));
   const [branch, ...more] = spec.conditional ?? [];
   if (branch && more.length === 0) {
-    const over = branch.cond === undefined ? rows : [rows, 'if', branch.cond.trim()].join(SOH);
-    return ofGen(branch.gen, `${name}#if0`, over, locale, build);
+    if (branch.cond === undefined) {
+      return underParent(ofGen(branch.gen, `${name}#if0`, rows, locale, build));
+    }
+    const over = [rows, 'if', branch.cond.trim()].join(SOH);
+    return standing(
+      ofGen(branch.gen, `${name}#if0`, over, locale, build),
+      ({ valuesOf, isColumn }) => ifBranchValues([branch], 0, valuesOf, isColumn),
+    );
   }
   if (!spec.switchSpec) return [];
   const { on, entries, fallback } = spec.switchSpec;
+  const branchFor = branchOf(spec.switchSpec);
+  const inBranch =
+    (k: number): StandsOn =>
+    ({ valuesOf }) => {
+      const values = valuesOf(on);
+      return values && { on, values: new Set(values.filter((value) => branchFor(value) === k)) };
+    };
   const taken = new Set<string>();
   const out: Source[] = [];
   entries.forEach((entry, k) => {
@@ -139,17 +332,19 @@ export function sourcesOf(spec: SequenceSpec, locale: string, build: Build): Sou
     const own = [...new Set(entry.keys)].filter((key) => !taken.has(key)).sort();
     for (const key of own) taken.add(key);
     const over = [rows, 'is', on, ...own].join(SOH);
-    if (own.length > 0)
-      out.push(...ofCase(entry.value, `${name}#sw${String(k)}`, over, locale, build));
+    if (own.length === 0) return;
+    const sources = ofCase(entry.value, `${name}#sw${String(k)}`, over, locale, build);
+    out.push(...standing(sources, inBranch(k)));
   });
   if (fallback) {
     const over = [rows, 'not', on, ...[...taken].sort()].join(SOH);
-    out.push(...ofCase(fallback, `${name}#swdef`, over, locale, build));
+    const sources = ofCase(fallback, `${name}#swdef`, over, locale, build);
+    out.push(...standing(sources, inBranch(entries.length)));
   }
   return out;
 }
 
-/** A case whose whole value is one generator or one mix. */
+/** A case whose whole value is one generator, one mix, or plain text. */
 function ofCase(
   spec: CaseSpec,
   streamId: string,
@@ -162,7 +357,11 @@ function ofCase(
   const id = `${streamId}#p${String(p)}`;
   if (part?.kind === 'gen') return ofGen(part.gen, id, rows, locale, build);
   if (part?.kind === 'mix') return ofMix(part.mixSpec, id, rows, build);
-  return [];
+  const text = unlessBlank(literalOf(spec, build.inject));
+  if (text === undefined) return [];
+  const weights = equalWeights(1);
+  const textOf = (): string => text;
+  return [{ streamId, rows, weights, textOf, crowd: () => 10, asked: false }];
 }
 
 function ofGen(

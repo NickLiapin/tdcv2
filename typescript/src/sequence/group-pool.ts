@@ -111,6 +111,7 @@ export function groupPoolAccess(
     regexMaxLength: options.regexMaxLength,
     dataSources: options.dataSources,
     packs: options.packs,
+    mostRows: rowPoolMaxMembers(spec, specs),
   };
   // A per-Day pool's members see the day and nothing else of the row: the rows of the group
   // differ in every other column, and the table is the group's, not one row's. That includes

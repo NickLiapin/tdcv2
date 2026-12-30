@@ -118,8 +118,8 @@ public static class RowPool
     /// otherwise.
     /// </summary>
     /// <remarks>
-    /// It only spaces out <c>_item_id</c>, so an overestimate costs gaps in the keys and nothing
-    /// else.
+    /// It spaces out <c>_item_id</c> and says how many rows a <c>&lt;distinct&gt;</c> of the pool is
+    /// dealt over at once, so an overestimate costs gaps in the keys and more work a row.
     /// </remarks>
     public static int MaxMembers(RowPoolSpec spec, IReadOnlyList<SequenceSpec> sequences)
     {

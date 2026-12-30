@@ -182,8 +182,8 @@ Details worth knowing:
   raises a clear error instead of looping forever.
 - **A member with one value keeps it.** A [`<switch>`](switch.mdx) whose cases are plain text gives
   the same value every time. The other members make way for it, wherever it is written.
-- **Two configs can't keep every share.** One text is asked for on more than 100% of the rows between
-  the members, or a member under `parent=` stands beside one without it. The values still differ in
+- **Two configs can't keep every share.** One text is asked for on more rows than there are, or a member
+  stands on rows that only the run can tell, such as `if="Age > 60"`. The values still differ in
   every row, and `check` warns with `TDC345`. See
   [When a share can't be kept](../guides/distinct.mdx#when-a-share-cant-be-kept).
 - **At the `<env>` level the group takes single-value sequences only** — a plain

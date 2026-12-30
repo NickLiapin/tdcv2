@@ -189,6 +189,25 @@ difiere. Junto a una lista, es él quien cede. Un miembro que solo puede dar un 
 [`<switch>`](../constructs/switch.mdx) con texto simple, lo conserva, y ceden los demás. No hace falta
 pensar en qué orden escribir los miembros.
 
+Lo mismo vale para un miembro que está solo en algunas filas:
+
+```xml
+<sequence name="Sex"><gen type="text" value="F,M" percent="60,40"/></sequence>
+<distinct>
+    <switch name="Known" on="Sex">
+        <case is="F"><data>Anemia</data></case>
+        <default><data>Gota</data></default>
+    </switch>
+    <sequence name="Suspected">
+        <gen type="text" value="Anemia,Gota,Asma" percent="20,30,50"/>
+    </sequence>
+</distinct>
+```
+
+En 1000 filas, `Known` es `Anemia` en las 600 filas de `F` y `Gota` en las otras 400. `Suspected` sigue
+teniendo 200 veces `Anemia`, 300 veces `Gota` y 500 veces `Asma`: cada `Anemia` está en una fila de `M`,
+y cada `Gota` en una fila de `F`.
+
 La salida para un `seed` dado no cambia. Es la misma en el motor en memoria y en streaming — vea
 [Salidas grandes](large-outputs.mdx).
 
@@ -239,11 +258,15 @@ En dos configuraciones una cuota se mueve. Los valores siguen siendo distintos e
 - **Un texto sin sitio.** Una fila solo puede llevar un texto una vez, así que las cuotas de un mismo
   texto pueden sumar como máximo 100% entre todos los miembros. Pida `Fiebre` en el 60% de las filas en
   un miembro y en el 50% en otro, y una fila de cada diez tendrá que romper una cuota. El miembro escrito
-  primero conserva la suya, y el otro se vuelve a extraer en esas filas.
-- **Miembros en filas distintas.** Un miembro con [`parent`](hierarchical-dependencies.mdx) o `if=` está
-  solo en algunas filas, así que no se reparte junto con uno que está en todas. Donde los dos coinciden,
-  uno se vuelve a extraer y su cuota se mueve. Dé a los dos el mismo `parent=` y ambos conservan sus
-  cuotas.
+  primero conserva la suya, y el otro se vuelve a extraer en esas filas. Las filas de una rama tienen el
+  mismo límite: en el ejemplo de arriba, `Suspected` puede llevar `Anemia` en el 40% de las filas como
+  máximo, porque `Known` la imprime en el otro 60%.
+- **Filas que solo se conocen durante la ejecución.** Las filas de un
+  [`parent=`](hierarchical-dependencies.mdx), un `if=` o un `<switch>` se conocen de antemano cuando
+  siguen los valores de una lista, como `Sex` arriba. Cuando siguen un número, una fecha o un patrón,
+  como en `if="Age > 60"`, no se conocen, y ese miembro se reparte aparte de los que están en otras filas.
+  Donde los dos coinciden, uno se vuelve a extraer y su cuota se mueve. Dé a los dos el mismo `parent=` o
+  `if=` y se reparten juntos.
 
 ### Con muy pocos valores falla de forma limpia
 

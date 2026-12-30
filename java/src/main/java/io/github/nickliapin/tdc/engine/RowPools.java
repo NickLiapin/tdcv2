@@ -61,7 +61,8 @@ final class RowPools {
       Predicate<String> keepsInstants,
       BiFunction<String, Integer, Long> instantAt,
       BiFunction<String, Integer, List<String>> itemsAt,
-      int row) {
+      int row,
+      int mostMembers) {
     Map<String, String> values = new LinkedHashMap<>();
     Map<String, Long> instants = new HashMap<>();
     Map<String, List<String>> lists = new HashMap<>();
@@ -82,7 +83,7 @@ final class RowPools {
         lists.put(name, items);
       }
     }
-    return new MemoryEngine.Outer(values, instants, lists);
+    return new MemoryEngine.Outer(values, instants, lists, mostMembers);
   }
 
   /** One row's table, kept whole so a reader never sees one row's number beside another's table. */
@@ -192,7 +193,8 @@ final class RowPools {
                 baseDir,
                 pools,
                 dates.kept(),
-                rowSeen(above, dates, valueAt, keepsInstants, instantAt, itemsAt, row));
+                rowSeen(
+                    above, dates, valueAt, keepsInstants, instantAt, itemsAt, row, maxMembers));
       } catch (Pool.UniqError e) {
         throw new RowPool.Error(
             "pool \"" + spec.name() + "\" on row " + (row + 1) + ": " + e.getMessage());

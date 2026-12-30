@@ -293,7 +293,7 @@ final class GroupPools {
                 pools,
                 dates.kept(),
                 RowPools.rowSeen(
-                    above, dates, valueAt, keepsInstants, seenDate, itemsAt, readRow));
+                    above, dates, valueAt, keepsInstants, seenDate, itemsAt, readRow, maxMembers));
       } catch (Pool.UniqError e) {
         throw new RowPool.Error(
             "pool \"" + spec.name() + "\" on row " + (readRow + 1) + ": " + e.getMessage());

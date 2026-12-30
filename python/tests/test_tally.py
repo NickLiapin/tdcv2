@@ -54,6 +54,11 @@ class TestADeckTalliedInRowOrder:
                 self.EXPECTED[i] if lane == card else None for lane in range(3)
             ]
 
+    def test_it_finds_the_row_of_a_number(self) -> None:
+        t = tally.deck_tally(self.DECK, 3, self.EACH)
+        for i, rank in enumerate(self.EXPECTED):
+            assert t.row_of(deck.category_at(self.DECK, i), rank or 0) == i
+
     def test_it_says_how_much_each_lane_holds_before_a_row(self) -> None:
         t = tally.deck_tally(self.DECK, 3, self.EACH)
         for n in (0, 1, 99, 100, 101, 250, 2500):

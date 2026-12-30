@@ -270,6 +270,8 @@ export interface SequenceBuildOptions {
   readonly packs?: PackRegistry | undefined;
   /** The decks a `<distinct>` deals together; the streaming builder works them out for itself. */
   readonly jointDecks?: JointDecks | undefined;
+  /** The most members this build can ever have, for a pool built again on every row. */
+  readonly mostRows?: number | undefined;
   /**
    * Config-level `<distinct>` groups: each inner array holds the names of
    * scalar sequences that must produce different values from each other
@@ -426,7 +428,12 @@ export function buildSequences(
       // One row built on its own is dealt by a draw, not from the column's deck.
       options.perRow === true && count === 1 ? undefined : options.seed,
       locale,
-      { packs: options.packs, dataSources: options.dataSources ?? {}, inject: options.inject },
+      {
+        packs: options.packs,
+        dataSources: options.dataSources ?? {},
+        inject: options.inject,
+        mostRows: options.mostRows,
+      },
     ),
     total,
     regexMaxLength: options.regexMaxLength,

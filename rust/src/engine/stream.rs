@@ -116,7 +116,7 @@ struct Quota {
     /// Needed by `distinct`, whose per-row draw comes off a `#dist` sub-stream of this id —
     /// the same one the in-memory engine uses, which is what makes the two agree.
     stream_id: String,
-    values: std::rc::Rc<[String]>,
+    values: Arc<Vec<String>>,
     /// The deck's integer weights, which a `distinct` row also draws by, exactly as the
     /// in-memory engine does.
     weights: Arc<[u64]>,
@@ -2866,7 +2866,7 @@ impl StreamEngine<'_> {
         &self,
         stream_id: &str,
         gen: &Gen,
-        values: Vec<String>,
+        values: Arc<Vec<String>>,
         weights: Arc<[u64]>,
         domain: Domain,
         repeat: Option<repeat::Spec>,
@@ -2893,7 +2893,7 @@ impl StreamEngine<'_> {
         };
         let quota = Quota {
             stream_id: stream_id.to_string(),
-            values: values.into(),
+            values,
             weights,
             deck: dealt,
             domain,
@@ -3002,7 +3002,10 @@ impl StreamEngine<'_> {
                 let weighted =
                     file::load_weighted(attrs, self.env.base_dir, self.env.packs.data_roots())?
                         .expect("weight= was just read from the same attributes");
-                return Ok(Some((weighted.values, Arc::from(weighted.weights))));
+                return Ok(Some((
+                    Arc::new(weighted.values),
+                    Arc::from(weighted.weights),
+                )));
             }
             if gen.attr("row").map(str::trim).unwrap_or("").is_empty()
                 && gen.attr("read").map(str::trim) != Some("quantile")
@@ -3013,7 +3016,7 @@ impl StreamEngine<'_> {
                         .ok()
                         .map(|values| {
                             let weights = deck::equal_weights(values.len());
-                            (values, weights)
+                            (Arc::new(values), weights)
                         }),
                 );
             }
@@ -3023,7 +3026,7 @@ impl StreamEngine<'_> {
             let values = memory::split_text(gen.attr_or("value", ""));
             let weights =
                 deck::percent_weights(attrs.get("percent").map(String::as_str), values.len())?;
-            return Ok(Some((values, weights)));
+            return Ok(Some((Arc::new(values), weights)));
         }
         Ok(None)
     }

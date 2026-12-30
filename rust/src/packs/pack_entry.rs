@@ -60,7 +60,7 @@ fn contents(layer: &PackLayer, address: &str, placed: Placed) -> Result<Entry, S
     } else {
         Entry {
             address: address.to_string(),
-            values: read.values,
+            values: Arc::new(read.values),
             ..Entry::default()
         }
     };
@@ -112,11 +112,13 @@ fn external(address: &str, path: &str, read: &PackFile) -> Result<Entry, String>
         .key("weight")
         .filter(|weight| !weight.trim().is_empty())
     {
-        None => entry.values = file::values_of(&content, &attrs, &source).map_err(explain)?,
+        None => {
+            entry.values = Arc::new(file::values_of(&content, &attrs, &source).map_err(explain)?);
+        }
         Some(weight) => {
             attrs.insert("weight".to_string(), weight.trim().to_string());
             let table = file::weighted_values_of(&content, &attrs, &source).map_err(explain)?;
-            entry.values = table.values;
+            entry.values = Arc::new(table.values);
             entry.percents = Some(table.percents);
             entry.weights = Some(Arc::from(table.weights));
         }
@@ -179,7 +181,7 @@ fn weighted(address: &str, path: &str, read: &PackFile) -> Result<Entry, String>
     let total: f64 = counts.iter().sum();
     Ok(Entry {
         address: address.to_string(),
-        values,
+        values: Arc::new(values),
         // Written exactly as the reference computes it: another order of these operations changes the
         // last bits of the double, which moves a bound a weighted pick compares against. The deck
         // deals the counts AS WRITTEN: a percent is a rounded quotient, and its integer form would

@@ -250,11 +250,11 @@
       "expected": [
         "p y [x]",
         "q z [y]",
-        "p z [y]",
+        "p z [x]",
         "p y [z]",
         "q y [z]",
         "q x [y]",
-        "q z [y]",
+        "q z [x]",
         "q y [z]"
       ]
     },

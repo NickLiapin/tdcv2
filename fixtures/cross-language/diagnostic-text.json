@@ -29769,20 +29769,52 @@
     ],
     "shares.json/distinct-shares-that-fit-exactly": [],
     "shares.json/distinct-lists-without-percent": [],
-    "shares.json/distinct-member-under-a-parent": [
+    "shares.json/distinct-member-on-the-rows-of-a-list": [],
+    "shares.json/distinct-member-in-a-switch-on-a-list": [],
+    "shares.json/distinct-member-on-rows-the-run-tells": [
       {
         "code": "TDC345",
-        "message": "\"A\" and \"B\" can both print \"b\", and \"B\" stands on some of the rows only: where they meet one is drawn again, so a share moves",
-        "hint": "Members that stand on the same rows are dealt together and keep their shares. Give the two the same parent= or if=, or lists with no text in common."
+        "message": "\"A\" and \"B\" can both print \"b\", and \"B\" stands on rows that only the run can tell: where they meet one is drawn again, so a share moves",
+        "hint": "Members are dealt together when they stand on the same rows, or when a plain list of values says which rows those are. Give the two the same parent= or if=, or lists with no text in common."
       }
     ],
-    "shares.json/distinct-member-in-a-switch": [
+    "shares.json/distinct-switch-on-rows-the-run-tells": [
       {
         "code": "TDC345",
-        "message": "\"B\" and \"A\" can both print \"b\", and \"A\" stands on some of the rows only: where they meet one is drawn again, so a share moves",
-        "hint": "Members that stand on the same rows are dealt together and keep their shares. Give the two the same parent= or if=, or lists with no text in common."
+        "message": "\"B\" and \"A\" can both print \"b\", and \"A\" stands on rows that only the run can tell: where they meet one is drawn again, so a share moves",
+        "hint": "Members are dealt together when they stand on the same rows, or when a plain list of values says which rows those are. Give the two the same parent= or if=, or lists with no text in common."
       }
     ],
+    "shares.json/distinct-member-on-the-rows-of-a-member": [
+      {
+        "code": "TDC345",
+        "message": "\"A\" and \"B\" can both print \"b\", and \"B\" stands on rows that only the run can tell: where they meet one is drawn again, so a share moves",
+        "hint": "Members are dealt together when they stand on the same rows, or when a plain list of values says which rows those are. Give the two the same parent= or if=, or lists with no text in common."
+      }
+    ],
+    "shares.json/distinct-member-on-the-rows-of-a-pack": [],
+    "shares.json/distinct-no-room-with-the-rows-of-a-list": [
+      {
+        "code": "TDC345",
+        "message": "the members of this <distinct> ask for \"a\" on 120% of the rows between them, so their shares cannot all be kept",
+        "hint": "Only one member of a row can hold a text, so its shares may add up to 100% at most. Lower one of them, or take the text out of one member."
+      }
+    ],
+    "shares.json/distinct-no-room-where-two-stand": [
+      {
+        "code": "TDC345",
+        "message": "where \"G\" is \"M\", the members of this <distinct> ask for \"a\" on 130% of the rows between them, so their shares cannot all be kept",
+        "hint": "Only one member of a row can hold a text, so its shares may add up to 100% at most. Lower one of them, or take the text out of one member."
+      }
+    ],
+    "shares.json/distinct-crowded-out-on-the-rows-of-a-list": [
+      {
+        "code": "TDC345",
+        "message": "where \"G\" is \"M\" or \"X\", the other members of this <distinct> leave \"A\" enough texts for 60% of the rows only, so a share moves",
+        "hint": "Every row needs a text for each member that no other member holds there. Give \"A\" more texts, or lower the shares of the others on those rows."
+      }
+    ],
+    "shares.json/distinct-room-made-elsewhere": [],
     "shares.json/distinct-members-on-the-same-rows": [],
     "silent-traps.json/no-seed": [
       {

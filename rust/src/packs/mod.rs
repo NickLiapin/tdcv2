@@ -43,7 +43,8 @@ use pack_reach::Sought;
 pub struct Entry {
     /// The address the file answers to, whichever way it was asked for.
     pub address: String,
-    pub values: Vec<String>,
+    /// Shared: a pool built again on every row lays them out every time.
+    pub values: Arc<Vec<String>>,
     /// The shares of a weighted pack, `None` for any other: kept for a weighted pick made one row at
     /// a time.
     pub percents: Option<Vec<f64>>,

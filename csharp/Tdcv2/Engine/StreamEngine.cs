@@ -951,7 +951,8 @@ public sealed partial class StreamEngine
         _joint = DistinctShares.JointDecksOf(
             _config,
             _config.EnvUniqGroups.SelectMany(group => group).ToHashSet(StringComparer.Ordinal),
-            gen => MemoryEngine.ListedValues(gen, OneRowCtx(_run, 0, "")));
+            gen => MemoryEngine.ListedValues(gen, OneRowCtx(_run, 0, "")),
+            long.MaxValue);
 
         for (int index = 0; index < _config.Sequences.Count; index++)
         {

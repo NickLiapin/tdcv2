@@ -142,18 +142,74 @@
       "expected": []
     },
     {
-      "name": "distinct-member-under-a-parent",
-      "demonstrates": "TDC345",
-      "description": "A is dealt over every row and B over some of them, so they are not dealt together.",
+      "name": "distinct-member-on-the-rows-of-a-list",
+      "demonstrates": "",
+      "description": "B stands on the rows where a plain list says M, and A is dealt around it.",
       "config": "<tdc><env count=\"100\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><distinct><sequence name=\"A\"><gen type=\"text\" value=\"a,b\" percent=\"50,50\"/></sequence><sequence name=\"B\" parent=\"G.M\"><gen type=\"text\" value=\"b,c\" percent=\"50,50\"/></sequence></distinct></env><block><line><data>x</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "distinct-member-in-a-switch-on-a-list",
+      "demonstrates": "",
+      "description": "A case of a switch on a plain list stands on rows the list tells, too.",
+      "config": "<tdc><env count=\"100\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><distinct><switch name=\"A\" on=\"G\"><case is=\"M\"><mix percent=\"50,50\"><case><data>a</data></case><case><data>b</data></case></mix></case><default><data>z</data></default></switch><sequence name=\"B\"><gen type=\"text\" value=\"c,b\"/></sequence></distinct></env><block><line><data>x</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "distinct-member-on-rows-the-run-tells",
+      "demonstrates": "TDC345",
+      "description": "Which rows a number falls on is known once it is drawn, so B is dealt on its own.",
+      "config": "<tdc><env count=\"100\" seed=\"s\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"1..2\"/></sequence><distinct><sequence name=\"A\"><gen type=\"text\" value=\"a,b\" percent=\"50,50\"/></sequence><sequence name=\"B\" parent=\"N.1\"><gen type=\"text\" value=\"b,c\" percent=\"50,50\"/></sequence></distinct></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["warning TDC345 1:105"]
+    },
+    {
+      "name": "distinct-switch-on-rows-the-run-tells",
+      "demonstrates": "TDC345",
+      "description": "A list with missing= does not print on every row what it was dealt. The switch may be written first.",
+      "config": "<tdc><env count=\"100\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\" missing=\"0.1\"/></sequence><distinct><switch name=\"A\" on=\"G\"><case is=\"M\"><mix percent=\"50,50\"><case><data>a</data></case><case><data>b</data></case></mix></case><default><data>z</data></default></switch><sequence name=\"B\"><gen type=\"text\" value=\"c,b\"/></sequence></distinct></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["warning TDC345 1:116"]
+    },
+    {
+      "name": "distinct-member-on-the-rows-of-a-member",
+      "demonstrates": "TDC345",
+      "description": "G is a member of a <distinct> itself: its finished values are not the ones its deck dealt.",
+      "config": "<tdc><env count=\"100\" seed=\"s\" local=\"en\"><distinct><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><sequence name=\"H\"><gen type=\"text\" value=\"M,X\"/></sequence></distinct><distinct><sequence name=\"A\"><gen type=\"text\" value=\"a,b\" percent=\"50,50\"/></sequence><sequence name=\"B\" parent=\"G.M\"><gen type=\"text\" value=\"b,c\" percent=\"50,50\"/></sequence></distinct></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["warning TDC345 1:183"]
+    },
+    {
+      "name": "distinct-member-on-the-rows-of-a-pack",
+      "demonstrates": "",
+      "description": "check does not open a pack, so it says nothing of a member that stands on one.",
+      "config": "<tdc><env count=\"100\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"template\" value=\"person.gender\"/></sequence><distinct><sequence name=\"A\"><gen type=\"text\" value=\"a,b\" percent=\"50,50\"/></sequence><sequence name=\"B\" parent=\"G.Male\"><gen type=\"text\" value=\"b,c\" percent=\"50,50\"/></sequence></distinct></env><block><line><data>x</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "distinct-no-room-with-the-rows-of-a-list",
+      "demonstrates": "TDC345",
+      "description": "a on 70 percent of all the rows, and on the half where G is M besides.",
+      "config": "<tdc><env count=\"100\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><distinct><sequence name=\"A\"><gen type=\"text\" value=\"a,b,c\" percent=\"70,20,10\"/></sequence><switch name=\"B\" on=\"G\"><case is=\"M\"><data>a</data></case><case is=\"F\"><data>z</data></case></switch></distinct></env><block><line><data>x</data></line></block></tdc>",
       "expected": ["warning TDC345 1:102"]
     },
     {
-      "name": "distinct-member-in-a-switch",
+      "name": "distinct-no-room-where-two-stand",
       "demonstrates": "TDC345",
-      "description": "A case of a switch stands on some of the rows too, and may be written first.",
-      "config": "<tdc><env count=\"100\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><distinct><switch name=\"A\" on=\"G\"><case is=\"M\"><mix percent=\"50,50\"><case><data>a</data></case><case><data>b</data></case></mix></case><default><data>z</data></default></switch><sequence name=\"B\"><gen type=\"text\" value=\"c,b\"/></sequence></distinct></env><block><line><data>x</data></line></block></tdc>",
+      "description": "B and C ask for a on 60 + 70 percent of the rows where G is M. Over all of them there would be room.",
+      "config": "<tdc><env count=\"100\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><distinct><sequence name=\"A\"><gen type=\"text\" value=\"x,y\" percent=\"50,50\"/></sequence><sequence name=\"B\" parent=\"G.M\"><gen type=\"text\" value=\"a,b\" percent=\"60,40\"/></sequence><sequence name=\"C\"><gen type=\"text\" value=\"a,c\" percent=\"70,30\" if=\"G == 'M'\"/></sequence></distinct></env><block><line><data>x</data></line></block></tdc>",
       "expected": ["warning TDC345 1:102"]
+    },
+    {
+      "name": "distinct-crowded-out-on-the-rows-of-a-list",
+      "demonstrates": "TDC345",
+      "description": "Where G is M or X, B and C hold a and b on every row. A has c left for them, on 40 percent of the rows, and those rows are two thirds.",
+      "config": "<tdc><env count=\"100\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F,X\"/></sequence><distinct><sequence name=\"A\"><gen type=\"text\" value=\"a,b,c\" percent=\"30,30,40\"/></sequence><switch name=\"B\" on=\"G\"><case is=\"F\"><data>y</data></case><default><data>a</data></default></switch><switch name=\"C\" on=\"G\"><case is=\"F\"><data>z</data></case><default><data>b</data></default></switch></distinct></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["warning TDC345 1:104"]
+    },
+    {
+      "name": "distinct-room-made-elsewhere",
+      "demonstrates": "",
+      "description": "a fills the rows where G is M. A prints its own a on the others, and there are just enough.",
+      "config": "<tdc><env count=\"100\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence><distinct><sequence name=\"A\"><gen type=\"text\" value=\"a,b\" percent=\"50,50\"/></sequence><switch name=\"B\" on=\"G\"><case is=\"M\"><data>a</data></case><case is=\"F\"><data>z</data></case></switch></distinct></env><block><line><data>x</data></line></block></tdc>",
+      "expected": []
     },
     {
       "name": "distinct-members-on-the-same-rows",

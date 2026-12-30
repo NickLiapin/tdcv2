@@ -403,13 +403,15 @@ def build_pool_table(
     tables: dict[str, pool_mod.PoolTable],
     measured: Collection[str],
     outer: row_pool_mod.RowColumns | None = None,
+    most_rows: int | None = None,
 ) -> pool_mod.PoolTable:
     """One pool's table: ``count`` members of ``pool`` built from ``seed``.
 
     Shared by the run-wide pools above and by a per-row pool, which calls it once per row with
     that row's size, a seed keyed by the row, and the row's own columns as ``outer`` — so the two
     kinds of pool cannot drift apart in what a member may hold. ``measured`` names the fields
-    somebody outside measures a date from.
+    somebody outside measures a date from. ``most_rows`` is the most members a pool built again on
+    every row can have.
     """
     if count < 1:
         return pool_mod.PoolTable(pool.name, 0, [], {})
@@ -437,6 +439,7 @@ def build_pool_table(
         lists=items,
         instants=dates,
         measured_outside=measured,
+        most_rows=most_rows,
     )
     fields: list[str] = []
     columns: dict[str, list[str]] = {}
@@ -528,13 +531,24 @@ def row_pool_access(
 
     dates = instants_mod.row_pool_dates(spec, config.sequences)
 
+    max_members = row_pool_mod.row_pool_max_members(spec, config.sequences)
+
     def build_one(pool, size: int, seed: str, outer) -> pool_mod.PoolTable:
         return build_pool_table(
-            pool, size, seed, config, packs, now_millis, base_dir, tables, dates.kept, outer
+            pool,
+            size,
+            seed,
+            config,
+            packs,
+            now_millis,
+            base_dir,
+            tables,
+            dates.kept,
+            outer,
+            max_members,
         )
 
     above = [name for name in declared if not name.startswith("_")]
-    max_members = row_pool_mod.row_pool_max_members(spec, config.sequences)
     fields = row_pool_mod.row_pool_fields(spec, tables)
     list_fields = row_pool_mod.row_pool_list_fields(spec, tables)
     if spec.lifetime is not None:
@@ -934,6 +948,7 @@ def _build_columns(
     instants: dict[str, list[Instant]] | None = None,
     measured_outside: Collection[str] = (),
     body: pack_generator.Build | None = None,
+    most_rows: int | None = None,
 ) -> dict[str, list[str | None]]:
     """Every column materialized.
 
@@ -947,7 +962,8 @@ def _build_columns(
     filled for the caller: the list columns' elements, the per-row pools an ``each`` walks, and
     the dates of the columns measured from — here or, for a pool's fields, by somebody outside it
     (``measured_outside``). ``body`` makes this the build of a pack generator's body, or of some of
-    its sequences.
+    its sequences. ``most_rows`` is the most rows such a build can have, for a pool built again on
+    every row.
     """
     lists = {} if lists is None else lists
     row_pools = {} if row_pools is None else row_pools
@@ -1019,6 +1035,7 @@ def _build_columns(
             config.seed,
             config.inject,
             distinct_shares.lists_of(run),
+            most_rows,
         )
 
     # Pools first, and off a DERIVED seed. A pool must be invisible to every column it does not

@@ -2746,7 +2746,7 @@
       },
       "argv": ["{dir}/a.tdc", "--jobs", "2"],
       "exit": 0,
-      "stdout": "q c b\nq b a\nq c b\np a b\nq b c\np a b\np a b\np a c\n"
+      "stdout": "q c a\nq b a\nq c b\np a b\nq b c\np a c\np a c\np a b\n"
     },
     {
       "name": "check names the engine that builds a unique counter",

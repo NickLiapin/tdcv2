@@ -187,6 +187,25 @@ differs. Beside a list, it is the one that gives way. A member that can print on
 [`<switch>`](../constructs/switch.mdx) branch with plain text, keeps it, and the others make way. You
 don't have to think about the order in which you write the members.
 
+The same goes for a member that stands on some of the rows only:
+
+```xml
+<sequence name="Sex"><gen type="text" value="F,M" percent="60,40"/></sequence>
+<distinct>
+    <switch name="Known" on="Sex">
+        <case is="F"><data>Anemia</data></case>
+        <default><data>Gout</data></default>
+    </switch>
+    <sequence name="Suspected">
+        <gen type="text" value="Anemia,Gout,Asthma" percent="20,30,50"/>
+    </sequence>
+</distinct>
+```
+
+Over 1,000 rows `Known` is `Anemia` on the 600 rows of `F` and `Gout` on the other 400. `Suspected` still
+holds 200 `Anemia`, 300 `Gout`, and 500 `Asthma`: every `Anemia` stands on a row of `M`, and every `Gout`
+on a row of `F`.
+
 The output for a given `seed` doesn't change. It is the same in the in-memory engine and in streaming
 mode — see [Large outputs](large-outputs.mdx).
 
@@ -238,11 +257,13 @@ In two configs a share moves. The values still differ in every row, and
 - **A text with no room.** A row can hold a text once, so between the members the shares of one text may
   add up to 100%. Ask for `Fever` on 60% of the rows in one member and on 50% in another, and one row in
   ten has to break a share. The member written first keeps its own, and the other one is drawn again on
-  those rows.
-- **Members on different rows.** A member with [`parent`](hierarchical-dependencies.mdx) or `if=` stands
-  on some of the rows only, so it isn't dealt together with a member that stands on all of them. Where
-  the two meet, one is drawn again, and its share moves. Give both the same `parent=`, and both keep
-  their shares.
+  those rows. The rows of one branch have the same limit: in the example above, `Suspected` can hold
+  `Anemia` on 40% of the rows at most, because `Known` prints it on the other 60%.
+- **Rows that only the run can tell.** The rows of a [`parent=`](hierarchical-dependencies.mdx), an `if=`,
+  or a `<switch>` are known in advance when they follow the values of a list, like `Sex` above. When they
+  follow a number, a date, or a pattern, such as `if="Age > 60"`, they aren't, and that member is dealt
+  apart from the ones on other rows. Where the two meet, one is drawn again, and its share moves. Give
+  both the same `parent=` or `if=`, and they are dealt together.
 
 ### Too few values fails cleanly
 

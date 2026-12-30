@@ -47,6 +47,12 @@ impl<'a> Asked<'a> {
         self.tally.before(idx, &card).expect("a deck never fails")
     }
 
+    fn row_of(&self, lane: usize, held: u64) -> u64 {
+        let card = |i: u64| Ok::<i32, Infallible>(self.deck.category_at(i) as i32);
+        let row = self.tally.row_of(lane, held, &card);
+        row.expect("a deck never fails")
+    }
+
     fn totals(&self, idx: u64) -> Vec<u64> {
         let card = |i: u64| Ok::<i32, Infallible>(self.deck.category_at(i) as i32);
         self.tally.totals(idx, &card).expect("a deck never fails")
@@ -60,6 +66,16 @@ fn a_values_rows_are_numbered_in_the_order_of_the_rows() {
     let asked = Asked::new(&deck, 3, &[0, 1, 2], None);
     let got: Vec<Option<u64>> = (0..2500).map(|i| asked.before(i)).collect();
     assert_eq!(got, want);
+}
+
+#[test]
+fn it_finds_the_row_of_a_number() {
+    let deck = deck(&[37, 41, 22]);
+    let want = counted(&deck, 2500, &[0, 1, 2]);
+    let asked = Asked::new(&deck, 3, &[0, 1, 2], None);
+    for (i, rank) in (0..).zip(want) {
+        assert_eq!(asked.row_of(deck.category_at(i), rank.unwrap()), i);
+    }
 }
 
 #[test]

@@ -373,6 +373,7 @@ impl Access {
                 &self.tables,
                 Some(&outer),
                 &self.dates,
+                Some(self.max_members),
             )
         };
         let table = match built {

@@ -139,8 +139,9 @@ def row_pool_max_members(spec: RowPoolSpec, sequences: list[SequenceSpec]) -> in
     """The most members a row can get.
 
     The fixed count, the top of the range, or — sized by a column — the top of that column's
-    number range when its generator says one, and the limit otherwise. It only spaces out
-    ``_item_id``, so an overestimate costs gaps in the keys and nothing else.
+    number range when its generator says one, and the limit otherwise. It spaces out ``_item_id``
+    and says how many rows a ``<distinct>`` of the pool is dealt over at once, so an overestimate
+    costs gaps in the keys and more work a row.
     """
     count = spec.count
     if count is None:

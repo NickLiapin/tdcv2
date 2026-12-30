@@ -381,7 +381,7 @@ fn pool_of(name: &str, gen: &Gen, env: &Env) -> EngineResult<Pool> {
             return not_a_list(name, path);
         }
         let weights = entry.percents.clone();
-        return Ok(merge_duplicates(entry.values.clone(), weights));
+        return Ok(merge_duplicates(entry.values.to_vec(), weights));
     }
     if gen.gen_type == "file" && gen.attr_or("row", "").trim().is_empty() {
         let roots = env.packs.data_roots();

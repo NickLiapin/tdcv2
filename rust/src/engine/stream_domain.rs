@@ -441,7 +441,7 @@ impl LaidDeck {
 #[derive(Clone, Debug)]
 pub(super) struct ParentCapable {
     /// The list's values, in order.
-    pub values: Rc<[String]>,
+    pub values: Arc<Vec<String>>,
     /// Every row of the run prints exactly the value it was dealt — no `missing=`, `anomaly=`,
     /// `mask=` or `case=`, no parent of its own — so a question about the printed cell is a
     /// question about the list.
@@ -452,7 +452,12 @@ pub(super) struct ParentCapable {
 }
 
 impl ParentCapable {
-    pub fn new(deck: Rc<LaidDeck>, over: Domain, values: Rc<[String]>, unmodified: bool) -> Self {
+    pub fn new(
+        deck: Rc<LaidDeck>,
+        over: Domain,
+        values: Arc<Vec<String>>,
+        unmodified: bool,
+    ) -> Self {
         Self {
             values,
             plain: unmodified && over.is_full(),

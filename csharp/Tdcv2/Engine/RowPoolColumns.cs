@@ -187,7 +187,7 @@ internal static class RowPoolColumns
         {
             return MemoryEngine.BuildPoolTable(
                 spec.Body, size, tableSeed, ctx, pools, dates.Kept, outer, outerInstants,
-                outerLists);
+                outerLists, RowPool.MaxMembers(spec, ctx.Config.Sequences));
         }
         catch (PoolUniqException e)
         {

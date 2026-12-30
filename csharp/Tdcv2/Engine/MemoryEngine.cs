@@ -114,7 +114,10 @@ public static class MemoryEngine
         IReadOnlyList<int>? Rows = null,
         // The decks this build's `<distinct>` groups were dealt together. A layout on one of their
         // streams is dealt from the deck here (DistinctShares).
-        JointDecks? Joint = null)
+        JointDecks? Joint = null,
+        // The most rows this build can ever have, when it is a pool's built again on every row; null
+        // when a longer run may follow.
+        int? MostRows = null)
     {
         /// <summary>The row of the run behind position <paramref name="i"/> of this build.</summary>
         /// <remarks>
@@ -486,7 +489,7 @@ public static class MemoryEngine
             // Declaration order is the whole cycle check: a pool sees only the pools above it.
             tables[spec.Name] = BuildPoolTable(
                 spec, spec.Count, Pool.PoolSeed(ctx.Config.Seed, spec.Name), ctx, tables,
-                measured[spec.Name], null, null, null);
+                measured[spec.Name], null, null, null, null);
         }
 
         return tables;
@@ -499,7 +502,8 @@ public static class MemoryEngine
     /// Shared by the run-wide pools above and by a per-row pool, which calls it once per row with
     /// that row's size, a seed keyed by the row and the row's own columns as
     /// <paramref name="outer"/> — so the two kinds of pool cannot drift apart in what a member
-    /// may hold. <paramref name="measured"/> names the fields somebody outside measures a date from.
+    /// may hold. <paramref name="measured"/> names the fields somebody outside measures a date from,
+    /// and <paramref name="mostMembers"/> says how many members the pool can have on any row.
     /// </remarks>
     internal static PoolTable BuildPoolTable(
         PoolSpec spec,
@@ -510,7 +514,8 @@ public static class MemoryEngine
         IReadOnlySet<string> measured,
         IReadOnlyDictionary<string, string[]>? outer,
         IReadOnlyDictionary<string, long?[]>? outerInstants,
-        IReadOnlyDictionary<string, Func<int, IReadOnlyList<string>>>? outerLists)
+        IReadOnlyDictionary<string, Func<int, IReadOnlyList<string>>>? outerLists,
+        int? mostMembers)
     {
         if (count < 1)
         {
@@ -544,7 +549,8 @@ public static class MemoryEngine
                 Measured: measured,
                 Outer: outer,
                 OuterInstants: outerInstants,
-                OuterLists: outerLists),
+                OuterLists: outerLists,
+                MostRows: mostMembers),
             pools);
 
         var fields = new List<string>();
@@ -1291,7 +1297,8 @@ public static class MemoryEngine
             Joint = ctx.OneRow && count == 1
                 ? null
                 : DistinctShares.JointDecksOf(
-                    config, uniqMembers, gen => ListedValues(gen, listing)),
+                    config, uniqMembers, gen => ListedValues(gen, listing),
+                    ctx.MostRows ?? long.MaxValue),
         };
         Ctx baseCtx = ctx;
 

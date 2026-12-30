@@ -217,6 +217,29 @@ impl Tally {
         Ok(out)
     }
 
+    /// The row for which [`Tally::before`] answers `held` in this lane. For the rows of a deck whose
+    /// cards add 1 each.
+    pub fn row_of<E, F>(&self, lane: usize, held: u64, card_at: &F) -> Result<u64, E>
+    where
+        F: Fn(u64) -> Result<i32, E>,
+    {
+        let window = self.window.as_ref().filter(|window| window.adds[lane] > 0);
+        let Some(Window { rows, adds }) = window else {
+            return Ok(0);
+        };
+        let mut low = held / adds[lane] * rows;
+        let mut high = low + rows - 1;
+        while low < high {
+            let mid = low + (high - low) / 2;
+            if self.totals(mid + 1, card_at)?[lane] > held {
+                high = mid;
+            } else {
+                low = mid + 1;
+            }
+        }
+        Ok(low)
+    }
+
     /// The lane a card counts in.
     fn lane(&self, card: i32) -> Option<usize> {
         let card = usize::try_from(card).ok()?;

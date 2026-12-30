@@ -130,6 +130,30 @@ internal sealed class Tally
     /// <summary>What each lane holds before row <paramref name="idx"/> — over the rows above it.</summary>
     internal long[] Totals(long idx) => Mine().Totals(idx);
 
+    /// <summary>
+    /// The row for which <see cref="Before"/> answers <paramref name="held"/> in this lane. For the
+    /// rows of a deck whose cards add 1 each.
+    /// </summary>
+    internal long RowOf(int lane, long held)
+    {
+        long low = held / _adds![lane] * _rows;
+        long high = low + _rows - 1;
+        while (low < high)
+        {
+            long mid = low + ((high - low) / 2);
+            if (Totals(mid + 1)[lane] > held)
+            {
+                high = mid;
+            }
+            else
+            {
+                low = mid + 1;
+            }
+        }
+
+        return low;
+    }
+
     private Walk Mine()
     {
         Place? first = Volatile.Read(ref _first);

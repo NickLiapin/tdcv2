@@ -934,7 +934,7 @@ impl Validator {
             self.check_uniq_groups_fit(document, env);
             let inject = env.attr_value("inject").unwrap_or(DEFAULT_INJECT);
             for found in distinct_shares::check(env, inject) {
-                self.warn("TDC345", found.message, found.hint, found.group.pos);
+                self.warn("TDC345", found.message, &found.hint, found.group.pos);
             }
         }
     }

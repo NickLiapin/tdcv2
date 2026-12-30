@@ -59,6 +59,17 @@ class TallyTest {
   }
 
   @Test
+  @DisplayName("the row of a number is found")
+  void rowOfNumber() {
+    Deck deck = smallDeck();
+    long[] expected = counted(deck, 2500, OWN_LANES);
+    Tally tally = Tally.of(deck, 3, OWN_LANES);
+    for (int i = 0; i < 2500; i++) {
+      assertEquals(i, tally.rowOf(deck.categoryAt(i), expected[i]));
+    }
+  }
+
+  @Test
   @DisplayName("several values count as one lane, and a card in no lane is left out")
   void sharedLane() {
     Deck deck = smallDeck();

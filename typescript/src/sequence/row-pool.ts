@@ -197,7 +197,8 @@ export function rowPoolListFields(spec: RowPoolSpec, pools: PoolTables): Set<str
 /**
  * The most members a row can get: the fixed count, the top of the range, or — sized by a column
  * — the top of that column's number range when its generator says one, and the limit otherwise.
- * It only spaces out `_item_id`, so an overestimate costs gaps in the keys and nothing else.
+ * It spaces out `_item_id` and says how many rows a `<distinct>` of the pool is dealt over at once,
+ * so an overestimate costs gaps in the keys and more work a row.
  */
 export function rowPoolMaxMembers(spec: RowPoolSpec, specs: readonly SequenceSpec[]): number {
   const count = spec.countSpec;
@@ -236,6 +237,7 @@ export function rowPoolAccess(
     regexMaxLength: options.regexMaxLength,
     dataSources: options.dataSources,
     packs: options.packs,
+    mostRows: rowPoolMaxMembers(spec, specs),
   };
   let cachedRow = -1;
   let cached: PoolTable | undefined;

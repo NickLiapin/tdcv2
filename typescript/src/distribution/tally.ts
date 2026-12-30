@@ -112,6 +112,22 @@ export class Tally {
     return out;
   }
 
+  /**
+   * The row for which `before` answers `held` in this lane. For a source with a window whose cards
+   * add 1 each.
+   */
+  rowOf(lane: number, held: number): number {
+    const window = Math.floor(held / (this.source.window?.adds[lane] ?? 1));
+    let low = window * this.rows;
+    let high = low + this.rows - 1;
+    while (low < high) {
+      const mid = low + Math.floor((high - low) / 2);
+      if ((this.totals(mid + 1)[lane] ?? 0) > held) high = mid;
+      else low = mid + 1;
+    }
+    return low;
+  }
+
   private laneOf(card: number): number {
     if (card < 0) return -1;
     return this.source.laneOf ? this.source.laneOf(card) : card;

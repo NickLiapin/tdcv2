@@ -8,7 +8,13 @@ import {
   maskWeights,
   type Deck,
 } from '../../src/distribution/deck.js';
-import { crowdOf, dealTogether } from '../../src/distribution/joint-deal.js';
+import {
+  crowdOf,
+  dealTogether,
+  type JointDeck,
+  type Standing,
+} from '../../src/distribution/joint-deal.js';
+import { deckTally } from '../../src/distribution/tally.js';
 import { permuteKey } from '../../src/prng/permute.js';
 
 interface List {
@@ -26,15 +32,17 @@ const list = (values: string, percent?: string): List => {
 /** The lists dealt together; `asked` hears of every card whose text was looked at. */
 function decksOf(lists: readonly List[], seed: string, asked?: () => void): Deck[] {
   return dealTogether(
-    lists.map(({ values, weights }, m) => ({
-      deck: deckOf(weights, permuteKey(seed, `M${String(m)}`)),
-      textOf: (card: number): string | undefined => {
-        asked?.();
-        return values[card];
+    lists.map(({ values, weights }, m) => [
+      {
+        deck: deckOf(weights, permuteKey(seed, `M${String(m)}`)),
+        textOf: (card: number): string | undefined => {
+          asked?.();
+          return values[card];
+        },
+        crowd: crowdOf(deckShape(weights), (card) => values[card]),
       },
-      crowd: crowdOf(deckShape(weights), (card) => values[card]),
-    })),
-  );
+    ]),
+  ).flat();
 }
 
 /** The rows several lists are dealt together over, a text a member. */
@@ -163,6 +171,153 @@ describe('decks dealt together', () => {
           );
         }
       });
+    }
+  });
+});
+
+describe('decks on some of the rows', () => {
+  const K = list('M,F', '40,60');
+  const kDeck = deckOf(K.weights, permuteKey('joint', 'K'));
+  /** The rows where K is `value`. */
+  const where = (value: string): Standing => {
+    const rows = deckTally(kDeck, 1, (card) => (K.values[card] === value ? 0 : -1));
+    return {
+      placeOf: (idx) => rows.before(idx),
+      rowOf: (place) => rows.rowOf(0, place),
+      window: kDeck.W,
+    };
+  };
+  const deckFrom = ({ values, weights }: List, name: string, stands?: Standing): JointDeck => ({
+    deck: deckOf(weights, permuteKey('joint', name)),
+    textOf: (card) => values[card],
+    crowd: crowdOf(deckShape(weights), (card) => values[card]),
+    stands,
+  });
+
+  /** The rows of members that are a list each, or a list for M and one for F; blank where none is. */
+  const rowsOf = (
+    members: readonly (List | { M?: List; F?: List })[],
+    count: number,
+  ): { rows: (string | undefined)[][]; decks: Deck[][] } => {
+    const lists = members.map((one) =>
+      'values' in one
+        ? [{ list: one, stands: undefined }]
+        : [
+            ...(one.M ? [{ list: one.M, stands: where('M') }] : []),
+            ...(one.F ? [{ list: one.F, stands: where('F') }] : []),
+          ],
+    );
+    const decks = dealTogether(
+      lists.map((side, m) =>
+        side.map((one, d) => deckFrom(one.list, `${String(m)}#${String(d)}`, one.stands)),
+      ),
+    );
+    const rows = Array.from({ length: count }, (_, row) =>
+      lists.map((side, m) => {
+        for (const [d, one] of side.entries()) {
+          const place = one.stands ? one.stands.placeOf(row) : row;
+          const deck = decks[m]?.[d];
+          if (place !== undefined && deck) return one.list.values[categoryAt(deck, place)];
+        }
+        return undefined;
+      }),
+    );
+    return { rows, decks };
+  };
+
+  const texts = (rows: readonly (readonly (string | undefined)[])[], m: number): string[] =>
+    rows.flatMap((row) => row[m] ?? []);
+  const clashes = (rows: readonly (readonly (string | undefined)[])[]): number =>
+    rows.filter((row) => {
+      const held = row.filter((text) => text !== undefined);
+      return new Set(held).size < held.length;
+    }).length;
+
+  it('keep their shares, and so does the deck on every row beside them', () => {
+    const { rows } = rowsOf([HALF, { M: HALF, F: list('c,d', '50,50') }], 1000);
+    expect(clashes(rows)).toBe(0);
+    expect(tally(texts(rows, 0))).toEqual({ a: 500, b: 300, c: 200 });
+    const [atM, atF] = ['M', 'F'].map((value) =>
+      rows.filter((_, row) => K.values[categoryAt(kDeck, row)] === value),
+    );
+    expect(tally(texts(atM ?? [], 1))).toEqual({ a: 200, b: 120, c: 80 });
+    expect(tally(texts(atF ?? [], 1))).toEqual({ c: 300, d: 300 });
+  });
+
+  it('get a text that fills their rows taken off the deck on every row', () => {
+    // c stands on 60 + 40 percent of the M rows, so the first deck prints none there.
+    const { rows } = rowsOf(
+      [
+        list('c,a,b', '40,40,20'),
+        { M: list('c,b', '60,40') },
+        { M: list('a,b,c,d', '10,10,40,40'), F: list('d,b,a,c', '40,30,20,10') },
+      ],
+      1000,
+    );
+    expect(clashes(rows)).toBe(0);
+    expect(tally(texts(rows, 0))).toEqual({ a: 400, b: 200, c: 400 });
+    expect(tally(texts(rows, 1))).toEqual({ b: 160, c: 240 });
+    expect(tally(texts(rows, 2))).toEqual({ a: 160, b: 220, c: 220, d: 400 });
+  });
+
+  it('are read the same whichever row or place is asked for first', () => {
+    const members = [HALF, { M: HALF, F: list('c,d', '50,50') }];
+    const { decks } = rowsOf(members, 0);
+    const again = rowsOf(members, 0).decks;
+    const places = Array.from({ length: 2500 }, (_, k) => k);
+    const asked = places.filter((k) => k % 13 === 0);
+    const flat = decks.flat();
+    const inOrder = flat.map((deck) => places.map((place) => categoryAt(deck, place)));
+    again.flat().forEach((deck, d) => {
+      for (const k of asked) {
+        const place = (k * 1601) % 2500;
+        expect(categoryAt(deck, place)).toBe(inOrder[d]?.[place]);
+      }
+    });
+  });
+
+  it('keep the cards they were dealt where another column counts them', () => {
+    const own = deckFrom(HALF, 'B', where('M'));
+    const [, side] = dealTogether([[deckFrom(HALF, 'A')], [{ ...own, still: true }]]);
+    for (let place = 0; place < 800; place++) {
+      expect(side?.[0] && categoryAt(side[0], place)).toBe(categoryAt(own.deck, place));
+    }
+  });
+
+  it('stop looking where no arrangement exists', () => {
+    // Every M row holds a and b already, and the first deck has nothing else to print.
+    let asked = 0;
+    const counted = (): Standing => {
+      const { placeOf, rowOf, window } = where('M');
+      return { placeOf: (idx) => ((asked += 1), placeOf(idx)), rowOf, window };
+    };
+    const [first] = dealTogether([
+      [deckFrom(list('a,b', '50,50'), 'A')],
+      [deckFrom(list('a,b', '50,50'), 'B', counted())],
+      [deckFrom(list('b,a', '50,50'), 'C', counted())],
+    ]);
+    const dealt = Array.from({ length: 1000 }, (_, row) =>
+      first?.[0] ? categoryAt(first[0], row) : 0,
+    );
+    expect(dealt.filter((card) => card === 0)).toHaveLength(500);
+    expect(asked).toBe(2000);
+  });
+
+  it('are worked out ten or a hundred rows at a time when no more are ever read', () => {
+    for (const [most, rows] of [
+      [3, 10],
+      [12, 100],
+      [101, 1000],
+    ] as const) {
+      const asked: number[] = [];
+      const own = where('M');
+      const placeOf = (idx: number): number | undefined => (asked.push(idx), own.placeOf(idx));
+      const [first] = dealTogether(
+        [[deckFrom(HALF, 'A')], [deckFrom(HALF, 'B', { ...own, placeOf })]],
+        most,
+      );
+      if (first?.[0]) categoryAt(first[0], 0);
+      expect(asked).toHaveLength(rows);
     }
   });
 });

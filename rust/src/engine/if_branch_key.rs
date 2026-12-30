@@ -7,6 +7,7 @@
 //! one. Both give the same numbers; only the cost differs.
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use crate::expr::{self, evaluate, Expr};
 use crate::model::Branch;
@@ -33,7 +34,7 @@ pub struct BranchValues {
 pub fn if_branch_values(
     branches: &[Branch],
     k: usize,
-    values_of: impl Fn(&str) -> Option<Vec<String>>,
+    values_of: impl Fn(&str) -> Option<Arc<Vec<String>>>,
     is_column: impl Fn(&str) -> bool,
 ) -> Option<BranchValues> {
     // A built-in (`_count`, `_first` …) changes from row to row like any column.
@@ -52,11 +53,9 @@ pub fn if_branch_values(
     let on = on?;
 
     let mut values = BTreeSet::new();
-    for value in BTreeSet::from_iter(values_of(&on)?) {
-        let scope = OneColumn {
-            column: &on,
-            value: &value,
-        };
+    let listed = values_of(&on)?;
+    for value in listed.iter().collect::<BTreeSet<_>>() {
+        let scope = OneColumn { column: &on, value };
         let mut winner = None;
         for (j, branch) in branches.iter().enumerate().take(k + 1) {
             let holds = match &branch.if_expr {
@@ -71,7 +70,7 @@ pub fn if_branch_values(
             }
         }
         if winner == Some(k) {
-            values.insert(value);
+            values.insert(value.clone());
         }
     }
     Some(BranchValues { on, values })
@@ -159,10 +158,11 @@ mod tests {
 
     /// The branch's subject and values, written `G: M|F`.
     fn taken(conds: &[Option<&str>], k: usize, columns: &[&str]) -> Option<String> {
+        let listed = |list: &str| Arc::new(list.split(',').map(str::to_string).collect());
         let values = |name: &str| match name {
-            "G" => Some(vec!["M".to_string(), "F".to_string()]),
-            "X" => Some(vec!["a".into(), "b".into(), "c".into()]),
-            "T" => Some(vec!["a".into(), "a".into(), "b".into()]),
+            "G" => Some(listed("M,F")),
+            "X" => Some(listed("a,b,c")),
+            "T" => Some(listed("a,a,b")),
             _ => None,
         };
         if_branch_values(&branches(conds), k, values, |n| columns.contains(&n)).map(|taken| {
