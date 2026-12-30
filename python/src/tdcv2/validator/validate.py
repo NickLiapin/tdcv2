@@ -8985,12 +8985,13 @@ class _Validator:
                 ):
                     check_word(node)
             elif isinstance(node, Call):
-                subject = pool_reads.list_subject(node)
-                listed = None if subject is None else expr_reads.read_of(subject)
-                check_read(listed, True)
-                for arg in node.args:
-                    if listed is None or arg is not subject:
+                subjects = pool_reads.list_subjects(node)
+                for index, arg in enumerate(node.args):
+                    listed = expr_reads.read_of(arg) if index < len(subjects) else None
+                    if listed is None:
                         walk(arg, False)
+                    else:
+                        check_read(listed, True)
             elif isinstance(node, Conditional):
                 walk(node.test, True)
                 walk(node.consequent, False)
@@ -9344,8 +9345,7 @@ class _Validator:
                 self._error("TDC331", site.no_prev, "", line, column)
             if node.name == "at":
                 self._check_at_call(node, line, column)
-            subject = pool_reads.list_subject(node)
-            if subject is not None:
+            for subject in pool_reads.list_subjects(node):
                 site.mark_list_place(subject)
             for arg in node.args:
                 self._check_expr_node(arg, site)

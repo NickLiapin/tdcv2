@@ -38,7 +38,7 @@ namespace Tdcv2.Pattern;
 public sealed class PatternGen
 {
     private static readonly Regex Number =
-        new(@"-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", RegexOptions.Compiled);
+        new(@"-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", RegexOptions.Compiled);
 
     private enum Kind
     {
@@ -402,7 +402,14 @@ public sealed class PatternGen
         var nums = new List<double>();
         foreach (Match m in Number.Matches(raw))
         {
-            nums.Add(double.Parse(m.Value, CultureInfo.InvariantCulture));
+            double value = double.Parse(m.Value, CultureInfo.InvariantCulture);
+            if (!double.IsFinite(value))
+            {
+                throw new ArgumentException(
+                    $"pattern: \"{m.Value}\" is too large a number for a coordinate");
+            }
+
+            nums.Add(value);
         }
 
         if (nums.Count == 0 || nums.Count % 2 != 0)

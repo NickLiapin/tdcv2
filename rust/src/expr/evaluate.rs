@@ -253,14 +253,21 @@ fn eval(node: &Expr, scope: &dyn Scope) -> EngineResult<V> {
             let lists = LIST_TAKING.contains(&name.as_str());
             let mut values = Vec::with_capacity(args.len());
             for arg in args {
-                match lists.then(|| named_list(arg, scope)).flatten() {
-                    Some(items) => values.push(items),
-                    None => values.push(eval(arg, scope)?),
-                }
+                let value = match lists.then(|| named_list(arg, scope)).flatten() {
+                    Some(items) => items,
+                    None => eval(arg, scope)?,
+                };
+                // An empty cell is an empty list.
+                let empty_cell = lists
+                    && matches!(&value, V::Str(text) if text.is_empty())
+                    && matches!(arg, Expr::Name(_) | Expr::Member(_));
+                values.push(if empty_cell {
+                    V::Lst(Vec::new())
+                } else {
+                    value
+                });
             }
-            if matches!(values.first(), Some(V::Lst(items)) if items.is_empty())
-                && NEEDS_AN_ELEMENT.contains(&name.as_str())
-            {
+            if NEEDS_AN_ELEMENT.contains(&name.as_str()) && spread(&values).is_empty() {
                 scope.empty_list();
             }
             call_function(name, &values)?
@@ -362,12 +369,8 @@ fn call_function(name: &str, args: &[V]) -> EngineResult<V> {
             }
         },
         "max" | "min" => {
-            // One list argument spread out, or the arguments themselves — so
-            // max(split(Prices, ",")) and max(1, 9, 4) both work.
-            let spread: &[V] = match args {
-                [V::Lst(items)] => items,
-                other => other,
-            };
+            // So max(split(Prices, ",")), max(1, 9, 4) and max(Prices, 3) all work.
+            let spread = spread(args);
             // Nothing to compare has no extreme: NaN, as the reference answers. A per-row pool
             // makes this an ordinary row — an order with no lines — so it is not an error, and a
             // formula still refuses to print it.
@@ -378,7 +381,7 @@ fn call_function(name: &str, args: &[V]) -> EngineResult<V> {
             // Exact while EVERY argument is whole. One float among them and the whole
             // comparison falls to floating point, which is honest: there is no exact
             // ordering between a big integer and a float that is not one.
-            let whole: Option<Vec<i64>> = spread.iter().map(as_exact_int).collect();
+            let whole: Option<Vec<i64>> = spread.iter().copied().map(as_exact_int).collect();
             match whole {
                 Some(numbers) => {
                     let mut best = numbers[0];
@@ -390,11 +393,15 @@ fn call_function(name: &str, args: &[V]) -> EngineResult<V> {
                     V::Int(best)
                 }
                 None => {
-                    let mut best = as_number(&spread[0]);
+                    let mut best = as_number(spread[0]);
                     for v in spread.iter().skip(1) {
                         let n = as_number(v);
-                        if (wants_max && n > best) || (!wants_max && n < best) {
+                        // Text among them has no place in the order, wherever it stands.
+                        if n.is_nan() || (wants_max && n > best) || (!wants_max && n < best) {
                             best = n;
+                        }
+                        if best.is_nan() {
+                            break;
                         }
                     }
                     V::Num(best)
@@ -519,6 +526,18 @@ fn list_of(args: &[V], index: usize) -> Cow<'_, [V]> {
         Some(V::Null) | None => Cow::Owned(Vec::new()),
         Some(v) => Cow::Owned(vec![v.clone()]),
     }
+}
+
+/// The values among the arguments, a list by its elements.
+fn spread(args: &[V]) -> Vec<&V> {
+    let mut values = Vec::with_capacity(args.len());
+    for arg in args {
+        match arg {
+            V::Lst(items) => values.extend(items),
+            other => values.push(other),
+        }
+    }
+    values
 }
 
 /// `at`'s subject, which has to be a real list.

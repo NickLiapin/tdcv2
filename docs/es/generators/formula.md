@@ -26,7 +26,7 @@ conserva como el valor de su columna.
 | Atributo   | Qué define                                                                     |
 | :--------- | :------------------------------------------------------------------------------ |
 | `expr`     | **Obligatorio.** La aritmética que ES esta columna                             |
-| `decimals` | Dígitos tras el punto, 0 a 10. Sin él el valor se imprime completo              |
+| `decimals` | Dígitos tras el punto, 0 a 10. Sin él el valor se imprime completo. Un texto que no es un número queda como está |
 
 ## Una columna que sigue a otra
 

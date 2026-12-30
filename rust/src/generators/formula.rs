@@ -95,12 +95,30 @@ pub fn render(value: &V, decimals: Option<usize>, read: &ColumnsRead) -> EngineR
         // Text. A formula is allowed to produce it — `expr="Age > 65 ? senior : adult"` is a
         // label, and labels are half of what a data-science config builds. `decimals=` says
         // nothing about a label, so it is left alone rather than forced through a number.
-        V::Str(text) => Ok(text.clone()),
+        //
+        // A column handed back as it is arrives as its text. `decimals=` rounds the number it
+        // holds, as it rounds `Price * 1`.
+        V::Str(text) => match decimals {
+            None => Ok(text.clone()),
+            Some(places) => round_cell(text, places),
+        },
         // Neither can reach a cell: a list is only ever the right side of `in`, and nothing
         // in the language produces null. Empty rather than a crash, since a value that
         // cannot arrive needs no message of its own.
         V::Lst(_) | V::Null => Ok(String::new()),
     }
+}
+
+/// A cell's text at `places` decimals, digit by digit; a cell that holds no number as it is.
+fn round_cell(cell: &str, places: usize) -> EngineResult<String> {
+    if accumulate::is_number_text(cell) {
+        return accumulate::round_text(cell, places).map_err(EngineError::Invalid);
+    }
+    // `.5` and `5.`, which a file may hold and no generator writes.
+    Ok(match cell.trim().parse::<f64>() {
+        Ok(value) if value.is_finite() => numbers::to_fixed(value, places),
+        _ => cell.to_string(),
+    })
 }
 
 /// The scope one row's evaluation reads through.

@@ -112,10 +112,9 @@ fn collect(node: &Expr, listed: bool, reads: &mut Vec<FilterRead>) {
         }
         // The name of a function being called is not a column.
         Expr::Call(name, args) => {
-            let subject = pool_reads::list_subject(name, args);
-            for arg in args {
-                let listed = subject.is_some_and(|subject| std::ptr::eq(subject, arg));
-                collect(arg, listed, reads);
+            let listed = pool_reads::list_subjects(name, args).len();
+            for (index, arg) in args.iter().enumerate() {
+                collect(arg, index < listed, reads);
             }
         }
         Expr::Array(items) => {

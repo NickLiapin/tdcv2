@@ -54,11 +54,10 @@ internal static class BlankExpr
                 bool lists = Evaluate.TakesList(c.Callee);
 
                 // `sum` of no elements is 0; `max` of none has no answer, and the cell stays empty.
-                bool needsElement = Evaluate.NeedsElement(c.Callee);
-                return c.Args.Where((arg, i) =>
-                    lists && NameOf(arg) is { } list && columns.List(list)
-                        ? i == 0 && needsElement && columns.Blank(list)
-                        : Reads(arg, columns)).Any();
+                bool IsList(Expr arg) => lists && NameOf(arg) is { } list && columns.List(list);
+                return c.Args.Any(arg => !IsList(arg) && Reads(arg, columns))
+                    || (Evaluate.NeedsElement(c.Callee)
+                        && c.Args.All(arg => IsList(arg) && columns.Blank(NameOf(arg)!)));
             }
 
             // The right side of these two is read only when the left has not settled the answer.

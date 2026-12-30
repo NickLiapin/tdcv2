@@ -62,6 +62,28 @@ page — is tracked in that implementation's own changelog:
 - **An output filter on an empty cell stopped C#**
   ([#112](https://github.com/NickLiapin/tdcv2/issues/112)) with `Object reference not set to an instance
 of an object`, on the in-memory engine. It prints what the other four print.
+- **`max()` and `min()` with a list beside other values gave a wrong answer or stopped the run**
+  ([#158](https://github.com/NickLiapin/tdcv2/issues/158)). `max(3, L)` answered `3` for the list
+  `8;9`. Every list among the arguments gives its elements now, one made by `split()` too, which
+  `check` used to refuse there.
+- **`max(10, Score)` answered `10` where `Score` held text**
+  ([#124](https://github.com/NickLiapin/tdcv2/issues/124)), while `max(Score, 10)` stopped the run. Both
+  stop now and name the column, and in a condition both are false.
+- **`count()` of an empty cell was 1 in a condition**
+  ([#159](https://github.com/NickLiapin/tdcv2/issues/159)). An empty cell is an empty list there, as the
+  documentation says, so `count(N) == 0` is true and a condition on its `mean` or `max` is false.
+- **`decimals=` was ignored when a formula handed back a column as it is**
+  ([#125](https://github.com/NickLiapin/tdcv2/issues/125)). `Qty > 5 ? Price * 0.9 : Price` with
+  `decimals="2"` rounded one branch and not the other. **Such a column prints rounded values now.**
+- **`.5` in `points=`, `upper=` and `lower=` was read as 5**
+  ([#117](https://github.com/NickLiapin/tdcv2/issues/117)), so the drawing had another shape. A number
+  too large to hold, such as `1e400`, printed `NaN` on every row; `check` refuses it now.
+- **A sample with numbers like `1.5e-3` lost its decimals under `read="quantile"`**
+  ([#118](https://github.com/NickLiapin/tdcv2/issues/118)), and every row printed `0`. The exponent
+  counts now: `1.5e-3` has four decimals. TypeScript stopped when a sample had more than 100.
+- **Python stopped on a number of more than 28 digits with its decimals**
+  ([#126](https://github.com/NickLiapin/tdcv2/issues/126)) with `decimal.InvalidOperation`. It prints
+  what the other four print.
 - **`is_empty()` asked of a blank cell left the formula blank**
   ([#160](https://github.com/NickLiapin/tdcv2/issues/160)). A formula that reads an empty cell is
   empty, so `is_empty(N) ? 0 : N` never gave the `0`. The question no longer counts as reading the

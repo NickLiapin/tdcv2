@@ -2911,7 +2911,7 @@
       "demonstrates": "",
       "description": "stray-attribute applied to expr.json / split-among-the-values-of-max",
       "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence uniq=\"maybe\" name=\"F\"><gen type=\"formula\" expr=\"max(split('1,2', ','), 3)\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
-      "expected": ["error TDC289 1:57", "error TDC259 1:99"]
+      "expected": ["error TDC289 1:57"]
     },
     {
       "name": "expr--split-where-a-list-is-read--stray-attribute",
@@ -11552,11 +11552,7 @@
       "demonstrates": "",
       "description": "double-sequence applied to expr.json / split-among-the-values-of-max",
       "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen type=\"formula\" expr=\"max(split('1,2', ','), 3)\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"max(split('1,2', ','), 3)\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
-      "expected": [
-        "error TDC259 1:86",
-        "error TDC032 1:141",
-        "error TDC259 1:170"
-      ]
+      "expected": ["error TDC032 1:141"]
     },
     {
       "name": "expr--split-where-a-list-is-read--misspell-attribute--2",

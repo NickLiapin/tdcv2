@@ -43,14 +43,19 @@ fn reads(node: &Expr, columns: &Columns<'_>) -> bool {
         Expr::Call(name, args) if asks_about_cell(name, args) => false,
         Expr::Call(name, args) => {
             let listed = LIST_TAKING.contains(&name.as_str());
-            let needs_element = NEEDS_AN_ELEMENT.contains(&name.as_str());
-            args.iter().enumerate().any(|(i, arg)| match arg {
-                // `sum` of no elements is 0; `max` of none has no answer, and the cell stays empty.
+            let list_named = |arg: &'_ Expr| match arg {
                 Expr::Name(list) | Expr::Member(list) if listed && (columns.list)(list) => {
-                    i == 0 && needs_element && (columns.blank)(list)
+                    Some(list.clone())
                 }
-                _ => reads(arg, columns),
-            })
+                _ => None,
+            };
+            args.iter()
+                .any(|arg| list_named(arg).is_none() && reads(arg, columns))
+                // `sum` of no elements is 0; `max` of none has no answer, and the cell stays empty.
+                || (NEEDS_AN_ELEMENT.contains(&name.as_str())
+                    && args
+                        .iter()
+                        .all(|arg| list_named(arg).is_some_and(|list| (columns.blank)(&list))))
         }
         // The right side of these two is read only when the left has not settled the answer.
         Expr::Binary(op, left, right) if op == "&&" || op == "||" => {

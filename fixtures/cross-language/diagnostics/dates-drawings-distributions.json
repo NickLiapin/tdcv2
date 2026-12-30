@@ -180,6 +180,13 @@
       "description": "decimals= of a drawing is a whole number from 0 to 100",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"pattern\" points=\"0,0 1,1\" y_range=\"0..10\" decimals=\"101\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
       "expected": ["error TDC285 1:122"]
+    },
+    {
+      "name": "a-coordinate-past-the-range-of-a-number",
+      "demonstrates": "TDC285",
+      "description": "`check` passed it, and the run printed NaN on every row.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" points=\"0,0 1e400,100 1,0\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC285 1:87"]
     }
   ]
 }

@@ -26,7 +26,7 @@ of its column.
 | Attribute  | What it sets                                                              |
 | :--------- | :------------------------------------------------------------------------ |
 | `expr`     | **Required.** The arithmetic this column is                               |
-| `decimals` | Digits after the point, 0 to 10. Without it the value prints in full      |
+| `decimals` | Digits after the point, 0 to 10. Without it the value prints in full. Text that is not a number stays as it is |
 
 ## A column that follows another one
 

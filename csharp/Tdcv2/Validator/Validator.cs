@@ -11310,18 +11310,16 @@ public sealed partial class Validator
 
             case Expr.Expr.Call call:
             {
-                Expr.Expr? subject = PoolReads.ListSubject(call);
-                ExprReads.Read? listed = subject is null ? null : ExprReads.Of(subject);
-                if (listed is not null)
+                int subjects = PoolReads.ListSubjects(call);
+                for (int i = 0; i < call.Args.Count; i++)
                 {
-                    checkWord(listed, true);
-                }
-
-                foreach (Expr.Expr arg in call.Args)
-                {
-                    if (listed is null || !ReferenceEquals(arg, subject))
+                    if (i < subjects && ExprReads.Of(call.Args[i]) is { } listed)
                     {
-                        Walk(arg, false);
+                        checkWord(listed, true);
+                    }
+                    else
+                    {
+                        Walk(call.Args[i], false);
                     }
                 }
 
@@ -11963,7 +11961,7 @@ public sealed partial class Validator
                     CheckAtCall(call, line, column);
                 }
 
-                if (PoolReads.ListSubject(call) is { } subject)
+                foreach (Expr.Expr subject in call.Args.Take(PoolReads.ListSubjects(call)))
                 {
                     MarkListPlace(subject, site.ListPlaces);
                 }

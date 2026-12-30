@@ -247,13 +247,15 @@ public final class Evaluate {
       boolean lists = LIST_TAKING.contains(c.callee());
       Object[] args = new Object[c.args().size()];
       for (int i = 0; i < args.length; i++) {
-        List<Object> items = lists ? namedList(c.args().get(i), scope) : null;
-        args[i] = items != null ? items : eval(c.args().get(i), read);
+        Expr arg = c.args().get(i);
+        List<Object> items = lists ? namedList(arg, scope) : null;
+        Object value = items != null ? items : eval(arg, read);
+        // An empty cell is an empty list.
+        boolean emptyCell =
+            lists && "".equals(value) && (arg instanceof Expr.Name || arg instanceof Expr.Member);
+        args[i] = emptyCell ? List.of() : value;
       }
-      if (args.length > 0
-          && args[0] instanceof List<?> first
-          && first.isEmpty()
-          && NEEDS_AN_ELEMENT.contains(c.callee())) {
+      if (NEEDS_AN_ELEMENT.contains(c.callee()) && spread(args).isEmpty()) {
         scope.emptyList();
       }
       return callFunction(c.callee(), args);
@@ -692,6 +694,7 @@ public final class Evaluate {
       }
       return best;
     }
+    // Text among them is NaN, and NaN is what Math.max answers with then, wherever it stands.
     double best = asNumber(items.get(0));
     for (Object v : items) {
       best = wantsMax ? Math.max(best, asNumber(v)) : Math.min(best, asNumber(v));
@@ -699,11 +702,17 @@ public final class Evaluate {
     return best;
   }
 
+  /** The values among the arguments, a list by its elements. */
   private static java.util.List<Object> spread(Object[] args) {
-    if (args.length == 1 && args[0] instanceof java.util.List<?> only) {
-      return (java.util.List<Object>) only;
+    java.util.List<Object> values = new java.util.ArrayList<>();
+    for (Object arg : args) {
+      if (arg instanceof java.util.List<?> items) {
+        values.addAll(items);
+      } else {
+        values.add(arg);
+      }
     }
-    return java.util.Arrays.asList(args);
+    return values;
   }
 
   /**

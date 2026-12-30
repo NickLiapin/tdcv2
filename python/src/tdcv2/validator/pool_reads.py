@@ -11,7 +11,7 @@ Only where a word cannot be meant: a dotted name, or the subject of a function t
 
 from __future__ import annotations
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 
 from ..errors.diagnostic import Diagnostic
 from ..expr.parse import Call, Node
@@ -20,16 +20,15 @@ from .expr_reads import Read, Site
 #: The functions whose first argument is a list.
 _LIST_READING_FUNCTIONS = ("at", "count", "join", "mean", "median", "stddev", "sum")
 
-#: These range over a list given alone, and over loose values otherwise.
+#: These range over every argument, a list by its elements.
 _LIST_OR_VALUES_FUNCTIONS = ("max", "min")
 
 
-def list_subject(call: Call) -> Node | None:
-    """The argument a function reads as a list, when it reads one."""
-    if not call.args:
-        return None
-    alone = len(call.args) == 1 and call.name in _LIST_OR_VALUES_FUNCTIONS
-    return call.args[0] if alone or call.name in _LIST_READING_FUNCTIONS else None
+def list_subjects(call: Call) -> Sequence[Node]:
+    """The arguments a function reads as lists where they are lists."""
+    if call.name in _LIST_OR_VALUES_FUNCTIONS:
+        return call.args
+    return call.args[:1] if call.name in _LIST_READING_FUNCTIONS else ()
 
 
 def table_read(read: Read, listed: bool, tables: Collection[str], site: Site) -> Diagnostic | None:

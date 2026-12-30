@@ -14,13 +14,14 @@ Two rules decide what a cell holds, and both are the same ones ``stat`` already 
 
 from __future__ import annotations
 
+import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from ..expr import as_value
 from ..lib import numbers
-from .accumulate import round_text
+from .accumulate import is_number_text, round_text
 
 _NUMERIC = re.compile(r"^\s*[+-]?([0-9]+(?:\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\s*$")
 
@@ -99,7 +100,19 @@ def render(value: object, decimals: int | None, read: ColumnsRead | None = None)
     # Text. A formula is allowed to produce it — ``expr="Age > 65 ? senior : adult"`` is a label,
     # and labels are half of what a data-science config builds. ``decimals=`` says nothing about a
     # label, so it is left alone rather than forced through a number.
-    return str(value)
+    #
+    # A column handed back as it is arrives as its text. ``decimals=`` rounds the number it holds,
+    # as it rounds ``Price * 1``.
+    return str(value) if decimals is None else _round_cell(str(value), decimals)
+
+
+def _round_cell(cell: str, decimals: int) -> str:
+    """A cell's text at ``decimals`` places, digit by digit; one that holds no number as it is."""
+    if is_number_text(cell):
+        return round_text(cell, decimals)
+    # ``.5`` and ``5.``, which a file may hold and no generator writes.
+    value = numbers.plain_number(cell)
+    return numbers.to_fixed(value, decimals) if math.isfinite(value) else cell
 
 
 def row_scope(

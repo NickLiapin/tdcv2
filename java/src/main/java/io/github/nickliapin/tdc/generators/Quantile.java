@@ -78,14 +78,19 @@ public final class Quantile {
             + " the distribution.");
   }
 
-  /** How many digits this text wrote after the point — {@code 12.50} is two, {@code 12} is none. */
+  /** As many places as the reference writes. */
+  private static final int MOST_DECIMALS = 100;
+
+  /**
+   * How many digits stand after the point once the number is written out: {@code 12.50} is two,
+   * {@code 12} is none, and {@code 1.5e-3} is four, because it is {@code 0.0015}.
+   */
   private static int decimalsOf(String text) {
-    int dot = text.indexOf('.');
-    // An exponent would make the count meaningless, so such a value asks for nothing.
-    if (dot < 0 || text.indexOf('e') >= 0 || text.indexOf('E') >= 0) {
-      return 0;
-    }
-    return text.length() - dot - 1;
+    String[] parts = text.split("[eE]");
+    int dot = parts[0].indexOf('.');
+    int written = dot < 0 ? 0 : parts[0].length() - dot - 1;
+    double exponent = parts.length > 1 ? Double.parseDouble(parts[1]) : 0;
+    return (int) Math.min(MOST_DECIMALS, Math.max(0, written - exponent));
   }
 
   /**

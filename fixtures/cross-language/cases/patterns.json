@@ -403,6 +403,20 @@
         "0.000"
       ],
       "dataPath": "data"
+    },
+    {
+      "name": "points-written-without-the-zero-before-the-dot",
+      "description": "`.5` is a half in points=, upper= and lower=. It was read as 5, so the peak stood at the edge of the drawing.",
+      "config": "<tdc><env count=\"7\" seed=\"pin\" local=\"en\" mode=\"memory\"><sequence name=\"A\"><gen type=\"pattern\" points=\"0,0 .5,100 1,0\" y_range=\"0..100\" decimals=\"1\"/></sequence><sequence name=\"B\"><gen type=\"pattern\" points=\"-.5,0 0,1e2 .5,0\" y_range=\"0..100\" decimals=\"1\"/></sequence><sequence name=\"C\"><gen type=\"pattern\" upper=\"0,.8 1,.9\" lower=\"0,.2 1,.3\" y_range=\"0..1\" decimals=\"3\"/></sequence></env><block><line><data>${{A}} ${{B}} ${{C}}</data></line></block></tdc>",
+      "expected": [
+        "0.0 0.0 0.006",
+        "33.3 33.3 0.007",
+        "66.7 66.7 0.006",
+        "100.0 100.0 0.003",
+        "66.7 66.7 0.008",
+        "33.3 33.3 0.007",
+        "0.0 0.0 0.007"
+      ]
     }
   ]
 }

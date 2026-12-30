@@ -55,18 +55,15 @@ public final class BlankExpr {
         return initial(c).stream().anyMatch(arg -> reads(arg, columns));
       }
       boolean lists = Evaluate.takesList(c.callee());
-      for (int i = 0; i < c.args().size(); i++) {
-        String name = lists ? nameOf(c.args().get(i)) : null;
-        // `sum` of no elements is 0; `max` of none has no answer, and the cell stays empty.
-        boolean blank =
-            name != null && columns.list().test(name)
-                ? i == 0 && Evaluate.needsElement(c.callee()) && columns.blank().test(name)
-                : reads(c.args().get(i), columns);
-        if (blank) {
-          return true;
-        }
+      Predicate<Expr> isList =
+          arg -> lists && nameOf(arg) != null && columns.list().test(nameOf(arg));
+      if (c.args().stream().anyMatch(arg -> !isList.test(arg) && reads(arg, columns))) {
+        return true;
       }
-      return false;
+      // `sum` of no elements is 0; `max` of none has no answer, and the cell stays empty.
+      return Evaluate.needsElement(c.callee())
+          && c.args().stream()
+              .allMatch(arg -> isList.test(arg) && columns.blank().test(nameOf(arg)));
     }
     if (node instanceof Expr.Binary b) {
       // The right side of these two is read only when the left has not settled the answer.

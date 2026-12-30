@@ -382,13 +382,10 @@ function walk(node: JsepNode, scope: ExprScope, prev?: PrevScope): unknown {
       if (!fn) throw new Error(`unknown function "${name}"`);
       const lists = LIST_TAKING.has(name);
       const read = asksAboutCell(name, call.arguments) ? (scope.peek ?? scope) : scope;
-      const args = call.arguments.map(
-        (a) => (lists ? namedList(a, scope) : undefined) ?? walk(a, read, prev),
+      const args = call.arguments.map((a) =>
+        lists ? (namedList(a, scope) ?? cellOrEmptyList(a, scope, prev)) : walk(a, read, prev),
       );
-      const [only] = args;
-      if (NEEDS_AN_ELEMENT.has(name) && Array.isArray(only) && only.length === 0) {
-        scope.emptyList?.();
-      }
+      if (NEEDS_AN_ELEMENT.has(name) && spread(args).length === 0) scope.emptyList?.();
       return fn(args);
     }
     case 'ArrayExpression': {
@@ -411,8 +408,17 @@ function walk(node: JsepNode, scope: ExprScope, prev?: PrevScope): unknown {
 
 /** `is_empty(N)` or `is_empty(Doctor.age)`: a question about a cell, not a use of its value. */
 export function asksAboutCell(callee: string, args: readonly jsep.Expression[]): boolean {
-  const subject = args[0]?.type;
-  return callee === 'is_empty' && (subject === 'Identifier' || subject === 'MemberExpression');
+  return callee === 'is_empty' && args[0] !== undefined && namesCell(args[0]);
+}
+
+function namesCell(node: jsep.Expression): boolean {
+  return node.type === 'Identifier' || node.type === 'MemberExpression';
+}
+
+/** What a list function gets for anything but a list column: an empty cell is an empty list. */
+function cellOrEmptyList(node: jsep.Expression, scope: ExprScope, prev?: PrevScope): unknown {
+  const value = walk(node, scope, prev);
+  return value === '' && namesCell(node) ? [] : value;
 }
 
 /**
@@ -481,9 +487,9 @@ const FUNCTIONS: Readonly<Record<string, (args: readonly unknown[]) => unknown>>
   },
   ceil: (a) => asExactInteger(at(a, 0)) ?? Math.ceil(num(a, 0)),
   floor: (a) => asExactInteger(at(a, 0)) ?? Math.floor(num(a, 0)),
-  // Given a single list, they range over it; given loose arguments, over those.
-  // A caller writing max(Prices) after splitting means the list, and having to
-  // write max(at(l,0), at(l,1), …) instead would be absurd.
+  // They range over every value given, a list by its elements. A caller writing
+  // max(Prices) means the list, and having to write max(at(l,0), at(l,1), …)
+  // instead would be absurd.
   max: (a) => extremum(a, 'max'),
   min: (a) => extremum(a, 'min'),
   radians: (a) => TdcMath.radians(num(a, 0)),
@@ -752,10 +758,9 @@ function show(v: unknown): string {
   return 'nothing';
 }
 
-/** One list argument spread out, or the arguments themselves. */
+/** The values among the arguments, a list by its elements: `max(Prices, 3)` compares them all. */
 function spread(args: readonly unknown[]): readonly unknown[] {
-  if (args.length === 1 && Array.isArray(args[0])) return args[0] as unknown[];
-  return args;
+  return args.flatMap((arg): unknown[] => (Array.isArray(arg) ? (arg as unknown[]) : [arg]));
 }
 
 function num(args: readonly unknown[], index: number): number {
@@ -1076,6 +1081,9 @@ function extremum(args: readonly unknown[], wanted: 'max' | 'min'): unknown {
     return whole.reduce((x, y) => ((wanted === 'max' ? y > x : y < x) ? y : x));
   }
   const numbers = values.map((v) => asNumber(v));
+  // Text among them has no place in the order, wherever it stands. A comparison with NaN is
+  // false, so `max(10, Score)` used to answer 10 over the text `max(Score, 10)` refused.
+  if (numbers.some((n) => Number.isNaN(n))) return Number.NaN;
   return numbers.reduce((x, y) => ((wanted === 'max' ? y > x : y < x) ? y : x));
 }
 

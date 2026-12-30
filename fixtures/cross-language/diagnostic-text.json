@@ -1760,6 +1760,13 @@
         "hint": "Every drawing attribute is checked before the run, so `check` and the run agree."
       }
     ],
+    "dates-drawings-distributions.json/a-coordinate-past-the-range-of-a-number": [
+      {
+        "code": "TDC285",
+        "message": "pattern: \"1e400\" is too large a number for a coordinate",
+        "hint": "Every drawing attribute is checked before the run, so `check` and the run agree."
+      }
+    ],
     "dates.json/from-without-to": [
       {
         "code": "TDC150",
@@ -2789,13 +2796,7 @@
         "hint": "Take one part with at(split(Items, \",\"), 0), count them with count(split(Items, \",\")), or write them back as text with join(split(Items, \",\"), \" \"). On the right of \"in\" it is the list to look in."
       }
     ],
-    "expr.json/split-among-the-values-of-max": [
-      {
-        "code": "TDC259",
-        "message": "split() makes a list, and a single value is read here",
-        "hint": "Take one part with at(split(Items, \",\"), 0), count them with count(split(Items, \",\")), or write them back as text with join(split(Items, \",\"), \" \"). On the right of \"in\" it is the list to look in."
-      }
-    ],
+    "expr.json/split-among-the-values-of-max": [],
     "expr.json/split-where-a-list-is-read": [],
     "expr.json/prev-without-the-mode-that-gives-rows-an-order": [
       {
@@ -8915,11 +8916,6 @@
         "code": "TDC289",
         "message": "\"uniq\" takes true or false, not \"maybe\"",
         "hint": "uniq=\"true\" gives every row a value no other row has. Omit it, or write uniq=\"false\"."
-      },
-      {
-        "code": "TDC259",
-        "message": "split() makes a list, and a single value is read here",
-        "hint": "Take one part with at(split(Items, \",\"), 0), count them with count(split(Items, \",\")), or write them back as text with join(split(Items, \",\"), \" \"). On the right of \"in\" it is the list to look in."
       }
     ],
     "mutations.json/expr--split-where-a-list-is-read--stray-attribute": [
@@ -21056,19 +21052,9 @@
     ],
     "mutations.json/expr--split-among-the-values-of-max--double-sequence--2": [
       {
-        "code": "TDC259",
-        "message": "split() makes a list, and a single value is read here",
-        "hint": "Take one part with at(split(Items, \",\"), 0), count them with count(split(Items, \",\")), or write them back as text with join(split(Items, \",\"), \" \"). On the right of \"in\" it is the list to look in."
-      },
-      {
         "code": "TDC032",
         "message": "duplicate sequence name \"F\"",
         "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
-      },
-      {
-        "code": "TDC259",
-        "message": "split() makes a list, and a single value is read here",
-        "hint": "Take one part with at(split(Items, \",\"), 0), count them with count(split(Items, \",\")), or write them back as text with join(split(Items, \",\"), \" \"). On the right of \"in\" it is the list to look in."
       }
     ],
     "mutations.json/expr--split-where-a-list-is-read--misspell-attribute--2": [

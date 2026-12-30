@@ -454,6 +454,10 @@ retail | 9 | 1 | 9
 bulk | 80;62 | 2 | 142`}
 </Terminal>
 
+Hay una excepción: sobre una columna que nunca contiene una lista, una fórmula sigue
+[su propia regla](../generators/formula.mdx#una-fuente-vacía-da-una-respuesta-vacía), y una celda vacía deja también vacío
+`count(N)`. En una condición, `count(N) == 0` es verdadero en esa fila.
+
 Un valor pegado a partir de varias partes es texto, aunque una de las partes sea una lista. Para
 contar sus elementos, dé un nombre a esa parte: `count(P.tags)`, no `count(P)`.
 
@@ -461,8 +465,10 @@ Las demás funciones y todos los operadores siguen viendo el texto: `len(Prices)
 caracteres, separadores incluidos. `split` es para un texto que no es una columna de lista,
 como `split(Code, '-')`.
 
-`min` y `max` leen una lista igual de bien que argumentos sueltos: funcionan tanto `max(Prices)`
-como `max(1, 9, 4)`. Un separador vacío corta en caracteres sueltos, la misma unidad que cuenta
+`min` y `max` leen listas y valores sueltos en cualquier orden: funcionan `max(Prices)`,
+`max(1, 9, 4)` y `max(Prices, 100)`, y una lista cuenta por sus elementos. Si uno de los valores es
+texto, como `n/a`, no hay respuesta: una fórmula detiene la ejecución y nombra la columna, y una
+condición es falsa. Un separador vacío corta en caracteres sueltos, la misma unidad que cuenta
 `len`, así que `count(split(s, ''))` y `len(s)` nunca discrepan.
 
 :::note[`at` cuenta desde cero y rechaza un índice que no lo es]

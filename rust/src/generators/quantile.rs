@@ -71,16 +71,16 @@ pub fn source(values: &[String], src: &str) -> EngineResult<Source> {
     Ok(Source { sorted, decimals })
 }
 
-/// How many digits this text wrote after the point — `12.50` is two, `12` is none.
+/// As many places as the reference writes.
+const MOST_DECIMALS: f64 = 100.0;
+
+/// How many digits stand after the point once the number is written out: `12.50` is two, `12` is
+/// none, and `1.5e-3` is four, because it is `0.0015`.
 fn decimals_of(text: &str) -> usize {
-    let Some(dot) = text.find('.') else {
-        return 0;
-    };
-    // An exponent would make the count meaningless, so such a value asks for nothing.
-    if text.contains('e') || text.contains('E') {
-        return 0;
-    }
-    text.len() - dot - 1
+    let (digits, exponent) = text.split_once(['e', 'E']).unwrap_or((text, "0"));
+    let written = digits.find('.').map_or(0, |dot| digits.len() - dot - 1);
+    let exponent: f64 = exponent.parse().unwrap_or(0.0);
+    (written as f64 - exponent).clamp(0.0, MOST_DECIMALS) as usize
 }
 
 /// The value at probability `u`, interpolating between neighbours.

@@ -145,10 +145,10 @@ internal static class ReadAbove
                     break;
                 case Expr.Expr.Call c:
                     // The name of a function being called is not a column.
-                    Expr.Expr? subject = PoolReads.ListSubject(c);
-                    foreach (Expr.Expr arg in c.Args)
+                    int subjects = PoolReads.ListSubjects(c);
+                    for (int i = 0; i < c.Args.Count; i++)
                     {
-                        Walk(arg, ReferenceEquals(arg, subject));
+                        Walk(c.Args[i], i < subjects);
                     }
 
                     break;

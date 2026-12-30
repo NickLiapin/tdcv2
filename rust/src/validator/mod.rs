@@ -9394,14 +9394,11 @@ impl Validator {
                 }
             }
             expr::Expr::Call(name, args) => {
-                let subject = pool_reads::list_subject(name, args)
-                    .and_then(|subject| Some((subject, expr_reads::read_of(subject, None)?)));
-                if let Some((_, read)) = &subject {
-                    self.check_read(read, true, place);
-                }
-                for arg in args {
-                    if !subject.as_ref().is_some_and(|(s, _)| std::ptr::eq(*s, arg)) {
-                        self.walk_expression_names(arg, place, false, None);
+                let listed = pool_reads::list_subjects(name, args).len();
+                for (index, arg) in args.iter().enumerate() {
+                    match expr_reads::read_of(arg, None).filter(|_| index < listed) {
+                        Some(read) => self.check_read(&read, true, place),
+                        None => self.walk_expression_names(arg, place, false, None),
                     }
                 }
             }
@@ -10096,7 +10093,7 @@ impl Validator {
                 if name == "at" {
                     self.check_at_call(args, at);
                 }
-                if let Some(subject) = pool_reads::list_subject(name, args) {
+                for subject in pool_reads::list_subjects(name, args) {
                     mark_list_place(subject, &mut site.list_places);
                 }
                 for arg in args {

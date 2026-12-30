@@ -27,7 +27,7 @@ import { formatCandidates } from '../errors/suggestions.js';
 
 import { checkRecordRead } from './expr-reads.js';
 import { BUILTIN_SEQUENCES } from './known.js';
-import { checkTableRead, listSubject } from './pool-reads.js';
+import { checkTableRead, listSubjects } from './pool-reads.js';
 
 /** What the walk knows about names at the place being checked. */
 export interface NameScopeCtx {
@@ -171,8 +171,8 @@ export function filterReads(
     if ((node as jsep.Expression).type === 'CallExpression') {
       // The name of a function being called is not a column.
       const call = node as jsep.CallExpression;
-      const subject = listSubject(call);
-      for (const arg of call.arguments) walk(arg, arg === subject);
+      const subjects = listSubjects(call);
+      for (const arg of call.arguments) walk(arg, subjects.includes(arg));
       return;
     }
     for (const child of Object.values(node)) walk(child);

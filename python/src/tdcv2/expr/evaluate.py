@@ -229,8 +229,12 @@ def _call(node: Call, scope: _Scope):
         items = None
         if scope.lists is not None and node.name in LIST_TAKING:
             items = _named_list(arg, scope.lists)
-        args.append(_eval(arg, read) if items is None else items)
-    if node.name in NEEDS_AN_ELEMENT and args and args[0] == [] and scope.empty_list:
+        value = _eval(arg, read) if items is None else items
+        # An empty cell is an empty list.
+        if value == "" and node.name in LIST_TAKING and isinstance(arg, (Name, Member)):
+            value = []
+        args.append(value)
+    if node.name in NEEDS_AN_ELEMENT and scope.empty_list and not _spread(args):
         scope.empty_list()
     return fn(args)
 
@@ -282,10 +286,8 @@ def _num(args: list, index: int) -> float:
 
 
 def _spread(args: list) -> list:
-    """One list argument spread out, or the arguments themselves."""
-    if len(args) == 1 and isinstance(args[0], list):
-        return args[0]
-    return args
+    """The values among the arguments, a list by its elements."""
+    return [value for arg in args for value in (arg if isinstance(arg, list) else [arg])]
 
 
 def _list_of(args: list, index: int) -> list:
@@ -582,6 +584,9 @@ def _extremum(args: list, want_max: bool):
     if whole and all(w is not None for w in whole):
         return max(whole) if want_max else min(whole)
     numbers = [as_number(v) for v in values]
+    # Text among them has no place in the order, wherever it stands.
+    if any(math.isnan(n) for n in numbers):
+        return math.nan
     return max(numbers) if want_max else min(numbers)
 
 

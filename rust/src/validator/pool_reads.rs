@@ -16,14 +16,17 @@ use crate::expr::Expr;
 const LIST_READING_FUNCTIONS: [&str; 7] =
     ["at", "count", "join", "mean", "median", "stddev", "sum"];
 
-/// These range over a list given alone, and over loose values otherwise.
+/// These range over every argument, a list by its elements.
 const LIST_OR_VALUES_FUNCTIONS: [&str; 2] = ["max", "min"];
 
-/// The argument the function `name` reads as a list, when it reads one.
-pub(super) fn list_subject<'n>(name: &str, args: &'n [Expr]) -> Option<&'n Expr> {
-    let alone = args.len() == 1 && LIST_OR_VALUES_FUNCTIONS.contains(&name);
-    args.first()
-        .filter(|_| alone || LIST_READING_FUNCTIONS.contains(&name))
+/// The arguments the function `name` reads as lists where they are lists: the first so many.
+pub(super) fn list_subjects<'n>(name: &str, args: &'n [Expr]) -> &'n [Expr] {
+    let many = if LIST_OR_VALUES_FUNCTIONS.contains(&name) {
+        args.len()
+    } else {
+        usize::from(LIST_READING_FUNCTIONS.contains(&name))
+    };
+    &args[..many.min(args.len())]
 }
 
 /// TDC215 for such a name, in the words a condition has for any name nobody declared.

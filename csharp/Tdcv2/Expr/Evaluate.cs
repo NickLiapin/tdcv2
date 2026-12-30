@@ -200,15 +200,21 @@ public static class Evaluate
         bool lists = ListTaking.Contains(call.Callee);
         IScope read = AsksAboutCell(call) ? new Unnoted(scope) : scope;
         object?[] args = call.Args
-            .Select(a => (lists ? NamedList(a, scope) : null) ?? Eval(a, read))
+            .Select(a => lists ? NamedList(a, scope) ?? CellOrEmptyList(a, scope) : Eval(a, read))
             .ToArray();
-        if (NeedsAnElement.Contains(call.Callee) && args.Length > 0
-            && args[0] is List<object?> { Count: 0 })
+        if (NeedsAnElement.Contains(call.Callee) && !Spread(args).Any())
         {
             scope.EmptyList();
         }
 
         return CallFunction(call.Callee, args);
+    }
+
+    /// <summary>What a list function gets for anything but a list column: an empty cell is an empty list.</summary>
+    private static object? CellOrEmptyList(Expr node, IScope scope)
+    {
+        object? value = Eval(node, scope);
+        return value is "" && node is Expr.Name or Expr.Member ? new List<object?>() : value;
     }
 
     internal static bool TakesList(string function) => ListTaking.Contains(function);
@@ -707,7 +713,6 @@ public static class Evaluate
         return b is null ? (null, null) : (a, b);
     }
 
-    /// <summary>One list argument spread out, or the arguments themselves.</summary>
     /// <summary>The argument as an exact whole number, boxed, or null when it is not one.</summary>
     private static object? Whole(object?[] args, int i) =>
         i < args.Length && AsExactInt(args[i]) is long w ? w : null;
@@ -742,11 +747,16 @@ public static class Evaluate
             return whole.Aggregate((a, b) => (wantsMax ? b > a : b < a) ? b : a);
         }
 
-        return values.Select(AsNumber).Aggregate((a, b) => (wantsMax ? b > a : b < a) ? b : a);
+        List<double> numbers = values.Select(AsNumber).ToList();
+        // Text among them has no place in the order, wherever it stands.
+        return numbers.Any(double.IsNaN)
+            ? double.NaN
+            : numbers.Aggregate((a, b) => (wantsMax ? b > a : b < a) ? b : a);
     }
 
+    /// <summary>The values among the arguments, a list by its elements.</summary>
     private static IEnumerable<object?> Spread(object?[] args) =>
-        args.Length == 1 && args[0] is List<object?> only ? only : args;
+        args.SelectMany(arg => arg as IEnumerable<object?> ?? new[] { arg });
 
     /// <summary>
     /// An argument as a list.

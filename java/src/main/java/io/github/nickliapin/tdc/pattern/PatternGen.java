@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
 public final class PatternGen {
 
   private static final Pattern NUMBER =
-      Pattern.compile("-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?");
+      Pattern.compile("-?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[eE][+-]?\\d+)?");
 
   private enum Kind {
     SIGNAL,
@@ -361,7 +361,12 @@ public final class PatternGen {
     Matcher m = NUMBER.matcher(raw);
     List<Double> nums = new ArrayList<>();
     while (m.find()) {
-      nums.add(Double.parseDouble(m.group()));
+      double value = Double.parseDouble(m.group());
+      if (Double.isInfinite(value)) {
+        throw new IllegalArgumentException(
+            "pattern: \"" + m.group() + "\" is too large a number for a coordinate");
+      }
+      nums.add(value);
     }
     if (nums.isEmpty() || nums.size() % 2 != 0) {
       throw new IllegalArgumentException(

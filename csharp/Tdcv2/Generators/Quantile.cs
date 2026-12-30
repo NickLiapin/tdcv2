@@ -69,17 +69,22 @@ internal static class Quantile
         return new Source(sorted, decimals);
     }
 
-    /// <summary>How many digits this text wrote after the point — <c>12.50</c> is two, <c>12</c> is none.</summary>
+    /// <summary>As many places as the reference writes.</summary>
+    private const int MostDecimals = 100;
+
+    /// <summary>How many digits stand after the point once the number is written out.</summary>
+    /// <remarks>
+    /// <c>12.50</c> is two, <c>12</c> is none, and <c>1.5e-3</c> is four, because it is
+    /// <c>0.0015</c>.
+    /// </remarks>
     private static int DecimalsOf(string text)
     {
-        int dot = text.IndexOf('.');
-        if (dot < 0 || text.IndexOf('e') >= 0 || text.IndexOf('E') >= 0)
-        {
-            // An exponent would make the count meaningless, so such a value asks for nothing.
-            return 0;
-        }
-
-        return text.Length - dot - 1;
+        string[] parts = text.Split('e', 'E');
+        int dot = parts[0].IndexOf('.');
+        int written = dot < 0 ? 0 : parts[0].Length - dot - 1;
+        double exponent =
+            parts.Length > 1 ? double.Parse(parts[1], CultureInfo.InvariantCulture) : 0;
+        return (int)Math.Min(MostDecimals, Math.Max(0, written - exponent));
     }
 
     /// <summary>The value at probability <paramref name="u"/>, interpolating between neighbours.</summary>

@@ -48,12 +48,21 @@ function reads(node: jsep.Expression, columns: ExpressionColumns): boolean {
     if (asksAboutCell(callee, call.arguments)) return false;
     // `prev(X, 700)` answers with 700 where the row before had nothing.
     if (callee === 'prev') return call.arguments.slice(1).some((arg) => reads(arg, columns));
-    return call.arguments.some((arg, i) => {
+    const listNamed = (arg: jsep.Expression): string | undefined => {
       const list = LIST_TAKING.has(callee) ? nameOf(arg) : undefined;
-      if (list === undefined || !columns.list(list)) return reads(arg, columns);
-      // `sum` of no elements is 0; `max` of none has no answer, and the cell stays empty.
-      return i === 0 && NEEDS_AN_ELEMENT.has(callee) && columns.blank(list);
-    });
+      return list !== undefined && columns.list(list) ? list : undefined;
+    };
+    if (call.arguments.some((arg) => listNamed(arg) === undefined && reads(arg, columns))) {
+      return true;
+    }
+    // `sum` of no elements is 0; `max` of none has no answer, and the cell stays empty.
+    return (
+      NEEDS_AN_ELEMENT.has(callee) &&
+      call.arguments.every((arg) => {
+        const list = listNamed(arg);
+        return list !== undefined && columns.blank(list);
+      })
+    );
   }
   if (node.type === 'ConditionalExpression') {
     const { test, consequent, alternate } = node as jsep.ConditionalExpression;

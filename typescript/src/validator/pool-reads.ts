@@ -33,16 +33,15 @@ const LIST_READING_FUNCTIONS: readonly string[] = [
   'sum',
 ];
 
-/** These range over a list given alone, and over loose values otherwise. */
+/** These range over every argument, a list by its elements. */
 const LIST_OR_VALUES_FUNCTIONS: readonly string[] = ['max', 'min'];
 
-/** The argument a function reads as a list, when it reads one. */
-export function listSubject(call: jsep.CallExpression): jsep.Expression | undefined {
-  if (call.callee.type !== 'Identifier') return undefined;
+/** The arguments a function reads as lists where they are lists. */
+export function listSubjects(call: jsep.CallExpression): readonly jsep.Expression[] {
+  if (call.callee.type !== 'Identifier') return [];
   const { name } = call.callee as jsep.Identifier;
-  const [subject, ...others] = call.arguments;
-  if (LIST_READING_FUNCTIONS.includes(name)) return subject;
-  return LIST_OR_VALUES_FUNCTIONS.includes(name) && others.length === 0 ? subject : undefined;
+  if (LIST_OR_VALUES_FUNCTIONS.includes(name)) return call.arguments;
+  return LIST_READING_FUNCTIONS.includes(name) ? call.arguments.slice(0, 1) : [];
 }
 
 /** TDC215 for such a name, in the words a condition has for any name nobody declared. */

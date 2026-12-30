@@ -446,6 +446,10 @@ retail | 9 | 1 | 9
 bulk | 80;62 | 2 | 142`}
 </Terminal>
 
+One exception: over a column that never holds a list, a formula keeps
+[its own rule](../generators/formula.mdx#an-empty-source-makes-an-empty-answer), and an empty cell
+leaves `count(N)` empty too. In a condition `count(N) == 0` is true there.
+
 A value glued together from several parts is text, even when one of the parts is a list. To
 count its elements, give that part a name: `count(P.tags)`, not `count(P)`.
 
@@ -453,8 +457,10 @@ Every other function and every operator still sees the text: `len(Prices)` count
 characters, separators included. `split` is for text that is not a list column, such as
 `split(Code, '-')`.
 
-`min` and `max` read a list as readily as loose arguments: `max(Prices)` and `max(1, 9, 4)` both
-work. An empty separator cuts into single characters, the same unit `len` counts, so
+`min` and `max` read lists and single values in any order: `max(Prices)`, `max(1, 9, 4)` and
+`max(Prices, 100)` all work, and a list counts by its elements. When one of the values is text,
+such as `n/a`, there is no answer: a formula stops the run and names the column, and a condition
+is false. An empty separator cuts into single characters, the same unit `len` counts, so
 `count(split(s, ''))` and `len(s)` never disagree.
 
 :::note[`at` counts from zero, and refuses an index that is not one]

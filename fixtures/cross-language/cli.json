@@ -2180,7 +2180,9 @@
     {
       "name": "a drawn value past the range of a number is refused, not printed as Infinity",
       "note": "A lognormal with a mean of e^800 has no value a double can hold. Every row was the word Infinity, with exit 0.",
-      "files": { "bad.tdc": "@drawnPastTheRange" },
+      "files": {
+        "bad.tdc": "@drawnPastTheRange"
+      },
       "argv": ["{dir}/bad.tdc"],
       "exit": 1,
       "stderr": "tdcv2: distribution \"lognormal\": a value came out past the range a number can hold. Set min and max, or choose milder parameters.\n"
@@ -3425,6 +3427,17 @@
       ]
     },
     {
+      "name": "text among the arguments of max stops the run, wherever it stands",
+      "files": {
+        "c.tdc": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"Score\"><gen type=\"text\" value=\"n/a\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"max(10, Score)\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/c.tdc"],
+      "exit": 1,
+      "stderrContains": [
+        "column \"Score\" holds \"n/a\", which is text rather than a number"
+      ]
+    },
+    {
       "name": "a counter that runs out of 64 bits says where it stopped",
       "files": {
         "c.tdc": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"F\"><gen type=\"increment\" value=\"9223372036854775806\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>\n"
@@ -4620,8 +4633,8 @@
     {
       "name": "a config that starts with a byte order mark is read as if it did not",
       "files": {
-        "a.tdc": "\ufeff<tdc>\n  <env count=\"2\" seed=\"windows\">\n    <sequence name=\"F\"><gen type=\"file\" src=\"people.csv\" column=\"note\" order=\"sequential\"/></sequence>\n  </env>\n  <block>\n    <line><data>a ${{F}}\nb</data></line>\n  </block>\n</tdc>\n",
-        "people.csv": "\ufeffname,note\r\nAnn,\"q\r\nw\"\r\nBob,e\r\n"
+        "a.tdc": "﻿<tdc>\n  <env count=\"2\" seed=\"windows\">\n    <sequence name=\"F\"><gen type=\"file\" src=\"people.csv\" column=\"note\" order=\"sequential\"/></sequence>\n  </env>\n  <block>\n    <line><data>a ${{F}}\nb</data></line>\n  </block>\n</tdc>\n",
+        "people.csv": "﻿name,note\r\nAnn,\"q\r\nw\"\r\nBob,e\r\n"
       },
       "argv": ["{dir}/a.tdc"],
       "exit": 0,
@@ -4632,7 +4645,7 @@
       "name": "a value list that starts with a byte order mark keeps it out of the first value",
       "files": {
         "a.tdc": "<tdc>\n  <env count=\"2\" seed=\"windows\">\n    <sequence name=\"F\"><gen type=\"file\" src=\"people.csv\" order=\"sequential\"/></sequence>\n  </env>\n  <block>\n    <line><data>a ${{F}}\nb</data></line>\n  </block>\n</tdc>\n",
-        "people.csv": "\ufeffAnn\r\nBob\r\n"
+        "people.csv": "﻿Ann\r\nBob\r\n"
       },
       "argv": ["{dir}/a.tdc"],
       "exit": 0,
@@ -4641,7 +4654,7 @@
     {
       "name": "format drops a byte order mark and Windows line ends",
       "files": {
-        "a.tdc": "\ufeff<tdc><env count=\"1\" seed=\"s\"></env><block><line><data>a\r\nb</data></line></block></tdc>"
+        "a.tdc": "﻿<tdc><env count=\"1\" seed=\"s\"></env><block><line><data>a\r\nb</data></line></block></tdc>"
       },
       "argv": ["format", "{dir}/a.tdc"],
       "exit": 0,

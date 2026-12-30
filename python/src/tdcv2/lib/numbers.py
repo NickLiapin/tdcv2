@@ -15,7 +15,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Iterable
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_HALF_UP, Context, Decimal
 
 from . import text
 
@@ -79,6 +79,11 @@ def add_up(values: Iterable[float]) -> float:
     return total
 
 
+#: Room for every digit of a value below 1e21 and of its decimals. The default context holds 28
+#: digits and refuses a longer answer.
+_WIDE = Context(prec=1200)
+
+
 def to_fixed(value: float, decimals: int) -> str:
     """``value`` rounded to ``decimals`` places, as JavaScript's ``toFixed`` rounds it.
 
@@ -90,7 +95,7 @@ def to_fixed(value: float, decimals: int) -> str:
     if math.isnan(value) or math.isinf(value) or abs(value) >= 1e21:
         return to_text(value)
     quantum = Decimal(1).scaleb(-decimals)
-    rounded = Decimal(value).quantize(quantum, rounding=ROUND_HALF_UP)
+    rounded = Decimal(value).quantize(quantum, rounding=ROUND_HALF_UP, context=_WIDE)
     if rounded == 0:
         # A value that rounds to zero prints as zero, without the sign JavaScript's toFixed keeps
         # ("-0.00"): it compared unequal to 0.00 and read as a bug in a report, and the Java port

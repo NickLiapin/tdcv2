@@ -141,7 +141,22 @@ public final class Formula {
     // Text. A formula is allowed to produce it — `expr="Age > 65 ? senior : adult"` is a label,
     // and labels are half of what a data-science config builds. `decimals=` says nothing about a
     // label, so it is left alone rather than forced through a number.
-    return value instanceof String text ? text : "";
+    if (!(value instanceof String text)) {
+      return "";
+    }
+    // A column handed back as it is arrives as its text. `decimals=` rounds the number it holds,
+    // as it rounds `Price * 1`.
+    return decimals == null ? text : roundCell(text, decimals);
+  }
+
+  /** A cell's text at {@code decimals} places, digit by digit; one that holds no number as it is. */
+  private static String roundCell(String cell, int decimals) {
+    if (Accumulate.isNumberText(cell)) {
+      return Accumulate.roundText(cell, decimals);
+    }
+    // `.5` and `5.`, which a file may hold and no generator writes.
+    double value = Numbers.plain(Whitespace.trim(cell));
+    return Double.isNaN(value) || Double.isInfinite(value) ? cell : Fixed.toFixed(value, decimals);
   }
 
   /**

@@ -24,10 +24,10 @@
     },
     {
       "name": "split-among-the-values-of-max",
-      "demonstrates": "TDC259",
-      "description": "max() ranges over one list, or over loose values — not over a mixture.",
+      "demonstrates": "",
+      "description": "max and min take the elements of every list among their arguments, one that split() makes included. It was refused while the run could not compare a list with a number.",
       "config": "<tdc><env count=\"2\" seed=\"ex\" local=\"en\"><sequence name=\"F\"><gen type=\"formula\" expr=\"max(split('1,2', ','), 3)\"/></sequence></env><block><line><data>${{F}}</data></line></block></tdc>",
-      "expected": ["error TDC259 1:86"]
+      "expected": []
     },
     {
       "name": "split-where-a-list-is-read",

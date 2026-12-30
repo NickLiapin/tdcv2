@@ -9344,13 +9344,13 @@ public final class Validator {
       return;
     }
     if (node instanceof io.github.nickliapin.tdc.expr.Expr.Call call) {
-      io.github.nickliapin.tdc.expr.Expr subject = PoolReads.listSubject(call);
-      ExprReads.Read listed = subject == null ? null : ExprReads.of(subject, null);
-      if (listed != null) {
-        checkConditionWord(listed, true, place);
-      }
-      for (io.github.nickliapin.tdc.expr.Expr arg : call.args()) {
-        if (listed == null || arg != subject) {
+      int subjects = PoolReads.listSubjects(call).size();
+      for (int i = 0; i < call.args().size(); i++) {
+        io.github.nickliapin.tdc.expr.Expr arg = call.args().get(i);
+        ExprReads.Read listed = i < subjects ? ExprReads.of(arg, null) : null;
+        if (listed != null) {
+          checkConditionWord(listed, true, place);
+        } else {
           walkExpressionNames(arg, place, false, null);
         }
       }
@@ -9852,8 +9852,7 @@ public final class Validator {
       if ("at".equals(call.callee())) {
         checkAtCall(call, line, column);
       }
-      io.github.nickliapin.tdc.expr.Expr subject = PoolReads.listSubject(call);
-      if (subject != null) {
+      for (io.github.nickliapin.tdc.expr.Expr subject : PoolReads.listSubjects(call)) {
         markListPlace(subject, site.listPlaces());
       }
       for (io.github.nickliapin.tdc.expr.Expr arg : call.args()) {

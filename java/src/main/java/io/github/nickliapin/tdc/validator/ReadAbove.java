@@ -132,8 +132,10 @@ final class ReadAbove {
       inner.add(c.alternate());
     } else if (node instanceof Expr.Call c) {
       // The name of a function being called is not a column.
-      Expr subject = PoolReads.listSubject(c);
-      c.args().forEach(arg -> walk(arg, arg == subject, read));
+      int subjects = PoolReads.listSubjects(c).size();
+      for (int i = 0; i < c.args().size(); i++) {
+        walk(c.args().get(i), i < subjects, read);
+      }
     } else if (node instanceof Expr.Arr a) {
       inner.addAll(a.items());
     } else if (node instanceof Expr.Computed c) {

@@ -363,7 +363,7 @@ fn corridor(
 
 /// Every number in the text, in pairs. Whatever separates them is decoration.
 ///
-/// The reference finds them with `-?\d+(\.\d+)?([eE][+-]?\d+)?`; this scans for
+/// The reference finds them with `-?(\d+(\.\d+)?|\.\d+)([eE][+-]?\d+)?`; this scans for
 /// the same shape, so `0,0 5,9` and `0 0 5 9` and `[[0,0],[5,9]]` all read the
 /// same — which is what lets a config paste coordinates from wherever it has
 /// them.
@@ -378,7 +378,7 @@ pub fn points(raw: &str) -> EngineResult<Vec<[f64; 2]>> {
              lower=\"0,20 100,20\".",
         );
     }
-    let nums = numbers_in(raw);
+    let nums = numbers_in(raw)?;
     if nums.is_empty() || nums.len() % 2 != 0 {
         return invalid(&format!(
             "pattern: points must be an even list of \"x,y\" coordinates (got {} numbers)",
@@ -388,7 +388,7 @@ pub fn points(raw: &str) -> EngineResult<Vec<[f64; 2]>> {
     Ok(nums.chunks(2).map(|pair| [pair[0], pair[1]]).collect())
 }
 
-fn numbers_in(raw: &str) -> Vec<f64> {
+fn numbers_in(raw: &str) -> EngineResult<Vec<f64>> {
     let chars: Vec<char> = raw.chars().collect();
     let mut out = Vec::new();
     let mut i = 0usize;
@@ -401,14 +401,15 @@ fn numbers_in(raw: &str) -> Vec<f64> {
         while i < chars.len() && chars[i].is_ascii_digit() {
             i += 1;
         }
-        if i == digits_start {
+        let point =
+            chars.get(i) == Some(&'.') && chars.get(i + 1).is_some_and(char::is_ascii_digit);
+        if i == digits_start && !point {
             // No digits after an optional sign: not a number, step over one
             // character and carry on.
             i = start + 1;
             continue;
         }
-        if i < chars.len() && chars[i] == '.' && chars.get(i + 1).is_some_and(char::is_ascii_digit)
-        {
+        if point {
             i += 1;
             while i < chars.len() && chars[i].is_ascii_digit() {
                 i += 1;
@@ -430,10 +431,15 @@ fn numbers_in(raw: &str) -> Vec<f64> {
         }
         let text: String = chars[start..i].iter().collect();
         if let Ok(n) = text.parse::<f64>() {
+            if n.is_infinite() {
+                return invalid(&format!(
+                    "pattern: \"{text}\" is too large a number for a coordinate"
+                ));
+            }
             out.push(n);
         }
     }
-    out
+    Ok(out)
 }
 
 /// `y_range="min..max"` — the value axis, and REQUIRED.

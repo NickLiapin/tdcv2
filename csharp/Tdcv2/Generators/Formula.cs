@@ -97,11 +97,33 @@ internal static class Formula
             // Text. A formula is allowed to produce it — `expr="Age > 65 ? senior : adult"` is a
             // label, and labels are half of what a data-science config builds. `decimals=` says
             // nothing about a label, so it is left alone rather than forced through a number.
+            //
+            // A column handed back as it is arrives as its text. `decimals=` rounds the number it
+            // holds, as it rounds `Price * 1`.
             case string text:
-                return text;
+                return decimals is null ? text : RoundCell(text, decimals.Value);
             default:
                 return "";
         }
+    }
+
+    /// <summary>
+    /// A cell's text at <paramref name="decimals"/> places, digit by digit; a cell that holds no
+    /// number as it is.
+    /// </summary>
+    private static string RoundCell(string cell, int decimals)
+    {
+        if (Accumulate.IsNumberText(cell))
+        {
+            return Accumulate.RoundText(cell, decimals);
+        }
+
+        // `.5` and `5.`, which a file may hold and no generator writes.
+        return double.TryParse(
+                cell.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
+            && double.IsFinite(value)
+            ? Distributions.ToFixed(value, decimals)
+            : cell;
     }
 
     /// <summary>One row's answer, or <c>null</c> when a column it read was empty.</summary>

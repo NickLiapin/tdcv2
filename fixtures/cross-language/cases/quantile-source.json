@@ -90,6 +90,34 @@
         "47"
       ],
       "dataPath": "data"
+    },
+    {
+      "name": "a-sample-written-with-exponents",
+      "description": "`1.5e-3` is 0.0015 and has four decimals, so the column prints four. It was taken for a number with none, and every row printed 0.",
+      "config": "<tdc><env count=\"8\" seed=\"pin\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"file\" src=\"sample-exponents.txt\" read=\"quantile\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "0.0090",
+        "0.0081",
+        "0.0033",
+        "0.0038",
+        "0.0037",
+        "0.0072",
+        "0.0033",
+        "0.0025"
+      ],
+      "dataPath": "data"
+    },
+    {
+      "name": "a-sample-with-more-decimals-than-can-be-printed",
+      "description": "121 decimals are wanted and 100 are printed, the most the five can write alike. TypeScript stopped here.",
+      "config": "<tdc><env count=\"4\" seed=\"pin\" local=\"en\" mode=\"memory\"><sequence name=\"V\"><gen type=\"file\" src=\"sample-many-places.txt\" read=\"quantile\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "1.5000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+        "1.4821083354181610047817230224609375000000000000000000000000000000000000000000000000000000000000000000",
+        "0.0408042409108020365238189697265625000000000000000000000000000000000000000000000000000000000000000000",
+        "0.4287653628853149712085723876953125000000000000000000000000000000000000000000000000000000000000000000"
+      ],
+      "dataPath": "data"
     }
   ]
 }

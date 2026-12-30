@@ -22,18 +22,19 @@ internal static class PoolReads
         "at", "count", "join", "mean", "median", "stddev", "sum",
     };
 
-    /// <summary>These range over a list given alone, and over loose values otherwise.</summary>
+    /// <summary>These range over every argument, a list by its elements.</summary>
     private static readonly HashSet<string> ListOrValuesFunctions = new(StringComparer.Ordinal)
     {
         "max", "min",
     };
 
-    /// <summary>The argument a function reads as a list, or null when it reads none.</summary>
-    internal static Expr.Expr? ListSubject(Expr.Expr.Call call)
+    /// <summary>How many arguments, from the first, a function reads as lists where they are lists.</summary>
+    internal static int ListSubjects(Expr.Expr.Call call)
     {
-        bool reads = ListReadingFunctions.Contains(call.Callee)
-            || (ListOrValuesFunctions.Contains(call.Callee) && call.Args.Count == 1);
-        return reads ? call.Args.FirstOrDefault() : null;
+        int many = ListOrValuesFunctions.Contains(call.Callee) ? call.Args.Count
+            : ListReadingFunctions.Contains(call.Callee) ? 1
+            : 0;
+        return Math.Min(many, call.Args.Count);
     }
 
     /// <summary>TDC215 for such a name, in the words a condition has for any name nobody declared.</summary>

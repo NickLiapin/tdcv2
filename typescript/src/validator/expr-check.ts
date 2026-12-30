@@ -36,7 +36,7 @@ import {
 } from './expr-reads.js';
 
 import { checkOrdering, type DateColumns } from './ordering.js';
-import { checkTableRead, listSubject } from './pool-reads.js';
+import { checkTableRead, listSubjects } from './pool-reads.js';
 import {
   BUILTIN_SEQUENCES,
   EXPR_FUNCTION_NAMES,
@@ -429,8 +429,7 @@ export function checkIfExpression(
           });
         }
         if (name === 'at') checkAtCall(call, valRange, sink);
-        const subject = listSubject(call);
-        if (subject) markListPlace(subject, listPlaces);
+        for (const subject of listSubjects(call)) markListPlace(subject, listPlaces);
         for (const arg of call.arguments) walk(arg);
         return;
       }
@@ -830,10 +829,12 @@ export function checkExpressionNames(
         return;
       case 'CallExpression': {
         const call = node as jsep.CallExpression;
-        const subject = listSubject(call);
-        const listed = subject && readOf(subject);
-        if (listed) checkRead(listed, true);
-        for (const arg of call.arguments) if (!listed || arg !== subject) walk(arg, false);
+        const subjects = listSubjects(call);
+        for (const arg of call.arguments) {
+          const listed = subjects.includes(arg) ? readOf(arg) : undefined;
+          if (listed) checkRead(listed, true);
+          else walk(arg, false);
+        }
         return;
       }
       case 'ConditionalExpression': {

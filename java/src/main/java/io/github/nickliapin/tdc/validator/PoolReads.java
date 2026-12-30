@@ -23,17 +23,19 @@ final class PoolReads {
   private static final List<String> LIST_READING_FUNCTIONS =
       List.of("at", "count", "join", "mean", "median", "stddev", "sum");
 
-  /** These range over a list given alone, and over loose values otherwise. */
+  /** These range over every argument, a list by its elements. */
   private static final List<String> LIST_OR_VALUES_FUNCTIONS = List.of("max", "min");
 
   private PoolReads() {}
 
-  /** The argument a function reads as a list, or null when it reads none. */
-  static Expr listSubject(Expr.Call call) {
-    boolean reads =
-        LIST_READING_FUNCTIONS.contains(call.callee())
-            || (LIST_OR_VALUES_FUNCTIONS.contains(call.callee()) && call.args().size() == 1);
-    return reads && !call.args().isEmpty() ? call.args().get(0) : null;
+  /** The arguments a function reads as lists where they are lists. */
+  static List<Expr> listSubjects(Expr.Call call) {
+    if (LIST_OR_VALUES_FUNCTIONS.contains(call.callee())) {
+      return call.args();
+    }
+    return LIST_READING_FUNCTIONS.contains(call.callee())
+        ? call.args().stream().limit(1).toList()
+        : List.of();
   }
 
   /**

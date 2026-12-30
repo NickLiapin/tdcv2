@@ -87,14 +87,18 @@ export function quantileSource(values: readonly string[], src: string): Quantile
   return { sorted: numbers, decimals };
 }
 
-/** How many digits this text wrote after the point — `12.50` is two, `12` is none. */
+/** As many places as `toFixed` writes. */
+const MOST_DECIMALS = 100;
+
+/**
+ * How many digits stand after the point once the number is written out: `12.50` is two, `12` is
+ * none, and `1.5e-3` is four, because it is `0.0015`.
+ */
 function decimalsOf(text: string): number {
-  const dot = text.indexOf('.');
-  if (dot < 0) return 0;
-  // An exponent would make the count meaningless (`1e-7` has no written digits
-  // after a point in the ordinary sense), so such a value asks for nothing.
-  if (/[eE]/.test(text)) return 0;
-  return text.length - dot - 1;
+  const [digits = '', exponent = '0'] = text.split(/[eE]/);
+  const dot = digits.indexOf('.');
+  const written = dot < 0 ? 0 : digits.length - dot - 1;
+  return Math.min(MOST_DECIMALS, Math.max(0, written - Number(exponent)));
 }
 
 /**

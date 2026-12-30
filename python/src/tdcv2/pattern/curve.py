@@ -13,6 +13,7 @@ and ``poisson``.
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 
@@ -96,7 +97,10 @@ def parse_points(raw: str) -> list[tuple[float, float]]:
             'curve. For a band, draw the two edges separately: upper="0,80 100,80" '
             'lower="0,20 100,20".'
         )
-    found = re.findall(r"-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?", raw)
+    found = re.findall(r"-?(?:[0-9]+(?:\.[0-9]+)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", raw)
+    for text in found:
+        if math.isinf(float(text)):
+            raise ValueError(f'pattern: "{text}" is too large a number for a coordinate')
     if not found or len(found) % 2 != 0:
         raise ValueError(
             f'pattern: points must be an even list of "x,y" coordinates (got {len(found)} numbers)'

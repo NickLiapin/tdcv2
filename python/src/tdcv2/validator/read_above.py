@@ -101,9 +101,9 @@ def _names(node: Node, listed: bool = False) -> Iterator[FilterRead]:
         inner = (node.test, node.consequent, node.alternate)
     elif isinstance(node, Call):
         # The name of a function being called is not a column.
-        subject = pool_reads.list_subject(node)
-        for arg in node.args:
-            yield from _names(arg, arg is subject)
+        subjects = pool_reads.list_subjects(node)
+        for index, arg in enumerate(node.args):
+            yield from _names(arg, index < len(subjects))
     elif isinstance(node, Array):
         inner = node.items
     elif isinstance(node, Computed):

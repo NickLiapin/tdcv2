@@ -30,6 +30,9 @@ from ..prng import seekable
 
 _EXPONENT = re.compile(r"[eE]")
 
+#: As many places as the reference writes.
+_MOST_DECIMALS = 100
+
 
 class QuantileError(ValueError):
     """A source that cannot be read as a distribution."""
@@ -75,14 +78,13 @@ def _not_a_number(index: int, src: str, raw: str) -> str:
 
 
 def _decimals_of(text: str) -> int:
-    """How many digits this text wrote after the point — ``12.50`` is two, ``12`` is none."""
-    dot = text.find(".")
-    if dot < 0:
-        return 0
-    # An exponent would make the count meaningless, so such a value asks for nothing.
-    if _EXPONENT.search(text):
-        return 0
-    return len(text) - dot - 1
+    """How many digits stand after the point once the number is written out.
+
+    ``12.50`` is two, ``12`` is none, and ``1.5e-3`` is four, because it is ``0.0015``.
+    """
+    digits, *exponent = _EXPONENT.split(text)
+    _, _, written = digits.partition(".")
+    return min(_MOST_DECIMALS, max(0, len(written) - int(exponent[0] if exponent else 0)))
 
 
 def at(sorted_values: list[float], u: float) -> float:

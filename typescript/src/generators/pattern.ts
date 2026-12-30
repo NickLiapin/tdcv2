@@ -106,7 +106,13 @@ export function parsePoints(raw: string): [number, number][] {
         'curve. For a band, draw the two edges separately: upper="0,80 100,80" lower="0,20 100,20".',
     );
   }
-  const nums = (raw.match(/-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g) ?? []).map(Number);
+  const nums = (raw.match(/-?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?/g) ?? []).map((text) => {
+    const value = Number(text);
+    if (!Number.isFinite(value)) {
+      throw new Error(`pattern: "${text}" is too large a number for a coordinate`);
+    }
+    return value;
+  });
   if (nums.length === 0 || nums.length % 2 !== 0) {
     throw new Error(
       `pattern: points must be an even list of "x,y" coordinates (got ${String(nums.length)} numbers)`,
