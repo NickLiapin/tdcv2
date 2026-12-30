@@ -208,6 +208,7 @@ public class Smoke {
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net6.0</TargetFramework>
+    <RollForward>LatestMajor</RollForward>
   </PropertyGroup>
 </Project>
 `,
