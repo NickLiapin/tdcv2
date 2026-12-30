@@ -2,503 +2,503 @@
 description: cs filler sentences from public-domain books (Project Gutenberg); see data/sources/cs/text/README.md
 locale: cs
 ---
-Harry Domin: centrální ředitel Rossumových Univerzálních Robotů Inž.
-Jsou úsečná v pohybech i výslovnosti, bezvýrazných tváří, upřeného pohledu.
-Sulla: Potvrzujeme objednávku na patnáct tisíc R.
-Domin:--zda bych vám zcela výjimečně neukázal naši továrnu.
-Vskutku neobyčejně potěšen--Měla jste dobrou plavbu?
-Slečno Gloryová, to byl ohromný okamžik.
-Helena: Škoda, že už je to ve všech čítankách.
-Slepé střevo, mandle, pupek, samé zbytečnosti.
-Myslel, že udělá skutečné lidi, tedy snad nějaké nové Indiány, docenty nebo idioty, víte?
-Helena: Ne, naopak, je to hrozně zajímavé.
-Mladý Rossum vynalezl dělníka s nejmenším počtem potřeb.
-Helena: Říká se, že člověk je výrobek boží.
-Domin: (zvoní) Víte, akciová továrna Rossumových Univerzálních Robotů dosud nevyrábí jednotné zboží.
-Domin: Nepoznala byste, že je z jiné látky než my.
-Domin: Marie, doveďte Sullu do pitevny, aby ji otevřeli.
-V každém se míchá látka na tisíc Robotů najednou.
-Kdybyste jim přečetla dvacetisvazkový Naučný slovník, budou vám všechno opakovat po pořádku.
-Alquist: Slečno Gloryová, jakou jste měla cestu?
-Helena: Myslím, že--vybuchne -, že je to ohavné!
-Dvě stě tisíc lidi stojí za vámi a nabízí vám svou pomoc.
-Dovolte, slečno Gloryová: inženýr Fabry, generální technický ředitel Rossumových Univerzálních Robotů.
-Helena: Protože už víte--protože--protože bych vám bouřila Roboty.
-Baví-li vás to, drahá slečno, dovedu vás do skladiště Robotů.
-Neudržitelné mrhání časem, slečno Gloryová.
-U čerta, nikdo ještě neviděl, že by se Robot usmál.
-Robot se někdy poškodí sám, protože ho to nebolí; strčí ruku do stroje, ulomí si prst, rozbije si hlavu, to mu je jedno.
-Před pěti lety jsme pro ně kupovali šaty; dnes máme vlastní tkalcovny a ještě expedujeme látečky pětkrát laciněji než jiné továrny.
-To je vám legrační, slečno: všechny továrny praskají jako žaludy nebo honem kupují Roboty, aby zlevnily výrobu.
-Busman: Že za pět let Budou ceny všeho na žádná celá deset.
-Nikdo už nebude platit za chléb životem a nenávistí.
-Budeš svobodný a svrchovaný; nebudeš mít jiného úkolu, jiné práce, jiné starosti než zdokonalit sama sebe.
-Velice skromná kuchyně, slečno Gloryová.
-Nevezmete-li si mne, musíte si vzít některého z ostatních pěti.
-Domin: Člověk má být trochu blázen, Heleno.
-Koukejte, Harry, tohle je krásná cyklamína, co?
-Helena: (pozpátku ve dveřích) Náno, pojď mne zapnout!
-Von dobře ví, že je něco víc a že je vod Pánaboha.
-Helena: (Líbá Domina) Žes na to pamatoval!
-Domin: Pojď sem, Tohle ti přinesl Hallemeier.
-Helena: (usedá k němu) Dnes zůstaneš u mne, vid?
-Ale přijela s plánem podnítit rrevoltu vašich ohavných Robotů!
-Rozumíš, to je přechod--do nových poměrů.
-(dívá se triedrem k přístavu) Je to válečná loď!
-Bezbožnost je to a rouhání, jako bohové chcete bejt.
-(zavře okno a zastaví se před zrcadlem) Proč mně nedal?
-Helena: Alquiste, já vím, že se děje něco hrrozného.
-Helena:--pak vylezete na lešení a budete klást cihly či co?
-(vyskočí) Heleno, nic není strašnějšího než dát lidem ráj na zemi!
-Zedník Alquist se naposled přestrojí za šéfa staveb --- na vaši počest.
-Helena: Myslíte, že se bojíme takového potřeštěnce jako vy?
-Zorničky reagují, zvýšená citlivost a tak dále.--Oho!
-Z rukou božích nevyšlo dílo dokonalejší, než je ona!
-Gall: Jako by se příroda výrobou Robotů urazila.
-Helena: (u květin Hallemeierových) Galle, jsou tyhle květiny také hluché?
-Nána: (vyjde z tapetových dveří s náručím polínek) Najednou topit!
-To je samý rouhání, chtít po Něm zlepšovat svět.
-Hallemeier: Den jako poupě, den jako svátek, den jako pěkná holka.
-Domin: Ať je jaká chce, jen když pluje včas.
-Považ, že tohle ti nese poslední parník.
-Obyčejná poštovní loď, navlas podle jízdního řádu.
-Až by továrna měsíc stála, byli by Roboti před námi na kolenou.
-Domin: To znamená, že z každé továrny budou vycházet Roboti jiné barvy, jiného chlupu, jiného jazyka.
-Helena: (podává Fabrymu ruku) Děkuju vám, Fabry, za váš dar.
-Pak se vraťte do práce, práce se nesmí zastavit.
-Gall: Dali jsme Robotům příliš stejné obličeje.
-Hallemeier: (jde k oknu) Hrome, to jich přibylo!
-(jde k oknu) Ale vždyť tam je docela ticho!
-Domin: Ani dnes, v poslední den civilizace.
-Starý Rossum myslel na své bezbožné kejkle a mladý na miliardy.
-Busman: (polohlasně) Tři sta sedmdesát miliónů přenos.
-Gall: (odvrací se od okna) První srážka.
-Jděte, není tak snadné pobít celé lidstvo.
-Fabry: A co to má dělat se vzpourou Robotů?
-Gall: Udělal jsem to na vlastní odpovědnost.
-Harry, bylo to tak hrrozné, že jsme se s nimi nemohli dorozumět!
-Kdypak jste, Galle, s těmi kejklemi vlastně začal?
-Copak si myslíte, že pánem výroby je ředitel!
-Helena: Busmane, pro tohle máme zahynout?
-Domin: Busmane, vy si myslíte, že pustíme z rukou výrobu?
-Domin: Ne, dětino; je to příliš odpovědné, víš?
-A já věřím, Alquiste, že bude znovu snít o dobytí planet a sluncí.
-Helena: (vstane) Harry, co jsem udělala!
-chtěla jsem, abychom jeli pryč, my všichni!
-Bože na nebi, že jsem na to nevzpomněl dávno!
-Fabry, trefil byste na sto kroků škopek?
-Fabry: (rozsvítí žárovku na krbu) Sviť, hromničko lidstva!
-Domin: Pochodeň, která koluje z ruky do ruky, z věku do věku, věčně dál.
-druhý, třetí, čtvrtý Robot skáče z okna.
-Když se otevřou dveře v pozadí, je vidět nekonečnou řadu dalších laboratoří.
-(vstane a jde k oknu, jež otevře) Zase noc.
-(zavře okno) -- -Ne; ne, musíš hledat, musíš žit--Jen nebýt tak stár!
-(obrátí se prudce) Copak jsem vám neřekl, abyste hledali lidi?
-Damon: Ústřední výbor rozkazuje, abys vydal Rossumův předpis.
-Alquist: Ach, Domine, nic není člověku cizejšího než jeho obraz.
-Ten hlas, který volá, že chcete žit; ten hlas, který naříká; ten hlas, který myslí; ten hlas, který mluví o věčnosti, to je jejich hlas!
-Hled, snad se ještě vrátí; jsou tak blízko nás, obléhají nás či co; chtějí se k nám prokopat jako v šachtě.
-Primus: (nahlíží do pitevny) Pán řeže Damona.
-(umývá si ruce) Ach, čistá; chladící vodo!
-Helena: (dívá se do mikroskopu) Koukni jen, co tu je vidět!
-Mně je tak divně, já nevím, co to je jsem jako pošetilá, ztratila jsem hlavu, bolí mě tělo, srdce, všechno bolí--A co se ti mně stalo, ach, to ti neřeknu!
-Kdybys viděl, jak mně lížou ruce, a jejich štěňata, ach, Prime, nic snad není krásnějšího!
-Jsou krásné rty, do kterých se jen koušeš, aby to bolelo?
-Alquist: Jakže, ty ji chráníš?--Jdi ven, děvče!
-Primus: Vezmi si mne místo ní; řež do těchhle prsou, ani nevykřiknu, ani nevzdychnu!
-(Primus jí zastupuje cestu) Pusť, Prime!
-Oldřich zanesl oběd tatínkovi, který lámal "Pod skalou" kámen.
-Oh, kdyby se tak mohl jednou vznésti až k obloze a dívati se se závratných výšin na zemi!
-Pobuda se k němu blížil, zlé jeho oči se potměšile blýskaly a náhle povalil Oldřicha k zemi.
-Pohne-li se, had to ucítí a může uštknout.
-Musí se nějak osvobodit, a kdyby to bylo i s nasazením vlastního života.
-Kdo sebou jen maličko zavrtěl, na toho dopadl přísný pohled nejstaršího, dvanáctiletého Karla.
-"Panečku, to Valentovi istě nebudú mět takový jako my!" rozumuje Mařka.
-Pravda, je tak krásný, že podobného ještě ani neviděl.
-Nešlo by to nejlépe teď, když všichni spí?
-Téměř současně zazněl malou jizbou ještě jeden výkřik.
-Projede se na bruslích, které se přišroubují na boty opravdovým klíčkem!
-Pojednou Fanek, když byl blízko břehu, zaslechl prasknutí ledu.
-To bylo znamením, že přes kožénku se již nedá jíti.
-Fanek již také chtěl říci, aby tedy šli domů, ale náhle mu něco napadlo.
-"Ááááá, já už vím, co chceš -", vpadl mu do řeči Bohuš.
-Fanek se nechtěl nechat zahanbiti, proto napjal všechny síly.
-Tak se vyhnul kožénce, o níž neměl tušení.
-V zahradách se právě rozezpívali ptáci, ale Karel jich neposlouchal.
-Jeho nové "holenice" se třpytivě leskly v ranním slunci.
-Dal sem sa do řvaní, ale potom sem si řekl, dybych vás tu ešče zastihl!
-"Myslím ke Šnajdrom," odpovídal za všechny Karel.
-A dostali po takových "škarnětách", že toho bylo aspoň na dva dny.
-Zbýval jim ještě velmi tvrdý oříšek - dostati se k Vyskočilům.
-Pod kůlnou, dobře to zaslechli přes celý dvůr, zašustěla sláma.
-Zůstal viseti v málo záviděníhodné poloze.
-"A cos tu chtěl?" zahromovala velmi přísně.
-Kluci si hráli s novými gumovými míči, troubili na dřevěné trubky, ukazovali si nové "kalkandry", kabely - všechno za vyšlahané peníze.
-Sotva za nimi zapadly dveře komory a otec ukryl klíč, chlapci se vřítili do jizby s válečným pokřikem.
-šak děvčicám možete řéct, že sme tu už byli a že už nepřijdem.
-Dotkneš se některé a už "prosím, pane učiteli, Martinák ně bíl" - a zůstaneš po škole a děvčiska sa ti ešče vysmějú.
-Chlapci se vypínali radostí, když si odnášeli po jednom vajíčku.
-Jen Ignácovi bylo líto toho rýsovaného, ale konečně i on podlehl.
-Proto Cyril trhl opratěmi tak prudce, že tenký motouz Jendovi div kůži nepořezal.
-"Tak co, bratříčci moji, chutná, chutná?" Ani si ho nevšimli.
-Jeden kůň přestal žrát a velikým, moudrým okem se zadíval na Jendu.
-Nmusel již ani křičeti na svého koníčka "curyk", neboť ten uskočil od koní jako by tam objevil vosí hnízdo.
-Musil ho uvázati, protože Hektor neznal žertů.
-Měli to tak rozděleno, že ve dne hlídal Petr, v noci tatínek.
-Ale co dělat, když obrovský cikán se k němu blížil s hrozivým výrazem ve tváři?
-Znenadání se podíval na Petra a uviděl v jeho ruce kámen.
-"Starý cikán je na našich třešních a nechce jít dolů -" Otec uchopil bič, vyskočil na kolo a ujížděl k boudě.
-Hektor zaštěkal, jako by jim chtěl pohroziti, ale již se ozval Petrův velitelský hlas.
-Až řeknu: "Chyť ho!" - vrhneš se na něho jako opravdový vlk a budeš trhat!
-Šaty měl velmi ošumělé, tvář byla zarostlá hustým vousem, který dodával starci velebného, důstojného vzezření.
-Stařeček se zastavil a pomalu se otočil.
-Každý jiný chlapec by na jeho místě plakal.
-To již sem běžela tetička Opluštilová, nezajal-li to hotař jejich husy.
-A i kdyby padl do rukou lidí zlých, nemohou býti horší než strýček.
-Zavrtá se do něho, přespí tam v teploučku celou noc a časně zrána, kdy celá dědina bude ještě spát, vydá se na cestu.
-A pojednou ze stohu se vykulí jakási hrozná postava, vlasy jak dráty, ježaté, dlouhé, protírá si oči a tupě se dívá na Tonečkovy husy.
-Otvor ve stohu byl tak hluboký, že se tam celý pohodlně ukryl.
-Jak by mohl míti někdo hlad, sní-li krajíc chleba s hrncem mléka?
-V prvním leknutí chtěl vyskočiti a dáti se na útěk, neboť myslil, že jsou to lidé, kteří ho hledají.
-Srdce mu hořečně tlouklo a zmocnil se ho divoký strach: Kdyby ho tak objevili!
-Osmdesát tisíc padne zlodějům do rukou - a lidé jsou proti nim tak bezmocní.
-Všechno se musí zaříditi dříve, než zloději něco zvětří.
-Tonečkovi, třesoucímu se rozčilením, strachem, hladem a zimou, připadal jeho hlas jako burácení hromu.
-Každým okamžikem očekávala střelbu, která může býti pro jejího muže osudnou.
-Víš, mamko, kolik peněz on dnes zachránil?
-Toneček, který měl neklidný spánek, se probudil.
-Zdaleka se na přestrašeného chlapce vlídně usmíval a jeho slova zněla jako lákavá, sladká vidina nového, šťastného života.
-Na celém těle byly modřiny, které mu tam udělal hodný pěstoun před dvěma dny pro nějakou maličkost.
-Kraj vysokých kopců, protáhlých strání, hlubokých ráztok a zurčících horských bystřin.
-Až přišla chvíle, kdy zahořela znovu jasným, oslnivým plamenem.
-Slávek nakoukl do vedlejší světnice, kde spávala jejich osmiletá sestřička s rodiči.
-Čím dál řidčeji zněl domem jeho veselý smích.
-Přestože byl prostým venkovským listonošem, nepřivedla jej žádná synova otázka do rozpaků.
-"Na všechno je čas, Slávku," krotíval jeho výbuchy otec.
-Takové osamělé chalupy byly roztroušeny po kopcovitých pasekách kolem celé Hošťálkové.
-Trpký úsměv se usadil na chlapcových rtech.
-Doufáme, že každý z vás, kteří nasloucháte našim těžkým slovům, pochopíte, že sdělení, které vám činíme, je prosté a stručné.
-Kolik zoufalých výkřiků se tehdy vydralo z hrdel nešťastného národa, který se potácel už půl roku nad propastí beznaděje!
-A loučili se s tím, co ztráceli: se svobodou.
-Sotva dozněla jeho slova, zazněl sborovnou bouřlivý jásot učitelského sboru.
-A nemohli za to ani jiní lidé, kteří přinášeli podobné zprávy Bůh ví, odkud.
-I o těch, kteří zrazovali a udávali své spoluobčany.
-Kdyby slyšel hukot německých letadel, hřmění německých tanků, rachot německých aut a motocyklů, tvrdé kroky německých vetřelců -- a vedle toho si chodí český národ jakoby nic.
-"Proč, bratře Jene?" ptali by se nechápavě.
-Dovedou povznést nad všednost jednotvárného života.
-Proto se každý snažil, aby jeho poslední vystoupení ve třídě dopadlo co nejlépe.
-Machara, Petra Bezruče, Viktora Dyka, Josefa Hory, Jiřího Wolkera, Jaroslava Seiferta.
-Prapor, jejž slzy nadšené světí, má-li jim směšným strašákem slout, má-li zde tlíti hříčka jak dětí, hozená v kout?
-Učitel stál bez hnutí a napjatě sledoval Pavlův přednes.
-V nás jako v jiných žití vrchovato, nač zbaběle lkát stále nad osudem -- ten dává všem, jen co si vydobudem: žebráku hůl a kovkopovi zlato.
-Od rána do noci se tudy plazily nepřehledné kolony pěšáků.
-"To ne, ty děcko!" usmál se otec a zase ji něžně pohladil.
-"A proč je zatkli?" matka rázem zapomněla, že chtěla být před dětmi opatrná.
-Zákazníci znali mistra Kadlčáka jako spolehlivého Čecha, proto se před ním nijak netajili se svými nadějemi a obavami.
-Objevily se první zprávy o hrůzách a mučení v koncentračních táborech.
-A když skončili a chystali se domů, vrazil do dílny Pavel Kovář.
-Čím je Slávkova nenávist proti Pavlově obchůzce po bezstarostných občanech?
-Ať si myslí, že už je všechno v pořádku...
-Po dlouhé době uslyší zas ten milý hlas, který k nim tak často hovořil v pohnutých dobách!
-Jsme dnes všichni povinni obětovat i svůj život své vlasti a své cti.
-Nesmí být žádné překážky pro tebe, nepovoluj, vytrvej, pamatuj, že svoboda se rodí vždycky jen ve stálém, denním, neústupném a často krvavém boji.
-Spojenecká letadla se často objeví nad vašimi městy, aby vám přinesla povzbuzení a podporu.
-Slávek, skrčený stále u dveří, stál jako očarován.
-Při třídění pošty si Hájek pozorně všímal dopisů, které byly adresovány gestapu.
-Někdy však jezdil Hájek do Hošťálkové i několik dní za sebou.
-"Co tomu říkáš?" zeptal se otec, když dočetl.
-"Tatínku, budu tam jezdit já!" řekl nějak chraptivě, ale rozhodně.
-Nebylo ještě ani jedenáct hodin, když skončili.
-Ne jenom tiché nadávky, tiché kletby, tichý vzdor, tichou nenávist -- ale čin, čin, čin!
-Zatím co listonoš pumpoval kolo, které toho ve skutečnosti vůbec nevyžadovalo, Slávek vsunul balíček s dopisy do jeho aktovky.
-Otec se vrátil pozdě večer s objemným balíčkem.
-Sám několika rychlými pohyby sbalil dopisy a zastrčil je do skrýše.
-"Přejete si něco?" zeptal se otec studeným hlasem.
-"Mohl bych si to dát usušit?" zeptal se host.
-"Jdu totiž na Slovensko," začal zase po chvíli.
-Když se Semelův přítel legitimoval, vypadla mu padělaná legitimace.
-"Jen ať se vám to všechno podaří," pokyvoval hlavou pan Čermák.
-Byli to lidé, kteří unikali ze spárů německé nadvlády do ciziny, aby tam bojovali v československé armádě.
-Bylo-li jich ještě více, přidělil je Otáhalům, Janouškům, Spěchalům, vdově Čechové nebo Kovářům.
-Řady bojovníků za svobodu houstly, rostly Němcům přímo pod rukama.
-Mlynáři prodávali lidem na černo mouku a dovolovali semlíti třeba dvakrát tolik, než na kolik znělo úřední povolení.
-Tak podívejte se: pojedete tuhle okolo Moravy, tam vzadu je most přes řeku, přejedete po něm, pak ještě kus po louce a budete za městem ...
-Krev mučedníků tekla v Brně, v Praze, Terezíně, v Dachau, v Buchenwaldu, v Mauthausenu, v Oranienburku, v Osvětimi a bůhvíjak se všechny ty mučírny nazývaly.
-Kdo zpozoroval odvážné mladé hochy, kteří seskočili v blízkosti Prahy, aby splnili úkol nejtěžší?
-Nedovedlo jej zkrušit ani německé běsnění, ani nepodlehl hrabivému mamonu, když Frank vypsal desítimilionovou odměnu na dopadení pachatelů atentátu.
-Stateční vojáci republiky zvolili dobrovolnou smrt.
-Manželé Čermákovi zestárli nejméně o deset let.
-Je z počátku nedůvěřivý -- je těžko hned poznat a uvěřit, že nový člověk není jen vyzvědačem gestapa.
-"Stůj!" A před užaslým Němcem stojí prostý valašský dřevorubec, klidně pozoruje vojáka, ne, nerozumí, nic neviděl, nic neslyšel, vrtí hlavou a krčí rameny.
-Starý Spěchal si tě přeměří pohledem, který ti až duši rozřízne.
-Sta a sta uprchlíků prošlo tak valašskými horami.
-Mistr Kolísko jim vypravoval o všem, co prožil v koncentračním táboře.
-Pan Čermák se vrátil ze služby dříve než obyčejně.
-"Však ve dne může ležet pan Kolísko v našem krytu," navrhl Slávek.
-"Tak já vám něco řeknu," rozhodl se pan Čermák.
-"Myslím, že má vysokou horečku," řekla Olinka.
-"Co je ti, Olinko?" přiskočila k ní matka.
-Kam nemohli vniknout sami, tam poslali psy.
-Náhle se zastavila, jako by ji přikoval k zemi.
-Vojáci vytáhli nemocného uprchlíka z úkrytu.
-"Nevím," trvala na svém už úplně klidná žena.
-Mlčel, ale v jeho zraku ležela prosba za odpuštění.
-V noci odběhl Slávek do skrýše a zahladil všechny stopy, které by je snad mohly ještě nějak prozradit.
-Pak tě postaví tváří ke zdi, k tvrdé kamenné zdi, za každou otázkou následuje prudký úder do hlavy, strašný náraz nosem a čelem do stěny, krvácíš, už nejsi ani člověk ...
-Vydržíš tento nelidský nápor, i když nemáš naděje, že by ses zachránil.
-Pan Čermák přiskočil k oknu, z něhož bylo možno přehlédnout celou Dolinu.
-Vtom se rozletěly dveře od kuchyně a v nich se objevili dva gestapáci s namířenými pistolemi.
-Stará osoba, která by sama potřebovala opory.
-Gestapák už vstává, jeho vztekem zkřivená tvář dává tušit, co bude následovat.
-Překvapený Fritz se však zatím vzpamatoval.
-Gestapáci se hnali po jeho stopě, stříleli dále jako posedlí -- ale rány slábly každou minutou.
-"Dobrý večer!" pozdravil Slávek, když vešel do jizby.
-Hned uhodl, co se odehrává ve Slávkově duši.
-Přede dveřmi stál gestapák a hlídal je, aby spolu nemohli mluvit.
-"Ale teď si zasedni a pojez, Slávku!" pobídla ho Milada.
-Přes den byl v chalupě, kde mu starý Spěchal připravil několik dobrých úkrytů pro případ nenadálé prohlídky.
-"Sama by nestačila, to víš," řekla Milada.
-Úzkými štěrbinami v nedokonalém zatemnění pronikaly do tmy světelné paprsky.
-I chvějící se babičce tekly po tváři palčivé slzy.
-"Tak jsem to nemyslila, chlapče," bránila se babička.
-"Nebojte se, babičko, jsme opravdu opatrní," uklidňoval ji.
-Za chvíli po jejich odchodu přiběhl Toník Kubišů.
-Milada se stěží ovládla, aby se nedala do smíchu.
-Na dvoře stálo několik vojáků -- celá chalupa byla obstoupena.
-Už už se rozmáchl voják k druhému políčku, ale náhle si to rozmyslil.
-"Jsem Antonín Kubiš," řekl hoch a klidně se podíval vojáku do očí.
-"A z které hospody ty jsi?" zeptal se ještě Toníka.
-I v poslední minutě jí může napadnout něco spasného...
-Nebude to tak snadné, vystihnout pravý okamžik.
-Jsi chlapík, Toníku, žádný kluk nebo chlapec, nýbrž chlapík, chlap!
-Řetěz vojáků se svíral v kruh, jehož středem byla Milada se svým otcem.
-"Řekněte mi okamžitě, kde je Čermák, nebo vás na místě zastřelím!" sípěl vzteklý poddůstojník a vytáhl pistoli.
-Když přišli k Spěchalovu domu, velitel poodešel s dvěma vojáky trochu stranou.
-Celých osmačtyřicet hodin hlídali Spěchalův dům, nevrátí-li se tam Slávek v domnění, že už je po nebezpečí.
-Nejprve jen jednotlivě, ale pak hustěji, stále hustěji, až se změnily v pravidelný déšť, který přecházel při mírném zavanutí větru v hustý liják.
-To je jistě znepokojil nález těch zbraní!
-Třebaže to bylo proneseno šeptem, poznal Toníkův hlas.
-Les je krásný a vábivý, když svítí slunce a zpívají ptáci.
-Dát na dno trochu smrčí, na to hlínu, nahoru zase smrčí...
-"Nerozžíhejte teti, já hned zas půjdu," řekl Slávek.
-"Slávku!" zvolala překvapeně asi sedmnáctiletá dívka.
-Teprve pohled na usmívající se tetičku Čechovou mu všechno připomněl.
-"A teď si promluvíme rozumně, Slávku," řekla tetička, když byl hotov.
-Pruh denního světla, který sem odněkud vnikal, osvětloval prostranný sklep.
-"Pamatovaly jste opravdu na všechno," řekl Slávek s obdivem.
-"Když vám řeknu, že vím, tož vím," trvala na svém Milka.
-Brával si s sebou malou lopatku a zdokonaloval svůj lesní kryt.
-Rusi tam přešli k protiútoku a obklíčili celou německou armádu, která byla určena k dobytí města, jež nese Stalinovo jméno.
-"Dobře, pane strážmistře," směje se šťastný tatík.
-Jednou k večeru přiběhla Milka z dědiny celá udýchaná.
-Snad se spokojili s prohlídkou několika domů a odtáhli, pomyslil si.
-Musí se jim vzdát na milost a nemilost...
-Zamřížovaným okénkem k němu vnikalo denní světlo.
-Její matka zírala nepřítomně z okna a Slávek zahlédl, jak jí po vrásčité tváři kanou slzy.
-jsi jim zavázán tolika díky za všechna dobrodiní, která ti prokázaly ...
-Znal ty dvě silné černé čáry a mezi nimi několik řádek vytištěných tučným písmem, které přinášely smrt.
-Ale když se k večeru zastavil, uštván, vysílen, přepadlý -- stál nad Dolinou.
-Slávek se nebojí, ode dneška se nebojí těch krvelačných netvorů -- -- a mstít se jim bude, mstít, tak nemilosrdně mstít!
-Přelétl očima úhledné svazky, které měl tatínek tak rád, které opatroval s takovou něžností a láskou!
-Rázem ztratil zájem o vlastní bezpečnost.
-Pavel vypravoval Slávkovi o všem, co se v posledních týdnech událo v Hošťálkové a jejím okolí.
-"Našel jsi maminku?" celá jeho rozdychtěná duše ležela v této otázce.
-Ale na Štědrý den mohl každý dostat nějaký ten balík.
-Za chvíli byla voda zbarvena do červena.
-První linie, kterou Dolina vyslala do boje, byla zkosena.
-Pomáhal i u Čechů a u Spěchalů, aby jim aspoň trochu splatil vše, co pro něho stále konali.
-"Tak to vy budete partyzáni?" zeptala se tetička Čechová.
-"Podívejte se, teti," Slávek vzal tužku a kreslil malý náčrtek.
-Nesmějí tam být žádné nepokoje, žádné vzpoury.
-Proti silnějším skupinám partyzánů musí vysílat početné oddíly vojska.
-Voják na frontě musí mít jistotu, že má bezpečná aspoň záda.
-"Tož tak je to," říkala si znovu tetička Čechová.
-Slávek s Jendou na sebe pohlédli a usmáli se.
-Místo granátů budou zatím vrhat kamenem a střílet budou z opravdové pušky v roklině za Zadními kotáry.
-"Vždyť tu známe celý kraj, od Vsetína až po Bystřici," přidával se k Petrovi Václav Tuček.
-Často bude proti nám i příroda, neboť později se musíme stáhnout do hor.
-Prostě, a přece tak vznešeně znělo temné zadunění mužských hlasů v malé valašské chaloupce.
-Od tohoto večera Slávek myslil jen na to, jak by si opatřil zbraň.
-Voják byl asi na obchůzce po horách, chvilku si chtěl odpočinout a příjemné teplo ho uspalo.
-S těmi pěti bude hotov při první přestřelce.
-Slávek naznačil rukou, že se má obrátit.
-Až se setmí, přijde si pro ni a zanese ji k Čechům.
-Však Angličané a Američané už vědí, že mají ochromit provoz v továrnách, které pracují pro Němce.
-Proč se nedočkali tohoto krásného okamžiku?
-Za chvíli tu budu mít celou ruskou rotu!
-Slávek jim dosti rozuměl, ale přece ne tolik, aby pochopil všechny podrobnosti.
-Čekal jsem, kdy se ukáží Němci, ale ti se vyznamenali!
-"Co se stalo, Slávku?" vítal ho starší, usměvavý pán.
-A když bude něčeho třeba, tak pro mne zaskoč, Slávku!
-Máme organisaci v Hošťálkové, v Ratiboři, na Vsetíně, v Bystřici, v Jasenné, v Prostějově, ve Zlíně -- zkrátka jsme roztroušeni po celém Valašsku a po celé Moravě.
-Kolik hrdinství, odvahy, námahy, nebezpečí, nepohodlí, sebezapření!
-I místní skupina v Hošťálkové měla poradu, co podniknout.
-Nikoho nezmátlo, že slovenské povstání nemělo očekávaný úspěch.
-Jednou večer seděl u Čechů a bavil se s Milkou a její matkou.
-"Půjdu se tam podívat," zašeptala tetička.
-"Probůh, slečno, jak to vypadáte!" zhrozila se tetička.
-"Tož aspoň kousek chleba s máslem," nedala se odbýt tetička.
-"A teď se nenechte rušit a pokračujte ve spaní," zasmála se.
-"Jen ať to s vámi, děti, dobře dopadne," strachovala se tetička.
-Když přecházel se svým štábem pohraniční Javorníky, byli v noci zrádně přepadeni velkou přesilou Němců.
-Byl bledý, zesláblý, třásla jím horečka.
-Odvedl ho ke stolu, který byl pokryt mapami a papíry.
-Posledním útočištěm prchajících armád měly být české země.
-Slávek totiž řekl vždycky Milce, oč jde.
-Plivl si do dlaní, ze široka se rozkročil, uchopil kládu.
-Zakrátko tu byli i ostatní: Zdeněk Tichý, Petr Okoun, Tomáš Barčák, Josef Malina, Karel Nevrla, Václav Blizňák, Štěpán Pala -- a jak se všichni jmenovali.
-Bude to od něho čestné -- a já se pro to na něho zlobit nebudu.
-"Já si vezmu na tuto akci svou pistoli," připomněl Zdeněk Tichý.
-Vybral si Pavla, Tondu, Jendu, Zdeňka, Jiřího a ještě pět dalších.
-Zatemňovací papír byl poodhrnut, takže viděli všechno, co se uvnitř dálo.
-První se vzpamatoval voják, který psal dopis.
-Při těchto slovech pohladil svůj samopal.
-"To po mně, chlapci, nechtějte!" začal se třást vesničan.
-Počet ukořistěných zbraní utěšeně vzrůstal.
-"Pancéřové pěsti jsou tu také?" otázal se Slávek.
-Z vedlejší ulice k nim běžela ozbrojená tříčlenná hlídka.
-Elektrické svítilny se míhaly jako svatojanské mušky.
-"Ať nás slyší!" volali rozjaření partyzáni.
-"Můžeme být spokojeni, hoši," řekl Slávek.
-Kapitán-komisař Štěpánov byl pravou rukou majora Murzina, vrchního velitele partyzánských oddílů na Valašsku.
-Seznámila jej s nezlomným odhodláním všeho lidu bojovati proti Němcům.
-Tak nebylo divu, že mezi oběma muži vzniklo opravdové, upřímné přátelství.
-Hned mu podrobně vysvětlil, jak se zachází s pancéřovou pěstí.
-Tak měl major stále jasný a přehledný obraz o všem, co se děje v širém kraji.
-Šli k horám za Šanhají, kde bylo nejvíce naděje na nerušenou práci.
-V tom případě se vypálí na nepřítele co nejprudší salva, ale okamžitě se ustoupí do lesa bez dalšího boje.
-Slávek očekával, že se vzápětí ozve temná rána, to jak sloup dopadne na silnici.
-Místo vyhřátého pokoje a teplé postele je přivítá vymrzlý bunkr a dřevěná pryčna.
-"Nikdo vás tam neslyší," pokračuje bezbarvě telegrafista.
-Jakmile překročili most za Ratiboří, zahnuli doprava.
-Zvedli se a co nejrychleji utíkali k řece.
-Milka hned zatopila a tetička navařila čaje.
-Nic nepomáhalo, že Maďaři byli v pohotovosti a stavěli hlídky.
-Byl tak zabrán do jejího dobrodružného obsahu, že ani nezpozoroval, jak před jejich hospodou -- které se už veřejně říkalo "U partyzánů" -- zastavilo auto.
-Počkala, až Toník zmizel za okrajem lesa.
-U tohoto ramena rozestavil Slávek svou skupinu.
-Je září, slunce vesele svítí nad Dolinou.
-Se vzdorem pohlíží na kus dřeva, který má ukončit jeho život.
-Jen ledově studený pohled popravčího a surově bezcitný chechtot lidí v uniformách.
-Ale už je tu esesman s obuškem v ruce, křičí a bije, křičí a bije, ženy vstávají, nové proudy vod...
-Důstojníci vezou jistě i nějaké důležité papíry, které budou pro partyzánský štáb velmi důležité.
-"Odpoledne přišlo do Hošťálkové německé vojsko," sdělovala jim starostlivě.
-A co se týče těch Němců, buďte bez starosti, maminko!
-Dříve si chodili pro jídlo do vesnice docela veřejně.
-Dali i potvrzení, že to vzali partyzáni -- aby se živnostníci mohli vykázat před úřady.
-"Vždyť mě za to zavřou," lekal se hospodář.
-Mašík chtěl zakvičet, ale všechny jeho zvuky uvázly v popelu.
-"To víš, Slávku, snad bych něco nevyzradil!" řekl Holásek skoro uraženě.
-Ale někdy -- viselo-li něco ve vzduchu -- šlapala až na "Lúčku", kde oběd předala Miladě Spěchalové.
-"Pojďte se napřed ohřát," zval je Buroň do kuchyně.
-Na stole plná mísa kyprých koláčů, hrníčky s čajem...
-"Ale počkejte, strýčku...," zrozpačitěl Slávek.
-Pak už to byli zase ti tvrdí hoši, otužilí, stateční, pohotoví k boji, smíření s mrazem a zimou i plískanicí a blátem...
-Na třicet mužů přišlo k Čechům na zabíjačku!
-Kapitán Štěpánov náhle vyskočil od stolu.
-Slunce právě zapadlo kdesi za kopcem, když přiběhla Slávkova hlídka.
-Či je to jenom cvičení, jaká konávali dosti často, aby poznali hošťálkovské lesy?
-"Jen co byste se toho brzy dočkali," pokyvovala hlavou tetička.
-Zatím co Milka drhla, matka postávala venku.
-Přitom vsunul do něho kousek papíru, na nějž při výslechu psal.
-A přece jak nevinné byly všechny představy proti skutečnosti!
-Jeden je zapisoval do nového protokolu, druhý nahlížel do zápisu, který s ní sepsali na obci.
-Okamžitě otevřte, nebo vám ten barák zapálíme!
-Když uviděl ty chlapy, co na mne mířili, pleskl je po automatech, aby jako přestali na nás mířit, sedl si ke stolu a začal se smát...
-"Správně jste to řekla, panímámo!" zvolal živě tlumočník.
-Hledají jeho partyzány, kteří jsou samý automat, "samý ruční granát, samý revolver, samá pistole".
-Mihne se stín před tebou, vystřelíš, běžíš do křoviny -- nic.
-Není tu obrovských bitev, jaké jsi vídal na východě.
-Bylo mu dvaadvacet let, když se vrátil z nucených prací v Německu na krátkou dovolenou do pohorského kraje na Českomoravské vysočině.
-Každý byl podělen, byť i jen jediným koláčem.
-Jeho kamarádi to pozorovali nejprve s úsměvem, pak s mrazivým chladem.
-Když se chýlila jeho dovolená ke konci, vypuklo na Slovensku národní povstání.
-Za Prostřední Bečvou byl dopaden německou hlídkou.
-Věděl, že používá nejsurovějších a nejúskočnějších způsobů, chce-li se zmocnit lidí Německu nebezpečných.
-Gestapo ho vysílalo tam, kam si samo netroufalo, protože se bálo předčasného prozrazení.
-Vdova Hrabalová tam žila se svými dvěma dětmi, devatenáctiletým Josefem a šestnáctiletou Hedvikou.
-Neměli k němu sice nedůvěru, ale byli opatrní.
-Žádný z jejích obyvatel nepocítil zvláštního vzrušení.
-Jinak byl oblečen -- partyzán si nesměl dovolit přílišné pohodlí.
-Vyplížil se na dvůr, přehoupl se přes plot.
-Tři rány z partyzánovy pistole vyšlehly jako tři blesky.
-O každém takovém činu se bude dlouho a dlouho vypravovat pod střechami valašských pasekářů.
-Na dnešní den nebyla hlášena žádná bojová akce.
-Do toho původního krytu v lese nad Čechovým, v němž se skrýval oné deštivé noci po útěku od Spěchalů.
-Všichni tři jsou svázáni -- už tomu Slávek rozumí!
-Obešel všechny kotáry, ale po Klinovském nebylo ani stopy.
-Prohlédly si vypálenou chalupu, a když viděly, že se už nic nedá zachránit, vrátily se zpátky.
-Počká raději zde, zrádce přece nemůže nic tušit.
-"Ano, velitel zdejší bojové skupiny," odpověděl Slávek.
-Pak se rozpovídali o strastech partyzánského života.
-"Ano, on pracuje přímo u štábu," pronášel pomalu Slávek.
-Ale na úsvitě doběhla do bunkru udýchaná spojka z vesnice.
-Měl varovat občany, kteří bydlí v její blízkosti.
-Kdo chtěl jít do školy, každý musel přejít okolo vojáka.
-"Což, Nataša!" zvolal jiný partyzán s nadšením.
-Nejraději by jásavě vykřikla svou radost do celého světa.
-"Mnoho zdaru, kapitáne!" loučili se s ním.
-Nakonec se shodli na dvojí možnosti: buď vojáci aktovku objevili nebo se strojek pádem do sklepa poškodil.
-Celé okolí školy bylo zahaleno mračny prachu a kouře.
-Němci doufali, že těmito opatřeními zastraší lid i partyzány.
-Pojednou zahořely křoviny po levé straně cesty ohnivými plameny.
-Zastřelili gestapáka, který byl v celé vsi pověstný svou krutostí...
-"O tento rozkaz má hlavní zásluhu tvá skupina," pokračoval Štěpánov.
-Tři zůstaly u štábu, jednu dostala Slávkova skupina.
-Chodili dále do lesa za svou prací a brávali si vydatné přesnídávky a obědy.
-Vnášela cosi jemného a něžného do jejich divokého a neklidného prostředí.
-Kolikrát musela stát ukryta za houštinami a čekat, než přejde německá hlídka!
-Obcházeli ves velikým obloukem a mířili přímo k těm místům, kde byl Slávkův bunkr.
-"Kde jsou?" zeptal se Slávek a uchopil samopal.
-To se už obrátil i se skupinou k Jaroňové.
-Však strýček už stojí na předsíni a kývá na ni, aby si pospíšila.
-Říkal to tak přesvědčivě, jako by je viděl.
-Opatrně na ni položili Olinku a zvolna kráčeli ke Kubišově hospodě.
-"To jsem ráda, že jsem vám trochu pomohla," usmála se.
-"Myslím, že má nějaké tušení...," snažila se ho vrátit skutečnosti.
-Oh, po všech těch ranách, které mu zasadila válka, má ještě někdo tolik odvahy, aby ho dorazil?
-Do operačního sálu musel jít vrátný chodbou, v níž byl Slávek.
-Zřízenec pustil Slávka branou a šel na protější chodník k budce, v níž se prodávala sodovka.
-Seděli mlčky, každý se svými myšlenkami.
-"Kdy?" vydralo se těžce ze Slávkových úst.
-Chtěly se ještě jednou podívat na Olinku.
-Snad jim někdo našeptával, že hlídky jsou nejen na kopcích, ale že obsadily i celou Dolinu a cestu k vesnici...
-Rakev s Olinkou byla vynesena před chalupu, aby se na ni mohli všichni ještě jednou podívat.
-Že už nikdy nepřijde za nimi do bunkru, aby vnesla trochu jasu do jejich života.
-Stejně šetrně se chovali i k Jendovi, který se stal ještě zamlklejším.
-Jejich posádka se v hospodě opila a ztropila několik výtržností.
-Chtěli Slávkovi ukázat, jak se dovedou mstít.
-Budou-li mít tanky štěstí a nenajedou na miny, partyzáni provedou přepad až u barikády.
-Ale boj proti tankům byl pro ně novinkou.
-Muž ve věži stiskl spoušť u těžkého kulometu...
-V uších mu hučela ozvěna strašlivého výbuchu.
-Dopravili je do hlavního bunkru, kde sídlil štáb.
-Padesát cvičených psů hlídá každý pohyb.
-Ale vaše hrdinství, stateční pasekáři z Ploštiny, bude žít věčně.
-Ale drtivou většinou jsou to lidé otrlí, kteří již napáchali příliš mnoho zla, aby mohli couvnout.
-Český národ bude věčně žít v zemi, kde žije od věků.
-Jejich skupina byla zničena, jen oni se zachránili.
-"Mluvil jsem s komisařem Štěpánovem," řekl.
-Když se v celém domě nic nehnulo, vyšel jeden ze stodoly, neslyšně zmizel v lese a zamířil k vesnici.
-"Konečně tě mám, Slávo!" volala a tváře jí jen hořely.
-"Hned vyhledám Štěpánova," rozhodl se Slávek.
-Jednotliví velitelé mu podali hlášení o stavu přítomných.
-"Spojka mi hlásila, že Němci již ustoupili za Vsetín," sděloval Murzin.
-Byly to různé dopisy, doklady, opisy hlášení.
-Jeho nasupená tvář nesvědčila, že by byl ochoten odpovídat.
-Odstoupil a nechal vězně stát v rohu chodby.
-Nikdo nezasvěcený by nepostřehl, že v místnostech, které hlaholily smíchem, vládne tajené a dusné napětí.
-Zato praví partyzáni proměnili místnost před nálevnou i kuchyni v učiněné peklo.
-Tam bylo potvrzení od gestapa, že majitel tohoto lístku je v německých službách.
-"To jsem očekával," řekl klidně major Murzin.
-V jejich záři bylo vidět, že je jich obrovská přesila.
-Pronikne řetězem Němců do Hošťálkové, svolá členy místní organisace -- většinou mají zbraně, které jim v poslední době dodali partyzáni -- a vpadnou do zad útočícím Němcům.
-Překročil poslední hlídky a spěchal k vesnici.
-Podnikli Němci nový protiútok od Bystřice?
-Pozdravovali valašský lid, o jehož utrpení i nesmlouvavém odboji už tolik toho slyšeli.
-Vidí už československé vojsko, které sevřelo Němce a pálí do jejich řad.
-Nyní, po letech, se vracejí zase k západu.
-Kamenem z dlažby proti nestvůrnému tanku.
-Vždyť byli u Leningradu, u Moskvy, u Stalingradu, na Kavkaze!
-Chtěli by vzlétnout k slunci a obejmout celý kraj.
-Na hrobě je několik věnců, které tam leží od pohřbu.
+Bývají obyčejně hojně opatřena policejními hejtmany, komisary a ostatními podřízenými policejními dozorci.
+Byl to neobyčejně bledý, hubený člověk, ještě ne starý, asi třicetipětiletý, malinký a slaboučký.
+Ale konečně jsme usedli; sledoval upřeně každý můj pohled, jako by v každém z nich podezříval jakýsi zvláštní tajemný smysl.
+Byla to zasmušilá, zamlklá stařena, od níž těžko bylo se dověděti čeho kloudného.
+Ale podávám zde všechny hlavy; ať soudí obecenstvo...
+Bylo jich na půl druhého tisíce, a všechna je měl spočítána i poznamenána.
+Na těchto narách bylo jen v naší světnici umístěno třicet lidí.
+Sami se domýšleli, že jsou odsouzeni do smrti; nevěděli na jakou lhůtu jsou odsouzeni k nuceným pracím.
+O své minulosti rozmlouvali vůbec málo, neradi vypravovali a snažili se patrně nepřemýšleti o minulosti.
+Všichni trpěli manií, jak se chovati na zevnějšek.
+Osopí se na něho a nadávkám nebude konce.
+Nože a všeliké jiné ostré nástroje byly v trestnici hrozně zapovězeny.
+Trestnice a soustava nucených prací zločince ovšem nenapraví; jimi se zločinec pouze trestá a obecenstvu se poskytuje ochrana od dalších útoků zločincových na jeho bezpečnost.
+Sám se nepřiznal; byl zbaven šlechtictví, úřadní hodnosti a deportován k nuceným pracím na dvacet let.
+Dlouhý letní den byl skoro celý zaujat erární prací; za krátkou noc člověk sotva se vyspal.
+Ale přes to i peníze i práce byly zapovězeny.
+Dost možná, že byl přesvědčen, že by na místě dlužníkově učinil totéž.
+Mužil se a vydržel někdy celý měsíc, ale na konec přece neodolal....
+První měsíc a vůbec první doba mého pobytu v trestnici stojí mně nyní živě před očima.
+Vězňové chodili na Irtyš lámat staré erární bárky, pracovali v dílnách, vyhazovali kol erárních budov sníh, navátý metelicemi, pálili a tloukli alabastr a pod.
+K prostřednímu kroužku se přivázal řemen, jenž byl připevněn k opasku, a tento se oblékal hned na košili.
+Tlustý čekal na odpověď a stiskl pěsti, jako by se chystal ihned se dáti do pračky.
+Po všech koutech a kolem stolů umístili se trestanci v čepicích a přepásaných kožiších, připravení ihned se odebrati do práce.
+Nemohlť jsem si z počátku pomysliti, aby bylo možno spílati si ze zábavy, nalézati v tom potěšení, milé zaneprázdnění, příjemnost.
+Nic není těžšího, než získati si důvěry prostého lidu (zejména takového lidu) a zasloužiti si jeho lásku.
+Jeden sousední kavkazský kníže, s nímž žili v míru, zapálil jim pevnůstku a hnal na ni v noci útokem.
+Přišel ženijní důstojník, konduktor a několik řadových vojáků, ženistů, kteří byli dozorci nad naší prací.
+Ale ještě dvě léta bylo mně souzeno prožiti pod jeho velitelstvím.
+Pes by se uzdravil, na mou věru, povídám!
+Povšimnul jsem si jednoho trestance, truhláře, šedivého už, ale ještě červeného, jenž vesele žertoval s prodavačkami.
+Úkoly ty bývají někdy ohromné, ale přece jsou trestanci dvakrát dřive s nimi hotovi, než kdyby byli nuceni pracovat až do poledního bubnování.
+"A poslouchejte, braši," podotknul prodavač.
+Naopak je tesklivý, smutný, nepokojný a na duchu kleslý, nemá-li jich, a tu je odhodlán krásti a cokoliv jiného učiniti, jen aby jich nabyl.
+Stařec jako jeden z původců byl poslán do káznice.
+Věděli, že svěřené mu peníze schovával někde, ale v takovém tajnén místě, že jich nikdo nemohl nalézti.
+V káznici byl jistý Polák, uprchlý voják, člověk velice ohavný, ale hrál na housle a měl s sebou svůj nástroj - celý to svůj majetek.
+V nebezpečí se vydávají za něho pomocníci.
+Svobodník od stráže je povinen každého trestance, vracejícího se z práce, kolkolem prohlédnout a omakati a pak mu teprv otevře dvéře do trestnice.
+Tento mu dá za ně vodku, z počátku co možná čistou, to jest pouze dvakrát rozředěnou; ale postupně vše to, co se z láhve upilo, ihned se doplňuje vodou.
+Takoví průvodčí jsou z pravidla sami také příští kandidáti pro trestnici.
+"Jsi to sirotek Kazánský!" V době, kdy není práce, toulává se po druhých kasárnách; skoro každý je zaujat svou prací, jen on nemá ničeho na práci.
+Ohledal jsem pušku, pročistil jsem pánvičku, podsypal nového prachu, křemen jsem otloukl a opět jsem přistavil pušku k prsům.
+Na Sibiř byl už poslán nejednou; nejednou uprchl z káznice, nejednou měnil své jméno, a konečně se dostal do naší trestnice na zvláštní oddělení.
+I pokaždé, když se Gazin opil, věděli v trestnici už všichni napřed, že se den pro něho skončí zcela jistě bitím.
+Večer, již za soumraku, nedlouho před tím, než se zavíraly kasárny, chodil jsem podle ohrady a těžká tesknota sevřela mi srdce.
+Přicházejí vskutku i tací lidé do trestnice.
+Počítající se často mýlívali, přepočítávali se, odcházeli a opět se vraceli.
+Stálo za podívanou, jak to překvapovalo trestance, a sice příjemně překvapovalo.
+Za tři neděle po svém návratu z trestnice ukradl Dutov vec, zavřenou na zámek; kromě toho dopustil se hrubostí a násilí.
+Dostal takový strach, že se ten den před vykonáním trestu odhodlal vypiti sklenici vodky, do níž nasypal šňupavého tabáku.
+Záda jeho byla opuchlá a krvavě sinavé barvy.
+že jste na první pohled poznali z jeho tváře, že mu zbyla jedině divá lačnost tělesných rozkoší, smyslnosti a vilnosti.
+Mrzel se trochu při takových otázkách, ale odpovídal pokaždé bez obalu.
+Každý hráč vysypal před sebou hromádku měďáků - všechno, co měl v kapse, a vstával se země buď, když prohrál všechno do poslední kopějky, anebo když obehrál soudruhy.
+Hráč, piják, rozhazující peníze v právo i v levo bez počítání, ošidil pokaždé svého služebného, a to jsem nepozoroval jen v trestnici, nejen u majdanu.
+Sám on za celou dobu svého pobytu v trestnici neukradl ničeho, nedopustil se ani jediného potupného skutku.
+Tak vyjeli na loupež, majíce v úmyslu vyčkati u cesty a oloupiti bohatého arménského kupce.
+Alej si vzdychnul a truchlivě se pousmál.
+Dali jsme se do učení hned následujícího večera.
+Kde as, kde je nyní můj dobrý, milý, milý Alej!
+A proto často trest, vyměřený všem stejně po zákonu, stává se pro něho desateronásobně trapnějším.
+Mnoho mne ještě v budoucnosti očekávalo takových věcí, na něž jsem si nikdy nepomyslil, jichž jsem netušil...
+Kuchaři na práci nechodili a povinnost jejich záležela v pečení chleba a vaření ščí.
+Sám jaksi mne vyhledal a oddal se mně k službám; ani se nepamatuju, kdy a jak se to přihodilo.
+Pro tuto nepatrnou cenu, za kterou se prodal, se mu trestanci právě smáli.
+Dovtípil se tedy, že ho na pohodlné místo asi neposýlají.
+Ostatním trestancům jest ovšem lhostejno, půjde-li Michajlov nebo Sušilov k čertu na rohy; a pak vodka je vypita, uhostili je, budou tedy mlčet.
+myslíte.." počal přerývaným hlasem, snaže se při tom hleděti stranou, "že vám...
+Nenadsazuju v ničem; poznal jsem A-va dobře.
+Ošetřoval ho, těšil ho za prvních dnů vězení, domnívaje se, že A...v asi hrozně strádá; dal mu poslední své peníze, stravoval ho, rozdělil se s ním o nejnevyhnutelnější věci.
+Jejich zvyky, ponětí, mínění, obyčeje staly se jaksi též mými, aspoň dle formy, dle zákona, ač jsem jich ve skutečnosti s nimi nesdílel.
+Vlastně smysl slova "vězeň" značí člověka bez vůle; utrácí-li peníze, jedná však již podle své vůle.
+Ale ona pokládala jako by za zvláštní štěstí, směla-li učiniti pro nás vše, co bylo v jejích silách.
+Mrzelo mne to proto, že jsem v ty první dni vážně a pečlivě rozvažoval o tom, jaké postavení zaujmu v káznici, či lépe řečeno, v jaký poměr se mám vpraviti k nim.
+Část trestanců, kteří chodili do krejčoven, odešli dříve.
+Těch pět kopějek projedli téhož rána v preclíkách, rozdělivše je po stejné části mezi nás všechny.
+A vždyť tuze, tuze, tuze rád bych byl bohatým.
+Vztahoval jsem hněv chochlův i ostatních k záležitostem soukromým.
+"Koho to jen napadlo, rozbírati tuhle bárku?" prohodil kdosi více jen pro sebe, aniž se obracel ke komu.
+V tlupě se ihned vyskytli rádcové, ovšem jen na slovech.
+A proto byli ovšem rádi, že se naskytla k tomu příležitost.
+Hned prvního dne jsem ho pohladil a dal jsem mu z ruky kousek chleba.
+Místní velitel se rozvzteklil a urazil se v nejvyšší míře.
+Přikovali ho za cosi neobyčejně strašného, čeho se dopustil už na Sibiři.
+Ale neohlížel jsem se na nikoho a vesele jsem chodil kamkoli, třebas na př.
+Ostatně choval se tak i ke všem ostatním, a jinak, zdá se, že byl hodný člověk.
+Všichni se stávali veselejšími: ozýval se smích, výkřiky, vtipy.
+Řemeslo neuměl žádné a také peněz skoro nikdy nemíval.
+Jindy, když ještě nebyl v káznici, se přihodilo, že ho plukovník uhodil při cvičení.
+Antonov mu vyskočil vstříc; byl bledý jako smrt...
+Ale nenatknul se patrně ještě na takovou myšlénku, snaha taková se v něm ještě nevyskytla.
+Často jsem se tázával sám sebe, co ho zajímá na těch naučných věcech, o nichž se mne ptával?
+O některých zločinech bylo pak těžko sestaviti si sebe primitivnější ponětí; tak mnoho záhadného bylo ve spáchání jich.
+A jak rafinovaně se dbá oné samolibé opatrnosti, jak líně nedbalým bývá takové vypravování!
+,Hm, jdi a sám to zkus s ním promluviti!' povídají a usmívají se nade mnou.
+Na neštěstí takových výrazů, jako "Já jsem váš cař, já váš Bůh" a mnoha jiných tomu podobných měli za starých dob často ve zvyku užívati mnozí z velitelů.
+Uvádím si na mysl ještě jednu zvláštnost: Sami trestanci nemají rádi příliš přátelského, a přes příliš dobromyslného jednání se strany náčelníkovy.
+"Na půdě to nemá v pořádku," prohodil Lučka, jako by litoval, že se mohl dáti do řeči s takovým člověkem.
+Židé z města na něho nezapomínali a pomáhali mu svou známostí a přímluvou.
+Měl patrně náramný strach a přece se mu chtělo uzavříti obchod.
+Ale náhle, uprostřed nejsilnějšího nářku, se dá do smíchu a počne odříkávati modlitby zpívavým, jaksi radostně slavnostním, od přebytku štěstí slábnoucím hlasem.
+Druhé oddělení čekalo ve studené předsíni, pokud se první oddělení v lázni mylo; bylo to nutno, protože lázeň byla malá.
+Peněz za jeho služby jsem mu vůbec nesliboval, a on sám také jich nežádal.
+Oholené hlavy a do červena rozpařená těla trestanců zdála se ješté ohyzdnějšími.
+Když jsme přišli domů, nabídl jsem mu sklenici čaje.
+Ba měli naději, že prostřednictvím jednoho sluhy u důstojníka seženou i důstojnickou uniformu s adjutantskými šňůrami.
+Luiza mluvila i rusky dobře, jen trošku jako by ráčkovala, - nu pravím vám takový miloušek, že jsem se s takovým nikdy ještě nesetkal.
+Když jsem uslyšel, že se v neděli všechno snad rozhodne, takový jsem dostal vztek, že jsem se ani ovládati nemohl.
+Po straně sedí na stolici ještě jeden Němec, už starý, tlustý, šedivý, a mlčí.
+už vidím, jak Luiza běží, vrhne se mně na krk a dá se do pláče.
+Toho dne nemohli trestance poslati na práci, a dní takových bylo do roka všeho všudy tři.
+Vyšlo na jevo, že šaty jsou mu zcela dobře; vše bylo jak se sluší, dobře přiléhalo a zapínalo se až nahoru, límec jako by z lepenky vysoko mu podpíral bradu.
+Celkem však si všichni vedli slušně, pokojně a jaksi nezvykle činně.
+Dodám k tomu při té příležitosti, že i po této příhodě nikdy jsme se spolu nesešli a skoro ani slova jeden s druhým nepromluvili po celou tu dobu, dokud jsem nevyšel z káznice.
+Když se pomodlil, přistoupil Akim Akimyč ke mně a přál mně jaksi slavnostně k svátkům.
+Vyprovodiv velitele, poručil major, aby se počalo obědvati.
+Měl v úmyslu vyhoditi si z kopýtka koncem svátků, až vyloví všechny peníze z kapes trestanců.
+Na střeše výr zahuká, rozlehne se lesem; zabolí srdce, div nepuká, ale já tam nejsem.
+Hezounký a umytý Sirotkin také chodil po všech kasárnách v nové, červené košili a také jako by tiše a důvěrčive čehosi čekal.
+"Buď zdráv sto let, a co jsi už prožil, to nepočítám!" Potom vypil, odchrknul si a utřel se.
+Za ním jako chvost kráčel neobyčejně malý trestanec s velikou hlavou, jehož jsem velmi málo znal dosavad.
+Nu, za dvě léta jsem utratil patro i přízemí a zbyla mně jen vrata bez pilířů.
+Baklušin, kdykoli mne potkal, luskal jen prsty na důkaz radosti.
+Sluší ostatně podotknouti, že dovolení divadelního představení nestálo představenstvo pranic, pražádných obětí.
+Prvním kusem bylo: "Filatka a Miroška, soupeřové".
+K závěrku oznamovali, že se bude představovati "pantomima s průvodem hudby".
+Ale především popíšu sál a zařízení divadla.
+Nás, totiž mne a Petrova, propustili ihned do předu, skoro až k samým lavicím, odkud bylo mnohem lépe viděti, než ze zadních řad.
+Není to úcta k penězům, nýbrž úcta k sobě samému.
+Všichni byli bez čapek a všechny hlavy jevily se přede mnou s pravé strany oholené.
+Jmenoval ho "Alejem Semjonyčem", ale nevím proč.
+Zajímalo je ovšem všechno, na příklad obleky.
+Kedril má na sobě kožich a lokajskou čepici.
+Opět smích, "Připraveno?" volá pán, přecházeje po světnici.
+Stáhl tentokrát pod stůl láhev, talíř, ba i chléb.
+Na místo zadní stěny je rozepjat jakýsi koberec nebo čabraka; se strany jakási roztrhaná španělská stěna.
+Písař vleze do truhly a žínka ho přivře víkem.
+Žena vidouc, že řada přichází nyní na ni, hodí přízí, vřetenem a utíká ze světnice; čepec letí na zem, trestanci se chechtají.
+"Vždyt tu nejsem navždy, vždyť jen na několik let!" pomyslím si a opět skláním hlavu na podušku.
+Den byl teplý, pošmourný a smutný, jeden z těch dní, kdy podobné ústavy, jako nemocnice, nabývají zvláštního pedantského, tesklivého a kyselého rázu.
+O mnoho více bylo však obžalovaných a z "polepšovací roty".
+Byl vyšetřován pro padělání peněz a ležel už rok v nemocnici, ačkoli mu, tuším, pranic nescházelo, ale on tvrdil lékařům, že má aneurismus.
+Brzy studený, seslabující pot vystoupil na jeho úzkém čele.
+Život na hlavní strážnici a v trestnicích zdál se u porovnání s nemocnicí tak bídným, že mnozí trestanci s radostí přicházeli si poležet, nehledě na zatchlý vzduch a zavřený pokoj.
+Ačkoli tedy v nemocnici, vyjma těžký zápach, na zevnějšek všechno bylo dle možnosti čisto, vnitřní, tak říkaje podšívkovou čistotou nepříliš se u nás honosili.
+Zdálo se mně, že upřel pohled na můj čaj.
+Rozumí se, že by to byla s mé strany nesmyslná pomluva.
+Tvrdilo se mně ostatně, že od pout po několika letech začínají prý nohy schnouti.
+Okovy jsou příznakem pohany, zostuzení, jsou obtíž fysická i mravní.
+Kdo chodil, stoupal nohou, že nebylo slyšeti.
+Byla to přísná, šedivá tvář starého vojáka.
+A láska k člověku, laskavost, bratrský soucit s nemocným jsou mu někdy potřebnější než léky.
+Někteří u nás si už šeptali, aby se měli před ním na pozoru; může se státi, že zavraždí v noci někoho.
+Věděl jsem, jistě jsem věděl, že mně to neprojde, že to nevydržím; nevyváznu zpod prutů.
+Za půl minuty na mne pohlédl, v jeho očích zableskl oheň nenávisti a rty jeho se zachvěly rozhořčením.
+Ale z větší části se dělo naivně a bez zvláštního nadšení.
+Ale nedají se popsati všechny jeho zábavy a vše to, co se o něm u nás vypravovalo!
+Vezme-li se věc opravdově, měl vlastně všeho všudy jeden kousek, jeden jediný, jenž, mu vystačil u nás skoro na celý rok.
+Toto dělení trestu na dvě pololovice děje se vždy po dobrém zdání lékaře, jenž je přítomen při trestu.
+Opravdu ani nevím, proč jsem se toho domáhal.
+Mám za to, že v pocitu onom jest něco takového, od čeho oněm gentlemanům srdce se svírá, jest jim sladko a bolestno zároveň.
+Odkud se bere tento skoro pověrečný strach před jedním katem, a taková lhostejnost, div ne schvalování druhého?
+Za doby letních prázdnin stávali se nebezpečnými a z rozkazu představenstva posýlali kata je hubit.
+Ale první rána, ať si mu zaplatili, nebo ne, patří jemu.
+Jiní, kteří měli jisti pouze slabá jídla, kupovali si hovězí maso nebo oběd, určený pro kurdějovité, pili kvas, nemocniční pivo, kupujíce je od těch, jimž bylo předepsáno.
+"To je vyražení!" říkávali, hledíce na některého právě přivedeného blázna.
+Oblékali mu blázineckou kazajku, ale to bylo pro nás ještě horší, ačkoli bez kazajky se pouštěl do hádek a byl by se sepral bezmála se všemi.
+Ale když se druzí počali vyptávati, on cudně umlk'.
+Bývalo někdy až směsno dívati se na některého otevřhubu a siláka, jak se krčí a počíná fňukat.
+"V poli čtyři voli, ale ve městě strach," vímeť.
+"Sedni - povídá - na stolici, vezmi péro a piš!" a při tom mne chytil za ucho a táhne.
+Anebo počneš strojiti plány, vzpomínati na minulost, fantasie počne kresliti obšírné, světlé obrazy.
+Daleko na chodbě ozvaly se najednou těžké kroky přicházející střídající se stráže.
+Ne, že by snad byl tak poslušným, ale rád si zjednával přátel a z přátelství jim byl po vůli.
+Ty, povídá, z halíře chceš kapitál udělat, všelikou chamraď sbíráš, nehodí-li se do kaše.
+Ožeň se, povídá, tamhle s Akulkou se ožeň.
+"Abych ji zastal, ne, nezastal jsem ji," promluvil po krátké pomlčce a jako by s namáháním Šiškov.
+Lidu, Bože můj, co tu lidu bylo na ulici.
+Oznámili to, jali se mne hledat a už v noci mne našli v lázni...
+Někteří prchají, když už si odbyli svou lhůtu nucených prací v káznici a byli usazeni v některé vsi jako osadníci.
+Některý si aspoň vzpomene, jak dříve kdysi uprchl...
+Chodili jsme do chrámu, jenž byl nedaleko káznice, dvakrát i třikrát denně.
+Ale nehledě na to, někteří tam chodili skoro s jakousi zálibou; předně pracovalo se za městem; místnost byla otevřená, svobodná, na břehu Irtyše.
+Na břehu však bylo možno zapomenouti se; hledíš tak někdy na ten neobsáhlý, pustý prostor jako vězen z okna svého žaláře na svobodu.
+"Vrána vráně oči nevyklube!" zasmušile, jako by jen sám pro sebe prohodí třetí, člověk už šedivý, o samotě dojídající v koute své šči.
+"Podplatí ho!" úsečně namítá zasmušilý, šedý trestanec, jenž zatím dojedl své šči.
+My jsme lid bez jazyka, a z představených svůj na svého žalovati nebude.
+Ovšem bylo možno si pospati hodinku také ještě v poledne.
+Sedláci z polovice újezdu byli jim dlužni, nacházeli se v jejich osidlech.
+Dostal se do káznice na krátkou dobu jako vojenský sběh a tulák.
+já ti-" zařval, obrátiv se k Lomovu; "nu, ted se na tebe dostanu!...
+Ze zvláštní úcty ke vznešenému hosti byl bez brejlí.
+Oznámili majorovi, že se stala vůle boží, a on rozhodl, že se má koupiti ihned nový kůň.
+Do příchodu Jelkina, sibiřského mužíka, neměl Kulikov soupeře, měl velikou praxi a rozumí se, že vděčnost se mu projevovala penězi.
+Tento mužík dostal se k nám spolu s jinými za falšování peněz.
+"Státní pokladny budeme litovat?" volali druzí.
+Hnědák vrtí hlavou a frká, jako by opravdu, rozuměl a byl spokojen pochvalami.
+Cítíc, že jí bylo ublíženo osudem, rozhodla se patrně býti zkroušenou.
+Skončila tím, že ji za ohradou na valu roztrhali psi.
+Stáhl ji s něho, vydělal a užil jí za podšívku do aksamitových zimních botek, které si objednala u něho paní auditorová.
+Zato našeho kozla Vásku nebyli by zabili za nic na světě, kdyby se nebyla přihodila zvláštní okolnost.
+Ostatně, pamatuju se, že jsem se ptal tehdáž Akima Akimyče, po Isaji Fomičovi našeho nejlepšího pozlacovače, možno-li skutečně kozlovi rohy pozlatití?
+Hodilo se, že jsem ho mohl nejednou pozorovati zdálí.
+Byl mimo jiné uveden za příklad, jak bezcitně mluvívají trestanci o zločinech, jichž se dopustili.
+Člověk cítil jaksi skoro hned na první pohled, že něco podobného není za káznicí.
+Ostatně on měl něco, co ho mohlo spasiti, co ho mohlo vyvěsti z takového stavu: totiž modlitbu a domněnku, že jest mučedníkem.
+Duši a její rozvoj těžko měřiti jakýmsi společným, středním měřítkem.
+Snad zvědí svým časem všichni, do jaké míry jest mé tvrzení správné...
+Do šedých vlasů se budu o to s tebou příti.
+A hlavní věcí jest, že jdou napřed, a jdou, ničeho se nebojíce.
+Předně, když už se trestanci shlukli, mohlo se státi i něco horšího.
+"V milosti se nalézá v kuchyni," dodal ještě kdosi.
+Jim proste nařežou, ale nás by vzali do vyšetřování.
+Kuchaři všichni do jednoho zůstali v kuchyni, bezpochyby z přesvědčení, že tvoří také část správního personálu a proto že se nesluší, aby si na něj stěžovali.
+Cítil jsem, že vycházíme jaksi se studem.
+Jeden z provinilců, jak potom vypravovali, poprosil za odpuštění a major ihned mu odpustil.
+Celá ta událost ležela raně ještě bolestně na srdci, a mně se zdálo, že mně Petrov něco vysvětlí.
+Mne ovšem více poutali moji soudruhové, totiž "šlechtici", zvláště za první doby.
+Se dvěma z nich přestal jsem později vůbec mluviti.
+K Čerkesům, Tatarům, k Isaji Fomičovi chovali se laskavě a přívětivě, ale s opovržením se vyhýbali všem ostatním trestancům.
+Pamatuju se, že se neustále snažil, vysvětliti mně svým poloruským jazykem jakousi zvláštní, jím samým vymyšlenou astronomickou soustavu.
+Všichni by s radostí přišli do káznice prvé třídy, která se dle zákona pokládala za nejtěžší, a vskutku mnohokrát blouznívali o tom.
+Stáli jsme v předsíni, čekajíce na něho.
+Avšak jednou zkusili to učiniti; já a B...ský chodili jsme celé tři měsíce do inženýrské kanceláře jako písaři.
+Ano, jsem přesvědčen, že by se to bylo stalo.
+Rozmlouvávali jsme spolu, mluvívali jsme o svých nadějích, o svém přesvědčení.
+Velitel mu vyšel vstříc s veselým úsměvem.
+Byl malířem, ale za to už malířem vynikajícím, malířem velkolepým.
+Měl tedy i tento opilý, vzdorovitý a nepořádný člověk lidský cit v těle.
+To znamenalo, že odsouzených k nuceným pracím druhé třídy do naší trestnice více nepřiváděli.
+Proč se staly všechny ty změny, proč káznici změnili v trestaneckou rotu, to již nevím.
+Myslil jsem, rozhodl jsem se, zapřisáhl jsem se, že nebude již v mém budoucím životě takových chyb, ani takových poklesků, jako dříve.
+Byl ještě velmi mladý člověk, ale povaha jeho se upevňovala a ustalovala s lety.
+Takové lidi káznice ovšem musila tlačiti.
+Kulikov tratil na ni poslední groš už celý rok.
+Bylo již skoro devět hodin, když předstoupil před šikovatele a oznámil mu, oč jde.
+Aspoň všickni se stali najednou jaksi hrdými a s vysoka počali pohlížeti na poddůstojníky.
+Vypravovali o obyvatelích sousedních vesnic a rozhodli, že jsou to lidé nevhodní.
+Nevím, jak se stávalo, ale trestanci dostávali ihned do podrobna všechny zprávy o tom, co podnikalo jich představenstvo za ohradou trestnice.
+Jako by byli všechny něčím urazili Vypravovali s pohrdáním, že se jim silně zachtělo najísti se, že nesnesli hladu a šli do vsi k sedlákovi prosit za chléb.
+Tento poslední rok zachoval se také tak živě v mé paměti, jako první rok, zvláště poslední doba mého pobytu v káznici.
+Ale vždyť se to nedá ani všechno pověděti...
+Trestanci zveličovali pojem skutečné svobody, a to jest tak přirozeno, tak vlastní každému trestanci.
+Jiní velmi dobře chápali, že se ihned stanu zcela jiným člověkem, než oni.
+Kováři mne obrátili zády k sobě, zdvihli ze zadu mou nohu a položili ji na kovadlinu...
+Ale jen Fedor obstál při přijímací zkoušce a byl přijat do ústavu, kdežto Michaíl musil odejiti do inženýrské školy v Revelu.
+Nekrasov totiž, obdržev rukopis, počal hlasitě čisti na zkoušku začátek, četl dále, a když samému docházel dech, dával čisti Grigoroviči, až dočetli jedním dechem až do konce.
+Policie Petrohradská měla dlouho již podezření, že se u Petraševskěho děje cosi, o čem by měla míti podrobnější zprávu.
+V tom okamžiku zamával bílý šátek a odsouzencům, kteří stáli bez kabátu na mraze 21°, oznámena milost.
+Padoucnice urychlila po letech jeho smrt.
+Poslední tři léta jeho života 1878 - 1880 zaujal nejdelší jeho román Bratří Karamazovi, v němž s neobyčejnou silou vykreslil soudobé společenské poměry ruské.
+Když dospěl k takovému vážnému přesvědčení, pan Goljadkin křečovitě sevřel oči, jakoby želel nedávného snu a přál si vrát ho na minutku.
+Projeviv spokojenost, že mu boty dobře padnou, pan Goljadkin dal si podati čaj a oznámil, že se bude mýt a holit.
+- tak rozvažoval náš hrdina v nevýslovných ouzkostech.
+Takový život není pravý a také jsem se vás nechtěl na to ptát.
+Nyní činím totéž a opětně prosím za vaši shovívavost na některou chvilku.
+Konečně Kresťjan Ivánovič vstal, drže se trochu výložků úředního fraku pana Goljadkina.
+Ale otevřete oči, Olsufiji Ivánoviči,' pravím.
+Už po tváři pana Goljadkina bylo vidno, že má plno starostí a hromadu práce.
+Nicméně snažil se býti volným a hrdinou z nouze.
+zdvihnuv brvy a stisknuv co nejvíce možno rty, poklonil se pánům úřadníkům a pak odešel, zanechav je plné udivení.
+Oba překvapeně pohlédli na pana Goljadkina.
+Když pan Goljadkin přišel k povozu a chystal se vsednouti do něho, projevil v myšlénkách přání provaliti se skrz zemi, aneb se schovati někam do myší díry i s kočárem.
+- rozumí se, aspoň takovým, jako Homer nebo Puškin; s menším nadáním člověk by přijíti nesměl - schválně bych vám zobrazil jasnými barvami i širokým štětcem, o čtenáři!
+Je třeba jen učinit krok a vejde, a sice velice obratně vejde.
+Ale co pak jsem stál a zíval, dokud tam nebyl nikdo!
+Sklopil oči k zemi a tak tu stál, dav si mimochodem řečeno čestné slovo, že se hned této noci nějakým způsobem zastřelí.
+Tu pan Goljadkin stočil oči na stranu, hledaje Kláru Olsufjevnu a spatřil Gerasimyče, starého komorníka Olsufija Ivánoviče.
+Unavená tancem Klára Olsufjevna, jedva popadajíc dechu od únavy, s planoucími tvářemi a vysoko se vzdýmajícími prsy klesla vysílena do křesla.
+Tu klopýtnul a zdálo se mu, že padá do propasti; chtěl vykřiknout - a náhle se ocitnul na dvoře.
+Ale nebylo tam nic nového, nic zvláštního nepadlo do oka panu Goljadkinu.
+"Odpusťte, snad jsem se zmýlil," vykoktal třesoucím se hlasem náš hrdina.
+Dvířka se otevřela, neznámý se sehnul, mihnul se a zmizel.
+Taková krutá, pekelná zlomyslnost jeho nepřátel a zejména poslední důkaz oné zlomysnosti zmrazily srdce pana Goljadkina.
+Rozmýšleje takto, pan Goljadkin kouřil dýmku za dýmkou; čas letěl; bylo už skoro půl desáté.
+Chování pánů soudruhů a spoluúřadníků pana Goljadkina ho překvapilo.
+Pan Goljadkin zkameněl překvapením a na některou dobu nebyl schopen slova.
+Povídá se, že vysvětlil všechno dostatečně, důvody předložil.
+Nicméně cítil, že ho přece rmoutí jistá vzdálená myšlénka, jakási nedobrá myšlénka.
+Předně je to člověk takový, jako ty, právě takový.
+Co pak se týče pana Goljadkina, ten vůbec nechápal, co se s ním děje.
+já jsem zde člověk ztracený, Jakube Petroviči, ubožák, utrpěl jsem velmi mnoho, Jakube Petroviči, a zde opět.
+řeč na nějaký pochybný bod, host ihned souhlasil s míněním pana Goljadkina.
+A máť příroda je štědra, to si pamatuj, bratře Jášo.
+"S darebou čtveračí, darebovi pán dělá cest a on ani necítí," pomyslil si pan Goljadkin.
+Ostatně po nějaké chvilce Petruška odpověděl sýpavým, hrubým hlasem, že pán není doma.
+A nebezpečí hrozilo; to už sám věděl, že nebezpečí hrozí.
+Ve službách vlasti stačilo nám, tuším, dosud rozumu.
+Andrej Filippovič byl veselý a usmíval se.
+Sotva že pan Goljadkin mladší spozoroval manévr pana Goljadkina staršího, začal se ihned starostlivě ohlížeti, kam by mohl co nejrychleji ufouknout.
+A až učiní toto opatření, pak už bude vědět, jak má jednat, jak rozvinouti celý plán své činnosti, aby srazil roh hrdosti a rozmáčknul zmiji, hryzoucí prach v malomocném opovržení.
+Vytrhnuv se, seskočil se schodů, ohlédl se kolem, spatřil drožkáře, přiběhl k němu, sedl na drožku, a v okamžiku zmizel panu Goljadkinu staršímu s očí.
+Všechno bylo tak pěkně s počátku, všichni byli spokojeni a šťastni; ale ne, musí se něco semlít!
+Nač se lopotit, pachtit, trápiti se, mučiti se?
+Vzpamatoval se na Něvském prospektě a to jen proto, že se srazil s jakýmsi mimojdoucím tak obratně a důkladně, až se mu v očích zajiskřilo.
+Vše to mluvil k sobě pan Goljadkin sbíhaje se schodů na ulici.
+Hrdina náš, cítě takovým způsobem v plném rozsahu svou nehodu, odhodlal se, že bude dvě hodiny passivně očekávati návrat Petruškův.
+Tak jen zbytečně tratím svůj drahý čas, vždyť už tak jsem utratil množství svého času.
+Po dlouhém namahání probudil jakž takž Petrušku a konečně se mu podařilo, že Petruška sedl na posteli.
+A nyní mně pověz, Petrušo, otevřeně, bez utajování, jako příteli...
+Psaní bylo od úřadníka Vachramějeva, mladého soudruha a kdysi přítele pana Goljadkina.
+A zejtra, než se rozední, ji odešlu; sám pak hezky časně tento...
+Celý trnoucí a hrůzou tuhnoucí probouzel se náš hrdina a stále ještě trna hrůzou pociťoval, že i ve skutečnosti jeho život jedva bude veselejší...
+"Takhle tedy se zatahoval hlavní uzel!" vzkřikl pan Goljadkin a udeřil se do čela, víc a více rozevíraje oči.
+Byl to písař Ostafjev, člověk dobře známý panu Goljadkinu, člověk z části nezbytný a za desetník na všechno hotový.
+Ano, pozeptej se tedy, přítelíčku, a výzvěď, nepřipravuje-li se tam něco proti mně.
+Ostafjevu třeba dát jen desetník a už je...
+"A já se ti odměním, můj milý," volal pan Goljadkin za Pisarenkem, jenž se konečně vytrhl z jeho rukou.
+Pan Goljadkin to cítil a moudře si předsevzal, že také si nebude ničeho všímat.
+"I tu jsem se podřekl, i tu jsem si způsobil ostudu," pomyslil si.
+Úřadníci, kteří se shromáždili nahoře na schodech, také se usmívali a čekali, až se jeho excellence opět zasměje.
+Cítil také to, že ochabnul a oslábl úplně, že ho nese pouze jakási zvláštní, postranní síla, že nejde sám, že naopak nohy pod ním klesají a nechtějí mu sloužit.
+"Děkuju, jako dříve, Jakube Petroviči..." odpověděl trochu překvapený pan Goljadkin starší.
+"S Bohem, excellence," zvolal náhle pan Goljadkin mladší.
+Panu Goljadkinu se zdálo, že se s ním děje cosi známého.
+Náhle však nové světlo ozářilo pana Goljadkina: v kapse namakal psaní, které mu ráno odevzdal písař.
+V nekonečné úzkosti náš hrdina přistoupil ke stolu, u něhož četl a viděl, že k němu přichází sklepník s jakýmsi divným a drze neústupným výrazem ve tváři.
+Přišel Petruška kolébaje se, jaksi podivně nedbale se drže a s jakýmsi otrocky vítězoslavným výrazem ve tváři.
+Býval jsem u všech, u knížete Svinčatkina, u plukovníka Pereborkina, u generála Nedobarova, také jsem jim sloužil, na statek jsme jezdili.
+Přiběhnuv do pokoje, sklesl skoro bez paměti na divan, obličejem na podušku.
+Jinak proč by se Petruška do toho míchal?
+Ani podoben být k němu nemohu, řeknu; račte to změnit, račte poručit, aby to změnili a zničili bezbožný, samovolný podvod...
+přicházím co nejpokorněji a nejuctivěji vysvětliti svou záležitost...
+"Podlec!" pomyslil si pan Goljadkin a nevolky vystoupil o krok ku předu.
+"Poníženě prosím za dovolení, abych směl promluvit." Ve hlase pana Goljadkina mladšího bylo cosi krajně rozhodného; všechno ukazovalo, že se cítí úplně ve svém právu.
+"Nu, nic neškodí!" rozhodl náš hrdina a jel k Izmajlovskému mostu.
+"Tedy žádný ples; sjeli se jen tak, za nějakou jinou příčinou," pomyslil si náš hrdina a srdce mu trochu zatlouklo.
+Tu myšlénka o nynějším postavení opět ozářila pamět pana Goljadkina.
+V nich je jed, jed nakažlivý, ctěná slečno!
+Kočí se počesal na týle, potom pohladil svou bradu, pak postoupil o krok ku předu...
+Prchnouti nebylo lze - spatřili by ho...
+Zejména padly do oka panu Goljadkinu drobounké bílé kvítečky na jejích černých vlasech, což působilo znamenitý effekt.
+Ostatně on s těží popadal dechu, cítil, že ho cosi tísní, že všechny ty na něho obrácené oči jaksi ho shýbají a tlačí...
+"Je čas!" řekl rada, pozorně vzhlédnuv na Andreje Filippoviče.
+Náš hrdina vztáhnul k němu ruku; neznámý vzal ho za ruku a táhl za sebou...
+Dvéře se zavřely, bylo slyšeti prasknutí biče po koních, koně strhly kočár s místa...
+Narodil se na panství velmi bohatého statkáře a byl synem jistého chudého hudebníka, jenž se po dlouholetém kočování usadil na panství onoho statkáře a byl členem jeho orchestru.
+"Proč nechceš prodati housle?" ptal se ho.
+Jefimova vzali a poslali do města do vězení.
+Sděluje mu, že Jefimov jest umělec vysokého nadání, že je houslista, že však nedovedl oceniti jeho nadání a nutil ho hráti na jiném nástroji.
+Vidím, že mně není souzeno žíti u vás...
+Ale poslechni: nikdy více mně nepřicházej na oči.
+až doposud s hlubokým citem vzpomíná o této známosti.
+vrátil, Jefimov mu počal náhle vytýkati sprostotu jeho jednání a prohlásil, že u něho nezůstane déle ani minutu.
+A pocítil jsi to tehda právě tak mocně a těžce, jako nyní pociťuješ.
+Ale ty's netrpěliv, jsi choroben svou netrpělivostí, je v tobě málo prostoty, příliš mnoho chytračíš, příliš mnoho přemýšlíš, dáváš příliš mnoho práce své hlavě.
+Konečně se Jefimov přiznal, že nemůže vypravovat, nedají li mu napíti se vodky a v hospodě že už dávno nemá úvěru.
+vyhledal ho druhého dne z rána v podkroví, kde jsme všichni tehda přebývali v krajní nouzi v jediné světnici.
+Maminka která ho přese všechna příkoří vášnivě milovala až do smrti, nemohla snésti takového života.
+Pohlížela na muže a znova byla na něho hrda.
+Pokládali ho za jakéhosi ztřeštělého šaška, kterého jest časem příjemno nechat žvaniti z dlouhé chvíle.
+ho neviděl velice dlouho, až do samé katastrofy, kterou se rozřešil celý ten žalostný, chorobný, dusný život.
+Chtělo se mi prositi za něho, vzíti za něho na sebe jakýkoli trest.
+Ale doposud si nemohu představiti, jakým způsobem sestavil se ve mně takový názor.
+Zároveň však jsem cítila strašnou bolest v levé ruce a nemohla jsem vstát.
+Když jsem se probudila druhého dne, první myšlénkou, první starostí mou byl dům s červenými záclonami.
+Celý večer jsem pozorně a podezřele hleděla na maminku.
+Mne zkazila fantastická, výjimečná láska moje k otci.
+Byla to nejšťastnější doba tehdejšího mého života.
+Ačkoli jsem tedy nechápala, proč se hněvá, přece se mne zmocnila veliká hořkost a hluboký zármutek.
+Umění taneční stavěl výše všelikého umění na světě a lnul k němu na svůj způsob stejně, jako tatínek ke svým houslím.
+Mně bývalo strašně do smíchu, ale tatínek mně pohrozil rukou, a já jsem se zdržovala, přes moc potlačujíc smích.
+Tu mne chopil za ruku a chtěl ji políbit; ale já jsem ji rychle utrhla.
+Spozorovala jsem, že byl i sám velice vzrušen.
+Nyní, když spatřil mou veselou tvář, jakási radost, jakási skoro dětinská spokojenost jím ovládla.
+Teprve večer, když tatínek odcházel z domu, pošeptal mně, abych si pamatovala, co mně povídal včera.
+Dlužno podotknouti, že za posledních deset let Petrohrad neslyšel ani jednoho znamenitého talentu, byt se nerovnal svou dokonalostí S...ci.
+Může nyní ubezpečovati každého, že mu překáží pouze chudoba a že kdyby byl bohat, měl by čas a nebylo by starostí, a hned by celý svět uviděl, jaký je umělec.
+O starostech otcových věděla jsem už den před tím.
+Konečně, když mne vyvolal asi po desáté do síně, věc se vysvětlila.
+Byla jsem jako bez sebe, ztrnulá a křečovitě jsem se zachvívala, naslouchajíc každému šramotu na schodech.
+Poznala jsem v tu chvíli, že nemá lítosti nade mnou, že mne nemiluje, protože nevidí, jak já ho miluju a domýšlí se, že jsem hotova mu sloužiti za mlsky.
+Jsou okamžiky, za kterých člověk ve svém vědomí prožije více, než jindy za celá léta.
+V návalu křečovitého zoufalství vrhla jsem se na matčinu postel a zakryla jsem si obličej rukama.
+Tu mu lokaj odevzdal psaní a oznámil, že přichází od pana B., jenž se právě nachází u knížete.
+Konečně se její stesk počal vylévati žalostnými slovy, hluchým lkáním a naříkáním.
+Vypila ji a lehla spat, nechavši hořící svíci na stole a dvéře nezavřené, jak činívala vždy, když se tatínek pozdě v noci vracíval domů.
+Potom, spozorovav, že skříň je otevřena, přistoupil k ní tichounce, uviděl sklenici a vodku, nalil si a vypil.
+Přišlo mi na mysl, proč maminka spí tak tvrdě?
+Ohlížeje se ve spěchu vůkol sebe a spatřiv na zemi maminčin šátek, zdvihl jej a schoval do kapsy.
+Konečně to, co mne mučilo a tísnilo, vyrvalo se z mých prsou.
+Jakoby dnes bylo, pamatuju si ten strašný pocit, který mne náhle schvátil.
+Když jsem přiběhla a také zahnula do oné ulice, ještě jsem ho rozeznávala před sebou...
+Chtěl uprchnouti před svým ortelem, ale nebylo kam uprchnouti: poslední naděje zmizela, poslední výmluva ztracena.
+Konečně při poslední návštěvě přinesl mně cukrátek, jakousi dětskou knihu s obrázky, poceloval mne, udělal křížek a požádal, abych byla veselejší.
+Poručila mi, abych si sedla vedle ní na nizoučkou taburetku.
+Já pak nemohla poseděti na jednom místě pro svou hlubokou tesklivost a byla jsem velice ráda, když jsem mohla odejíti ode všech dolů do velikých pokojů.
+Byla mimo to i druhá příčina, pro kterou jsem utíkala shora.
+Stařenka měla bystrý sluch jako patnáctiletá dívka a hned posýlala vyzvědít příčinu lomozu nebo i pouhého zaskřipnutí.
+Týž den vzkázala, že příliš dovádím, že je mne slyšet po celém domě, ačkoli jsem se toho dne ani nehnula.
+Kníže ve spěchu mě přiměl, abych poklekla před obrazem boží mateře a sám také klekl vedle mne...
+Jedny dvéře do sálu, přímo z chodby, byly zavěšeny ohromnou dvojitou portierou z jasně červeného aksamítu.
+Spatřila jsem na vyvýšeném místě vysokého, hubeného stařečka.
+Vrhla jsem se k němu s bolestným křikem; myslila jsem, že objímám otce...
+Ale až se uzdravím, potom že nám bude veseleji.
+Tu mne kněžna skoro v letu pocelovala a zmizela ze světnice.
+Mé neúspěchy mrzely mne, že mne to až bolelo, a byla jsem hotova dáti se do pláče po každém náhlém slově Kátině, po každém jejím nedůvěřivém pohledu.
+"Ne," odpověděla jsem, ulekána za sebe i za Káťu, když ji plísnila madame Leotbar.
+Jen v krajních případech, když už neměla sama více sil, přicházela k madame Leothar s prosbou, aby jí pomohla rozřešiti záhadu, kterou sama nemohla zmoci.
+Já jsem se konečně nezdržela a vzhlédla jsem na ni tázavým pohledem.
+"Nétičko, proč mne kárají k vůli vám?" optala se mne konečně.
+Káťa stála na rozpacích a nevěděla, co mně odpovědít.
+Pohlížela jsem na ni se strachem a ze strachu nesměla jsem se hnouti s místa.
+Sedala si naproti mně, aby si mne mohla lépe prohlédnouti, a to čím dále, tím častěji.
+Všechno v ní bylo krásné; žádná její vada nenarodila se spolu s ní; všechny byly přijaty odjinud a ona s nimi neustále zápasila.
+Falstaf byl chladnokrevný a flegmatický, ale zlý jako tygr, když ho dráždili, tak zlý, že neuznával nad sebou ani moci pánovy.
+Ale Falstaf zůstal chladnokrevným, bezpochyby proto, že byl příliš syt.
+Já však byla bledá jako šátek; ona to spozorovala a usmála se.
+Dívala jsem se celé hodiny na spící Káťu při slabém světle naší noční lampičky.
+Slovem: v ní se připravovala jakási neočekávaná krise.
+Když jsme však stoupaly na schody, podařilo se mi tajně ji políbiti na rameno.
+Avšak čtveračka jim po obědě přece utekla.
+Kněžna pak po celou dobu takové návštěvy nezkrotného buldoga křičela, jakoby se na ni už sápal a pokaždé se vážně roznemohla od strachu.
+Konečně kníže, uváživ fenomenální žravost Triksy, navrhl, aby se buldog jmenoval Falstaf.
+Teprve nyní se dovtípila, ubohá, jaké následky bude míti její čtveráctví.
+Služka ji svlékla, uložila, ale kněžna měla své příčiny, aby se na mne nevyptávala.
+To je barbarské, nelidské, pravím vám, milá paní!
+Srdce Kátino bilo tak silně, že jsem slyšela každý jeho úder.
+Nu a potom jsem tě poprosila za odpuštění a div jsem se při tom nerozplakala.
+Napadlo mne, že půjdu k mamince a budu ostávat u ní.
+Potom jsme rozhodly společně, že madame Leotharová je velice hodná ženština, a není vůbec přísna.
+Ačkoli ten sirotek je tak malý ještě, ale já neručím za nic.
+Madame Leotharová mne utrápila svým láskáním.
+Nejsem nemocna, za měsíc se opět vrátím.
+Když se kněhyně provdala po druhé, nevěděla rozhodně, co si počíti s nejstarší dcerou.
+Takovým způsobem přešla jsem večer do jiné rodiny, do jiného domu, k novým lidem, odtrhnuvši po druhé srdce ode všeho, co se mně stalo milým, co mně už bylo příbuzným.
+Dojem ten vtiskl se mi v paměť za dob dětství a nikdy později se nevyhladil.
+Ale štěstí její neznalo mezí, když ho z nenadání (stávalo se to zřídka) napadlo pomazliti se s dětmi, jichž měli dvé.
+Ale úplně se přede mnou skrýti přece nemohli.
+Především hned od počátku zmizel úplně rozdíl mezi žákyní a učitelkou.
+Vzpomínám si, že jsem se časem podivně zamýšlela, hledíc na ni, hádala jsem, a prvé než jsem sama začala žít, uhodla jsem už mnohou záhadu lidského žití.
+Vřelým, srdečným rozmluvám mezi čtyrma očima jsme se obě vyhýbaly.
+Čekala jsem, jaké budou následky; urovnaly se velice příznivě.
+byl příliš jednotvárný a muž Aleksandry Michajlovny stále stejně přísný, nepřístupný, v sebe uzavřený, jako dříve.
+Rozvila jsem se v jejích očích už příliš daleko.
+Byla tak dojata nenadálým objevem, tak byla otupená radostí, že nevěděla, co mně říci, jak mne přiláskati.
+neuměl povědíti o ní nic zvláštního, a také jakoby úmyslně nepřál si o ní mluviti.
+Skutečně jsem plakala; rozevřela jsem druhou část, lhostejně jsem převracela listy snažíc se vypátrati nějaký smysl v úryvkovitých větách, jež se mně míhaly před očima.
+Nejasně jsem chápala, co v něm bylo a proto dlouho jsem se nemohla zbaviti úvah a těžkých myšlének.
+Byl jsem hrubý a prostý, unylý a zasmušilý.
+Nikdy, nikdy jsem se nemohl povznésti k tobě.
+O jak jsem se provinil, že nejsem tebe hoden!
+Právě jsem potkal tvého muže: my oba jsme nehodni jeho, ačkoli jsme se neprohřešili proti němu.
+Kdyby jen bylo možno všechno jim povědít bez zatajení, aby viděli, slyšeli, pochopili a uvěřili!
+Běžela jsem k Aleksandře Michajlovně a strávila u ní celý večer.
+Zdálo se mně, že ten, komu byla přinesena ona obět, opovrhuje jí a směje se nad ní.
+Neznámý pán na mou nedočkavou otázku odpověděl, že zpráva o brzkém shledání jest spolehlivá, poněvadž celá rodina se připravuje na brzký příjezd do Petrohradu.
+Zarděla jsem se a seskočila jsem s židle.
+Ty dva pohledy zbavily mne poslední trpělivosti.
+Cítila jsem, že vinou všeho jest ono psaní, jež mne příliš znepokojuje, že má fantasie jest rozladěna, a rozhodla jsem, že příště nebudu raději o ničem přemýšlet.
+Tentokrát ze stálého rozechvění jsem se opravdově rozstonala a pozbyla jsem vlády nad sebou.
+V okamžiku oživla v mé paměti jistá neurčitá, dávná vzpomínka z dob mého dětství.
+Aleksandra Michajlovna dlouho na mne pohlížela s krajním podivením.
+Srdce mne tlouklo tak silně, že jsem nemohla promluviti slova.
+Jakobych neslyšela jejích slov, zůstávala jsem na místě jako přikovaná.
+Ale druhého dne k svému trpkému překvapení jsem spozorovala v Aleksandře Michajlovně jakousi nápadnou chladnost.
+Ti mne všichni opustili, všichni zmizeli, jako pžízraky.
+Dala jsem slovo, ale byla jsem ráda, že mohu odejít.
+Já jsem se ještě zachvívala leknutím; on - bledý s třesoucími se a od hněvu zbledlými rty první přerušil mlčení.
+"Ne, to se musí ukončit!" pravil konečně, jakoby se byl na čemsi rozhodl.
+Přiskočila jsem k ní, pevně ji objala a odvedla ji nazpět do kabinetu.
+"Bůh vám to odpusť!" pravila konečně slabým hlasem.
+Já se však neomlouvám," - dodala jsem honem, pozorujíc posměšný úsměv na jeho rtech - "jsem opravdu vinna.
+Upadla jsem do rozpaků a nemohla jsem vypraviti ze sebe slova.
+Přestal se procházeti a stanul přímo před ní, založiv ruce za záda.
+"Ve jméno čeho, slečno?" vpadl mně do řeči, bystře a pronikavě mně pohlédnuv do očí.
+"Sečkejte," ozvala se Aleksandra Michajlovna, vstávajíc z křesla.
+Jestliže jste pošpinil její fantasii svými cynickými výklady o onom psaní?
+"Co je to?" optal se mne, ztrnuv údivem.
+ale nepamatuju se již ani - snad jich bylo ještě více.
+Nebyla vysokého vzrůstu, byla přitloustlá, za to však její obličej byl jakoby vykouzlen s tak krásnými, něžnými liniemi...
+Nemohl jsem se tedy již zdržeti a vykřikl jsem, - a ona na to jen čekala!
+Ze všech svých přítelkyň milovala a vyznamenávala zvláště jednu mladou dámu, svoji dalekou příbuznou, která nyní také hostila s námi zde na venkově.
+- tu jsem vyletěl ze spárů své tyranky, hoře zlostí a studem utekl jsem nahoru, kde jsem v zuřivosti strávil pak ostatní zbývající část dne, nemoha se objeviti již v sále.
+Říkalo se o něm vůbec, že jest vážný, rozumný člověk.
+K této slavnosti, která se měla odbývati, bylo sezváno z Moskvy více než sto hostí a proto bylo všude plné ruce práce, mnoho křiku, mnoho příprav i mnoho zmatků.
+"Ba že!" vykřikl jsem na to, rozzlobiv se na lorgnet a na jeho úsměv; když jsem se mu vysmál tak přímo do očí, přeskočil jsem celé tři stupínky s terasy.
+První částka zůstala ležeti celé ráno velmi spokojeně na stolku...
+Nevím, ale zdá se mi, že celý tento žert byl již jaksi dříve určen až do maličkostí - a že to tedy nebyla žádná improvisace naší krásky.
+Všecko jest odhaleno, všecko jest prozrazeno, co jsem doposud tak řevnivě střežil a tajil.
+Dva podkoní ho drželi, každý s jedné strany za uzdu, a ostatní se jaksi bázlivě od něho odvraceli v uctivou vzdálenost.
+Hned na to v okamžiku, zavířila mně nová idea v hlavě...
+"Mais c'est trés sérieux, messieur, ne riez pas!" Nepozorovala ani, že všichni před ní stojí zaraženi, a že se jaksi všickni zahloubali do jejího uleknutí.
+Po těchto slovech dotkla se prstem zlehounka mé brady, smějíc se mi, že jsem se začervenal znova jako vlčí mák.
+vyndal z kapsy jakýsi balíček, opatrně zapečetěný, a podal ho paní M.; objal ji jednou rukou, tak jako dříve, nesestupuje ani s koně, políbil ji vroucně a dlouze.
+Myslil jsem stále, že se vzpamatuje, že zpozoruje svoji ztrátu, a že se pak vrátí zpět po své stopě.
+- Jak bychom mohli v tomto případě souditi - jak odsuzovati?
+Já byl bolestí a lítostí skoro bez sebe, ale nevěděl jsem, co si počíti.
+Šipky a jasmín jsem utrhl hned u lavičky.
+uchopila moji kytici a mávnula jí po včele.
+Já zaslechl jen šelest rychle se vzdalujících kroků.
+A co mn zaráželo, že nebyli to boháči, kteří přispěli hned na počátku na tisk letáků obnosy značnými, nýbrž lidé, kteří jistě peníz ten i jinak mohli použiti.
+Rozlette se po celé naší drahé vlasti a roznětte se v požár hřejivý, který by roztavil všechen led, jenž silnou vrstvou pokrývá všechny šlechetné vlastnosti v srdcích lidských.
+Pečuj o duševní povznešení svých spoluobčanů.
+Nezáleží na tom, co sníme, nýbrž co strávíme.
+V republice nemá býti jediného člověka, jenž by nepracoval, ani jediného, jenž by žil a tyl na útraty svých bližních, vyjma mrzáky, slabomyslné, starce a děti.
+Kdežto zahálčivec potřebuje společnosti často velmi nízké, aby mu ušel čas, stačí si pracující muž sám.
+Jsme vědomou součástí přírody a nejvyšším jejím vtělením na této planetě.
+Nemysli o sobě špatně a nízce, nepovažuj se za slabého a nedokonalého.
+Svoboda není něco, co by nám samo mohlo spadnout do klína.

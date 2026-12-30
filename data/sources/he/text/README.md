@@ -12,11 +12,10 @@ is kept. Quotes and dashes are normalised to ASCII.
 | Gutenberg id | title            | author      |
 | ------------ | ---------------- | ----------- |
 | 18291        | Hunger, Book One | Knut Hamsun |
-| 5139         | Tales            | Carl Ewald  |
 
 ## Files
 
-- `sentences.txt` — 4798 sentences
+- `sentences.txt` — 1126 sentences
 - `paragraphs.txt` — 241 paragraphs
 
 Rebuild with `node data/scripts/build-text-corpus.mjs --locale he`. The raw books are not committed.

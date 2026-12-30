@@ -15,6 +15,14 @@ page — is tracked in that implementation's own changelog:
 
 ## [Unreleased]
 
+### Changed
+
+- **The filler texts of `bg`, `cs`, `he` and `ro` are new.** `text.sentence`, `text.paragraph`
+  and `text.word` of these four locales are rebuilt from another set of books. A third of the
+  Bulgarian sentences had words cut in two by a hyphen, and the Czech, Hebrew and Romanian lists
+  held a cast of characters, a printer's address and an editor's note. **The values of these
+  addresses change once.**
+
 ## [0.8.0] — 2026-12-29
 
 ### Fixed

@@ -9,7 +9,7 @@
  *
  * The pipeline, per locale:
  *
- *   1. download the books named in BOOKS, from gutenberg.org
+ *   1. download the books named in BOOKS, from gutenberg.org or Wikisource
  *   2. strip the Gutenberg header and licence footer — only public-domain body
  *      text is kept, which is the whole reason the licence permits this
  *   3. normalise quotes and dashes to ASCII, collapse the hard line wrapping
@@ -28,6 +28,7 @@
  */
 
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -66,10 +67,16 @@ const BOOKS = {
     [34079, "Tajemnica Baskerville'ow", "Arthur Conan Doyle"],
     [6000, "Ironia Pozorow", "Waclaw Sieroszewski"],
   ],
+  // Two volumes of fiction and one of short essays. "R.U.R." (13083) is a play:
+  // its lines open with the name of the speaker, which is not how prose reads.
   cs: [
-    [13083, "R.U.R.", "Karel Capek"],
-    [27960, "Hore dedinu", "Josef Uher"],
-    [47754, "Blesky nad Beskydami", "Frantisek Sokol-Tuma"],
+    [34225, "Zapisky z mrtveho domu", "Fyodor Dostoyevsky, tr. H. Jaros"],
+    [
+      37525,
+      "Dvojnik. Neticka Nezvanova a Malinky Hrdina",
+      "Fyodor Dostoyevsky, tr. Jaromir Hruby",
+    ],
+    [68828, "Sto jisker ethickych", "Alexandr Batek"],
   ],
   sv: [
     [57052, "Roda rummet", "August Strindberg"],
@@ -103,35 +110,30 @@ const BOOKS = {
     [11292, "Sekund vecnosti", "Dragutin J. Ilic"],
     [11291, "Kameno doba", "Jovan Zujovic"],
   ],
-  // Translations rather than Hebrew originals, and deliberately: the Hebrew
+  // A translation rather than Hebrew originals, and deliberately: the Hebrew
   // originals on Gutenberg are 19th-century Haskalah works written in an ornate
   // biblical register, and filler text lifted from those reads to a modern
   // Hebrew speaker roughly as Wycliffe reads to an English one.
-  he: [
-    [18291, "Hunger, Book One", "Knut Hamsun"],
-    [5139, "Tales", "Carl Ewald"],
-  ],
+  he: [[18291, "Hunger, Book One", "Knut Hamsun"]],
   // One book. Searching Gutenberg for Persian returns "Displaying results 1-1",
   // and this is it — so the corpus is not a selection and cannot be widened
   // without a source other than Gutenberg.
   fa: [[46740, "Five Selected Short Stories", "D. H. Lawrence"]],
-  // Gutenberg holds five Romanian books. Four are here; the fifth, 35323
-  // "Poezii" by Eminescu, is verse and is excluded by the same rule that keeps
-  // verse out of every other locale — a line of poetry is not a sentence and
-  // its word order is not the language's.
+  // Three books of prose. 35323, "Poezii" by Eminescu, is verse and is excluded
+  // by the same rule that keeps verse out of every other locale — a line of
+  // poetry is not a sentence and its word order is not the language's.
   ro: [
     [64597, "Nuvele", "I. L. Caragiale"],
     [62916, "Povesti", "Ioan Slavici"],
     [65565, "Tara mea", "Maria, Queen of Romania"],
-    [11756, "Creierul, o enigma descifrata", "Dorin Teodor Moisa"],
   ],
-  // Six Bulgarian books, three of them prose. The other three — 2790 Botev's
-  // poems, 2890 Vazov's "Epopeya na zabravenite", 3433 Slaveykov's "Epicheski
-  // pesni" — are verse. A thin corpus, closer to sr (two books) than to nl.
+  // Gutenberg has almost no Bulgarian prose: two short books, about 190 usable
+  // sentences between them. The novel comes from Wikisource, which has it in
+  // modern spelling, a page for each chapter.
   bg: [
     [2894, "Short Stories", "Hristo Botev"],
     [4909, "Olaf van Geldern", "Pencho Slaveykov"],
-    [10752, "Mislite v glavite", "Harry Stojan"],
+    ["bg.wikisource.org", "Под игото", "Ivan Vazov"],
   ],
 };
 
@@ -190,7 +192,15 @@ const RULES = {
     // (U+05BE), paseq and sof pasuq are punctuation and stay.
     clean: (t) =>
       t.replace(/[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]/gu, ""),
+    // The printer's address on the title page: a name, a street and a number.
+    reject: (s) => s.includes("נאלעווקי"),
   },
+  // "Alexandr Petrovic t. j. ..." splits after the first abbreviation, and what is
+  // left ends in a single letter and a full stop. No Czech sentence does.
+  cs: { reject: (s) => /\s\p{L}\.$/u.test(s) },
+  // A comparative is written with a hyphen ("по-чисти"), and where the book broke
+  // the line at that hyphen, joining the lines leaves a space after it.
+  bg: { clean: (t) => t.replace(/(?<=\p{L}-)\s+(?=\p{Ll})/gu, "") },
   fa: {
     // The file is one block with no blank lines at all \u2014 1433 newlines and not
     // a single paragraph break \u2014 so the default blank-line split returns the
@@ -271,6 +281,99 @@ function fetchBook(id) {
   }
   throw new Error(`Gutenberg ${String(id)}: no URL shape returned a book`);
 }
+
+/**
+ * The prose of one Gutenberg book.
+ *
+ * Being on Gutenberg does not make a book public domain: some are there by
+ * permission of the author, and their first lines say so. Only the header tells
+ * the two apart, so it is read here and such a book stops the build.
+ */
+function gutenberg(id) {
+  const text = fetchBook(id);
+  if (/\bCOPYRIGHTED\b/.test(text.slice(0, 10000))) {
+    throw new Error(
+      `Gutenberg ${String(id)} is there by permission, not as public domain — pick another book`,
+    );
+  }
+  return body(text);
+}
+
+/** One call to a Wikisource API, kept in the temporary folder like the books. */
+function wiki(site, query) {
+  const form = new URLSearchParams({
+    action: "query",
+    prop: "revisions",
+    rvprop: "content",
+    rvslots: "main",
+    format: "json",
+    formatversion: "2",
+    ...query,
+  }).toString();
+  const key = createHash("sha256").update(`${site}?${form}`).digest("hex");
+  const cache = join(tmpdir(), `tdc-wikisource-${key.slice(0, 16)}.json`);
+  if (!existsSync(cache)) {
+    const got = execFileSync(
+      "curl",
+      [
+        ...["-sf", "--max-time", "60", "--retry", "5", "--retry-delay", "5"],
+        ...[
+          "-A",
+          "tdc-text-corpus/1.0",
+          "-d",
+          form,
+          `https://${site}/w/api.php`,
+        ],
+      ],
+      { encoding: "utf8", maxBuffer: 1 << 26 },
+    );
+    writeFileSync(cache, got, "utf8");
+  }
+  const pages = JSON.parse(readFileSync(cache, "utf8")).query?.pages ?? [];
+  return new Map(
+    pages.map((p) => [p.title, p.revisions?.[0].slots.main.content ?? ""]),
+  );
+}
+
+/**
+ * The prose of one Wikisource book: the chapters its front page links to, in
+ * that order, as far as somebody has typed them in. The front page also carries
+ * the licence, as a template — a book without a public-domain one is refused,
+ * for the reason given above.
+ *
+ * All chapters come in one request. The API answers 429 to one after another.
+ */
+function wikisource(site, title) {
+  const front = wiki(site, { titles: title }).get(title) ?? "";
+  if (!/\{\{PD-/.test(front)) {
+    throw new Error(`${site}: "${title}" carries no public-domain template`);
+  }
+  const typed = wiki(site, {
+    generator: "allpages",
+    gapprefix: `${title}/`,
+    gaplimit: "50",
+  });
+  const chapters = [...front.matchAll(/\[\[([^|\]]+)\|/g)]
+    .map(([, to]) => (to.startsWith("/") ? title + to : to))
+    .filter(
+      (to) => typed.has(to) && !front.includes(`${to.slice(title.length)}/`),
+    );
+  return [...new Set(chapters)]
+    .map((to) => typed.get(to))
+    .join("\n")
+    .replace(/<(ref|poem)\b[^>]*>[\s\S]*?<\/\1>/g, "")
+    .replace(/\{\{[^{}]*\}\}/g, "")
+    .replace(/^=+.*=+\s*$|^\s*\|.*$|^.*\[\[(?:\.\.\/|Категория:).*$/gmu, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/\[\[(?:[^|\]]*\|)?([^\]]*)\]\]/g, "$1")
+    .replace(/'{2,}/g, "")
+    .replace(/^[:*#;\s]+/gm, "")
+    .replace(/\n+/g, "\n\n");
+}
+
+const isWikisource = (id) => typeof id === "string";
+const bookText = ([id, title]) =>
+  isWikisource(id) ? wikisource(id, title) : gutenberg(id);
 
 /**
  * The letters a locale's prose must actually be made of, and how much of the
@@ -1059,13 +1162,14 @@ function buildLocale(locale) {
 
   const allSentences = [];
   const allParagraphs = [];
-  for (const [id, title] of books) {
-    const text = normalise(body(fetchBook(id)));
+  for (const book of books) {
+    const [id, title] = book;
+    const text = normalise(bookText(book));
     const letters = text.match(/\p{L}/gu) ?? [];
     const native = letters.filter((c) => SCRIPT[locale].test(c)).length;
     if (letters.length < 5000 || native / letters.length < 0.5) {
       throw new Error(
-        `Gutenberg ${String(id)} ("${title}") is not ${locale} prose: ` +
+        `${isWikisource(id) ? id : `Gutenberg ${String(id)}`} ("${title}") is not ${locale} prose: ` +
           `${String(native)} of ${String(letters.length)} letters match the locale's script`,
       );
     }
@@ -1101,13 +1205,15 @@ function buildLocale(locale) {
     `# ${locale} text corpus — provenance\n\n` +
       "Filler text for posts, reviews, bios, notes — any field that needs plausible\n" +
       `prose in ${locale}.\n\n## Source\n\n` +
-      "All text is **public domain**, from [Project Gutenberg](https://www.gutenberg.org).\n" +
+      `All text is **public domain**, from ${libraries(locale, true)}.\n` +
       "The Gutenberg header and licence footer are stripped; only the public-domain body\n" +
       "is kept. Quotes and dashes are normalised to ASCII.\n\n" +
-      "| Gutenberg id | title | author |\n| --- | --- | --- |\n" +
+      `| ${books.some(([id]) => isWikisource(id)) ? "Gutenberg id or site" : "Gutenberg id"} | title | author |\n| --- | --- | --- |\n` +
       books
-        .map(
-          ([id, title, author]) => `| ${String(id)} | ${title} | ${author} |`,
+        .map(([id, title, author]) =>
+          isWikisource(id)
+            ? `| ${id} | [${title}](https://${id}/wiki/${encodeURIComponent(title.replace(/ /g, "_"))}) | ${author} |`
+            : `| ${String(id)} | ${title} | ${author} |`,
         )
         .join("\n") +
       "\n\n## Files\n\n" +
@@ -1125,6 +1231,16 @@ function buildLocale(locale) {
   };
 }
 
+/** The libraries the books of a locale come from, for the notes about them. */
+function libraries(locale, linked) {
+  const names = [["Project Gutenberg", "https://www.gutenberg.org"]];
+  const site = (BOOKS[locale] ?? []).map(([id]) => id).find(isWikisource);
+  if (site !== undefined) names.push(["Wikisource", `https://${site}`]);
+  return names
+    .map(([name, url]) => (linked ? `[${name}](${url})` : name))
+    .join(" and ");
+}
+
 function writePack(locale, sentences, paragraphs_) {
   const dir = join(PACKS, locale, "text");
   mkdirSync(dir, { recursive: true });
@@ -1132,7 +1248,7 @@ function writePack(locale, sentences, paragraphs_) {
   writeFileSync(
     join(dir, "sentence.txt"),
     header(
-      `${locale} filler sentences from public-domain books (Project Gutenberg); see data/sources/${locale}/text/README.md`,
+      `${locale} filler sentences from public-domain books (${libraries(locale, false)}); see data/sources/${locale}/text/README.md`,
       locale,
     ) +
       chosen.join("\n") +
@@ -1142,7 +1258,7 @@ function writePack(locale, sentences, paragraphs_) {
   writeFileSync(
     join(dir, "paragraph.txt"),
     header(
-      `${locale} filler paragraphs from public-domain books (Project Gutenberg); see data/sources/${locale}/text/README.md`,
+      `${locale} filler paragraphs from public-domain books (${libraries(locale, false)}); see data/sources/${locale}/text/README.md`,
       locale,
     ) +
       spread(paragraphs_, WANT.paragraph).join("\n") +

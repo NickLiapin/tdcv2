@@ -9,16 +9,15 @@ All text is **public domain**, from [Project Gutenberg](https://www.gutenberg.or
 The Gutenberg header and licence footer are stripped; only the public-domain body
 is kept. Quotes and dashes are normalised to ASCII.
 
-| Gutenberg id | title                         | author                  |
-| ------------ | ----------------------------- | ----------------------- |
-| 64597        | Nuvele                        | I. L. Caragiale         |
-| 62916        | Povesti                       | Ioan Slavici            |
-| 65565        | Tara mea                      | Maria, Queen of Romania |
-| 11756        | Creierul, o enigma descifrata | Dorin Teodor Moisa      |
+| Gutenberg id | title    | author                  |
+| ------------ | -------- | ----------------------- |
+| 64597        | Nuvele   | I. L. Caragiale         |
+| 62916        | Povesti  | Ioan Slavici            |
+| 65565        | Tara mea | Maria, Queen of Romania |
 
 ## Files
 
-- `sentences.txt` — 7270 sentences
-- `paragraphs.txt` — 2189 paragraphs
+- `sentences.txt` — 3766 sentences
+- `paragraphs.txt` — 1290 paragraphs
 
 Rebuild with `node data/scripts/build-text-corpus.mjs --locale ro`. The raw books are not committed.
