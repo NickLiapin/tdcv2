@@ -27,6 +27,15 @@ public final class Evaluate {
     String value(String name);
 
     /**
+     * The same value, read without a note of what was found. {@code is_empty(N)} asks about the
+     * cell: a blank there is its answer, and must not blank the formula it stands in. Only a scope
+     * that takes notes has to tell the two apart.
+     */
+    default String peek(String name) {
+      return value(name);
+    }
+
+    /**
      * The value for {@code name} on the PREVIOUS row, for {@code prev()}.
      *
      * <p>{@code null} by default and for every scope but a sequential run's, so
@@ -161,6 +170,29 @@ public final class Evaluate {
     }
   }
 
+  /** A scope whose cells are looked at rather than used — see {@link Scope#peek}. */
+  private record Unnoted(Scope inner) implements Scope {
+    @Override
+    public boolean has(String name) {
+      return inner.has(name);
+    }
+
+    @Override
+    public String value(String name) {
+      return inner.peek(name);
+    }
+  }
+
+  /**
+   * {@code is_empty(N)} or {@code is_empty(Doctor.age)}: a question about a cell, not a use of its
+   * value.
+   */
+  static boolean asksAboutCell(Expr.Call call) {
+    return "is_empty".equals(call.callee())
+        && !call.args().isEmpty()
+        && (call.args().get(0) instanceof Expr.Name || call.args().get(0) instanceof Expr.Member);
+  }
+
   private static final Map<String, Expr> CACHE = new ConcurrentHashMap<>();
 
   private Evaluate() {}
@@ -211,11 +243,12 @@ public final class Evaluate {
       if ("prev".equals(c.callee())) {
         return evalPrev(c, scope);
       }
+      Scope read = asksAboutCell(c) ? new Unnoted(scope) : scope;
       boolean lists = LIST_TAKING.contains(c.callee());
       Object[] args = new Object[c.args().size()];
       for (int i = 0; i < args.length; i++) {
         List<Object> items = lists ? namedList(c.args().get(i), scope) : null;
-        args[i] = items != null ? items : eval(c.args().get(i), scope);
+        args[i] = items != null ? items : eval(c.args().get(i), read);
       }
       if (args.length > 0
           && args[0] instanceof List<?> first
@@ -296,22 +329,10 @@ public final class Evaluate {
       case "!=" -> !looseEquals(left, right);
       case "===" -> strictEquals(left, right);
       case "!==" -> !strictEquals(left, right);
-      case "<" -> {
-        long[] w = bothWhole(left, right);
-        yield w == null ? asNumber(left) < asNumber(right) : w[0] < w[1];
-      }
-      case ">" -> {
-        long[] w = bothWhole(left, right);
-        yield w == null ? asNumber(left) > asNumber(right) : w[0] > w[1];
-      }
-      case "<=" -> {
-        long[] w = bothWhole(left, right);
-        yield w == null ? asNumber(left) <= asNumber(right) : w[0] <= w[1];
-      }
-      case ">=" -> {
-        long[] w = bothWhole(left, right);
-        yield w == null ? asNumber(left) >= asNumber(right) : w[0] >= w[1];
-      }
+      case "<" -> order(left, right) < 0;
+      case ">" -> order(left, right) > 0;
+      case "<=" -> order(left, right) <= 0;
+      case ">=" -> order(left, right) >= 0;
       // `+` adds when either side is already a number and joins otherwise, as in JavaScript.
       case "+" -> {
         long[] w = bothWhole(left, right);
@@ -1058,6 +1079,26 @@ public final class Evaluate {
     }
     Long b = asExactInt(right);
     return b == null ? null : new long[] {a, b};
+  }
+
+  /**
+   * Below zero when {@code left} comes first, above when {@code right} does, and NaN when the two
+   * have no order. Exact when both are whole numbers. Two dates written year first are compared as
+   * dates; neither of them reads as a number, so nothing is taken from the numbers.
+   */
+  private static double order(Object left, Object right) {
+    long[] whole = bothWhole(left, right);
+    if (whole != null) {
+      return Long.compare(whole[0], whole[1]);
+    }
+    Moment from = left instanceof String l && right instanceof String ? Moment.of(l) : null;
+    Moment to = from == null ? null : Moment.of((String) right);
+    if (to != null) {
+      return from.compareTo(to);
+    }
+    double a = asNumber(left);
+    double b = asNumber(right);
+    return a < b ? -1 : a > b ? 1 : a == b ? 0 : Double.NaN;
   }
 
   private static java.math.BigInteger big(long v) {

@@ -207,7 +207,8 @@ equivalent to `Role == "admin"`.
 Every column TDC produces is text, so "equal" has two readings and each gets its own
 operator. [Comparison and truth](../reference/comparison.md#top) is the full account.
 
-The ordering operators `<`, `>`, `<=`, `>=` always coerce both operands to numbers.
+The ordering operators `<`, `>`, `<=`, `>=` compare two numbers, or
+[two dates written year first](../reference/comparison.md#dates): `if="Paid > Due"`.
 
 ```xml
 <block>

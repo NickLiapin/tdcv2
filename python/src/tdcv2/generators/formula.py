@@ -107,29 +107,32 @@ def row_scope(
     has_column: Callable[[str], bool],
     iteration: int,
     read: ColumnsRead | None = None,
-) -> tuple[Callable[[str], bool], Callable[[str], str]]:
-    """The ``has``/``value`` pair one row's evaluation reads through.
+) -> tuple[Callable[[str], bool], Callable[[str], str], Callable[[str], str]]:
+    """The ``has``/``value``/``peek`` one row's evaluation reads through.
 
     ``has`` and ``value`` stay separate for the same reason they do in a condition: an absent name
     is not an empty one. A name the registry does not know is its own text — that is what lets
     ``if="Gender == Male"`` go unquoted — so only a name it DOES know can make the row empty.
+    ``peek`` is ``value`` without a note in ``read``, which is how ``is_empty(N)`` looks at a
+    cell.
     """
 
     def has(name: str) -> bool:
         return name == "_count" or has_column(name)
 
+    def peek(name: str) -> str:
+        return str(iteration + 1) if name == "_count" else value_at(name) or ""
+
     def value(name: str) -> str:
-        if name == "_count":
-            return str(iteration + 1)
-        cell = value_at(name) or ""
-        if read is not None and has_column(name):
+        cell = peek(name)
+        if read is not None and name != "_count" and has_column(name):
             if cell == "":
                 read.empty = True
             elif read.text is None and not _NUMERIC.match(cell):
                 read.text = (name, cell)
         return cell
 
-    return has, value
+    return has, value, peek
 
 
 def value_at_row(
@@ -152,8 +155,8 @@ def value_at_row(
     the row's lines rather than reading their joined text as one number.
     """
     read = ColumnsRead()
-    has, value = row_scope(value_at, has_column, iteration, read)
-    answer = as_value(source, has, value, prev, lists, read.mark_empty)
+    has, value, peek = row_scope(value_at, has_column, iteration, read)
+    answer = as_value(source, has, value, prev, lists, read.mark_empty, peek)
     if read.empty:
         return None
     return render(answer, decimals, read)

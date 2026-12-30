@@ -77,6 +77,76 @@
       "description": "The other half of truthiness. A column is text and \"0\" is true, but a number the config WROTE is false at zero, like the double beside it. Two of the five used to answer true here; nothing in the fixtures said which was right.",
       "config": "<tdc><env count=\"1\" seed=\"cmp\" local=\"en\" mode=\"memory\"><sequence name=\"Zero\"><gen type=\"text\" value=\"0\"/></sequence></env><block><line><data>flags:</data><data if=\"0\"> lit0</data><data if=\"1 - 1\"> sub0</data><data if=\"1\"> lit1</data><data if=\"Zero\"> col0</data></line></block></tdc>",
       "expected": ["flags: lit1 col0"]
+    },
+    {
+      "name": "dates-written-year-first-are-put-in-order",
+      "description": "`Paid > Ordered` read both dates as numbers, and neither is one, so it was false on every row. A date written year first is compared as a date: with another column, with a date in quotes, and by the greater time of the same day.",
+      "config": "<tdc><env count=\"8\" seed=\"s\" local=\"en\"><sequence name=\"Ordered\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"Paid\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"At\"><gen type=\"date\" from=\"2024-03-01T00:00:00\" to=\"2024-03-01T23:59:59\" format=\"YYYY-MM-DD HH:mm:ss\"/></sequence><sequence name=\"Late\"><gen type=\"formula\" expr=\"Paid > Ordered\"/></sequence><sequence name=\"Half\"><gen type=\"formula\" expr=\"Paid >= '2024-07-01' ? 2 : 1\"/></sequence></env><block><line><data>${{Ordered}} ${{Paid}} ${{Late}} ${{Half}} ${{At}}</data><data if=\"At >= '2024-03-01 12:00'\"> pm</data></line></block></tdc>",
+      "expected": [
+        "2024-05-16 2024-01-21 false 1 2024-03-01 16:50:25 pm",
+        "2024-11-13 2024-09-10 false 2 2024-03-01 16:00:34 pm",
+        "2024-04-20 2024-11-08 true 2 2024-03-01 12:57:40 pm",
+        "2024-01-30 2024-09-12 true 2 2024-03-01 10:07:19",
+        "2024-07-26 2024-11-13 true 2 2024-03-01 17:03:05 pm",
+        "2024-03-18 2024-03-06 false 1 2024-03-01 00:44:41",
+        "2024-12-11 2024-01-08 false 1 2024-03-01 22:43:09 pm",
+        "2024-02-25 2024-05-16 true 1 2024-03-01 12:15:54 pm"
+      ]
+    },
+    {
+      "name": "every-spelling-of-a-year-first-date-names-one-moment",
+      "description": "Slashes and dots, a time, up to nine digits after its point, and a zone, which moves the moment. A time without a zone is in UTC. What is no date has no order: an empty cell, the 30th of February, a time past 23:59, two separators in one date.",
+      "config": "<tdc><env count=\"17\" seed=\"s\" local=\"en\"><sequence name=\"At\"><gen type=\"text\" value=\"2024-07-01,2024/07/01,2024.07.01 00:00,2024-07-01T00:00:00Z,2024-07-01 00:00:00.000,2024-07-01T00:00:00.000000001,2024-07-01T02:00+02:00,2024-07-01 02:00 +0200,2024-07-01T00:00-00:30,2024-07-01T00:00:00+00:01,2024-06-30T23:59:59.999999999,2024-06-31,2024-07-01T24:00,2024-07/02,2024-7-2,20240702,07/02/2024\" order=\"sequential\"/></sequence></env><block><line><data>${{At}}</data><data if=\"At < '2024-07-01'\"> lt</data><data if=\"At <= '2024-07-01'\"> le</data><data if=\"At > '2024-07-01'\"> gt</data><data if=\"At >= '2024-07-01'\"> ge</data></line></block></tdc>",
+      "expected": [
+        "2024-07-01 le ge",
+        "2024/07/01 le ge",
+        "2024.07.01 00:00 le ge",
+        "2024-07-01T00:00:00Z le ge",
+        "2024-07-01 00:00:00.000 le ge",
+        "2024-07-01T00:00:00.000000001 gt ge",
+        "2024-07-01T02:00+02:00 le ge",
+        "2024-07-01 02:00 +0200 le ge",
+        "2024-07-01T00:00-00:30 gt ge",
+        "2024-07-01T00:00:00+00:01 lt le",
+        "2024-06-30T23:59:59.999999999 lt le",
+        "2024-06-31",
+        "2024-07-01T24:00",
+        "2024-07/02",
+        "2024-7-2",
+        "20240702",
+        "07/02/2024"
+      ]
+    },
+    {
+      "name": "a-blank-date-comes-neither-before-nor-after",
+      "description": "A missing date is on neither side of the comparison, whichever way it is asked, and a column that prints a date as one number is compared as the number it is.",
+      "config": "<tdc><env count=\"6\" seed=\"s\" local=\"en\"><sequence name=\"Paid\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" format=\"YYYY-MM-DD\" missing=\"0.5\"/></sequence><sequence name=\"Day\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" format=\"YYYYMMDD\"/></sequence></env><block><line><data>[${{Paid}}]</data><data if=\"Paid < '2024-07-01'\"> lt</data><data if=\"Paid <= '2024-07-01'\"> le</data><data if=\"Paid > '2024-07-01'\"> gt</data><data if=\"Paid >= '2024-07-01'\"> ge</data><data> ${{Day}}</data><data if=\"Day >= 20240701\"> second</data></line></block></tdc>",
+      "expected": [
+        "[2024-01-21] lt le 20240722 second",
+        "[2024-09-10] gt ge 20240817 second",
+        "[] 20240704 second",
+        "[2024-09-12] gt ge 20241226 second",
+        "[2024-11-13] gt ge 20240711 second",
+        "[] 20240809 second"
+      ]
+    },
+    {
+      "name": "dates-are-compared-in-a-filter-and-inside-a-pool",
+      "description": "A filter over the members of a pool compares their dates with the date of the row, and with a date in quotes.",
+      "config": "<tdc><env count=\"5\" seed=\"s\" local=\"en\"><pool name=\"Visits\" count=\"40\"><sequence name=\"on\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" format=\"YYYY-MM-DD\"/></sequence></pool><sequence name=\"Joined\"><gen type=\"date\" value=\"2024-01-01..2024-06-30\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"V\"><gen type=\"pool\" value=\"Visits\" filter=\"on > Joined && on <= '2024-08-31'\"/></sequence></env><block><line><data>${{Joined}} ${{V.on}}</data><data if=\"V.on > Joined\"> after</data></line></block></tdc>",
+      "expected": [
+        "2024-02-07 2024-02-24 after",
+        "2024-02-17 2024-04-03 after",
+        "2024-06-05 2024-08-01 after",
+        "2024-01-20 2024-03-26 after",
+        "2024-01-09 2024-07-12 after"
+      ]
+    },
+    {
+      "name": "an-attribute-written-twice-is-read-once-the-last-one",
+      "description": "Two `if=` on one tag, two `name=`, two `percent=`: every implementation reads the last. One read the first, and wrote another file.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"A\" name=\"B\"><gen type=\"text\" value=\"x,y\" order=\"sequential\"/></sequence><mix name=\"M\" percent=\"99,1\" percent=\"50,50\"><case><data>a</data></case><case><data>b</data></case></mix></env><block><line><data>${{B}} ${{M}}</data><data if=\"B == x\" if=\"B == y\"> y</data><data if=\"\" if=\"B == x\"> x</data></line></block></tdc>",
+      "expected": ["x a x", "y b y", "x a x", "y b y"]
     }
   ]
 }

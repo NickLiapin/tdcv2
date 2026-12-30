@@ -59,9 +59,10 @@ export function resolveParams(
   for (const name of dynamic) {
     const expr = attrs[name];
     if (expr === undefined) continue;
+    const cellBeside = (ref: string): string | undefined =>
+      ref === '_count' ? String(row + 1) : ctx.valueAt?.(ref, row);
     const cellOf = (ref: string): string | undefined => {
-      if (ref === '_count') return String(row + 1);
-      const cell = ctx.valueAt?.(ref, row);
+      const cell = cellBeside(ref);
       if (ctx.hasColumn?.(ref) === true) {
         // A name the registry knows, holding nothing: the row a `parent=` filter
         // switched off, or a `missing=` blank. That is not a zero, and it cannot
@@ -76,6 +77,7 @@ export function resolveParams(
     const scope = Object.assign(cellOf, {
       list: (ref: string) => ctx.itemsOf?.(ref, row),
       emptyList: () => void (read.empty = true),
+      peek: (ref: string) => cellBeside(ref) ?? (ctx.hasColumn?.(ref) === true ? '' : undefined),
     });
     const value = evaluateValueInScope(expr, scope, () => {
       throw new Error(PREV_NOT_IN_PARAMETER);

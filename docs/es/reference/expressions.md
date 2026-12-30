@@ -202,7 +202,7 @@ columna de texto contra una lista de palabras numéricas sigue coincidiendo.
 | `round(x)`                 | 1          | el más cercano, la mitad **alejándose del cero**   |
 | `min(…)` `max(…)`          | 1 o más    | el menor / el mayor                                |
 | `len(s)`                   | 1          | cuántos caracteres                                 |
-| `is_empty(s)`              | 1          | si el texto está vacío                             |
+| `is_empty(s)`              | 1          | si el texto está vacío; preguntado sobre una columna, [no vacía la fórmula](../generators/formula.md#top) |
 | `starts_with(s, p)`        | 2          | prueba de prefijo                                  |
 | `ends_with(s, p)`          | 2          | prueba de sufijo                                   |
 | `contains(s, p)`           | 2          | prueba de subcadena                                |

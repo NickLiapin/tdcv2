@@ -70,6 +70,23 @@ describe('a formula', () => {
     expect(formula('max(F, 5)')).toBe(false);
   });
 
+  it('is not blank for a cell it only reads once is_empty() found it filled', () => {
+    expect(formula('is_empty(B) ? 0 : B')).toBe(false);
+    expect(formula('!is_empty(B) ? B : 0')).toBe(false);
+    expect(formula('is_empty(B) || B > 4')).toBe(false);
+    expect(formula('!is_empty(B) && F > 2 && B > 4')).toBe(false);
+    expect(formula('is_empty(B) || is_empty(L) ? 0 : B + len(L)')).toBe(false);
+  });
+
+  it('is blank for a cell the question says nothing about', () => {
+    expect(formula('is_empty(B) ? B : 0')).toBe(true);
+    expect(formula('is_empty(L) ? 0 : B')).toBe(true);
+    expect(formula('is_empty(B) && F > 2 ? 0 : B')).toBe(true);
+    expect(formula('is_empty(B + 1) ? 0 : 1')).toBe(true);
+    expect(formula('B > 4 || is_empty(B)')).toBe(true);
+    expect(formula('-is_empty(B) ? 0 : B')).toBe(true);
+  });
+
   it('takes the first-row value where the row before had nothing', () => {
     expect(formula('prev(B, 1)')).toBe(false);
     expect(formula('prev(V, 1) + F')).toBe(false);

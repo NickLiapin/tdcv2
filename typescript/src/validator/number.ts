@@ -39,8 +39,8 @@ export function checkGenNumber(
   diagnostics: Diagnostic[],
   /** Every sequence declared before this one — a parameter may only read those. */
   names: VisibleNames,
-  /** The names that are lists, which `at()` in a parameter may read. */
-  listColumns?: ReadonlySet<string>,
+  /** What an expression in a parameter needs to know about the columns it reads. */
+  columns: Omit<ExprSink, 'diagnostics'> = {},
 ): void {
   const attrs = gen.attr();
   const attrMap = extractAttrs(attrs);
@@ -49,7 +49,7 @@ export function checkGenNumber(
   // model, so it is validated on its own and the range checks below are skipped.
   const distAttr = findAttr(attrs, 'distribution');
   if (distAttr && (attrMap['distribution'] ?? '').trim() !== '') {
-    checkDistribution(attrs, attrMap, distAttr, names, { diagnostics, listColumns });
+    checkDistribution(attrs, attrMap, distAttr, names, { ...columns, diagnostics });
     return;
   }
 

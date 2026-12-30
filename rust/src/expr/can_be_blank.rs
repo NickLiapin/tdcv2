@@ -2,10 +2,11 @@
 //! row, about a `formula` and about a distribution parameter.
 //!
 //! Two ways lead there. A column the expression reads is empty on the row: the answer is then
-//! empty too, whatever the rest says. Or the answer is itself an empty text:
+//! empty too, whatever the rest says — unless `is_empty()` asked first, as
+//! `is_empty(Age) ? 0 : Age` does. Or the answer is itself an empty text:
 //! `Age > 65 ? 'senior' : ''`, and `at` and `join`, which answer so past the end of a list.
 
-use super::evaluate::{LIST_TAKING, NEEDS_AN_ELEMENT};
+use super::evaluate::{asks_about_cell, LIST_TAKING, NEEDS_AN_ELEMENT};
 use super::{parse, Expr};
 
 pub struct Columns<'a> {
@@ -39,6 +40,7 @@ fn reads(node: &Expr, columns: &Columns<'_>) -> bool {
         Expr::Call(name, args) if name == "prev" => {
             args.iter().skip(1).any(|arg| reads(arg, columns))
         }
+        Expr::Call(name, args) if asks_about_cell(name, args) => false,
         Expr::Call(name, args) => {
             let listed = LIST_TAKING.contains(&name.as_str());
             let needs_element = NEEDS_AN_ELEMENT.contains(&name.as_str());
@@ -50,13 +52,55 @@ fn reads(node: &Expr, columns: &Columns<'_>) -> bool {
                 _ => reads(arg, columns),
             })
         }
+        // The right side of these two is read only when the left has not settled the answer.
+        Expr::Binary(op, left, right) if op == "&&" || op == "||" => {
+            reads(left, columns) || reads_where(left, op == "&&", right, columns)
+        }
         Expr::Binary(_, left, right) => reads(left, columns) || reads(right, columns),
         Expr::Unary(_, operand) | Expr::Computed(operand) => reads(operand, columns),
         Expr::Conditional(test, yes, no) => {
-            reads(test, columns) || reads(yes, columns) || reads(no, columns)
+            reads(test, columns)
+                || reads_where(test, true, yes, columns)
+                || reads_where(test, false, no, columns)
         }
         Expr::Array(items) => items.iter().any(|item| reads(item, columns)),
         Expr::Num(_) | Expr::Int(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null => false,
+    }
+}
+
+/// [`reads`], on the rows where `test` came out as `held`: the cells it found to hold something are
+/// not empty there, nor are the records they are of.
+fn reads_where(test: &Expr, held: bool, node: &Expr, columns: &Columns<'_>) -> bool {
+    let mut filled = Vec::new();
+    filled_when(test, held, &mut filled);
+    let holds = |name: &str| {
+        filled.iter().any(|cell| {
+            cell.strip_prefix(name)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
+        })
+    };
+    let blank = |name: &str| !holds(name) && (columns.blank)(name);
+    let columns = Columns {
+        blank: &blank,
+        list: columns.list,
+    };
+    reads(node, &columns)
+}
+
+/// The cells that hold something on a row where `test` came out as `held`.
+fn filled_when<'a>(test: &'a Expr, held: bool, filled: &mut Vec<&'a str>) {
+    match test {
+        Expr::Unary(op, operand) if op == "!" => filled_when(operand, !held, filled),
+        Expr::Binary(op, left, right) if op == (if held { "&&" } else { "||" }) => {
+            filled_when(left, held, filled);
+            filled_when(right, held, filled);
+        }
+        Expr::Call(name, args) if !held && asks_about_cell(name, args) => {
+            if let Some(Expr::Name(cell) | Expr::Member(cell)) = args.first() {
+                filled.push(cell);
+            }
+        }
+        _ => {}
     }
 }
 

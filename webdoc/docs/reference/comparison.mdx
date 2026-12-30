@@ -187,9 +187,9 @@ is the operator that answers it.
 
 ## Ordering
 
-`<`, `>`, `<=` and `>=` always read both sides as numbers. There is no text ordering: two
-values that are not numbers are neither less than nor greater than each other, so both
-comparisons come out false.
+`<`, `>`, `<=` and `>=` put two numbers in order, or [two dates](#dates). There is no text
+ordering: two values that are neither are not less than nor greater than each other, so every
+one of the four comes out false.
 
 ```xml
 <tdc>
@@ -212,6 +212,55 @@ age 70: adult senior`}
 </Terminal>
 
 Two whole numbers are ordered exactly, past the point where a double would start rounding.
+
+### Dates
+
+Two dates written **year first** are compared as dates. Write a date of your own in quotes:
+`if="Paid >= '2026-04-01'"`.
+
+```xml
+<tdc>
+  <env count="6" seed="pay" local="en">
+    <sequence name="Due"><gen type="date" from="2026-03-01" to="2026-03-31" format="YYYY-MM-DD"/></sequence>
+    <sequence name="Paid"><gen type="date" from="2026-03-01" to="2026-04-15" format="YYYY-MM-DD" missing="0.3"/></sequence>
+  </env>
+  <block>
+    <line><data>due ${{Due}}, paid ${{Paid}}:</data><data if="Paid > Due"> late</data><data if="Paid <= Due"> on time</data><data if="!Paid"> unpaid</data></line>
+  </block>
+</tdc>
+```
+
+<Terminal title="tdcv2 payments.tdc">
+{`due 2026-03-20, paid 2026-04-07: late
+due 2026-03-04, paid 2026-03-04: on time
+due 2026-03-18, paid 2026-03-20: late
+due 2026-03-16, paid 2026-03-17: late
+due 2026-03-20, paid 2026-03-06: on time
+due 2026-03-07, paid : unpaid`}
+</Terminal>
+
+An empty cell is neither before nor after any date, so the last row gets neither mark.
+
+| Written as | Read as a date |
+| :--------- | :------------- |
+| `2026-03-05`, `2026/03/05`, `2026.03.05` | yes |
+| `2026-03-05 14:30`, `2026-03-05T14:30:15.250` | yes, a time without a zone is in UTC |
+| `2026-03-05T14:30Z`, `2026-03-05T14:30+02:00` | yes, and the zone moves the moment |
+| `03/05/2026`, `05.03.2026`, `March 5, 2026` | no |
+| `14:30` | no |
+
+`03/05/2026` is March 5 in one country and May 3 in another, so TDC does not guess. The
+[default format](../generators/date.mdx#formatting-the-output) of a date is one of these. A
+comparison over such a column stops the run with `TDC344`, which names the column and the format to
+give it. To print the date your way and compare it as well, keep a second column:
+
+```xml
+<sequence name="Due"><gen type="date" from="2026-03-01" to="2026-03-31" format="LL"/></sequence>
+<sequence name="DueKey"><gen type="date" of="Due" plus="0d" format="YYYY-MM-DD"/></sequence>
+```
+
+A date without quotes is a subtraction: `Paid > 2026-04-01` compares `Paid` with 2021. That is
+`TDC344` too. `==` and `===` do not read dates: `2026/03/05` and `2026-03-05` are two different texts.
 
 ## What counts as true
 
@@ -346,6 +395,7 @@ nowhere else — see [TDC259](errors.mdx).
 | Is this flag set?                                 | the bare name     |
 | Did this column produce anything at all?          | the bare name     |
 | Is this number greater / smaller?                 | `<` `>` `<=` `>=` |
+| Is this date earlier / later?                     | `<` `>` `<=` `>=` |
 | Is it one of several?                             | `in`              |
 
 When both would work, `==` reads more naturally and is the everyday choice. Reach for `===`

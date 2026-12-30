@@ -22,6 +22,25 @@ page — is tracked in that implementation's own changelog:
   Bulgarian sentences had words cut in two by a hyphen, and the Czech, Hebrew and Romanian lists
   held a cast of characters, a printer's address and an editor's note. **The values of these
   addresses change once.**
+- **Dates written year first are compared as dates**
+  ([#182](https://github.com/NickLiapin/tdcv2/issues/182)). `<`, `>`, `<=` and `>=` read both sides as
+  numbers, so `Paid > Ordered` over dates like `2024-02-27` was false on every row, and nothing said
+  so. `2024-02-27`, `2024/02/27` and `2024.02.27` are dates now, alone or with a time, a fraction
+  of a second and a zone. Every other spelling stays without an order, because `03/04/2024` is two
+  different days in two countries.
+- **`check` stops a comparison that has no order (TDC344):** a column that prints dates like
+  `11/25/2034`, the default format; a date without quotes, which is a subtraction; and a word. Such a
+  comparison was false on every row. **A config that has one no longer runs.**
+
+### Fixed
+
+- **`is_empty()` asked of a blank cell left the formula blank**
+  ([#160](https://github.com/NickLiapin/tdcv2/issues/160)). A formula that reads an empty cell is
+  empty, so `is_empty(N) ? 0 : N` never gave the `0`. The question no longer counts as reading the
+  cell. A typed column over such a formula is required, not nullable.
+- **A cell of spaces emptied a formula in Java, C# and Rust.** `len()` of two spaces is 2 there too.
+- **Rust read the first of two attributes with one name** where the other four read the last:
+  `if="A == x" if="A == y"` wrote another file.
 
 ## [0.8.0] — 2026-12-29
 

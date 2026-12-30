@@ -9,6 +9,7 @@
 use std::borrow::Cow;
 use std::cmp::Ordering;
 
+use super::moment::moment_of;
 use super::Expr;
 use crate::engine::{invalid, EngineResult};
 use crate::format::whitespace;
@@ -21,6 +22,13 @@ pub trait Scope {
 
     /// The value for `name` on the current row; `""` when the row has none.
     fn value(&self, name: &str) -> String;
+
+    /// The same value, read without a note of what was found. `is_empty(N)` asks about the cell: a
+    /// blank there is its answer, and must not blank the formula it stands in. Only a scope that
+    /// takes notes has to tell the two apart.
+    fn peek(&self, name: &str) -> String {
+        self.value(name)
+    }
 
     /// The value for `name` on the PREVIOUS row, for `prev()`.
     ///
@@ -133,6 +141,24 @@ impl Scope for ConditionScope<'_> {
     }
 }
 
+/// A scope whose cells are looked at rather than used — see [`Scope::peek`].
+struct Unnoted<'a>(&'a dyn Scope);
+
+impl Scope for Unnoted<'_> {
+    fn has(&self, name: &str) -> bool {
+        self.0.has(name)
+    }
+
+    fn value(&self, name: &str) -> String {
+        self.0.peek(name)
+    }
+}
+
+/// `is_empty(N)` or `is_empty(Doctor.age)`: a question about a cell, not a use of its value.
+pub(super) fn asks_about_cell(function: &str, args: &[Expr]) -> bool {
+    function == "is_empty" && matches!(args.first(), Some(Expr::Name(_) | Expr::Member(_)))
+}
+
 /// The three types an expression works in.
 ///
 /// A Rust enum where the reference uses a dynamically typed value, so the
@@ -216,6 +242,13 @@ fn eval(node: &Expr, scope: &dyn Scope) -> EngineResult<V> {
             // needs the NAME, which only the unevaluated tree still has.
             if name == "prev" {
                 return eval_prev(args, scope);
+            }
+            if asks_about_cell(name, args) {
+                let mut values = Vec::with_capacity(args.len());
+                for arg in args {
+                    values.push(eval(arg, &Unnoted(scope))?);
+                }
+                return call_function(name, &values);
             }
             let lists = LIST_TAKING.contains(&name.as_str());
             let mut values = Vec::with_capacity(args.len());
@@ -626,22 +659,10 @@ fn binary_op(op: &str, left: &V, right: &V) -> EngineResult<V> {
         "!=" => V::Bool(!loose_equals(left, right)),
         "===" => V::Bool(strict_equals(left, right)),
         "!==" => V::Bool(!strict_equals(left, right)),
-        "<" => V::Bool(match both_whole(left, right) {
-            Some((a, b)) => a < b,
-            None => as_number(left) < as_number(right),
-        }),
-        ">" => V::Bool(match both_whole(left, right) {
-            Some((a, b)) => a > b,
-            None => as_number(left) > as_number(right),
-        }),
-        "<=" => V::Bool(match both_whole(left, right) {
-            Some((a, b)) => a <= b,
-            None => as_number(left) <= as_number(right),
-        }),
-        ">=" => V::Bool(match both_whole(left, right) {
-            Some((a, b)) => a >= b,
-            None => as_number(left) >= as_number(right),
-        }),
+        "<" => V::Bool(order(left, right) == Some(Ordering::Less)),
+        ">" => V::Bool(order(left, right) == Some(Ordering::Greater)),
+        "<=" => V::Bool(order(left, right).is_some_and(Ordering::is_le)),
+        ">=" => V::Bool(order(left, right).is_some_and(Ordering::is_ge)),
         "+" => match both_whole(left, right) {
             Some((a, b)) => V::Int(checked_int(
                 a.checked_add(b),
@@ -867,6 +888,21 @@ fn as_exact_int(v: &V) -> Option<i64> {
 /// Both operands as exact whole numbers, or `None` if either is not one.
 fn both_whole(left: &V, right: &V) -> Option<(i64, i64)> {
     Some((as_exact_int(left)?, as_exact_int(right)?))
+}
+
+/// Which of the two comes first, exact when both are whole numbers. Two dates written year first
+/// are compared as dates; neither of them reads as a number, so nothing is taken from the numbers.
+/// `None` when they have no order.
+fn order(left: &V, right: &V) -> Option<Ordering> {
+    if let Some((a, b)) = both_whole(left, right) {
+        return Some(a.cmp(&b));
+    }
+    if let (V::Str(a), V::Str(b)) = (left, right) {
+        if let Some(a) = moment_of(a) {
+            return moment_of(b).map(|b| a.cmp(&b));
+        }
+    }
+    as_number(left).partial_cmp(&as_number(right))
 }
 
 /// The result of whole-number arithmetic, refused rather than wrapped.

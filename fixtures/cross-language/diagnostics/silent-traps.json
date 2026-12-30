@@ -165,6 +165,83 @@
       "description": "the named fields differ, and the text beside them changes nothing",
       "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"A\"><distinct><gen name=\"x\" type=\"text\" value=\"1,2\"/><gen name=\"y\" type=\"text\" value=\"1,2\"/></distinct><data>-</data></sequence></env><block><line><data>${{A.x}}${{A}}${{A.y}}</data></line></block></tdc>",
       "expected": []
+    },
+    {
+      "name": "a-date-in-the-default-format-has-no-order",
+      "demonstrates": "TDC344",
+      "description": "The default format prints 11/25/2034, which nothing can put in order: every `>` over it was false.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"Ordered\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\"/></sequence><sequence name=\"Paid\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data if=\"Paid > Ordered\">x</data></line></block></tdc>",
+      "expected": ["error TDC344 1:256"]
+    },
+    {
+      "name": "the-same-comparison-twice-is-said-once",
+      "demonstrates": "TDC344",
+      "description": "One expression asking the same thing of one column twice gets one answer.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"Paid\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\"/></sequence></env><block><line><data if=\"Paid > '2024-01-01' || Paid > '2024-02-01'\">x</data></line></block></tdc>",
+      "expected": ["error TDC344 1:151"]
+    },
+    {
+      "name": "a-time-of-day-has-no-order",
+      "demonstrates": "TDC344",
+      "description": "13:46 is neither a number nor a date.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"T\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" format=\"HH:mm\"/></sequence></env><block><line><data if=\"T < '09:00'\">x</data></line></block></tdc>",
+      "expected": ["error TDC344 1:163"]
+    },
+    {
+      "name": "a-day-before-the-month-has-no-order",
+      "demonstrates": "TDC344",
+      "description": "YYYY-DD-MM looks like a date written year first, and is not one.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" format=\"YYYY-DD-MM\"/></sequence></env><block><line><data if=\"A < '2024-02-01'\">x</data></line></block></tdc>",
+      "expected": ["error TDC344 1:168"]
+    },
+    {
+      "name": "a-date-compared-with-a-subtraction",
+      "demonstrates": "TDC344",
+      "description": "2024-07-01 without quotes is 2016.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"Paid\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data if=\"Paid > 2024-07-01\">x</data></line></block></tdc>",
+      "expected": ["error TDC344 1:171"]
+    },
+    {
+      "name": "a-quoted-date-that-is-not-year-first",
+      "demonstrates": "TDC344",
+      "description": "01.07.2024 is January in one country and July in another.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"Paid\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" format=\"YYYY-MM-DD\"/></sequence></env><block><line><data if=\"Paid > '01.07.2024'\">x</data></line></block></tdc>",
+      "expected": ["error TDC344 1:171"]
+    },
+    {
+      "name": "a-number-compared-with-a-word",
+      "demonstrates": "TDC344",
+      "description": "Nothing is greater than a word.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence></env><block><line><data if=\"'abc' <= N\">x</data></line></block></tdc>",
+      "expected": ["error TDC344 1:132"]
+    },
+    {
+      "name": "a-date-of-a-pool-has-no-order",
+      "demonstrates": "TDC344",
+      "description": "A field of a pool, read by the filter under its own name and by the row under the name of the reference.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><pool name=\"Visits\" count=\"3\"><sequence name=\"on\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\"/></sequence></pool><sequence name=\"V\"><gen type=\"pool\" value=\"Visits\" filter=\"on > '2024-01-01'\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"V.on > '2024-01-01'\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC344 1:216", "error TDC344 1:292"]
+    },
+    {
+      "name": "a-date-field-in-a-distribution-parameter-has-no-order",
+      "demonstrates": "TDC344",
+      "description": "A parameter of a distribution is an expression like any other.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"P\"><gen type=\"text\" name=\"who\" value=\"a\"/><gen type=\"date\" name=\"born\" value=\"1990-01-01..2000-01-01\"/></sequence><sequence name=\"D\"><gen type=\"number\" distribution=\"normal\" mean=\"P.born > 5 ? 1 : 2\" sd=\"1\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC344 1:236"]
+    },
+    {
+      "name": "dates-that-can-be-compared",
+      "demonstrates": "",
+      "description": "Year first with a time, a date printed as one number, a part of one, and a date in quotes on either side.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"B\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" format=\"YYYY/MM/DD HH:mm\"/></sequence><sequence name=\"C\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" format=\"YYYYMMDD\"/></sequence><sequence name=\"H\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" format=\"M\"/></sequence></env><block><line><data if=\"A > B && B > '2024-01-01' && '2024.01.01 10:30' < A && C > 20240101 && H > 6 && H > '6'\">x</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "a-date-with-a-mask-or-under-two-names-is-left-alone",
+      "demonstrates": "",
+      "description": "A mask changes what is printed, and a name that a pool and the row both have could be either.",
+      "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><pool name=\"Visits\" count=\"3\"><sequence name=\"On\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\"/></sequence></pool><sequence name=\"On\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"M\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" format=\"DDMM\" mask=\"xx-xx\"/></sequence><sequence name=\"V\"><gen type=\"pool\" value=\"Visits\"/></sequence></env><block><line><data if=\"On > '2024-01-01' && M > 5\">x</data></line></block></tdc>",
+      "expected": []
     }
   ]
 }

@@ -53,14 +53,14 @@ def _formula(gen, count: int, run) -> list[str]:
     for i in range(count):
         row = per_row.absolute_row(run, i)
         read = formula_gen.ColumnsRead()
-        has, value = formula_gen.row_scope(
+        has, value, peek = formula_gen.row_scope(
             lambda name, r=row: run.value_at(name, r) if run.value_at else None,
             lambda name: run.has_column is not None and run.has_column(name),
             row,
             read,
         )
         lists = per_row.lists_at(run.lists, row)
-        answer = as_value(source, has, value, _prev_in_branch, lists, read.mark_empty)
+        answer = as_value(source, has, value, _prev_in_branch, lists, read.mark_empty, peek)
         # A column this row does not have leaves the cell empty, as it does for a formula that is
         # a whole column: a zero nobody generated is not an answer.
         out[i] = "" if read.empty else formula_gen.render(answer, decimals, read)

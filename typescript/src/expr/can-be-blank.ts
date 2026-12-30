@@ -3,13 +3,19 @@
  * row, about a `formula` and about a distribution parameter.
  *
  * Two ways lead there. A column the expression reads is empty on the row: the answer is then
- * empty too, whatever the rest says (`ColumnsRead.empty`). Or the answer is itself an empty text:
+ * empty too, whatever the rest says (`ColumnsRead.empty`) — unless `is_empty()` asked first, as
+ * `is_empty(Age) ? 0 : Age` does. Or the answer is itself an empty text:
  * `Age > 65 ? 'senior' : ''`, and `at` and `join`, which answer so past the end of a list.
  */
 
 import jsep from 'jsep';
 
-import { LIST_TAKING, memberExpressionToName, NEEDS_AN_ELEMENT } from './evaluate.js';
+import {
+  asksAboutCell,
+  LIST_TAKING,
+  memberExpressionToName,
+  NEEDS_AN_ELEMENT,
+} from './evaluate.js';
 
 export interface ExpressionColumns {
   /** Can the column of this name be empty? A word that is no column cannot. */
@@ -39,6 +45,7 @@ function reads(node: jsep.Expression, columns: ExpressionColumns): boolean {
   if (node.type === 'CallExpression') {
     const call = node as jsep.CallExpression;
     const callee = nameOf(call.callee) ?? '';
+    if (asksAboutCell(callee, call.arguments)) return false;
     // `prev(X, 700)` answers with 700 where the row before had nothing.
     if (callee === 'prev') return call.arguments.slice(1).some((arg) => reads(arg, columns));
     return call.arguments.some((arg, i) => {
@@ -48,7 +55,50 @@ function reads(node: jsep.Expression, columns: ExpressionColumns): boolean {
       return i === 0 && NEEDS_AN_ELEMENT.has(callee) && columns.blank(list);
     });
   }
+  if (node.type === 'ConditionalExpression') {
+    const { test, consequent, alternate } = node as jsep.ConditionalExpression;
+    return (
+      reads(test, columns) ||
+      reads(consequent, without(columns, filledWhen(test, true))) ||
+      reads(alternate, without(columns, filledWhen(test, false)))
+    );
+  }
+  if (isBinary(node)) {
+    const { operator, left, right } = node;
+    // The right side of these two is read only when the left has not settled the answer.
+    const known = operator === '&&' || operator === '||' ? filledWhen(left, operator === '&&') : [];
+    return reads(left, columns) || reads(right, without(columns, known));
+  }
   return partsOf(node).some((part) => reads(part, columns));
+}
+
+/** `&&` and `||` have a node type of their own in some versions of the parser. */
+const isBinary = (node: jsep.Expression): node is jsep.BinaryExpression =>
+  node.type === 'BinaryExpression' || node.type === 'LogicalExpression';
+
+/** The cells that hold something on a row where `test` came out as `held`. */
+function filledWhen(test: jsep.Expression, held: boolean): readonly string[] {
+  if (test.type === 'UnaryExpression') {
+    const { operator, argument } = test as jsep.UnaryExpression;
+    return operator === '!' ? filledWhen(argument, !held) : [];
+  }
+  if (isBinary(test)) {
+    const { operator, left, right } = test;
+    if (operator !== (held ? '&&' : '||')) return [];
+    return [...filledWhen(left, held), ...filledWhen(right, held)];
+  }
+  if (held || test.type !== 'CallExpression') return [];
+  const { callee, arguments: args } = test as jsep.CallExpression;
+  const cell = args[0] && asksAboutCell(nameOf(callee) ?? '', args) ? nameOf(args[0]) : undefined;
+  return cell === undefined ? [] : [cell];
+}
+
+/** The columns as they stand where these cells hold something, and the records they are of. */
+function without(columns: ExpressionColumns, filled: readonly string[]): ExpressionColumns {
+  if (filled.length === 0) return columns;
+  const holds = (name: string): boolean =>
+    filled.some((cell) => cell === name || cell.startsWith(`${name}.`));
+  return { ...columns, blank: (name) => !holds(name) && columns.blank(name) };
 }
 
 /** Is the value this expression hands back an empty text on some row? */
@@ -74,17 +124,8 @@ function nameOf(node: jsep.Expression): string | undefined {
 
 function partsOf(node: jsep.Expression): readonly jsep.Expression[] {
   switch (node.type) {
-    case 'BinaryExpression':
-    case 'LogicalExpression': {
-      const { left, right } = node as jsep.BinaryExpression;
-      return [left, right];
-    }
     case 'UnaryExpression':
       return [(node as jsep.UnaryExpression).argument];
-    case 'ConditionalExpression': {
-      const { test, consequent, alternate } = node as jsep.ConditionalExpression;
-      return [test, consequent, alternate];
-    }
     case 'ArrayExpression':
       return (node as jsep.ArrayExpression).elements.filter((e) => e !== null);
     default:

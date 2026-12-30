@@ -6,7 +6,8 @@ namespace Tdcv2.Expr;
 /// </summary>
 /// <remarks>
 /// Two ways lead there. A column the expression reads is empty on the row: the answer is then
-/// empty too, whatever the rest says. Or the answer is itself an empty text:
+/// empty too, whatever the rest says — unless <c>is_empty()</c> asked first, as
+/// <c>is_empty(Age) ? 0 : Age</c> does. Or the answer is itself an empty text:
 /// <c>Age &gt; 65 ? 'senior' : ''</c>, and <c>at</c> and <c>join</c>, which answer so past the end
 /// of a list.
 /// </remarks>
@@ -42,6 +43,9 @@ internal static class BlankExpr
                 return columns.Blank(m.Dotted) || (dot > 0 && columns.Blank(m.Dotted[..dot]));
             }
 
+            case Expr.Call c when Evaluate.AsksAboutCell(c):
+                return false;
+
             // `prev(X, 700)` answers with 700 where the row before had nothing.
             case Expr.Call { Callee: "prev" } c:
                 return c.Args.Skip(1).Any(arg => Reads(arg, columns));
@@ -57,19 +61,48 @@ internal static class BlankExpr
                         : Reads(arg, columns)).Any();
             }
 
+            // The right side of these two is read only when the left has not settled the answer.
+            case Expr.Binary { Op: "&&" or "||" } b:
+                return Reads(b.Left, columns)
+                    || Reads(b.Right, Without(columns, FilledWhen(b.Left, b.Op == "&&")));
             case Expr.Binary b:
                 return Reads(b.Left, columns) || Reads(b.Right, columns);
             case Expr.Unary u:
                 return Reads(u.Operand, columns);
             case Expr.Conditional t:
-                return Reads(t.Test, columns) || Reads(t.Consequent, columns)
-                    || Reads(t.Alternate, columns);
+                return Reads(t.Test, columns)
+                    || Reads(t.Consequent, Without(columns, FilledWhen(t.Test, true)))
+                    || Reads(t.Alternate, Without(columns, FilledWhen(t.Test, false)));
             case Expr.Arr a:
                 return a.Items.Any(item => Reads(item, columns));
             default:
                 return false;
         }
     }
+
+    /// <summary>
+    /// The cells that hold something on a row where <paramref name="test"/> came out as
+    /// <paramref name="held"/>.
+    /// </summary>
+    private static List<string> FilledWhen(Expr test, bool held) => test switch
+    {
+        Expr.Unary { Op: "!" } u => FilledWhen(u.Operand, !held),
+        Expr.Binary b when b.Op == (held ? "&&" : "||") =>
+            FilledWhen(b.Left, held).Concat(FilledWhen(b.Right, held)).ToList(),
+        Expr.Call c when !held && Evaluate.AsksAboutCell(c) => new() { NameOf(c.Args[0])! },
+        _ => new(),
+    };
+
+    /// <summary>
+    /// The columns as they stand where these cells hold something, and the records they are of.
+    /// </summary>
+    private static Columns Without(Columns columns, List<string> filled) => filled.Count == 0
+        ? columns
+        : columns with
+        {
+            Blank = name => columns.Blank(name) && !filled.Any(
+                cell => cell == name || cell.StartsWith(name + ".", StringComparison.Ordinal)),
+        };
 
     /// <summary>Is the value this expression hands back an empty text on some row?</summary>
     private static bool AnswersEmpty(Expr node) => node switch

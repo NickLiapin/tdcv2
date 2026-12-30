@@ -111,8 +111,10 @@ impl Element {
         self.children.iter().filter(move |c| c.name == name)
     }
 
+    /// The attribute of this name; the last one when it is written twice, as in
+    /// [`Self::attr_map`].
     pub fn attr(&self, name: &str) -> Option<&Attr> {
-        self.attrs.iter().find(|a| a.name == name)
+        self.attrs.iter().rfind(|a| a.name == name)
     }
 
     /// One attribute's value, unquoted.

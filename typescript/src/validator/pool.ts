@@ -40,6 +40,7 @@ import { attrValueRange, nodeRange } from '../errors/source-map.js';
 import { closestMatch } from '../errors/suggestions.js';
 import { matchKey } from '../expr/match-key.js';
 import { checkIfExpression, exprSite, type ExprSink } from './expr-check.js';
+import type { DateColumns } from './ordering.js';
 import { poolTables } from './pool-reads.js';
 import {
   filterReadProblem,
@@ -815,6 +816,7 @@ export interface PoolRefContext extends NameScopeCtx {
   readonly rowColumns?: readonly string[] | undefined;
   /** The names that are lists, which `at()` in a filter may read. */
   readonly listColumns?: ReadonlySet<string> | undefined;
+  readonly dateColumns?: DateColumns | undefined;
 }
 
 export function registerPoolReference(

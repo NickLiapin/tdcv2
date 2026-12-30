@@ -84,6 +84,7 @@ from . import (
     dynamic_params,
     expr_reads,
     json_lists,
+    ordering,
     pool_reads,
     read_above,
     row_links,
@@ -1122,6 +1123,7 @@ class _Validator:
         "count_override",
         "current_sequence",
         "custom_inject",
+        "date_columns",
         "declared_above",
         "declared_above_listed",
         "declared_fields",
@@ -1338,6 +1340,8 @@ class _Validator:
         self.group_members: dict[int, str] = {}
         # The names an expression's list functions read as elements (TDC260).
         self.list_columns: frozenset[str] = frozenset()
+        # The columns that print dates, and whether they can be compared (TDC344).
+        self.date_columns = ordering.DateColumns()
 
     def _roots(self) -> list[Path]:
         """The folders a file source may name. Absent packs mean none were configured."""
@@ -3221,6 +3225,7 @@ class _Validator:
         self._collect_pool_references(env)
         self.row_pools = self._collect_row_pools(env, lists.by_pool)
         self.list_columns = lists.anywhere(self.row_pools)
+        self.date_columns = _collect_date_columns(env, self.locale)
         for child in _elements(env):
             open_el = child.openCloseElement()
             if open_el is None or open_el.name.text not in (
@@ -9280,6 +9285,7 @@ class _Validator:
                     column,
                     _did_you_mean(closest_match(node.op, list(SUPPORTED_BINARY))),
                 )
+            self._check_ordering(node, line, column)
             self._check_expr_node(node.left, site)
             self._check_expr_node(node.right, site)
             return
@@ -9364,6 +9370,18 @@ class _Validator:
                     column,
                 )
             self._check_expr_node(node.operand, site)
+
+    def _check_ordering(self, node: Binary, line: int, column: int) -> None:
+        said = ordering.complaint(node, self.date_columns.get)
+        if said is None:
+            return
+        message, hint = said
+        twice = any(
+            d.code == "TDC344" and (d.message, d.line, d.column) == (message, line, column)
+            for d in self.diagnostics
+        )
+        if not twice:
+            self._error("TDC344", message, hint, line, column)
 
     def _check_at_call(self, node, line: int, column: int) -> None:
         """``at(subject, index)``, checked before the run rather than during it.
@@ -10265,6 +10283,45 @@ def _body_parts(node) -> list[tuple[dict[str, str], object]]:
         if tag is not None:
             out.append((_attrs(tag.attr()), paired))
     return out
+
+
+def _collect_date_columns(env, locale: str) -> ordering.DateColumns:
+    """Every column of the config that prints dates, read from the row, from a pool or inside
+    one."""
+    columns = ordering.DateColumns()
+    by_pool: dict[str, list[ordering.Named]] = {}
+    for child in _elements(env):
+        pool = child.openCloseElement()
+        if pool is None or pool.name.text != "pool":
+            continue
+        name = (_attrs(pool.attr()).get("name") or "").strip()
+        by_pool[name] = [
+            named
+            for member in _pool_member_nodes(pool)
+            for named in _dates_of(member, by_pool, locale)
+        ]
+        for field, date in by_pool[name]:
+            columns.add(field, date)
+            columns.add(f"{name}.{field}", date)
+    for column in _pool_member_nodes(env):
+        for name, date in _dates_of(column, by_pool, locale):
+            columns.add(name, date)
+    return columns
+
+
+def _dates_of(
+    column, by_pool: dict[str, list[ordering.Named]], locale: str
+) -> list[ordering.Named]:
+    name = (_attrs(column.attr()).get("name") or "").strip()
+    if not name:
+        return []
+    if column.name.text != "sequence":
+        return [(name, None)]
+    drawn = _member_pool_ref(column)
+    if drawn is not None:
+        fields = by_pool.get(drawn, [])
+        return [(name, None), *((f"{name}.{field}", date) for field, date in fields)]
+    return ordering.dates_of(name, [attrs for attrs, _ in _body_parts(column)], locale)
 
 
 def _is_counter_type(type_: str | None) -> bool:

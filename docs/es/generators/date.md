@@ -739,6 +739,9 @@ reparte, y todos los motores imprimen los mismos bytes.
 fecha — el valor de fondo queda intacto. El valor por omisión es `L` (una fecha corta
 dependiente del locale).
 
+Para comparar fechas en un `if=` o en una fórmula, imprímalas con el año primero:
+[Comparación y verdad](../reference/comparison.md#fechas).
+
 Todos los tokens sobre un mismo instante fijo — **martes 5 de marzo de 2024,
 09:04:07**. El día y el mes son de una cifra a propósito, para que las parejas
 «con cero / sin cero» se distingan a simple vista:

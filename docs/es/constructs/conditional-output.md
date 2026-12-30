@@ -214,8 +214,8 @@ Cada columna que produce TDC es texto, así que «igual» tiene dos lecturas y c
 su operador. El relato completo está en
 [Comparación y verdad](../reference/comparison.md#top).
 
-Los operadores de orden `<`, `>`, `<=`, `>=` siempre convierten ambos operandos a
-números.
+Los operadores de orden `<`, `>`, `<=`, `>=` comparan dos números, o
+[dos fechas escritas con el año primero](../reference/comparison.md#fechas): `if="Paid > Due"`.
 
 ```xml
 <block>

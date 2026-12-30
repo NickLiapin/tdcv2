@@ -24,6 +24,7 @@ import { callsPrev, checkGenFormula } from './formula.js';
 import { checkPrevInPool } from './prev-in-pool.js';
 import { checkGenHttp, type HttpCheckContext } from './http.js';
 import type { ListNames } from './list-names.js';
+import type { DateColumns } from './ordering.js';
 import { checkGenNumber } from './number.js';
 import { checkGenRegex, type RegexValidationContext } from './regex.js';
 import { fieldsOfRowPools, type RowPoolInfo } from './row-pool.js';
@@ -60,6 +61,8 @@ export type GenTypeCtx = FileValidationContext &
     readonly rowColumns?: readonly string[] | undefined;
     /** Names that are lists — a repeating sequence, a per-row pool's field. */
     readonly listColumns?: ReadonlySet<string> | undefined;
+    /** The columns that print dates (TDC344). */
+    readonly dateColumns?: DateColumns | undefined;
     /** The pools the row builds (`per="row"`, `per="Day"`, `renew=`), by name. */
     readonly rowPools?: ReadonlyMap<string, RowPoolInfo> | undefined;
     readonly locale: string;
@@ -209,7 +212,10 @@ export function checkGenByType(
       checkGenTemplate(gen, ctx);
       break;
     case 'number':
-      checkGenNumber(gen, ctx.diagnostics, visibleNames(ctx), ctx.listColumns);
+      checkGenNumber(gen, ctx.diagnostics, visibleNames(ctx), {
+        listColumns: ctx.listColumns,
+        dateColumns: ctx.dateColumns,
+      });
       break;
     case 'regex':
       checkGenRegex(gen, ctx);
@@ -250,6 +256,7 @@ export function checkGenByType(
       checkGenFormula(gen, visibleNames(ctx), ctx.diagnostics, {
         ownName: ctx.currentSequence,
         listColumns: ctx.listColumns,
+        dateColumns: ctx.dateColumns,
         // Inside a branch or a record TDC295 has the whole story, whatever the mode.
         sequential: ctx.sequential || place !== 'sequence',
       });

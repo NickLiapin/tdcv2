@@ -15,6 +15,7 @@
 pub mod can_be_blank;
 pub mod evaluate;
 pub mod match_key;
+pub mod moment;
 
 use crate::engine::{invalid, EngineResult};
 use crate::format::whitespace::is_space;

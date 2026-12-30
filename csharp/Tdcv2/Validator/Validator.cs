@@ -780,6 +780,9 @@ public sealed partial class Validator
     /// </summary>
     private readonly HashSet<string> _listColumns = new(StringComparer.Ordinal);
 
+    /// <summary>The columns that print dates, and whether they can be compared (TDC344).</summary>
+    private Ordering _ordering = new();
+
     /// <summary>The row's view of one per-row pool.</summary>
     /// <param name="Fields">Every field, dotted ones included: <c>qty</c>, <c>product.sku</c>.</param>
     /// <param name="ListFields">Fields that can be a list on one member (<c>repeat=</c>) — a list of lists outside <c>each</c>.</param>
@@ -1874,6 +1877,7 @@ public sealed partial class Validator
         IReadOnlyDictionary<string, IReadOnlyList<string>> poolLists = ListNames.OfPools(env);
         this.CollectRowPools(env, poolLists);
         this.CollectListColumns(env, poolLists);
+        _ordering = new Ordering(env, _locale);
         _poolsRead.UnionWith(_eachPools);
 
         var names = new HashSet<string>(StringComparer.Ordinal);
@@ -11882,6 +11886,7 @@ public sealed partial class Validator
                         line, column, nearOp == binary.Op ? "" : nearOp);
                 }
 
+                CheckOrdering(binary, line, column);
                 CheckExprNode(binary.Left, line, column, site);
                 CheckExprNode(binary.Right, line, column, site);
                 return;
@@ -12045,6 +12050,20 @@ public sealed partial class Validator
                 "Elements count from zero: at(list, 0) is the first. Past the end is empty text "
                 + "— ask count(list) first.",
                 line, column);
+        }
+    }
+
+    private void CheckOrdering(Expr.Expr.Binary comparison, int line, int column)
+    {
+        if (_ordering.Complaint(comparison) is not { } said)
+        {
+            return;
+        }
+
+        Diagnostic found = Diagnostic.Error("TDC344", said.Message, said.Hint, line, column);
+        if (!_diagnostics.Contains(found))
+        {
+            _diagnostics.Add(found);
         }
     }
 

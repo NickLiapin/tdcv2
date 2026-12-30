@@ -88,15 +88,13 @@ public static class DistParams
             bool sawEmpty = false;
             (string Name, string Value)? text = null;
             bool Has(string reference) => reference == "_count" || hasColumn(reference);
+            string Peek(string reference) => reference == "_count"
+                ? (row + 1).ToString(CultureInfo.InvariantCulture)
+                : valueAt(reference) ?? "";
             string Value(string reference)
             {
-                if (reference == "_count")
-                {
-                    return (row + 1).ToString(CultureInfo.InvariantCulture);
-                }
-
-                string cell = valueAt(reference) ?? "";
-                if (hasColumn(reference))
+                string cell = Peek(reference);
+                if (reference != "_count" && hasColumn(reference))
                 {
                     if (cell.Trim().Length == 0)
                     {
@@ -112,7 +110,7 @@ public static class DistParams
             }
 
             object? answer = Evaluate.AsValue(
-                source, new ParameterScope(Has, Value, itemsOf, () => sawEmpty = true));
+                source, new ParameterScope(Has, Value, Peek, itemsOf, () => sawEmpty = true));
             empty = empty || sawEmpty;
 
             string? written = answer switch
@@ -150,15 +148,17 @@ public static class DistParams
     {
         private readonly Func<string, bool> _has;
         private readonly Func<string, string> _value;
+        private readonly Func<string, string> _peek;
         private readonly Func<string, IReadOnlyList<string>?> _items;
         private readonly Action _onEmptyList;
 
         internal ParameterScope(
-            Func<string, bool> has, Func<string, string> value,
+            Func<string, bool> has, Func<string, string> value, Func<string, string> peek,
             Func<string, IReadOnlyList<string>?> items, Action onEmptyList)
         {
             _has = has;
             _value = value;
+            _peek = peek;
             _items = items;
             _onEmptyList = onEmptyList;
         }
@@ -166,6 +166,8 @@ public static class DistParams
         public bool Has(string name) => _has(name);
 
         public string Value(string name) => _value(name);
+
+        public string Peek(string name) => _peek(name);
 
         public IReadOnlyList<string>? List(string name) => _items(name);
 

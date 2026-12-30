@@ -2,14 +2,16 @@ package io.github.nickliapin.tdc.expr;
 
 import java.util.List;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 /**
  * Can an expression leave its cell empty on some row? Asked by a typed output, before the first
  * row, about a {@code formula} and about a distribution parameter.
  *
  * <p>Two ways lead there. A column the expression reads is empty on the row: the answer is then
- * empty too, whatever the rest says. Or the answer is itself an empty text: {@code Age > 65 ?
- * 'senior' : ''}, and {@code at} and {@code join}, which answer so past the end of a list.
+ * empty too, whatever the rest says — unless {@code is_empty()} asked first, as {@code
+ * is_empty(Age) ? 0 : Age} does. Or the answer is itself an empty text: {@code Age > 65 ? 'senior'
+ * : ''}, and {@code at} and {@code join}, which answer so past the end of a list.
  */
 public final class BlankExpr {
 
@@ -45,6 +47,9 @@ public final class BlankExpr {
           || (dot > 0 && columns.blank().test(m.dotted().substring(0, dot)));
     }
     if (node instanceof Expr.Call c) {
+      if (Evaluate.asksAboutCell(c)) {
+        return false;
+      }
       // `prev(X, 700)` answers with 700 where the row before had nothing.
       if ("prev".equals(c.callee())) {
         return initial(c).stream().anyMatch(arg -> reads(arg, columns));
@@ -64,17 +69,46 @@ public final class BlankExpr {
       return false;
     }
     if (node instanceof Expr.Binary b) {
-      return reads(b.left(), columns) || reads(b.right(), columns);
+      // The right side of these two is read only when the left has not settled the answer.
+      boolean and = "&&".equals(b.op());
+      List<String> known = and || "||".equals(b.op()) ? filledWhen(b.left(), and) : List.of();
+      return reads(b.left(), columns) || reads(b.right(), without(columns, known));
     }
     if (node instanceof Expr.Unary u) {
       return reads(u.operand(), columns);
     }
     if (node instanceof Expr.Conditional t) {
       return reads(t.test(), columns)
-          || reads(t.consequent(), columns)
-          || reads(t.alternate(), columns);
+          || reads(t.consequent(), without(columns, filledWhen(t.test(), true)))
+          || reads(t.alternate(), without(columns, filledWhen(t.test(), false)));
     }
     return node instanceof Expr.Arr a && a.items().stream().anyMatch(i -> reads(i, columns));
+  }
+
+  /** The cells that hold something on a row where {@code test} came out as {@code held}. */
+  private static List<String> filledWhen(Expr test, boolean held) {
+    if (test instanceof Expr.Unary u) {
+      return "!".equals(u.op()) ? filledWhen(u.operand(), !held) : List.of();
+    }
+    if (test instanceof Expr.Binary b) {
+      if (!b.op().equals(held ? "&&" : "||")) {
+        return List.of();
+      }
+      return Stream.of(b.left(), b.right()).flatMap(e -> filledWhen(e, held).stream()).toList();
+    }
+    return !held && test instanceof Expr.Call c && Evaluate.asksAboutCell(c)
+        ? List.of(nameOf(c.args().get(0)))
+        : List.of();
+  }
+
+  /** The columns as they stand where these cells hold something, and the records they are of. */
+  private static Columns without(Columns columns, List<String> filled) {
+    if (filled.isEmpty()) {
+      return columns;
+    }
+    Predicate<String> holds =
+        name -> filled.stream().anyMatch(cell -> cell.equals(name) || cell.startsWith(name + "."));
+    return new Columns(holds.negate().and(columns.blank()), columns.list());
   }
 
   /** Is the value this expression hands back an empty text on some row? */

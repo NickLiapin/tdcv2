@@ -165,6 +165,7 @@ import {
 import { poolTables } from './pool-reads.js';
 import { enterPool } from './pool-scope.js';
 import { collectListColumns, ListNames } from './list-names.js';
+import { collectDateColumns, type DateColumns } from './ordering.js';
 
 export interface ValidationResult {
   readonly diagnostics: readonly Diagnostic[];
@@ -416,6 +417,9 @@ class Ctx {
   /** Names that are lists — a repeating sequence, a per-row pool's field (TDC260). */
   public listColumns: ReadonlySet<string> = new Set();
 
+  /** The columns that print dates, and whether they can be compared (TDC344). */
+  public dateColumns: DateColumns = new Map();
+
   /** The same lists, told apart by where the walk stands — see `ListNames`. */
   public lists = new ListNames(undefined);
 
@@ -601,6 +605,7 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
   ctx.lists = new ListNames(envEl);
   ctx.rowPools = collectRowPools(envEl, ctx.poolFields, ctx.lists.byPool);
   ctx.listColumns = collectListColumns(envEl, ctx.rowPools, ctx.lists.byPool);
+  ctx.dateColumns = collectDateColumns(envEl, ctx.locale);
   const poolsRead = collectPoolReferences(envEl);
   for (const printed of ctx.eachPools) poolsRead.add(printed);
 

@@ -19,6 +19,7 @@ from ..lib import text as text_lib
 from ..lib.int64 import is_int64
 from ..math import tdc_math
 from ..prng import seekable
+from .moment import moment_of
 from .parse import (
     Array,
     Binary,
@@ -96,6 +97,9 @@ class _Scope:
     #: no answer, which is a blank rather than a mistake: a formula leaves the cell empty, as it
     #: does for a blank operand. A condition needs no telling — it compares with NaN and says no.
     empty_list: Callable[[], None] | None = None
+    #: The same cells, read without a note of what was found in them. ``is_empty(N)`` asks about
+    #: the cell: a blank there is its answer, and must not blank the formula it stands in.
+    peek: Callable[[str], str] | None = None
 
 
 def as_condition(
@@ -127,6 +131,7 @@ def as_value(
     prev: Callable[[str], str | None] | None = None,
     lists: Lists | None = None,
     empty_list: Callable[[], None] | None = None,
+    peek: Callable[[str], str] | None = None,
 ):
     """What ``source`` evaluates TO on this row, rather than whether it holds.
 
@@ -137,7 +142,7 @@ def as_value(
     if ast is None:
         ast = parse(source)
         _CACHE[source] = ast
-    return _eval(ast, _Scope(has, value, prev, lists, empty_list))
+    return _eval(ast, _Scope(has, value, prev, lists, empty_list, peek))
 
 
 def _named_list(node: Node, lists: Lists) -> list | None:
@@ -216,15 +221,24 @@ def _call(node: Call, scope: _Scope):
     fn = _FUNCTIONS.get(node.name)
     if fn is None:
         raise ValueError(f'unknown function "{node.name}"')
+    read = scope
+    if scope.peek is not None and asks_about_cell(node):
+        read = _Scope(scope.has, scope.peek, scope.prev, scope.lists)
     args = []
     for arg in node.args:
         items = None
         if scope.lists is not None and node.name in LIST_TAKING:
             items = _named_list(arg, scope.lists)
-        args.append(_eval(arg, scope) if items is None else items)
+        args.append(_eval(arg, read) if items is None else items)
     if node.name in NEEDS_AN_ELEMENT and args and args[0] == [] and scope.empty_list:
         scope.empty_list()
     return fn(args)
+
+
+def asks_about_cell(node: Call) -> bool:
+    """``is_empty(N)`` or ``is_empty(Doctor.age)``: a question about a cell, not a use of its
+    value."""
+    return node.name == "is_empty" and bool(node.args) and isinstance(node.args[0], (Name, Member))
 
 
 def _round_half_away_from_zero(x: float) -> float:
@@ -618,6 +632,18 @@ def _both_whole(left, right):
     return None if b is None else (a, b)
 
 
+def _both_moments(left, right):
+    """Both operands as dates written year first, or None if either is not one. Neither reads as
+    a number, so nothing is taken from the numbers."""
+    if not isinstance(left, str) or not isinstance(right, str):
+        return None
+    a = moment_of(left)
+    if a is None:
+        return None
+    b = moment_of(right)
+    return None if b is None else (a, b)
+
+
 def _checked_int(v: int) -> int:
     """The result of whole-number arithmetic, refused rather than rounded."""
     if not is_int64(v):
@@ -635,6 +661,11 @@ def _binary(op: str, left, right):
     if op == "!==":
         return not _strict_equals(left, right)
     whole = _both_whole(left, right)
+    if op in ("<", ">", "<=", ">=") and not whole:
+        dates = _both_moments(left, right)
+        if dates is not None:
+            # Two moments compare as two whole numbers do.
+            whole = dates
     if op == "<":
         return whole[0] < whole[1] if whole else _lt(as_number(left), as_number(right))
     if op == ">":

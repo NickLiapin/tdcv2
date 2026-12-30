@@ -35,6 +35,7 @@ import {
   readOf,
 } from './expr-reads.js';
 
+import { checkOrdering, type DateColumns } from './ordering.js';
 import { checkTableRead, listSubject } from './pool-reads.js';
 import {
   BUILTIN_SEQUENCES,
@@ -300,6 +301,7 @@ export function checkIfExpression(
             code: 'TDC101',
           });
         }
+        checkOrdering(bin, valRange, sink);
         walk(bin.left);
         walk(bin.right);
         return;
@@ -451,6 +453,8 @@ export function checkIfExpression(
 export interface ExprSink {
   readonly diagnostics: Diagnostic[];
   readonly listColumns?: ReadonlySet<string> | undefined;
+  /** The columns that print dates, which TDC344 asks whether they can be compared. */
+  readonly dateColumns?: DateColumns | undefined;
 }
 
 /**

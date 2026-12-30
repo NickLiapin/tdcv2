@@ -677,6 +677,9 @@ bounded memory, `--jobs` splits it, and every engine prints the same bytes.
 `format` is a template of tokens. It changes only how a date is **written** — the
 underlying value is untouched. The default is `L` (a locale-aware short date).
 
+To compare dates in an `if=` or a formula, print them year first:
+[Comparison and truth](../reference/comparison.mdx#dates).
+
 Here is every token, applied to one fixed moment: **Tuesday, March 5, 2024,
 09:04:07**. The day and the month are single-digit on purpose, so the padded and
 unpadded pairs differ visibly:

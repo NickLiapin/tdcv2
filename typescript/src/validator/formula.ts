@@ -32,12 +32,15 @@ import { BUILTIN_SEQUENCES } from './known.js';
 import { PREV_NEEDS_ORDER } from '../expr/evaluate.js';
 import { checkIfExpression, exprSite, xmlEntity } from './expr-check.js';
 import { checkRecordRead, checkWordNearColumn, readsOf, type VisibleNames } from './expr-reads.js';
+import type { DateColumns } from './ordering.js';
 
 export interface FormulaContext {
   /** The sequence this formula belongs to — the one name `prev()` may add. */
   readonly ownName?: string | undefined;
   /** Names that are lists, which `at()` may read without `split()` (TDC260). */
   readonly listColumns?: ReadonlySet<string> | undefined;
+  /** The columns that print dates (TDC344). */
+  readonly dateColumns?: DateColumns | undefined;
   /** `<env mode="sequential">` — without it no row has a previous one to look back to. */
   readonly sequential?: boolean | undefined;
 }
@@ -49,7 +52,7 @@ export function checkGenFormula(
   diagnostics: Diagnostic[],
   context: FormulaContext = {},
 ): void {
-  const { ownName, listColumns } = context;
+  const { ownName, listColumns, dateColumns } = context;
   const declaredAbove = names.declared;
   const attrs = extractAttrs(gen.attr());
   if (attrs['type'] !== 'formula') return;
@@ -125,7 +128,7 @@ export function checkGenFormula(
   // bare `unknown function "…"` — no code, no line, on a page that promises the
   // four homes read the same way.
   if (exprAttr) {
-    checkIfExpression(exprAttr, expr, { diagnostics, listColumns }, exprSite('expr'));
+    checkIfExpression(exprAttr, expr, { diagnostics, listColumns, dateColumns }, exprSite('expr'));
   }
 
   if (context.sequential !== true && callsPrev(expr)) {

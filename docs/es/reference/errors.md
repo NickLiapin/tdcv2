@@ -392,6 +392,7 @@ se puede llevar a cabo.
 | `TDC341` | Un grupo `<uniq>` no puede dar `count` filas distintas | Se cuenta a partir de las listas y rangos de la configuración. El mensaje dice cuántas filas son posibles: añada valores a un miembro o baje `count` |
 | `TDC342` | La configuración nombra el motor de streaming, y ese motor no puede construir una de sus columnas | Quite `engine=` y la ejecución elige un motor que pueda construir todas las columnas |
 | `TDC343` | Un `<distinct>` dentro de una `<sequence>` contiene un `<gen>` sin `name=`, o rodea ramas `<gen if="…">` | `<distinct>` encuentra los valores de una fila por los nombres de sus campos. Dé nombre a cada `<gen>`; quítelo de alrededor de las ramas, donde una sola escribe la fila |
+| `TDC344` | `<`, `>`, `<=` o `>=` compara algo que no tiene orden | Se pueden comparar números y [fechas escritas con el año primero](comparison.md#fechas). El mensaje dice qué lado no lo es: una columna que imprime fechas como `11/25/2034`, una fecha sin comillas o una palabra. Dé a la columna `format="YYYY-MM-DD"` o ponga la fecha entre comillas |
 
 ## Vea también
 

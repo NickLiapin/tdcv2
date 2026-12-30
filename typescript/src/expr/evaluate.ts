@@ -27,6 +27,7 @@ import * as TdcMath from '../math/tdc-math.js';
 import { hashUnit, noiseUnit } from '../prng/seekable.js';
 import { splitCell } from '../sequence/repeat.js';
 import { sequenceValueAt } from '../sequence/types.js';
+import { compareMoments, momentOf } from './moment.js';
 // Registers `in`. jsep's operator table is module state, so both the evaluator
 // and the validator must import this before they parse anything.
 import './operators.js';
@@ -93,6 +94,11 @@ export type ExprScope = ((name: string) => string | undefined) & {
    * for a blank operand. A condition needs no telling — it compares with NaN and says no.
    */
   readonly emptyList?: () => void;
+  /**
+   * The same names, read without a note of what was found in them. `is_empty(N)` asks about the
+   * cell: a blank there is its answer, and must not blank the formula it stands in.
+   */
+  readonly peek?: (name: string) => string | undefined;
 };
 
 /**
@@ -375,8 +381,9 @@ function walk(node: JsepNode, scope: ExprScope, prev?: PrevScope): unknown {
       const fn = FUNCTIONS[name];
       if (!fn) throw new Error(`unknown function "${name}"`);
       const lists = LIST_TAKING.has(name);
+      const read = asksAboutCell(name, call.arguments) ? (scope.peek ?? scope) : scope;
       const args = call.arguments.map(
-        (a) => (lists ? namedList(a, scope) : undefined) ?? walk(a, scope, prev),
+        (a) => (lists ? namedList(a, scope) : undefined) ?? walk(a, read, prev),
       );
       const [only] = args;
       if (NEEDS_AN_ELEMENT.has(name) && Array.isArray(only) && only.length === 0) {
@@ -400,6 +407,12 @@ function walk(node: JsepNode, scope: ExprScope, prev?: PrevScope): unknown {
     default:
       throw new Error(`unsupported expression node: ${node.type}`);
   }
+}
+
+/** `is_empty(N)` or `is_empty(Doctor.age)`: a question about a cell, not a use of its value. */
+export function asksAboutCell(callee: string, args: readonly jsep.Expression[]): boolean {
+  const subject = args[0]?.type;
+  return callee === 'is_empty' && (subject === 'Identifier' || subject === 'MemberExpression');
 }
 
 /**
@@ -822,28 +835,28 @@ function applyBinary(op: string, left: unknown, right: unknown): unknown {
     case '!==':
       return !sameText(left, right);
     case '<':
-      return compareNumeric(
+      return compareOrder(
         left,
         right,
         (a, b) => a < b,
         (a, b) => a < b,
       );
     case '>':
-      return compareNumeric(
+      return compareOrder(
         left,
         right,
         (a, b) => a > b,
         (a, b) => a > b,
       );
     case '<=':
-      return compareNumeric(
+      return compareOrder(
         left,
         right,
         (a, b) => a <= b,
         (a, b) => a <= b,
       );
     case '>=':
-      return compareNumeric(
+      return compareOrder(
         left,
         right,
         (a, b) => a >= b,
@@ -930,19 +943,24 @@ function bothWhole(left: unknown, right: unknown): readonly [bigint, bigint] | n
 }
 
 /**
- * An ordering comparison, exact when both sides are whole numbers.
+ * An ordering comparison, exact when both sides are whole numbers. Two dates written year first
+ * are compared as dates; neither of them reads as a number, so nothing is taken from the numbers.
  *
  * The two callbacks are the same test written twice, once over bigint and once
  * over double, because TypeScript will not let one function take both.
  */
-function compareNumeric(
+function compareOrder(
   left: unknown,
   right: unknown,
   whole: (a: bigint, b: bigint) => boolean,
   loose: (a: number, b: number) => boolean,
 ): boolean {
   const pair = bothWhole(left, right);
-  return pair ? whole(pair[0], pair[1]) : loose(asNumber(left), asNumber(right));
+  if (pair) return whole(pair[0], pair[1]);
+  const from = typeof left === 'string' && typeof right === 'string' ? momentOf(left) : undefined;
+  const to = from && momentOf(right as string);
+  if (from && to) return loose(compareMoments(from, to), 0);
+  return loose(asNumber(left), asNumber(right));
 }
 
 /* ── The two equalities ───────────────────────────────────────────────────────

@@ -114,7 +114,8 @@ internal static class ListNames
         return paths.Select(path => path.Length == 0 ? name : $"{name}.{path}");
     }
 
-    private static string NameOf(TDCParser.OpenCloseElementContext node) =>
+    /// <summary>The <c>name=</c> of an element.</summary>
+    internal static string NameOf(TDCParser.OpenCloseElementContext node) =>
         (Validator.Attributes(node.attr()).GetValueOrDefault("name") ?? "").Trim();
 
     /// <summary>
@@ -191,7 +192,7 @@ internal static class ListNames
         });
 
     /// <summary>The gens and literals of a body, <c>&lt;distinct&gt;</c> looked through.</summary>
-    private static List<TDCParser.ElementContext> BodyOf(TDCParser.OpenCloseElementContext node)
+    internal static List<TDCParser.ElementContext> BodyOf(TDCParser.OpenCloseElementContext node)
     {
         var body = new List<TDCParser.ElementContext>();
         foreach (TDCParser.ElementContext child in node.content().element())
@@ -223,7 +224,8 @@ internal static class ListNames
     private static bool Repeats(IReadOnlyDictionary<string, string> attrs) =>
         (attrs.GetValueOrDefault("repeat") ?? "").Trim().Length > 0;
 
-    private static IReadOnlyDictionary<string, string> AttributesOf(TDCParser.ElementContext child) =>
+    /// <summary>The attributes of one part of a body; a <c>&lt;data&gt;</c> has none here.</summary>
+    internal static IReadOnlyDictionary<string, string> AttributesOf(TDCParser.ElementContext child) =>
         child.openCloseElement() is { } open ? Validator.Attributes(open.attr())
         : child.selfClosingElement() is { } self ? Validator.Attributes(self.attr())
         : NoAttributes;

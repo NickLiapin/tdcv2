@@ -108,23 +108,24 @@ def resolve(
         def has(ref: str) -> bool:
             return ref == "_count" or has_column(ref)
 
-        def read(ref: str, _row: int = row) -> str:
+        def peek(ref: str, _row: int = row) -> str:
+            return str(_row + 1) if ref == "_count" else value_at(ref) or ""
+
+        def read(ref: str) -> str:
             nonlocal seen_empty, seen_text
-            if ref == "_count":
-                return str(_row + 1)
-            cell = value_at(ref)
-            if has_column(ref):
-                if cell is None or not cell.strip():
+            cell = peek(ref)
+            if ref != "_count" and has_column(ref):
+                if not cell.strip():
                     seen_empty = True
                 elif seen_text is None and not _NUMERIC.match(cell):
                     seen_text = (ref, cell)
-            return cell if cell is not None else ""
+            return cell
 
         def no_elements() -> None:
             nonlocal seen_empty
             seen_empty = True
 
-        answer = as_value(source, has, read, prev_in_parameter, lists, empty_list=no_elements)
+        answer = as_value(source, has, read, prev_in_parameter, lists, no_elements, peek)
         empty = empty or seen_empty
         if seen_text is not None and text is None:
             text = seen_text

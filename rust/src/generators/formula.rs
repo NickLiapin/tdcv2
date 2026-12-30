@@ -16,7 +16,6 @@ use std::collections::BTreeMap;
 use super::accumulate;
 use crate::engine::{EngineError, EngineResult};
 use crate::expr::evaluate::{as_value, Scope, V};
-use crate::format::whitespace;
 use crate::numbers;
 
 /// `expr=`, which a formula cannot do without.
@@ -144,14 +143,18 @@ impl Scope for RowScope<'_> {
         self.read.borrow_mut().empty = true;
     }
 
-    fn value(&self, name: &str) -> String {
+    fn peek(&self, name: &str) -> String {
         if name == "_count" {
             return (self.row + 1).to_string();
         }
-        let cell = (self.value_at)(name).unwrap_or_default();
-        if (self.has_column)(name) {
+        (self.value_at)(name).unwrap_or_default()
+    }
+
+    fn value(&self, name: &str) -> String {
+        let cell = self.peek(name);
+        if name != "_count" && (self.has_column)(name) {
             let mut read = self.read.borrow_mut();
-            if whitespace::trim(&cell).is_empty() {
+            if cell.is_empty() {
                 read.empty = true;
             } else if read.text.is_none() && !numbers::is_plain_number(&cell) {
                 read.text = Some((name.to_string(), cell.clone()));

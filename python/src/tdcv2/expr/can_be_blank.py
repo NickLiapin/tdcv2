@@ -2,8 +2,9 @@
 
 Asked by a typed output, before the first row, about a ``formula`` and about a distribution
 parameter. Two ways lead there. A column the expression reads is empty on the row: the answer is
-then empty too, whatever the rest says. Or the answer is itself an empty text: ``Age > 65 ?
-'senior' : ''``, and ``at`` and ``join``, which answer so past the end of a list.
+then empty too, whatever the rest says — unless ``is_empty()`` asked first, as
+``is_empty(Age) ? 0 : Age`` does. Or the answer is itself an empty text: ``Age > 65 ? 'senior' :
+''``, and ``at`` and ``join``, which answer so past the end of a list.
 """
 
 from __future__ import annotations
@@ -11,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from .evaluate import LIST_TAKING, NEEDS_AN_ELEMENT
+from .evaluate import LIST_TAKING, NEEDS_AN_ELEMENT, asks_about_cell
 from .parse import Array, Binary, Call, Conditional, Member, Name, Node, Str, Unary, parse
 
 
@@ -41,17 +42,51 @@ def _reads(node: Node, columns: Columns) -> bool:
         # `Gender.Male` asks whether the column Gender holds Male, so it reads Gender.
         return columns.blank(node.dotted) or columns.blank(node.dotted.partition(".")[0])
     if isinstance(node, Call):
+        if asks_about_cell(node):
+            return False
         # `prev(X, 700)` answers with 700 where the row before had nothing.
         if node.name == "prev":
             return any(_reads(arg, columns) for arg in node.args[1:])
         return any(_argument(node.name, i, arg, columns) for i, arg in enumerate(node.args))
     if isinstance(node, Binary):
-        return _reads(node.left, columns) or _reads(node.right, columns)
+        # The right side of these two is read only when the left has not settled the answer.
+        known = _filled_when(node.left, node.op == "&&") if node.op in ("&&", "||") else []
+        return _reads(node.left, columns) or _reads(node.right, _without(columns, known))
     if isinstance(node, Unary):
         return _reads(node.operand, columns)
     if isinstance(node, Conditional):
-        return any(_reads(n, columns) for n in (node.test, node.consequent, node.alternate))
+        return (
+            _reads(node.test, columns)
+            or _reads(node.consequent, _without(columns, _filled_when(node.test, True)))
+            or _reads(node.alternate, _without(columns, _filled_when(node.test, False)))
+        )
     return isinstance(node, Array) and any(_reads(item, columns) for item in node.items)
+
+
+def _filled_when(test: Node, held: bool) -> list[str]:
+    """The cells that hold something on a row where ``test`` came out as ``held``."""
+    if isinstance(test, Unary):
+        return _filled_when(test.operand, not held) if test.op == "!" else []
+    if isinstance(test, Binary):
+        if test.op != ("&&" if held else "||"):
+            return []
+        return _filled_when(test.left, held) + _filled_when(test.right, held)
+    if held or not isinstance(test, Call) or not asks_about_cell(test):
+        return []
+    cell = _name_of(test.args[0])
+    return [] if cell is None else [cell]
+
+
+def _without(columns: Columns, filled: list[str]) -> Columns:
+    """The columns as they stand where these cells hold something, and the records they are of."""
+    if not filled:
+        return columns
+
+    def blank(name: str) -> bool:
+        holds = any(cell == name or cell.startswith(f"{name}.") for cell in filled)
+        return not holds and columns.blank(name)
+
+    return Columns(blank, columns.list)
 
 
 def _argument(function: str, index: int, arg: Node, columns: Columns) -> bool:

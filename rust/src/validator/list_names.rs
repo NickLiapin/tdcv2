@@ -102,7 +102,7 @@ fn names_of_lists(column: &Element, by_pool: &PoolListFields) -> Vec<String> {
     fields.iter().map(named).collect()
 }
 
-fn name_of(node: &Element) -> &str {
+pub(super) fn name_of(node: &Element) -> &str {
     node.attr_value("name").unwrap_or("").trim()
 }
 
@@ -163,7 +163,7 @@ fn repeats(part: &Element) -> bool {
 }
 
 /// The gens and literals of a body, `<distinct>` looked through.
-fn body_of(node: &Element) -> Vec<&Element> {
+pub(super) fn body_of(node: &Element) -> Vec<&Element> {
     let mut parts = Vec::new();
     for child in &node.children {
         match child.kind {

@@ -95,12 +95,16 @@ impl Scope for WatchedScope<'_> {
         self.seen.borrow_mut().empty = true;
     }
 
-    fn value(&self, name: &str) -> String {
+    fn peek(&self, name: &str) -> String {
         if name == "_count" {
             return (self.row + 1).to_string();
         }
-        let cell = (self.value_at)(name).unwrap_or_default();
-        if (self.has_column)(name) {
+        (self.value_at)(name).unwrap_or_default()
+    }
+
+    fn value(&self, name: &str) -> String {
+        let cell = self.peek(name);
+        if name != "_count" && (self.has_column)(name) {
             let mut seen = self.seen.borrow_mut();
             if whitespace::trim(&cell).is_empty() {
                 seen.empty = true;

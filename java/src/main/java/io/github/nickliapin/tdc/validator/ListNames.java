@@ -113,7 +113,8 @@ final class ListNames {
     return names;
   }
 
-  private static String nameOf(TDCParser.OpenCloseElementContext node) {
+  /** The {@code name=} of an element. */
+  static String nameOf(TDCParser.OpenCloseElementContext node) {
     return Whitespace.trim(Validator.attributes(node.attr()).getOrDefault("name", ""));
   }
 
@@ -172,7 +173,7 @@ final class ListNames {
   }
 
   /** The gens and literals of a body, {@code <distinct>} looked through. */
-  private static List<TDCParser.ElementContext> bodyOf(TDCParser.OpenCloseElementContext node) {
+  static List<TDCParser.ElementContext> bodyOf(TDCParser.OpenCloseElementContext node) {
     List<TDCParser.ElementContext> out = new ArrayList<>();
     for (TDCParser.ElementContext child : node.content().element()) {
       if (child.dataElement() != null) {
@@ -197,7 +198,8 @@ final class ListNames {
     return !Whitespace.trim(attrs.getOrDefault("repeat", "")).isEmpty();
   }
 
-  private static Map<String, String> attributesOf(TDCParser.ElementContext part) {
+  /** The attributes of one part of a body; a {@code <data>} has none here. */
+  static Map<String, String> attributesOf(TDCParser.ElementContext part) {
     if (part.selfClosingElement() != null) {
       return Validator.attributes(part.selfClosingElement().attr());
     }

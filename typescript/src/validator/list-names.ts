@@ -95,7 +95,8 @@ function namesOfLists(column: OpenCloseElementContext, byPool: PoolListFields): 
   return paths.map((path) => (path === '' ? name : `${name}.${path}`));
 }
 
-function nameOf(node: OpenCloseElementContext): string {
+/** The `name=` of an element. */
+export function nameOf(node: OpenCloseElementContext): string {
   return (extractAttrs(node.attr())['name'] ?? '').trim();
 }
 
@@ -141,7 +142,7 @@ function choiceHoldsList(choice: OpenCloseElementContext): boolean {
 }
 
 /** The gens and literals of a body, `<distinct>` looked through. */
-function bodyOf(node: OpenCloseElementContext): ElementContext[] {
+export function bodyOf(node: OpenCloseElementContext): ElementContext[] {
   return contentElements(node.content()).flatMap((child) => {
     const k = elementKind(child);
     if (!k) return [];
@@ -155,7 +156,8 @@ function bodyOf(node: OpenCloseElementContext): ElementContext[] {
   });
 }
 
-function attrsOf(child: ElementContext): Readonly<Record<string, string>> {
+/** The attributes of one part of a body; a `<data>` has none here. */
+export function attrsOf(child: ElementContext): Readonly<Record<string, string>> {
   const k = elementKind(child);
   return k && k.kind !== 'data' ? extractAttrs(k.node.attr()) : {};
 }

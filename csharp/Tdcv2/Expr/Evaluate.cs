@@ -25,6 +25,13 @@ public static class Evaluate
         /// <summary>The value for <c>name</c> on the current row; <c>""</c> when the row has none.</summary>
         string Value(string name);
 
+        /// <summary>The same value, read without a note of what was found.</summary>
+        /// <remarks>
+        /// <c>is_empty(N)</c> asks about the cell: a blank there is its answer, and must not blank
+        /// the formula it stands in. Only a scope that takes notes has to tell the two apart.
+        /// </remarks>
+        string Peek(string name) => Value(name);
+
         /// <summary>
         /// Whether this scope can answer <see cref="Previous"/> AT ALL.
         /// </summary>
@@ -110,6 +117,26 @@ public static class Evaluate
         public IReadOnlyList<string>? List(string name) => _inner.List(name);
     }
 
+    /// <summary>A scope whose cells are looked at rather than used — see <see cref="IScope.Peek"/>.</summary>
+    private sealed class Unnoted : IScope
+    {
+        private readonly IScope _inner;
+
+        internal Unnoted(IScope inner) => _inner = inner;
+
+        public bool Has(string name) => _inner.Has(name);
+
+        public string Value(string name) => _inner.Peek(name);
+    }
+
+    /// <summary>
+    /// <c>is_empty(N)</c> or <c>is_empty(Doctor.age)</c>: a question about a cell, not a use of its
+    /// value.
+    /// </summary>
+    internal static bool AsksAboutCell(Expr.Call call) =>
+        call.Callee == "is_empty" && call.Args.Count > 0
+        && call.Args[0] is Expr.Name or Expr.Member;
+
     private static readonly ConcurrentDictionary<string, Expr> Cache = new();
 
     public static bool AsCondition(string source, IScope scope) =>
@@ -171,8 +198,9 @@ public static class Evaluate
     private static object Call(Expr.Call call, IScope scope)
     {
         bool lists = ListTaking.Contains(call.Callee);
+        IScope read = AsksAboutCell(call) ? new Unnoted(scope) : scope;
         object?[] args = call.Args
-            .Select(a => (lists ? NamedList(a, scope) : null) ?? Eval(a, scope))
+            .Select(a => (lists ? NamedList(a, scope) : null) ?? Eval(a, read))
             .ToArray();
         if (NeedsAnElement.Contains(call.Callee) && args.Length > 0
             && args[0] is List<object?> { Count: 0 })
@@ -277,18 +305,10 @@ public static class Evaluate
         "!=" => !LooseEquals(left, right),
         "===" => StrictEquals(left, right),
         "!==" => !StrictEquals(left, right),
-        "<" => BothWhole(left, right) is var (la, lb) && la.HasValue
-            ? la.Value < lb!.Value
-            : AsNumber(left) < AsNumber(right),
-        ">" => BothWhole(left, right) is var (ga, gb) && ga.HasValue
-            ? ga.Value > gb!.Value
-            : AsNumber(left) > AsNumber(right),
-        "<=" => BothWhole(left, right) is var (lea, leb) && lea.HasValue
-            ? lea.Value <= leb!.Value
-            : AsNumber(left) <= AsNumber(right),
-        ">=" => BothWhole(left, right) is var (gea, geb) && gea.HasValue
-            ? gea.Value >= geb!.Value
-            : AsNumber(left) >= AsNumber(right),
+        "<" => Order(left, right) < 0,
+        ">" => Order(left, right) > 0,
+        "<=" => Order(left, right) <= 0,
+        ">=" => Order(left, right) >= 0,
         // `+` adds when either side is already a number and joins otherwise, as in JavaScript.
         "+" => WholeAdd(left, right),
         "-" => WholeSubtract(left, right),
@@ -651,6 +671,32 @@ public static class Evaluate
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// Below zero when <paramref name="left"/> comes first, above when <paramref name="right"/>
+    /// does, and NaN when the two have no order.
+    /// </summary>
+    /// <remarks>
+    /// Exact when both are whole numbers. Two dates written year first are compared as dates;
+    /// neither of them reads as a number, so nothing is taken from the numbers.
+    /// </remarks>
+    private static double Order(object? left, object? right)
+    {
+        if (BothWhole(left, right) is (long wholeLeft, long wholeRight))
+        {
+            return wholeLeft.CompareTo(wholeRight);
+        }
+
+        if (left is string l && right is string r && Moment.Of(l) is Moment from
+            && Moment.Of(r) is Moment to)
+        {
+            return from.CompareTo(to);
+        }
+
+        double a = AsNumber(left);
+        double b = AsNumber(right);
+        return a < b ? -1 : a > b ? 1 : a == b ? 0 : double.NaN;
     }
 
     private static (long?, long?) BothWhole(object? left, object? right)

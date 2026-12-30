@@ -198,7 +198,7 @@ list of numeric words still matches.
 | `round(x)`                 | 1      | nearest, a half **away from zero**               |
 | `min(…)` `max(…)`          | 1 or more | smallest / largest                            |
 | `len(s)`                   | 1      | how many characters                              |
-| `is_empty(s)`              | 1      | whether the text is empty                        |
+| `is_empty(s)`              | 1      | whether the text is empty — [asked of a column](../generators/formula.md#top), it does not blank the formula |
 | `starts_with(s, p)`        | 2      | prefix test                                      |
 | `ends_with(s, p)`          | 2      | suffix test                                      |
 | `contains(s, p)`           | 2      | substring test                                   |

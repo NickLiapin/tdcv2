@@ -252,17 +252,22 @@ export function columnScope(
   hasColumn: (name: string) => boolean,
   valueOf: (name: string) => string | undefined,
   read?: ColumnsRead,
-): (name: string) => string | undefined {
-  return (name) => {
+): ExprScope {
+  const peek = (name: string): string | undefined => {
     if (name === '_count') return String(row + 1);
     if (!hasColumn(name)) return undefined; // not a column: a bare word, as `if=` reads it
-    const value = valueOf(name) ?? '';
-    if (read) {
-      if (value === '') read.empty = true;
-      else if (read.text === undefined && !NUMERIC.test(value)) read.text = { name, value };
+    return valueOf(name) ?? '';
+  };
+  if (!read) return peek;
+  const noted = (name: string): string | undefined => {
+    const value = peek(name);
+    if (value === '') read.empty = true;
+    else if (value !== undefined && read.text === undefined && !NUMERIC.test(value)) {
+      read.text = { name, value };
     }
     return value;
   };
+  return Object.assign(noted, { peek });
 }
 
 /**

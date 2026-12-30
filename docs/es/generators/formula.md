@@ -140,6 +140,25 @@ siguen [acumulado](running.md#top) y [estadística](stat.md#top) al saltarse una
 vaciada, vista desde el otro lado — y es lo que hace segura una fórmula sobre una
 columna con `missing=`: los vacíos siguen vacíos en vez de volverse aritmética.
 
+Para dar a esas filas un valor propio, pregunte antes con `is_empty()`. Mira la celda sin usarla, así
+que la fórmula sigue llena:
+
+```xml
+<sequence name="Discount"><gen type="number" value="5..30" missing="0.4"/></sequence>
+<sequence name="Price"><gen type="number" value="100..200"/></sequence>
+<sequence name="Pay"><gen type="formula" expr="is_empty(Discount) ? Price : Price - Discount"/></sequence>
+```
+
+`tdcv2 prices.tdc (5 rows)`
+
+```
+precio 123, descuento 17, a pagar 106
+precio 159, descuento , a pagar 159
+precio 152, descuento 26, a pagar 126
+precio 109, descuento 17, a pagar 92
+precio 125, descuento 14, a pagar 111
+```
+
 No ponga `missing_as=` en una columna que lee una fórmula. Con `missing_as="NULL"` la celda no
 está vacía, contiene el texto `NULL`, y la aritmética sobre texto detiene la ejecución.
 

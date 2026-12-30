@@ -727,6 +727,9 @@ public final class Validator {
    */
   private final Set<String> listColumns = new LinkedHashSet<>();
 
+  /** The columns that print dates, and whether they can be compared (TDC344). */
+  private Ordering ordering = new Ordering();
+
   /**
    * The lists a gen of the rows, or of the pool the walk is inside, can name: a date is measured
    * from one cell, so {@code of=} on any of these is refused.
@@ -1722,6 +1725,7 @@ public final class Validator {
     Map<String, List<String>> poolLists = ListNames.inPools(env);
     collectRowPools(env, poolLists);
     collectListColumns(env, poolLists);
+    ordering = new Ordering(env, locale);
     poolsRead.addAll(eachPools);
     // Every pool's members are known before the walk: a check on one declaration may ask whether
     // another is a pool's member, wherever that pool stands.
@@ -9791,6 +9795,7 @@ public final class Validator {
                 + "produces is what if= then compares.",
             line, column, nearOp.equals(binary.op()) ? "" : nearOp);
       }
+      checkOrdering(binary, line, column);
       checkExprNode(binary.left(), line, column, site);
       checkExprNode(binary.right(), line, column, site);
       return;
@@ -9923,6 +9928,18 @@ public final class Validator {
                 + "— ask count(list) first.",
             line, column);
       }
+    }
+  }
+
+  private void checkOrdering(
+      io.github.nickliapin.tdc.expr.Expr.Binary comparison, int line, int column) {
+    Ordering.Complaint said = ordering.complaint(comparison);
+    if (said == null) {
+      return;
+    }
+    Diagnostic found = Diagnostic.error("TDC344", said.message(), said.hint(), line, column);
+    if (!diagnostics.contains(found)) {
+      diagnostics.add(found);
     }
   }
 

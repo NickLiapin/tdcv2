@@ -139,6 +139,25 @@ The rows where `H` has no value leave `W` empty too. That is the same rule
 seen from the other side — and it is what makes a formula safe to put over a
 `missing=` column: the blanks stay blanks instead of turning into arithmetic.
 
+To give those rows a value of their own, ask first with `is_empty()`. It looks at the cell without
+using it, so the formula stays filled:
+
+```xml
+<sequence name="Discount"><gen type="number" value="5..30" missing="0.4"/></sequence>
+<sequence name="Price"><gen type="number" value="100..200"/></sequence>
+<sequence name="Pay"><gen type="formula" expr="is_empty(Discount) ? Price : Price - Discount"/></sequence>
+```
+
+`tdcv2 prices.tdc (5 rows)`
+
+```
+price 123, discount 17, pay 106
+price 159, discount , pay 159
+price 152, discount 26, pay 126
+price 109, discount 17, pay 92
+price 125, discount 14, pay 111
+```
+
 Leave `missing_as=` off a column a formula reads. With `missing_as="NULL"` the cell is not
 empty, it holds the text `NULL`, and arithmetic on text stops the run.
 

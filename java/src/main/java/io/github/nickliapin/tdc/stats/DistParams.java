@@ -187,15 +187,18 @@ public final class DistParams {
     }
 
     @Override
-    public String value(String name) {
+    public String peek(String name) {
       if ("_count".equals(name)) {
         return Integer.toString(row + 1);
       }
       String cell = valueAt.apply(name);
-      if (cell == null) {
-        cell = "";
-      }
-      if (hasColumn.test(name)) {
+      return cell == null ? "" : cell;
+    }
+
+    @Override
+    public String value(String name) {
+      String cell = peek(name);
+      if (!"_count".equals(name) && hasColumn.test(name)) {
         if (Whitespace.trim(cell).isEmpty()) {
           empty = true;
         } else if (textColumn == null && !isPlainNumber(cell)) {

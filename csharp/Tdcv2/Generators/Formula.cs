@@ -137,17 +137,14 @@ internal static class Formula
     {
         var read = new ColumnsRead();
         bool Has(string name) => name == "_count" || hasColumn(name);
+        string Peek(string name) =>
+            name == "_count" ? (row + 1).ToString(CultureInfo.InvariantCulture) : valueAt(name) ?? "";
         string Value(string name)
         {
-            if (name == "_count")
+            string cell = Peek(name);
+            if (name != "_count" && hasColumn(name))
             {
-                return (row + 1).ToString(CultureInfo.InvariantCulture);
-            }
-
-            string cell = valueAt(name) ?? "";
-            if (hasColumn(name))
-            {
-                if (cell.Trim().Length == 0)
+                if (cell.Length == 0)
                 {
                     read.Empty = true;
                 }
@@ -162,7 +159,7 @@ internal static class Formula
 
         // A list column handed to a list function is read element by element and never through
         // Value, so a row with no elements sums to 0 rather than being taken for an empty cell.
-        object? answer = Evaluate.AsValue(source, new RowScope(Has, Value, previousAt, listAt, read));
+        object? answer = Evaluate.AsValue(source, new RowScope(Has, Value, Peek, previousAt, listAt, read));
         return read.Empty ? null : Render(answer, decimals, read);
     }
 
@@ -171,6 +168,7 @@ internal static class Formula
     {
         private readonly Func<string, bool> _has;
         private readonly Func<string, string> _value;
+        private readonly Func<string, string> _peek;
         private readonly Func<string, string?>? _previousAt;
         private readonly Func<string, IReadOnlyList<string>?>? _listAt;
         private readonly ColumnsRead _read;
@@ -178,12 +176,14 @@ internal static class Formula
         internal RowScope(
             Func<string, bool> has,
             Func<string, string> value,
+            Func<string, string> peek,
             Func<string, string?>? previousAt,
             Func<string, IReadOnlyList<string>?>? listAt,
             ColumnsRead read)
         {
             _has = has;
             _value = value;
+            _peek = peek;
             _previousAt = previousAt;
             _listAt = listAt;
             _read = read;
@@ -192,6 +192,8 @@ internal static class Formula
         public bool Has(string name) => _has(name);
 
         public string Value(string name) => _value(name);
+
+        public string Peek(string name) => _peek(name);
 
         public bool HasPrevious => _previousAt is not null;
 

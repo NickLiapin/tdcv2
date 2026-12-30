@@ -185,6 +185,13 @@
       "config": "<tdc><env count=\"3\" seed=\"s\">\n<sequence name=\"T\"><gen type=\"text\" value=\"a,b,c\" repeat=\"2\"/></sequence>\n<assert each=\"count(T) == 2\" says=\"two tags\"/>\n</env><block><line><data name=\"tags\">${{T}}</data></line></block></tdc>",
       "size": 220,
       "sha256": "a4c79a59459cd0dab0388c73bb97c7b2f3741f897f0dd7a728b51916b7db6689"
+    },
+    {
+      "name": "a-formula-that-asked-is-empty-first-is-required",
+      "description": "`is_empty(B) ? 0 : B` always answers, so its column is REQUIRED: the r_ columns read a cell only on the rows where the question found it filled, through `!`, `&&` and `||` too. The n_ columns read one that may still be blank and are OPTIONAL.",
+      "config": "<tdc><env count=\"24\" seed=\"pq-asked\" local=\"en\"><sequence name=\"B\"><gen type=\"number\" value=\"1..9\" missing=\"0.4\"/></sequence><sequence name=\"C\"><gen type=\"number\" value=\"1..9\" missing=\"0.4\"/></sequence><sequence name=\"P\"><gen type=\"text\" name=\"who\" value=\"Ann\"/><gen type=\"number\" name=\"age\" value=\"20..60\" missing=\"0.4\"/></sequence><sequence name=\"r_zero\"><gen type=\"formula\" expr=\"is_empty(B) ? 0 : B\"/></sequence><sequence name=\"r_filled\"><gen type=\"formula\" expr=\"!is_empty(B) && B > 4 ? 1 : 0\"/></sequence><sequence name=\"r_either\"><gen type=\"formula\" expr=\"is_empty(B) || is_empty(C) ? 0 : B + C\"/></sequence><sequence name=\"r_field\"><gen type=\"formula\" expr=\"is_empty(P.age) ? -1 : P.age\"/></sequence><sequence name=\"n_wrong_side\"><gen type=\"formula\" expr=\"is_empty(B) ? B : 0\"/></sequence><sequence name=\"n_other\"><gen type=\"formula\" expr=\"is_empty(B) ? 0 : B + C\"/></sequence><sequence name=\"n_both\"><gen type=\"formula\" expr=\"is_empty(B) && is_empty(C) ? 0 : B\"/></sequence><sequence name=\"n_sum\"><gen type=\"formula\" expr=\"is_empty(B + 1) ? 0 : 1\"/></sequence></env><block><line><data name=\"r_zero\">${{r_zero}}</data><data name=\"r_filled\">${{r_filled}}</data><data name=\"r_either\">${{r_either}}</data><data name=\"r_field\">${{r_field}}</data><data name=\"n_wrong_side\">${{n_wrong_side}}</data><data name=\"n_other\">${{n_other}}</data><data name=\"n_both\">${{n_both}}</data><data name=\"n_sum\">${{n_sum}}</data></line></block></tdc>",
+      "size": 1224,
+      "sha256": "7f116e8ffbc3ca71d64d2bd397ec9bc2789c77d4e7e8c6bb3448e399552227ac"
     }
   ]
 }

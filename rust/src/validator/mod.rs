@@ -18,6 +18,7 @@ mod compute_check;
 mod dynamic_params;
 mod expr_reads;
 mod list_names;
+mod ordering;
 mod pool_reads;
 mod read_above;
 mod row_links;
@@ -309,6 +310,8 @@ struct Validator {
     list_columns: BTreeSet<String>,
     /// The same lists, told apart by where the walk stands.
     lists: list_names::ListNames,
+    /// The columns that print dates, and whether they can be compared (TDC344).
+    date_columns: ordering::DateColumns,
 }
 
 /// What is asked about a `filter=` once every name is known.
@@ -1965,6 +1968,7 @@ impl Validator {
             self.row_pools.insert(name, info);
         }
         self.list_columns = self.lists.anywhere(&self.row_pools);
+        self.date_columns = ordering::DateColumns::of(env, &self.locale);
     }
 
     /// Where a pool with a lifetime opens in the walk: its `per=`, `renew=` and `count=`, and its
@@ -10005,6 +10009,7 @@ impl Validator {
                         },
                     );
                 }
+                self.check_ordering(op, left, right, at);
                 self.check_expr_node(left, at, site);
                 self.check_expr_node(right, at, site);
             }
@@ -10127,6 +10132,18 @@ impl Validator {
                 self.check_expr_node(operand, at, site);
             }
             _ => {}
+        }
+    }
+
+    fn check_ordering(&mut self, op: &str, left: &expr::Expr, right: &expr::Expr, at: Pos) {
+        let Some((message, hint)) = ordering::complaint(op, left, right, &self.date_columns) else {
+            return;
+        };
+        let twice = self.diagnostics.iter().any(|d| {
+            d.code == "TDC344" && d.message == message && (d.line, d.column) == (at.line, at.column)
+        });
+        if !twice {
+            self.error("TDC344", message, &hint, at);
         }
     }
 
