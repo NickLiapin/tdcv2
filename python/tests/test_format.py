@@ -87,6 +87,6 @@ def test_an_inject_with_no_slot_substitutes_nothing() -> None:
 
 
 def test_a_reference_carries_its_filter_chain() -> None:
-    name, filters = interpolate.parse_reference("V | upper | mask:xxx ")
+    name, filters = interpolate.parse_reference(" V | upper | mask:xxx ")
     assert name == "V"
     assert [(f.kind, f.arg) for f in filters] == [("upper", None), ("mask", "xxx")]
