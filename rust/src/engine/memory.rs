@@ -334,14 +334,23 @@ impl<'a> Env<'a> {
         self.siblings.borrow().contains_key(name)
     }
 
-    /// Keep a finished column, if some expression in this config can read it.
-    pub(super) fn remember_sibling(&self, name: &str, column: &[Option<String>]) {
-        if self.siblings.borrow().contains_key(name) || !expression_reads(self.readers, name) {
-            return;
+    /// Keep the finished columns that the expressions of `spec` read, before it is built.
+    ///
+    /// They read only what stands above, so what they read is finished here — and a config of many
+    /// columns is not searched through once more for every one of them.
+    fn remember_siblings_of(
+        &self,
+        spec: &SequenceSpec,
+        columns: &BTreeMap<String, Vec<Option<String>>>,
+    ) {
+        let mut siblings = self.siblings.borrow_mut();
+        for name in names_read(spec) {
+            if !siblings.contains_key(&name) {
+                if let Some(column) = columns.get(&name) {
+                    siblings.insert(name, column.clone());
+                }
+            }
         }
-        self.siblings
-            .borrow_mut()
-            .insert(name.to_string(), column.to_vec());
     }
 
     /// Replace a kept copy, when there is one. For a column rewritten after it was
@@ -1306,13 +1315,8 @@ pub(super) fn build_columns_into(
     let mut groups = PendingGroups::of(env.config, one_row);
     for (index, &spec) in specs.iter().enumerate() {
         groups.settle(env, &mut columns, count, index)?;
-        // Everything published so far, kept only if an expression somewhere can name it.
-        // At the TOP of the iteration rather than the bottom: several shapes below finish
-        // with `continue`, and one place every path passes through cannot forget a column.
         // A column is written once inside this loop, so the first copy is the final one.
-        for (name, column) in columns.iter() {
-            env.remember_sibling(name, column);
-        }
+        env.remember_siblings_of(spec, &columns);
 
         // A per-row pool: every row's table, built at this place among the columns, so it
         // reads the columns above it and the ones below read it.
@@ -2790,105 +2794,108 @@ pub(super) fn column_values(
     column_values_into(gen, count, prng, env, stream, anomaly_flags, None, cols)
 }
 
-/// Every name any expression in this config can read — parameters today, `formula`
-/// tomorrow.
+/// Every name an expression of this sequence can read.
 ///
-/// Computed by scanning the config rather than declared, so adding an expression
-/// somewhere new cannot leave its sibling uncached. A whole-config scan per column would
-/// be wasteful, so this answers one name at a time and the callers ask only about
-/// columns they have just finished.
-fn expression_reads(specs: &[SequenceSpec], name: &str) -> bool {
-    fn mentions(source: &str, name: &str) -> bool {
-        source
-            .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '.')
-            .any(|word| word == name || word.split('.').next() == Some(name))
-    }
-    fn gen_reads(gen: &Gen, name: &str) -> bool {
-        // An http column sends its `in=` column up, a batch at a time, from wherever
-        // the generator sits.
-        if gen.gen_type == "http" && gen.attrs.get("in").map(|s| s.trimmed()) == Some(name) {
-            return true;
-        }
-        if let Some(expr) = gen.attrs.get("expr") {
-            if mentions(expr, name) {
-                return true;
+/// Computed by scanning the sequence rather than declared, so adding an expression
+/// somewhere new cannot leave its sibling uncached. A word that is no column is in it too,
+/// and costs a lookup.
+fn names_read(spec: &SequenceSpec) -> BTreeSet<String> {
+    /// A word is a name, or a field of one: `Rec.a` reads the column `Rec.a` and the record `Rec`.
+    fn words(source: &str, names: &mut BTreeSet<String>) {
+        for word in source.split(|c: char| !c.is_alphanumeric() && c != '_' && c != '.') {
+            let root = word.split('.').next().unwrap_or(word);
+            for name in [word, root] {
+                if !name.is_empty() && !names.contains(name) {
+                    names.insert(name.to_string());
+                }
             }
         }
+    }
+    fn of_gen(gen: &Gen, names: &mut BTreeSet<String>) {
+        // An http column sends its `in=` column up, a batch at a time, from wherever
+        // the generator sits.
+        if gen.gen_type == "http" {
+            names.extend(gen.attrs.get("in").map(|s| s.trimmed().to_string()));
+        }
+        if let Some(expr) = gen.attrs.get("expr") {
+            words(expr, names);
+        }
         // The address of a pack may be named by columns of the row.
-        if gen.gen_type == "template"
-            && names_in(gen.attr_or("value", ""), DEFAULT_INJECT).contains(&name.to_string())
-        {
-            return true;
+        if gen.gen_type == "template" {
+            names.extend(names_in(gen.attr_or("value", ""), DEFAULT_INJECT));
         }
         // A date offset reads its source the same way — inside a `<case>` or an `if=` branch
-        // through this registry too.
-        if date_offset::is_offset(&gen.gen_type, &gen.attrs)
-            && date_offset::source_of(&gen.attrs) == name
-        {
-            return true;
-        }
-        // And `plus="Dur m"` reads its distance column the same way.
-        if date_offset::is_offset(&gen.gen_type, &gen.attrs)
-            && crate::date::calendar::parse_column_offset(gen.attrs.get("plus").map(String::as_str))
-                .is_some_and(|by| by.column == name)
-        {
-            return true;
+        // through this registry too — and `plus="Dur m"` its distance column.
+        if date_offset::is_offset(&gen.gen_type, &gen.attrs) {
+            names.insert(date_offset::source_of(&gen.attrs).to_string());
+            names.extend(
+                crate::date::calendar::parse_column_offset(
+                    gen.attrs.get("plus").map(String::as_str),
+                )
+                .map(|by| by.column.to_string()),
+            );
         }
         // `missing_when=` reads its siblings through the same registry. Without this the
         // column it names is never kept, `Siblings::has` says no, and the name reads as a
         // bare WORD — a run that finishes and quietly blanks the wrong rows.
         if let Some(when) = gen.attrs.get("missing_when") {
-            if mentions(when, name) {
-                return true;
+            words(when, names);
+        }
+        for param in crate::stats::dist_params::PARAMS {
+            if let Some(raw) = gen.attrs.get(param) {
+                if raw.parse::<f64>().is_err() {
+                    words(raw, names);
+                }
             }
         }
-        crate::stats::dist_params::PARAMS.iter().any(|param| {
-            gen.attrs
-                .get(*param)
-                .is_some_and(|raw| raw.parse::<f64>().is_err() && mentions(raw, name))
-        })
     }
-    fn case_reads(case: &Case, name: &str) -> bool {
-        case.parts.iter().any(|part| match part {
-            CasePart::Gen(g) => gen_reads(g, name),
-            CasePart::Mix(mix) => mix.cases.iter().any(|c| case_reads(c, name)),
-            CasePart::Switch(switch) => switch_reads(switch, name),
-            CasePart::Text(_) => false,
-        })
-    }
-    fn switch_reads(switch: &Switch, name: &str) -> bool {
-        switch
-            .entries
-            .iter()
-            .any(|entry| case_reads(&entry.value, name))
-            || switch
-                .fallback
-                .as_ref()
-                .is_some_and(|c| case_reads(c, name))
-    }
-    fn spec_reads(spec: &SequenceSpec, name: &str) -> bool {
-        match &spec.source {
-            Source::Gen(gen) => gen_reads(gen, name),
-            Source::Fields(fields) => fields.iter().any(|field| gen_reads(&field.gen, name)),
-            Source::Items(items) => items.iter().any(|item| match item {
-                Item::Gen(gen) => gen_reads(gen, name),
-                Item::Field(field) => gen_reads(&field.gen, name),
-                Item::Text(_) | Item::Constant { .. } => false,
-            }),
-            Source::Branches(branches, _) => branches.iter().any(|b| gen_reads(&b.gen, name)),
-            Source::Mix(mix) => mix.cases.iter().any(|c| case_reads(c, name)),
-            Source::Switch(switch) => switch_reads(switch, name),
-            Source::Compute(_) => false,
-            // A member reads the row's columns through the values laid over its build, but
-            // what it names is still a name some expression reads.
-            Source::RowPool(row_pool) => row_pool
-                .pool
-                .sequences
-                .iter()
-                .any(|member| spec_reads(member, name)),
+    fn of_case(case: &Case, names: &mut BTreeSet<String>) {
+        for part in &case.parts {
+            match part {
+                CasePart::Gen(g) => of_gen(g, names),
+                CasePart::Mix(mix) => mix.cases.iter().for_each(|c| of_case(c, names)),
+                CasePart::Switch(switch) => of_switch(switch, names),
+                CasePart::Text(_) => {}
+            }
         }
     }
-    specs.iter().any(|spec| spec_reads(spec, name))
+    fn of_switch(switch: &Switch, names: &mut BTreeSet<String>) {
+        for entry in &switch.entries {
+            of_case(&entry.value, names);
+        }
+        if let Some(fallback) = &switch.fallback {
+            of_case(fallback, names);
+        }
+    }
+    fn of_spec(spec: &SequenceSpec, names: &mut BTreeSet<String>) {
+        match &spec.source {
+            Source::Gen(gen) => of_gen(gen, names),
+            Source::Fields(fields) => fields.iter().for_each(|field| of_gen(&field.gen, names)),
+            Source::Items(items) => {
+                for item in items {
+                    match item {
+                        Item::Gen(gen) => of_gen(gen, names),
+                        Item::Field(field) => of_gen(&field.gen, names),
+                        Item::Text(_) | Item::Constant { .. } => {}
+                    }
+                }
+            }
+            Source::Branches(branches, _) => branches.iter().for_each(|b| of_gen(&b.gen, names)),
+            Source::Mix(mix) => mix.cases.iter().for_each(|c| of_case(c, names)),
+            Source::Switch(switch) => of_switch(switch, names),
+            Source::Compute(_) => {}
+            // A member reads the row's columns through the values laid over its build, but
+            // what it names is still a name some expression reads.
+            Source::RowPool(row_pool) => {
+                for member in &row_pool.pool.sequences {
+                    of_spec(member, names);
+                }
+            }
+        }
+    }
+    let mut names = BTreeSet::new();
+    of_spec(spec, &mut names);
+    names
 }
 
 /// A repeating generator's cells — a LIST per row — wherever the generator is written.

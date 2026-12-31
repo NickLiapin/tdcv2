@@ -422,6 +422,11 @@ of an object`, on the in-memory engine. It prints what the other four print.
 - **`<int v=" 5 "/>` in a `<compute>` passed `check` and stopped the run** everywhere but in Python
   ([#147](https://github.com/NickLiapin/tdcv2/issues/147)). It is 5, as `<list v="5, 6"/>` is a list
   of two.
+- **Rust was slow on a config of hundreds of columns**
+  ([#148](https://github.com/NickLiapin/tdcv2/issues/148)). In memory mode, twelve rows of 800 columns
+  took 18 seconds, and twice the columns eight times as long: each finished column was looked for in
+  every expression of the config, again for every column. The same file takes 0.02 seconds now, and a
+  pool that is built for every row is a third faster.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

@@ -2287,8 +2287,11 @@ impl Validator {
             but.and_then(|but| name.strip_prefix(but))
                 .is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
         };
-        let mut above = self.declared_above_listing();
-        above.retain(|name| !own(name));
+        let above = self
+            .names_above()
+            .filter(|name| !own(name))
+            .map(str::to_string)
+            .collect();
         let pool = self.current_pool.clone().map(|pool| {
             let mut names = self.row_columns.clone().unwrap_or_default();
             names.extend(self.pool_fields.get(&pool).into_iter().flatten().cloned());
@@ -2338,11 +2341,16 @@ impl Validator {
         for (at_index, text, pos, scope) in std::mem::take(&mut self.pending_case_data) {
             let before = self.diagnostics.len();
             self.check_case_data_names(&text, pos, &scope);
-            let everything = read_above::names_around(&scope, &self.declared_above_listing());
             let names = if self.custom_inject {
                 Vec::new()
             } else {
                 read_above::address_columns(&text)
+            };
+            // A plain word reads no column, and the list of every name is long.
+            let everything = if names.is_empty() {
+                Vec::new()
+            } else {
+                read_above::names_around(&scope, &self.declared_above_listing())
             };
             for name in names.iter().filter(|name| everything.contains(name)) {
                 let below = self.read_below(name, &scope, "<data>", pos);
@@ -4865,12 +4873,12 @@ impl Validator {
         // `of=` and `reset=` both read a column, so both take the rule. Reported
         // separately: naming the wrong one would send the reader to the wrong
         // attribute.
-        let declared = self.declared_above_listing();
         for name in ["of", "reset"] {
             let value = attrs.get(name).map(|s| s.trimmed()).unwrap_or("");
-            if value.is_empty() || declared.iter().any(|d| d == value) {
+            if value.is_empty() || self.names_above().any(|n| n == value) {
                 continue;
             }
+            let declared = self.declared_above_listing();
             let hint = if declared.is_empty() {
                 "A running total is built from a column that already exists, so the column it \
                  reads has to come first."
@@ -4941,8 +4949,8 @@ impl Validator {
                 gen.at("decimals"),
             );
         }
-        let declared = self.declared_above_listing();
-        if !of.is_empty() && !declared.iter().any(|d| d == of) {
+        if !of.is_empty() && !self.names_above().any(|n| n == of) {
+            let declared = self.declared_above_listing();
             let hint = if declared.is_empty() {
                 "A statistic is built from a column that already exists, so the column it reads \
                  has to come first."
@@ -5091,8 +5099,8 @@ impl Validator {
             );
         }
 
-        let declared = self.declared_above_listing();
-        if !of.is_empty() && !declared.contains(&of) {
+        if !of.is_empty() && !self.names_above().any(|n| n == of) {
+            let declared = self.declared_above_listing();
             let hint = if declared.is_empty() {
                 "A date is measured from a column that already exists, so the column it reads \
                  has to come first."
@@ -5127,7 +5135,7 @@ impl Validator {
             self.row_pools
                 .get(pool)
                 .is_some_and(|info| info.fields.iter().any(|f| f == field))
-        }) && self.declared_above_listing().iter().any(|n| n == name)
+        }) && self.names_above().any(|n| n == name)
     }
 
     /// `plus="Dur m"` reads a column, and the same two rules hold for it as for
@@ -5160,10 +5168,10 @@ impl Validator {
             );
             return;
         }
-        let declared = self.declared_above_listing();
-        if declared.iter().any(|n| n == column) {
+        if self.names_above().any(|n| n == column) {
             return;
         }
+        let declared = self.declared_above_listing();
         let mut hint = "plus= with a name reads how far from that column, row by row, so the \
                         column has to come first. A number is read as itself: plus=\"20m\"."
             .to_string();
@@ -10026,20 +10034,25 @@ impl Validator {
     ///
     /// Inside a pool the run's own are the row's columns its members may read, and no others.
     fn declared_above_listing(&self) -> Vec<String> {
+        self.names_above().map(str::to_string).collect()
+    }
+
+    /// The same names, not copied: what a question about ONE of them asks. A config of thousands of
+    /// columns asks it once for every column.
+    fn names_above(&self) -> impl Iterator<Item = &str> {
         let row = self.row_columns.as_deref().unwrap_or_default();
         self.declared_listing
             .iter()
-            .filter(|(name, pool)| {
+            .filter(move |(name, pool)| {
                 *pool == self.current_pool || (pool.is_none() && row.contains(name))
             })
-            .map(|(name, _)| name.clone())
-            .collect()
+            .map(|(name, _)| name.as_str())
     }
 
     /// Is this a name something declared above can be read by: a column, `Name.field` of a record or
     /// of a pool with `per=`, a flag column, or a built-in such as `_count`?
     fn known(&self, name: &str) -> bool {
-        is_row_builtin(name) || self.declared_above_listing().iter().any(|n| n == name)
+        is_row_builtin(name) || self.names_above().any(|n| n == name)
     }
 
     /// `Declared above: …` over that list, cut at six like every list a note prints.
