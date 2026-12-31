@@ -427,6 +427,11 @@ of an object`, on the in-memory engine. It prints what the other four print.
   took 18 seconds, and twice the columns eight times as long: each finished column was looked for in
   every expression of the config, again for every column. The same file takes 0.02 seconds now, and a
   pool that is built for every row is a third faster.
+- **Three pages of the documentation named numbers their configs do not print**
+  ([#149](https://github.com/NickLiapin/tdcv2/issues/149)). Self-checking said that 173 shipped orders
+  come out without a tracking number, and it is 181; Relational tables named the wrong order keys and
+  the wrong split of the paths; Number counted 16 leading zeros where there are 15. The check of the
+  examples reads the message of a run that stops now, and numbers in the text beside an example.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

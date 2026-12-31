@@ -32,8 +32,11 @@ import {
   docFiles,
   escapeTerminal,
   extractExamples,
+  extractNotes,
   localeOf,
   matches,
+  noteFault,
+  refusalMatches,
   terminalParses,
 } from '../../scripts/doc-examples.mjs';
 
@@ -43,17 +46,29 @@ const CLI = join(REPO, 'typescript/dist/cli/main.js');
 
 const execute = promisify(execFile);
 
-async function run(config, dir, index) {
+async function run({ config, dir, i, refusal, rows }) {
   mkdirSync(dir, { recursive: true });
-  const file = join(dir, `example-${String(index)}.tdc`);
+  const file = join(dir, `example-${String(i)}.tdc`);
   writeFileSync(file, config);
-  const { stdout } = await execute(process.execPath, [CLI, file, '--now', DOC_NOW], {
+  const count = rows === undefined ? [] : ['--count', rows];
+  const running = execute(process.execPath, [CLI, file, '--now', DOC_NOW, ...count], {
     encoding: 'utf8',
     // A doc may legitimately show a config with a large count; we only compare
     // the opening lines, but the child still prints all of it.
     maxBuffer: 512 * 1024 * 1024,
   });
-  return stdout.replace(/\s+$/, '');
+  if (refusal === true) {
+    // A run that stopped rejects, and one that only left a note does not; both said it on stderr.
+    const { stderr } = await running.catch((error) => error);
+    return (stderr ?? '').replace(/\s+$/, '');
+  }
+  return (await running).stdout.replace(/\s+$/, '');
+}
+
+/** The example a note speaks of: the last one above it. */
+function exampleOf(note, examples) {
+  const at = examples.findLastIndex((ex) => ex.expectedSpan[1] <= note.at);
+  return { at, example: examples[at] };
 }
 
 /**
@@ -64,21 +79,28 @@ async function run(config, dir, index) {
  * order, so the report reads the same however the runs were scheduled.
  */
 async function runAll(files, dir) {
-  const jobs = files.flatMap((file, f) =>
-    extractExamples(readFileSync(file, 'utf8'), localeOf(file)).flatMap((ex, i) =>
-      ex.skip === undefined
-        ? [{ key: `${file} ${String(i)}`, config: ex.config, dir: join(dir, String(f)), i }]
-        : [],
-    ),
-  );
+  const jobs = files.flatMap((file, f) => {
+    const source = readFileSync(file, 'utf8');
+    const examples = extractExamples(source, localeOf(file));
+    const into = join(dir, String(f));
+    const pages = examples.flatMap(({ skip, config, refusal }, i) =>
+      skip === undefined ? [{ key: `${file} ${String(i)}`, config, refusal, dir: into, i }] : [],
+    );
+    const notes = extractNotes(source).flatMap((note, n) => {
+      const { example } = exampleOf(note, examples);
+      if (note.kind !== 'count' || example === undefined) return [];
+      const i = `note-${String(n)}`;
+      return [{ key: `${file} ${i}`, config: example.config, rows: note.rows, dir: into, i }];
+    });
+    return [...pages, ...notes];
+  });
   const results = new Map();
   const worker = async () => {
     for (let job = jobs.shift(); job !== undefined; job = jobs.shift()) {
-      const { key, config, dir: into, i } = job;
       try {
-        results.set(key, { actual: await run(config, into, i) });
+        results.set(job.key, { actual: await run(job) });
       } catch (error) {
-        results.set(key, { error });
+        results.set(job.key, { error });
       }
     }
   };
@@ -96,6 +118,7 @@ let checked = 0;
 let skipped = 0;
 let abridged = 0;
 let notSelfContained = 0;
+let noted = 0;
 
 /** Every <Terminal> body in the three trees, whether or not it follows a config. */
 const TERMINAL = /<Terminal[^>]*>\s*\{`([\s\S]*?)`\}\s*<\/Terminal>/g;
@@ -153,9 +176,9 @@ for (const file of files) {
       });
       continue;
     }
-    const verdict = matches(ex.expected, actual);
+    const verdict = ex.refusal ? refusalMatches(ex.expected, actual) : matches(ex.expected, actual);
     if (!verdict.ok) {
-      if (update) {
+      if (update && !ex.refusal) {
         // Keep the page's shape: a claim that showed N lines keeps N lines,
         // now the first N the engine actually prints.
         const shown = ex.expected.split('\n').length;
@@ -185,6 +208,18 @@ for (const file of files) {
         console.log(`  ok    ${name}:${String(ex.line)}${verdict.abridged ? ' (abridged)' : ''}`);
     }
   }
+  for (const [n, note] of extractNotes(source).entries()) {
+    noted++;
+    const { example } = exampleOf(note, examples);
+    const { actual = '', error } = results.get(`${file} note-${String(n)}`) ?? {};
+    const fault =
+      example === undefined
+        ? 'no example stands above it'
+        : (error ?? noteFault(note, example.expected, actual));
+    if (fault === undefined) continue;
+    failures.push({ name, line: note.line, expected: note.says, actual: String(fault) });
+  }
+
   if (splices.length > 0) {
     splices.sort((a, b) => b[0][0] - a[0][0]);
     for (const [[from, to], replacement] of splices) {
@@ -199,6 +234,7 @@ console.log(
   `\n${String(checked)} examples checked (${String(abridged)} abridged), ` +
     `${String(skipped)} skipped, ` +
     `${String(notSelfContained)} fragments that need their page, ` +
+    `${String(noted)} notes on the text, ` +
     (update ? `${String(updated)} refreshed` : `${String(failures.length)} failing`),
 );
 

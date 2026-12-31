@@ -28,12 +28,17 @@
  *   node scripts/audit-doc-examples-five-ways.mjs --json report.json
  */
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { DOC_NOW, allExamples, matches } from "./doc-examples.mjs";
+import {
+  DOC_NOW,
+  allExamples,
+  matches,
+  refusalMatches,
+} from "./doc-examples.mjs";
 import { chosenImplementations } from "./five-clis.mjs";
 
 const args = process.argv.slice(2);
@@ -47,8 +52,15 @@ const chosen = chosenImplementations(only);
 const dir = mkdtempSync(join(tmpdir(), "tdc-doc-five-"));
 
 /** Run one config, returning its output or the reason it produced none. */
-function run(impl, file) {
+function run(impl, file, refusal) {
   const [command, prefix] = impl.command;
+  if (refusal) {
+    const { stderr } = spawnSync(command, [...prefix, file, "--now", DOC_NOW], {
+      encoding: "utf8",
+      maxBuffer: 512 * 1024 * 1024,
+    });
+    return { output: stderr.replace(/\s+$/, "") };
+  }
   try {
     return {
       output: execFileSync(command, [...prefix, file, "--now", DOC_NOW], {
@@ -81,7 +93,7 @@ for (const [n, ex] of examples.entries()) {
   writeFileSync(file, ex.config);
 
   const results = new Map();
-  for (const impl of chosen) results.set(impl.id, run(impl, file));
+  for (const impl of chosen) results.set(impl.id, run(impl, file, ex.refusal));
 
   const where = `${ex.name}:${String(ex.line)}`;
 
@@ -116,7 +128,8 @@ for (const [n, ex] of examples.entries()) {
   const differing = alive.filter(
     (i) => results.get(i.id).output !== baseOutput,
   );
-  const claimHeld = matches(ex.expected, baseOutput).ok;
+  const held = ex.refusal ? refusalMatches : matches;
+  const claimHeld = held(ex.expected, baseOutput).ok;
 
   if (differing.length > 0) {
     portDrift.push({

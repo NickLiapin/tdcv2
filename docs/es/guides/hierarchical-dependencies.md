@@ -209,6 +209,11 @@ RU -> [Yes]
 US -> []
 ```
 
+<!-- doc-check: 200 rows, 30 lines match /Yes/ -->
+<!-- doc-check: 200 rows, 70 lines match /No/ -->
+<!-- doc-check: 100 rows, 15 lines match /Yes/ -->
+<!-- doc-check: 100 rows, 35 lines match /No/ -->
+
 En las filas US, `FootballFan` queda vacío — el generador nunca se dispara ahí.
 Contando las 200 filas, columna por columna:
 

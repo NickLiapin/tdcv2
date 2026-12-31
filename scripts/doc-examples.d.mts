@@ -8,6 +8,8 @@ export interface DocExample {
   readonly config: string;
   readonly wrapped: boolean;
   readonly expected?: string;
+  /** The page shows what the run says on stderr, not rows. */
+  readonly refusal: boolean;
   readonly skip?: string;
   readonly file: string;
   readonly name: string;

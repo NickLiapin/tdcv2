@@ -60,7 +60,33 @@ export const SKIP_MARK =
  */
 function looksLikeCommand(body) {
   const first = body.split("\n").find((l) => l.trim() !== "") ?? "";
-  return /^\s*(\$|#|tdcv2\b|npx\b|node\b|pnpm\b|yarn\b)/.test(first);
+  return /^\s*(\$|#|tdcv2\b(?!:)|npx\b|node\b|pnpm\b|yarn\b)/.test(first);
+}
+
+/** A title that is a plain run of a config file, and nothing else. */
+const PLAIN_RUN = /^\s*tdcv2\s+[\w.-]+\.tdc\s*$/;
+
+/**
+ * Does the page claim that the run says this on stderr: `tdcv2: assert failed: …`?
+ *
+ * Such a transcript was taken for a command, since both begin with `tdcv2`, and a page went on
+ * naming 527 of 1000 rows after the count had become 519. It counts under a plain run only: under
+ * `tdcv2 check demo.tdc` or `--stream` the page shows another command's words.
+ */
+function isRefusal(block) {
+  return (
+    /^\s*tdcv2: /.test(block.body) &&
+    (block.attrs === undefined || PLAIN_RUN.test(titleOf(block.attrs)))
+  );
+}
+
+/**
+ * What a run said on stderr, as a page quotes it: a transcript breaks a long line to fit the
+ * column, so a run of spaces and line breaks counts as one space.
+ */
+export function refusalMatches(expected, stderr) {
+  const flat = (text) => text.replace(/\s+/g, " ").trim();
+  return { ok: flat(stderr).startsWith(flat(expected)), abridged: false };
 }
 
 /**
@@ -188,7 +214,7 @@ function wrapFragment(body, expected, locale, title) {
   //
   // Completing the fragment under any of those would have replaced a histogram,
   // or an error message, with a column of numbers and called it an update.
-  if (!/^\s*tdcv2\s+[\w.-]+\.tdc\s*$/.test(titleOf(title))) return undefined;
+  if (!PLAIN_RUN.test(titleOf(title))) return undefined;
   // A comment above the gen is part of the teaching, not part of the config.
   //
   // Until it is stable, not once: one pass over `<!--<!-- x -->` leaves a `<!--`
@@ -197,7 +223,7 @@ function wrapFragment(body, expected, locale, title) {
   // being checked. Silently generating nothing is the failure this repository
   // keeps finding, and a sanitiser that half-works is one more way to get it.
   let bare = body;
-  for (let previous = ""; bare !== previous; ) {
+  for (let previous = ""; bare !== previous;) {
     previous = bare;
     bare = bare.replace(/<!--[\s\S]*?-->/g, "");
   }
@@ -275,6 +301,8 @@ export function extractExamples(markdown, locale = "en") {
     const next = blocks[i + 1];
     if (!next || next.lang !== "") continue;
     if (looksLikeCommand(next.body)) continue;
+    const refusal = isRefusal(next);
+    if (/^\s*tdcv2: /.test(next.body) && !refusal) continue;
 
     // A whole config runs as written. A bare `<gen>` is completed from what the
     // page already shows — see `wrapFragment`. Anything else stays a reader's
@@ -299,6 +327,7 @@ export function extractExamples(markdown, locale = "en") {
       // config that fails is a real failure and stays one.
       wrapped: whole === undefined,
       expected: next.body.replace(/\s+$/, ""),
+      refusal,
       expectedSpan: next.bodySpan,
       // A <Terminal> body is JavaScript source, so writing a refreshed claim
       // back into one means escaping it again — see `escapeTerminal`.
@@ -307,6 +336,93 @@ export function extractExamples(markdown, locale = "en") {
     });
   }
   return examples;
+}
+
+/**
+ * The numbers a page writes in its TEXT, tied to the example above them.
+ *
+ * A transcript is compared line by line; the sentence below it, "181 orders come out without a
+ * number", was read by nobody. A comment before such a sentence says where its numbers come from:
+ *
+ *   doc-check: 200 rows, 15 lines match /^0/     the example run with --count 200 prints 15 of them
+ *   doc-check: 181 = 700 - 519                   both numbers stand in the example's transcript
+ *   doc-check: keys from the output              every number in `code` below stands there too
+ *
+ * The numbers themselves have to stand in the text between the comment and the next heading or
+ * block, so a corrected comment cannot leave the old sentence behind.
+ */
+const NOTE =
+  /(?:<!--|\{\/\*)\s*doc-check:\s*(?!\s|skip\b)(.+?)\s*(?:-->|\*\/\})/g;
+
+export function extractNotes(markdown) {
+  const notes = [];
+  for (const m of markdown.matchAll(NOTE)) {
+    const after = markdown.slice(m.index + m[0].length);
+    const end = after.search(/\n#{1,6} |\n```|<Terminal/);
+    const prose = after.slice(0, end < 0 ? undefined : end).replace(NOTE, "");
+    notes.push({
+      line: markdown.slice(0, m.index).split("\n").length,
+      at: m.index,
+      says: m[1],
+      prose,
+      ...parseNote(m[1]),
+    });
+  }
+  return notes;
+}
+
+function parseNote(says) {
+  let m = /^(\d+) rows, (\d+) lines match \/(.+)\/$/.exec(says);
+  if (m) {
+    const pattern = new RegExp(m[3]);
+    return { kind: "count", rows: m[1], lines: m[2], pattern };
+  }
+  m = /^(\d+) = (\d+) ([-+]) (\d+)$/.exec(says);
+  if (m) return { kind: "sum", result: m[1], a: m[2], sign: m[3], b: m[4] };
+  if (says === "keys from the output") return { kind: "keys" };
+  return { kind: "unknown" };
+}
+
+/** What is wrong with a note, or `undefined`. `output` is what its run printed. */
+export function noteFault(note, expected, output) {
+  const has = (text, number) =>
+    new RegExp(`(?<![\\d.])${number}(?![\\d]|\\.\\d)`).test(
+      text.replace(/(\d),(?=\d{3}\b)/g, "$1"),
+    );
+  const unwritten = (...numbers) => {
+    const absent = numbers.filter((n) => !has(note.prose, n));
+    return absent.length > 0
+      ? `the text below does not say ${absent.join(", ")}`
+      : undefined;
+  };
+  switch (note.kind) {
+    case "count": {
+      const lines = output.split("\n").filter((l) => note.pattern.test(l));
+      return String(lines.length) === note.lines
+        ? unwritten(note.rows, note.lines)
+        : `${String(lines.length)} lines match, over ${note.rows} rows`;
+    }
+    case "sum": {
+      const b = note.sign === "-" ? -Number(note.b) : Number(note.b);
+      if (Number(note.a) + b !== Number(note.result)) return "the sum is wrong";
+      const gone = [note.a, note.b].filter((n) => !has(expected, n));
+      return gone.length > 0
+        ? `${gone.join(", ")} is not in the example's output`
+        : unwritten(note.result);
+    }
+    case "keys": {
+      const keys = [...note.prose.matchAll(/`(\d[\d, ]*)`/g)].flatMap((m) =>
+        m[1].split(/\D+/).filter((n) => n !== ""),
+      );
+      if (keys.length === 0) return "the text below has no number in `code`";
+      const gone = keys.filter((n) => !has(expected, n));
+      return gone.length > 0
+        ? `${gone.join(", ")} is not in the example's output`
+        : undefined;
+    }
+    default:
+      return "not a note this check knows — see extractNotes in doc-examples.mjs";
+  }
 }
 
 /** Every .md/.mdx under a root, recursively, sorted so reports are stable. */

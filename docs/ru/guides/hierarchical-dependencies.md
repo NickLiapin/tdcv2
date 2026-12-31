@@ -205,6 +205,11 @@ RU -> [Yes]
 US -> []
 ```
 
+<!-- doc-check: 200 rows, 30 lines match /Yes/ -->
+<!-- doc-check: 200 rows, 70 lines match /No/ -->
+<!-- doc-check: 100 rows, 15 lines match /Yes/ -->
+<!-- doc-check: 100 rows, 35 lines match /No/ -->
+
 На US-строках `FootballFan` пуст — генератор там не срабатывает. Подсчёт по всем 200
 строкам, столбец за столбцом:
 

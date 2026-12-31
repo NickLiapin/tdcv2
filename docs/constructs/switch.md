@@ -364,6 +364,8 @@ male -> prostatitis
 female -> influenza
 ```
 
+<!-- doc-check: 20 rows, 10 lines match /^male/ -->
+
 Five records are male, and one of them carries the male-specific diagnosis — twenty percent
 of five. The share has to be exact in every 10 male records, and five are half of a ten, so
 another seed can give two or none. Raise the count until the male records add up to whole

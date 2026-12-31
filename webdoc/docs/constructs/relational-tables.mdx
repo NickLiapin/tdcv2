@@ -149,7 +149,10 @@ printed.
 
 ## About the order numbers
 
-Look at the primary keys: `4`, then `9, 10`, then `11, 12, 13`. They **rise**, but
+{/* doc-check: keys from the output */}
+{/* doc-check: 2000 rows, 3500 lines match /INTO orders/ */}
+
+Look at the primary keys: `1, 2`, then `9`, then `16, 17, 18`. They **rise**, but
 with gaps.
 
 That's deliberate. `_item_id` is computed from the record's number, so a row can be
@@ -159,8 +162,8 @@ run. The price is a gap wherever a record has fewer orders than the maximum. For
 key that's perfectly fine — real databases rarely have gap-free IDs either.
 
 Uniqueness is still ironclad, including across **multiple** lists — `StdOrders` uses
-`4`, `9` and `10` while `VipOrders` uses `11, 12, 13`, and the two ranges never collide. In a
-larger check, 2000 records produced 3494 orders with 3494 distinct keys, and zero orders
+`9` while `VipOrders` uses `1, 2` and `16, 17, 18`, and the two never collide. In a
+larger check, 2000 records produced 3500 orders with 3500 distinct keys, and zero orders
 pointing at a nonexistent customer.
 
 `repeat=` lists share this numbering. Pools do not:
@@ -369,10 +372,14 @@ lines of the chosen path fire:
 1004,4,delivered`}
 </Terminal>
 
+{/* doc-check: 20 rows, 12 lines match /,4,delivered/ */}
+{/* doc-check: 20 rows, 5 lines match /,3,refunded/ */}
+{/* doc-check: 20 rows, 3 lines match /,2,cancelled/ */}
+
 Every order takes a **legal** path — a shipped order was paid first, a cancelled one
-never shipped. Every 10 orders hold the outcomes in exactly the proportions `<mix>`
-declared, so the 20 orders here split exactly 14 / 4 / 2. The step number is written into the line rather than counted, because the
-lines of one path are known when the config is written.
+never shipped. Every 20 orders hold the outcomes in exactly the proportions `<mix>` declared:
+12 delivered, 5 refunded and 3 cancelled. The step number is written into the line rather than
+counted, because the lines of one path are known when the config is written.
 
 :::note[The shorter spelling, and when it is the right one]
 One sequence can hold the whole path — `<gen type="text"

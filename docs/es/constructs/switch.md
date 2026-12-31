@@ -377,6 +377,8 @@ male -> prostatitis
 female -> influenza
 ```
 
+<!-- doc-check: 20 rows, 10 lines match /^male/ -->
+
 Cinco registros son masculinos, y uno de ellos lleva el diagnóstico masculino: el veinte por
 ciento de cinco. La proporción tiene que ser exacta en cada 10 registros masculinos, y cinco
 son la mitad de esa decena, así que con otra semilla pueden salir dos o ninguno. Suba el

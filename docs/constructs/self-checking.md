@@ -55,11 +55,13 @@ up, and the share that reaches the file is nowhere in the text:
 
 ```
 tdcv2: assert failed: every shipped order should carry a tracking number
-  Tracked == 700   with Tracked = 527
+  Tracked == 700   with Tracked = 519
 ```
 
+<!-- doc-check: 181 = 700 - 519 -->
+
 Nothing else in TDC has an opinion about this config. It parses, it validates, it runs,
-and 173 shipped orders come out with an empty tracking number. That is the failure an
+and 181 shipped orders come out with an empty tracking number. That is the failure an
 assertion is for.
 
 The exit code is 1, so CI stops on it.
