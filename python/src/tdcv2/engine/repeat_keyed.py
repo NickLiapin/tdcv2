@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 from ..distribution import deck
 from ..generators import imperfections
 from ..generators import repeat as repeat_gen
+from ..lib.text import trim
 from ..model.config import HeldElement
 from ..prng import permute, seekable
 from ..sequence.distinct_repair import redraw_until_fresh
@@ -228,7 +229,7 @@ def element_flag(
     disagree. Shared by every engine: a listed repeat used to print no label at all on the
     in-memory engine and a single ``false`` on the streaming ones.
     """
-    if not (gen.attrs.get("anomaly_flag") or "").strip():
+    if not trim(gen.attrs.get("anomaly_flag") or ""):
         return None
     anomaly = imperfections.parse_anomaly(gen.attrs)
     if anomaly is None:

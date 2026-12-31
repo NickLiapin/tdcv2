@@ -21,6 +21,7 @@ use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use super::accumulate;
+use crate::format::whitespace::Trimmed;
 use crate::numbers;
 
 /// What a statistic can be.
@@ -32,13 +33,13 @@ pub const OPS: [&str; 7] = ["sum", "mean", "median", "min", "max", "count", "std
 /// already refused a misspelled op, so failing here would turn a reported
 /// problem into a crash.
 pub fn read_op(attrs: &BTreeMap<String, String>) -> Option<String> {
-    let raw = attrs.get("op").map(|s| s.trim()).unwrap_or("");
+    let raw = attrs.get("op").map(|s| s.trimmed()).unwrap_or("");
     OPS.contains(&raw).then(|| raw.to_string())
 }
 
 /// The same, but strict — the validator's copy, which turns a bad op into a diagnostic.
 pub fn parse_op(attrs: &BTreeMap<String, String>) -> Result<Option<String>, String> {
-    let raw = attrs.get("op").map(|s| s.trim()).unwrap_or("");
+    let raw = attrs.get("op").map(|s| s.trimmed()).unwrap_or("");
     if raw.is_empty() {
         return Ok(None);
     }
@@ -50,7 +51,7 @@ pub fn parse_op(attrs: &BTreeMap<String, String>) -> Result<Option<String>, Stri
 
 /// `decimals=`, or `None` when the answer is printed at full precision.
 pub fn parse_decimals(attrs: &BTreeMap<String, String>) -> Result<Option<usize>, String> {
-    let raw = attrs.get("decimals").map(|s| s.trim()).unwrap_or("");
+    let raw = attrs.get("decimals").map(|s| s.trimmed()).unwrap_or("");
     if raw.is_empty() {
         return Ok(None);
     }
@@ -79,7 +80,7 @@ pub fn refuse_non_numeric(
         return Ok(());
     }
     for value in values.iter().flatten() {
-        let trimmed = value.trim();
+        let trimmed = value.trimmed();
         if trimmed.is_empty() || accumulate::is_number_text(trimmed) {
             continue;
         }
@@ -105,7 +106,7 @@ pub fn statistic(
     let present: Vec<&String> = values
         .iter()
         .filter_map(|v| v.as_ref())
-        .filter(|v| !v.trim().is_empty())
+        .filter(|v| !v.trimmed().is_empty())
         .collect();
     if op == "count" {
         return Ok(present.len().to_string());
@@ -149,7 +150,7 @@ pub fn statistic(
 /// A cell as a number. The column it reads is numeric by construction, so this is
 /// the plain parse the other four implementations make.
 fn as_number(raw: &str) -> f64 {
-    raw.trim().parse::<f64>().unwrap_or(f64::NAN)
+    raw.trimmed().parse::<f64>().unwrap_or(f64::NAN)
 }
 
 fn mean(values: &[f64]) -> f64 {

@@ -37,6 +37,7 @@ from bisect import bisect_right
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+from ..lib.text import trim
 from ..prng import permute
 from ..prng.prng import MASK, create
 from . import hamilton, percent_mask
@@ -340,6 +341,6 @@ def mask_weights(mask: str, value_count: int) -> list[int]:
 
 def percent_weights(percent_attr: str | None, value_count: int) -> Sequence[int]:
     """``percent=`` as deck weights when it is written, equal weights when it is not."""
-    if percent_attr is not None and percent_attr.strip() != "":
+    if percent_attr is not None and trim(percent_attr) != "":
         return mask_weights(percent_attr, value_count)
     return equal_weights(value_count)

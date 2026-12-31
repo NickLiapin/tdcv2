@@ -22,6 +22,7 @@ use std::rc::Rc;
 use std::thread::JoinHandle;
 
 use crate::engine::{EngineError, EngineResult};
+use crate::format::whitespace::Trimmed;
 use crate::generators::http::{self, Batch, Failed, OnError};
 
 /// Rows per request when `batch=` is absent — see the TypeScript twin for why.
@@ -246,7 +247,7 @@ impl HttpColumn {
 
 /// A positive whole number from `batch=`/`parallel=`, or the default.
 fn parse_count(raw: Option<&String>, fallback: usize) -> usize {
-    raw.map(|s| s.trim())
+    raw.map(|s| s.trimmed())
         .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
         // Digits only, so what does not fit is past every run.
         .map(|s| s.parse::<usize>().unwrap_or(usize::MAX))
@@ -292,7 +293,7 @@ impl HttpSession {
         // in terms of the sequence the reader wrote.
         let secret = match attrs
             .get("secret")
-            .map(|s| s.trim())
+            .map(|s| s.trimmed())
             .filter(|s| !s.is_empty())
         {
             None => None,
@@ -307,7 +308,7 @@ impl HttpSession {
             src: attrs.get("src").cloned().unwrap_or_default(),
             in_name: attrs
                 .get("in")
-                .map(|s| s.trim().to_string())
+                .map(|s| s.trimmed().to_string())
                 .filter(|s| !s.is_empty()),
             seed: http::seed_for(env_seed, sequence),
             secret,
@@ -439,7 +440,7 @@ pub fn input_windows(
         let Some(name) = gen
             .attrs
             .get("in")
-            .map(|s| s.trim())
+            .map(|s| s.trimmed())
             .filter(|s| !s.is_empty())
         else {
             continue;

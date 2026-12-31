@@ -15,6 +15,7 @@
 use std::collections::BTreeMap;
 
 use crate::engine::{invalid, EngineResult};
+use crate::format::whitespace::Trimmed;
 use crate::numbers;
 use crate::prng::{seekable, Sfc32};
 
@@ -164,8 +165,8 @@ pub fn parse(attrs: &BTreeMap<String, String>) -> EngineResult<Spec> {
 
     let decimals = match attrs.get("decimals").map(String::as_str) {
         None => 0,
-        Some(raw) if raw.trim().is_empty() => 0,
-        Some(raw) => match raw.trim().parse::<i32>() {
+        Some(raw) if raw.trimmed().is_empty() => 0,
+        Some(raw) => match raw.trimmed().parse::<i32>() {
             Ok(d) if (0..=10).contains(&d) => d as usize,
             _ => return invalid("timeseries: \"decimals\" must be a whole number from 0 to 10"),
         },
@@ -212,10 +213,10 @@ fn number(attrs: &BTreeMap<String, String>, key: &str, fallback: f64) -> EngineR
     let Some(raw) = attrs.get(key) else {
         return Ok(fallback);
     };
-    if raw.trim().is_empty() {
+    if raw.trimmed().is_empty() {
         return Ok(fallback);
     }
-    match raw.trim().parse::<f64>() {
+    match raw.trimmed().parse::<f64>() {
         Ok(n) if n.is_finite() => Ok(n),
         _ => invalid(&format!(
             "timeseries: \"{key}\" must be a number (got \"{raw}\")"
@@ -228,12 +229,12 @@ fn number_list(attrs: &BTreeMap<String, String>, key: &str) -> EngineResult<Vec<
     let Some(raw) = attrs.get(key) else {
         return Ok(Vec::new());
     };
-    if raw.trim().is_empty() {
+    if raw.trimmed().is_empty() {
         return Ok(Vec::new());
     }
     let mut out = Vec::new();
     for piece in raw.split(',') {
-        match piece.trim().parse::<f64>() {
+        match piece.trimmed().parse::<f64>() {
             Ok(n) if n.is_finite() => out.push(n),
             _ => {
                 return invalid(&format!(

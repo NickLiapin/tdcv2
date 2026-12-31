@@ -84,7 +84,7 @@ public static class FileGen
         }
 
         return WeightedValuesOf(
-            Resolve(attrs.GetValueOrDefault("src", "").Trim(), baseDir, roots), attrs);
+            Resolve(attrs.GetValueOrDefault("src", "").Trimmed(), baseDir, roots), attrs);
     }
 
     /// <summary>
@@ -93,7 +93,7 @@ public static class FileGen
     /// </summary>
     internal static Weighted WeightedValuesOf(string path, IReadOnlyDictionary<string, string> attrs)
     {
-        string weightColumn = attrs["weight"].Trim();
+        string weightColumn = attrs["weight"].Trimmed();
         string column = TrimToNull(attrs.GetValueOrDefault("column"))
             ?? throw new ArgumentException("file generator: CSV column must be provided");
         char delimiter = ParseDelimiter(attrs.GetValueOrDefault("delimiter"));
@@ -175,7 +175,7 @@ public static class FileGen
             ?? throw new ArgumentException(
                 "sequence: row-linked file generator requires a CSV \"column\" attribute");
 
-        string src = attrs.GetValueOrDefault("src", "").Trim();
+        string src = attrs.GetValueOrDefault("src", "").Trimmed();
         string path = Resolve(src, baseDir, roots);
         char delimiter = ParseDelimiter(attrs.GetValueOrDefault("delimiter"));
 
@@ -276,12 +276,12 @@ public static class FileGen
         IReadOnlyList<string>? roots = null)
     {
         string? src = attrs.GetValueOrDefault("src");
-        if (string.IsNullOrWhiteSpace(src))
+        if (Whitespace.IsBlank(src))
         {
             throw new ArgumentException("file generator: \"src\" is required");
         }
 
-        return ValuesOf(Resolve(src.Trim(), baseDir, roots), attrs);
+        return ValuesOf(Resolve(src.Trimmed(), baseDir, roots), attrs);
     }
 
     /// <summary>The values of a file already found: a list, or one column of a table.</summary>
@@ -321,7 +321,7 @@ public static class FileGen
     /// </remarks>
     public static string Resolve(string src, string? baseDir, IReadOnlyList<string>? roots)
     {
-        string text = src.Trim();
+        string text = src.Trimmed();
         // HIGHEST priority first. `roots` arrives low to high — global config, project config,
         // data-path flags — because that is the order the pack loader needs, where a later root
         // shadows an earlier one. A file lookup takes the FIRST readable candidate, so reading the
@@ -336,7 +336,7 @@ public static class FileGen
 
         if (text.StartsWith(DataAlias, StringComparison.Ordinal))
         {
-            string alias = text[DataAlias.Length..].Trim();
+            string alias = text[DataAlias.Length..].Trimmed();
             if (alias.Length == 0)
             {
                 throw new ArgumentException(
@@ -381,7 +381,7 @@ public static class FileGen
     public static IReadOnlyList<string> Attempts(
         string src, string? baseDir, IReadOnlyList<string>? roots)
     {
-        string text = src.Trim();
+        string text = src.Trimmed();
         IReadOnlyList<string> candidates = (roots ?? Array.Empty<string>()).Reverse().ToList();
 
         if (text.StartsWith("file://", StringComparison.Ordinal))
@@ -391,7 +391,7 @@ public static class FileGen
 
         if (text.StartsWith(DataAlias, StringComparison.Ordinal))
         {
-            string alias = text[DataAlias.Length..].Trim();
+            string alias = text[DataAlias.Length..].Trimmed();
             return alias.Length == 0
                 ? Array.Empty<string>()
                 : candidates.Select(root => Normalize(Path.Combine(root, alias))).ToList();
@@ -651,7 +651,7 @@ public static class FileGen
             return value[0];
         }
 
-        string normalized = value.Trim();
+        string normalized = value.Trimmed();
         if (normalized.Length == 0)
         {
             return ',';
@@ -731,7 +731,7 @@ public static class FileGen
     /// <summary>Whether <c>header=</c> says one of the words it can say.</summary>
     internal static bool IsHeaderWord(string value) => HeaderWord(value) is not null;
 
-    private static bool? HeaderWord(string value) => value.Trim().ToLowerInvariant() switch
+    private static bool? HeaderWord(string value) => value.Trimmed().ToLowerInvariant() switch
     {
         "true" or "1" => true,
         "false" or "0" => false,
@@ -740,7 +740,7 @@ public static class FileGen
 
     private static string? TrimToNull(string? value)
     {
-        string? trimmed = value?.Trim();
+        string? trimmed = value?.Trimmed();
         return string.IsNullOrEmpty(trimmed) ? null : trimmed;
     }
 }

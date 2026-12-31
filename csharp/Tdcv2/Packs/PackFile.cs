@@ -52,12 +52,12 @@ internal sealed record PackFile(
         bool utf8 = PlainText.TryDecode(bytes, out string text);
         string[] lines = PlainText.Of(text).Split('\n');
         int at = 0;
-        while (at < lines.Length && lines[at].Trim().Length == 0)
+        while (at < lines.Length && lines[at].Trimmed().Length == 0)
         {
             at++;
         }
 
-        if (at >= lines.Length || lines[at].Trim() != Fence)
+        if (at >= lines.Length || lines[at].Trimmed() != Fence)
         {
             return new PackFile(false, NoHeader, null, Body(lines, 0), utf8);
         }
@@ -66,7 +66,7 @@ internal sealed record PackFile(
         string? stray = null;
         for (int i = at + 1; i < lines.Length; i++)
         {
-            string line = lines[i].Trim();
+            string line = lines[i].Trimmed();
             if (line == Fence)
             {
                 return new PackFile(true, header, stray, Body(lines, i + 1), utf8);
@@ -78,15 +78,15 @@ internal sealed record PackFile(
             }
 
             int colon = line.IndexOf(':', StringComparison.Ordinal);
-            string key = colon < 0 ? "" : line[..colon].Trim().ToLowerInvariant();
-            if (Array.IndexOf(Keys, key) < 0 && !char.IsWhiteSpace(lines[i][0]))
+            string key = colon < 0 ? "" : line[..colon].Trimmed().ToLowerInvariant();
+            if (Array.IndexOf(Keys, key) < 0 && !Whitespace.IsSpace(lines[i][0]))
             {
                 stray ??= line;
             }
 
             if (key.Length > 0)
             {
-                header[key] = line[(colon + 1)..].Trim();
+                header[key] = line[(colon + 1)..].Trimmed();
             }
         }
 
@@ -98,7 +98,7 @@ internal sealed record PackFile(
         var body = new List<string>(Math.Max(0, lines.Count - from));
         for (int i = from; i < lines.Count; i++)
         {
-            string line = lines[i].Trim();
+            string line = lines[i].Trimmed();
             if (line.Length > 0)
             {
                 body.Add(line);

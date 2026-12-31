@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.formatter;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.parser.PairedData;
 import io.github.nickliapin.tdc.parser.generated.TDCLexer;
 import io.github.nickliapin.tdc.parser.generated.TDCParser;
@@ -94,7 +95,7 @@ public final class TdcFormatter {
     for (Token token : tokens.getTokens()) {
       if (token.getType() == TDCLexer.COMMENT) {
         context.comments.add(
-            new Comment(token.getStartIndex(), token.getText() == null ? "" : token.getText().trim()));
+            new Comment(token.getStartIndex(), token.getText() == null ? "" : Whitespace.trim(token.getText())));
       }
     }
 
@@ -257,7 +258,7 @@ public final class TdcFormatter {
 
     List<Row> rows = new ArrayList<>();
     for (String raw : content.getText().split(",", -1)) {
-      String row = raw.trim();
+      String row = Whitespace.trim(raw);
       if (row.isEmpty()) {
         continue;
       }
@@ -268,15 +269,15 @@ public final class TdcFormatter {
       }
       List<String> keys = new ArrayList<>();
       for (String part : row.substring(0, colon).split("\\|", -1)) {
-        if (!part.trim().isEmpty()) {
-          keys.add(part.trim());
+        if (!Whitespace.trim(part).isEmpty()) {
+          keys.add(Whitespace.trim(part));
         }
       }
       if (keys.isEmpty()) {
         rows.add(new Row(row, null));
         continue;
       }
-      rows.add(new Row(String.join("|", keys), row.substring(colon + 1).trim()));
+      rows.add(new Row(String.join("|", keys), Whitespace.trim(row.substring(colon + 1))));
     }
     return rows;
   }

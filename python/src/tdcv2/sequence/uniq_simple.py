@@ -15,13 +15,11 @@ byte.
 
 from __future__ import annotations
 
-import re
-
 from ..generators import advanced_regex as advanced_gen
 from ..generators import file as file_gen
 from ..generators import regex as regex_gen
 from ..lib.int64 import is_int64
-from ..lib.text import split_list
+from ..lib.text import pattern, split_list, trim
 from ..prng import rand
 
 
@@ -33,7 +31,7 @@ class UniqSimpleError(RuntimeError):
     """
 
 
-_INT_RANGE = re.compile(r"^\s*(-?[0-9]+)\s*\.\.\s*(-?[0-9]+)\s*$")
+_INT_RANGE = pattern(r"^\s*(-?[0-9]+)\s*\.\.\s*(-?[0-9]+)\s*$")
 
 # The two template paths that are generators rather than lists — resolved before the
 # pack registry everywhere, so they can never enumerate.
@@ -254,9 +252,9 @@ def unsupported(gen) -> str | None:
         return None
     if kind == "number":
         return None if _plain_int_range(gen) is not None else unsupported_reason(gen)
-    if kind == "text" and not gen.attrs.get("percent", "").strip():
+    if kind == "text" and not trim(gen.attrs.get("percent", "")):
         return None
-    if kind == "file" and not gen.attrs.get("row", "").strip():
+    if kind == "file" and not trim(gen.attrs.get("row", "")):
         return None
     return unsupported_reason(gen)
 
@@ -282,7 +280,7 @@ def unsupported_reason(gen) -> str:
 
 def _plain_int_range(gen) -> tuple[int, int] | None:
     for blocked in ("distribution", "decimals", "include", "exclude", "first_zero"):
-        if gen.attrs.get(blocked, "").strip():
+        if trim(gen.attrs.get(blocked, "")):
             return None
     m = _INT_RANGE.match(gen.attrs.get("value", ""))
     if not m:
@@ -294,7 +292,7 @@ def _plain_int_range(gen) -> tuple[int, int] | None:
 
 def _pool_of(name: str, gen, run) -> tuple[list[str], list[float]]:
     """The distinct values a gen can produce, with weights; duplicates merge."""
-    if gen.type == "text" and not gen.attrs.get("percent", "").strip():
+    if gen.type == "text" and not trim(gen.attrs.get("percent", "")):
         values = split_list(gen.attrs.get("value", ""))
         return _merge_duplicates(values, None)
     if gen.type == "template":
@@ -306,7 +304,7 @@ def _pool_of(name: str, gen, run) -> tuple[list[str], list[float]]:
             )
         # `local=` on the <gen> picks the pack here too -- a unique draw over a German
         # surname list must enumerate the German file, not the English one.
-        entry = run.packs.load(path, gen.attrs.get("local") or run.config.locale)
+        entry = run.packs.load(path, gen.attrs.get("local", run.config.locale))
         if entry.is_generator or not entry.values:
             raise UniqSimpleError(
                 f'uniq: sequence "{name}" — template "{path}" does not resolve to a value '
@@ -314,7 +312,7 @@ def _pool_of(name: str, gen, run) -> tuple[list[str], list[float]]:
             )
         weights = list(entry.percents) if entry.weighted and entry.percents else None
         return _merge_duplicates(list(entry.values), weights)
-    if gen.type == "file" and not gen.attrs.get("row", "").strip():
+    if gen.type == "file" and not trim(gen.attrs.get("row", "")):
         weighted = file_gen.load_weighted(gen.attrs, run.base_dir, run.packs.data_roots)
         if weighted is not None:
             return _merge_duplicates(list(weighted.values), list(weighted.percents))

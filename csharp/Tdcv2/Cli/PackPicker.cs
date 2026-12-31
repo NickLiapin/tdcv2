@@ -589,7 +589,7 @@ public static class PackPicker
 
             case "search":
             {
-                string q = state.Query.Trim().ToLowerInvariant();
+                string q = state.Query.Trimmed().ToLowerInvariant();
                 if (q.Length == 0)
                 {
                     return new List<Item>();

@@ -85,7 +85,7 @@ class Addresses:
         run: the config never wrote it, so the refusal names the template it came from."""
         address = self._known[number]
         if address not in template_paths.BUILTIN:
-            locale = self._gen.attrs.get("local") or self._locale
+            locale = self._gen.attrs.get("local", self._locale)
             if not self._packs.exists(address, locale):
                 raise memory.EngineError(
                     f'sequence: template value "{self._template}" resolved to unknown address '

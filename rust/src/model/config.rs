@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::format::whitespace;
 use crate::parser::ast::Element;
 
 /// A single `<gen>`: its type plus every attribute, unparsed.
@@ -410,7 +411,7 @@ impl Config {
 
     /// Whether rows are computed one after another, so `prev()` has a row to read.
     pub fn in_order(&self) -> bool {
-        self.mode.as_deref().map(str::trim) == Some("sequential")
+        self.mode.as_deref().map(whitespace::trim) == Some("sequential")
     }
 
     /// The locale actually in force, which is `en` when nothing named one.

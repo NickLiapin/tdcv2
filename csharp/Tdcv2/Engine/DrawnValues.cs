@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using Tdcv2.Generators;
 using Tdcv2.Model;
 
@@ -73,7 +74,7 @@ internal static class DrawnValues
     /// </remarks>
     private static bool PrintsAnother(Gen gen)
     {
-        if (gen.Type == "http" || !string.IsNullOrWhiteSpace(gen.Attr("repeat")))
+        if (gen.Type == "http" || !Whitespace.IsBlank(gen.Attr("repeat")))
         {
             return false;
         }

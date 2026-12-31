@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 
 use crate::engine::{invalid, EngineResult};
 use crate::format::plain_text::{read_utf8, Unread};
+use crate::format::whitespace::Trimmed;
 use crate::json::{self, Value};
 
 pub const PROJECT_CONFIG_NAME: &str = "tdcv2.config.json";
@@ -65,12 +66,12 @@ pub fn global_config_path() -> Option<PathBuf> {
     let home = std::env::var("HOME")
         .ok()
         .or_else(|| std::env::var("USERPROFILE").ok())
-        .filter(|h| !h.trim().is_empty())?;
+        .filter(|h| !h.trimmed().is_empty())?;
 
     if cfg!(windows) {
         let base = std::env::var("APPDATA")
             .ok()
-            .filter(|a| !a.trim().is_empty())
+            .filter(|a| !a.trimmed().is_empty())
             .map_or_else(
                 || Path::new(&home).join("AppData").join("Roaming"),
                 PathBuf::from,
@@ -80,7 +81,7 @@ pub fn global_config_path() -> Option<PathBuf> {
 
     let base = std::env::var("XDG_CONFIG_HOME")
         .ok()
-        .filter(|x| !x.trim().is_empty())
+        .filter(|x| !x.trimmed().is_empty())
         .map_or_else(|| Path::new(&home).join(".config"), PathBuf::from);
     Some(base.join("tdcv2").join("config.json"))
 }
@@ -122,7 +123,7 @@ fn merge(into: &mut Resolved, path: &Path) -> EngineResult<()> {
         Some(Value::Array(entries)) => {
             for entry in entries {
                 match entry.as_str() {
-                    Some(text) if !text.trim().is_empty() => {
+                    Some(text) if !text.trimmed().is_empty() => {
                         into.data_paths.push(absolute(base, text));
                     }
                     _ => {
@@ -348,7 +349,9 @@ fn put(document: &mut Vec<(String, Value)>, key: &str, value: Value) {
 fn string_field(root: &Value, key: &str, shown: &str) -> EngineResult<Option<String>> {
     match root.get(key) {
         None => Ok(None),
-        Some(Value::String(text)) if !text.trim().is_empty() => Ok(Some(text.trim().to_string())),
+        Some(Value::String(text)) if !text.trimmed().is_empty() => {
+            Ok(Some(text.trimmed().to_string()))
+        }
         Some(_) => invalid(&format!(
             "config \"{shown}\": \"{key}\" must be a non-empty string"
         )),
@@ -361,7 +364,7 @@ fn string_field(root: &Value, key: &str, shown: &str) -> EngineResult<Option<Str
 /// not exist yet still has to compare equal to the same root written another
 /// way, or `pack install` would add a duplicate entry every time it ran.
 pub fn absolute(base: &Path, text: &str) -> String {
-    let text = text.trim();
+    let text = text.trimmed();
     let path = Path::new(text);
     let joined = if path.is_absolute() {
         path.to_path_buf()

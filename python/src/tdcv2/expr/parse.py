@@ -18,6 +18,7 @@ from dataclasses import dataclass
 
 from ..lib import text
 from ..lib.int64 import is_int64
+from ..lib.text import trim
 
 #: What the parser says when an expression is complete and the input is not — `A B`,
 #: `A , B`, `A ;`. Agreed beside the only place that writes it, so the validator can
@@ -265,7 +266,7 @@ def parse(source: str) -> Node:
     ceiling."""
     if _nesting_of(source) > _MAX_EXPR_NESTING:
         raise ValueError(f"nests deeper than {_MAX_EXPR_NESTING} levels")
-    if not source.strip():
+    if not trim(source):
         # Nothing at all is not one expression either. The reference's parser reads an empty
         # condition as a list of none, and says of it what it says of `A B`.
         raise ValueError(NOT_ONE_EXPRESSION)

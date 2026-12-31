@@ -465,7 +465,7 @@ function checkEnvLocaleHasDates(
   envLocale: string,
   diagnostics: Diagnostic[],
 ): void {
-  if (envLocale === '' || isKnownDateLocale(envLocale)) return;
+  if (isKnownDateLocale(envLocale)) return;
   if (attrMap['local'] !== undefined) return; // its own local= is TDC153's business
   if (!formatReadsTheLocale(attrMap['format'])) return;
   const fault = dateLocaleFault(envLocale);

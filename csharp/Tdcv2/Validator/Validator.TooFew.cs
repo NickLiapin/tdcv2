@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System.Globalization;
 using Tdcv2.Date;
 using Tdcv2.Engine;
@@ -70,7 +71,7 @@ public sealed partial class Validator
         if (type == "text")
         {
             string list = attrs.GetValueOrDefault("value") ?? "";
-            return string.IsNullOrWhiteSpace(list) ? null : list.Split(',').Length;
+            return Whitespace.IsBlank(list) ? null : list.Split(',').Length;
         }
 
         if (type != "date")

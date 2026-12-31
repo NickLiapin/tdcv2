@@ -230,7 +230,7 @@ public final class Interpolate {
               }
               return Optional.of(
                   Pattern.compile(
-                      Pattern.quote(shape.group(1)) + "(.+?)" + Pattern.quote(shape.group(2))));
+                      Pattern.quote(shape.group(1)) + "([^\\n\\r\\u2028\\u2029]+?)" + Pattern.quote(shape.group(2))));
             })
         .orElse(null);
   }

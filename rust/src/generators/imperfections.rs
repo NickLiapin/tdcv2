@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 
 use super::accumulate;
 use crate::engine::{invalid, EngineResult};
+use crate::format::whitespace::Trimmed;
 use crate::prng::Sfc32;
 
 const DEFAULT_FACTOR: f64 = 10.0;
@@ -50,12 +51,12 @@ pub fn parse_missing(attrs: &BTreeMap<String, String>) -> EngineResult<Option<Mi
     let Some(raw) = attrs.get("missing") else {
         return Ok(None);
     };
-    if raw.trim().is_empty() {
+    if raw.trimmed().is_empty() {
         return Ok(None);
     }
     let when = attrs
         .get("missing_when")
-        .map(|w| w.trim())
+        .map(|w| w.trimmed())
         .filter(|w| !w.is_empty())
         .map(str::to_string);
     Ok(Some(Missing {
@@ -69,15 +70,15 @@ pub fn parse_anomaly(attrs: &BTreeMap<String, String>) -> EngineResult<Option<An
     let Some(raw) = attrs.get("anomaly") else {
         return Ok(None);
     };
-    if raw.trim().is_empty() {
+    if raw.trimmed().is_empty() {
         return Ok(None);
     }
     let p = probability(raw, "anomaly")?;
 
     let factor = match attrs.get("anomaly_factor") {
         None => DEFAULT_FACTOR,
-        Some(raw) if raw.trim().is_empty() => DEFAULT_FACTOR,
-        Some(raw) => match raw.trim().parse::<f64>() {
+        Some(raw) if raw.trimmed().is_empty() => DEFAULT_FACTOR,
+        Some(raw) => match raw.trimmed().parse::<f64>() {
             Ok(n) if n.is_finite() => n,
             _ => {
                 return invalid(&format!(
@@ -276,7 +277,7 @@ fn keep_shape(original: &str, factor: f64) -> Option<String> {
 }
 
 fn probability(raw: &str, label: &str) -> EngineResult<f64> {
-    match raw.trim().parse::<f64>() {
+    match raw.trimmed().parse::<f64>() {
         Ok(p) if p.is_finite() && (0.0..=1.0).contains(&p) => Ok(p),
         _ => invalid(&format!(
             "{label}: probability \"{raw}\" must be a number in [0, 1]"

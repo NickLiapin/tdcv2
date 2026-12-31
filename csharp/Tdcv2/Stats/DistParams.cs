@@ -43,7 +43,7 @@ public static class DistParams
     public static IReadOnlyList<string> ExpressionParams(IReadOnlyDictionary<string, string> attrs)
         => Params
             .Where(name => attrs.TryGetValue(name, out string? raw)
-                && raw.Trim().Length > 0
+                && raw.Trimmed().Length > 0
                 // `1e400` is a number too, one the distribution refuses for its size.
                 && double.IsNaN(Numbers.Plain(raw)))
             .ToArray();
@@ -55,7 +55,7 @@ public static class DistParams
     /// after it, and a <c>parent=</c> filter would quietly rewrite the rest of the column.
     /// </remarks>
     public static int Draws(IReadOnlyDictionary<string, string> attrs) =>
-        TwoDraw.Contains((attrs.GetValueOrDefault("distribution") ?? "").Trim().ToLowerInvariant())
+        TwoDraw.Contains((attrs.GetValueOrDefault("distribution") ?? "").Trimmed().ToLowerInvariant())
             ? 2
             : 1;
 
@@ -95,7 +95,7 @@ public static class DistParams
                 string cell = Peek(reference);
                 if (reference != "_count" && hasColumn(reference))
                 {
-                    if (cell.Trim().Length == 0)
+                    if (cell.Trimmed().Length == 0)
                     {
                         sawEmpty = true;
                     }
@@ -119,7 +119,7 @@ public static class DistParams
                 // A bare column reference resolves to the cell's TEXT — `mean="M"` where M holds
                 // "100". Arithmetic would have produced a number, but naming a column and nothing
                 // else is the simplest way to write this and must work too.
-                string s when IsPlainNumber(s) => s.Trim(),
+                string s when IsPlainNumber(s) => s.Trimmed(),
                 _ => null,
             };
 

@@ -9,6 +9,8 @@
 //! Only parsing lives here. What a type becomes on disk belongs to the writer,
 //! so a second format could reuse this without inheriting Parquet's opinions.
 
+use crate::format::whitespace::Trimmed;
+
 /// Everything a column may be declared as.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -95,9 +97,9 @@ impl ColumnType {
     /// There is no nullable list, because an empty cell is an empty list and
     /// there is no way to say "no list at all".
     pub fn parse_output(raw: &str) -> Result<ColumnType, TypeError> {
-        let text = raw.trim();
+        let text = raw.trimmed();
         if let Some(inner) = text.strip_prefix("{}") {
-            let inner = inner.trim();
+            let inner = inner.trimmed();
             if inner.is_empty() {
                 return fail("map type needs a value type, e.g. {}int64");
             }
@@ -118,7 +120,7 @@ impl ColumnType {
             return ColumnType::parse(text);
         };
 
-        let inner = inner.trim();
+        let inner = inner.trimmed();
         if inner.is_empty() {
             return fail("list type needs an element type, e.g. []int64");
         }
@@ -141,19 +143,19 @@ impl ColumnType {
     /// Parse a scalar `type="…"`.
     pub fn parse(raw: &str) -> Result<ColumnType, TypeError> {
         let mut segments = raw.split('|');
-        let head = segments.next().unwrap_or("").trim();
+        let head = segments.next().unwrap_or("").trimmed();
         if head.is_empty() {
             return fail("column type must not be empty");
         }
 
         let mut nullable = false;
         for segment in segments {
-            if segment.trim().to_lowercase() == "null" {
+            if segment.trimmed().to_lowercase() == "null" {
                 nullable = true;
             } else {
                 return fail(format!(
                     "unknown type modifier \"{}\" (only \"null\" is supported)",
-                    segment.trim()
+                    segment.trimmed()
                 ));
             }
         }
@@ -187,18 +189,18 @@ impl ColumnType {
             ));
         }
 
-        let precision = parts[0].trim().parse::<i32>().unwrap_or(i32::MIN);
-        let scale = parts[1].trim().parse::<i32>().unwrap_or(i32::MIN);
+        let precision = parts[0].trimmed().parse::<i32>().unwrap_or(i32::MIN);
+        let scale = parts[1].trimmed().parse::<i32>().unwrap_or(i32::MIN);
         if !(1..=MAX_DECIMAL_PRECISION).contains(&precision) {
             return fail(format!(
                 "decimal precision must be an integer 1..{MAX_DECIMAL_PRECISION}, got \"{}\"",
-                parts[0].trim()
+                parts[0].trimmed()
             ));
         }
         if scale < 0 || scale > precision {
             return fail(format!(
                 "decimal scale must be an integer 0..precision ({precision}), got \"{}\"",
-                parts[1].trim()
+                parts[1].trimmed()
             ));
         }
 
@@ -228,7 +230,7 @@ fn split_head(head: &str) -> Result<(&str, Option<&str>), TypeError> {
             if inner.contains(')') {
                 return fail(format!("unknown column type \"{head}\""));
             }
-            (head[..open].trim_end(), Some(inner))
+            (head[..open].trimmed(), Some(inner))
         }
     };
     if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {

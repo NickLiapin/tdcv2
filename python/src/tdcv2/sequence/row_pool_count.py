@@ -16,6 +16,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from ..lib.text import trim
+
 # The most members one row's pool may hold. Only that row's table is in memory at a time.
 ROW_POOL_MAX_MEMBERS = 10_000
 
@@ -42,7 +44,7 @@ def parse_row_pool_count(raw: str | None) -> RowPoolCount | None:
     that is not a number and not a name. Whether a name is a column declared above is the
     validator's question, not this one's.
     """
-    text = (raw or "").strip()
+    text = trim(raw or "")
     if _WHOLE.fullmatch(text):
         n = int(text)
         return RowPoolCount("fixed", n=n) if n <= ROW_POOL_MAX_MEMBERS else None

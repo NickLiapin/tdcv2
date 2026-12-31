@@ -10,6 +10,7 @@
 
 use crate::engine::{invalid, EngineError, EngineResult, RowSource};
 use crate::format::interpolate::{self, Lookup};
+use crate::format::whitespace;
 use crate::generators::repeat;
 use crate::model::{AssertSpec, Config};
 use crate::output::blank_cells::BlankCells;
@@ -309,7 +310,7 @@ fn build_plan(config: &Config) -> EngineResult<Plan> {
             let Some(name) = part
                 .name
                 .as_deref()
-                .map(str::trim)
+                .map(whitespace::trim)
                 .filter(|n| !n.is_empty())
             else {
                 continue; // decorative text, not a column

@@ -9,12 +9,14 @@ use std::sync::Arc;
 
 use super::header_fault::{header_fault, weighted_flag};
 use super::pack_body::PackBody;
-use super::pack_file::{trim, PackFile};
+use super::pack_file::PackFile;
 use super::pack_layer::{PackLayer, Placed};
 use super::Entry;
 use crate::distribution::deck::decimal_weights;
 use crate::engine::EngineError;
 use crate::format::plain_text::{read_utf8, Unread};
+use crate::format::whitespace::trim;
+use crate::format::whitespace::Trimmed;
 use crate::generators::file;
 use crate::numbers::plain_number;
 
@@ -121,13 +123,13 @@ fn external(address: &str, path: &str, read: &PackFile) -> Result<Entry, String>
     };
     match read
         .key("weight")
-        .filter(|weight| !weight.trim().is_empty())
+        .filter(|weight| !weight.trimmed().is_empty())
     {
         None => {
             entry.values = Arc::new(file::values_of(&content, &attrs, &source).map_err(explain)?);
         }
         Some(weight) => {
-            attrs.insert("weight".to_string(), weight.trim().to_string());
+            attrs.insert("weight".to_string(), weight.trimmed().to_string());
             let table = file::weighted_values_of(&content, &attrs, &source).map_err(explain)?;
             entry.values = Arc::new(table.values);
             entry.percents = Some(table.percents);

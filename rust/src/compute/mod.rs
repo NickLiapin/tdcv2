@@ -27,6 +27,7 @@ use std::collections::BTreeMap;
 
 use value::{as_int, as_str, err, ComputeError, ComputeResult, Value};
 
+use crate::format::whitespace::Trimmed;
 use crate::format::{mask, transforms, whitespace};
 use crate::parser::ast::{Element, Kind};
 
@@ -154,7 +155,7 @@ fn eval(el: &Element, scope: &Scope) -> ComputeResult<Value> {
     match el.name.as_str() {
         // literals
         "int" => {
-            let raw = attr("v").unwrap_or("");
+            let raw = attr("v").unwrap_or("").trimmed();
             if !value::is_integer_text(raw) {
                 return err(format!("<int>: \"{raw}\" is not an integer"));
             }
@@ -165,7 +166,7 @@ fn eval(el: &Element, scope: &Scope) -> ComputeResult<Value> {
             if let Some(raw) = attr("v") {
                 let mut literal = Vec::new();
                 for part in raw.split(',') {
-                    let p = part.trim();
+                    let p = part.trimmed();
                     if p.is_empty() {
                         continue;
                     }
@@ -533,10 +534,10 @@ fn int_attr(n: &Element, name: &str, fallback: i32) -> ComputeResult<i32> {
     let Some(raw) = n.attr_value(name) else {
         return Ok(fallback);
     };
-    if raw.trim().is_empty() {
+    if raw.trimmed().is_empty() {
         return Ok(fallback);
     }
-    match raw.trim().parse::<i32>() {
+    match raw.trimmed().parse::<i32>() {
         Ok(v) => Ok(v),
         Err(_) => err(format!("<{}>: \"{name}\" must be a whole number", n.name)),
     }

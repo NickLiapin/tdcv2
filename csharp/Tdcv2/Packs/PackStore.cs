@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -163,7 +164,7 @@ public static class PackStore
         foreach (JsonElement item in rawPaths.EnumerateArray())
         {
             string value = item.ValueKind == JsonValueKind.String
-                           && !string.IsNullOrWhiteSpace(item.GetString())
+                           && !Whitespace.IsBlank(item.GetString())
                 ? item.GetString()!
                 : throw new PackRegistry.PackException(
                     $"pack store record \"{path}\": bundles[{i}].paths[{j}] "
@@ -196,7 +197,7 @@ public static class PackStore
     private static string? Text(JsonElement raw, string name) =>
         raw.TryGetProperty(name, out JsonElement value)
         && value.ValueKind == JsonValueKind.String
-        && !string.IsNullOrWhiteSpace(value.GetString())
+        && !Whitespace.IsBlank(value.GetString())
             ? value.GetString()
             : null;
 

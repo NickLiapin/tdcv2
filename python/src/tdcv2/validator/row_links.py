@@ -14,6 +14,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 
 from ..generators.file import csv_reading
+from ..lib.text import trim
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,7 +28,7 @@ class Member:
     attrs: dict[str, str]
 
     def text(self, name: str) -> str:
-        return (self.attrs.get(name) or "").strip()
+        return trim(self.attrs.get(name) or "")
 
 
 @dataclass(frozen=True, slots=True)

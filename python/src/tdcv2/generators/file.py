@@ -88,9 +88,9 @@ def load(
 ) -> list[str]:
     """The file's values in file order — what ``order="sequential"`` reads."""
     src = attrs.get("src")
-    if src is None or not src.strip():
+    if src is None or not trim(src):
         raise ValueError('file generator: "src" is required')
-    path = resolve(src.strip(), base_dir, roots)
+    path = resolve(trim(src), base_dir, roots)
     return values_of(path, attrs)
 
 
@@ -116,13 +116,13 @@ def load_weighted(
     if column is None:
         raise ValueError(f'file generator: weight="{weight_column}" needs a "column" to weight')
 
-    return weighted_values_of(resolve(attrs["src"].strip(), base_dir, roots), attrs)
+    return weighted_values_of(resolve(trim(attrs["src"]), base_dir, roots), attrs)
 
 
 def weighted_values_of(path: Path, attrs: dict[str, str]) -> Weighted:
     """The values and shares of a table already found: what ``weight=`` reads, and what a pack whose
     header names ``file:``, ``column:`` and ``weight:`` reads."""
-    weight_column = attrs["weight"].strip()
+    weight_column = trim(attrs["weight"])
     column = _trim_to_none(attrs.get("column"))
     if column is None:
         raise ValueError("file generator: CSV column must be provided")
@@ -169,7 +169,7 @@ def load_rows(
     column = _trim_to_none(attrs.get("column"))
     if column is None:
         raise ValueError('sequence: row-linked file generator requires a CSV "column" attribute')
-    src = (attrs.get("src") or "").strip()
+    src = trim(attrs.get("src") or "")
     path = resolve(src, base_dir, roots)
     delimiter = parse_delimiter(attrs.get("delimiter"))
 
@@ -250,7 +250,7 @@ def resolve(src: str, base_dir: Path | None, roots: list[Path] | None = None) ->
     differs. With no data folder configured at all the alias cannot mean anything, and saying so is
     better than reporting a missing file.
     """
-    text = src.strip()
+    text = trim(src)
     # HIGHEST priority first. ``roots`` arrives low to high — global config, project config,
     # ``--data-path`` flags — because that is the order the pack loader needs, where a later root
     # shadows an earlier one. A file lookup takes the FIRST readable candidate, so reading the list
@@ -262,7 +262,7 @@ def resolve(src: str, base_dir: Path | None, roots: list[Path] | None = None) ->
         return Path(url2pathname(urlparse(text).path))
 
     if text.startswith(DATA_ALIAS):
-        alias = text[len(DATA_ALIAS) :].strip()
+        alias = trim(text[len(DATA_ALIAS) :])
         if not alias:
             raise ValueError("file generator: @data source path must not be empty")
         if not candidates:
@@ -289,12 +289,12 @@ def attempts(src: str, base_dir: Path | None, roots: list[Path] | None = None) -
     an answer. A reader whose `--data-path` was not picked up cannot tell the two apart until
     the message names what was searched.
     """
-    text = src.strip()
+    text = trim(src)
     candidates = list(reversed(roots or []))
     if text.startswith("file://"):
         return [Path(url2pathname(urlparse(text).path))]
     if text.startswith(DATA_ALIAS):
-        alias = text[len(DATA_ALIAS) :].strip()
+        alias = trim(text[len(DATA_ALIAS) :])
         return [root / alias for root in candidates] if alias else []
     path = Path(text)
     if path.is_absolute():
@@ -380,7 +380,7 @@ def parse_delimiter(value: str | None) -> str:
     # trimming a real tab would leave nothing and fall back to a comma.
     if len(value) == 1 and ord(value) <= 0xFFFF:
         return value
-    normalized = value.strip()
+    normalized = trim(value)
     if not normalized:
         return ","
     aliases = {"comma": ",", "semicolon": ";", "tab": "\t", "\\t": "\t", "pipe": "|"}
@@ -520,7 +520,7 @@ _HEADER_WORDS = {"true": True, "1": True, "false": False, "0": False}
 
 def is_header_word(value: str) -> bool:
     """Whether ``header=`` says one of the words it can say."""
-    return value.strip().lower() in _HEADER_WORDS
+    return trim(value).lower() in _HEADER_WORDS
 
 
 def _parse_header_flag(value: str | None) -> bool:
@@ -528,11 +528,11 @@ def _parse_header_flag(value: str | None) -> bool:
         return False
     if not is_header_word(value):
         raise ValueError("file generator: header must be true or false")
-    return _HEADER_WORDS[value.strip().lower()]
+    return _HEADER_WORDS[trim(value).lower()]
 
 
 def _trim_to_none(value: str | None) -> str | None:
     if value is None:
         return None
-    trimmed = value.strip()
+    trimmed = trim(value)
     return trimmed or None

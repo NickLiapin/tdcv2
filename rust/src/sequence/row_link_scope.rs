@@ -8,6 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::format::whitespace::Trimmed;
 use crate::model::config::{Case, CasePart, Gen, Item, Mix, SequenceSpec, Source, Switch};
 
 /// The mark of a link counted over its group. Kept among the attributes, under a name no config
@@ -48,7 +49,7 @@ pub(crate) fn mark_group_links(specs: &mut [SequenceSpec]) {
 
 /// The key of a linked file generator.
 fn link_of(gen: &Gen) -> Option<String> {
-    let key = gen.attrs.get("row").map(|key| key.trim())?;
+    let key = gen.attrs.get("row").map(|key| key.trimmed())?;
     (gen.gen_type == "file" && !key.is_empty()).then(|| key.to_string())
 }
 
@@ -57,7 +58,7 @@ fn link_of(gen: &Gen) -> Option<String> {
 /// The columns of one `parent=` stand on the same rows whichever sequence they are in; a branch's
 /// rows are its own.
 fn each_gen(spec: &mut SequenceSpec, see: &mut dyn FnMut(&mut Gen, &str)) {
-    let shared = spec.parent.as_deref().unwrap_or("").trim().to_string();
+    let shared = spec.parent.as_deref().unwrap_or("").trimmed().to_string();
     let own = format!("{}/", spec.name);
     match &mut spec.source {
         Source::Gen(gen) => see(gen, &shared),

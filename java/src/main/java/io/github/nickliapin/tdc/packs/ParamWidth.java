@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.packs;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -32,10 +33,10 @@ import java.util.regex.Pattern;
 public final class ParamWidth {
 
   private static final Pattern SEQUENCE_BLOCK =
-      Pattern.compile("<sequence\\s+[^>]*name\\s*=\\s*([\"'])((?:(?!\\1).)+)\\1[^>]*>(.*?)</sequence>",
+      Pattern.compile("<sequence" + Whitespace.CLASS + "+[^>]*name" + Whitespace.CLASS + "*=" + Whitespace.CLASS + "*([\"'])((?:(?!\\1).)+)\\1[^>]*>(.*?)</sequence>",
           Pattern.DOTALL);
   private static final Pattern GEN_TAG = Pattern.compile("<gen\\b([^>]*)/?>");
-  private static final Pattern ATTR = Pattern.compile("(\\w+)\\s*=\\s*([\"'])((?:(?!\\2).)*)\\2");
+  private static final Pattern ATTR = Pattern.compile("(\\w+)" + Whitespace.CLASS + "*=" + Whitespace.CLASS + "*([\"'])((?:(?!\\2).)*)\\2");
   private static final Pattern CONTAINER = Pattern.compile("<(compute|mix|switch|case)\\b");
   /** One class or escape repeated an exact number of times: {@code [0-9]{6}}, {@code \\d{4}}. */
   private static final Pattern FIXED_REGEX =

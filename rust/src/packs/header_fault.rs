@@ -4,9 +4,10 @@
 //! Such a line used to pass without a word, and the pack ran as if it had not been written: a
 //! misspelt `wieght:` drew a uniform list, and `weighted: yes` drew the counts with the values.
 
-use super::pack_file::{trim, PackFile, KEYS};
+use super::pack_file::{PackFile, KEYS};
 use crate::errors::closest_match;
 use crate::format::plain_text::not_utf8;
+use crate::format::whitespace::trim;
 
 /// What a key works on. Without one of these it does nothing.
 const WORKS_ON: [(&str, &[&str]); 5] = [

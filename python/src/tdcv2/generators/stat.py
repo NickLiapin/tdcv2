@@ -21,6 +21,7 @@ from __future__ import annotations
 import math
 
 from ..lib import numbers
+from ..lib.text import trim
 from ..math import tdc_math
 from . import accumulate as accumulate_gen
 
@@ -37,13 +38,13 @@ def read_op(attrs: dict[str, str]) -> str | None:
     The engine path uses this one: by the time a value is drawn the validator has already refused
     a misspelled op, so throwing here would turn a reported problem into a crash.
     """
-    raw = (attrs.get("op") or "").strip()
+    raw = trim(attrs.get("op") or "")
     return raw if raw in OPS else None
 
 
 def parse_op(attrs: dict[str, str]) -> str | None:
     """The same, but strict — the validator's copy, which turns a bad op into a diagnostic."""
-    raw = (attrs.get("op") or "").strip()
+    raw = trim(attrs.get("op") or "")
     if raw == "":
         return None
     if raw not in OPS:
@@ -53,7 +54,7 @@ def parse_op(attrs: dict[str, str]) -> str | None:
 
 def parse_decimals(attrs: dict[str, str]) -> int | None:
     """``decimals=``, or None when the answer is printed at full precision."""
-    raw = (attrs.get("decimals") or "").strip()
+    raw = trim(attrs.get("decimals") or "")
     if raw == "":
         return None
     try:
@@ -71,7 +72,7 @@ def statistic(values: list[str | None], op: str, decimals: int | None) -> str:
     A cell the parent filter emptied does not take part — the same rule ``apply_column`` follows,
     so a filtered column has one meaning across the three features rather than three.
     """
-    present = [v for v in values if v is not None and v.strip() != ""]
+    present = [v for v in values if v is not None and trim(v) != ""]
     if op == "count":
         return str(len(present))
     if not present:
@@ -146,7 +147,7 @@ def refuse_non_numeric(name: str, of: str, op: str, values: list[str | None]) ->
     if op == "count":
         return
     for value in values:
-        if value is None or value.strip() == "":
+        if value is None or trim(value) == "":
             continue
         if not accumulate_gen.is_number_text(value):
             raise StatError(

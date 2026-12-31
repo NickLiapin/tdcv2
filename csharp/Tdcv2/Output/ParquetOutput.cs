@@ -72,7 +72,7 @@ public static class ParquetOutput
         {
             foreach (DataPart part in line.Parts)
             {
-                string? name = part.Name?.Trim();
+                string? name = part.Name?.Trimmed();
                 if (string.IsNullOrEmpty(name))
                 {
                     continue; // decorative text, not a column

@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from ..human_bytes import human_bytes
+from ..lib.text import trim
 
 if TYPE_CHECKING:
     from ..packs.registry import Bundle
@@ -731,7 +732,7 @@ class _Picker:
             return out
 
         if screen == "search":
-            q = self.query.strip().lower()
+            q = trim(self.query).lower()
             if not q:
                 return []
             out = []

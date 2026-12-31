@@ -19,6 +19,7 @@ from ..expr.moment import moment_of
 from ..expr.parse import Binary, Member, Name, Node, Num, Str, Unary
 from ..generators import imperfections
 from ..lib import numbers
+from ..lib.text import trim
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +64,7 @@ def dates_of(name: str, parts: list[dict[str, str]], locale: str) -> list[Named]
     """The names one ``<sequence>`` is read by: its own, and one for each field."""
 
     def field_of(attrs: dict[str, str]) -> str:
-        return (attrs.get("name") or "").strip()
+        return trim(attrs.get("name") or "")
 
     # Several parts are written one after another, and what they make is a text.
     own = [attrs for attrs in parts if not field_of(attrs)]
@@ -85,11 +86,11 @@ def prints_no_number(attrs: dict[str, str]) -> bool:
     ``of=`` refuses ``anomaly=`` for its own reason.
     """
     if attrs.get("type") == "date":
-        drawn = not (attrs.get("of") or "").strip()
+        drawn = not trim(attrs.get("of") or "")
     else:
         drawn = attrs.get("type") == "template" and attrs.get("value") in _DATE_TEMPLATES
     fmt = attrs.get("format", "L")
-    if not drawn or not fmt.strip():
+    if not drawn or not trim(fmt):
         return False
     try:
         return imperfections.spikeable(formatter.format_date_time(_SAMPLE, fmt, "en")) is None
@@ -99,13 +100,11 @@ def prints_no_number(attrs: dict[str, str]) -> bool:
 
 def printed_date(attrs: dict[str, str], env_locale: str) -> PrintedDate | None:
     """What one date generator prints; ``None`` when it is no date, or prints one as a number."""
-    if attrs.get("type") != "date" or "mask" in attrs or (attrs.get("repeat") or "").strip():
+    if attrs.get("type") != "date" or "mask" in attrs or trim(attrs.get("repeat") or ""):
         return None
-    fmt = (attrs.get("format") or "").strip() or "L"
+    fmt = trim(attrs.get("format") or "") or "L"
     try:
-        sample = formatter.format_date_time(
-            _SAMPLE, fmt, (attrs.get("local") or "").strip() or env_locale
-        )
+        sample = formatter.format_date_time(_SAMPLE, fmt, attrs.get("local", env_locale))
     except DateError:
         return None  # a format nobody can print has a diagnostic of its own
     # `YYYYMMDD`, `M` and `HH` print numbers, and numbers they are to a comparison.

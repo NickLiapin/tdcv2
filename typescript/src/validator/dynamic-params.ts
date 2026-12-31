@@ -27,7 +27,7 @@ export function checkDynamicParams(
   if (asked.every((name) => name === '' || RESERVED_TEMPLATE_ATTRS.has(name))) return;
 
   const pieces = addressPieces(path);
-  const locale = (attrMap['local'] ?? '').trim() || ctx.locale;
+  const locale = attrMap['local'] ?? ctx.locale;
   const packs = packsNamed(ctx.packAddresses, pieces, locale);
   const builtins = [...BUILTIN_TEMPLATE_PARAMS].filter(([name]) => fits(name, pieces));
   if (packs.length === 0) return; // no pack to ask; the run names the address no pack has

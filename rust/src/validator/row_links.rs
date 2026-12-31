@@ -7,6 +7,7 @@
 //! once the whole `<env>` has been walked. The order used to be asked of one sequence at a time,
 //! and the same link written over two of them passed.
 
+use crate::format::whitespace::Trimmed;
 use crate::generators::file;
 use crate::parser::ast::Element;
 
@@ -20,7 +21,7 @@ pub(super) struct Member {
 
 impl Member {
     fn text(&self, name: &str) -> &str {
-        self.gen.attr_value(name).unwrap_or("").trim()
+        self.gen.attr_value(name).unwrap_or("").trimmed()
     }
 }
 

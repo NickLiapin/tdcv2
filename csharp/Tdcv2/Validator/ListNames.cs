@@ -116,7 +116,7 @@ internal static class ListNames
 
     /// <summary>The <c>name=</c> of an element.</summary>
     internal static string NameOf(TDCParser.OpenCloseElementContext node) =>
-        (Validator.Attributes(node.attr()).GetValueOrDefault("name") ?? "").Trim();
+        (Validator.Attributes(node.attr()).GetValueOrDefault("name") ?? "").Trimmed();
 
     /// <summary>
     /// Which of a column's own value and named fields can be a list: <c>""</c> for its own value, a
@@ -141,7 +141,7 @@ internal static class ListNames
         foreach (TDCParser.ElementContext part in BodyOf(column))
         {
             IReadOnlyDictionary<string, string> attrs = AttributesOf(part);
-            string field = (attrs.GetValueOrDefault("name") ?? "").Trim();
+            string field = (attrs.GetValueOrDefault("name") ?? "").Trimmed();
             bool repeats = Repeats(attrs);
             if (field.Length > 0)
             {
@@ -222,7 +222,7 @@ internal static class ListNames
     }
 
     private static bool Repeats(IReadOnlyDictionary<string, string> attrs) =>
-        (attrs.GetValueOrDefault("repeat") ?? "").Trim().Length > 0;
+        (attrs.GetValueOrDefault("repeat") ?? "").Trimmed().Length > 0;
 
     /// <summary>The attributes of one part of a body; a <c>&lt;data&gt;</c> has none here.</summary>
     internal static IReadOnlyDictionary<string, string> AttributesOf(TDCParser.ElementContext child) =>

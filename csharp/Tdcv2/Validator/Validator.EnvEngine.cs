@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Tdcv2.Errors;
@@ -20,7 +21,7 @@ public sealed partial class Validator
     private const int DefaultCount = 10;
 
     /// <summary>Digits, with spaces around them if the author left some: no other script's, no sign but <c>+</c>.</summary>
-    private static readonly Regex WholeCount = new(@"^\s*\+?[0-9]+\s*$", RegexOptions.CultureInvariant);
+    private static readonly Regex WholeCount = Whitespace.Pattern(@"^\s*\+?[0-9]+\s*$", RegexOptions.CultureInvariant);
 
     /// <summary>
     /// How many rows the run makes, whoever says so: <c>--count</c>, <c>&lt;env count=&gt;</c> or neither.
@@ -38,7 +39,7 @@ public sealed partial class Validator
     {
         bool whole = WholeCount.IsMatch(raw);
         if (whole
-            && int.TryParse(raw.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int count))
+            && int.TryParse(raw.Trimmed(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int count))
         {
             return count;
         }
@@ -47,7 +48,7 @@ public sealed partial class Validator
         Error(
             "TDC020",
             whole
-                ? $"count \"{raw.Trim()}\" is more rows than a run can have — the most is {int.MaxValue}"
+                ? $"count \"{raw.Trimmed()}\" is more rows than a run can have — the most is {int.MaxValue}"
                 : $"invalid count \"{raw}\" — expected a non-negative integer",
             "",
             line,

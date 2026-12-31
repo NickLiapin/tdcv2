@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from ..format.mask import apply_mask
 from ..format.transforms import apply_case, apply_group, apply_replace, apply_slice, apply_trim
 from ..lib import numbers, text
+from ..lib.text import trim
 from ..parser.config_builder import attributes
 from .encode import encode_char
 from .value import (
@@ -191,13 +192,13 @@ def _element(element, scope: Scope) -> Value:
 
     # ── literals ──
     if name == "int":
-        return int_value(_written_int("int", n.attrs.get("v", "")))
+        return int_value(_written_int("int", trim(n.attrs.get("v", ""))))
     if name == "str":
         return str_value(n.attrs.get("v", ""))
     if name == "list":
         raw = n.attrs.get("v")
         if raw is not None:
-            parts = [p.strip() for p in raw.split(",")]
+            parts = [trim(p) for p in raw.split(",")]
             return list_value([int_value(_written_int("list", p)) for p in parts if p])
         return list_value(_element(c, scope) for c in n.children)
 
@@ -380,10 +381,9 @@ def _element(element, scope: Scope) -> Value:
 
 def _written_int(tag: str, raw: str) -> int:
     """A literal's digits. Its size is ``int_value``'s to judge, in the words of every overflow."""
-    try:
-        return int(raw)
-    except ValueError:
-        raise ComputeError(f'<{tag}>: "{raw}" is not an integer') from None
+    if not _WHOLE.fullmatch(raw):
+        raise ComputeError(f'<{tag}>: "{raw}" is not an integer')
+    return int(raw)
 
 
 def _whole_attr(tag: str, name: str, raw: str) -> int:

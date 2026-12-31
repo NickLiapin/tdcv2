@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 from ..lib import numbers
-from ..lib.text import plain_text
+from ..lib.text import plain_text, trim
 from .http_target import HTTP_METHOD, http_target
 
 DEFAULT_TIMEOUT_MS = 30_000
@@ -314,9 +314,9 @@ def fetch(request: Request) -> list[str]:
 
 
 def parse_on_error(value: str | None) -> str:
-    if value is None or not value.strip():
+    if value is None or not trim(value):
         return "fail"
-    normalized = value.strip().lower()
+    normalized = trim(value).lower()
     if normalized in ("fail", "empty"):
         return normalized
     raise ValueError(f'http generator: on_error "{value}" must be "fail" or "empty"')
@@ -332,7 +332,7 @@ def parse_timeout(value: str | None) -> int:
     value that is not a positive number before the run, so this only has to
     handle what got through.
     """
-    if value is None or not value.strip():
+    if value is None or not trim(value):
         return DEFAULT_TIMEOUT_MS
     try:
         seconds = numbers.decimal(value)
@@ -381,19 +381,19 @@ def resolve_secret(spec: str, base_dir: str, env: dict[str, str] | None = None) 
     every caller could forge, which is worse than not signing at all.
     """
     environ = os.environ if env is None else env
-    trimmed = spec.strip()
+    trimmed = trim(spec)
     if trimmed.startswith("env:"):
-        name = trimmed[4:].strip()
+        name = trim(trimmed[4:])
         if not name:
             raise SecretError('secret="env:" names no variable')
         value = environ.get(name)
-        if value is None or not value.strip():
+        if value is None or not trim(value):
             raise SecretError(
                 f'secret="env:{name}" — the environment variable is not set, or is empty'
             )
-        return value.strip()
+        return trim(value)
     if trimmed.startswith("file:"):
-        raw = trimmed[5:].strip()
+        raw = trim(trimmed[5:])
         if not raw:
             raise SecretError('secret="file:" names no file')
         path = os.path.expanduser(raw)
@@ -406,7 +406,7 @@ def resolve_secret(spec: str, base_dir: str, env: dict[str, str] | None = None) 
             raise SecretError(f'secret="file:{raw}" could not be read ({e})') from e
         # Trimmed because a key file written by a person almost always ends in a newline, and a
         # signature that silently includes it agrees with nothing.
-        value = text.strip()
+        value = trim(text)
         if not value:
             raise SecretError(f'secret="file:{raw}" is empty')
         return value

@@ -17,6 +17,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from ..lib import numbers
+from ..lib.text import trim
 from ..math import tdc_math
 from .distribution_tables import table_of
 from .special import beta_i_inv, gamma_p_inv
@@ -283,7 +284,7 @@ def _lower_bound(cumulative: Sequence[float], u: float) -> int:
 
 
 def _decimals(raw: str | None) -> int:
-    if raw is None or not raw.strip():
+    if raw is None or not trim(raw):
         return 0
     n = numbers.plain_whole(raw)
     if n != n or n < 0 or n > 10:
@@ -294,7 +295,7 @@ def _decimals(raw: str | None) -> int:
 
 
 def _optional(raw: str | None, label: str) -> float | None:
-    if raw is None or not raw.strip():
+    if raw is None or not trim(raw):
         return None
     n = numbers.plain_number(raw)
     if n != n or n in (float("inf"), float("-inf")):
@@ -304,7 +305,7 @@ def _optional(raw: str | None, label: str) -> float | None:
 
 def _required(attrs: dict[str, str], key: str, dist: str | None) -> float:
     raw = attrs.get(key)
-    n = float("nan") if raw is None or not raw.strip() else numbers.plain_number(raw)
+    n = float("nan") if raw is None or not trim(raw) else numbers.plain_number(raw)
     if n != n or n in (float("inf"), float("-inf")):
         raise ValueError(f'distribution "{dist}": "{key}" is required and must be a number')
     return n

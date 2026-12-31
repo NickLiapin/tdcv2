@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System;
 using System.Collections.Generic;
 using Tdcv2.Date;
@@ -45,7 +46,7 @@ internal static class BranchDerived
 
         if (gen.Type == "formula")
         {
-            string source = (gen.Attrs.GetValueOrDefault("expr") ?? string.Empty).Trim();
+            string source = (gen.Attrs.GetValueOrDefault("expr") ?? string.Empty).Trimmed();
             if (source.Length == 0)
             {
                 return output; // no expr= — the validator reports it
@@ -83,7 +84,7 @@ internal static class BranchDerived
         bool readable = byColumn is null ? parsed.Ok : Has(byColumn.Column);
         if (Has(of) && readable)
         {
-            string format = (gen.Attrs.GetValueOrDefault("format") ?? string.Empty).Trim();
+            string format = (gen.Attrs.GetValueOrDefault("format") ?? string.Empty).Trimmed();
             if (format.Length == 0)
             {
                 format = "L";
@@ -99,7 +100,7 @@ internal static class BranchDerived
             {
                 int row = RowOf(i);
                 string? text = ctx.SiblingAt?.Invoke(of, row);
-                if (string.IsNullOrWhiteSpace(text))
+                if (Whitespace.IsBlank(text))
                 {
                     continue;
                 }

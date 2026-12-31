@@ -13,6 +13,7 @@
 //! over it would punish the run for something it does not depend on.
 
 use crate::format::plain_text::decode_utf8;
+use crate::format::whitespace::Trimmed;
 use crate::json::{self, Value};
 
 pub const FILENAME: &str = "_pack.json";
@@ -71,7 +72,7 @@ pub fn parse(content: Vec<u8>, folder: &str) -> Result<Vec<(String, String)>, St
         };
         match value {
             Value::String(text) => {
-                if !text.trim().is_empty() {
+                if !text.trimmed().is_empty() {
                     manifest.push((field.to_string(), text.clone()));
                 }
             }

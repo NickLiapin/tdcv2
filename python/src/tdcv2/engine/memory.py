@@ -39,7 +39,7 @@ from ..generators import (
 from ..generators import repeat as repeat_gen
 from ..generators import stat as stat_gen
 from ..generators.date_offset import NO_DATE, Instant
-from ..lib.text import split_list
+from ..lib.text import split_list, trim
 from ..model.config import Config, Gen, Group, HeldElement, Line, SequenceSpec
 from ..packs import DataPacks
 from ..packs.dynamic_address import is_dynamic_template
@@ -589,14 +589,14 @@ def _running(spec: SequenceSpec, columns: dict[str, list[str | None]], count: in
     exactly where it was.
     """
     attrs = spec.gen.attrs if spec.gen is not None else {}
-    source = columns.get((attrs.get("of") or "").strip())
+    source = columns.get(trim(attrs.get("of") or ""))
     op = accumulate_gen.read(attrs)
     if source is None or op is None:
         return  # the validator reports both
 
-    reset_name = (attrs.get("reset") or "").strip()
+    reset_name = trim(attrs.get("reset") or "")
     reset_at = columns.get(reset_name) if reset_name else None
-    base = (attrs.get("base") or "").strip() or None
+    base = trim(attrs.get("base") or "") or None
     columns[spec.name or ""] = accumulate_gen.apply_column(source[:count], op, base, reset_at)
 
 
@@ -607,7 +607,7 @@ def _stat(spec: SequenceSpec, columns: dict[str, list[str | None]], count: int) 
     does — which is why adding one leaves every other column where it was.
     """
     attrs = spec.gen.attrs if spec.gen is not None else {}
-    source = columns.get((attrs.get("of") or "").strip())
+    source = columns.get(trim(attrs.get("of") or ""))
     op = stat_gen.read_op(attrs)
     if source is None or op is None:
         return  # the validator reports both
@@ -616,9 +616,7 @@ def _stat(spec: SequenceSpec, columns: dict[str, list[str | None]], count: int) 
     except stat_gen.StatError:
         return  # a bad decimals= is a diagnostic, not a crash
 
-    stat_gen.refuse_non_numeric(
-        spec.name or "", (attrs.get("of") or "").strip(), op, source[:count]
-    )
+    stat_gen.refuse_non_numeric(spec.name or "", trim(attrs.get("of") or ""), op, source[:count])
     answer = stat_gen.statistic(source[:count], op, decimals)
     columns[spec.name or ""] = [answer] * count
 
@@ -638,11 +636,11 @@ def _group_refs(
         spec = next((s for s in config.sequences if s.name == name), None)
         if spec is None or spec.gen is None or spec.gen.type != "pool":
             continue
-        pool_name = (spec.gen.attrs.get("value") or "").strip()
+        pool_name = trim(spec.gen.attrs.get("value") or "")
         table = tables.get(pool_name)
         if table is None or table.count < 1:
             continue
-        expression = (spec.gen.attrs.get("filter") or "").strip()
+        expression = trim(spec.gen.attrs.get("filter") or "")
         refs.append(pool_picks.Reference(name, pool_name, table, expression, is_column))
         masks.append(_parent_mask(spec, columns, count))
     return (refs, masks) if len(refs) >= 2 else ([], [])
@@ -669,14 +667,14 @@ def _pool_reference(
     "Дмитрий Иванова" would get out.
     """
     name = spec.name or ""
-    pool_name = (spec.gen.attrs.get("value") or "").strip()
+    pool_name = trim(spec.gen.attrs.get("value") or "")
     # A pool shared by a group of rows: each row draws from its own group's table.
     lived = (row_pools or {}).get(pool_name)
     if isinstance(lived, group_pool_mod.GroupPoolAccess):
         member_at = group_pool_mod.group_member_at(
             name,
             pool_name,
-            (spec.gen.attrs.get("filter") or "").strip(),
+            trim(spec.gen.attrs.get("filter") or ""),
             lived,
             seed,
             lambda n: n in columns,
@@ -720,7 +718,7 @@ def _pool_reference(
     elif group_picks is not None and name in group_picks:
         members = list(group_picks[name])
     else:
-        expression = (spec.gen.attrs.get("filter") or "").strip()
+        expression = trim(spec.gen.attrs.get("filter") or "")
         ref = pool_picks.Reference(name, pool_name, table, expression, lambda n: n in columns)
         members = [
             ref.draw(seed, ref.candidates(columns, lists, row), row) if mask[row] else -1
@@ -1240,7 +1238,7 @@ def _mix_column(
         dates.whole(_spread(rows, notes.instants, count))
 
     flag_name = spec.mix.flag
-    if flag_name and flag_name.strip():
+    if flag_name and trim(flag_name):
         # The ground-truth companion: which rows took a case declared anomalous. It shares the
         # parent mask, so the label is absent exactly where the value is.
         columns[flag_name] = _spread(rows, [str(on).lower() for on in flags], count)
@@ -1429,7 +1427,7 @@ def _plain_column(
     repeat = repeat_gen.parse(spec.gen.attrs)
     run = per_row.with_rows(run, spec.name or "", rows)
 
-    flag_name = (spec.gen.attrs.get("anomaly_flag") or "").strip()
+    flag_name = trim(spec.gen.attrs.get("anomaly_flag") or "")
     repeat_flags: list[str] | None = [] if repeat is not None and flag_name else None
 
     if applicable == 0:
@@ -1980,7 +1978,7 @@ def _conditional(
 
     # One column per DISTINCT name: branches sharing ``anomaly_flag="IsOutlier"`` share the
     # column, which is the point of writing it on each branch.
-    owners = [(branch.gen.attrs.get("anomaly_flag") or "").strip() for branch in spec.branches]
+    owners = [trim(branch.gen.attrs.get("anomaly_flag") or "") for branch in spec.branches]
     flag_columns: dict[str, list[str | None]] = {flag: [None] * count for flag in owners if flag}
 
     # No branch matched: the row is not covered, so neither the value nor any claim about it
@@ -2438,7 +2436,7 @@ def _static_capacity(spec: SequenceSpec) -> int | None:
         # number: neither is the count of whole numbers between the bounds.
         if gen.attrs.get("decimals") is not None or gen.attrs.get("distribution") is not None:
             return None
-        source = (gen.attrs.get("value") or gen.attrs.get("range") or "").strip()
+        source = trim(gen.attrs.get("value") or gen.attrs.get("range") or "")
         if not source:
             return None
         try:
@@ -2763,7 +2761,7 @@ def _generate(
         if lengths is not None and len(lengths) > 1:
             return deck_columns.number_length_values(gen, lengths, count, run, _one_value)
         distribution = attrs.get("distribution")
-        if distribution is not None and distribution.strip():
+        if distribution is not None and trim(distribution):
             return _distribute(attrs, count, prng, run)
         return number.generate(attrs, count, prng)
     if gen.type == "timeseries":
@@ -2799,7 +2797,7 @@ def _generate(
                 'gen type "http" makes a network call, and this render was started without an '
                 "http session"
             )
-        in_name = (attrs.get("in") or "").strip() or None
+        in_name = trim(attrs.get("in") or "") or None
         value_at = run.value_at
 
         def input_at(row: int) -> str:
@@ -2844,7 +2842,7 @@ def _generate(
         # Voigt/Riedel/Winkelmann in the reference and `Smith Smith Smith` here. Not merely
         # the wrong language: `Smith` is the heaviest line of the weighted ENGLISH file, so
         # the column was a constant, and `check` called it valid.
-        locale = attrs.get("local") or locale
+        locale = attrs.get("local", locale)
         # Two template paths are generators rather than lists. They are resolved before the pack
         # registry is consulted, which is why no pack file is named after them.
         if path == "person.b_day":
@@ -3040,7 +3038,7 @@ def _quantile_values(attrs: dict[str, str], count: int, prng: Sfc32, run: _Run) 
     an inline build has neither, and falls back to the drawn form.
     """
     values = file_gen.load(attrs, run.base_dir, run.packs.data_roots)
-    src = quantile.source(values, (attrs.get("src") or "").strip())
+    src = quantile.source(values, trim(attrs.get("src") or ""))
     decimals = quantile.decimals_for(attrs, src)
     if quantile.is_exact_sample(attrs) and run.stream_id is not None:
         seed, stream_id = run.config.seed, run.stream_id
@@ -3203,7 +3201,7 @@ def walked_elements(
 def _trim_to_none(value: str | None) -> str | None:
     if value is None:
         return None
-    trimmed = value.strip()
+    trimmed = trim(value)
     if not trimmed:
         raise EngineError("sequence: file row link must not be empty")
     return trimmed
@@ -3261,7 +3259,7 @@ def _render_line(
             lambda name: name in columns,
             per_row.lists_at(lists, row),
         )
-    list_name = None if line.each is None else line.each.strip()
+    list_name = None if line.each is None else trim(line.each)
     if list_name:
         return each.render(
             line,

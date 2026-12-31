@@ -45,7 +45,7 @@ public static class SymbolGen
             return DefaultLength;
         }
 
-        if (!int.TryParse(raw.Trim(), out int value) || value <= 0 || value > MaxLength)
+        if (!int.TryParse(raw.Trimmed(), out int value) || value <= 0 || value > MaxLength)
         {
             throw new ArgumentException(
                 $"symbol length must be an integer from 1 to {MaxLength}, got \"{raw}\"");

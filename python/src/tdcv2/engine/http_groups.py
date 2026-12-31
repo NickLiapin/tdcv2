@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 
 from ..format import interpolate
+from ..lib.text import trim
 from ..model.config import Case, Gen, SequenceSpec
 from ..packs.dynamic_address import is_dynamic_template
 from .switch_branches import branch_bodies
@@ -44,7 +45,7 @@ def _counts_addresses(spec: SequenceSpec, gen: Gen, lists: set[str | None]) -> b
     whole_run = not (spec.parent or spec.branches or spec.mix or spec.switch_spec)
     return (
         not whole_run
-        or bool(gen.attrs.get("repeat", "").strip())
+        or bool(trim(gen.attrs.get("repeat", "")))
         or len(names) != 1
         or not names <= lists
     )

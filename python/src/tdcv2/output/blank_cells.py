@@ -17,6 +17,7 @@ from ..expr import can_be_blank as expr_blanks
 from ..format.interpolate import can_print_nothing
 from ..format.transforms import gen_formatter
 from ..generators import advanced_regex, imperfections, number, regex, repeat
+from ..lib.text import trim
 from ..model.config import Case, Gen, Mix, PoolSpec, RowPoolSpec, SequenceSpec, Switch
 from ..sequence.list_items import spec_holds_list
 from ..stats.dist_params import expression_params
@@ -162,11 +163,11 @@ class BlankCells:
         )
 
         def reads(name: str | None) -> bool:
-            return self.column((name or "").strip(), specs)
+            return self.column(trim(name or ""), specs)
 
         kind = gen.type
         if kind == "text":
-            return any(not item.strip() for item in attrs.get("value", "").split(","))
+            return any(not trim(item) for item in attrs.get("value", "").split(","))
         if kind == "regex":
             return regex.can_be_empty(attrs.get("value", ""))
         if kind == "advanced_regex":
@@ -175,20 +176,20 @@ class BlankCells:
             return expr_blanks.can_be_blank(attrs.get("expr", ""), columns)
         if kind == "number":
             # A distribution whose parameter reads an empty cell has nothing to draw from.
-            return bool(attrs.get("distribution", "").strip()) and any(
+            return bool(trim(attrs.get("distribution", ""))) and any(
                 expr_blanks.reads_blank(attrs[name], columns) for name in expression_params(attrs)
             )
         if kind == "running":
             return reads(attrs.get("of"))
         if kind == "stat":
             # A statistic of no values at all is no value; a count of them is 0.
-            return attrs.get("op", "").strip() != "count" and reads(attrs.get("of"))
+            return trim(attrs.get("op", "")) != "count" and reads(attrs.get("of"))
         if kind == "date":
             plus = parse_column_offset(attrs.get("plus"))
             return reads(attrs.get("of")) or (plus is not None and reads(plus.column))
         if kind == "file":
             # `row=` reads whatever the CSV line has there; a plain read refuses a blank cell.
-            return bool(attrs.get("row", "").strip())
+            return bool(trim(attrs.get("row", "")))
         # For http, the service decides what a line holds.
         return kind == "http"
 
@@ -220,7 +221,7 @@ def _answers_everything(switch: Switch, specs: Specs) -> bool:
     if gen_formatter(gen.attrs.get("mask"), gen.attrs.get("case")) is not None:
         return False
     keys = {key for entry in switch.entries for key in entry.keys}
-    return all(item.strip() in keys for item in gen.attrs.get("value", "").split(","))
+    return all(trim(item) in keys for item in gen.attrs.get("value", "").split(","))
 
 
 def _flag(name: str, owner: SequenceSpec) -> bool:

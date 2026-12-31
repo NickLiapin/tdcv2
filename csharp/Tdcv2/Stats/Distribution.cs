@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System.Text;
 using System.Globalization;
 using System.Numerics;
@@ -501,12 +502,12 @@ public static class Distribution
 
     private static int Decimals(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(raw))
+        if (Whitespace.IsBlank(raw))
         {
             return 0;
         }
 
-        if (!int.TryParse(raw.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)
+        if (!int.TryParse(raw.Trimmed(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)
             || n < 0 || n > 10)
         {
             throw new ArgumentException(
@@ -518,7 +519,7 @@ public static class Distribution
 
     private static double? Optional(string? raw, string label)
     {
-        if (string.IsNullOrWhiteSpace(raw))
+        if (Whitespace.IsBlank(raw))
         {
             return null;
         }

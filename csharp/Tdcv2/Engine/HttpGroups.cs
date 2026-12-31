@@ -58,7 +58,7 @@ internal static class HttpGroups
         bool wholeRun = spec.Parent is null && spec.Branches is null && spec.Mix is null
             && spec.SwitchSpec is null;
         return !wholeRun
-            || !string.IsNullOrWhiteSpace(gen.Attr("repeat"))
+            || !Whitespace.IsBlank(gen.Attr("repeat"))
             || names.Count != 1
             || !lists.Contains(names[0]);
     }

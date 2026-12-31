@@ -1,0 +1,115 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "no-break-space-in-the-data",
+      "description": "U+00A0 at the ends of values and between words: the json filter, trim, title, a mask, a comparison and a <switch> take it for a space.",
+      "config": "<tdc><env count=\"4\" seed=\"blanks\" local=\"en\"><sequence name=\"L\"><gen type=\"text\" value=\" a ;b \" order=\"sequential\"/></sequence><sequence name=\"W\"><gen type=\"text\" value=\" one two \" order=\"sequential\"/></sequence><sequence name=\"N\"><gen type=\"regex\" value=\" 5 \"/></sequence><sequence name=\"E\"><gen if=\"N == 5\" type=\"text\" value=\"five\"/><gen type=\"text\" value=\"not\"/></sequence><sequence name=\"K\"><gen type=\"text\" value=\" x ,y\" order=\"sequential\"/></sequence><switch name=\"S\" on=\"K\"><case is=\" x \"><data>X</data></case><default><data>other</data></default></switch></env><block><line><data>${{L | json:;}} [${{W|trim}}] [${{W|title}}] [${{W|mask:w-w}}] ${{E}} [${{K}}] ${{S}}</data></line></block></tdc>",
+      "expected": [
+        "[\"a\", \"b\"] [one two] [One Two] [one-two] five [x] X",
+        "[\"a\", \"b\"] [one two] [One Two] [one-two] five [y] other",
+        "[\"a\", \"b\"] [one two] [One Two] [one-two] five [x] X",
+        "[\"a\", \"b\"] [one two] [One Two] [one-two] five [y] other"
+      ]
+    },
+    {
+      "name": "ideographic-space-in-the-data",
+      "description": "U+3000 at the ends of values and between words: the json filter, trim, title, a mask, a comparison and a <switch> take it for a space.",
+      "config": "<tdc><env count=\"4\" seed=\"blanks\" local=\"en\"><sequence name=\"L\"><gen type=\"text\" value=\"　a　;b　\" order=\"sequential\"/></sequence><sequence name=\"W\"><gen type=\"text\" value=\"　one　two　\" order=\"sequential\"/></sequence><sequence name=\"N\"><gen type=\"regex\" value=\"　5　\"/></sequence><sequence name=\"E\"><gen if=\"N == 5\" type=\"text\" value=\"five\"/><gen type=\"text\" value=\"not\"/></sequence><sequence name=\"K\"><gen type=\"text\" value=\"　x　,y\" order=\"sequential\"/></sequence><switch name=\"S\" on=\"K\"><case is=\"　x　\"><data>X</data></case><default><data>other</data></default></switch></env><block><line><data>${{L | json:;}} [${{W|trim}}] [${{W|title}}] [${{W|mask:w-w}}] ${{E}} [${{K}}] ${{S}}</data></line></block></tdc>",
+      "expected": [
+        "[\"a\", \"b\"] [one　two] [One　Two] [one-two] five [x] X",
+        "[\"a\", \"b\"] [one　two] [One　Two] [one-two] five [y] other",
+        "[\"a\", \"b\"] [one　two] [One　Two] [one-two] five [x] X",
+        "[\"a\", \"b\"] [one　two] [One　Two] [one-two] five [y] other"
+      ]
+    },
+    {
+      "name": "byte-order-mark-in-the-data",
+      "description": "U+FEFF at the ends of values and between words: the json filter, trim, title, a mask, a comparison and a <switch> take it for a space.",
+      "config": "<tdc><env count=\"4\" seed=\"blanks\" local=\"en\"><sequence name=\"L\"><gen type=\"text\" value=\"﻿a﻿;b﻿\" order=\"sequential\"/></sequence><sequence name=\"W\"><gen type=\"text\" value=\"﻿one﻿two﻿\" order=\"sequential\"/></sequence><sequence name=\"N\"><gen type=\"regex\" value=\"﻿5﻿\"/></sequence><sequence name=\"E\"><gen if=\"N == 5\" type=\"text\" value=\"five\"/><gen type=\"text\" value=\"not\"/></sequence><sequence name=\"K\"><gen type=\"text\" value=\"﻿x﻿,y\" order=\"sequential\"/></sequence><switch name=\"S\" on=\"K\"><case is=\"﻿x﻿\"><data>X</data></case><default><data>other</data></default></switch></env><block><line><data>${{L | json:;}} [${{W|trim}}] [${{W|title}}] [${{W|mask:w-w}}] ${{E}} [${{K}}] ${{S}}</data></line></block></tdc>",
+      "expected": [
+        "[\"a\", \"b\"] [one﻿two] [One﻿Two] [one-two] five [x] X",
+        "[\"a\", \"b\"] [one﻿two] [One﻿Two] [one-two] five [y] other",
+        "[\"a\", \"b\"] [one﻿two] [One﻿Two] [one-two] five [x] X",
+        "[\"a\", \"b\"] [one﻿two] [One﻿Two] [one-two] five [y] other"
+      ]
+    },
+    {
+      "name": "line-separator-in-the-data",
+      "description": "U+2028 at the ends of values and between words: the json filter, trim, title, a mask, a comparison and a <switch> take it for a space.",
+      "config": "<tdc><env count=\"4\" seed=\"blanks\" local=\"en\"><sequence name=\"L\"><gen type=\"text\" value=\" a ;b \" order=\"sequential\"/></sequence><sequence name=\"W\"><gen type=\"text\" value=\" one two \" order=\"sequential\"/></sequence><sequence name=\"N\"><gen type=\"regex\" value=\" 5 \"/></sequence><sequence name=\"E\"><gen if=\"N == 5\" type=\"text\" value=\"five\"/><gen type=\"text\" value=\"not\"/></sequence><sequence name=\"K\"><gen type=\"text\" value=\" x ,y\" order=\"sequential\"/></sequence><switch name=\"S\" on=\"K\"><case is=\" x \"><data>X</data></case><default><data>other</data></default></switch></env><block><line><data>${{L | json:;}} [${{W|trim}}] [${{W|title}}] [${{W|mask:w-w}}] ${{E}} [${{K}}] ${{S}}</data></line></block></tdc>",
+      "expected": [
+        "[\"a\", \"b\"] [one two] [One Two] [one-two] five [x] X",
+        "[\"a\", \"b\"] [one two] [One Two] [one-two] five [y] other",
+        "[\"a\", \"b\"] [one two] [One Two] [one-two] five [x] X",
+        "[\"a\", \"b\"] [one two] [One Two] [one-two] five [y] other"
+      ]
+    },
+    {
+      "name": "next-line-in-the-data",
+      "description": "U+0085 at the ends of values and between words: the json filter, trim, title, a mask, a comparison and a <switch> keep it, because it is no space.",
+      "config": "<tdc><env count=\"4\" seed=\"blanks\" local=\"en\"><sequence name=\"L\"><gen type=\"text\" value=\"a;b\" order=\"sequential\"/></sequence><sequence name=\"W\"><gen type=\"text\" value=\"onetwo\" order=\"sequential\"/></sequence><sequence name=\"N\"><gen type=\"regex\" value=\"5\"/></sequence><sequence name=\"E\"><gen if=\"N == 5\" type=\"text\" value=\"five\"/><gen type=\"text\" value=\"not\"/></sequence><sequence name=\"K\"><gen type=\"text\" value=\"x,y\" order=\"sequential\"/></sequence><switch name=\"S\" on=\"K\"><case is=\"x\"><data>X</data></case><default><data>other</data></default></switch></env><block><line><data>${{L | json:;}} [${{W|trim}}] [${{W|title}}] [${{W|mask:w-w}}] ${{E}} [${{K}}] ${{S}}</data></line></block></tdc>",
+      "expected": [
+        "[\"a\", \"b\"] [onetwo] [onetwo] [onetwo-] not [x] X",
+        "[\"a\", \"b\"] [onetwo] [onetwo] [onetwo-] not [y] other",
+        "[\"a\", \"b\"] [onetwo] [onetwo] [onetwo-] not [x] X",
+        "[\"a\", \"b\"] [onetwo] [onetwo] [onetwo-] not [y] other"
+      ]
+    },
+    {
+      "name": "unit-separator-in-the-data",
+      "description": "U+001F at the ends of values and between words: the json filter, trim, title, a mask, a comparison and a <switch> keep it, because it is no space.",
+      "config": "<tdc><env count=\"4\" seed=\"blanks\" local=\"en\"><sequence name=\"L\"><gen type=\"text\" value=\"\u001fa\u001f;b\u001f\" order=\"sequential\"/></sequence><sequence name=\"W\"><gen type=\"text\" value=\"\u001fone\u001ftwo\u001f\" order=\"sequential\"/></sequence><sequence name=\"N\"><gen type=\"regex\" value=\"\u001f5\u001f\"/></sequence><sequence name=\"E\"><gen if=\"N == 5\" type=\"text\" value=\"five\"/><gen type=\"text\" value=\"not\"/></sequence><sequence name=\"K\"><gen type=\"text\" value=\"\u001fx\u001f,y\" order=\"sequential\"/></sequence><switch name=\"S\" on=\"K\"><case is=\"\u001fx\u001f\"><data>X</data></case><default><data>other</data></default></switch></env><block><line><data>${{L | json:;}} [${{W|trim}}] [${{W|title}}] [${{W|mask:w-w}}] ${{E}} [${{K}}] ${{S}}</data></line></block></tdc>",
+      "expected": [
+        "[\"\\u001fa\\u001f\", \"b\\u001f\"] [\u001fone\u001ftwo\u001f] [\u001fone\u001ftwo\u001f] [\u001fone\u001ftwo\u001f-] not [\u001fx\u001f] X",
+        "[\"\\u001fa\\u001f\", \"b\\u001f\"] [\u001fone\u001ftwo\u001f] [\u001fone\u001ftwo\u001f] [\u001fone\u001ftwo\u001f-] not [y] other",
+        "[\"\\u001fa\\u001f\", \"b\\u001f\"] [\u001fone\u001ftwo\u001f] [\u001fone\u001ftwo\u001f] [\u001fone\u001ftwo\u001f-] not [\u001fx\u001f] X",
+        "[\"\\u001fa\\u001f\", \"b\\u001f\"] [\u001fone\u001ftwo\u001f] [\u001fone\u001ftwo\u001f] [\u001fone\u001ftwo\u001f-] not [y] other"
+      ]
+    },
+    {
+      "name": "space-around-attributes",
+      "description": "U+0020 on both sides of a number, a date, a share, a count and a name in an attribute is a space, and nothing else is read into it.",
+      "config": "<tdc><env count=\"4\" seed=\"blanks\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\" 1..5 \"/></sequence><sequence name=\"H\"><gen type=\"text\" value=\"h,i\" percent=\" 50 , 50 \"/></sequence><sequence name=\"D\"><gen type=\"date\" value=\" 2024-03-05 \" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"B\"><gen type=\"number\" distribution=\"normal\" mean=\" 100 \" sd=\" 5 \" decimals=\" 1 \"/></sequence><sequence name=\"T\"><gen type=\"timeseries\" base=\" 5 \" period=\" 4 \" amplitude=\" 2 \" noise=\" 0 \"/></sequence><sequence name=\"R\"><gen type=\"text\" value=\"p,q\" repeat=\" 2 \"/></sequence><sequence name=\"M\"><gen type=\"text\" value=\"m\" missing=\" 0.5 \" missing_as=\"-\"/></sequence><sequence name=\"A\"><gen type=\"text\" value=\"5\" anomaly=\" 1 \" anomaly_factor=\" 2 \"/></sequence><pool name=\"P\" count=\" 2 \"><sequence name=\"q\"><gen type=\"increment\" value=\" 5 \"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\" P \"/></sequence><sequence name=\"C\"><compute><result><add><int v=\" 1 \"/><int v=\"2\"/></add></result></compute></sequence></env><block><line><data>${{N}} ${{H}} ${{D}} ${{B}} ${{T}} ${{R}} ${{M}} ${{A}} ${{Q.q}} ${{C}}</data></line></block></tdc>",
+      "expected": [
+        "5 h 2024-03-05 100.0 5 p,q m 10 6 3",
+        "5 h 2024-03-05 99.7 7 p,q m 10 5 3",
+        "2 i 2024-03-05 105.5 5 q,q - 10 6 3",
+        "5 i 2024-03-05 102.1 3 q,p - 10 5 3"
+      ]
+    },
+    {
+      "name": "no-break-space-around-attributes",
+      "description": "U+00A0 on both sides of a number, a date, a share, a count and a name in an attribute is a space, and nothing else is read into it.",
+      "config": "<tdc><env count=\"4\" seed=\"blanks\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\" 1..5 \"/></sequence><sequence name=\"H\"><gen type=\"text\" value=\"h,i\" percent=\" 50 , 50 \"/></sequence><sequence name=\"D\"><gen type=\"date\" value=\" 2024-03-05 \" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"B\"><gen type=\"number\" distribution=\"normal\" mean=\" 100 \" sd=\" 5 \" decimals=\" 1 \"/></sequence><sequence name=\"T\"><gen type=\"timeseries\" base=\" 5 \" period=\" 4 \" amplitude=\" 2 \" noise=\" 0 \"/></sequence><sequence name=\"R\"><gen type=\"text\" value=\"p,q\" repeat=\" 2 \"/></sequence><sequence name=\"M\"><gen type=\"text\" value=\"m\" missing=\" 0.5 \" missing_as=\"-\"/></sequence><sequence name=\"A\"><gen type=\"text\" value=\"5\" anomaly=\" 1 \" anomaly_factor=\" 2 \"/></sequence><pool name=\"P\" count=\" 2 \"><sequence name=\"q\"><gen type=\"increment\" value=\" 5 \"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\" P \"/></sequence><sequence name=\"C\"><compute><result><add><int v=\" 1 \"/><int v=\"2\"/></add></result></compute></sequence></env><block><line><data>${{N}} ${{H}} ${{D}} ${{B}} ${{T}} ${{R}} ${{M}} ${{A}} ${{Q.q}} ${{C}}</data></line></block></tdc>",
+      "expected": [
+        "5 h 2024-03-05 100.0 5 p,q m 10 6 3",
+        "5 h 2024-03-05 99.7 7 p,q m 10 5 3",
+        "2 i 2024-03-05 105.5 5 q,q - 10 6 3",
+        "5 i 2024-03-05 102.1 3 q,p - 10 5 3"
+      ]
+    },
+    {
+      "name": "ideographic-space-around-attributes",
+      "description": "U+3000 on both sides of a number, a date, a share, a count and a name in an attribute is a space, and nothing else is read into it.",
+      "config": "<tdc><env count=\"4\" seed=\"blanks\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"　1..5　\"/></sequence><sequence name=\"H\"><gen type=\"text\" value=\"h,i\" percent=\"　50　,　50　\"/></sequence><sequence name=\"D\"><gen type=\"date\" value=\"　2024-03-05　\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"B\"><gen type=\"number\" distribution=\"normal\" mean=\"　100　\" sd=\"　5　\" decimals=\"　1　\"/></sequence><sequence name=\"T\"><gen type=\"timeseries\" base=\"　5　\" period=\"　4　\" amplitude=\"　2　\" noise=\"　0　\"/></sequence><sequence name=\"R\"><gen type=\"text\" value=\"p,q\" repeat=\"　2　\"/></sequence><sequence name=\"M\"><gen type=\"text\" value=\"m\" missing=\"　0.5　\" missing_as=\"-\"/></sequence><sequence name=\"A\"><gen type=\"text\" value=\"5\" anomaly=\"　1　\" anomaly_factor=\"　2　\"/></sequence><pool name=\"P\" count=\"　2　\"><sequence name=\"q\"><gen type=\"increment\" value=\"　5　\"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\"　P　\"/></sequence><sequence name=\"C\"><compute><result><add><int v=\"　1　\"/><int v=\"2\"/></add></result></compute></sequence></env><block><line><data>${{N}} ${{H}} ${{D}} ${{B}} ${{T}} ${{R}} ${{M}} ${{A}} ${{Q.q}} ${{C}}</data></line></block></tdc>",
+      "expected": [
+        "5 h 2024-03-05 100.0 5 p,q m 10 6 3",
+        "5 h 2024-03-05 99.7 7 p,q m 10 5 3",
+        "2 i 2024-03-05 105.5 5 q,q - 10 6 3",
+        "5 i 2024-03-05 102.1 3 q,p - 10 5 3"
+      ]
+    },
+    {
+      "name": "byte-order-mark-around-attributes",
+      "description": "U+FEFF on both sides of a number, a date, a share, a count and a name in an attribute is a space, and nothing else is read into it.",
+      "config": "<tdc><env count=\"4\" seed=\"blanks\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"﻿1..5﻿\"/></sequence><sequence name=\"H\"><gen type=\"text\" value=\"h,i\" percent=\"﻿50﻿,﻿50﻿\"/></sequence><sequence name=\"D\"><gen type=\"date\" value=\"﻿2024-03-05﻿\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"B\"><gen type=\"number\" distribution=\"normal\" mean=\"﻿100﻿\" sd=\"﻿5﻿\" decimals=\"﻿1﻿\"/></sequence><sequence name=\"T\"><gen type=\"timeseries\" base=\"﻿5﻿\" period=\"﻿4﻿\" amplitude=\"﻿2﻿\" noise=\"﻿0﻿\"/></sequence><sequence name=\"R\"><gen type=\"text\" value=\"p,q\" repeat=\"﻿2﻿\"/></sequence><sequence name=\"M\"><gen type=\"text\" value=\"m\" missing=\"﻿0.5﻿\" missing_as=\"-\"/></sequence><sequence name=\"A\"><gen type=\"text\" value=\"5\" anomaly=\"﻿1﻿\" anomaly_factor=\"﻿2﻿\"/></sequence><pool name=\"P\" count=\"﻿2﻿\"><sequence name=\"q\"><gen type=\"increment\" value=\"﻿5﻿\"/></sequence></pool><sequence name=\"Q\"><gen type=\"pool\" value=\"﻿P﻿\"/></sequence><sequence name=\"C\"><compute><result><add><int v=\"﻿1﻿\"/><int v=\"2\"/></add></result></compute></sequence></env><block><line><data>${{N}} ${{H}} ${{D}} ${{B}} ${{T}} ${{R}} ${{M}} ${{A}} ${{Q.q}} ${{C}}</data></line></block></tdc>",
+      "expected": [
+        "5 h 2024-03-05 100.0 5 p,q m 10 6 3",
+        "5 h 2024-03-05 99.7 7 p,q m 10 5 3",
+        "2 i 2024-03-05 105.5 5 q,q - 10 6 3",
+        "5 i 2024-03-05 102.1 3 q,p - 10 5 3"
+      ]
+    }
+  ]
+}

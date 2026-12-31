@@ -16,6 +16,7 @@ from typing import Protocol
 
 from ..distribution import deck, tally
 from ..lib import numbers
+from ..lib.text import trim
 from ..prng import permute
 from . import accumulate as accumulate_gen
 
@@ -55,13 +56,13 @@ class Spec:
 def parse(attrs: dict[str, str]) -> Spec | None:
     """``None`` when the generator has no ``repeat``, which is the ordinary case."""
     raw = attrs.get("repeat")
-    if raw is None or not raw.strip():
+    if raw is None or not trim(raw):
         return None
 
-    text = raw.strip()
+    text = trim(raw)
     dots = text.find("..")
-    min_text = text if dots < 0 else text[:dots].strip()
-    max_text = text if dots < 0 else text[dots + 2 :].strip()
+    min_text = text if dots < 0 else trim(text[:dots])
+    max_text = text if dots < 0 else trim(text[dots + 2 :])
 
     minimum = _whole(min_text, raw, "minimum")
     maximum = _whole(max_text, raw, "maximum")
@@ -90,9 +91,9 @@ def parse_lengths(raw: str | None, minimum: int, maximum: int) -> tuple[float, .
     mind, and guessing which of the six they forgot is the silent repair this project spends
     its time removing. The sum rule is ``percent=``'s, deliberately.
     """
-    if raw is None or not raw.strip():
+    if raw is None or not trim(raw):
         return None
-    parts = [p.strip() for p in raw.split(",") if p.strip()]
+    parts = [trim(p) for p in raw.split(",") if trim(p)]
     groups = maximum - minimum + 1
     if len(parts) != groups:
         raise ValueError(
@@ -119,7 +120,7 @@ def parse_lengths(raw: str | None, minimum: int, maximum: int) -> tuple[float, .
 
 def read_distinct(attrs: dict[str, str]) -> bool:
     """``distinct="true"``. Anything but the two words is refused by the validator."""
-    return attrs.get("distinct", "").strip() == "true"
+    return trim(attrs.get("distinct", "")) == "true"
 
 
 def draw_distinct(

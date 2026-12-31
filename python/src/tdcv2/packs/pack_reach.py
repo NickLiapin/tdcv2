@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
+from ..lib.text import trim
 from . import template_paths
 from .pack_body import Draw
 from .pack_entry import Entry
@@ -134,4 +135,4 @@ def _draws_of(entry: Entry) -> tuple[Draw, ...]:
 
 def _locale_of(draw: Draw, locale: str) -> str:
     """The locale one draw is read in: its own ``local=``, or the run's."""
-    return (draw.local or "").strip() or locale
+    return trim(draw.local or "") or locale

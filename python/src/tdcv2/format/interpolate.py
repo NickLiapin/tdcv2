@@ -15,6 +15,7 @@ import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from ..lib.text import trim
 from .transforms import apply_filter
 
 DEFAULT_INJECT = "${{%}}"
@@ -190,19 +191,19 @@ def parse_reference(raw: str) -> tuple[str, list[_Filter]]:
     The argument runs to the next ``|``, which is why a mask pattern may contain anything except a
     pipe.
     """
-    name = raw.split("|", 1)[0].strip()
+    name = trim(raw.split("|", 1)[0])
     filters: list[_Filter] = []
     for piece in filter_texts(raw):
         colon = piece.find(":")
         if colon < 0:
-            kind = piece.strip()
+            kind = trim(piece)
             if kind:
                 filters.append(_Filter(kind, None))
         else:
-            kind = piece[:colon].strip()
+            kind = trim(piece[:colon])
             arg = piece[colon + 1 :]
             if kind:
-                filters.append(_Filter(kind, arg if kind in _TEXT_ARGUMENT else arg.strip()))
+                filters.append(_Filter(kind, arg if kind in _TEXT_ARGUMENT else trim(arg)))
     return name, filters
 
 
@@ -216,7 +217,10 @@ def _pattern(inject: str) -> re.Pattern[str] | None:
     compiled = (
         None
         if shape is None
-        else re.compile(f"{re.escape(shape.group(1))}(.+?){re.escape(shape.group(2))}")
+        # JavaScript's `.`: it counts four characters as line breaks, and Python one.
+        else re.compile(
+            f"{re.escape(shape.group(1))}([^\\n\\r\\u2028\\u2029]+?){re.escape(shape.group(2))}"
+        )
     )
     _PATTERN_CACHE[key] = compiled
     return compiled

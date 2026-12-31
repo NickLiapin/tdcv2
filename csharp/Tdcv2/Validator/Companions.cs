@@ -118,7 +118,7 @@ internal static class Companions
     }
 
     private static string Text(Attrs attrs, string name) =>
-        (attrs.GetValueOrDefault(name) ?? "").Trim();
+        (attrs.GetValueOrDefault(name) ?? "").Trimmed();
 
     private static bool Written(Attrs attrs, string name) => Text(attrs, name).Length > 0;
 
@@ -138,5 +138,5 @@ internal static class Companions
 
     /// <summary>Blank reads as absent, and <c>0</c> on its own says "no wave" outright.</summary>
     private static bool HasWave(Attrs attrs, string name) =>
-        Text(attrs, name).Split(',').Any(entry => entry.Trim() is not ("" or "0"));
+        Text(attrs, name).Split(',').Any(entry => entry.Trimmed() is not ("" or "0"));
 }

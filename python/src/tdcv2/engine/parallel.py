@@ -50,6 +50,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO
 
+from ..lib.text import trim
 from ..output.atomic import open_atomically
 from ..sequence.assertions import AssertionFailedError
 
@@ -446,7 +447,7 @@ class _Crew:
         except subprocess.TimeoutExpired:
             code = None
         self._drains[k].join(timeout=2)
-        lines = bytes(self._said[k]).decode("utf-8", "replace").strip().splitlines()
+        lines = trim(bytes(self._said[k]).decode("utf-8", "replace")).splitlines()
         detail = lines[-1] if lines else f"exit code {code}"
         return ShardError(f"parallel run failed — worker {k} stopped {when}: {detail}")
 

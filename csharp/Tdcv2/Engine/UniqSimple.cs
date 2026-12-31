@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System.Numerics;
 using System.Text.RegularExpressions;
 using Tdcv2.Generators;
@@ -24,7 +25,7 @@ namespace Tdcv2.Engine;
 /// </remarks>
 internal static class UniqSimple
 {
-    private static readonly Regex IntRange = new(@"^\s*(-?[0-9]+)\s*\.\.\s*(-?[0-9]+)\s*$");
+    private static readonly Regex IntRange = Whitespace.Pattern(@"^\s*(-?[0-9]+)\s*\.\.\s*(-?[0-9]+)\s*$");
 
     /// <summary>Pairwise-different values, or a refusal that names both numbers.</summary>
     internal static IReadOnlyList<string> Build(
@@ -337,8 +338,8 @@ internal static class UniqSimple
         {
             "increment" or "decrement" or "regex" or "advanced_regex" or "template" => true,
             "number" => PlainIntRange(gen) is not null,
-            "text" => (gen.Attr("percent") ?? "").Trim().Length == 0,
-            "file" => (gen.Attr("row") ?? "").Trim().Length == 0,
+            "text" => (gen.Attr("percent") ?? "").Trimmed().Length == 0,
+            "file" => (gen.Attr("row") ?? "").Trimmed().Length == 0,
             _ => false,
         };
         return supported ? null : UnsupportedReason(gen);
@@ -360,7 +361,7 @@ internal static class UniqSimple
     {
         foreach (string blocked in new[] { "distribution", "decimals", "include", "exclude", "first_zero" })
         {
-            if (!string.IsNullOrWhiteSpace(gen.Attr(blocked)))
+            if (!Whitespace.IsBlank(gen.Attr(blocked)))
             {
                 return null;
             }
@@ -389,7 +390,7 @@ internal static class UniqSimple
     private static (List<string>, List<double>) PoolOf(
         string name, Gen gen, DataPacks packs, string? locale, string? baseDir)
     {
-        if (gen.Type == "text" && string.IsNullOrWhiteSpace(gen.Attr("percent")))
+        if (gen.Type == "text" && Whitespace.IsBlank(gen.Attr("percent")))
         {
             return MergeDuplicates(MemoryEngine.SplitText(gen.Attr("value") ?? "").ToList(), null);
         }
@@ -403,9 +404,7 @@ internal static class UniqSimple
             }
             // `local=` on the <gen> picks the pack here too — a unique draw over a German
             // surname list must enumerate the German file, not the English one.
-            string? packLocal = gen.Attr("local");
-            DataPacks.Entry entry =
-                packs.Load(path, string.IsNullOrWhiteSpace(packLocal) ? locale : packLocal);
+            DataPacks.Entry entry = packs.Load(path, gen.Attr("local") ?? locale);
             if (entry.IsGenerator || entry.Values.Count == 0)
             {
                 throw NotAList(name, path);
@@ -414,7 +413,7 @@ internal static class UniqSimple
             return MergeDuplicates(entry.Values.ToList(), weights);
         }
 
-        if (gen.Type == "file" && string.IsNullOrWhiteSpace(gen.Attr("row")))
+        if (gen.Type == "file" && Whitespace.IsBlank(gen.Attr("row")))
         {
             FileGen.Weighted? weighted = FileGen.LoadWeighted(gen.Attrs, baseDir, packs.DataRoots);
             if (weighted is not null)

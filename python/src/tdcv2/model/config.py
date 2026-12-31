@@ -11,6 +11,7 @@ from collections.abc import Hashable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
+from ..lib.text import trim
 from ..prng.prng import Sfc32
 
 
@@ -384,7 +385,7 @@ class Config:
         """
         from dataclasses import replace
 
-        in_order = (self.mode or "").strip() == "sequential"
+        in_order = trim(self.mode or "") == "sequential"
         if engine is not None:
             return replace(self, engine=engine, mode=self.mode if in_order else None)
         if mode is None or in_order:

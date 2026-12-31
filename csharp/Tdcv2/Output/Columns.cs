@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System.Globalization;
 using Tdcv2.Generators;
 using Tdcv2.Model;
@@ -91,7 +92,7 @@ public static class Columns
 
         string prefix = inject[..marker];
         string suffix = inject[(marker + 1)..];
-        string text = template.Trim();
+        string text = template.Trimmed();
         if (!text.StartsWith(prefix, StringComparison.Ordinal)
             || !text.EndsWith(suffix, StringComparison.Ordinal))
         {
@@ -102,7 +103,7 @@ public static class Columns
         // A second marker means more than one substitution, or literal text between them.
         return inner.Length == 0 || inner.Contains(prefix) || inner.Contains('|')
             ? null
-            : inner.Trim();
+            : inner.Trimmed();
     }
 
     /// <summary>
@@ -198,7 +199,7 @@ public static class Columns
                     return "double";
                 }
 
-                string op = (gen.Attrs.GetValueOrDefault("op") ?? "").Trim();
+                string op = (gen.Attrs.GetValueOrDefault("op") ?? "").Trimmed();
                 return op switch
                 {
                     "count" => "int64",
@@ -227,7 +228,7 @@ public static class Columns
                 // file. `decimals="0"` is the one declaration that promises whole values; without
                 // it the precision comes from the source and may be fractional, so the safe numeric
                 // answer is a double.
-                return (gen.Attrs.GetValueOrDefault("read") ?? "").Trim() != "quantile"
+                return (gen.Attrs.GetValueOrDefault("read") ?? "").Trimmed() != "quantile"
                     ? null
                     : DeclaredDecimals(gen) == 0 ? "int64" : "double";
             case "date":
@@ -319,7 +320,7 @@ public static class Columns
         return owner is null || lists ? null : "bool";
     }
 
-    private static bool Repeats(Gen? gen) => !string.IsNullOrWhiteSpace(gen?.Attr("repeat"));
+    private static bool Repeats(Gen? gen) => !Whitespace.IsBlank(gen?.Attr("repeat"));
 
     /// <summary>Refuse a duplicate name before anything is written — two columns cannot share one.</summary>
     public static void CheckUnique(IReadOnlyList<Declared> columns)
@@ -342,7 +343,7 @@ public static class Columns
     /// </remarks>
     private static int? DeclaredDecimals(Gen gen)
     {
-        string raw = (gen.Attrs.GetValueOrDefault("decimals") ?? "").Trim();
+        string raw = (gen.Attrs.GetValueOrDefault("decimals") ?? "").Trimmed();
         if (raw.Length == 0)
         {
             return null;
@@ -359,7 +360,7 @@ public static class Columns
     private static string? NumericKind(
         Gen gen, IReadOnlyList<SequenceSpec> specs, bool keepZeros)
     {
-        string source = gen.Attrs.GetValueOrDefault("of", "").Trim();
+        string source = gen.Attrs.GetValueOrDefault("of", "").Trimmed();
         string? kind = source.Length == 0 ? null : KindOf(source, specs, keepZeros);
         return kind is "int64" or "double" ? kind : null;
     }

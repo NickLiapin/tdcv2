@@ -86,7 +86,7 @@ def build(document: TDCParser.DocumentContext, default_locale: str | None = None
     count = DEFAULT_COUNT
     raw_count = env_attrs.get("count")
     if raw_count is not None:
-        count = int(raw_count.strip())
+        count = int(trim(raw_count))
 
     sequences: list[SequenceSpec] = []
     fixtures: dict[str, list[Line]] = {tag: [] for tag in _FIXTURE_TAGS}
@@ -169,7 +169,7 @@ def _pool(node) -> PoolSpec:
     count — the validator is what says so, and declaring the failure twice lets the two drift.
     """
     attrs = attributes(node.attr())
-    raw = (attrs.get("count") or "").strip()
+    raw = trim(attrs.get("count") or "")
     try:
         count = int(raw)
     except ValueError:
@@ -193,19 +193,19 @@ def _row_pool(node) -> RowPoolSpec:
     """
     attrs = attributes(node.attr())
     sequences, uniq, distinct = columns_of(node)
-    per = (attrs.get("per") or "").strip()
+    per = trim(attrs.get("per") or "")
     renew = attrs.get("renew")
     # `renew=` first: with both written the validator refuses the pool (TDC322), and a refused
     # config never reaches here.
     lifetime = (
-        GroupLifetime("renew", expr=renew.strip())
+        GroupLifetime("renew", expr=trim(renew))
         if renew is not None
         else GroupLifetime("per", column=per)
         if per not in ("", "row")
         else None
     )
     return RowPoolSpec(
-        name=(attrs.get("name") or "").strip(),
+        name=trim(attrs.get("name") or ""),
         count=parse_row_pool_count(attrs.get("count")),
         sequences=sequences,
         uniq_groups=uniq,
@@ -277,7 +277,7 @@ def _is_true(raw: str | None) -> bool:
     lowercased it first, so ``uniq="True"`` passed validation as a uniqueness promise and then
     did nothing — a column with duplicates that ``check`` had already called valid.
     """
-    return (raw or "").strip().lower() == "true"
+    return trim(raw or "").lower() == "true"
 
 
 def _sequence(element) -> SequenceSpec:
@@ -500,7 +500,7 @@ def _map_entries(text: str) -> list[SwitchEntry]:
 
 
 def _split_keys(raw: str) -> list[str]:
-    return [key.strip() for key in raw.split("|") if key.strip()]
+    return [trim(key) for key in raw.split("|") if trim(key)]
 
 
 def _map_text(element) -> str:
@@ -602,7 +602,7 @@ def constant_field_name(data) -> str | None:
     self-closing form while the builder did neither, so ``${{Seq.x}}`` passed ``check`` and found
     no column, or the other way round.
     """
-    name = (attributes(data.attr()).get("name") or "").strip()
+    name = trim(attributes(data.attr()).get("name") or "")
     return name or None
 
 
@@ -619,10 +619,10 @@ def find_element(parent, name: str):
 
 
 def _regex_max_length(raw: str | None) -> int:
-    if raw is None or not raw.strip():
+    if raw is None or not trim(raw):
         return DEFAULT_REGEX_MAX_LENGTH
     try:
-        value = int(raw.strip())
+        value = int(trim(raw))
     except ValueError:
         return DEFAULT_REGEX_MAX_LENGTH
     return value if value > 0 else DEFAULT_REGEX_MAX_LENGTH

@@ -15,6 +15,7 @@ from ..format import transforms
 from ..generators import advanced_regex, number, regex
 from ..generators import repeat as repeat_gen
 from ..lib import numbers
+from ..lib.text import pattern, trim
 from ..unicode import alphabets, char_set
 
 # Names the engine owns; a sequence may not claim one.
@@ -24,7 +25,7 @@ BUILTINS = frozenset({"_count", "_first", "_last", "_total", "_item", "_item_id"
 DISTRIBUTION_CONFLICTS = ("value", "percent", "length", "first_zero", "include", "exclude")
 
 _WHOLE = re.compile(r"^[0-9]+$")
-_RANGE = re.compile(r"^[0-9]+\s*-\s*[0-9]+$")
+_RANGE = pattern(r"^[0-9]+\s*-\s*[0-9]+$")
 
 
 #: The names every row has. ``_item`` and ``_item_id`` are not among them: they exist only where
@@ -94,7 +95,7 @@ def is_boolean_text(raw: str) -> bool:
 def is_valid_length(raw: str) -> bool:
     """A positive integer, a ``min-max`` range, or a comma-separated list of those."""
     for part in raw.split(","):
-        p = part.strip()
+        p = trim(part)
         if not _WHOLE.match(p) and not _RANGE.match(p):
             return False
         bounds = [numbers.whole(n) for n in p.split("-")]
@@ -120,12 +121,12 @@ def distinct_pool_size(type_: str | None, attrs: dict[str, str]) -> int | None:
     ``None`` means "not knowable here" — never a guess. A pack file, a regex or a date shape
     is read while generating, so those fall to the run-time refusal instead.
     """
-    value = (attrs.get("value") or "").strip()
+    value = trim(attrs.get("value") or "")
     if not value:
         return None
 
     if type_ == "text":
-        return len({v.strip() for v in value.split(",")})
+        return len({trim(v) for v in value.split(",")})
 
     # A one-character symbol draws from its inline set, so the set IS the pool. Only the
     # plain shape is counted: a named `alphabet`, `include`/`exclude`, or a length above one
@@ -135,7 +136,7 @@ def distinct_pool_size(type_: str | None, attrs: dict[str, str]) -> int | None:
             not (attrs.get("alphabet") or "")
             and not (attrs.get("include") or "")
             and not (attrs.get("exclude") or "")
-            and (attrs.get("length") or "").strip() in ("", "1")
+            and trim(attrs.get("length") or "") in ("", "1")
         )
         if not plain:
             return None
@@ -148,7 +149,7 @@ def distinct_pool_size(type_: str | None, attrs: dict[str, str]) -> int | None:
         dots = value.find("..")
         if dots < 0:
             return None
-        if (attrs.get("decimals") or "").strip():
+        if trim(attrs.get("decimals") or ""):
             return None
         try:
             lo = numbers.whole(value[:dots])

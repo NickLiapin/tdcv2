@@ -21,6 +21,7 @@ from typing import NamedTuple
 
 from ..generators import date_offset as date_offset_gen
 from ..generators.date_offset import Instant
+from ..lib.text import trim
 from ..model.config import Case, Config, Gen, RowPoolSpec, SequenceSpec, Switch
 
 
@@ -72,7 +73,7 @@ def measured_fields(pool: str, sequences: Iterable[SequenceSpec], measured: set[
     fields: set[str] = set()
     for spec in sequences:
         gen = spec.gen
-        if gen is None or gen.type != "pool" or (gen.attrs.get("value") or "").strip() != pool:
+        if gen is None or gen.type != "pool" or trim(gen.attrs.get("value") or "") != pool:
             continue
         prefix = f"{spec.name}."
         fields.update(name[len(prefix) :] for name in measured if name.startswith(prefix))

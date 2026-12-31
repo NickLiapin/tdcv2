@@ -946,6 +946,91 @@
       "expected": ["error TDC036 1:40"]
     },
     {
+      "name": "blanks--switch-on-with-spaces--drop-attribute",
+      "demonstrates": "",
+      "description": "drop-attribute applied to blanks.json / switch-on-with-spaces",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"a,b\"/></sequence><switch name=\"V\" on=\" G \"><case><data>A</data></case><default><data>z</data></default></switch></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC134 1:121", "error TDC137 1:126"]
+    },
+    {
+      "name": "blanks--template-address-with-spaces--misspell-attribute",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to blanks.json / template-address-with-spaces",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen tyep=\"template\" value=\" person.lastName \"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:70", "error TDC040 1:59"]
+    },
+    {
+      "name": "blanks--gen-locale-with-spaces--garble-value",
+      "demonstrates": "",
+      "description": "garble-value applied to blanks.json / gen-locale-with-spaces",
+      "config": "<tdc><env count=\"?? 1..x\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"template\" value=\"person.lastName\" local=\" de \"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC020 1:17", "error TDC217 1:93"]
+    },
+    {
+      "name": "blanks--gen-locale-blank--double-sequence",
+      "demonstrates": "",
+      "description": "double-sequence applied to blanks.json / gen-locale-blank",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"template\" value=\"person.lastName\" local=\"\"/></sequence><sequence name=\"V\"><gen type=\"template\" value=\"person.lastName\" local=\"\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC217 1:87",
+        "error TDC032 1:141",
+        "error TDC217 1:172"
+      ]
+    },
+    {
+      "name": "blanks--env-locale-with-spaces--drop-gen",
+      "demonstrates": "",
+      "description": "drop-gen applied to blanks.json / env-locale-with-spaces",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\" de \"><sequence name=\"V\"></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC036 1:42"]
+    },
+    {
+      "name": "blanks--env-locale-blank--misspell-attribute",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to blanks.json / env-locale-blank",
+      "config": "<tdc><env count=\"2\" seed=\"s\" loacl=\"\"><sequence name=\"V\"><gen type=\"template\" value=\"person.lastName\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:36"]
+    },
+    {
+      "name": "blanks--env-locale-with-spaces-on-a-date--drop-attribute",
+      "demonstrates": "",
+      "description": "drop-attribute applied to blanks.json / env-locale-with-spaces-on-a-date",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\" de \"><sequence><gen type=\"date\" value=\"2024-03-05\" format=\"MMMM\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC030 1:42",
+        "warning TDC272 1:52",
+        "error TDC193 1:133"
+      ]
+    },
+    {
+      "name": "blanks--next-line-around-a-range--drop-attribute",
+      "demonstrates": "",
+      "description": "drop-attribute applied to blanks.json / next-line-around-a-range",
+      "config": "<tdc><env seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..5\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC081 1:75"]
+    },
+    {
+      "name": "blanks--unit-separator-around-a-share--garble-value",
+      "demonstrates": "",
+      "description": "garble-value applied to blanks.json / unit-separator-around-a-share",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"?? 1..x\" percent=\"\u001f50,50\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC051 1:101"]
+    },
+    {
+      "name": "blanks--json-separator-next-line--double-sequence",
+      "demonstrates": "",
+      "description": "double-sequence applied to blanks.json / json-separator-next-line",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"ab\"/></sequence><sequence name=\"V\"><gen type=\"text\" value=\"ab\"/></sequence></env><block><line><data>${{V | json:}}</data></line></block></tdc>",
+      "expected": ["error TDC032 1:116"]
+    },
+    {
+      "name": "blanks--json-separator-byte-order-mark--stray-attribute",
+      "demonstrates": "",
+      "description": "stray-attribute applied to blanks.json / json-separator-byte-order-mark",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"a﻿b\"/></sequence></env><block><line percnt=\"50\"><data>${{V | json:﻿}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:127", "error TDC273 1:131"]
+    },
+    {
       "name": "compounds--duplicate-field-name--double-sequence",
       "demonstrates": "",
       "description": "double-sequence applied to compounds.json / duplicate-field-name",
@@ -10223,6 +10308,77 @@
       "description": "garble-value applied to blank-value.json / an-empty-group-is-a-pattern-and-stays-legal",
       "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"regex\" value=\"?? 1..x\"/></sequence></env><block><line><data>[${{V}}]</data></line></block></tdc>",
       "expected": ["error TDC097 1:84"]
+    },
+    {
+      "name": "blanks--switch-on-with-spaces--stray-attribute--2",
+      "demonstrates": "",
+      "description": "stray-attribute applied to blanks.json / switch-on-with-spaces",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"a,b\"/></sequence><switch name=\"V\" on=\" G \"><case is=\"a\"><data uniq=\"maybe\">A</data></case><default><data>z</data></default></switch></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:151", "error TDC134 1:121"]
+    },
+    {
+      "name": "blanks--template-address-with-spaces--stray-attribute--2",
+      "demonstrates": "",
+      "description": "stray-attribute applied to blanks.json / template-address-with-spaces",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence percnt=\"50\" name=\"V\"><gen type=\"template\" value=\" person.lastName \"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:58", "error TDC071 1:99"]
+    },
+    {
+      "name": "blanks--gen-locale-with-spaces--double-sequence--2",
+      "demonstrates": "",
+      "description": "double-sequence applied to blanks.json / gen-locale-with-spaces",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"template\" value=\"person.lastName\" local=\" de \"/></sequence><sequence name=\"V\"><gen type=\"template\" value=\"person.lastName\" local=\" de \"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC217 1:87",
+        "error TDC032 1:145",
+        "error TDC217 1:176"
+      ]
+    },
+    {
+      "name": "blanks--gen-locale-blank--garble-value--2",
+      "demonstrates": "",
+      "description": "garble-value applied to blanks.json / gen-locale-blank",
+      "config": "<tdc><env count=\"?? 1..x\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"template\" value=\"person.lastName\" local=\"\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC020 1:17", "error TDC217 1:93"]
+    },
+    {
+      "name": "blanks--env-locale-with-spaces--double-sequence--2",
+      "demonstrates": "",
+      "description": "double-sequence applied to blanks.json / env-locale-with-spaces",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\" de \"><sequence name=\"V\"><gen type=\"template\" value=\"person.lastName\"/></sequence><sequence name=\"V\"><gen type=\"template\" value=\"person.lastName\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC217 1:89",
+        "error TDC032 1:134",
+        "error TDC217 1:165"
+      ]
+    },
+    {
+      "name": "blanks--env-locale-blank--garble-value--2",
+      "demonstrates": "",
+      "description": "garble-value applied to blanks.json / env-locale-blank",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"\"><sequence name=\"V\"><gen type=\"template\" value=\"?? 1..x\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC071 1:85"]
+    },
+    {
+      "name": "blanks--next-line-around-a-range--misspell-tag--2",
+      "demonstrates": "",
+      "description": "misspell-tag applied to blanks.json / next-line-around-a-range",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..5\"/></sequence></env><block><lnie><data>${{V}}</data></lnie></block></tdc>",
+      "expected": ["error TDC081 1:85", "error TDC013 1:118"]
+    },
+    {
+      "name": "blanks--unit-separator-around-a-share--misspell-attribute--2",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to blanks.json / unit-separator-around-a-share",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" vlaue=\"a,b\" percent=\"\u001f50,50\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:83", "error TDC050 1:59"]
+    },
+    {
+      "name": "blanks--json-separator-byte-order-mark--misspell-tag--2",
+      "demonstrates": "",
+      "description": "misspell-tag applied to blanks.json / json-separator-byte-order-mark",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gne type=\"text\" value=\"a﻿b\"/></sequence></env><block><line><data>${{V | json:﻿}}</data></line></block></tdc>",
+      "expected": ["error TDC010 1:59", "error TDC273 1:119"]
     },
     {
       "name": "compounds--duplicate-field-name--misspell-attribute--2",

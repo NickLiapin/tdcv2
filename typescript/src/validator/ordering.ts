@@ -109,7 +109,7 @@ function printedDate(attrs: AttrMap, envLocale: string): PrintedDate | undefined
   const format = (attrs['format'] ?? '').trim() || 'L';
   let sample: string;
   try {
-    sample = formatDateTime(SAMPLE, format, (attrs['local'] ?? '').trim() || envLocale);
+    sample = formatDateTime(SAMPLE, format, attrs['local'] ?? envLocale);
   } catch {
     return undefined; // a format nobody can print has a diagnostic of its own
   }

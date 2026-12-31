@@ -5,6 +5,7 @@
 //! the same. So a column with one of those that some `parent=` names is kept twice, the second
 //! time under a name no config can write ([`drawn_name`]).
 
+use crate::format::whitespace::Trimmed;
 use crate::generators::imperfections;
 use crate::model::{Config, Gen, SequenceSpec, Source};
 
@@ -33,7 +34,7 @@ const AFTER_THE_DRAW: [&str; 8] = [
 /// Does this generator print anything but what it drew? A repeating column has no one value, and
 /// an `http` answer is what the service sent: asking twice for it would call the service twice.
 fn prints_another(gen: &Gen) -> bool {
-    if gen.gen_type == "http" || !gen.attr_or("repeat", "").trim().is_empty() {
+    if gen.gen_type == "http" || !gen.attr_or("repeat", "").trimmed().is_empty() {
         return false;
     }
     !matches!(imperfections::parse_missing(&gen.attrs), Ok(None))
@@ -46,7 +47,7 @@ fn prints_another(gen: &Gen) -> bool {
 /// may name a column of the row too.
 fn is_named(name: &str, specs: &[SequenceSpec]) -> bool {
     specs.iter().any(|spec| {
-        let parent = spec.parent.as_deref().unwrap_or_default().trim();
+        let parent = spec.parent.as_deref().unwrap_or_default().trimmed();
         parent.split('.').next() == Some(name)
             || matches!(&spec.source, Source::RowPool(pool) if is_named(name, &pool.pool.sequences))
     })

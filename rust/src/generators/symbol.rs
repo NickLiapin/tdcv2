@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 
 use super::rand;
 use crate::engine::{invalid, EngineResult};
+use crate::format::whitespace::Trimmed;
 use crate::prng::Sfc32;
 use crate::unicode::{self, char_set};
 
@@ -36,7 +37,7 @@ pub fn parse_length(raw: Option<&str>) -> EngineResult<i32> {
     let Some(raw) = raw else {
         return Ok(DEFAULT_LENGTH);
     };
-    match raw.trim().parse::<i32>() {
+    match raw.trimmed().parse::<i32>() {
         Ok(v) if v > 0 && v <= MAX_LENGTH => Ok(v),
         _ => invalid(&format!(
             "symbol length must be an integer from 1 to {MAX_LENGTH}, got \"{raw}\""

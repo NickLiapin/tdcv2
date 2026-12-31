@@ -12,6 +12,7 @@ use std::collections::BTreeSet;
 
 use super::switch_branches::bodies;
 use crate::format::interpolate::names_in;
+use crate::format::whitespace::Trimmed;
 use crate::model::{Case, CasePart, Gen, Item, SequenceSpec, Source};
 use crate::packs::dynamic_address::is_dynamic_template;
 use crate::parser::config_builder::DEFAULT_INJECT;
@@ -57,7 +58,7 @@ fn counts_addresses(spec: &SequenceSpec, gen: &Gen, lists: &BTreeSet<&str>) -> b
         );
     let names = without_repeats(names_in(gen.attr_or("value", ""), DEFAULT_INJECT));
     !whole_run
-        || !gen.attr_or("repeat", "").trim().is_empty()
+        || !gen.attr_or("repeat", "").trimmed().is_empty()
         || !matches!(names.as_slice(), [name] if lists.contains(name.as_str()))
 }
 

@@ -9,6 +9,8 @@
 //! and pads after it, so `percent="10,,20"` and `percent=",20"` land differently
 //! on purpose.
 
+use crate::format::whitespace::Trimmed;
+
 const TOLERANCE: f64 = 0.0001;
 
 /// Which way a percent mask is wrong.
@@ -142,7 +144,7 @@ pub fn normalize_parts(mask: &str, value_count: usize) -> Result<Vec<String>, Ma
 }
 
 fn normalize(mask: &str, value_count: usize) -> Result<Vec<String>, MaskError> {
-    let parts: Vec<String> = mask.split(',').map(|s| s.trim().to_string()).collect();
+    let parts: Vec<String> = mask.split(',').map(|s| s.trimmed().to_string()).collect();
     if parts.len() > value_count {
         return Err(MaskError {
             message: format!(
@@ -159,7 +161,7 @@ fn normalize(mask: &str, value_count: usize) -> Result<Vec<String>, MaskError> {
     }
 
     let mut result = Vec::with_capacity(value_count);
-    if mask.trim_start().starts_with(',') {
+    if mask.trimmed().starts_with(',') {
         // A leading comma means the first entry is anchored and the padding
         // follows it.
         result.push(parts[0].clone());

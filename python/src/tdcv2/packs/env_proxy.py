@@ -19,6 +19,7 @@ import os
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
+from ..lib.text import trim
 from .store import PackError
 
 
@@ -71,7 +72,7 @@ def bypassed(host: str) -> bool:
     listed = _read("no_proxy") or _read("NO_PROXY")
     h = host.lower()
     for raw in listed.split(","):
-        entry = raw.strip().lower()
+        entry = trim(raw).lower()
         if entry == "*":
             return True
         entry = entry.removeprefix(".")
@@ -83,4 +84,4 @@ def bypassed(host: str) -> bool:
 
 
 def _read(name: str) -> str:
-    return (os.environ.get(name) or "").strip()
+    return trim(os.environ.get(name) or "")

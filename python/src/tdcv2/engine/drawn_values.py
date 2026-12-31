@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, MutableMappin
 from typing import TypeVar
 
 from ..generators import imperfections
+from ..lib.text import trim
 from ..model.config import Gen, SequenceSpec
 
 T = TypeVar("T")
@@ -56,7 +57,7 @@ def _prints_another(gen: Gen) -> bool:
     and an ``http`` answer is what the service sent: asking twice for it would call the service
     twice."""
     attrs = gen.attrs
-    if gen.type == "http" or (attrs.get("repeat") or "").strip():
+    if gen.type == "http" or trim(attrs.get("repeat") or ""):
         return False
     return (
         imperfections.parse_missing(attrs) is not None

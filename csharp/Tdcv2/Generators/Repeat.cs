@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System.Globalization;
 using Tdcv2.Distribution;
 using Tdcv2.Engine;
@@ -64,15 +65,15 @@ public static class Repeat
     public static Spec? Parse(IReadOnlyDictionary<string, string> attrs)
     {
         string? raw = attrs.GetValueOrDefault("repeat");
-        if (string.IsNullOrWhiteSpace(raw))
+        if (Whitespace.IsBlank(raw))
         {
             return null;
         }
 
-        string text = raw.Trim();
+        string text = raw.Trimmed();
         int dots = text.IndexOf("..", StringComparison.Ordinal);
-        string minText = dots < 0 ? text : text[..dots].Trim();
-        string maxText = dots < 0 ? text : text[(dots + 2)..].Trim();
+        string minText = dots < 0 ? text : text[..dots].Trimmed();
+        string maxText = dots < 0 ? text : text[(dots + 2)..].Trimmed();
 
         int min = Whole(minText, raw, "minimum");
         int max = Whole(maxText, raw, "maximum");
@@ -109,14 +110,14 @@ public static class Repeat
     /// </remarks>
     public static double[]? ParseLengths(string? raw, int min, int max)
     {
-        string text = (raw ?? "").Trim();
+        string text = (raw ?? "").Trimmed();
         if (text.Length == 0)
         {
             return null;
         }
 
         string[] parts = text.Split(',')
-            .Select(p => p.Trim())
+            .Select(p => p.Trimmed())
             .Where(p => p.Length > 0)
             .ToArray();
         int groups = Math.Max(1, max - min + 1);
@@ -305,7 +306,7 @@ public static class Repeat
 
     /// <summary><c>distinct="true"</c>. Anything but the two words is refused by the validator.</summary>
     public static bool ReadDistinct(IReadOnlyDictionary<string, string> attrs) =>
-        attrs.GetValueOrDefault("distinct", "").Trim() == "true";
+        attrs.GetValueOrDefault("distinct", "").Trimmed() == "true";
 
     /// <summary>Draw <paramref name="keep"/> DIFFERENT values from a weighted list.</summary>
     /// <remarks>

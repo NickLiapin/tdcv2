@@ -71,7 +71,7 @@ internal sealed record ColumnSource(
 
         if (spec.Gen is { Type: "pool" } reference)
         {
-            string wanted = (reference.Attr("value") ?? "").Trim();
+            string wanted = (reference.Attr("value") ?? "").Trimmed();
             RowPoolSpec? pool = SpecNamed(wanted, specs)?.RowPool;
             IReadOnlyList<SequenceSpec>? members = pool is not null
                 ? MembersOf(pool, specs)
@@ -126,7 +126,7 @@ internal sealed record ColumnSource(
     internal static SequenceSpec? FlagOwner(string name, IReadOnlyList<SequenceSpec> specs)
     {
         return specs.FirstOrDefault(spec =>
-            spec.Mix?.Flag?.Trim() == name
+            spec.Mix?.Flag?.Trimmed() == name
             || WritesFlag(spec.Gen, name)
             || spec.Branches?.Any(branch => WritesFlag(branch.Gen, name)) == true
             || spec.Fields?.Any(field => WritesFlag(field.Gen, name)) == true);
@@ -134,5 +134,5 @@ internal sealed record ColumnSource(
 
     /// <summary>Does this generator label its anomalies in the column <paramref name="name"/>?</summary>
     internal static bool WritesFlag(Gen? gen, string name) =>
-        gen?.Attr("anomaly_flag")?.Trim() == name;
+        gen?.Attr("anomaly_flag")?.Trimmed() == name;
 }

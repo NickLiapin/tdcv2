@@ -5556,6 +5556,79 @@
     ],
     "blank-value.json/a-comma-is-two-empty-options-and-stays-legal": [],
     "blank-value.json/an-empty-group-is-a-pattern-and-stays-legal": [],
+    "blanks.json/switch-on-with-spaces": [
+      {
+        "code": "TDC134",
+        "message": "<switch on=\" G \"> refers to an unknown sequence",
+        "hint": "The `on` subject must be a sequence declared earlier in the same <env>.",
+        "suggestion": "did you mean \"G\"?"
+      }
+    ],
+    "blanks.json/template-address-with-spaces": [
+      {
+        "code": "TDC071",
+        "message": "unknown template path \" person.lastName \"",
+        "hint": "Known paths: person.male.firstName, person.female.firstName, person.lastName, person.male.diagnosis, person.female.diagnosis, person.gender, … (3 more).",
+        "suggestion": "did you mean \"person.lastName\"?"
+      }
+    ],
+    "blanks.json/gen-locale-with-spaces": [
+      {
+        "code": "TDC217",
+        "message": "template path \"person.lastName\" has no data for locale \" de \"",
+        "hint": "It exists in: af, ar, az, be, bg, bm, … (93 more). Set local=\"…\" on this <gen> or on <env>, or choose a path your locale ships."
+      }
+    ],
+    "blanks.json/gen-locale-blank": [
+      {
+        "code": "TDC217",
+        "message": "template path \"person.lastName\" has no data for locale \"\"",
+        "hint": "It exists in: af, ar, az, be, bg, bm, … (93 more). Set local=\"…\" on this <gen> or on <env>, or choose a path your locale ships."
+      }
+    ],
+    "blanks.json/env-locale-with-spaces": [
+      {
+        "code": "TDC217",
+        "message": "template path \"person.lastName\" has no data for locale \" de \"",
+        "hint": "It exists in: af, ar, az, be, bg, bm, … (93 more). Set local=\"…\" on this <gen> or on <env>, or choose a path your locale ships."
+      }
+    ],
+    "blanks.json/env-locale-blank": [
+      {
+        "code": "TDC217",
+        "message": "template path \"person.lastName\" has no data for locale \"\"",
+        "hint": "It exists in: af, ar, az, be, bg, bm, … (93 more). Set local=\"…\" on this <gen> or on <env>, or choose a path your locale ships."
+      }
+    ],
+    "blanks.json/env-locale-with-spaces-on-a-date": [
+      {
+        "code": "TDC272",
+        "message": "locale \" de \" ships no date translations, so this date renders in English",
+        "hint": "Built-in date locales: ar, cs, de, el, en, es, … (19 more) — and any locale whose data pack ships a DATE_LOCALE.json translates its dates too. Use format=\"YYYY-MM-DD\" — or any format without month or weekday names — to get the same text in every language, or accept the English month names."
+      }
+    ],
+    "blanks.json/next-line-around-a-range": [
+      {
+        "code": "TDC081",
+        "message": "invalid number range \"1..5\"",
+        "hint": "Expected \"bit\", a single number like \"50\", a list like \"10,20,35\", a range \"MIN..MAX\", or a mix of those: \"0,10..20,99\"."
+      }
+    ],
+    "blanks.json/unit-separator-around-a-share": [
+      {
+        "code": "TDC052",
+        "message": "percent contains a non-numeric or negative value",
+        "hint": "Filled positions must be non-negative numbers. Empty positions split the remaining percent equally."
+      }
+    ],
+    "blanks.json/json-separator-next-line": [],
+    "blanks.json/json-separator-byte-order-mark": [
+      {
+        "code": "TDC273",
+        "message": "the \"json\" filter has a colon and no separator after it",
+        "hint": "Write ${{X|json}} for one value — a quoted string, or null when empty — and ${{X|json:;}} for a list joined with \";\", which comes out as a JSON array."
+      }
+    ],
     "compounds.json/duplicate-field-name": [
       {
         "code": "TDC111",
@@ -10917,6 +10990,125 @@
         "code": "TDC036",
         "message": "<sequence name=\"V\"> has no <gen> child",
         "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/blanks--switch-on-with-spaces--drop-attribute": [
+      {
+        "code": "TDC134",
+        "message": "<switch on=\" G \"> refers to an unknown sequence",
+        "hint": "The `on` subject must be a sequence declared earlier in the same <env>.",
+        "suggestion": "did you mean \"G\"?"
+      },
+      {
+        "code": "TDC137",
+        "message": "<case> inside <switch> is missing a required \"is\" attribute",
+        "hint": "Give the match key(s): <case is=\"US\"> or multi-key <case is=\"US|CA|MX\">."
+      }
+    ],
+    "mutations.json/blanks--template-address-with-spaces--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"tyep\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"type\"?"
+      },
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
+    "mutations.json/blanks--gen-locale-with-spaces--garble-value": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC217",
+        "message": "template path \"person.lastName\" has no data for locale \" de \"",
+        "hint": "It exists in: af, ar, az, be, bg, bm, … (93 more). Set local=\"…\" on this <gen> or on <env>, or choose a path your locale ships."
+      }
+    ],
+    "mutations.json/blanks--gen-locale-blank--double-sequence": [
+      {
+        "code": "TDC217",
+        "message": "template path \"person.lastName\" has no data for locale \"\"",
+        "hint": "It exists in: af, ar, az, be, bg, bm, … (93 more). Set local=\"…\" on this <gen> or on <env>, or choose a path your locale ships."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"V\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC217",
+        "message": "template path \"person.lastName\" has no data for locale \"\"",
+        "hint": "It exists in: af, ar, az, be, bg, bm, … (93 more). Set local=\"…\" on this <gen> or on <env>, or choose a path your locale ships."
+      }
+    ],
+    "mutations.json/blanks--env-locale-with-spaces--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"V\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      }
+    ],
+    "mutations.json/blanks--env-locale-blank--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<env> has no \"loacl\" attribute",
+        "hint": "Attributes of <env>: comment, count, engine, inject, local, mode, … (1 more).",
+        "suggestion": "did you mean \"local\"?"
+      }
+    ],
+    "mutations.json/blanks--env-locale-with-spaces-on-a-date--drop-attribute": [
+      {
+        "code": "TDC030",
+        "message": "<sequence> is missing a required \"name\" attribute",
+        "hint": "Every sequence needs a unique name for interpolation, e.g. <sequence name=\"Gender\">."
+      },
+      {
+        "code": "TDC272",
+        "message": "locale \" de \" ships no date translations, so this date renders in English",
+        "hint": "Built-in date locales: ar, cs, de, el, en, es, … (19 more) — and any locale whose data pack ships a DATE_LOCALE.json translates its dates too. Use format=\"YYYY-MM-DD\" — or any format without month or weekday names — to get the same text in every language, or accept the English month names."
+      },
+      {
+        "code": "TDC193",
+        "message": "\"V\" is not a declared sequence — it would be printed literally",
+        "hint": "Declare it in <env>, or set a different inject= pattern if you really want the text ${{…}} in the output."
+      }
+    ],
+    "mutations.json/blanks--next-line-around-a-range--drop-attribute": [
+      {
+        "code": "TDC081",
+        "message": "invalid number range \"1..5\"",
+        "hint": "Expected \"bit\", a single number like \"50\", a list like \"10,20,35\", a range \"MIN..MAX\", or a mix of those: \"0,10..20,99\"."
+      }
+    ],
+    "mutations.json/blanks--unit-separator-around-a-share--garble-value": [
+      {
+        "code": "TDC051",
+        "message": "percent has 2 entries but value has 1",
+        "hint": "Percent masks may be shorter than value only when missing positions can be inferred. They may never be longer than value."
+      }
+    ],
+    "mutations.json/blanks--json-separator-next-line--double-sequence": [
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"V\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      }
+    ],
+    "mutations.json/blanks--json-separator-byte-order-mark--stray-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<line> has no \"percnt\" attribute",
+        "hint": "Attributes of <line>: comment, each, if."
+      },
+      {
+        "code": "TDC273",
+        "message": "the \"json\" filter has a colon and no separator after it",
+        "hint": "Write ${{X|json}} for one value — a quoted string, or null when empty — and ${{X|json:;}} for a list joined with \";\", which comes out as a JSON array."
       }
     ],
     "mutations.json/compounds--duplicate-field-name--double-sequence": [
@@ -23982,6 +24174,124 @@
         "code": "TDC097",
         "message": "invalid regex generator pattern: regex: quantifier \"?\" has no target at offset 0",
         "hint": "Use finite regex: bounded quantifiers such as {n} or {n,m}; unbounded *, +, and {n,} are rejected."
+      }
+    ],
+    "mutations.json/blanks--switch-on-with-spaces--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<data> has no \"uniq\" attribute",
+        "hint": "Attributes of <data>: comment, if, name, pair, type.",
+        "suggestion": "did you mean \"if\"?"
+      },
+      {
+        "code": "TDC134",
+        "message": "<switch on=\" G \"> refers to an unknown sequence",
+        "hint": "The `on` subject must be a sequence declared earlier in the same <env>.",
+        "suggestion": "did you mean \"G\"?"
+      }
+    ],
+    "mutations.json/blanks--template-address-with-spaces--stray-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<sequence> has no \"percnt\" attribute",
+        "hint": "Attributes of <sequence>: comment, name, parent, uniq.",
+        "suggestion": "did you mean \"parent\"?"
+      },
+      {
+        "code": "TDC071",
+        "message": "unknown template path \" person.lastName \"",
+        "hint": "Known paths: person.male.firstName, person.female.firstName, person.lastName, person.male.diagnosis, person.female.diagnosis, person.gender, … (3 more).",
+        "suggestion": "did you mean \"person.lastName\"?"
+      }
+    ],
+    "mutations.json/blanks--gen-locale-with-spaces--double-sequence--2": [
+      {
+        "code": "TDC217",
+        "message": "template path \"person.lastName\" has no data for locale \" de \"",
+        "hint": "It exists in: af, ar, az, be, bg, bm, … (93 more). Set local=\"…\" on this <gen> or on <env>, or choose a path your locale ships."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"V\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC217",
+        "message": "template path \"person.lastName\" has no data for locale \" de \"",
+        "hint": "It exists in: af, ar, az, be, bg, bm, … (93 more). Set local=\"…\" on this <gen> or on <env>, or choose a path your locale ships."
+      }
+    ],
+    "mutations.json/blanks--gen-locale-blank--garble-value--2": [
+      {
+        "code": "TDC020",
+        "message": "invalid count \"?? 1..x\" — expected a non-negative integer"
+      },
+      {
+        "code": "TDC217",
+        "message": "template path \"person.lastName\" has no data for locale \"\"",
+        "hint": "It exists in: af, ar, az, be, bg, bm, … (93 more). Set local=\"…\" on this <gen> or on <env>, or choose a path your locale ships."
+      }
+    ],
+    "mutations.json/blanks--env-locale-with-spaces--double-sequence--2": [
+      {
+        "code": "TDC217",
+        "message": "template path \"person.lastName\" has no data for locale \" de \"",
+        "hint": "It exists in: af, ar, az, be, bg, bm, … (93 more). Set local=\"…\" on this <gen> or on <env>, or choose a path your locale ships."
+      },
+      {
+        "code": "TDC032",
+        "message": "duplicate sequence name \"V\"",
+        "hint": "Each <sequence>/<mix> must declare a unique name; rename or remove the duplicate."
+      },
+      {
+        "code": "TDC217",
+        "message": "template path \"person.lastName\" has no data for locale \" de \"",
+        "hint": "It exists in: af, ar, az, be, bg, bm, … (93 more). Set local=\"…\" on this <gen> or on <env>, or choose a path your locale ships."
+      }
+    ],
+    "mutations.json/blanks--env-locale-blank--garble-value--2": [
+      {
+        "code": "TDC071",
+        "message": "unknown template path \"?? 1..x\"",
+        "hint": "Known paths: person.male.firstName, person.female.firstName, person.lastName, person.male.diagnosis, person.female.diagnosis, person.gender, … (3 more)."
+      }
+    ],
+    "mutations.json/blanks--next-line-around-a-range--misspell-tag--2": [
+      {
+        "code": "TDC081",
+        "message": "invalid number range \"1..5\"",
+        "hint": "Expected \"bit\", a single number like \"50\", a list like \"10,20,35\", a range \"MIN..MAX\", or a mix of those: \"0,10..20,99\"."
+      },
+      {
+        "code": "TDC013",
+        "message": "<lnie> is not allowed directly inside <block>",
+        "hint": "Allowed inside <block>: group, line."
+      }
+    ],
+    "mutations.json/blanks--unit-separator-around-a-share--misspell-attribute--2": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"vlaue\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"value\"?"
+      },
+      {
+        "code": "TDC050",
+        "message": "<gen type=\"text\"> requires a \"value\" attribute",
+        "hint": "Provide comma-separated values, e.g. value=\"Male,Female\"."
+      }
+    ],
+    "mutations.json/blanks--json-separator-byte-order-mark--misspell-tag--2": [
+      {
+        "code": "TDC010",
+        "message": "unknown child of <sequence>: \"<gne>\"",
+        "hint": "Allowed inside <sequence>: compute, data, distinct, gen.",
+        "suggestion": "did you mean \"<gen>\"?"
+      },
+      {
+        "code": "TDC273",
+        "message": "the \"json\" filter has a colon and no separator after it",
+        "hint": "Write ${{X|json}} for one value — a quoted string, or null when empty — and ${{X|json:;}} for a list joined with \";\", which comes out as a JSON array."
       }
     ],
     "mutations.json/compounds--duplicate-field-name--misspell-attribute--2": [

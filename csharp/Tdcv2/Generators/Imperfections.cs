@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System.Globalization;
 using Tdcv2.Prng;
 
@@ -46,12 +47,12 @@ public static class Imperfections
     public static Missing? ParseMissing(IReadOnlyDictionary<string, string> attrs)
     {
         string? raw = attrs.GetValueOrDefault("missing");
-        if (string.IsNullOrWhiteSpace(raw))
+        if (Whitespace.IsBlank(raw))
         {
             return null;
         }
 
-        string? when = attrs.GetValueOrDefault("missing_when")?.Trim();
+        string? when = attrs.GetValueOrDefault("missing_when")?.Trimmed();
         return new Missing(
             Probability(raw, "missing"),
             attrs.GetValueOrDefault("missing_as", ""),
@@ -61,7 +62,7 @@ public static class Imperfections
     public static Anomaly? ParseAnomaly(IReadOnlyDictionary<string, string> attrs)
     {
         string? raw = attrs.GetValueOrDefault("anomaly");
-        if (string.IsNullOrWhiteSpace(raw))
+        if (Whitespace.IsBlank(raw))
         {
             return null;
         }
@@ -69,12 +70,12 @@ public static class Imperfections
         double p = Probability(raw, "anomaly");
         string? factorRaw = attrs.GetValueOrDefault("anomaly_factor");
         double factor;
-        if (string.IsNullOrWhiteSpace(factorRaw))
+        if (Whitespace.IsBlank(factorRaw))
         {
             factor = DefaultFactor;
         }
         else if (!double.TryParse(
-                     factorRaw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture,
+                     factorRaw.Trimmed(), NumberStyles.Float, CultureInfo.InvariantCulture,
                      out factor)
                  || !double.IsFinite(factor))
         {
@@ -254,7 +255,7 @@ public static class Imperfections
     private static double Probability(string raw, string label)
     {
         if (!double.TryParse(
-                raw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double p)
+                raw.Trimmed(), NumberStyles.Float, CultureInfo.InvariantCulture, out double p)
             || !double.IsFinite(p) || p < 0 || p > 1)
         {
             throw new ArgumentException(

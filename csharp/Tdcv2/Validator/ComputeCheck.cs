@@ -505,7 +505,7 @@ internal sealed class ComputeCheck
 
             case "int":
             {
-                string raw = node.Attrs.GetValueOrDefault("v", "").Trim();
+                string raw = node.Attrs.GetValueOrDefault("v", "").Trimmed();
                 if (!IntegerText.IsMatch(raw) && !WrittenUnderAnotherName(node, "v"))
                 {
                     Report(
@@ -562,12 +562,12 @@ internal sealed class ComputeCheck
                     // worse: measured "12 34 567", grouped by neither 2 nor 3.
                     string? size = node.Attrs.GetValueOrDefault("size");
                     if (size is not null
-                        && !System.Text.RegularExpressions.Regex.IsMatch(size.Trim(), "^[1-9][0-9]*$"))
+                        && !System.Text.RegularExpressions.Regex.IsMatch(size.Trimmed(), "^[1-9][0-9]*$"))
                     {
                         Report(
                             node,
                             "TDC188",
-                            $"<group size=\"{size.Trim()}\"> is not a whole number of characters",
+                            $"<group size=\"{size.Trimmed()}\"> is not a whole number of characters",
                             "Write a positive whole number. A size the engine cannot use would turn "
                         + "grouping off and leave the value unchanged, with nothing to show why.");
                     }
@@ -659,7 +659,7 @@ internal sealed class ComputeCheck
                 // The filter form of the same fault is TDC256 in Validator. A mask with no
                 // pattern has nothing to keep, and the engine answered that literally: it
                 // returned the empty string.
-                string pattern = node.Attrs.GetValueOrDefault("pattern", "").Trim();
+                string pattern = node.Attrs.GetValueOrDefault("pattern", "").Trimmed();
                 if (WrittenUnderAnotherName(node, "pattern"))
                 {
                     // Reported as the misspelling it is; "needs a pattern=" would be its echo.
@@ -895,7 +895,7 @@ internal sealed class ComputeCheck
             }
 
             string raw = inner.Attrs.TryGetValue("v", out string? v) ? v : "";
-            if (Regex.IsMatch(raw.Trim(), "^-?[0-9]+$"))
+            if (Regex.IsMatch(raw.Trimmed(), "^-?[0-9]+$"))
             {
                 continue;
             }

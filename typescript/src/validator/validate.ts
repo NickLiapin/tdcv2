@@ -582,9 +582,9 @@ function checkEnv(envEl: OpenCloseElementContext, ctx: Ctx): void {
   const attrMap = extractAttrs(attrs);
 
   // Recorded before anything else: the template check below resolves its
-  // addresses against it.
-  const declaredLocale = (attrMap['local'] ?? '').trim();
-  if (declaredLocale !== '' && ctx.localeOverride === undefined) ctx.locale = declaredLocale;
+  // addresses against it. As written, because the run looks for ` de ` too.
+  const declaredLocale = attrMap['local'];
+  if (declaredLocale !== undefined && ctx.localeOverride === undefined) ctx.locale = declaredLocale;
 
   const countAttr = findAttr(attrs, 'count');
   const declared = countAttr && readEnvCount(countAttr, attrMap['count'] ?? '', ctx.diagnostics);

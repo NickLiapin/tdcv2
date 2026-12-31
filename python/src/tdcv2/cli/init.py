@@ -16,6 +16,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..lib.text import trim
 from ..packs import project_config
 from .examples_generated import EXAMPLES
 
@@ -226,12 +227,14 @@ def _ask(flags: Flags, cwd: Path) -> Plan:
     """The wizard. Plain `input`, because one dependency for three questions is not worth it."""
     is_global = flags.is_global
     if not flags.pack_store and not flags.is_global:
-        answer = input(
-            "Where should this config live?\n"
-            "  1) This project — a tdcv2.config.json here, check it into git\n"
-            "  2) Global — all your projects, in your home folder\n"
-            "Choice [1]: "
-        ).strip()
+        answer = trim(
+            input(
+                "Where should this config live?\n"
+                "  1) This project — a tdcv2.config.json here, check it into git\n"
+                "  2) Global — all your projects, in your home folder\n"
+                "Choice [1]: "
+            )
+        )
         is_global = answer == "2"
 
     path = config_target(is_global, cwd)
@@ -241,8 +244,8 @@ def _ask(flags: Flags, cwd: Path) -> Plan:
         else default_pack_store(is_global, path, cwd)
     )
 
-    typed = input(f"Folder for downloaded data packs [{suggested}]: ").strip()
+    typed = trim(input(f"Folder for downloaded data packs [{suggested}]: "))
     store = (cwd / typed).resolve() if typed else suggested
 
-    locale = input(f"Default locale [{flags.locale or 'en'}]: ").strip()
+    locale = trim(input(f"Default locale [{flags.locale or 'en'}]: "))
     return Plan(path, store, locale or flags.locale or "en", is_global)

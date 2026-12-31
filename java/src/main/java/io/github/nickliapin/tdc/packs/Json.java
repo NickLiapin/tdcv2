@@ -187,7 +187,8 @@ public final class Json {
   }
 
   private void skipSpace() {
-    while (at < text.length() && Character.isWhitespace(text.charAt(at))) {
+    // The four characters JSON allows between its tokens, and no other blank.
+    while (at < text.length() && " \t\n\r".indexOf(text.charAt(at)) >= 0) {
       at++;
     }
   }

@@ -1748,12 +1748,8 @@ public final class Validator {
 
   private void checkEnv(TDCParser.OpenCloseElementContext env) {
     Map<String, String> envAttrs = attributes(env.attr());
-    String envLocale = Whitespace.trim(envAttrs.getOrDefault("local", ""));
-    if (localeOverride != null) {
-      locale = localeOverride;
-    } else if (!envLocale.isEmpty()) {
-      locale = envLocale;
-    }
+    // As written, because the run looks for ` de ` too.
+    locale = localeOverride != null ? localeOverride : envAttrs.getOrDefault("local", locale);
 
     // `--count` decides what the run does, so it decides what the arithmetic checks are about.
     // The declared one still has to parse: an override does not excuse `count="x"`.
@@ -6463,8 +6459,7 @@ public final class Validator {
     }
     if (reason == null && "template".equals(spec.type())) {
       String path = Whitespace.trim(gen.getOrDefault("value", ""));
-      String local = Whitespace.trim(gen.getOrDefault("local", ""));
-      String genLocale = local.isEmpty() ? locale : local;
+      String genLocale = gen.getOrDefault("local", locale);
       boolean generator =
           io.github.nickliapin.tdc.engine.UniqSimple.isGeneratorTemplate(path)
               || (packs != null
@@ -6567,8 +6562,7 @@ public final class Validator {
       return false;
     }
     // In the locale the pack is picked in: the <gen>'s own `local=`, or the run's.
-    String own = Whitespace.trim(attrs.getOrDefault("local", ""));
-    String packLocale = own.isEmpty() ? locale : own;
+    String packLocale = attrs.getOrDefault("local", locale);
     java.util.Set<String> declared = packs.parameterNames(path, packLocale);
     if (declared == null) {
       return false;
@@ -6584,9 +6578,9 @@ public final class Validator {
     if (packs == null || PackBody.ENGINE_ATTRIBUTES.containsAll(attrs.keySet())) {
       return;
     }
-    String own = Whitespace.trim(attrs.getOrDefault("local", ""));
     DynamicParams.Taken taken =
-        DynamicParams.taken(packs, path, own.isEmpty() ? locale : own, BUILTIN_TEMPLATE_PARAMS);
+        DynamicParams.taken(
+            packs, path, attrs.getOrDefault("local", locale), BUILTIN_TEMPLATE_PARAMS);
     if (taken != null) {
       judgeParams(gen, attrs, path, taken.declared(), taken.widths());
     }
@@ -6709,8 +6703,8 @@ public final class Validator {
         // about. Reading only the env locale validated a DIFFERENT config than the one that
         // would run: `local="zh"` on a path zh does not ship passed `check`, and the run then
         // died with a raw "unknown template path" from inside the pack reader.
-        String genLocal = attrs.get("local");
-        String tLocale = genLocal == null || Whitespace.trim(genLocal).isEmpty() ? locale : Whitespace.trim(genLocal);
+        // Both as written: ` de ` names no folder, and the run would look for one.
+        String tLocale = attrs.getOrDefault("local", locale);
         if (missing) {
           error("TDC070", "<gen type=\"template\"> requires a \"value\" attribute",
               "Use a known template path, e.g. " + candidates(TemplatePaths.CANONICAL, 3) + ".",
@@ -6721,21 +6715,21 @@ public final class Validator {
           checkAddressNames(gen, value);
           checkDynamicParams(gen, attrs, value);
           return;
-        } else if (!TemplatePaths.BUILTIN.contains(Whitespace.trim(value))
+        } else if (!TemplatePaths.BUILTIN.contains(value)
             && packs != null
-            && packs.exists(Whitespace.trim(value), tLocale)) {
+            && packs.exists(value, tLocale)) {
           // The address resolves; whether the file behind it is usable, and every pack that file
           // draws from, is a separate question, and one worth answering now. A pack a user wrote
           // themselves is exactly the kind that is malformed, and finding out on the first row
           // wastes the run.
-          String fault = packs.fault(Whitespace.trim(value), tLocale, locale);
+          String fault = packs.fault(value, tLocale, locale);
           if (fault != null) {
             error("TDC170", fault, "", at(gen, "value")[0], at(gen, "value")[1]);
           }
-        } else if (!TemplatePaths.BUILTIN.contains(Whitespace.trim(value))
+        } else if (!TemplatePaths.BUILTIN.contains(value)
             && packs != null
-            && !packs.exists(Whitespace.trim(value), tLocale)) {
-          String path = Whitespace.trim(value);
+            && !packs.exists(value, tLocale)) {
+          String path = value;
           java.util.Set<String> addresses = packs.addressList();
           if (!templatePathKnown(path, addresses)) {
             // Suggested against what is actually loaded, namespace first: a country pack names
@@ -7798,7 +7792,7 @@ public final class Validator {
    */
   private void checkEnvLocaleHasDates(
       TDCParser.SelfClosingElementContext gen, Map<String, String> attrs) {
-    if (locale == null || locale.isEmpty() || Checks.isKnownDateLocale(locale)) {
+    if (locale == null || Checks.isKnownDateLocale(locale)) {
       return;
     }
     if (attrs.containsKey("local")) {
@@ -9277,7 +9271,7 @@ public final class Validator {
     while (m.find()) {
       for (String filter : io.github.nickliapin.tdc.format.Interpolate.filterTexts(m.group(1))) {
         int colon = filter.indexOf(':');
-        String kind = (colon < 0 ? filter : filter.substring(0, colon)).trim();
+        String kind = Whitespace.trim(colon < 0 ? filter : filter.substring(0, colon));
         String arg = colon < 0 ? null : filter.substring(colon + 1);
 
         // A mask with no pattern has nothing to keep, and the engine answered that literally:

@@ -19,7 +19,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..lib.text import not_utf8, plain_text
+from ..lib.text import not_utf8, plain_text, trim
 
 CONFIG_NAME = "tdcv2.config.json"
 
@@ -222,7 +222,7 @@ def _read(path: Path) -> tuple[list[Path], str | None, Path | None]:
         if not isinstance(raw_paths, list):
             raise ConfigError(f'config "{path}": "dataPaths" must be an array of strings')
         for entry in raw_paths:
-            if not isinstance(entry, str) or not entry.strip():
+            if not isinstance(entry, str) or not trim(entry):
                 raise ConfigError(f'config "{path}": "dataPaths" entries must be non-empty strings')
             data_paths.append(_against(base, entry))
 
@@ -236,13 +236,13 @@ def _text(parsed: dict[str, object], path: Path, key: str) -> str | None:
     if key not in parsed:
         return None
     value = parsed[key]
-    if not isinstance(value, str) or not value.strip():
+    if not isinstance(value, str) or not trim(value):
         raise ConfigError(f'config "{path}": "{key}" must be a non-empty string')
-    return value.strip()
+    return trim(value)
 
 
 def _against(base: Path, value: str) -> Path:
-    candidate = Path(value.strip())
+    candidate = Path(trim(value))
     return candidate if candidate.is_absolute() else Path(os.path.normpath(base / candidate))
 
 

@@ -50,7 +50,7 @@ public static class Transforms
             return "[]";
         }
 
-        return "[" + string.Join(", ", value.Split(separator).Select(p => JsonString(p.Trim()))) + "]";
+        return "[" + string.Join(", ", value.Split(separator).Select(p => JsonString(p.Trimmed()))) + "]";
     }
 
     /// <summary><c>"…"</c>: quote, backslash and the control characters escaped; everything else as written.</summary>
@@ -124,7 +124,7 @@ public static class Transforms
             case "group":
             {
                 int comma = a.IndexOf(',');
-                string size = (comma < 0 ? a : a[..comma]).Trim();
+                string size = (comma < 0 ? a : a[..comma]).Trimmed();
                 string sep = comma < 0 ? " " : a[(comma + 1)..];
                 return Group(value, size.Length == 0 ? 3 : IntOr(size, 3) ?? 3, sep);
             }
@@ -548,7 +548,7 @@ public static class Transforms
         };
 
     private static int? IntOr(string raw, int? fallback) =>
-        int.TryParse(raw.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int value)
+        int.TryParse(raw.Trimmed(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int value)
             ? value
             : fallback;
 

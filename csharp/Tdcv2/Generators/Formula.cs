@@ -34,7 +34,7 @@ internal static class Formula
     /// <summary><c>expr=</c>, which a formula cannot do without.</summary>
     internal static string ExpressionOf(IReadOnlyDictionary<string, string> attrs)
     {
-        string source = (attrs.GetValueOrDefault("expr") ?? "").Trim();
+        string source = (attrs.GetValueOrDefault("expr") ?? "").Trimmed();
         if (source.Length == 0)
         {
             throw new ArgumentException("<gen type=\"formula\"> needs expr=\"…\"");
@@ -46,7 +46,7 @@ internal static class Formula
     /// <summary><c>decimals=</c> when the config declared one, else the value is printed whole.</summary>
     internal static int? DecimalsOf(IReadOnlyDictionary<string, string> attrs)
     {
-        string raw = (attrs.GetValueOrDefault("decimals") ?? "").Trim();
+        string raw = (attrs.GetValueOrDefault("decimals") ?? "").Trimmed();
         if (raw.Length == 0)
         {
             return null;

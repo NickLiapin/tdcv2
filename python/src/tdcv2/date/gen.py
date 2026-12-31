@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import NoReturn
 
 from ..lib import numbers
+from ..lib.text import trim
 from ..prng import rand
 from ..prng.prng import Sfc32
 from . import calendar, parse
@@ -94,7 +95,7 @@ def birth_ages(attrs: dict[str, str]) -> tuple[int, int]:
 def build_plan(attrs: dict[str, str], locale: str, now: int) -> Plan:
     fmt = attrs.get("format", DEFAULT_FORMAT)
     loc = attrs.get("local", locale)
-    value = attrs["value"].strip() if attrs.get("value") is not None else None
+    value = trim(attrs["value"]) if attrs.get("value") is not None else None
 
     if value == "today":
         return Plan(
@@ -256,8 +257,8 @@ def date_axis(attrs: dict[str, str], locale: str, now: int) -> Axis:
         if in_printable_years(value):
             return value
         raise DateError(
-            f'date walk from="{(attrs.get("from") or "").strip()}" '
-            f'step="{(attrs.get("step") or "").strip() or "1d"}" runs out of the years 1 to 9999 '
+            f'date walk from="{trim(attrs.get("from") or "")}" '
+            f'step="{trim(attrs.get("step") or "") or "1d"}" runs out of the years 1 to 9999 '
             "before the last row, and a date prints with a four-digit year. Give the walk a to= "
             "inside the calendar, or a smaller step=."
         )
@@ -284,7 +285,7 @@ def _empty_axis(attrs: dict[str, str]) -> Axis:
     """What a walk with no day to print answers when a row asks it for one."""
 
     def refuse(_k: int) -> NoReturn:
-        kept = no_day_kept((attrs.get("weekdays") or "").strip())
+        kept = no_day_kept(trim(attrs.get("weekdays") or ""))
         raise DateError(f"date walk: {kept}. {NO_DAY_KEPT_HINT}")
 
     return Axis(0, refuse, refuse)

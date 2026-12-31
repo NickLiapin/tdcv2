@@ -29,6 +29,7 @@ use crate::distribution::deck::{self, Deck};
 use crate::distribution::joint_deal::{crowd_of, deal_together, CardTexts, JointDeck, Standing};
 use crate::format::interpolate::names_in;
 use crate::format::transforms::format_cell;
+use crate::format::whitespace::Trimmed;
 use crate::generators::{advanced_regex, number, repeat};
 use crate::model::{Branch, Case, CasePart, Config, Gen, Item, Mix, SequenceSpec};
 use crate::parser::config_builder::DEFAULT_INJECT;
@@ -503,7 +504,7 @@ pub fn sources_of(spec: &SequenceSpec, inject: &str, listed: Listed) -> EngineRe
         return Ok(Vec::new());
     }
     let name = &spec.name;
-    let parent = spec.parent.as_deref().unwrap_or("").trim().to_string();
+    let parent = spec.parent.as_deref().unwrap_or("").trimmed().to_string();
     let rows = if parent.is_empty() {
         Vec::new()
     } else {
@@ -538,7 +539,7 @@ pub fn sources_of(spec: &SequenceSpec, inject: &str, listed: Listed) -> EngineRe
             let Some(condition) = &branch.if_expr else {
                 return of_gen(&branch.gen, id, rows, listed).map(under_parent);
             };
-            let condition = condition.trim().to_string();
+            let condition = condition.trimmed().to_string();
             let over = vec![parent.clone(), "if".to_string(), condition];
             let sources = of_gen(&branch.gen, id, over, listed)?;
             Ok(where_told(sources, StandsOn::Condition(branch.clone())))
@@ -685,7 +686,7 @@ fn literal_of(case: &Case, inject: &str) -> String {
 }
 
 fn repeats(gen: &Gen) -> bool {
-    !gen.attr_or("repeat", "").trim().is_empty()
+    !gen.attr_or("repeat", "").trimmed().is_empty()
 }
 
 /// The values and weights of a generator dealt from a deck that has shares to keep. A plain list of

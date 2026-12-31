@@ -13,13 +13,13 @@ predecessors — the property every engine is built on.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from ..expr import as_value
 from ..expr.evaluate import Lists, prev_in_parameter
 from ..lib import numbers
+from ..lib.text import pattern, trim
 
 #: Every parameter any of the nine distributions reads.
 PARAMS = (
@@ -40,8 +40,8 @@ PARAMS = (
     "max",
 )
 
-_PLAIN_NUMBER = re.compile(r"^\s*[+-]?([0-9]+(?:\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\s*$")
-_NUMERIC = re.compile(r"^\s*[+-]?([0-9]+(?:\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\s*$")
+_PLAIN_NUMBER = pattern(r"^\s*[+-]?([0-9]+(?:\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\s*$")
+_NUMERIC = pattern(r"^\s*[+-]?([0-9]+(?:\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\s*$")
 
 #: The two distributions sampled from a PAIR of uniforms (Box-Muller); every other reads one.
 _TWO_DRAW = frozenset({"normal", "lognormal"})
@@ -61,7 +61,7 @@ def expression_params(attrs: dict[str, str]) -> list[str]:
     found = []
     for name in PARAMS:
         raw = attrs.get(name)
-        if raw is None or not raw.strip():
+        if raw is None or not trim(raw):
             continue
         if not _PLAIN_NUMBER.match(raw):
             found.append(name)
@@ -75,7 +75,7 @@ def draws(attrs: dict[str, str]) -> int:
     still spend what a drawn row would. Otherwise blanking one cell would slide every value after
     it, and a ``parent=`` filter would quietly rewrite the rest of the column.
     """
-    return 2 if (attrs.get("distribution") or "").strip().lower() in _TWO_DRAW else 1
+    return 2 if trim(attrs.get("distribution") or "").lower() in _TWO_DRAW else 1
 
 
 def resolve(
@@ -115,7 +115,7 @@ def resolve(
             nonlocal seen_empty, seen_text
             cell = peek(ref)
             if ref != "_count" and has_column(ref):
-                if not cell.strip():
+                if not trim(cell):
                     seen_empty = True
                 elif seen_text is None and not _NUMERIC.match(cell):
                     seen_text = (ref, cell)
@@ -138,8 +138,8 @@ def resolve(
         # A bare column reference resolves to the cell's TEXT — `mean="M"` where M holds "100".
         # Arithmetic would have produced a number, but naming a column and nothing else is the
         # simplest way to write this and must work too.
-        if isinstance(answer, str) and answer.strip() and _NUMERIC.match(answer):
-            out[name] = answer.strip()
+        if isinstance(answer, str) and trim(answer) and _NUMERIC.match(answer):
+            out[name] = trim(answer)
             continue
         # Nothing numeric came out, and a column is the reason. Say which — the distribution's own
         # message would only repeat that the parameter is "not a number", which the author can

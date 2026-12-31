@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from ..lib.text import trim
 from .plain import (
     MS_PER_DAY,
     MS_PER_SECOND,
@@ -81,7 +82,7 @@ def parse_step(raw: str | None) -> StepResult:
     A bare number means DAYS, the default unit, so ``step="2"`` is every other day. A unit may
     appear once: ``1h30m1h`` is a typo, and summing it would hide the typo rather than report it.
     """
-    value = (raw or "").strip().lower()
+    value = trim(raw or "").lower()
     if value == "":
         return StepResult(DEFAULT_STEP, None)
     if _DAYS.match(value):
@@ -182,12 +183,12 @@ def parse_weekdays(raw: str | None) -> frozenset[int] | None:
     circle and refusing to go round it would make half the spans unwritable. Returns ``None`` on a
     name it does not know, so the caller can say which.
     """
-    value = (raw or "").strip().lower()
+    value = trim(raw or "").lower()
     if value == "":
         return None
     keep: set[int] = set()
     for part in value.split(","):
-        span = part.strip()
+        span = trim(part)
         if span == "":
             return None
         at = span.find("..")
@@ -196,7 +197,7 @@ def parse_weekdays(raw: str | None) -> frozenset[int] | None:
                 return None
             keep.add(_WEEKDAYS.index(span))
             continue
-        first, last = span[:at].strip(), span[at + 2 :].strip()
+        first, last = trim(span[:at]), trim(span[at + 2 :])
         if first not in _WEEKDAYS or last not in _WEEKDAYS:
             return None
         start, end = _WEEKDAYS.index(first), _WEEKDAYS.index(last)
@@ -254,7 +255,7 @@ def parse_offset(raw: str | None) -> OffsetResult:
     The unit sits at the end rather than on both sides because ``3d..10d`` invites two DIFFERENT
     units, and "three days to two months" has no whole number of steps to draw.
     """
-    value = (raw or "").strip().lower()
+    value = trim(raw or "").lower()
     if value == "":
         return OffsetResult(None, "syntax")
     shape = _OFFSET.match(value)
@@ -306,7 +307,7 @@ def parse_column_offset(raw: str | None) -> ColumnOffset | None:
     days, as a bare number does. None when ``raw`` is not this shape — it may still be a literal,
     which :func:`parse_offset` reads first.
     """
-    shape = _COLUMN_OFFSET.match((raw or "").strip())
+    shape = _COLUMN_OFFSET.match(trim(raw or ""))
     if shape is None:
         return None
     unit = _offset_unit((shape.group(3) or "d").lower())

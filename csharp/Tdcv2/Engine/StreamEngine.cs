@@ -597,14 +597,14 @@ public sealed partial class StreamEngine
                 continue;
             }
 
-            string otherPool = (other.Gen.Attr("value") ?? "").Trim();
+            string otherPool = (other.Gen.Attr("value") ?? "").Trimmed();
             if (!_poolTables.TryGetValue(otherPool, out PoolTable? otherTable)
                 || otherTable.Count < 1)
             {
                 continue;
             }
 
-            string otherExpr = (other.Gen.Attr("filter") ?? "").Trim();
+            string otherExpr = (other.Gen.Attr("filter") ?? "").Trimmed();
             (string Field, string Column)? otherEq = otherExpr.Length == 0
                 ? null
                 : Pool.ParseEqualityFilter(otherExpr, otherTable, _columns.ContainsKey);
@@ -620,7 +620,7 @@ public sealed partial class StreamEngine
 
     private void BuildPoolReference(SequenceSpec spec)
     {
-        string poolName = (spec.Gen!.Attr("value") ?? "").Trim();
+        string poolName = (spec.Gen!.Attr("value") ?? "").Trimmed();
         if (_rowPools.TryGetValue(poolName, out RowPoolAccess? lived) && lived.IsGroup)
         {
             BuildGroupPoolReference(spec, poolName, lived);
@@ -632,7 +632,7 @@ public sealed partial class StreamEngine
             return; // unknown pool — the validator reports it
         }
 
-        string expression = (spec.Gen.Attr("filter") ?? "").Trim();
+        string expression = (spec.Gen.Attr("filter") ?? "").Trimmed();
         (string Field, string Column)? equality = expression.Length == 0
             ? null
             : Pool.ParseEqualityFilter(expression, table, _columns.ContainsKey);
@@ -695,7 +695,7 @@ public sealed partial class StreamEngine
     /// </remarks>
     private void BuildGroupPoolReference(SequenceSpec spec, string poolName, RowPoolAccess access)
     {
-        string expression = (spec.Gen!.Attr("filter") ?? "").Trim();
+        string expression = (spec.Gen!.Attr("filter") ?? "").Trimmed();
         Func<int, bool>? keep = ParentFilter(spec, _run);
         RefParams? picker = null;
         PickedMember? last = null;
@@ -1937,7 +1937,7 @@ public sealed partial class StreamEngine
         {
             var quantileSource = Quantile.Read(
                 FileGen.Load(attrs, _baseDir, _packs.DataRoots),
-                (attrs.GetValueOrDefault("src") ?? "").Trim());
+                (attrs.GetValueOrDefault("src") ?? "").Trimmed());
             int quantileDecimals = Quantile.DecimalsFor(attrs, quantileSource);
             return InlineBuilt(mod, row =>
             {
@@ -2303,7 +2303,7 @@ public sealed partial class StreamEngine
         if (gen.Type == "file"
             && !hasWeight
             && gen.Attrs.GetValueOrDefault("order") != "sequential"
-            && string.IsNullOrWhiteSpace(gen.Attrs.GetValueOrDefault("row"))
+            && Whitespace.IsBlank(gen.Attrs.GetValueOrDefault("row"))
             && !Quantile.IsQuantile(gen.Attrs))
         {
             try
@@ -2850,7 +2850,7 @@ public sealed partial class StreamEngine
         var declared = new List<string>();
         foreach (Built branch in branches)
         {
-            string trimmed = (branch.FlagName ?? string.Empty).Trim();
+            string trimmed = (branch.FlagName ?? string.Empty).Trimmed();
             if (trimmed.Length != 0 && !declared.Contains(trimmed))
             {
                 declared.Add(trimmed);
@@ -2868,7 +2868,7 @@ public sealed partial class StreamEngine
                 }
 
                 Column? flag = branches[b].Flag;
-                return flag is null || (branches[b].FlagName ?? string.Empty).Trim() != flagName
+                return flag is null || (branches[b].FlagName ?? string.Empty).Trimmed() != flagName
                     ? "false"
                     : flag(row) ?? "false";
             });
@@ -3548,22 +3548,19 @@ public sealed partial class StreamEngine
 
     // ── small helpers ────────────────────────────────────────────────────────────────────────
 
-    private string? LocaleOf(IReadOnlyDictionary<string, string> attrs)
-    {
-        string? local = attrs.GetValueOrDefault("local");
-        return string.IsNullOrWhiteSpace(local) ? _config.Locale : local;
-    }
+    private string? LocaleOf(IReadOnlyDictionary<string, string> attrs) =>
+        attrs.GetValueOrDefault("local") ?? _config.Locale;
 
     private static string First(IReadOnlyList<string> values) =>
         values.Count == 0 ? "" : values[0];
 
     private static long LongAttr(string? raw, long fallback) =>
-        string.IsNullOrWhiteSpace(raw)
+        Whitespace.IsBlank(raw)
             ? fallback
-            : long.Parse(raw.Trim(), CultureInfo.InvariantCulture);
+            : long.Parse(raw.Trimmed(), CultureInfo.InvariantCulture);
 
     private static string NullToEmpty(string? value) => value ?? "";
 
     private static string? TrimToNull(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        Whitespace.IsBlank(value) ? null : value.Trimmed();
 }

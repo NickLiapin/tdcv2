@@ -144,7 +144,7 @@ internal static class BodyWalk
             // A column of its own, saying which rows were made anomalous.
             known.UnionWith(GensOf(spec).Select(gen => gen.Attr("anomaly_flag"))
                 .Concat(MixesOf(spec).Select(mix => mix.Flag))
-                .Select(flag => (flag ?? "").Trim())
+                .Select(flag => (flag ?? "").Trimmed())
                 .Where(flag => flag.Length > 0));
         }
 

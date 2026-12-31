@@ -24,6 +24,7 @@ use super::distinct_shares::JointDecks;
 use super::held_elements::Held;
 use super::EngineResult;
 use crate::distribution::deck::{self, Deck};
+use crate::format::whitespace::Trimmed;
 use crate::generators::repeat::LengthsAt;
 use crate::model::Gen;
 use crate::prng::{seekable, Sfc32};
@@ -240,7 +241,7 @@ pub fn per_row_buildable(
     // `sample="exact"` on a quantile read is a PLAN too: every row takes its own point on
     // the sorted sample, and which point follows from a scatter over the whole column.
     // Built a row at a time it would see a count of one and hand every row the median.
-    if gen.attrs.get("sample").map(|v| v.trim()) == Some("exact") {
+    if gen.attrs.get("sample").map(|v| v.trimmed()) == Some("exact") {
         return false;
     }
 
@@ -259,7 +260,12 @@ pub fn per_row_buildable(
     }
     // `row=` links several columns to ONE row of a file. That choice belongs to the row as a
     // whole, not to any single column reading from it.
-    if !attrs.get("row").map(|r| r.trim()).unwrap_or("").is_empty() {
+    if !attrs
+        .get("row")
+        .map(|r| r.trimmed())
+        .unwrap_or("")
+        .is_empty()
+    {
         return false;
     }
     // `percent=` on ANY type, not just text: a number can apportion its LENGTH groups the same

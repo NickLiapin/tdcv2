@@ -37,14 +37,14 @@ internal static class Stat
     /// </remarks>
     internal static string? ReadOp(IReadOnlyDictionary<string, string> attrs)
     {
-        string raw = (attrs.GetValueOrDefault("op") ?? "").Trim();
+        string raw = (attrs.GetValueOrDefault("op") ?? "").Trimmed();
         return Array.IndexOf(Ops, raw) >= 0 ? raw : null;
     }
 
     /// <summary>The same, but strict — the validator's copy, which turns a bad op into a diagnostic.</summary>
     internal static string? ParseOp(IReadOnlyDictionary<string, string> attrs)
     {
-        string raw = (attrs.GetValueOrDefault("op") ?? "").Trim();
+        string raw = (attrs.GetValueOrDefault("op") ?? "").Trimmed();
         if (raw.Length == 0)
         {
             return null;
@@ -61,7 +61,7 @@ internal static class Stat
     /// <summary><c>decimals=</c>, or null when the answer is printed at full precision.</summary>
     internal static int? ParseDecimals(IReadOnlyDictionary<string, string> attrs)
     {
-        string raw = (attrs.GetValueOrDefault("decimals") ?? "").Trim();
+        string raw = (attrs.GetValueOrDefault("decimals") ?? "").Trimmed();
         if (raw.Length == 0)
         {
             return null;
@@ -94,7 +94,7 @@ internal static class Stat
 
         foreach (string? value in values)
         {
-            if (string.IsNullOrEmpty(value) || value.Trim().Length == 0)
+            if (string.IsNullOrEmpty(value) || value.Trimmed().Length == 0)
             {
                 continue;
             }
@@ -120,7 +120,7 @@ internal static class Stat
     internal static string Statistic(string?[] values, string op, int? decimals)
     {
         List<string> present = values
-            .Where(v => v is not null && v.Trim().Length != 0)
+            .Where(v => v is not null && v.Trimmed().Length != 0)
             .Select(v => v!)
             .ToList();
         if (op == "count")
@@ -163,7 +163,7 @@ internal static class Stat
 
     /// <summary>A cell as a number. The column it reads is numeric by construction.</summary>
     private static double AsNumber(string raw) =>
-        double.TryParse(raw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double v)
+        double.TryParse(raw.Trimmed(), NumberStyles.Float, CultureInfo.InvariantCulture, out double v)
             ? v
             : double.NaN;
 

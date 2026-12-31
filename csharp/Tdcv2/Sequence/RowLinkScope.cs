@@ -54,7 +54,7 @@ internal static class RowLinkScope
         }
     }
 
-    private static string LinkOf(Gen gen) => (gen.Attr("row") ?? "").Trim();
+    private static string LinkOf(Gen gen) => (gen.Attr("row") ?? "").Trimmed();
 
     /// <summary>
     /// Every generator of a sequence beside the name of the group of rows it stands on.
@@ -65,7 +65,7 @@ internal static class RowLinkScope
     /// </remarks>
     private static IEnumerable<(Gen Gen, string Scope)> ScopedGens(SequenceSpec spec)
     {
-        string shared = (spec.Parent ?? "").Trim();
+        string shared = (spec.Parent ?? "").Trimmed();
         string own = spec.Name + "/";
         IEnumerable<Gen?> outright = new[] { spec.Gen }
             .Concat((spec.Fields ?? Array.Empty<Field>()).Select(field => (Gen?)field.Gen))

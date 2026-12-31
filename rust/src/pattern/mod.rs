@@ -32,6 +32,7 @@ use density::Density;
 use svg_envelope::Envelope;
 
 use crate::engine::{invalid, EngineResult};
+use crate::format::whitespace::Trimmed;
 use crate::numbers;
 use crate::prng::{seekable, Sfc32};
 
@@ -92,10 +93,10 @@ impl PatternGen {
         let interp = read_interp(get("interp"))?;
 
         let upper_raw = get("upper");
-        let gen = if !upper_raw.trim().is_empty() {
+        let gen = if !upper_raw.trimmed().is_empty() {
             let upper_pts = points(upper_raw)?;
             let lower_raw = get("lower");
-            let lower_pts = if lower_raw.trim().is_empty() {
+            let lower_pts = if lower_raw.trimmed().is_empty() {
                 None
             } else {
                 Some(points(lower_raw)?)
@@ -110,8 +111,8 @@ impl PatternGen {
             )?
         } else {
             let points_raw = get("points");
-            if points_raw.trim().is_empty() {
-                let src = get("src").trim();
+            if points_raw.trimmed().is_empty() {
+                let src = get("src").trimmed();
                 if src.is_empty() {
                     return invalid("pattern: needs \"points\"/\"src\", or \"upper\"[/\"lower\"]");
                 }
@@ -306,10 +307,10 @@ fn from_envelope(
 
 /// `ink_threshold` — how dark counts as a line, on an opaque background.
 pub fn read_ink_threshold(raw: &str) -> EngineResult<f64> {
-    if raw.trim().is_empty() {
+    if raw.trimmed().is_empty() {
         return Ok(0.5);
     }
-    match raw.trim().parse::<f64>() {
+    match raw.trimmed().parse::<f64>() {
         Ok(t) if t.is_finite() && t > 0.0 && t < 1.0 => Ok(t),
         _ => invalid("pattern: \"ink_threshold\" must be a number strictly between 0 and 1"),
     }
@@ -461,7 +462,7 @@ fn numbers_in(raw: &str) -> EngineResult<Vec<f64>> {
 /// that can be measured, and `fit=` says what they become. Absent, they become
 /// the ends of `y_range` — the drawing fills the axis.
 pub fn read_fit(raw: &str, y_range: [f64; 2]) -> EngineResult<[f64; 2]> {
-    if raw.trim().is_empty() {
+    if raw.trimmed().is_empty() {
         return Ok(y_range);
     }
     let parts: Vec<&str> = raw.split("..").collect();
@@ -471,8 +472,8 @@ pub fn read_fit(raw: &str, y_range: [f64; 2]) -> EngineResult<[f64; 2]> {
         ));
     }
     match (
-        parts[0].trim().parse::<f64>(),
-        parts[1].trim().parse::<f64>(),
+        parts[0].trimmed().parse::<f64>(),
+        parts[1].trimmed().parse::<f64>(),
     ) {
         // A backwards band would have to mean "flip the drawing", which is a
         // second thing wearing one attribute's name. Refusing is reversible;
@@ -499,7 +500,7 @@ pub fn read_fit(raw: &str, y_range: [f64; 2]) -> EngineResult<[f64; 2]> {
 }
 
 pub fn read_y_range(raw: &str) -> EngineResult<[f64; 2]> {
-    if raw.trim().is_empty() {
+    if raw.trimmed().is_empty() {
         return invalid(
             "pattern: y_range is required — it is the value axis a drawing is brought into, \
              and a drawing has no scale of its own. Write y_range=\"0..100\".",
@@ -512,8 +513,8 @@ pub fn read_y_range(raw: &str) -> EngineResult<[f64; 2]> {
         ));
     }
     match (
-        parts[0].trim().parse::<f64>(),
-        parts[1].trim().parse::<f64>(),
+        parts[0].trimmed().parse::<f64>(),
+        parts[1].trimmed().parse::<f64>(),
     ) {
         (Ok(a), Ok(b)) if a.is_finite() && b.is_finite() => Ok([a, b]),
         _ => invalid(&format!(
@@ -523,10 +524,10 @@ pub fn read_y_range(raw: &str) -> EngineResult<[f64; 2]> {
 }
 
 pub fn read_interp(raw: &str) -> EngineResult<Interp> {
-    if raw.trim().is_empty() {
+    if raw.trimmed().is_empty() {
         return Ok(Interp::Linear);
     }
-    match raw.trim().to_lowercase().as_str() {
+    match raw.trimmed().to_lowercase().as_str() {
         "linear" => Ok(Interp::Linear),
         "smooth" => Ok(Interp::Smooth),
         "step" => Ok(Interp::Step),
@@ -535,10 +536,10 @@ pub fn read_interp(raw: &str) -> EngineResult<Interp> {
 }
 
 pub fn read_mode(raw: &str) -> EngineResult<String> {
-    if raw.trim().is_empty() {
+    if raw.trimmed().is_empty() {
         return Ok("signal".to_string());
     }
-    let v = raw.trim().to_lowercase();
+    let v = raw.trimmed().to_lowercase();
     if v != "signal" && v != "density" {
         return invalid(
             "pattern: \"mode\" must be \"signal\" (a trajectory) or \"density\" (a distribution)",
@@ -548,10 +549,10 @@ pub fn read_mode(raw: &str) -> EngineResult<String> {
 }
 
 pub fn read_spread(raw: &str) -> EngineResult<f64> {
-    if raw.trim().is_empty() {
+    if raw.trimmed().is_empty() {
         return Ok(0.0);
     }
-    match raw.trim().parse::<f64>() {
+    match raw.trimmed().parse::<f64>() {
         Ok(s) if s.is_finite() && s >= 0.0 => Ok(s),
         _ => invalid("pattern: \"spread\" must be a non-negative number"),
     }
@@ -569,10 +570,10 @@ pub fn refuse_spread_in_density(spread: f64) -> EngineResult<()> {
 }
 
 pub fn read_decimals(raw: &str) -> EngineResult<usize> {
-    if raw.trim().is_empty() {
+    if raw.trimmed().is_empty() {
         return Ok(0);
     }
-    match raw.trim().parse::<i32>() {
+    match raw.trimmed().parse::<i32>() {
         Ok(d) if (0..=100).contains(&d) => Ok(d as usize),
         _ => invalid("pattern: \"decimals\" must be a whole number from 0 to 100"),
     }

@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.packs;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
@@ -97,7 +98,7 @@ public final class EnvProxy {
     }
     String h = host.toLowerCase(Locale.ROOT);
     for (String raw : list.split(",")) {
-      String entry = raw.trim().toLowerCase(Locale.ROOT);
+      String entry = Whitespace.trim(raw).toLowerCase(Locale.ROOT);
       if (entry.equals("*")) {
         return true;
       }
@@ -117,7 +118,7 @@ public final class EnvProxy {
 
   private static String read(String name) {
     String value = environment.apply(name);
-    return value == null ? "" : value.trim();
+    return value == null ? "" : Whitespace.trim(value);
   }
 
   /**

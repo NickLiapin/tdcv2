@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from ..expr import evaluate as expr
 from ..expr.match_key import match_key
 from ..generators.date_offset import Instant
+from ..lib.text import trim
 from ..prng import seekable
 
 # Measured on the reference: about 320 bytes a member with four fields, so a million members
@@ -84,7 +85,7 @@ def parse_equality_filter(expression: str, table: PoolTable, is_column) -> tuple
     parts = expression.split("==")
     if len(parts) != 2:
         return None
-    left, right = parts[0].strip(), parts[1].strip()
+    left, right = trim(parts[0]), trim(parts[1])
     if not _name(left) or not _name(right):
         return None
 

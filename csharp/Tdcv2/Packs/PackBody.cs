@@ -235,7 +235,7 @@ public sealed record PackBody(
         BodyWalk.GensOf(spec).Any(gen => HasWeightedChoice(gen) || Declared(gen.Attr("percent")))
         || BodyWalk.MixesOf(spec).Any(mix => Declared(mix.Percent));
 
-    private static bool Declared(string? percent) => !string.IsNullOrWhiteSpace(percent);
+    private static bool Declared(string? percent) => !Whitespace.IsBlank(percent);
 
     private static bool HasWeightedChoice(Gen gen) =>
         gen.Type == "advanced_regex" && AdvancedRegexGen.HasWeightedChoice(gen.Attr("value") ?? "");
@@ -358,7 +358,7 @@ public sealed record PackBody(
     private static string? WholeColumn(IReadOnlyDictionary<string, string> attrs, string where)
     {
         string? attr = WholeColumnAttrs.FirstOrDefault(
-            name => !string.IsNullOrWhiteSpace(attrs.GetValueOrDefault(name)));
+            name => !Whitespace.IsBlank(attrs.GetValueOrDefault(name)));
         return attr is null
             ? null
             : $"generator declares {attr}= on {where}, which a pack cannot honour: a pack builds "

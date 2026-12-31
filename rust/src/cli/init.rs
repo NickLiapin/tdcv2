@@ -15,6 +15,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use crate::format::whitespace::Trimmed;
 use crate::packs::project;
 
 const USAGE: &str = "Usage: tdcv2 init [options]
@@ -350,7 +351,7 @@ fn read(stdout: &mut dyn Write, prompt: &str) -> String {
     let _ = stdout.flush();
     let mut line = String::new();
     match std::io::stdin().read_line(&mut line) {
-        Ok(_) => line.trim().to_string(),
+        Ok(_) => line.trimmed().to_string(),
         Err(_) => String::new(),
     }
 }

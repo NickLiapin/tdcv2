@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using Tdcv2.Date;
 using Tdcv2.Generators;
 using Tdcv2.Model;
@@ -42,7 +43,7 @@ public sealed partial class StreamEngine
     /// </remarks>
     private static Func<int, bool>? ParentFilter(SequenceSpec spec, Reads reads)
     {
-        string parentRef = spec.Parent?.Trim() ?? "";
+        string parentRef = spec.Parent?.Trimmed() ?? "";
         if (parentRef.Length == 0)
         {
             return null;
@@ -90,7 +91,7 @@ public sealed partial class StreamEngine
         DateStep.OffsetResult parsed = DateStep.ParseOffset(attrs.GetValueOrDefault("plus"));
         DateStep.ColumnOffset? byColumn =
             parsed.Ok ? null : DateStep.ParseColumnOffset(attrs.GetValueOrDefault("plus"));
-        string format = (attrs.GetValueOrDefault("format") ?? string.Empty).Trim();
+        string format = (attrs.GetValueOrDefault("format") ?? string.Empty).Trimmed();
         if (format.Length == 0)
         {
             format = "L";
@@ -109,7 +110,7 @@ public sealed partial class StreamEngine
             }
 
             string? text = reads.ValueAt(of, row);
-            if (string.IsNullOrWhiteSpace(text)
+            if (Whitespace.IsBlank(text)
                 || DateOffset.StartOfRow(column, attrs, reads.InstantsOf(of), row, text) is not { } start)
             {
                 return null;

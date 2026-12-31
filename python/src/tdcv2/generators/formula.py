@@ -14,15 +14,15 @@ Two rules decide what a cell holds, and both are the same ones ``stat`` already 
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from ..expr import as_value
 from ..lib import numbers
+from ..lib.text import pattern, trim
 from .accumulate import is_number_text, round_text
 
-_NUMERIC = re.compile(r"^\s*[+-]?([0-9]+(?:\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\s*$")
+_NUMERIC = pattern(r"^\s*[+-]?([0-9]+(?:\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?\s*$")
 
 
 class FormulaError(ValueError):
@@ -44,7 +44,7 @@ class ColumnsRead:
 
 def expression_of(attrs: dict[str, str]) -> str:
     """``expr=``, which a formula cannot do without."""
-    source = (attrs.get("expr") or "").strip()
+    source = trim(attrs.get("expr") or "")
     if not source:
         raise FormulaError('<gen type="formula"> needs expr="…"')
     return source
@@ -52,7 +52,7 @@ def expression_of(attrs: dict[str, str]) -> str:
 
 def decimals_of(attrs: dict[str, str]) -> int | None:
     """``decimals=`` when the config declared one, else the value is printed whole."""
-    raw = (attrs.get("decimals") or "").strip()
+    raw = trim(attrs.get("decimals") or "")
     if not raw:
         return None
     try:

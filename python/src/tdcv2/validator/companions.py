@@ -11,6 +11,8 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
+from ..lib.text import trim
+
 Attrs = Mapping[str, str]
 
 #: Where the values of a generator come from, for the types that do not read ``value=``.
@@ -37,7 +39,7 @@ class _Companion:
 
 
 def _text(attrs: Attrs, name: str) -> str:
-    return (attrs.get(name) or "").strip()
+    return trim(attrs.get(name) or "")
 
 
 def _is_drawn_date(attrs: Attrs) -> bool:
@@ -52,7 +54,7 @@ def _is_drawn_date(attrs: Attrs) -> bool:
 
 def _has_wave(raw: str | None) -> bool:
     """Blank reads as absent, and ``0`` on its own says "no wave" outright."""
-    return any(entry.strip() not in ("", "0") for entry in (raw or "").split(","))
+    return any(trim(entry) not in ("", "0") for entry in (raw or "").split(","))
 
 
 _BIRTH = _Companion(

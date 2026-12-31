@@ -36,6 +36,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..lib.text import trim
 from . import project_config
 
 #: The folder inside a bundle's zip that holds its pack tree, and the level the old
@@ -161,7 +162,7 @@ def _parse_installed(raw: object, i: int, path: Path, store: Path) -> InstalledB
 
 
 def _text(value: object, path: Path, what: str) -> str:
-    if not isinstance(value, str) or not value.strip():
+    if not isinstance(value, str) or not trim(value):
         raise PackError(f'pack store record "{path}": {what} must be a non-empty string')
     return value
 

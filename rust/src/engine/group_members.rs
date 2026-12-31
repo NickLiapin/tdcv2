@@ -18,6 +18,7 @@ use super::memory::{cell_text, Beside, Env};
 use super::per_row::Stream;
 use super::redraw::Cell;
 use super::EngineResult;
+use crate::format::whitespace::Trimmed;
 use crate::model::{CasePart, Field, Gen, SequenceSpec, Source};
 use crate::sequence::composed::is_scalar;
 use crate::sequence::distinct_repair::{cell_gens, Firmness, Keep, MissingText};
@@ -305,7 +306,7 @@ impl<'f> RecordField<'f> {
 /// A cell with a flag column beside it stays: the flag says whether THIS draw was an anomaly.
 pub(super) fn has_flag(gen: &Gen) -> bool {
     gen.attr("anomaly_flag")
-        .is_some_and(|name| !name.trim().is_empty())
+        .is_some_and(|name| !name.trimmed().is_empty())
 }
 
 /// The name of the stream a `uniq` draws a cell again on.

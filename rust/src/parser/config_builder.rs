@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 
 use crate::format::whitespace::trim;
+use crate::format::whitespace::{self, Trimmed};
 use crate::model::{
     AssertSpec, Branch, Case, CasePart, Config, ConstantField, DataPart, Field, Fixtures, Gen,
     GroupLifetime, Item, Line, Mix, PoolSpec, RowPoolSpec, SequenceSpec, Source, Switch,
@@ -87,7 +88,7 @@ pub fn build(document: &Document, default_locale: Option<&str>) -> Result<Config
     let regex_max_length = parse_max_length(tdc.attr_value("regex_max_length"))?;
 
     let count = match env_attrs.get("count") {
-        Some(raw) => match raw.trim().parse::<i32>() {
+        Some(raw) => match raw.trimmed().parse::<i32>() {
             Ok(value) => value,
             Err(_) => return err(format!("count must be an integer, got \"{raw}\"")),
         },
@@ -173,7 +174,7 @@ pub fn build(document: &Document, default_locale: Option<&str>) -> Result<Config
         .get("local")
         .cloned()
         .unwrap_or_else(|| match default_locale {
-            Some(l) if !l.trim().is_empty() => l.to_string(),
+            Some(l) if !l.trimmed().is_empty() => l.to_string(),
             _ => DEFAULT_LOCALE.to_string(),
         });
 
@@ -211,7 +212,7 @@ pub(crate) fn pool(node: &Element) -> Result<PoolSpec, BuildError> {
     let attrs = node.attr_map();
     let count = attrs
         .get("count")
-        .and_then(|raw| raw.trim().parse::<i32>().ok())
+        .and_then(|raw| raw.trimmed().parse::<i32>().ok())
         .unwrap_or(0);
 
     let mut sequences: Vec<SequenceSpec> = Vec::new();
@@ -253,13 +254,13 @@ pub(crate) fn pool(node: &Element) -> Result<PoolSpec, BuildError> {
 /// so the pool is empty rather than guessed at.
 fn row_pool_spec(node: &Element) -> Result<RowPoolSpec, BuildError> {
     let mut body = pool(node)?;
-    body.name = body.name.trim().to_string();
+    body.name = body.name.trimmed().to_string();
     body.count = 0;
-    let per = node.attr_value("per").unwrap_or("").trim();
+    let per = node.attr_value("per").unwrap_or("").trimmed();
     // `renew=` first: with both written the validator refuses the pool (TDC322), and a refused
     // config never reaches here.
     let lifetime = match node.attr_value("renew") {
-        Some(renew) => Some(GroupLifetime::Renew(renew.trim().to_string())),
+        Some(renew) => Some(GroupLifetime::Renew(renew.trimmed().to_string())),
         None if !per.is_empty() && per != "row" => Some(GroupLifetime::Per(per.to_string())),
         None => None,
     };
@@ -275,7 +276,7 @@ pub fn parse_max_length(raw: Option<&str>) -> Result<i32, BuildError> {
     let Some(raw) = raw else {
         return Ok(DEFAULT_REGEX_MAX_LENGTH);
     };
-    match raw.trim().parse::<i32>() {
+    match raw.trimmed().parse::<i32>() {
         Ok(value) if value > 0 => Ok(value),
         _ => err(format!(
             "regex_max_length must be a positive integer, got \"{raw}\""
@@ -443,7 +444,7 @@ fn map_entries(text: &str) -> Vec<SwitchEntry> {
 /// `US|CA|MX` — any one of them selects the entry.
 fn split_keys(raw: &str) -> Vec<String> {
     raw.split('|')
-        .map(str::trim)
+        .map(whitespace::trim)
         .filter(|k| !k.is_empty())
         .map(str::to_string)
         .collect()
@@ -719,5 +720,5 @@ fn makes_a_value(sequence: &Element) -> bool {
 /// uniqueness promise and then did nothing — a column with duplicates that
 /// `check` had already called valid.
 fn is_true(raw: Option<&str>) -> bool {
-    raw.unwrap_or("").trim().eq_ignore_ascii_case("true")
+    raw.unwrap_or("").trimmed().eq_ignore_ascii_case("true")
 }

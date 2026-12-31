@@ -15,6 +15,7 @@ use std::collections::BTreeMap;
 use crate::engine::{EngineError, EngineResult};
 use crate::expr::evaluate::{as_value, Scope, PREV_NOT_IN_PARAMETER, V};
 use crate::format::whitespace;
+use crate::format::whitespace::Trimmed;
 use crate::numbers::{self, is_plain_number};
 
 /// Every parameter any of the nine distributions reads.
@@ -38,7 +39,7 @@ pub fn expression_params(attrs: &BTreeMap<String, String>) -> Vec<&'static str> 
     PARAMS
         .iter()
         .filter(|name| match attrs.get(**name) {
-            Some(raw) if !raw.trim().is_empty() => !is_plain_number(raw),
+            Some(raw) if !raw.trimmed().is_empty() => !is_plain_number(raw),
             _ => false,
         })
         .copied()
@@ -53,7 +54,7 @@ pub fn expression_params(attrs: &BTreeMap<String, String>) -> Vec<&'static str> 
 pub fn draws(attrs: &BTreeMap<String, String>) -> usize {
     let name = attrs
         .get("distribution")
-        .map(|d| d.trim().to_ascii_lowercase())
+        .map(|d| d.trimmed().to_ascii_lowercase())
         .unwrap_or_default();
     if TWO_DRAW.contains(&name.as_str()) {
         2
@@ -155,7 +156,7 @@ pub fn resolve(
             // A bare column reference resolves to the cell's TEXT — `mean="M"` where M
             // holds "100". Arithmetic would have produced a number, but naming a column
             // and nothing else is the simplest way to write this and must work too.
-            V::Str(text) if is_plain_number(text) => Some(text.trim().to_string()),
+            V::Str(text) if is_plain_number(text) => Some(text.trimmed().to_string()),
             _ => None,
         };
 

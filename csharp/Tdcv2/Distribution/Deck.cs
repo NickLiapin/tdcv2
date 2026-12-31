@@ -270,7 +270,7 @@ internal sealed class Deck
 
     /// <summary><c>percent=</c> as deck weights when it is written, equal weights when it is not.</summary>
     internal static double[] PercentWeights(string? percentAttr, int valueCount) =>
-        percentAttr is not null && percentAttr.Trim().Length > 0
+        percentAttr is not null && percentAttr.Trimmed().Length > 0
             ? MaskWeights(percentAttr, valueCount)
             : EqualWeights(valueCount);
 

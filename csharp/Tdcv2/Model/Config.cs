@@ -335,7 +335,7 @@ public abstract record RowPoolCount
     /// </summary>
     public static RowPoolCount? Parse(string? raw)
     {
-        string text = (raw ?? "").Trim();
+        string text = (raw ?? "").Trimmed();
         if (Whole(text, out int n))
         {
             return n <= MaxMembers ? new Fixed(n) : null;
@@ -424,10 +424,10 @@ public abstract record GroupLifetime
     {
         if (attrs.TryGetValue("renew", out string? renew))
         {
-            return new Renew(renew.Trim());
+            return new Renew(renew.Trimmed());
         }
 
-        string per = (attrs.GetValueOrDefault("per") ?? "").Trim();
+        string per = (attrs.GetValueOrDefault("per") ?? "").Trimmed();
         return per.Length > 0 && per != "row" ? new Per(per) : null;
     }
 }
@@ -577,7 +577,7 @@ public sealed class Config
                 Asserts);
 
     /// <summary>Whether rows are computed one after another, so <c>prev()</c> has a row to read.</summary>
-    public bool InOrder => Mode?.Trim() == "sequential";
+    public bool InOrder => Mode?.Trimmed() == "sequential";
 
     /// <summary>The same config under a different seed.</summary>
     /// <remarks>

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
+from ..lib.text import trim
 from ..model.config import Gen, Item, PoolSpec, RowPoolSpec, SequenceSpec
 
 
@@ -67,7 +68,7 @@ def resolve(name: str, specs: list[SequenceSpec], pools: list[PoolSpec]) -> Colu
         return None if member is None else replace(member, via=(step, *member.via), list=True)
 
     if spec.gen is not None and spec.gen.type == "pool":
-        wanted = spec.gen.attrs.get("value", "").strip()
+        wanted = trim(spec.gen.attrs.get("value", ""))
         holder = spec_named(wanted, specs)
         pool = None if holder is None else holder.row_pool
         if pool is not None:
@@ -96,7 +97,7 @@ def flag_owner(name: str, specs: list[SequenceSpec]) -> SequenceSpec | None:
     """
     for spec in specs:
         if (
-            (spec.mix is not None and (spec.mix.flag or "").strip() == name)
+            (spec.mix is not None and trim(spec.mix.flag or "") == name)
             or writes_flag(spec.gen, name)
             or any(writes_flag(branch.gen, name) for branch in spec.branches or [])
             or any(writes_flag(field.gen, name) for field in spec.fields or [])
@@ -107,7 +108,7 @@ def flag_owner(name: str, specs: list[SequenceSpec]) -> SequenceSpec | None:
 
 def writes_flag(gen: Gen | None, name: str) -> bool:
     """Does this generator label its anomalies in the column ``name``?"""
-    return gen is not None and (gen.attrs.get("anomaly_flag") or "").strip() == name
+    return gen is not None and trim(gen.attrs.get("anomaly_flag") or "") == name
 
 
 def _members_of(pool: RowPoolSpec, specs: list[SequenceSpec]) -> list[SequenceSpec]:

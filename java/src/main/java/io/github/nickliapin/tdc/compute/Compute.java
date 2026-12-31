@@ -145,7 +145,7 @@ public final class Compute {
     switch (n.name()) {
       // literals
       case "int": {
-        String raw = n.attrs().getOrDefault("v", "");
+        String raw = Whitespace.trim(n.attrs().getOrDefault("v", ""));
         if (!raw.matches("^-?[0-9]+$")) {
           throw new ComputeError("<int>: \"" + raw + "\" is not an integer");
         }

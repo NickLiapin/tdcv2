@@ -19,7 +19,7 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from ..lib.text import not_utf8, plain_text
+from ..lib.text import not_utf8, plain_text, trim
 
 FILENAME = "_pack.json"
 
@@ -72,7 +72,7 @@ def parse(content: bytes, folder: str) -> dict[str, str] | str:
         value = raw[field]
         if not isinstance(value, str):
             return f'{FILENAME} in "{folder}" has "{field}" as {_kind(value)}, and it must be text'
-        if value.strip():
+        if trim(value):
             manifest[field] = value
     return manifest
 

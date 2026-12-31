@@ -21,6 +21,7 @@
 //! the rows where the answer is the same.
 
 use crate::format::interpolate::names_in;
+use crate::format::whitespace::Trimmed;
 use crate::generators::imperfections::{parse_missing, MISSING_VALUE_NAME};
 use crate::model::{Case, CasePart, Gen, Item, Mix, SequenceSpec, Source, Switch};
 use crate::parser::config_builder::DEFAULT_INJECT;
@@ -141,7 +142,7 @@ pub fn belongs_to_its_row(gen: &Gen) -> bool {
     );
     course
         || (walked && gen.attr_or("order", "") == "sequential")
-        || (gen_type == "file" && !gen.attr_or("row", "").trim().is_empty())
+        || (gen_type == "file" && !gen.attr_or("row", "").trimmed().is_empty())
 }
 
 /// The same names, each kept at its first place.
@@ -199,7 +200,7 @@ impl Reads<'_> {
 
     fn mix(&mut self, mix: &Mix) {
         // The flag says which case the row took, so the case stays beside it.
-        self.name(mix.flag.as_deref().unwrap_or("").trim());
+        self.name(mix.flag.as_deref().unwrap_or("").trimmed());
         mix.cases.iter().for_each(|case| self.case(case));
     }
 
@@ -249,7 +250,7 @@ fn columns_read_by(gen: &Gen, is_column: IsColumn<'_>) -> Vec<String> {
     for name in expressions {
         found.extend(columns_in(gen.attr_or(name, ""), is_column));
     }
-    let flag = gen.attr_or("anomaly_flag", "").trim();
+    let flag = gen.attr_or("anomaly_flag", "").trimmed();
     if is_column(flag) {
         found.push(flag.to_string());
     }

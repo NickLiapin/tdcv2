@@ -10,6 +10,7 @@
 use std::collections::BTreeSet;
 
 use super::drawn_values::drawn_name;
+use crate::format::whitespace;
 use crate::model::{Mix, SequenceSpec};
 use crate::packs::body_walk::{case_texts_of, column_texts_of, gens_of, mentions, mixes_of};
 
@@ -29,7 +30,7 @@ fn names_of(spec: &SequenceSpec) -> Vec<&str> {
         .into_iter()
         .filter_map(|mix: &Mix| mix.flag.as_deref());
     std::iter::once(spec.name.as_str())
-        .chain(of_gens.chain(of_mixes).map(str::trim))
+        .chain(of_gens.chain(of_mixes).map(whitespace::trim))
         .filter(|name| !name.is_empty())
         .collect()
 }

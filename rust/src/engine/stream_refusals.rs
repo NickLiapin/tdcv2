@@ -16,10 +16,7 @@ use crate::packs::DataPacks;
 
 /// The locale the address of `gen` is read in: its own `local=`, or the run's.
 fn locale_of<'a>(gen: &'a Gen, run_locale: &'a str) -> &'a str {
-    match gen.attr("local").map(str::trim) {
-        Some(local) if !local.is_empty() => local,
-        _ => run_locale,
-    }
+    gen.attr("local").unwrap_or(run_locale)
 }
 
 /// The gen itself, or, when a column completes its address, one for every pack the address can

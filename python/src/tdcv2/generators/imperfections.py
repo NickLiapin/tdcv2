@@ -17,6 +17,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ..lib import numbers
+from ..lib.text import trim
 from .accumulate import multiply_text
 
 #: The value this row would have held, inside ``missing_when`` — what makes MNAR MNAR.
@@ -57,24 +58,24 @@ class Anomaly:
 
 def parse_missing(attrs: dict[str, str]) -> Missing | None:
     raw = attrs.get("missing")
-    if raw is None or not raw.strip():
+    if raw is None or not trim(raw):
         return None
-    when = (attrs.get("missing_when") or "").strip()
+    when = trim(attrs.get("missing_when") or "")
     return Missing(_probability(raw, "missing"), attrs.get("missing_as", ""), when or None)
 
 
 def parse_anomaly(attrs: dict[str, str]) -> Anomaly | None:
     raw = attrs.get("anomaly")
-    if raw is None or not raw.strip():
+    if raw is None or not trim(raw):
         return None
     p = _probability(raw, "anomaly")
 
     factor_raw = attrs.get("anomaly_factor")
-    if factor_raw is None or not factor_raw.strip():
+    if factor_raw is None or not trim(factor_raw):
         factor = _DEFAULT_FACTOR
     else:
         try:
-            factor = float(factor_raw.strip())
+            factor = float(trim(factor_raw))
             if not math.isfinite(factor):
                 raise ValueError
         except ValueError:

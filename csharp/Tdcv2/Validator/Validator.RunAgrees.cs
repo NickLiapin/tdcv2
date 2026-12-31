@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System.Text.RegularExpressions;
 using Tdcv2.Errors;
 using Tdcv2.Expr;
@@ -63,7 +64,7 @@ public sealed partial class Validator
             return true;
         }
 
-        accepts ??= word => word.Trim().ToLowerInvariant() is "true" or "false";
+        accepts ??= word => word.Trimmed().ToLowerInvariant() is "true" or "false";
         if (accepts(raw))
         {
             return true;
@@ -71,7 +72,7 @@ public sealed partial class Validator
 
         (int line, int column) = At(attrs, name, 0, 0);
         Error(
-            "TDC289", $"\"{name}\" takes true or false, not \"{raw.Trim()}\"", BooleanHints[name],
+            "TDC289", $"\"{name}\" takes true or false, not \"{raw.Trimmed()}\"", BooleanHints[name],
             line, column);
         return false;
     }
@@ -131,7 +132,7 @@ public sealed partial class Validator
         foreach (string name in new[] { "base", "trend", "noise", "period", "amplitude" })
         {
             string raw = attrs.GetValueOrDefault(name) ?? "";
-            if (string.IsNullOrWhiteSpace(raw))
+            if (Whitespace.IsBlank(raw))
             {
                 continue;
             }

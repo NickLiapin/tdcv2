@@ -155,12 +155,12 @@ def exact_at(
 
 def is_quantile(attrs: dict[str, str]) -> bool:
     """``read="quantile"``: the file is a distribution, not a bag of values."""
-    return (attrs.get("read") or "").strip() == "quantile"
+    return trim(attrs.get("read") or "") == "quantile"
 
 
 def is_exact_sample(attrs: dict[str, str]) -> bool:
     """``sample="exact"``: cover the distribution evenly rather than draw from it."""
-    return (attrs.get("sample") or "").strip() == "exact"
+    return trim(attrs.get("sample") or "") == "exact"
 
 
 def decimals_for(attrs: dict[str, str], quantile_source: QuantileSource) -> int:
@@ -170,5 +170,5 @@ def decimals_for(attrs: dict[str, str], quantile_source: QuantileSource) -> int:
     orders. Rather than guess, the answer is printed with the same number of decimal places as
     the SOURCE.
     """
-    raw = (attrs.get("decimals") or "").strip()
+    raw = trim(attrs.get("decimals") or "")
     return quantile_source.decimals if raw == "" else int(float(raw))

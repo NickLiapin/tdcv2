@@ -15,6 +15,7 @@ use crate::expr::chain::chain_of;
 use crate::expr::evaluate::js_number;
 use crate::expr::moment::moment_of;
 use crate::expr::Expr;
+use crate::format::whitespace::Trimmed;
 use crate::generators::imperfections::is_spikeable;
 use crate::parser::ast::{Element, Kind};
 
@@ -125,7 +126,7 @@ fn dates_of(column: &Element, by_pool: &BTreeMap<String, Vec<Named>>, locale: &s
 
 /// What one date generator prints; `None` when it is no date, or prints one as a number.
 fn printed_date(gen: &Element, env_locale: &str) -> Option<PrintedDate> {
-    let text = |name: &str| gen.attr_value(name).unwrap_or("").trim();
+    let text = |name: &str| gen.attr_value(name).unwrap_or("").trimmed();
     if gen.kind == Kind::Data || gen.attr_value("type") != Some("date") {
         return None;
     }
@@ -138,9 +139,7 @@ fn printed_date(gen: &Element, env_locale: &str) -> Option<PrintedDate> {
     if has_open_bracket(format) {
         return None; // a format nobody can print has a diagnostic of its own
     }
-    let locale = Some(text("local"))
-        .filter(|l| !l.is_empty())
-        .unwrap_or(env_locale);
+    let locale = gen.attr_value("local").unwrap_or(env_locale);
     let sample = date::format::format(SAMPLE, Some(format), Some(locale));
     // `YYYYMMDD`, `M` and `HH` print numbers, and numbers they are to a comparison.
     if !js_number(&sample).is_nan() {
@@ -160,13 +159,13 @@ fn printed_date(gen: &Element, env_locale: &str) -> Option<PrintedDate> {
 pub(super) fn prints_no_number(attrs: &Attrs) -> bool {
     let text = |name: &str| attrs.get(name).map_or("", String::as_str);
     let drawn = match text("type") {
-        "date" => text("of").trim().is_empty(),
+        "date" => text("of").trimmed().is_empty(),
         // The two template paths the engine draws a date for itself.
         "template" => matches!(text("value"), "person.b_day" | "date.range"),
         _ => false,
     };
     let format = attrs.get("format").map_or("L", String::as_str);
-    if !drawn || format.trim().is_empty() || has_open_bracket(format) {
+    if !drawn || format.trimmed().is_empty() || has_open_bracket(format) {
         return false;
     }
     !is_spikeable(&date::format::format(SAMPLE, Some(format), Some("en")))

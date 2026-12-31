@@ -17,7 +17,7 @@ from dataclasses import dataclass
 
 from ..generators import file as file_gen
 from ..lib import numbers
-from ..lib.text import decode_utf8, plain_text
+from ..lib.text import decode_utf8, plain_text, trim
 from . import curve as curves
 from . import density as densities
 from . import png, svg_envelope
@@ -177,7 +177,7 @@ def _has_opaque_background(rgba: bytearray) -> bool:
 def parse_ink_threshold(attrs: dict[str, str]) -> float:
     """``ink_threshold=`` — how dark a pixel has to be to count as the drawing."""
     raw = attrs.get("ink_threshold")
-    if raw is None or not raw.strip():
+    if raw is None or not trim(raw):
         return 0.5
     value = numbers.plain_number(raw)
     if value != value or value <= 0 or value >= 1:
@@ -255,24 +255,24 @@ def of(attrs: dict[str, str], base_dir=None, roots=None) -> Pattern:
     reader produced the curve, rather than as a branch inside each reader.
     """
     upper = attrs.get("upper")
-    if upper is not None and upper.strip():
+    if upper is not None and trim(upper):
         lower = attrs.get("lower")
         resolved = from_edges(
             attrs,
             curves.parse_points(upper),
-            curves.parse_points(lower) if lower and lower.strip() else None,
+            curves.parse_points(lower) if lower and trim(lower) else None,
         )
     else:
         points_raw = attrs.get("points")
-        if points_raw is not None and points_raw.strip():
+        if points_raw is not None and trim(points_raw):
             resolved = from_points(attrs, curves.parse_points(points_raw))
         else:
             src = attrs.get("src")
-            if src is None or not src.strip():
+            if src is None or not trim(src):
                 raise ValueError(
                     'sequence: <gen type="pattern"> needs "points"/"src", or "upper"[/"lower"]'
                 )
-            path = file_gen.resolve(src.strip(), base_dir, roots)
+            path = file_gen.resolve(trim(src), base_dir, roots)
             data = path.read_bytes()
             if png.is_png(data):
                 resolved = from_raster(png.decode(data), attrs)

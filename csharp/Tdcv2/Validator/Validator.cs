@@ -1484,7 +1484,7 @@ public sealed partial class Validator
 
         // Any dot-separated numeric version: "0.1", "0.1.0", "1.2.3". Insisting on exactly two
         // parts would reject the version this runtime itself declares.
-        if (!VersionText.IsMatch(raw.Trim()))
+        if (!VersionText.IsMatch(raw.Trimmed()))
         {
             (int line, int column) = At(tdc, versionAttr is not null ? "version" : "v");
             Error(
@@ -1533,7 +1533,7 @@ public sealed partial class Validator
             return;
         }
 
-        if (!int.TryParse(raw.Trim(), out int value) || value <= 0)
+        if (!int.TryParse(raw.Trimmed(), out int value) || value <= 0)
         {
             (int line, int column) = At(tdc, "regex_max_length");
             Error(
@@ -1634,9 +1634,9 @@ public sealed partial class Validator
         var values = new List<string>();
         foreach (string v in (attrs.GetValueOrDefault("value") ?? "").Split(','))
         {
-            if (v.Trim().Length > 0)
+            if (v.Trimmed().Length > 0)
             {
-                values.Add(v.Trim());
+                values.Add(v.Trimmed());
             }
         }
 
@@ -1696,7 +1696,7 @@ public sealed partial class Validator
             bool known = true;
             foreach (string key in isValue.Split('|'))
             {
-                if (table.TryGetValue(key.Trim(), out double share))
+                if (table.TryGetValue(key.Trimmed(), out double share))
                 {
                     fraction += share;
                 }
@@ -1739,7 +1739,7 @@ public sealed partial class Validator
     /// <summary>Rows reaching something with this <c>parent</c>, or null when unresolvable.</summary>
     private double? RowsOf(string? parent, Dictionary<string, Dictionary<string, double>> shares)
     {
-        if (string.IsNullOrWhiteSpace(parent))
+        if (Whitespace.IsBlank(parent))
         {
             return _envCount;
         }
@@ -1792,7 +1792,7 @@ public sealed partial class Validator
         // `repeat=` plans the quota over ELEMENTS, not rows: three per row over four rows is
         // twelve draws, and `repeat="1..3"` does not even fix how many. Rows is the wrong
         // denominator here, so say nothing.
-        if (!string.IsNullOrWhiteSpace(own.GetValueOrDefault("repeat")))
+        if (!Whitespace.IsBlank(own.GetValueOrDefault("repeat")))
         {
             return;
         }
@@ -1871,12 +1871,13 @@ public sealed partial class Validator
     }
 
     private static string? NullIfBlank(string? text) =>
-        string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        Whitespace.IsBlank(text) ? null : text.Trimmed();
 
     private void CheckEnv(TDCParser.OpenCloseElementContext env)
     {
         IReadOnlyDictionary<string, string> envAttrs = Attributes(env.attr());
-        _locale = _localeOverride ?? NullIfBlank(envAttrs.GetValueOrDefault("local")) ?? _locale;
+        // As written, because the run looks for ` de ` too.
+        _locale = _localeOverride ?? envAttrs.GetValueOrDefault("local") ?? _locale;
 
         // `--count` decides what the run does, so it decides what the arithmetic checks are about.
         // The declared one still has to parse: an override does not excuse `count="x"`.
@@ -2003,7 +2004,7 @@ public sealed partial class Validator
             _declaredNames.IntersectWith(visible);
             walkedPool = pool;
             IReadOnlyDictionary<string, string> poolAttrs = Attributes(pool.attr());
-            _walkedPoolName = (poolAttrs.GetValueOrDefault("name") ?? "").Trim();
+            _walkedPoolName = (poolAttrs.GetValueOrDefault("name") ?? "").Trimmed();
             _memberReferences[_walkedPoolName] = new HashSet<string>(StringComparer.Ordinal);
             _listsInReach = ListNames.InReach(
                 env, poolLists, _walkedPoolName,
@@ -2096,7 +2097,7 @@ public sealed partial class Validator
             _exprScope = this._poolMemberScope.GetValueOrDefault(open);
             IReadOnlyDictionary<string, string> attrs = Attributes(open.attr());
             string? name = attrs.GetValueOrDefault("name");
-            if (string.IsNullOrWhiteSpace(name))
+            if (Whitespace.IsBlank(name))
             {
                 Error(
                     "TDC030", $"<{tag}> is missing a required \"name\" attribute",
@@ -2240,7 +2241,7 @@ public sealed partial class Validator
                 // name that holds no value. A conditional body declares its constants before its
                 // branches are walked; any other body declares each named gen once it is checked,
                 // then its constants.
-                string? owner = !string.IsNullOrWhiteSpace(name) && HasSequenceGen(open) ? name : null;
+                string? owner = !Whitespace.IsBlank(name) && HasSequenceGen(open) ? name : null;
                 if (owner is not null && shape == "conditional")
                 {
                     DeclareConstantFields(open, owner, intoDistinct: false);
@@ -2285,7 +2286,7 @@ public sealed partial class Validator
                     "its value is picked per row from <gen if=\"…\"> branches rather than drawn as one pool, so it cannot promise uniqueness");
             }
 
-            if (!string.IsNullOrWhiteSpace(name))
+            if (!Whitespace.IsBlank(name))
             {
                 declared.Add(name);
                 _declaredNames.Add(name);
@@ -2338,7 +2339,7 @@ public sealed partial class Validator
                 foreach (string key in new[] { "flag", "anomaly_flag" })
                 {
                     string? extra = attrs.GetValueOrDefault(key);
-                    if (!string.IsNullOrWhiteSpace(extra))
+                    if (!Whitespace.IsBlank(extra))
                     {
                         _declaredNames.Add(extra);
                         // A <mix>'s flag is a sequence in its own right, as in the reference:
@@ -2427,7 +2428,7 @@ public sealed partial class Validator
             }
 
             string? name = Attributes(open.attr()).GetValueOrDefault("name");
-            if (string.IsNullOrWhiteSpace(name))
+            if (Whitespace.IsBlank(name))
             {
                 continue;
             }
@@ -2483,7 +2484,7 @@ public sealed partial class Validator
             }
 
             string? name = Attributes(open.attr()).GetValueOrDefault("name");
-            if (string.IsNullOrWhiteSpace(name))
+            if (Whitespace.IsBlank(name))
             {
                 continue;
             }
@@ -2492,7 +2493,7 @@ public sealed partial class Validator
             foreach (TDCParser.OpenCloseElementContext member in PoolMemberNodesOf(open))
             {
                 string? field = Attributes(member.attr()).GetValueOrDefault("name");
-                if (string.IsNullOrWhiteSpace(field))
+                if (Whitespace.IsBlank(field))
                 {
                     continue;
                 }
@@ -2590,7 +2591,7 @@ public sealed partial class Validator
                     self is not null ? Attributes(self.attr()) : Attributes(open!.attr());
                 if (attrs.GetValueOrDefault("type") == "pool")
                 {
-                    _poolsRead.Add(attrs.GetValueOrDefault("value", string.Empty).Trim());
+                    _poolsRead.Add(attrs.GetValueOrDefault("value", string.Empty).Trimmed());
                 }
 
                 continue;
@@ -2620,7 +2621,7 @@ public sealed partial class Validator
             }
 
             string? raw = Attributes(open.attr()).GetValueOrDefault("name");
-            string name = (raw ?? "").Trim();
+            string name = (raw ?? "").Trimmed();
             if (name.Length == 0)
             {
                 continue;
@@ -2673,7 +2674,7 @@ public sealed partial class Validator
         List<string> declared)
     {
         IReadOnlyDictionary<string, string> poolAttrs = Attributes(pool.attr());
-        string poolName = (poolAttrs.GetValueOrDefault("name") ?? "").Trim();
+        string poolName = (poolAttrs.GetValueOrDefault("name") ?? "").Trimmed();
         if (_rowPoolsOpen.Add(pool))
         {
             // The row as it stands, compound fields (X.f) and anomaly flags included: what a
@@ -2683,7 +2684,7 @@ public sealed partial class Validator
             // A renew= condition decides which table a row gets, so it may read only what is
             // built before the pool — the rule `<gen if=>` follows, with the same code for a name
             // below. Taken while the run's names are in scope, not the pool members'.
-            string renew = (poolAttrs.GetValueOrDefault("renew") ?? "").Trim();
+            string renew = (poolAttrs.GetValueOrDefault("renew") ?? "").Trimmed();
             if (renew.Length > 0)
             {
                 (int rl, int rc) = At(pool, "renew");
@@ -2756,7 +2757,7 @@ public sealed partial class Validator
             return;
         }
 
-        if (renew is not null && renew.Trim().Length == 0)
+        if (renew is not null && renew.Trimmed().Length == 0)
         {
             (int el, int ec) = At(pool, "renew");
             Error(
@@ -2768,7 +2769,7 @@ public sealed partial class Validator
             return;
         }
 
-        string key = (per ?? "").Trim();
+        string key = (per ?? "").Trimmed();
         if (per is not null && key != "row" && !rowColumns.Contains(key))
         {
             (int pl, int pc) = At(pool, "per");
@@ -2853,7 +2854,7 @@ public sealed partial class Validator
     /// </summary>
     private static string? GroupColumn(IReadOnlyDictionary<string, string> attrs)
     {
-        string per = (attrs.GetValueOrDefault("per") ?? "").Trim();
+        string per = (attrs.GetValueOrDefault("per") ?? "").Trimmed();
         return !attrs.ContainsKey("renew") && per.Length > 0 && per != "row" ? per : null;
     }
 
@@ -2901,7 +2902,7 @@ public sealed partial class Validator
         {
             IReadOnlyDictionary<string, string> attrs = Attributes(gen.Attrs);
             if (attrs.GetValueOrDefault("type") != "date"
-                || (attrs.GetValueOrDefault("of") ?? "").Trim() != per)
+                || (attrs.GetValueOrDefault("of") ?? "").Trimmed() != per)
             {
                 continue;
             }
@@ -2928,7 +2929,7 @@ public sealed partial class Validator
             TDCParser.OpenCloseElementContext? sequence = child.openCloseElement();
             if (sequence is null
                 || sequence.name.Text != "sequence"
-                || (Attributes(sequence.attr()).GetValueOrDefault("name") ?? "").Trim() != name)
+                || (Attributes(sequence.attr()).GetValueOrDefault("name") ?? "").Trimmed() != name)
             {
                 continue;
             }
@@ -2941,7 +2942,7 @@ public sealed partial class Validator
             }
 
             IReadOnlyDictionary<string, string> attrs = Attributes(gens[0].Attrs);
-            string format = (attrs.GetValueOrDefault("format") ?? "").Trim();
+            string format = (attrs.GetValueOrDefault("format") ?? "").Trimmed();
             bool half = attrs.GetValueOrDefault("type") == "date"
                 && format.Length > 0
                 && DateFormatter.PrintedParts(format) == 0;
@@ -2996,7 +2997,7 @@ public sealed partial class Validator
                     gen is null ? null : Attributes(gen.Attrs);
                 if (genAttrs is not null && genAttrs.GetValueOrDefault("type") == "pool")
                 {
-                    pool = (genAttrs.GetValueOrDefault("value") ?? "").Trim();
+                    pool = (genAttrs.GetValueOrDefault("value") ?? "").Trimmed();
                     break;
                 }
             }
@@ -3033,7 +3034,7 @@ public sealed partial class Validator
     {
         foreach (TDCParser.OpenCloseElementContext member in PoolMemberNodes(pool))
         {
-            string field = (Attributes(member.attr()).GetValueOrDefault("name") ?? "").Trim();
+            string field = (Attributes(member.attr()).GetValueOrDefault("name") ?? "").Trimmed();
             if (field.Length == 0 || !rowColumns.Contains(field))
             {
                 continue;
@@ -3068,7 +3069,7 @@ public sealed partial class Validator
 
         foreach (Match m in Regex.Matches(text, @"\$\{\{([^}]*)\}\}"))
         {
-            string reference = m.Groups[1].Value.Split('|')[0].Trim();
+            string reference = m.Groups[1].Value.Split('|')[0].Trimmed();
             int dot = reference.IndexOf('.', StringComparison.Ordinal);
             if (dot < 0)
             {
@@ -3105,7 +3106,7 @@ public sealed partial class Validator
     private void CheckPoolIsRead(TDCParser.OpenCloseElementContext pool)
     {
         string? name = Attributes(pool.attr()).GetValueOrDefault("name");
-        if (string.IsNullOrWhiteSpace(name) || _poolsRead.Contains(name))
+        if (Whitespace.IsBlank(name) || _poolsRead.Contains(name))
         {
             return;
         }
@@ -3123,7 +3124,7 @@ public sealed partial class Validator
     /// <summary>TDC222: a <c>&lt;pool&gt;</c> with no name, which nothing can read.</summary>
     private void CheckPoolName(TDCParser.OpenCloseElementContext node)
     {
-        if (string.IsNullOrWhiteSpace(Attributes(node.attr()).GetValueOrDefault("name")))
+        if (Whitespace.IsBlank(Attributes(node.attr()).GetValueOrDefault("name")))
         {
             Error(
                 "TDC222", "<pool> has no name",
@@ -3158,16 +3159,16 @@ public sealed partial class Validator
             // missing name is said there too, just before the count, as the reference orders the
             // two: see RowPoolBoundary.
         }
-        else if (string.IsNullOrWhiteSpace(raw))
+        else if (Whitespace.IsBlank(raw))
         {
-            string shown = string.IsNullOrWhiteSpace(name) ? "" : $" name=\"{name}\"";
+            string shown = Whitespace.IsBlank(name) ? "" : $" name=\"{name}\"";
             Error(
                 "TDC222", $"<pool{shown}> has no count",
                 "count is how many members the table holds — thirty doctors for two thousand "
                 + "patients: count=\"30\".",
                 line, column);
         }
-        else if (!long.TryParse(raw.Trim(), out long count) || count < 1)
+        else if (!long.TryParse(raw.Trimmed(), out long count) || count < 1)
         {
             Error(
                 "TDC223", $"<pool> count \"{raw}\" is not a whole number of members",
@@ -3226,7 +3227,7 @@ public sealed partial class Validator
     private void AddMemberFields(List<string> fields, TDCParser.OpenCloseElementContext node)
     {
         string? name = Attributes(node.attr()).GetValueOrDefault("name");
-        if (string.IsNullOrWhiteSpace(name))
+        if (Whitespace.IsBlank(name))
         {
             return;
         }
@@ -3241,7 +3242,7 @@ public sealed partial class Validator
             // accept it. ${{Seen.addr.city}} printed Paris on a run and was TDC193 on a check.
             foreach (GenNode gen in SequenceGens(node))
             {
-                string field = (Attributes(gen.Attrs).GetValueOrDefault("name") ?? string.Empty).Trim();
+                string field = (Attributes(gen.Attrs).GetValueOrDefault("name") ?? string.Empty).Trimmed();
                 if (field.Length > 0)
                 {
                     fields.Add($"{name}.{field}");
@@ -3373,7 +3374,7 @@ public sealed partial class Validator
                 continue;
             }
 
-            return (attrs.GetValueOrDefault("value") ?? "").Trim();
+            return (attrs.GetValueOrDefault("value") ?? "").Trimmed();
         }
 
         return null;
@@ -3447,7 +3448,7 @@ public sealed partial class Validator
 
             int line = self is not null ? Line(self) : Line(open!);
             int column = self is not null ? Column(self) : Column(open!);
-            string poolName = (attrs.GetValueOrDefault("value") ?? "").Trim();
+            string poolName = (attrs.GetValueOrDefault("value") ?? "").Trimmed();
             _rowPools.TryGetValue(poolName, out RowPoolInfo? lived);
             if (lived is { Group: true } && enclosing is not null)
             {
@@ -3534,7 +3535,7 @@ public sealed partial class Validator
         string? enclosing)
     {
         string? expression = attrs.GetValueOrDefault("filter");
-        if (string.IsNullOrWhiteSpace(expression))
+        if (Whitespace.IsBlank(expression))
         {
             return;
         }
@@ -3609,8 +3610,8 @@ public sealed partial class Validator
             return;
         }
 
-        string left = sides[0].Trim();
-        string right = sides[1].Trim();
+        string left = sides[0].Trimmed();
+        string right = sides[1].Trimmed();
         // `dept == 'North'` is `dept == North` with the word marked as one. Only the bare spelling
         // was read here, so a filter that could never match passed the check and stopped the run.
         foreach ((string field, string? literal) in new[]
@@ -3623,7 +3624,7 @@ public sealed partial class Validator
                 _pendingFilters.Add((
                     _diagnostics.Count,
                     () => NeverMatches(
-                        expression.Trim(), poolName, field, literal, line, column, enclosing,
+                        expression.Trimmed(), poolName, field, literal, line, column, enclosing,
                         quoted: true)));
                 return;
             }
@@ -3646,7 +3647,7 @@ public sealed partial class Validator
         _pendingFilters.Add((
             _diagnostics.Count,
             () => NeverMatches(
-                expression.Trim(),
+                expression.Trimmed(),
                 poolName,
                 leftIsField ? left : right,
                 leftIsField ? right : left,
@@ -4047,7 +4048,7 @@ public sealed partial class Validator
             _poolHead[open] = TakeFrom(headFrom);
             int tailFrom = _diagnostics.Count;
             string? declaredPool = Attributes(open.attr()).GetValueOrDefault("name");
-            if (!string.IsNullOrWhiteSpace(declaredPool) && poolsAbove.Contains(declaredPool))
+            if (!Whitespace.IsBlank(declaredPool) && poolsAbove.Contains(declaredPool))
             {
                 // The second pool quietly replaced the first, and the only sign was a
                 // TDC193 in the block about a field that "does not exist".
@@ -4058,7 +4059,7 @@ public sealed partial class Validator
                     Line(open),
                     Column(open));
             }
-            else if (!string.IsNullOrWhiteSpace(declaredPool))
+            else if (!Whitespace.IsBlank(declaredPool))
             {
                 poolsAbove.Add(declaredPool);
             }
@@ -4082,7 +4083,7 @@ public sealed partial class Validator
 
             // A malformed count is TDC223's business; here it only means nothing to size.
             long? poolSize = long.TryParse(
-                Attributes(open.attr()).GetValueOrDefault("count", "").Trim(),
+                Attributes(open.attr()).GetValueOrDefault("count", "").Trimmed(),
                 NumberStyles.None,
                 CultureInfo.InvariantCulture,
                 out long parsedSize) && parsedSize > 0
@@ -4102,7 +4103,7 @@ public sealed partial class Validator
                 this.poolMemberNodes.Add(node);
                 this._poolOfMember[node] = open;
                 this._poolMemberScope[node] = scope;
-                this._poolMemberPool[node] = declaredPool?.Trim() ?? "";
+                this._poolMemberPool[node] = declaredPool?.Trimmed() ?? "";
                 _memberHead[node] = new List<Diagnostic>(pending);
                 pending.Clear();
                 result.Add(node);
@@ -4306,7 +4307,7 @@ public sealed partial class Validator
                 continue;
             }
 
-            if (int.TryParse(raw.Trim(), out int n) && n > 0)
+            if (int.TryParse(raw.Trimmed(), out int n) && n > 0)
             {
                 counts[name] = n;
             }
@@ -4339,7 +4340,7 @@ public sealed partial class Validator
                 IReadOnlyDictionary<string, string> genAttrs = Attributes(gens[0].attr());
                 if (genAttrs.GetValueOrDefault("type") == "pool")
                 {
-                    pool = (genAttrs.GetValueOrDefault("value") ?? "").Trim();
+                    pool = (genAttrs.GetValueOrDefault("value") ?? "").Trimmed();
                 }
             }
 
@@ -4677,7 +4678,7 @@ public sealed partial class Validator
         type switch
         {
             "formula" or "running" or "stat" => true,
-            "date" => (attrs.GetValueOrDefault("of") ?? "").Trim().Length > 0,
+            "date" => (attrs.GetValueOrDefault("of") ?? "").Trimmed().Length > 0,
             _ => false,
         };
 
@@ -4693,7 +4694,7 @@ public sealed partial class Validator
             return;
         }
 
-        string source = (attrs.GetValueOrDefault("expr") ?? "").Trim();
+        string source = (attrs.GetValueOrDefault("expr") ?? "").Trimmed();
         if (source.Length == 0)
         {
             // An ABSENT attribute has no value to underline, so the tag is the target —
@@ -4865,15 +4866,15 @@ public sealed partial class Validator
             return;
         }
 
-        string repeat = (attrs.GetValueOrDefault("repeat") ?? "").Trim();
+        string repeat = (attrs.GetValueOrDefault("repeat") ?? "").Trimmed();
         if (repeat.Length == 0)
         {
             return;
         }
 
         (int line, int column) = At(gen, "repeat");
-        if ((attrs.GetValueOrDefault("read") ?? "").Trim() == "quantile"
-            && (attrs.GetValueOrDefault("sample") ?? "").Trim() == "exact")
+        if ((attrs.GetValueOrDefault("read") ?? "").Trimmed() == "quantile"
+            && (attrs.GetValueOrDefault("sample") ?? "").Trimmed() == "exact")
         {
             Error(
                 "TDC328",
@@ -4885,7 +4886,7 @@ public sealed partial class Validator
                 line, column);
         }
 
-        if ((attrs.GetValueOrDefault("row") ?? "").Trim().Length > 0)
+        if ((attrs.GetValueOrDefault("row") ?? "").Trimmed().Length > 0)
         {
             Error(
                 "TDC328",
@@ -4916,8 +4917,8 @@ public sealed partial class Validator
             return;
         }
 
-        string read = (attrs.GetValueOrDefault("read") ?? "").Trim();
-        string sample = (attrs.GetValueOrDefault("sample") ?? "").Trim();
+        string read = (attrs.GetValueOrDefault("read") ?? "").Trimmed();
+        string sample = (attrs.GetValueOrDefault("sample") ?? "").Trimmed();
 
         if (attrs.ContainsKey("read") && read != "quantile")
         {
@@ -4975,7 +4976,7 @@ public sealed partial class Validator
                 "To keep a record together, read the file as lines with row= and leave read= off."),
         })
         {
-            if ((attrs.GetValueOrDefault(name) ?? "").Trim().Length == 0)
+            if ((attrs.GetValueOrDefault(name) ?? "").Trimmed().Length == 0)
             {
                 continue;
             }
@@ -4986,7 +4987,7 @@ public sealed partial class Validator
                 line, column);
         }
 
-        if ((attrs.GetValueOrDefault("order") ?? "").Trim() == "sequential")
+        if ((attrs.GetValueOrDefault("order") ?? "").Trimmed() == "sequential")
         {
             (int line, int column) = At(gen, "order");
             Error(
@@ -5058,7 +5059,7 @@ public sealed partial class Validator
     {
         if (_fieldOwner is not null
             && Attributes(gen.attr()).TryGetValue("name", out string? field)
-            && !string.IsNullOrWhiteSpace(field))
+            && !Whitespace.IsBlank(field))
         {
             _fieldsRead.Add(_fieldOwner + "." + field);
         }
@@ -5131,7 +5132,7 @@ public sealed partial class Validator
             GenNode? gen = GenNodeOf(child);
             if (gen is not null)
             {
-                if (!string.IsNullOrWhiteSpace(Attributes(gen.Attrs).GetValueOrDefault("repeat")))
+                if (!Whitespace.IsBlank(Attributes(gen.Attrs).GetValueOrDefault("repeat")))
                 {
                     _repeatingNames.Add(name);
                 }
@@ -5163,7 +5164,7 @@ public sealed partial class Validator
     private void CheckUniqMemory(TDCParser.OpenCloseElementContext open, string? name)
     {
         IReadOnlyDictionary<string, string> attrs = Attributes(open.attr());
-        if (attrs.GetValueOrDefault("uniq", "").Trim().ToLowerInvariant() != "true"
+        if (attrs.GetValueOrDefault("uniq", "").Trimmed().ToLowerInvariant() != "true"
             || DrawsCounter(open))
         {
             return;
@@ -5418,7 +5419,7 @@ public sealed partial class Validator
         for (int g = 0; g < gens.Count; g++)
         {
             string? fieldName = gens[g].GetValueOrDefault("name");
-            if (!string.IsNullOrWhiteSpace(fieldName))
+            if (!Whitespace.IsBlank(fieldName))
             {
                 fieldNames.Add(fieldName);
             }
@@ -5853,7 +5854,7 @@ public sealed partial class Validator
         bool hasFlag = mixAttrs.ContainsKey("flag");
         List<TDCParser.OpenCloseElementContext> marked = cases
             .Where(c => (Attributes(c.attr()).GetValueOrDefault("anomaly") ?? "")
-                .Trim().ToLowerInvariant() == "true")
+                .Trimmed().ToLowerInvariant() == "true")
             .ToList();
 
         if (hasFlag && !named)
@@ -5932,7 +5933,7 @@ public sealed partial class Validator
         }
 
         string? on = attrs.GetValueOrDefault("on");
-        if (string.IsNullOrWhiteSpace(on))
+        if (Whitespace.IsBlank(on))
         {
             Error(
                 "TDC133", "<switch> is missing a required \"on\" attribute",
@@ -6008,7 +6009,7 @@ public sealed partial class Validator
                 entries++;
                 // An empty key matches nothing: a row whose subject is blank goes to <default>.
                 string? keys = Attributes(inner.attr()).GetValueOrDefault("is");
-                if (!string.IsNullOrWhiteSpace(keys))
+                if (!Whitespace.IsBlank(keys))
                 {
                     CheckCaseKeysReachable(inner, keys, subjectValues);
                 }
@@ -6058,7 +6059,7 @@ public sealed partial class Validator
     {
         if (_fieldsSeen is null
             || !Attributes(gen.attr()).TryGetValue("name", out string? field)
-            || string.IsNullOrWhiteSpace(field)
+            || Whitespace.IsBlank(field)
             || _fieldsSeen.Add(field))
         {
             return false;
@@ -6224,7 +6225,7 @@ public sealed partial class Validator
     {
         IReadOnlyDictionary<string, string> attrs = Attributes(gen.attr());
         string? type = attrs.GetValueOrDefault("type");
-        if (!string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("row")))
+        if (!Whitespace.IsBlank(attrs.GetValueOrDefault("row")))
         {
             _rowLinkGens.Add(new RowLinks.Member(_walkedPoolName, gen, attrs));
         }
@@ -6237,7 +6238,7 @@ public sealed partial class Validator
         CheckMask(gen, attrs);
         this.CheckImperfections(gen, attrs, type);
         CheckPoolRefPlace(gen, attrs, type, place);
-        if (string.IsNullOrWhiteSpace(type))
+        if (Whitespace.IsBlank(type))
         {
             // An absent attribute has no value to underline, so the tag is the target.
             (int line, int column) = (Line(gen), Column(gen));
@@ -6386,7 +6387,7 @@ public sealed partial class Validator
         // Declared wherever the gen stands, and even when refused below, so `${{NAME}}` does not
         // raise TDC193 on top of the real error and send the reader after the wrong thing — an
         // unnamed sequence's flag included.
-        string flag = raw.Trim();
+        string flag = raw.Trimmed();
         if (flag.Length > 0)
         {
             DeclareBodyName(flag, field: false);
@@ -6421,7 +6422,7 @@ public sealed partial class Validator
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("anomaly")))
+        if (Whitespace.IsBlank(attrs.GetValueOrDefault("anomaly")))
         {
             Error(
                 "TDC193",
@@ -6450,23 +6451,23 @@ public sealed partial class Validator
         }
 
         string? src = attrs.GetValueOrDefault("src");
-        if (string.IsNullOrWhiteSpace(src))
+        if (Whitespace.IsBlank(src))
         {
             (int line, int column) = At(gen, "src");
             Error(
                 "TDC065", "<gen type=\"http\"> requires a \"src\" attribute",
                 "Point it at the service, e.g. src=\"http://127.0.0.1:5566/gen\".", line, column);
         }
-        else if (!IsHttpUrl(src.Trim()))
+        else if (!IsHttpUrl(src.Trimmed()))
         {
             (int line, int column) = At(gen, "src");
             Error(
                 "TDC066",
-                $"invalid http src \"{src.Trim()}\" — must be an http:// or https:// URL",
+                $"invalid http src \"{src.Trimmed()}\" — must be an http:// or https:// URL",
                 "e.g. src=\"http://127.0.0.1:5566/gen\" or src=\"https://svc.example.com/gen\".",
                 line, column);
         }
-        else if (HttpTarget.DotSegmentOf(src.Trim()) is { } dot)
+        else if (HttpTarget.DotSegmentOf(src.Trimmed()) is { } dot)
         {
             // The path is signed, so it must reach the service exactly as TDC signed it — and a
             // `.` or `..` segment does not: some HTTP clients resolve it on the way, others send
@@ -6474,7 +6475,7 @@ public sealed partial class Validator
             (int line, int column) = At(gen, "src");
             Error(
                 "TDC066",
-                $"invalid http src \"{src.Trim()}\" — the path has a \"{dot}\" segment",
+                $"invalid http src \"{src.Trimmed()}\" — the path has a \"{dot}\" segment",
                 "Write the path the service sees: \"http://host/a/../b\" is \"http://host/b\". "
                 + "The path is signed exactly as written, so it cannot be left to the HTTP client "
                 + "to resolve.",
@@ -6482,12 +6483,12 @@ public sealed partial class Validator
         }
 
         string? inAttr = attrs.GetValueOrDefault("in");
-        if (inAttr is not null && !_declaredNames.Contains(inAttr.Trim()))
+        if (inAttr is not null && !_declaredNames.Contains(inAttr.Trimmed()))
         {
             (int line, int column) = At(gen, "in");
             Error(
                 "TDC067",
-                $"in=\"{inAttr.Trim()}\" does not name a sequence declared before this one",
+                $"in=\"{inAttr.Trimmed()}\" does not name a sequence declared before this one",
                 "The value sent per row comes from an earlier <sequence>; declare it above.",
                 line, column);
         }
@@ -6511,7 +6512,7 @@ public sealed partial class Validator
             (int line, int column) = At(gen, "timeout");
             Error(
                 "TDC069",
-                $"invalid timeout \"{timeout.Trim()}\" — expected a positive number of seconds",
+                $"invalid timeout \"{timeout.Trimmed()}\" — expected a positive number of seconds",
                 "timeout=\"30\" waits thirty seconds for one answer. Omit it for the default of 30.",
                 line, column);
         }
@@ -6535,7 +6536,7 @@ public sealed partial class Validator
                 continue;
             }
 
-            string text = raw.Trim();
+            string text = raw.Trimmed();
             // 2^53 - 1: the largest whole number the reference reads exactly.
             bool ok = text.Length > 0
                 && text.All(c => c is >= '0' and <= '9')
@@ -6562,7 +6563,7 @@ public sealed partial class Validator
         string? secret = attrs.GetValueOrDefault("secret");
         if (secret is not null)
         {
-            string raw = secret.Trim();
+            string raw = secret.Trimmed();
             (int line, int column) = At(gen, "secret");
             if (raw.Length == 0)
             {
@@ -6656,7 +6657,7 @@ public sealed partial class Validator
         }
 
         (int line, int column) = At(gen.attr(), "missing_when", Line(gen), Column(gen));
-        if (string.IsNullOrWhiteSpace(when))
+        if (Whitespace.IsBlank(when))
         {
             Error(
                 "TDC303",
@@ -6670,7 +6671,7 @@ public sealed partial class Validator
         // Either refusal below leaves the condition itself to be checked as any other is — see
         // CheckMissingWhenExpression: a misspelt name or a broken expression is still a mistake
         // worth naming.
-        if (string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("missing")))
+        if (Whitespace.IsBlank(attrs.GetValueOrDefault("missing")))
         {
             Error(
                 "TDC303",
@@ -6679,7 +6680,7 @@ public sealed partial class Validator
                 "Add the rate the eligible rows go missing at: missing=\"0.4\".",
                 line, column);
         }
-        else if (!string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("repeat")))
+        else if (!Whitespace.IsBlank(attrs.GetValueOrDefault("repeat")))
         {
             // A repeated cell holds SEVERAL values on one row, and the condition asks about one.
             // Both readings are defensible — test each element, or test the row — so the
@@ -6706,7 +6707,7 @@ public sealed partial class Validator
     private void CheckMissingWhenExpression(
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs)
     {
-        string when = (attrs.GetValueOrDefault("missing_when") ?? "").Trim();
+        string when = (attrs.GetValueOrDefault("missing_when") ?? "").Trimmed();
         if (when.Length == 0)
         {
             return;
@@ -6740,7 +6741,7 @@ public sealed partial class Validator
         foreach (string key in new[] { "anomaly", "missing" })
         {
             string? probability = attrs.GetValueOrDefault(key);
-            if (string.IsNullOrWhiteSpace(probability) || IsProbability(probability))
+            if (Whitespace.IsBlank(probability) || IsProbability(probability))
             {
                 continue;
             }
@@ -6783,7 +6784,7 @@ public sealed partial class Validator
         }
 
         string? listed = attrs.GetValueOrDefault("value");
-        if (string.IsNullOrWhiteSpace(listed))
+        if (Whitespace.IsBlank(listed))
         {
             return;
         }
@@ -6791,7 +6792,7 @@ public sealed partial class Validator
         // The very rule the generators spike by — a plain decimal — rather than a host number
         // parser, which counted `0x10`, `1e3` and `+7` as something to perturb that the run then
         // leaves untouched.
-        if (listed.Split(',').Any(piece => Imperfections.IsSpikeable(piece.Trim())))
+        if (listed.Split(',').Any(piece => Imperfections.IsSpikeable(piece.Trimmed())))
         {
             return;
         }
@@ -6825,7 +6826,7 @@ public sealed partial class Validator
         }
 
         (int line, int column) = At(gen, "anomaly_factor");
-        if (raw.Trim().Length > 0 && !double.IsFinite(AsNumber(raw)))
+        if (raw.Trimmed().Length > 0 && !double.IsFinite(AsNumber(raw)))
         {
             Error(
                 "TDC090", $"invalid anomaly_factor \"{raw}\" — expected a number", "",
@@ -6833,7 +6834,7 @@ public sealed partial class Validator
             return;
         }
 
-        if (Imperfections.Spikeable(raw.Trim()) != 1.0)
+        if (Imperfections.Spikeable(raw.Trimmed()) != 1.0)
         {
             return;
         }
@@ -6849,7 +6850,7 @@ public sealed partial class Validator
     /// <summary>The text as a number, or NaN — the same reading the generators apply.</summary>
     private static double AsNumber(string raw) =>
         double.TryParse(
-            raw.Trim(), System.Globalization.NumberStyles.Float,
+            raw.Trimmed(), System.Globalization.NumberStyles.Float,
             System.Globalization.CultureInfo.InvariantCulture, out double value)
             ? value
             : double.NaN;
@@ -6873,16 +6874,16 @@ public sealed partial class Validator
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs)
     {
         string? value = attrs.GetValueOrDefault("fit");
-        if (string.IsNullOrWhiteSpace(value))
+        if (Whitespace.IsBlank(value))
         {
             return;
         }
 
-        string raw = value.Trim();
+        string raw = value.Trimmed();
         (int line, int column) = At(gen, "fit");
 
         string[] drawn = new[] { "points", "upper", "lower" }
-            .Where(name => !string.IsNullOrWhiteSpace(attrs.GetValueOrDefault(name)))
+            .Where(name => !Whitespace.IsBlank(attrs.GetValueOrDefault(name)))
             .Select(name => name + "=")
             .ToArray();
         if (drawn.Length > 0)
@@ -6901,8 +6902,8 @@ public sealed partial class Validator
 
         string[] parts = raw.Split("..");
         if (parts.Length != 2
-            || !double.TryParse(parts[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double low)
-            || !double.TryParse(parts[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double high)
+            || !double.TryParse(parts[0].Trimmed(), NumberStyles.Float, CultureInfo.InvariantCulture, out double low)
+            || !double.TryParse(parts[1].Trimmed(), NumberStyles.Float, CultureInfo.InvariantCulture, out double high)
             || !double.IsFinite(low) || !double.IsFinite(high))
         {
             Error(
@@ -6925,10 +6926,10 @@ public sealed partial class Validator
             return;
         }
 
-        string yRange = (attrs.GetValueOrDefault("y_range") ?? "").Trim();
+        string yRange = (attrs.GetValueOrDefault("y_range") ?? "").Trimmed();
         string[] axis = yRange.Split("..");
-        double c = axis.Length == 2 ? AsNumber(axis[0].Trim()) : double.NaN;
-        double d = axis.Length == 2 ? AsNumber(axis[1].Trim()) : double.NaN;
+        double c = axis.Length == 2 ? AsNumber(axis[0].Trimmed()) : double.NaN;
+        double d = axis.Length == 2 ? AsNumber(axis[1].Trimmed()) : double.NaN;
         if (!double.IsFinite(c) || !double.IsFinite(d) // y_range's own fault
             || (low >= Math.Min(c, d) && high <= Math.Max(c, d)))
         {
@@ -6953,7 +6954,7 @@ public sealed partial class Validator
     private void CheckOneDrawing(
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs)
     {
-        bool Given(string name) => !string.IsNullOrWhiteSpace(attrs.GetValueOrDefault(name));
+        bool Given(string name) => !Whitespace.IsBlank(attrs.GetValueOrDefault(name));
         var drawings = new List<string>();
         if (Given("points"))
         {
@@ -6989,7 +6990,7 @@ public sealed partial class Validator
     private static void CheckSpreadForMode(IReadOnlyDictionary<string, string> attrs)
     {
         double spread = Pattern.PatternGen.Spread(attrs);
-        if ((attrs.GetValueOrDefault("mode") ?? "").Trim().ToLowerInvariant() == "density")
+        if ((attrs.GetValueOrDefault("mode") ?? "").Trimmed().ToLowerInvariant() == "density")
         {
             Pattern.PatternGen.RefuseSpreadInDensity(spread);
         }
@@ -7032,7 +7033,7 @@ public sealed partial class Validator
         // `y_range=` is the value axis a drawing is brought into, and a drawing has no scale of
         // its own. The generator refuses without it, but a refusal at run time is not enough: a
         // config that passes `check` and then dies is the exact defect this validator closes.
-        if (type == "pattern" && string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("y_range")))
+        if (type == "pattern" && Whitespace.IsBlank(attrs.GetValueOrDefault("y_range")))
         {
             Error(
                 "TDC293",
@@ -7050,7 +7051,7 @@ public sealed partial class Validator
         // which TDC095 and TDC128 have always caught before the run.
         if (type == "pattern"
             && !new[] { "points", "src", "upper" }.Any(
-                key => !string.IsNullOrWhiteSpace(attrs.GetValueOrDefault(key))))
+                key => !Whitespace.IsBlank(attrs.GetValueOrDefault(key))))
         {
             Error(
                 "TDC244",
@@ -7076,7 +7077,7 @@ public sealed partial class Validator
             {
                 // A blank y_range= is TDC293: the axis is missing, not misspelt.
                 if (!attrs.TryGetValue(name, out string? written)
-                    || (name == "y_range" && string.IsNullOrWhiteSpace(written)))
+                    || (name == "y_range" && Whitespace.IsBlank(written)))
                 {
                     continue;
                 }
@@ -7112,7 +7113,7 @@ public sealed partial class Validator
             type != "file" || CheckBooleanAttr(gen.attr(), "header", FileGen.IsHeaderWord);
 
         string? src = attrs.GetValueOrDefault("src");
-        if (string.IsNullOrWhiteSpace(src))
+        if (Whitespace.IsBlank(src))
         {
             return;
         }
@@ -7233,8 +7234,8 @@ public sealed partial class Validator
         }
 
         bool hasDistribution =
-            !string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("distribution"));
-        string order = attrs.GetValueOrDefault("order", string.Empty).Trim();
+            !Whitespace.IsBlank(attrs.GetValueOrDefault("distribution"));
+        string order = attrs.GetValueOrDefault("order", string.Empty).Trimmed();
 
         // A misspelled attribute, said below, may be the very one another waits for.
         bool misspelled = attrs.Keys.Any(name => !GenAttrs.Contains(name));
@@ -7281,7 +7282,7 @@ public sealed partial class Validator
             // nothing while `check` called the config valid.
             if (type == "date"
                 && attrs.TryGetValue("of", out string? measuredFrom)
-                && !string.IsNullOrWhiteSpace(measuredFrom)
+                && !Whitespace.IsBlank(measuredFrom)
                 && OffsetWrappersNotRead.Contains(name))
             {
                 Ignored(
@@ -7356,7 +7357,7 @@ public sealed partial class Validator
     {
         if (type == "pool")
         {
-            string pool = (value ?? string.Empty).Trim();
+            string pool = (value ?? string.Empty).Trimmed();
             if (pool.Length == 0)
             {
                 pool = "Products";
@@ -7427,7 +7428,7 @@ public sealed partial class Validator
         string? type)
     {
         string? value = attrs.GetValueOrDefault("value");
-        if (type != "template" || string.IsNullOrWhiteSpace(value))
+        if (type != "template" || Whitespace.IsBlank(value))
         {
             return;
         }
@@ -7438,7 +7439,7 @@ public sealed partial class Validator
             return;
         }
 
-        string path = value.Trim();
+        string path = value.Trimmed();
         if (!BuiltinTemplateParams.ContainsKey(path))
         {
             CheckPackParams(gen, attrs, path);
@@ -7470,7 +7471,7 @@ public sealed partial class Validator
         }
 
         // In the locale the pack is picked in: the <gen>'s own `local=`, or the run's.
-        string? own = NullIfBlank(attrs.GetValueOrDefault("local"));
+        string? own = attrs.GetValueOrDefault("local");
         IReadOnlyList<string>? declared = _packs.ParameterNames(path, own ?? _locale);
         if (declared is null)
         {
@@ -7494,7 +7495,7 @@ public sealed partial class Validator
             return;
         }
 
-        string locale = NullIfBlank(attrs.GetValueOrDefault("local")) ?? _locale;
+        string locale = attrs.GetValueOrDefault("local") ?? _locale;
         if (DynamicParams.Taken(_packs, path, locale, BuiltinTemplateParams) is { } taken)
         {
             JudgeParams(gen, attrs, path, taken.Declared, taken.Widths);
@@ -7594,7 +7595,7 @@ public sealed partial class Validator
         string? type)
     {
         if (type is not ("text" or "file")
-            || attrs.GetValueOrDefault("order")?.Trim() != "sequential"
+            || attrs.GetValueOrDefault("order")?.Trimmed() != "sequential"
             || !attrs.ContainsKey("percent"))
         {
             return;
@@ -7623,7 +7624,7 @@ public sealed partial class Validator
     {
         if (type != "text"
             || !attrs.ContainsKey("percent")
-            || string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("value")))
+            || Whitespace.IsBlank(attrs.GetValueOrDefault("value")))
         {
             return;
         }
@@ -7640,7 +7641,7 @@ public sealed partial class Validator
         string? type)
     {
         string? value = attrs.GetValueOrDefault("value");
-        bool missing = string.IsNullOrWhiteSpace(value);
+        bool missing = Whitespace.IsBlank(value);
         switch (type)
         {
             case "text":
@@ -7656,7 +7657,7 @@ public sealed partial class Validator
 
             case "file":
             {
-                if (string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("src")))
+                if (Whitespace.IsBlank(attrs.GetValueOrDefault("src")))
                 {
                     Error(
                         "TDC060", "<gen type=\"file\"> requires a \"src\" attribute",
@@ -7665,8 +7666,8 @@ public sealed partial class Validator
                 }
 
                 string? row = attrs.GetValueOrDefault("row");
-                if (!string.IsNullOrWhiteSpace(row)
-                    && string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("column")))
+                if (!Whitespace.IsBlank(row)
+                    && Whitespace.IsBlank(attrs.GetValueOrDefault("column")))
                 {
                     (int line, int column) = At(gen, "row");
                     Error(
@@ -7699,7 +7700,7 @@ public sealed partial class Validator
                     return;
                 }
 
-                string path = value.Trim();
+                string path = value;
                 if (BuiltinTemplatePaths.Contains(path) || _packs is null)
                 {
                     return;
@@ -7709,8 +7710,8 @@ public sealed partial class Validator
                 // asks about. Reading only the env locale validated a DIFFERENT config than the
                 // one that would run: `local="zh"` on a path zh does not ship passed `check`, and
                 // the run then died with a raw "unknown template path" from the pack reader.
-                string? genLocal = attrs.GetValueOrDefault("local");
-                string tLocale = string.IsNullOrWhiteSpace(genLocal) ? _locale : genLocal.Trim();
+                // Both as written: ` de ` names no folder, and the run would look for one.
+                string tLocale = attrs.GetValueOrDefault("local") ?? _locale;
 
                 if (_packs.Exists(path, tLocale))
                 {
@@ -7777,7 +7778,7 @@ public sealed partial class Validator
         }
 
         string? distribution = attrs.GetValueOrDefault("distribution");
-        if (!string.IsNullOrWhiteSpace(distribution))
+        if (!Whitespace.IsBlank(distribution))
         {
             foreach (string key in Checks.DistributionConflicts)
             {
@@ -7889,15 +7890,15 @@ public sealed partial class Validator
             return;
         }
 
-        bool hasInclude = !string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("include"));
-        bool hasExclude = !string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("exclude"));
+        bool hasInclude = !Whitespace.IsBlank(attrs.GetValueOrDefault("include"));
+        bool hasExclude = !Whitespace.IsBlank(attrs.GetValueOrDefault("exclude"));
         bool hasModifier = hasInclude || hasExclude;
 
         // include/exclude turn the draw into a pick from an explicit set of WHOLE numbers, so a
         // fractional value can never be in it: decimals described a draw that is no longer
         // happening. The engine dropped it and emitted integers, and a config asking for 7.71
         // got 8 without a word.
-        string decimalsRaw = attrs.GetValueOrDefault("decimals", string.Empty).Trim();
+        string decimalsRaw = attrs.GetValueOrDefault("decimals", string.Empty).Trimmed();
         if (hasModifier && decimalsRaw.Length > 0 && decimalsRaw != "0")
         {
             string which = hasInclude && hasExclude ? "include/exclude"
@@ -7912,7 +7913,7 @@ public sealed partial class Validator
                 decLine, decColumn);
         }
 
-        if (hasModifier && string.IsNullOrWhiteSpace(value))
+        if (hasModifier && Whitespace.IsBlank(value))
         {
             Error(
                 "TDC087",
@@ -7954,7 +7955,7 @@ public sealed partial class Validator
         foreach (string label in new[] { "include", "exclude" })
         {
             string? list = attrs.GetValueOrDefault(label);
-            if (string.IsNullOrWhiteSpace(list))
+            if (Whitespace.IsBlank(list))
             {
                 continue;
             }
@@ -8007,13 +8008,13 @@ public sealed partial class Validator
     private void CheckDecimalsReachSomething(
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs)
     {
-        string decimals = (attrs.GetValueOrDefault("decimals") ?? "").Trim();
+        string decimals = (attrs.GetValueOrDefault("decimals") ?? "").Trimmed();
         if (decimals.Length == 0 || decimals == "0")
         {
             return;
         }
 
-        string range = (attrs.GetValueOrDefault("value") ?? "").Trim();
+        string range = (attrs.GetValueOrDefault("value") ?? "").Trimmed();
         if (range.Length == 0)
         {
             (int line, int column) = At(gen, "decimals");
@@ -8042,7 +8043,7 @@ public sealed partial class Validator
             return;
         }
 
-        string length = (attrs.GetValueOrDefault("length") ?? "").Trim();
+        string length = (attrs.GetValueOrDefault("length") ?? "").Trimmed();
         if (length.Length > 0)
         {
             (int line, int column) = At(gen, "length");
@@ -8068,13 +8069,13 @@ public sealed partial class Validator
     private void CheckFirstZeroIsReachable(
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs)
     {
-        if ((attrs.GetValueOrDefault("first_zero") ?? "").Trim() != "false")
+        if ((attrs.GetValueOrDefault("first_zero") ?? "").Trimmed() != "false")
         {
             return;
         }
 
-        string range = (attrs.GetValueOrDefault("value") ?? "").Trim();
-        string length = (attrs.GetValueOrDefault("length") ?? "").Trim();
+        string range = (attrs.GetValueOrDefault("value") ?? "").Trimmed();
+        string length = (attrs.GetValueOrDefault("length") ?? "").Trimmed();
         if (range.Length == 0 || length.Length == 0)
         {
             return;
@@ -8131,7 +8132,7 @@ public sealed partial class Validator
         string? type)
     {
         string? value = attrs.GetValueOrDefault("value");
-        if (string.IsNullOrWhiteSpace(value))
+        if (Whitespace.IsBlank(value))
         {
             return;
         }
@@ -8326,7 +8327,7 @@ public sealed partial class Validator
             return;
         }
 
-        string raw = rawStep.Trim();
+        string raw = rawStep.Trimmed();
         (int line, int column) = At(gen, "step");
         DateStep.Result parsed = DateStep.ParseStep(raw);
 
@@ -8350,7 +8351,7 @@ public sealed partial class Validator
             return;
         }
 
-        if ((attrs.GetValueOrDefault("order") ?? "").Trim() != "sequential")
+        if ((attrs.GetValueOrDefault("order") ?? "").Trimmed() != "sequential")
         {
             Error(
                 "TDC248",
@@ -8377,7 +8378,7 @@ public sealed partial class Validator
             return;
         }
 
-        string raw = rawDays.Trim();
+        string raw = rawDays.Trimmed();
         (int line, int column) = At(gen, "weekdays");
 
         if (DateStep.ParseWeekdays(raw) is null)
@@ -8391,7 +8392,7 @@ public sealed partial class Validator
             return;
         }
 
-        if ((attrs.GetValueOrDefault("order") ?? "").Trim() != "sequential")
+        if ((attrs.GetValueOrDefault("order") ?? "").Trimmed() != "sequential")
         {
             Error(
                 "TDC248",
@@ -8415,7 +8416,7 @@ public sealed partial class Validator
             // A CALENDAR step does not: 15 January 2026 is a Thursday, 15 February a Sunday,
             // 15 March a Sunday, 15 April a Wednesday. The combination is still refused — a month
             // holds a different number of days each time — but for its own reason.
-            string written = (attrs.GetValueOrDefault("step") ?? "").Trim();
+            string written = (attrs.GetValueOrDefault("step") ?? "").Trimmed();
             bool wholeWeeks = spec.Months == 0;
             Error(
                 "TDC250",
@@ -8451,7 +8452,7 @@ public sealed partial class Validator
     /// </remarks>
     private static bool WalksNoSuchDay(IReadOnlyDictionary<string, string> attrs)
     {
-        string value = (attrs.GetValueOrDefault("value") ?? "").Trim();
+        string value = (attrs.GetValueOrDefault("value") ?? "").Trimmed();
         if (value is "today" or "now" or "birth"
             || (value.Length == 0 && !attrs.ContainsKey("from") && !attrs.ContainsKey("range")))
         {
@@ -8479,7 +8480,7 @@ public sealed partial class Validator
     private void CheckSequentialRepeat(
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs)
     {
-        if (!attrs.TryGetValue("order", out string? order) || order.Trim() != "sequential")
+        if (!attrs.TryGetValue("order", out string? order) || order.Trimmed() != "sequential")
         {
             return;
         }
@@ -8487,7 +8488,7 @@ public sealed partial class Validator
         {
             return;
         }
-        string repeat = rawRepeat.Trim();
+        string repeat = rawRepeat.Trimmed();
         if (repeat.Length == 0)
         {
             return;
@@ -8496,7 +8497,7 @@ public sealed partial class Validator
         // Point at `repeat=`: a walked column is what the author asked for and can keep, and it
         // is the repeat that has to become a number.
         (int line, int column) = At(gen, "repeat");
-        if (attrs.GetValueOrDefault("type")?.Trim() == "date")
+        if (attrs.GetValueOrDefault("type")?.Trimmed() == "date")
         {
             Error(
                 "TDC254",
@@ -8526,7 +8527,7 @@ public sealed partial class Validator
         // `distinct` draws without replacement, and a walked row draws nothing: its values are
         // decided by its position. Honouring both is not possible, and silently ignoring one is
         // how a config comes to claim something it never had.
-        if (attrs.GetValueOrDefault("distinct")?.Trim().ToLowerInvariant() == "true")
+        if (attrs.GetValueOrDefault("distinct")?.Trimmed().ToLowerInvariant() == "true")
         {
             (int dl, int dc) = At(gen, "distinct");
             Error(
@@ -8553,12 +8554,12 @@ public sealed partial class Validator
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs)
     {
         string? raw = attrs.GetValueOrDefault("decimals");
-        if (string.IsNullOrWhiteSpace(raw))
+        if (Whitespace.IsBlank(raw))
         {
             return;
         }
 
-        string text = raw.Trim();
+        string text = raw.Trimmed();
         if (text.Length <= 3 && text.All(c => c is >= '0' and <= '9') && int.Parse(text, CultureInfo.InvariantCulture) <= 10)
         {
             return;
@@ -8614,7 +8615,7 @@ public sealed partial class Validator
             return;
         }
 
-        string raw = rawPeak.Trim();
+        string raw = rawPeak.Trimmed();
         (int line, int column) = At(gen, "peak_at");
 
         if (peaks.Count == 0 || !AllNumbers(peaks))
@@ -8711,7 +8712,7 @@ public sealed partial class Validator
             return;
         }
 
-        string raw = rawValue.Trim();
+        string raw = rawValue.Trimmed();
         (int line, int column) = At(gen, "noise_correlation");
         double value = AsNumber(raw);
         if (double.IsNaN(value) || Math.Abs(value) >= 1)
@@ -8727,7 +8728,7 @@ public sealed partial class Validator
 
         // Correlation of WHAT, when there is nothing to correlate. `noise="0"` and no `noise=` at
         // all both leave this attribute deciding nothing.
-        string noise = attrs.GetValueOrDefault("noise", string.Empty).Trim();
+        string noise = attrs.GetValueOrDefault("noise", string.Empty).Trimmed();
         bool silent = noise.Length == 0 || AsNumber(noise) == 0;
         if (value != 0 && silent)
         {
@@ -8741,10 +8742,10 @@ public sealed partial class Validator
     /// <summary>The entries of a comma-separated attribute, or empty when absent or blank.</summary>
     private static IReadOnlyList<string> WaveEntries(string? raw)
     {
-        string text = (raw ?? string.Empty).Trim();
+        string text = (raw ?? string.Empty).Trimmed();
         return text.Length == 0
             ? Array.Empty<string>()
-            : text.Split(',').Select(piece => piece.Trim()).ToList();
+            : text.Split(',').Select(piece => piece.Trimmed()).ToList();
     }
 
     private static bool AllNumbers(IReadOnlyList<string> entries) =>
@@ -8767,7 +8768,7 @@ public sealed partial class Validator
         // it, and a different set of mistakes is possible. Its own checks REPLACE the ones below
         // rather than joining them — everything here is about how a draw is bounded, so it would
         // be a second complaint about the same attribute, naming a rule that no longer applies.
-        if ((attrs.GetValueOrDefault("of") ?? "").Trim().Length != 0)
+        if ((attrs.GetValueOrDefault("of") ?? "").Trimmed().Length != 0)
         {
             CheckDateOffset(gen, attrs);
             return;
@@ -8783,7 +8784,7 @@ public sealed partial class Validator
         // start + count × step, a consequence rather than an input. On a DRAWN date one end
         // genuinely means nothing, and that is what this refuses — and all it says: every check
         // after it reads the span this one has just called incomplete.
-        bool walked = (attrs.GetValueOrDefault("order") ?? "").Trim() == "sequential";
+        bool walked = (attrs.GetValueOrDefault("order") ?? "").Trimmed() == "sequential";
         bool openAxis = walked && attrs.ContainsKey("from") && !attrs.ContainsKey("to");
         if (!openAxis && attrs.ContainsKey("from") != attrs.ContainsKey("to"))
         {
@@ -8817,7 +8818,7 @@ public sealed partial class Validator
     private void CheckEnvLocaleHasDates(
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs)
     {
-        if (string.IsNullOrEmpty(_locale) || Checks.IsKnownDateLocale(_locale))
+        if (_locale is null || Checks.IsKnownDateLocale(_locale))
         {
             return;
         }
@@ -8828,7 +8829,7 @@ public sealed partial class Validator
         }
 
         string? format = attrs.GetValueOrDefault("format");
-        if (!string.IsNullOrWhiteSpace(format))
+        if (!Whitespace.IsBlank(format))
         {
             var outside = new System.Text.StringBuilder();
             bool inside = false;
@@ -8875,7 +8876,7 @@ public sealed partial class Validator
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs)
     {
         var spellings = new List<string>();
-        if (!string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("value")))
+        if (!Whitespace.IsBlank(attrs.GetValueOrDefault("value")))
         {
             spellings.Add("value=");
         }
@@ -8919,11 +8920,11 @@ public sealed partial class Validator
     {
         var pairs = new List<(string Start, string End, string Where)>
         {
-            ((attrs.GetValueOrDefault("from") ?? "").Trim(),
-             (attrs.GetValueOrDefault("to") ?? "").Trim(), "to"),
+            ((attrs.GetValueOrDefault("from") ?? "").Trimmed(),
+             (attrs.GetValueOrDefault("to") ?? "").Trimmed(), "to"),
         };
         string raw = (attrs.GetValueOrDefault("range") ?? attrs.GetValueOrDefault("value") ?? "")
-            .Trim();
+            .Trimmed();
         int dots = raw.IndexOf("..", StringComparison.Ordinal);
         if (dots > 0)
         {
@@ -8995,7 +8996,7 @@ public sealed partial class Validator
                 DateParse.DateTime(from!);
                 DateParse.DateTime(to!);
             }
-            else if (hasFrom && (attrs.GetValueOrDefault("order") ?? "").Trim() == "sequential")
+            else if (hasFrom && (attrs.GetValueOrDefault("order") ?? "").Trimmed() == "sequential")
             {
                 // `from=` alone is an open walk's start, and is read as one. Unread, a year 0 there
                 // passed `check` and was refused only by the run. A lone end on a DRAWN date is
@@ -9008,7 +9009,7 @@ public sealed partial class Validator
                 DateParse.ParseRange(range);
             }
 
-            string value = attrs.GetValueOrDefault("value", "").Trim();
+            string value = attrs.GetValueOrDefault("value", "").Trimmed();
             if (value.Length > 0)
             {
                 CheckDateValue(value);
@@ -9083,7 +9084,7 @@ public sealed partial class Validator
         }
 
         (int line, int column) = At(gen, "format");
-        if (string.IsNullOrWhiteSpace(format))
+        if (Whitespace.IsBlank(format))
         {
             Error("TDC152", $"format=\"{format}\" prints nothing", TokensHint, line, column);
             return;
@@ -9207,7 +9208,7 @@ public sealed partial class Validator
             return;
         }
 
-        string path = attrs.GetValueOrDefault("value", "").Trim();
+        string path = attrs.GetValueOrDefault("value", "").Trimmed();
         if (path == "date.range")
         {
             if (!attrs.TryGetValue("range", out string? range))
@@ -9225,7 +9226,7 @@ public sealed partial class Validator
                 if (Tdcv2.Date.Calendar.ToEpochMillis(parsed.Start.Value)
                     > Tdcv2.Date.Calendar.ToEpochMillis(parsed.End.Value))
                 {
-                    string[] ends = range.Split('-').Select(end => end.Trim()).ToArray();
+                    string[] ends = range.Split('-').Select(end => end.Trimmed()).ToArray();
                     ReversedRange(gen, "range", ends[0], ends[1], $"\"{ends[1]} - {ends[0]}\"");
                 }
             }
@@ -9415,7 +9416,7 @@ public sealed partial class Validator
             return;
         }
 
-        if ((attrs.GetValueOrDefault("of") ?? "").Trim().Length == 0)
+        if ((attrs.GetValueOrDefault("of") ?? "").Trimmed().Length == 0)
         {
             Error(
                 "TDC239", "<gen type=\"running\"> does not say what to accumulate",
@@ -9424,7 +9425,7 @@ public sealed partial class Validator
                 Line(gen), Column(gen));
         }
 
-        if ((attrs.GetValueOrDefault("accumulate") ?? "").Trim().Length == 0)
+        if ((attrs.GetValueOrDefault("accumulate") ?? "").Trimmed().Length == 0)
         {
             Error(
                 "TDC239", "<gen type=\"running\"> does not say how to accumulate",
@@ -9433,7 +9434,7 @@ public sealed partial class Validator
         }
 
         string opening = attrs.GetValueOrDefault("base") ?? "";
-        if (opening.Trim().Length != 0 && !Accumulate.IsNumberText(opening))
+        if (opening.Trimmed().Length != 0 && !Accumulate.IsNumberText(opening))
         {
             (int line, int column) = At(gen, "base");
             Error("TDC090", $"invalid base \"{opening}\" — expected a number", "", line, column);
@@ -9443,7 +9444,7 @@ public sealed partial class Validator
         // naming the wrong one would send the reader to the wrong attribute.
         foreach (string name in new[] { "of", "reset" })
         {
-            string value = (attrs.GetValueOrDefault(name) ?? "").Trim();
+            string value = (attrs.GetValueOrDefault(name) ?? "").Trimmed();
             if (value.Length == 0 || _declaredAboveOrder.Contains(value, StringComparer.Ordinal))
             {
                 continue;
@@ -9525,7 +9526,7 @@ public sealed partial class Validator
             return;
         }
 
-        string of = (attrs.GetValueOrDefault("of") ?? "").Trim();
+        string of = (attrs.GetValueOrDefault("of") ?? "").Trimmed();
         if (of.Length == 0)
         {
             Error(
@@ -9535,7 +9536,7 @@ public sealed partial class Validator
                 Line(gen), Column(gen));
         }
 
-        string rawOp = (attrs.GetValueOrDefault("op") ?? "").Trim();
+        string rawOp = (attrs.GetValueOrDefault("op") ?? "").Trimmed();
         if (rawOp.Length == 0)
         {
             Error(
@@ -9555,7 +9556,7 @@ public sealed partial class Validator
                 ErrorNear(
                     "TDC262", e.Message, "One of: " + string.Join(", ", Stat.Ops) + ".",
                     line, column,
-                    Diagnostic.ClosestMatch(attrs.GetValueOrDefault("op", "").Trim(), Stat.Ops));
+                    Diagnostic.ClosestMatch(attrs.GetValueOrDefault("op", "").Trimmed(), Stat.Ops));
             }
         }
 
@@ -9658,8 +9659,8 @@ public sealed partial class Validator
     private void CheckDateOffset(
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs)
     {
-        string of = (attrs.GetValueOrDefault("of") ?? "").Trim();
-        string plus = (attrs.GetValueOrDefault("plus") ?? "").Trim();
+        string of = (attrs.GetValueOrDefault("of") ?? "").Trimmed();
+        string plus = (attrs.GetValueOrDefault("plus") ?? "").Trimmed();
         if (plus.Length == 0)
         {
             Error(
@@ -9886,8 +9887,8 @@ public sealed partial class Validator
             return;
         }
 
-        if (!CheckBooleanAttr(gen.attr(), "distinct", word => word.Trim() is "true" or "false")
-            || raw.Trim() == "false")
+        if (!CheckBooleanAttr(gen.attr(), "distinct", word => word.Trimmed() is "true" or "false")
+            || raw.Trimmed() == "false")
         {
             return;
         }
@@ -10156,7 +10157,7 @@ public sealed partial class Validator
 
         // Declared by CheckAnomalyFlag, which is what calls this.
         Error(
-            "TDC246", $"anomaly_flag=\"{flag.Trim()}\" is not read on a <gen> inside a <case>",
+            "TDC246", $"anomaly_flag=\"{flag.Trimmed()}\" is not read on a <gen> inside a <case>",
             "A case body is several parts joined, so a flag on one part does not describe the "
             + "row. Put flag=\"NAME\" on the <mix> instead, or move the <gen> into a <sequence> "
             + "of its own.",
@@ -10396,7 +10397,7 @@ public sealed partial class Validator
         int entries = 0;
         foreach (string row in body.mapContent().GetText().Split(','))
         {
-            string trimmed = row.Trim();
+            string trimmed = row.Trimmed();
             if (trimmed.Length == 0)
             {
                 continue;
@@ -10422,7 +10423,7 @@ public sealed partial class Validator
                 continue;
             }
 
-            foreach (string key in trimmed[..trimmed.IndexOf(':')].Split('|').Select(k => k.Trim()))
+            foreach (string key in trimmed[..trimmed.IndexOf(':')].Split('|').Select(k => k.Trimmed()))
             {
                 if (key.Length == 0 || subjectValues.Contains(key, StringComparer.Ordinal))
                 {
@@ -10467,14 +10468,14 @@ public sealed partial class Validator
         }
 
         (int line, int column) = At(caseEl, "is");
-        foreach (string key in keys.Split('|').Select(k => k.Trim()))
+        foreach (string key in keys.Split('|').Select(k => k.Trimmed()))
         {
             if (key.Length == 0 || subjectValues.Contains(key, StringComparer.Ordinal))
             {
                 continue;
             }
 
-            string[] commaParts = key.Split(',').Select(k => k.Trim()).Where(k => k.Length > 0)
+            string[] commaParts = key.Split(',').Select(k => k.Trimmed()).Where(k => k.Length > 0)
                 .ToArray();
             bool commaWouldMatch = commaParts.Length > 1
                 && commaParts.All(k => subjectValues.Contains(k, StringComparer.Ordinal));
@@ -10535,7 +10536,7 @@ public sealed partial class Validator
         // A named <data> declares a typed output COLUMN, and a column has one cell per card — the
         // columnar writer collects it whether or not the line was rendered, so the condition was
         // dropped and the typed file disagreed with the text one.
-        string conditionalColumn = (attrs.GetValueOrDefault("name") ?? string.Empty).Trim();
+        string conditionalColumn = (attrs.GetValueOrDefault("name") ?? string.Empty).Trimmed();
         if (conditionalColumn.Length > 0)
         {
             Error(
@@ -10582,7 +10583,7 @@ public sealed partial class Validator
         }
 
         string? name = attrs.GetValueOrDefault("name");
-        if (string.IsNullOrWhiteSpace(name))
+        if (Whitespace.IsBlank(name))
         {
             Error(
                 "TDC194",
@@ -10598,7 +10599,7 @@ public sealed partial class Validator
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs,
         string? type)
     {
-        if (string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("weight")))
+        if (Whitespace.IsBlank(attrs.GetValueOrDefault("weight")))
         {
             return;
         }
@@ -10613,7 +10614,7 @@ public sealed partial class Validator
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("column")))
+        if (Whitespace.IsBlank(attrs.GetValueOrDefault("column")))
         {
             (int line, int column) = At(gen, "weight");
             Error(
@@ -10622,7 +10623,7 @@ public sealed partial class Validator
             return;
         }
 
-        if (!string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("order")))
+        if (!Whitespace.IsBlank(attrs.GetValueOrDefault("order")))
         {
             (int line, int column) = At(gen, "weight");
             Error(
@@ -10711,7 +10712,7 @@ public sealed partial class Validator
     {
         IReadOnlyDictionary<string, string> attrs = Attributes(group.attr());
         bool walks = attrs.TryGetValue("each", out string? each);
-        string eachName = each?.Trim() ?? string.Empty;
+        string eachName = each?.Trimmed() ?? string.Empty;
         if (walks)
         {
             CheckEachAttr(group, eachName);
@@ -10761,7 +10762,7 @@ public sealed partial class Validator
                     TDCParser.DataSelfClosedContext self => self.attr(),
                     _ => Array.Empty<TDCParser.AttrContext>(),
                 };
-                string name = (Attributes(dataAttrs).GetValueOrDefault("name") ?? string.Empty).Trim();
+                string name = (Attributes(dataAttrs).GetValueOrDefault("name") ?? string.Empty).Trimmed();
                 if (name.Length > 0)
                 {
                     return name;
@@ -10790,7 +10791,7 @@ public sealed partial class Validator
                 TDCParser.DataSelfClosedContext self => self.attr(),
                 _ => Array.Empty<TDCParser.AttrContext>(),
             };
-            string name = (Attributes(dataAttrs).GetValueOrDefault("name") ?? string.Empty).Trim();
+            string name = (Attributes(dataAttrs).GetValueOrDefault("name") ?? string.Empty).Trimmed();
             if (name.Length > 0)
             {
                 return name;
@@ -10849,7 +10850,7 @@ public sealed partial class Validator
                 }
 
                 string? columnName = Attributes(dataAttrs).GetValueOrDefault("name");
-                if (!string.IsNullOrWhiteSpace(columnName))
+                if (!Whitespace.IsBlank(columnName))
                 {
                     Error(
                         "TDC209",
@@ -10882,7 +10883,7 @@ public sealed partial class Validator
         // condition and every <data> inside it may name them.
         bool hasEach = lineAttrs.TryGetValue("each", out string? each);
         bool walksAList = hasEach || scope.Each;
-        string eachName = each?.Trim() ?? string.Empty;
+        string eachName = each?.Trimmed() ?? string.Empty;
 
         // What a walked pool or list publishes: every <data> may read the positions, and the
         // line's own if= may not, because the positions count the lines that if= lets through.
@@ -11058,7 +11059,7 @@ public sealed partial class Validator
         foreach (Match m in Interpolation.Matches(text))
         {
             string[] parts = m.Groups[1].Value.Split('|');
-            string name = parts[0].Trim();
+            string name = parts[0].Trimmed();
             if (_poolReferences.Contains(name))
             {
                 // A reference draws a whole MEMBER, so it has no single value to print. Without
@@ -11151,14 +11152,14 @@ public sealed partial class Validator
             foreach (string filter in Interpolate.FilterTexts(m.Groups[1].Value))
             {
                 int colon = filter.IndexOf(':');
-                string kind = (colon < 0 ? filter : filter[..colon]).Trim();
+                string kind = (colon < 0 ? filter : filter[..colon]).Trimmed();
                 string? arg = colon < 0 ? null : filter[(colon + 1)..];
 
                 // A mask with no pattern has nothing to keep, and the engine answered that
                 // literally: it returned the empty string and the column came out blank. Every
                 // other bare filter is a whole transform on its own, so this one reads like them
                 // and is not.
-                if (kind == "mask" && string.IsNullOrWhiteSpace(arg))
+                if (kind == "mask" && Whitespace.IsBlank(arg))
                 {
                     Error(
                         "TDC256",
@@ -11212,7 +11213,7 @@ public sealed partial class Validator
     /// <summary><c>-3</c>, <c>0</c>, <c>12</c> — nothing else.</summary>
     private static long? WholeNumber(string text)
     {
-        string t = text.Trim();
+        string t = text.Trimmed();
         string body = t.StartsWith("-", StringComparison.Ordinal) ? t.Substring(1) : t;
         if (body.Length == 0)
         {
@@ -11249,7 +11250,7 @@ public sealed partial class Validator
     private void CheckFilterArg(string kind, string? arg, int line, int column)
     {
         // A list is split without its spaces, so `json: ` is as empty as `json:`.
-        if (kind == "json" && arg is not null && arg.Trim().Length == 0)
+        if (kind == "json" && arg is not null && arg.Trimmed().Length == 0)
         {
             Error(
                 "TDC273",
@@ -11289,7 +11290,7 @@ public sealed partial class Validator
 
         if (kind == "slice")
         {
-            if (string.IsNullOrWhiteSpace(arg))
+            if (Whitespace.IsBlank(arg))
             {
                 Error(
                     "TDC273",
@@ -11304,7 +11305,7 @@ public sealed partial class Validator
             string[] parts = arg!.Split(',');
             long? start = WholeNumber(parts[0]);
             string? rawTo = parts.Length > 1 ? parts[1] : null;
-            bool hasTo = rawTo != null && rawTo.Trim().Length > 0;
+            bool hasTo = rawTo != null && rawTo.Trimmed().Length > 0;
             long? end = hasTo ? WholeNumber(rawTo!) : null;
             if (start == null || (hasTo && end == null))
             {
@@ -11621,12 +11622,12 @@ public sealed partial class Validator
             return null;
         }
 
-        if (!gen.TryGetValue("value", out string? raw) || string.IsNullOrWhiteSpace(raw))
+        if (!gen.TryGetValue("value", out string? raw) || Whitespace.IsBlank(raw))
         {
             return null;
         }
 
-        return raw.Split(',').Select(v => v.Trim()).ToList();
+        return raw.Split(',').Select(v => v.Trimmed()).ToList();
     }
 
     /// <summary>
@@ -11892,9 +11893,9 @@ public sealed partial class Validator
     private void CheckAssert(TDCParser.AttrContext[] written, int line, int column)
     {
         IReadOnlyDictionary<string, string> attrs = Attributes(written);
-        string that = (attrs.GetValueOrDefault("that") ?? "").Trim();
-        string each = (attrs.GetValueOrDefault("each") ?? "").Trim();
-        string says = (attrs.GetValueOrDefault("says") ?? "").Trim();
+        string that = (attrs.GetValueOrDefault("that") ?? "").Trimmed();
+        string each = (attrs.GetValueOrDefault("each") ?? "").Trimmed();
+        string says = (attrs.GetValueOrDefault("says") ?? "").Trimmed();
         if (that.Length != 0 && each.Length != 0)
         {
             (int l, int c) = At(written, "each", line, column);
@@ -12445,7 +12446,7 @@ public sealed partial class Validator
     /// </remarks>
     private void WarnInferredZeros(string mask, string value, int line, int column)
     {
-        string[] values = value.Split(',').Select(v => v.Trim()).ToArray();
+        string[] values = value.Split(',').Select(v => v.Trimmed()).ToArray();
         IReadOnlyList<int> zeros = PercentMask.InferredZeros(mask, values.Length);
         if (zeros.Count == 0)
         {
@@ -12489,7 +12490,7 @@ public sealed partial class Validator
         List<IReadOnlyDictionary<string, string>> gens)
     {
         string? uniq = Attributes(open.attr()).GetValueOrDefault("uniq");
-        if (uniq is null || !string.Equals(uniq.Trim(), "true", StringComparison.OrdinalIgnoreCase))
+        if (uniq is null || !string.Equals(uniq.Trimmed(), "true", StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
@@ -12537,7 +12538,7 @@ public sealed partial class Validator
         List<IReadOnlyDictionary<string, string>> gens, bool hasLiteral)
     {
         string? uniq = Attributes(open.attr()).GetValueOrDefault("uniq");
-        if (uniq is null || !string.Equals(uniq.Trim(), "true", StringComparison.OrdinalIgnoreCase))
+        if (uniq is null || !string.Equals(uniq.Trimmed(), "true", StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
@@ -12603,7 +12604,7 @@ public sealed partial class Validator
     private void UniqWithDistinct(TDCParser.OpenCloseElementContext open, string? name)
     {
         string? uniq = Attributes(open.attr()).GetValueOrDefault("uniq");
-        if (uniq is null || !string.Equals(uniq.Trim(), "true", StringComparison.OrdinalIgnoreCase))
+        if (uniq is null || !string.Equals(uniq.Trimmed(), "true", StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
@@ -12694,7 +12695,7 @@ public sealed partial class Validator
         IReadOnlyList<IReadOnlyDictionary<string, string>> gens)
     {
         string? uniq = Attributes(open.attr()).GetValueOrDefault("uniq");
-        if (uniq is null || !string.Equals(uniq.Trim(), "true", StringComparison.OrdinalIgnoreCase))
+        if (uniq is null || !string.Equals(uniq.Trimmed(), "true", StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
@@ -12740,7 +12741,7 @@ public sealed partial class Validator
         // draw. A filter would narrow that per member, and is not combined with it.
         if (gen.GetValueOrDefault("type") == "pool" && this.poolMemberNodes.Contains(open))
         {
-            if ((gen.GetValueOrDefault("filter") ?? "").Trim().Length > 0)
+            if ((gen.GetValueOrDefault("filter") ?? "").Trimmed().Length > 0)
             {
                 UniqUnsupported(
                     open,
@@ -12773,9 +12774,8 @@ public sealed partial class Validator
 
         if (reason is null && spec.Type == "template")
         {
-            string path = gen.GetValueOrDefault("value", "").Trim();
-            string local = gen.GetValueOrDefault("local", "").Trim();
-            string genLocale = local.Length == 0 ? _locale : local;
+            string path = gen.GetValueOrDefault("value", "").Trimmed();
+            string genLocale = gen.GetValueOrDefault("local") ?? _locale;
             bool generator = Engine.UniqSimple.IsGeneratorTemplate(path)
                 || (_packs is not null
                     && _packs.Find(_packs.Resolve(path, genLocale))?.IsGenerator == true);
@@ -12825,7 +12825,7 @@ public sealed partial class Validator
         TDCParser.OpenCloseElementContext open, string? name, string why, string hint)
     {
         string? uniq = Attributes(open.attr()).GetValueOrDefault("uniq");
-        if (uniq is null || !string.Equals(uniq.Trim(), "true", StringComparison.OrdinalIgnoreCase))
+        if (uniq is null || !string.Equals(uniq.Trimmed(), "true", StringComparison.OrdinalIgnoreCase))
         {
             return;
         }

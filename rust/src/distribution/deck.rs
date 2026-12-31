@@ -35,6 +35,7 @@ use crate::distribution::even_deal::EvenDeal;
 use crate::distribution::joint_deal::Seat;
 use crate::distribution::percent_mask;
 use crate::engine::{EngineError, EngineResult};
+use crate::format::whitespace::Trimmed;
 use crate::prng::{self, permute};
 use crate::stats::hamilton;
 
@@ -426,7 +427,7 @@ pub fn mask_weights(mask: &str, value_count: usize) -> EngineResult<Vec<u64>> {
 /// `percent=` as deck weights when it is written, equal weights when it is not.
 pub fn percent_weights(percent: Option<&str>, value_count: usize) -> EngineResult<Arc<[u64]>> {
     match percent {
-        Some(mask) if !mask.trim().is_empty() => {
+        Some(mask) if !mask.trimmed().is_empty() => {
             // One array per mask, so a column read a row at a time computes its shape once.
             let id = (mask.to_string(), value_count);
             if let Some(found) = MASKS.with(|cache| cache.borrow().get(&id).cloned()) {

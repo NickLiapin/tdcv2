@@ -363,7 +363,7 @@ public static class HttpGen
         }
 
         return double.TryParse(
-                raw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds)
+                raw.Trimmed(), NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds)
             && double.IsFinite(seconds) && seconds > 0
             ? (long)(seconds * 1000)
             : DefaultTimeoutMs;
@@ -393,28 +393,28 @@ public static class HttpGen
     /// </remarks>
     public static string ResolveSecret(string spec, string baseDir)
     {
-        string trimmed = spec.Trim();
+        string trimmed = spec.Trimmed();
         if (trimmed.StartsWith("env:", StringComparison.Ordinal))
         {
-            string name = trimmed.Substring(4).Trim();
+            string name = trimmed.Substring(4).Trimmed();
             if (name.Length == 0)
             {
                 throw new SecretException("secret=\"env:\" names no variable");
             }
 
             string? value = Environment.GetEnvironmentVariable(name);
-            if (string.IsNullOrWhiteSpace(value))
+            if (Whitespace.IsBlank(value))
             {
                 throw new SecretException(
                     $"secret=\"env:{name}\" — the environment variable is not set, or is empty");
             }
 
-            return value.Trim();
+            return value.Trimmed();
         }
 
         if (trimmed.StartsWith("file:", StringComparison.Ordinal))
         {
-            string raw = trimmed.Substring(5).Trim();
+            string raw = trimmed.Substring(5).Trimmed();
             if (raw.Length == 0)
             {
                 throw new SecretException("secret=\"file:\" names no file");
@@ -439,7 +439,7 @@ public static class HttpGen
 
             // Trimmed because a key file written by a person almost always ends in a newline, and
             // a signature that silently includes it agrees with nothing.
-            string value = text.Trim();
+            string value = text.Trimmed();
             if (value.Length == 0)
             {
                 throw new SecretException($"secret=\"file:{raw}\" is empty");

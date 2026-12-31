@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass
 from functools import lru_cache
 
+from ..lib.text import pattern, trim
 from .plain import DateError, PlainDateTime, assert_valid
 
 # The backreference makes the second separator match the first: dashes, dots or slashes, not a mix.
@@ -19,7 +20,7 @@ _DATE_TIME = re.compile(
     r"(?:[T ]([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.([0-9]{1,3}))?)?)?$"
 )
 
-_LEGACY_RANGE = re.compile(r"^([0-9]{4}\.[0-9]{2}\.[0-9]{2})\s*-\s*([0-9]{4}\.[0-9]{2}\.[0-9]{2})$")
+_LEGACY_RANGE = pattern(r"^([0-9]{4}\.[0-9]{2}\.[0-9]{2})\s*-\s*([0-9]{4}\.[0-9]{2}\.[0-9]{2})$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -43,7 +44,7 @@ def date_time(source: str) -> Parsed:
     uncached parse charges each row for a regex match it has already paid for. ``Parsed`` is frozen,
     so handing the same instance to every caller is safe.
     """
-    m = _DATE_TIME.match(source.strip())
+    m = _DATE_TIME.match(trim(source))
     if not m:
         raise DateError(
             f'date: invalid date "{source}" (expected YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss)'
@@ -77,7 +78,7 @@ def legacy_range(source: str) -> Range:
     is not a design anyone would choose, but the old one is in configs already and silently
     rejecting them would be worse than carrying it.
     """
-    m = _LEGACY_RANGE.match(source.strip())
+    m = _LEGACY_RANGE.match(trim(source))
     if not m:
         raise DateError(f'date.range: invalid range attribute "{source}"')
     return Range(date_time(m.group(1)), date_time(m.group(2)))

@@ -88,7 +88,7 @@ def values(
             whole_run=False,
         )
         if run.packs.needs_whole_column(
-            caller.attr("value"), caller.attrs.get("local") or run.config.locale, run.config.locale
+            caller.attr("value"), caller.attrs.get("local", run.config.locale), run.config.locale
         ):
             # One that keeps a share over the whole column is the one-sequence body the streaming
             # engine builds from it: a sequence whose one unnamed part composes its value, so the

@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System.Collections.Concurrent;
 
 namespace Tdcv2.Packs;
@@ -143,5 +144,5 @@ internal sealed class PackReach
 
     /// <summary>The locale one draw is read in: its own <c>local=</c>, or the run's.</summary>
     private static string? LocaleOf(PackBody.Draw draw, string? locale) =>
-        string.IsNullOrWhiteSpace(draw.Local) ? locale : draw.Local.Trim();
+        Whitespace.IsBlank(draw.Local) ? locale : draw.Local.Trimmed();
 }

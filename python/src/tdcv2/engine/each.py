@@ -22,6 +22,7 @@ from ..expr import as_condition
 from ..expr.evaluate import Lists
 from ..format import interpolate
 from ..generators import repeat as repeat_gen
+from ..lib.text import trim
 from ..model.config import Group, SequenceSpec
 from .row_pool import RowPoolAccess
 
@@ -92,7 +93,7 @@ def render_group(
     department being printed (``Doctors.dept.id == Depts.id``). Without it, ``if`` decides all of
     them at once, in the scope around the group.
     """
-    name = (group.each or "").strip()
+    name = trim(group.each or "")
     if name:
         overlays = _overlays(name, group.if_expr, row, each_info, pools, value, has, lists)
     else:
@@ -118,7 +119,7 @@ def render_item(
     """One line or group inside a group, in the scope the groups around it put in place."""
     if isinstance(item, Group):
         return render_group(item, row, inject, each_info, pools, value, has, lists)
-    name = None if item.each is None else item.each.strip()
+    name = None if item.each is None else trim(item.each)
     if name:
         return render(item, name, row, inject, each_info, pools, value, has, lists)
     if not _holds(item.if_expr, value, has, lists):

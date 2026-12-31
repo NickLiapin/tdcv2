@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using Tdcv2.Generators;
 using Tdcv2.Model;
 using Tdcv2.Packs;
@@ -397,5 +398,5 @@ public static class EngineRouter
         spec.IsCompound ? spec.Fields! : Array.Empty<Field>();
 
     private static string? TrimToNull(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        Whitespace.IsBlank(value) ? null : value.Trimmed();
 }

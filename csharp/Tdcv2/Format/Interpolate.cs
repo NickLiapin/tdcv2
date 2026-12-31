@@ -180,14 +180,14 @@ public static class Interpolate
     private static Reference ParseReference(string raw)
     {
         int bar = raw.IndexOf('|');
-        string name = (bar < 0 ? raw : raw[..bar]).Trim();
+        string name = (bar < 0 ? raw : raw[..bar]).Trimmed();
         var filters = new List<Filter>();
         foreach (string piece in FilterTexts(raw))
         {
             int colon = piece.IndexOf(':');
             if (colon < 0)
             {
-                string bare = piece.Trim();
+                string bare = piece.Trimmed();
                 if (bare.Length > 0)
                 {
                     filters.Add(new Filter(bare, null));
@@ -195,11 +195,11 @@ public static class Interpolate
             }
             else
             {
-                string kind = piece[..colon].Trim();
+                string kind = piece[..colon].Trimmed();
                 if (kind.Length > 0)
                 {
                     string arg = piece[(colon + 1)..];
-                    filters.Add(new Filter(kind, TextArgument.Contains(kind) ? arg : arg.Trim()));
+                    filters.Add(new Filter(kind, TextArgument.Contains(kind) ? arg : arg.Trimmed()));
                 }
             }
         }
@@ -244,8 +244,9 @@ public static class Interpolate
                 return null;
             }
 
+            // JavaScript's `.`: it counts four characters as line breaks, and .NET one.
             return new Regex(
-                Regex.Escape(shape.Groups[1].Value) + "(.+?)" + Regex.Escape(shape.Groups[2].Value),
+                Regex.Escape(shape.Groups[1].Value) + @"([^\n\r\u2028\u2029]+?)" + Regex.Escape(shape.Groups[2].Value),
                 RegexOptions.Compiled);
         });
     }

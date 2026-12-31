@@ -20,6 +20,7 @@ use super::rand;
 use super::scan;
 use crate::distribution::{deck, percent_mask};
 use crate::engine::{invalid, EngineError, EngineResult};
+use crate::format::whitespace::Trimmed;
 use crate::memo::TextMemo;
 use crate::numbers;
 use crate::prng::Sfc32;
@@ -47,7 +48,7 @@ pub fn generate(
 ) -> EngineResult<Vec<String>> {
     let attr = |name: &str| attrs.get(name).map(String::as_str);
 
-    let range_spec = attr("value").unwrap_or("").trim().to_string();
+    let range_spec = attr("value").unwrap_or("").trimmed().to_string();
     let ranges: Vec<Range> = if range_spec.is_empty() {
         Vec::new()
     } else {
@@ -64,7 +65,7 @@ pub fn generate(
     };
 
     let allow_leading_zero = match attr("first_zero") {
-        Some(raw) => match raw.trim() {
+        Some(raw) => match raw.trimmed() {
             "true" => true,
             "false" => false,
             other => return invalid(&format!("number generator: invalid first_zero \"{other}\"")),
@@ -85,7 +86,7 @@ pub fn generate(
 
     let include = attr("include").unwrap_or("");
     let exclude = attr("exclude").unwrap_or("");
-    let has_modifiers = !include.trim().is_empty() || !exclude.trim().is_empty();
+    let has_modifiers = !include.trimmed().is_empty() || !exclude.trimmed().is_empty();
 
     let mut allowed: Option<Vec<Interval>> = None;
     let mut allowed_width = 0usize;
@@ -172,7 +173,7 @@ fn ranges_of(source: &str) -> EngineResult<Rc<Vec<Range>>> {
 }
 
 pub fn parse_ranges(source: &str) -> EngineResult<Vec<Range>> {
-    let spec = source.trim();
+    let spec = source.trimmed();
     if spec.is_empty() {
         return invalid("number generator: range is empty");
     }
@@ -197,14 +198,14 @@ pub fn parse_ranges(source: &str) -> EngineResult<Vec<Range>> {
 
 /// One comma-separated piece: `45`, `34..89`, or either wrapped in brackets.
 fn parse_range_item(piece: &str, source: &str) -> EngineResult<Range> {
-    let mut item = piece.trim();
+    let mut item = piece.trimmed();
     if item.starts_with('[') {
         let Some(stripped) = item.strip_suffix(']') else {
             return invalid(&format!(
                 "number generator: invalid range list \"{source}\""
             ));
         };
-        item = stripped[1..].trim();
+        item = stripped[1..].trimmed();
     }
     // A bracket left INSIDE a piece means the list itself is malformed — a
     // missing comma, as in `[1..9] [2..3]`. Saying "invalid range list" there is
@@ -266,7 +267,7 @@ fn infer_width(min_text: &str, max_text: &str) -> usize {
 pub fn parse_length_choices(source: &str) -> EngineResult<Vec<LengthChoice>> {
     let mut choices = Vec::new();
     for raw in source.split(',') {
-        let part = raw.trim();
+        let part = raw.trimmed();
         if part.is_empty() {
             continue;
         }
@@ -369,12 +370,12 @@ fn compute_allowed(
             max: r.max,
         })
         .collect();
-    if !include.trim().is_empty() {
+    if !include.trimmed().is_empty() {
         combined.extend(parse_interval_list(include, "include")?);
     }
 
     let mut merged = merge(combined);
-    if !exclude.trim().is_empty() {
+    if !exclude.trimmed().is_empty() {
         merged = subtract(&merged, &parse_interval_list(exclude, "exclude")?);
     }
 
@@ -396,14 +397,14 @@ pub fn check_allowed(value: &str, include: &str, exclude: &str) -> EngineResult<
 }
 
 fn parse_interval_list(source: &str, label: &str) -> EngineResult<Vec<Interval>> {
-    let spec = source.trim();
+    let spec = source.trimmed();
     if spec.is_empty() {
         return invalid(&format!("number generator: {label} is empty"));
     }
 
     let mut result = Vec::new();
     for raw in spec.split(',') {
-        let part = raw.trim();
+        let part = raw.trimmed();
         if scan::is_single_int(part) {
             if let Ok(n) = part.parse::<i64>() {
                 result.push(Interval { min: n, max: n });
@@ -474,10 +475,10 @@ fn subtract(ranges: &[Interval], excludes: &[Interval]) -> Vec<Interval> {
 
 fn parse_decimals(raw: Option<&str>) -> EngineResult<usize> {
     let Some(raw) = raw else { return Ok(0) };
-    if raw.trim().is_empty() {
+    if raw.trimmed().is_empty() {
         return Ok(0);
     }
-    match raw.trim().parse::<i32>() {
+    match raw.trimmed().parse::<i32>() {
         Ok(n) if n >= 0 => Ok(n as usize),
         _ => invalid(&format!("number generator: invalid decimals \"{raw}\"")),
     }
@@ -544,7 +545,7 @@ pub fn keeps_leading_zeros(attrs: &BTreeMap<String, String>) -> bool {
 }
 
 fn leading_zeros(attrs: &BTreeMap<String, String>) -> EngineResult<bool> {
-    let attr = |name: &str| attrs.get(name).map_or("", |raw| raw.trim());
+    let attr = |name: &str| attrs.get(name).map_or("", |raw| raw.trimmed());
     if !attr("distribution").is_empty() {
         return Ok(false);
     }
@@ -609,7 +610,7 @@ fn filling(min: i128, max: i128, digits: usize) -> i128 {
 
 /// Is every value this column can draw above `floor`?
 pub fn every_value_above(attrs: &BTreeMap<String, String>, floor: i64) -> bool {
-    let attr = |name: &str| attrs.get(name).map_or("", |raw| raw.trim());
+    let attr = |name: &str| attrs.get(name).map_or("", |raw| raw.trimmed());
     if attr("value").is_empty() {
         return false;
     }
@@ -631,7 +632,7 @@ pub fn weighted_length_choices(attrs: &BTreeMap<String, String>) -> Option<Vec<L
         .get("percent")
         .map(String::as_str)
         .unwrap_or("")
-        .trim()
+        .trimmed()
         .is_empty()
     {
         return None;

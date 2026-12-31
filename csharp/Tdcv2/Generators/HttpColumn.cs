@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System.Runtime.CompilerServices;
 
 namespace Tdcv2.Generators;
@@ -393,7 +394,7 @@ public sealed class HttpColumn
         var windows = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (Tdcv2.Model.Gen gen in HttpGens(config))
         {
-            string name = (gen.Attrs.GetValueOrDefault("in") ?? "").Trim();
+            string name = (gen.Attrs.GetValueOrDefault("in") ?? "").Trimmed();
             if (name.Length == 0)
             {
                 continue;
@@ -505,7 +506,7 @@ public sealed class HttpColumn
             return fallback;
         }
 
-        string text = raw.Trim();
+        string text = raw.Trimmed();
         if (text.Length == 0 || !text.All(c => c is >= '0' and <= '9'))
         {
             return fallback;
@@ -575,7 +576,7 @@ public sealed class HttpColumn
             // sequence the reader wrote.
             string? secretSpec = attrs.GetValueOrDefault("secret");
             string? secret = null;
-            if (!string.IsNullOrWhiteSpace(secretSpec))
+            if (!Whitespace.IsBlank(secretSpec))
             {
                 try
                 {
@@ -588,7 +589,7 @@ public sealed class HttpColumn
                 }
             }
 
-            string? inName = attrs.GetValueOrDefault("in")?.Trim();
+            string? inName = attrs.GetValueOrDefault("in")?.Trimmed();
             var spec = new Spec(
                 sequence,
                 attrs.GetValueOrDefault("src") ?? "",

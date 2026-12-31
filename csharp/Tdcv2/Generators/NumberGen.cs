@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System.Globalization;
 using System.Numerics;
 using System.Text;
@@ -26,9 +27,9 @@ namespace Tdcv2.Generators;
 /// </remarks>
 public static class NumberGen
 {
-    private static readonly Regex RangePattern = new(@"^\s*(-?[0-9]+)\s*\.\.\s*(-?[0-9]+)\s*$", RegexOptions.Compiled);
+    private static readonly Regex RangePattern = Whitespace.Pattern(@"^\s*(-?[0-9]+)\s*\.\.\s*(-?[0-9]+)\s*$", RegexOptions.Compiled);
     private static readonly Regex SinglePattern = new(@"^-?[0-9]+$", RegexOptions.Compiled);
-    private static readonly Regex LengthRange = new(@"^([0-9]+)\s*-\s*([0-9]+)$", RegexOptions.Compiled);
+    private static readonly Regex LengthRange = Whitespace.Pattern(@"^([0-9]+)\s*-\s*([0-9]+)$", RegexOptions.Compiled);
     private static readonly Regex SingleInt = new(@"^-?[0-9]+$", RegexOptions.Compiled);
 
     /// <summary>
@@ -43,7 +44,7 @@ public static class NumberGen
     public static IReadOnlyList<string> Generate(
         IReadOnlyDictionary<string, string> attrs, int count, Sfc32 prng)
     {
-        string rangeSpec = (attrs.GetValueOrDefault("value") ?? "").Trim();
+        string rangeSpec = (attrs.GetValueOrDefault("value") ?? "").Trimmed();
         IReadOnlyList<Range> ranges = rangeSpec.Length == 0
             ? Array.Empty<Range>()
             : Ranges.Get(rangeSpec);
@@ -57,7 +58,7 @@ public static class NumberGen
 
         string? firstZero = attrs.GetValueOrDefault("first_zero");
         bool allowLeadingZero = firstZero is not null
-            ? bool.Parse(firstZero.Trim())
+            ? bool.Parse(firstZero.Trimmed())
             : ranges.Count > 0 || !hasExplicitLength;
 
         string? percent = attrs.GetValueOrDefault("percent");
@@ -71,7 +72,7 @@ public static class NumberGen
         string? include = attrs.GetValueOrDefault("include");
         string? exclude = attrs.GetValueOrDefault("exclude");
         bool hasModifiers =
-            !string.IsNullOrWhiteSpace(include) || !string.IsNullOrWhiteSpace(exclude);
+            !Whitespace.IsBlank(include) || !Whitespace.IsBlank(exclude);
         IReadOnlyList<Interval>? allowed = null;
         int allowedWidth = 0;
         if (hasModifiers)
@@ -155,7 +156,7 @@ public static class NumberGen
     {
         string? length = attrs.GetValueOrDefault("length");
         string? percent = attrs.GetValueOrDefault("percent");
-        if (length is null || string.IsNullOrWhiteSpace(percent))
+        if (length is null || Whitespace.IsBlank(percent))
         {
             return null;
         }
@@ -237,7 +238,7 @@ public static class NumberGen
 
     public static IReadOnlyList<Range> ParseRanges(string source)
     {
-        string spec = source.Trim();
+        string spec = source.Trimmed();
         if (spec.Length == 0)
         {
             throw new ArgumentException("number generator: range is empty");
@@ -266,7 +267,7 @@ public static class NumberGen
     /// <summary>One comma-separated piece: <c>45</c>, <c>34..89</c>, or either in brackets.</summary>
     private static Range ParseRangeItem(string piece, string source)
     {
-        string item = piece.Trim();
+        string item = piece.Trimmed();
         if (item.StartsWith('['))
         {
             if (!item.EndsWith(']'))
@@ -274,7 +275,7 @@ public static class NumberGen
                 throw new ArgumentException($"number generator: invalid range list \"{source}\"");
             }
 
-            item = item[1..^1].Trim();
+            item = item[1..^1].Trimmed();
         }
 
         // A bracket left INSIDE a piece means the list itself is malformed — a missing
@@ -330,7 +331,7 @@ public static class NumberGen
         var choices = new List<LengthChoice>();
         foreach (string rawPart in source.Split(','))
         {
-            string part = rawPart.Trim();
+            string part = rawPart.Trimmed();
             if (part.Length == 0)
             {
                 continue;
@@ -433,7 +434,7 @@ public static class NumberGen
     /// </remarks>
     internal static bool KeepsLeadingZeros(IReadOnlyDictionary<string, string> attrs)
     {
-        if (!string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("distribution")))
+        if (!Whitespace.IsBlank(attrs.GetValueOrDefault("distribution")))
         {
             return false;
         }
@@ -441,7 +442,7 @@ public static class NumberGen
         string? length = attrs.GetValueOrDefault("length");
         int asked = length is null ? 0 : ParseLengthChoices(length).Max(choice => choice.Max);
         string? firstZero = attrs.GetValueOrDefault("first_zero");
-        string value = attrs.GetValueOrDefault("value", "").Trim();
+        string value = attrs.GetValueOrDefault("value", "").Trimmed();
         if (value.Length == 0)
         {
             return asked > 1 && firstZero is not null && firstZero != "false";
@@ -450,7 +451,7 @@ public static class NumberGen
         IReadOnlyList<Range> ranges = Ranges.Get(value);
         string? include = attrs.GetValueOrDefault("include");
         string? exclude = attrs.GetValueOrDefault("exclude");
-        bool modified = !string.IsNullOrWhiteSpace(include) || !string.IsNullOrWhiteSpace(exclude);
+        bool modified = !Whitespace.IsBlank(include) || !Whitespace.IsBlank(exclude);
         if (!modified && ParseDecimals(attrs.GetValueOrDefault("decimals")) > 0)
         {
             return false;
@@ -491,7 +492,7 @@ public static class NumberGen
     /// <summary>Is every value this column can draw above <paramref name="floor"/>?</summary>
     internal static bool EveryValueAbove(IReadOnlyDictionary<string, string> attrs, long floor)
     {
-        string value = attrs.GetValueOrDefault("value", "").Trim();
+        string value = attrs.GetValueOrDefault("value", "").Trimmed();
         return value.Length > 0
             && ComputeAllowed(
                     Ranges.Get(value),
@@ -515,13 +516,13 @@ public static class NumberGen
         IReadOnlyList<Range> baseRanges, string? include, string? exclude)
     {
         var combined = baseRanges.Select(r => new Interval(r.Min, r.Max)).ToList();
-        if (!string.IsNullOrWhiteSpace(include))
+        if (!Whitespace.IsBlank(include))
         {
             combined.AddRange(ParseIntervalList(include, "include"));
         }
 
         IReadOnlyList<Interval> merged = Merge(combined);
-        if (!string.IsNullOrWhiteSpace(exclude))
+        if (!Whitespace.IsBlank(exclude))
         {
             merged = Subtract(merged, ParseIntervalList(exclude, "exclude"));
         }
@@ -537,7 +538,7 @@ public static class NumberGen
 
     internal static List<Interval> ParseIntervalList(string source, string label)
     {
-        string spec = source.Trim();
+        string spec = source.Trimmed();
         if (spec.Length == 0)
         {
             throw new ArgumentException($"number generator: {label} is empty");
@@ -546,7 +547,7 @@ public static class NumberGen
         var result = new List<Interval>();
         foreach (string raw in spec.Split(','))
         {
-            string part = raw.Trim();
+            string part = raw.Trimmed();
             Match m = RangePattern.Match(part);
             string from = m.Success ? m.Groups[1].Value : part;
             string to = m.Success ? m.Groups[2].Value : part;
@@ -626,12 +627,12 @@ public static class NumberGen
 
     private static int ParseDecimals(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(raw))
+        if (Whitespace.IsBlank(raw))
         {
             return 0;
         }
 
-        if (!int.TryParse(raw.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)
+        if (!int.TryParse(raw.Trimmed(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)
             || n < 0)
         {
             throw new ArgumentException($"number generator: invalid decimals \"{raw}\"");

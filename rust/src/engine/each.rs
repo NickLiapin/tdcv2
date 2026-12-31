@@ -23,6 +23,7 @@ use std::rc::Rc;
 use super::EngineResult;
 use crate::expr::evaluate;
 use crate::format::interpolate::{self, Lookup};
+use crate::format::whitespace;
 use crate::generators::repeat;
 use crate::model::Line;
 use crate::sequence::list_items::{items_of_cell, Separator};
@@ -90,7 +91,7 @@ pub(super) fn render_group(
     pools: PoolOf<'_>,
     base: &dyn Lookup,
 ) -> EngineResult<Vec<String>> {
-    let name = group.each.as_deref().map(str::trim).unwrap_or("");
+    let name = group.each.as_deref().map(whitespace::trim).unwrap_or("");
     let scopes = if name.is_empty() {
         let keep = holds(group.if_expr.as_deref(), &Overlay { base, values: &[] })?;
         if keep {
@@ -129,7 +130,7 @@ fn render_item(
     if let Some(name) = item
         .each
         .as_deref()
-        .map(str::trim)
+        .map(whitespace::trim)
         .filter(|n| !n.is_empty())
     {
         return render(item, name, row, inject, each_info, pools, view);

@@ -29,6 +29,7 @@ from dataclasses import dataclass
 
 from ..format.interpolate import DEFAULT_INJECT, names_in
 from ..generators.imperfections import MISSING_VALUE_NAME, parse_missing
+from ..lib.text import trim
 from ..model.config import Case, Gen, Mix, SequenceSpec, Switch
 from ..stats.dist_params import expression_params
 
@@ -101,7 +102,7 @@ def ties_of(
         if mix is None:
             return
         # The flag says which case the row took, so the case stays beside it.
-        read([(mix.flag or "").strip()])
+        read([trim(mix.flag or "")])
         for case in mix.cases:
             in_case(case)
 
@@ -146,7 +147,7 @@ _COURSES = frozenset({"timeseries", "pattern", "increment", "decrement"})
 def belongs_to_its_row(gen: Gen) -> bool:
     """Is what this generator makes decided by the row it stands on — see the top of this file?"""
     return (
-        (gen.type == "file" and (gen.attrs.get("row") or "").strip() != "")
+        (gen.type == "file" and trim(gen.attrs.get("row") or "") != "")
         or (gen.type in _WALKED and gen.attrs.get("order") == "sequential")
         or gen.type in _COURSES
     )
@@ -175,7 +176,7 @@ def _columns_read_by(gen: Gen, is_column: IsColumn) -> list[str]:
     if "of" in attrs:
         found += _columns_in(attrs["of"], is_column)
         found += _columns_in(attrs.get("plus") or "", is_column)
-    flag = (attrs.get("anomaly_flag") or "").strip()
+    flag = trim(attrs.get("anomaly_flag") or "")
     if is_column(flag):
         found.append(flag)
     return found

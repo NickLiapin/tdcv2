@@ -32,6 +32,7 @@ from ..date.kept import as_printed
 from ..expr.evaluate import Lists
 from ..expr.match_key import match_key
 from ..generators import date_offset as date_offset_gen
+from ..lib.text import trim
 from ..model.config import GroupLifetime, RowPoolSpec
 from ..prng import seekable
 from ..sequence import pool as pool_mod
@@ -213,7 +214,7 @@ class GroupPoolAccess(RowPoolAccess):
         # A column count is refused with per= (TDC318), so the key here is a row.
         row = key[1] if key[0] == "row" else 0
         assert isinstance(row, int)
-        text = (self._read(count.column, row) or "").strip()
+        text = trim(self._read(count.column, row) or "")
         if text == "":
             return 0
         if text.isascii() and text.isdigit() and int(text) <= ROW_POOL_MAX_MEMBERS:

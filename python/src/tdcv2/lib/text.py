@@ -12,14 +12,14 @@ import re
 from pathlib import Path
 
 # WhiteSpace and LineTerminator, exactly. U+FEFF is in it (Excel writes one ahead of a CSV
-# header); U+001C..U+001F are not, though Python would count them.
+# header); U+001C..U+001F and U+0085 are not, though Python would count them.
 SPACE_CLASS = (
     "\\t\\n\\v\\f\\r \\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff"
 )
+_SPACES = "".join(ch for ch in map(chr, range(0x10000)) if re.match(f"[{SPACE_CLASS}]", ch))
 
 SPACE = re.compile(f"[{SPACE_CLASS}]")
 NOT_SPACE_RUN = re.compile(f"[^{SPACE_CLASS}]+")
-_EDGES = re.compile(f"^[{SPACE_CLASS}]+|[{SPACE_CLASS}]+$")
 
 
 def is_space(ch: str) -> bool:
@@ -29,7 +29,12 @@ def is_space(ch: str) -> bool:
 
 def trim(value: str) -> str:
     """``value.trim()`` as JavaScript performs it."""
-    return _EDGES.sub("", value)
+    return value.strip(_SPACES)
+
+
+def pattern(source: str, flags: int = 0) -> re.Pattern[str]:
+    """``re.compile`` with ``\\s``, ``\\w``, ``\\d`` and ``\\b`` read as JavaScript reads them."""
+    return re.compile(source.replace("\\s", f"[{SPACE_CLASS}]"), flags | re.ASCII)
 
 
 def split_list(value: str) -> list[str]:

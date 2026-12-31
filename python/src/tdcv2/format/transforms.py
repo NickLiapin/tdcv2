@@ -17,6 +17,7 @@ from collections.abc import Callable
 
 from ..lib import numbers, text
 from ..lib.int64 import is_int64
+from ..lib.text import trim
 from .mask import apply_mask
 
 _WHOLE = re.compile(r"-?[0-9]+")
@@ -209,7 +210,7 @@ def apply_json(value: str, separator: str | None) -> str:
         return "null" if value == "" else _json_string(value)
     if value == "":
         return "[]"
-    return "[" + ", ".join(_json_string(part.strip()) for part in value.split(separator)) + "]"
+    return "[" + ", ".join(_json_string(trim(part)) for part in value.split(separator)) + "]"
 
 
 _JSON_ESCAPES = {
@@ -259,7 +260,7 @@ def apply_filter(kind: str, arg: str | None, value: str) -> str:
     if kind == "group":
         size, separator = _split_first(arg or "", ",")
         joiner = " " if separator is None else separator
-        return apply_group(value, numbers.parse(size.strip() or "3"), joiner)
+        return apply_group(value, numbers.parse(trim(size) or "3"), joiner)
     if kind == "compact":
         return apply_compact(value, 36 if not arg else numbers.parse(arg))
     if kind == "csv":

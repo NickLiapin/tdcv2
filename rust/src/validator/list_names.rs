@@ -8,6 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{member_pool_ref, pool_member_nodes, RowPoolInfo};
+use crate::format::whitespace::Trimmed;
 use crate::parser::ast::{constant_field_name, Element, Kind};
 
 /// Per pool, the fields that hold a list on one member: `tags`, `product.tags`.
@@ -103,7 +104,7 @@ fn names_of_lists(column: &Element, by_pool: &PoolListFields) -> Vec<String> {
 }
 
 pub(super) fn name_of(node: &Element) -> &str {
-    node.attr_value("name").unwrap_or("").trim()
+    node.attr_value("name").unwrap_or("").trimmed()
 }
 
 /// Which of a column's own value and named fields can be a list.
@@ -159,7 +160,7 @@ fn is_choice(node: &Element) -> bool {
 }
 
 fn repeats(part: &Element) -> bool {
-    part.kind != Kind::Data && !part.attr_value("repeat").unwrap_or("").trim().is_empty()
+    part.kind != Kind::Data && !part.attr_value("repeat").unwrap_or("").trimmed().is_empty()
 }
 
 /// The gens and literals of a body, `<distinct>` looked through.

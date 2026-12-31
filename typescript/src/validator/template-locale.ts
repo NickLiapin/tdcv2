@@ -86,7 +86,8 @@ export function checkTemplateLocale(
   // An absolute address carries its own locale or country; nothing to resolve.
   if (ctx.packAddresses.includes(path)) return;
 
-  const locale = (attrMap['local'] ?? '').trim() || ctx.locale;
+  // As written: ` de ` names no folder, and the run would look for one.
+  const locale = attrMap['local'] ?? ctx.locale;
   const havers = localesHavingPath(path, ctx.packAddresses);
   if (havers.length === 0) return; // not a soft path at all — TDC071 covered it
   // A variant inherits from its base language at render time, so `check` has to
@@ -177,7 +178,7 @@ export function checkGenTemplate(
   // broken generator body. One TDC170, here, at the value= that asked: the
   // position the four ports have always used, and the only place a reader can
   // act on. Looked up in the locale the render resolves it in.
-  const local = (attrMap['local'] ?? '').trim() || ctx.locale;
+  const local = attrMap['local'] ?? ctx.locale;
   const unusable = ctx.packUnusable?.get(path, local, ctx.locale);
   if (unusable !== undefined) {
     ctx.diagnostics.push({

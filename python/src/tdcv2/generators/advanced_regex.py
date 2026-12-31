@@ -27,6 +27,7 @@ from dataclasses import dataclass
 
 from ..distribution import deck
 from ..lib import numbers
+from ..lib.text import trim
 from ..prng import rand
 from ..prng.prng import Sfc32
 from ..unicode import alphabets
@@ -870,7 +871,7 @@ class _Parser:
                 f'conditional branch "{raw}" must read a group: name=value, or "*" for every '
                 "other row"
             )
-        name = raw[:split].strip()
+        name = trim(raw[:split])
         capture = self.group_names.get(name)
         if capture is None:
             # Declared LATER is the same as not declared at all here: the pattern is generated

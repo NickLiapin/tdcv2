@@ -64,7 +64,7 @@ internal static class GroupPool
             case RowPoolCount.Column column:
             {
                 int row = key.Value is null ? key.Row : 0;
-                string text = (firstRowCell(column.Name) ?? "").Trim();
+                string text = (firstRowCell(column.Name) ?? "").Trimmed();
                 if (text.Length == 0)
                 {
                     return 0;

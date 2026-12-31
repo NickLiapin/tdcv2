@@ -199,7 +199,7 @@ public static class Pack
         string pad = new(' ', indent);
         var lines = new List<string>();
         var line = new StringBuilder();
-        foreach (string word in text.Trim().Split(
+        foreach (string word in text.Trimmed().Split(
                      (char[]?)null, StringSplitOptions.RemoveEmptyEntries))
         {
             if (line.Length == 0)

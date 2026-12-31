@@ -67,6 +67,7 @@ from ..generators import repeat as repeat_gen
 from ..generators import stat as stat_gen
 from ..generators.http_target import dot_segment_of
 from ..lib import numbers
+from ..lib.text import pattern, trim
 from ..output import column_type
 from ..packs import DataPacks, pack_body, template_paths
 from ..packs.data_packs import locale_steps
@@ -374,7 +375,7 @@ _COUNTER_HINT = (
 
 
 #: Digits, with spaces around them if the author left some: no other script's, no sign but ``+``.
-_WHOLE_COUNT = re.compile(r"\s*\+?[0-9]+\s*")
+_WHOLE_COUNT = pattern(r"\s*\+?[0-9]+\s*")
 
 #: The most rows a run can have, the same in all five implementations.
 _MAX_COUNT = 2_147_483_647
@@ -950,7 +951,7 @@ def _is_derived(type_: str | None, attrs: dict[str, str]) -> bool:
         return False
     if type_ in _DERIVED_TYPES:
         return True
-    return type_ == "date" and bool((attrs.get("of") or "").strip())
+    return type_ == "date" and bool(trim(attrs.get("of") or ""))
 
 
 #: The end of a placement sentence, by where the `<gen>` stands.
@@ -1051,7 +1052,7 @@ def _repeat_note(type_: str, value: str | None, measures_from: bool) -> str:
     list.
     """
     if type_ == "pool":
-        pool = (value or "").strip() or "Products"
+        pool = trim(value or "") or "Products"
         return (
             f'a type="pool" reference draws one member of "{pool}" per row — a whole record — so '
             "there is no list for repeat= to build. A list in one cell is repeat= on a generator "
@@ -1674,7 +1675,7 @@ class _Validator:
         key = "version" if version_attr is not None else "v"
         # Any dot-separated numeric version: "0.1", "0.1.0", "1.2.3". Insisting on exactly two
         # parts would reject the version this runtime itself declares.
-        if not _VERSION.match(raw.strip()):
+        if not _VERSION.match(trim(raw)):
             line, column = _at(tdc, key)
             self._error(
                 "TDC004",
@@ -1762,7 +1763,7 @@ class _Validator:
         if attrs.get("type") != "text":
             return
 
-        values = [v.strip() for v in (attrs.get("value") or "").split(",") if v.strip()]
+        values = [trim(v) for v in (attrs.get("value") or "").split(",") if trim(v)]
         mask = attrs.get("percent")
         if not values or mask is None:
             return
@@ -1793,7 +1794,7 @@ class _Validator:
                 continue
             # `is="US|CA"` matches either, so the branch takes both their shares.
             fraction = 0.0
-            for key in (k.strip() for k in is_value.split("|")):
+            for key in (trim(k) for k in is_value.split("|")):
                 if key not in table:
                     break
                 fraction += table[key]
@@ -1810,7 +1811,7 @@ class _Validator:
 
     def _rows_of(self, parent: str | None, shares: dict[str, dict[str, float]]) -> float | None:
         """Rows reaching something with this ``parent``, or None when it cannot be resolved."""
-        if parent is None or not parent.strip():
+        if parent is None or not trim(parent):
             return float(self.env_count)
         at = parent.find(".")
         if at < 0:
@@ -1837,7 +1838,7 @@ class _Validator:
         # `repeat=` plans the quota over ELEMENTS, not rows: three per row over four rows is
         # twelve draws, and `repeat="1..3"` does not even fix how many. Rows is the wrong
         # denominator here, so say nothing.
-        if (own.get("repeat") or "").strip():
+        if trim(own.get("repeat") or ""):
             return
         percents = self._safe_expand(mask, branches)
         if percents is None:
@@ -1871,7 +1872,8 @@ class _Validator:
     def _check_env(self, env) -> None:
         env_attrs = _attrs(env.attr())
         if self.locale_override is None:
-            self.locale = env_attrs.get("local", "").strip() or self.locale
+            # As written, because the run looks for ` de ` too.
+            self.locale = env_attrs.get("local", self.locale)
 
         count = env_attrs.get("count")
         declared_count = None if count is None else self._read_env_count(env, count)
@@ -2007,8 +2009,8 @@ class _Validator:
             self.lists_in_reach = lists.in_reach(of_pool, of_pool in self.row_pools)
             attrs = _attrs(open_el.attr())
             name = attrs.get("name")
-            self.current_sequence = name.strip() if name else None
-            if name is None or not name.strip():
+            self.current_sequence = trim(name) if name else None
+            if name is None or not trim(name):
                 self._error(
                     "TDC030",
                     f'<{tag}> is missing a required "name" attribute',
@@ -2139,7 +2141,7 @@ class _Validator:
                 # Declared as the reference declares them, so a condition put aside during the
                 # walk sees the names above it: the constants beside if= branches before the
                 # branches, each flag as its gen is judged, each field right after its gen.
-                owner = name if name is not None and name.strip() else None
+                owner = name if name is not None and trim(name) else None
                 if owner is not None and shape == "conditional":
                     for entry in self._constant_fields(open_el, owner, branches=True):
                         self._declare(entry, field=True)
@@ -2159,7 +2161,7 @@ class _Validator:
                     "as one pool, so it cannot promise uniqueness",
                 )
 
-            if name is not None and name.strip():
+            if name is not None and trim(name):
                 # A named <data> is a field too — a constant one — declared after the gens' own
                 # fields and before the sequence's name, in the reference's order, which is the
                 # order every "Declared above" note lists them in. A body with no <gen> at all
@@ -2219,7 +2221,7 @@ class _Validator:
             attrs = _attrs(gen.attr())
             if attrs.get("type") != "pool":
                 continue
-            pool_name = (attrs.get("value") or "").strip()
+            pool_name = trim(attrs.get("value") or "")
             lived = self.row_pools.get(pool_name)
             enclosing = self.pool_member_pool.get(id(sequence))
             if lived is not None and lived.group and enclosing is not None:
@@ -2334,7 +2336,7 @@ class _Validator:
         "northern only". Reporting those would put an error on a working config.
         """
         expression = attrs.get("filter")
-        if expression is None or not expression.strip():
+        if expression is None or not trim(expression):
             return
 
         # The little language itself — its operators, its functions, its constructs. The name
@@ -2405,7 +2407,7 @@ class _Validator:
         parts = expression.split("==")
         if len(parts) != 2:
             return
-        left, right = parts[0].strip(), parts[1].strip()
+        left, right = trim(parts[0]), trim(parts[1])
         # `dept == 'North'` is `dept == North` with the word marked as one. Only the bare spelling
         # was read here, so a filter that could never match passed the check and stopped the run.
         for field, literal in ((left, _quoted_text(right)), (right, _quoted_text(left))):
@@ -2438,7 +2440,7 @@ class _Validator:
             (
                 len(self.diagnostics),
                 lambda: self._never_matches(
-                    expression.strip(),
+                    trim(expression),
                     pool_name,
                     field,
                     other,
@@ -2720,7 +2722,7 @@ class _Validator:
                 if gen.name.text == "gen":
                     attrs = _attrs(gen.attr())
                     if attrs.get("type") == "pool":
-                        self.pools_read.add((attrs.get("value") or "").strip())
+                        self.pools_read.add(trim(attrs.get("value") or ""))
                     continue
                 if child.openCloseElement() is not None:
                     descend(gen)
@@ -2739,7 +2741,7 @@ class _Validator:
         deliberate.
         """
         name = _attrs(pool.attr()).get("name")
-        if name is None or not name.strip() or name in self.pools_read:
+        if name is None or not trim(name) or name in self.pools_read:
             return
         self._warn(
             "TDC231",
@@ -2772,7 +2774,7 @@ class _Validator:
             # TDC193 on a check.
             # A field inside a <distinct> is a field like any other.
             for gen in _sequence_gens(node):
-                field = (_attrs(gen.attr()).get("name") or "").strip()
+                field = trim(_attrs(gen.attr()).get("name") or "")
                 if field:
                     fields.append(f"{name}.{field}")
             return
@@ -2960,7 +2962,7 @@ class _Validator:
         attrs = _attrs(node.attr())
         line, column = _line(node), _column(node)
         name = attrs.get("name")
-        if name is None or not name.strip():
+        if name is None or not trim(name):
             self._error(
                 "TDC222",
                 "<pool> has no name",
@@ -2972,7 +2974,7 @@ class _Validator:
         raw = attrs.get("count")
         if declares_lifetime(attrs):
             self._check_row_pool_lifetime(node, attrs, row_columns or [])
-        elif raw is None or not raw.strip():
+        elif raw is None or not trim(raw):
             shown = f' name="{name}"' if name else ""
             self._error(
                 "TDC222",
@@ -3058,7 +3060,7 @@ class _Validator:
                 column,
             )
             return
-        if renew is not None and renew.strip() == "":
+        if renew is not None and trim(renew) == "":
             line, column = _at(pool, "renew")
             self._error(
                 "TDC323",
@@ -3069,7 +3071,7 @@ class _Validator:
                 column,
             )
             return
-        key = (per or "").strip()
+        key = trim(per or "")
         if per is not None and key != "row" and key not in row_columns:
             line, column = _at(pool, "per")
             self._error(
@@ -3123,12 +3125,12 @@ class _Validator:
             open_el = child.openCloseElement()
             if open_el is None or open_el.name.text != "pool" or not _is_row_pool(open_el):
                 continue
-            name = (_attrs(open_el.attr()).get("name") or "").strip()
+            name = trim(_attrs(open_el.attr()).get("name") or "")
             if not name:
                 continue
             fields = tuple(self.pool_fields.get(name, []))
             attrs = _attrs(open_el.attr())
-            per = (attrs.get("per") or "").strip()
+            per = trim(attrs.get("per") or "")
             group = "renew" in attrs or per not in ("", "row")
             found[name] = _RowPoolInfo(fields, frozenset(list_fields.get(name, ())), group)
         return found
@@ -3140,17 +3142,17 @@ class _Validator:
         field and such a column is refused (TDC320).
         """
         attrs = _attrs(pool.attr())
-        pool_name = (attrs.get("name") or "").strip()
+        pool_name = trim(attrs.get("name") or "")
         # A renew= condition decides which table a row gets, so it may read only what is built
         # before the pool — the rule `<gen if=>` follows, with the same code for a name below.
-        renew = (attrs.get("renew") or "").strip()
+        renew = trim(attrs.get("renew") or "")
         if renew:
             self.expr_scope = None
             line, column = _at(pool, "renew")
             self._check_if_expression(renew, line, column, "renew= expression", "a")
             self._defer_build_condition(renew, line, column, "renew")
         for member in _pool_member_nodes(pool):
-            field = (_attrs(member.attr()).get("name") or "").strip()
+            field = trim(_attrs(member.attr()).get("name") or "")
             if not field or field not in row_columns:
                 continue
             line, column = _at(member, "name")
@@ -3204,7 +3206,7 @@ class _Validator:
         for member in _pool_member_nodes(pool):
             for gen in _gens_within(member):
                 attrs = _attrs(gen.attr())
-                if attrs.get("type") != "date" or (attrs.get("of") or "").strip() != per:
+                if attrs.get("type") != "date" or trim(attrs.get("of") or "") != per:
                     continue
                 line, column = _at(gen, "of")
                 self._error(
@@ -3233,7 +3235,7 @@ class _Validator:
     def _leave_row_pool(self, pool, declared: list[str]) -> None:
         """The row reads a per-row pool back by its fields, ``Lines.qty``, and its size,
         ``Lines._length`` — from every column and line declared below it."""
-        pool_name = (_attrs(pool.attr()).get("name") or "").strip()
+        pool_name = trim(_attrs(pool.attr()).get("name") or "")
         info = self.row_pools.get(pool_name)
         if info is None:
             return
@@ -3254,7 +3256,7 @@ class _Validator:
         if not self.row_pools:
             return
         for match in _INTERPOLATED.finditer(text):
-            ref = match.group(1).split("|")[0].strip()
+            ref = trim(match.group(1).split("|")[0])
             pool, dot, field = ref.partition(".")
             if not dot:
                 continue
@@ -3316,7 +3318,7 @@ class _Validator:
                 scope: list[str] = []
                 self.pool_scopes[id(open_el)] = scope
                 try:
-                    size = int((_attrs(open_el.attr()).get("count") or "").strip())
+                    size = int(trim(_attrs(open_el.attr()).get("count") or ""))
                     if size > 0 and not row_pool:
                         self.pool_sizes[pool_name] = size
                 except ValueError:
@@ -3472,9 +3474,9 @@ class _Validator:
         typo in a column name is reported exactly as it is in ``if=``, because it IS that mistake.
         """
         attrs = _attrs(assertion.attr())
-        that = (attrs.get("that") or "").strip()
-        each = (attrs.get("each") or "").strip()
-        says = (attrs.get("says") or "").strip()
+        that = trim(attrs.get("that") or "")
+        each = trim(attrs.get("each") or "")
+        says = trim(attrs.get("says") or "")
         if that and each:
             line, column = _at_attrs(assertion.attr(), "each", _line(assertion), _column(assertion))
             self._error(
@@ -3651,7 +3653,7 @@ class _Validator:
             if len(gens) == 1:
                 gen_attrs = _attrs(gens[0].attr())
                 if gen_attrs.get("type") == "pool":
-                    pool = (gen_attrs.get("value") or "").strip()
+                    pool = trim(gen_attrs.get("value") or "")
             if pool is None:
                 plain.append((name, member))
             else:
@@ -3788,7 +3790,7 @@ class _Validator:
         Written at all, as the reference reads it: a malformed repeat= is TDC195's, and an
         `each=` over the sequence is not refused on top of it as walking "one value".
         """
-        if any((_attrs(g.attr()).get("repeat") or "").strip() for g in _sequence_gens(element)):
+        if any(trim(_attrs(g.attr()).get("repeat") or "") for g in _sequence_gens(element)):
             self.repeating_names.add(name)
 
     def _declare(self, entry: str, field: bool = False) -> None:
@@ -3803,7 +3805,7 @@ class _Validator:
 
     def _check_uniq_memory(self, open_el, name: str | None) -> None:
         """Size, not shape: what a uniq column will COST at this run length."""
-        if _attrs(open_el.attr()).get("uniq", "").strip().lower() != "true":
+        if trim(_attrs(open_el.attr()).get("uniq", "")).lower() != "true":
             return
         if _draws_counter(open_el):
             return
@@ -3975,7 +3977,7 @@ class _Validator:
         field_names: set[str] = set()
         for gen, node in zip(gens, gen_nodes, strict=True):
             field_name = gen.get("name")
-            if field_name is None or not field_name.strip():
+            if field_name is None or not trim(field_name):
                 continue
             if field_name in field_names:
                 self.duplicate_fields[id(node)] = (field_name, label)
@@ -4171,7 +4173,7 @@ class _Validator:
         ordinary build and their formatting runs as it does anywhere else.
         """
         attrs = _attrs(open_el.attr())
-        if (attrs.get("uniq") or "").strip().lower() != "true":
+        if trim(attrs.get("uniq") or "").lower() != "true":
             return
         # Every <gen> the uniq construction replaces: the ONE unnamed gen of a simple sequence,
         # or ALL the fields of a compound one. Looking only at the simple shape missed the case
@@ -4214,7 +4216,7 @@ class _Validator:
         distinct pairs, the run still produced ``s,s`` and ``q,q``.
         """
         attrs = _attrs(open_el.attr())
-        if (attrs.get("uniq") or "").strip().lower() != "true":
+        if trim(attrs.get("uniq") or "").lower() != "true":
             return
         has_distinct = any(_element_name(child) == "distinct" for child in _child_elements(open_el))
         if not has_distinct:
@@ -4280,7 +4282,7 @@ class _Validator:
         characters.
         """
         attrs = _attrs(open_el.attr())
-        if (attrs.get("uniq") or "").strip().lower() != "true":
+        if trim(attrs.get("uniq") or "").lower() != "true":
             return
         drawn = sum(1 for g in gens if "name" not in g)
         if drawn < 2:
@@ -4307,7 +4309,7 @@ class _Validator:
         reason is asked of the same function the run asks. Judged only where the run takes that
         path -- exactly one drawn (unnamed) part; a compound's fields are rearranged instead.
         """
-        if (_attrs(open_el.attr()).get("uniq") or "").strip().lower() != "true":
+        if trim(_attrs(open_el.attr()).get("uniq") or "").lower() != "true":
             return
         # On an http column alone uniq is a CHECK of the answers (engine/http_uniq.py). Beside a
         # literal it would be a draw again, and in a compound it rearranges the fields between
@@ -4339,7 +4341,7 @@ class _Validator:
         # is without replacement over the referenced pool's members, so there is something to
         # draw. A filter would narrow that per member, and is not combined with it.
         if gen.get("type") == "pool" and id(open_el) in self.pool_member_nodes:
-            if (gen.get("filter") or "").strip():
+            if trim(gen.get("filter") or ""):
                 self._uniq_unsupported(
                     open_el,
                     label,
@@ -4368,8 +4370,8 @@ class _Validator:
             )
             return
         if reason is None and spec.type == "template":
-            path = gen.get("value", "").strip()
-            locale = gen.get("local", "").strip() or self.locale
+            path = trim(gen.get("value", ""))
+            locale = gen.get("local", self.locale)
             generator = uniq_simple.is_generator_template(path) or (
                 self.packs is not None
                 and self.packs.exists(path, locale)
@@ -4393,7 +4395,7 @@ class _Validator:
         disagreed without a word.
         """
         attrs = _attrs(open_el.attr())
-        if (attrs.get("uniq") or "").strip().lower() != "true":
+        if trim(attrs.get("uniq") or "").lower() != "true":
             return
         line, column = _at(open_el, "uniq")
         self._error(
@@ -4488,9 +4490,7 @@ class _Validator:
         if not all([self._check_boolean_attr(c.attr(), "anomaly") for c in cases]):
             return
         flag = attrs.get("flag")
-        marked = [
-            c for c in cases if (_attrs(c.attr()).get("anomaly") or "").strip().lower() == "true"
-        ]
+        marked = [c for c in cases if trim(_attrs(c.attr()).get("anomaly") or "").lower() == "true"]
         if flag is not None and not named:
             line, column = _at(open_el, "flag")
             self._error(
@@ -4548,7 +4548,7 @@ class _Validator:
                 column,
             )
         on = attrs.get("on")
-        if on is None or not on.strip():
+        if on is None or not trim(on):
             self._error(
                 "TDC133",
                 '<switch> is missing a required "on" attribute',
@@ -4615,7 +4615,7 @@ class _Validator:
             if inner is not None and inner.name.text == "case":
                 case_attrs = _attrs(inner.attr())
                 # An empty key matches nothing: a row whose subject is blank goes to <default>.
-                if case_attrs.get("is", "").strip():
+                if trim(case_attrs.get("is", "")):
                     self._check_case_keys_reachable(inner, case_attrs["is"], subject)
                 else:
                     self._error(
@@ -4689,7 +4689,7 @@ class _Validator:
             place = _gen_place(shape, attrs)
             self._check_gen(gen, place)
             field = attrs.get("name")
-            if place == "field" and owner is not None and field is not None and field.strip():
+            if place == "field" and owner is not None and field is not None and trim(field):
                 self.fields_read.append(f"{owner}.{field}")
             return
         open_el = element.openCloseElement()
@@ -4708,7 +4708,7 @@ class _Validator:
             self._check_children(gen.content(), "gen", GEN_CHILDREN, placement=False)
         attrs = _attrs(gen.attr())
         type_ = attrs.get("type")
-        if (attrs.get("row") or "").strip():
+        if trim(attrs.get("row") or ""):
             self.row_link_gens.append(row_links.Member(self.walked_pool, gen, attrs))
 
         # First, as in the reference: `repeat` and its companions apply to every type, and a
@@ -4721,7 +4721,7 @@ class _Validator:
         # is reported before the flag that records it.
         self._check_imperfections(gen, attrs, type_)
         self._check_pool_ref_place(gen, attrs, type_, place)
-        if type_ is None or not type_.strip():
+        if type_ is None or not trim(type_):
             # On the tag, as the reference points it: there is no type= to point at.
             line, column = _line(gen), _column(gen)
             self._error(
@@ -4770,7 +4770,7 @@ class _Validator:
 
         # Every attribute's NAME was judged in the document-wide pass; a pack's own parameters
         # need the registry in hand and the address the gen names, so they are judged here.
-        path = (attrs.get("value") or "").strip()
+        path = trim(attrs.get("value") or "")
         if type_ == "template" and path not in BUILTIN_TEMPLATE_PARAMS:
             self._check_pack_params(gen, attrs, path)
 
@@ -4844,7 +4844,7 @@ class _Validator:
             self._defer_build_condition(condition, where[0], where[1], "if")
         # Refused or not by `_check_missing_when`, the condition is still a condition: its syntax
         # and its names are checked as anywhere else.
-        when = (attrs.get("missing_when") or "").strip()
+        when = trim(attrs.get("missing_when") or "")
         if when:
             where = _at_attrs(gen.attr(), "missing_when", *_at(gen, "missing_when"))
             self._check_if_expression(when, where[0], where[1])
@@ -4869,13 +4869,13 @@ class _Validator:
             return
         # Declared even when refused below, and whether or not the sequence has a name of its
         # own, so `${{NAME}}` does not raise TDC193 on top of the real error.
-        if flag.strip():
-            self._declare(flag.strip())
+        if trim(flag):
+            self._declare(trim(flag))
         line, column = _at(gen, "anomaly_flag")
         if place in ("part", "field"):
             self._error(
                 "TDC283",
-                f'anomaly_flag="{flag.strip()}" is not read on a <gen> that is one part of '
+                f'anomaly_flag="{trim(flag)}" is not read on a <gen> that is one part of '
                 "its <sequence>",
                 "The flag records which ROWS were made outliers, and a sequence built from "
                 "several parts has no row-level column to put it in. Move this <gen> into a "
@@ -4884,7 +4884,7 @@ class _Validator:
                 line,
                 column,
             )
-        elif not flag.strip():
+        elif not trim(flag):
             self._error(
                 "TDC193",
                 'anomaly_flag must name the ground-truth column, e.g. anomaly_flag="IsOutlier"',
@@ -4892,10 +4892,10 @@ class _Validator:
                 line,
                 column,
             )
-        elif not (attrs.get("anomaly") or "").strip():
+        elif not trim(attrs.get("anomaly") or ""):
             self._error(
                 "TDC193",
-                f'anomaly_flag="{flag.strip()}" has no "anomaly" on the same <gen> \u2014 '
+                f'anomaly_flag="{trim(flag)}" has no "anomaly" on the same <gen> \u2014 '
                 "nothing to flag",
                 'Add anomaly="p" (a probability 0..1) to inject outliers, or remove anomaly_flag.',
                 line,
@@ -4950,7 +4950,7 @@ class _Validator:
             return
         src = attrs.get("src")
         line, column = _at(gen, "src")
-        if src is None or not src.strip():
+        if src is None or not trim(src):
             self._error(
                 "TDC065",
                 '<gen type="http"> requires a "src" attribute',
@@ -4958,10 +4958,10 @@ class _Validator:
                 line,
                 column,
             )
-        elif not _is_http_url(src.strip()):
+        elif not _is_http_url(trim(src)):
             self._error(
                 "TDC066",
-                f'invalid http src "{src.strip()}" — must be an http:// or https:// URL',
+                f'invalid http src "{trim(src)}" — must be an http:// or https:// URL',
                 'e.g. src="http://127.0.0.1:5566/gen" or src="https://svc.example.com/gen".',
                 line,
                 column,
@@ -4970,11 +4970,11 @@ class _Validator:
             # The path is signed, so it must reach the service exactly as TDC signed it — and a
             # `.` or `..` segment does not: some HTTP clients resolve it on the way, others send
             # it as written. See generators/http_target.py.
-            dot = dot_segment_of(src.strip())
+            dot = dot_segment_of(trim(src))
             if dot is not None:
                 self._error(
                     "TDC066",
-                    f'invalid http src "{src.strip()}" — the path has a "{dot}" segment',
+                    f'invalid http src "{trim(src)}" — the path has a "{dot}" segment',
                     'Write the path the service sees: "http://host/a/../b" is "http://host/b". '
                     "The path is signed exactly as written, so it cannot be left to the HTTP "
                     "client to resolve.",
@@ -4983,11 +4983,11 @@ class _Validator:
                 )
 
         in_name = attrs.get("in")
-        if in_name is not None and in_name.strip() not in self.declared_names:
+        if in_name is not None and trim(in_name) not in self.declared_names:
             line, column = _at(gen, "in")
             self._error(
                 "TDC067",
-                f'in="{in_name.strip()}" does not name a sequence declared before this one',
+                f'in="{trim(in_name)}" does not name a sequence declared before this one',
                 "The value sent per row comes from an earlier <sequence>; declare it above.",
                 line,
                 column,
@@ -5009,7 +5009,7 @@ class _Validator:
             line, column = _at(gen, "timeout")
             self._error(
                 "TDC069",
-                f'invalid timeout "{timeout.strip()}" — expected a positive number of seconds',
+                f'invalid timeout "{trim(timeout)}" — expected a positive number of seconds',
                 'timeout="30" waits thirty seconds for one answer. Omit it for the default of 30.',
                 line,
                 column,
@@ -5033,7 +5033,7 @@ class _Validator:
             raw_count = attrs.get(name)
             if raw_count is None:
                 continue
-            text = raw_count.strip()
+            text = trim(raw_count)
             if re.fullmatch(r"[0-9]+", text) is None or not 0 < int(text) <= _MAX_SAFE_INTEGER:
                 line, column = _at(gen, name)
                 self._error(
@@ -5051,7 +5051,7 @@ class _Validator:
         # worse.
         secret = attrs.get("secret")
         if secret is not None:
-            raw = secret.strip()
+            raw = trim(secret)
             line, column = _at(gen, "secret")
             if not raw:
                 self._error(
@@ -5098,12 +5098,12 @@ class _Validator:
         two things that can be measured; ``fit=`` says what they become. Typed points already
         carry a board, so the two spellings cannot both be right about the same drawing.
         """
-        raw = (attrs.get("fit") or "").strip()
+        raw = trim(attrs.get("fit") or "")
         if not raw:
             return
 
         line, column = _at(gen, "fit")
-        drawn = [name for name in ("points", "upper", "lower") if (attrs.get(name) or "").strip()]
+        drawn = [name for name in ("points", "upper", "lower") if trim(attrs.get(name) or "")]
         if drawn:
             listed = " and ".join(f"{name}=" for name in drawn)
             self._error(
@@ -5139,7 +5139,7 @@ class _Validator:
                 column,
             )
             return
-        y_range = (attrs.get("y_range") or "").strip()
+        y_range = trim(attrs.get("y_range") or "")
         ends = [numbers.plain_number(part) for part in y_range.split("..")]
         if len(ends) != 2 or not all(math.isfinite(end) for end in ends):
             return  # y_range's own fault
@@ -5162,7 +5162,7 @@ class _Validator:
         """
 
         def given(name: str) -> bool:
-            return bool((attrs.get(name) or "").strip())
+            return bool(trim(attrs.get(name) or ""))
 
         drawings = ["points="] if given("points") else []
         edges = "/".join(f"{name}=" for name in ("upper", "lower") if given(name))
@@ -5210,7 +5210,7 @@ class _Validator:
         # `y_range=` is the value axis a drawing is brought into, and a drawing has no scale of
         # its own. The generator refuses without it, but a refusal at run time is not enough: a
         # config that passes `check` and then dies is the exact defect this validator closes.
-        if type_ == "pattern" and not (attrs.get("y_range") or "").strip():
+        if type_ == "pattern" and not trim(attrs.get("y_range") or ""):
             self._error(
                 "TDC293",
                 '<gen type="pattern"> needs y_range — a drawing has no scale of its own',
@@ -5227,7 +5227,7 @@ class _Validator:
         # when the other two are absent too — the drawing equivalent of a regex with no pattern,
         # which TDC095 and TDC128 have always caught before the run.
         if type_ == "pattern" and not any(
-            (attrs.get(key) or "").strip() for key in ("points", "src", "upper")
+            trim(attrs.get(key) or "") for key in ("points", "src", "upper")
         ):
             self._error(
                 "TDC244",
@@ -5269,7 +5269,7 @@ class _Validator:
                 ("y_range", lambda: curve.parse_y_range(attrs.get("y_range"))),
             ):
                 # A blank y_range is TDC293: the axis is missing, not misspelt.
-                if attrs.get(name) is None or (name == "y_range" and not attrs[name].strip()):
+                if attrs.get(name) is None or (name == "y_range" and not trim(attrs[name])):
                     continue
                 try:
                     parse()
@@ -5282,11 +5282,11 @@ class _Validator:
         )
 
         src = attrs.get("src")
-        if src is None or not src.strip():
+        if src is None or not trim(src):
             return
         line, column = _at(gen, "src")
         try:
-            path = file_gen.resolve(src.strip(), self.base_dir, self._roots())
+            path = file_gen.resolve(trim(src), self.base_dir, self._roots())
         except ValueError:
             # A source that cannot even be resolved — an "@data/" with no data folder configured —
             # is reported here rather than raised, so the run collects every problem at once. It
@@ -5297,7 +5297,7 @@ class _Validator:
                 "TDC061",
                 f'cannot read file "{src}"',
                 file_gen.format_attempts(
-                    file_gen.attempts(src.strip(), self.base_dir, self._roots())
+                    file_gen.attempts(trim(src), self.base_dir, self._roots())
                 ),
                 line,
                 column,
@@ -5367,8 +5367,8 @@ class _Validator:
                 self._say_unread(gen, name, type_, attrs)
             return
 
-        has_distribution = bool((attrs.get("distribution") or "").strip())
-        order = (attrs.get("order") or "").strip()
+        has_distribution = bool(trim(attrs.get("distribution") or ""))
+        order = trim(attrs.get("order") or "")
         # A misspelled attribute, said below, may be the very one another waits for.
         misspelled = any(name not in GEN_ATTRS for name in attrs)
         for name in attrs:
@@ -5405,11 +5405,7 @@ class _Validator:
             # Measured over six rows, each byte-identical to the plain run: mask=, case=,
             # missing=, missing_as=, anomaly= with its factor, repeat= and percent= all did
             # nothing while `check` called the config valid.
-            if (
-                type_ == "date"
-                and (attrs.get("of") or "").strip()
-                and name in OFFSET_WRAPPERS_NOT_READ
-            ):
+            if type_ == "date" and trim(attrs.get("of") or "") and name in OFFSET_WRAPPERS_NOT_READ:
                 self._ignored(
                     gen,
                     name,
@@ -5574,7 +5570,7 @@ class _Validator:
         if self.packs is None or not path:
             return False
         # In the locale the pack is picked in: the <gen>'s own `local=`, or the run's.
-        locale = attrs.get("local", "").strip() or self.locale
+        locale = attrs.get("local", self.locale)
         declared = self.packs.parameter_names(path, locale)
         if declared is None:
             return False
@@ -5588,7 +5584,7 @@ class _Validator:
         # be one.
         if self.packs is None or all(name in pack_body.ENGINE_ATTRIBUTES for name in attrs):
             return
-        locale = attrs.get("local", "").strip() or self.locale
+        locale = attrs.get("local", self.locale)
         taken = dynamic_params.params_of(self.packs, path, locale, BUILTIN_TEMPLATE_PARAMS)
         if taken is not None:
             self._judge_params(gen, attrs, path, *taken)
@@ -5721,7 +5717,7 @@ class _Validator:
         nothing told the user: percent="98,1,1" over a hundred rows came out 34/33/33 from a
         config ``check`` had called valid.
         """
-        if (attrs.get("order") or "").strip() != "sequential" or attrs.get("percent") is None:
+        if trim(attrs.get("order") or "") != "sequential" or attrs.get("percent") is None:
             return
         line, column = _at(gen, "percent")
         self._error(
@@ -5739,7 +5735,7 @@ class _Validator:
     def _check_required_value(self, gen, attrs: dict[str, str], type_: str | None) -> None:
         """Every generator that cannot work without one particular attribute."""
         value = attrs.get("value")
-        missing = value is None or not value.strip()
+        missing = value is None or not trim(value)
 
         if type_ == "text":
             self._check_sequential_drops_percent(gen, attrs)
@@ -5773,7 +5769,7 @@ class _Validator:
             self._check_quantile_read(gen, attrs, type_)
             self._check_one_value_reading_repeat(gen, attrs)
             src = attrs.get("src")
-            if src is None or not src.strip():
+            if src is None or not trim(src):
                 self._error(
                     "TDC060",
                     '<gen type="file"> requires a "src" attribute',
@@ -5783,7 +5779,7 @@ class _Validator:
                 )
             row = attrs.get("row")
             column_attr = attrs.get("column")
-            if row is not None and row.strip() and (column_attr is None or not column_attr.strip()):
+            if row is not None and trim(row) and (column_attr is None or not trim(column_attr)):
                 line, column = _at(gen, "row")
                 self._error(
                     "TDC064",
@@ -5808,7 +5804,8 @@ class _Validator:
                 self._check_address_names(gen, value)
                 self._check_dynamic_params(gen, attrs, value)
                 return
-            address = value.strip()
+            # Both as written: ` de ` names no folder, and the run would look for one.
+            address = value
             if address in template_paths.BUILTIN or self.packs is None:
                 return
             line, column = _at(gen, "value")
@@ -5816,7 +5813,7 @@ class _Validator:
             # about. Reading only the env locale here validated a DIFFERENT config than the one
             # that would run: `local="zh"` on a path zh does not ship passed `check`, and the run
             # then died with a raw "unknown template path" from inside the pack reader.
-            locale = (attrs.get("local") or "").strip() or self.locale
+            locale = attrs.get("local", self.locale)
             if self.packs.exists(address, locale):
                 # The address resolves; whether the file behind it is usable, and every pack that
                 # file draws from, is a separate question, and one worth answering now. A pack a
@@ -5854,7 +5851,7 @@ class _Validator:
         if type_ != "number":
             return
         distribution = attrs.get("distribution")
-        if distribution is not None and distribution.strip():
+        if distribution is not None and trim(distribution):
             for key in checks.DISTRIBUTION_CONFLICTS:
                 if attrs.get(key) is not None:
                     line, column = _at(gen, key)
@@ -5922,14 +5919,14 @@ class _Validator:
                 )
                 return
 
-        has_include = bool((attrs.get("include") or "").strip())
-        has_exclude = bool((attrs.get("exclude") or "").strip())
+        has_include = bool(trim(attrs.get("include") or ""))
+        has_exclude = bool(trim(attrs.get("exclude") or ""))
         if has_include or has_exclude:
             # `include`/`exclude` turn the draw into a pick from an explicit set of WHOLE
             # numbers, so a fractional value can never be in it: `decimals` described a draw that
             # is no longer happening. The engine dropped it and emitted integers, and the config
             # that asked for 7.71 got 8 without a word.
-            decimals = (attrs.get("decimals") or "").strip()
+            decimals = trim(attrs.get("decimals") or "")
             if attrs.get("decimals") is not None and decimals not in ("", "0"):
                 which = (
                     "include/exclude"
@@ -5948,7 +5945,7 @@ class _Validator:
                     line,
                     column,
                 )
-            raw_value = (value or "").strip()
+            raw_value = trim(value or "")
             if not raw_value:
                 self._error(
                     "TDC087",
@@ -6056,10 +6053,10 @@ class _Validator:
         and there is nothing to round. The second has one, so ``decimals`` wins and ``length``
         is discarded instead: a fractional value has no integer width to pad to.
         """
-        decimals = (attrs.get("decimals") or "").strip()
+        decimals = trim(attrs.get("decimals") or "")
         if not decimals or decimals == "0":
             return
-        value = (attrs.get("value") or "").strip()
+        value = trim(attrs.get("value") or "")
         if not value:
             line, column = _at(gen, "decimals")
             self._error(
@@ -6086,7 +6083,7 @@ class _Validator:
                 column,
             )
             return
-        length = (attrs.get("length") or "").strip()
+        length = trim(attrs.get("length") or "")
         if length:
             line, column = _at(gen, "length")
             self._error(
@@ -6109,8 +6106,8 @@ class _Validator:
         """
         if (attrs.get("first_zero") or "") != "false":
             return
-        value = (attrs.get("value") or "").strip()
-        length = (attrs.get("length") or "").strip()
+        value = trim(attrs.get("value") or "")
+        length = trim(attrs.get("length") or "")
         if not value or not length:
             return
         try:
@@ -6149,7 +6146,7 @@ class _Validator:
 
     def _check_regexes(self, gen, attrs: dict[str, str], type_: str | None) -> None:
         value = attrs.get("value")
-        if value is None or not value.strip():
+        if value is None or not trim(value):
             return
         limit = self.document_regex_max_length
         own = attrs.get("regex_max_length")
@@ -6302,15 +6299,15 @@ class _Validator:
         A walked DATE stays refused too: it carries an instant beside its text, and a row
         holding several dates has no single one to give ``of=`` and ``plus=``.
         """
-        if (attrs.get("order") or "").strip() != "sequential":
+        if trim(attrs.get("order") or "") != "sequential":
             return
-        repeat = (attrs.get("repeat") or "").strip()
+        repeat = trim(attrs.get("repeat") or "")
         if not repeat:
             return
         # Point at `repeat=`: a walked column is what the author asked for and can keep,
         # and it is the repeat that has to become a number.
         line, column = _at(gen, "repeat")
-        if (attrs.get("type") or "").strip() == "date":
+        if trim(attrs.get("type") or "") == "date":
             self._error(
                 "TDC254",
                 f'repeat="{repeat}" cannot be combined with order="sequential" on a date',
@@ -6336,7 +6333,7 @@ class _Validator:
         # `distinct` draws without replacement, and a walked row draws nothing: its values are
         # decided by its position. Honouring both is not possible, and silently ignoring one is
         # how a config comes to claim something it never had.
-        if (attrs.get("distinct") or "").strip().lower() == "true":
+        if trim(attrs.get("distinct") or "").lower() == "true":
             line, column = _at(gen, "distinct")
             self._error(
                 "TDC307",
@@ -6356,9 +6353,9 @@ class _Validator:
         ``formula`` (TDC294), ``stat`` (TDC262) and a distribution (TDC089) already refused it.
         """
         raw = attrs.get("decimals")
-        if raw is None or not raw.strip():
+        if raw is None or not trim(raw):
             return
-        text = raw.strip()
+        text = trim(raw)
         if text.isascii() and text.isdigit() and int(text) <= 10:
             return
         line, column = _at(gen, "decimals")
@@ -6399,7 +6396,7 @@ class _Validator:
 
         if attrs.get("peak_at") is None:
             return
-        raw = (attrs.get("peak_at") or "").strip()
+        raw = trim(attrs.get("peak_at") or "")
         line, column = _at(gen, "peak_at")
 
         if not peaks or not _all_numbers(peaks):
@@ -6416,7 +6413,7 @@ class _Validator:
 
         # A wave needs a length before it can have a highest point. Without `period` there is
         # no wave at all, so `peak_at` would be read by nobody.
-        if not periods or not _all_numbers(periods) or any(float(p) <= 0 for p in periods):
+        if not periods or not _all_numbers(periods) or any(float(trim(p)) <= 0 for p in periods):
             self._error(
                 "TDC253",
                 f'peak_at="{raw}" has no period= on the same <gen> — there is no wave to '
@@ -6440,7 +6437,7 @@ class _Validator:
         if not periods or not _all_numbers(periods):
             return
 
-        if len(periods) > 1 and any(float(p) <= 0 for p in periods):
+        if len(periods) > 1 and any(float(trim(p)) <= 0 for p in periods):
             line, column = _at(gen, "period")
             self._error(
                 "TDC304",
@@ -6486,7 +6483,7 @@ class _Validator:
         """
         if attrs.get("noise_correlation") is None:
             return
-        raw = (attrs.get("noise_correlation") or "").strip()
+        raw = trim(attrs.get("noise_correlation") or "")
         line, column = _at(gen, "noise_correlation")
         try:
             value = numbers.decimal(raw)
@@ -6506,10 +6503,10 @@ class _Validator:
 
         # Correlation of WHAT, when there is nothing to correlate. `noise="0"` and no `noise=`
         # at all both leave this attribute deciding nothing.
-        noise = (attrs.get("noise") or "").strip()
+        noise = trim(attrs.get("noise") or "")
         blank = not noise
         try:
-            zero = not blank and float(noise) == 0
+            zero = not blank and float(trim(noise)) == 0
         except ValueError:
             zero = False
         if value != 0 and (blank or zero):
@@ -6536,7 +6533,7 @@ class _Validator:
         # it, and a different set of mistakes is possible. Its own checks REPLACE the ones below
         # rather than joining them — everything here is about how a draw is bounded, so it would
         # be a second complaint about the same attribute, naming a rule that no longer applies.
-        if (attrs.get("of") or "").strip():
+        if trim(attrs.get("of") or ""):
             self._check_date_offset(gen, attrs)
             return
         self._check_date_common(gen, attrs)
@@ -6546,7 +6543,7 @@ class _Validator:
         # `from=` alone is an OPEN axis when the range is WALKED: the end of such an axis is
         # start + count x step, a consequence rather than an input. On a DRAWN date one end
         # genuinely means nothing, and that is what this refuses.
-        walked = (attrs.get("order") or "").strip() == "sequential"
+        walked = trim(attrs.get("order") or "") == "sequential"
         open_axis = walked and attrs.get("from") is not None and attrs.get("to") is None
         if not open_axis and (attrs.get("from") is not None) != (attrs.get("to") is not None):
             self._error(
@@ -6572,7 +6569,7 @@ class _Validator:
             value="today" from="1990-01-01" to="1990-12-31"        ->  2026-08-08
         """
         spellings = []
-        if (attrs.get("value") or "").strip():
+        if trim(attrs.get("value") or ""):
             spellings.append("value=")
         if attrs.get("from") is not None or attrs.get("to") is not None:
             spellings.append("from=/to=")
@@ -6604,8 +6601,8 @@ class _Validator:
         write. The date page already states the rule for ``plus=``: write the smaller bound
         first, and a typo is refused rather than quietly swapped.
         """
-        pairs = [((attrs.get("from") or "").strip(), (attrs.get("to") or "").strip(), "to")]
-        raw = (attrs.get("range") or attrs.get("value") or "").strip()
+        pairs = [(trim(attrs.get("from") or ""), trim(attrs.get("to") or ""), "to")]
+        raw = trim(attrs.get("range") or attrs.get("value") or "")
         dots = raw.find("..")
         if dots > 0:
             pairs.append(
@@ -6655,12 +6652,12 @@ class _Validator:
         ``L`` is a layout the locale chooses. Bracketed text is stripped first: ``[LL]`` is a
         literal, not a token.
         """
-        if not self.locale or checks.is_known_date_locale(self.locale):
+        if checks.is_known_date_locale(self.locale):
             return
         if attrs.get("local") is not None:
             return  # its own local= is TDC153's business
         fmt = attrs.get("format")
-        if fmt is not None and fmt.strip():
+        if fmt is not None and trim(fmt):
             outside = re.sub(r"\[[^\]]*\]", "", fmt)
             if not self._LOCALE_TOKENS.search(outside):
                 return
@@ -6704,7 +6701,7 @@ class _Validator:
         """``step=`` on a walked date axis: what it may say, and that anything reads it."""
         if attrs.get("step") is None:
             return
-        raw = (attrs.get("step") or "").strip()
+        raw = trim(attrs.get("step") or "")
         line, column = _at(gen, "step")
 
         parsed = calendar.parse_step(raw)
@@ -6732,7 +6729,7 @@ class _Validator:
             )
             return
 
-        if (attrs.get("order") or "").strip() != "sequential":
+        if trim(attrs.get("order") or "") != "sequential":
             self._error(
                 "TDC248",
                 f'step="{raw}" has no order="sequential" on the same <gen> — nothing walks the '
@@ -6753,7 +6750,7 @@ class _Validator:
         """
         if attrs.get("weekdays") is None:
             return
-        raw = (attrs.get("weekdays") or "").strip()
+        raw = trim(attrs.get("weekdays") or "")
         line, column = _at(gen, "weekdays")
 
         if calendar.parse_weekdays(raw) is None:
@@ -6767,7 +6764,7 @@ class _Validator:
             )
             return
 
-        if (attrs.get("order") or "").strip() != "sequential":
+        if trim(attrs.get("order") or "") != "sequential":
             self._error(
                 "TDC248",
                 f'weekdays="{raw}" has no order="sequential" on the same <gen> — nothing walks '
@@ -6790,7 +6787,7 @@ class _Validator:
             # A CALENDAR step does not: 15 January 2026 is a Thursday, 15 February a Sunday,
             # 15 March a Sunday, 15 April a Wednesday. The combination is still refused — a month
             # holds a different number of days each time — but for its own reason.
-            written = (attrs.get("step") or "").strip()
+            written = trim(attrs.get("step") or "")
             whole_weeks = step.step.months == 0
             self._error(
                 "TDC250",
@@ -6832,7 +6829,7 @@ class _Validator:
         range at all depend on the clock, so the run answers for them; a range that does not read
         or runs backwards has its own diagnostic.
         """
-        value = (attrs.get("value") or "").strip()
+        value = trim(attrs.get("value") or "")
         if value in ("today", "now", "birth"):
             return False
         if value == "" and attrs.get("from") is None and attrs.get("range") is None:
@@ -6853,7 +6850,7 @@ class _Validator:
         has_to = attrs.get("to") is not None
         # A walk with no end is `from=` alone, and that start is a date like any other. Only a
         # lone end on a DRAWN date is left unparsed: TDC150 has already said it means nothing.
-        open_axis = has_from and not has_to and (attrs.get("order") or "").strip() == "sequential"
+        open_axis = has_from and not has_to and trim(attrs.get("order") or "") == "sequential"
         try:
             if has_from and (has_to or open_axis):
                 date_parse.date_time(attrs["from"])
@@ -6861,7 +6858,7 @@ class _Validator:
                 date_parse.date_time(attrs["to"])
             if attrs.get("range") is not None:
                 date_parse.value_range(attrs["range"])
-            value = (attrs.get("value") or "").strip()
+            value = trim(attrs.get("value") or "")
             if value:
                 self._check_date_value(value)
             # The ages are read whatever value= says, as the reference reads them: a misspelt
@@ -6903,7 +6900,7 @@ class _Validator:
         if fmt is None:
             return
         line, column = _at(gen, "format")
-        if not fmt.strip():
+        if not trim(fmt):
             self._error("TDC152", f'format="{fmt}" prints nothing', _TOKENS_HINT, line, column)
             return
         try:
@@ -6984,7 +6981,7 @@ class _Validator:
         """
         if type_ != "template":
             return
-        path = attrs.get("value", "").strip()
+        path = trim(attrs.get("value", ""))
         if path == "date.range":
             range_attr = attrs.get("range")
             if range_attr is None:
@@ -7001,7 +6998,7 @@ class _Validator:
                 self._check_date_common(gen, attrs)
                 start = dataclasses.astuple(bounds.start.value)
                 if start > dataclasses.astuple(bounds.end.value):
-                    first, last = (part.strip() for part in range_attr.split("-"))
+                    first, last = (trim(part) for part in range_attr.split("-"))
                     self._reversed_range(gen, "range", first, last, f'"{last} - {first}"')
             except ValueError as e:
                 line, column = _at(gen, "range")
@@ -7146,9 +7143,9 @@ class _Validator:
         line, column = _at(gen, "distinct")
         if (
             not self._check_boolean_attr(
-                gen.attr(), "distinct", lambda word: word.strip() in ("true", "false")
+                gen.attr(), "distinct", lambda word: trim(word) in ("true", "false")
             )
-            or raw.strip() == "false"
+            or trim(raw) == "false"
         ):
             return
 
@@ -7211,7 +7208,7 @@ class _Validator:
         if type_ != "running":
             return
         line, column = _line(gen), _column(gen)
-        if not (attrs.get("of") or "").strip():
+        if not trim(attrs.get("of") or ""):
             self._error(
                 "TDC239",
                 '<gen type="running"> does not say what to accumulate',
@@ -7220,7 +7217,7 @@ class _Validator:
                 line,
                 column,
             )
-        if not (attrs.get("accumulate") or "").strip():
+        if not trim(attrs.get("accumulate") or ""):
             self._error(
                 "TDC239",
                 '<gen type="running"> does not say how to accumulate',
@@ -7229,7 +7226,7 @@ class _Validator:
                 column,
             )
         base = attrs.get("base") or ""
-        if base.strip() and not accumulate_gen.is_number_text(base):
+        if trim(base) and not accumulate_gen.is_number_text(base):
             at_line, at_column = _at(gen, "base")
             self._error(
                 "TDC090", f'invalid base "{base}" — expected a number', "", at_line, at_column
@@ -7238,7 +7235,7 @@ class _Validator:
         # Reported separately: naming the wrong one would send the reader to the wrong
         # attribute.
         for name in ("of", "reset"):
-            value = (attrs.get(name) or "").strip()
+            value = trim(attrs.get(name) or "")
             if not value or value in self.declared_order:
                 continue
             at_line, at_column = _at(gen, name)
@@ -7342,7 +7339,7 @@ class _Validator:
         """`expr=` is what a formula IS, and every name in it must be a column declared above."""
         if type_ != "formula":
             return
-        source = (attrs.get("expr") or "").strip()
+        source = trim(attrs.get("expr") or "")
         if not source:
             # The fault is an ABSENT attribute, so there is no value to underline —
             # the tag itself is the target, as it is for every other missing-attribute
@@ -7389,7 +7386,7 @@ class _Validator:
                     column,
                 )
                 return
-        decimals = (attrs.get("decimals") or "").strip()
+        decimals = trim(attrs.get("decimals") or "")
         if decimals:
             value = numbers.plain_whole(decimals)
             if not 0 <= value <= 10:
@@ -7470,13 +7467,14 @@ class _Validator:
         """
         if "repeat" not in attrs:
             return
-        repeat = attrs["repeat"].strip()
+        repeat = trim(attrs["repeat"])
         if repeat == "":
             return
         line, column = _at(gen, "repeat")
-        exact = (attrs.get("read") or "").strip() == "quantile" and (
-            attrs.get("sample") or ""
-        ).strip() == "exact"
+        exact = (
+            trim(attrs.get("read") or "") == "quantile"
+            and trim(attrs.get("sample") or "") == "exact"
+        )
         if exact:
             self._error(
                 "TDC328",
@@ -7488,7 +7486,7 @@ class _Validator:
                 line,
                 column,
             )
-        if (attrs.get("row") or "").strip():
+        if trim(attrs.get("row") or ""):
             self._error(
                 "TDC328",
                 f'repeat="{repeat}" cannot be combined with row=',
@@ -7510,8 +7508,8 @@ class _Validator:
         """
         if type_ != "file":
             return
-        read = (attrs.get("read") or "").strip()
-        sample = (attrs.get("sample") or "").strip()
+        read = trim(attrs.get("read") or "")
+        sample = trim(attrs.get("sample") or "")
 
         if "read" in attrs and read != "quantile":
             line, column = _at(gen, "read")
@@ -7566,7 +7564,7 @@ class _Validator:
                 "a line: it is a point between two of them",
             ),
         ):
-            if not (attrs.get(name) or "").strip():
+            if not trim(attrs.get(name) or ""):
                 continue
             line, column = _at(gen, name)
             self._error(
@@ -7583,7 +7581,7 @@ class _Validator:
                 column,
             )
 
-        if (attrs.get("order") or "").strip() == "sequential":
+        if trim(attrs.get("order") or "") == "sequential":
             line, column = _at(gen, "order")
             self._error(
                 "TDC297",
@@ -7606,7 +7604,7 @@ class _Validator:
         if type_ != "stat":
             return
         line, column = _line(gen), _column(gen)
-        of = (attrs.get("of") or "").strip()
+        of = trim(attrs.get("of") or "")
         if not of:
             self._error(
                 "TDC262",
@@ -7616,7 +7614,7 @@ class _Validator:
                 line,
                 column,
             )
-        raw_op = (attrs.get("op") or "").strip()
+        raw_op = trim(attrs.get("op") or "")
         if not raw_op:
             self._error(
                 "TDC262",
@@ -7690,8 +7688,8 @@ class _Validator:
         same rule, the same fix, and the offset is built in declaration order for the same
         reason they are: it reads a column that has to exist already.
         """
-        of = (attrs.get("of") or "").strip()
-        plus = (attrs.get("plus") or "").strip()
+        of = trim(attrs.get("of") or "")
+        plus = trim(attrs.get("plus") or "")
         if not plus:
             self._error(
                 "TDC264",
@@ -7846,7 +7844,7 @@ class _Validator:
 
     def _check_weight(self, gen, attrs: dict[str, str], type_: str | None) -> None:
         weight = attrs.get("weight")
-        if weight is None or not weight.strip():
+        if weight is None or not trim(weight):
             return
         line, column = _at(gen, "weight")
         if type_ != "file":
@@ -7859,7 +7857,7 @@ class _Validator:
                 column,
             )
             return
-        if not (attrs.get("column") or "").strip():
+        if not trim(attrs.get("column") or ""):
             self._error(
                 "TDC212",
                 '"weight" needs "column" — the weights live in a second CSV column',
@@ -7893,7 +7891,7 @@ class _Validator:
         """
         for key in ("anomaly", "missing"):
             raw = attrs.get(key)
-            if raw is None or not raw.strip() or _is_probability(raw):
+            if raw is None or not trim(raw) or _is_probability(raw):
                 continue
             line, column = _at(gen, key)
             self._error(
@@ -7910,7 +7908,7 @@ class _Validator:
         self._check_factor_of_one(gen, attrs)
 
         raw = attrs.get("anomaly")
-        if raw is None or not _is_probability(raw) or float(raw) == 0.0:
+        if raw is None or not _is_probability(raw) or float(trim(raw)) == 0.0:
             return
         if ordering.prints_no_number(attrs):
             line, column = _at(gen, "anomaly")
@@ -7928,11 +7926,11 @@ class _Validator:
         if type_ != "text":
             return
         listed = attrs.get("value")
-        if listed is None or not listed.strip():
+        if listed is None or not trim(listed):
             return
         # The one question every engine asks before it spikes, so the check cannot call a list
         # spikeable that the engines leave alone: `0x10`, `1e3` and `+7` are not.
-        if any(imperfections.spikeable(v.strip()) is not None for v in listed.split(",")):
+        if any(imperfections.spikeable(trim(v)) is not None for v in listed.split(",")):
             return
         line, column = _at(gen, "anomaly")
         self._error(
@@ -7958,7 +7956,7 @@ class _Validator:
         if raw is None:
             return
         line, column = _at(gen, "anomaly_factor")
-        if raw.strip() and not math.isfinite(numbers.plain_number(raw)):
+        if trim(raw) and not math.isfinite(numbers.plain_number(raw)):
             self._error(
                 "TDC090",
                 f'invalid anomaly_factor "{raw}" — expected a number',
@@ -7967,7 +7965,7 @@ class _Validator:
                 column,
             )
             return
-        if imperfections.spikeable(raw.strip()) != 1:
+        if imperfections.spikeable(trim(raw)) != 1:
             return
         self._warn(
             "TDC329",
@@ -8101,12 +8099,12 @@ class _Validator:
             return
         # Declared even though it is refused, so `${{NAME}}` does not raise TDC193 on top of the
         # real error and send the reader after the wrong thing.
-        if flag.strip():
-            self._declare(flag.strip())
+        if trim(flag):
+            self._declare(trim(flag))
         line, column = _at(gen_el, "anomaly_flag")
         self._error(
             "TDC246",
-            f'anomaly_flag="{flag.strip()}" is not read on a <gen> inside a <case>',
+            f'anomaly_flag="{trim(flag)}" is not read on a <gen> inside a <case>',
             "A case body is several parts joined, so a flag on one part does not describe the "
             'row. Put flag="NAME" on the <mix> instead, or move the <gen> into a <sequence> of '
             "its own.",
@@ -8221,7 +8219,7 @@ class _Validator:
         A warning rather than a refusal: the run is well defined and somebody may want exactly
         this. What is not acceptable is saying it in silence.
         """
-        values = [s.strip() for s in value.split(",")]
+        values = [trim(s) for s in value.split(",")]
         try:
             zeros = percent_mask.inferred_zeros(mask, len(values))
         except percent_mask.MaskError:
@@ -8307,7 +8305,7 @@ class _Validator:
         column = element.start.column
         entries = 0
         for row in content().getText().split(","):
-            trimmed = row.strip()
+            trimmed = trim(row)
             if not trimmed:
                 continue
             if ":" not in trimmed:
@@ -8324,7 +8322,7 @@ class _Validator:
             if not subject:
                 continue
             known = set(subject)
-            for key in (k.strip() for k in trimmed[: trimmed.index(":")].split("|")):
+            for key in (trim(k) for k in trimmed[: trimmed.index(":")].split("|")):
                 if not key or key in known:
                     continue
                 self._warn(
@@ -8350,10 +8348,10 @@ class _Validator:
             return
         known = set(subject)
         line, column = _at(case_el, "is")
-        for key in (k.strip() for k in raw.split("|")):
+        for key in (trim(k) for k in raw.split("|")):
             if not key or key in known:
                 continue
-            parts = [p.strip() for p in key.split(",") if p.strip()]
+            parts = [trim(p) for p in key.split(",") if trim(p)]
             comma = len(parts) > 1 and all(p in known for p in parts)
             self._warn(
                 "TDC216",
@@ -8393,7 +8391,7 @@ class _Validator:
             )
             return
         name = attrs.get("name")
-        if name is None or not name.strip():
+        if name is None or not trim(name):
             self._error(
                 "TDC194",
                 f'type="{raw_type}" has no name — only a named <data> becomes a column',
@@ -8433,7 +8431,7 @@ class _Validator:
                 # each= first, for a line and a group alike, then what the element itself says.
                 each = _attrs(open_el.attr()).get("each")
                 if each is not None:
-                    self._check_each_attr(open_el, each.strip())
+                    self._check_each_attr(open_el, trim(each))
                 if tag == "line":
                     self._check_line(open_el, scope)
                 else:
@@ -8452,7 +8450,7 @@ class _Validator:
         drops them as a whole, and a column has one cell per record either way (TDC209).
         """
         each = _attrs(group.attr()).get("each")
-        each_name = None if each is None else each.strip()
+        each_name = None if each is None else trim(each)
         condition = _attrs(group.attr()).get("if")
         if condition is not None:
             where = _at_attrs(group.attr(), "if", _line(group), _column(group))
@@ -8498,7 +8496,7 @@ class _Validator:
         # `_item` and `_item_id` exist only while a line walks a list, and both the line's own
         # condition and every <data> inside it may name them.
         each = _attrs(line_el.attr()).get("each")
-        each_name = None if each is None else each.strip()
+        each_name = None if each is None else trim(each)
         walks_a_list = each is not None or scope.each
         # What a walked pool or list publishes: every <data> may read the positions, and the
         # line's own if= may not, because the positions count the lines that if= lets through.
@@ -8527,7 +8525,7 @@ class _Validator:
                     n
                     for c in _elements(line_el)
                     if (d := c.dataElement()) is not None
-                    and (n := (_attrs(d.attr()).get("name") or "").strip())
+                    and (n := trim(_attrs(d.attr()).get("name") or ""))
                 ),
                 None,
             )
@@ -8603,7 +8601,7 @@ class _Validator:
         # A named <data> declares a typed output COLUMN, and a column has one cell per card —
         # the columnar writer collects it whether or not the line was rendered, so the condition
         # was dropped and the typed file disagreed with the text rendering of the same config.
-        column_name = (_attrs(data.attr()).get("name") or "").strip()
+        column_name = trim(_attrs(data.attr()).get("name") or "")
         if column_name:
             self._error(
                 "TDC209",
@@ -8658,7 +8656,7 @@ class _Validator:
                 if data is None or not _has_body(data):
                     continue
                 column_name = _attrs(data.attr()).get("name")
-                if column_name is not None and column_name.strip():
+                if column_name is not None and trim(column_name):
                     self._error(
                         "TDC209",
                         f'a named <data name="{column_name}"> cannot sit inside an each= line',
@@ -8697,7 +8695,7 @@ class _Validator:
             return
         for m in _INTERPOLATION.finditer(text):
             parts = m.group(1).split("|")
-            name = parts[0].strip()
+            name = trim(parts[0])
             if name in self.pool_references:
                 # A reference draws a whole MEMBER, so it has no single value to print. Without
                 # this it reached the output as literal text: a name that exists, resolves to
@@ -8785,13 +8783,13 @@ class _Validator:
         for m in _INTERPOLATION.finditer(text):
             for filter_text in interpolate.filter_texts(m.group(1)):
                 colon = filter_text.find(":")
-                kind = (filter_text if colon < 0 else filter_text[:colon]).strip()
+                kind = trim(filter_text if colon < 0 else filter_text[:colon])
                 arg = None if colon < 0 else filter_text[colon + 1 :]
                 # A mask with no pattern has nothing to keep, and the engine answered that
                 # literally: it returned the empty string and the column came out blank. Every
                 # other bare filter is a whole transform on its own — `upper`, `trim`, `csv` —
                 # so this one reads like them and is not.
-                if kind == "mask" and (arg is None or not arg.strip()):
+                if kind == "mask" and (arg is None or not trim(arg)):
                     self._error(
                         "TDC256",
                         'the "mask" filter needs a pattern — ${{X|mask}} empties the column',
@@ -8835,7 +8833,7 @@ class _Validator:
     @staticmethod
     def _whole_number(text: str) -> int | None:
         """``-3``, ``0``, ``12`` — nothing else. ``int()`` alone accepts ``1_0`` and ``+5``."""
-        stripped = text.strip()
+        stripped = trim(text)
         body = stripped[1:] if stripped.startswith("-") else stripped
         return int(stripped) if body.isdigit() and body.isascii() else None
 
@@ -8865,7 +8863,7 @@ class _Validator:
             )
             return
         # A list is split without its spaces, so `json: ` is as empty as `json:`.
-        if kind == "json" and arg is not None and not arg.strip():
+        if kind == "json" and arg is not None and not trim(arg):
             self._error(
                 "TDC273",
                 'the "json" filter has a colon and no separator after it',
@@ -8886,7 +8884,7 @@ class _Validator:
             )
             return
         if kind == "slice":
-            if arg is None or not arg.strip():
+            if arg is None or not trim(arg):
                 self._error(
                     "TDC273",
                     'the "slice" filter needs a start index — ${{X|slice}} keeps the whole value',
@@ -8899,8 +8897,8 @@ class _Validator:
             parts = arg.split(",")
             start = self._whole_number(parts[0])
             raw_to = parts[1] if len(parts) > 1 else None
-            end = None if raw_to is None or not raw_to.strip() else self._whole_number(raw_to)
-            if start is None or (raw_to is not None and raw_to.strip() and end is None):
+            end = None if raw_to is None or not trim(raw_to) else self._whole_number(raw_to)
+            if start is None or (raw_to is not None and trim(raw_to) and end is None):
                 self._error(
                     "TDC273",
                     f'"slice:{arg}" is not a pair of indices — the value comes out unsliced',
@@ -8960,7 +8958,7 @@ class _Validator:
         if when is None:
             return
         where = _at_attrs(gen.attr(), "missing_when", *_at(gen, "missing_when"))
-        if not when.strip():
+        if not trim(when):
             self._error(
                 "TDC303",
                 'missing_when="" is empty — it decides which rows may go missing',
@@ -8970,7 +8968,7 @@ class _Validator:
                 where[1],
             )
             return
-        if not (attrs.get("missing") or "").strip():
+        if not trim(attrs.get("missing") or ""):
             self._error(
                 "TDC303",
                 "missing_when= without missing= — nothing can go missing, so the condition "
@@ -8982,7 +8980,7 @@ class _Validator:
         # A repeated cell holds SEVERAL values on one row, and the condition asks about one.
         # Both readings are defensible — test each element, or test the row — so the combination
         # is refused rather than guessed at. It used to be accepted and ignored.
-        elif (attrs.get("repeat") or "").strip():
+        elif trim(attrs.get("repeat") or ""):
             self._error(
                 "TDC303",
                 "missing_when= is not read on a <gen> with repeat= — a repeated cell holds "
@@ -9702,12 +9700,12 @@ class _Validator:
         """``<env count=>``, or None — said as TDC020 — when it is not a whole number."""
         whole = _WHOLE_COUNT.fullmatch(raw) is not None
         # int() itself stops at 4,300 digits, so the length is asked first.
-        if whole and len(raw.strip().lstrip("+0")) <= 10 and int(raw) <= _MAX_COUNT:
-            return int(raw)
+        if whole and len(trim(raw).lstrip("+0")) <= 10 and int(trim(raw)) <= _MAX_COUNT:
+            return int(trim(raw))
         line, column = _at(env, "count")
         self._error(
             "TDC020",
-            f'count "{raw.strip()}" is more rows than a run can have — the most is {_MAX_COUNT}'
+            f'count "{trim(raw)}" is more rows than a run can have — the most is {_MAX_COUNT}'
             if whole
             else f'invalid count "{raw}" — expected a non-negative integer',
             "",
@@ -9815,12 +9813,12 @@ class _Validator:
         raw = _attrs(attrs).get(name)
         if raw is None:
             return True
-        if raw.strip().lower() in ("true", "false") if accepts is None else accepts(raw):
+        if trim(raw).lower() in ("true", "false") if accepts is None else accepts(raw):
             return True
         line, column = _at_attrs(attrs, name, 0, 0)
         self._error(
             "TDC289",
-            f'"{name}" takes true or false, not "{raw.strip()}"',
+            f'"{name}" takes true or false, not "{trim(raw)}"',
             _BOOLEAN_HINTS[name],
             line,
             column,
@@ -9837,7 +9835,7 @@ class _Validator:
         """
         for name in ("base", "trend", "noise", "period", "amplitude"):
             raw = attrs.get(name) or ""
-            if not raw.strip():
+            if not trim(raw):
                 continue
             values = _wave_entries(raw) if name in ("period", "amplitude") else [raw]
             negative = name in ("noise", "period") and any(
@@ -10018,7 +10016,7 @@ class _Validator:
         """The number of values the walk holds, or None where only the run can tell."""
         if attrs.get("type") == "text":
             listed = attrs.get("value") or ""
-            return len(listed.split(",")) if listed.strip() else None
+            return len(listed.split(",")) if trim(listed) else None
         if attrs.get("type") != "date":
             return None
         try:
@@ -10109,8 +10107,8 @@ def _primary_date_attr(attrs: dict[str, str]) -> str:
 
 def _wave_entries(raw: str | None) -> list[str]:
     """The entries of a comma-separated attribute, or [] when it is absent or blank."""
-    text = (raw or "").strip()
-    return [] if not text else [piece.strip() for piece in text.split(",")]
+    text = trim(raw or "")
+    return [] if not text else [trim(piece) for piece in text.split(",")]
 
 
 def _all_numbers(entries: list[str]) -> bool:
@@ -10287,14 +10285,14 @@ def _half_printed_date(env, name: str) -> str | None:
         seq = child.openCloseElement()
         if seq is None or seq.name.text != "sequence":
             continue
-        if (_attrs(seq.attr()).get("name") or "").strip() != name:
+        if trim(_attrs(seq.attr()).get("name") or "") != name:
             continue
         # A value put together from several parts is text, and is read as text.
         gens = _gens_within(seq)
         if len(gens) != 1 or _has_data_literal(seq):
             return None
         attrs = _attrs(gens[0].attr())
-        fmt = (attrs.get("format") or "").strip()
+        fmt = trim(attrs.get("format") or "")
         half = attrs.get("type") == "date" and fmt and date_formatter.printed_parts(fmt) == 0
         return fmt if half else None
     return None
@@ -10303,7 +10301,7 @@ def _half_printed_date(env, name: str) -> str | None:
 def _group_column(attrs: dict[str, str]) -> str | None:
     """The column a ``per="Day"`` pool shares its table by; ``None`` for ``per="row"`` and
     ``renew=``."""
-    per = (attrs.get("per") or "").strip()
+    per = trim(attrs.get("per") or "")
     return per if "renew" not in attrs and per not in ("", "row") else None
 
 
@@ -10336,7 +10334,7 @@ def _collect_pool_list_fields(env) -> dict[str, list[str]]:
         pool = child.openCloseElement()
         if pool is None or pool.name.text != "pool":
             continue
-        name = (_attrs(pool.attr()).get("name") or "").strip()
+        name = trim(_attrs(pool.attr()).get("name") or "")
         by_pool[name] = [
             field
             for member in _pool_member_nodes(pool)
@@ -10384,7 +10382,7 @@ class _ListNames:
 
 def _names_of_lists(column, by_pool: dict[str, list[str]]) -> list[str]:
     """The names of one column that are lists, the record of a pool it draws included."""
-    name = (_attrs(column.attr()).get("name") or "").strip()
+    name = trim(_attrs(column.attr()).get("name") or "")
     if not name:
         return []
     drawn = _member_pool_ref(column) if column.name.text == "sequence" else None
@@ -10401,8 +10399,8 @@ def _list_paths(column) -> list[str]:
     own_repeats = False
     branches = False
     for attrs, _node in _body_parts(column):
-        field = (attrs.get("name") or "").strip()
-        repeats = bool((attrs.get("repeat") or "").strip())
+        field = trim(attrs.get("name") or "")
+        repeats = bool(trim(attrs.get("repeat") or ""))
         if field:
             if repeats:
                 paths.append(field)
@@ -10424,7 +10422,7 @@ def _choice_holds_list(choice) -> bool:
         if len(parts) != 1:
             continue
         attrs, node = parts[0]
-        if (attrs.get("repeat") or "").strip():
+        if trim(attrs.get("repeat") or ""):
             return True
         nested = node is not None and node.name.text in ("mix", "switch")
         if nested and _choice_holds_list(node):
@@ -10463,7 +10461,7 @@ def _collect_date_columns(env, locale: str) -> ordering.DateColumns:
         pool = child.openCloseElement()
         if pool is None or pool.name.text != "pool":
             continue
-        name = (_attrs(pool.attr()).get("name") or "").strip()
+        name = trim(_attrs(pool.attr()).get("name") or "")
         by_pool[name] = [
             named
             for member in _pool_member_nodes(pool)
@@ -10481,7 +10479,7 @@ def _collect_date_columns(env, locale: str) -> ordering.DateColumns:
 def _dates_of(
     column, by_pool: dict[str, list[ordering.Named]], locale: str
 ) -> list[ordering.Named]:
-    name = (_attrs(column.attr()).get("name") or "").strip()
+    name = trim(_attrs(column.attr()).get("name") or "")
     if not name:
         return []
     if column.name.text != "sequence":
@@ -10518,7 +10516,7 @@ def _member_pool_ref(node) -> str | None:
         attrs = _attrs(gen.attr())
         if attrs.get("type") != "pool":
             continue
-        return (attrs.get("value") or "").strip()
+        return trim(attrs.get("value") or "")
     return None
 
 
@@ -10563,7 +10561,7 @@ def _each_pools(block) -> set[str]:
         item = child.openCloseElement()
         if item is None or item.name.text not in ("line", "group"):
             continue
-        each = (_attrs(item.attr()).get("each") or "").strip()
+        each = trim(_attrs(item.attr()).get("each") or "")
         if each:
             out.add(each)
         if item.name.text == "group":
@@ -10592,7 +10590,7 @@ def _first_named_data(container) -> str | None:
     for child in _elements(container):
         data = child.dataElement()
         if data is not None:
-            name = (_attrs(data.attr()).get("name") or "").strip()
+            name = trim(_attrs(data.attr()).get("name") or "")
             if name:
                 return name
             continue
@@ -10632,16 +10630,16 @@ def _list_separators(env) -> dict[str, str]:
     def lists_of(sequences: list) -> dict[str, str]:
         own: dict[str, str] = {}
         for seq in sequences:
-            name = (_attrs(seq.attr()).get("name") or "").strip()
+            name = trim(_attrs(seq.attr()).get("name") or "")
             gens = [g for g in _child_elements(seq) if g.name.text == "gen"]
             if not name or len(gens) != 1:
                 continue
             gen = _attrs(gens[0].attr())
-            if (gen.get("repeat") or "").strip():
+            if trim(gen.get("repeat") or ""):
                 own[name] = gen.get("separator", repeat_gen.DEFAULT_SEPARATOR)
             elif gen.get("type") == "pool":
                 # A record drawn from another pool carries that pool's lists one level down.
-                for field, sep in pool_lists.get((gen.get("value") or "").strip(), {}).items():
+                for field, sep in pool_lists.get(trim(gen.get("value") or ""), {}).items():
                     own[f"{name}.{field}"] = sep
         return own
 
@@ -10649,7 +10647,7 @@ def _list_separators(env) -> dict[str, str]:
         pool = child.openCloseElement()
         if pool is None or pool.name.text != "pool":
             continue
-        pool_name = (_attrs(pool.attr()).get("name") or "").strip()
+        pool_name = trim(_attrs(pool.attr()).get("name") or "")
         if not pool_name:
             continue
         own = lists_of(sequences_of(pool))
@@ -10699,7 +10697,7 @@ def _is_number(raw: str) -> bool:
 
 def _is_probability(raw: str) -> bool:
     """True when the text is a probability the generators will accept."""
-    return _is_number(raw) and 0.0 <= float(raw) <= 1.0
+    return _is_number(raw) and 0.0 <= float(trim(raw)) <= 1.0
 
 
 def _finite_text_values(attrs: dict[str, str], drawn: bool = False) -> list[str] | None:
@@ -10722,9 +10720,9 @@ def _finite_text_values(attrs: dict[str, str], drawn: bool = False) -> list[str]
     if any(key in attrs for key in (("repeat",) if drawn else ("case", "mask", "repeat"))):
         return None
     raw = attrs.get("value")
-    if raw is None or not raw.strip():
+    if raw is None or not trim(raw):
         return None
-    return [v.strip() for v in raw.split(",")]
+    return [trim(v) for v in raw.split(",")]
 
 
 # The most of an attribute value a message will quote. The full text is in the
@@ -10817,5 +10815,5 @@ def _first_http_gen(node):
 def _spread_for_mode(attrs: dict[str, str]) -> None:
     """``spread=`` as the run reads it: a width, and refused beside a drawing read as a density."""
     spread = curve.parse_spread(attrs)
-    if (attrs.get("mode") or "").strip().lower() == "density":
+    if trim(attrs.get("mode") or "").lower() == "density":
         pattern_gen.refuse_spread_in_density(spread)

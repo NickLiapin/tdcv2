@@ -30,6 +30,7 @@ from ..date.calendar import (
 from ..date.formatter import format_date_time
 from ..date.kept import drawn_date, keep_date, parts_of
 from ..date.plain import PlainDateTime, in_printable_years
+from ..lib.text import trim
 from ..prng import rand, seekable
 from ..prng.prng import Sfc32
 
@@ -53,7 +54,7 @@ class DateOffsetError(ValueError):
 
 def source_of(attrs: dict[str, str]) -> str:
     """The column this date is measured from, or ``""`` when the generator did not say."""
-    return (attrs.get("of") or "").strip()
+    return trim(attrs.get("of") or "")
 
 
 def is_offset(gen) -> bool:
@@ -94,7 +95,7 @@ def build(
     if (parsed.offset is None and by_column is None) or unreadable:
         return ([None] * count, None)
 
-    fmt = (attrs.get("format") or "").strip() or "L"
+    fmt = trim(attrs.get("format") or "") or "L"
     # Its own `local=` first, as on any other date: the offset is a date this column prints, and
     # the language it prints in is the column's to choose, not the environment's.
     print_in = attrs.get("local", locale)
@@ -106,7 +107,7 @@ def build(
 
     for i in range(count):
         text = source[i] if i < len(source) else None
-        if text is None or text.strip() == "":
+        if text is None or trim(text) == "":
             continue
         start = start_of_row(name, attrs, instants, i, text)
         if start is None:
@@ -183,7 +184,7 @@ def start_of_row(
     if millis is not None:
         return None if millis == NO_DATE else drawn_date(millis)
     try:
-        return date_parse.date_time(text.strip()).value
+        return date_parse.date_time(trim(text)).value
     except Exception as error:
         raise DateOffsetError(
             f'date offset ("{name}"): "{text}" in column "{source_of(attrs)}" is not a date '
@@ -207,7 +208,7 @@ def steps_from_column(name: str, offset: ColumnOffset, cell: str | None, i: int)
     ninety minutes, and silently landing on one or two hours would put a wrong time in a column
     that looks right. No draw is taken, so adding such a column moves no other value.
     """
-    text = (cell or "").strip()
+    text = trim(cell or "")
     if text == "":
         return None
     n = int(text) if _WHOLE.fullmatch(text) else None
@@ -264,7 +265,7 @@ def lazy(
     of = source_of(attrs)
     parsed = parse_offset(attrs.get("plus"))
     by_column = None if parsed.ok else parse_column_offset(attrs.get("plus"))
-    fmt = (attrs.get("format") or "").strip() or "L"
+    fmt = trim(attrs.get("format") or "") or "L"
     print_in = attrs.get("local", locale)
     # The row and its date in ONE tuple, swapped in a single assignment, as the streaming
     # engine's own last-row cache does.
@@ -274,7 +275,7 @@ def lazy(
         if not has_column(of) or (keep is not None and not keep(i)):
             return None
         text = value_at(of, i)
-        if text is None or text.strip() == "":
+        if text is None or trim(text) == "":
             return None
         start = start_of_row(name, attrs, instants_of(of), i, text)
         if start is None:

@@ -17,6 +17,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from ..lib.text import trim
 from . import disk, exact_uniq, external_sort, memory, router, stream
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle at runtime, fine for annotations
@@ -46,7 +47,7 @@ def engine_was_named(config: Config) -> bool:
     """
     engine = config.engine
     mode = config.mode
-    return bool(engine and engine.strip()) or (mode is not None and mode.strip() == "stream")
+    return bool(engine and trim(engine)) or (mode is not None and trim(mode) == "stream")
 
 
 def render(config: Config, packs: DataPacks, now_millis: int, base_dir: Path | None = None) -> str:

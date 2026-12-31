@@ -82,7 +82,7 @@ public static class TdcFormatter
             if (token.Type == TDCLexer.COMMENT)
             {
                 context.Comments.Add(
-                    new Comment(token.StartIndex, (token.Text ?? "").Trim()));
+                    new Comment(token.StartIndex, (token.Text ?? "").Trimmed()));
             }
         }
 
@@ -295,7 +295,7 @@ public static class TdcFormatter
         var rows = new List<Row>();
         foreach (string raw in body.mapContent().GetText().Split(','))
         {
-            string row = raw.Trim();
+            string row = raw.Trimmed();
             if (row.Length == 0)
             {
                 continue;
@@ -310,7 +310,7 @@ public static class TdcFormatter
 
             List<string> keys = row[..colon]
                 .Split('|')
-                .Select(part => part.Trim())
+                .Select(part => part.Trimmed())
                 .Where(part => part.Length > 0)
                 .ToList();
             if (keys.Count == 0)
@@ -319,7 +319,7 @@ public static class TdcFormatter
                 continue;
             }
 
-            rows.Add(new Row(string.Join("|", keys), row[(colon + 1)..].Trim()));
+            rows.Add(new Row(string.Join("|", keys), row[(colon + 1)..].Trimmed()));
         }
 
         return rows;

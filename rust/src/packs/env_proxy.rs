@@ -15,6 +15,7 @@
 //! - A value with no scheme is an `http://` proxy.
 
 use super::registry::PackError;
+use crate::format::whitespace::Trimmed;
 
 /// The proxy an address goes through, and the variable that named it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -74,7 +75,7 @@ pub fn bypassed(host: &str) -> bool {
     }
     let h = host.to_ascii_lowercase();
     for raw in listed.split(',') {
-        let mut entry = raw.trim().to_ascii_lowercase();
+        let mut entry = raw.trimmed().to_ascii_lowercase();
         if entry == "*" {
             return true;
         }
@@ -135,7 +136,10 @@ fn shown_of(written: &str) -> Option<String> {
 }
 
 fn read(name: &str) -> String {
-    std::env::var(name).unwrap_or_default().trim().to_string()
+    std::env::var(name)
+        .unwrap_or_default()
+        .trimmed()
+        .to_string()
 }
 
 #[cfg(test)]

@@ -181,7 +181,7 @@ public static partial class Compute
             // literals
             case "int":
             {
-                string raw = n.Attrs.GetValueOrDefault("v", "");
+                string raw = n.Attrs.GetValueOrDefault("v", "").Trimmed();
                 if (!IntegerText.IsMatch(raw))
                 {
                     throw new ComputeError($"<int>: \"{raw}\" is not an integer");
@@ -199,7 +199,7 @@ public static partial class Compute
                     var literal = new List<Value>();
                     foreach (string part in raw.Split(','))
                     {
-                        string p = part.Trim();
+                        string p = part.Trimmed();
                         if (p.Length == 0)
                         {
                             continue;
@@ -671,12 +671,12 @@ public static partial class Compute
     private static int IntAttr(Node n, string name, int fallback)
     {
         string? raw = n.Attrs.GetValueOrDefault(name);
-        if (string.IsNullOrWhiteSpace(raw))
+        if (Whitespace.IsBlank(raw))
         {
             return fallback;
         }
 
-        return int.TryParse(raw.Trim(), out int value)
+        return int.TryParse(raw.Trimmed(), out int value)
             ? value
             : throw new ComputeError($"<{n.Name}>: \"{name}\" must be a whole number");
     }

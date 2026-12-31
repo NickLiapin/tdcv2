@@ -15,6 +15,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ..generators import accumulate, counter, imperfections, number
+from ..lib.text import trim
 from ..model.config import Gen, Mix, SequenceSpec
 from . import column_type
 from .blank_cells import BlankCells
@@ -79,14 +80,14 @@ def sole_reference(template: str, inject: str) -> str | None:
         return None
     prefix = inject[:marker]
     suffix = inject[marker + 1 :]
-    text = template.strip()
+    text = trim(template)
     if not text.startswith(prefix) or not text.endswith(suffix):
         return None
     inner = text[len(prefix) : len(text) - len(suffix)]
     # A second marker means more than one substitution, or literal text between them.
     if not inner or prefix in inner or "|" in inner:
         return None
-    return inner.strip()
+    return trim(inner)
 
 
 def _kind_of(name: str, specs: list[SequenceSpec], keep_zeros: bool = True) -> str | None:
@@ -150,7 +151,7 @@ def _gen_kind(gen: Gen, specs: list[SequenceSpec], keep_zeros: bool) -> str | No
         # computed from; a sum, a minimum and a maximum keep the source column's type.
         if _decimals(gen) > 0:
             return "double"
-        op = (gen.attrs.get("op") or "").strip()
+        op = trim(gen.attrs.get("op") or "")
         if op == "count":
             return "int64"
         if op in ("mean", "median", "stddev"):
@@ -174,7 +175,7 @@ def _gen_kind(gen: Gen, specs: list[SequenceSpec], keep_zeros: bool) -> str | No
         # Which number is decided by the config alone, because this layer never opens the file.
         # ``decimals="0"`` is the one declaration that promises whole values; without it the
         # precision comes from the source and may be fractional, so the safe answer is a double.
-        if (gen.attrs.get("read") or "").strip() != "quantile":
+        if trim(gen.attrs.get("read") or "") != "quantile":
             return None
         return "int64" if _declared_decimals(gen) == 0 else "double"
     if gen.type == "date":
@@ -246,7 +247,7 @@ def _flag_kind(name: str, specs: list[SequenceSpec]) -> str | None:
 
 
 def _repeats(gen: Gen) -> bool:
-    return bool(gen.attrs.get("repeat", "").strip())
+    return bool(trim(gen.attrs.get("repeat", "")))
 
 
 def check_unique(columns: list[Declared]) -> None:
@@ -260,7 +261,7 @@ def check_unique(columns: list[Declared]) -> None:
 
 def _decimals(gen: Gen) -> int:
     try:
-        return int(float(gen.attrs.get("decimals", "0")))
+        return int(float(trim(gen.attrs.get("decimals", "0"))))
     except ValueError:
         return 0
 
@@ -272,7 +273,7 @@ def _declared_decimals(gen: Gen) -> int | None:
     the difference: a formula is typed only when the config declared one, and a quantile read is
     whole only when it declared zero.
     """
-    raw = (gen.attrs.get("decimals") or "").strip()
+    raw = trim(gen.attrs.get("decimals") or "")
     if raw == "":
         return None
     try:
@@ -283,6 +284,6 @@ def _declared_decimals(gen: Gen) -> int | None:
 
 def _numeric_kind(gen: Gen, specs: list[SequenceSpec], keep_zeros: bool) -> str | None:
     """The type of a total or a statistic that keeps its source's own: a number, or not told."""
-    source = (gen.attrs.get("of") or "").strip()
+    source = trim(gen.attrs.get("of") or "")
     kind = _kind_of(source, specs, keep_zeros) if source else None
     return kind if kind in ("int64", "double") else None

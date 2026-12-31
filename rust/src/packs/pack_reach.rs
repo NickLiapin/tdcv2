@@ -9,6 +9,7 @@
 //! printed "Nagy László" on every row, because a body that says `value="hu.person.lastName"` does not
 //! say the list on the other end carries weights.
 
+use crate::format::whitespace;
 use std::cell::RefCell;
 use std::collections::HashMap;
 
@@ -164,7 +165,7 @@ fn draws_of(entry: &Entry) -> &[Draw] {
 fn locale_of<'a>(draw: &'a Draw, locale: &'a str) -> &'a str {
     draw.local
         .as_deref()
-        .map(str::trim)
+        .map(whitespace::trim)
         .filter(|local| !local.is_empty())
         .unwrap_or(locale)
 }

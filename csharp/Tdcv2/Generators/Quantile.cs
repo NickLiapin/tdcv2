@@ -149,11 +149,11 @@ internal static class Quantile
 
     /// <summary><c>read="quantile"</c>: the file is a distribution, not a bag of values.</summary>
     internal static bool IsQuantile(IReadOnlyDictionary<string, string> attrs) =>
-        (attrs.GetValueOrDefault("read") ?? "").Trim() == "quantile";
+        (attrs.GetValueOrDefault("read") ?? "").Trimmed() == "quantile";
 
     /// <summary><c>sample="exact"</c>: cover the distribution evenly rather than draw from it.</summary>
     internal static bool IsExactSample(IReadOnlyDictionary<string, string> attrs) =>
-        (attrs.GetValueOrDefault("sample") ?? "").Trim() == "exact";
+        (attrs.GetValueOrDefault("sample") ?? "").Trimmed() == "exact";
 
     /// <summary><c>decimals=</c> when the config declared one, otherwise the source's own precision.</summary>
     /// <remarks>
@@ -163,7 +163,7 @@ internal static class Quantile
     /// </remarks>
     internal static int DecimalsFor(IReadOnlyDictionary<string, string> attrs, Source source)
     {
-        string raw = (attrs.GetValueOrDefault("decimals") ?? "").Trim();
+        string raw = (attrs.GetValueOrDefault("decimals") ?? "").Trimmed();
         return raw.Length == 0
             || !int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int d)
             ? source.Decimals

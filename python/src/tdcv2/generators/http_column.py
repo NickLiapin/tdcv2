@@ -24,6 +24,7 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
 
+from ..lib.text import trim
 from . import http as http_gen
 
 DEFAULT_BATCH = 10_000
@@ -287,7 +288,7 @@ def _parse_count(value: str | None, fallback: int) -> int:
     """A positive whole number from ``batch=``/``parallel=``, or the default."""
     if value is None:
         return fallback
-    text = value.strip()
+    text = trim(value)
     if not text.isdigit():
         return fallback
     n = int(text)
@@ -315,7 +316,7 @@ def input_windows(config, rows: int) -> dict[str, int]:
     """
     out: dict[str, int] = {}
     for g in _http_gens(config):
-        name = (g.attrs.get("in") or "").strip()
+        name = trim(g.attrs.get("in") or "")
         if name:
             window = batch_of(g.attrs) * (_parse_count(g.attrs.get("parallel"), 1) + 2)
             out[name] = max(out.get(name, 0), min(rows, window))
@@ -426,7 +427,7 @@ class HttpSession:
         # the reader wrote.
         secret_spec = attrs.get("secret")
         secret = None
-        if secret_spec and secret_spec.strip():
+        if secret_spec and trim(secret_spec):
             try:
                 secret = http_gen.resolve_secret(secret_spec, self._base_dir)
             except http_gen.SecretError as e:
@@ -435,7 +436,7 @@ class HttpSession:
         return ColumnSpec(
             sequence=sequence,
             src=attrs.get("src", ""),
-            in_name=in_name if in_name and in_name.strip() else None,
+            in_name=in_name if in_name and trim(in_name) else None,
             seed=http_gen.seed_for(self._env_seed, sequence),
             secret=secret,
             on_error=http_gen.parse_on_error(attrs.get("on_error")),

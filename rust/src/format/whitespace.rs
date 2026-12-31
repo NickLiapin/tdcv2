@@ -12,3 +12,14 @@ pub fn is_space(c: char) -> bool {
 pub fn trim(s: &str) -> &str {
     s.trim_matches(is_space)
 }
+
+/// [`trim`], written where the standard library's own would be.
+pub(crate) trait Trimmed {
+    fn trimmed(&self) -> &str;
+}
+
+impl Trimmed for str {
+    fn trimmed(&self) -> &str {
+        trim(self)
+    }
+}

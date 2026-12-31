@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using Tdcv2.Date;
 using Tdcv2.Expr;
 using Tdcv2.Generators;
@@ -31,12 +32,12 @@ internal sealed class Ordering
     {
         bool drawn = attrs.GetValueOrDefault("type") switch
         {
-            "date" => string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("of")),
+            "date" => Whitespace.IsBlank(attrs.GetValueOrDefault("of")),
             "template" => DateTemplates.Contains(attrs.GetValueOrDefault("value")),
             _ => false,
         };
         string format = attrs.GetValueOrDefault("format", "L");
-        if (!drawn || string.IsNullOrWhiteSpace(format))
+        if (!drawn || Whitespace.IsBlank(format))
         {
             return false;
         }
@@ -166,12 +167,11 @@ internal sealed class Ordering
         }
 
         string format = Text(attrs, "format");
-        string local = Text(attrs, "local");
+        string local = attrs.GetValueOrDefault("local") ?? envLocale;
         string sample;
         try
         {
-            sample = DateFormatter.Format(
-                Sample, format.Length == 0 ? "L" : format, local.Length == 0 ? envLocale : local);
+            sample = DateFormatter.Format(Sample, format.Length == 0 ? "L" : format, local);
         }
         catch (ArgumentException)
         {
@@ -193,7 +193,7 @@ internal sealed class Ordering
     }
 
     private static string Text(IReadOnlyDictionary<string, string> attrs, string name) =>
-        (attrs.GetValueOrDefault(name) ?? "").Trim();
+        (attrs.GetValueOrDefault(name) ?? "").Trimmed();
 
     /// <summary>
     /// What TDC344 says of one comparison: the first thing in it that has no order, or null.

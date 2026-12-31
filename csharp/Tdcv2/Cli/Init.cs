@@ -338,6 +338,6 @@ public static class Init
     {
         stdout.Write(prompt);
         stdout.Flush();
-        return Console.ReadLine()?.Trim() ?? "";
+        return Console.ReadLine()?.Trimmed() ?? "";
     }
 }

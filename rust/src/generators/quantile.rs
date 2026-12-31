@@ -23,6 +23,7 @@ use std::collections::BTreeMap;
 use crate::distribution::deck;
 use crate::distribution::even_deal::EvenDeal;
 use crate::engine::{EngineError, EngineResult};
+use crate::format::whitespace::Trimmed;
 use crate::numbers;
 use crate::prng::seekable;
 
@@ -153,12 +154,12 @@ pub fn exact_at(
 
 /// `read="quantile"`: the file is a distribution, not a bag of values.
 pub fn is_quantile(attrs: &BTreeMap<String, String>) -> bool {
-    attrs.get("read").map(|v| v.trim()) == Some("quantile")
+    attrs.get("read").map(|v| v.trimmed()) == Some("quantile")
 }
 
 /// `sample="exact"`: cover the distribution evenly rather than draw from it.
 pub fn is_exact_sample(attrs: &BTreeMap<String, String>) -> bool {
-    attrs.get("sample").map(|v| v.trim()) == Some("exact")
+    attrs.get("sample").map(|v| v.trimmed()) == Some("exact")
 }
 
 /// `decimals=` when the config declared one, otherwise the source's own precision.
@@ -167,7 +168,7 @@ pub fn is_exact_sample(attrs: &BTreeMap<String, String>) -> bool {
 /// count of orders. Rather than guess, the answer is printed with the same number of
 /// decimal places as the SOURCE.
 pub fn decimals_for(attrs: &BTreeMap<String, String>, source: &Source) -> usize {
-    match attrs.get("decimals").map(|v| v.trim()) {
+    match attrs.get("decimals").map(|v| v.trimmed()) {
         Some(raw) if !raw.is_empty() => raw.parse::<usize>().unwrap_or(source.decimals),
         _ => source.decimals,
     }

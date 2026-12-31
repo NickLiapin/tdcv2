@@ -147,12 +147,11 @@ final class Ordering {
       return null;
     }
     String format = Whitespace.trim(attrs.getOrDefault("format", ""));
-    String local = Whitespace.trim(attrs.getOrDefault("local", ""));
+    String local = attrs.getOrDefault("local", envLocale);
     String sample;
     try {
       sample =
-          DateFormatter.format(
-              SAMPLE, format.isEmpty() ? "L" : format, local.isEmpty() ? envLocale : local);
+          DateFormatter.format(SAMPLE, format.isEmpty() ? "L" : format, local);
     } catch (IllegalArgumentException unprintable) {
       return null; // a format nobody can print has a diagnostic of its own
     }

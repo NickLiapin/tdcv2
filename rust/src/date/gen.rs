@@ -16,6 +16,7 @@ use super::{
     subtract_utc_years, to_epoch_day, to_epoch_millis, PlainDateTime, MS_PER_DAY,
 };
 use crate::engine::{invalid, EngineResult};
+use crate::format::whitespace::Trimmed;
 use crate::generators::rand;
 use crate::prng::Sfc32;
 
@@ -184,7 +185,7 @@ fn build_plan(
         Some(own) => Some(own.clone()),
         None => locale.map(str::to_string),
     };
-    let value = attrs.get("value").map(|v| v.trim());
+    let value = attrs.get("value").map(|v| v.trimmed());
     let precision = attrs.get("precision").map(String::as_str);
 
     if value == Some("today") {
@@ -459,7 +460,14 @@ pub fn date_axis(
     let keep = calendar::parse_weekdays(attrs.get("weekdays").map(String::as_str));
     let plan = build_plan(attrs, locale, now_millis)?;
     format::check_format(&plan.format)?;
-    let no_day = || Some(attrs.get("weekdays").map_or("", |w| w.trim()).to_string());
+    let no_day = || {
+        Some(
+            attrs
+                .get("weekdays")
+                .map_or("", |w| w.trimmed())
+                .to_string(),
+        )
+    };
 
     if let Some(fixed) = plan.fixed {
         let kept = keep.is_none_or(|keep| keep[calendar::weekday_of(fixed)]);
@@ -522,8 +530,8 @@ pub fn date_axis(
         format: plan.format,
         locale: plan.locale,
         walk: Some((
-            attrs.get("from").map_or("", |f| f.trim()).to_string(),
-            match attrs.get("step").map_or("", |s| s.trim()) {
+            attrs.get("from").map_or("", |f| f.trimmed()).to_string(),
+            match attrs.get("step").map_or("", |s| s.trimmed()) {
                 "" => "1d".to_string(),
                 written => written.to_string(),
             },
@@ -585,7 +593,7 @@ fn age(raw: Option<&String>, fallback: i32, name: &str) -> EngineResult<i32> {
     let Some(raw) = raw else {
         return Ok(fallback);
     };
-    match raw.trim().parse::<i32>() {
+    match raw.trimmed().parse::<i32>() {
         Ok(value) if (0..=150).contains(&value) => Ok(value),
         _ => invalid(&format!(
             "date generator: {name} must be an integer from 0 to 150"

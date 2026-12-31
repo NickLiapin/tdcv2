@@ -332,7 +332,7 @@ internal static class DistinctShares
         }
 
         string name = spec.Name;
-        string rows = (spec.Parent ?? "").Trim();
+        string rows = (spec.Parent ?? "").Trimmed();
         if (spec.Gen is not null)
         {
             return Standing(OfGen(spec.Gen, name, rows, listed), UnderParent(rows));
@@ -351,7 +351,7 @@ internal static class DistinctShares
                 return Standing(OfGen(branches[0].Gen, stream, rows, listed), UnderParent(rows));
             }
 
-            string over = RowsNamed(rows, "if", condition.Trim());
+            string over = RowsNamed(rows, "if", condition.Trimmed());
             return Standing(
                 OfGen(branches[0].Gen, stream, over, listed),
                 Alone(rows, columns => IfBranchValues.Of(
@@ -536,7 +536,7 @@ internal static class DistinctShares
         return text.Length == 0 ? null : text;
     }
 
-    private static bool Repeats(Gen gen) => !string.IsNullOrWhiteSpace(gen.Attr("repeat"));
+    private static bool Repeats(Gen gen) => !Whitespace.IsBlank(gen.Attr("repeat"));
 
     /// <summary>
     /// The values and weights of a generator dealt from a deck that has shares to keep.

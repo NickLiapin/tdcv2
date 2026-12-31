@@ -155,7 +155,7 @@ public static class DateGen
     {
         string format = attrs.GetValueOrDefault("format", DefaultFormat);
         string? loc = attrs.TryGetValue("local", out string? own) ? own : locale;
-        string? value = attrs.GetValueOrDefault("value")?.Trim();
+        string? value = attrs.GetValueOrDefault("value")?.Trimmed();
 
         if (value == "today")
         {
@@ -335,7 +335,7 @@ public static class DateGen
             if (Size == 0)
             {
                 throw new InvalidOperationException(
-                    $"date walk: {NoDayKept((_attrs.GetValueOrDefault("weekdays") ?? "").Trim())}. "
+                    $"date walk: {NoDayKept((_attrs.GetValueOrDefault("weekdays") ?? "").Trimmed())}. "
                     + NoDayKeptHint);
             }
 
@@ -345,8 +345,8 @@ public static class DateGen
                 return value;
             }
 
-            string from = (_attrs.GetValueOrDefault("from") ?? string.Empty).Trim();
-            string step = (_attrs.GetValueOrDefault("step") ?? string.Empty).Trim();
+            string from = (_attrs.GetValueOrDefault("from") ?? string.Empty).Trimmed();
+            string step = (_attrs.GetValueOrDefault("step") ?? string.Empty).Trimmed();
             throw new InvalidOperationException(
                 $"date walk from=\"{from}\" step=\"{(step.Length == 0 ? "1d" : step)}\" runs out "
                 + "of the years 1 to 9999 before the last row, and a date prints with a four-digit "
@@ -507,7 +507,7 @@ public static class DateGen
             return fallback;
         }
 
-        if (!int.TryParse(raw.Trim(), out int value) || value < 0 || value > 150)
+        if (!int.TryParse(raw.Trimmed(), out int value) || value < 0 || value > 150)
         {
             throw new ArgumentException(
                 $"date generator: {name} must be an integer from 0 to 150");

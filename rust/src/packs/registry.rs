@@ -14,6 +14,7 @@
 use std::path::Path;
 
 use crate::archive::{sha256, zip};
+use crate::format::whitespace::Trimmed;
 use crate::json::{self, Value};
 use crate::packs::store::{self, InstalledBundle};
 
@@ -148,7 +149,7 @@ impl Registry {
                 archive.len()
             ));
         }
-        if !sha256::hex(&archive).eq_ignore_ascii_case(bundle.sha256.trim()) {
+        if !sha256::hex(&archive).eq_ignore_ascii_case(bundle.sha256.trimmed()) {
             return fail(format!(
                 "bundle \"{}\" failed its checksum — download corrupt or tampered; not installed",
                 bundle.id
@@ -339,7 +340,7 @@ fn curl(url: &str) -> Result<Vec<u8>, PackError> {
     // curl says what went wrong on stderr; the status alone is a number nobody
     // remembers. A 404 is common enough to name in the same words the file: path
     // uses, so the two read alike.
-    let said = String::from_utf8_lossy(&done.stderr).trim().to_string();
+    let said = String::from_utf8_lossy(&done.stderr).trimmed().to_string();
     if said.contains("404") {
         return fail(format!("not found: {url}"));
     }

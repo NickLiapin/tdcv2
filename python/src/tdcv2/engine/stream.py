@@ -48,7 +48,7 @@ from ..generators import repeat as repeat_gen
 from ..generators.date_offset import NO_DATE, Instant
 from ..lib import numbers
 from ..lib.one_at_a_time import OneAtATime
-from ..lib.text import split_list
+from ..lib.text import split_list, trim
 from ..model.config import Config, Gen, Group, HeldElement, Item, Line, SequenceSpec
 from ..packs import DataPacks
 from ..packs.dynamic_address import is_dynamic_template
@@ -525,11 +525,11 @@ class StreamEngine:
         """The reference ``spec`` makes to a run-wide pool, or ``None`` when it makes none."""
         if spec.gen is None or spec.gen.type != "pool":
             return None
-        pool_name = (spec.gen.attrs.get("value") or "").strip()
+        pool_name = trim(spec.gen.attrs.get("value") or "")
         table = self.pool_tables.get(pool_name)
         if table is None or table.count < 1:
             return None  # unknown pool — the validator reports it
-        expression = (spec.gen.attrs.get("filter") or "").strip()
+        expression = trim(spec.gen.attrs.get("filter") or "")
         equality = (
             None
             if not expression
@@ -635,7 +635,7 @@ class StreamEngine:
         ``parent=`` is asked the same way, row by row: outside the parent's rows the reference has
         no member and prints nothing.
         """
-        pool_name = (spec.gen.attrs.get("value") or "").strip()
+        pool_name = trim(spec.gen.attrs.get("value") or "")
         keep = self._parent_row_filter(spec) if spec.parent else None
         lived = self.row_pools.get(pool_name)
         if isinstance(lived, group_pool_mod.GroupPoolAccess):
@@ -699,7 +699,7 @@ class StreamEngine:
         member_of_group = group_pool_mod.group_member_at(
             name,
             pool_name,
-            (spec.gen.attrs.get("filter") or "").strip(),
+            trim(spec.gen.attrs.get("filter") or ""),
             access,
             self.config.seed,
             lambda n: n in self.columns,
@@ -1225,7 +1225,7 @@ class StreamEngine:
         # what lets this stay seekable and bounded however long the range is.
         if type_ == "date" and attrs.get("order") == "sequential":
             axis = date_gen.date_axis(
-                attrs, attrs.get("local") or self.config.locale, self.now_millis
+                attrs, attrs.get("local", self.config.locale), self.now_millis
             )
             cycle = attrs.get("cycle") != "false"
 
@@ -1319,7 +1319,7 @@ class StreamEngine:
         # path is handed a count of one and could not know how many rows there are.
         if type_ == "file" and quantile.is_quantile(attrs) and quantile.is_exact_sample(attrs):
             values = file_gen.load(attrs, self.base_dir, self.packs.data_roots)
-            src = quantile.source(values, (attrs.get("src") or "").strip())
+            src = quantile.source(values, trim(attrs.get("src") or ""))
             decimals = quantile.decimals_for(attrs, src)
 
             def swept(row: int) -> str | None:
@@ -1714,7 +1714,7 @@ class StreamEngine:
         if not self._pack_needs_whole_column(gen):
             return None
         address = gen.attrs.get("value", "")
-        locale = gen.attrs.get("local") or self.config.locale
+        locale = gen.attrs.get("local", self.config.locale)
         body = self.packs.load(address, locale).body
         assert body is not None
         if body.validate is not None:
@@ -1754,7 +1754,7 @@ class StreamEngine:
         if gen is None or gen.type != "template":
             return False
         address = gen.attrs.get("value", "")
-        locale = gen.attrs.get("local") or self.config.locale
+        locale = gen.attrs.get("local", self.config.locale)
         if not address:
             return False
         return self.packs.needs_whole_column(address, locale, self.config.locale)
@@ -1763,7 +1763,7 @@ class StreamEngine:
         """The value list of a PLAIN pack or a PLAIN file — no weights, no rows, no quantile."""
         if gen.type == "template":
             address = gen.attrs.get("value", "")
-            locale = gen.attrs.get("local") or self.config.locale
+            locale = gen.attrs.get("local", self.config.locale)
             if not address or not self.packs.exists(address, locale):
                 return None
             entry = self.packs.load(address, locale)
@@ -1773,8 +1773,8 @@ class StreamEngine:
         if (
             gen.type == "file"
             and weight_column is None
-            and not (gen.attrs.get("row") or "").strip()
-            and (gen.attrs.get("read") or "").strip() != "quantile"
+            and not trim(gen.attrs.get("row") or "")
+            and trim(gen.attrs.get("read") or "") != "quantile"
             and gen.attrs.get("order") != "sequential"
         ):
             try:
@@ -1788,7 +1788,7 @@ class StreamEngine:
         if gen.type != "template":
             return None
         address = gen.attrs.get("value", "")
-        locale = gen.attrs.get("local") or self.config.locale
+        locale = gen.attrs.get("local", self.config.locale)
         # A synthetic address (person.b_day and its kind) is resolved inside the generator and has
         # no pack file behind it, so asking the registry for it would throw rather than answer.
         if not address or not self.packs.exists(address, locale):
@@ -2149,7 +2149,7 @@ class StreamEngine:
         # produced the row's value. A branch that did not declare this name answers ``false``
         # — not empty — because the row IS covered and "no outlier" is the truth about it;
         # a row no branch matched gets None, masking the flag exactly like the value.
-        owners = [(m.flag_name or "").strip() for m in made]
+        owners = [trim(m.flag_name or "") for m in made]
         for flag_name in dict.fromkeys(owner for owner in owners if owner):
 
             def flag_column(row: int, flag_name: str = flag_name) -> str | None:
@@ -2810,9 +2810,9 @@ def _anomaly_flag_name(attrs: dict[str, str]) -> str | None:
 
 
 def _long_attr(raw: str | None, fallback: int) -> int:
-    if raw is None or not raw.strip():
+    if raw is None or not trim(raw):
         return fallback
-    return int(raw.strip())
+    return int(trim(raw))
 
 
 def _none_to_empty(value: str | None) -> str:
@@ -2822,7 +2822,7 @@ def _none_to_empty(value: str | None) -> str:
 def _trim_to_none(value: str | None) -> str | None:
     if value is None:
         return None
-    trimmed = value.strip()
+    trimmed = trim(value)
     return trimmed or None
 
 

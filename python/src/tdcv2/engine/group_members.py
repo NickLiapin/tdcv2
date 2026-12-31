@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from ..generators.date_offset import Instant
+from ..lib.text import trim
 from ..model.config import Gen, HeldElement, SequenceSpec
 from ..sequence import instants, list_items
 from ..sequence.composed import is_scalar_spec
@@ -258,7 +259,7 @@ def record_field(
 def _has_flag(gen: Gen) -> bool:
     """A cell with a flag column beside it stays: the flag says whether THIS draw was an
     anomaly."""
-    return bool((gen.attrs.get("anomaly_flag") or "").strip())
+    return bool(trim(gen.attrs.get("anomaly_flag") or ""))
 
 
 def uniq_cells(members: Sequence[GroupMember], rows: Sequence[int] | None = None) -> UniqCells:

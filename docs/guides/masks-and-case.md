@@ -508,7 +508,9 @@ the text are only there to make them visible:
 [  Boston   ]  ->  [Boston]
 ```
 
-Only the edges are touched — spaces inside the value are left alone. See
+Only the edges are touched — spaces inside the value are left alone. A tab, a line break, the
+no-break space that spreadsheets write and the byte-order mark at the head of a file count as
+spaces too, here and wherever TDC trims. See
 [`<trim>`](../compute/strings.md#reshaping).
 
 ### `group` — group digits from the right

@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System.Collections.Concurrent;
 using Tdcv2.Model;
 
@@ -212,7 +213,7 @@ internal static class GroupMembers
     /// <summary>
     /// A cell with a flag column beside it stays: the flag says whether THIS draw was an anomaly.
     /// </summary>
-    internal static bool HasFlag(Gen? gen) => !string.IsNullOrWhiteSpace(gen?.Attr("anomaly_flag"));
+    internal static bool HasFlag(Gen? gen) => !Whitespace.IsBlank(gen?.Attr("anomaly_flag"));
 
     /// <summary>
     /// The cells of a <c>&lt;uniq&gt;</c> group; <paramref name="rowOf"/> names the row of each place.

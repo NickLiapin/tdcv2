@@ -74,7 +74,7 @@ internal static class EnvProxy
         string h = host.ToLowerInvariant();
         foreach (string raw in list.Split(','))
         {
-            string entry = raw.Trim().ToLowerInvariant();
+            string entry = raw.Trimmed().ToLowerInvariant();
             if (entry == "*")
             {
                 return true;
@@ -126,5 +126,5 @@ internal static class EnvProxy
         return new HttpClient(handler) { Timeout = timeout };
     }
 
-    private static string Read(string name) => (Environment.GetEnvironmentVariable(name) ?? "").Trim();
+    private static string Read(string name) => (Environment.GetEnvironmentVariable(name) ?? "").Trimmed();
 }

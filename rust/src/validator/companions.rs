@@ -6,6 +6,7 @@
 //! not been written. They are refused with the attribute they wait for.
 
 use super::Attrs;
+use crate::format::whitespace::Trimmed;
 
 struct Companion {
     /// The one type the rule is about; every type when it is left out.
@@ -98,7 +99,7 @@ fn companion(name: &str) -> Option<Companion> {
 }
 
 fn text<'a>(attrs: &'a Attrs, name: &str) -> &'a str {
-    attrs.get(name).map_or("", |raw| raw.trim())
+    attrs.get(name).map_or("", |raw| raw.trimmed())
 }
 
 fn written(attrs: &Attrs, name: &str) -> bool {
@@ -123,7 +124,7 @@ fn is_drawn_date(attrs: &Attrs) -> bool {
 fn has_wave(attrs: &Attrs, name: &str) -> bool {
     text(attrs, name)
         .split(',')
-        .any(|entry| !matches!(entry.trim(), "" | "0"))
+        .any(|entry| !matches!(entry.trimmed(), "" | "0"))
 }
 
 /// Why nobody reads `name` on a `<gen>` of this type, message and hint, or `None` when somebody

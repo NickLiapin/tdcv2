@@ -32,7 +32,7 @@ internal static class JsonLists
                 continue;
             }
 
-            string each = Attributes(item.attr()).GetValueOrDefault("each", string.Empty).Trim();
+            string each = Attributes(item.attr()).GetValueOrDefault("each", string.Empty).Trimmed();
             if (each.Length > 0)
             {
                 result.Add(each);
@@ -70,7 +70,7 @@ internal static class JsonLists
                 continue;
             }
 
-            string poolName = Attributes(pool.attr()).GetValueOrDefault("name", string.Empty).Trim();
+            string poolName = Attributes(pool.attr()).GetValueOrDefault("name", string.Empty).Trimmed();
             if (poolName.Length == 0)
             {
                 continue;
@@ -106,7 +106,7 @@ internal static class JsonLists
         foreach (Match m in InterpRef.Matches(text))
         {
             string[] pieces = m.Groups[1].Value.Split('|');
-            string name = pieces[0].Trim();
+            string name = pieces[0].Trimmed();
             if (!lists.TryGetValue(name, out string? separator) || walked.Contains(name))
             {
                 continue;
@@ -115,12 +115,12 @@ internal static class JsonLists
             foreach (string piece in pieces.Skip(1))
             {
                 int colon = piece.IndexOf(':', StringComparison.Ordinal);
-                if ((colon < 0 ? piece : piece[..colon]).Trim() != "json")
+                if ((colon < 0 ? piece : piece[..colon]).Trimmed() != "json")
                 {
                     continue;
                 }
 
-                string? arg = colon < 0 ? null : piece[(colon + 1)..].Trim();
+                string? arg = colon < 0 ? null : piece[(colon + 1)..].Trimmed();
 
                 // `json:` with nothing after it is TDC273's to report, and one complaint is enough.
                 if (arg is { Length: 0 })
@@ -128,7 +128,7 @@ internal static class JsonLists
                     continue;
                 }
 
-                string want = separator.Trim();
+                string want = separator.Trimmed();
                 if (arg == want)
                 {
                     continue;
@@ -153,7 +153,7 @@ internal static class JsonLists
     /// reference, so a list joined with any of those cannot be named after the colon.
     /// </remarks>
     private static bool Writable(string separator) =>
-        separator.Trim().Length > 0 && !separator.Contains('|') && !separator.Contains('}');
+        separator.Trimmed().Length > 0 && !separator.Contains('|') && !separator.Contains('}');
 
     private static Dictionary<string, string> ListsOf(
         List<TDCParser.OpenCloseElementContext> sequences,
@@ -162,7 +162,7 @@ internal static class JsonLists
         var own = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (TDCParser.OpenCloseElementContext seq in sequences)
         {
-            string name = Attributes(seq.attr()).GetValueOrDefault("name", string.Empty).Trim();
+            string name = Attributes(seq.attr()).GetValueOrDefault("name", string.Empty).Trimmed();
             var gens = new List<IReadOnlyDictionary<string, string>>();
             foreach (TDCParser.ElementContext child in Elements(seq))
             {
@@ -182,13 +182,13 @@ internal static class JsonLists
             }
 
             IReadOnlyDictionary<string, string> gen = gens[0];
-            if (gen.GetValueOrDefault("repeat", string.Empty).Trim().Length > 0)
+            if (gen.GetValueOrDefault("repeat", string.Empty).Trimmed().Length > 0)
             {
                 own[name] = gen.GetValueOrDefault("separator", Repeat.DefaultSeparator);
             }
             else if (gen.GetValueOrDefault("type") == "pool"
                 && poolLists.TryGetValue(
-                    gen.GetValueOrDefault("value", string.Empty).Trim(),
+                    gen.GetValueOrDefault("value", string.Empty).Trimmed(),
                     out Dictionary<string, string>? other))
             {
                 // A record drawn from another pool carries that pool's lists one level down.

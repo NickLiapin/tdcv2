@@ -13,6 +13,7 @@
 use std::collections::BTreeMap;
 
 use crate::expr::match_key::match_key;
+use crate::format::whitespace::Trimmed;
 use crate::generators::date_offset::Instant;
 use crate::prng::seekable;
 use crate::sequence::list_items::Cuts;
@@ -87,8 +88,8 @@ pub fn parse_equality_filter(
     if parts.len() != 2 {
         return None;
     }
-    let left = parts[0].trim();
-    let right = parts[1].trim();
+    let left = parts[0].trimmed();
+    let right = parts[1].trimmed();
     // A dotted name is a name too. `Doctors.clinic` is the qualified spelling
     // TDC232 tells the author to reach for when a name is both a field and a
     // column — and it used to fall off this fast path and scan every member:

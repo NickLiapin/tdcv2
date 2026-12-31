@@ -16,11 +16,12 @@ use std::collections::BTreeMap;
 use super::accumulate;
 use crate::engine::{EngineError, EngineResult};
 use crate::expr::evaluate::{as_value, Scope, V};
+use crate::format::whitespace::Trimmed;
 use crate::numbers;
 
 /// `expr=`, which a formula cannot do without.
 pub fn expression_of(attrs: &BTreeMap<String, String>) -> EngineResult<String> {
-    let source = attrs.get("expr").map(|s| s.trim()).unwrap_or_default();
+    let source = attrs.get("expr").map(|s| s.trimmed()).unwrap_or_default();
     if source.is_empty() {
         return Err(EngineError::Invalid(
             "<gen type=\"formula\"> needs expr=\"…\"".to_string(),
@@ -31,7 +32,10 @@ pub fn expression_of(attrs: &BTreeMap<String, String>) -> EngineResult<String> {
 
 /// `decimals=` when the config declared one, else the value is printed whole.
 pub fn decimals_of(attrs: &BTreeMap<String, String>) -> EngineResult<Option<usize>> {
-    let raw = attrs.get("decimals").map(|s| s.trim()).unwrap_or_default();
+    let raw = attrs
+        .get("decimals")
+        .map(|s| s.trimmed())
+        .unwrap_or_default();
     if raw.is_empty() {
         return Ok(None);
     }

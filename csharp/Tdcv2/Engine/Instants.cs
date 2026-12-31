@@ -127,7 +127,7 @@ internal static class Instants
         var fields = new HashSet<string>(StringComparer.Ordinal);
         foreach (SequenceSpec spec in specs)
         {
-            if (spec.Gen is not { Type: "pool" } gen || (gen.Attr("value") ?? "").Trim() != pool)
+            if (spec.Gen is not { Type: "pool" } gen || (gen.Attr("value") ?? "").Trimmed() != pool)
             {
                 continue;
             }

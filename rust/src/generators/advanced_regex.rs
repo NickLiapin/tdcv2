@@ -25,6 +25,7 @@ use super::rand;
 use super::regex::{self, distinct, inverse, printable_ascii, MAX_GROUP_NESTING, SPACES};
 use crate::distribution::deck::{self, Deck};
 use crate::engine::{invalid, EngineResult};
+use crate::format::whitespace::Trimmed;
 use crate::memo::TextMemo;
 use crate::numbers;
 use crate::prng::seekable;
@@ -1151,7 +1152,7 @@ impl Parser {
                  every other row"
             ));
         };
-        let name = raw[..split].trim().to_string();
+        let name = raw[..split].trimmed().to_string();
         let Some(&capture) = self.group_names.get(&name) else {
             // Declared LATER is the same as not declared at all here: the pattern
             // is generated left to right, so a group further along has produced

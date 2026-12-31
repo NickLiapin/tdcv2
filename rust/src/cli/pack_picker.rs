@@ -28,6 +28,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 
+use crate::format::whitespace::Trimmed;
 use crate::human_bytes::human_bytes;
 use crate::packs::registry::Bundle;
 
@@ -905,7 +906,7 @@ impl<'a> Picker<'a> {
                 items
             }
             "search" => {
-                let q = self.query.trim().to_lowercase();
+                let q = self.query.trimmed().to_lowercase();
                 if q.is_empty() {
                     return Vec::new();
                 }
@@ -1292,8 +1293,8 @@ impl Stty {
     }
 
     fn restore(saved: &str) {
-        if !saved.trim().is_empty() {
-            Stty::run(&[saved.trim()]);
+        if !saved.trimmed().is_empty() {
+            Stty::run(&[saved.trimmed()]);
         }
     }
 

@@ -407,6 +407,21 @@ of an object`, on the in-memory engine. It prints what the other four print.
 - **`header="maybe"` on a plain list passed `check` and stopped the run**
   ([#146](https://github.com/NickLiapin/tdcv2/issues/146)). It is `TDC289` now, with its line, on a
   list and on a column alike.
+- **Python, C# and Rust took other characters for spaces than TypeScript and Java**
+  ([#147](https://github.com/NickLiapin/tdcv2/issues/147)). `${{V | json:;}}` cut the characters
+  U+001F and U+0085 off the ends of an element in Python and U+0085 in C#, and an attribute with a
+  byte-order mark or one of these beside a number, a date or a share ran in some languages and was
+  refused in others. All five have one set now: the space, the tab, the line breaks, every Unicode
+  space, the no-break one among them, and the byte-order mark.
+- **A locale with spaces around it passed `check` and was not found by the run**
+  ([#147](https://github.com/NickLiapin/tdcv2/issues/147)). With `local=" de "` on `<env>` dates were
+  printed in English without a word, and a template stopped the run. `check` reads `local=` as the run
+  does now: `TDC217` on a template, a `TDC272` warning on a date, and the same for an empty `local=""`.
+- **Rust accepted `<switch on=" G ">`** ([#147](https://github.com/NickLiapin/tdcv2/issues/147)) and
+  gave every row its `<default>`. It is `TDC134`, as in the other four.
+- **`<int v=" 5 "/>` in a `<compute>` passed `check` and stopped the run** everywhere but in Python
+  ([#147](https://github.com/NickLiapin/tdcv2/issues/147)). It is 5, as `<list v="5, 6"/>` is a list
+  of two.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

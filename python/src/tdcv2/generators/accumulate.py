@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import re
 
+from ..lib.text import trim
+
 #: What a running accumulation can do. Each keeps a value that only ever moves one way.
 OPS = ("sum", "min", "max")
 
@@ -44,13 +46,13 @@ def read(attrs: dict[str, str]) -> str | None:
     refused a misspelled op (TDC238), so raising here would only turn a reported problem
     into a crash.
     """
-    raw = (attrs.get("accumulate") or "").strip()
+    raw = trim(attrs.get("accumulate") or "")
     return raw if raw in OPS else None
 
 
 def parse(attrs: dict[str, str]) -> str | None:
     """The same, but strict — the validator's copy, which turns a bad op into a diagnostic."""
-    raw = (attrs.get("accumulate") or "").strip()
+    raw = trim(attrs.get("accumulate") or "")
     if raw == "":
         return None
     if raw not in OPS:
@@ -60,7 +62,7 @@ def parse(attrs: dict[str, str]) -> str | None:
 
 def is_number_text(text: str) -> bool:
     """Is this text a number that can be accumulated? ``stat`` asks the same, so the two agree."""
-    return _NUMBER.fullmatch(text.strip()) is not None
+    return _NUMBER.fullmatch(trim(text)) is not None
 
 
 def _parse_fixed(text: str) -> tuple[int, int]:
@@ -70,7 +72,7 @@ def _parse_fixed(text: str) -> tuple[int, int]:
     treating ``abc`` as zero would hand back a column that adds up to something and means
     nothing.
     """
-    read = _NUMBER.fullmatch(text.strip())
+    read = _NUMBER.fullmatch(trim(text))
     if read is None:
         raise AccumulateError(
             f'accumulate=: "{text}" is not a number, so there is nothing to accumulate. '
@@ -167,7 +169,7 @@ def apply(parts: list[str], op: str) -> list[str]:
     scale = 0
     numbers: list[tuple[int, int] | None] = []
     for part in parts:
-        if part.strip() == "":
+        if trim(part) == "":
             numbers.append(None)
             continue
         number = _parse_fixed(part)

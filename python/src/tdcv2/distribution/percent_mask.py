@@ -11,6 +11,7 @@ from __future__ import annotations
 from enum import Enum
 
 from ..lib import numbers
+from ..lib.text import trim
 
 _TOLERANCE = 0.0001
 
@@ -106,7 +107,7 @@ def normalize_parts(mask: str, value_count: int) -> list[str]:
     On the right, or on the left when it starts with a comma. Shared by the share arithmetic and
     by a deck's integer weights (``deck.mask_weights``), so both read the same mask the same way.
     """
-    parts = [s.strip() for s in mask.split(",")]
+    parts = [trim(s) for s in mask.split(",")]
     if len(parts) > value_count:
         raise MaskError(
             f"percent has {len(parts)} entries but value has {value_count}", Kind.LENGTH
@@ -116,7 +117,7 @@ def normalize_parts(mask: str, value_count: int) -> list[str]:
     if missing == 0:
         return parts
 
-    if mask.lstrip().startswith(","):
+    if trim(mask).startswith(","):
         # A leading comma means the first entry is anchored and the padding follows it.
         return [parts[0], *([""] * missing), *parts[1:]]
     return [*parts, *([""] * missing)]

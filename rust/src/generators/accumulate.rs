@@ -18,6 +18,7 @@
 //! the winning element's own text is returned unchanged. A value that arrived as `007`
 //! stays `007`.
 
+use crate::format::whitespace::Trimmed;
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
@@ -30,13 +31,13 @@ pub const OPS: [&str; 3] = ["sum", "min", "max"];
 /// refused a misspelled op (TDC238), so failing here would only turn a reported problem
 /// into a crash.
 pub fn read(attrs: &BTreeMap<String, String>) -> Option<String> {
-    let raw = attrs.get("accumulate").map(|s| s.trim()).unwrap_or("");
+    let raw = attrs.get("accumulate").map(|s| s.trimmed()).unwrap_or("");
     OPS.contains(&raw).then(|| raw.to_string())
 }
 
 /// The same, but strict — the validator's copy, which turns a bad op into a diagnostic.
 pub fn parse(attrs: &BTreeMap<String, String>) -> Result<Option<String>, String> {
-    let raw = attrs.get("accumulate").map(|s| s.trim()).unwrap_or("");
+    let raw = attrs.get("accumulate").map(|s| s.trimmed()).unwrap_or("");
     if raw.is_empty() {
         return Ok(None);
     }
@@ -61,7 +62,7 @@ struct NumberText<'a> {
 
 fn number_text(text: &str) -> Option<NumberText<'_>> {
     let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
-    let trimmed = text.trim();
+    let trimmed = text.trimmed();
     let (mantissa, exponent) = match trimmed.split_once(['e', 'E']) {
         None => (trimmed, 0),
         Some((mantissa, power)) => {
@@ -338,7 +339,7 @@ pub fn apply(parts: &[String], op: &str) -> Result<Vec<String>, String> {
     let mut scale = 0;
     let mut numbers: Vec<Option<Fixed>> = Vec::with_capacity(parts.len());
     for part in parts {
-        if part.trim().is_empty() {
+        if part.trimmed().is_empty() {
             numbers.push(None);
             continue;
         }

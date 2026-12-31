@@ -22,6 +22,7 @@ use std::sync::Arc;
 use crate::distribution::deck::{self, Deck};
 use crate::distribution::tally::Tally;
 use crate::engine::{invalid, EngineError, EngineResult};
+use crate::format::whitespace::{self, Trimmed};
 use crate::numbers;
 
 /// A ceiling, so one careless attribute cannot make a run a thousand times slower.
@@ -61,13 +62,13 @@ pub fn parse(attrs: &BTreeMap<String, String>) -> EngineResult<Option<Spec>> {
     let Some(raw) = attrs.get("repeat") else {
         return Ok(None);
     };
-    if raw.trim().is_empty() {
+    if raw.trimmed().is_empty() {
         return Ok(None);
     }
 
-    let text = raw.trim();
+    let text = raw.trimmed();
     let (min_text, max_text) = match text.find("..") {
-        Some(dots) => (text[..dots].trim(), text[dots + 2..].trim()),
+        Some(dots) => (text[..dots].trimmed(), text[dots + 2..].trimmed()),
         None => (text, text),
     };
 
@@ -109,12 +110,12 @@ pub fn parse(attrs: &BTreeMap<String, String>) -> EngineResult<Option<Spec>> {
 /// shape in mind, and guessing which of the six they forgot is the silent repair this
 /// project spends its time removing. The sum rule is `percent=`'s, deliberately.
 pub fn parse_lengths(raw: Option<&str>, min: i32, max: i32) -> EngineResult<Option<Vec<f64>>> {
-    let Some(text) = raw.map(str::trim).filter(|t| !t.is_empty()) else {
+    let Some(text) = raw.map(whitespace::trim).filter(|t| !t.is_empty()) else {
         return Ok(None);
     };
     let parts: Vec<&str> = text
         .split(',')
-        .map(str::trim)
+        .map(whitespace::trim)
         .filter(|p| !p.is_empty())
         .collect();
     let groups = (max - min + 1).max(1) as usize;
@@ -343,7 +344,7 @@ fn whole(text: &str, raw: &str, label: &str) -> EngineResult<i32> {
 
 /// `distinct="true"`. Anything but the two words is refused by the validator.
 pub fn read_distinct(attrs: &BTreeMap<String, String>) -> bool {
-    attrs.get("distinct").map(|v| v.trim()) == Some("true")
+    attrs.get("distinct").map(|v| v.trimmed()) == Some("true")
 }
 
 /// Draw `keep` DIFFERENT values from a weighted list, one uniform per pick.

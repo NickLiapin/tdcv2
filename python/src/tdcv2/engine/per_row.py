@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 from ..distribution import deck
 from ..generators import advanced_regex
 from ..generators import file as file_gen
-from ..lib.text import split_list
+from ..lib.text import split_list, trim
 from ..prng import permute
 from ..prng.prng import Sfc32
 
@@ -152,7 +152,7 @@ def weighted_template_pack(gen: Gen, run: _Run) -> tuple[list[str], list[int]] |
     if gen.type != "template":
         return None
     address = gen.attrs.get("value", "")
-    locale = gen.attrs.get("local") or run.config.locale
+    locale = gen.attrs.get("local", run.config.locale)
     if not address or not run.packs.exists(address, locale):
         return None
     entry = run.packs.load(address, locale)
@@ -187,7 +187,7 @@ def per_row_buildable(gen: Gen, count: int, run: _Run) -> bool:
     # `sample="exact"` on a quantile read is a PLAN too: every row takes its own point on the
     # sorted sample, and which point follows from a scatter over the whole column. Built a row at
     # a time it would see a count of one and hand every row the median.
-    if (attrs.get("sample") or "").strip() == "exact":
+    if trim(attrs.get("sample") or "") == "exact":
         return False
     if weighted_template_pack(gen, run) is not None:
         return False
@@ -205,7 +205,7 @@ def per_row_buildable(gen: Gen, count: int, run: _Run) -> bool:
     # A PLAIN file list, same reason — its weighted cousin is excluded by `weight=` above, a
     # `row=`-linked read below, and a quantile read stays per-row: it is a distribution, not
     # a bag, and the streaming engine expects it to arrive a row at a time.
-    if gen.type == "file" and (attrs.get("read") or "").strip() != "quantile":
+    if gen.type == "file" and trim(attrs.get("read") or "") != "quantile":
         return False
     # A weighted choice inside an advanced_regex — `(?%{RU:70|US:20|DE:10})` — is a quota over
     # the column like any other share. Decided one row at a time it awards every row to the
@@ -214,7 +214,7 @@ def per_row_buildable(gen: Gen, count: int, run: _Run) -> bool:
         return False
     # `row=` links several columns to ONE row of a file. That choice belongs to the row as a
     # whole, not to any single column reading from it.
-    if (attrs.get("row") or "").strip():
+    if trim(attrs.get("row") or ""):
         return False
     # `percent=` on ANY type, not just text: a number can apportion its LENGTH groups the same
     # exact way (`length="2,10-12" percent="85,15"`).
@@ -228,7 +228,7 @@ def per_row_buildable(gen: Gen, count: int, run: _Run) -> bool:
 def _plain_pack_values(gen: Gen, run: _Run) -> list[str] | None:
     """The value list of a PLAIN pack — no weights, no generator body — or ``None``."""
     address = gen.attrs.get("value", "")
-    locale = gen.attrs.get("local") or run.config.locale
+    locale = gen.attrs.get("local", run.config.locale)
     if not address or not run.packs.exists(address, locale):
         return None
     entry = run.packs.load(address, locale)
@@ -245,8 +245,8 @@ def _plain_list_values(gen: Gen, run: _Run) -> list[str] | None:
     if (
         gen.type == "file"
         and attrs.get("weight") is None
-        and not (attrs.get("row") or "").strip()
-        and (attrs.get("read") or "").strip() != "quantile"
+        and not trim(attrs.get("row") or "")
+        and trim(attrs.get("read") or "") != "quantile"
         and attrs.get("order") != "sequential"
     ):
         try:
@@ -260,7 +260,7 @@ def _plain_list_values(gen: Gen, run: _Run) -> list[str] | None:
 
 def _pack_needs_whole_column(gen: Gen, run: _Run) -> bool:
     address = gen.attrs.get("value", "")
-    locale = gen.attrs.get("local") or run.config.locale
+    locale = gen.attrs.get("local", run.config.locale)
     return address != "" and run.packs.needs_whole_column(address, locale, run.config.locale)
 
 
@@ -277,7 +277,7 @@ def listed_values(gen: Gen, run: _Run) -> tuple[list[str], Sequence[int]] | None
         return None
     if attrs.get("weight") is not None:
         # `row=` links whole rows of the file; the choice is not this column's.
-        if (attrs.get("row") or "").strip():
+        if trim(attrs.get("row") or ""):
             return None
         weighted = file_gen.load_weighted(attrs, run.base_dir, run.packs.data_roots)
         return (weighted.values, weighted.weights) if weighted is not None else None

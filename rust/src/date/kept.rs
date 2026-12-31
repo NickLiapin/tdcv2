@@ -7,13 +7,14 @@
 //! have one of their own, so the answer travels with the date.
 
 use super::{format, from_epoch_millis, to_epoch_millis, PlainDateTime};
+use crate::format::whitespace;
 
 /// `printed_parts` answers 0 to 7. The years 1 to 9999 in milliseconds leave room for it.
 const PARTS: i64 = 8;
 
 /// How much of a date a cell with this `format=` prints; without one it is `L`.
 pub fn parts_of(pattern: Option<&str>) -> usize {
-    match pattern.map(str::trim) {
+    match pattern.map(whitespace::trim) {
         None | Some("") => format::printed_parts("L"),
         Some(pattern) => format::printed_parts(pattern),
     }

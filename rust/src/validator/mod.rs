@@ -31,6 +31,7 @@ pub use run_agrees::named_engine_refuses;
 use run_agrees::{laid_out_on_disk, position_names, quoted_text, why_held};
 
 use crate::expr::match_key::match_key;
+use crate::format::whitespace::{self, Trimmed};
 use crate::model::RowPoolCount;
 use crate::sequence::pool;
 use crate::sequence::row_pool;
@@ -452,7 +453,7 @@ fn is_row_pool_node(node: &Element) -> bool {
 
 /// True for a `<pool>` shared by a group of rows rather than built per row.
 fn is_group_pool_node(node: &Element) -> bool {
-    let per = node.attr_value("per").unwrap_or("").trim();
+    let per = node.attr_value("per").unwrap_or("").trimmed();
     node.attr("renew").is_some() || (!per.is_empty() && per != "row")
 }
 
@@ -468,7 +469,7 @@ fn visible_row_columns(pool: &Element, declared: &[String]) -> Vec<String> {
 
 /// The column a `per="Day"` pool shares its table by; `None` for `per="row"` and `renew=`.
 fn group_column(pool: &Element) -> Option<&str> {
-    let per = pool.attr_value("per").unwrap_or("").trim();
+    let per = pool.attr_value("per").unwrap_or("").trimmed();
     (pool.attr("renew").is_none() && !per.is_empty() && per != "row").then_some(per)
 }
 
@@ -489,14 +490,14 @@ fn half_printed_date<'a>(env: &'a Element, name: &str) -> Option<&'a str> {
     let sequence = env.children.iter().find(|child| {
         child.kind == Kind::OpenClose
             && child.name == "sequence"
-            && child.attr_value("name").map(str::trim) == Some(name)
+            && child.attr_value("name").map(whitespace::trim) == Some(name)
     })?;
     // A value put together from several parts is text, and is read as text.
     let gens = gens_within(sequence);
     let [gen] = gens.as_slice() else {
         return None;
     };
-    let format = gen.attr_value("format").unwrap_or("").trim();
+    let format = gen.attr_value("format").unwrap_or("").trimmed();
     let half = gen.attr_value("type") == Some("date")
         && !format.is_empty()
         && date::format::printed_parts(format) == 0;
@@ -582,7 +583,7 @@ fn candidates_max(names: &[&str], most: usize) -> String {
 /// at `${{Total|mask:x}}`, which answers `mask=` and is no answer to someone asking for a list.
 fn repeat_note(gen_type: &str, value: Option<&str>, measures_from: bool) -> String {
     if gen_type == "pool" {
-        let pool = match value.map_or("", str::trim) {
+        let pool = match value.map_or("", whitespace::trim) {
             "" => "Products",
             named => named,
         };
@@ -1105,7 +1106,7 @@ impl Validator {
         // Any dot-separated numeric version: "0.1", "0.1.0", "1.2.3". Insisting
         // on exactly two parts would reject the version this runtime itself
         // declares.
-        if !is_version_text(raw.trim()) {
+        if !is_version_text(raw.trimmed()) {
             self.error(
                 "TDC004",
                 format!("invalid TDC document version \"{raw}\""),
@@ -1136,7 +1137,7 @@ impl Validator {
         let Some(raw) = tdc.attr_value("regex_max_length").map(str::to_string) else {
             return;
         };
-        if raw.trim().parse::<i32>().is_ok_and(|v| v > 0) {
+        if raw.trimmed().parse::<i32>().is_ok_and(|v| v > 0) {
             return;
         }
         self.error(
@@ -1166,7 +1167,7 @@ impl Validator {
         const WARN_ROWS: i64 = 100_000;
         if open
             .attr_value("uniq")
-            .map(str::trim)
+            .map(whitespace::trim)
             .map(str::to_lowercase)
             .as_deref()
             != Some("true")
@@ -1258,7 +1259,7 @@ impl Validator {
             .attr_value("value")
             .unwrap_or("")
             .split(',')
-            .map(str::trim)
+            .map(whitespace::trim)
             .filter(|v| !v.is_empty())
             .collect();
         let Some(mask) = gen.attr_value("percent") else {
@@ -1299,7 +1300,7 @@ impl Validator {
             // `is="US|CA"` matches either, so the branch takes both their shares.
             let mut fraction = 0.0;
             let mut known = true;
-            for key in is.split('|').map(str::trim) {
+            for key in is.split('|').map(whitespace::trim) {
                 match table.get(key) {
                     Some(share) => fraction += share,
                     None => known = false,
@@ -1321,7 +1322,7 @@ impl Validator {
         parent: Option<&str>,
         shares: &BTreeMap<String, BTreeMap<String, f64>>,
     ) -> Option<f64> {
-        let Some(parent) = parent.map(str::trim).filter(|p| !p.is_empty()) else {
+        let Some(parent) = parent.map(whitespace::trim).filter(|p| !p.is_empty()) else {
             return Some(self.env_count as f64);
         };
         let at = parent.find('.')?;
@@ -1343,7 +1344,7 @@ impl Validator {
         // `repeat=` plans the quota over ELEMENTS, not rows: three per row over
         // four rows is twelve draws, and `repeat="1..3"` does not even fix how
         // many. Rows is the wrong denominator here, so say nothing.
-        if !el.attr_value("repeat").unwrap_or("").trim().is_empty() {
+        if !el.attr_value("repeat").unwrap_or("").trimmed().is_empty() {
             return;
         }
         let Some(percents) = safe_expand(mask, branches) else {
@@ -1384,8 +1385,9 @@ impl Validator {
     }
 
     fn check_env(&mut self, env: &Element) {
-        if let Some(local) = env.attr_value("local").map(str::trim) {
-            if !local.is_empty() && !self.locale_overridden {
+        // As written, because the run looks for ` de ` too.
+        if let Some(local) = env.attr_value("local") {
+            if !self.locale_overridden {
                 self.locale = local.to_string();
             }
         }
@@ -1585,7 +1587,7 @@ impl Validator {
             let open = declaration.element;
             let name = open.attr_value("name").map(str::to_string);
             // As it is written, spaces and all: the run looks for exactly that.
-            let named = name.as_deref().filter(|n| !n.trim().is_empty());
+            let named = name.as_deref().filter(|n| !n.trimmed().is_empty());
 
             // A pool's members are its own columns, so one may share a name with a column of the
             // run; only another member of the same pool is a duplicate. Asked first, as the
@@ -1829,7 +1831,7 @@ impl Validator {
                 for key in ["flag", "anomaly_flag"] {
                     if let Some(extra) = open
                         .attr_value(key)
-                        .filter(|v| !v.trim().is_empty())
+                        .filter(|v| !v.trimmed().is_empty())
                         .map(str::to_string)
                     {
                         // A <mix>'s flag is a sequence in its own right, as in the
@@ -1956,8 +1958,13 @@ impl Validator {
         for child in &node.children {
             if child.name == "gen" {
                 if child.attr_value("type") == Some("pool") {
-                    self.pools_read
-                        .insert(child.attr_value("value").unwrap_or("").trim().to_string());
+                    self.pools_read.insert(
+                        child
+                            .attr_value("value")
+                            .unwrap_or("")
+                            .trimmed()
+                            .to_string(),
+                    );
                 }
                 continue;
             }
@@ -1977,7 +1984,7 @@ impl Validator {
     /// the reference points at a new pool and the old one sits there looking
     /// deliberate.
     fn check_pool_is_read(&mut self, pool: &Element) {
-        let Some(name) = pool.attr_value("name").filter(|n| !n.trim().is_empty()) else {
+        let Some(name) = pool.attr_value("name").filter(|n| !n.trimmed().is_empty()) else {
             return;
         };
         if self.pools_read.contains(name) {
@@ -2004,7 +2011,7 @@ impl Validator {
             if !is_row_pool_node(child) {
                 continue;
             }
-            let name = child.attr_value("name").unwrap_or("").trim().to_string();
+            let name = child.attr_value("name").unwrap_or("").trimmed().to_string();
             if name.is_empty() {
                 continue;
             }
@@ -2025,7 +2032,8 @@ impl Validator {
         let pool_name = pool.attr_value("name").unwrap_or("").to_string();
         let row_columns = visible_row_columns(pool, declared);
         if group_column(pool).is_none() {
-            self.row_reading_pools.insert(pool_name.trim().to_string());
+            self.row_reading_pools
+                .insert(pool_name.trimmed().to_string());
         }
         // A renew= condition decides which table a row gets, so it may read only what is built
         // before the pool — the rule `<gen if=>` follows, with the same code for a name below.
@@ -2033,7 +2041,7 @@ impl Validator {
         // condition's.
         if let Some(condition) = pool
             .attr_value("renew")
-            .map(str::trim)
+            .map(whitespace::trim)
             .filter(|c| !c.is_empty())
         {
             self.expr_scope = None;
@@ -2046,7 +2054,11 @@ impl Validator {
         // expression and the row's column in the reader's head. Refused rather than resolved by
         // a precedence rule nobody reads.
         for member in pool_member_nodes(pool) {
-            let field = member.attr_value("name").unwrap_or("").trim().to_string();
+            let field = member
+                .attr_value("name")
+                .unwrap_or("")
+                .trimmed()
+                .to_string();
             if field.is_empty() || !row_columns.contains(&field) {
                 continue;
             }
@@ -2080,7 +2092,7 @@ impl Validator {
         };
         for gen in pool_member_nodes(pool).into_iter().flat_map(gens_within) {
             if gen.attr_value("type") != Some("date")
-                || gen.attr_value("of").map(str::trim) != Some(per)
+                || gen.attr_value("of").map(whitespace::trim) != Some(per)
             {
                 continue;
             }
@@ -2135,7 +2147,7 @@ impl Validator {
             );
             return;
         }
-        if renew.is_some_and(|r| r.trim().is_empty()) {
+        if renew.is_some_and(|r| r.trimmed().is_empty()) {
             self.error(
                 "TDC323",
                 "renew= has no condition".to_string(),
@@ -2145,7 +2157,7 @@ impl Validator {
             );
             return;
         }
-        let key = per.unwrap_or("").trim().to_string();
+        let key = per.unwrap_or("").trimmed().to_string();
         if per.is_some() && key != "row" && !row_columns.contains(&key) {
             let message = if key.is_empty() || !row_pool::plain_name(&key) {
                 format!("per=\"{key}\" is not how long a pool can live")
@@ -2212,7 +2224,7 @@ impl Validator {
     /// Those names are declared as the run's own, which is how a later per-row pool sees them.
     fn close_row_pool(&mut self, pool: &Element) {
         self.row_columns = None;
-        let name = pool.attr_value("name").unwrap_or("").trim().to_string();
+        let name = pool.attr_value("name").unwrap_or("").trimmed().to_string();
         let Some(info) = self.row_pools.get(&name) else {
             return;
         };
@@ -2244,7 +2256,7 @@ impl Validator {
             return;
         }
         for body in interpolations(text) {
-            let reference = body.split('|').next().unwrap_or("").trim().to_string();
+            let reference = body.split('|').next().unwrap_or("").trimmed().to_string();
             let Some((pool, field)) = reference.split_once('.') else {
                 continue;
             };
@@ -2638,7 +2650,7 @@ impl Validator {
     /// the construct — and a tag a pool does not hold is reported where it stands
     /// among them (`stray_in_pool`).
     fn check_pool(&mut self, node: &Element) {
-        let name = node.attr_value("name").map(|s| s.trim()).unwrap_or("");
+        let name = node.attr_value("name").map(|s| s.trimmed()).unwrap_or("");
         if name.is_empty() {
             self.error(
                 "TDC222",
@@ -2648,7 +2660,7 @@ impl Validator {
                 node.pos,
             );
         }
-        let raw = node.attr_value("count").map(|s| s.trim()).unwrap_or("");
+        let raw = node.attr_value("count").map(|s| s.trimmed()).unwrap_or("");
         if is_row_pool_node(node) {
             // A per-row pool's count is how many members ONE row gets, and it may name a column
             // declared above — the row's columns `open_row_pool` gathered.
@@ -2812,7 +2824,7 @@ impl Validator {
             if child.name != "gen" || child.attr_value("type") != Some("pool") {
                 continue;
             }
-            let pool_name = child.attr_value("value").map(|s| s.trim()).unwrap_or("");
+            let pool_name = child.attr_value("value").map(|s| s.trimmed()).unwrap_or("");
             if self.drawn_from_a_row_pool(child, pool_name, false) {
                 continue;
             }
@@ -2842,7 +2854,7 @@ impl Validator {
             if child.name != "gen" || child.attr_value("type") != Some("pool") {
                 continue;
             }
-            let pool_name = child.attr_value("value").map(|s| s.trim()).unwrap_or("");
+            let pool_name = child.attr_value("value").map(|s| s.trimmed()).unwrap_or("");
             if self.drawn_from_a_row_pool(child, pool_name, true) {
                 continue;
             }
@@ -2882,7 +2894,7 @@ impl Validator {
         let Some(expression) = gen.attr_value("filter") else {
             return;
         };
-        if expression.trim().is_empty() {
+        if expression.trimmed().is_empty() {
             return;
         }
 
@@ -2962,11 +2974,11 @@ impl Validator {
         if sides.len() != 2 {
             return;
         }
-        let left = sides[0].trim();
-        let right = sides[1].trim();
+        let left = sides[0].trimmed();
+        let right = sides[1].trimmed();
         let equals = |field: &str, other: &str, quoted: bool| {
             FilterQuestion::Matches(FieldEquals {
-                expression: expression.trim().to_string(),
+                expression: expression.trimmed().to_string(),
                 pool: pool_name.to_string(),
                 field: field.to_string(),
                 other: other.to_string(),
@@ -3161,7 +3173,7 @@ impl Validator {
                     .children
                     .iter()
                     .find(|c| c.name == "gen" && c.attr_value("type") == Some("pool"))
-                    .map(|gen| gen.attr_value("value").unwrap_or("").trim().to_string())
+                    .map(|gen| gen.attr_value("value").unwrap_or("").trimmed().to_string())
                 else {
                     continue;
                 };
@@ -3206,7 +3218,7 @@ impl Validator {
                 continue;
             }
             if let (Some(name), Some(raw)) = (child.attr_value("name"), child.attr_value("count")) {
-                if let Ok(n) = raw.trim().parse::<usize>() {
+                if let Ok(n) = raw.trimmed().parse::<usize>() {
                     if n > 0 {
                         counts.insert(name.to_string(), n);
                     }
@@ -3226,7 +3238,7 @@ impl Validator {
                 let gens: Vec<&Element> = member.children.iter().filter(|c| is_gen(c)).collect();
                 let pool = match gens.as_slice() {
                     [one] if one.attr_value("type") == Some("pool") => {
-                        Some(one.attr_value("value").unwrap_or("").trim().to_string())
+                        Some(one.attr_value("value").unwrap_or("").trimmed().to_string())
                     }
                     _ => None,
                 };
@@ -3404,7 +3416,7 @@ impl Validator {
         if gen_type != Some("formula") {
             return;
         }
-        let source = attrs.get("expr").map(|s| s.trim()).unwrap_or("");
+        let source = attrs.get("expr").map(|s| s.trimmed()).unwrap_or("");
         if source.is_empty() {
             self.error(
                 "TDC294",
@@ -3544,8 +3556,8 @@ impl Validator {
         if gen_type != Some("file") {
             return;
         }
-        let read = attrs.get("read").map(|s| s.trim()).unwrap_or("");
-        let sample = attrs.get("sample").map(|s| s.trim()).unwrap_or("");
+        let read = attrs.get("read").map(|s| s.trimmed()).unwrap_or("");
+        let sample = attrs.get("sample").map(|s| s.trimmed()).unwrap_or("");
 
         if attrs.contains_key("read") && read != "quantile" {
             self.error(
@@ -3607,7 +3619,7 @@ impl Validator {
                  off.",
             ),
         ] {
-            if attrs.get(name).map(|s| s.trim()).unwrap_or("").is_empty() {
+            if attrs.get(name).map(|s| s.trimmed()).unwrap_or("").is_empty() {
                 continue;
             }
             self.error(
@@ -3618,7 +3630,7 @@ impl Validator {
             );
         }
 
-        if attrs.get("order").map(|s| s.trim()) == Some("sequential") {
+        if attrs.get("order").map(|s| s.trimmed()) == Some("sequential") {
             self.error(
                 "TDC297",
                 "order=\"sequential\" cannot be combined with read=\"quantile\"".to_string(),
@@ -3649,12 +3661,12 @@ impl Validator {
         if gen_type != Some("file") {
             return;
         }
-        let repeat = attrs.get("repeat").map(|s| s.trim()).unwrap_or("");
+        let repeat = attrs.get("repeat").map(|s| s.trimmed()).unwrap_or("");
         if repeat.is_empty() {
             return;
         }
-        let exact = attrs.get("read").map(|s| s.trim()) == Some("quantile")
-            && attrs.get("sample").map(|s| s.trim()) == Some("exact");
+        let exact = attrs.get("read").map(|s| s.trimmed()) == Some("quantile")
+            && attrs.get("sample").map(|s| s.trimmed()) == Some("exact");
         if exact {
             self.error(
                 "TDC328",
@@ -3666,7 +3678,12 @@ impl Validator {
                 gen.at("repeat"),
             );
         }
-        if !attrs.get("row").map(|s| s.trim()).unwrap_or("").is_empty() {
+        if !attrs
+            .get("row")
+            .map(|s| s.trimmed())
+            .unwrap_or("")
+            .is_empty()
+        {
             self.error(
                 "TDC328",
                 format!("repeat=\"{repeat}\" cannot be combined with row="),
@@ -3696,7 +3713,7 @@ impl Validator {
             if is_gen(child) {
                 if let Some(field) = child
                     .attr_value("name")
-                    .filter(|f| !branches && !f.trim().is_empty())
+                    .filter(|f| !branches && !f.trimmed().is_empty())
                 {
                     self.declared_names.insert(format!("{name}.{field}"));
                     self.declared_fields.push(format!("{name}.{field}"));
@@ -3706,13 +3723,18 @@ impl Validator {
                 // for a sequence nobody declared.
                 if let Some(flag) = child
                     .attr_value("anomaly_flag")
-                    .filter(|f| !f.trim().is_empty())
+                    .filter(|f| !f.trimmed().is_empty())
                 {
                     self.declared_names.insert(flag.to_string());
                 }
                 // A malformed repeat is reported by the repeat check, and the list it was
                 // meant to be is still a list: `each=` over it is no second mistake.
-                if !child.attr_value("repeat").unwrap_or("").trim().is_empty() {
+                if !child
+                    .attr_value("repeat")
+                    .unwrap_or("")
+                    .trimmed()
+                    .is_empty()
+                {
                     self.repeating_names.insert(name.to_string());
                 }
                 continue;
@@ -3867,7 +3889,7 @@ impl Validator {
         // A repeated name is refused where that gen stands, in the walk over the gens.
         let mut field_names: BTreeSet<String> = BTreeSet::new();
         for gen in &gens {
-            if let Some(field) = gen.attr_value("name").filter(|f| !f.trim().is_empty()) {
+            if let Some(field) = gen.attr_value("name").filter(|f| !f.trimmed().is_empty()) {
                 field_names.insert(field.to_string());
             }
         }
@@ -3912,7 +3934,7 @@ impl Validator {
     /// produced `s,s` and `q,q`.
     fn uniq_with_distinct(&mut self, open: &Element, name: Option<&str>) {
         let declared = open.attr("uniq").map(|a| a.value()).unwrap_or("");
-        if !declared.trim().eq_ignore_ascii_case("true") {
+        if !declared.trimmed().eq_ignore_ascii_case("true") {
             return;
         }
         if !open.children.iter().any(|c| c.name == "distinct") {
@@ -3977,7 +3999,7 @@ impl Validator {
     /// `91` + `5` are the same three characters.
     fn uniq_on_composed(&mut self, open: &Element, name: Option<&str>, gens: &[&Element]) {
         let declared = open.attr("uniq").map(|a| a.value()).unwrap_or("");
-        if !declared.trim().eq_ignore_ascii_case("true") {
+        if !declared.trimmed().eq_ignore_ascii_case("true") {
             return;
         }
         let drawn = gens.iter().filter(|g| g.attr("name").is_none()).count();
@@ -4028,7 +4050,7 @@ impl Validator {
     /// their ordinary build and their formatting runs as it does anywhere else.
     fn uniq_drops_gen_attrs(&mut self, open: &Element, name: Option<&str>, gens: &[&Element]) {
         let declared = open.attr("uniq").map(|a| a.value()).unwrap_or("");
-        if !declared.trim().eq_ignore_ascii_case("true") {
+        if !declared.trimmed().eq_ignore_ascii_case("true") {
             return;
         }
         // Every <gen> the uniq construction replaces: the ONE unnamed gen of a
@@ -4102,7 +4124,7 @@ impl Validator {
 
     fn uniq_unsupported_with(&mut self, open: &Element, name: Option<&str>, why: &str, hint: &str) {
         let declared = open.attr("uniq").map(|a| a.value()).unwrap_or("");
-        if !declared.trim().eq_ignore_ascii_case("true") {
+        if !declared.trimmed().eq_ignore_ascii_case("true") {
             return;
         }
         self.error(
@@ -4128,7 +4150,7 @@ impl Validator {
     /// are rearranged instead.
     fn uniq_draw(&mut self, open: &Element, name: Option<&str>, gens: &[&Element]) {
         let declared = open.attr("uniq").map(|a| a.value()).unwrap_or("");
-        if !declared.trim().eq_ignore_ascii_case("true") {
+        if !declared.trimmed().eq_ignore_ascii_case("true") {
             return;
         }
         // On an http column alone uniq is a CHECK of the answers (engine::http_uniq). Beside a
@@ -4163,7 +4185,7 @@ impl Validator {
         // draw is without replacement over the referenced pool's members, so there is something
         // to draw. A filter would narrow that per member, and is not combined with it.
         if attrs.get("type").map(String::as_str) == Some("pool") && self.current_pool.is_some() {
-            if !attrs.get("filter").map_or("", |f| f.trim()).is_empty() {
+            if !attrs.get("filter").map_or("", |f| f.trimmed()).is_empty() {
                 self.uniq_unsupported(
                     open,
                     name,
@@ -4174,7 +4196,7 @@ impl Validator {
             return;
         }
         // A step written as nothing is no number, which TDC090 says; here it moves nothing.
-        let step = attrs.get("step").map_or("1", |step| step.trim());
+        let step = attrs.get("step").map_or("1", |step| step.trimmed());
         let still = step.is_empty() || step.parse::<f64>().is_ok_and(|step| step == 0.0);
         if is_counter_type(attrs.get("type").map(String::as_str)) && still {
             self.uniq_unsupported_with(
@@ -4203,12 +4225,10 @@ impl Validator {
             return;
         }
         if reason.is_none() && spec.gen_type == "template" {
-            let path = attrs.get("value").map(|v| v.trim()).unwrap_or("");
+            let path = attrs.get("value").map(|v| v.trimmed()).unwrap_or("");
             let locale = attrs
                 .get("local")
-                .map(|l| l.trim())
-                .filter(|l| !l.is_empty())
-                .map_or_else(|| self.locale.clone(), str::to_string);
+                .map_or_else(|| self.locale.clone(), |l| l.to_string());
             let generator = crate::engine::uniq_simple::is_generator_template(path)
                 || self.packs.as_ref().is_some_and(|packs| {
                     packs
@@ -4487,7 +4507,7 @@ impl Validator {
                 let gen_type = attrs
                     .get("type")
                     .map(String::as_str)
-                    .map(str::trim)
+                    .map(whitespace::trim)
                     .filter(|t| !t.is_empty());
                 self.check_gen_attributes(element, &attrs, gen_type);
             } else if !(compute && tag == "group") {
@@ -4550,7 +4570,10 @@ impl Validator {
         if is_gen(element) {
             // Two fields under one name: refused where the second stands, and the second is
             // not checked as a field it cannot be.
-            if let Some(field) = element.attr_value("name").filter(|f| !f.trim().is_empty()) {
+            if let Some(field) = element
+                .attr_value("name")
+                .filter(|f| !f.trimmed().is_empty())
+            {
                 if let Some((sequence, seen)) = self.sequence_fields.as_mut() {
                     if !seen.insert(field.to_string()) {
                         let sequence = sequence.clone();
@@ -4585,7 +4608,7 @@ impl Validator {
         if gen.kind == Kind::OpenClose {
             self.check_contained(gen, "gen", "TDC010", &tables::GEN_CHILDREN);
         }
-        if !gen.attr_value("row").unwrap_or("").trim().is_empty() {
+        if !gen.attr_value("row").unwrap_or("").trimmed().is_empty() {
             self.row_link_gens.push(row_links::Member {
                 table: self.current_pool.clone(),
                 gen: gen.clone(),
@@ -4596,7 +4619,7 @@ impl Validator {
         let gen_type = attrs
             .get("type")
             .map(String::as_str)
-            .filter(|t| !t.trim().is_empty());
+            .filter(|t| !t.trimmed().is_empty());
 
         // In the reference's order: what applies to every type first, then the type itself,
         // then what the type reads, and the gen's conditions last — a gen's own mistakes are
@@ -4705,7 +4728,7 @@ impl Validator {
         // name of its own for this one expression.
         if let Some(when) = attrs
             .get("missing_when")
-            .map(|w| w.trim().to_string())
+            .map(|w| w.trimmed().to_string())
             .filter(|w| !w.is_empty())
         {
             let at = gen.at("missing_when");
@@ -4730,7 +4753,7 @@ impl Validator {
         gen_type: Option<&str>,
     ) {
         if !matches!(gen_type, Some("text") | Some("file"))
-            || attrs.get("order").map(|o| o.trim()) != Some("sequential")
+            || attrs.get("order").map(|o| o.trimmed()) != Some("sequential")
         {
             return;
         }
@@ -4799,7 +4822,12 @@ impl Validator {
         if gen_type != Some("running") {
             return;
         }
-        if attrs.get("of").map(|s| s.trim()).unwrap_or("").is_empty() {
+        if attrs
+            .get("of")
+            .map(|s| s.trimmed())
+            .unwrap_or("")
+            .is_empty()
+        {
             self.error(
                 "TDC239",
                 "<gen type=\"running\"> does not say what to accumulate".to_string(),
@@ -4810,7 +4838,7 @@ impl Validator {
         }
         if attrs
             .get("accumulate")
-            .map(|s| s.trim())
+            .map(|s| s.trimmed())
             .unwrap_or("")
             .is_empty()
         {
@@ -4825,7 +4853,7 @@ impl Validator {
             );
         }
         if let Some(base) = attrs.get("base") {
-            if !base.trim().is_empty() && !accumulate::is_number_text(base) {
+            if !base.trimmed().is_empty() && !accumulate::is_number_text(base) {
                 self.error(
                     "TDC090",
                     format!("invalid base \"{base}\" — expected a number"),
@@ -4839,7 +4867,7 @@ impl Validator {
         // attribute.
         let declared = self.declared_above_listing();
         for name in ["of", "reset"] {
-            let value = attrs.get(name).map(|s| s.trim()).unwrap_or("");
+            let value = attrs.get(name).map(|s| s.trimmed()).unwrap_or("");
             if value.is_empty() || declared.iter().any(|d| d == value) {
                 continue;
             }
@@ -4870,7 +4898,7 @@ impl Validator {
         if gen_type != Some("stat") {
             return;
         }
-        let of = attrs.get("of").map(|s| s.trim()).unwrap_or("");
+        let of = attrs.get("of").map(|s| s.trimmed()).unwrap_or("");
         if of.is_empty() {
             self.error(
                 "TDC262",
@@ -4880,7 +4908,11 @@ impl Validator {
                 gen.pos,
             );
         }
-        let raw_op = attrs.get("op").map(|s| s.trim()).unwrap_or("").to_string();
+        let raw_op = attrs
+            .get("op")
+            .map(|s| s.trimmed())
+            .unwrap_or("")
+            .to_string();
         if raw_op.is_empty() {
             self.error(
                 "TDC262",
@@ -4889,7 +4921,7 @@ impl Validator {
                 gen.pos,
             );
         } else if let Err(message) = stat::parse_op(attrs) {
-            let raw = attrs.get("op").map(|s| s.trim()).unwrap_or("");
+            let raw = attrs.get("op").map(|s| s.trimmed()).unwrap_or("");
             let ops: Vec<String> = stat::OPS.iter().map(|o| (*o).to_string()).collect();
             self.error_near(
                 "TDC262",
@@ -4939,10 +4971,14 @@ impl Validator {
     /// The declaration-order complaint is TDC240, shared with `running` and
     /// `stat` — the same rule with the same fix.
     fn check_date_offset(&mut self, gen: &Element, attrs: &Attrs) {
-        let of = attrs.get("of").map(|s| s.trim()).unwrap_or("").to_string();
+        let of = attrs
+            .get("of")
+            .map(|s| s.trimmed())
+            .unwrap_or("")
+            .to_string();
         let plus = attrs
             .get("plus")
-            .map(|s| s.trim())
+            .map(|s| s.trimmed())
             .unwrap_or("")
             .to_string();
         if plus.is_empty() {
@@ -5200,7 +5236,11 @@ impl Validator {
             return;
         }
 
-        match attrs.get("src").map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        match attrs
+            .get("src")
+            .map(|s| s.trimmed())
+            .filter(|s| !s.is_empty())
+        {
             None => self.error(
                 "TDC065",
                 "<gen type=\"http\"> requires a \"src\" attribute".to_string(),
@@ -5231,7 +5271,7 @@ impl Validator {
             }
         }
 
-        if let Some(name) = attrs.get("in").map(|v| v.trim().to_string()) {
+        if let Some(name) = attrs.get("in").map(|v| v.trimmed().to_string()) {
             if !self.declared_names.contains(&name) {
                 self.error(
                     "TDC067",
@@ -5259,7 +5299,7 @@ impl Validator {
         // so the documented `timeout="30"` gave up after 30ms.
         if let Some(timeout) = attrs.get("timeout") {
             let ok = timeout
-                .trim()
+                .trimmed()
                 .parse::<f64>()
                 .is_ok_and(|v| v.is_finite() && v > 0.0);
             if !ok {
@@ -5267,7 +5307,7 @@ impl Validator {
                     "TDC069",
                     format!(
                         "invalid timeout \"{}\" — expected a positive number of seconds",
-                        timeout.trim()
+                        timeout.trimmed()
                     ),
                     "timeout=\"30\" waits thirty seconds for one answer. Omit it for the default of 30.",
                     gen.at("timeout"),
@@ -5289,7 +5329,7 @@ impl Validator {
             ),
         ] {
             let Some(raw) = attrs.get(name) else { continue };
-            let text = raw.trim();
+            let text = raw.trimmed();
             // 2^53 - 1: the largest whole number the reference reads exactly.
             let ok = !text.is_empty()
                 && text.bytes().all(|b| b.is_ascii_digit())
@@ -5313,7 +5353,7 @@ impl Validator {
         // real use and refusing it would only teach people to write it somewhere
         // worse.
         if let Some(secret) = attrs.get("secret") {
-            let raw = secret.trim();
+            let raw = secret.trimmed();
             if raw.is_empty() {
                 self.error(
                     "TDC284",
@@ -5350,7 +5390,7 @@ impl Validator {
             return;
         };
         let at = gen.at("missing_when");
-        let expression = raw.trim();
+        let expression = raw.trimmed();
 
         if expression.is_empty() {
             self.error(
@@ -5462,7 +5502,7 @@ impl Validator {
         // nothing to perturb either.
         if listed
             .split(',')
-            .any(|piece| imperfections::is_spikeable(piece.trim()))
+            .any(|piece| imperfections::is_spikeable(piece.trimmed()))
         {
             return;
         }
@@ -5488,7 +5528,7 @@ impl Validator {
         let Some(raw) = attrs.get("anomaly_factor") else {
             return;
         };
-        let factor = raw.trim();
+        let factor = raw.trimmed();
         if !factor.is_empty() && !all_numbers(&[factor.to_string()]) {
             self.error(
                 "TDC090",
@@ -5523,7 +5563,7 @@ impl Validator {
         let Some(raw) = gen.attr_value("anomaly_flag") else {
             return;
         };
-        let flag = raw.trim();
+        let flag = raw.trimmed();
         // Declared even when refused below, so `${{NAME}}` does not raise TDC193 on top of the
         // real error and send the reader after the wrong thing — and declared where the gen is
         // checked, whether or not its sequence has a name. A named sequence lists its body's
@@ -5576,7 +5616,7 @@ impl Validator {
             );
             return;
         }
-        if gen.attr_value("anomaly").unwrap_or("").trim().is_empty() {
+        if gen.attr_value("anomaly").unwrap_or("").trimmed().is_empty() {
             self.error(
                 "TDC193",
                 format!(
@@ -5627,8 +5667,8 @@ impl Validator {
         let parts: Vec<&str> = raw.split("..").collect();
         let bounds = if parts.len() == 2 {
             match (
-                parts[0].trim().parse::<f64>(),
-                parts[1].trim().parse::<f64>(),
+                parts[0].trimmed().parse::<f64>(),
+                parts[1].trimmed().parse::<f64>(),
             ) {
                 (Ok(a), Ok(b)) if a.is_finite() && b.is_finite() => Some((a, b)),
                 _ => None,
@@ -5657,7 +5697,7 @@ impl Validator {
             return;
         }
         // An unreadable y_range has its own complaint.
-        let y_range = attrs.get("y_range").map_or("", |v| v.trim());
+        let y_range = attrs.get("y_range").map_or("", |v| v.trimmed());
         let Ok(axis) = crate::pattern::read_y_range(y_range) else {
             return;
         };
@@ -5789,7 +5829,7 @@ impl Validator {
             ] {
                 let Some(raw) = attrs.get(name) else { continue };
                 // A blank y_range is TDC293: the axis is missing, not misspelt.
-                if name == "y_range" && raw.trim().is_empty() {
+                if name == "y_range" && raw.trimmed().is_empty() {
                     continue;
                 }
                 let problem = match name {
@@ -5809,7 +5849,7 @@ impl Validator {
                     "spread" => {
                         let density = attrs
                             .get("mode")
-                            .is_some_and(|m| m.trim().to_lowercase() == "density");
+                            .is_some_and(|m| m.trimmed().to_lowercase() == "density");
                         crate::pattern::read_spread(raw)
                             .and_then(|spread| {
                                 if density {
@@ -5959,7 +5999,7 @@ impl Validator {
 
         let has_distribution = attrs
             .get("distribution")
-            .is_some_and(|d| !d.trim().is_empty());
+            .is_some_and(|d| !d.trimmed().is_empty());
 
         // Document order, not the map's. `attrs` is a BTreeMap, so iterating it
         // sorts the names alphabetically and a config with two bad attributes
@@ -5983,7 +6023,7 @@ impl Validator {
             // `cycle` says what happens when a WALK runs out. Without a walk
             // there is nothing to run out of: the generator draws, and a draw
             // never ends.
-            if name == "cycle" && attrs.get("order").map(|v| v.trim()) != Some("sequential") {
+            if name == "cycle" && attrs.get("order").map(|v| v.trimmed()) != Some("sequential") {
                 self.ignored(
                     gen,
                     name,
@@ -6019,7 +6059,7 @@ impl Validator {
             // case=, missing=, missing_as=, anomaly= with its factor, repeat= and
             // percent= all did nothing while `check` called the config valid.
             if gen_type == Some("date")
-                && attrs.get("of").map(|v| v.trim()).unwrap_or("") != ""
+                && attrs.get("of").map(|v| v.trimmed()).unwrap_or("") != ""
                 && tables::OFFSET_WRAPPERS_NOT_READ.contains(&name.as_str())
             {
                 let why = if name == "repeat" {
@@ -6189,7 +6229,7 @@ impl Validator {
     fn check_template_params(&mut self, gen: &Element, attrs: &Attrs) {
         let path = attrs
             .get("value")
-            .map(|v| v.trim().to_string())
+            .map(|v| v.trimmed().to_string())
             .unwrap_or_default();
         if tables::lookup(&tables::BUILTIN_TEMPLATE_PARAMS, &path).is_some() {
             return;
@@ -6223,12 +6263,7 @@ impl Validator {
             return false;
         }
         // In the locale the pack is picked in: the <gen>'s own `local=`, or the run's.
-        let locale = gen
-            .attr_value("local")
-            .map(str::trim)
-            .filter(|local| !local.is_empty())
-            .unwrap_or(&self.locale)
-            .to_string();
+        let locale = gen.attr_value("local").unwrap_or(&self.locale).to_string();
         let Some(packs) = self.packs.as_ref() else {
             return false;
         };
@@ -6249,12 +6284,7 @@ impl Validator {
         if gen.attrs.iter().all(|a| engine_reads(&a.name)) {
             return;
         }
-        let local = gen.attr_value("local").map_or("", str::trim);
-        let locale = if local.is_empty() {
-            &self.locale
-        } else {
-            local
-        };
+        let locale = gen.attr_value("local").unwrap_or(&self.locale);
         let packs = self.packs.as_ref();
         if let Some(taken) = packs.and_then(|p| dynamic_params::taken(p, path, locale)) {
             self.judge_params(gen, path, &taken.declared, &taken.widths);
@@ -6395,7 +6425,7 @@ impl Validator {
                         gen.pos,
                     );
                 }
-                let has_row = attrs.get("row").is_some_and(|r| !r.trim().is_empty());
+                let has_row = attrs.get("row").is_some_and(|r| !r.trimmed().is_empty());
                 if has_row && blank(attrs.get("column")) {
                     self.error(
                         "TDC064",
@@ -6429,7 +6459,8 @@ impl Validator {
                     self.template_unresolved = true;
                     return;
                 }
-                let path = value.trim();
+                // Both as written: ` de ` names no folder, and the run would look for one.
+                let path = value;
                 if template_paths::BUILTIN.contains(&path) {
                     return;
                 }
@@ -6441,11 +6472,7 @@ impl Validator {
                 // config than the one that would run: `local="zh"` on a path zh does not
                 // ship passed `check`, and the run then died with a raw "unknown template
                 // path" from inside the pack reader.
-                let gen_local = gen.attr("local").map(|a| a.value().trim().to_string());
-                let locale = match gen_local {
-                    Some(ref l) if !l.is_empty() => l.clone(),
-                    _ => self.locale.clone(),
-                };
+                let locale = gen.attr_value("local").unwrap_or(&self.locale).to_string();
                 // The address resolves; whether the file behind it is usable, and every pack that
                 // file draws from, is a separate question, and one worth answering now. A pack a
                 // user wrote themselves is exactly the kind that is malformed, and finding out on
@@ -6641,7 +6668,7 @@ impl Validator {
 
         if attrs
             .get("distribution")
-            .is_some_and(|d| !d.trim().is_empty())
+            .is_some_and(|d| !d.trimmed().is_empty())
         {
             for key in [
                 "value",
@@ -6739,8 +6766,12 @@ impl Validator {
             }
         }
 
-        let has_include = attrs.get("include").is_some_and(|v| !v.trim().is_empty());
-        let has_exclude = attrs.get("exclude").is_some_and(|v| !v.trim().is_empty());
+        let has_include = attrs
+            .get("include")
+            .is_some_and(|v| !v.trimmed().is_empty());
+        let has_exclude = attrs
+            .get("exclude")
+            .is_some_and(|v| !v.trimmed().is_empty());
         if has_include || has_exclude {
             self.check_number_modifiers(gen, attrs, has_include, has_exclude);
         }
@@ -6809,7 +6840,7 @@ impl Validator {
         // A fractional value can never be in a set of whole numbers, so `decimals`
         // described a draw that is no longer happening. The engine dropped it and
         // emitted integers, and a config asking for 7.71 got 8 in silence.
-        let decimals = attrs.get("decimals").map(|v| v.trim()).unwrap_or("");
+        let decimals = attrs.get("decimals").map(|v| v.trimmed()).unwrap_or("");
         if !decimals.is_empty() && decimals != "0" {
             let which = if has_include && has_exclude {
                 "include/exclude"
@@ -6827,7 +6858,7 @@ impl Validator {
                 gen.at("decimals"),
             );
         }
-        let value = attrs.get("value").map(|v| v.trim()).unwrap_or("");
+        let value = attrs.get("value").map(|v| v.trimmed()).unwrap_or("");
         if value.is_empty() {
             self.error(
                 "TDC087",
@@ -6882,11 +6913,11 @@ impl Validator {
     /// `decimals` wins and `length` is discarded instead: a fractional value
     /// has no integer width to pad to.
     fn check_decimals_reach_something(&mut self, gen: &Element, attrs: &Attrs) {
-        let decimals = attrs.get("decimals").map(|s| s.trim()).unwrap_or("");
+        let decimals = attrs.get("decimals").map(|s| s.trimmed()).unwrap_or("");
         if decimals.is_empty() || decimals == "0" {
             return;
         }
-        let value = attrs.get("value").map(|s| s.trim()).unwrap_or("");
+        let value = attrs.get("value").map(|s| s.trimmed()).unwrap_or("");
         if value.is_empty() {
             self.error(
                 "TDC277",
@@ -6915,7 +6946,7 @@ impl Validator {
             );
             return;
         }
-        let length = attrs.get("length").map(|s| s.trim()).unwrap_or("");
+        let length = attrs.get("length").map(|s| s.trimmed()).unwrap_or("");
         if !length.is_empty() {
             self.error(
                 "TDC278",
@@ -6938,15 +6969,15 @@ impl Validator {
     /// generator answered by redrawing a hundred times and emitting the
     /// forbidden shape anyway.
     fn check_first_zero_is_reachable(&mut self, gen: &Element, attrs: &Attrs) {
-        if attrs.get("first_zero").map(|s| s.trim()) != Some("false") {
+        if attrs.get("first_zero").map(|s| s.trimmed()) != Some("false") {
             return;
         }
         let value = attrs
             .get("value")
-            .map(|s| s.trim())
+            .map(|s| s.trimmed())
             .unwrap_or("")
             .to_string();
-        let length = attrs.get("length").map(|s| s.trim()).unwrap_or("");
+        let length = attrs.get("length").map(|s| s.trimmed()).unwrap_or("");
         if value.is_empty() || length.is_empty() {
             return;
         }
@@ -7001,7 +7032,7 @@ impl Validator {
     }
 
     fn check_regexes(&mut self, gen: &Element, attrs: &Attrs, gen_type: Option<&str>) {
-        let Some(value) = attrs.get("value").filter(|v| !v.trim().is_empty()) else {
+        let Some(value) = attrs.get("value").filter(|v| !v.trimmed().is_empty()) else {
             return;
         };
         let limit = match attrs.get("regex_max_length") {
@@ -7179,7 +7210,7 @@ impl Validator {
         let Some(raw) = attrs.get("step") else {
             return;
         };
-        let raw = raw.trim();
+        let raw = raw.trimmed();
         match date::calendar::parse_step(Some(raw)) {
             Err(reason) => {
                 // The two failures read differently because they ARE different:
@@ -7207,7 +7238,7 @@ impl Validator {
                 );
             }
             Ok(_) => {
-                if attrs.get("order").map(|o| o.trim()) != Some("sequential") {
+                if attrs.get("order").map(|o| o.trimmed()) != Some("sequential") {
                     self.error(
                         "TDC248",
                         format!(
@@ -7233,7 +7264,7 @@ impl Validator {
         let Some(raw) = attrs.get("weekdays") else {
             return;
         };
-        let raw = raw.trim();
+        let raw = raw.trimmed();
         if date::calendar::parse_weekdays(Some(raw)).is_none() {
             self.error(
                 "TDC249",
@@ -7247,7 +7278,7 @@ impl Validator {
             return;
         }
 
-        if attrs.get("order").map(|o| o.trim()) != Some("sequential") {
+        if attrs.get("order").map(|o| o.trimmed()) != Some("sequential") {
             self.error(
                 "TDC248",
                 format!(
@@ -7274,7 +7305,7 @@ impl Validator {
                 // a Sunday, 15 March a Sunday, 15 April a Wednesday. The combination is
                 // still refused — a month holds a different number of days each time —
                 // but for its own reason.
-                let written = attrs.get("step").map(|v| v.trim()).unwrap_or("");
+                let written = attrs.get("step").map(|v| v.trimmed()).unwrap_or("");
                 let whole_weeks = step.months == 0;
                 self.error(
                     "TDC250",
@@ -7327,10 +7358,10 @@ impl Validator {
     /// refused too: it carries an instant beside its text, and a row holding
     /// several dates has no single one to give `of=` and `plus=`.
     fn check_sequential_repeat(&mut self, gen: &Element, attrs: &Attrs) {
-        if attrs.get("order").map(|v| v.trim()) != Some("sequential") {
+        if attrs.get("order").map(|v| v.trimmed()) != Some("sequential") {
             return;
         }
-        let Some(repeat) = attrs.get("repeat").map(|v| v.trim().to_string()) else {
+        let Some(repeat) = attrs.get("repeat").map(|v| v.trimmed().to_string()) else {
             return;
         };
         if repeat.is_empty() {
@@ -7338,7 +7369,7 @@ impl Validator {
         }
         // Point at `repeat=`: a walked column is what the author asked for and
         // can keep, and it is the repeat that has to become a number.
-        if attrs.get("type").map(|v| v.trim()) == Some("date") {
+        if attrs.get("type").map(|v| v.trimmed()) == Some("date") {
             self.error(
                 "TDC254",
                 format!(
@@ -7369,7 +7400,7 @@ impl Validator {
         // something it never had.
         if attrs
             .get("distinct")
-            .map(|v| v.trim().to_ascii_lowercase())
+            .map(|v| v.trimmed().to_ascii_lowercase())
             .as_deref()
             == Some("true")
         {
@@ -7391,7 +7422,7 @@ impl Validator {
     /// double — and a timeseries took any count. `formula` (TDC294), `stat` (TDC262) and
     /// a distribution (TDC089) already refused it.
     fn check_decimals_attr(&mut self, gen: &Element, attrs: &Attrs) {
-        let Some(raw) = attrs.get("decimals").map(|v| v.trim().to_string()) else {
+        let Some(raw) = attrs.get("decimals").map(|v| v.trimmed().to_string()) else {
             return;
         };
         if raw.is_empty() {
@@ -7432,7 +7463,7 @@ impl Validator {
         self.check_noise_correlation(gen, attrs);
         self.check_wave_lists(gen, &periods, &amplitudes, &peaks);
 
-        let Some(raw) = attrs.get("peak_at").map(|v| v.trim().to_string()) else {
+        let Some(raw) = attrs.get("peak_at").map(|v| v.trimmed().to_string()) else {
             return;
         };
 
@@ -7541,7 +7572,10 @@ impl Validator {
     /// to; at more than 1 it grows without bound. Both are refused rather than clamped, because
     /// a config asking for either meant something else.
     fn check_noise_correlation(&mut self, gen: &Element, attrs: &Attrs) {
-        let Some(raw) = attrs.get("noise_correlation").map(|v| v.trim().to_string()) else {
+        let Some(raw) = attrs
+            .get("noise_correlation")
+            .map(|v| v.trimmed().to_string())
+        else {
             return;
         };
         let value = raw.parse::<f64>();
@@ -7563,7 +7597,7 @@ impl Validator {
 
         // Correlation of WHAT, when there is nothing to correlate. `noise="0"` and no `noise=`
         // at all both leave this attribute deciding nothing.
-        let noise = attrs.get("noise").map(|s| s.trim()).unwrap_or("");
+        let noise = attrs.get("noise").map(|s| s.trimmed()).unwrap_or("");
         let silent = noise.is_empty() || noise.parse::<f64>().map(|n| n == 0.0).unwrap_or(false);
         if value.unwrap_or(0.0) != 0.0 && silent {
             self.error(
@@ -7586,7 +7620,12 @@ impl Validator {
         // everything here is about how a draw is bounded, so it would be a second
         // complaint about the same attribute, naming a rule that no longer
         // applies to it.
-        if !attrs.get("of").map(|s| s.trim()).unwrap_or("").is_empty() {
+        if !attrs
+            .get("of")
+            .map(|s| s.trimmed())
+            .unwrap_or("")
+            .is_empty()
+        {
             self.check_date_offset(gen, attrs);
             return;
         }
@@ -7599,7 +7638,7 @@ impl Validator {
         // an axis is start + count x step, a consequence rather than an input. On
         // a DRAWN date one end genuinely means nothing, and that is what this
         // refuses — and nothing about bounds that do not pair up can be judged.
-        let walked = attrs.get("order").map(|o| o.trim()) == Some("sequential");
+        let walked = attrs.get("order").map(|o| o.trimmed()) == Some("sequential");
         let open_axis = walked && attrs.contains_key("from") && !attrs.contains_key("to");
         if !open_axis && attrs.contains_key("from") != attrs.contains_key("to") {
             self.error(
@@ -7633,13 +7672,13 @@ impl Validator {
     /// `format=` does, because the default `L` is a layout the locale chooses.
     /// Bracketed text is stripped first: `[LL]` is a literal, not a token.
     fn check_env_locale_has_dates(&mut self, gen: &Element, attrs: &Attrs) {
-        if self.locale.is_empty() || date::locales::is_known(&self.locale) {
+        if date::locales::is_known(&self.locale) {
             return;
         }
         if attrs.get("local").is_some() {
             return; // its own local= is TDC153's business
         }
-        if let Some(format) = attrs.get("format").filter(|f| !f.trim().is_empty()) {
+        if let Some(format) = attrs.get("format").filter(|f| !f.trimmed().is_empty()) {
             let mut outside = String::new();
             let mut inside = false;
             for ch in format.chars() {
@@ -7691,7 +7730,7 @@ impl Validator {
     /// ```
     fn check_one_date_spelling(&mut self, gen: &Element, attrs: &Attrs) {
         let mut spellings: Vec<&str> = Vec::new();
-        if attrs.get("value").map(|v| !v.trim().is_empty()) == Some(true) {
+        if attrs.get("value").map(|v| !v.trimmed().is_empty()) == Some(true) {
             spellings.push("value=");
         }
         if attrs.get("from").is_some() || attrs.get("to").is_some() {
@@ -7734,16 +7773,20 @@ impl Validator {
         let mut pairs: Vec<(String, String, &str)> = vec![(
             attrs
                 .get("from")
-                .map(|v| v.trim())
+                .map(|v| v.trimmed())
                 .unwrap_or("")
                 .to_string(),
-            attrs.get("to").map(|v| v.trim()).unwrap_or("").to_string(),
+            attrs
+                .get("to")
+                .map(|v| v.trimmed())
+                .unwrap_or("")
+                .to_string(),
             "to",
         )];
         let raw = attrs
             .get("range")
             .or_else(|| attrs.get("value"))
-            .map(|v| v.trim())
+            .map(|v| v.trimmed())
             .unwrap_or("")
             .to_string();
         if let Some(dots) = raw.find("..") {
@@ -7819,7 +7862,7 @@ impl Validator {
         let Some(format) = attrs.get("format") else {
             return;
         };
-        if format.trim().is_empty() {
+        if format.trimmed().is_empty() {
             self.error(
                 "TDC152",
                 format!("format=\"{format}\" prints nothing"),
@@ -7912,7 +7955,7 @@ impl Validator {
         }
         let path = attrs
             .get("value")
-            .map(|v| v.trim().to_string())
+            .map(|v| v.trimmed().to_string())
             .unwrap_or_default();
 
         if path == "date.range" {
@@ -7931,7 +7974,7 @@ impl Validator {
                     let (start, end) = (bounds.start.value, bounds.end.value);
                     if date::to_epoch_millis(start) > date::to_epoch_millis(end) {
                         let (first, last) = range.split_once('-').unwrap_or((range, ""));
-                        let (first, last) = (first.trim(), last.trim());
+                        let (first, last) = (first.trimmed(), last.trimmed());
                         let fixed = format!("\"{last} - {first}\"");
                         self.reversed_range(gen.at("range"), first, last, &fixed);
                     }
@@ -8087,8 +8130,8 @@ impl Validator {
         let Some(raw) = attrs.get("distinct") else {
             return;
         };
-        let known = |word: &str| matches!(word.trim(), "true" | "false");
-        if !self.check_boolean_attr(gen, "distinct", known) || raw.trim() == "false" {
+        let known = |word: &str| matches!(word.trimmed(), "true" | "false");
+        if !self.check_boolean_attr(gen, "distinct", known) || raw.trimmed() == "false" {
             return;
         }
 
@@ -8184,7 +8227,7 @@ impl Validator {
     /// A warning rather than a refusal: the run is well defined and somebody may
     /// want exactly this. What is not acceptable is saying it in silence.
     fn warn_inferred_zeros(&mut self, mask: &str, value: &str, at: Pos) {
-        let values: Vec<&str> = value.split(',').map(str::trim).collect();
+        let values: Vec<&str> = value.split(',').map(whitespace::trim).collect();
         let zeros = percent_mask::inferred_zeros(mask, values.len());
         if zeros.is_empty() {
             return;
@@ -8375,7 +8418,7 @@ impl Validator {
             .iter()
             .filter(|c| {
                 c.attr_value("anomaly")
-                    .is_some_and(|a| a.trim().eq_ignore_ascii_case("true"))
+                    .is_some_and(|a| a.trimmed().eq_ignore_ascii_case("true"))
             })
             .collect();
         let flagged = open.attr("flag").is_some();
@@ -8549,10 +8592,10 @@ impl Validator {
                 open.at("name"),
             );
         }
+        // The name as it is written: ` G ` names no sequence, and at run time it matches no row.
         match open
             .attr_value("on")
-            .map(str::trim)
-            .filter(|o| !o.is_empty())
+            .filter(|o| !o.trimmed().is_empty())
         {
             None => self.error(
                 "TDC133",
@@ -8633,7 +8676,7 @@ impl Validator {
                 (Kind::OpenClose, "case") => {
                     entries += 1;
                     // An empty key matches nothing: a row whose subject is blank goes to <default>.
-                    let keyed = !child.attr_value("is").unwrap_or("").trim().is_empty();
+                    let keyed = !child.attr_value("is").unwrap_or("").trimmed().is_empty();
                     if let Some(values) = subject_values.as_deref().filter(|_| keyed) {
                         self.check_case_keys_reachable(child, values);
                     }
@@ -8686,7 +8729,7 @@ impl Validator {
     fn check_map_rows(&mut self, element: &Element, subject_values: Option<&[String]>) -> usize {
         let mut entries = 0;
         for raw in element.text.split(',') {
-            let row = raw.trim();
+            let row = raw.trimmed();
             if row.is_empty() {
                 continue;
             }
@@ -8707,7 +8750,7 @@ impl Validator {
             let Some(values) = subject_values else {
                 continue;
             };
-            for key in row[..colon].split('|').map(str::trim) {
+            for key in row[..colon].split('|').map(whitespace::trim) {
                 if key.is_empty() || values.iter().any(|v| v == key) {
                     continue;
                 }
@@ -8738,13 +8781,13 @@ impl Validator {
     /// matched, the message says so outright.
     fn check_case_keys_reachable(&mut self, case: &Element, values: &[String]) {
         let raw = case.attr_value("is").unwrap_or("").to_string();
-        for key in raw.split('|').map(str::trim) {
+        for key in raw.split('|').map(whitespace::trim) {
             if key.is_empty() || values.iter().any(|v| v == key) {
                 continue;
             }
             let parts: Vec<&str> = key
                 .split(',')
-                .map(str::trim)
+                .map(whitespace::trim)
                 .filter(|k| !k.is_empty())
                 .collect();
             let comma_would_match =
@@ -8819,7 +8862,7 @@ impl Validator {
                 continue;
             }
             if let Some(each) = child.attr_value("each").map(str::to_string) {
-                self.check_each_attr(child, each.trim());
+                self.check_each_attr(child, each.trimmed());
             }
             if child.name == "line" {
                 self.check_line(child, scope);
@@ -8838,7 +8881,11 @@ impl Validator {
     fn check_group(&mut self, group: &Element, scope: &OutputScope) {
         // Its each= was checked by `check_items`, before anything else about it.
         let each = group.attr_value("each").map(str::to_string);
-        let each_name = each.as_deref().map(str::trim).unwrap_or("").to_string();
+        let each_name = each
+            .as_deref()
+            .map(whitespace::trim)
+            .unwrap_or("")
+            .to_string();
         if let Some(condition) = group.attr_value("if").map(str::to_string) {
             self.check_if_expression(&condition, group.at("if"));
             let mut published = scope.names.clone();
@@ -8887,7 +8934,11 @@ impl Validator {
         // `_item` and `_item_id` exist only while a line walks a list, and both
         // the line's own condition and every <data> inside it may name them.
         let each = line.attr_value("each").map(str::to_string);
-        let each_name = each.as_deref().map(str::trim).unwrap_or("").to_string();
+        let each_name = each
+            .as_deref()
+            .map(whitespace::trim)
+            .unwrap_or("")
+            .to_string();
         let walks_a_list = each.is_some() || scope.each;
         // What a walked pool or list publishes: every <data> may read the positions, and the
         // line's own if= may not, because the positions count the lines that if= lets through.
@@ -8922,7 +8973,7 @@ impl Validator {
             // once, for the first such column, before anything inside the line.
             let column = line.children.iter().find_map(|child| {
                 (child.kind == Kind::Data)
-                    .then(|| child.attr_value("name").map(str::trim))
+                    .then(|| child.attr_value("name").map(whitespace::trim))
                     .flatten()
                     .filter(|column| !column.is_empty())
                     .map(str::to_string)
@@ -8995,7 +9046,7 @@ impl Validator {
             // line was rendered, so the condition was dropped and the typed file
             // disagreed with the text rendering of the same config.
             if child.attr_value("if").is_some() {
-                if let Some(column) = child.attr_value("name").map(str::trim) {
+                if let Some(column) = child.attr_value("name").map(whitespace::trim) {
                     if !column.is_empty() {
                         self.error(
                             "TDC209",
@@ -9102,7 +9153,7 @@ impl Validator {
                 (child.kind == Kind::Data)
                     .then(|| child.attr_value("name"))
                     .flatten()
-                    .filter(|n| !n.trim().is_empty())
+                    .filter(|n| !n.trimmed().is_empty())
                     .map(str::to_string)
             });
             if let Some(column) = named {
@@ -9153,7 +9204,7 @@ impl Validator {
             return;
         }
         for body in interpolations(text) {
-            let name = body.split('|').next().unwrap_or("").trim().to_string();
+            let name = body.split('|').next().unwrap_or("").trimmed().to_string();
             if self.name_facts.pool_references.contains(&name) {
                 // A reference draws a whole MEMBER, so it has no single value to
                 // print. Without this it reached the output as literal text: a
@@ -9277,7 +9328,7 @@ impl Validator {
                     Some(c) => &filter[..c],
                     None => filter,
                 }
-                .trim()
+                .trimmed()
                 .to_string();
                 let arg = colon.map(|c| filter[c + 1..].to_string());
 
@@ -9285,7 +9336,7 @@ impl Validator {
                 // answered that literally: it returned the empty string and the
                 // column came out blank. Every other bare filter is a whole
                 // transform on its own, so this one reads like them and is not.
-                if kind == "mask" && arg.as_ref().map(|a| a.trim().is_empty()) != Some(false) {
+                if kind == "mask" && arg.as_ref().map(|a| a.trimmed().is_empty()) != Some(false) {
                     self.error(
                         "TDC256",
                         "the \"mask\" filter needs a pattern — ${{X|mask}} empties the column"
@@ -9346,7 +9397,7 @@ impl Validator {
     fn check_filter_arg(&mut self, kind: &str, arg: Option<&str>, at: Pos) {
         /// `-3`, `0`, `12` — nothing else. `parse::<i64>()` alone accepts `+5`.
         fn whole_number(text: &str) -> Option<i64> {
-            let t = text.trim();
+            let t = text.trimmed();
             let body = t.strip_prefix('-').unwrap_or(t);
             if body.is_empty() || !body.bytes().all(|b| b.is_ascii_digit()) {
                 return None;
@@ -9357,7 +9408,7 @@ impl Validator {
         const NO_ARGUMENT: [&str; 6] = ["trim", "sql", "upper", "lower", "capitalize", "title"];
 
         // A list is split without its spaces, so `json: ` is as empty as `json:`.
-        if kind == "json" && arg.is_some_and(|a| a.trim().is_empty()) {
+        if kind == "json" && arg.is_some_and(|a| a.trimmed().is_empty()) {
             self.error(
                 "TDC273",
                 "the \"json\" filter has a colon and no separator after it".to_string(),
@@ -9397,7 +9448,7 @@ impl Validator {
             return;
         }
         if kind == "slice" {
-            let Some(a) = arg.filter(|a| !a.trim().is_empty()) else {
+            let Some(a) = arg.filter(|a| !a.trimmed().is_empty()) else {
                 self.error(
                     "TDC273",
                     "the \"slice\" filter needs a start index — ${{X|slice}} keeps the whole \
@@ -9412,7 +9463,7 @@ impl Validator {
             let mut parts = a.splitn(2, ',');
             let start = whole_number(parts.next().unwrap_or(""));
             let raw_to = parts.next();
-            let end = raw_to.filter(|t| !t.trim().is_empty()).map(whole_number);
+            let end = raw_to.filter(|t| !t.trimmed().is_empty()).map(whole_number);
             if start.is_none() || end == Some(None) {
                 self.error(
                     "TDC273",
@@ -9870,9 +9921,9 @@ impl Validator {
     /// leave a reader to guess which the sentence in `says=` describes.
     fn check_assert(&mut self, child: &Element) {
         {
-            let that = child.attr_value("that").unwrap_or("").trim().to_string();
-            let each = child.attr_value("each").unwrap_or("").trim().to_string();
-            let says = child.attr_value("says").unwrap_or("").trim().to_string();
+            let that = child.attr_value("that").unwrap_or("").trimmed().to_string();
+            let each = child.attr_value("each").unwrap_or("").trimmed().to_string();
+            let says = child.attr_value("says").unwrap_or("").trimmed().to_string();
             if !that.is_empty() && !each.is_empty() {
                 self.error(
                     "TDC306",
@@ -10520,7 +10571,7 @@ fn each_pools(block: Option<&Element>) -> BTreeSet<String> {
         if item.kind != Kind::OpenClose || (item.name != "line" && item.name != "group") {
             continue;
         }
-        let each = item.attr_value("each").unwrap_or("").trim();
+        let each = item.attr_value("each").unwrap_or("").trimmed();
         if !each.is_empty() {
             out.insert(each.to_string());
         }
@@ -10551,7 +10602,7 @@ fn first_named_data(container: &Element) -> Option<String> {
         if child.kind == Kind::Data {
             if let Some(name) = child
                 .attr_value("name")
-                .map(str::trim)
+                .map(whitespace::trim)
                 .filter(|n| !n.is_empty())
             {
                 return Some(name.to_string());
@@ -10592,20 +10643,20 @@ fn list_separators(env: Option<&Element>) -> BTreeMap<String, String> {
     ) -> BTreeMap<String, String> {
         let mut own = BTreeMap::new();
         for seq in sequences {
-            let name = seq.attr_value("name").unwrap_or("").trim();
+            let name = seq.attr_value("name").unwrap_or("").trimmed();
             let gens: Vec<&Element> = seq.children.iter().filter(|c| is_gen(c)).collect();
             if name.is_empty() || gens.len() != 1 {
                 continue;
             }
             let gen = gens[0];
-            if !gen.attr_value("repeat").unwrap_or("").trim().is_empty() {
+            if !gen.attr_value("repeat").unwrap_or("").trimmed().is_empty() {
                 let separator = gen
                     .attr_value("separator")
                     .unwrap_or(repeat::DEFAULT_SEPARATOR);
                 own.insert(name.to_string(), separator.to_string());
             } else if gen.attr_value("type") == Some("pool") {
                 // A record drawn from another pool carries that pool's lists one level down.
-                let other = gen.attr_value("value").unwrap_or("").trim();
+                let other = gen.attr_value("value").unwrap_or("").trimmed();
                 for (field, separator) in pool_lists.get(other).into_iter().flatten() {
                     own.insert(format!("{name}.{field}"), separator.clone());
                 }
@@ -10623,7 +10674,7 @@ fn list_separators(env: Option<&Element>) -> BTreeMap<String, String> {
         if pool.kind != Kind::OpenClose || pool.name != "pool" {
             continue;
         }
-        let pool_name = pool.attr_value("name").unwrap_or("").trim().to_string();
+        let pool_name = pool.attr_value("name").unwrap_or("").trimmed().to_string();
         if pool_name.is_empty() {
             continue;
         }
@@ -10640,7 +10691,7 @@ fn list_separators(env: Option<&Element>) -> BTreeMap<String, String> {
 /// A separator `json:` can carry. The argument is trimmed, a `|` starts the next filter and a
 /// `}` ends the reference, so a list joined with any of those cannot be named after the colon.
 fn json_writable(separator: &str) -> bool {
-    !separator.trim().is_empty() && !separator.contains('|') && !separator.contains('}')
+    !separator.trimmed().is_empty() && !separator.contains('|') && !separator.contains('}')
 }
 
 /// TDC312: `(message, hint)` per `${{List | json}}` not splitting on the list's separator.
@@ -10660,7 +10711,7 @@ fn json_lists(
     }
     for body in interpolations(text) {
         let mut pieces = body.split('|');
-        let name = pieces.next().unwrap_or("").trim().to_string();
+        let name = pieces.next().unwrap_or("").trimmed().to_string();
         let Some(separator) = lists.get(&name) else {
             continue;
         };
@@ -10672,15 +10723,15 @@ fn json_lists(
                 Some(colon) => (&piece[..colon], Some(&piece[colon + 1..])),
                 None => (piece, None),
             };
-            if kind.trim() != "json" {
+            if kind.trimmed() != "json" {
                 continue;
             }
-            let arg = arg.map(str::trim);
+            let arg = arg.map(whitespace::trim);
             // `json:` with nothing after it is TDC273's to report, and one complaint is enough.
             if arg == Some("") {
                 continue;
             }
-            let want = separator.trim();
+            let want = separator.trimmed();
             if arg == Some(want) {
                 continue;
             }
@@ -10739,7 +10790,7 @@ fn interpolations(text: &str) -> Vec<String> {
 /// `None` means "not knowable here" — never a guess. A pack file, a regex or a date shape is
 /// read while generating, so those fall to the run-time refusal instead.
 fn distinct_pool_size(gen_type: Option<&str>, attrs: &Attrs) -> Option<usize> {
-    let value = attrs.get("value").map(|v| v.trim()).unwrap_or("");
+    let value = attrs.get("value").map(|v| v.trimmed()).unwrap_or("");
     if value.is_empty() {
         return None;
     }
@@ -10747,7 +10798,7 @@ fn distinct_pool_size(gen_type: Option<&str>, attrs: &Attrs) -> Option<usize> {
         Some("text") => Some(
             value
                 .split(',')
-                .map(str::trim)
+                .map(whitespace::trim)
                 .collect::<std::collections::BTreeSet<_>>()
                 .len(),
         ),
@@ -10759,7 +10810,7 @@ fn distinct_pool_size(gen_type: Option<&str>, attrs: &Attrs) -> Option<usize> {
                 && blank(attrs.get("include"))
                 && blank(attrs.get("exclude"))
                 && matches!(
-                    attrs.get("length").map(|v| v.trim()).unwrap_or(""),
+                    attrs.get("length").map(|v| v.trimmed()).unwrap_or(""),
                     "" | "1"
                 );
             if !plain {
@@ -10778,8 +10829,8 @@ fn distinct_pool_size(gen_type: Option<&str>, attrs: &Attrs) -> Option<usize> {
                 return None;
             }
             // Only whole-number ranges have a countable pool.
-            let lo: i64 = value[..dots].trim().parse().ok()?;
-            let hi: i64 = value[dots + 2..].trim().parse().ok()?;
+            let lo: i64 = value[..dots].trimmed().parse().ok()?;
+            let hi: i64 = value[dots + 2..].trimmed().parse().ok()?;
             if hi < lo {
                 return None;
             }
@@ -10803,11 +10854,11 @@ fn repeat_unsupported_reason(gen_type: Option<&str>) -> Option<&'static str> {
 /// of those.
 fn is_valid_length(raw: &str) -> bool {
     raw.split(',').all(|part| {
-        let p = part.trim();
+        let p = part.trimmed();
         let bounds: Vec<i32> = p
             .split('-')
-            .filter(|n| n.trim().bytes().all(|b| b.is_ascii_digit()))
-            .filter_map(|n| n.trim().parse().ok())
+            .filter(|n| n.trimmed().bytes().all(|b| b.is_ascii_digit()))
+            .filter_map(|n| n.trimmed().parse().ok())
             .collect();
         bounds.len() == p.split('-').count()
             && match bounds[..] {
@@ -10849,7 +10900,7 @@ fn primary_date_attr(attrs: &Attrs) -> &'static str {
 /// all depend on the clock, so the run answers for them; a range that does not read or runs
 /// backwards has its own diagnostic.
 fn walks_no_such_day(attrs: &Attrs) -> bool {
-    let value = attrs.get("value").map_or("", |v| v.trim());
+    let value = attrs.get("value").map_or("", |v| v.trimmed());
     if matches!(value, "today" | "now" | "birth")
         || (value.is_empty() && !attrs.contains_key("from") && !attrs.contains_key("range"))
     {
@@ -10862,7 +10913,7 @@ fn walks_no_such_day(attrs: &Attrs) -> bool {
 fn date_values_problem(attrs: &Attrs) -> Option<String> {
     let fail = |e: crate::engine::EngineError| Some(e.message().to_string());
 
-    let walked = attrs.get("order").map(|o| o.trim()) == Some("sequential");
+    let walked = attrs.get("order").map(|o| o.trimmed()) == Some("sequential");
     match (attrs.get("from"), attrs.get("to")) {
         (Some(from), Some(to)) => {
             if let Err(e) = date::parse::date_time(from) {
@@ -10888,7 +10939,7 @@ fn date_values_problem(attrs: &Attrs) -> Option<String> {
         }
     }
 
-    let value = attrs.get("value").map(|v| v.trim()).unwrap_or("");
+    let value = attrs.get("value").map(|v| v.trimmed()).unwrap_or("");
     if !value.is_empty() && !matches!(value, "birth" | "today" | "now") {
         let parsed = if value.contains("..") {
             date::parse::range(value).map(|_| ())
@@ -10909,7 +10960,7 @@ fn date_values_problem(attrs: &Attrs) -> Option<String> {
 
 /// The value, or `None` when it is absent or nothing but space.
 fn trim_to_none(value: Option<&String>) -> Option<&str> {
-    let trimmed = value?.trim();
+    let trimmed = value?.trimmed();
     (!trimmed.is_empty()).then_some(trimmed)
 }
 
@@ -10918,7 +10969,7 @@ fn trim_to_none(value: Option<&String>) -> Option<&str> {
 fn blank<S: AsRef<str>>(value: Option<S>) -> bool {
     match value {
         None => true,
-        Some(v) => v.as_ref().trim().is_empty(),
+        Some(v) => v.as_ref().trimmed().is_empty(),
     }
 }
 
@@ -10945,7 +10996,7 @@ pub fn is_row_builtin(name: &str) -> bool {
 /// `true` or `false` in any case, with spaces around it: how `uniq=` and a case's `anomaly=`
 /// are read.
 fn any_case_boolean(word: &str) -> bool {
-    let word = word.trim();
+    let word = word.trimmed();
     word.eq_ignore_ascii_case("true") || word.eq_ignore_ascii_case("false")
 }
 
@@ -10985,7 +11036,7 @@ fn body_listing(seq: &Element, name: &str) -> Vec<String> {
     }
     let flag = |gen: &Element| {
         gen.attr_value("anomaly_flag")
-            .map(str::trim)
+            .map(whitespace::trim)
             .filter(|f| !f.is_empty())
             .map(str::to_string)
     };
@@ -10997,7 +11048,7 @@ fn body_listing(seq: &Element, name: &str) -> Vec<String> {
     }
     let mut listing: Vec<String> = gens.iter().filter_map(|g| flag(g)).collect();
     for gen in &gens {
-        if let Some(field) = gen.attr_value("name").filter(|f| !f.trim().is_empty()) {
+        if let Some(field) = gen.attr_value("name").filter(|f| !f.trimmed().is_empty()) {
             let field = format!("{name}.{field}");
             if !listing.contains(&field) {
                 listing.push(field);
@@ -11132,7 +11183,11 @@ fn calls_prev(root: &expr::Expr) -> bool {
 fn is_derived(gen_type: Option<&str>, attrs: &Attrs) -> bool {
     match gen_type {
         Some("formula" | "running" | "stat") => true,
-        Some("date") => !attrs.get("of").map(|s| s.trim()).unwrap_or("").is_empty(),
+        Some("date") => !attrs
+            .get("of")
+            .map(|s| s.trimmed())
+            .unwrap_or("")
+            .is_empty(),
         _ => false,
     }
 }
@@ -11388,8 +11443,10 @@ fn listed_text_values(gen: &Element, rewrites: &[&str]) -> Option<Vec<String>> {
     if gen.attr_value("type")? != "text" || rewrites.iter().any(|attr| gen.attr(attr).is_some()) {
         return None;
     }
-    let raw = gen.attr_value("value").filter(|v| !v.trim().is_empty())?;
-    Some(raw.split(',').map(|v| v.trim().to_string()).collect())
+    let raw = gen
+        .attr_value("value")
+        .filter(|v| !v.trimmed().is_empty())?;
+    Some(raw.split(',').map(|v| v.trimmed().to_string()).collect())
 }
 
 /// The literal `value=` list of a member whose body is a single plain text gen.
@@ -11443,7 +11500,7 @@ fn pool_size(env: &Element, name: &str) -> Option<i64> {
             c.kind == Kind::OpenClose && c.name == "pool" && c.attr_value("name") == Some(name)
         })
         .and_then(|pool| pool.attr_value("count"))
-        .and_then(|raw| raw.trim().parse::<i64>().ok())
+        .and_then(|raw| raw.trimmed().parse::<i64>().ok())
         .filter(|n| *n > 0)
 }
 
@@ -11482,7 +11539,7 @@ fn member_pool_ref(node: &Element) -> Option<String> {
             child
                 .attr_value("value")
                 .unwrap_or_default()
-                .trim()
+                .trimmed()
                 .to_string(),
         );
     }
@@ -11514,8 +11571,8 @@ fn add_member_fields(
             // on a run and was TDC193 on a check.
             for gen in sequence_gens(node) {
                 if let Some(field) = gen.attr_value("name") {
-                    if !field.trim().is_empty() {
-                        fields.push(format!("{name}.{}", field.trim()));
+                    if !field.trimmed().is_empty() {
+                        fields.push(format!("{name}.{}", field.trimmed()));
                     }
                 }
             }
@@ -11645,12 +11702,12 @@ fn collect_prev_targets(root: &expr::Expr, found: &mut std::collections::BTreeSe
 
 /// The entries of a comma-separated attribute, or empty when it is absent or blank.
 fn wave_entries(raw: Option<&String>) -> Vec<String> {
-    let text = raw.map(|s| s.trim()).unwrap_or("");
+    let text = raw.map(|s| s.trimmed()).unwrap_or("");
     if text.is_empty() {
         return Vec::new();
     }
     text.split(',')
-        .map(|piece| piece.trim().to_string())
+        .map(|piece| piece.trimmed().to_string())
         .collect()
 }
 

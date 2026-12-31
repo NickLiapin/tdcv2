@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using Tdcv2.Distribution;
 using Tdcv2.Generators;
 using Tdcv2.Model;
@@ -117,7 +118,7 @@ internal static class PerRow
         // `sample="exact"` on a quantile read is a PLAN too: every row takes its own point on
         // the sorted sample, and which point follows from a scatter over the whole column. Built
         // a row at a time it would see a count of one and hand every row the median.
-        if ((gen.Attrs.GetValueOrDefault("sample") ?? "").Trim() == "exact")
+        if ((gen.Attrs.GetValueOrDefault("sample") ?? "").Trimmed() == "exact")
         {
             return false;
         }
@@ -144,7 +145,7 @@ internal static class PerRow
 
         // `row=` links several columns to ONE row of a file. That choice belongs to the row as a
         // whole, not to any single column reading from it.
-        if (!string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("row")))
+        if (!Whitespace.IsBlank(attrs.GetValueOrDefault("row")))
         {
             return false;
         }

@@ -16,10 +16,10 @@ in-memory engine does.
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 
 from ..generators import date_offset as date_offset_gen
+from ..lib.text import pattern, trim
 from ..model.config import RowPoolSpec, SequenceSpec
 from ..prng import seekable
 from ..sequence import pool as pool_mod
@@ -29,7 +29,7 @@ from ..sequence.list_items import list_separator, spec_holds_list
 from ..sequence.row_pool_count import ROW_POOL_MAX_MEMBERS
 
 # A number generator's `value="lo..hi"`, for the most members a column can size a row with.
-_NUMBER_RANGE = re.compile(r"\s*[0-9]+\s*\.\.\s*([0-9]+)\s*")
+_NUMBER_RANGE = pattern(r"\s*[0-9]+\s*\.\.\s*([0-9]+)\s*")
 
 #: The columns of the row a table is built inside: their text, the instant a date column kept
 #: beside it, and the elements of a list column.
@@ -72,7 +72,7 @@ def row_pool_size(spec: RowPoolSpec, seed: str, row: int, cell: Callable[[str], 
         return count.lo + seekable.next_int(
             pool_mod.pool_seed(seed, spec.name), "pool-size", row, span
         )
-    text = (cell(count.column) or "").strip()
+    text = trim(cell(count.column) or "")
     if text == "":
         return 0
     if text.isascii() and text.isdigit() and int(text) <= ROW_POOL_MAX_MEMBERS:
@@ -96,7 +96,7 @@ def row_pool_fields(spec: RowPoolSpec, tables: dict[str, pool_mod.PoolTable]) ->
         if not member.name:
             continue
         if member.gen is not None and member.gen.type == "pool":
-            table = tables.get((member.gen.attrs.get("value") or "").strip())
+            table = tables.get(trim(member.gen.attrs.get("value") or ""))
             for field in [] if table is None else table.fields:
                 fields.append(f"{member.name}.{field}")
             continue
@@ -116,7 +116,7 @@ def row_pool_list_fields(
         if not member.name:
             continue
         if member.gen is not None and member.gen.type == "pool":
-            table = tables.get((member.gen.attrs.get("value") or "").strip())
+            table = tables.get(trim(member.gen.attrs.get("value") or ""))
             if table is not None:
                 lists.update(f"{member.name}.{field}" for field in table.lists)
             continue

@@ -13,6 +13,7 @@
 //! `fixtures/cross-language/diagnostics/` is one of those two.
 
 use super::lexer::{Comment, Pos};
+use crate::format::whitespace;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -186,6 +187,6 @@ pub fn constant_field_name(el: &Element) -> Option<&str> {
         return None;
     }
     el.attr_value("name")
-        .map(str::trim)
+        .map(whitespace::trim)
         .filter(|name| !name.is_empty())
 }

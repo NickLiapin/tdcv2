@@ -21,7 +21,7 @@ internal static class BodyReads
     /// <summary>The names a sequence is read by: its own, and the flag columns written inside it.</summary>
     private static IEnumerable<string> NamesOf(SequenceSpec spec) =>
         BodyWalk.GensOf(spec).Select(gen => gen.Attr("anomaly_flag")).Append(spec.Mix?.Flag)
-            .Select(flag => (flag ?? "").Trim()).Where(flag => flag.Length > 0).Prepend(spec.Name);
+            .Select(flag => (flag ?? "").Trimmed()).Where(flag => flag.Length > 0).Prepend(spec.Name);
 
     /// <summary>Is this column one the sequence builds: its value, a field, a flag, what it drew?</summary>
     internal static bool OwnsColumn(SequenceSpec spec, string column) =>

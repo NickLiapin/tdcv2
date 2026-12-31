@@ -42,7 +42,7 @@ internal static class Accumulate
     /// <summary>
     /// Is this text a number that can be accumulated? <c>stat</c> asks the same, so the two agree.
     /// </summary>
-    internal static bool IsNumberText(string text) => Number.IsMatch(text.Trim());
+    internal static bool IsNumberText(string text) => Number.IsMatch(text.Trimmed());
 
     /// <summary>
     /// Read <c>accumulate=</c> where an unknown op simply means "none".
@@ -53,14 +53,14 @@ internal static class Accumulate
     /// </summary>
     internal static string? Read(IReadOnlyDictionary<string, string> attrs)
     {
-        string raw = (attrs.GetValueOrDefault("accumulate") ?? "").Trim();
+        string raw = (attrs.GetValueOrDefault("accumulate") ?? "").Trimmed();
         return Array.IndexOf(Ops, raw) >= 0 ? raw : null;
     }
 
     /// <summary>The same, but strict — the validator's copy, which turns a bad op into a diagnostic.</summary>
     internal static string? Parse(IReadOnlyDictionary<string, string> attrs)
     {
-        string raw = (attrs.GetValueOrDefault("accumulate") ?? "").Trim();
+        string raw = (attrs.GetValueOrDefault("accumulate") ?? "").Trimmed();
         if (raw.Length == 0)
         {
             return null;
@@ -91,7 +91,7 @@ internal static class Accumulate
         var numbers = new (BigInteger Value, int Scale)?[parts.Count];
         for (int i = 0; i < parts.Count; i++)
         {
-            if (parts[i].Trim().Length == 0)
+            if (parts[i].Trimmed().Length == 0)
             {
                 continue;
             }
@@ -207,7 +207,7 @@ internal static class Accumulate
     /// </summary>
     private static (BigInteger Value, int Scale) ParseFixed(string text)
     {
-        Match read = Number.Match(text.Trim());
+        Match read = Number.Match(text.Trimmed());
         if (!read.Success)
         {
             throw new AccumulateException(

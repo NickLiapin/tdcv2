@@ -23,7 +23,6 @@ from __future__ import annotations
 import math
 import os
 import random
-import re
 import sys
 import time
 from array import array
@@ -48,7 +47,7 @@ from .generators import http_column
 from .human_bytes import human_bytes
 from .lib.numbers import plain_number
 from .lib.one_at_a_time import OneAtATime
-from .lib.text import plain_text, read_utf8
+from .lib.text import pattern, plain_text, read_utf8, trim
 from .model.config import Config
 from .output import parquet_output
 from .output.atomic import open_atomically
@@ -89,6 +88,9 @@ def _paths(given: Iterable[str | os.PathLike[str]]) -> list[Path]:
     alone = isinstance(given, (str, os.PathLike))
     return [Path(each) for each in ([given] if alone else given)]
 
+
+#: Every `src=` in a config, whichever quote it is written in.
+_SRC = pattern(r"""\bsrc\s*=\s*(["'])((?:(?!\1).)*)\1""")
 
 #: Why a parse failure is the only thing reported.
 _PARSE_FAILED_HINT = (
@@ -652,8 +654,8 @@ class TDC:
     def _data_file_bytes(self) -> int:
         """On-disk size of every ``src=`` file the config names — what each process parses again."""
         total = 0
-        for _, src in re.findall(r"""\bsrc\s*=\s*(["'])((?:(?!\1).)*)\1""", self._source or ""):
-            if not src.strip():
+        for _, src in _SRC.findall(self._source or ""):
+            if not trim(src):
                 continue
             try:
                 found = file_gen.resolve(src, self._base_dir, self._packs.data_roots)

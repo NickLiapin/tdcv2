@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "switch-on-with-spaces",
+      "demonstrates": "TDC134",
+      "description": "A subject with spaces around it names no sequence",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"a,b\"/></sequence><switch name=\"V\" on=\" G \"><case is=\"a\"><data>A</data></case><default><data>z</data></default></switch></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC134 1:121"]
+    },
+    {
+      "name": "template-address-with-spaces",
+      "demonstrates": "TDC071",
+      "description": "A pack address is read as it is written",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"template\" value=\" person.lastName \"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC071 1:87"]
+    },
+    {
+      "name": "gen-locale-with-spaces",
+      "demonstrates": "TDC217",
+      "description": "So is the locale of one <gen>",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"template\" value=\"person.lastName\" local=\" de \"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC217 1:87"]
+    },
+    {
+      "name": "gen-locale-blank",
+      "demonstrates": "TDC217",
+      "description": "An empty locale is not the one of the <env>",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"template\" value=\"person.lastName\" local=\"\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC217 1:87"]
+    },
+    {
+      "name": "env-locale-with-spaces",
+      "demonstrates": "TDC217",
+      "description": "The run looks for the locale the <env> writes, spaces and all",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\" de \"><sequence name=\"V\"><gen type=\"template\" value=\"person.lastName\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC217 1:89"]
+    },
+    {
+      "name": "env-locale-blank",
+      "demonstrates": "TDC217",
+      "description": "An empty one has no names to draw",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"\"><sequence name=\"V\"><gen type=\"template\" value=\"person.lastName\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC217 1:85"]
+    },
+    {
+      "name": "env-locale-with-spaces-on-a-date",
+      "demonstrates": "TDC272",
+      "description": "The date would be printed in English",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\" de \"><sequence name=\"V\"><gen type=\"date\" value=\"2024-03-05\" format=\"MMMM\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["warning TDC272 1:61"]
+    },
+    {
+      "name": "next-line-around-a-range",
+      "demonstrates": "TDC081",
+      "description": "U+0085 is no space, so this is no range",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..5\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC081 1:85"]
+    },
+    {
+      "name": "unit-separator-around-a-share",
+      "demonstrates": "TDC052",
+      "description": "U+001F is no space either",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"a,b\" percent=\"\u001f50,50\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC052 1:97"]
+    },
+    {
+      "name": "json-separator-next-line",
+      "demonstrates": "",
+      "description": "U+0085 can separate a list for the json filter",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"ab\"/></sequence></env><block><line><data>${{V | json:}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "json-separator-byte-order-mark",
+      "demonstrates": "TDC273",
+      "description": "U+FEFF is a space, so the filter has no separator",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"a﻿b\"/></sequence></env><block><line><data>${{V | json:﻿}}</data></line></block></tdc>",
+      "expected": ["error TDC273 1:119"]
+    }
+  ]
+}

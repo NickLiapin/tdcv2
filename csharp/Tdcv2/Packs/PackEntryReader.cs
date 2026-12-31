@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using Tdcv2.Generators;
 
 namespace Tdcv2.Packs;
@@ -69,7 +70,7 @@ internal static class PackEntryReader
 
     private static DataPacks.Entry Generator(string address, string file, PackFile read)
     {
-        string body = string.Join("\n", read.Values).Trim();
+        string body = string.Join("\n", read.Values).Trimmed();
         if (body.Length == 0)
         {
             return DataPacks.Entry.Broken(
@@ -104,7 +105,7 @@ internal static class PackEntryReader
 
         try
         {
-            if (string.IsNullOrWhiteSpace(read.Key("weight")))
+            if (Whitespace.IsBlank(read.Key("weight")))
             {
                 return new DataPacks.Entry(FileGen.ValuesOf(path, attrs), null, null)
                 {
@@ -112,7 +113,7 @@ internal static class PackEntryReader
                 };
             }
 
-            attrs["weight"] = read.Key("weight")!.Trim();
+            attrs["weight"] = read.Key("weight")!.Trimmed();
             FileGen.Weighted weighted = FileGen.WeightedValuesOf(path, attrs);
             return new DataPacks.Entry(weighted.Values, weighted.Percents, null, weighted.Weights)
             {
@@ -169,8 +170,8 @@ internal static class PackEntryReader
                     + $"\"value{shown}count\"");
             }
 
-            string value = line[..cut].Trim();
-            string raw = line[(cut + 1)..].Trim();
+            string value = line[..cut].Trimmed();
+            string raw = line[(cut + 1)..].Trimmed();
             if (value.Length == 0)
             {
                 continue;

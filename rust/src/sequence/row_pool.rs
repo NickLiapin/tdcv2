@@ -20,6 +20,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::format::whitespace::Trimmed;
 use crate::model::{Field, RowPoolCount, RowPoolSpec, SequenceSpec, Source};
 use crate::prng::seekable;
 use crate::sequence::composed::named_fields;
@@ -44,7 +45,7 @@ pub fn declares_lifetime(attrs: &BTreeMap<String, String>) -> bool {
 /// not a number and not a name. Whether a name is a column declared above is the validator's
 /// question, not this one's.
 pub fn parse_count(raw: Option<&str>) -> Option<RowPoolCount> {
-    let text = raw.unwrap_or("").trim();
+    let text = raw.unwrap_or("").trimmed();
     if whole(text) {
         let n = text.parse::<usize>().ok()?;
         return (n <= ROW_POOL_MAX_MEMBERS).then_some(RowPoolCount::Fixed(n));
@@ -132,7 +133,7 @@ pub fn size_of_row(
         }
         Some(RowPoolCount::Column(column)) => {
             let held = cell(column).unwrap_or_default();
-            let text = held.trim();
+            let text = held.trimmed();
             if text.is_empty() {
                 return Ok(0);
             }
@@ -158,7 +159,7 @@ pub fn fields_of(spec: &RowPoolSpec, pools: &BTreeMap<String, PoolTable>) -> Vec
     for member in &spec.pool.sequences {
         if let Source::Gen(gen) = &member.source {
             if gen.gen_type == "pool" {
-                let target = gen.attr_or("value", "").trim();
+                let target = gen.attr_or("value", "").trimmed();
                 for field in pools
                     .get(target)
                     .map(|t| t.fields.as_slice())
@@ -182,7 +183,7 @@ pub fn list_fields_of(spec: &RowPoolSpec, pools: &BTreeMap<String, PoolTable>) -
     let mut lists = BTreeSet::new();
     for member in &spec.pool.sequences {
         if let Some(gen) = member.gen().filter(|gen| gen.gen_type == "pool") {
-            if let Some(table) = pools.get(gen.attr_or("value", "").trim()) {
+            if let Some(table) = pools.get(gen.attr_or("value", "").trimmed()) {
                 let named = |field| format!("{}.{field}", member.name);
                 lists.extend(table.lists.keys().map(named));
             }
@@ -231,8 +232,8 @@ pub fn max_members(spec: &RowPoolSpec, sequences: &[SequenceSpec]) -> usize {
 
 /// `lo..hi` with whole bounds, spaces allowed around both: the `hi`.
 fn top_of_range(value: &str) -> Option<usize> {
-    let (lo, hi) = value.trim().split_once("..")?;
-    let (lo, hi) = (lo.trim(), hi.trim());
+    let (lo, hi) = value.trimmed().split_once("..")?;
+    let (lo, hi) = (lo.trimmed(), hi.trimmed());
     (whole(lo) && whole(hi)).then(|| hi.parse::<usize>().ok())?
 }
 

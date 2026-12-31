@@ -15,6 +15,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::engine::{invalid, EngineResult};
+use crate::format::whitespace::Trimmed;
 use crate::generators::advanced_regex;
 use crate::generators::file as file_gen;
 use crate::generators::rand;
@@ -315,8 +316,8 @@ pub(crate) fn unsupported(gen: &Gen) -> Option<String> {
     let supported = match gen.gen_type.as_str() {
         "increment" | "decrement" | "regex" | "advanced_regex" | "template" => true,
         "number" => plain_int_range(gen).is_some(),
-        "text" => gen.attr_or("percent", "").trim().is_empty(),
-        "file" => gen.attr_or("row", "").trim().is_empty(),
+        "text" => gen.attr_or("percent", "").trimmed().is_empty(),
+        "file" => gen.attr_or("row", "").trimmed().is_empty(),
         _ => false,
     };
     (!supported).then(|| unsupported_reason(gen))
@@ -350,20 +351,20 @@ fn plain_int_range(gen: &Gen) -> Option<(i64, i64)> {
         "exclude",
         "first_zero",
     ] {
-        if !gen.attr_or(blocked, "").trim().is_empty() {
+        if !gen.attr_or(blocked, "").trimmed().is_empty() {
             return None;
         }
     }
     let value = gen.attr_or("value", "");
-    let (a, b) = value.trim().split_once("..")?;
-    let lo: i64 = a.trim().parse().ok()?;
-    let hi: i64 = b.trim().parse().ok()?;
+    let (a, b) = value.trimmed().split_once("..")?;
+    let lo: i64 = a.trimmed().parse().ok()?;
+    let hi: i64 = b.trimmed().parse().ok()?;
     (lo <= hi).then_some((lo, hi))
 }
 
 /// The distinct values a gen can produce, with weights; duplicate strings merge.
 fn pool_of(name: &str, gen: &Gen, env: &Env) -> EngineResult<Pool> {
-    if gen.gen_type == "text" && gen.attr_or("percent", "").trim().is_empty() {
+    if gen.gen_type == "text" && gen.attr_or("percent", "").trimmed().is_empty() {
         let values = super::memory::split_text(gen.attr_or("value", ""));
         return Ok(merge_duplicates(values, None));
     }
@@ -372,7 +373,7 @@ fn pool_of(name: &str, gen: &Gen, env: &Env) -> EngineResult<Pool> {
         if is_generator_template(path) {
             return not_a_list(name, path);
         }
-        let locale = match gen.attr("local").map(str::trim).filter(|l| !l.is_empty()) {
+        let locale = match gen.attr("local") {
             Some(l) => l.to_string(),
             None => env.config.locale_or_default().to_string(),
         };
@@ -383,7 +384,7 @@ fn pool_of(name: &str, gen: &Gen, env: &Env) -> EngineResult<Pool> {
         let weights = entry.percents.clone();
         return Ok(merge_duplicates(entry.values.to_vec(), weights));
     }
-    if gen.gen_type == "file" && gen.attr_or("row", "").trim().is_empty() {
+    if gen.gen_type == "file" && gen.attr_or("row", "").trimmed().is_empty() {
         let roots = env.packs.data_roots();
         if let Some(weighted) = file_gen::load_weighted(&gen.attrs, env.base_dir, roots)? {
             return Ok(merge_duplicates(weighted.values, Some(weighted.percents)));

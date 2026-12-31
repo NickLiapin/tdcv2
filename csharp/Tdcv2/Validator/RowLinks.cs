@@ -30,7 +30,7 @@ internal static class RowLinks
     {
         internal string Key => Text("row");
 
-        internal string Text(string name) => (Attrs.GetValueOrDefault(name) ?? string.Empty).Trim();
+        internal string Text(string name) => (Attrs.GetValueOrDefault(name) ?? string.Empty).Trimmed();
     }
 
     /// <summary>One complaint, and the attribute of <paramref name="Gen"/> it is about.</summary>

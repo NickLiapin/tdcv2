@@ -48,6 +48,7 @@ mod switch_branches;
 mod uniq_pool;
 pub mod uniq_simple;
 
+use crate::format::whitespace::{self, Trimmed};
 use crate::model::Config;
 use crate::packs::DataPacks;
 
@@ -122,8 +123,8 @@ pub fn engine_was_named(config: &Config) -> bool {
     config
         .engine
         .as_deref()
-        .is_some_and(|e| !e.trim().is_empty())
-        || config.mode.as_deref().map(str::trim) == Some("stream")
+        .is_some_and(|e| !e.trimmed().is_empty())
+        || config.mode.as_deref().map(whitespace::trim) == Some("stream")
 }
 
 /// Whether a streaming refusal may be answered by the in-memory engine instead.

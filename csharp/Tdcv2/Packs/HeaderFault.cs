@@ -92,7 +92,7 @@ internal static class HeaderFault
             return $"a header line that is not \"key: value\": \"{line}\"";
         }
 
-        string key = line[..colon].Trim();
+        string key = line[..colon].Trimmed();
         string near = Diagnostic.ClosestMatch(key.ToLowerInvariant(), PackFile.Keys);
         return $"an unknown header key \"{key}\" — " + (near.Length == 0
             ? $"a pack reads {string.Join(", ", PackFile.Keys)}; start a note with # and indent the "

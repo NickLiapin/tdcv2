@@ -14,6 +14,7 @@ import struct
 from dataclasses import dataclass
 
 from ...date.plain import PlainDateTime, days_in_month, to_epoch_millis
+from ...lib.text import trim
 from ..column_type import ColumnType, Kind
 from . import plain
 
@@ -91,7 +92,7 @@ def value(raw: str, type_: ColumnType) -> Value | None:
         if type_.nullable:
             return None
         raise ValueError("empty value in a required column (add |null to allow NULL)")
-    text = raw.strip()
+    text = trim(raw)
     kind = type_.kind
 
     if kind is Kind.BOOL:

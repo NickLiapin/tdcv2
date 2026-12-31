@@ -24,6 +24,7 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..lib.text import trim
 from . import env_proxy
 from .store import (
     InstalledBundle,
@@ -127,7 +128,7 @@ class Registry:
                 f'bundle "{bundle.id}": expected {bundle.bytes} bytes, got {len(archive)}'
             )
         digest = hashlib.sha256(archive).hexdigest()
-        if digest.lower() != bundle.sha256.strip().lower():
+        if digest.lower() != trim(bundle.sha256).lower():
             raise PackError(
                 f'bundle "{bundle.id}" failed its checksum — download corrupt or tampered; '
                 "not installed"
@@ -254,7 +255,7 @@ def _point(value: object, i: int) -> tuple[float, float] | None:
 
 
 def _required(value: object, what: str) -> str:
-    if not isinstance(value, str) or not value.strip():
+    if not isinstance(value, str) or not trim(value):
         raise PackError(f"registry index: {what} must be a non-empty string")
     return value
 

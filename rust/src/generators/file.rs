@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use crate::engine::{invalid, EngineResult};
 use crate::format::plain_text::{read_utf8, Unread};
 use crate::format::whitespace::trim;
+use crate::format::whitespace::Trimmed;
 
 /// The prefix that says "look in the configured data folders, not next to the
 /// config".
@@ -71,7 +72,11 @@ pub fn load_weighted(
             "file generator: weight=\"{weight_column}\" needs a \"column\" to weight"
         ));
     }
-    let path = resolve(attrs.get("src").map_or("", |s| s.trim()), base_dir, roots)?;
+    let path = resolve(
+        attrs.get("src").map_or("", |s| s.trimmed()),
+        base_dir,
+        roots,
+    )?;
     weighted_values_of(&read(&path)?, attrs, &path).map(Some)
 }
 
@@ -153,7 +158,7 @@ pub fn load_rows(
         return invalid("sequence: row-linked file generator requires a CSV \"column\" attribute");
     };
 
-    let src = attrs.get("src").map_or("", |s| s.trim()).to_string();
+    let src = attrs.get("src").map_or("", |s| s.trimmed()).to_string();
     let path = resolve(&src, base_dir, roots)?;
     let delimiter = parse_delimiter(attrs.get("delimiter").map(String::as_str))?;
 
@@ -298,14 +303,14 @@ fn file_url(src: &str) -> Option<String> {
 /// alias cannot mean anything, and saying so is better than reporting a missing
 /// file.
 pub fn resolve(src: &str, base_dir: Option<&str>, roots: &[String]) -> EngineResult<String> {
-    let text = src.trim();
+    let text = src.trimmed();
 
     if let Some(path) = file_url(text) {
         return Ok(path);
     }
 
     if let Some(alias) = text.strip_prefix(DATA_ALIAS) {
-        let alias = alias.trim();
+        let alias = alias.trimmed();
         if alias.is_empty() {
             return invalid("file generator: @data source path must not be empty");
         }
@@ -357,12 +362,12 @@ pub fn resolve(src: &str, base_dir: Option<&str>, roots: &[String]) -> EngineRes
 /// an answer. A reader whose data path was not picked up cannot tell the two apart until the
 /// message names what was searched.
 pub fn attempts(src: &str, base_dir: Option<&str>, roots: &[String]) -> Vec<String> {
-    let text = src.trim();
+    let text = src.trimmed();
     if let Some(path) = file_url(text) {
         return vec![path];
     }
     if let Some(alias) = text.strip_prefix(DATA_ALIAS) {
-        let alias = alias.trim();
+        let alias = alias.trimmed();
         if alias.is_empty() {
             return Vec::new();
         }
@@ -651,7 +656,7 @@ pub fn parse_delimiter(value: Option<&str>) -> EngineResult<char> {
         }
     }
 
-    let normalized = value.trim();
+    let normalized = value.trimmed();
     if normalized.is_empty() {
         return Ok(',');
     }
@@ -690,7 +695,7 @@ fn parse_weight(raw: &str, value: &str, weight_column: &str) -> EngineResult<f64
 }
 
 fn header_word(value: &str) -> Option<bool> {
-    match value.trim().to_lowercase().as_str() {
+    match value.trimmed().to_lowercase().as_str() {
         "true" | "1" => Some(true),
         "false" | "0" => Some(false),
         _ => None,
@@ -713,6 +718,6 @@ fn parse_header_flag(value: Option<&String>) -> EngineResult<bool> {
 }
 
 fn trim_to_none(value: Option<&String>) -> Option<&str> {
-    let trimmed = value?.trim();
+    let trimmed = value?.trimmed();
     (!trimmed.is_empty()).then_some(trimmed)
 }

@@ -18,6 +18,8 @@
 //!   push/replace distinction wrong leaves the stack one deep after every
 //!   `<data>` and the file stops parsing halfway down.
 
+use crate::format::whitespace::Trimmed;
+
 /// A lexed token. Hidden-channel tokens (comments, the XML declaration,
 /// whitespace) never reach here — they are dropped where ANTLR would route them
 /// to the hidden channel.
@@ -233,7 +235,7 @@ impl Lexer {
                 let text = self.take_until("-->", "unterminated comment");
                 self.comments.push(Comment {
                     pos,
-                    text: text.trim().to_string(),
+                    text: text.trimmed().to_string(),
                 });
                 continue;
             }

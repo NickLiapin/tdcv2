@@ -16,6 +16,7 @@ use crate::date;
 use crate::engine::memory;
 use crate::errors::{closest_match, Diagnostic};
 use crate::expr::{self, match_key::match_key, Expr};
+use crate::format::whitespace::Trimmed;
 use crate::generators::repeat;
 use crate::parser::ast::{Document, Element, Kind};
 use crate::parser::config_builder;
@@ -129,7 +130,7 @@ impl Validator {
     /// `<env count=>`, or `None` — said as TDC020 — when it is not a whole number.
     pub(super) fn read_env_count(&mut self, env: &Element) -> Option<i64> {
         let raw = env.attr_value("count")?.to_string();
-        let digits = raw.trim();
+        let digits = raw.trimmed();
         let digits = digits.strip_prefix('+').unwrap_or(digits);
         let whole = !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit());
         if whole {
@@ -142,7 +143,7 @@ impl Validator {
             if whole {
                 format!(
                     "count \"{}\" is more rows than a run can have — the most is {}",
-                    raw.trim(),
+                    raw.trimmed(),
                     i32::MAX
                 )
             } else {
@@ -259,7 +260,7 @@ impl Validator {
         }
         self.error(
             "TDC289",
-            format!("\"{name}\" takes true or false, not \"{}\"", raw.trim()),
+            format!("\"{name}\" takes true or false, not \"{}\"", raw.trimmed()),
             boolean_hint(name),
             el.at(name),
         );
@@ -273,13 +274,13 @@ impl Validator {
     /// alone: every one of them has a default, and the run reads an empty attribute as absent.
     pub(super) fn check_levels(&mut self, gen: &Element, attrs: &Attrs) {
         for name in ["base", "trend", "noise", "period", "amplitude"] {
-            let Some(raw) = attrs.get(name).filter(|raw| !raw.trim().is_empty()) else {
+            let Some(raw) = attrs.get(name).filter(|raw| !raw.trimmed().is_empty()) else {
                 continue;
             };
             let values = if matches!(name, "period" | "amplitude") {
                 wave_entries(Some(raw))
             } else {
-                vec![raw.trim().to_string()]
+                vec![raw.trimmed().to_string()]
             };
             let negative = matches!(name, "noise" | "period")
                 && values
@@ -500,7 +501,7 @@ impl Validator {
         match attrs.get("type").map(String::as_str) {
             Some("text") => attrs
                 .get("value")
-                .filter(|listed| !listed.trim().is_empty())
+                .filter(|listed| !listed.trimmed().is_empty())
                 .map(|listed| listed.split(',').count() as i64),
             // A range that does not read is another check's to report, and one with no end never
             // runs out.

@@ -14,6 +14,7 @@
 
 use super::whitespace::{self, is_space};
 use crate::engine::EngineResult;
+use crate::format::whitespace::Trimmed;
 
 /// Every name accepted after a `|` inside an interpolation.
 pub const FILTER_NAMES: [&str; 13] = [
@@ -94,7 +95,7 @@ pub fn apply_filter(kind: &str, arg: Option<&str>, value: &str) -> EngineResult<
                 Some(comma) => (&a[..comma], &a[comma + 1..]),
                 None => (a, " "),
             };
-            let size = size.trim();
+            let size = size.trimmed();
             let size = if size.is_empty() {
                 3
             } else {

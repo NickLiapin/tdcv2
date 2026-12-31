@@ -18,6 +18,7 @@ from typing import Any, NamedTuple
 
 from ..format import interpolate
 from ..generators import advanced_regex
+from ..lib.text import trim
 from ..model.config import Gen, SequenceSpec
 from ..parser import config_builder, facade, paired_data
 from ..parser.config_builder import attributes
@@ -232,7 +233,7 @@ def declares_a_share(spec: SequenceSpec) -> bool:
 
 
 def _declared(percent: str | None) -> bool:
-    return bool(percent and percent.strip())
+    return bool(percent and trim(percent))
 
 
 def _has_weighted_choice(gen: Gen) -> bool:
@@ -349,7 +350,7 @@ def _whole_column(attrs: dict[str, str], tag: str) -> str | None:
     named = attrs.get("name")
     where = f"<{tag}>" if named is None else f'<{tag} name="{named}">'
     for attr in _WHOLE_COLUMN_ATTRS:
-        if attrs.get(attr, "").strip():
+        if trim(attrs.get(attr, "")):
             return (
                 f"generator declares {attr}= on {where}, which a pack cannot honour: a pack builds "
                 f"ONE value and is asked for one per row, while {attr}= is a property of the whole "

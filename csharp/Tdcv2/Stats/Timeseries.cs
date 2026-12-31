@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System.Globalization;
 using Tdcv2.Prng;
 using Tdcv2.Maths;
@@ -139,8 +140,8 @@ public static class Timeseries
 
         string? decimalsRaw = attrs.GetValueOrDefault("decimals");
         int decimals = 0;
-        if (!string.IsNullOrWhiteSpace(decimalsRaw)
-            && (!int.TryParse(decimalsRaw.Trim(), out decimals) || decimals < 0 || decimals > 10))
+        if (!Whitespace.IsBlank(decimalsRaw)
+            && (!int.TryParse(decimalsRaw.Trimmed(), out decimals) || decimals < 0 || decimals > 10))
         {
             throw new ArgumentException(
                 "timeseries: \"decimals\" must be a whole number from 0 to 10");
@@ -206,7 +207,7 @@ public static class Timeseries
         IReadOnlyDictionary<string, string> attrs, string key)
     {
         string? raw = attrs.GetValueOrDefault(key);
-        if (string.IsNullOrWhiteSpace(raw))
+        if (Whitespace.IsBlank(raw))
         {
             return Array.Empty<double>();
         }
@@ -215,7 +216,7 @@ public static class Timeseries
         foreach (string piece in raw.Split(','))
         {
             if (!double.TryParse(
-                    piece.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double n)
+                    piece.Trimmed(), NumberStyles.Float, CultureInfo.InvariantCulture, out double n)
                 || !double.IsFinite(n))
             {
                 throw new ArgumentException(
@@ -234,13 +235,13 @@ public static class Timeseries
         IReadOnlyDictionary<string, string> attrs, string key, double fallback)
     {
         string? raw = attrs.GetValueOrDefault(key);
-        if (string.IsNullOrWhiteSpace(raw))
+        if (Whitespace.IsBlank(raw))
         {
             return fallback;
         }
 
         if (!double.TryParse(
-                raw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double n)
+                raw.Trimmed(), NumberStyles.Float, CultureInfo.InvariantCulture, out double n)
             || !double.IsFinite(n))
         {
             throw new ArgumentException(

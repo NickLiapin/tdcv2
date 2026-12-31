@@ -195,7 +195,7 @@ public abstract record Expr
         // Exactly one, with no separator left hanging after it, is a condition; none (`if=""`)
         // or two (`A B`, `A , B`) is not.
         List<Expr> found = ReadAll(source);
-        string trimmed = source.TrimEnd();
+        string trimmed = source.Trimmed();
         if (found.Count != 1 || trimmed.EndsWith(';') || trimmed.EndsWith(','))
         {
             throw new ArgumentException(NotOneExpression);

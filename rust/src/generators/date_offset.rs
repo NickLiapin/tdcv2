@@ -21,12 +21,13 @@ use crate::date::calendar::{
 use crate::date::kept::{drawn_date, keep_date, parts_of};
 use crate::date::{format, in_printable_years, parse, PlainDateTime};
 use crate::engine::{invalid, EngineResult};
+use crate::format::whitespace::Trimmed;
 use crate::generators::rand;
 use crate::prng::{seekable, Sfc32};
 
 /// The column this date is measured from, or `""` when the generator did not say.
 pub fn source_of(attrs: &BTreeMap<String, String>) -> &str {
-    attrs.get("of").map(|s| s.trim()).unwrap_or("")
+    attrs.get("of").map(|s| s.trimmed()).unwrap_or("")
 }
 
 /// True when this `<gen type="date">` is an offset rather than a draw.
@@ -84,7 +85,7 @@ pub fn build(
         return Ok((vec![None; count], None));
     }
 
-    let fmt = attrs.get("format").map(|s| s.trim()).unwrap_or("");
+    let fmt = attrs.get("format").map(|s| s.trimmed()).unwrap_or("");
     let fmt = if fmt.is_empty() { "L" } else { fmt };
     // Its own `local=` first, as on any other date: the offset is a date this column prints,
     // and the language it prints in is the column's to choose, not the environment's.
@@ -104,7 +105,7 @@ pub fn build(
         let Some(text) = source.get(i).and_then(Option::as_deref) else {
             continue;
         };
-        if text.trim().is_empty() {
+        if text.trimmed().is_empty() {
             continue;
         }
         let instant = instants.and_then(|kept| kept.get(i).copied().flatten());
@@ -182,7 +183,7 @@ pub fn start_of_row(
         Some(kept) => return Ok(Some(drawn_date(kept))),
         None => {}
     }
-    match parse::date_time(text.trim()) {
+    match parse::date_time(text.trimmed()) {
         Ok(parsed) => Ok(Some(parsed.value)),
         Err(_) => invalid(&format!(
             "date offset (\"{name}\"): \"{text}\" in column \"{}\" is not a date this can \
@@ -212,7 +213,7 @@ pub fn steps_from_column(
     cell: Option<&str>,
     i: usize,
 ) -> EngineResult<Option<i64>> {
-    let text = cell.unwrap_or("").trim();
+    let text = cell.unwrap_or("").trimmed();
     if text.is_empty() {
         return Ok(None);
     }
@@ -281,7 +282,7 @@ pub fn landed_at(
     let Some(text) = read(of)? else {
         return Ok(None);
     };
-    if text.trim().is_empty() {
+    if text.trimmed().is_empty() {
         return Ok(None);
     }
     let Some(start) = start_of_row(name, attrs, instant(of)?, &text)? else {

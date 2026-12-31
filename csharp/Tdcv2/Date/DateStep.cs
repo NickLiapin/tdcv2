@@ -92,7 +92,7 @@ public static class DateStep
     /// </remarks>
     public static Result ParseStep(string? raw)
     {
-        string value = (raw ?? string.Empty).Trim().ToLowerInvariant();
+        string value = (raw ?? string.Empty).Trimmed().ToLowerInvariant();
         if (value.Length == 0)
         {
             return new Result(DefaultStep, null);
@@ -290,7 +290,7 @@ public static class DateStep
     /// </remarks>
     public static bool[]? ParseWeekdays(string? raw)
     {
-        string value = (raw ?? string.Empty).Trim().ToLowerInvariant();
+        string value = (raw ?? string.Empty).Trimmed().ToLowerInvariant();
         if (value.Length == 0)
         {
             return null;
@@ -299,7 +299,7 @@ public static class DateStep
         bool[] keep = new bool[7];
         foreach (string part in value.Split(','))
         {
-            string span = part.Trim();
+            string span = part.Trimmed();
             if (span.Length == 0)
             {
                 return null;
@@ -318,8 +318,8 @@ public static class DateStep
                 continue;
             }
 
-            int first = IndexOfWeekday(span[..at].Trim());
-            int last = IndexOfWeekday(span[(at + 2)..].Trim());
+            int first = IndexOfWeekday(span[..at].Trimmed());
+            int last = IndexOfWeekday(span[(at + 2)..].Trimmed());
             if (first < 0 || last < 0)
             {
                 return null;
@@ -407,7 +407,7 @@ public static class DateStep
     /// </remarks>
     public static ColumnOffset? ParseColumnOffset(string? raw)
     {
-        System.Text.RegularExpressions.Match shape = ColumnOffsetShape.Match((raw ?? string.Empty).Trim());
+        System.Text.RegularExpressions.Match shape = ColumnOffsetShape.Match((raw ?? string.Empty).Trimmed());
         if (!shape.Success)
         {
             return null;
@@ -434,7 +434,7 @@ public static class DateStep
     /// </remarks>
     public static OffsetResult ParseOffset(string? raw)
     {
-        string value = (raw ?? string.Empty).Trim().ToLowerInvariant();
+        string value = (raw ?? string.Empty).Trimmed().ToLowerInvariant();
         if (value.Length == 0)
         {
             return new OffsetResult(null, OffsetReason.Syntax);

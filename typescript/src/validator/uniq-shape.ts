@@ -207,7 +207,7 @@ export function checkUniqDraw(
     checkUniqUnsupported(seqEl, name, DYNAMIC_ADDRESS, diagnostics, DYNAMIC_HINT);
     return;
   }
-  const locale = (attrs['local'] ?? '').trim() || ctx.locale;
+  const locale = attrs['local'] ?? ctx.locale;
   // The two builtin paths compute a date; a pack generator composes its value.
   // Neither is a list. A path the run cannot resolve at all is TDC071's.
   const generator =

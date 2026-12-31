@@ -13,6 +13,7 @@ from collections.abc import Iterator, Sequence
 from itertools import chain
 from typing import Any, NamedTuple
 
+from ..lib.text import trim
 from ..model.config import Case, CasePart, Gen, Mix, SequenceSpec, Switch
 from ..parser.config_builder import attributes
 
@@ -98,8 +99,8 @@ def mentions(text: str, name: str) -> bool:
 def flags_of(gens: Iterator[Gen], mixes: Iterator[Mix]) -> Iterator[str]:
     """The names of the columns that say which rows were made anomalous."""
     for flag in chain((gen.attrs.get("anomaly_flag") for gen in gens), (mix.flag for mix in mixes)):
-        if flag is not None and flag.strip():
-            yield flag.strip()
+        if flag is not None and trim(flag):
+            yield trim(flag)
 
 
 class Names(NamedTuple):

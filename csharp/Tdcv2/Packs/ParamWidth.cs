@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System;
 using System.Collections.Generic;
 using System.Text.RegularExpressions;
@@ -29,12 +30,12 @@ namespace Tdcv2.Packs;
 /// </remarks>
 public static class ParamWidth
 {
-    private static readonly Regex SequenceBlock = new(
+    private static readonly Regex SequenceBlock = Whitespace.Pattern(
         "<sequence\\s+[^>]*name\\s*=\\s*([\"'])(?<name>(?:(?!\\1).)+)\\1[^>]*>(?<body>.*?)</sequence>",
         RegexOptions.Singleline | RegexOptions.Compiled);
 
     private static readonly Regex GenTag = new(@"<gen\b([^>]*)/?>", RegexOptions.Compiled);
-    private static readonly Regex Attr = new("(?<name>\\w+)\\s*=\\s*([\"'])(?<value>(?:(?!\\1).)*)\\1", RegexOptions.Compiled);
+    private static readonly Regex Attr = Whitespace.Pattern("(?<name>\\w+)\\s*=\\s*([\"'])(?<value>(?:(?!\\1).)*)\\1", RegexOptions.Compiled);
     private static readonly Regex Container = new(@"<(compute|mix|switch|case)\b", RegexOptions.Compiled);
 
     /// <summary>One class or escape repeated an exact number of times.</summary>

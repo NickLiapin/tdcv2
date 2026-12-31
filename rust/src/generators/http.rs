@@ -25,6 +25,7 @@
 use std::collections::BTreeMap;
 
 use crate::format::plain_text::plain_text;
+use crate::format::whitespace::Trimmed;
 use crate::prng;
 
 use super::http_target::{http_target, HTTP_METHOD};
@@ -339,7 +340,7 @@ fn post(batch: &Batch, body: &str) -> Result<(Vec<u8>, Option<String>), Failure>
         .map_err(|e| Failure::Said(format!("could not be reached ({e})")))?;
 
     if !done.status.success() {
-        let said = String::from_utf8_lossy(&done.stderr).trim().to_string();
+        let said = String::from_utf8_lossy(&done.stderr).trimmed().to_string();
         // 28 is curl's own code for a timeout, and it is worth naming: a service
         // that is merely slow reads very differently from one that is down.
         if done.status.code() == Some(28) {
@@ -389,7 +390,7 @@ pub fn timeout_ms(raw: Option<&str>) -> i64 {
     let Some(raw) = raw else {
         return DEFAULT_TIMEOUT_MS;
     };
-    match raw.trim().parse::<f64>() {
+    match raw.trimmed().parse::<f64>() {
         Ok(seconds) if seconds.is_finite() && seconds > 0.0 => (seconds * 1000.0) as i64,
         _ => DEFAULT_TIMEOUT_MS,
     }
@@ -416,21 +417,21 @@ pub fn on_error(attrs: &BTreeMap<String, String>) -> OnError {
 /// produces a signature every caller could forge, which is worse than not
 /// signing at all.
 pub fn resolve_secret(spec: &str, base_dir: &std::path::Path) -> Result<String, String> {
-    let trimmed = spec.trim();
+    let trimmed = spec.trimmed();
     if let Some(name) = trimmed.strip_prefix("env:") {
-        let name = name.trim();
+        let name = name.trimmed();
         if name.is_empty() {
             return Err("secret=\"env:\" names no variable".to_string());
         }
         return match std::env::var(name) {
-            Ok(value) if !value.trim().is_empty() => Ok(value.trim().to_string()),
+            Ok(value) if !value.trimmed().is_empty() => Ok(value.trimmed().to_string()),
             _ => Err(format!(
                 "secret=\"env:{name}\" — the environment variable is not set, or is empty"
             )),
         };
     }
     if let Some(raw) = trimmed.strip_prefix("file:") {
-        let raw = raw.trim();
+        let raw = raw.trimmed();
         if raw.is_empty() {
             return Err("secret=\"file:\" names no file".to_string());
         }
@@ -444,7 +445,7 @@ pub fn resolve_secret(spec: &str, base_dir: &std::path::Path) -> Result<String, 
             .map_err(|e| format!("secret=\"file:{raw}\" could not be read ({e})"))?;
         // Trimmed because a key file written by a person almost always ends in a
         // newline, and a signature that silently includes it agrees with nothing.
-        let value = text.trim();
+        let value = text.trimmed();
         if value.is_empty() {
             return Err(format!("secret=\"file:{raw}\" is empty"));
         }

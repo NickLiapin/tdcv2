@@ -9,6 +9,7 @@ their own, so the answer travels with the date.
 
 from __future__ import annotations
 
+from ..lib.text import trim
 from .formatter import keep_parts, printed_parts
 from .plain import PlainDateTime, from_epoch_millis, to_epoch_millis
 
@@ -18,7 +19,7 @@ _PARTS = 8
 
 def parts_of(fmt: str | None) -> int:
     """How much of a date a cell with this ``format=`` prints; without one it is ``L``."""
-    return printed_parts((fmt or "").strip() or "L")
+    return printed_parts(trim(fmt or "") or "L")
 
 
 def keep_date(value: PlainDateTime, parts: int) -> int:

@@ -21,6 +21,7 @@ use super::stream::here;
 use super::EngineResult;
 use crate::distribution::deck::{self, Deck};
 use crate::distribution::tally::Tally;
+use crate::format::whitespace::Trimmed;
 use crate::generators::repeat::Deal;
 use crate::model::SequenceSpec;
 
@@ -518,7 +519,7 @@ impl ParentQuestion {
 
 /// `parent=` split into the column it names and, after the first dot, the value.
 pub(super) fn parent_of(spec: &SequenceSpec) -> Option<(&str, Option<&str>)> {
-    let reference = spec.parent.as_deref()?.trim();
+    let reference = spec.parent.as_deref()?.trimmed();
     if reference.is_empty() {
         return None;
     }

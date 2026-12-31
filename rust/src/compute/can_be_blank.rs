@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use super::{int_attr, is_element};
+use crate::format::whitespace::Trimmed;
 use crate::format::{mask, transforms};
 use crate::parser::ast::Element;
 
@@ -51,7 +52,9 @@ fn tag<'t>(el: &'t Element, blank: &dyn Fn(&str) -> bool, vars: &BTreeMap<&'t st
         "pad" => int_attr(el, "width", 0).unwrap_or(0) < 1 && inside(),
         "mask" => (inside() && masked("")) || masked("x"),
         "slice" => {
-            let to = el.attr_value("to").and_then(|raw| raw.trim().parse().ok());
+            let to = el
+                .attr_value("to")
+                .and_then(|raw| raw.trimmed().parse().ok());
             let from = int_attr(el, "from", 0).unwrap_or(0);
             inside() || transforms::slice("x", from, to).is_empty()
         }

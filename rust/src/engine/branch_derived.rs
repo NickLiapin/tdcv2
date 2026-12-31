@@ -16,6 +16,7 @@ use super::EngineResult;
 use crate::date::calendar::{add_step, apply_offset, parse_column_offset, parse_offset};
 use crate::date::kept::{keep_date, parts_of};
 use crate::date::{format, in_printable_years};
+use crate::format::whitespace::Trimmed;
 use crate::generators::date_offset::{self, Instant};
 use crate::generators::formula;
 use crate::model::Gen;
@@ -41,7 +42,7 @@ pub(super) fn values(
     let row_of = |i: usize| stream.map_or(i, |s| s.row_at(i));
     let mut out = vec![String::new(); count];
     if gen.gen_type == "formula" {
-        let source = gen.attrs.get("expr").map(|s| s.trim()).unwrap_or("");
+        let source = gen.attrs.get("expr").map(|s| s.trimmed()).unwrap_or("");
         if source.is_empty() {
             return Ok(out); // no expr= — the validator reports it
         }
@@ -80,7 +81,7 @@ pub(super) fn values(
     };
     let readable = by_column.as_ref().is_none_or(|by| siblings.has(&by.column));
     if siblings.has(&source) && readable && (parsed.is_ok() || by_column.is_some()) {
-        let fmt = gen.attrs.get("format").map(|s| s.trim()).unwrap_or("");
+        let fmt = gen.attrs.get("format").map(|s| s.trimmed()).unwrap_or("");
         let fmt = if fmt.is_empty() { "L" } else { fmt };
         let parts = parts_of(Some(fmt));
         // Its own `local=` first, as the whole-column offset reads it: the branch is a different
@@ -99,7 +100,7 @@ pub(super) fn values(
             let Some(text) = siblings.at(&source, row) else {
                 continue;
             };
-            if text.trim().is_empty() {
+            if text.trimmed().is_empty() {
                 continue;
             }
             let instant = siblings.instant(&source, row);

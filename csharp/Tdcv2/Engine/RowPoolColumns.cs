@@ -346,7 +346,7 @@ internal static class RowPoolColumns
         {
             if (member.Gen is { Type: "pool" } reference)
             {
-                if (pools.TryGetValue((reference.Attr("value") ?? "").Trim(), out PoolTable? table))
+                if (pools.TryGetValue((reference.Attr("value") ?? "").Trimmed(), out PoolTable? table))
                 {
                     lists.UnionWith(table.Lists.Keys.Select(field => $"{member.Name}.{field}"));
                 }

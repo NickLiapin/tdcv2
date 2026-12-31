@@ -21,6 +21,7 @@ from ..expr.evaluate import as_value
 from ..generators import date_offset as date_offset_gen
 from ..generators import formula as formula_gen
 from ..generators.date_offset import Instant
+from ..lib.text import trim
 from ..prng import seekable
 from . import per_row
 
@@ -46,7 +47,7 @@ def values(gen, count: int, run, instants_out: list[Instant] | None = None) -> l
 
 
 def _formula(gen, count: int, run) -> list[str]:
-    source = (gen.attrs.get("expr") or "").strip()
+    source = trim(gen.attrs.get("expr") or "")
     out = [""] * count
     if not source:
         return out  # no expr= — the validator reports it
@@ -83,7 +84,7 @@ def _date_offset(gen, count: int, run, instants_out: list[Instant] | None) -> li
     if by_column is not None:
         known = known and run.has_column is not None and run.has_column(by_column.column)
     if known and (parsed.offset is not None or by_column is not None):
-        fmt = (gen.attrs.get("format") or "").strip() or "L"
+        fmt = trim(gen.attrs.get("format") or "") or "L"
         print_in = gen.attrs.get("local", run.config.locale)
         parts = parts_of(fmt) if instants_out is not None else 0
         instants = run.instants_of(source) if run.instants_of else None
@@ -94,7 +95,7 @@ def _date_offset(gen, count: int, run, instants_out: list[Instant] | None) -> li
         for i in range(count):
             row = per_row.absolute_row(run, i)
             text = run.value_at(source, row) if run.value_at else None
-            if text is None or text.strip() == "":
+            if text is None or trim(text) == "":
                 continue
             start = date_offset_gen.start_of_row(column, gen.attrs, instants, row, text)
             if start is None:

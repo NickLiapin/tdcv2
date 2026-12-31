@@ -39,7 +39,8 @@ use crate::date;
 use crate::distribution::deck::{self, Deck};
 use crate::expr::evaluate;
 use crate::format::interpolate::{self, names_in, Lookup};
-use crate::format::{transforms, whitespace};
+use crate::format::transforms;
+use crate::format::whitespace::{self, Trimmed};
 use crate::generators::accumulate;
 use crate::generators::date_offset::{self, Instant, NO_DATE};
 use crate::generators::formula;
@@ -631,7 +632,7 @@ fn stat_column(
     columns: &mut BuiltColumns,
     count: usize,
 ) -> EngineResult<()> {
-    let of = gen.attrs.get("of").map(|s| s.trim()).unwrap_or("");
+    let of = gen.attrs.get("of").map(|s| s.trimmed()).unwrap_or("");
     let Some(source) = columns.get(of).cloned() else {
         return Ok(()); // unknown column — the validator reports it
     };
@@ -772,14 +773,14 @@ fn running_column(
     columns: &mut BuiltColumns,
     count: usize,
 ) -> EngineResult<()> {
-    let of = gen.attrs.get("of").map(|s| s.trim()).unwrap_or("");
+    let of = gen.attrs.get("of").map(|s| s.trimmed()).unwrap_or("");
     let Some(source) = columns.get(of).cloned() else {
         return Ok(()); // unknown column — the validator reports it
     };
     let Some(op) = accumulate::read(&gen.attrs) else {
         return Ok(()); // no op — likewise
     };
-    let reset_name = gen.attrs.get("reset").map(|s| s.trim()).unwrap_or("");
+    let reset_name = gen.attrs.get("reset").map(|s| s.trimmed()).unwrap_or("");
     let reset_at = if reset_name.is_empty() {
         None
     } else {
@@ -788,7 +789,7 @@ fn running_column(
     let base = gen
         .attrs
         .get("base")
-        .map(|s| s.trim())
+        .map(|s| s.trimmed())
         .filter(|s| !s.is_empty());
     let values: Vec<Option<String>> = source.into_iter().take(count).collect();
     match accumulate::apply_column(&values, &op, base, reset_at.as_deref()) {
@@ -943,11 +944,11 @@ fn pool_group<'t>(
         if gen.gen_type != "pool" {
             continue;
         }
-        let pool = gen.attr_or("value", "").trim();
+        let pool = gen.attr_or("value", "").trimmed();
         let Some(table) = tables.get(pool).filter(|table| table.count > 0) else {
             continue;
         };
-        let filter = gen.attr_or("filter", "").trim();
+        let filter = gen.attr_or("filter", "").trimmed();
         let mask = parent_mask(spec, columns, count)?;
         refs.add(name, pool, table, filter, columns, mask);
     }
@@ -973,7 +974,7 @@ fn pool_reference(
     // first time any of its references is reached and kept for the rest.
     group_picks: &mut BTreeMap<String, Vec<isize>>,
 ) -> EngineResult<()> {
-    let pool_name = gen.attr_or("value", "").trim().to_string();
+    let pool_name = gen.attr_or("value", "").trimmed().to_string();
     let table = match tables.get(&pool_name) {
         Some(t) if t.count > 0 => t,
         _ => return Ok(()), // unknown pool — the validator reports it
@@ -1022,7 +1023,7 @@ fn pool_reference(
     let members: Vec<isize> = match group_picks.get(&spec.name) {
         Some(settled) => settled.clone(),
         None => {
-            let filter = gen.attr_or("filter", "").trim();
+            let filter = gen.attr_or("filter", "").trimmed();
             let is_column = |name: &str| columns.contains_key(name);
             let one = Reference::new(&spec.name, &pool_name, table, filter, &is_column);
             let cells = Cells {
@@ -1057,7 +1058,7 @@ fn group_pool_reference(
     env: &Env,
 ) -> EngineResult<()> {
     let count = built.tables.len();
-    let filter = gen.attr_or("filter", "").trim();
+    let filter = gen.attr_or("filter", "").trimmed();
     let mut picker: Option<(&std::rc::Rc<PoolTable>, Reference<'_>)> = None;
     let mut published: Vec<Vec<Option<String>>> = vec![vec![None; count]; built.fields.len()];
     let mut separators: BTreeMap<&str, Vec<Option<Separator>>> = built
@@ -1356,7 +1357,7 @@ pub(super) fn build_columns_into(
                 let lived = env
                     .lists
                     .borrow()
-                    .pool(gen.attr_or("value", "").trim())
+                    .pool(gen.attr_or("value", "").trimmed())
                     .filter(|built| built.group)
                     .cloned();
                 if let Some(built) = lived {
@@ -1448,7 +1449,7 @@ pub(super) fn build_columns_into(
                 let stream = column_stream(&spec.name);
                 let flag_named = gen
                     .attr("anomaly_flag")
-                    .map(str::trim)
+                    .map(whitespace::trim)
                     .is_some_and(|f| !f.is_empty());
                 // With `repeat` the anomaly label is a LIST parallel to the values, saying
                 // which ELEMENT spiked rather than merely that one did.
@@ -1507,7 +1508,7 @@ pub(super) fn build_columns_into(
 
                 if let Some(flag_name) = gen
                     .attr("anomaly_flag")
-                    .map(str::trim)
+                    .map(whitespace::trim)
                     .filter(|f| !f.is_empty())
                 {
                     // The ground-truth companion: which rows the run chose to spike. It
@@ -1553,8 +1554,11 @@ pub(super) fn build_columns_into(
                 columns.insert(spec.name.clone(), spread(&rows, values, count));
                 keep_notes(env, &spec.name, notes, &rows, count);
 
-                if let Some(flag_name) =
-                    mix.flag.as_deref().map(str::trim).filter(|f| !f.is_empty())
+                if let Some(flag_name) = mix
+                    .flag
+                    .as_deref()
+                    .map(whitespace::trim)
+                    .filter(|f| !f.is_empty())
                 {
                     // The ground-truth companion: which rows took a case declared
                     // anomalous. A detector trained on this cannot learn from a
@@ -2455,7 +2459,7 @@ fn static_capacity(spec: &SequenceSpec) -> Option<u128> {
                 .attrs
                 .get("value")
                 .or_else(|| gen.attrs.get("range"))
-                .map(|s| s.trim())
+                .map(|s| s.trimmed())
                 .filter(|s| !s.is_empty())?;
             // A range this cannot read is the validator's to report, not this check's.
             let ranges = number::parse_ranges(source).ok()?;
@@ -2732,10 +2736,8 @@ fn weighted_template_pack(gen: &Gen, env: &Env) -> EngineResult<Option<Listed>> 
 /// The locale a pack address resolves in: `local=` on the `<gen>` when it carries one, the run's
 /// otherwise — the rule `<env local=>` follows.
 pub(super) fn pack_locale<'g>(gen: &'g Gen, config: &'g Config) -> &'g str {
-    match gen.attr("local").map(str::trim) {
-        Some(local) if !local.is_empty() => local,
-        _ => config.locale_or_default(),
-    }
+    gen.attr("local")
+        .unwrap_or_else(|| config.locale_or_default())
 }
 
 /// Whether a pack GENERATOR apportions a share over the whole column. Its values are computed
@@ -2804,7 +2806,7 @@ fn expression_reads(specs: &[SequenceSpec], name: &str) -> bool {
     fn gen_reads(gen: &Gen, name: &str) -> bool {
         // An http column sends its `in=` column up, a batch at a time, from wherever
         // the generator sits.
-        if gen.gen_type == "http" && gen.attrs.get("in").map(|s| s.trim()) == Some(name) {
+        if gen.gen_type == "http" && gen.attrs.get("in").map(|s| s.trimmed()) == Some(name) {
             return true;
         }
         if let Some(expr) = gen.attrs.get("expr") {
@@ -3236,7 +3238,11 @@ fn column_cells(
         && quantile::is_exact_sample(&gen.attrs)
     {
         let values = file::load(&gen.attrs, env.base_dir, env.packs.data_roots())?;
-        let src = gen.attrs.get("src").map(|s| s.trim()).unwrap_or_default();
+        let src = gen
+            .attrs
+            .get("src")
+            .map(|s| s.trimmed())
+            .unwrap_or_default();
         let source = quantile::source(&values, src)?;
         let decimals = quantile::decimals_for(&gen.attrs, &source);
         let key = quantile::exact_key(&stream.seed, &stream.id);
@@ -3491,7 +3497,7 @@ fn element_flag<'a>(
 ) -> EngineResult<Option<impl FnMut(usize, &str, usize) -> bool + 'a>> {
     let named = gen
         .attr("anomaly_flag")
-        .is_some_and(|name| !name.trim().is_empty());
+        .is_some_and(|name| !name.trimmed().is_empty());
     let Some(anomaly) = imperfections::parse_anomaly(&gen.attrs)?.filter(|_| named) else {
         return Ok(None);
     };
@@ -3619,7 +3625,11 @@ pub(super) fn listed_values(gen: &Gen, env: &Env) -> EngineResult<Option<Listed>
     if gen.attr("order") == Some("sequential") {
         return Ok(None);
     }
-    let unlinked = gen.attr("row").map(str::trim).unwrap_or("").is_empty();
+    let unlinked = gen
+        .attr("row")
+        .map(whitespace::trim)
+        .unwrap_or("")
+        .is_empty();
     if gen.attrs.contains_key("weight") {
         // `row=` links whole rows of the file; the choice is not this column's.
         if !unlinked {
@@ -3664,7 +3674,11 @@ fn plain_listed_values(gen: &Gen, env: &Env) -> EngineResult<Option<Arc<Vec<Stri
     if gen.gen_type == "file"
         && gen.attr("order") != Some("sequential")
         && !gen.attrs.contains_key("weight")
-        && gen.attr("row").map(str::trim).unwrap_or("").is_empty()
+        && gen
+            .attr("row")
+            .map(whitespace::trim)
+            .unwrap_or("")
+            .is_empty()
         && !quantile::is_quantile(&gen.attrs)
     {
         let values = file::load(&gen.attrs, env.base_dir, env.packs.data_roots())?;
@@ -3827,7 +3841,7 @@ pub(super) fn generate_in_column(
             )?;
             let in_name = gen
                 .attr("in")
-                .map(str::trim)
+                .map(whitespace::trim)
                 .filter(|name| !name.is_empty());
             let rows: Vec<usize> = scope.map_or_else(|| (0..count).collect(), |s| s.rows.to_vec());
             let input_at = |row: usize| -> String {
@@ -3908,7 +3922,7 @@ fn quantile_values(
     env: &Env,
 ) -> EngineResult<Vec<String>> {
     let values = file::load(attrs, env.base_dir, env.packs.data_roots())?;
-    let src = attrs.get("src").map(|s| s.trim()).unwrap_or_default();
+    let src = attrs.get("src").map(|s| s.trimmed()).unwrap_or_default();
     let source = quantile::source(&values, src)?;
     let decimals = quantile::decimals_for(attrs, &source);
 
@@ -3942,7 +3956,7 @@ fn file_values(
 
     if let Some(row_key) = attrs
         .get("row")
-        .map(|r| r.trim().to_string())
+        .map(|r| r.trimmed().to_string())
         .filter(|r| !r.is_empty())
     {
         return linked_file_values(&row_key, attrs, count, env, stream);
@@ -4550,7 +4564,7 @@ fn conditional(
     }
 
     let flag_of = |branch: &Branch| -> Option<String> {
-        let name = branch.gen.attr("anomaly_flag").map(str::trim);
+        let name = branch.gen.attr("anomaly_flag").map(whitespace::trim);
         name.filter(|f| !f.is_empty()).map(str::to_string)
     };
     // One column per DISTINCT name: branches sharing `anomaly_flag="IsOutlier"`
@@ -5232,7 +5246,7 @@ fn render_line(
     let list_name = line
         .each
         .as_deref()
-        .map(str::trim)
+        .map(whitespace::trim)
         .filter(|n| !n.is_empty());
     if let Some(name) = list_name {
         return super::each::render(

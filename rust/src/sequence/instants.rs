@@ -18,6 +18,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
+use crate::format::whitespace::Trimmed;
 use crate::generators::date_offset::{self, Instant};
 use crate::model::{Case, CasePart, Config, Gen, RowPoolSpec, SequenceSpec, Source, Switch};
 
@@ -78,7 +79,7 @@ fn measured_fields(
     let mut fields = BTreeSet::new();
     for spec in specs {
         let reads = matches!(&spec.source, Source::Gen(gen)
-            if gen.gen_type == "pool" && gen.attr_or("value", "").trim() == pool);
+            if gen.gen_type == "pool" && gen.attr_or("value", "").trimmed() == pool);
         if !reads {
             continue;
         }

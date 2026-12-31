@@ -60,7 +60,7 @@ public static class Convert
                     "empty value in a required column (add |null to allow NULL)");
         }
 
-        string text = raw.Trim();
+        string text = raw.Trimmed();
 
         switch (type.Kind)
         {

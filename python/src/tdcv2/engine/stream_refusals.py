@@ -21,7 +21,7 @@ def every_address(gen: Gen, packs: DataPacks | None, run_locale: str) -> list[Ge
         return [gen]
     if packs is None:
         return []
-    locale = gen.attrs.get("local") or run_locale
+    locale = gen.attrs.get("local", run_locale)
     named = packs_named(packs.addresses(), address_pieces(gen.attr("value")), locale)
     return [Gen(gen.type, {**gen.attrs, "value": address}) for address in named]
 
@@ -31,7 +31,7 @@ def has_weighted_choice(gen: Gen, packs: DataPacks | None, run_locale: str) -> b
     from."""
     value = gen.attr("value")
     if gen.type == "template":
-        locale = gen.attrs.get("local") or run_locale
+        locale = gen.attrs.get("local", run_locale)
         return packs is not None and packs.has_weighted_choice(value, locale, run_locale)
     return gen.type == "advanced_regex" and advanced_regex.has_weighted_choice(value)
 
@@ -43,7 +43,7 @@ def rejects_and_apportions(gen: Gen, packs: DataPacks | None, run_locale: str) -
     """
     if gen.type != "template" or packs is None:
         return False
-    locale = gen.attrs.get("local") or run_locale
+    locale = gen.attrs.get("local", run_locale)
     return packs.rejects_and_apportions(gen.attr("value"), locale, run_locale)
 
 

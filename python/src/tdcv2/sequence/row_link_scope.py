@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Sequence
 
+from ..lib.text import trim
 from ..model.config import Case, Gen, Mix, SequenceSpec, Switch
 
 #: The mark of a link counted over its group. Kept among the attributes, under a name no config can
@@ -28,7 +29,7 @@ def mark_group_links(specs: Sequence[SequenceSpec]) -> None:
     links: dict[str, tuple[set[str], list[Gen]]] = {}
     for spec in specs:
         for gen, scope in _scoped_gens(spec):
-            key = (gen.attrs.get("row") or "").strip() if gen.type == "file" else ""
+            key = trim(gen.attrs.get("row") or "") if gen.type == "file" else ""
             if key:
                 scopes, gens = links.setdefault(key, (set(), []))
                 scopes.add(scope)
@@ -48,7 +49,7 @@ def _scoped_gens(spec: SequenceSpec) -> Iterator[tuple[Gen, str]]:
     The columns of one ``parent=`` stand on the same rows whichever sequence they are in; a
     branch's rows are its own.
     """
-    shared = (spec.parent or "").strip()
+    shared = trim(spec.parent or "")
     own = f"{spec.name}/"
     if spec.gen is not None:
         yield spec.gen, shared

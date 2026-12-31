@@ -13,6 +13,7 @@
 use std::collections::BTreeSet;
 
 use crate::errors::Diagnostic;
+use crate::format::whitespace::Trimmed;
 use crate::format::{mask, whitespace};
 use crate::parser::ast::{Attr, Element, Kind};
 
@@ -557,7 +558,7 @@ impl<'a> ComputeCheck<'a> {
 
             "int" => {
                 let raw = node.attr_value("v").unwrap_or("").to_string();
-                if !is_integer_text(raw.trim()) && !written_under_another_name(node, "v") {
+                if !is_integer_text(raw.trimmed()) && !written_under_another_name(node, "v") {
                     self.report(
                         node,
                         "TDC188",
@@ -608,7 +609,7 @@ impl<'a> ComputeCheck<'a> {
                 // column comes out looking like the tag was never written. `size="2.5"` is
                 // worse: measured "12 34 567", grouped by neither 2 nor 3.
                 if let Some(size) = node.attr_value("size") {
-                    let t = size.trim();
+                    let t = size.trimmed();
                     let ok = !t.is_empty()
                         && !t.starts_with('0')
                         && t.chars().all(|c| c.is_ascii_digit());
@@ -696,7 +697,11 @@ impl<'a> ComputeCheck<'a> {
                 // The filter form of the same fault is TDC256 in mod.rs. A mask
                 // with no pattern has nothing to keep, and the engine answered
                 // that literally: it returned the empty string.
-                let pattern = node.attr_value("pattern").unwrap_or("").trim().to_string();
+                let pattern = node
+                    .attr_value("pattern")
+                    .unwrap_or("")
+                    .trimmed()
+                    .to_string();
                 if written_under_another_name(node, "pattern") {
                     // Reported as the misspelling it is; "needs a pattern=" would be its echo.
                 } else if pattern.is_empty() {
@@ -953,7 +958,7 @@ impl<'a> ComputeCheck<'a> {
                 continue;
             }
             let raw = child.attr_value("v").unwrap_or("").to_string();
-            if is_integer_text(raw.trim()) {
+            if is_integer_text(raw.trimmed()) {
                 continue;
             }
             self.report(

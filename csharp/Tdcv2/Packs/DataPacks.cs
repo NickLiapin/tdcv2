@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System.Collections.Concurrent;
 using Tdcv2.Errors;
 
@@ -139,7 +140,7 @@ public sealed class DataPacks
     public static DataPacks Discover()
     {
         string? fromEnv = Environment.GetEnvironmentVariable("TDCV2_PACKS");
-        if (!string.IsNullOrWhiteSpace(fromEnv) && Directory.Exists(fromEnv))
+        if (!Whitespace.IsBlank(fromEnv) && Directory.Exists(fromEnv))
         {
             return new DataPacks(fromEnv);
         }

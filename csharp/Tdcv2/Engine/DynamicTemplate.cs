@@ -113,8 +113,7 @@ internal static class DynamicTemplate
 
             if (!MemoryEngine.IsBuiltinTemplate(address))
             {
-                string? own = _gen.Attr("local");
-                string? packLocale = string.IsNullOrWhiteSpace(own) ? _locale : own;
+                string? packLocale = _gen.Attr("local") ?? _locale;
                 // One that is right with a broken file behind it is told that file's own fault.
                 string? fault = _packs.Exists(address, packLocale)
                     ? _packs.Fault(address, packLocale, _locale)
@@ -255,7 +254,7 @@ internal static class DynamicTemplate
             : DealtRows(addresses, domain, dealt)
                 ?? Partition.Counted(AddressAt, 1, count, domain.WholeRun);
         var parts = new PartsMet(streamId, addresses, rows, buildPart);
-        string? flagName = gen.Attr("anomaly_flag")?.Trim();
+        string? flagName = gen.Attr("anomaly_flag")?.Trimmed();
         if (string.IsNullOrEmpty(flagName))
         {
             flagName = null;

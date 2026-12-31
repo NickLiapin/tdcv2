@@ -20,13 +20,14 @@ from dataclasses import dataclass
 from ..distribution import deck, percent_mask
 from ..lib import numbers
 from ..lib.int64 import is_int64
+from ..lib.text import pattern, trim
 from ..prng import rand
 from ..prng.prng import Sfc32
 from .int_range import SpanSet
 
-_RANGE = re.compile(r"^\s*(-?[0-9]+)\s*\.\.\s*(-?[0-9]+)\s*$")
+_RANGE = pattern(r"^\s*(-?[0-9]+)\s*\.\.\s*(-?[0-9]+)\s*$")
 _SINGLE = re.compile(r"^-?[0-9]+$")
-_LENGTH_RANGE = re.compile(r"^([0-9]+)\s*-\s*([0-9]+)$")
+_LENGTH_RANGE = pattern(r"^([0-9]+)\s*-\s*([0-9]+)$")
 _DIGITS_ONLY = re.compile(r"^[0-9]+$")
 
 
@@ -59,7 +60,7 @@ class LengthChoice:
 
 def generate(attrs: dict[str, str], count: int, prng: Sfc32) -> list[str]:
     """``count`` numbers, as the attributes describe them."""
-    range_spec = attrs.get("value", "").strip()
+    range_spec = trim(attrs.get("value", ""))
     ranges = [] if not range_spec else parse_ranges(range_spec)
 
     has_explicit_length = attrs.get("length") is not None
@@ -72,7 +73,7 @@ def generate(attrs: dict[str, str], count: int, prng: Sfc32) -> list[str]:
 
     first_zero = attrs.get("first_zero")
     allow_leading_zero = (
-        first_zero.strip().lower() == "true"
+        trim(first_zero).lower() == "true"
         if first_zero is not None
         else bool(ranges) or not has_explicit_length
     )
@@ -84,7 +85,7 @@ def generate(attrs: dict[str, str], count: int, prng: Sfc32) -> list[str]:
 
     include = attrs.get("include")
     exclude = attrs.get("exclude")
-    has_modifiers = bool(include and include.strip()) or bool(exclude and exclude.strip())
+    has_modifiers = bool(include and trim(include)) or bool(exclude and trim(exclude))
 
     allowed: list[Interval] | None = None
     allowed_width = 0
@@ -138,18 +139,18 @@ def keeps_leading_zeros(attrs: dict[str, str]) -> bool:
     An integer column would drop that zero, so a typed output keeps such a column as text. The
     answer follows :func:`generate`: which width a value is padded to, and when none is.
     """
-    if attrs.get("distribution", "").strip():
+    if trim(attrs.get("distribution", "")):
         return False
     length = attrs.get("length")
     asked = 0 if length is None else max(c.max for c in parse_length_choices(length))
     first_zero = attrs.get("first_zero")
-    value = attrs.get("value", "").strip()
+    value = trim(attrs.get("value", ""))
     if not value:
         return asked > 1 and first_zero is not None and first_zero != "false"
 
     ranges = parse_ranges(value)
     include, exclude = attrs.get("include"), attrs.get("exclude")
-    modified = bool((include or "").strip()) or bool((exclude or "").strip())
+    modified = bool(trim(include or "")) or bool(trim(exclude or ""))
     if not modified and _parse_decimals(attrs.get("decimals")) > 0:
         return False
     spans = [(r.min, r.max, r.width) for r in ranges]
@@ -179,7 +180,7 @@ def _count_from(lo: int, hi: int, floor: int) -> int:
 
 def every_value_above(attrs: dict[str, str], floor: int) -> bool:
     """Is every value this column can draw above ``floor``?"""
-    value = attrs.get("value", "").strip()
+    value = trim(attrs.get("value", ""))
     if not value:
         return False
     allowed = compute_allowed(parse_ranges(value), attrs.get("include"), attrs.get("exclude"))
@@ -195,7 +196,7 @@ def weighted_length_choices(attrs: dict[str, str]) -> list[LengthChoice] | None:
     """
     length = attrs.get("length")
     percent = attrs.get("percent")
-    if length is None or percent is None or not percent.strip():
+    if length is None or percent is None or not trim(percent):
         return None
     try:
         choices = parse_length_choices(length)
@@ -250,7 +251,7 @@ def parse_ranges(source: str) -> list[Range]:
     half the rate it was asked for. Every form here either parsed before or was
     rejected outright, so nothing that runs today changes by a byte.
     """
-    spec = source.strip()
+    spec = trim(source)
     if not spec:
         raise ValueError("number generator: range is empty")
     if spec == "bit":
@@ -276,11 +277,11 @@ def _parse_ranges_once(spec: str, source: str) -> tuple[Range, ...]:
 
 def _parse_range_item(piece: str, source: str) -> Range:
     """One comma-separated piece: ``45``, ``34..89``, or either in brackets."""
-    item = piece.strip()
+    item = trim(piece)
     if item.startswith("["):
         if not item.endswith("]"):
             raise ValueError(f'number generator: invalid range list "{source}"')
-        item = item[1:-1].strip()
+        item = trim(item[1:-1])
     # A bracket left INSIDE a piece means the list itself is malformed — a
     # missing comma, as in ``[1..9] [2..3]``. Saying "invalid range list" there
     # is the useful answer.
@@ -318,12 +319,12 @@ def _infer_width(min_text: str, max_text: str) -> int:
 
 
 def parse_length_choices(source: str) -> list[LengthChoice]:
-    spec = source.strip()
+    spec = trim(source)
     if not spec:
         raise ValueError("number generator: length is empty")
     out: list[LengthChoice] = []
     for raw in spec.split(","):
-        part = raw.strip()
+        part = trim(raw)
         if _DIGITS_ONLY.match(part):
             n = int(part)
             out.append(_to_length_choice(n, n, source))
@@ -347,7 +348,7 @@ def _to_length_choice(minimum: int, maximum: int, source: str) -> LengthChoice:
 
 
 def _parse_decimals(raw: str | None) -> int:
-    if raw is None or not raw.strip():
+    if raw is None or not trim(raw):
         return 0
     try:
         value = numbers.whole(raw)
@@ -359,12 +360,12 @@ def _parse_decimals(raw: str | None) -> int:
 
 
 def _parse_interval_list(source: str, label: str) -> list[Interval]:
-    spec = source.strip()
+    spec = trim(source)
     if not spec:
         raise ValueError(f"number generator: {label} is empty")
     out: list[Interval] = []
     for raw in spec.split(","):
-        part = raw.strip()
+        part = trim(raw)
         m = _RANGE.match(part)
         written = m.groups() if m else (part, part) if _SINGLE.match(part) else None
         a, b = (int(written[0]), int(written[1])) if written else (None, None)
@@ -380,10 +381,10 @@ def _parse_interval_list(source: str, label: str) -> list[Interval]:
 def compute_allowed(base: list[Range], include: str | None, exclude: str | None) -> list[Interval]:
     """The range with holes punched out and extras added, as a set of disjoint intervals."""
     combined = [Interval(r.min, r.max) for r in base]
-    if include and include.strip():
+    if include and trim(include):
         combined.extend(_parse_interval_list(include, "include"))
     combined = _merge(combined)
-    if exclude and exclude.strip():
+    if exclude and trim(exclude):
         combined = _subtract(combined, _parse_interval_list(exclude, "exclude"))
     if not combined:
         raise ValueError("number generator: the range is empty after include/exclude")

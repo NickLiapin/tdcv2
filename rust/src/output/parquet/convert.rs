@@ -8,6 +8,7 @@
 
 use super::plain;
 use crate::date;
+use crate::format::whitespace::Trimmed;
 use crate::output::column_type::{ColumnType, Kind};
 
 /// A value ready for PLAIN encoding. `None` means the column is NULL on this
@@ -47,7 +48,7 @@ pub fn of(raw: &str, ty: &ColumnType) -> Result<Option<Value>, ConvertError> {
         };
     }
 
-    let text = raw.trim();
+    let text = raw.trimmed();
     let value = match ty.kind {
         Kind::Bool => match text.to_lowercase().as_str() {
             "true" | "1" => Value::Bool(true),

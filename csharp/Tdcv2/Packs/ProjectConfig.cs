@@ -83,7 +83,7 @@ public static class ProjectConfig
     public static string? GlobalConfigPath()
     {
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (string.IsNullOrWhiteSpace(home))
+        if (Whitespace.IsBlank(home))
         {
             return null;
         }
@@ -91,14 +91,14 @@ public static class ProjectConfig
         if (OperatingSystem.IsWindows())
         {
             string? appData = Environment.GetEnvironmentVariable("APPDATA");
-            string windowsBase = string.IsNullOrWhiteSpace(appData)
+            string windowsBase = Whitespace.IsBlank(appData)
                 ? Path.Combine(home, "AppData", "Roaming")
                 : appData;
             return Path.Combine(windowsBase, "tdcv2", "config.json");
         }
 
         string? xdg = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
-        string basePath = string.IsNullOrWhiteSpace(xdg) ? Path.Combine(home, ".config") : xdg;
+        string basePath = Whitespace.IsBlank(xdg) ? Path.Combine(home, ".config") : xdg;
         return Path.Combine(basePath, "tdcv2", "config.json");
     }
 
@@ -141,7 +141,7 @@ public static class ProjectConfig
             foreach (JsonElement entry in paths.EnumerateArray())
             {
                 if (entry.ValueKind != JsonValueKind.String
-                    || string.IsNullOrWhiteSpace(entry.GetString()))
+                    || Whitespace.IsBlank(entry.GetString()))
                 {
                     throw new ConfigException(
                         $"config \"{path}\": \"dataPaths\" entries must be non-empty strings");
@@ -165,13 +165,13 @@ public static class ProjectConfig
             return null;
         }
 
-        if (value.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(value.GetString()))
+        if (value.ValueKind != JsonValueKind.String || Whitespace.IsBlank(value.GetString()))
         {
             throw new ConfigException(
                 $"config \"{path}\": \"{field}\" must be a non-empty string");
         }
 
-        return value.GetString()!.Trim();
+        return value.GetString()!.Trimmed();
     }
 
     /// <summary>
@@ -486,7 +486,7 @@ public static class ProjectConfig
 
     private static string Against(string basePath, string value)
     {
-        string p = value.Trim();
+        string p = value.Trimmed();
         return Path.IsPathRooted(p) ? Path.GetFullPath(p) : Path.GetFullPath(Path.Combine(basePath, p));
     }
 }

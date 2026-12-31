@@ -30,6 +30,7 @@ pub trait Lookup {
 }
 
 use crate::engine::EngineResult;
+use crate::format::whitespace::Trimmed;
 
 /// One filter in a reference: a bare word, or `word:arg`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -185,9 +186,9 @@ pub fn sole_reference(text: &str, inject: Option<&str>) -> Option<String> {
 /// * `(.+?)` is non-greedy, so `${{A}}${{B}}` is two references and not one name
 ///   reading `A}}${{B`. A `find` from the end, or a greedy scan, silently merges
 ///   every pair of references on a line.
-/// * `.` does not match `\n`, because the pattern is compiled without
-///   `Singleline`. An unclosed `${{` therefore stops at the end of its line
-///   instead of swallowing the rest of the file.
+/// * `.` does not match a line break, and JavaScript counts four of them. An
+///   unclosed `${{` therefore stops at the end of its line instead of swallowing
+///   the rest of the file.
 fn find_close(text: &str, content_start: usize, suffix: &str) -> Option<usize> {
     let mut at = content_start;
     let mut seen_one = false;
@@ -196,7 +197,7 @@ fn find_close(text: &str, content_start: usize, suffix: &str) -> Option<usize> {
             return Some(at);
         }
         let c = text[at..].chars().next()?;
-        if c == '\n' {
+        if matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}') {
             return None;
         }
         at += c.len_utf8();
@@ -283,12 +284,12 @@ const TEXT_ARGUMENT: [&str; 3] = ["mask", "replace", "group"];
 /// The argument runs to the next `|`, which is why a mask pattern may contain
 /// anything but a pipe.
 pub fn parse_reference(raw: &str) -> Reference {
-    let name = raw.split('|').next().unwrap_or("").trim().to_string();
+    let name = raw.split('|').next().unwrap_or("").trimmed().to_string();
     let mut filters = Vec::new();
     for piece in filter_texts(raw) {
         match piece.find(':') {
             None => {
-                let bare = piece.trim();
+                let bare = piece.trimmed();
                 if !bare.is_empty() {
                     filters.push(Filter {
                         kind: bare.to_string(),
@@ -297,13 +298,13 @@ pub fn parse_reference(raw: &str) -> Reference {
                 }
             }
             Some(colon) => {
-                let kind = piece[..colon].trim();
+                let kind = piece[..colon].trimmed();
                 if !kind.is_empty() {
                     let arg = &piece[colon + 1..];
                     let arg = if TEXT_ARGUMENT.contains(&kind) {
                         arg
                     } else {
-                        arg.trim()
+                        arg.trimmed()
                     };
                     filters.push(Filter {
                         kind: kind.to_string(),

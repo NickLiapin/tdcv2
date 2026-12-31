@@ -18,6 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ..lib import numbers
+from ..lib.text import trim
 from ..math import tdc_math
 from .correlated_noise import correlated_noise, correlated_walk
 
@@ -73,7 +74,7 @@ class Spec:
 def parse(attrs: dict[str, str]) -> Spec:
     def num(key: str, fallback: float) -> float:
         raw = attrs.get(key)
-        if raw is None or not raw.strip():
+        if raw is None or not trim(raw):
             return fallback
         n = numbers.plain_number(raw)
         if n != n or n in (float("inf"), float("-inf")):
@@ -83,11 +84,11 @@ def parse(attrs: dict[str, str]) -> Spec:
     def num_list(key: str) -> list[float]:
         """A comma-separated list of numbers, or [] when the attribute is absent."""
         raw = attrs.get(key)
-        if raw is None or not raw.strip():
+        if raw is None or not trim(raw):
             return []
         out = []
         for piece in raw.split(","):
-            text = piece.strip()
+            text = trim(piece)
             n = numbers.plain_number(text)
             if n != n or n in (float("inf"), float("-inf")):
                 raise ValueError(f'timeseries: "{key}" must be a number (got "{raw}")')
@@ -129,7 +130,7 @@ def parse(attrs: dict[str, str]) -> Spec:
         raise ValueError('timeseries: "noise_correlation" must be between -1 and 1')
 
     raw_decimals = attrs.get("decimals")
-    blank = raw_decimals is None or not raw_decimals.strip()
+    blank = raw_decimals is None or not trim(raw_decimals)
     decimals = 0.0 if blank else numbers.plain_whole(raw_decimals)
     if decimals != decimals or decimals < 0 or decimals > 10:
         raise ValueError('timeseries: "decimals" must be a whole number from 0 to 10')

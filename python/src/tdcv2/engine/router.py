@@ -18,6 +18,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from ..lib.text import trim
 from ..model.config import Config, Gen
 from ..packs import DataPacks
 from ..sequence.composed import uniq_fields, uniq_needs_column
@@ -322,5 +323,5 @@ def _fields_of(spec):
 def _trim_to_none(value: str | None) -> str | None:
     if value is None:
         return None
-    trimmed = value.strip()
+    trimmed = trim(value)
     return trimmed or None

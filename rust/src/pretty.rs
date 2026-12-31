@@ -18,6 +18,7 @@
 //! them would otherwise get a formatting diff on every commit, which is exactly
 //! the churn a formatter exists to end.
 
+use crate::format::whitespace::{self, Trimmed};
 use crate::parser::ast::{Attr, Document, Element, Kind};
 use crate::parser::lexer::{Comment, Pos};
 use crate::parser::{self};
@@ -266,7 +267,7 @@ struct Row {
 fn map_rows(element: &Element) -> Vec<Row> {
     let mut rows = Vec::new();
     for raw in element.text.split(',') {
-        let row = raw.trim();
+        let row = raw.trimmed();
         if row.is_empty() {
             continue;
         }
@@ -280,7 +281,7 @@ fn map_rows(element: &Element) -> Vec<Row> {
         };
         let keys: Vec<&str> = row[..colon]
             .split('|')
-            .map(str::trim)
+            .map(whitespace::trim)
             .filter(|part| !part.is_empty())
             .collect();
         if keys.is_empty() {
@@ -289,7 +290,7 @@ fn map_rows(element: &Element) -> Vec<Row> {
         }
         rows.push(Row {
             keys: keys.join("|"),
-            value: Some(row[colon + 1..].trim().to_string()),
+            value: Some(row[colon + 1..].trimmed().to_string()),
         });
     }
     rows

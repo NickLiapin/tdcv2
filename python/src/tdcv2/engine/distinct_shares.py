@@ -27,6 +27,7 @@ from ..format.interpolate import names_in
 from ..format.transforms import gen_formatter
 from ..generators import advanced_regex, number
 from ..generators import repeat as repeat_gen
+from ..lib.text import trim
 from ..model.config import Case, Gen, HeldElement, Item, Mix, SequenceSpec, Switch
 from ..prng import permute
 from ..sequence import list_items
@@ -293,7 +294,7 @@ def sources_of(spec: SequenceSpec, inject: str, listed: Listed) -> list[Source]:
     if spec.uniq:
         return []
     name = spec.name or ""
-    parent = (spec.parent or "").strip()
+    parent = trim(spec.parent or "")
     rows = (parent,) if parent else ()
     if spec.gen is not None:
         return _under_parent(parent, _of_gen(spec.gen, name, rows, listed))
@@ -303,7 +304,7 @@ def sources_of(spec: SequenceSpec, inject: str, listed: Listed) -> list[Source]:
         branch = spec.branches[0]
         if branch.if_expr is None:
             return _under_parent(parent, _of_gen(branch.gen, f"{name}#if0", rows, listed))
-        over = (parent, "if", branch.if_expr.strip())
+        over = (parent, "if", trim(branch.if_expr))
         return _standing(
             parent,
             _of_gen(branch.gen, f"{name}#if0", over, listed),
@@ -377,7 +378,7 @@ def _of_case(
 
 def _of_gen(gen: Gen | None, stream_id: str, rows: tuple[str, ...], listed: Listed) -> list[Source]:
     # A list in a cell is dealt by its elements, not by the row.
-    if gen is None or (gen.attrs.get("repeat") or "").strip():
+    if gen is None or trim(gen.attrs.get("repeat") or ""):
         return []
     shared = _shared_list(gen, listed)
     if shared is None:
@@ -636,6 +637,6 @@ def _is_unnamed(item: Item) -> bool:
 
 
 def _lengths_of(gen: Gen) -> list[number.LengthChoice] | None:
-    if (gen.attrs.get("repeat") or "").strip():
+    if trim(gen.attrs.get("repeat") or ""):
         return None
     return number_length_choices_of(gen)

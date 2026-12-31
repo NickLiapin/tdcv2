@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -18,7 +19,7 @@ public static class DateParse
         @"^([0-9]{4})([./-])([0-9]{2})\2([0-9]{2})(?:[T ]([0-9]{2}):([0-9]{2})(?::([0-9]{2})(?:\.([0-9]{1,3}))?)?)?$",
         RegexOptions.Compiled);
 
-    private static readonly Regex LegacyRangePattern = new(
+    private static readonly Regex LegacyRangePattern = Whitespace.Pattern(
         @"^([0-9]{4}\.[0-9]{2}\.[0-9]{2})\s*-\s*([0-9]{4}\.[0-9]{2}\.[0-9]{2})$", RegexOptions.Compiled);
 
     /// <summary>A parsed value plus whether the text carried a time — which decides the default precision.</summary>
@@ -28,7 +29,7 @@ public static class DateParse
 
     public static Parsed DateTime(string source)
     {
-        Match m = DateTimePattern.Match(source.Trim());
+        Match m = DateTimePattern.Match(source.Trimmed());
         if (!m.Success)
         {
             throw new ArgumentException(
@@ -60,7 +61,7 @@ public static class DateParse
     /// </remarks>
     public static Range LegacyRange(string source)
     {
-        Match m = LegacyRangePattern.Match(source.Trim());
+        Match m = LegacyRangePattern.Match(source.Trimmed());
         if (!m.Success)
         {
             throw new ArgumentException($"date.range: invalid range attribute \"{source}\"");

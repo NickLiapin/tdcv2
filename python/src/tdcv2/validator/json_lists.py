@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import re
 
+from ..lib.text import trim
+
 _INTERP_REF = re.compile(r"\$\{\{([^}]*)\}\}")
 
 
@@ -24,7 +26,7 @@ def _writable(separator: str) -> bool:
     The argument is trimmed, a ``|`` starts the next filter and a ``}`` ends the reference, so a
     list joined with any of those cannot be named after the colon.
     """
-    return bool(separator.strip()) and "|" not in separator and "}" not in separator
+    return bool(trim(separator)) and "|" not in separator and "}" not in separator
 
 
 def check(text: str, lists: dict[str, str], walked=()) -> list[tuple[str, str]]:
@@ -37,19 +39,19 @@ def check(text: str, lists: dict[str, str], walked=()) -> list[tuple[str, str]]:
         return out
     for m in _INTERP_REF.finditer(text):
         raw_name, *pieces = m.group(1).split("|")
-        name = raw_name.strip()
+        name = trim(raw_name)
         separator = lists.get(name)
         if separator is None or name in walked:
             continue
         for piece in pieces:
             colon = piece.find(":")
-            if (piece if colon < 0 else piece[:colon]).strip() != "json":
+            if trim(piece if colon < 0 else piece[:colon]) != "json":
                 continue
-            arg = None if colon < 0 else piece[colon + 1 :].strip()
+            arg = None if colon < 0 else trim(piece[colon + 1 :])
             # `json:` with nothing after it is TDC273's to report, and one complaint is enough.
             if arg == "":
                 continue
-            want = separator.strip()
+            want = trim(separator)
             if arg == want:
                 continue
             message = (

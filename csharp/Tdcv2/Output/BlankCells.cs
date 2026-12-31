@@ -192,14 +192,14 @@ internal sealed class BlankCells
 
     private bool Generated(Gen gen, IReadOnlyList<SequenceSpec> specs)
     {
-        bool Reads(string? name) => Column((name ?? "").Trim(), specs);
+        bool Reads(string? name) => Column((name ?? "").Trimmed(), specs);
         var columns = new BlankExpr.Columns(
             name => Column(name, specs), name => HoldsList(name, specs));
         string value = gen.Attr("value") ?? "";
         switch (gen.Type)
         {
             case "text":
-                return value.Split(',').Any(item => item.Trim().Length == 0);
+                return value.Split(',').Any(item => item.Trimmed().Length == 0);
             case "regex":
                 return RegexGen.CanBeEmpty(value);
             case "advanced_regex":
@@ -208,20 +208,20 @@ internal sealed class BlankCells
                 return BlankExpr.CanBeBlank(gen.Attr("expr") ?? "", columns);
             case "number":
                 // A distribution whose parameter reads an empty cell has nothing to draw from.
-                return !string.IsNullOrWhiteSpace(gen.Attr("distribution"))
+                return !Whitespace.IsBlank(gen.Attr("distribution"))
                     && DistParams.ExpressionParams(gen.Attrs)
                         .Any(name => BlankExpr.ReadsBlank(gen.Attrs[name], columns));
             case "running":
                 return Reads(gen.Attr("of"));
             case "stat":
                 // A statistic of no values at all is no value; a count of them is 0.
-                return (gen.Attr("op") ?? "").Trim() != "count" && Reads(gen.Attr("of"));
+                return (gen.Attr("op") ?? "").Trimmed() != "count" && Reads(gen.Attr("of"));
             case "date":
                 return Reads(gen.Attr("of"))
                     || Reads(DateStep.ParseColumnOffset(gen.Attr("plus"))?.Column);
             case "file":
                 // `row=` reads whatever the CSV line has there; a plain read refuses a blank cell.
-                return !string.IsNullOrWhiteSpace(gen.Attr("row"));
+                return !Whitespace.IsBlank(gen.Attr("row"));
             case "http":
                 return true; // the service decides what a line holds
             default:
@@ -259,6 +259,6 @@ internal sealed class BlankCells
         }
 
         var keys = table.Entries.SelectMany(entry => entry.Keys).ToHashSet(StringComparer.Ordinal);
-        return (gen.Attr("value") ?? "").Split(',').All(item => keys.Contains(item.Trim()));
+        return (gen.Attr("value") ?? "").Split(',').All(item => keys.Contains(item.Trimmed()));
     }
 }

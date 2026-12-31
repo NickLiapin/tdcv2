@@ -1303,7 +1303,7 @@ public static class AdvancedRegexGen
                     + "for every other row");
             }
 
-            string name = raw[..split].Trim();
+            string name = raw[..split].Trimmed();
             if (!_groupNames.TryGetValue(name, out int capture))
             {
                 // Declared LATER is the same as not declared at all here: the pattern is

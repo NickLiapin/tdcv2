@@ -130,8 +130,7 @@ final class DynamicTemplate {
         address = known.get(number);
       }
       if (!TemplatePaths.BUILTIN.contains(address)) {
-        String own = gen.attr("local", locale);
-        String packLocale = Whitespace.trim(own).isEmpty() ? locale : own;
+        String packLocale = gen.attr("local", locale);
         // One that is right with a broken file behind it is told that file's own fault.
         String fault =
             packs.exists(address, packLocale)

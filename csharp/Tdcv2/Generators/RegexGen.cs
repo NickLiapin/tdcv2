@@ -264,7 +264,7 @@ public static class RegexGen
             return DefaultMaxLength;
         }
 
-        if (!int.TryParse(raw.Trim(), out int value) || value <= 0)
+        if (!int.TryParse(raw.Trimmed(), out int value) || value <= 0)
         {
             throw new ArgumentException(
                 $"regex_max_length must be a positive integer, got \"{raw}\"");

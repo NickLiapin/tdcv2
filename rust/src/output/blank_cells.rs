@@ -17,6 +17,7 @@ use crate::date::calendar::parse_column_offset;
 use crate::expr::can_be_blank as expr_blanks;
 use crate::format::interpolate::can_print_nothing;
 use crate::format::transforms::{format_cell, is_case_transform};
+use crate::format::whitespace::Trimmed;
 use crate::generators::{advanced_regex, imperfections, number, regex, repeat};
 use crate::model::{
     Case, CasePart, Gen, GroupLifetime, Item, Mix, PoolSpec, RowPoolCount, RowPoolSpec,
@@ -181,33 +182,33 @@ impl<'a> BlankCells<'a> {
     }
 
     fn generated(&self, gen: &'a Gen, scope: &Scope<'a>) -> bool {
-        let reads = |name: Option<&str>| self.column(name.unwrap_or("").trim(), scope);
+        let reads = |name: Option<&str>| self.column(name.unwrap_or("").trimmed(), scope);
         let columns = expr_blanks::Columns {
             blank: &|name| self.column(name, scope),
             list: &|name| self.holds_list(name, scope),
         };
         let value = gen.attr_or("value", "");
         match gen.gen_type.as_str() {
-            "text" => value.split(',').any(|item| item.trim().is_empty()),
+            "text" => value.split(',').any(|item| item.trimmed().is_empty()),
             "regex" => regex::can_be_empty(value),
             "advanced_regex" => advanced_regex::can_be_empty(value),
             "formula" => expr_blanks::can_be_blank(gen.attr_or("expr", ""), &columns),
             // A distribution whose parameter reads an empty cell has nothing to draw from.
             "number" => {
-                !gen.attr_or("distribution", "").trim().is_empty()
+                !gen.attr_or("distribution", "").trimmed().is_empty()
                     && expression_params(&gen.attrs)
                         .into_iter()
                         .any(|name| expr_blanks::reads_blank(gen.attr_or(name, ""), &columns))
             }
             "running" => reads(gen.attr("of")),
             // A statistic of no values at all is no value; a count of them is 0.
-            "stat" => gen.attr_or("op", "").trim() != "count" && reads(gen.attr("of")),
+            "stat" => gen.attr_or("op", "").trimmed() != "count" && reads(gen.attr("of")),
             "date" => {
                 let plus = parse_column_offset(gen.attr("plus"));
                 reads(gen.attr("of")) || reads(plus.as_ref().map(|offset| offset.column.as_str()))
             }
             // `row=` reads whatever the CSV line has there; a plain read refuses a blank cell.
-            "file" => !gen.attr_or("row", "").trim().is_empty(),
+            "file" => !gen.attr_or("row", "").trimmed().is_empty(),
             // The service decides what a line holds.
             "http" => true,
             _ => false,
@@ -255,7 +256,7 @@ fn answers_everything(switch: &Switch, scope: &Scope<'_>) -> bool {
         .collect();
     gen.attr_or("value", "")
         .split(',')
-        .all(|item| keys.contains(item.trim()))
+        .all(|item| keys.contains(item.trimmed()))
 }
 
 /// A flag is written for every row its column has, a row whose value went missing included.

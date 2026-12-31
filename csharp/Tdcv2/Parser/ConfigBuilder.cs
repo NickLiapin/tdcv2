@@ -39,7 +39,7 @@ public static class ConfigBuilder
         int count = DefaultCount;
         if (envAttrs.TryGetValue("count", out string? rawCount))
         {
-            count = int.Parse(rawCount.Trim(), System.Globalization.CultureInfo.InvariantCulture);
+            count = int.Parse(rawCount.Trimmed(), System.Globalization.CultureInfo.InvariantCulture);
         }
 
         var sequences = new List<SequenceSpec>();
@@ -96,7 +96,7 @@ public static class ConfigBuilder
                         if (RowPoolCount.DeclaresLifetime(poolAttrs))
                         {
                             PoolSpec read = Pool(open);
-                            string rowPoolName = read.Name.Trim();
+                            string rowPoolName = read.Name.Trimmed();
                             if (rowPoolName.Length > 0)
                             {
                                 var body = new PoolSpec(
@@ -188,7 +188,7 @@ public static class ConfigBuilder
             count,
             envAttrs.GetValueOrDefault("seed") ?? "",
             envAttrs.GetValueOrDefault("local")
-                ?? (string.IsNullOrWhiteSpace(defaultLocale) ? DefaultLocale : defaultLocale),
+                ?? (Whitespace.IsBlank(defaultLocale) ? DefaultLocale : defaultLocale),
             envAttrs.GetValueOrDefault("inject") ?? DefaultInject,
             regexMaxLength,
             sequences,
@@ -216,7 +216,7 @@ public static class ConfigBuilder
     {
         IReadOnlyDictionary<string, string> attrs = Attributes(node.attr());
         int count = int.TryParse(
-            (attrs.GetValueOrDefault("count") ?? "").Trim(),
+            (attrs.GetValueOrDefault("count") ?? "").Trimmed(),
             out int parsed)
             ? parsed
             : 0;
@@ -291,7 +291,7 @@ public static class ConfigBuilder
             return DefaultRegexMaxLength;
         }
 
-        if (!int.TryParse(raw.Trim(), System.Globalization.NumberStyles.Integer,
+        if (!int.TryParse(raw.Trimmed(), System.Globalization.NumberStyles.Integer,
                 System.Globalization.CultureInfo.InvariantCulture, out int value) || value <= 0)
         {
             throw new ArgumentException($"regex_max_length must be a positive integer, got \"{raw}\"");
@@ -537,7 +537,7 @@ public static class ConfigBuilder
 
     /// <summary><c>US|CA|MX</c> — any one of them selects the entry.</summary>
     private static IReadOnlyList<string> SplitKeys(string raw) =>
-        raw.Split('|').Select(k => k.Trim()).Where(k => k.Length > 0).ToArray();
+        raw.Split('|').Select(k => k.Trimmed()).Where(k => k.Length > 0).ToArray();
 
     /// <summary>
     /// The field name of a <c>&lt;data&gt;</c> inside a <c>&lt;sequence&gt;</c>, when it is a
@@ -560,7 +560,7 @@ public static class ConfigBuilder
             TDCParser.DataSelfClosedContext self => self.attr(),
             _ => Array.Empty<TDCParser.AttrContext>(),
         };
-        string? name = Attributes(attrs).GetValueOrDefault("name")?.Trim();
+        string? name = Attributes(attrs).GetValueOrDefault("name")?.Trimmed();
         return string.IsNullOrEmpty(name) ? null : name;
     }
 
@@ -883,7 +883,7 @@ public static class ConfigBuilder
     /// called valid.
     /// </remarks>
     private static bool IsTrue(string? raw) =>
-        string.Equals(raw?.Trim(), "true", StringComparison.OrdinalIgnoreCase);
+        string.Equals(raw?.Trimmed(), "true", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The attributes of a <c>&lt;gen&gt;</c>, whichever way it was punctuated.

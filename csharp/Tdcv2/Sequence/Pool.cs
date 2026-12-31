@@ -103,8 +103,8 @@ public static class Pool
             return null;
         }
 
-        string left = parts[0].Trim();
-        string right = parts[1].Trim();
+        string left = parts[0].Trimmed();
+        string right = parts[1].Trimmed();
 
         // A dotted name is a name too. `Doctors.clinic` is the qualified spelling TDC232 tells
         // the author to reach for when a name is both a field and a column — and it used to fall

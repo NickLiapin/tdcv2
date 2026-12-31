@@ -352,18 +352,18 @@ public static class MemoryEngine
         SequenceSpec spec, Dictionary<string, string?[]> columns, int count)
     {
         IReadOnlyDictionary<string, string> attrs = spec.Gen!.Attrs;
-        string of = (attrs.GetValueOrDefault("of") ?? "").Trim();
+        string of = (attrs.GetValueOrDefault("of") ?? "").Trimmed();
         string? op = Accumulate.Read(attrs);
         if (op is null || !columns.TryGetValue(of, out string?[]? source))
         {
             return; // the validator reports both
         }
 
-        string resetName = (attrs.GetValueOrDefault("reset") ?? "").Trim();
+        string resetName = (attrs.GetValueOrDefault("reset") ?? "").Trimmed();
         string?[]? resetAt = resetName.Length == 0
             ? null
             : columns.GetValueOrDefault(resetName);
-        string baseText = (attrs.GetValueOrDefault("base") ?? "").Trim();
+        string baseText = (attrs.GetValueOrDefault("base") ?? "").Trimmed();
         columns[spec.Name] = Accumulate.ApplyColumn(
             source.Take(count).ToArray(), op, baseText.Length == 0 ? null : baseText, resetAt);
     }
@@ -445,7 +445,7 @@ public static class MemoryEngine
         SequenceSpec spec, Dictionary<string, string?[]> columns, int count)
     {
         IReadOnlyDictionary<string, string> attrs = spec.Gen!.Attrs;
-        string of = (attrs.GetValueOrDefault("of") ?? "").Trim();
+        string of = (attrs.GetValueOrDefault("of") ?? "").Trimmed();
         string? op = Stat.ReadOp(attrs);
         if (op is null || !columns.TryGetValue(of, out string?[]? source))
         {
@@ -581,7 +581,7 @@ public static class MemoryEngine
     }
 
     private static string FilterOf(SequenceSpec spec) =>
-        (spec.Gen!.Attr("filter") ?? "").Trim();
+        (spec.Gen!.Attr("filter") ?? "").Trimmed();
 
     /// <summary>The references a group holds, or null when it holds fewer than two.</summary>
     private static PoolGroup? PoolGroupOf(
@@ -611,7 +611,7 @@ public static class MemoryEngine
                 continue;
             }
 
-            string poolName = (spec.Gen.Attr("value") ?? "").Trim();
+            string poolName = (spec.Gen.Attr("value") ?? "").Trimmed();
             if (!tables.TryGetValue(poolName, out PoolTable? table) || table.Count < 1)
             {
                 continue;
@@ -741,7 +741,7 @@ public static class MemoryEngine
         Config? config,
         Dictionary<string, int[]>? groupPicks)
     {
-        string poolName = (spec.Gen!.Attr("value") ?? "").Trim();
+        string poolName = (spec.Gen!.Attr("value") ?? "").Trimmed();
         if (columns.RowPools.TryGetValue(poolName, out RowPoolAccess? lived) && lived.IsGroup)
         {
             GroupPoolReference(
@@ -1192,7 +1192,7 @@ public static class MemoryEngine
                 }
 
                 string? flagName = spec.Mix!.Flag;
-                if (!string.IsNullOrWhiteSpace(flagName))
+                if (!Whitespace.IsBlank(flagName))
                 {
                     // The ground-truth companion: which rows took a case declared anomalous. It
                     // shares the parent mask, so the label is absent exactly where the value is.
@@ -1413,7 +1413,7 @@ public static class MemoryEngine
             var anomalyFlags = new bool[applicable];
             Repeat.Spec? repeat = Repeat.Parse(spec.Gen!.Attrs);
             PerRow.Stream stream = Named(spec.Name);
-            string anomalyFlagName = (spec.Gen!.Attr("anomaly_flag") ?? "").Trim();
+            string anomalyFlagName = (spec.Gen!.Attr("anomaly_flag") ?? "").Trimmed();
             bool flagNamed = anomalyFlagName.Length > 0;
 
             // With `repeat` the anomaly label is a LIST parallel to the values, saying which
@@ -1614,7 +1614,7 @@ public static class MemoryEngine
                 HttpColumn.Session session = ctx.Http ?? throw new InvalidOperationException(
                     "gen type \"http\" makes a network call, and this render was started without"
                     + " an http session");
-                string? inName = gen.Attrs.GetValueOrDefault("in")?.Trim();
+                string? inName = gen.Attrs.GetValueOrDefault("in")?.Trimmed();
                 if (string.IsNullOrEmpty(inName))
                 {
                     inName = null;
@@ -1713,7 +1713,7 @@ public static class MemoryEngine
                     IReadOnlyList<string> raw =
                         FileGen.Load(gen.Attrs, ctx.BaseDir, ctx.Packs.DataRoots);
                     var source = Quantile.Read(
-                        raw, (gen.Attrs.GetValueOrDefault("src") ?? "").Trim());
+                        raw, (gen.Attrs.GetValueOrDefault("src") ?? "").Trimmed());
                     int decimals = Quantile.DecimalsFor(gen.Attrs, source);
                     var drawn = new List<string>(count);
                     for (int i = 0; i < count; i++)
@@ -1725,7 +1725,7 @@ public static class MemoryEngine
                     return drawn;
                 }
 
-                string? rowKey = gen.Attrs.GetValueOrDefault("row")?.Trim();
+                string? rowKey = gen.Attrs.GetValueOrDefault("row")?.Trimmed();
                 if (!string.IsNullOrEmpty(rowKey))
                 {
                     return LinkedFileValues(
@@ -2597,7 +2597,7 @@ public static class MemoryEngine
 
             string source =
                 (gen.Attrs.GetValueOrDefault("value") ?? gen.Attrs.GetValueOrDefault("range") ?? "")
-                    .Trim();
+                    .Trimmed();
             if (source.Length == 0)
             {
                 return null;
@@ -2955,7 +2955,7 @@ public static class MemoryEngine
         for (int b = 0; b < spec.Branches.Count; b++)
         {
             Gen gen = spec.Branches[b].Gen;
-            string declared = (gen.Attrs.TryGetValue("anomaly_flag", out string? f) ? f : "").Trim();
+            string declared = (gen.Attrs.TryGetValue("anomaly_flag", out string? f) ? f : "").Trimmed();
             flagNames.Add(declared.Length == 0 ? null : declared);
             var values = new string[count];
             var marks = new string[count];
@@ -3761,7 +3761,7 @@ public static class MemoryEngine
         if (gen.Type == "file" && Quantile.IsQuantile(gen.Attrs) && Quantile.IsExactSample(gen.Attrs))
         {
             IReadOnlyList<string> raw = FileGen.Load(gen.Attrs, ctx.BaseDir, ctx.Packs.DataRoots);
-            var source = Quantile.Read(raw, (gen.Attrs.GetValueOrDefault("src") ?? "").Trim());
+            var source = Quantile.Read(raw, (gen.Attrs.GetValueOrDefault("src") ?? "").Trimmed());
             int decimals = Quantile.DecimalsFor(gen.Attrs, source);
             var swept = new string[count];
             for (int i = 0; i < count; i++)
@@ -4063,7 +4063,7 @@ public static class MemoryEngine
         if (gen.Attrs.ContainsKey("weight"))
         {
             // `row=` links whole rows of the file; the choice is not this column's.
-            if (!string.IsNullOrWhiteSpace(gen.Attrs.GetValueOrDefault("row")))
+            if (!Whitespace.IsBlank(gen.Attrs.GetValueOrDefault("row")))
             {
                 return null;
             }
@@ -4119,7 +4119,7 @@ public static class MemoryEngine
         if (gen.Type == "file"
             && gen.Attrs.GetValueOrDefault("order") != "sequential"
             && !gen.Attrs.ContainsKey("weight")
-            && string.IsNullOrWhiteSpace(gen.Attrs.GetValueOrDefault("row"))
+            && Whitespace.IsBlank(gen.Attrs.GetValueOrDefault("row"))
             && !Quantile.IsQuantile(gen.Attrs))
         {
             try
@@ -4194,11 +4194,7 @@ public static class MemoryEngine
     /// wrong language — <c>Smith</c> is the heaviest line of the weighted ENGLISH file, so the
     /// column came out a CONSTANT, and <c>check</c> called it valid.
     /// </summary>
-    private static string? PackLocale(Gen gen, Ctx ctx)
-    {
-        string? local = gen.Attr("local");
-        return string.IsNullOrWhiteSpace(local) ? ctx.Locale : local;
-    }
+    private static string? PackLocale(Gen gen, Ctx ctx) => gen.Attr("local") ?? ctx.Locale;
 
 
     /// <summary>
@@ -4621,7 +4617,7 @@ public static class MemoryEngine
             return Each.RenderGroup(line, row, inject, each.Info, Pool, new RowLookup(columns, row));
         }
 
-        string? listName = line.Each?.Trim();
+        string? listName = line.Each?.Trimmed();
         if (!string.IsNullOrEmpty(listName))
         {
             return Each.Render(line, listName, row, inject, each.Info, Pool, new RowLookup(columns, row));

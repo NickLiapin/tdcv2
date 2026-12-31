@@ -76,7 +76,7 @@ internal static class BoundColumns
         void InMix(Mix? mix)
         {
             // The flag says which case the row took, so the case stays beside it.
-            Read(new[] { (mix?.Flag ?? "").Trim() });
+            Read(new[] { (mix?.Flag ?? "").Trimmed() });
             foreach (Case body in mix?.Cases ?? Array.Empty<Case>())
             {
                 InCase(body);
@@ -178,7 +178,7 @@ internal static class BoundColumns
 
     /// <summary>Is what this generator makes decided by the row it stands on?</summary>
     internal static bool BelongsToItsRow(Gen gen) =>
-        (gen.Type == "file" && !string.IsNullOrWhiteSpace(gen.Attr("row")))
+        (gen.Type == "file" && !Whitespace.IsBlank(gen.Attr("row")))
         || (Walked.Contains(gen.Type) && gen.Attr("order") == "sequential")
         || Courses.Contains(gen.Type);
 
@@ -209,7 +209,7 @@ internal static class BoundColumns
             found.AddRange(ColumnsIn(gen.Attr("plus") ?? "", isColumn));
         }
 
-        string flag = (gen.Attr("anomaly_flag") ?? "").Trim();
+        string flag = (gen.Attr("anomaly_flag") ?? "").Trimmed();
         if (isColumn(flag))
         {
             found.Add(flag);

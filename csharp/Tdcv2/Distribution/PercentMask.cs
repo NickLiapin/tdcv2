@@ -152,7 +152,7 @@ public static class PercentMask
 
     internal static IReadOnlyList<string> Normalize(string mask, int valueCount)
     {
-        var parts = mask.Split(',').Select(s => s.Trim()).ToList();
+        var parts = mask.Split(',').Select(s => s.Trimmed()).ToList();
         if (parts.Count > valueCount)
         {
             throw new MaskException(
@@ -166,7 +166,7 @@ public static class PercentMask
         }
 
         var result = new List<string>();
-        if (mask.TrimStart().StartsWith(",", StringComparison.Ordinal))
+        if (mask.Trimmed().StartsWith(",", StringComparison.Ordinal))
         {
             // A leading comma means the first entry is anchored and the padding follows it.
             result.Add(parts[0]);

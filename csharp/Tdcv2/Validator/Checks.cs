@@ -29,7 +29,7 @@ internal static class Checks
         new[] { "value", "percent", "length", "first_zero", "include", "exclude" };
 
     private static readonly Regex WholeNumber = new(@"^[0-9]+$", RegexOptions.Compiled);
-    private static readonly Regex NumberRange = new(@"^[0-9]+\s*-\s*[0-9]+$", RegexOptions.Compiled);
+    private static readonly Regex NumberRange = Whitespace.Pattern(@"^[0-9]+\s*-\s*[0-9]+$", RegexOptions.Compiled);
 
     internal static bool IsBuiltin(string name) => Builtins.Contains(name);
 
@@ -74,7 +74,7 @@ internal static class Checks
     {
         foreach (string part in raw.Split(','))
         {
-            string p = part.Trim();
+            string p = part.Trimmed();
             if (!WholeNumber.IsMatch(p) && !NumberRange.IsMatch(p))
             {
                 return false;
@@ -83,7 +83,7 @@ internal static class Checks
             int least = 1;
             foreach (string n in p.Split('-'))
             {
-                if (!int.TryParse(n.Trim(), out int value) || value < least)
+                if (!int.TryParse(n.Trimmed(), out int value) || value < least)
                 {
                     return false;
                 }
@@ -131,7 +131,7 @@ internal static class Checks
     internal static int? DistinctPoolSize(
         string? type, IReadOnlyDictionary<string, string> attrs)
     {
-        string value = attrs.GetValueOrDefault("value", "").Trim();
+        string value = attrs.GetValueOrDefault("value", "").Trimmed();
         if (value.Length == 0 || type is null)
         {
             return null;
@@ -139,7 +139,7 @@ internal static class Checks
 
         if (type == "text")
         {
-            return value.Split(',').Select(part => part.Trim()).Distinct().Count();
+            return value.Split(',').Select(part => part.Trimmed()).Distinct().Count();
         }
 
         // A one-character symbol draws from its inline set, so the set IS the pool. Only the
@@ -147,7 +147,7 @@ internal static class Checks
         // all change the answer, and a refusal built on a guess is worse than no refusal at all.
         if (type == "symbol")
         {
-            string length = attrs.GetValueOrDefault("length", "").Trim();
+            string length = attrs.GetValueOrDefault("length", "").Trimmed();
             bool plain =
                 attrs.GetValueOrDefault("alphabet", "").Length == 0
                 && attrs.GetValueOrDefault("include", "").Length == 0
@@ -171,14 +171,14 @@ internal static class Checks
         if (type == "number")
         {
             int dots = value.IndexOf("..", StringComparison.Ordinal);
-            if (dots < 0 || attrs.GetValueOrDefault("decimals", "").Trim().Length > 0)
+            if (dots < 0 || attrs.GetValueOrDefault("decimals", "").Trimmed().Length > 0)
             {
                 return null;
             }
 
             // Only whole-number ranges have a countable pool.
-            if (!long.TryParse(value[..dots].Trim(), out long lo)
-                || !long.TryParse(value[(dots + 2)..].Trim(), out long hi)
+            if (!long.TryParse(value[..dots].Trimmed(), out long lo)
+                || !long.TryParse(value[(dots + 2)..].Trimmed(), out long hi)
                 || hi < lo)
             {
                 return null;

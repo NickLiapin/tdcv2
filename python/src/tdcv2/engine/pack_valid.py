@@ -139,7 +139,7 @@ class _Redraw:
         for gen in body_walk.gens_of(spec):
             if gen.type != "template":
                 continue
-            path, locale = gen.attr("value"), gen.attrs.get("local") or run_locale
+            path, locale = gen.attr("value"), gen.attrs.get("local", run_locale)
             entry = packs.find(packs.resolve(path, locale))
             if (entry is not None and entry.weighted) or packs.needs_whole_column(
                 path, locale, run_locale

@@ -3620,8 +3620,7 @@ public final class MemoryEngine {
    * CONSTANT, and {@code check} called it valid.
    */
   static String packLocale(Config.Gen gen, Config config) {
-    String local = gen.attrs().get("local");
-    return local == null || Whitespace.trim(local).isEmpty() ? config.locale() : local;
+    return gen.attr("local", config.locale());
   }
 
   private static Listed weightedTemplatePack(Config.Gen gen, DataPacks packs, Config config) {

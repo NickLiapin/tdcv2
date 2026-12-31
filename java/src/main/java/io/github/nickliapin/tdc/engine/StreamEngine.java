@@ -3689,8 +3689,7 @@ public final class StreamEngine {
   // ── small helpers ────────────────────────────────────────────────────────────────────────
 
   private String localeOf(Map<String, String> attrs) {
-    String local = attrs.get("local");
-    return local == null || Whitespace.trim(local).isEmpty() ? config.locale() : local;
+    return attrs.getOrDefault("local", config.locale());
   }
 
   private static String first(List<String> values) {

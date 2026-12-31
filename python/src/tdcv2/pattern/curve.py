@@ -18,6 +18,7 @@ import re
 from dataclasses import dataclass
 
 from ..lib import numbers
+from ..lib.text import trim
 
 INTERPOLATIONS = ("linear", "smooth", "step")
 
@@ -60,9 +61,9 @@ def parse_interp(raw: str | None) -> str:
     values — which matters when the drawing IS the specification. ``step`` holds each value until
     the next point.
     """
-    if raw is None or not raw.strip():
+    if raw is None or not trim(raw):
         return "linear"
-    value = raw.strip().lower()
+    value = trim(raw).lower()
     if value not in INTERPOLATIONS:
         raise ValueError('pattern: "interp" must be "linear", "smooth" or "step"')
     return value
@@ -70,9 +71,9 @@ def parse_interp(raw: str | None) -> str:
 
 def parse_mode(raw: str | None) -> str:
     """``mode="signal|density"`` — which question the drawing answers."""
-    if raw is None or not raw.strip():
+    if raw is None or not trim(raw):
         return "signal"
-    value = raw.strip().lower()
+    value = trim(raw).lower()
     if value not in ("signal", "density"):
         raise ValueError(
             'pattern: "mode" must be "signal" (a trajectory) or "density" (a distribution)'
@@ -117,7 +118,7 @@ def parse_y_range(raw: str | None) -> tuple[float, float]:
     without it there is nothing to bring the picture into and every answer would be a guess about
     somebody's export settings.
     """
-    if raw is None or not raw.strip():
+    if raw is None or not trim(raw):
         raise ValueError(
             "pattern: y_range is required — it is the value axis a drawing is brought into, "
             'and a drawing has no scale of its own. Write y_range="0..100".'
@@ -141,7 +142,7 @@ def parse_fit(raw: str | None, y_range: tuple[float, float]) -> tuple[float, flo
     Returns the TARGET band, so the caller passes it where ``y_range`` used to go and the mapping
     needs no knowledge of any of this.
     """
-    if raw is None or not raw.strip():
+    if raw is None or not trim(raw):
         return y_range
     parts = raw.split("..")
     if len(parts) != 2:
@@ -186,7 +187,7 @@ def vector_canvas(y_min: float, y_max: float) -> tuple[float, float]:
 
 def parse_decimals(attrs: dict[str, str]) -> int:
     raw = attrs.get("decimals")
-    if raw is None or not raw.strip():
+    if raw is None or not trim(raw):
         return 0
     try:
         value = numbers.whole(raw)
@@ -206,7 +207,7 @@ def parse_spread(attrs: dict[str, str]) -> float:
     INSIDE the axis: a row the band would carry past ``y_range`` takes the end of the range.
     """
     raw = attrs.get("spread")
-    if raw is None or not raw.strip():
+    if raw is None or not trim(raw):
         return 0.0
     value = numbers.plain_number(raw)
     if value != value or value in (float("inf"), float("-inf")) or value < 0:

@@ -18,6 +18,7 @@ from ..errors import Diagnostic
 from ..errors.diagnostic import closest_match
 from ..format.mask import apply_mask
 from ..lib import text
+from ..lib.text import trim
 from ..parser import attr_quote
 
 _ENCODINGS = frozenset({"base36", "ascii", "unicode", "hex", "binary", "octal"})
@@ -410,7 +411,7 @@ class ComputeCheck:
                     None,
                 )
         elif name == "int":
-            raw = node.attrs.get("v", "").strip()
+            raw = trim(node.attrs.get("v", ""))
             if not _INTEGER.match(raw) and not _written_under_another_name(node, "v"):
                 self._report(
                     node,
@@ -439,7 +440,7 @@ class ComputeCheck:
             # comes out looking like the tag was never written. `size="2.5"` is worse: measured
             # "12 34 567", grouped by neither 2 nor 3.
             size = node.attrs.get("size")
-            if size is not None and not _POSITIVE_INT.match(size.strip()):
+            if size is not None and not _POSITIVE_INT.match(trim(size)):
                 self._report(
                     node,
                     "TDC188",
@@ -510,7 +511,7 @@ class ComputeCheck:
             # The filter form of the same fault is TDC256 in validate.py. A mask with no pattern
             # has nothing to keep, and the engine answered that literally: it returned the empty
             # string, so the column came out blank.
-            pattern = (node.attrs.get("pattern") or "").strip()
+            pattern = trim(node.attrs.get("pattern") or "")
             if _written_under_another_name(node, "pattern"):
                 pass  # reported as the misspelling it is; "needs a pattern=" would be its echo
             elif not pattern:
@@ -672,7 +673,7 @@ class ComputeCheck:
             if inner is None or inner.name != "str":
                 continue
             raw = inner.attrs.get("v", "")
-            if _INTEGER.match(raw.strip()):
+            if _INTEGER.match(trim(raw)):
                 continue
             self._report(
                 inner,

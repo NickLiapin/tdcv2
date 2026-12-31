@@ -1,4 +1,5 @@
 using System.Globalization;
+using Tdcv2.Format;
 using Tdcv2.Model;
 using Tdcv2.Prng;
 
@@ -25,6 +26,9 @@ namespace Tdcv2.Sequence;
 /// </remarks>
 public static class RowPool
 {
+    private static readonly System.Text.RegularExpressions.Regex NumberRange =
+        Whitespace.Pattern(@"^\s*[0-9]+\s*\.\.\s*([0-9]+)\s*$");
+
     /// <summary>The seed row <paramref name="row"/> (counted from 0) draws its table from. Part of the cross-language contract.</summary>
     public static string Seed(string seed, string name, int row) =>
         $"{seed}#pool:{name}#{(row + 1).ToString(CultureInfo.InvariantCulture)}";
@@ -50,7 +54,7 @@ public static class RowPool
                     Pool.PoolSeed(seed, spec.Name), "pool-size", row, range.Hi - range.Lo + 1);
             case RowPoolCount.Column column:
             {
-                string text = (cell(column.Name) ?? "").Trim();
+                string text = (cell(column.Name) ?? "").Trimmed();
                 if (text.Length == 0)
                 {
                     return 0;
@@ -89,7 +93,7 @@ public static class RowPool
         {
             if (member.Gen is { Type: "pool" } reference)
             {
-                string target = (reference.Attr("value") ?? "").Trim();
+                string target = (reference.Attr("value") ?? "").Trimmed();
                 if (pools.TryGetValue(target, out PoolTable? table))
                 {
                     fields.AddRange(table.Fields.Select(f => $"{member.Name}.{f}"));
@@ -133,8 +137,7 @@ public static class RowPool
             {
                 Gen? sizer = sequences.FirstOrDefault(s => s.Name == column.Name)?.Gen;
                 string value = sizer?.Type == "number" ? sizer.Attr("value") ?? "" : "";
-                System.Text.RegularExpressions.Match top = System.Text.RegularExpressions.Regex.Match(
-                    value, @"^\s*[0-9]+\s*\.\.\s*([0-9]+)\s*$");
+                System.Text.RegularExpressions.Match top = NumberRange.Match(value);
                 if (!top.Success)
                 {
                     return RowPoolCount.MaxMembers;

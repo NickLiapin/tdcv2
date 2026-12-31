@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use crate::format::whitespace::{self, Trimmed};
 use crate::model::{Branch, Gen, Item, PoolSpec, RowPoolSpec, SequenceSpec, Source};
 
 /// What makes the value of a [`Named`].
@@ -157,7 +158,7 @@ pub fn resolve<'a>(
     }
 
     if let Some(gen) = owner.gen().filter(|gen| gen.gen_type == "pool") {
-        let wanted = gen.attr_or("value", "").trim();
+        let wanted = gen.attr_or("value", "").trimmed();
         let holder = named(wanted, scope).and_then(|holder| holder.row_pool());
         let members = match holder {
             Some(pool) => members_of(pool, scope),
@@ -179,7 +180,7 @@ pub fn flag_owner<'a>(name: &str, scope: &Scope<'a>) -> Option<Named<'a>> {
         .iter()
         .find(|one| match one.made_by {
             MadeBy::Spec(spec) => match &spec.source {
-                Source::Mix(mix) => mix.flag.as_deref().map(str::trim) == Some(name),
+                Source::Mix(mix) => mix.flag.as_deref().map(whitespace::trim) == Some(name),
                 Source::Gen(gen) => writes_flag(gen, name),
                 Source::Branches(branches, _) => {
                     branches.iter().any(|branch| writes_flag(&branch.gen, name))
@@ -195,7 +196,7 @@ pub fn flag_owner<'a>(name: &str, scope: &Scope<'a>) -> Option<Named<'a>> {
 
 /// Does this generator label its anomalies in the column `name`?
 pub fn writes_flag(gen: &Gen, name: &str) -> bool {
-    gen.attr("anomaly_flag").map(str::trim) == Some(name)
+    gen.attr("anomaly_flag").map(whitespace::trim) == Some(name)
 }
 
 fn of_spec(spec: &SequenceSpec) -> Named<'_> {

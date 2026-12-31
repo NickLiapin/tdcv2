@@ -16,6 +16,7 @@ from dataclasses import dataclass
 
 from ..format import interpolate
 from ..generators import repeat as repeat_gen
+from ..lib.text import trim
 from ..model.config import Config
 from ..sequence import assertions
 from . import column_type
@@ -66,7 +67,7 @@ def _plan(config: Config) -> _Plan:
     # A typed column never sits inside a <group> (TDC209), so only the block's own lines hold one.
     for line in config.block:
         for part in getattr(line, "parts", ()):
-            name = None if part.name is None else part.name.strip()
+            name = None if part.name is None else trim(part.name)
             if not name:
                 continue  # decorative text, not a column
             type_ = None

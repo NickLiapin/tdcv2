@@ -243,7 +243,7 @@ internal static class RepeatKeyed
     internal static Func<int, string, int, bool>? ElementFlag(
         IReadOnlyDictionary<string, string> attrs, Repeat.Spec spec, PerRow.Stream stream)
     {
-        string name = (attrs.GetValueOrDefault("anomaly_flag") ?? "").Trim();
+        string name = (attrs.GetValueOrDefault("anomaly_flag") ?? "").Trimmed();
         Imperfections.Anomaly? parsed = Imperfections.ParseAnomaly(attrs);
         if (name.Length == 0 || parsed is not { } anomaly)
         {

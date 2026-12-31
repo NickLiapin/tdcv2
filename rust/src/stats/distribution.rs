@@ -22,6 +22,7 @@ use std::rc::Rc;
 use super::distribution_tables::table_of;
 use super::special;
 use crate::engine::{invalid, EngineResult};
+use crate::format::whitespace::Trimmed;
 use crate::numbers;
 
 /// `e^-lambda` underflows to zero past about 745, which would break the recurrence.
@@ -330,10 +331,10 @@ fn zipf_cumulative(n: f64, s: f64) -> EngineResult<Vec<f64>> {
 
 fn read_decimals(raw: Option<&str>) -> EngineResult<usize> {
     let Some(raw) = raw else { return Ok(0) };
-    if raw.trim().is_empty() {
+    if raw.trimmed().is_empty() {
         return Ok(0);
     }
-    match raw.trim().parse::<i32>() {
+    match raw.trimmed().parse::<i32>() {
         Ok(n) if (0..=10).contains(&n) => Ok(n as usize),
         _ => invalid(&format!(
             "distribution: \"decimals\" must be a whole number from 0 to 10 (got \"{raw}\")"
@@ -343,10 +344,10 @@ fn read_decimals(raw: Option<&str>) -> EngineResult<usize> {
 
 fn optional(raw: Option<&str>, label: &str) -> EngineResult<Option<f64>> {
     let Some(raw) = raw else { return Ok(None) };
-    if raw.trim().is_empty() {
+    if raw.trimmed().is_empty() {
         return Ok(None);
     }
-    match raw.trim().parse::<f64>() {
+    match raw.trimmed().parse::<f64>() {
         Ok(n) if n.is_finite() => Ok(Some(n)),
         _ => invalid(&format!(
             "distribution: \"{label}\" must be a number (got \"{raw}\")"
@@ -356,7 +357,7 @@ fn optional(raw: Option<&str>, label: &str) -> EngineResult<Option<f64>> {
 
 fn required(attrs: &BTreeMap<String, String>, key: &str, dist: &str) -> EngineResult<f64> {
     let raw = attrs.get(key).map(String::as_str).unwrap_or("");
-    match raw.trim().parse::<f64>() {
+    match raw.trimmed().parse::<f64>() {
         Ok(n) if n.is_finite() => Ok(n),
         _ => invalid(&format!(
             "distribution \"{dist}\": \"{key}\" is required and must be a number"

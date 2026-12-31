@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -138,7 +139,7 @@ public sealed class PackRegistry
                 $"bundle \"{bundle.Id}\": expected {bundle.Bytes} bytes, got {archive.Length}");
         }
 
-        if (!string.Equals(Sha256(archive), bundle.Sha256.Trim(), StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(Sha256(archive), bundle.Sha256.Trimmed(), StringComparison.OrdinalIgnoreCase))
         {
             throw new PackException(
                 $"bundle \"{bundle.Id}\" failed its checksum — download corrupt or tampered; "
@@ -489,7 +490,7 @@ public sealed class PackRegistry
         raw.TryGetProperty(name, out JsonElement value) ? value : null;
 
     private static string Required(JsonElement? value, string what) =>
-        value is { ValueKind: JsonValueKind.String } v && !string.IsNullOrWhiteSpace(v.GetString())
+        value is { ValueKind: JsonValueKind.String } v && !Whitespace.IsBlank(v.GetString())
             ? v.GetString()!
             : throw new PackException($"registry index: {what} must be a non-empty string");
 

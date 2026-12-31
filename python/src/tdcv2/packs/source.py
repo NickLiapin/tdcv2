@@ -17,6 +17,8 @@ import os
 from pathlib import Path
 from typing import Protocol
 
+from ..lib.text import trim
+
 # Where the build puts the bundled packs inside the package.
 BUNDLED_DIR = "packs_data"
 INDEX_NAME = "index.txt"
@@ -175,8 +177,8 @@ class Bundled:
 
         index_file = self._root / INDEX_NAME
         if index_file.is_file():
-            for line in index_file.read_text(encoding="utf-8").splitlines():
-                path = line.strip()
+            for line in index_file.read_text(encoding="utf-8").split("\n"):
+                path = trim(line)
                 if not path:
                     continue
                 self._index.add(path)
@@ -305,7 +307,7 @@ def discover() -> Source:
     names a folder, then the source checkout this build came from, then the starter set shipped
     inside the package.
     """
-    from_env = os.environ.get("TDCV2_PACKS", "").strip()
+    from_env = trim(os.environ.get("TDCV2_PACKS", ""))
     if from_env and Path(from_env).is_dir():
         return Directory(Path(from_env))
 

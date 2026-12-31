@@ -98,7 +98,7 @@ internal static class ReadAbove
     /// <summary>The columns a pack address reads, in the order it names them, without repeats.</summary>
     internal static IReadOnlyList<string> AddressColumns(string address) =>
         AddressRef.Matches(address)
-            .Select(m => m.Groups[1].Value.Split('|')[0].Trim())
+            .Select(m => m.Groups[1].Value.Split('|')[0].Trimmed())
             .Where(name => name.Length > 0)
             .Distinct(StringComparer.Ordinal)
             .ToList();

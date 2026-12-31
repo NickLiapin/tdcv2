@@ -102,7 +102,7 @@ public static class PackManifest
                 }
 
                 string text = value.GetString() ?? string.Empty;
-                if (text.Trim().Length > 0)
+                if (text.Trimmed().Length > 0)
                 {
                     manifest.Add(new KeyValuePair<string, string>(field, text));
                 }

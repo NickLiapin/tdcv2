@@ -12,6 +12,7 @@
 use super::{
     days_in_month, from_epoch_millis, to_epoch_millis, weekday, PlainDateTime, MS_PER_DAY,
 };
+use crate::format::whitespace::Trimmed;
 
 const MS_PER_SECOND: i64 = 1000;
 
@@ -82,7 +83,7 @@ const MAX_SAFE: i64 = 9_007_199_254_740_991;
 /// A unit may appear once: `1h30m1h` is a typo, and summing it would hide the
 /// typo rather than report it.
 pub fn parse_step(raw: Option<&str>) -> Result<StepSpec, StepError> {
-    let value = raw.unwrap_or("").trim().to_ascii_lowercase();
+    let value = raw.unwrap_or("").trimmed().to_ascii_lowercase();
     if value.is_empty() {
         return Ok(DEFAULT_STEP);
     }
@@ -232,21 +233,23 @@ pub fn weekday_names() -> String {
 /// spans unwritable. Returns `None` on a name it does not know, so the caller can
 /// say which.
 pub fn parse_weekdays(raw: Option<&str>) -> Option<[bool; 7]> {
-    let value = raw.unwrap_or("").trim().to_ascii_lowercase();
+    let value = raw.unwrap_or("").trimmed().to_ascii_lowercase();
     if value.is_empty() {
         return None;
     }
     let mut keep = [false; 7];
     for part in value.split(',') {
-        let span = part.trim();
+        let span = part.trimmed();
         if span.is_empty() {
             return None;
         }
         match span.find("..") {
             None => keep[WEEKDAYS.iter().position(|d| *d == span)?] = true,
             Some(at) => {
-                let first = WEEKDAYS.iter().position(|d| *d == span[..at].trim())?;
-                let last = WEEKDAYS.iter().position(|d| *d == span[at + 2..].trim())?;
+                let first = WEEKDAYS.iter().position(|d| *d == span[..at].trimmed())?;
+                let last = WEEKDAYS
+                    .iter()
+                    .position(|d| *d == span[at + 2..].trimmed())?;
                 let mut day = first;
                 loop {
                     keep[day] = true;
@@ -298,7 +301,7 @@ pub const OFFSET_SYNTAX: &str =
 /// two DIFFERENT units, and "three days to two months" has no whole number of
 /// steps to draw.
 pub fn parse_offset(raw: Option<&str>) -> Result<OffsetSpec, OffsetError> {
-    let value = raw.unwrap_or("").trim().to_ascii_lowercase();
+    let value = raw.unwrap_or("").trimmed().to_ascii_lowercase();
     if value.is_empty() {
         return Err(OffsetError::Syntax);
     }
@@ -364,7 +367,7 @@ pub struct ColumnOffset {
 /// [`parse_offset`] reads first. The shape is the reference's
 /// `^(-?)([A-Za-z_][A-Za-z0-9_.]*)(?: +([Mm][Oo]|[SsMmHhDdWwYy]))?$`.
 pub fn parse_column_offset(raw: Option<&str>) -> Option<ColumnOffset> {
-    let value = raw.unwrap_or("").trim();
+    let value = raw.unwrap_or("").trimmed();
     let (sign, rest) = match value.strip_prefix('-') {
         Some(rest) => (-1, rest),
         None => (1, value),

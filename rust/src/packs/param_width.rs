@@ -31,6 +31,7 @@
 //! anything is built, and parsing here would report a pack author's syntax error
 //! at the caller's line.
 
+use crate::format::whitespace::is_space;
 use std::collections::BTreeMap;
 
 /// `{N}` at the very end, returning N.
@@ -107,11 +108,11 @@ pub(super) fn attr<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
         // A whole attribute name, not the tail of a longer one (`missing_as` vs `missing`).
         let whole = rest[..at].chars().next_back();
         let after = &rest[at + name.len()..];
-        if whole.is_none_or(char::is_whitespace) {
+        if whole.is_none_or(is_space) {
             let value = after
-                .trim_start()
+                .trim_start_matches(is_space)
                 .strip_prefix('=')
-                .map(str::trim_start)
+                .map(|value| value.trim_start_matches(is_space))
                 .and_then(|value| {
                     let quote = value.chars().next().filter(|c| matches!(c, '"' | '\''))?;
                     let body = &value[1..];

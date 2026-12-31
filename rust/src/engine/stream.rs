@@ -60,6 +60,7 @@ use crate::expr::evaluate;
 use crate::expr::match_key::match_key;
 use crate::format::interpolate::{self, Lookup};
 use crate::format::transforms;
+use crate::format::whitespace::{self, Trimmed};
 use crate::generators::date_offset::{self, Instant, NO_DATE};
 use crate::generators::{file, formula, imperfections, number, quantile, repeat};
 use crate::model::{
@@ -2085,7 +2086,7 @@ impl StreamEngine<'_> {
         // keyed by the LINK, so the fields agree without one.
         if gen_type == "file" && quantile::is_quantile(attrs) && quantile::is_exact_sample(attrs) {
             let values = file::load(attrs, self.env.base_dir, self.env.packs.data_roots())?;
-            let src = attrs.get("src").map(|s| s.trim()).unwrap_or_default();
+            let src = attrs.get("src").map(|s| s.trimmed()).unwrap_or_default();
             let source = quantile::source(&values, src)?;
             let decimals = quantile::decimals_for(attrs, &source);
             // The row's stratum is dealt from the column's deck at its population index.
@@ -3155,8 +3156,12 @@ impl StreamEngine<'_> {
                     Arc::from(weighted.weights),
                 )));
             }
-            if gen.attr("row").map(str::trim).unwrap_or("").is_empty()
-                && gen.attr("read").map(str::trim) != Some("quantile")
+            if gen
+                .attr("row")
+                .map(whitespace::trim)
+                .unwrap_or("")
+                .is_empty()
+                && gen.attr("read").map(whitespace::trim) != Some("quantile")
                 && gen.attr("order") != Some("sequential")
             {
                 return Ok(
@@ -3180,7 +3185,7 @@ impl StreamEngine<'_> {
     }
 
     fn locale_of<'b>(&'b self, attrs: &'b BTreeMap<String, String>) -> &'b str {
-        match trim_to_none(attrs.get("local").map(String::as_str)) {
+        match attrs.get("local") {
             Some(local) => local,
             None => self.env.config.locale_or_default(),
         }
@@ -3576,7 +3581,7 @@ impl StreamEngine<'_> {
         gen: &Gen,
         config: &Config,
     ) -> EngineResult<()> {
-        let pool_name = gen.attr_or("value", "").trim().to_string();
+        let pool_name = gen.attr_or("value", "").trimmed().to_string();
         // A pool shared by a group of rows: one member of the row's group table, read lazily.
         if let Some(access) = self
             .row_pools
@@ -3584,7 +3589,7 @@ impl StreamEngine<'_> {
             .filter(|a| a.is_group())
             .cloned()
         {
-            let filter = gen.attr_or("filter", "").trim().to_string();
+            let filter = gen.attr_or("filter", "").trimmed().to_string();
             let pick = std::rc::Rc::new(GroupPick::default());
             let domain = self.asked_domain(spec);
             for field in access.fields.clone() {
@@ -3608,7 +3613,7 @@ impl StreamEngine<'_> {
         if table.count == 0 {
             return Ok(());
         }
-        let filter = gen.attr_or("filter", "").trim().to_string();
+        let filter = gen.attr_or("filter", "").trimmed().to_string();
         let known: Vec<String> = self.columns.keys().cloned().collect();
         let equality = if filter.is_empty() {
             None
@@ -3685,14 +3690,14 @@ impl StreamEngine<'_> {
             if gen.gen_type != "pool" {
                 continue;
             }
-            let pool_name = gen.attr_or("value", "").trim().to_string();
+            let pool_name = gen.attr_or("value", "").trimmed().to_string();
             let Some(table) = self.pool_tables.get(&pool_name).cloned() else {
                 continue;
             };
             if table.count == 0 {
                 continue;
             }
-            let filter = gen.attr_or("filter", "").trim().to_string();
+            let filter = gen.attr_or("filter", "").trimmed().to_string();
             let equality = if filter.is_empty() {
                 None
             } else {
@@ -4279,7 +4284,7 @@ impl StreamEngine<'_> {
                     return Ok(None);
                 };
                 let attrs = &offset.gen.attrs;
-                let fmt = attrs.get("format").map(|s| s.trim()).unwrap_or("");
+                let fmt = attrs.get("format").map(|s| s.trimmed()).unwrap_or("");
                 let fmt = if fmt.is_empty() { "L" } else { fmt };
                 // Its own `local=` first, as on any other date.
                 let print_in = attrs.get("local").map(String::as_str).or(self
@@ -5504,7 +5509,7 @@ fn bool_text(value: bool) -> String {
 }
 
 fn trim_to_none(value: Option<&str>) -> Option<&str> {
-    let trimmed = value?.trim();
+    let trimmed = value?.trimmed();
     (!trimmed.is_empty()).then_some(trimmed)
 }
 

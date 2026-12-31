@@ -12,6 +12,7 @@ use super::body_walk::{
     case_texts_of, column_texts_of, field_names_in, gens_of, mentions, mixes_of, names_of,
 };
 use crate::format::interpolate;
+use crate::format::whitespace::Trimmed;
 use crate::generators::advanced_regex;
 use crate::model::config::{Gen, SequenceSpec};
 use crate::parser::ast::{is_gen, Element, Kind};
@@ -226,7 +227,7 @@ pub(crate) fn declares_a_share(spec: &SequenceSpec) -> bool {
 }
 
 fn declared(percent: Option<&str>) -> bool {
-    percent.is_some_and(|percent| !percent.trim().is_empty())
+    percent.is_some_and(|percent| !percent.trimmed().is_empty())
 }
 
 fn has_weighted_choice(gen: &Gen) -> bool {
@@ -345,7 +346,7 @@ fn whole_column_of_gen(gen: &Gen) -> Option<String> {
 fn whole_column<'a>(tag: &str, value_of: impl Fn(&str) -> Option<&'a str>) -> Option<String> {
     let attr = WHOLE_COLUMN_ATTRS
         .into_iter()
-        .find(|attr| value_of(attr).is_some_and(|value| !value.trim().is_empty()))?;
+        .find(|attr| value_of(attr).is_some_and(|value| !value.trimmed().is_empty()))?;
     let tag = match value_of("name") {
         Some(name) => format!("<{tag} name=\"{name}\">"),
         None => format!("<{tag}>"),

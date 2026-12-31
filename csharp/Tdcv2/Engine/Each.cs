@@ -104,7 +104,7 @@ internal static class Each
         IReadOnlyDictionary<string, Repeat.Spec> eachInfo, Func<string, Walked?> pools,
         Interpolate.ILookup baseLookup)
     {
-        string name = group.Each?.Trim() ?? string.Empty;
+        string name = group.Each?.Trimmed() ?? string.Empty;
         List<Element> scopes = name.Length == 0
             ? (Holds(group.IfExpr, new Overlay(baseLookup, Empty))
                 ? new List<Element> { Empty }
@@ -143,7 +143,7 @@ internal static class Each
             return RenderGroup(item, row, inject, eachInfo, pools, view);
         }
 
-        string name = item.Each?.Trim() ?? string.Empty;
+        string name = item.Each?.Trimmed() ?? string.Empty;
         if (name.Length > 0)
         {
             return Render(item, name, row, inject, eachInfo, pools, view);

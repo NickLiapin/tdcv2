@@ -103,7 +103,7 @@ final class JsonLists {
       for (int i = 1; i < pieces.length; i++) {
         String piece = pieces[i];
         int colon = piece.indexOf(':');
-        if (!(colon < 0 ? piece : piece.substring(0, colon)).trim().equals("json")) {
+        if (!Whitespace.trim(colon < 0 ? piece : piece.substring(0, colon)).equals("json")) {
           continue;
         }
         String arg = colon < 0 ? null : Whitespace.trim(piece.substring(colon + 1));

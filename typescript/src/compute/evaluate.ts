@@ -164,7 +164,7 @@ function evalElement(el: ElementContext, scope: EvalScope): Value {
   switch (n.name) {
     // --- literals ---
     case 'int': {
-      const raw = attrOf(n.attrs, 'int', 'v') ?? '';
+      const raw = (attrOf(n.attrs, 'int', 'v') ?? '').trim();
       if (!/^-?[0-9]+$/.test(raw)) throw new ComputeError(`<int>: "${raw}" is not an integer`);
       return int(BigInt(raw));
     }

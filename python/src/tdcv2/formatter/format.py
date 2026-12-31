@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 
 from antlr4 import CommonTokenStream, InputStream
 
+from ..lib.text import trim
 from ..parser import attr_quote, paired_data
 from ..parser.generated.TDCLexer import TDCLexer
 from ..parser.generated.TDCParser import TDCParser
@@ -94,7 +95,7 @@ def format_tdc(source: str) -> str:
     tokens.fill()
     context = _Context(
         comments=[
-            (t.start, (t.text or "").strip()) for t in tokens.tokens if t.type == TDCLexer.COMMENT
+            (t.start, trim(t.text or "")) for t in tokens.tokens if t.type == TDCLexer.COMMENT
         ]
     )
 
@@ -236,18 +237,18 @@ def _map_rows(map_element) -> list[tuple[str, str | None]]:
 
     rows: list[tuple[str, str | None]] = []
     for raw in content.getText().split(","):
-        row = raw.strip()
+        row = trim(raw)
         if not row:
             continue
         colon = row.find(":")
         if colon < 0:
             rows.append((row, None))
             continue
-        keys = "|".join(part.strip() for part in row[:colon].split("|") if part.strip())
+        keys = "|".join(trim(part) for part in row[:colon].split("|") if trim(part))
         if not keys:
             rows.append((row, None))
             continue
-        rows.append((keys, row[colon + 1 :].strip()))
+        rows.append((keys, trim(row[colon + 1 :])))
     return rows
 
 

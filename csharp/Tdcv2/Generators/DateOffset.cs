@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System;
 using System.Collections.Generic;
 using System.Numerics;
@@ -28,7 +29,7 @@ public static class DateOffset
 {
     /// <summary>The column this date is measured from, or <c>""</c> when the generator did not say.</summary>
     public static string SourceOf(IReadOnlyDictionary<string, string> attrs) =>
-        (attrs.GetValueOrDefault("of") ?? string.Empty).Trim();
+        (attrs.GetValueOrDefault("of") ?? string.Empty).Trimmed();
 
     /// <summary>True when this <c>&lt;gen type="date"&gt;</c> is an offset rather than a draw.</summary>
     public static bool IsOffset(string type, IReadOnlyDictionary<string, string> attrs) =>
@@ -77,7 +78,7 @@ public static class DateOffset
             return (values, null);
         }
 
-        string format = (attrs.GetValueOrDefault("format") ?? string.Empty).Trim();
+        string format = (attrs.GetValueOrDefault("format") ?? string.Empty).Trimmed();
         if (format.Length == 0)
         {
             format = "L";
@@ -95,7 +96,7 @@ public static class DateOffset
         for (int i = 0; i < count; i++)
         {
             string? text = i < source.Count ? source[i] : null;
-            if (string.IsNullOrWhiteSpace(text))
+            if (Whitespace.IsBlank(text))
             {
                 continue;
             }
@@ -180,7 +181,7 @@ public static class DateOffset
     /// </remarks>
     public static long? StepsFromColumn(string name, DateStep.ColumnOffset offset, string? cell, int i)
     {
-        string text = (cell ?? string.Empty).Trim();
+        string text = (cell ?? string.Empty).Trimmed();
         if (text.Length == 0)
         {
             return null;
@@ -238,7 +239,7 @@ public static class DateOffset
 
         try
         {
-            return DateParse.DateTime(text.Trim()).Value;
+            return DateParse.DateTime(text.Trimmed()).Value;
         }
         catch (Exception error) when (error is not DateOffsetException)
         {
@@ -332,7 +333,7 @@ internal sealed class LazyDateOffset
         _seed = seed;
         _parsed = DateStep.ParseOffset(attrs.GetValueOrDefault("plus"));
         _byColumn = _parsed.Ok ? null : DateStep.ParseColumnOffset(attrs.GetValueOrDefault("plus"));
-        string format = (attrs.GetValueOrDefault("format") ?? string.Empty).Trim();
+        string format = (attrs.GetValueOrDefault("format") ?? string.Empty).Trimmed();
         _format = format.Length == 0 ? "L" : format;
         _printIn = attrs.GetValueOrDefault("local") ?? locale;
         _has = has;
@@ -370,7 +371,7 @@ internal sealed class LazyDateOffset
         }
 
         string? from = _valueAt(_of, i);
-        if (string.IsNullOrWhiteSpace(from))
+        if (Whitespace.IsBlank(from))
         {
             return null;
         }

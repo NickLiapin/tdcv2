@@ -6,6 +6,7 @@
 //! lines before the first fence allowed, every body line trimmed and the blank ones left out. A
 //! header that is never closed takes the whole file, and the body is then empty.
 
+use crate::format::whitespace::trim;
 use std::collections::BTreeMap;
 
 const FENCE: &str = "---";
@@ -102,10 +103,4 @@ fn body(lines: &[&str]) -> Vec<String> {
         .filter(|line| !line.is_empty())
         .map(str::to_string)
         .collect()
-}
-
-/// Without the spaces at either end, as the reference counts spaces: the byte-order mark a Windows
-/// editor leaves is one of them, and `str::trim` keeps it.
-pub(super) fn trim(text: &str) -> &str {
-    text.trim_matches(|c: char| c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}'))
 }

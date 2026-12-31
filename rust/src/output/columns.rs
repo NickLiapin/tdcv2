@@ -13,6 +13,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::format::whitespace::Trimmed;
 use crate::generators::{accumulate, counter, imperfections, number};
 use crate::model::{Gen, Mix, Source};
 use crate::output::blank_cells::BlankCells;
@@ -84,7 +85,7 @@ pub fn sole_reference(template: &str, inject: &str) -> Option<String> {
     let marker = inject.find('%')?;
     let prefix = &inject[..marker];
     let suffix = &inject[marker + 1..];
-    let text = template.trim();
+    let text = template.trimmed();
     if !text.starts_with(prefix) || !text.ends_with(suffix) {
         return None;
     }
@@ -95,7 +96,7 @@ pub fn sole_reference(template: &str, inject: &str) -> Option<String> {
     if inner.is_empty() || inner.contains(prefix) || inner.contains('|') {
         return None;
     }
-    Some(inner.trim().to_string())
+    Some(inner.trimmed().to_string())
 }
 
 /// A column's type from the generator that feeds it, or `None` when it cannot be told.
@@ -180,7 +181,7 @@ fn gen_kind(gen: &Gen, scope: &Scope<'_>, keep_zeros: bool) -> Option<&'static s
             if decimals(gen) > 0 {
                 return Some("double");
             }
-            match gen.attr_or("op", "").trim() {
+            match gen.attr_or("op", "").trimmed() {
                 "count" => Some("int64"),
                 "mean" | "median" | "stddev" => Some("double"),
                 "sum" => numeric_kind(gen, scope, false),
@@ -205,7 +206,7 @@ fn gen_kind(gen: &Gen, scope: &Scope<'_>, keep_zeros: bool) -> Option<&'static s
         // opens the file. `decimals="0"` is the one declaration that promises
         // whole values; without it the precision comes from the source and may be
         // fractional, so the safe numeric answer is a double.
-        "file" if gen.attr_or("read", "").trim() == "quantile" => {
+        "file" if gen.attr_or("read", "").trimmed() == "quantile" => {
             let whole = declared_decimals(gen) == Some(0);
             Some(if whole { "int64" } else { "double" })
         }
@@ -289,7 +290,7 @@ fn flag_kind(name: &str, scope: &Scope<'_>) -> Option<&'static str> {
 }
 
 fn repeats(gen: &Gen) -> bool {
-    !gen.attr_or("repeat", "").trim().is_empty()
+    !gen.attr_or("repeat", "").trimmed().is_empty()
 }
 
 /// Refuse a duplicate name before anything is written — two columns cannot share
@@ -318,7 +319,7 @@ fn decimals(gen: &Gen) -> i32 {
 /// declared one, and a quantile read is whole only when it declared zero.
 fn declared_decimals(gen: &Gen) -> Option<i32> {
     let raw = gen.attr_or("decimals", "");
-    let text = raw.trim();
+    let text = raw.trimmed();
     if text.is_empty() {
         return None;
     }
@@ -330,6 +331,6 @@ fn declared_decimals(gen: &Gen) -> Option<i32> {
 
 /// The type of a total or a statistic that keeps its source's own: a number, or not told.
 fn numeric_kind(gen: &Gen, scope: &Scope<'_>, keep_zeros: bool) -> Option<&'static str> {
-    let source = gen.attr_or("of", "").trim();
+    let source = gen.attr_or("of", "").trimmed();
     kind_of(source, scope, keep_zeros).filter(|kind| matches!(*kind, "int64" | "double"))
 }

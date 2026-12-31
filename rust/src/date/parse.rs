@@ -17,6 +17,7 @@
 
 use super::{days_in_month, in_printable_years, PlainDateTime};
 use crate::engine::{invalid, EngineResult};
+use crate::format::whitespace::Trimmed;
 
 /// A parsed value plus whether the text carried a time — which decides the
 /// default precision.
@@ -33,7 +34,7 @@ pub struct Range {
 }
 
 pub fn date_time(source: &str) -> EngineResult<Parsed> {
-    let text: Vec<char> = source.trim().chars().collect();
+    let text: Vec<char> = source.trimmed().chars().collect();
     let bad = || {
         invalid(&format!(
             "date: invalid date \"{source}\" (expected YYYY-MM-DD or YYYY-MM-DDTHH:mm:ss)"
@@ -115,7 +116,7 @@ pub fn date_time(source: &str) -> EngineResult<Parsed> {
 /// for one idea is not a design anyone would choose, but the old one is in
 /// configs already and silently rejecting them would be worse than carrying it.
 pub fn legacy_range(source: &str) -> EngineResult<Range> {
-    let text = source.trim();
+    let text = source.trimmed();
     let bad = || invalid(&format!("date.range: invalid range attribute \"{source}\""));
 
     // `^(\d{4}\.\d{2}\.\d{2})\s*-\s*(\d{4}\.\d{2}\.\d{2})$` — both halves are a
@@ -132,7 +133,7 @@ pub fn legacy_range(source: &str) -> EngineResult<Range> {
         Some(halves) => halves,
         None => return bad(),
     };
-    if !before.chars().all(char::is_whitespace) || !after.chars().all(char::is_whitespace) {
+    if !before.trimmed().is_empty() || !after.trimmed().is_empty() {
         return bad();
     }
     let left: String = left.iter().collect();

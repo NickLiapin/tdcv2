@@ -23,6 +23,7 @@ use std::sync::OnceLock;
 
 use super::rand;
 use crate::engine::{invalid, EngineResult};
+use crate::format::whitespace::Trimmed;
 use crate::memo::TextMemo;
 use crate::prng::Sfc32;
 use crate::unicode;
@@ -231,7 +232,7 @@ pub fn parse_max_length(raw: Option<&str>) -> EngineResult<i32> {
     let Some(raw) = raw else {
         return Ok(DEFAULT_MAX_LENGTH);
     };
-    match raw.trim().parse::<i32>() {
+    match raw.trimmed().parse::<i32>() {
         Ok(v) if v > 0 => Ok(v),
         _ => invalid(&format!(
             "regex_max_length must be a positive integer, got \"{raw}\""

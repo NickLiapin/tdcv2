@@ -7,6 +7,7 @@
 
 use std::collections::HashSet;
 
+use crate::format::whitespace;
 use crate::model::config::{Case, CasePart, Gen, Item, Mix, SequenceSpec, Source, Switch};
 use crate::parser::ast::Element;
 
@@ -170,7 +171,7 @@ fn flags_of(spec: &SequenceSpec) -> Vec<String> {
     gens.iter()
         .filter_map(|gen| gen.attr("anomaly_flag"))
         .chain(mixes.iter().filter_map(|mix| mix.flag.as_deref()))
-        .map(str::trim)
+        .map(whitespace::trim)
         .filter(|flag| !flag.is_empty())
         .map(str::to_string)
         .collect()

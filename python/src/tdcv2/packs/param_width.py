@@ -31,13 +31,15 @@ from __future__ import annotations
 
 import re
 
+from ..lib.text import pattern
+
 # `<sequence name="X"> … </sequence>`, non-greedy so nested bodies do not swallow the next one.
-_SEQUENCE_BLOCK = re.compile(
+_SEQUENCE_BLOCK = pattern(
     r"""<sequence\s+[^>]*name\s*=\s*(["'])(?P<name>(?:(?!\1).)+)\1[^>]*>(?P<body>.*?)</sequence>""",
     re.DOTALL,
 )
 _GEN_TAG = re.compile(r"<gen\b([^>]*)/?>")
-_ATTR = re.compile(r"""(?P<name>\w+)\s*=\s*(["'])(?P<value>(?:(?!\2).)*)\2""", re.DOTALL)
+_ATTR = pattern(r"""(?P<name>\w+)\s*=\s*(["'])(?P<value>(?:(?!\2).)*)\2""", re.DOTALL)
 # One class or escape repeated an exact number of times: `[0-9]{6}`, `\d{4}`.
 _FIXED_REGEX = re.compile(r"^(?:\[[^\]]+\]|\\[dwsDWS]|[A-Za-z0-9])\{([0-9]+)\}$")
 _NUMBER_RANGE = re.compile(r"^(-?[0-9]+)\.\.(-?[0-9]+)$")

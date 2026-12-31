@@ -21,7 +21,7 @@ internal static class KeptDate
     /// <summary>How much of a date a cell with this <c>format=</c> prints; without one it is <c>L</c>.</summary>
     public static int PartsOf(string? format)
     {
-        string written = (format ?? string.Empty).Trim();
+        string written = (format ?? string.Empty).Trimmed();
         return DateFormatter.PrintedParts(written.Length == 0 ? "L" : written);
     }
 

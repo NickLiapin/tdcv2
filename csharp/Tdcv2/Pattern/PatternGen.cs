@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using Tdcv2.Prng;
@@ -112,21 +113,21 @@ public sealed class PatternGen
 
         PatternGen gen;
         string? upperRaw = attrs.GetValueOrDefault("upper");
-        if (!string.IsNullOrWhiteSpace(upperRaw))
+        if (!Whitespace.IsBlank(upperRaw))
         {
             IReadOnlyList<double[]> upperPts = Points(upperRaw);
             string? lowerRaw = attrs.GetValueOrDefault("lower");
             IReadOnlyList<double[]>? lowerPts =
-                string.IsNullOrWhiteSpace(lowerRaw) ? null : Points(lowerRaw);
+                Whitespace.IsBlank(lowerRaw) ? null : Points(lowerRaw);
             gen = Corridor(upperPts, lowerPts, yRange, decimals, interp, spread);
         }
         else
         {
             string? pointsRaw = attrs.GetValueOrDefault("points");
-            if (string.IsNullOrWhiteSpace(pointsRaw))
+            if (Whitespace.IsBlank(pointsRaw))
             {
                 string? src = attrs.GetValueOrDefault("src");
-                if (string.IsNullOrWhiteSpace(src))
+                if (Whitespace.IsBlank(src))
                 {
                     throw new ArgumentException(
                         "pattern: needs \"points\"/\"src\", or \"upper\"[/\"lower\"]");
@@ -137,7 +138,7 @@ public sealed class PatternGen
                 // 0..100 board, which is why fit= is refused beside them (TDC300).
                 double[]? target = Fit(attrs.GetValueOrDefault("fit"), yRange);
                 gen = FromFile(
-                    src.Trim(), baseDir, roots, attrs, target, decimals, interp, spread, yRange);
+                    src.Trimmed(), baseDir, roots, attrs, target, decimals, interp, spread, yRange);
             }
             else
             {
@@ -292,13 +293,13 @@ public sealed class PatternGen
     internal static double InkThreshold(IReadOnlyDictionary<string, string> attrs)
     {
         string? raw = attrs.GetValueOrDefault("ink_threshold");
-        if (string.IsNullOrWhiteSpace(raw))
+        if (Whitespace.IsBlank(raw))
         {
             return 0.5;
         }
 
         if (!double.TryParse(
-                raw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double t)
+                raw.Trimmed(), NumberStyles.Float, CultureInfo.InvariantCulture, out double t)
             || !double.IsFinite(t) || t <= 0 || t >= 1)
         {
             throw new ArgumentException(
@@ -453,15 +454,15 @@ public sealed class PatternGen
     /// </remarks>
     internal static double[]? Fit(string? raw, double[]? yRange)
     {
-        if (string.IsNullOrWhiteSpace(raw))
+        if (Whitespace.IsBlank(raw))
         {
             return yRange;
         }
 
         string[] parts = raw.Split("..");
         if (parts.Length != 2
-            || !double.TryParse(parts[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double a)
-            || !double.TryParse(parts[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double b)
+            || !double.TryParse(parts[0].Trimmed(), NumberStyles.Float, CultureInfo.InvariantCulture, out double a)
+            || !double.TryParse(parts[1].Trimmed(), NumberStyles.Float, CultureInfo.InvariantCulture, out double b)
             || !double.IsFinite(a) || !double.IsFinite(b))
         {
             throw new ArgumentException(
@@ -489,7 +490,7 @@ public sealed class PatternGen
 
     internal static double[]? YRange(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(raw))
+        if (Whitespace.IsBlank(raw))
         {
             throw new ArgumentException(
                 "pattern: y_range is required — it is the value axis a drawing is brought into, "
@@ -498,8 +499,8 @@ public sealed class PatternGen
 
         string[] parts = raw.Split("..");
         if (parts.Length != 2
-            || !double.TryParse(parts[0].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double a)
-            || !double.TryParse(parts[1].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double b)
+            || !double.TryParse(parts[0].Trimmed(), NumberStyles.Float, CultureInfo.InvariantCulture, out double a)
+            || !double.TryParse(parts[1].Trimmed(), NumberStyles.Float, CultureInfo.InvariantCulture, out double b)
             || !double.IsFinite(a) || !double.IsFinite(b))
         {
             throw new ArgumentException(
@@ -511,12 +512,12 @@ public sealed class PatternGen
 
     internal static Interp InterpOf(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(raw))
+        if (Whitespace.IsBlank(raw))
         {
             return Interp.Linear;
         }
 
-        return raw.Trim().ToLowerInvariant() switch
+        return raw.Trimmed().ToLowerInvariant() switch
         {
             "linear" => Interp.Linear,
             "smooth" => Interp.Smooth,
@@ -528,12 +529,12 @@ public sealed class PatternGen
 
     internal static string Mode(string? raw)
     {
-        if (string.IsNullOrWhiteSpace(raw))
+        if (Whitespace.IsBlank(raw))
         {
             return "signal";
         }
 
-        string v = raw.Trim().ToLowerInvariant();
+        string v = raw.Trimmed().ToLowerInvariant();
         if (v != "signal" && v != "density")
         {
             throw new ArgumentException(
@@ -546,12 +547,12 @@ public sealed class PatternGen
     internal static double Spread(IReadOnlyDictionary<string, string> attrs)
     {
         string? raw = attrs.GetValueOrDefault("spread");
-        if (string.IsNullOrWhiteSpace(raw))
+        if (Whitespace.IsBlank(raw))
         {
             return 0;
         }
 
-        if (!double.TryParse(raw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double s)
+        if (!double.TryParse(raw.Trimmed(), NumberStyles.Float, CultureInfo.InvariantCulture, out double s)
             || !double.IsFinite(s) || s < 0)
         {
             throw new ArgumentException("pattern: \"spread\" must be a non-negative number");
@@ -563,12 +564,12 @@ public sealed class PatternGen
     internal static int DecimalsOf(IReadOnlyDictionary<string, string> attrs)
     {
         string? raw = attrs.GetValueOrDefault("decimals");
-        if (string.IsNullOrWhiteSpace(raw))
+        if (Whitespace.IsBlank(raw))
         {
             return 0;
         }
 
-        if (!int.TryParse(raw.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int d)
+        if (!int.TryParse(raw.Trimmed(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int d)
             || d is < 0 or > 100)
         {
             throw new ArgumentException("pattern: \"decimals\" must be a whole number from 0 to 100");

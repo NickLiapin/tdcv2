@@ -361,9 +361,7 @@ public final class UniqSimple {
         }
         // `local=` on the <gen> picks the pack here too -- a unique draw over a German
         // surname list must enumerate the German file, not the English one.
-        String local = gen.attrs().get("local");
-        DataPacks.Entry entry =
-            packs.load(path, local == null || Whitespace.trim(local).isEmpty() ? locale : local);
+        DataPacks.Entry entry = packs.load(path, gen.attr("local", locale));
         if (entry.isGenerator() || entry.values().isEmpty()) {
           throw notAList(name, path);
         }

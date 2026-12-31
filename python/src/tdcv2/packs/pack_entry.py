@@ -119,7 +119,7 @@ def _external(address: str, file: str, pack: PackFile) -> Entry:
     keys = ("column", "header", "delimiter")
     attrs = {key: pack.header[key] for key in keys if key in pack.header}
     try:
-        weight = pack.header.get("weight", "").strip()
+        weight = trim(pack.header.get("weight", ""))
         if not weight:
             return Entry(file_gen.values_of(path, attrs), address=address)
         weighted = file_gen.weighted_values_of(path, {**attrs, "weight": weight})

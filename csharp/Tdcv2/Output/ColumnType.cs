@@ -1,3 +1,4 @@
+using Tdcv2.Format;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -60,7 +61,7 @@ public sealed class ColumnType
     private const int MaxDecimalPrecision = 18;
 
     private static readonly Regex Head =
-        new(@"^([a-zA-Z0-9_]+)\s*(?:\(([^)]*)\))?$", RegexOptions.Compiled);
+        Whitespace.Pattern(@"^([a-zA-Z0-9_]+)\s*(?:\(([^)]*)\))?$", RegexOptions.Compiled);
 
     private ColumnType(
         ColumnKind kind, bool nullable, int precision, int scale, ColumnType? element)
@@ -104,10 +105,10 @@ public sealed class ColumnType
     /// </remarks>
     public static ColumnType ParseOutput(string raw)
     {
-        string text = raw.Trim();
+        string text = raw.Trimmed();
         if (text.StartsWith("{}", StringComparison.Ordinal))
         {
-            string value = text[2..].Trim();
+            string value = text[2..].Trimmed();
             if (value.Length == 0)
             {
                 throw new ArgumentException("map type needs a value type, e.g. {}int64");
@@ -128,7 +129,7 @@ public sealed class ColumnType
             return Parse(text);
         }
 
-        string inner = text[2..].Trim();
+        string inner = text[2..].Trimmed();
         if (inner.Length == 0)
         {
             throw new ArgumentException("list type needs an element type, e.g. []int64");
@@ -151,7 +152,7 @@ public sealed class ColumnType
     public static ColumnType Parse(string raw)
     {
         string[] segments = raw.Split('|');
-        string head = segments[0].Trim();
+        string head = segments[0].Trimmed();
         if (head.Length == 0)
         {
             throw new ArgumentException("column type must not be empty");
@@ -160,14 +161,14 @@ public sealed class ColumnType
         bool nullable = false;
         foreach (string segment in segments.Skip(1))
         {
-            if (segment.Trim().ToLowerInvariant() == "null")
+            if (segment.Trimmed().ToLowerInvariant() == "null")
             {
                 nullable = true;
             }
             else
             {
                 throw new ArgumentException(
-                    $"unknown type modifier \"{segment.Trim()}\" (only \"null\" is supported)");
+                    $"unknown type modifier \"{segment.Trimmed()}\" (only \"null\" is supported)");
             }
         }
 
@@ -201,20 +202,20 @@ public sealed class ColumnType
             throw new ArgumentException($"decimal requires (precision,scale), got \"{head}\"");
         }
 
-        int precision = IntegerOr(parts[0].Trim(), int.MinValue);
-        int scale = IntegerOr(parts[1].Trim(), int.MinValue);
+        int precision = IntegerOr(parts[0].Trimmed(), int.MinValue);
+        int scale = IntegerOr(parts[1].Trimmed(), int.MinValue);
         if (precision < 1 || precision > MaxDecimalPrecision)
         {
             throw new ArgumentException(
                 $"decimal precision must be an integer 1..{MaxDecimalPrecision}, "
-                + $"got \"{parts[0].Trim()}\"");
+                + $"got \"{parts[0].Trimmed()}\"");
         }
 
         if (scale < 0 || scale > precision)
         {
             throw new ArgumentException(
                 $"decimal scale must be an integer 0..precision ({precision}), "
-                + $"got \"{parts[1].Trim()}\"");
+                + $"got \"{parts[1].Trimmed()}\"");
         }
 
         return new ColumnType(ColumnKind.Decimal, nullable, precision, scale, null);

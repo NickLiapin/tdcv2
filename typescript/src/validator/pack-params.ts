@@ -58,7 +58,7 @@ export function checkTemplateParams(
   // the pack `en.person.lastName`. Looking up only the literal text left every
   // locale-relative address unchecked, so the same mistake was caught on
   // `common.internet.email` and waved through on `person.lastName`.
-  const local = (attrMap['local'] ?? '').trim() || ctx.locale;
+  const local = attrMap['local'] ?? ctx.locale;
   const declared = ctx.packParams?.get(path, local, ctx.locale);
   if (!declared) return;
 

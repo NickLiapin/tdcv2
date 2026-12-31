@@ -23,6 +23,7 @@
 
 use super::stream_refusals::{every_address, has_weighted_choice, rejects_and_apportions};
 use super::{invalid, EngineResult};
+use crate::format::whitespace::Trimmed;
 use crate::model::{Case, CasePart, Config, Gen, Item, SequenceSpec, Source, Switch};
 use crate::packs::DataPacks;
 use crate::sequence::composed::{uniq_fields, uniq_needs_column};
@@ -374,6 +375,6 @@ fn gen_owner(config: &Config, test: impl Fn(&Gen) -> bool) -> Option<String> {
 }
 
 fn trim_to_none(value: Option<&str>) -> Option<&str> {
-    let trimmed = value?.trim();
+    let trimmed = value?.trimmed();
     (!trimmed.is_empty()).then_some(trimmed)
 }

@@ -20,6 +20,7 @@ pub mod moment;
 
 use crate::engine::{invalid, EngineResult};
 use crate::format::whitespace::is_space;
+use crate::format::whitespace::Trimmed;
 
 #[derive(Debug)]
 pub enum Expr {
@@ -159,7 +160,7 @@ pub fn parse(source: &str) -> EngineResult<Expr> {
     }
     // Nothing at all is no single expression either — the same sentence as two side by side,
     // as the reference's parser library reads an empty input: a list of no expressions.
-    if source.trim().is_empty() {
+    if source.trimmed().is_empty() {
         return invalid(NOT_ONE_EXPRESSION);
     }
     let mut parser = Parser {

@@ -11,9 +11,10 @@ could reuse this without inheriting Parquet's opinions.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 from enum import Enum
+
+from ..lib.text import pattern, trim
 
 
 class Kind(Enum):
@@ -50,7 +51,7 @@ class Kind(Enum):
 # The widest decimal an int64 can hold; 10^19 overflows a signed 64-bit integer.
 MAX_DECIMAL_PRECISION = 18
 
-_HEAD = re.compile(r"^([a-zA-Z0-9_]+)\s*(?:\(([^)]*)\))?$")
+_HEAD = pattern(r"^([a-zA-Z0-9_]+)\s*(?:\(([^)]*)\))?$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,9 +99,9 @@ def parse_output(raw: str) -> ColumnType:
     elements, never the list itself. There is no nullable list, because an empty cell IS an empty
     list and there is no way to say "no list at all".
     """
-    text = raw.strip()
+    text = trim(raw)
     if text.startswith("{}"):
-        inner = text[2:].strip()
+        inner = trim(text[2:])
         if not inner:
             raise ValueError("map type needs a value type, e.g. {}int64")
         if inner.startswith("[]") or inner.startswith("{}"):
@@ -108,7 +109,7 @@ def parse_output(raw: str) -> ColumnType:
         return ColumnType(Kind.MAP, False, 0, 0, parse(inner))
     if not text.startswith("[]"):
         return parse(text)
-    inner = text[2:].strip()
+    inner = trim(text[2:])
     if not inner:
         raise ValueError("list type needs an element type, e.g. []int64")
     if inner.startswith("[]"):
@@ -121,19 +122,17 @@ def parse_output(raw: str) -> ColumnType:
 def parse(raw: str) -> ColumnType:
     """A scalar ``type="…"``. The message is meant for whoever wrote it."""
     segments = raw.split("|")
-    head = segments[0].strip()
+    head = trim(segments[0])
     if not head:
         raise ValueError("column type must not be empty")
 
     nullable = False
     for segment in segments[1:]:
-        modifier = segment.strip().lower()
+        modifier = trim(segment).lower()
         if modifier == "null":
             nullable = True
         else:
-            raise ValueError(
-                f'unknown type modifier "{segment.strip()}" (only "null" is supported)'
-            )
+            raise ValueError(f'unknown type modifier "{trim(segment)}" (only "null" is supported)')
 
     match = _HEAD.match(head)
     kind = _kind_of(match.group(1)) if match else None
@@ -151,16 +150,16 @@ def parse(raw: str) -> ColumnType:
     parts = params.split(",")
     if len(parts) != 2:
         raise ValueError(f'decimal requires (precision,scale), got "{head}"')
-    precision = _integer_or(parts[0].strip())
-    scale = _integer_or(parts[1].strip())
+    precision = _integer_or(trim(parts[0]))
+    scale = _integer_or(trim(parts[1]))
     if precision is None or precision < 1 or precision > MAX_DECIMAL_PRECISION:
         raise ValueError(
             f"decimal precision must be an integer 1..{MAX_DECIMAL_PRECISION}, "
-            f'got "{parts[0].strip()}"'
+            f'got "{trim(parts[0])}"'
         )
     if scale is None or scale < 0 or scale > precision:
         raise ValueError(
-            f'decimal scale must be an integer 0..precision ({precision}), got "{parts[1].strip()}"'
+            f'decimal scale must be an integer 0..precision ({precision}), got "{trim(parts[1])}"'
         )
     return ColumnType(kind, nullable, precision, scale)
 
