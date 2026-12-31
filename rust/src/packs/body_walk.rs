@@ -8,6 +8,7 @@
 use std::collections::HashSet;
 
 use crate::model::config::{Case, CasePart, Gen, Item, Mix, SequenceSpec, Source, Switch};
+use crate::parser::ast::Element;
 
 /// Every `<gen>`: a sequence's own, a field, a joined part, an `if=` branch, one in a case.
 pub(crate) fn gens_of(spec: &SequenceSpec) -> Vec<&Gen> {
@@ -70,6 +71,50 @@ pub(crate) fn case_texts_of(spec: &SequenceSpec) -> Vec<&str> {
             _ => None,
         })
         .collect()
+}
+
+/// The attributes of a `<gen>` that never name a column. Any other may: `missing_when=`, `of=`,
+/// `plus=`, and every parameter of a distribution, which takes an expression.
+const OWN: [&str; 4] = ["type", "name", "value", "comment"];
+
+/// Every name a `<compute>` or a `<valid>` tree asks for with `<field name="…">`.
+pub(crate) fn field_names_in(node: &Element) -> Vec<String> {
+    let mut names = Vec::new();
+    for child in &node.children {
+        if child.name == "field" {
+            names.extend(child.attr_value("name").map(str::to_string));
+        }
+        names.extend(field_names_in(child));
+    }
+    names
+}
+
+/// Every text of a sequence that names columns as an expression does, without a marker.
+pub(crate) fn column_texts_of(spec: &SequenceSpec) -> Vec<String> {
+    let mut texts: Vec<String> = spec.parent.clone().into_iter().collect();
+    match &spec.source {
+        Source::Compute(tree) => texts.extend(field_names_in(tree)),
+        Source::Branches(branches, _) => {
+            texts.extend(branches.iter().filter_map(|branch| branch.if_expr.clone()));
+        }
+        _ => {}
+    }
+    texts.extend(switches_of(spec).iter().map(|switch| switch.on.clone()));
+    for gen in gens_of(spec) {
+        let reading = |(key, _): &(&String, &String)| !OWN.contains(&key.as_str());
+        texts.extend(gen.attrs.iter().filter(reading).map(|(_, v)| v.clone()));
+    }
+    texts
+}
+
+/// Is `name` written in `text` as a word of its own?
+pub(crate) fn mentions(text: &str, name: &str) -> bool {
+    let in_word = |c: char| c.is_alphanumeric() || c == '_';
+    !name.is_empty()
+        && text.match_indices(name).any(|(at, _)| {
+            !text[..at].chars().next_back().is_some_and(in_word)
+                && !text[at + name.len()..].chars().next().is_some_and(in_word)
+        })
 }
 
 /// The names an interpolation may use, and the fields of the sequences that are only fields.

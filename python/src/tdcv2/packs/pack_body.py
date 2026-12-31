@@ -105,6 +105,13 @@ _MISPLACED_IN_SEQUENCE = ("mix", "switch", "case", "default", "map")
 
 _BUILTINS = frozenset({"_count", "_first", "_last", "_total"})
 
+#: The names that say which row it is. ``_total`` is not one of them: it is the same on every row.
+#:
+#: A pack is asked for one value at a time, so these spoke of that one value: ``_count`` was 1 on
+#: every row, and beside a ``percent=``, where the body is laid out over the column, the row's
+#: number.
+_ROW_PLACES = ("_count", "_first", "_last")
+
 
 class Draw(NamedTuple):
     """One ``<gen type="template">`` of a body: the address as written, and its own ``local=``."""
@@ -261,6 +268,10 @@ def _faults_of(env, sequences: list[SequenceSpec], output: str, inject: str) -> 
             map(_disallowed, gens),
         ),
     )
+    place = _row_place(env, sequences, output, inject)
+    if place is not None:
+        yield place
+        return
     undeclared = _undeclared_name(sequences, output, inject)
     if undeclared is not None:
         yield undeclared
@@ -338,6 +349,24 @@ def _disallowed(gen: Gen) -> str | None:
     if gen.type in _COUNTERS:
         return _counter_refusal(gen.type)
     return f'generator uses <gen type="{gen.type}"> which is not allowed inside a pack generator'
+
+
+def _row_place(env, sequences: list[SequenceSpec], output: str, inject: str) -> str | None:
+    guard = config_builder.find_element(env.content(), "valid")
+    printed = chain(chain.from_iterable(map(body_walk.case_texts_of, sequences)), [output])
+    texts = [
+        *chain.from_iterable(map(body_walk.column_texts_of, sequences)),
+        *(() if guard is None else body_walk.field_names_in(guard)),
+        *(name for text in printed for name in interpolate.names_in(text, inject)),
+    ]
+    for name in _ROW_PLACES:
+        if any(body_walk.mentions(text, name) for text in texts):
+            return (
+                f"generator reads {name}, which a pack cannot honour: a pack builds ONE value and "
+                f"is asked for one per row, while {name} says which row of the run it is. Read it "
+                "in the config that draws from this pack instead."
+            )
+    return None
 
 
 def _undeclared_name(sequences: list[SequenceSpec], output: str, inject: str) -> str | None:

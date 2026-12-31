@@ -412,7 +412,7 @@ describe('data-pack generators — end to end', () => {
   });
 });
 
-describe("a body's _total and _last under a subset", () => {
+describe("a body's _total under a subset", () => {
   // A body that apportions a share is built over every population index its column
   // reaches. Under a subset that span is neither the run nor the subset, and the
   // in-memory engine used to report it as `_total` (50 rows of a 6-row run) where the
@@ -428,7 +428,7 @@ describe("a body's _total and _last under a subset", () => {
       'generator: tdc',
       '---',
       '<sequence name="s"><gen type="text" value="x,y" percent="50,50"/></sequence>',
-      '<data>${{s}}${{_count}}/${{_total}}:${{_last}}</data>',
+      '<data>${{s}}/${{_total}}</data>',
     ].join('\n'),
     'utf8',
   );
@@ -459,7 +459,7 @@ describe("a body's _total and _last under a subset", () => {
       expect(render(body, 'engine="3"')).toEqual(memory);
       const ticks = memory.filter((v) => v !== '-');
       expect(ticks.length).toBeGreaterThan(0);
-      for (const v of ticks) expect(v).toMatch(/^[xy]\d+\/20:(true|false)$/);
+      for (const v of ticks) expect(v).toMatch(/^[xy]\/20$/);
     });
   }
 });

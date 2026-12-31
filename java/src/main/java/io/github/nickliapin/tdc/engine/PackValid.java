@@ -98,7 +98,7 @@ final class PackValid {
       List<Integer> rejected,
       IntPredicate holds) {
     Predicate<Config.SequenceSpec> drawn = spec -> !pinned.values().containsKey(spec.name());
-    Set<Config.SequenceSpec> read = BodyReads.readBy(BodyReads.fieldNamesIn(guard), specs);
+    Set<Config.SequenceSpec> read = BodyReads.readBy(BodyWalk.fieldNamesIn(guard), specs);
     // What decides the answer: everything the guard reads but a value worked out from the rest, and a
     // parameter the caller pinned.
     List<Config.SequenceSpec> deciding =

@@ -186,7 +186,7 @@ export function packBodyValues(
     // The row is already in the seed, and a body that planned per row on top of that would draw
     // from a different stream than the salt intends.
     perRow: ctx.perRow,
-    // The body's `_total` and `_last` speak for the run, however few rows it is built over.
+    // The body's `_total` speaks for the run, however few rows it is built over.
     runTotal: ctx.total ?? count,
   };
   return runGenerator(parts, count, prng, locale, now, options, instantsOut);

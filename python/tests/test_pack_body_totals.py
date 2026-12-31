@@ -1,11 +1,11 @@
-"""A pack body's ``_total`` and ``_last`` under a subset speak for the run.
+"""A pack body's ``_total`` under a subset speaks for the run.
 
 A body that apportions a share is built, in memory, over the rows its column covers. Under a
 subset — a ``parent=`` child, a switch case, a mix case, an ``if=`` branch — those are fewer than
-the run, and the streaming engines build the body over the run. ``_total`` and ``_last`` are the
-run's on every engine, under every kind of subset.
+the run, and the streaming engines build the body over the run. ``_total`` is the run's on every
+engine, under every kind of subset.
 
-The port of the reference's ``a body's _total and _last under a subset`` (data-pack generator
+The port of the reference's ``a body's _total under a subset`` (data-pack generator
 tests). It cannot be a shared case: it needs a pack of its own on disk.
 """
 
@@ -25,7 +25,7 @@ _PACK = "\n".join(
         "generator: tdc",
         "---",
         '<sequence name="s"><gen type="text" value="x,y" percent="50,50"/></sequence>',
-        "<data>${{s}}${{_count}}/${{_total}}:${{_last}}</data>",
+        "<data>${{s}}/${{_total}}</data>",
     ]
 )
 
@@ -76,4 +76,4 @@ def test_every_engine_prints_the_runs_total(root: Path, shape: str) -> None:
     ticks = [v for v in memory if v != "-"]
     assert ticks
     for value in ticks:
-        assert re.fullmatch(r"[xy]\d+/20:(true|false)", value), value
+        assert re.fullmatch(r"[xy]/20", value), value

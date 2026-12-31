@@ -42,7 +42,15 @@ import {
 import { BUILTIN_SEQUENCES } from '../validator/known.js';
 import { childTagName } from '../validator/placement.js';
 
-import { caseTextsOf, gensOf, mixesOf, namesOf } from './body-walk.js';
+import {
+  caseTextsOf,
+  columnTextsOf,
+  fieldNamesIn,
+  gensOf,
+  mentions,
+  mixesOf,
+  namesOf,
+} from './body-walk.js';
 import type { PackDraw } from './reach.js';
 
 /** Generator types allowed as a self-contained primitive body. */
@@ -179,9 +187,11 @@ export function parseGeneratorSpec(body: string, inject?: string): GeneratorPars
         };
       }
     }
+    const validate = findChildElement(env.content(), 'valid');
+    const place = firstRowPlace(sequences, outputText, resolvedInject, validate);
+    if (place !== undefined) return { error: place };
     const undeclared = firstUndeclaredName(sequences, outputText, resolvedInject);
     if (undeclared !== undefined) return { error: undeclared };
-    const validate = findChildElement(env.content(), 'valid');
     return {
       generator: {
         body: {
@@ -327,6 +337,37 @@ function firstWholeColumnGen(specs: readonly SequenceSpec[]): string | undefined
     }
   }
   return undefined;
+}
+
+/**
+ * The names that say which row it is. `_total` is not one of them: it is the same on every row.
+ *
+ * A pack is asked for one value at a time, so these spoke of that one value: `_count` was 1 on
+ * every row, and beside a `percent=`, where the body is laid out over the column, the row's number.
+ */
+const ROW_PLACES: readonly string[] = ['_count', '_first', '_last'];
+
+function firstRowPlace(
+  specs: readonly SequenceSpec[],
+  output: string,
+  inject: string,
+  validate: OpenCloseElementContext | undefined,
+): string | undefined {
+  const printed = [...specs.flatMap((spec) => [...caseTextsOf(spec)]), output].flatMap((text) =>
+    interpolatedNames(text, inject),
+  );
+  const texts = [
+    ...specs.flatMap((spec) => columnTextsOf(spec)),
+    ...(validate ? fieldNamesIn(validate) : []),
+    ...printed,
+  ];
+  const read = ROW_PLACES.find((name) => texts.some((text) => mentions(text, name)));
+  if (read === undefined) return undefined;
+  return (
+    `generator reads ${read}, which a pack cannot honour: a pack builds ONE value and is asked ` +
+    `for one per row, while ${read} says which row of the run it is. Read it in the config that ` +
+    'draws from this pack instead.'
+  );
 }
 
 /**

@@ -382,7 +382,10 @@ autorreferencia), y `tdcv2 check` también: `TDC170`, `generator reference cycle
 > filas ni las demás filas para responder. Declárelos en la secuencia de la configuración
 > que sortea del paquete. Los contadores
 > [`increment` y `decrement`](../generators/counters.md#top) se rechazan por la misma razón:
-> numeran las filas, así que también van en la configuración. [`<distinct>`](#distinct--sin-repeticiones-dentro-de-una-fila) es
+> numeran las filas, así que también van en la configuración. También se rechazan las
+> [integradas](../reference/builtins.md#top) `_count`, `_first` y `_last`, que dicen qué fila es.
+> `_total` es igual en todas las filas, así que un paquete puede leerla.
+> [`<distinct>`](#distinct--sin-repeticiones-dentro-de-una-fila) es
 > otra cosa y sigue permitido: restringe campos entre sí *dentro* de una fila, algo que un
 > paquete sí puede decidir por su cuenta.
 >

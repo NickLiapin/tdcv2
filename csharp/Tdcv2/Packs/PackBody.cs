@@ -117,6 +117,17 @@ public sealed record PackBody(
 
     private static readonly string[] Builtins = { "_count", "_first", "_last", "_total" };
 
+    /// <summary>
+    /// The names that say which row it is. <c>_total</c> is not one of them: it is the same on every
+    /// row.
+    /// </summary>
+    /// <remarks>
+    /// A pack is asked for one value at a time, so these spoke of that one value: <c>_count</c> was 1
+    /// on every row, and beside a <c>percent=</c>, where the body is laid out over the column, the
+    /// row's number.
+    /// </remarks>
+    private static readonly string[] RowPlaces = { "_count", "_first", "_last" };
+
     /// <summary>The body, or the sentence saying why it cannot be used; exactly one of the two.</summary>
     internal static (PackBody? Body, string? Error) Read(string text, string? inject)
     {
@@ -152,6 +163,7 @@ public sealed record PackBody(
                 ?? sequences.SelectMany(BodyWalk.GensOf).Select(WholeColumnOf).FirstOrDefault(Said)
                 ?? UnreachableParameter(env)
                 ?? DisallowedType(sequences)
+                ?? RowPlace(env, sequences, output, marker)
                 ?? UndeclaredName(sequences, output, marker);
         if (fault is not null)
         {
@@ -326,6 +338,25 @@ public sealed record PackBody(
         $"generator uses <gen type=\"{type}\">, which a pack cannot honour: a pack builds ONE value "
         + "and is asked for one per row, while a counter numbers the rows of a column. Declare it "
         + "on a sequence in the config that draws from this pack instead.";
+
+    private static string? RowPlace(
+        TDCParser.OpenCloseElementContext env, IReadOnlyList<SequenceSpec> sequences, string output,
+        string inject)
+    {
+        TDCParser.OpenCloseElementContext? guard = ConfigBuilder.FindElement(env.content(), "valid");
+        List<string> texts = sequences.SelectMany(BodyWalk.ColumnTextsOf)
+            .Concat(guard is null ? Enumerable.Empty<string>() : BodyWalk.FieldNamesIn(guard))
+            .Concat(sequences.SelectMany(BodyWalk.CaseTextsOf).Append(output)
+                .SelectMany(text => Interpolate.NamesIn(text, inject)))
+            .ToList();
+        string? read = RowPlaces.FirstOrDefault(
+            name => texts.Any(text => BodyWalk.Mentions(text, name)));
+        return read is null
+            ? null
+            : $"generator reads {read}, which a pack cannot honour: a pack builds ONE value and is "
+                + $"asked for one per row, while {read} says which row of the run it is. Read it in "
+                + "the config that draws from this pack instead.";
+    }
 
     /// <summary>
     /// A reference that names no sequence of the pack.

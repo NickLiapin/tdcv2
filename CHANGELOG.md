@@ -292,6 +292,11 @@ of an object`, on the in-memory engine. It prints what the other four print.
   pack is asked for one value per row and knows no row, so `increment` printed its first number on every
   row. `check` answers with `TDC170`; the counter goes into the config that draws from the pack. **A
   config that draws from such a pack no longer runs.**
+- **`_count`, `_first` and `_last` inside a data pack are refused**
+  ([#190](https://github.com/NickLiapin/tdcv2/issues/190)), for the same reason: `_count` was 1 on every
+  row, and in a pack with a `percent=` it was the row's number. Read them in the config that draws from
+  the pack. `_total` stays, because it is the same on every row. **A config that draws from such a pack
+  no longer runs.**
 - **Python did not see `prev()` behind a sign.** `expr="-prev(A, 5)"` in the column `A` was refused with
   `TDC240`, and without `mode="sequential"` the run stopped where `check` should have said `TDC331`.
   Both work as in the other four languages now.

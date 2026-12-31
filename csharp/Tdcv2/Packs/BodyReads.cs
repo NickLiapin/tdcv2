@@ -1,7 +1,5 @@
-using System.Text.RegularExpressions;
 using Tdcv2.Engine;
 using Tdcv2.Model;
-using Tdcv2.Parser;
 
 namespace Tdcv2.Packs;
 
@@ -16,54 +14,9 @@ namespace Tdcv2.Packs;
 /// </remarks>
 internal static class BodyReads
 {
-    /// <summary>
-    /// The attributes of a <c>&lt;gen&gt;</c> that never name another column. Any other may:
-    /// <c>missing_when=</c>, <c>of=</c>, <c>plus=</c>, and every parameter of a distribution, which
-    /// takes an expression.
-    /// </summary>
-    private static bool IsOwn(string attribute) => attribute is "type" or "name" or "value";
-
-    /// <summary>Every name a <c>&lt;compute&gt;</c> or a <c>&lt;valid&gt;</c> tree asks for with <c>&lt;field name="…"&gt;</c>.</summary>
-    internal static IEnumerable<string> FieldNamesIn(TDCParser.OpenCloseElementContext node)
-    {
-        foreach (TDCParser.ElementContext child in node.content().element())
-        {
-            TDCParser.OpenCloseElementContext? open = child.openCloseElement();
-            TDCParser.SelfClosingElementContext? closed = child.selfClosingElement();
-            string? tag = open?.name.Text ?? closed?.name.Text;
-            if (tag == "field"
-                && ConfigBuilder.Attributes(open?.attr() ?? closed!.attr())
-                    .TryGetValue("name", out string? name))
-            {
-                yield return name;
-            }
-
-            foreach (string inner in open is null ? Enumerable.Empty<string>() : FieldNamesIn(open))
-            {
-                yield return inner;
-            }
-        }
-    }
-
     /// <summary>Every text of a sequence that may name another one.</summary>
     private static IEnumerable<string> ReadingTexts(SequenceSpec spec) =>
-        new[] { spec.Parent }
-            .Concat(spec.Compute is TDCParser.OpenCloseElementContext tree
-                ? FieldNamesIn(tree)
-                : Enumerable.Empty<string>())
-            .Concat((spec.Branches ?? Array.Empty<Branch>()).Select(branch => branch.IfExpr))
-            .Concat(BodyWalk.SwitchesOf(spec).Select(body => body.On))
-            .Concat(BodyWalk.CaseTextsOf(spec))
-            .Concat(BodyWalk.GensOf(spec).SelectMany(gen =>
-                gen.Attrs.Where(attr => !IsOwn(attr.Key)).Select(attr => attr.Value)))
-            .OfType<string>();
-
-    /// <summary>Is <paramref name="name"/> written in <paramref name="text"/> as a word of its own?</summary>
-    private static bool Mentions(string text, string name) =>
-        name.Length > 0
-        && Regex.IsMatch(
-            text, @"(?<![\p{L}\p{N}_])" + Regex.Escape(name) + @"(?![\p{L}\p{N}_])",
-            RegexOptions.CultureInvariant);
+        BodyWalk.ColumnTextsOf(spec).Concat(BodyWalk.CaseTextsOf(spec));
 
     /// <summary>The names a sequence is read by: its own, and the flag columns written inside it.</summary>
     private static IEnumerable<string> NamesOf(SequenceSpec spec) =>
@@ -77,7 +30,7 @@ internal static class BodyReads
             column == name || column.StartsWith(name + ".", StringComparison.Ordinal));
 
     private static bool ReadsAny(IReadOnlyList<string> texts, SequenceSpec spec) =>
-        NamesOf(spec).Any(name => texts.Any(text => Mentions(text, name)));
+        NamesOf(spec).Any(name => texts.Any(text => BodyWalk.Mentions(text, name)));
 
     /// <summary>The sequences the texts read, and those they read, however many steps away.</summary>
     internal static IReadOnlySet<SequenceSpec> ReadBy(

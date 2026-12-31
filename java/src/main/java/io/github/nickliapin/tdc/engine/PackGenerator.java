@@ -34,7 +34,7 @@ final class PackGenerator {
    * What a run hands to every build inside it.
    *
    * @param config of the body: its seed, its marker, its sequences — and the RUN's row count, which
-   *     {@code _total} and {@code _last} answer with however few rows the body is built over
+   *     {@code _total} answers with however few rows the body is built over
    */
   record Run(Config config, DataPacks packs, long nowMillis, Path baseDir) {
 

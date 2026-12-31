@@ -144,8 +144,8 @@ export interface SequenceBuildOptions {
   /**
    * The run's rows, when this build is a pack body read at a column's population
    * indexes. A body under a subset is built over every index the column reaches,
-   * which is neither the run nor the subset; `_total` and `_last` answer for the
-   * run instead, as the streaming engine's body — built over the run — answers.
+   * which is neither the run nor the subset; `_total` answers for the run
+   * instead, as the streaming engine's body — built over the run — answers.
    */
   readonly runTotal?: number | undefined;
   /**

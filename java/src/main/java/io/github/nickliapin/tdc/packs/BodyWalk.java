@@ -2,6 +2,8 @@ package io.github.nickliapin.tdc.packs;
 
 import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.model.Config;
+import io.github.nickliapin.tdc.parser.ConfigBuilder;
+import io.github.nickliapin.tdc.parser.generated.TDCParser;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -9,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -21,6 +24,13 @@ import java.util.stream.Stream;
  * reads it.
  */
 public final class BodyWalk {
+
+  /**
+   * The attributes of a {@code <gen>} that never name a column. Any other may: {@code
+   * missing_when=}, {@code of=}, {@code plus=}, and every parameter of a distribution, which takes an
+   * expression.
+   */
+  private static final Set<String> OWN = Set.of("type", "name", "value", "comment");
 
   private BodyWalk() {}
 
@@ -66,6 +76,60 @@ public final class BodyWalk {
   /** Every {@code <data>} text written in a case, which interpolates as the output does. */
   public static Stream<String> caseTextsOf(Config.SequenceSpec spec) {
     return partsOf(spec).map(Config.CasePart::text).filter(Objects::nonNull);
+  }
+
+  /**
+   * Every name a {@code <compute>} or a {@code <valid>} tree asks for with {@code <field
+   * name="…">}.
+   */
+  public static List<String> fieldNamesIn(TDCParser.OpenCloseElementContext node) {
+    List<String> names = new ArrayList<>();
+    for (TDCParser.ElementContext child : node.content().element()) {
+      TDCParser.OpenCloseElementContext open = child.openCloseElement();
+      TDCParser.SelfClosingElementContext closed = child.selfClosingElement();
+      if (open == null && closed == null) {
+        continue;
+      }
+      if ("field".equals(open != null ? open.name.getText() : closed.name.getText())) {
+        String name =
+            ConfigBuilder.attributes(open != null ? open.attr() : closed.attr()).get("name");
+        if (name != null) {
+          names.add(name);
+        }
+      }
+      if (open != null) {
+        names.addAll(fieldNamesIn(open));
+      }
+    }
+    return names;
+  }
+
+  /** Every text of a sequence that names columns as an expression does, without a marker. */
+  public static List<String> columnTextsOf(Config.SequenceSpec spec) {
+    List<String> texts = new ArrayList<>();
+    texts.add(spec.parent());
+    if (spec.compute() instanceof TDCParser.OpenCloseElementContext tree) {
+      texts.addAll(fieldNamesIn(tree));
+    }
+    orEmpty(spec.branches()).forEach(branch -> texts.add(branch.ifExpr()));
+    switchesOf(spec).forEach(body -> texts.add(body.on()));
+    for (Config.Gen gen : gensOf(spec)) {
+      for (Map.Entry<String, String> attr : gen.attrs().entrySet()) {
+        if (!OWN.contains(attr.getKey())) {
+          texts.add(attr.getValue());
+        }
+      }
+    }
+    texts.removeIf(Objects::isNull);
+    return texts;
+  }
+
+  /** Is {@code name} written in {@code text} as a word of its own? */
+  public static boolean mentions(String text, String name) {
+    return !name.isEmpty()
+        && Pattern.compile("(?<![\\p{L}\\p{N}_])" + Pattern.quote(name) + "(?![\\p{L}\\p{N}_])")
+            .matcher(text)
+            .find();
   }
 
   /**

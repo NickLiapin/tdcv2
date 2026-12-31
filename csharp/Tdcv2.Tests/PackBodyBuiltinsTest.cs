@@ -1,7 +1,7 @@
 namespace Tdcv2.Tests;
 
 /// <summary>
-/// A pack body's <c>_total</c> and <c>_last</c> under a subset speak for the run, on every engine.
+/// A pack body's <c>_total</c> under a subset speaks for the run, on every engine.
 /// </summary>
 /// <remarks>
 /// A body that apportions a share is built over every population index its column reaches. Under a
@@ -47,7 +47,7 @@ public sealed class PackBodyBuiltinsTest : IDisposable
                 "generator: tdc",
                 "---",
                 "<sequence name=\"s\"><gen type=\"text\" value=\"x,y\" percent=\"50,50\"/></sequence>",
-                "<data>${{s}}${{_count}}/${{_total}}:${{_last}}</data>"));
+                "<data>${{s}}/${{_total}}</data>"));
     }
 
     public void Dispose()
@@ -85,7 +85,7 @@ public sealed class PackBodyBuiltinsTest : IDisposable
         Assert.NotEmpty(ticks);
         foreach (string tick in ticks)
         {
-            Assert.Matches(@"^[xy]\d+/20:(true|false)$", tick);
+            Assert.Matches(@"^[xy]/20$", tick);
         }
     }
 }

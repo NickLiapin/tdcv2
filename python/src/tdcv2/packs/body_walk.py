@@ -8,11 +8,17 @@ for itself missed a different shape, so there is one walk and every rule reads i
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator, Sequence
 from itertools import chain
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from ..model.config import Case, CasePart, Gen, Mix, SequenceSpec, Switch
+from ..parser.config_builder import attributes
+
+#: The attributes of a ``<gen>`` that never name a column. Any other may: ``missing_when=``,
+#: ``of=``, ``plus=``, and every parameter of a distribution, which takes an expression.
+_OWN = frozenset({"type", "name", "value", "comment"})
 
 
 def gens_of(spec: SequenceSpec) -> Iterator[Gen]:
@@ -56,6 +62,37 @@ def case_texts_of(spec: SequenceSpec) -> Iterator[str]:
     for part in _parts_of(spec):
         if part.text is not None:
             yield part.text
+
+
+def field_names_in(node: Any) -> Iterator[str]:
+    """Every name a ``<compute>`` or a ``<valid>`` tree asks for with ``<field name="…">``."""
+    for child in node.content().element():
+        opened, closed = child.openCloseElement(), child.selfClosingElement()
+        element = opened or closed
+        if element is None:
+            continue
+        if element.name.text == "field":
+            name = attributes(element.attr()).get("name")
+            if name is not None:
+                yield name
+        if opened is not None:
+            yield from field_names_in(opened)
+
+
+def column_texts_of(spec: SequenceSpec) -> list[str]:
+    """Every text of a sequence that names columns as an expression does, without a marker."""
+    texts = [spec.parent, *(branch.if_expr for branch in spec.branches or ())]
+    if spec.compute is not None:
+        texts.extend(field_names_in(spec.compute))
+    texts.extend(switch.on for switch in switches_of(spec))
+    for gen in gens_of(spec):
+        texts.extend(value for key, value in gen.attrs.items() if key not in _OWN)
+    return [text for text in texts if text is not None]
+
+
+def mentions(text: str, name: str) -> bool:
+    """Is ``name`` written in ``text`` as a word of its own?"""
+    return name != "" and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text) is not None
 
 
 def flags_of(gens: Iterator[Gen], mixes: Iterator[Mix]) -> Iterator[str]:

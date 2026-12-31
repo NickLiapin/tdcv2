@@ -8,7 +8,9 @@
 //! Whether the packs it draws from exist, and whether one of them leads back to this one, is a
 //! question about other files: see [`pack_reach`](super::pack_reach).
 
-use super::body_walk::{case_texts_of, gens_of, mixes_of, names_of};
+use super::body_walk::{
+    case_texts_of, column_texts_of, field_names_in, gens_of, mentions, mixes_of, names_of,
+};
 use crate::format::interpolate;
 use crate::generators::advanced_regex;
 use crate::model::config::{Gen, SequenceSpec};
@@ -120,6 +122,12 @@ const WHOLE_COLUMN_ATTRS: [&str; 2] = ["uniq", "order"];
 const MISPLACED_IN_SEQUENCE: [&str; 5] = ["mix", "switch", "case", "default", "map"];
 
 const BUILTINS: [&str; 4] = ["_count", "_first", "_last", "_total"];
+
+/// The names that say which row it is. `_total` is not one of them: it is the same on every row.
+///
+/// A pack is asked for one value at a time, so these spoke of that one value: `_count` was 1 on every
+/// row, and beside a `percent=`, where the body is laid out over the column, the row's number.
+const ROW_PLACES: [&str; 3] = ["_count", "_first", "_last"];
 
 impl PackBody {
     /// The body, or the sentence saying why it cannot be used.
@@ -256,6 +264,7 @@ fn fault_of(
         .or_else(|| gens().find_map(whole_column_of_gen))
         .or_else(|| tags().find_map(unreachable_parameter))
         .or_else(|| gens().find_map(disallowed))
+        .or_else(|| row_place(env, sequences, output, inject))
         .or_else(|| undeclared_name(sequences, output, inject))
 }
 
@@ -328,6 +337,30 @@ fn disallowed(gen: &Gen) -> Option<String> {
     (kind != "template" && !PRIMITIVE_TYPES.contains(&kind)).then(|| {
         format!("generator uses <gen type=\"{kind}\"> which is not allowed inside a pack generator")
     })
+}
+
+fn row_place(
+    env: &Element,
+    sequences: &[SequenceSpec],
+    output: &str,
+    inject: &str,
+) -> Option<String> {
+    let guard = env
+        .children
+        .iter()
+        .find(|c| c.kind == Kind::OpenClose && c.name == "valid");
+    let mut texts: Vec<String> = sequences.iter().flat_map(column_texts_of).collect();
+    texts.extend(guard.map(field_names_in).unwrap_or_default());
+    let printed = sequences.iter().flat_map(case_texts_of).chain([output]);
+    texts.extend(printed.flat_map(|text| interpolate::names_in(text, inject)));
+    let read = ROW_PLACES
+        .into_iter()
+        .find(|name| texts.iter().any(|text| mentions(text, name)))?;
+    Some(format!(
+        "generator reads {read}, which a pack cannot honour: a pack builds ONE value and is asked \
+         for one per row, while {read} says which row of the run it is. Read it in the config that \
+         draws from this pack instead."
+    ))
 }
 
 /// A reference that names no sequence of the pack.

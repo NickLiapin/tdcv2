@@ -7,6 +7,8 @@
  * body for itself missed a different shape, so there is one walk and every rule reads it.
  */
 
+import type { OpenCloseElementContext } from '../generated/TDCParser.js';
+import { contentElements, elementKind, elementName, extractAttrs } from '../processor/walk.js';
 import { composesOwnValue } from '../sequence/composed.js';
 import type {
   CasePart,
@@ -60,6 +62,53 @@ export function* switchesOf(spec: SequenceSpec): Generator<SwitchSpec> {
 /** Every `<data>` text written in a `<case>`, which interpolates as the output does. */
 export function* caseTextsOf(spec: SequenceSpec): Generator<string> {
   for (const part of partsOf(spec)) if (part.kind === 'data') yield part.text;
+}
+
+/**
+ * The attributes of a `<gen>` that never name a column. Any other may: `missing_when=`, `of=`,
+ * `plus=`, and every parameter of a distribution, which takes an expression.
+ */
+const OWN_ATTRS: ReadonlySet<string> = new Set(['type', 'name', 'value', 'comment']);
+
+/** Every name a `<compute>` or a `<valid>` tree asks for with `<field name="…">`. */
+export function fieldNamesIn(node: OpenCloseElementContext): string[] {
+  const names: string[] = [];
+  for (const el of contentElements(node.content())) {
+    const kind = elementKind(el);
+    if (kind === null || kind.kind === 'data') continue;
+    if (elementName(kind.node) === 'field') {
+      const name = extractAttrs(kind.node.attr())['name'];
+      if (name !== undefined) names.push(name);
+    }
+    if (kind.kind === 'open') names.push(...fieldNamesIn(kind.node));
+  }
+  return names;
+}
+
+/** Every text of a sequence that names columns as an expression does, without a marker. */
+export function columnTextsOf(spec: SequenceSpec): string[] {
+  return [
+    ...(spec.parent === undefined ? [] : [spec.parent]),
+    ...(spec.compute ? fieldNamesIn(spec.compute.node) : []),
+    ...(spec.conditional ?? []).map((branch) => branch.cond ?? ''),
+    ...[...switchesOf(spec)].map((body) => body.on),
+    ...[...gensOf(spec)].flatMap((gen) =>
+      Object.entries(gen.attrs).flatMap(([name, text]) => (OWN_ATTRS.has(name) ? [] : [text])),
+    ),
+  ];
+}
+
+const WORD = /[\p{L}\p{N}_]/u;
+
+/** Is `name` written in `text` as a word of its own? */
+export function mentions(text: string, name: string): boolean {
+  if (name === '') return false;
+  for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) {
+    const before = text.charAt(at - 1);
+    const after = text.charAt(at + name.length);
+    if (!WORD.test(before) && !WORD.test(after)) return true;
+  }
+  return false;
 }
 
 /** The names an interpolation may use, and the fields of the sequences that are only fields. */

@@ -115,6 +115,16 @@ public record PackBody(
 
   private static final List<String> BUILTINS = List.of("_count", "_first", "_last", "_total");
 
+  /**
+   * The names that say which row it is. {@code _total} is not one of them: it is the same on every
+   * row.
+   *
+   * <p>A pack is asked for one value at a time, so these spoke of that one value: {@code _count} was
+   * 1 on every row, and beside a {@code percent=}, where the body is laid out over the column, the
+   * row's number.
+   */
+  private static final List<String> ROW_PLACES = List.of("_count", "_first", "_last");
+
   static Read read(String text, String inject) {
     // Wrapped in a document before parsing, so a pack is written in the language of a config and
     // read by the same grammar.
@@ -251,6 +261,7 @@ public record PackBody(
             sequences.stream().flatMap(s -> BodyWalk.gensOf(s).stream()).map(PackBody::wholeColumnOf),
             tags.stream().map(PackBody::unreachableParameter),
             sequences.stream().flatMap(s -> BodyWalk.gensOf(s).stream()).map(PackBody::disallowed),
+            Stream.of(1).map(any -> rowPlace(env, sequences, output, inject)),
             Stream.of(1).map(any -> undeclaredName(sequences, output, inject)))
         .flatMap(sentences -> sentences)
         .filter(Objects::nonNull)
@@ -346,6 +357,31 @@ public record PackBody(
         : "generator uses <gen type=\""
             + gen.type()
             + "\"> which is not allowed inside a pack generator";
+  }
+
+  private static String rowPlace(
+      TDCParser.OpenCloseElementContext env,
+      List<Config.SequenceSpec> sequences,
+      String output,
+      String inject) {
+    TDCParser.OpenCloseElementContext guard = ConfigBuilder.findElement(env.content(), "valid");
+    List<String> texts = new ArrayList<>(guard == null ? List.of() : BodyWalk.fieldNamesIn(guard));
+    sequences.forEach(spec -> texts.addAll(BodyWalk.columnTextsOf(spec)));
+    Stream.concat(sequences.stream().flatMap(BodyWalk::caseTextsOf), Stream.of(output))
+        .forEach(text -> texts.addAll(Interpolate.namesIn(text, inject)));
+    return ROW_PLACES.stream()
+        .filter(name -> texts.stream().anyMatch(text -> BodyWalk.mentions(text, name)))
+        .findFirst()
+        .map(
+            name ->
+                "generator reads "
+                    + name
+                    + ", which a pack cannot honour: a pack builds ONE value and is asked for one per"
+                    + " row, while "
+                    + name
+                    + " says which row of the run it is. Read it in the config that draws from this"
+                    + " pack instead.")
+        .orElse(null);
   }
 
   /**

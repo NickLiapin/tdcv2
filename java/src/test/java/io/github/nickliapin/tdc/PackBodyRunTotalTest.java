@@ -17,8 +17,8 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * A pack body's {@code _total} and {@code _last} under a subset — the port of the reference's
- * "a body's _total and _last under a subset" in {@code test/data-pack/generator.test.ts}.
+ * A pack body's {@code _total} under a subset — the port of the reference's "a body's _total under a
+ * subset" in {@code test/data-pack/generator.test.ts}.
  *
  * <p>A body that apportions a share is built over every population index its column reaches.
  * Under a subset that span is neither the run nor the subset, and the in-memory engine used to
@@ -74,7 +74,7 @@ class PackBodyRunTotalTest {
             "generator: tdc",
             "---",
             "<sequence name=\"s\"><gen type=\"text\" value=\"x,y\" percent=\"50,50\"/></sequence>",
-            "<data>${{s}}${{_count}}/${{_total}}:${{_last}}</data>"));
+            "<data>${{s}}/${{_total}}</data>"));
   }
 
   private static List<String> render(String body, String mode) throws IOException {
@@ -91,7 +91,7 @@ class PackBodyRunTotalTest {
 
   @ParameterizedTest(name = "{0}: every engine prints the run's total")
   @MethodSource("shapes")
-  @DisplayName("a body's _total and _last answer for the run under every kind of subset")
+  @DisplayName("a body's _total answers for the run under every kind of subset")
   void runTotal(String name, String body) throws IOException {
     List<String> memory = render(body, "mode=\"memory\"");
     assertEquals(memory, render(body, "mode=\"stream\""), name + ": stream");
@@ -99,7 +99,7 @@ class PackBodyRunTotalTest {
     List<String> ticks = memory.stream().filter(v -> !"-".equals(v)).toList();
     assertFalse(ticks.isEmpty(), name);
     for (String v : ticks) {
-      assertTrue(v.matches("^[xy]\\d+/20:(true|false)$"), name + ": " + v);
+      assertTrue(v.matches("^[xy]/20$"), name + ": " + v);
     }
   }
 }

@@ -3,8 +3,6 @@ package io.github.nickliapin.tdc.engine;
 import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.packs.BodyWalk;
-import io.github.nickliapin.tdc.parser.ConfigBuilder;
-import io.github.nickliapin.tdc.parser.generated.TDCParser;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -12,10 +10,7 @@ import java.util.Collections;
 import java.util.Deque;
 import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -28,70 +23,11 @@ import java.util.stream.Stream;
  */
 final class BodyReads {
 
-  /**
-   * The attributes of a {@code <gen>} that never name another column. Any other may: {@code
-   * missing_when=}, {@code of=}, {@code plus=}, and every parameter of a distribution, which takes an
-   * expression.
-   */
-  private static final Set<String> OWN = Set.of("type", "name", "value");
-
   private BodyReads() {}
-
-  /**
-   * Every name a {@code <compute>} or a {@code <valid>} tree asks for with {@code <field
-   * name="…">}.
-   */
-  static List<String> fieldNamesIn(TDCParser.OpenCloseElementContext node) {
-    List<String> names = new ArrayList<>();
-    for (TDCParser.ElementContext child : node.content().element()) {
-      TDCParser.OpenCloseElementContext open = child.openCloseElement();
-      TDCParser.SelfClosingElementContext closed = child.selfClosingElement();
-      if (open == null && closed == null) {
-        continue;
-      }
-      if ("field".equals(open != null ? open.name.getText() : closed.name.getText())) {
-        String name =
-            ConfigBuilder.attributes(open != null ? open.attr() : closed.attr()).get("name");
-        if (name != null) {
-          names.add(name);
-        }
-      }
-      if (open != null) {
-        names.addAll(fieldNamesIn(open));
-      }
-    }
-    return names;
-  }
 
   /** Every text of a sequence that may name another one. */
   private static List<String> readingTexts(Config.SequenceSpec spec) {
-    List<String> texts = new ArrayList<>();
-    texts.add(spec.parent());
-    if (spec.compute() instanceof TDCParser.OpenCloseElementContext tree) {
-      texts.addAll(fieldNamesIn(tree));
-    }
-    if (spec.branches() != null) {
-      spec.branches().forEach(branch -> texts.add(branch.ifExpr()));
-    }
-    BodyWalk.switchesOf(spec).forEach(body -> texts.add(body.on()));
-    BodyWalk.caseTextsOf(spec).forEach(texts::add);
-    for (Config.Gen gen : BodyWalk.gensOf(spec)) {
-      for (Map.Entry<String, String> attr : gen.attrs().entrySet()) {
-        if (!OWN.contains(attr.getKey())) {
-          texts.add(attr.getValue());
-        }
-      }
-    }
-    texts.removeIf(Objects::isNull);
-    return texts;
-  }
-
-  /** Is {@code name} written in {@code text} as a word of its own? */
-  private static boolean mentions(String text, String name) {
-    return !name.isEmpty()
-        && Pattern.compile("(?<![\\p{L}\\p{N}_])" + Pattern.quote(name) + "(?![\\p{L}\\p{N}_])")
-            .matcher(text)
-            .find();
+    return Stream.concat(BodyWalk.columnTextsOf(spec).stream(), BodyWalk.caseTextsOf(spec)).toList();
   }
 
   /** The names a sequence is read by: its own, and the flag columns written inside it. */
@@ -115,7 +51,7 @@ final class BodyReads {
 
   private static boolean readsAny(Collection<String> texts, Config.SequenceSpec spec) {
     return namesOf(spec).stream()
-        .anyMatch(name -> texts.stream().anyMatch(text -> mentions(text, name)));
+        .anyMatch(name -> texts.stream().anyMatch(text -> BodyWalk.mentions(text, name)));
   }
 
   /** The sequences the texts read, and those they read, however many steps away. */

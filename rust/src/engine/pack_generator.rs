@@ -118,7 +118,7 @@ pub(super) fn values(
 
 /// The config a body is built under: the run's, with a seed and a marker of its own and none of the
 /// run's groups or assertions, which name the run's columns. The row count stays the RUN's, which is
-/// what `_total` and `_last` answer with however few rows the body is built over.
+/// what `_total` answers with however few rows the body is built over.
 pub(super) fn body_config(run: &Config, seed: String, inject: &str) -> Config {
     Config {
         count: run.count,

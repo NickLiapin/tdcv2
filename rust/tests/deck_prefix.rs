@@ -558,12 +558,12 @@ fn a_uniq_group_is_not_the_head_of_a_longer_run() {
     assert_ne!(uniq_group(20, "", free)[..12], uniq_group(12, "", free)[..]);
 }
 
-/// The `_total` and `_last` a share-apportioning pack body prints, under every kind of subset.
+/// The `_total` a share-apportioning pack body prints, under every kind of subset.
 ///
 /// The body is built over every population index its column reaches. Under a subset that
-/// span is neither the run nor the subset; the built-ins speak for the run, on every engine.
+/// span is neither the run nor the subset; `_total` speaks for the run, on every engine.
 #[test]
-fn a_body_prints_the_runs_total_and_last_under_every_subset() {
+fn a_body_prints_the_runs_total_under_every_subset() {
     let root = std::env::temp_dir().join(format!("tdc-gen-builtins-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     let demo = root.join("common").join("demo");
@@ -572,7 +572,7 @@ fn a_body_prints_the_runs_total_and_last_under_every_subset() {
         demo.join("tick.tdc"),
         "---\naddress: common.demo.tick\ngenerator: tdc\n---\n\
          <sequence name=\"s\"><gen type=\"text\" value=\"x,y\" percent=\"50,50\"/></sequence>\n\
-         <data>${{s}}${{_count}}/${{_total}}:${{_last}}</data>",
+         <data>${{s}}/${{_total}}</data>",
     )
     .expect("write pack");
 
@@ -647,15 +647,7 @@ fn a_body_prints_the_runs_total_and_last_under_every_subset() {
             failures.push(format!("{name}: no row reached the body"));
         }
         for v in ticks {
-            let ok = v
-                .strip_prefix(['x', 'y'])
-                .and_then(|rest| rest.split_once('/'))
-                .is_some_and(|(n, tail)| {
-                    !n.is_empty()
-                        && n.chars().all(|c| c.is_ascii_digit())
-                        && (tail == "20:true" || tail == "20:false")
-                });
-            if !ok {
+            if v != "x/20" && v != "y/20" {
                 failures.push(format!("{name}: {v:?} does not speak for the run of 20"));
             }
         }

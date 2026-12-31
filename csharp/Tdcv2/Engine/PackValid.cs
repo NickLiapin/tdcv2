@@ -82,7 +82,7 @@ internal sealed class PackValid
         Func<int, bool> holds)
     {
         bool IsPinned(SequenceSpec spec) => pinned.Values.ContainsKey(spec.Name);
-        IReadOnlySet<SequenceSpec> read = BodyReads.ReadBy(BodyReads.FieldNamesIn(guard), _specs);
+        IReadOnlySet<SequenceSpec> read = BodyReads.ReadBy(BodyWalk.FieldNamesIn(guard), _specs);
 
         // What decides the answer: everything the guard reads but a value worked out from the
         // rest, and a parameter the caller pinned.

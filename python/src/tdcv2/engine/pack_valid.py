@@ -99,7 +99,7 @@ class _Redraw:
         self, holds: Callable[[int], bool], rejected: list[int], guard: Any, pinned: Pinned
     ) -> None:
         drawn = [spec for spec in self._specs if spec.name not in pinned.values]
-        asked = body_reads.read_by(body_reads.field_names_in(guard), self._specs)
+        asked = body_reads.read_by(body_walk.field_names_in(guard), self._specs)
         read = [spec for spec in drawn if spec in asked]
         # What decides the answer: everything the guard reads but a value worked out from the rest,
         # and a parameter the caller pinned.

@@ -8,50 +8,16 @@ puts it.
 
 from __future__ import annotations
 
-import re
-from collections.abc import Iterable, Iterator, Sequence
-from typing import Any
+from collections.abc import Iterable, Sequence
 
 from ..model.config import SequenceSpec
 from ..packs import body_walk
-from ..parser.config_builder import attributes
 from .drawn_values import drawn_name
-
-#: The attributes of a ``<gen>`` that never name another column. Any other may: ``missing_when=``,
-#: ``of=``, ``plus=``, and every parameter of a distribution, which takes an expression.
-_OWN = frozenset({"type", "name", "value"})
-
-
-def field_names_in(node: Any) -> Iterator[str]:
-    """Every name a ``<compute>`` or a ``<valid>`` tree asks for with ``<field name="…">``."""
-    for child in node.content().element():
-        opened, closed = child.openCloseElement(), child.selfClosingElement()
-        element = opened or closed
-        if element is None:
-            continue
-        if element.name.text == "field":
-            name = attributes(element.attr()).get("name")
-            if name is not None:
-                yield name
-        if opened is not None:
-            yield from field_names_in(opened)
 
 
 def _reading_texts(spec: SequenceSpec) -> list[str]:
     """Every text of a sequence that may name another one."""
-    texts = [spec.parent, *(branch.if_expr for branch in spec.branches or ())]
-    if spec.compute is not None:
-        texts.extend(field_names_in(spec.compute))
-    texts.extend(switch.on for switch in body_walk.switches_of(spec))
-    texts.extend(body_walk.case_texts_of(spec))
-    for gen in body_walk.gens_of(spec):
-        texts.extend(value for key, value in gen.attrs.items() if key not in _OWN)
-    return [text for text in texts if text is not None]
-
-
-def _mentions(text: str, name: str) -> bool:
-    """Is ``name`` written in ``text`` as a word of its own?"""
-    return name != "" and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text) is not None
+    return [*body_walk.column_texts_of(spec), *body_walk.case_texts_of(spec)]
 
 
 def _names_of(spec: SequenceSpec) -> list[str]:
@@ -69,7 +35,7 @@ def owns_column(spec: SequenceSpec, column: str) -> bool:
 
 def _reads_any(texts: Iterable[str], spec: SequenceSpec) -> bool:
     names = _names_of(spec)
-    return any(_mentions(text, name) for text in texts for name in names)
+    return any(body_walk.mentions(text, name) for text in texts for name in names)
 
 
 def read_by(texts: Iterable[str], specs: Sequence[SequenceSpec]) -> list[SequenceSpec]:

@@ -120,7 +120,7 @@ def values(
 
 def body_config(run: Config, seed: str, inject: str, sequences: list[SequenceSpec]) -> Config:
     """The config of a body: its seed, its marker, its sequences — and the RUN's row count, which
-    ``_total`` and ``_last`` answer with however few rows the body is built over. None of the run's
+    ``_total`` answers with however few rows the body is built over. None of the run's
     groups and assertions: those name the run's columns."""
     return replace(
         run,

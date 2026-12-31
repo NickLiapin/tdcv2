@@ -16,13 +16,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::body_reads::{field_names_in, owns_column, read_by, readers_of};
+use super::body_reads::{owns_column, read_by, readers_of};
 use super::memory::{self, ColumnFields, Env, Part, Standing};
 use super::pack_generator::{body_config, Pinned};
 use super::{invalid, EngineError, EngineResult};
 use crate::compute;
 use crate::model::SequenceSpec;
-use crate::packs::body_walk::gens_of;
+use crate::packs::body_walk::{field_names_in, gens_of};
 use crate::packs::pack_body::declares_a_share;
 use crate::parser::ast::Element;
 use crate::prng::Sfc32;

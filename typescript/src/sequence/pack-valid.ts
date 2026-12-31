@@ -22,9 +22,9 @@
 import { evaluateComputePredicate } from '../compute/index.js';
 import { specDeclaresShare, type GeneratorBody } from '../data-pack/generator.js';
 import { packNeedsWholeColumn, resolvePackAddress } from '../data-pack/index.js';
-import { gensOf } from '../data-pack/body-walk.js';
+import { fieldNamesIn, gensOf } from '../data-pack/body-walk.js';
 
-import { fieldNamesIn, namesOfSpec, readBy, readersOf } from './body-reads.js';
+import { namesOfSpec, readBy, readersOf } from './body-reads.js';
 import { buildSequences, type SequenceBuildOptions } from './build.js';
 import { computeCell, fieldsOfRow } from './compute-sequence.js';
 import { drawnName } from './drawn-values.js';

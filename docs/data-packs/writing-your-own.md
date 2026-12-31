@@ -367,7 +367,9 @@ for the pack. An address that does not exist is reported in the same place.
 > and a pack is asked for one value per row, so it has neither the row count nor the other
 > rows to answer with. Declare them on the sequence in the config that draws from the pack.
 > The counters [`increment` and `decrement`](../generators/counters.md#top) are refused for the
-> same reason: they number the rows, so they belong in the config too.
+> same reason: they number the rows, so they belong in the config too. So are the
+> [built-ins](../reference/builtins.md#top) `_count`, `_first` and `_last`, which say which row
+> it is. `_total` is the same on every row, so a pack may read it.
 > [`<distinct>`](#distinct--no-repeats-in-one-row) is different and stays allowed: it
 > constrains fields against each other *within* one row, which a pack can decide on its own.
 >

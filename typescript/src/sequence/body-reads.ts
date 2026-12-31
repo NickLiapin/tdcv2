@@ -7,58 +7,13 @@
  * lands wherever chance puts it.
  */
 
-import { contentElements, elementKind, elementName, extractAttrs } from '../processor/walk.js';
-import { caseTextsOf, gensOf, switchesOf } from '../data-pack/body-walk.js';
-import type { OpenCloseElementContext } from '../generated/TDCParser.js';
+import { caseTextsOf, columnTextsOf, gensOf, mentions } from '../data-pack/body-walk.js';
 
 import type { SequenceSpec } from './types.js';
 
-/**
- * The attributes of a `<gen>` that never name another column. Any other may: `missing_when=`,
- * `of=`, `plus=`, and every parameter of a distribution, which takes an expression.
- */
-const OWN_ATTRS: ReadonlySet<string> = new Set(['type', 'name', 'value']);
-
-/** Every name a `<compute>` or a `<valid>` tree asks for with `<field name="…">`. */
-export function fieldNamesIn(node: OpenCloseElementContext): string[] {
-  const names: string[] = [];
-  for (const el of contentElements(node.content())) {
-    const kind = elementKind(el);
-    if (kind === null || kind.kind === 'data') continue;
-    if (elementName(kind.node) === 'field') {
-      const name = extractAttrs(kind.node.attr())['name'];
-      if (name !== undefined) names.push(name);
-    }
-    if (kind.kind === 'open') names.push(...fieldNamesIn(kind.node));
-  }
-  return names;
-}
-
 /** Every text of a sequence that may name another one. */
 function readingTexts(spec: SequenceSpec): string[] {
-  return [
-    ...(spec.parent === undefined ? [] : [spec.parent]),
-    ...(spec.compute ? fieldNamesIn(spec.compute.node) : []),
-    ...(spec.conditional ?? []).map((branch) => branch.cond ?? ''),
-    ...[...switchesOf(spec)].map((body) => body.on),
-    ...caseTextsOf(spec),
-    ...[...gensOf(spec)].flatMap((gen) =>
-      Object.entries(gen.attrs).flatMap(([name, text]) => (OWN_ATTRS.has(name) ? [] : [text])),
-    ),
-  ];
-}
-
-const WORD = /[\p{L}\p{N}_]/u;
-
-/** Is `name` written in `text` as a word of its own? */
-function mentions(text: string, name: string): boolean {
-  if (name === '') return false;
-  for (let at = text.indexOf(name); at >= 0; at = text.indexOf(name, at + 1)) {
-    const before = text.charAt(at - 1);
-    const after = text.charAt(at + name.length);
-    if (!WORD.test(before) && !WORD.test(after)) return true;
-  }
-  return false;
+  return [...columnTextsOf(spec), ...caseTextsOf(spec)];
 }
 
 /** The names a sequence is read by: its own, and the flag columns written inside it. */

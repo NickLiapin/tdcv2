@@ -4255,6 +4255,82 @@
       ]
     },
     {
+      "name": "_count printed by a pack is refused",
+      "note": "A pack is asked for one value at a time, so _count was 1 on every row; beside a percent= it was the row's number.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"a\"><gen type=\"text\" value=\"x\"/></sequence><data>${{_count}} ${{a}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator reads _count, which a pack cannot honour: a pack builds ONE value and is asked for one per row, while _count says which row of the run it is. Read it in the config that draws from this pack instead."
+      ]
+    },
+    {
+      "name": "_last in a condition of a pack is refused",
+      "note": "The name is read in an if=, without a marker.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"a\"><gen type=\"text\" value=\"z\" if=\"_last\"/><gen type=\"text\" value=\"y\"/></sequence><data>${{a}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator reads _last, which a pack cannot honour: a pack builds ONE value and is asked for one per row, while _last says which row of the run it is. Read it in the config that draws from this pack instead."
+      ]
+    },
+    {
+      "name": "_first in a <case> of a pack is refused",
+      "note": "A <data> of a <case> interpolates as the output does.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<mix name=\"m\"><case><data>first: ${{_first}}</data></case></mix><data>${{m}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator reads _first, which a pack cannot honour: a pack builds ONE value and is asked for one per row, while _first says which row of the run it is. Read it in the config that draws from this pack instead."
+      ]
+    },
+    {
+      "name": "_count in the <valid> guard of a pack is refused",
+      "note": "The guard names a column with <field name>.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"a\"><gen type=\"number\" value=\"1..9\"/></sequence><valid><greater_than><field name=\"_count\"/><int v=\"0\"/></greater_than></valid><data>${{a}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator reads _count, which a pack cannot honour: a pack builds ONE value and is asked for one per row, while _count says which row of the run it is. Read it in the config that draws from this pack instead."
+      ]
+    },
+    {
+      "name": "a pack may read _total, and write _count as text",
+      "note": "_total is the same on every row, so one value can know it. A name in plain text or in a comment= reads nothing.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<sequence name=\"a\"><gen type=\"text\" value=\"x\" comment=\"_count is not read here\"/></sequence><data>_count ${{a}} of ${{_total}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["{dir}/run.tdc"],
+      "exit": 0,
+      "stdout": "_count x of 3\n_count x of 3\n_count x of 3\n"
+    },
+    {
       "name": "uniq= on a field inside a pack is refused",
       "note": "",
       "files": {

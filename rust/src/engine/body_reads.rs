@@ -10,53 +10,14 @@
 use std::collections::BTreeSet;
 
 use super::drawn_values::drawn_name;
-use crate::model::{Mix, SequenceSpec, Source};
-use crate::packs::body_walk::{case_texts_of, gens_of, mixes_of, switches_of};
-use crate::parser::ast::Element;
-
-/// The attributes of a `<gen>` that never name another column. Any other may: `missing_when=`,
-/// `of=`, `plus=`, and every parameter of a distribution, which takes an expression.
-const OWN: [&str; 3] = ["type", "name", "value"];
-
-/// Every name a `<compute>` or a `<valid>` tree asks for with `<field name="…">`.
-pub(super) fn field_names_in(node: &Element) -> Vec<String> {
-    let mut names = Vec::new();
-    for child in &node.children {
-        if child.name == "field" {
-            names.extend(child.attr_value("name").map(str::to_string));
-        }
-        names.extend(field_names_in(child));
-    }
-    names
-}
+use crate::model::{Mix, SequenceSpec};
+use crate::packs::body_walk::{case_texts_of, column_texts_of, gens_of, mentions, mixes_of};
 
 /// Every text of a sequence that may name another one.
 fn reading_texts(spec: &SequenceSpec) -> Vec<String> {
-    let mut texts: Vec<String> = spec.parent.clone().into_iter().collect();
-    match &spec.source {
-        Source::Compute(tree) => texts.extend(field_names_in(tree)),
-        Source::Branches(branches, _) => {
-            texts.extend(branches.iter().filter_map(|branch| branch.if_expr.clone()));
-        }
-        _ => {}
-    }
-    texts.extend(switches_of(spec).iter().map(|switch| switch.on.clone()));
+    let mut texts = column_texts_of(spec);
     texts.extend(case_texts_of(spec).into_iter().map(str::to_string));
-    for gen in gens_of(spec) {
-        let reading = |(key, _): &(&String, &String)| !OWN.contains(&key.as_str());
-        texts.extend(gen.attrs.iter().filter(reading).map(|(_, v)| v.clone()));
-    }
     texts
-}
-
-/// Is `name` written in `text` as a word of its own?
-fn mentions(text: &str, name: &str) -> bool {
-    let in_word = |c: char| c.is_alphanumeric() || c == '_';
-    !name.is_empty()
-        && text.match_indices(name).any(|(at, _)| {
-            !text[..at].chars().next_back().is_some_and(in_word)
-                && !text[at + name.len()..].chars().next().is_some_and(in_word)
-        })
 }
 
 /// The names a sequence is read by: its own, and the flag columns written inside it.

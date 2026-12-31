@@ -1,4 +1,6 @@
+using System.Text.RegularExpressions;
 using Tdcv2.Model;
+using Tdcv2.Parser;
 
 namespace Tdcv2.Packs;
 
@@ -60,6 +62,54 @@ internal static class BodyWalk
     /// <summary>Every <c>&lt;data&gt;</c> text written in a case, which interpolates as the output does.</summary>
     internal static IEnumerable<string> CaseTextsOf(SequenceSpec spec) =>
         PartsOf(spec).Select(part => part.Text).OfType<string>();
+
+    /// <summary>
+    /// The attributes of a <c>&lt;gen&gt;</c> that never name a column. Any other may:
+    /// <c>missing_when=</c>, <c>of=</c>, <c>plus=</c>, and every parameter of a distribution, which
+    /// takes an expression.
+    /// </summary>
+    private static bool IsOwn(string attribute) => attribute is "type" or "name" or "value" or "comment";
+
+    /// <summary>Every name a <c>&lt;compute&gt;</c> or a <c>&lt;valid&gt;</c> tree asks for with <c>&lt;field name="…"&gt;</c>.</summary>
+    internal static IEnumerable<string> FieldNamesIn(TDCParser.OpenCloseElementContext node)
+    {
+        foreach (TDCParser.ElementContext child in node.content().element())
+        {
+            TDCParser.OpenCloseElementContext? open = child.openCloseElement();
+            TDCParser.SelfClosingElementContext? closed = child.selfClosingElement();
+            string? tag = open?.name.Text ?? closed?.name.Text;
+            if (tag == "field"
+                && ConfigBuilder.Attributes(open?.attr() ?? closed!.attr())
+                    .TryGetValue("name", out string? name))
+            {
+                yield return name;
+            }
+
+            foreach (string inner in open is null ? Enumerable.Empty<string>() : FieldNamesIn(open))
+            {
+                yield return inner;
+            }
+        }
+    }
+
+    /// <summary>Every text of a sequence that names columns as an expression does, without a marker.</summary>
+    internal static IEnumerable<string> ColumnTextsOf(SequenceSpec spec) =>
+        new[] { spec.Parent }
+            .Concat(spec.Compute is TDCParser.OpenCloseElementContext tree
+                ? FieldNamesIn(tree)
+                : Enumerable.Empty<string>())
+            .Concat((spec.Branches ?? Array.Empty<Branch>()).Select(branch => branch.IfExpr))
+            .Concat(SwitchesOf(spec).Select(body => body.On))
+            .Concat(GensOf(spec).SelectMany(gen =>
+                gen.Attrs.Where(attr => !IsOwn(attr.Key)).Select(attr => attr.Value)))
+            .OfType<string>();
+
+    /// <summary>Is <paramref name="name"/> written in <paramref name="text"/> as a word of its own?</summary>
+    internal static bool Mentions(string text, string name) =>
+        name.Length > 0
+        && Regex.IsMatch(
+            text, @"(?<![\p{L}\p{N}_])" + Regex.Escape(name) + @"(?![\p{L}\p{N}_])",
+            RegexOptions.CultureInvariant);
 
     /// <summary>The names an interpolation may use, and the fields of the sequences that are only fields.</summary>
     /// <param name="Known">Every name a text may print.</param>
