@@ -192,6 +192,9 @@ def _read_single(env) -> PackBody:
         raise UnusableBodyError(
             "generator body must contain a <gen> or <sequence>…</sequence> + <data>"
         )
+    unread = _unread_tag(env, _SINGLE_PARTS)
+    if unread is not None:
+        raise UnusableBodyError(unread)
     attrs = attributes(written.attr())
     gen = Gen(attrs.get("type", ""), attrs)
     if not gen.type:
@@ -252,6 +255,10 @@ def _faults_of(env, sequences: list[SequenceSpec], output: str, inject: str) -> 
     if bad_inject is not None:
         yield bad_inject
         return
+    unread = _unread_tag(env, _COMPOSED_PARTS)
+    if unread is not None:
+        yield unread
+        return
     tags = [
         element
         for element in (child.openCloseElement() for child in env.content().element())
@@ -277,15 +284,58 @@ def _faults_of(env, sequences: list[SequenceSpec], output: str, inject: str) -> 
         yield undeclared
 
 
+#: The tags a body is made of, and whether each may stand in it more than once.
+_SINGLE_PARTS = {"gen": False}
+_COMPOSED_PARTS = {"sequence": True, "mix": True, "switch": True, "data": False, "valid": False}
+
+
+def _tag_name(child) -> str | None:
+    if child.mapElement() is not None:
+        return "map"
+    if child.dataElement() is not None:
+        return "data"
+    element = child.openCloseElement() or child.selfClosingElement()
+    return None if element is None else element.name.text
+
+
+def _unread_tag(env, parts: dict[str, bool]) -> str | None:
+    """A tag at the top of the body that nothing reads: a second ``<data>``, a ``<block>``, a typo.
+
+    Such a tag was dropped without a word, and so was the first of two sequences with one name: a
+    pack is read by people who did not write it, and what it leaves out they cannot see.
+    """
+    seen: set[str] = set()
+    declared: set[str] = set()
+    for child in env.content().element():
+        tag = _tag_name(child)
+        if tag is None:
+            continue
+        if tag not in parts:
+            return (
+                f"generator body has <{tag}> at its top level, where nothing reads it. A body is "
+                "one <gen>, or <sequence>, <mix> and <switch> tags with one <data> and at most one "
+                "<valid>."
+            )
+        if not parts[tag]:
+            if tag in seen:
+                return (
+                    f"generator body has a second <{tag}>, and only the first is read. Write one."
+                )
+            seen.add(tag)
+            continue
+        element = child.openCloseElement() or child.selfClosingElement()
+        name = attributes(element.attr()).get("name")
+        if not name:
+            continue
+        if name in declared:
+            return f'generator body declares "{name}" twice, and only the last is read. Rename one.'
+        declared.add(name)
+    return None
+
+
 def _misplaced_in(sequence) -> str | None:
     for child in sequence.content().element():
-        element = child.openCloseElement() or child.selfClosingElement()
-        if child.mapElement() is not None:
-            name = "map"
-        elif element is not None:
-            name = element.name.text
-        else:
-            continue
+        name = _tag_name(child)
         if name in _MISPLACED_IN_SEQUENCE:
             return (
                 f"generator has <{name}> directly inside <sequence>, which is not allowed. "

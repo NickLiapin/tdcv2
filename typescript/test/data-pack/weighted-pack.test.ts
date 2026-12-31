@@ -176,9 +176,9 @@ describe('weighted data packs', () => {
       );
     });
 
-    it('a non-integer count', () => {
-      expect(scanError('---\nweighted: true\n---\nSmith,1.5\n').join(' ')).toContain(
-        'not a non-negative integer',
+    it('a count that is no plain number', () => {
+      expect(scanError('---\nweighted: true\n---\nSmith,0x10\n').join(' ')).toContain(
+        'not a non-negative number',
       );
     });
 

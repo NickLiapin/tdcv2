@@ -77,7 +77,7 @@ describe('a bundle in a pack store', () => {
     expect(diagnostics).toEqual([]);
     expect(registry.get('en.shop.good')?.values).toEqual(['red']);
     expect(registry.get('en.shop.empty')?.unusable).toContain('has no values');
-    expect(registry.get('en.shop.weights')?.unusable).toContain('is not a non-negative integer');
+    expect(registry.get('en.shop.weights')?.unusable).toContain('is not a non-negative number');
   });
 
   it('refuses a file whose header gives it another address', () => {

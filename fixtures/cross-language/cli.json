@@ -4061,7 +4061,7 @@
     },
     {
       "name": "a weight that is negative is refused",
-      "note": "A weight is how many times the value stands in the list, so it is a whole number, zero or more. Implementations drew from the rest of the list, or read the number as something else.",
+      "note": "A weight is how often the value stands in the list: a number, zero or more. Implementations drew from the rest of the list, or read the number as something else.",
       "files": {
         "packs/en/w/a.txt": "---\nweighted: true\n---\nSmith,-3\nB,40\n",
         "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"w.a\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
@@ -4073,14 +4073,28 @@
       "stderrContains": [
         "TDC170 1:77 ",
         "weighted pack \"en.w.a\" (",
-        "count \"-3\" for \"Smith\" is not a non-negative integer"
+        "count \"-3\" for \"Smith\" is not a non-negative number"
       ]
     },
     {
-      "name": "a weight that is fractional is refused",
-      "note": "A weight is how many times the value stands in the list, so it is a whole number, zero or more. Implementations drew from the rest of the list, or read the number as something else.",
+      "name": "a weight may be a fraction, in the pack and in a file it names",
+      "note": "0.5, 1.25 and 0.25 are 2, 5 and 1 of every eight rows, as weight= deals the same file. The list written in the pack refused a fraction, and the file did not.",
       "files": {
-        "packs/en/w/a.txt": "---\nweighted: true\n---\nSmith,2.5\nB,40\n",
+        "packs/en/w/a.txt": "---\nweighted: true\n---\nA,0.5\nB,1.25\nC,.25\nD,0\n",
+        "packs/en/w/b.txt": "---\nfile: ../../../shares.csv\ncolumn: name\nweight: share\n---\n",
+        "shares.csv": "name,share\nA,0.5\nB,1.25\nC,.25\nD,0\n",
+        "run.tdc": "<tdc><env count=\"16\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"w.a\"/></sequence><sequence name=\"Y\"><gen type=\"template\" value=\"w.b\"/></sequence></env><block><line><data>${{X}} ${{Y}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["{dir}/run.tdc"],
+      "exit": 0,
+      "stdout": "B B\nC B\nB A\nB C\nA B\nB B\nA A\nB B\nB A\nB B\nB B\nA B\nA B\nC B\nB A\nB B\n"
+    },
+    {
+      "name": "a weight that is no plain number is refused",
+      "note": "A weight is how often the value stands in the list: a number, zero or more. Implementations drew from the rest of the list, or read the number as something else.",
+      "files": {
+        "packs/en/w/a.txt": "---\nweighted: true\n---\nSmith,0x10\nB,40\n",
         "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"w.a\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
         "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
       },
@@ -4089,13 +4103,12 @@
       "stdout": "",
       "stderrContains": [
         "TDC170 1:77 ",
-        "weighted pack \"en.w.a\" (",
-        "count \"2.5\" for \"Smith\" is not a non-negative integer"
+        "count \"0x10\" for \"Smith\" is not a non-negative number"
       ]
     },
     {
       "name": "a weight that is not a number is refused",
-      "note": "A weight is how many times the value stands in the list, so it is a whole number, zero or more. Implementations drew from the rest of the list, or read the number as something else.",
+      "note": "A weight is how often the value stands in the list: a number, zero or more. Implementations drew from the rest of the list, or read the number as something else.",
       "files": {
         "packs/en/w/a.txt": "---\nweighted: true\n---\nSmith,x\nB,40\n",
         "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"w.a\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
@@ -4107,12 +4120,12 @@
       "stderrContains": [
         "TDC170 1:77 ",
         "weighted pack \"en.w.a\" (",
-        "count \"x\" for \"Smith\" is not a non-negative integer"
+        "count \"x\" for \"Smith\" is not a non-negative number"
       ]
     },
     {
       "name": "a weight that is empty is refused",
-      "note": "A weight is how many times the value stands in the list, so it is a whole number, zero or more. Implementations drew from the rest of the list, or read the number as something else.",
+      "note": "A weight is how often the value stands in the list: a number, zero or more. Implementations drew from the rest of the list, or read the number as something else.",
       "files": {
         "packs/en/w/a.txt": "---\nweighted: true\n---\nSmith,\nB,40\n",
         "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"w.a\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
@@ -4939,7 +4952,7 @@
       "stdout": "Fiat Tipo\nFiat Panda\n",
       "stderrContains": [
         "weighted pack \"en.c.model.Ford\" (",
-        "count \"-1\" for \"Focus\" is not a non-negative integer"
+        "count \"-1\" for \"Focus\" is not a non-negative number"
       ]
     },
     {
@@ -5066,6 +5079,170 @@
       "exit": 1,
       "stdout": "",
       "stderrContains": ["TDC170 1:77 ", "generator \"en.g.x\" ("]
+    },
+    {
+      "name": "a second <data> in a pack body is refused",
+      "note": "The tag was dropped without a word, and the pack printed what was left.",
+      "files": {
+        "packs/en/g/x.txt": "---\ngenerator: tdc\n---\n<sequence name=\"A\"><gen type=\"text\" value=\"x\"/></sequence>\n<data>1${{A}}</data>\n<data>2${{A}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator body has a second <data>, and only the first is read. Write one."
+      ]
+    },
+    {
+      "name": "a second <gen> in a pack body is refused",
+      "note": "The tag was dropped without a word, and the pack printed what was left.",
+      "files": {
+        "packs/en/g/x.txt": "---\ngenerator: tdc\n---\n<gen type=\"text\" value=\"x\"/>\n<gen type=\"text\" value=\"y\"/>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator body has a second <gen>, and only the first is read. Write one."
+      ]
+    },
+    {
+      "name": "a second <valid> in a pack body is refused",
+      "note": "The tag was dropped without a word, and the pack printed what was left.",
+      "files": {
+        "packs/en/g/x.txt": "---\ngenerator: tdc\n---\n<sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence>\n<data>${{A}}</data>\n<valid><equals><field name=\"A\"/><const value=\"1\"/></equals></valid>\n<valid><equals><field name=\"A\"/><const value=\"2\"/></equals></valid>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator body has a second <valid>, and only the first is read. Write one."
+      ]
+    },
+    {
+      "name": "a bare <gen> beside the sequences of a pack is refused",
+      "note": "The tag was dropped without a word, and the pack printed what was left.",
+      "files": {
+        "packs/en/g/x.txt": "---\ngenerator: tdc\n---\n<gen type=\"text\" value=\"y\"/>\n<sequence name=\"A\"><gen type=\"text\" value=\"x\"/></sequence>\n<data>${{A}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator body has <gen> at its top level, where nothing reads it. A body is one <gen>, or <sequence>, <mix> and <switch> tags with one <data> and at most one <valid>."
+      ]
+    },
+    {
+      "name": "a <block> in a pack body is refused",
+      "note": "The tag was dropped without a word, and the pack printed what was left.",
+      "files": {
+        "packs/en/g/x.txt": "---\ngenerator: tdc\n---\n<sequence name=\"A\"><gen type=\"text\" value=\"x\"/></sequence>\n<data>${{A}}</data>\n<block><line><data>z</data></line></block>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator body has <block> at its top level, where nothing reads it. A body is one <gen>, or <sequence>, <mix> and <switch> tags with one <data> and at most one <valid>."
+      ]
+    },
+    {
+      "name": "a misspelt tag in a pack body is refused",
+      "note": "The tag was dropped without a word, and the pack printed what was left.",
+      "files": {
+        "packs/en/g/x.txt": "---\ngenerator: tdc\n---\n<sequence name=\"A\"><gen type=\"text\" value=\"x\"/></sequence>\n<vaild/>\n<data>${{A}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator body has <vaild> at its top level, where nothing reads it. A body is one <gen>, or <sequence>, <mix> and <switch> tags with one <data> and at most one <valid>."
+      ]
+    },
+    {
+      "name": "a <map> at the top of a pack body is refused",
+      "note": "The tag was dropped without a word, and the pack printed what was left.",
+      "files": {
+        "packs/en/g/x.txt": "---\ngenerator: tdc\n---\n<sequence name=\"A\"><gen type=\"text\" value=\"x\"/></sequence>\n<map>a=b</map>\n<data>${{A}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator body has <map> at its top level, where nothing reads it. A body is one <gen>, or <sequence>, <mix> and <switch> tags with one <data> and at most one <valid>."
+      ]
+    },
+    {
+      "name": "a wrapper around the sequences of a pack is refused",
+      "note": "The tag was dropped without a word, and the pack printed what was left.",
+      "files": {
+        "packs/en/g/x.txt": "---\ngenerator: tdc\n---\n<distinct><sequence name=\"A\"><gen type=\"text\" value=\"x\"/></sequence>\n<sequence name=\"B\"><gen type=\"text\" value=\"x\"/></sequence>\n</distinct>\n<data>${{A}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator body has <distinct> at its top level, where nothing reads it. A body is one <gen>, or <sequence>, <mix> and <switch> tags with one <data> and at most one <valid>."
+      ]
+    },
+    {
+      "name": "two sequences of a pack with one name are refused",
+      "note": "The tag was dropped without a word, and the pack printed what was left.",
+      "files": {
+        "packs/en/g/x.txt": "---\ngenerator: tdc\n---\n<sequence name=\"A\"><gen type=\"text\" value=\"x\"/></sequence>\n<mix name=\"A\"><case><data>z</data></case></mix>\n<data>${{A}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator body declares \"A\" twice, and only the last is read. Rename one."
+      ]
+    },
+    {
+      "name": "of addresses equally near, the first in the alphabet is suggested",
+      "note": "Eight packs are two letters away. The addresses came out of a set, so the suggestion changed from run to run.",
+      "files": {
+        "packs/da/t/name.txt": "a\n",
+        "packs/bg/t/name.txt": "a\n",
+        "packs/cs/t/name.txt": "a\n",
+        "packs/et/t/name.txt": "a\n",
+        "packs/es/t/name.txt": "a\n",
+        "packs/fi/t/name.txt": "a\n",
+        "packs/hu/t/name.txt": "a\n",
+        "packs/it/t/name.txt": "a\n",
+        "run.tdc": "<tdc><env count=\"1\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"xx.t.name\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": ["TDC071", "did you mean \"bg.t.name\"?"]
     },
     {
       "name": "check says which pack of an address named by a column keeps a config in memory",
@@ -5744,7 +5921,7 @@
         "a.tdc": "<tdc><env count=\"3\" seed=\"png\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.png\" y_range=\"0..100\" decimals=\"1\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>"
       },
       "latin1": {
-        "a.png": "\u0089PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\f\u0000\u0000\u0000\r\b\u0000\u0000\u0000\u0000\u00b8B\u00d0\u009e\u0000\u0000\u0000,IDATx\u00dac\u00f8\u008f\u0004\u0018\u00f0s\u0018\u0018\u0010\u001c\u0006\u0098\u0002\u0006d\u0095\f(\u00ca"
+        "a.png": "PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\f\u0000\u0000\u0000\r\b\u0000\u0000\u0000\u0000¸BÐ\u0000\u0000\u0000,IDATxÚcø\u0004\u0018ðs\u0018\u0018\u0010\u001c\u0006\u0002\u0006d\f(Ê"
       },
       "argv": ["{dir}/a.tdc"],
       "exit": 1,
@@ -5760,7 +5937,7 @@
         "a.tdc": "<tdc><env count=\"3\" seed=\"png\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.png\" y_range=\"0..100\" decimals=\"1\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>"
       },
       "latin1": {
-        "a.png": "\u0089PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\f"
+        "a.png": "PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\f"
       },
       "argv": ["{dir}/a.tdc"],
       "exit": 1,
@@ -5776,7 +5953,7 @@
         "a.tdc": "<tdc><env count=\"3\" seed=\"png\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.png\" y_range=\"0..100\" decimals=\"1\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>"
       },
       "latin1": {
-        "a.png": "\u0089PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\f\u0000\u0000\u0000\r\b\u0000\u0000\u0000\u0000\u00b8B\u00d0\u009e\u0000\u0000\u0000,IDATx\u00dac\u00f8\u008f\u0004\u0018\u00f0s\u0018\u0018\u0010\u001c\u0006\u0098\u0002\u0006d\u0095\f(\u00ca\u0091\u008d`@f00`\u00b5\u0007\u00c5(\u00a0\"\u0014\u0017\u0000\u0000\u00d0m\u008fp\u008f\u00ca2Q\u0000\u0000\u0000\u0000IEND\u00aeB`\u0082"
+        "a.png": "PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\f\u0000\u0000\u0000\r\b\u0000\u0000\u0000\u0000¸BÐ\u0000\u0000\u0000,IDATxÚcø\u0004\u0018ðs\u0018\u0018\u0010\u001c\u0006\u0002\u0006d\f(Ê`@f00`µ\u0007Å( \"\u0014\u0017\u0000\u0000ÐmpÊ2Q\u0000\u0000\u0000\u0000IEND®B`"
       },
       "argv": ["{dir}/a.tdc"],
       "exit": 1,
@@ -5792,7 +5969,7 @@
         "a.tdc": "<tdc><env count=\"3\" seed=\"png\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.png\" y_range=\"0..100\" decimals=\"1\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>"
       },
       "latin1": {
-        "a.png": "\u0089PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\f\u0000\u0000\u0000\r\b\u0000\u0000\u0000\u0000\u00b8B\u00d0\u009e\u0000\u0000\u0000,IDATx\u00dac\u00f8\u008f\u0004\u0018\u00f0s\u0018\u0018\u0010\u001c\u0006\u0098\u0002\u0006d\u0095\f(\u00ca\u0091\u008d`@f00`\u00b5\u0007\u00c5(\u00a0\"\u0014\u0017\u0000\u0000"
+        "a.png": "PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\f\u0000\u0000\u0000\r\b\u0000\u0000\u0000\u0000¸BÐ\u0000\u0000\u0000,IDATxÚcø\u0004\u0018ðs\u0018\u0018\u0010\u001c\u0006\u0002\u0006d\f(Ê`@f00`µ\u0007Å( \"\u0014\u0017\u0000\u0000"
       },
       "argv": ["{dir}/a.tdc"],
       "exit": 0,
@@ -5804,7 +5981,7 @@
         "a.tdc": "<tdc><env count=\"3\" seed=\"png\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.png\" y_range=\"0..100\" decimals=\"1\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>"
       },
       "latin1": {
-        "a.png": "\u0089PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\f\u0000\u0000\u0000\r\u0004\u0000\u0000\u0000\u0000\u00b8B\u00d0\u009e\u0000\u0000\u0000,IDATx\u00dac\u00f8\u008f\u0004\u0018\u00f0s\u0018\u0018\u0010\u001c\u0006\u0098\u0002\u0006d\u0095\f(\u00ca\u0091\u008d`@f00`\u00b5\u0007\u00c5(\u00a0\"\u0014\u0017\u0000\u0000\u00d0m\u008fq\u008f\u00ca2Q\u0000\u0000\u0000\u0000IEND\u00aeB`\u0082"
+        "a.png": "PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\f\u0000\u0000\u0000\r\u0004\u0000\u0000\u0000\u0000¸BÐ\u0000\u0000\u0000,IDATxÚcø\u0004\u0018ðs\u0018\u0018\u0010\u001c\u0006\u0002\u0006d\f(Ê`@f00`µ\u0007Å( \"\u0014\u0017\u0000\u0000ÐmqÊ2Q\u0000\u0000\u0000\u0000IEND®B`"
       },
       "argv": ["{dir}/a.tdc"],
       "exit": 1,
@@ -5929,7 +6106,7 @@
         "a.tdc": "<tdc><env count=\"3\" seed=\"png\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.svg\" y_range=\"0..100\" decimals=\"1\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>"
       },
       "latin1": {
-        "a.svg": "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><svg viewBox=\"0 0 100 100\"><title>Temp\u00e9rature</title><path d=\"M0 100L100 0\"/></svg>"
+        "a.svg": "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><svg viewBox=\"0 0 100 100\"><title>Température</title><path d=\"M0 100L100 0\"/></svg>"
       },
       "argv": ["{dir}/a.tdc"],
       "exit": 1,

@@ -125,9 +125,10 @@ header: true
 ---
 ```
 
-Los tres motores reparten las mismas filas. Un peso es un **entero no negativo** (un conteo
-crudo, no un porcentaje). Una celda de peso vacía (`Smith,`), un conteo negativo, una fracción o
-una palabra es un error (`TDC170`) que nombra el valor, no un cero silencioso. Un `0` deliberado
+Los tres motores reparten las mismas filas. Un peso es un **número, cero o
+más**: un conteo crudo o una fracción como `0.5`. Lo que cuenta es su parte de la suma, así que
+los pesos no tienen que sumar 100. Una celda de peso vacía (`Smith,`), un conteo negativo o una
+palabra es un error (`TDC170`) que nombra el valor, no un cero silencioso. Un `0` deliberado
 excluye el valor.
 
 ### Valores que contienen comas — `delimiter:`
@@ -200,6 +201,10 @@ Un generador puede traer listas de datos vecinas por su dirección y construir u
 partir de ellas. El cuerpo es una **secuencia compuesta** (las traídas de datos,
 nombradas a través del punto) más un
 [`<data>`](../core-concepts/output-formatting.mdx) que dice qué devolver.
+
+Un cuerpo contiene etiquetas `<sequence>`, `<mix>` y `<switch>`, un `<data>` y como mucho un
+[`<valid>`](../compute/conditionals.mdx). Cualquier otra cosa en su nivel superior es un error
+(`TDC170`), y también lo son un segundo `<data>` y dos secuencias con el mismo nombre.
 
 Los nombres se resuelven en inglés bajo el locale `en` por omisión. Este ejemplo pone
 `locale: es` a propósito para mostrar una convención de nombres que el inglés no tiene:

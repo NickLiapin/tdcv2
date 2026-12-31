@@ -9,6 +9,7 @@ import io.github.nickliapin.tdc.parser.PairedData;
 import io.github.nickliapin.tdc.parser.generated.TDCParser;
 import io.github.nickliapin.tdc.parser.TdcParserFacade;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -180,6 +181,10 @@ public record PackBody(
     if (written == null) {
       return new Read(null, "generator body must contain a <gen> or <sequence>…</sequence> + <data>");
     }
+    String unread = unreadTag(env, SINGLE_PARTS);
+    if (unread != null) {
+      return new Read(null, unread);
+    }
     Map<String, String> attrs = ConfigBuilder.attributes(written);
     Config.Gen gen = new Config.Gen(attrs.getOrDefault("type", ""), attrs);
     if (gen.type().isEmpty()) {
@@ -250,6 +255,10 @@ public record PackBody(
     if (badInject != null) {
       return badInject;
     }
+    String unread = unreadTag(env, COMPOSED_PARTS);
+    if (unread != null) {
+      return unread;
+    }
     List<TDCParser.OpenCloseElementContext> tags =
         env.content().element().stream()
             .map(TDCParser.ElementContext::openCloseElement)
@@ -269,16 +278,72 @@ public record PackBody(
         .orElse(null);
   }
 
+  /** The tags a body is made of, and whether each may stand in it more than once. */
+  private static final Map<String, Boolean> SINGLE_PARTS = Map.of("gen", false);
+
+  private static final Map<String, Boolean> COMPOSED_PARTS =
+      Map.of("sequence", true, "mix", true, "switch", true, "data", false, "valid", false);
+
+  private static String tagName(TDCParser.ElementContext child) {
+    if (child.mapElement() != null) {
+      return "map";
+    }
+    if (child.dataElement() != null) {
+      return "data";
+    }
+    if (child.openCloseElement() != null) {
+      return child.openCloseElement().name.getText();
+    }
+    return child.selfClosingElement() == null ? null : child.selfClosingElement().name.getText();
+  }
+
+  /**
+   * A tag at the top of the body that nothing reads: a second {@code <data>}, a {@code <block>}, a
+   * misspelt one.
+   *
+   * <p>Such a tag was dropped without a word, and so was the first of two sequences with one name:
+   * a pack is read by people who did not write it, and what it leaves out they cannot see.
+   */
+  private static String unreadTag(
+      TDCParser.OpenCloseElementContext env, Map<String, Boolean> parts) {
+    Set<String> seen = new HashSet<>();
+    Set<String> declared = new HashSet<>();
+    for (TDCParser.ElementContext child : env.content().element()) {
+      String tag = tagName(child);
+      if (tag == null) {
+        continue;
+      }
+      Boolean many = parts.get(tag);
+      if (many == null) {
+        return "generator body has <"
+            + tag
+            + "> at its top level, where nothing reads it. A body is one <gen>, or <sequence>,"
+            + " <mix> and <switch> tags with one <data> and at most one <valid>.";
+      }
+      if (!many) {
+        if (!seen.add(tag)) {
+          return "generator body has a second <" + tag + ">, and only the first is read. Write one.";
+        }
+        continue;
+      }
+      String name =
+          ConfigBuilder.attributes(
+                  child.openCloseElement() == null
+                      ? child.selfClosingElement().attr()
+                      : child.openCloseElement().attr())
+              .get("name");
+      if (name != null && !name.isEmpty() && !declared.add(name)) {
+        return "generator body declares \""
+            + name
+            + "\" twice, and only the last is read. Rename one.";
+      }
+    }
+    return null;
+  }
+
   private static String misplacedIn(TDCParser.OpenCloseElementContext sequence) {
     for (TDCParser.ElementContext child : sequence.content().element()) {
-      String name = null;
-      if (child.mapElement() != null) {
-        name = "map";
-      } else if (child.openCloseElement() != null) {
-        name = child.openCloseElement().name.getText();
-      } else if (child.selfClosingElement() != null) {
-        name = child.selfClosingElement().name.getText();
-      }
+      String name = tagName(child);
       if (name != null && MISPLACED_IN_SEQUENCE.contains(name)) {
         return "generator has <"
             + name

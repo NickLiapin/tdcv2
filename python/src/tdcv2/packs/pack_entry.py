@@ -11,6 +11,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..distribution import deck
 from ..generators import file as file_gen
 from ..lib import numbers
 from ..lib.text import trim
@@ -150,7 +151,7 @@ def _weighted(address: str, file: str, pack: PackFile) -> Entry:
         ) from None
     shown = "tab" if delimiter == "\t" else delimiter
     values: list[str] = []
-    counts: list[int] = []
+    counts: list[float] = []
     for line in pack.values:
         left, found, right = line.rpartition(delimiter)
         if not found:
@@ -166,20 +167,20 @@ def _weighted(address: str, file: str, pack: PackFile) -> Entry:
                 f'{named}: value "{value}" has an empty count — write 0 to exclude it, or give a '
                 "number"
             )
-        weight = numbers.parse(raw)
-        if not math.isfinite(weight) or weight < 0 or weight != math.floor(weight):
+        weight = numbers.plain_number(raw)
+        if not math.isfinite(weight) or weight < 0:
             raise _UnusableError(
-                f'{named}: count "{raw}" for "{value}" is not a non-negative integer'
+                f'{named}: count "{raw}" for "{value}" is not a non-negative number'
             )
         if weight > 0:
             values.append(value)
-            counts.append(int(weight))
+            counts.append(weight)
     if not values:
         raise _UnusableError(f"{named} has no values with a positive count")
-    total = float(sum(counts))
+    total = numbers.add_up(counts)
     # Written exactly as the reference computes it: another order of these operations changes the
     # last bits of the double, which moves a bound a weighted pick compares against. The deck deals
     # the counts AS WRITTEN: a percent is a rounded quotient, and its integer form would change the
     # window a pack's shares are exact in.
     percents = [(count / total) * 100 for count in counts]
-    return Entry(values, percents, None, counts, address)
+    return Entry(values, percents, None, deck.decimal_weights(counts), address)

@@ -1,8 +1,9 @@
 package io.github.nickliapin.tdc.packs;
 
+import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.format.Whitespace;
-import io.github.nickliapin.tdc.expr.Evaluate;
 import io.github.nickliapin.tdc.generators.FileGen;
+import io.github.nickliapin.tdc.lib.Numbers;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -140,7 +141,7 @@ final class PackEntryReader {
     }
     String shown = delimiter == '\t' ? "tab" : String.valueOf(delimiter);
     List<String> values = new ArrayList<>(read.values().size());
-    List<Long> counts = new ArrayList<>(read.values().size());
+    List<Double> counts = new ArrayList<>(read.values().size());
     double total = 0;
     for (String line : read.values()) {
       int cut = line.lastIndexOf(delimiter);
@@ -169,32 +170,32 @@ final class PackEntryReader {
                 + value
                 + "\" has an empty count — write 0 to exclude it, or give a number");
       }
-      double weight = Evaluate.jsNumber(raw);
-      if (!Double.isFinite(weight) || weight < 0 || weight != Math.floor(weight)) {
+      double weight = Numbers.plain(raw);
+      if (!Double.isFinite(weight) || weight < 0) {
         return DataPacks.Entry.broken(
             address,
-            named + ": count \"" + raw + "\" for \"" + value + "\" is not a non-negative integer");
+            named + ": count \"" + raw + "\" for \"" + value + "\" is not a non-negative number");
       }
       if (weight == 0) {
         continue;
       }
       values.add(value);
-      counts.add((long) weight);
+      counts.add(weight);
       total += weight;
     }
     if (values.isEmpty()) {
       return DataPacks.Entry.broken(address, named + " has no values with a positive count");
     }
     double[] percents = new double[counts.size()];
-    long[] weights = new long[counts.size()];
     for (int i = 0; i < percents.length; i++) {
       // Written exactly as the reference computes it: another order of these operations changes the
       // last bits of the double, which moves a bound a weighted pick compares against. The deck
       // deals the counts AS WRITTEN: a percent is a rounded quotient, and its integer form would
       // change the window a pack's shares are exact in.
       percents[i] = (counts.get(i) / total) * 100;
-      weights[i] = counts.get(i);
     }
+    long[] weights =
+        Deck.decimalWeights(counts.stream().mapToDouble(Double::doubleValue).toArray());
     return new DataPacks.Entry(
         List.copyOf(values), percents, weights, null, address, null, null);
   }

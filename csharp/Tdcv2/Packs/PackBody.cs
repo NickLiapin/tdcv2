@@ -159,6 +159,7 @@ public sealed record PackBody(
         string? fault = output is null
             ? "a composed generator needs a <data>…</data> output template"
             : Interpolate.InjectFault(marker)
+                ?? UnreadTag(env, ComposedParts)
                 ?? FaultOfSequences(env)
                 ?? sequences.SelectMany(BodyWalk.GensOf).Select(WholeColumnOf).FirstOrDefault(Said)
                 ?? UnreachableParameter(env)
@@ -191,6 +192,11 @@ public sealed record PackBody(
         if (written is null)
         {
             return (null, "generator body must contain a <gen> or <sequence>…</sequence> + <data>");
+        }
+
+        if (UnreadTag(env, SingleParts) is { } unread)
+        {
+            return (null, unread);
         }
 
         IReadOnlyDictionary<string, string> attrs = ConfigBuilder.Attributes(written);
@@ -267,13 +273,77 @@ public sealed record PackBody(
                 : "<sequence>");
         }).FirstOrDefault(Said);
 
+    /// <summary>The tags a body is made of, and whether each may stand in it more than once.</summary>
+    private static readonly IReadOnlyDictionary<string, bool> SingleParts =
+        new Dictionary<string, bool> { ["gen"] = false };
+
+    private static readonly IReadOnlyDictionary<string, bool> ComposedParts =
+        new Dictionary<string, bool>
+        {
+            ["sequence"] = true, ["mix"] = true, ["switch"] = true, ["data"] = false, ["valid"] = false,
+        };
+
+    private static string? TagName(TDCParser.ElementContext child) =>
+        child.mapElement() is not null ? "map"
+        : child.dataElement() is not null ? "data"
+        : child.openCloseElement()?.name.Text ?? child.selfClosingElement()?.name.Text;
+
+    /// <summary>
+    /// A tag at the top of the body that nothing reads: a second <c>&lt;data&gt;</c>, a
+    /// <c>&lt;block&gt;</c>, a misspelt one.
+    /// </summary>
+    /// <remarks>
+    /// Such a tag was dropped without a word, and so was the first of two sequences with one name: a
+    /// pack is read by people who did not write it, and what it leaves out they cannot see.
+    /// </remarks>
+    private static string? UnreadTag(
+        TDCParser.OpenCloseElementContext env, IReadOnlyDictionary<string, bool> parts)
+    {
+        var seen = new HashSet<string>();
+        var declared = new HashSet<string>();
+        foreach (TDCParser.ElementContext child in env.content().element())
+        {
+            if (TagName(child) is not { } tag)
+            {
+                continue;
+            }
+
+            if (!parts.TryGetValue(tag, out bool many))
+            {
+                return $"generator body has <{tag}> at its top level, where nothing reads it. A body "
+                    + "is one <gen>, or <sequence>, <mix> and <switch> tags with one <data> and at "
+                    + "most one <valid>.";
+            }
+
+            if (!many)
+            {
+                if (!seen.Add(tag))
+                {
+                    return $"generator body has a second <{tag}>, and only the first is read. "
+                        + "Write one.";
+                }
+
+                continue;
+            }
+
+            string? name = ConfigBuilder.Attributes(
+                    child.openCloseElement()?.attr() ?? child.selfClosingElement().attr())
+                .GetValueOrDefault("name");
+            if (!string.IsNullOrEmpty(name) && !declared.Add(name))
+            {
+                return $"generator body declares \"{name}\" twice, and only the last is read. "
+                    + "Rename one.";
+            }
+        }
+
+        return null;
+    }
+
     private static string? Misplaced(TDCParser.OpenCloseElementContext sequence)
     {
         foreach (TDCParser.ElementContext child in sequence.content().element())
         {
-            string? name = child.mapElement() is not null
-                ? "map"
-                : child.openCloseElement()?.name.Text ?? child.selfClosingElement()?.name.Text;
+            string? name = TagName(child);
             if (name is not null && MisplacedInSequence.Contains(name))
             {
                 return $"generator has <{name}> directly inside <sequence>, which is not allowed. "

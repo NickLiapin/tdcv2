@@ -162,22 +162,21 @@ class WeightedInPackTest {
   }
 
   /**
-   * A weighted pack's counts are whole numbers. A deck deals the counts as written, so a count of
-   * 2.5 has no seat to give; the reference refuses the file rather than rounding it somewhere,
-   * and so does this port — the same code and the same words, wherever the address is asked for.
+   * A count is a plain number, whole or not. Anything else is refused with the same code and the
+   * same words as in the reference, wherever the address is asked for.
    */
   @Test
-  @DisplayName("a weighted pack with a decimal count is refused as the reference refuses it")
-  void decimalCountIsRefused(@TempDir Path root) throws IOException {
+  @DisplayName("a weighted pack with a hexadecimal count is refused as the reference refuses it")
+  void hexadecimalCountIsRefused(@TempDir Path root) throws IOException {
     Path dir = root.resolve("en");
     Files.createDirectories(dir);
     Path file = dir.resolve("dec.txt");
-    Files.writeString(file, "---\nweighted: true\nlocale: en\n---\nalpha,2.5\nbeta,1\n");
+    Files.writeString(file, "---\nweighted: true\nlocale: en\n---\nalpha,0x10\nbeta,1\n");
     DataPacks packs = new DataPacks(root);
     String expected =
         "weighted pack \"en.dec\" ("
             + file
-            + "): count \"2.5\" for \"alpha\" is not a non-negative integer";
+            + "): count \"0x10\" for \"alpha\" is not a non-negative number";
 
     IllegalArgumentException refused =
         assertThrows(IllegalArgumentException.class, () -> packs.load("dec", "en"));
@@ -203,11 +202,11 @@ class WeightedInPackTest {
   @CsvSource(
       delimiter = '|',
       value = {
-        "alpha,-1 | count \"-1\" for \"alpha\" is not a non-negative integer",
-        "alpha,abc | count \"abc\" for \"alpha\" is not a non-negative integer",
+        "alpha,-1 | count \"-1\" for \"alpha\" is not a non-negative number",
+        "alpha,abc | count \"abc\" for \"alpha\" is not a non-negative number",
         "'alpha, ' | value \"alpha\" has an empty count — write 0 to exclude it, or give a number",
       })
-  @DisplayName("a count that is not a whole number of draws is refused")
+  @DisplayName("a count that is no number, or a negative one, is refused")
   void badCountsAreRefused(String line, String tail, @TempDir Path root) throws IOException {
     Path dir = root.resolve("en");
     Files.createDirectories(dir);

@@ -182,10 +182,10 @@ internal static class PackEntryReader
                     $": value \"{value}\" has an empty count — write 0 to exclude it, or give a number");
             }
 
-            double weight = Stats.Numbers.Parse(raw);
-            if (!double.IsFinite(weight) || weight < 0 || weight != Math.Floor(weight))
+            double weight = Stats.Numbers.Plain(raw);
+            if (!double.IsFinite(weight) || weight < 0)
             {
-                return Broken($": count \"{raw}\" for \"{value}\" is not a non-negative integer");
+                return Broken($": count \"{raw}\" for \"{value}\" is not a non-negative number");
             }
 
             if (weight == 0)
@@ -205,7 +205,8 @@ internal static class PackEntryReader
         return values.Count == 0
             ? Broken(" has no values with a positive count")
             : new DataPacks.Entry(
-                values, counts.Select(c => c / total * 100).ToArray(), null, counts.ToArray())
+                values, counts.Select(c => c / total * 100).ToArray(), null,
+                Distribution.Deck.DecimalWeights(counts))
             {
                 Address = address,
             };

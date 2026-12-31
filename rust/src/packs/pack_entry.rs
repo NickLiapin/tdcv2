@@ -12,10 +12,11 @@ use super::pack_body::PackBody;
 use super::pack_file::{trim, PackFile};
 use super::pack_layer::{PackLayer, Placed};
 use super::Entry;
+use crate::distribution::deck::decimal_weights;
 use crate::engine::EngineError;
-use crate::expr::evaluate::js_number;
 use crate::format::plain_text::{read_utf8, Unread};
 use crate::generators::file;
+use crate::numbers::plain_number;
 
 pub(super) fn read(layer: &PackLayer, address: &str, placed: Placed) -> Entry {
     match contents(layer, address, placed) {
@@ -173,10 +174,10 @@ fn weighted(address: &str, path: &str, read: &PackFile) -> Result<Entry, String>
                  number"
             ));
         }
-        let weight = js_number(raw);
-        if !weight.is_finite() || weight < 0.0 || weight.fract() != 0.0 {
+        let weight = plain_number(raw).unwrap_or(f64::NAN);
+        if !weight.is_finite() || weight < 0.0 {
             return Err(format!(
-                "{named}: count \"{raw}\" for \"{value}\" is not a non-negative integer"
+                "{named}: count \"{raw}\" for \"{value}\" is not a non-negative number"
             ));
         }
         if weight == 0.0 {
@@ -197,8 +198,7 @@ fn weighted(address: &str, path: &str, read: &PackFile) -> Result<Entry, String>
         // deals the counts AS WRITTEN: a percent is a rounded quotient, and its integer form would
         // change the window a pack's shares are exact in.
         percents: Some(counts.iter().map(|count| (count / total) * 100.0).collect()),
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        weights: Some(counts.iter().map(|count| *count as u64).collect()),
+        weights: Some(decimal_weights(&counts).into()),
         ..Entry::default()
     })
 }

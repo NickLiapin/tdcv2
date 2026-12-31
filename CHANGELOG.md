@@ -337,6 +337,18 @@ of an object`, on the in-memory engine. It prints what the other four print.
     batch now, `answered with text that is not UTF-8`, and follows `on_error=`.
   - A byte order mark at the start of a reply stayed in the first value, except in TypeScript.
   - A reply with CRLF line ends left a carriage return at the end of every value.
+- **What a data pack said and nothing read was dropped without a word**
+  ([#141](https://github.com/NickLiapin/tdcv2/issues/141)). In the body of a pack generator a second
+  `<data>`, `<gen>` or `<valid>`, a `<block>`, a `<pool>`, a `<uniq>` or `<distinct>` around whole
+  sequences, a misspelt tag and the first of two sequences with one name had no effect. Each is
+  `TDC170` now, at the `value=` that asks for the pack. **A pack with such a tag no longer runs.**
+- **A weight in a data pack may be a fraction**, such as `0.5`
+  ([#141](https://github.com/NickLiapin/tdcv2/issues/141)). A file named by `file:` took one and a list
+  written in the pack refused it. Both take a number, zero or more, as `weight=` in a config does.
+  `0x10` is no longer read as 16 there.
+- **The suggestion for an unknown template address no longer changes from run to run**
+  ([#142](https://github.com/NickLiapin/tdcv2/issues/142)). When several addresses are equally near,
+  Python's `check` and Java's quick API named a random one. All five name the first in the alphabet.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

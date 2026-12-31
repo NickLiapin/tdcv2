@@ -124,9 +124,10 @@ header: true
 ```
 
 All three engines deal the same rows.
-A weight is a **non-negative integer** (a raw count, not a
-percentage). An empty weight cell (`Smith,`), a negative count, a fraction or a word is an
-error (`TDC170`) that names the value, not a silent zero. A deliberate `0` excludes the value.
+A weight is a **number, zero or more**: a raw count, or a fraction such as `0.5`. What counts is
+its part of the sum, so the weights need not make 100. An empty weight cell (`Smith,`), a
+negative count or a word is an error (`TDC170`) that names the value, not a silent zero. A
+deliberate `0` excludes the value.
 
 ### Values that contain commas — `delimiter:`
 
@@ -193,6 +194,10 @@ A generator can pull neighboring data lists in by address and build a value out 
 The body is a **compound sequence** — the individual draws, each with a name you reach
 through a dot — plus one [`<data>`](../core-concepts/output-formatting.mdx) that says
 what to return.
+
+A body holds `<sequence>`, `<mix>` and `<switch>` tags, one `<data>` and at most one
+[`<valid>`](../compute/conditionals.mdx). Anything else at its top level is an error (`TDC170`),
+and so are a second `<data>` and two sequences with one name.
 
 Names resolve to English under the default `en` locale. This example deliberately sets
 `locale: es` to show a naming convention English doesn't have: a Spanish full name made

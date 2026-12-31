@@ -26,8 +26,10 @@ import { fileURLToPath } from 'node:url';
 import type { Diagnostic } from '../errors/index.js';
 import { registerPackDateLocales } from '../date/locale.js';
 import type { DateLocale } from '../date/locale-tables.js';
+import { decimalWeights } from '../distribution/deck.js';
 import { loadFileValues, parseDelimiter } from '../generators/file.js';
 import { loadWeightedValues } from '../generators/weighted.js';
+import { plainNumber } from '../lib/plain-number.js';
 
 import { type GeneratorBody, parseGeneratorSpec } from './generator.js';
 import { parameterWidths } from './param-width.js';
@@ -897,12 +899,12 @@ export function packFacts(packs: PackRegistry): {
 /**
  * Split an inline weighted body (`weighted: true`) into parallel values and
  * percents. Each line is `value<delimiter>count` where count is a non-negative
- * integer; the split is on the LAST occurrence of the delimiter, so a value may
- * contain it (a value with commas can still use the default comma delimiter, as
- * long as the count comes last).
+ * number, whole or not, as in a file named by `weight=`; the split is on the LAST
+ * occurrence of the delimiter, so a value may contain it (a value with commas can
+ * still use the default comma delimiter, as long as the count comes last).
  *
  * A blank count is a hard error, not a silent zero — the same rule `weight=`
- * enforces on a file — because `Number('')` is 0 and would delete the value
+ * enforces on a file — because read as 0 it would delete the value
  * without a word. An explicit 0 drops the value (never drawn).
  *
  * A string is the sentence saying what is wrong with the body.
@@ -934,11 +936,11 @@ function parseWeightedBody(
         `write 0 to exclude it, or give a number`
       );
     }
-    const weight = Number(raw);
-    if (!Number.isFinite(weight) || weight < 0 || !Number.isInteger(weight)) {
+    const weight = plainNumber(raw);
+    if (!Number.isFinite(weight) || weight < 0) {
       return (
         `weighted pack "${address}" (${file}): count "${raw}" for "${value}" ` +
-        `is not a non-negative integer`
+        `is not a non-negative number`
       );
     }
     if (weight === 0) continue; // never drawn — carry nothing
@@ -949,5 +951,9 @@ function parseWeightedBody(
   if (values.length === 0) {
     return `weighted pack "${address}" (${file}) has no values with a positive count`;
   }
-  return { values, percents: counts.map((c) => (c / total) * 100), weights: counts };
+  return {
+    values,
+    percents: counts.map((c) => (c / total) * 100),
+    weights: decimalWeights(counts),
+  };
 }

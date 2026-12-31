@@ -180,6 +180,9 @@ impl PackBody {
             .iter()
             .find(|child| is_gen(child))
             .ok_or("generator body must contain a <gen> or <sequence>…</sequence> + <data>")?;
+        if let Some(unread) = unread_tag(env, &SINGLE_PARTS) {
+            return Err(unread);
+        }
         let gen = config_builder::gen_of(element);
         if gen.gen_type.is_empty() {
             return Err("<gen> in a generator body is missing a \"type\" attribute".to_string());
@@ -259,6 +262,7 @@ fn fault_of(
     let tags = || env.children_named("sequence");
     let gens = || sequences.iter().flat_map(gens_of);
     interpolate::inject_fault(inject)
+        .or_else(|| unread_tag(env, &COMPOSED_PARTS))
         .or_else(|| tags().find_map(misplaced_in))
         .or_else(|| tags().find_map(whole_column_of_tag))
         .or_else(|| gens().find_map(whole_column_of_gen))
@@ -266,6 +270,54 @@ fn fault_of(
         .or_else(|| gens().find_map(disallowed))
         .or_else(|| row_place(env, sequences, output, inject))
         .or_else(|| undeclared_name(sequences, output, inject))
+}
+
+/// The tags a body is made of, and whether each may stand in it more than once.
+const SINGLE_PARTS: [(&str, bool); 1] = [("gen", false)];
+const COMPOSED_PARTS: [(&str, bool); 5] = [
+    ("sequence", true),
+    ("mix", true),
+    ("switch", true),
+    ("data", false),
+    ("valid", false),
+];
+
+/// A tag at the top of the body that nothing reads: a second `<data>`, a `<block>`, a misspelt one.
+///
+/// Such a tag was dropped without a word, and so was the first of two sequences with one name: a pack
+/// is read by people who did not write it, and what it leaves out they cannot see.
+fn unread_tag(env: &Element, parts: &[(&str, bool)]) -> Option<String> {
+    let mut seen: Vec<&str> = Vec::new();
+    let mut declared: Vec<&str> = Vec::new();
+    for child in &env.children {
+        let tag = child.name.as_str();
+        let Some((_, many)) = parts.iter().find(|(part, _)| *part == tag) else {
+            return Some(format!(
+                "generator body has <{tag}> at its top level, where nothing reads it. A body is \
+                 one <gen>, or <sequence>, <mix> and <switch> tags with one <data> and at most one \
+                 <valid>."
+            ));
+        };
+        if !many {
+            if seen.contains(&tag) {
+                return Some(format!(
+                    "generator body has a second <{tag}>, and only the first is read. Write one."
+                ));
+            }
+            seen.push(tag);
+            continue;
+        }
+        let Some(name) = child.attr_value("name").filter(|name| !name.is_empty()) else {
+            continue;
+        };
+        if declared.contains(&name) {
+            return Some(format!(
+                "generator body declares \"{name}\" twice, and only the last is read. Rename one."
+            ));
+        }
+        declared.push(name);
+    }
+    None
 }
 
 fn misplaced_in(sequence: &Element) -> Option<String> {

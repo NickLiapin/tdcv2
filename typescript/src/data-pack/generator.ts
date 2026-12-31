@@ -167,6 +167,8 @@ export function parseGeneratorSpec(body: string, inject?: string): GeneratorPars
     const resolvedInject = inject ?? DEFAULT_INJECT;
     const pattern = injectFault(resolvedInject);
     if (pattern !== undefined) return { error: pattern };
+    const unread = firstUnreadTag(env, COMPOSED_PARTS);
+    if (unread !== undefined) return { error: unread };
     const misplaced = firstMisplacedInSequence(env);
     if (misplaced !== undefined) return { error: misplaced };
     const wholeColumn = firstWholeColumnDeclaration(env) ?? firstWholeColumnGen(sequences);
@@ -215,6 +217,8 @@ export function parseGeneratorSpec(body: string, inject?: string): GeneratorPars
   if (!gen) {
     return { error: 'generator body must contain a <gen> or <sequence>…</sequence> + <data>' };
   }
+  const unread = firstUnreadTag(env, SINGLE_PARTS);
+  if (unread !== undefined) return { error: unread };
   const attrs = extractAttrs(gen.attr());
   const type = attrs['type'] ?? '';
   if (type.length === 0) {
@@ -236,6 +240,52 @@ export function parseGeneratorSpec(body: string, inject?: string): GeneratorPars
   return {
     generator: { body: { kind: 'single', gen: single }, draws: [], ...sharesOf([single], []) },
   };
+}
+
+/** The tags a body is made of, and how often each may stand in it. */
+type BodyParts = Readonly<Record<string, 'once' | 'many'>>;
+
+const SINGLE_PARTS: BodyParts = { gen: 'once' };
+const COMPOSED_PARTS: BodyParts = {
+  sequence: 'many',
+  mix: 'many',
+  switch: 'many',
+  data: 'once',
+  valid: 'once',
+};
+
+/**
+ * A tag at the top of the body that nothing reads: a second `<data>`, a `<block>`, a misspelt one.
+ *
+ * Such a tag was dropped without a word, and so was the first of two sequences with one name: a
+ * pack is read by people who did not write it, and what it leaves out they cannot see.
+ */
+function firstUnreadTag(env: OpenCloseElementContext, parts: BodyParts): string | undefined {
+  const seen = new Set<string>();
+  const declared = new Set<string>();
+  for (const el of contentElements(env.content())) {
+    const tag = childTagName(el);
+    if (tag === null) continue;
+    const times = Object.hasOwn(parts, tag) ? parts[tag] : undefined;
+    if (times === undefined) {
+      return (
+        `generator body has <${tag}> at its top level, where nothing reads it. A body is one ` +
+        '<gen>, or <sequence>, <mix> and <switch> tags with one <data> and at most one <valid>.'
+      );
+    }
+    if (times === 'once' && seen.has(tag)) {
+      return `generator body has a second <${tag}>, and only the first is read. Write one.`;
+    }
+    seen.add(tag);
+    const k = elementKind(el);
+    const name = !k || k.kind === 'data' ? undefined : extractAttrs(k.node.attr())['name'];
+    if (times === 'once' || name === undefined || name === '') continue;
+    if (declared.has(name)) {
+      return `generator body declares "${name}" twice, and only the last is read. Rename one.`;
+    }
+    declared.add(name);
+  }
+  return undefined;
 }
 
 /**
