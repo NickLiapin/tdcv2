@@ -539,6 +539,19 @@ fn candidates(names: &[&str]) -> String {
     candidates_max(names, 6)
 }
 
+/// The generators that read an attribute, each the way a config writes it.
+///
+/// Sorted: the table's own order is the order it was written in, which is no order to a reader
+/// scanning for a type.
+fn generators(types: &[&str]) -> String {
+    let quoted: Vec<String> = sorted(types)
+        .iter()
+        .map(|name| format!("type=\"{name}\""))
+        .collect();
+    let names: Vec<&str> = quoted.iter().map(String::as_str).collect();
+    candidates(&names)
+}
+
 /// The same, cut at a caller-chosen length — the reference shows three template paths and eight
 /// alphabets where six is its usual.
 fn candidates_max(names: &[&str], most: usize) -> String {
@@ -588,6 +601,12 @@ fn repeat_note(gen_type: &str, value: Option<&str>, measures_from: bool) -> Stri
 /// between a reader fixing it and a reader hunting for a spelling that was never wrong.
 fn misplaced(tag: &str, name: &str) -> Option<&'static str> {
     match (tag, name) {
+        (tag, "if") if tables::LINE_HOLDERS.contains(&tag) => {
+            Some("if= belongs on a <line>: <line if=\"…\">. This tag only holds the lines.")
+        }
+        (tag, "each") if tables::LINE_HOLDERS.contains(&tag) => {
+            Some("each= belongs on a <line> or a <group> inside: <line each=\"…\">.")
+        }
         ("gen", "parent") => Some(
             "parent= selects which rows a whole <sequence> or <mix> builds on; move it there. \
              A <gen> inside one is already filtered by it.",
@@ -4386,12 +4405,14 @@ impl Validator {
     /// A single pass rather than a call at each site the walk visits: a tag reached by a path
     /// nobody thought to hook would keep its silence. `<group>` is two tags — lines repeated
     /// together, and digits grouped inside a `<compute>`, whose attributes the compute check
-    /// reads — so only the first is judged here. A `<map>` is a raw body the walk reaches
-    /// through its `<switch>`.
+    /// reads — so only the first is judged here.
     fn check_all_unknown_attrs(&mut self, elements: &[Element], inside_compute: bool) {
         for element in elements {
             match element.kind {
-                Kind::Map => continue,
+                Kind::Map => {
+                    self.check_closed_tag_attrs("map", element);
+                    continue;
+                }
                 Kind::Data => {
                     self.check_closed_tag_attrs("data", element);
                     continue;
@@ -5827,15 +5848,7 @@ impl Validator {
                     // The line is drawn by what the ENGINE reads before the pack
                     // runs; everything else is handed to the pack as an override.
                     if !owners.contains(&"template") {
-                        // Sorted, and truncated the way every list in a diagnostic is: the
-                        // table's own order is the order it was written in, which is no order
-                        // to a reader scanning for a type.
-                        let mut types: Vec<&str> = owners.to_vec();
-                        types.sort_unstable();
-                        let quoted: Vec<String> =
-                            types.iter().map(|t| format!("type=\"{t}\"")).collect();
-                        let refs: Vec<&str> = quoted.iter().map(String::as_str).collect();
-                        let belongs = candidates(&refs);
+                        let belongs = generators(owners);
                         self.ignored(
                             gen,
                             name,
@@ -5962,16 +5975,12 @@ impl Validator {
             };
             if let (Some(owners), Some(t)) = (owners, gen_type) {
                 if !owners.contains(&t) {
-                    let belongs: Vec<String> = sorted(owners)
-                        .iter()
-                        .map(|o| format!("type=\"{o}\""))
-                        .collect();
+                    let belongs = generators(owners);
                     self.ignored(
                         gen,
                         name,
                         &format!(
-                            "\"{name}\" belongs to {} — a type=\"{t}\" generator ignores it.",
-                            belongs.join(", ")
+                            "\"{name}\" belongs to {belongs} — a type=\"{t}\" generator ignores it."
                         ),
                     );
                 }

@@ -47,13 +47,18 @@ import {
 } from '../errors/index.js';
 import type { AttrContext, ElementContext } from '../generated/TDCParser.js';
 import { unquoteValue } from '../parser/attr-quote.js';
+import { FIXTURE_TAGS } from './fixture.js';
 import {
   asDataSelfClosed,
   asDataWithBody,
   contentElements,
   elementKind,
   elementName,
+  mapAttrs,
 } from '../processor/walk.js';
+
+/** The tags that hold lines and read nothing themselves: a block and the fixtures. */
+const LINE_HOLDERS: readonly string[] = ['block', ...FIXTURE_TAGS];
 
 /**
  * What each closed tag actually reads, taken from the engine rather than from
@@ -66,6 +71,7 @@ import {
  * pointless trap.
  */
 export const CLOSED_TAG_ATTRIBUTES: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ...LINE_HOLDERS.map((tag): [string, ReadonlySet<string>] => [tag, new Set(['comment'])]),
   // `count`, `seed`, `local`, `inject` from extractEnvConfig; `mode`/`engine`
   // are read later, by the engine chooser.
   ['env', new Set(['count', 'seed', 'local', 'inject', 'mode', 'engine', 'comment'])],
@@ -574,6 +580,10 @@ const MISPLACED: ReadonlyMap<string, string> = new Map([
     'percent= splits rows between the branches of a <mix>. A <switch> chooses ' +
       'its case from the value of on=, so there is nothing here to split.',
   ],
+  ...LINE_HOLDERS.flatMap((tag): [string, string][] => [
+    [`${tag}:if`, 'if= belongs on a <line>: <line if="…">. This tag only holds the lines.'],
+    [`${tag}:each`, 'each= belongs on a <line> or a <group> inside: <line each="…">.'],
+  ]),
 ]);
 
 /**
@@ -933,6 +943,8 @@ export function checkAllUnknownAttrs(
   insideCompute = false,
 ): void {
   for (const el of root) {
+    const map = el.mapElement();
+    if (map) checkUnknownAttrs('map', mapAttrs(map), diagnostics);
     const k = elementKind(el);
     if (!k) continue;
     if (k.kind === 'data') {

@@ -113,7 +113,37 @@ public sealed partial class Validator
             // An assertion is its two attributes and nothing else.
             ["assert"] = Of("that", "each", "says", "comment"),
             ["distinct"] = Of("comment"),
+
+            // A block and the fixtures hold lines and read nothing themselves.
+            ["block"] = Of("comment"),
+            ["before"] = Of("comment"),
+            ["after"] = Of("comment"),
+            ["before_block"] = Of("comment"),
+            ["after_block"] = Of("comment"),
+            ["delimiter_block"] = Of("comment"),
+            ["before_line"] = Of("comment"),
+            ["after_line"] = Of("comment"),
+            ["delimiter_line"] = Of("comment"),
         };
+
+    /// <summary>
+    /// The tags that hold lines and read nothing themselves: a block and the fixtures.
+    /// </summary>
+    private static readonly IReadOnlySet<string> LineHolders = Set(
+        "block", "before", "after", "before_block", "after_block", "delimiter_block",
+        "before_line", "after_line", "delimiter_line");
+
+    /// <summary>
+    /// Where an attribute written on the wrong tag belongs, or null for a misspelling.
+    /// </summary>
+    private static string? MisplacedOn(string tag, string name) => name switch
+    {
+        "if" when LineHolders.Contains(tag) =>
+            "if= belongs on a <line>: <line if=\"…\">. This tag only holds the lines.",
+        "each" when LineHolders.Contains(tag) =>
+            "each= belongs on a <line> or a <group> inside: <line each=\"…\">.",
+        _ => Misplaced.GetValueOrDefault(tag + ":" + name),
+    };
 
     /// <summary>Constructs that live at env level; inside a &lt;sequence&gt; they are simply misplaced.</summary>
     private static readonly IReadOnlySet<string> MisplacedInSequence =
@@ -9843,6 +9873,18 @@ public sealed partial class Validator
                 continue;
             }
 
+            if (element.mapElement() is { } map)
+            {
+                TDCParser.AttrContext[] attrs = map switch
+                {
+                    TDCParser.MapWithBodyContext body => body.attr(),
+                    TDCParser.MapSelfClosedContext self => self.attr(),
+                    _ => Array.Empty<TDCParser.AttrContext>(),
+                };
+                CheckClosedTagAttrs("map", attrs, map.Start.Line, map.Start.Column);
+                continue;
+            }
+
             if (element.openCloseElement() is { } open)
             {
                 string tag = open.name.Text;
@@ -9935,12 +9977,12 @@ public sealed partial class Validator
                 // An attribute written on the wrong TAG has a sentence of its own too, not only one written on a <gen>: `percent=` on a <switch> is not a misspelling, and "Attributes of <switch>: comment, name, on" leaves the reader to work out that shares belong to a <mix>.
                 // A sentence of its own also means no near name: offering a spelling beside an
                 // explanation of where the attribute belongs is two answers to one question.
-                bool misplaced = Misplaced.TryGetValue(tag + ":" + attr.Key, out string? why);
+                string? why = MisplacedOn(tag, attr.Key);
                 ErrorNear(
                     "TDC015", $"<{tag}> has no \"{attr.Key}\" attribute",
-                    misplaced ? why! : $"Attributes of <{tag}>: {Candidates(known)}.",
+                    why ?? $"Attributes of <{tag}>: {Candidates(known)}.",
                     l, c,
-                    misplaced ? "" : Diagnostic.ClosestMatch(attr.Key, known));
+                    why is null ? Diagnostic.ClosestMatch(attr.Key, known) : "");
             }
         }
     }

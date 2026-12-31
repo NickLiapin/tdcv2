@@ -107,9 +107,16 @@ TDC_CHILDREN = frozenset({"env", "block"})
 _HAS_ITS_OWN_REFUSAL = frozenset({"mix:repeat", "mix:separator"})
 
 
+#: The tags that hold lines and read nothing themselves: a block and the fixtures.
+_LINE_HOLDERS = (
+    "block", "before", "after", "before_block", "after_block", "delimiter_block", "before_line",
+    "after_line", "delimiter_line",
+)  # fmt: skip
+
 # Tuples, in the reference's order: the order is the tie-break when two names are equally
 # near a misspelling, so a set would offer a different did-you-mean from one run to the next.
 CLOSED_TAG_ATTRIBUTES = {
+    **{tag: ("comment",) for tag in _LINE_HOLDERS},
     "env": ("count", "seed", "local", "inject", "mode", "engine", "comment"),
     "sequence": ("name", "parent", "uniq", "comment"),
     "line": ("if", "each", "comment"),
@@ -451,6 +458,14 @@ _MISPLACED = {
         "percent= splits rows between the branches of a <mix>. A <switch> chooses its case "
         "from the value of on=, so there is nothing here to split."
     ),
+    **{
+        f"{tag}:if": 'if= belongs on a <line>: <line if="…">. This tag only holds the lines.'
+        for tag in _LINE_HOLDERS
+    },
+    **{
+        f"{tag}:each": 'each= belongs on a <line> or a <group> inside: <line each="…">.'
+        for tag in _LINE_HOLDERS
+    },
 }
 
 #: The generic complaint, for an attribute with no sentence of its own.
@@ -652,7 +667,14 @@ ATTRIBUTE_OWNERS: dict[str, frozenset[str]] = {
     "decimals": frozenset({"number", "timeseries", "pattern", "stat", "formula", "file"}),
     "distribution": frozenset({"number"}),
     "expr": frozenset({"formula"}),
-    "lengths": frozenset({"number", "text", "template", "file", "symbol", "regex"}),
+    # The shape of a repeat's LENGTHS — meaningless without `repeat=`, which is checked separately.
+    "lengths": frozenset(
+        {"text", "number", "date", "regex", "advanced_regex", "symbol", "template", "file"}
+        | {"formula"}
+    ),
+    # Which members of a pool this row may draw from. Everywhere else there are no candidates to
+    # narrow, and the row-level question is `if=`.
+    "filter": frozenset({"pool"}),
     # The ceiling on what an unbounded pattern may expand to.
     "regex_max_length": frozenset({"regex", "advanced_regex"}),
     # How a drawing is read — as a curve or as a density.
@@ -7870,13 +7892,16 @@ class _Validator:
         """Every attribute on every tag below, against what that tag reads — in document order.
 
         A single pass rather than a call at each site the walk visits: a tag reached by a path
-        nobody thought to hook kept its silence, which is the very failure being fixed. A
-        ``<map>`` is not visited, as the reference's walk does not see one.
+        nobody thought to hook kept its silence, which is the very failure being fixed.
         """
         for child in elements:
             data = child.dataElement()
             if data is not None:
                 self._check_closed_tag_attrs("data", data.attr(), _line(data), _column(data))
+                continue
+            table = child.mapElement()
+            if table is not None:
+                self._check_closed_tag_attrs("map", table.attr(), _line(table), _column(table))
                 continue
             node = child.openCloseElement() or child.selfClosingElement()
             if node is None:

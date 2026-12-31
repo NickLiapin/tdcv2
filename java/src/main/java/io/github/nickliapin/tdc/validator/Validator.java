@@ -118,7 +118,45 @@ public final class Validator {
           Map.entry("uniq", ordered("comment")),
           // An assertion is its two attributes and nothing else.
           Map.entry("assert", ordered("that", "each", "says", "comment")),
-          Map.entry("distinct", ordered("comment")));
+          Map.entry("distinct", ordered("comment")),
+          // A block and the fixtures hold lines and read nothing themselves.
+          Map.entry("block", ordered("comment")),
+          Map.entry("before", ordered("comment")),
+          Map.entry("after", ordered("comment")),
+          Map.entry("before_block", ordered("comment")),
+          Map.entry("after_block", ordered("comment")),
+          Map.entry("delimiter_block", ordered("comment")),
+          Map.entry("before_line", ordered("comment")),
+          Map.entry("after_line", ordered("comment")),
+          Map.entry("delimiter_line", ordered("comment")));
+
+  /** The tags that hold lines and read nothing themselves: a block and the fixtures. */
+  private static final Set<String> LINE_HOLDERS =
+      Set.of(
+          "block",
+          "before",
+          "after",
+          "before_block",
+          "after_block",
+          "delimiter_block",
+          "before_line",
+          "after_line",
+          "delimiter_line");
+
+  /**
+   * Where an attribute written on the wrong tag belongs, or {@code null} for a misspelling.
+   */
+  private static String misplaced(String tag, String name) {
+    if (LINE_HOLDERS.contains(tag)) {
+      if ("if".equals(name)) {
+        return "if= belongs on a <line>: <line if=\"…\">. This tag only holds the lines.";
+      }
+      if ("each".equals(name)) {
+        return "each= belongs on a <line> or a <group> inside: <line each=\"…\">.";
+      }
+    }
+    return MISPLACED.get(tag + ":" + name);
+  }
 
   /** Where each construct belongs — the "put it in X" half of a placement complaint. */
 
@@ -532,6 +570,11 @@ public final class Validator {
 
   private static String candidates(java.util.Collection<String> names) {
     return candidates(new java.util.TreeSet<>(names), 6);
+  }
+
+  /** The generators that read an attribute, each the way a config writes it. */
+  private static String generators(java.util.Collection<String> types) {
+    return candidates(types.stream().map(type -> "type=\"" + type + '"').toList());
   }
 
   /**
@@ -1275,7 +1318,7 @@ public final class Validator {
    *
    * <p>{@code <group>} is two tags: lines repeated together in the output, and digits grouped
    * inside a {@code <compute>}, whose attributes the compute check reads. Only the first is
-   * judged here. A {@code <map>} is its own node and carries nothing to judge.
+   * judged here.
    */
   private void checkAllUnknownAttrs(List<TDCParser.ElementContext> elements, boolean inCompute) {
     for (TDCParser.ElementContext el : elements) {
@@ -1287,6 +1330,16 @@ public final class Validator {
                 : ((TDCParser.DataSelfClosedContext) data).attr();
         checkClosedTagAttrs(
             "data", attrs, data.getStart().getLine(), data.getStart().getCharPositionInLine());
+        continue;
+      }
+      TDCParser.MapElementContext map = el.mapElement();
+      if (map != null) {
+        List<TDCParser.AttrContext> attrs =
+            map instanceof TDCParser.MapWithBodyContext body
+                ? body.attr()
+                : ((TDCParser.MapSelfClosedContext) map).attr();
+        checkClosedTagAttrs(
+            "map", attrs, map.getStart().getLine(), map.getStart().getCharPositionInLine());
         continue;
       }
       TDCParser.OpenCloseElementContext open = el.openCloseElement();
@@ -5935,14 +5988,7 @@ public final class Validator {
         java.util.Set<String> owns =
             PackBody.ENGINE_ATTRIBUTES.contains(name) ? ATTRIBUTE_OWNERS.get(name) : null;
         if (owns != null && !owns.contains("template")) {
-          List<String> sortedOwners = new ArrayList<>(owns);
-          java.util.Collections.sort(sortedOwners);
-          StringBuilder belongsTo = new StringBuilder();
-          for (int i = 0; i < sortedOwners.size(); i++) {
-            belongsTo.append(i == 0 ? "" : ", ")
-                .append("type=\"").append(sortedOwners.get(i)).append('"');
-          }
-          ignored(gen, name, "\"" + name + "\" belongs to " + belongsTo
+          ignored(gen, name, "\"" + name + "\" belongs to " + generators(owns)
               + " — a type=\"template\" generator ignores it.");
         }
       }
@@ -6012,14 +6058,8 @@ public final class Validator {
       }
       java.util.Set<String> owners = ATTRIBUTE_OWNERS.get(name);
       if (owners != null && type != null && !owners.contains(type)) {
-        List<String> sorted = new ArrayList<>(owners);
-        java.util.Collections.sort(sorted);
-        StringBuilder belongs = new StringBuilder();
-        for (int i = 0; i < sorted.size(); i++) {
-          belongs.append(i == 0 ? "" : ", ").append("type=\"").append(sorted.get(i)).append('"');
-        }
         ignored(gen, name,
-            "\"" + name + "\" belongs to " + belongs + " — a type=\"" + type
+            "\"" + name + "\" belongs to " + generators(owners) + " — a type=\"" + type
                 + "\" generator ignores it.");
       }
     }
@@ -8315,7 +8355,7 @@ public final class Validator {
           continue;
         }
         // An attribute written on the wrong TAG has a sentence of its own too, not only one written on a <gen>: `percent=` on a <switch> is not a misspelling, and "Attributes of <switch>: comment, name, on" leaves the reader to work out that shares belong to a <mix>.
-        String misplaced = MISPLACED.get(tag + ":" + attr.getKey());
+        String misplaced = misplaced(tag, attr.getKey());
         errorNear("TDC015", "<" + tag + "> has no \"" + attr.getKey() + "\" attribute",
             misplaced != null
                 ? misplaced

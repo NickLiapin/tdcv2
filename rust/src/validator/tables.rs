@@ -78,8 +78,21 @@ pub const CASE_CHILDREN: [&str; 4] = ["data", "gen", "mix", "switch"];
 /// What may sit directly inside `<switch>`.
 pub const SWITCH_CHILDREN: [&str; 3] = ["map", "case", "default"];
 
+/// The tags that hold lines and read nothing themselves: a block and the fixtures.
+pub const LINE_HOLDERS: [&str; 9] = [
+    "block",
+    "before",
+    "after",
+    "before_block",
+    "after_block",
+    "delimiter_block",
+    "before_line",
+    "after_line",
+    "delimiter_line",
+];
+
 /// What each closed tag reads.
-pub const CLOSED_TAG_ATTRIBUTES: [(&str, &[&str]); 15] = [
+pub const CLOSED_TAG_ATTRIBUTES: [(&str, &[&str]); 24] = [
     (
         "env",
         &[
@@ -108,6 +121,15 @@ pub const CLOSED_TAG_ATTRIBUTES: [(&str, &[&str]); 15] = [
     ("uniq", &["comment"]),
     ("distinct", &["comment"]),
     ("data", &["if", "pair", "name", "type", "comment"]),
+    ("block", &["comment"]),
+    ("before", &["comment"]),
+    ("after", &["comment"]),
+    ("before_block", &["comment"]),
+    ("after_block", &["comment"]),
+    ("delimiter_block", &["comment"]),
+    ("before_line", &["comment"]),
+    ("after_line", &["comment"]),
+    ("delimiter_line", &["comment"]),
 ];
 
 /// Everything a `<gen>` may carry, whatever its type.
@@ -238,7 +260,7 @@ pub const GEN_TYPES: [&str; 17] = [
 /// An attribute in [`GEN_ATTRS`] is spelled correctly for SOME generator; this
 /// says whether it means anything for THIS one. Without it a `min=`/`max=` on a
 /// number and a `range=` on anything but a date pass silently and are dropped.
-pub const ATTRIBUTE_OWNERS: [(&str, &[&str]); 54] = [
+pub const ATTRIBUTE_OWNERS: [(&str, &[&str]); 55] = [
     // A list to walk — or, on a date, a range walked instead of drawn.
     ("order", &["text", "file", "date"]),
     ("cycle", &["text", "file", "date"]),
@@ -324,8 +346,21 @@ pub const ATTRIBUTE_OWNERS: [(&str, &[&str]); 54] = [
     ("expr", &["formula"]),
     (
         "lengths",
-        &["number", "text", "template", "file", "symbol", "regex"],
+        &[
+            "text",
+            "number",
+            "date",
+            "regex",
+            "advanced_regex",
+            "symbol",
+            "template",
+            "file",
+            "formula",
+        ],
     ),
+    // Which members of a pool this row may draw from. Everywhere else there are no candidates
+    // to narrow, and the row-level question is `if=`.
+    ("filter", &["pool"]),
     ("distribution", &["number"]),
     // The ceiling on what an unbounded pattern may expand to.
     ("regex_max_length", &["regex", "advanced_regex"]),

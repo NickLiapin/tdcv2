@@ -122,8 +122,7 @@ const CHILDREN: ReadonlyMap<string, readonly string[]> = new Map([
  * `attribute-parity.test.ts` compares the two in both directions, so a name
  * added to one and not the other is a failing test rather than a quiet gap.
  *
- * Tags outside the validator's map — `block`, `compute` — carry no attributes
- * of their own and are listed here.
+ * `compute` is outside the validator's map: it carries no attributes, and is listed here.
  */
 const TAG_ATTRIBUTES: Record<string, readonly string[]> = {
   // The compute tags, from the table their evaluator reads them through. One name collides with a
@@ -134,7 +133,6 @@ const TAG_ATTRIBUTES: Record<string, readonly string[]> = {
   // For `<gen>` this is the UNION across generator types; `genAttrCompletions`
   // narrows it by the `type=` already typed.
   gen: [...GEN_ATTRIBUTES].sort(),
-  block: [],
   compute: [],
 };
 

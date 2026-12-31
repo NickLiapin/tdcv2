@@ -21,6 +21,67 @@
       "description": "seed, engine, version and inject belong to <env> or <tdc>. The four ports kept ONE flat union of every attribute name in the language and used it to judge a <gen>, so all four passed this config while the reference refused it — the same input, a different answer, depending on which implementation you happened to run.",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"a\"><gen type=\"text\" value=\"A,B\" seed=\"nope\" engine=\"2\"/></sequence></env><block><line><data>${{a}}</data></line></block></tdc>",
       "expected": ["error TDC015 1:94", "error TDC015 1:108"]
+    },
+    {
+      "name": "an-if-on-a-block",
+      "demonstrates": "TDC015",
+      "description": "A block reads no attributes, and every row was printed.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"Z\"><gen type=\"text\" value=\"a,b\" order=\"sequential\"/></sequence></env><block if=\"Z == a\"><line><data>${{Z}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:136"]
+    },
+    {
+      "name": "attributes-on-a-block",
+      "demonstrates": "TDC015",
+      "description": "each= belongs on a line; an unknown name gets the list; a comment is a note and stays.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"Z\"><gen type=\"text\" value=\"a,b\" order=\"sequential\"/></sequence></env><block each=\"Z\" count=\"3\" coment=\"x\" comment=\"a note\"><line><data>${{Z}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 1:138",
+        "error TDC015 1:148",
+        "error TDC015 1:159"
+      ]
+    },
+    {
+      "name": "an-if-on-every-fixture",
+      "demonstrates": "TDC015",
+      "description": "The fixtures hold lines and read nothing themselves.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"Z\"><gen type=\"text\" value=\"a,b\" order=\"sequential\"/></sequence><before if=\"Z == a\"><line><data>-</data></line></before><after if=\"Z == a\"><line><data>-</data></line></after><before_block if=\"Z == a\"><line><data>-</data></line></before_block><after_block if=\"Z == a\"><line><data>-</data></line></after_block><delimiter_block if=\"Z == a\"><line><data>-</data></line></delimiter_block><before_line if=\"Z == a\"><line><data>-</data></line></before_line><after_line if=\"Z == a\"><line><data>-</data></line></after_line><delimiter_line if=\"Z == a\"><line><data>-</data></line></delimiter_line></env><block><line><data>${{Z}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 1:131",
+        "error TDC015 1:186",
+        "error TDC015 1:247",
+        "error TDC015 1:314",
+        "error TDC015 1:384",
+        "error TDC015 1:454",
+        "error TDC015 1:519",
+        "error TDC015 1:587"
+      ]
+    },
+    {
+      "name": "an-unknown-attribute-on-every-fixture",
+      "demonstrates": "TDC015",
+      "description": "The same for a name no tag has, in document order.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"Z\"><gen type=\"text\" value=\"a,b\" order=\"sequential\"/></sequence><before foo=\"1\"><line><data>-</data></line></before><after foo=\"1\"><line><data>-</data></line></after><before_block foo=\"1\"><line><data>-</data></line></before_block><after_block foo=\"1\"><line><data>-</data></line></after_block><delimiter_block foo=\"1\"><line><data>-</data></line></delimiter_block><before_line foo=\"1\"><line><data>-</data></line></before_line><after_line foo=\"1\"><line><data>-</data></line></after_line><delimiter_line foo=\"1\"><line><data>-</data></line></delimiter_line></env><block><line><data>${{Z}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 1:132",
+        "error TDC015 1:183",
+        "error TDC015 1:240",
+        "error TDC015 1:303",
+        "error TDC015 1:369",
+        "error TDC015 1:435",
+        "error TDC015 1:496",
+        "error TDC015 1:560"
+      ]
+    },
+    {
+      "name": "an-attribute-on-a-map",
+      "demonstrates": "TDC015",
+      "description": "A map reads only the rows in it, in either spelling.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"Z\"><gen type=\"text\" value=\"a,b\" order=\"sequential\"/></sequence><switch name=\"S\" on=\"Z\"><map comment=\"a note\" sep=\";\">a:1, b:2</map></switch><switch name=\"T\" on=\"Z\"><map if=\"Z == a\"/><default><data>-</data></default></switch></env><block><line><data>${{Z}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 1:170",
+        "error TDC015 1:229",
+        "error TDC135 1:196"
+      ]
     }
   ]
 }

@@ -21,6 +21,7 @@ import type {
 import {
   DataSelfClosedContext as DataSelfClosedCtor,
   DataWithBodyContext as DataWithBodyCtor,
+  MapSelfClosedContext as MapSelfClosedCtor,
   MapWithBodyContext as MapWithBodyCtor,
 } from '../generated/TDCParser.js';
 import { unquoteValue } from '../parser/attr-quote.js';
@@ -46,6 +47,11 @@ export function elementKind(
 
 export function elementName(el: OpenCloseElementContext | SelfClosingElementContext): string {
   return el._name?.text ?? '';
+}
+
+/** The attributes of a `<map>`, in either spelling. */
+export function mapAttrs(map: MapElementContext): readonly AttrContext[] {
+  return map instanceof MapWithBodyCtor || map instanceof MapSelfClosedCtor ? map.attr() : [];
 }
 
 export function extractAttrs(attrs: readonly AttrContext[]): AttrMap {

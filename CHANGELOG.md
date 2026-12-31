@@ -283,6 +283,14 @@ of an object`, on the in-memory engine. It prints what the other four print.
   `common.finance.currencySymbol` has lost the sign of the French franc. No Finnish plate has the
   number zero. Five words that mixed two alphabets are in one, and 74 repeated values are gone from the
   lists.
+- **An attribute on `<block>`, on a fixture or on `<map>` is an error (TDC015).** A `<block if="…">`
+  printed every row, and `<before>`, `<after>`, the other tags around blocks and lines, and `<map>`
+  took any attribute without a word. The message for `if=` and `each=` shows where they belong: on a
+  `<line>`. `comment=` is still allowed
+  ([#129](https://github.com/NickLiapin/tdcv2/issues/129)).
+- **`lengths=` works on a `date`, an `advanced_regex` and a `formula` in Python and Rust.** They
+  refused it, and they passed a `filter=` on a generator that does not read one
+  ([#128](https://github.com/NickLiapin/tdcv2/issues/128)).
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.
