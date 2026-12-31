@@ -1120,9 +1120,12 @@ def _quoted_text(text: str) -> str | None:
     return None if m is None else m.group(1) or m.group(2)
 
 
+_POSITIONS = ("_item", "_first", "_last")
+
+
 def _position_names(each_name: str) -> frozenset[str]:
     """What a walked name publishes about the walk: which element this is, first, last."""
-    return frozenset(f"{each_name}.{p}" for p in ("_item", "_first", "_last"))
+    return frozenset(f"{each_name}.{p}" for p in _POSITIONS)
 
 
 def named_engine_refuses(document, message: str) -> Diagnostic:
@@ -1171,6 +1174,8 @@ class _Validator:
         "list_columns",
         "list_separators",
         "lists_in_reach",
+        "lists_in_rows",
+        "lists_in_text",
         "locale",
         "locale_override",
         "member_references",
@@ -1187,7 +1192,6 @@ class _Validator:
         "pool_scopes",
         "pool_sizes",
         "pools_read",
-        "repeating_names",
         "row_link_gens",
         "row_pool_columns",
         "row_pools",
@@ -1265,7 +1269,10 @@ class _Validator:
         self.template_paths: tuple[list[str], frozenset[str]] | None = None
         self.pool_member_nodes: set[int] = set()
         # Those of them that produce a list, which is what each= may walk.
-        self.repeating_names: set[str] = set()
+        #: The lists among the columns of the rows — what an ``each=`` can walk — in the order
+        #: they are declared, and the columns with a list beside other text.
+        self.lists_in_rows: list[str] = []
+        self.lists_in_text: list[str] = []
         # The lists a gen of the declaration being walked can name: a date is measured from one
         # cell, so `of=` on any of these is refused.
         self.lists_in_reach: frozenset[str] = frozenset()
@@ -1954,6 +1961,8 @@ class _Validator:
         # else, which is what makes a cycle unwritable.
         pools_above: list[str] = []
         lists = _ListNames(env)
+        self.lists_in_rows = lists.in_rows
+        self.lists_in_text = lists.in_text
         for open_el in self._declarations(env, lists):
             if isinstance(open_el, _GroupMark):
                 self._check_env_group(open_el, env)
@@ -2169,8 +2178,6 @@ class _Validator:
                 if tag == "sequence" and shape != "conditional" and _sequence_gens(open_el):
                     for entry in self._constant_fields(open_el, name):
                         self._declare(entry, field=True)
-                if tag == "sequence":
-                    self._note_repeating(open_el, name)
                 declared.append(name)
                 self.declared_names[name] = None
                 if id(open_el) not in self.pool_member_nodes:
@@ -3783,15 +3790,6 @@ class _Validator:
                     if constant is not None:
                         constants.append(f"{name}.{constant}")
         return constants
-
-    def _note_repeating(self, element, name: str) -> None:
-        """A sequence whose gen repeats is the only kind ``each=`` can walk.
-
-        Written at all, as the reference reads it: a malformed repeat= is TDC195's, and an
-        `each=` over the sequence is not refused on top of it as walking "one value".
-        """
-        if any(trim(_attrs(g.attr()).get("repeat") or "") for g in _sequence_gens(element)):
-            self.repeating_names.add(name)
 
     def _declare(self, entry: str, field: bool = False) -> None:
         """One name the config declares, in declaration order — a field, a constant, a flag.
@@ -8614,6 +8612,24 @@ class _Validator:
         self._check_if_expression(condition, where[0], where[1])
         self._defer_expression(condition, where[0], where[1], walks_a_list, extra=names)
 
+    def _not_a_list_hint(self, name: str) -> str:
+        """What to do about a name that holds no list: the reason depends on what the name is."""
+        for pool, info in self.row_pools.items():
+            if any(f"{pool}.{field}" == name for field in info.fields):
+                return (
+                    f'It is a field of a pool. A line walks the pool itself, each="{pool}", and '
+                    "prints its fields."
+                )
+        for field in self.lists_in_rows:
+            if field.startswith(f"{name}."):
+                return f'The list is in one of its fields: each="{field}".'
+        if name in self.lists_in_text:
+            return (
+                "Its list stands beside other parts, and together they make one text. Leave the "
+                "<gen> with repeat= alone in its <sequence> or <case>."
+            )
+        return 'Add repeat= to its <gen>, e.g. <gen … repeat="1..5"/>, or drop each=.'
+
     def _check_each_attr(self, element, each_name: str | None) -> None:
         """``each=`` on a line or a group: it has to name a list or a pool."""
         line, column = _at(element, "each")
@@ -8637,13 +8653,13 @@ class _Validator:
                 line,
                 column,
             )
-        elif each_name in self.declared_names and each_name not in self.repeating_names:
+        elif each_name in self.declared_names and each_name not in self.lists_in_rows:
             # Walking a scalar would emit one line and look like it worked, which is the kind
             # of near-miss that survives review.
             self._error(
                 "TDC207",
                 f'each="{each_name}" — that sequence holds one value, not a list',
-                'Add repeat= to its <gen>, e.g. <gen … repeat="1..5"/>, or drop each=.',
+                self._not_a_list_hint(each_name),
                 line,
                 column,
             )
@@ -8737,6 +8753,7 @@ class _Validator:
                         for n in self.declared_fields
                         if n.startswith(f"{root}.") and n in self.declared_names
                     ]
+                    fields += [p for p in _POSITIONS if f"{root}.{p}" in self.line_names]
                     near = closest_match(name[dot + 1 :], fields)
                     self._error(
                         "TDC193",
@@ -10346,7 +10363,7 @@ def _collect_pool_list_fields(env) -> dict[str, list[str]]:
 class _ListNames:
     """The names that are lists, by who reads them."""
 
-    __slots__ = ("by_pool", "in_rows")
+    __slots__ = ("by_pool", "in_rows", "in_text")
 
     def __init__(self, env) -> None:
         #: What each pool hands to a reference.
@@ -10355,6 +10372,12 @@ class _ListNames:
             name
             for column in _pool_member_nodes(env)
             for name in _names_of_lists(column, self.by_pool)
+        ]
+        #: The columns with a list beside other text, which makes it a part of that text.
+        self.in_text = [
+            trim(_attrs(column.attr()).get("name") or "")
+            for column in _pool_member_nodes(env)
+            if _joins_list_with_text(column)
         ]
 
     def anywhere(self, row_pools: dict[str, _RowPoolInfo]) -> frozenset[str]:
@@ -10428,6 +10451,21 @@ def _choice_holds_list(choice) -> bool:
         if nested and _choice_holds_list(node):
             return True
     return False
+
+
+def _joins_list_with_text(column) -> bool:
+    """Does a ``repeat=`` stand beside other parts of the value, in the column's body or in a
+    case?"""
+    if column.name.text in ("mix", "switch"):
+        cases = [child.openCloseElement() for child in _elements(column)]
+        return any(case is not None and _joins_list_with_text(case) for case in cases)
+    parts = [part for part in _body_parts(column) if not trim(part[0].get("name") or "")]
+    if len(parts) > 1 and any(trim(attrs.get("repeat") or "") for attrs, _node in parts):
+        return True
+    return any(
+        node is not None and node.name.text != "gen" and _joins_list_with_text(node)
+        for _attrs_of, node in parts
+    )
 
 
 def _body_parts(node) -> list[tuple[dict[str, str], object]]:

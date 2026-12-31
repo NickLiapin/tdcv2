@@ -19,10 +19,12 @@ Elements are worked out when an expression asks for them, never while the column
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 
 from ..generators import repeat as repeat_gen
+from ..lib.text import trim
 from ..model.config import Branch, Case, CasePart, Gen, Item, Mix, SequenceSpec, Switch
+from .composed import field_gens
 
 #: A row's elements.
 Items = Callable[[int], "list[str]"]
@@ -105,3 +107,68 @@ def spec_holds_list(spec: SequenceSpec) -> bool:
     if spec.mix is not None:
         return mix_holds_list(spec.mix)
     return spec.switch_spec is not None and switch_holds_list(spec.switch_spec)
+
+
+def _longest_of(gen: Gen) -> int:
+    """The most elements one generator puts in a row; one that does not repeat makes one."""
+    parsed = repeat_gen.parse(gen.attrs)
+    return 1 if parsed is None else parsed.max
+
+
+def _longest_case(case: Case) -> int:
+    part = next((p for p in case.parts if is_sole_part(case, p)), None)
+    if part is None:
+        return 1
+    if part.gen is not None:
+        return _longest_of(part.gen)
+    if part.mix is not None:
+        return _longest_mix(part.mix)
+    return 1 if part.switch is None else _longest_switch(part.switch)
+
+
+def _longest_mix(mix: Mix) -> int:
+    return max(_longest_case(case) for case in mix.cases)
+
+
+def _longest_switch(sw: Switch) -> int:
+    values = [entry.value for entry in sw.entries]
+    if sw.fallback is not None:
+        values.append(sw.fallback)
+    return max(_longest_case(value) for value in values)
+
+
+def _longest_own(spec: SequenceSpec) -> int:
+    """The most elements a row of this sequence's own value holds, whichever branch or case
+    fills it."""
+    gen = spec.gen if spec.gen is not None else sole_item(spec.items or [])
+    if gen is not None:
+        return _longest_of(gen)
+    if spec.branches is not None:
+        return max(_longest_of(branch.gen) for branch in spec.branches)
+    if spec.mix is not None:
+        return _longest_mix(spec.mix)
+    return 1 if spec.switch_spec is None else _longest_switch(spec.switch_spec)
+
+
+def longest_lists(
+    specs: Iterable[SequenceSpec], pools: Mapping[str, list[SequenceSpec]]
+) -> dict[str, int]:
+    """Every list the rows hold, by the name they read it under, with the most elements a row of
+    it can have: a column's own value, its named fields, and the lists of the member a reference
+    took. In the order they are declared. ``pools`` has the columns of each pool's members.
+    """
+    lists: dict[str, int] = {}
+    for spec in specs:
+        if spec.row_pool is not None or not spec.name:
+            continue
+        if spec.gen is not None and spec.gen.type == "pool":
+            members = pools.get(trim(spec.gen.attrs.get("value") or ""), [])
+            for path, most in longest_lists(members, pools).items():
+                lists[f"{spec.name}.{path}"] = most
+            continue
+        if spec_holds_list(spec):
+            lists[spec.name] = _longest_own(spec)
+        for field, gen in field_gens(spec).items():
+            if list_separator(gen) is not None:
+                lists[f"{spec.name}.{field}"] = _longest_of(gen)
+    return lists

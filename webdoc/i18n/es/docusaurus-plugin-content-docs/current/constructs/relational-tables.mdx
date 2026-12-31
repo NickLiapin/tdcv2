@@ -167,18 +167,68 @@ usa `9` mientras `VipOrders` usa `1, 2` y `16, 17, 18`, y los dos espacios nunca
 verificación más grande, 2000 registros produjeron 3500 pedidos con 3500 llaves distintas,
 y cero pedidos apuntando a un cliente inexistente.
 
-Las listas de `repeat=` comparten esta numeración. Los pools no:
+Cada lista de la configuración tiene su propio lugar en esta numeración, la recorra una
+línea o no. Los pools no:
 
 - Un pool que se construye [para cada fila](../pools/per-row.mdx) o [para un grupo de
   filas](../pools/per-group.mdx) cuenta sus propias líneas desde 1. Las llaves son únicas dentro de
   ese pool, pero los mismos números pueden aparecer en las líneas de una lista o de otro pool.
 - En una línea que recorre un pool construido una sola vez, `_item_id` es la posición del miembro,
   `1`, `2`, `3`, la misma en cada registro. Si ahí necesita una llave, dele al pool un campo propio,
-  como `id` en la sección siguiente.
+  como `id` en [Un pool entero, registro a registro](#un-pool-entero-registro-a-registro).
 
 **Por qué/cuándo:** confíe en `_item_id` como llave sustituta estable, única y segura en
 paralelo. Use `_item` en cambio cuando quiera un número de orden por registro (`1, 2, 3`
 que reinicia en cada padre).
+
+## Qué listas puede recorrer `each`
+
+Cualquier lista que tenga el registro, venga de donde venga:
+
+| La lista                                                | Cómo la nombra la línea                                                 |
+| :------------------------------------------------------ | :---------------------------------------------------------------------- |
+| una `<sequence>` con `repeat=`                          | `each="VipOrders"`                                                      |
+| un `<mix>` o un `<switch>` con una lista en alguna rama | `each="Basket"`                                                         |
+| un campo con nombre y `repeat=`                         | `each="Client.phones"`                                                  |
+| una lista del miembro del pool que tomó el registro     | `each="Doctor.phones"`                                                  |
+| un `<pool>` entero                                      | `each="Doctors"` — vea [más abajo](#un-pool-entero-registro-a-registro) |
+
+```xml
+<env count="3" seed="walks" inject="${{%}}">
+    <sequence name="Id"><gen type="increment" value="1"/></sequence>
+    <mix name="Basket" percent="50,50">
+        <case><gen type="text" value="tea,milk,bread" repeat="2..3"/></case>
+        <case><data>gift card</data></case>
+    </mix>
+    <sequence name="Client">
+        <gen name="name" type="template" value="person.male.firstName"/>
+        <gen name="phones" type="regex" value="555-0[0-9]{3}" repeat="1..2"/>
+    </sequence>
+</env>
+<block>
+    <line each="Basket"><data>basket ${{Id}} | ${{Basket}}</data></line>
+    <line each="Client.phones"><data>phone  ${{Id}} | ${{Client.name}} | ${{Client.phones}}</data></line>
+</block>
+```
+
+<Terminal title="tdcv2 walks.tdc">
+{`basket 1 | bread
+basket 1 | tea
+basket 1 | milk
+phone  1 | Rodney | 555-0413
+phone  1 | Rodney | 555-0110
+basket 2 | gift card
+phone  2 | Andrew | 555-0833
+basket 3 | tea
+basket 3 | milk
+basket 3 | bread
+phone  3 | Michael | 555-0811`}
+</Terminal>
+
+Cuando una rama da un solo valor en lugar de una lista, como `gift card` aquí, la línea se
+imprime una vez. Dentro de la línea el campo conserva su nombre completo: `${{Client.phones}}` es
+el teléfono actual, y sus posiciones son `Client.phones._item`, `Client.phones._first` y
+`Client.phones._last`.
 
 ## Un pool entero, registro a registro
 
@@ -428,12 +478,13 @@ La misma forma cubre cualquier cosa con un vocabulario fijo de pasos: un ticket 
 `each` es estricto sobre lo que puede recorrer, y falla de forma ruidosa en vez de
 adivinar:
 
-| Qué                                                                        | Por qué                                                                                                             | Error    |
-| :------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------ | :------- |
-| `each` sobre una secuencia **sin** [`repeat`](../reference/attributes.mdx) | no hay nada que recorrer                                                                                            | `TDC207` |
-| `each` sobre un nombre que no es ni una secuencia ni un pool               | no existe nada con ese nombre, y la línea no imprimiría nada en absoluto                                            | `TDC206` |
-| `<data name="…">` dentro de una línea con `each` o de un `<group>`        | un `<data>` con nombre es una **columna** para Parquet, y Parquet junta columnas por registro, no por fila recorrida | `TDC209` |
-| `Orders._last` en el `if=` de la misma línea con `each` o del mismo grupo  | las posiciones cuentan las líneas que deja pasar ese `if=`, así que no pueden decidir cuáles son                    | `TDC215` |
+| Qué                                                                                                               | Por qué                                                                                                              | Error    |
+| :---------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------- | :------- |
+| `each` sobre una columna con **un solo valor**, sin [`repeat`](../reference/attributes.mdx)                       | no hay nada que recorrer                                                                                             | `TDC207` |
+| `each` sobre una columna que une una lista con otras partes, como `<data>Tags: </data>` y un `<gen>` con `repeat` | juntas forman un solo texto, y la lista ya no son valores separados                                                  | `TDC207` |
+| `each` sobre un nombre que no es ni una secuencia ni un pool                                                      | no existe nada con ese nombre, y la línea no imprimiría nada en absoluto                                             | `TDC206` |
+| `<data name="…">` dentro de una línea con `each` o de un `<group>`                                                | un `<data>` con nombre es una **columna** para Parquet, y Parquet junta columnas por registro, no por fila recorrida | `TDC209` |
+| `Orders._last` en el `if=` de la misma línea con `each` o del mismo grupo                                         | las posiciones cuentan las líneas que deja pasar ese `if=`, así que no pueden decidir cuáles son                     | `TDC215` |
 
 <Terminal title="tdcv2 broken.tdc  (each sobre algo que no es una lista)">
 {`error[TDC207]: each="Tier" — that sequence holds one value, not a list

@@ -62,7 +62,7 @@ pub(super) fn render(
     name: &str,
     row: usize,
     inject: Option<&str>,
-    each_info: &[(String, repeat::Spec)],
+    each_info: &[(String, i32)],
     pools: PoolOf<'_>,
     base: &dyn Lookup,
 ) -> EngineResult<Vec<String>> {
@@ -87,7 +87,7 @@ pub(super) fn render_group(
     group: &Line,
     row: usize,
     inject: Option<&str>,
-    each_info: &[(String, repeat::Spec)],
+    each_info: &[(String, i32)],
     pools: PoolOf<'_>,
     base: &dyn Lookup,
 ) -> EngineResult<Vec<String>> {
@@ -120,7 +120,7 @@ fn render_item(
     item: &Line,
     row: usize,
     inject: Option<&str>,
-    each_info: &[(String, repeat::Spec)],
+    each_info: &[(String, i32)],
     pools: PoolOf<'_>,
     view: &dyn Lookup,
 ) -> EngineResult<Vec<String>> {
@@ -169,7 +169,7 @@ fn overlays(
     name: &str,
     keep: Option<&str>,
     row: usize,
-    each_info: &[(String, repeat::Spec)],
+    each_info: &[(String, i32)],
     pools: PoolOf<'_>,
     base: &dyn Lookup,
 ) -> EngineResult<Vec<Vec<(String, Laid)>>> {
@@ -205,20 +205,15 @@ fn overlays(
             }
         }
         None => {
-            let spec = each_info.iter().find(|(n, _)| n == name).map(|(_, s)| s);
-            let cell = base.value(name);
-            let elements = repeat::split(
-                Some(cell.as_str()),
-                spec.map_or(repeat::DEFAULT_SEPARATOR, |s| s.separator.as_str()),
-            );
-            // Lanes: two repeating sequences write into the same child table, so each gets its
-            // own slice of every card's key block rather than sharing one counter.
+            let elements = base.list(name).unwrap_or_default();
+            // Lanes: two lists write into the same child table, so each gets its own slice of
+            // every card's key block rather than sharing one counter.
             let (mut lane, mut stride) = (0i64, 0i64);
-            for (other, info) in each_info {
+            for (other, most) in each_info {
                 if other == name {
                     lane = stride;
                 }
-                stride += i64::from(info.max);
+                stride += i64::from(*most);
             }
             if stride == 0 {
                 stride = elements.len() as i64;

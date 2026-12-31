@@ -398,9 +398,6 @@ class Ctx {
   /** Where that pool's own names start in `declaredSequences` — see `DeclNameCtx`. */
   public poolNamesFrom: number | undefined;
 
-  /** Of those, the ones whose `<gen>` repeats — the only ones `each=` can walk. */
-  public readonly repeatingSequences: string[] = [];
-
   /**
    * Every `<gen>` carrying a `row=`, wherever it sits. A link is checked once
    * the whole `<env>` has been walked because its members are free to live in
@@ -1020,13 +1017,6 @@ function checkSequenceBody(seqEl: OpenCloseElementContext, ctx: Ctx): void {
         ctx.diagnostics,
       );
     }
-    // `<gen>` is usually self-closing, so collect it the way the rest of the
-    // validator does rather than looking for a paired tag. A sequence whose gen
-    // repeats is the only kind `each=` can walk.
-    const repeats = collectSequenceGens(seqEl).nodes.some(
-      (g) => (extractAttrs(g.attr())['repeat'] ?? '').trim() !== '',
-    );
-    if (repeats) ctx.repeatingSequences.push(name);
   }
 }
 

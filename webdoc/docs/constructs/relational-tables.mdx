@@ -166,18 +166,67 @@ Uniqueness is still ironclad, including across **multiple** lists — `StdOrders
 larger check, 2000 records produced 3500 orders with 3500 distinct keys, and zero orders
 pointing at a nonexistent customer.
 
-`repeat=` lists share this numbering. Pools do not:
+Every list in the config has its own place in this numbering, whether a line walks it or
+not. Pools do not:
 
 - A pool built [for every row](../pools/per-row.mdx) or [for a group of
   rows](../pools/per-group.mdx) counts its own lines from 1. The keys are unique within that
   pool, but the same numbers can stand on the lines of a list or of another pool.
 - On a line walking a pool that is built once, `_item_id` is the member's position, `1`, `2`,
   `3`, the same on every record. For a key there, give the pool a field of its own, like `id`
-  in the next section.
+  in [A whole pool, record by record](#a-whole-pool-record-by-record).
 
 **Why/when:** trust `_item_id` as a stable, unique, parallel-safe surrogate key.
 Reach for `_item` instead when you want a per-record sequence number (`1, 2, 3` that
 restarts on every parent).
+
+## Which lists `each` can walk
+
+Any list a record holds, wherever it comes from:
+
+| The list                                           | How the line names it                                          |
+| :------------------------------------------------- | :------------------------------------------------------------- |
+| a `<sequence>` with `repeat=`                      | `each="VipOrders"`                                             |
+| a `<mix>` or a `<switch>` with a list in some case | `each="Basket"`                                                |
+| a named field with `repeat=`                       | `each="Client.phones"`                                         |
+| a list of the pool member the record took          | `each="Doctor.phones"`                                         |
+| a whole `<pool>`                                   | `each="Doctors"` — see [below](#a-whole-pool-record-by-record) |
+
+```xml
+<env count="3" seed="walks" inject="${{%}}">
+    <sequence name="Id"><gen type="increment" value="1"/></sequence>
+    <mix name="Basket" percent="50,50">
+        <case><gen type="text" value="tea,milk,bread" repeat="2..3"/></case>
+        <case><data>gift card</data></case>
+    </mix>
+    <sequence name="Client">
+        <gen name="name" type="template" value="person.male.firstName"/>
+        <gen name="phones" type="regex" value="555-0[0-9]{3}" repeat="1..2"/>
+    </sequence>
+</env>
+<block>
+    <line each="Basket"><data>basket ${{Id}} | ${{Basket}}</data></line>
+    <line each="Client.phones"><data>phone  ${{Id}} | ${{Client.name}} | ${{Client.phones}}</data></line>
+</block>
+```
+
+<Terminal title="tdcv2 walks.tdc">
+{`basket 1 | bread
+basket 1 | tea
+basket 1 | milk
+phone  1 | Rodney | 555-0413
+phone  1 | Rodney | 555-0110
+basket 2 | gift card
+phone  2 | Andrew | 555-0833
+basket 3 | tea
+basket 3 | milk
+basket 3 | bread
+phone  3 | Michael | 555-0811`}
+</Terminal>
+
+Where a case gives one value instead of a list, as `gift card` does, the line prints once.
+Inside the line a field keeps its full name: `${{Client.phones}}` is the current phone, and
+its positions are `Client.phones._item`, `Client.phones._first` and `Client.phones._last`.
 
 ## A whole pool, record by record
 
@@ -422,12 +471,13 @@ The same shape covers anything with a fixed vocabulary of steps: a support ticke
 
 `each` is strict about what it can iterate, and fails loudly rather than guessing:
 
-| What                                                                     | Why                                                                                                         | Error    |
-| :----------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------- | :------- |
-| `each` on a sequence with **no** [`repeat`](../reference/attributes.mdx) | there's nothing to iterate over                                                                             | `TDC207` |
-| `each` on a name that is neither a sequence nor a pool                   | nothing by that name exists, so the line would print nothing at all                                         | `TDC206` |
-| `<data name="…">` inside an `each` line or a `<group>`                   | a named `<data>` is a **column** for Parquet, and Parquet collects columns per record, not per iterated row | `TDC209` |
-| `Orders._last` in the `if=` of the same `each` line or group              | the positions count the lines that `if=` lets through, so they cannot decide which lines those are          | `TDC215` |
+| What                                                                                                          | Why                                                                                                         | Error    |
+| :------------------------------------------------------------------------------------------------------------ | :---------------------------------------------------------------------------------------------------------- | :------- |
+| `each` on a column that holds **one value**, with no [`repeat`](../reference/attributes.mdx)                  | there's nothing to iterate over                                                                             | `TDC207` |
+| `each` on a column that joins a list with other parts, like `<data>Tags: </data>` and a `<gen>` with `repeat` | together they are one text, and the list is no longer separate values                                       | `TDC207` |
+| `each` on a name that is neither a sequence nor a pool                                                        | nothing by that name exists, so the line would print nothing at all                                         | `TDC206` |
+| `<data name="…">` inside an `each` line or a `<group>`                                                        | a named `<data>` is a **column** for Parquet, and Parquet collects columns per record, not per iterated row | `TDC209` |
+| `Orders._last` in the `if=` of the same `each` line or group                                                  | the positions count the lines that `if=` lets through, so they cannot decide which lines those are          | `TDC215` |
 
 <Terminal title="tdcv2 broken.tdc  (each on a non-list)">
 {`error[TDC207]: each="Tier" — that sequence holds one value, not a list

@@ -3427,7 +3427,7 @@ public final class StreamEngine {
 
   private void write(Appendable out, int from, int to) {
     Config.Fixtures fx = config.fixtures();
-    Map<String, Repeat.Spec> eachInfo = Each.lists(config);
+    Map<String, Integer> eachInfo = Each.lists(config);
     try {
       if (from == 0) {
         emit(out, fx.before(), 0, eachInfo);
@@ -3494,7 +3494,7 @@ public final class StreamEngine {
   }
 
   private void emit(
-      Appendable out, List<Config.Line> lines, int row, Map<String, Repeat.Spec> eachInfo)
+      Appendable out, List<Config.Line> lines, int row, Map<String, Integer> eachInfo)
       throws IOException {
     for (Config.Line line : lines) {
       // Its if= is read on the row the fixture stands beside — see the in-memory engine.
@@ -3512,7 +3512,7 @@ public final class StreamEngine {
   }
 
   private List<String> renderLine(
-      Config.Line line, int row, Map<String, Repeat.Spec> eachInfo) {
+      Config.Line line, int row, Map<String, Integer> eachInfo) {
     if (line.isGroup()) {
       return Each.renderGroup(line, row, config.inject(), eachInfo, poolsAt(row), lookup(row));
     }

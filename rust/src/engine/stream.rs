@@ -5116,7 +5116,7 @@ impl StreamEngine<'_> {
     /// exactly the rows before the failing one.
     pub fn write_result<W: std::fmt::Write>(&self, sink: &mut W) -> EngineResult<()> {
         let fx = &self.env.config.fixtures;
-        let each = memory::each_info(self.env.config)?;
+        let each = memory::each_info(self.env.config);
 
         // One buffer for the whole run, cleared per record: the copy into the
         // sink is a memcpy, and an allocation per row would not be.
@@ -5194,7 +5194,7 @@ impl StreamEngine<'_> {
         to: &mut W,
         lines: &[Line],
         row: i32,
-        each_info: &[(String, repeat::Spec)],
+        each_info: &[(String, i32)],
     ) -> EngineResult<()> {
         for line in lines {
             // Its if= is read on the row the fixture stands beside — see the in-memory engine.
@@ -5217,7 +5217,7 @@ impl StreamEngine<'_> {
         &self,
         line: &Line,
         row: i32,
-        each_info: &[(String, repeat::Spec)],
+        each_info: &[(String, i32)],
     ) -> EngineResult<Vec<String>> {
         let inject = self.env.config.inject.as_deref();
         let lookup = StreamLookup { engine: self, row };

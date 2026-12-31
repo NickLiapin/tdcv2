@@ -15,6 +15,9 @@ import type { AttrContext, OpenCloseElementContext } from '../generated/TDCParse
 import { EACH_BUILTINS, positionNames } from '../processor/each.js';
 import { contentElements, elementKind, extractDataAttrs, extractAttrs } from '../processor/walk.js';
 
+import type { ListNames } from './list-names.js';
+import type { RowPoolInfo } from './row-pool.js';
+
 function findAttr(attrs: readonly AttrContext[], name: string): AttrContext | undefined {
   for (const a of attrs) {
     if (a._attrName?.text === name) return a;
@@ -25,10 +28,29 @@ function findAttr(attrs: readonly AttrContext[], name: string): AttrContext | un
 export interface EachContext {
   /** Sequence names declared in the env. */
   readonly declared: readonly string[];
-  /** Of those, the ones whose generator repeats — walkable as a list. */
-  readonly repeating: readonly string[];
+  /** Which of them hold a list — walkable element by element. */
+  readonly lists: ListNames;
+  /** The pools built again for every row or group — their fields are read on a line over the pool. */
+  readonly rowPools: ReadonlyMap<string, RowPoolInfo>;
   /** The pools — walkable record by record. */
   readonly pools: readonly string[];
+}
+
+/** What to do about a name that holds no list: the reason depends on what the name is. */
+function notAListHint(name: string, ctx: EachContext): string {
+  for (const [pool, info] of ctx.rowPools) {
+    if (!info.fields.some((field) => `${pool}.${field}` === name)) continue;
+    return `It is a field of a pool. A line walks the pool itself, each="${pool}", and prints its fields.`;
+  }
+  const field = ctx.lists.inRows.find((list) => list.startsWith(`${name}.`));
+  if (field !== undefined) return `The list is in one of its fields: each="${field}".`;
+  if (ctx.lists.inText.includes(name)) {
+    return (
+      'Its list stands beside other parts, and together they make one text. Leave the <gen> with ' +
+      'repeat= alone in its <sequence> or <case>.'
+    );
+  }
+  return 'Add repeat= to its <gen>, e.g. <gen … repeat="1..5"/>, or drop each=.';
 }
 
 export function checkLineEach(
@@ -67,13 +89,13 @@ export function checkLineEach(
   }
 
   // A pool is walked record by record: every record is one line, so it needs no repeat=.
-  if (ctx.declared.includes(name) && !ctx.repeating.includes(name)) {
+  if (ctx.declared.includes(name) && !ctx.lists.inRows.includes(name)) {
     diagnostics.push({
       severity: 'error',
       source: 'validator',
       ...attrValueRange(attr),
       message: `each="${name}" — that sequence holds one value, not a list`,
-      hint: `Add repeat= to its <gen>, e.g. <gen … repeat="1..5"/>, or drop each=.`,
+      hint: notAListHint(name, ctx),
       code: 'TDC207',
     });
     return;

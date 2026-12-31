@@ -63,7 +63,7 @@ internal static class ListNames
     }
 
     /// <summary>The lists among the columns of the rows, under the names the rows read them by.</summary>
-    private static IEnumerable<string> OfRows(
+    internal static IEnumerable<string> OfRows(
         TDCParser.OpenCloseElementContext env,
         IReadOnlyDictionary<string, IReadOnlyList<string>> byPool) =>
         Validator.PoolMemberNodes(env).SelectMany(column => NamesOf(column, byPool));
@@ -190,6 +190,32 @@ internal static class ListNames
                     && inner.name.Text is "mix" or "switch"
                     && ChoiceHoldsList(inner));
         });
+
+    /// <summary>
+    /// The columns of the rows with a list beside other text, which makes it a part of that text.
+    /// </summary>
+    internal static IEnumerable<string> InText(TDCParser.OpenCloseElementContext env) =>
+        Validator.PoolMemberNodes(env).Where(JoinsListWithText).Select(NameOf);
+
+    /// <summary>
+    /// Does a <c>repeat=</c> stand beside other parts of the value, in the column's body or in a case?
+    /// </summary>
+    private static bool JoinsListWithText(TDCParser.OpenCloseElementContext column)
+    {
+        if (column.name.Text is "mix" or "switch")
+        {
+            return column.content().element()
+                .Any(child => child.openCloseElement() is { } body && JoinsListWithText(body));
+        }
+
+        List<TDCParser.ElementContext> parts = BodyOf(column)
+            .Where(part => (AttributesOf(part).GetValueOrDefault("name") ?? "").Trimmed().Length == 0)
+            .ToList();
+        return (parts.Count > 1 && parts.Any(part => Repeats(AttributesOf(part))))
+            || parts.Any(part => part.openCloseElement() is { } inner
+                && inner.name.Text is "mix" or "switch"
+                && JoinsListWithText(inner));
+    }
 
     /// <summary>The gens and literals of a body, <c>&lt;distinct&gt;</c> looked through.</summary>
     internal static List<TDCParser.ElementContext> BodyOf(TDCParser.OpenCloseElementContext node)

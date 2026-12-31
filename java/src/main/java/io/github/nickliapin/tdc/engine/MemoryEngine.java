@@ -151,7 +151,7 @@ public final class MemoryEngine {
         (name, row) -> itemsAt(shown, name, row),
         shown::containsKey);
 
-    Map<String, Repeat.Spec> eachInfo = Each.lists(config);
+    Map<String, Integer> eachInfo = Each.lists(config);
     Config.Fixtures fx = config.fixtures();
     StringBuilder out = new StringBuilder();
     emit(out, fx.before(), shown, 0, config.inject(), eachInfo, tables);
@@ -227,7 +227,7 @@ public final class MemoryEngine {
       Map<String, String[]> columns,
       int row,
       String inject,
-      Map<String, Repeat.Spec> eachInfo,
+      Map<String, Integer> eachInfo,
       Map<String, Pool.Table> pools) {
     for (Config.Line line : lines) {
       // Its if= is read on the row the fixture stands beside: it used to be ignored in all five,
@@ -4730,7 +4730,7 @@ public final class MemoryEngine {
       Map<String, String[]> columns,
       int row,
       String inject,
-      Map<String, Repeat.Spec> eachInfo,
+      Map<String, Integer> eachInfo,
       Map<String, Pool.Table> pools) {
     if (line.isGroup()) {
       return Each.renderGroup(

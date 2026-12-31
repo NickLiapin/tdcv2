@@ -3235,7 +3235,7 @@ public sealed partial class StreamEngine
     private void Write(TextWriter output, int from, int to)
     {
         Fixtures fx = _config.Fixtures;
-        IReadOnlyDictionary<string, Repeat.Spec> eachInfo = Each.Lists(_config.Sequences);
+        IReadOnlyList<(string Name, int Most)> eachInfo = Each.Lists(_config);
 
         // Each record is rendered whole into `unit` and only then handed to the output, and so are
         // the opening and closing fixtures. A row can fail partway — a date pushed past year 9999,
@@ -3329,7 +3329,7 @@ public sealed partial class StreamEngine
 
     private void Emit(
         TextWriter output, IReadOnlyList<Line> lines, int row,
-        IReadOnlyDictionary<string, Repeat.Spec> eachInfo)
+        IReadOnlyList<(string Name, int Most)> eachInfo)
     {
         foreach (Line line in lines)
         {
@@ -3348,7 +3348,7 @@ public sealed partial class StreamEngine
     }
 
     private IReadOnlyList<string> RenderLine(
-        Line line, int row, IReadOnlyDictionary<string, Repeat.Spec> eachInfo)
+        Line line, int row, IReadOnlyList<(string Name, int Most)> eachInfo)
     {
         // A per-row pool walks THIS row's table; a run-wide one the table every row shares.
         Each.Walked? Pool(string name) =>

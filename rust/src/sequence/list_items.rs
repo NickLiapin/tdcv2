@@ -19,8 +19,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use crate::format::whitespace::Trimmed;
 use crate::generators::repeat;
 use crate::model::{Branch, Case, CasePart, Gen, Item, Mix, SequenceSpec, Source, Switch};
+use crate::sequence::composed::named_gens;
 
 /// What joins the list a row holds.
 pub type Separator = Arc<str>;
@@ -179,6 +181,75 @@ pub fn spec_holds_list(spec: &SequenceSpec) -> bool {
         Source::Switch(sw) => switch_holds_list(sw),
         Source::Fields(_) | Source::Compute(_) | Source::RowPool(_) => false,
     }
+}
+
+/// The most elements one generator puts in a row; one that does not repeat makes one.
+fn longest_of(gen: &Gen) -> i32 {
+    let spec = repeat::parse(&gen.attrs).ok().flatten();
+    spec.map_or(1, |spec| spec.max)
+}
+
+fn longest_case(case: &Case) -> i32 {
+    match sole_part(case).map(|at| &case.parts[at]) {
+        Some(CasePart::Gen(gen)) => longest_of(gen),
+        Some(CasePart::Mix(mix)) => longest_mix(mix),
+        Some(CasePart::Switch(sw)) => longest_switch(sw),
+        Some(CasePart::Text(_)) | None => 1,
+    }
+}
+
+fn longest_mix(mix: &Mix) -> i32 {
+    mix.cases.iter().map(longest_case).max().unwrap_or(1)
+}
+
+fn longest_switch(sw: &Switch) -> i32 {
+    let values = sw.entries.iter().map(|entry| &entry.value);
+    let most = values.chain(&sw.fallback).map(longest_case).max();
+    most.unwrap_or(1)
+}
+
+/// The most elements a row of this sequence's own value holds, whichever branch or case fills it.
+fn longest_own(spec: &SequenceSpec) -> i32 {
+    match &spec.source {
+        Source::Gen(gen) => longest_of(gen),
+        Source::Items(items) => sole_item(items).map_or(1, longest_of),
+        Source::Branches(branches, _) => {
+            let most = branches.iter().map(|branch| longest_of(&branch.gen)).max();
+            most.unwrap_or(1)
+        }
+        Source::Mix(mix) => longest_mix(mix),
+        Source::Switch(sw) => longest_switch(sw),
+        Source::Fields(_) | Source::Compute(_) | Source::RowPool(_) => 1,
+    }
+}
+
+/// Every list the rows hold, by the name they read it under, with the most elements a row of it
+/// can have: a column's own value, its named fields, and the lists of the member a reference took.
+/// In the order they are declared. `pools` has the columns of each pool's members.
+pub fn longest_lists(
+    specs: &[SequenceSpec],
+    pools: &HashMap<&str, &[SequenceSpec]>,
+) -> Vec<(String, i32)> {
+    let mut lists = Vec::new();
+    for spec in specs {
+        if let Some(gen) = spec.gen().filter(|gen| gen.gen_type == "pool") {
+            let members = pools.get(gen.attr_or("value", "").trimmed());
+            for (path, most) in longest_lists(members.copied().unwrap_or_default(), pools) {
+                lists.push((format!("{}.{path}", spec.name), most));
+            }
+            continue;
+        }
+        if spec_holds_list(spec) {
+            lists.push((spec.name.clone(), longest_own(spec)));
+        }
+        for field in named_gens(spec) {
+            if list_separator(&field.gen).is_some() {
+                let name = format!("{}.{}", spec.name, field.name);
+                lists.push((name, longest_of(&field.gen)));
+            }
+        }
+    }
+    lists
 }
 
 #[cfg(test)]

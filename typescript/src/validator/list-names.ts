@@ -63,11 +63,15 @@ export function collectListColumns(
 export class ListNames {
   /** What each pool hands to a reference. */
   public readonly byPool: PoolListFields;
-  private readonly inRows: readonly string[];
+  /** The lists among the columns of the rows — what an `each=` can walk. */
+  public readonly inRows: readonly string[];
+  /** The columns with a list beside other text, which makes it a part of that text. */
+  public readonly inText: readonly string[];
 
   public constructor(env: OpenCloseElementContext | undefined) {
     this.byPool = collectPoolListFields(env);
     this.inRows = rowLists(env, this.byPool);
+    this.inText = env ? [...memberNodes(env)].filter(joinsListWithText).map(nameOf) : [];
   }
 
   /** In the rows, or among the members of `pool` — which see the row's own only when it has one. */
@@ -139,6 +143,25 @@ function choiceHoldsList(choice: OpenCloseElementContext): boolean {
     const tag = elementName(inner.node);
     return (tag === 'mix' || tag === 'switch') && choiceHoldsList(inner.node);
   });
+}
+
+/** Does a `repeat=` stand beside other parts of the value, in the column's body or in a case? */
+function joinsListWithText(column: OpenCloseElementContext): boolean {
+  const tag = elementName(column);
+  if (tag === 'mix' || tag === 'switch') {
+    return contentElements(column.content()).some((child) => {
+      const k = elementKind(child);
+      return k?.kind === 'open' && joinsListWithText(k.node);
+    });
+  }
+  const parts = bodyOf(column).filter((part) => (attrsOf(part)['name'] ?? '').trim() === '');
+  return (
+    (parts.length > 1 && parts.some((part) => (attrsOf(part)['repeat'] ?? '').trim() !== '')) ||
+    parts.some((part) => {
+      const k = elementKind(part);
+      return k?.kind === 'open' && elementName(k.node) !== 'gen' && joinsListWithText(k.node);
+    })
+  );
 }
 
 /** The gens and literals of a body, `<distinct>` looked through. */

@@ -305,8 +305,6 @@ struct Validator {
     pool_records: BTreeMap<String, BTreeSet<String>>,
     /// Per pool, those of its members that draw a member of another pool.
     member_references: BTreeMap<String, BTreeSet<String>>,
-    /// Those of them that produce a list, which is what `each=` may walk.
-    repeating_names: BTreeSet<String>,
     /// Every `<gen>` carrying a `row=`, wherever it sits. A link is checked
     /// once the whole `<env>` has been walked because its members are free to
     /// live in different sequences — the case a per-sequence check misses.
@@ -2017,7 +2015,7 @@ impl Validator {
             }
             let info = RowPoolInfo {
                 fields: self.pool_fields.get(&name).cloned().unwrap_or_default(),
-                list_fields: self.lists.by_pool.get(&name).cloned().unwrap_or_default(),
+                list_fields: self.lists.of_pool(&name),
                 group: is_group_pool_node(child),
             };
             self.row_pools.insert(name, info);
@@ -3734,16 +3732,6 @@ impl Validator {
                     .filter(|f| !f.trimmed().is_empty())
                 {
                     self.declared_names.insert(flag.to_string());
-                }
-                // A malformed repeat is reported by the repeat check, and the list it was
-                // meant to be is still a list: `each=` over it is no second mistake.
-                if !child
-                    .attr_value("repeat")
-                    .unwrap_or("")
-                    .trimmed()
-                    .is_empty()
-                {
-                    self.repeating_names.insert(name.to_string());
                 }
                 continue;
             }
@@ -9119,6 +9107,27 @@ impl Validator {
         }
     }
 
+    /// What to do about a name that holds no list: the reason depends on what the name is.
+    fn not_a_list_hint(&self, name: &str) -> String {
+        for (pool, info) in &self.row_pools {
+            if info.fields.iter().any(|f| format!("{pool}.{f}") == name) {
+                return format!(
+                    "It is a field of a pool. A line walks the pool itself, each=\"{pool}\", and \
+                     prints its fields."
+                );
+            }
+        }
+        if let Some(list) = self.lists.field_of(name) {
+            return format!("The list is in one of its fields: each=\"{list}\".");
+        }
+        if self.lists.in_text(name) {
+            return "Its list stands beside other parts, and together they make one text. Leave the \
+                    <gen> with repeat= alone in its <sequence> or <case>."
+                .to_string();
+        }
+        "Add repeat= to its <gen>, e.g. <gen … repeat=\"1..5\"/>, or drop each=.".to_string()
+    }
+
     /// `each=` on a line or a group: it has to name a list or a pool.
     fn check_each_attr(&mut self, element: &Element, each_name: &str) {
         let each_name = each_name.to_string();
@@ -9143,14 +9152,14 @@ impl Validator {
                 element.at("each"),
             );
         } else if self.declared_names.contains(&each_name)
-            && !self.repeating_names.contains(&each_name)
+            && !self.lists.in_reach(&each_name, None, true)
         {
             // Walking a scalar would emit one line and look like it worked,
             // which is the kind of near-miss that survives review.
             self.error(
                 "TDC207",
                 format!("each=\"{each_name}\" — that sequence holds one value, not a list"),
-                "Add repeat= to its <gen>, e.g. <gen … repeat=\"1..5\"/>, or drop each=.",
+                &self.not_a_list_hint(&each_name),
                 element.at("each"),
             );
         } else {
@@ -9261,12 +9270,17 @@ impl Validator {
                 };
                 if dot.is_some() && (self.declared_names.contains(&root) || is_row_builtin(&root)) {
                     let prefix = format!("{root}.");
-                    let fields: Vec<&str> = self
+                    let mut fields: Vec<&str> = self
                         .declared_fields
                         .iter()
                         .filter(|n| n.starts_with(&prefix) && self.declared_names.contains(*n))
                         .map(|n| &n[prefix.len()..])
                         .collect();
+                    let walked = |place: &&&str| {
+                        let name = format!("{prefix}{place}");
+                        self.line_names.contains(&name)
+                    };
+                    fields.extend(["_item", "_first", "_last"].iter().filter(walked));
                     if fields.is_empty() {
                         self.error(
                             "TDC193",

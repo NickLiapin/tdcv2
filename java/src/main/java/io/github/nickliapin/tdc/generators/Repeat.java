@@ -61,13 +61,7 @@ public final class Repeat {
       String separator,
       String accumulate,
       boolean distinct,
-      double[] lengths) {
-
-    /** The same list with room for {@code most} elements. */
-    public Spec upTo(int most) {
-      return new Spec(min, most, separator, accumulate, distinct, lengths);
-    }
-  }
+      double[] lengths) {}
 
   private Repeat() {}
 

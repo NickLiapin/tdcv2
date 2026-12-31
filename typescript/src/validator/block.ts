@@ -30,6 +30,7 @@ import { checkBlockDataRefs } from './data-refs.js';
 import { checkRowPoolListRefs, type RowPoolInfo } from './row-pool.js';
 import { checkLineConditionalColumns, checkLineEach, eachNames, ownPositions } from './each.js';
 import { checkIfExpression } from './expr-check.js';
+import type { ListNames } from './list-names.js';
 import { childNode, childTagName, reportMisplaced } from './placement.js';
 
 /** What the block checks need from the validator's context, declared structurally. */
@@ -37,7 +38,7 @@ export interface BlockCheckCtx {
   readonly diagnostics: Diagnostic[];
   readonly inject: string;
   readonly declaredSequences: readonly string[];
-  readonly repeatingSequences: readonly string[];
+  readonly lists: ListNames;
   readonly poolFields: ReadonlyMap<string, readonly string[]>;
   readonly poolReferences: readonly string[];
   readonly listSeparators: ReadonlyMap<string, string>;
@@ -116,7 +117,8 @@ function checkItems(
         k.node,
         {
           declared: ctx.declaredSequences,
-          repeating: ctx.repeatingSequences,
+          lists: ctx.lists,
+          rowPools: ctx.rowPools,
           pools: [...ctx.poolFields.keys()],
         },
         ctx.diagnostics,

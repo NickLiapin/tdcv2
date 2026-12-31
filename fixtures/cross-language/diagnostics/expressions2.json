@@ -301,6 +301,83 @@
       "description": "A number is written in 0-9. A digit of another script is a character of a name",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"A\"><gen type=\"formula\" expr=\"V * ٣\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
       "expected": ["error TDC240 1:148"]
+    },
+    {
+      "name": "each-over-every-kind-of-list",
+      "demonstrates": "",
+      "description": "A mix, a switch, a named field and a list of a pool's member are walked as a sequence with repeat= is.",
+      "config": "<tdc><env count=\"2\" seed=\"i\" local=\"en\"><sequence name=\"N\"><gen type=\"increment\"/></sequence><mix name=\"M\" percent=\"50,50\"><case><gen type=\"text\" value=\"p,q\" repeat=\"3\"/></case><case><gen type=\"text\" value=\"r\" repeat=\"1..2\" separator=\" \"/></case></mix><switch name=\"W\" on=\"N\"><case is=\"1\"><gen type=\"number\" value=\"10..99\" repeat=\"2\"/></case><case is=\"2\"><gen type=\"regex\" value=\"a;b,c\"/></case><case is=\"3\"><mix><case><gen type=\"text\" value=\"z\" repeat=\"4\" separator=\"\"/></case></mix></case><default><data></data></default></switch><sequence name=\"R\"><gen name=\"u\" type=\"number\" value=\"1..9\" repeat=\"1..4\"/><gen name=\"v\" type=\"text\" value=\"x,y\" repeat=\"2\" separator=\"/\"/></sequence><pool name=\"Doc\" count=\"3\"><sequence name=\"Name\"><gen type=\"text\" value=\"A,B,C\" order=\"sequential\"/></sequence><sequence name=\"Phone\"><gen type=\"number\" value=\"100..999\" repeat=\"1..3\"/></sequence></pool><sequence name=\"D\"><gen type=\"pool\" value=\"Doc\"/></sequence></env><block><line><data>x</data></line><line each=\"M\"><data>${{M}} ${{M._last}}</data></line><line each=\"W\"><data>${{W}} ${{W._last}}</data></line><line each=\"R.u\"><data>${{R.u}} ${{R.u._last}}</data></line><line each=\"R.v\"><data>${{R.v}} ${{R.v._last}}</data></line><line each=\"D.Phone\"><data>${{D.Phone}} ${{D.Phone._last}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "each-over-a-list-inside-a-text",
+      "demonstrates": "TDC207",
+      "description": "The list stands beside another part, so the value is one text. It was cut into pieces of that text.",
+      "config": "<tdc><env count=\"2\" seed=\"i\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"x\"/><gen type=\"number\" value=\"1..9\" repeat=\"3\"/></sequence></env><block><line><data>x</data></line><line each=\"A\"><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC207 1:194"]
+    },
+    {
+      "name": "each-over-a-list-inside-the-text-of-a-case",
+      "demonstrates": "TDC207",
+      "description": "The same in a <case>.",
+      "config": "<tdc><env count=\"2\" seed=\"i\" local=\"en\"><mix name=\"M\"><case><data>No. </data><gen type=\"number\" value=\"1..9\" repeat=\"3\"/></case></mix></env><block><line><data>x</data></line><line each=\"M\"><data>${{M}}</data></line></block></tdc>",
+      "expected": ["error TDC207 1:186"]
+    },
+    {
+      "name": "each-over-a-sequence-whose-field-holds-the-list",
+      "demonstrates": "TDC207",
+      "description": "The list is R.u. The line printed nothing, and nothing said why.",
+      "config": "<tdc><env count=\"2\" seed=\"i\" local=\"en\"><sequence name=\"R\"><gen name=\"u\" type=\"number\" value=\"1..9\" repeat=\"1..4\"/></sequence></env><block><line><data>x</data></line><line each=\"R\"><data>${{R.u}}</data></line></block></tdc>",
+      "expected": ["error TDC207 1:178"]
+    },
+    {
+      "name": "each-over-a-sequence-with-two-list-fields",
+      "demonstrates": "TDC207",
+      "description": "The reason names the first of the two in the order they are written, not by the alphabet.",
+      "config": "<tdc><env count=\"1\"><sequence name=\"R\"><gen name=\"z\" type=\"number\" value=\"1..9\" repeat=\"2\"/><gen name=\"a\" type=\"number\" value=\"1..9\" repeat=\"2\"/></sequence></env><block><line each=\"R\"><data>x</data></line></block></tdc>",
+      "expected": ["warning TDC309 1:6", "error TDC207 1:181"]
+    },
+    {
+      "name": "each-over-a-reference-whose-member-holds-the-list",
+      "demonstrates": "TDC207",
+      "description": "The list is D.Phone.",
+      "config": "<tdc><env count=\"2\" seed=\"i\" local=\"en\"><pool name=\"Doc\" count=\"3\"><sequence name=\"Name\"><gen type=\"text\" value=\"A,B,C\" order=\"sequential\"/></sequence><sequence name=\"Phone\"><gen type=\"number\" value=\"100..999\" repeat=\"1..3\"/></sequence></pool><sequence name=\"D\"><gen type=\"pool\" value=\"Doc\"/></sequence></env><block><line><data>x</data></line><line each=\"D\"><data>${{D.Name}}</data></line></block></tdc>",
+      "expected": ["error TDC207 1:355"]
+    },
+    {
+      "name": "each-over-a-reference-whose-member-holds-two-lists",
+      "demonstrates": "TDC207",
+      "description": "The same with two lists on the member, named in the order the pool declares them.",
+      "config": "<tdc><env count=\"1\" local=\"en\"><pool name=\"Doctors\" count=\"2\"><sequence name=\"Zone\"><gen type=\"text\" value=\"n,s\" repeat=\"2\"/></sequence><sequence name=\"Area\"><gen type=\"text\" value=\"e,w\" repeat=\"2\"/></sequence></pool><sequence name=\"D\"><gen type=\"pool\" value=\"Doctors\"/></sequence></env><block><line each=\"D\"><data>x</data></line></block></tdc>",
+      "expected": ["warning TDC309 1:6", "error TDC207 1:306"]
+    },
+    {
+      "name": "each-over-a-field-of-a-row-pool",
+      "demonstrates": "TDC207",
+      "description": "The pool is what a line walks.",
+      "config": "<tdc><env count=\"2\" seed=\"i\" local=\"en\"><pool name=\"Q\" per=\"row\" count=\"1..3\"><sequence name=\"q\"><gen type=\"number\" value=\"1..9\"/></sequence></pool></env><block><line><data>x</data></line><line each=\"Q.q\"><data>${{Q.q}}</data></line></block></tdc>",
+      "expected": ["error TDC207 1:200"]
+    },
+    {
+      "name": "each-over-a-field-that-holds-one-value",
+      "demonstrates": "TDC207",
+      "description": "A field without repeat=.",
+      "config": "<tdc><env count=\"2\" seed=\"i\" local=\"en\"><sequence name=\"R\"><gen name=\"u\" type=\"number\" value=\"1..9\"/></sequence></env><block><line><data>x</data></line><line each=\"R.u\"><data>${{R.u}}</data></line></block></tdc>",
+      "expected": ["error TDC207 1:164"]
+    },
+    {
+      "name": "each-over-a-mix-of-single-values",
+      "demonstrates": "TDC207",
+      "description": "No case makes a list.",
+      "config": "<tdc><env count=\"2\" seed=\"i\" local=\"en\"><mix name=\"M\"><case><data>a</data></case><case><gen type=\"text\" value=\"b,c\"/></case></mix></env><block><line><data>x</data></line><line each=\"M\"><data>${{M}}</data></line></block></tdc>",
+      "expected": ["error TDC207 1:182"]
+    },
+    {
+      "name": "a-misspelt-position-of-a-walked-list",
+      "demonstrates": "TDC193",
+      "description": "The line knows the positions of the list it walks, and the nearest of them is named.",
+      "config": "<tdc><env count=\"2\" seed=\"i\"><sequence name=\"L\"><gen type=\"number\" value=\"1..9\" repeat=\"2\"/></sequence></env><block><line each=\"L\"><data>${{L._lst}}</data></line></block></tdc>",
+      "expected": ["error TDC193 1:131"]
     }
   ]
 }

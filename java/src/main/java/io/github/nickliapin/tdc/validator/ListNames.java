@@ -64,7 +64,7 @@ final class ListNames {
   }
 
   /** The lists among the columns of the rows, under the names the rows read them by. */
-  private static List<String> ofRows(
+  static List<String> ofRows(
       TDCParser.OpenCloseElementContext env, Map<String, List<String>> byPool) {
     List<String> lists = new ArrayList<>();
     for (TDCParser.OpenCloseElementContext column : Validator.memberNodes(env)) {
@@ -170,6 +170,46 @@ final class ListNames {
   private static boolean isChoice(TDCParser.OpenCloseElementContext node) {
     String tag = node.name.getText();
     return "mix".equals(tag) || "switch".equals(tag);
+  }
+
+  /** The columns of the rows with a list beside other text, which makes it a part of that text. */
+  static List<String> inText(TDCParser.OpenCloseElementContext env) {
+    List<String> names = new ArrayList<>();
+    for (TDCParser.OpenCloseElementContext column : Validator.memberNodes(env)) {
+      if (joinsListWithText(column)) {
+        names.add(nameOf(column));
+      }
+    }
+    return names;
+  }
+
+  /**
+   * Does a {@code repeat=} stand beside other parts of the value, in the column's body or in a case?
+   */
+  private static boolean joinsListWithText(TDCParser.OpenCloseElementContext column) {
+    if (isChoice(column)) {
+      for (TDCParser.ElementContext child : column.content().element()) {
+        if (child.openCloseElement() != null && joinsListWithText(child.openCloseElement())) {
+          return true;
+        }
+      }
+      return false;
+    }
+    int parts = 0;
+    boolean ownRepeats = false;
+    for (TDCParser.ElementContext part : bodyOf(column)) {
+      Map<String, String> attrs = attributesOf(part);
+      if (!Whitespace.trim(attrs.getOrDefault("name", "")).isEmpty()) {
+        continue;
+      }
+      parts++;
+      ownRepeats |= repeats(attrs);
+      TDCParser.OpenCloseElementContext inner = part.openCloseElement();
+      if (inner != null && isChoice(inner) && joinsListWithText(inner)) {
+        return true;
+      }
+    }
+    return ownRepeats && parts > 1;
   }
 
   /** The gens and literals of a body, {@code <distinct>} looked through. */

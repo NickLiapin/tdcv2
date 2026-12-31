@@ -4,8 +4,8 @@ Shared by the in-memory and the streaming engine, which used to carry a copy eac
 asked a ``<data if=…>`` once per ROW, so a condition naming the element — ``_item``, or the list
 itself — saw the row instead; the reference asks it once per element, with the element in scope.
 
-The walked name is a list (a ``repeat=`` sequence), a pool, or a per-row pool — which walks THIS
-row's members. A list element overlays the name itself; a pool record overlays every field as
+The walked name is a list (see ``sequence/list_items.py``), a pool, or a per-row pool — which walks
+THIS row's members. A list element overlays the name itself; a pool record overlays every field as
 ``Pool.field``, nested records included (``Doctors.dept.name``), since the pool table publishes
 them under those paths. The line's own
 ``if=`` is asked of each element too, and the positions — ``Pool._item``, ``Pool._first``,
@@ -15,43 +15,29 @@ is what a JSON array needs to know before its comma, whatever the filter dropped
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
-from typing import NamedTuple
+from collections.abc import Callable
 
 from ..expr import as_condition
 from ..expr.evaluate import Lists
 from ..format import interpolate
 from ..generators import repeat as repeat_gen
 from ..lib.text import trim
-from ..model.config import Group, SequenceSpec
+from ..model.config import Config, Group
+from ..sequence.list_items import longest_lists
 from .row_pool import RowPoolAccess
 
 #: One printed element: its names with their text, and the elements of those that are lists.
 Overlay = tuple["dict[str, str]", "dict[str, Callable[[], list[str]]]"]
 
 
-class EachList(NamedTuple):
-    """What a line needs to know to walk a list and number its elements."""
-
-    separator: str
-    #: The most elements a row can hold — the room its keys take in a row's block.
-    max: int
-
-
-def each_lists(sequences: Iterable[SequenceSpec]) -> dict[str, EachList]:
-    """The repeating sequences, by name. A name that is not here is not a list.
-
-    A sequence repeats through its one generator or through the ``<gen if=…>`` branches it has.
-    Branches may disagree about how many they repeat, and the largest is what a lane has to fit;
-    the separator is the first one a branch declares — the validator checks that they agree.
-    """
-    out: dict[str, EachList] = {}
-    for spec in sequences:
-        gens = [spec.gen] if spec.gen is not None else [b.gen for b in spec.branches or []]
-        repeats = [r for r in (repeat_gen.parse(gen.attrs) for gen in gens) if r is not None]
-        if repeats and spec.name:
-            out[spec.name] = EachList(repeats[0].separator, max(r.max for r in repeats))
-    return out
+def each_lists(config: Config) -> dict[str, int]:
+    """Every list in the rows, by name, with the most elements a row of it can hold — the room its
+    keys take in a row's block. A name that is not here is not a list."""
+    pools = {pool.name: pool.sequences for pool in config.pools}
+    for spec in config.sequences:
+        if spec.row_pool is not None:
+            pools[spec.row_pool.name] = spec.row_pool.sequences
+    return longest_lists(config.sequences, pools)
 
 
 def render(
@@ -160,17 +146,15 @@ def _overlays(
             }
             candidates.append((overlay, own))
     else:
-        spec = each_info.get(name)
-        separator = repeat_gen.DEFAULT_SEPARATOR if spec is None else spec.separator
-        elements = repeat_gen.split(value(name) or "", separator)
-        # Lanes: two repeating sequences write into the same child table, so each gets its own
-        # slice of every card's key block rather than sharing one counter.
+        elements = (None if lists is None else lists(name)) or []
+        # Lanes: two lists write into the same child table, so each gets its own slice of every
+        # card's key block rather than sharing one counter.
         lane = 0
         stride = 0
-        for other, info in each_info.items():
+        for other, most in each_info.items():
             if other == name:
                 lane = stride
-            stride += info.max
+            stride += most
         if stride == 0:
             stride = len(elements)
         for k, element in enumerate(elements):

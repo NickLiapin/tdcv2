@@ -287,7 +287,7 @@ tiene dónde ir.
 | `TDC203` | `flag` en un `<mix>` anidado                             | Solo una mezcla con nombre a nivel `<env>` lleva la columna-respuesta     |
 | `TDC204` | `repeat` en un generador cuyo valor depende del número de fila: `increment`, `decrement`, `timeseries`, `pattern` | El mensaje nombra el tipo. En `running`, `stat`, `formula` y `pool`, `repeat` es un atributo desconocido, `TDC015` |
 | `TDC206` | `each=""` no nombra ninguna secuencia                    | Nombre la lista a recorrer                                                |
-| `TDC207` | `each` nombra una secuencia de un solo valor             | Tiene que ser una lista — agregue `repeat` en el origen                   |
+| `TDC207` | `each` nombra una columna que no es una lista            | Nombre la lista misma, como dice la pista, o agregue `repeat` en el origen |
 | `TDC209` | Un `<data>` con nombre dentro de una línea con `each=` o de un `<group>` | Esa línea produce varias filas, o ninguna, y el nombre de columna queda ambiguo |
 | `TDC211` | `weight` en un generador que no es `file`                | Los pesos vienen de una columna del CSV                                   |
 | `TDC212` | `weight` sin `column`                                    | Los pesos viven en una segunda columna, que hay que nombrar               |

@@ -5,10 +5,10 @@ import io.github.nickliapin.tdc.expr.Evaluate;
 import io.github.nickliapin.tdc.format.Interpolate;
 import io.github.nickliapin.tdc.generators.Repeat;
 import io.github.nickliapin.tdc.model.Config;
+import io.github.nickliapin.tdc.sequence.ListItems;
 import io.github.nickliapin.tdc.sequence.Pool;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -21,7 +21,7 @@ import java.util.Map;
  * _item}, or the list itself — saw the row instead; the reference asks it once per element, with
  * the element in scope.
  *
- * <p>The walked name is a list (a {@code repeat=} sequence) or a pool. A list element overlays the
+ * <p>The walked name is a list (see {@link ListItems}) or a pool. A list element overlays the
  * name itself; a pool record overlays every field as {@code Pool.field}, nested records included
  * ({@code Doctors.dept.name}), since the pool table publishes them under those paths. The {@code
  * if=} is asked of each element too, and the positions — {@code Pool._item}, {@code Pool._first},
@@ -54,33 +54,20 @@ final class Each {
   }
 
   /**
-   * The lists an {@code each} may walk, by name, in the order their keys are laid out.
-   *
-   * <p>A name that is not here is not a list. A sequence chosen by {@code if=} is one when any of
-   * its branches repeats: the separator is the first such branch's, and the room its keys take is
-   * the longest branch's, whichever branch a row goes to.
+   * Every list in the rows, by name, with the most elements a row of it can hold — the room its keys
+   * take in a row's block. A name that is not here is not a list.
    */
-  static Map<String, Repeat.Spec> lists(Config config) {
-    Map<String, Repeat.Spec> out = new LinkedHashMap<>();
+  static Map<String, Integer> lists(Config config) {
+    Map<String, List<Config.SequenceSpec>> pools = new HashMap<>();
+    for (Config.PoolSpec pool : config.pools()) {
+      pools.put(pool.name(), pool.sequences());
+    }
     for (Config.SequenceSpec spec : config.sequences()) {
-      Repeat.Spec repeat = null;
-      if (spec.gen() != null) {
-        repeat = Repeat.parse(spec.gen().attrs());
-      } else if (spec.branches() != null) {
-        for (Config.Branch branch : spec.branches()) {
-          Repeat.Spec of = Repeat.parse(branch.gen().attrs());
-          if (of != null && repeat == null) {
-            repeat = of;
-          } else if (of != null && of.max() > repeat.max()) {
-            repeat = repeat.upTo(of.max());
-          }
-        }
-      }
-      if (repeat != null) {
-        out.put(spec.name(), repeat);
+      if (spec.isRowPool()) {
+        pools.put(spec.rowPool().name(), spec.rowPool().sequences());
       }
     }
-    return out;
+    return ListItems.longestLists(config.sequences(), pools);
   }
 
   /** The output lines of one {@code each} line on one row, each with its newline attached. */
@@ -89,7 +76,7 @@ final class Each {
       String name,
       int row,
       String inject,
-      Map<String, Repeat.Spec> eachInfo,
+      Map<String, Integer> eachInfo,
       Pools pools,
       Interpolate.Lookup base) {
     List<String> out = new ArrayList<>();
@@ -112,7 +99,7 @@ final class Each {
       Config.Line group,
       int row,
       String inject,
-      Map<String, Repeat.Spec> eachInfo,
+      Map<String, Integer> eachInfo,
       Pools pools,
       Interpolate.Lookup base) {
     String name = group.each() == null ? "" : Whitespace.trim(group.each());
@@ -137,7 +124,7 @@ final class Each {
       Config.Line item,
       int row,
       String inject,
-      Map<String, Repeat.Spec> eachInfo,
+      Map<String, Integer> eachInfo,
       Pools pools,
       Interpolate.Lookup view) {
     if (item.isGroup()) {
@@ -185,7 +172,7 @@ final class Each {
       String name,
       String keep,
       int row,
-      Map<String, Repeat.Spec> eachInfo,
+      Map<String, Integer> eachInfo,
       Pools pools,
       Interpolate.Lookup base) {
     List<Overlay> candidates = new ArrayList<>();
@@ -204,21 +191,19 @@ final class Each {
         candidates.add(new Overlay(overlay, table, m));
       }
     } else {
-      Repeat.Spec spec = eachInfo.get(name);
-      String cell = base.value(name);
-      List<String> elements =
-          Repeat.split(
-              cell == null ? "" : cell,
-              spec == null ? Repeat.DEFAULT_SEPARATOR : spec.separator());
-      // Lanes: two repeating sequences write into the same child table, so each gets its own
-      // slice of every card's key block rather than sharing one counter.
+      List<String> elements = base.items(name);
+      if (elements == null) {
+        elements = List.of();
+      }
+      // Lanes: two lists write into the same child table, so each gets its own slice of every
+      // card's key block rather than sharing one counter.
       int lane = 0;
       int stride = 0;
-      for (Map.Entry<String, Repeat.Spec> entry : eachInfo.entrySet()) {
+      for (Map.Entry<String, Integer> entry : eachInfo.entrySet()) {
         if (entry.getKey().equals(name)) {
           lane = stride;
         }
-        stride += entry.getValue().max();
+        stride += entry.getValue();
       }
       if (stride == 0) {
         stride = elements.size();

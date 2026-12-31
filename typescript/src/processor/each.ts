@@ -15,14 +15,9 @@
  * Spec: docs/specs/2026-07-19-each-repeating-a-line-per-list-element.md
  */
 
-import type { PoolTables } from '../sequence/pool.js';
-import { DEFAULT_SEPARATOR, parseRepeat, splitCell } from '../sequence/repeat.js';
-import {
-  sequenceValueAt,
-  type Sequence,
-  type SequenceRegistry,
-  type SequenceSpec,
-} from '../sequence/index.js';
+import type { PoolSpec, PoolTables } from '../sequence/pool.js';
+import { longestLists } from '../sequence/list-items.js';
+import type { Sequence, SequenceRegistry, SequenceSpec } from '../sequence/index.js';
 
 /** 1-based position of the element within its card. */
 export const ITEM_INDEX = '_item';
@@ -95,9 +90,8 @@ export function elementRegistry(
   };
 }
 
-/** What a line needs to know to walk a list and number its elements. */
+/** Where a list's keys stand among those of a card. */
 export interface EachInfo {
-  readonly separator: string;
   /** Where this list's lane starts inside a card's key block. */
   readonly lane: number;
   /** Keys per card, across ALL lists — so two lists never overlap. */
@@ -105,62 +99,25 @@ export interface EachInfo {
 }
 
 /**
- * Index the repeating sequences by name, once per render.
+ * A lane of keys for every list in the rows, once per render.
  *
- * Only sequences whose generator declares `repeat` appear: a name absent from
- * this map is not a list, which is what the validator reports as TDC207.
+ * The lists stand in the order they are declared, and each gets a lane as long as its longest row:
+ * branches and cases may disagree about how many they repeat, and a lane has to fit whichever a row
+ * happens to take. A name absent from this map is not a list, which the validator reports as TDC207.
  */
-/**
- * The list a sequence produces, whether it has ONE generator or several branches.
- *
- * Reading only `spec.gen` was the whole of the defect: a conditional sequence
- * keeps its generators in `spec.conditional`, so the moment a repeating gen was
- * put inside `<gen if="…">` the sequence stopped being a list as far as `each=`
- * was concerned. It still PRODUCED one — the branch joined its values with the
- * separator as always — so `each=` printed `1;4;5` on one line instead of three
- * lines, with no refusal and no warning. `<mix>` in the same position refuses
- * outright (TDC207); the conditional said nothing.
- *
- * It matters more than it looks. "How many children does this parent have"
- * is the first thing anyone writing one-to-many data wants to make DEPEND on the
- * parent — twenty orders for a premium customer, one for everybody else — and a
- * conditional is exactly how that is written.
- *
- * Branches may disagree about how many they repeat; the lane layout reserves the
- * LARGEST, because a lane has to fit whichever branch a row happens to take. The
- * separator comes from the first branch that declares one — they are checked for
- * agreement by the validator, not guessed at here.
- */
-function repeatOfSequence(spec: SequenceSpec): { separator: string; max: number } | undefined {
-  if (spec.gen) return parseRepeat(spec.gen.attrs);
-  const branches = spec.conditional;
-  if (!branches || branches.length === 0) return undefined;
-  let separator: string | undefined;
-  let max = 0;
-  for (const branch of branches) {
-    const repeat = parseRepeat(branch.gen.attrs);
-    if (!repeat) continue;
-    separator ??= repeat.separator;
-    max = Math.max(max, repeat.max);
-  }
-  return separator === undefined ? undefined : { separator, max };
-}
-
-export function buildEachInfo(specs: readonly SequenceSpec[]): Map<string, EachInfo> {
-  // First pass: collect the lists and lay out their lanes in declaration order.
-  const found: { name: string; separator: string; max: number }[] = [];
-  for (const spec of specs) {
-    const repeat = repeatOfSequence(spec);
-    if (!repeat) continue;
-    found.push({ name: spec.name, separator: repeat.separator, max: repeat.max });
-  }
-
-  const stride = found.reduce((sum, f) => sum + f.max, 0);
+export function buildEachInfo(
+  specs: readonly SequenceSpec[],
+  pools: readonly PoolSpec[],
+): Map<string, EachInfo> {
+  const members = new Map(pools.map((pool) => [pool.name, pool.specs]));
+  for (const spec of specs) if (spec.rowPool) members.set(spec.name, spec.rowPool.specs);
+  const lists = longestLists(specs, members);
+  const stride = lists.reduce((sum, [, most]) => sum + most, 0);
   const out = new Map<string, EachInfo>();
   let lane = 0;
-  for (const f of found) {
-    out.set(f.name, { separator: f.separator, lane, stride });
-    lane += f.max;
+  for (const [name, most] of lists) {
+    out.set(name, { lane, stride });
+    lane += most;
   }
   return out;
 }
@@ -168,7 +125,7 @@ export function buildEachInfo(specs: readonly SequenceSpec[]): Map<string, EachI
 /**
  * The registries one `each` line renders with — one per line it PRINTS.
  *
- * The walked name is a list (a `repeat=` sequence) or a pool. A list element overlays the name
+ * The walked name is a list (see `list-items.ts`) or a pool. A list element overlays the name
  * itself; a pool record overlays every one of its fields as `Pool.field`, nested records
  * included (`Doctors.dept.name`), since the pool table publishes them under those paths.
  *
@@ -211,8 +168,7 @@ export function eachRegistries(
     const info = eachInfo?.get(name);
     // An unknown name walks nothing rather than throwing — the validator reports
     // it as TDC206 before generation ever starts.
-    const cell = source ? sequenceValueAt(source, iteration) : undefined;
-    const elements = splitCell(cell, info?.separator ?? DEFAULT_SEPARATOR);
+    const elements = source?.items?.(iteration) ?? [];
     for (let k = 0; k < elements.length; k++) {
       candidates.push(
         elementRegistry(

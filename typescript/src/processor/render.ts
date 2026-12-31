@@ -309,7 +309,7 @@ interface RenderContext {
   readonly source?: string | undefined;
   /** Loaded data packs; addresses resolve as template values. */
   readonly packs?: PackRegistry | undefined;
-  /** Repeating sequences by name, so `<line each=…>` knows how to walk them. */
+  /** The lists of the rows by name, so `<line each=…>` knows how to walk them. */
   readonly eachInfo?: ReadonlyMap<string, EachInfo> | undefined;
   /** The pools, so `<line each="Pool">` can print every record of one. */
   readonly pools?: PoolTables | undefined;
@@ -593,7 +593,8 @@ export function prepareRender(
   // consumes the prng via in-line generators) so child sequences see
   // the right parent values and the consumption order is stable.
   const sequenceSpecs = sequenceSpecsOf(envEl);
-  const eachInfo = buildEachInfo(sequenceSpecs);
+  const poolSpecs = extractPoolSpecs(envEl);
+  const eachInfo = buildEachInfo(sequenceSpecs, poolSpecs);
   const envUniqGroups = extractEnvUniqGroups(envEl);
   const envDistinctGroups = extractEnvDistinctGroups(envEl);
   const packOptions = {
@@ -603,14 +604,7 @@ export function prepareRender(
   };
   // Pools are computed BEFORE anything else, off a derived seed, so a run that
   // gains a pool keeps every other column exactly where it was.
-  const pools = buildPoolTables(
-    extractPoolSpecs(envEl),
-    env.seed,
-    env.locale,
-    now,
-    packOptions,
-    sequenceSpecs,
-  );
+  const pools = buildPoolTables(poolSpecs, env.seed, env.locale, now, packOptions, sequenceSpecs);
   const buildOptions = {
     ...packOptions,
     ...(options.uniqPlan !== undefined ? { uniqPlan: options.uniqPlan } : {}),

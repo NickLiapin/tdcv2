@@ -685,8 +685,14 @@ public final class Validator {
   private Long countOverride;
   /** Every sequence name the config declares — what an interpolation may refer to. */
   private final Set<String> declaredNames = new LinkedHashSet<>();
-  /** Those of them that produce a list, which is what each= may walk. */
-  private final Set<String> repeatingNames = new LinkedHashSet<>();
+  /**
+   * The lists among the columns of the rows, which is what each= may walk, in the order they are
+   * declared.
+   */
+  private List<String> listsInRows = List.of();
+
+  /** The columns with a list beside other text, which makes it a part of that text. */
+  private List<String> listsInText = List.of();
 
   /**
    * Every {@code <gen>} carrying a {@code row=}. A link is checked once the
@@ -1811,6 +1817,8 @@ public final class Validator {
     collectPoolFieldValues(env);
     collectPoolReferences(env);
     Map<String, List<String>> poolLists = ListNames.inPools(env);
+    listsInRows = ListNames.ofRows(env, poolLists);
+    listsInText = ListNames.inText(env);
     collectRowPools(env, poolLists);
     collectListColumns(env, poolLists);
     ordering = new Ordering(env, locale);
@@ -2226,8 +2234,6 @@ public final class Validator {
               "it draws a whole member from a <pool> rather than a column of its own, so there is nothing to draw without replacement \u2014 put uniq= on a <sequence> inside the <pool> to make the members distinct");
         }
       }
-      // Which of its fields repeat — what each= may walk.
-      collectFieldNames(open, name);
       String flag = attrs.get("flag");
       if (flag != null && !Whitespace.trim(flag).isEmpty()) {
         // A <mix>'s flag is a sequence in its own right, as in the reference: parent=, of= and
@@ -4402,29 +4408,6 @@ public final class Validator {
       Set<String> knownFields = new LinkedHashSet<>(declaredNames);
       knownFields.addAll(Checks.ROW_BUILTINS);
       new ComputeCheck(diagnostics).check(open, knownFields);
-    }
-  }
-
-  /**
-   * Record whether a declaration's {@code <gen>} repeats — the only kind {@code each=} can walk —
-   * wherever in the body it sits, in either punctuation. Its names are declared where the reference
-   * declares them: fields and flags as each {@code <gen>} is checked, constants and the name after.
-   */
-  private void collectFieldNames(TDCParser.OpenCloseElementContext element, String name) {
-    for (TDCParser.ElementContext child : element.content().element()) {
-      GenNode gen = genNodeOf(child);
-      if (gen != null) {
-        // Written is enough, as the reference has it: a malformed repeat= is reported for its
-        // value (TDC195), and an each= over the column is not refused on top of that.
-        if (!Whitespace.trim(attributes(gen.attrs()).getOrDefault("repeat", "")).isEmpty()) {
-          repeatingNames.add(name);
-        }
-        continue;
-      }
-      TDCParser.OpenCloseElementContext inner = child.openCloseElement();
-      if (inner != null && "distinct".equals(inner.name.getText())) {
-        collectFieldNames(inner, name);
-      }
     }
   }
 
@@ -8956,6 +8939,28 @@ public final class Validator {
    * placed here would produce a value nothing else could reference, and a construct like a
    * switch would be building a column in the middle of a layout.
    */
+  /** What to do about a name that holds no list: the reason depends on what the name is. */
+  private String notAListHint(String name) {
+    for (Map.Entry<String, RowPoolInfo> pool : rowPools.entrySet()) {
+      for (String field : pool.getValue().fields()) {
+        if ((pool.getKey() + "." + field).equals(name)) {
+          return "It is a field of a pool. A line walks the pool itself, each=\"" + pool.getKey()
+              + "\", and prints its fields.";
+        }
+      }
+    }
+    for (String field : listsInRows) {
+      if (field.startsWith(name + ".")) {
+        return "The list is in one of its fields: each=\"" + field + "\".";
+      }
+    }
+    if (listsInText.contains(name)) {
+      return "Its list stands beside other parts, and together they make one text. Leave the "
+          + "<gen> with repeat= alone in its <sequence> or <case>.";
+    }
+    return "Add repeat= to its <gen>, e.g. <gen … repeat=\"1..5\"/>, or drop each=.";
+  }
+
   /** {@code each=} on a line or a group: it has to name a list or a pool. */
   private void checkEachAttr(TDCParser.OpenCloseElementContext element, String eachName) {
     int[] eachAt = at(element, "each");
@@ -8971,12 +8976,11 @@ public final class Validator {
           "The name must match a repeating <sequence name=\"…\"> declared in <env>, or a "
               + "<pool name=\"…\">.",
           eachAt[0], eachAt[1]);
-    } else if (declaredNames.contains(eachName) && !repeatingNames.contains(eachName)) {
+    } else if (declaredNames.contains(eachName) && !listsInRows.contains(eachName)) {
       // Walking a scalar would emit one line and look like it worked, which is the kind of
       // near-miss that survives review.
       error("TDC207", "each=\"" + eachName + "\" — that sequence holds one value, not a list",
-          "Add repeat= to its <gen>, e.g. <gen … repeat=\"1..5\"/>, or drop each=.",
-          eachAt[0], eachAt[1]);
+          notAListHint(eachName), eachAt[0], eachAt[1]);
     } else {
       // A typed column is collected once per record, and an each= line emits several — a
       // list's elements or a pool's records alike. The two cannot both be true, so the column
@@ -9225,6 +9229,11 @@ public final class Validator {
           for (String declared : declaredNames) {
             if (declared.startsWith(prefix)) {
               fields.add(declared.substring(prefix.length()));
+            }
+          }
+          for (String position : positionNames(root)) {
+            if (lineNames.contains(position)) {
+              fields.add(position.substring(prefix.length()));
             }
           }
           if (fields.isEmpty()) {

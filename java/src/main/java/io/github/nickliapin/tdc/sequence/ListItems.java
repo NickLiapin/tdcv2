@@ -1,8 +1,11 @@
 package io.github.nickliapin.tdc.sequence;
 
+import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.generators.Repeat;
 import io.github.nickliapin.tdc.model.Config;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * A list column's elements, beside its joined text.
@@ -120,5 +123,84 @@ public final class ListItems {
       return mixHoldsList(spec.mix());
     }
     return spec.isSwitch() && switchHoldsList(spec.switchSpec());
+  }
+
+  /** The most elements one generator puts in a row; one that does not repeat makes one. */
+  private static int longestOf(Config.Gen gen) {
+    Repeat.Spec repeat = Repeat.parse(gen.attrs());
+    return repeat == null ? 1 : repeat.max();
+  }
+
+  private static int longestCase(Config.Case body) {
+    for (Config.CasePart part : body.parts()) {
+      if (!isSolePart(body, part)) {
+        continue;
+      }
+      if (part.gen() != null) {
+        return longestOf(part.gen());
+      }
+      return part.mix() != null ? longestMix(part.mix()) : longestSwitch(part.switchSpec());
+    }
+    return 1;
+  }
+
+  private static int longestMix(Config.Mix mix) {
+    return mix.cases().stream().mapToInt(ListItems::longestCase).max().orElse(1);
+  }
+
+  private static int longestSwitch(Config.Switch sw) {
+    int most = sw.fallback() == null ? 1 : longestCase(sw.fallback());
+    for (Config.SwitchEntry entry : sw.entries()) {
+      most = Math.max(most, longestCase(entry.value()));
+    }
+    return most;
+  }
+
+  /**
+   * The most elements a row of this sequence's own value holds, whichever branch or case fills it.
+   */
+  private static int longestOwn(Config.SequenceSpec spec) {
+    if (spec.gen() != null) {
+      return longestOf(spec.gen());
+    }
+    if (spec.isComposed()) {
+      return longestOf(soleItem(spec.items()));
+    }
+    if (spec.isConditional()) {
+      return spec.branches().stream().mapToInt(branch -> longestOf(branch.gen())).max().orElse(1);
+    }
+    return spec.isMix() ? longestMix(spec.mix()) : longestSwitch(spec.switchSpec());
+  }
+
+  /**
+   * Every list the rows hold, by the name they read it under, with the most elements a row of it
+   * can have: a column's own value, its named fields, and the lists of the member a reference took.
+   * In the order they are declared.
+   *
+   * @param pools the columns of each pool's members, by the pool's name.
+   */
+  public static Map<String, Integer> longestLists(
+      List<Config.SequenceSpec> specs, Map<String, List<Config.SequenceSpec>> pools) {
+    Map<String, Integer> lists = new LinkedHashMap<>();
+    for (Config.SequenceSpec spec : specs) {
+      if (spec.isRowPool()) {
+        continue;
+      }
+      if (spec.gen() != null && "pool".equals(spec.gen().type())) {
+        String pool = Whitespace.trim(spec.gen().attr("value", ""));
+        longestLists(pools.getOrDefault(pool, List.of()), pools)
+            .forEach((path, most) -> lists.put(spec.name() + "." + path, most));
+        continue;
+      }
+      if (specHoldsList(spec)) {
+        lists.put(spec.name(), longestOwn(spec));
+      }
+      for (Config.Field field : Composed.fields(spec)) {
+        if (separator(field.gen()) != null) {
+          lists.put(spec.name() + "." + field.name(), longestOf(field.gen()));
+        }
+      }
+    }
+    return lists;
   }
 }

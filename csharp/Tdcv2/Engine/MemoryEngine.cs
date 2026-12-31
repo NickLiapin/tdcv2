@@ -256,7 +256,7 @@ public static class MemoryEngine
         Progress? onProgress = null)
     {
         Fixtures fx = config.Fixtures;
-        var eachInfo = new EachSources(Each.Lists(config.Sequences), pools);
+        var eachInfo = new EachSources(Each.Lists(config), pools);
         var result = new StringBuilder();
         RunColumns shown = config.Count > 0 ? columns : NoRows.Cells(columns.Keys);
 
@@ -4591,9 +4591,9 @@ public static class MemoryEngine
         }
     }
 
-    /// <summary>What an <c>each=</c> line can walk: the repeating sequences, and the pools.</summary>
+    /// <summary>What an <c>each=</c> line can walk: the lists of the rows, and the pools.</summary>
     private sealed record EachSources(
-        IReadOnlyDictionary<string, Repeat.Spec> Info, IReadOnlyDictionary<string, PoolTable> Pools);
+        IReadOnlyList<(string Name, int Most)> Info, IReadOnlyDictionary<string, PoolTable> Pools);
 
     /// <summary>
     /// One line — or, with <c>each="NAME"</c>, one line per element of that list or pool record.

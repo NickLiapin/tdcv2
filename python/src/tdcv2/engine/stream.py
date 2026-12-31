@@ -453,7 +453,7 @@ class StreamEngine:
         if stop is None:
             stop = self.count
         fx = self.config.fixtures
-        each_info = each.each_lists(self.config.sequences)
+        each_info = each.each_lists(self.config)
         self.http.restrict(start, stop)
 
         parts: list[str] = []

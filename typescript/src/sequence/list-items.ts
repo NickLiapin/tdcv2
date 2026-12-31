@@ -16,6 +16,7 @@
  * elements here, as it always was in a printed list.
  */
 
+import { fieldGens } from './composed.js';
 import { parseRepeat, splitCell } from './repeat.js';
 import {
   sequenceValueAt,
@@ -100,3 +101,60 @@ export function specHoldsList(spec: SequenceSpec): boolean {
   if (spec.mixSpec) return mixHoldsList(spec.mixSpec);
   return spec.switchSpec !== undefined && switchHoldsList(spec.switchSpec);
 }
+
+/** The most elements one generator puts in a row; a generator that does not repeat makes one. */
+function longestOf(gen: GenSpec): number {
+  return parseRepeat(gen.attrs)?.max ?? 1;
+}
+
+function longestCase(spec: CaseSpec): number {
+  const part = spec.parts.find((p) => isSolePart(spec, p));
+  if (part?.kind === 'gen') return longestOf(part.gen);
+  if (part?.kind === 'mix') return longestMix(part.mixSpec);
+  return part?.kind === 'switch' ? longestSwitch(part.switchSpec) : 1;
+}
+
+function longestMix(spec: MixSpec): number {
+  return Math.max(...spec.cases.map(longestCase));
+}
+
+function longestSwitch(spec: SwitchSpec): number {
+  const values = spec.entries.map((entry) => entry.value);
+  return Math.max(...(spec.fallback ? [...values, spec.fallback] : values).map(longestCase));
+}
+
+/** The most elements a row of this sequence's own value holds, whichever branch or case fills it. */
+function longestOwn(spec: SequenceSpec): number {
+  const gen = spec.gen ?? (spec.items && soleItem(spec.items));
+  if (gen) return longestOf(gen);
+  if (spec.conditional) return Math.max(...spec.conditional.map((one) => longestOf(one.gen)));
+  if (spec.mixSpec) return longestMix(spec.mixSpec);
+  return spec.switchSpec ? longestSwitch(spec.switchSpec) : 1;
+}
+
+/**
+ * Every list the rows hold, by the name they read it under, with the most elements a row of it can
+ * have: a column's own value, its named fields, and the lists of the member a reference took.
+ * In the order they are declared.
+ */
+export function longestLists(
+  specs: readonly SequenceSpec[],
+  pools: PoolMembers,
+): [string, number][] {
+  return specs.flatMap((spec): [string, number][] => {
+    if (spec.rowPool) return [];
+    if (spec.gen?.type === 'pool') {
+      const members = pools.get((spec.gen.attrs['value'] ?? '').trim()) ?? [];
+      return longestLists(members, pools).map(([path, most]) => [`${spec.name}.${path}`, most]);
+    }
+    const lists: [string, number][] = [];
+    if (specHoldsList(spec)) lists.push([spec.name, longestOwn(spec)]);
+    for (const [field, gen] of fieldGens(spec)) {
+      if (listSeparator(gen) !== undefined) lists.push([`${spec.name}.${field}`, longestOf(gen)]);
+    }
+    return lists;
+  });
+}
+
+/** The columns of each pool's members, by the pool's name. */
+export type PoolMembers = ReadonlyMap<string, readonly SequenceSpec[]>;

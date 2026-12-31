@@ -289,7 +289,7 @@ but the combination it asks for can't be carried out.
 | `TDC203` | `flag` is used on a nested `<mix>`                               | Only a named env-level mix carries the answer column                     |
 | `TDC204` | `repeat` on a generator whose value depends on the row number: `increment`, `decrement`, `timeseries`, `pattern` | The message names the type. On `running`, `stat`, `formula` and `pool`, `repeat` is an unknown attribute, `TDC015` |
 | `TDC206` | `each=""` names no sequence                                      | Name the list to walk                                                    |
-| `TDC207` | `each` names a single-value sequence                             | It has to be a list — add `repeat` to the source                         |
+| `TDC207` | `each` names a column that is not a list                         | Name the list itself, as the hint says, or add `repeat` to the source    |
 | `TDC209` | A named `<data>` sits inside an `each=` line or a `<group>`      | That line produces several rows, or none, so a column name is ambiguous  |
 | `TDC211` | `weight` is used on a generator other than `file`                | Weights come from a CSV column                                           |
 | `TDC212` | `weight` without `column`                                        | The weights live in a second column, which has to be named               |

@@ -118,4 +118,76 @@ internal static class ListItems
     /// </summary>
     internal static IReadOnlyList<Field> FieldGens(SequenceSpec spec) =>
         spec.Fields ?? MemoryEngine.FieldsOf(spec.Items ?? Array.Empty<Item>());
+
+    /// <summary>The most elements one generator puts in a row; one that does not repeat makes one.</summary>
+    private static int LongestOf(Gen gen) => Repeat.Parse(gen.Attrs)?.Max ?? 1;
+
+    private static int LongestCase(Case body)
+    {
+        CasePart? part = body.Parts.FirstOrDefault(p => IsSolePart(body, p));
+        return part is null ? 1
+            : part.Gen is not null ? LongestOf(part.Gen)
+            : part.Mix is not null ? LongestMix(part.Mix)
+            : LongestSwitch(part.SwitchSpec!);
+    }
+
+    private static int LongestMix(Mix mix) => mix.Cases.Max(LongestCase);
+
+    private static int LongestSwitch(Switch sw) =>
+        sw.Entries.Select(entry => entry.Value)
+            .Concat(sw.Fallback is null ? Array.Empty<Case>() : new[] { sw.Fallback })
+            .Max(LongestCase);
+
+    /// <summary>
+    /// The most elements a row of this sequence's own value holds, whichever branch or case fills it.
+    /// </summary>
+    private static int LongestOwn(SequenceSpec spec) =>
+        (spec.Gen ?? SoleItem(spec.Items)) is { } gen ? LongestOf(gen)
+        : spec.Branches is not null ? spec.Branches.Max(branch => LongestOf(branch.Gen))
+        : spec.Mix is not null ? LongestMix(spec.Mix)
+        : LongestSwitch(spec.SwitchSpec!);
+
+    /// <summary>
+    /// Every list the rows hold, by the name they read it under, with the most elements a row of it
+    /// can have: a column's own value, its named fields, and the lists of the member a reference
+    /// took. In the order they are declared.
+    /// </summary>
+    /// <param name="specs">The columns of the rows, or of a pool's members.</param>
+    /// <param name="pools">The columns of each pool's members, by the pool's name.</param>
+    internal static IReadOnlyList<(string Name, int Most)> LongestLists(
+        IReadOnlyList<SequenceSpec> specs,
+        IReadOnlyDictionary<string, IReadOnlyList<SequenceSpec>> pools)
+    {
+        var lists = new List<(string Name, int Most)>();
+        foreach (SequenceSpec spec in specs)
+        {
+            if (spec.RowPool is not null)
+            {
+                continue;
+            }
+
+            if (spec.Gen is { Type: "pool" } reference)
+            {
+                if (pools.TryGetValue(
+                    (reference.Attr("value") ?? "").Trimmed(), out IReadOnlyList<SequenceSpec>? members))
+                {
+                    lists.AddRange(LongestLists(members, pools)
+                        .Select(list => ($"{spec.Name}.{list.Name}", list.Most)));
+                }
+
+                continue;
+            }
+
+            if (SpecHoldsList(spec))
+            {
+                lists.Add((spec.Name, LongestOwn(spec)));
+            }
+
+            lists.AddRange(FieldGens(spec)
+                .Where(field => SeparatorOf(field.Gen) is not null)
+                .Select(field => ($"{spec.Name}.{field.Name}", LongestOf(field.Gen))));
+        }
+
+        return lists;
+    }
 }

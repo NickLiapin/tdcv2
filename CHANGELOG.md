@@ -455,6 +455,21 @@ of an object`, on the in-memory engine. It prints what the other four print.
   `value="100..200"` drew from the second, and neither `check` nor the run said that the first was
   thrown away; Rust read the first of two `if=` instead. The message names the tag and the line where
   the attribute stands already. It applies to every tag, and to a data pack too.
+- **`each=` walked only a sequence with `repeat=`**
+  ([#161](https://github.com/NickLiapin/tdcv2/issues/161)). A list in a `<mix>`, in a `<switch>`, in
+  a named field or on the member a pool reference took is a list for `count()` and for Parquet, and
+  a line over it was refused with TDC207. It prints a line per element now: `each="Basket"`,
+  `each="Client.phones"`, `each="Doctor.phones"`. Where the list is in a field, the refusal names
+  the field.
+- **`each=` over a list that stands beside other text is refused with TDC207.** The whole value is
+  one text there, and the line cut it at every comma, the text included. `each="Client"` is refused
+  too when the list is in a field of `Client`: it printed nothing.
+- **`_item_id` leaves room for every list of the config**, in the order they are written. **Where a
+  config has a list in a `<mix>`, a `<switch>`, a field or a pool member beside the walked one, the
+  ids are other numbers once.**
+- **A misspelt position of a walked list is met with the right name in all five.** `${{Tags._lst}}` on
+  a line with `each="Tags"` is answered with "did you mean `Tags._last`"; Python, Java, C# and Rust
+  said that `Tags` has no fields.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

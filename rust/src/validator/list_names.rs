@@ -12,7 +12,7 @@ use crate::format::whitespace::Trimmed;
 use crate::parser::ast::{constant_field_name, Element, Kind};
 
 /// Per pool, the fields that hold a list on one member: `tags`, `product.tags`.
-pub(super) type PoolListFields = BTreeMap<String, BTreeSet<String>>;
+pub(super) type PoolListFields = BTreeMap<String, Vec<String>>;
 
 fn pool_list_fields(env: &Element) -> PoolListFields {
     // Pools stand in declaration order and a member draws from a pool above, so one pass settles
@@ -34,8 +34,11 @@ fn pool_list_fields(env: &Element) -> PoolListFields {
 pub(super) struct ListNames {
     /// What each pool hands to a reference.
     pub by_pool: PoolListFields,
-    /// The lists among the columns of the rows, under the names the rows read them by.
-    in_rows: BTreeSet<String>,
+    /// The lists among the columns of the rows, under the names the rows read them by, in the
+    /// order they are declared.
+    in_rows: Vec<String>,
+    /// The columns with a list beside other text, which makes it a part of that text.
+    in_text: Vec<String>,
 }
 
 impl ListNames {
@@ -44,12 +47,18 @@ impl ListNames {
         let columns = pool_member_nodes(env);
         let in_rows = columns.iter().flat_map(|c| names_of_lists(c, &by_pool));
         let in_rows = in_rows.collect();
-        Self { by_pool, in_rows }
+        let in_text = columns.iter().filter(|c| joins_list_with_text(c));
+        let in_text = in_text.map(|c| name_of(c).to_string()).collect();
+        Self {
+            by_pool,
+            in_rows,
+            in_text,
+        }
     }
 
     /// Every name in the config that is a list, read from the row, from a pool or inside one.
     pub fn anywhere(&self, row_pools: &BTreeMap<String, RowPoolInfo>) -> BTreeSet<String> {
-        let mut lists = self.in_rows.clone();
+        let mut lists: BTreeSet<String> = self.in_rows.iter().cloned().collect();
         for (pool, info) in row_pools {
             lists.extend(info.fields.iter().map(|field| format!("{pool}.{field}")));
         }
@@ -71,11 +80,33 @@ impl ListNames {
     /// name of a member that repeats is another column's.
     pub fn in_reach(&self, name: &str, pool: Option<&str>, sees_row: bool) -> bool {
         let Some(pool) = pool else {
-            return self.in_rows.contains(name);
+            return has(&self.in_rows, name);
         };
-        self.by_pool.get(pool).is_some_and(|m| m.contains(name))
-            || (sees_row && self.in_rows.contains(name))
+        self.by_pool.get(pool).is_some_and(|m| has(m, name))
+            || (sees_row && has(&self.in_rows, name))
     }
+
+    /// The fields of `pool` that hold a list on one member.
+    pub fn of_pool(&self, pool: &str) -> BTreeSet<String> {
+        let fields = self.by_pool.get(pool).into_iter().flatten();
+        fields.cloned().collect()
+    }
+
+    /// The first list among the fields of the column `name`.
+    pub fn field_of(&self, name: &str) -> Option<&str> {
+        let inside = format!("{name}.");
+        let mut lists = self.in_rows.iter().map(String::as_str);
+        lists.find(|list| list.starts_with(&inside))
+    }
+
+    /// Does the column `name` hold a list beside other text?
+    pub fn in_text(&self, name: &str) -> bool {
+        has(&self.in_text, name)
+    }
+}
+
+fn has(names: &[String], name: &str) -> bool {
+    names.iter().any(|one| one == name)
 }
 
 /// The names of one column that are lists, the record of a pool it draws included.
@@ -153,6 +184,18 @@ fn choice_holds_list(choice: &Element) -> bool {
         [part] => repeats(part) || (is_choice(part) && choice_holds_list(part)),
         _ => false,
     })
+}
+
+/// Does a `repeat=` stand beside other parts of the value, in the column's body or in a case?
+fn joins_list_with_text(column: &Element) -> bool {
+    if is_choice(column) {
+        let mut cases = column.children.iter();
+        return cases.any(|c| c.kind == Kind::OpenClose && joins_list_with_text(c));
+    }
+    let mut parts = body_of(column);
+    parts.retain(|part| part.kind == Kind::Data || name_of(part).is_empty());
+    let nested = |part: &&Element| is_choice(part) && joins_list_with_text(part);
+    (parts.len() > 1 && parts.iter().any(|part| repeats(part))) || parts.iter().any(nested)
 }
 
 fn is_choice(node: &Element) -> bool {

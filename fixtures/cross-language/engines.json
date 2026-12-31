@@ -32716,6 +32716,350 @@
         ]
       }
     },
+    "list-columns/each-walks-a-list-a-mix-made": {
+      "engine2": {
+        "lines": [
+          "= p,q,q",
+          "- p 1 1 false",
+          "- q 2 2 false",
+          "- q 3 3 true",
+          "= r",
+          "- r 1 4 true",
+          "= r r",
+          "- r 1 7 false",
+          "- r 2 8 true",
+          "= p,q,q",
+          "- p 1 10 false",
+          "- q 2 11 false",
+          "- q 3 12 true"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "= p,q,q",
+          "- p 1 1 false",
+          "- q 2 2 false",
+          "- q 3 3 true",
+          "= r",
+          "- r 1 4 true",
+          "= r r",
+          "- r 1 7 false",
+          "- r 2 8 true",
+          "= p,q,q",
+          "- p 1 10 false",
+          "- q 2 11 false",
+          "- q 3 12 true"
+        ]
+      }
+    },
+    "list-columns/each-walks-a-list-a-switch-made": {
+      "engine2": {
+        "lines": [
+          "= ",
+          "= 92,14",
+          "- 1 92 5",
+          "- 1 14 6",
+          "= a;b,c",
+          "- 2 a;b,c 9",
+          "= zzzz",
+          "- 3 z 13",
+          "- 3 z 14",
+          "- 3 z 15",
+          "- 3 z 16"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "= ",
+          "= 92,14",
+          "- 1 92 5",
+          "- 1 14 6",
+          "= a;b,c",
+          "- 2 a;b,c 9",
+          "= zzzz",
+          "- 3 z 13",
+          "- 3 z 14",
+          "- 3 z 15",
+          "- 3 z 16"
+        ]
+      }
+    },
+    "list-columns/each-walks-a-named-field": {
+      "engine2": {
+        "lines": [
+          "= 1 y/x",
+          "u 1 1 true",
+          "v y 5",
+          "v x 6",
+          "= 6,1 y/y",
+          "u 6 7 false",
+          "u 1 8 true",
+          "v y 11",
+          "v y 12",
+          "= 2,5 y/x",
+          "u 2 13 false",
+          "u 5 14 true",
+          "v y 17",
+          "v x 18",
+          "= 4,6,5 x/y",
+          "u 4 19 false",
+          "u 6 20 false",
+          "u 5 21 true",
+          "v x 23",
+          "v y 24"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "= 1 y/x",
+          "u 1 1 true",
+          "v y 5",
+          "v x 6",
+          "= 6,1 y/y",
+          "u 6 7 false",
+          "u 1 8 true",
+          "v y 11",
+          "v y 12",
+          "= 2,5 y/x",
+          "u 2 13 false",
+          "u 5 14 true",
+          "v y 17",
+          "v x 18",
+          "= 4,6,5 x/y",
+          "u 4 19 false",
+          "u 6 20 false",
+          "u 5 21 true",
+          "v x 23",
+          "v y 24"
+        ]
+      }
+    },
+    "list-columns/each-walks-a-list-of-the-member-a-row-took": {
+      "engine2": {
+        "lines": [
+          "= C 109,525,423",
+          "- C 109 1",
+          "- C 525 2",
+          "- C 423 3",
+          "= A 848",
+          "- A 848 4",
+          "= A 848",
+          "- A 848 7",
+          "= C 109,525,423",
+          "- C 109 10",
+          "- C 525 11",
+          "- C 423 12"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "= C 109,525,423",
+          "- C 109 1",
+          "- C 525 2",
+          "- C 423 3",
+          "= A 848",
+          "- A 848 4",
+          "= A 848",
+          "- A 848 7",
+          "= C 109,525,423",
+          "- C 109 10",
+          "- C 525 11",
+          "- C 423 12"
+        ]
+      }
+    },
+    "list-columns/each-walks-a-list-of-a-member-of-a-group-pool": {
+      "engine2": {
+        "lines": [
+          "= b B 827",
+          "- 827 1",
+          "= a A 924",
+          "- 924 4",
+          "= b A 147,435",
+          "- 147 7",
+          "- 435 8",
+          "= b B 827",
+          "- 827 10"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "= b B 827",
+          "- 827 1",
+          "= a A 924",
+          "- 924 4",
+          "= b A 147,435",
+          "- 147 7",
+          "- 435 8",
+          "= b B 827",
+          "- 827 10"
+        ]
+      }
+    },
+    "list-columns/each-gives-every-kind-of-list-a-lane": {
+      "engine2": {
+        "lines": [
+          "=",
+          "A 1",
+          "A 2",
+          "M 3",
+          "M 4",
+          "M 5",
+          "R.u 8",
+          "R.v 12",
+          "R.v 13",
+          "=",
+          "A 14",
+          "A 15",
+          "M 16",
+          "B 19",
+          "R.u 21",
+          "R.u 22",
+          "R.v 25",
+          "R.v 26",
+          "=",
+          "A 27",
+          "M 29",
+          "M 30",
+          "R.u 34",
+          "R.u 35",
+          "R.v 38",
+          "R.v 39",
+          "=",
+          "M 42",
+          "M 43",
+          "M 44",
+          "B 45",
+          "B 46",
+          "R.u 47",
+          "R.u 48",
+          "R.u 49",
+          "R.v 51",
+          "R.v 52"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "=",
+          "A 1",
+          "A 2",
+          "M 3",
+          "M 4",
+          "M 5",
+          "R.u 8",
+          "R.v 12",
+          "R.v 13",
+          "=",
+          "A 14",
+          "A 15",
+          "M 16",
+          "B 19",
+          "R.u 21",
+          "R.u 22",
+          "R.v 25",
+          "R.v 26",
+          "=",
+          "A 27",
+          "M 29",
+          "M 30",
+          "R.u 34",
+          "R.u 35",
+          "R.v 38",
+          "R.v 39",
+          "=",
+          "M 42",
+          "M 43",
+          "M 44",
+          "B 45",
+          "B 46",
+          "R.u 47",
+          "R.u 48",
+          "R.u 49",
+          "R.v 51",
+          "R.v 52"
+        ]
+      }
+    },
+    "list-columns/each-cuts-a-list-beside-a-named-field-at-its-own-separator": {
+      "engine2": {
+        "lines": [
+          "= 64 / 57 k",
+          "- 64 1 k",
+          "- 57 2 k",
+          "= 25 / 57 / 73 k",
+          "- 25 4 k",
+          "- 57 5 k",
+          "- 73 6 k",
+          "= 33 / 81 / 25 k",
+          "- 33 7 k",
+          "- 81 8 k",
+          "- 25 9 k",
+          "= 38 / 53 / 86 k",
+          "- 38 10 k",
+          "- 53 11 k",
+          "- 86 12 k"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "= 64 / 57 k",
+          "- 64 1 k",
+          "- 57 2 k",
+          "= 25 / 57 / 73 k",
+          "- 25 4 k",
+          "- 57 5 k",
+          "- 73 6 k",
+          "= 33 / 81 / 25 k",
+          "- 33 7 k",
+          "- 81 8 k",
+          "- 25 9 k",
+          "= 38 / 53 / 86 k",
+          "- 38 10 k",
+          "- 53 11 k",
+          "- 86 12 k"
+        ]
+      }
+    },
+    "list-columns/each-asks-its-if-of-an-element-of-a-field": {
+      "engine2": {
+        "lines": [
+          "= 1",
+          "v x",
+          ". true",
+          "= 6,1",
+          "u 6 1 true",
+          "= 2,5",
+          "u 5 1 true",
+          "v x",
+          ". true",
+          "= 4,6,5",
+          "u 4 1 false",
+          "u 6 2 false",
+          "u 5 3 true",
+          "v x",
+          ". true"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "= 1",
+          "v x",
+          ". true",
+          "= 6,1",
+          "u 6 1 true",
+          "= 2,5",
+          "u 5 1 true",
+          "v x",
+          ". true",
+          "= 4,6,5",
+          "u 4 1 false",
+          "u 6 2 false",
+          "u 5 3 true",
+          "v x",
+          ". true"
+        ]
+      }
+    },
     "lists2/a-list-joined-with-nothing-keeps-an-emoji-whole": {
       "engine2": {
         "lines": ["é 2 2 1", "é 2 2 2", "😀 2 2 1", "😀 2 2 2"]

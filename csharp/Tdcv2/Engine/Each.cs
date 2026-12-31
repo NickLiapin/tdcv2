@@ -18,7 +18,7 @@ namespace Tdcv2.Engine;
 /// or the list itself — saw the row instead; the reference asks it once per element, with the
 /// element in scope.
 ///
-/// The walked name is a list (a <c>repeat=</c> sequence) or a pool. A list element overlays the
+/// The walked name is a list (see <see cref="ListItems"/>) or a pool. A list element overlays the
 /// name itself; a pool record overlays every field as <c>Pool.field</c>, nested records included
 /// (<c>Doctors.dept.name</c>), since the pool table publishes them under those paths. The
 /// <c>if=</c> is asked of each element too, and the positions — <c>Pool._item</c>,
@@ -44,41 +44,25 @@ internal static class Each
     }
 
     /// <summary>
-    /// The sequences <c>each=</c> can walk, by name, in declaration order — the order their lanes of
-    /// <c>_item_id</c> keys are laid out in.
+    /// Every list in the rows, by name, with the most elements a row of it can hold — the room its
+    /// keys take in a row's block. A name that is not here is not a list.
     /// </summary>
-    /// <remarks>
-    /// A name that is not here is not a list, so <c>each=</c> on it walks nothing. A
-    /// <c>&lt;gen if=…&gt;</c> sequence is a list as soon as one of its branches repeats: "twenty
-    /// orders for a premium customer, one for everybody else" is written exactly so. Its lane has to
-    /// fit whichever branch a row takes, so it is as wide as the longest of them; the separator is
-    /// the first repeating branch's.
-    /// </remarks>
-    internal static IReadOnlyDictionary<string, Repeat.Spec> Lists(IReadOnlyList<SequenceSpec> sequences)
+    internal static IReadOnlyList<(string Name, int Most)> Lists(Config config)
     {
-        var result = new Dictionary<string, Repeat.Spec>(StringComparer.Ordinal);
-        foreach (SequenceSpec spec in sequences)
+        var pools = new Dictionary<string, IReadOnlyList<SequenceSpec>>(StringComparer.Ordinal);
+        foreach (PoolSpec pool in config.Pools.Concat(
+            config.Sequences.Select(spec => spec.RowPool?.Body).OfType<PoolSpec>()))
         {
-            IEnumerable<Gen> gens = spec.Gen is not null
-                ? new[] { spec.Gen }
-                : (spec.Branches ?? Array.Empty<Branch>()).Select(branch => branch.Gen);
-            Repeat.Spec[] repeats = gens
-                .Select(gen => Repeat.Parse(gen.Attrs))
-                .OfType<Repeat.Spec>()
-                .ToArray();
-            if (repeats.Length > 0)
-            {
-                result[spec.Name] = repeats[0] with { Max = repeats.Max(repeat => repeat.Max) };
-            }
+            pools[pool.Name] = pool.Sequences;
         }
 
-        return result;
+        return ListItems.LongestLists(config.Sequences, pools);
     }
 
     /// <summary>The output lines of one <c>each</c> line on one row, each with its newline attached.</summary>
     internal static IReadOnlyList<string> Render(
         Line line, string name, int row, string? inject,
-        IReadOnlyDictionary<string, Repeat.Spec> eachInfo, Func<string, Walked?> pools,
+        IReadOnlyList<(string Name, int Most)> eachInfo, Func<string, Walked?> pools,
         Interpolate.ILookup baseLookup)
     {
         var result = new List<string>();
@@ -101,7 +85,7 @@ internal static class Each
     /// </remarks>
     internal static IReadOnlyList<string> RenderGroup(
         Line group, int row, string? inject,
-        IReadOnlyDictionary<string, Repeat.Spec> eachInfo, Func<string, Walked?> pools,
+        IReadOnlyList<(string Name, int Most)> eachInfo, Func<string, Walked?> pools,
         Interpolate.ILookup baseLookup)
     {
         string name = group.Each?.Trimmed() ?? string.Empty;
@@ -135,7 +119,7 @@ internal static class Each
     /// <summary>One line or group inside a group, in the scope the groups around it put in place.</summary>
     private static IReadOnlyList<string> RenderItem(
         Line item, int row, string? inject,
-        IReadOnlyDictionary<string, Repeat.Spec> eachInfo, Func<string, Walked?> pools,
+        IReadOnlyList<(string Name, int Most)> eachInfo, Func<string, Walked?> pools,
         Interpolate.ILookup view)
     {
         if (item.IsGroup)
@@ -176,7 +160,7 @@ internal static class Each
     /// <summary>One overlay per element printed, positions included, after <c>keep</c> dropped some.</summary>
     private static List<Element> Overlays(
         string name, string? keep, int row,
-        IReadOnlyDictionary<string, Repeat.Spec> eachInfo, Func<string, Walked?> pools,
+        IReadOnlyList<(string Name, int Most)> eachInfo, Func<string, Walked?> pools,
         Interpolate.ILookup baseLookup)
     {
         var candidates = new List<Element>();
@@ -213,23 +197,21 @@ internal static class Each
         }
         else
         {
-            Repeat.Spec? spec = eachInfo.TryGetValue(name, out Repeat.Spec found) ? found : null;
-            string cell = baseLookup.Has(name) ? baseLookup.Value(name) ?? "" : "";
             IReadOnlyList<string> elements =
-                Repeat.Split(cell, spec?.Separator ?? Repeat.DefaultSeparator);
+                (baseLookup as Evaluate.IScope)?.List(name) ?? Array.Empty<string>();
 
-            // Lanes: two repeating sequences write into the same child table, so each gets its
-            // own slice of every card's key block rather than sharing one counter.
+            // Lanes: two lists write into the same child table, so each gets its own slice of every
+            // card's key block rather than sharing one counter.
             int lane = 0;
             int stride = 0;
-            foreach (KeyValuePair<string, Repeat.Spec> entry in eachInfo)
+            foreach ((string other, int most) in eachInfo)
             {
-                if (entry.Key == name)
+                if (other == name)
                 {
                     lane = stride;
                 }
 
-                stride += entry.Value.Max;
+                stride += most;
             }
 
             if (stride == 0)

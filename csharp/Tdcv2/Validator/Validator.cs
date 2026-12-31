@@ -833,8 +833,14 @@ public sealed partial class Validator
     /// </summary>
     private IReadOnlySet<string> _listsInReach = new HashSet<string>(StringComparer.Ordinal);
 
-    /// <summary>Those of them that produce a list, which is what <c>each=</c> may walk.</summary>
-    private readonly HashSet<string> _repeatingNames = new(StringComparer.Ordinal);
+    /// <summary>
+    /// The lists among the columns of the rows, which is what <c>each=</c> may walk, in the order
+    /// they are declared.
+    /// </summary>
+    private IReadOnlyList<string> _listsInRows = Array.Empty<string>();
+
+    /// <summary>The columns with a list beside other text, which makes it a part of that text.</summary>
+    private IReadOnlyList<string> _listsInText = Array.Empty<string>();
 
     /// <summary>
     /// Every <c>&lt;gen&gt;</c> carrying a <c>row=</c>, wherever it sits. A link is checked once
@@ -1945,6 +1951,8 @@ public sealed partial class Validator
         this.CollectPoolFieldValues(env);
         this.CollectPoolReferences(env);
         IReadOnlyDictionary<string, IReadOnlyList<string>> poolLists = ListNames.OfPools(env);
+        _listsInRows = ListNames.OfRows(env, poolLists).ToList();
+        _listsInText = ListNames.InText(env).ToList();
         this.CollectRowPools(env, poolLists);
         this.CollectListColumns(env, poolLists);
         _ordering = new Ordering(env, _locale);
@@ -2333,9 +2341,6 @@ public sealed partial class Validator
                             "it draws a whole member from a <pool> rather than a column of its own, so there is nothing to draw without replacement \u2014 put uniq= on a <sequence> inside the <pool> to make the members distinct");
                     }
                 }
-                // Whether a gen of the body draws a list. Its fields and flags were declared while
-                // the body was walked, as the reference declares them.
-                CollectRepeating(open, name);
                 foreach (string key in new[] { "flag", "anomaly_flag" })
                 {
                     string? extra = attrs.GetValueOrDefault(key);
@@ -5116,34 +5121,6 @@ public sealed partial class Validator
             if (intoDistinct && inner is not null && inner.name.Text == "distinct")
             {
                 DeclareConstantFields(inner, name, intoDistinct);
-            }
-        }
-    }
-
-    /// <summary>A sequence one of whose gens draws a list: <c>repeat=</c> written, wherever it sits.</summary>
-    /// <remarks>
-    /// A malformed count is TDC195's business, and an each= over the column is not also told it
-    /// has none.
-    /// </remarks>
-    private void CollectRepeating(TDCParser.OpenCloseElementContext element, string name)
-    {
-        foreach (TDCParser.ElementContext child in element.content().element())
-        {
-            GenNode? gen = GenNodeOf(child);
-            if (gen is not null)
-            {
-                if (!Whitespace.IsBlank(Attributes(gen.Attrs).GetValueOrDefault("repeat")))
-                {
-                    _repeatingNames.Add(name);
-                }
-
-                continue;
-            }
-
-            TDCParser.OpenCloseElementContext inner = child.openCloseElement();
-            if (inner is not null && inner.name.Text == "distinct")
-            {
-                CollectRepeating(inner, name);
             }
         }
     }
@@ -10801,6 +10778,31 @@ public sealed partial class Validator
         return null;
     }
 
+    /// <summary>What to do about a name that holds no list: the reason depends on what it is.</summary>
+    private string NotAListHint(string name)
+    {
+        foreach ((string pool, RowPoolInfo info) in _rowPools)
+        {
+            if (info.Fields.Any(field => $"{pool}.{field}" == name))
+            {
+                return $"It is a field of a pool. A line walks the pool itself, each=\"{pool}\", and "
+                    + "prints its fields.";
+            }
+        }
+
+        string? list = _listsInRows.FirstOrDefault(
+            field => field.StartsWith(name + ".", StringComparison.Ordinal));
+        if (list is not null)
+        {
+            return $"The list is in one of its fields: each=\"{list}\".";
+        }
+
+        return _listsInText.Contains(name)
+            ? "Its list stands beside other parts, and together they make one text. Leave the "
+                + "<gen> with repeat= alone in its <sequence> or <case>."
+            : "Add repeat= to its <gen>, e.g. <gen … repeat=\"1..5\"/>, or drop each=.";
+    }
+
     /// <summary><c>each=</c> on a line or a group: it has to name a list or a pool.</summary>
     private void CheckEachAttr(TDCParser.OpenCloseElementContext element, string eachName)
     {
@@ -10823,13 +10825,13 @@ public sealed partial class Validator
                 + "<pool name=\"…\">.",
                 l, c);
         }
-        else if (_declaredNames.Contains(eachName) && !_repeatingNames.Contains(eachName))
+        else if (_declaredNames.Contains(eachName) && !_listsInRows.Contains(eachName))
         {
             // Walking a scalar would emit one line and look like it worked, which is the kind of
             // near-miss that survives review.
             Error(
                 "TDC207", $"each=\"{eachName}\" — that sequence holds one value, not a list",
-                "Add repeat= to its <gen>, e.g. <gen … repeat=\"1..5\"/>, or drop each=.", l, c);
+                NotAListHint(eachName), l, c);
         }
         else
         {
@@ -11100,8 +11102,9 @@ public sealed partial class Validator
                 {
                     string prefix = root + ".";
                     List<string> fields = _declaredFields
-                        .Where(n => n.StartsWith(prefix, StringComparison.Ordinal)
-                                    && _declaredNames.Contains(n))
+                        .Where(_declaredNames.Contains)
+                        .Concat(_lineNames)
+                        .Where(n => n.StartsWith(prefix, StringComparison.Ordinal))
                         .Select(n => n[prefix.Length..])
                         .ToList();
                     string nearField = Diagnostic.ClosestMatch(name[(dot + 1)..], fields);

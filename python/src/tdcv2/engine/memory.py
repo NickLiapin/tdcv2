@@ -265,7 +265,7 @@ def build(
         lambda row: per_row.lists_at(shown_lists, row),
     )
 
-    each_info = each.each_lists(config.sequences)
+    each_info = each.each_lists(config)
     # What an each= may walk besides a list: the run-wide pools, and the per-row pools whose
     # tables were built with the rows.
     walked = {**tables, **row_pools} if row_pools and count > 0 else tables

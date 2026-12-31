@@ -21,9 +21,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::format::whitespace::Trimmed;
-use crate::model::{Field, RowPoolCount, RowPoolSpec, SequenceSpec, Source};
+use crate::model::{RowPoolCount, RowPoolSpec, SequenceSpec, Source};
 use crate::prng::seekable;
-use crate::sequence::composed::named_fields;
+use crate::sequence::composed::named_gens;
 use crate::sequence::list_items::{list_separator, spec_holds_list};
 use crate::sequence::pool::{self, PoolTable};
 
@@ -199,16 +199,6 @@ pub fn list_fields_of(spec: &RowPoolSpec, pools: &BTreeMap<String, PoolTable>) -
         }
     }
     lists
-}
-
-/// A member's named gens, whether they are its whole body or stand among the parts of a composed
-/// value.
-fn named_gens(member: &SequenceSpec) -> Vec<&Field> {
-    match &member.source {
-        Source::Fields(compound) => compound.iter().collect(),
-        Source::Items(items) => named_fields(items).collect(),
-        _ => Vec::new(),
-    }
 }
 
 /// The most members a row can get: the fixed count, the top of the range, or — sized by a

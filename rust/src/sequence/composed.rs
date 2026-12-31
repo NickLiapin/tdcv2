@@ -35,6 +35,16 @@ pub fn named_fields(items: &[Item]) -> impl Iterator<Item = &Field> {
     })
 }
 
+/// The named gens of a sequence, whether they are its whole body or stand among the parts of a
+/// composed value.
+pub fn named_gens(spec: &SequenceSpec) -> Vec<&Field> {
+    match &spec.source {
+        Source::Fields(compound) => compound.iter().collect(),
+        Source::Items(items) => named_fields(items).collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// Does `uniq="true"` ask this sequence for anything the row alone cannot answer?
 ///
 /// Not on a counter, bare or with literals glued to it: every row has a number of its own. Not on

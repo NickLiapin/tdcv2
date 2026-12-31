@@ -5047,7 +5047,7 @@ fn emit(
 ) -> EngineResult<String> {
     let fx = &config.fixtures;
     let each = Each {
-        info: each_info(config)?,
+        info: each_info(config),
         pools,
         lists,
     };
@@ -5161,54 +5161,30 @@ fn emit_lines(
     Ok(())
 }
 
-/// The repeating sequences, in the order the config DECLARES them.
+/// Every list in the rows, by name, with the most elements a row of it can hold — the room its keys
+/// take in a row's block. A name that is not here is not a list.
 ///
-/// A name that is not here is not a list, so `each=` on it walks nothing.
-///
-/// The order is the whole point, which is why this is a list and not a map. Lanes
-/// are handed out by walking it, so a map sorted by name would give the first
-/// lane to whichever sequence sorts first rather than to the one written first —
-/// and the reference walks declaration order. That divergence shipped in 0.2.0
-/// and produced different `_item_id` values in Rust than in every other
+/// The order is the whole point, which is why this is a list and not a map. Lanes are handed out by
+/// walking it, so a map sorted by name would give the first lane to whichever sequence sorts first
+/// rather than to the one written first — and the reference walks declaration order. That divergence
+/// shipped in 0.2.0 and produced different `_item_id` values in Rust than in every other
 /// implementation for the same config.
-pub(super) fn each_info(config: &Config) -> EngineResult<Vec<(String, repeat::Spec)>> {
-    let mut result = Vec::new();
+pub(super) fn each_info(config: &Config) -> Vec<(String, i32)> {
+    let mut pools: HashMap<&str, &[SequenceSpec]> = HashMap::new();
+    for pool in &config.pools {
+        pools.insert(&pool.name, &pool.sequences);
+    }
     for spec in &config.sequences {
-        if let Some(repeat) = walked_repeat(spec)? {
-            result.push((spec.name.clone(), repeat));
+        if let Some(own) = spec.row_pool() {
+            pools.insert(&own.pool.name, &own.pool.sequences);
         }
     }
-    Ok(result)
+    list_items::longest_lists(&config.sequences, &pools)
 }
 
-/// The list an `each=` walks in a sequence, or `None` when it holds none.
-///
-/// A sequence chosen by `if=` is one when any of its branches repeats: the separator is the first
-/// such branch's, and the room its keys take is the longest branch's, whichever branch a row goes
-/// to.
-fn walked_repeat(spec: &SequenceSpec) -> EngineResult<Option<repeat::Spec>> {
-    let Source::Branches(branches, _) = &spec.source else {
-        return match spec.gen() {
-            Some(gen) => repeat::parse(&gen.attrs),
-            None => Ok(None),
-        };
-    };
-    let mut found: Option<repeat::Spec> = None;
-    for branch in branches {
-        let Some(of) = repeat::parse(&branch.gen.attrs)? else {
-            continue;
-        };
-        match &mut found {
-            Some(first) => first.max = first.max.max(of.max),
-            None => found = Some(of),
-        }
-    }
-    Ok(found)
-}
-
-/// What an `each=` line can walk: the repeating sequences, the pools, and the per-row pools.
+/// What an `each=` line can walk: the lists of the rows, the pools, and the per-row pools.
 struct Each<'a> {
-    info: Vec<(String, repeat::Spec)>,
+    info: Vec<(String, i32)>,
     pools: &'a BTreeMap<String, PoolTable>,
     lists: &'a row_pool::Lists,
 }
