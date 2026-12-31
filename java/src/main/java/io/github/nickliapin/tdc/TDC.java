@@ -9,6 +9,7 @@ import io.github.nickliapin.tdc.engine.StreamEngine;
 import io.github.nickliapin.tdc.errors.Diagnostic;
 import io.github.nickliapin.tdc.errors.TdcDiagnosticException;
 import io.github.nickliapin.tdc.format.PlainText;
+import io.github.nickliapin.tdc.lib.Numbers;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.packs.DataPacks;
 import io.github.nickliapin.tdc.packs.ProjectConfig;
@@ -699,16 +700,7 @@ public final class TDC {
   private static double[] asFiniteNumbers(String[] text) {
     double[] out = new double[text.length];
     for (int i = 0; i < text.length; i++) {
-      String cell = text[i];
-      if (cell == null || cell.isEmpty()) {
-        return null;
-      }
-      double value;
-      try {
-        value = Double.parseDouble(cell);
-      } catch (NumberFormatException e) {
-        return null;
-      }
+      double value = text[i] == null ? Double.NaN : Numbers.plain(Whitespace.trim(text[i]));
       if (!Double.isFinite(value)) {
         return null;
       }

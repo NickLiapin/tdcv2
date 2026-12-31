@@ -13,6 +13,7 @@
  * does for text, and a streaming registry answers one row for the cost of one row.
  */
 
+import { plainNumber } from './plain-number.js';
 import { prepareRender } from '../processor/render.js';
 import type { RenderOptions } from '../processor/render.js';
 import type { DocumentContext } from '../generated/TDCParser.js';
@@ -205,10 +206,9 @@ export function materializeColumns(
       const value = sequenceValueAt(column, i);
       text[i] = value;
       if (numeric) {
-        // `Number('')` is 0 and `Number(undefined)` is NaN — neither is a value
-        // this column produced, so both disqualify it from being numeric.
-        if (value === undefined || value === '') numeric = false;
-        else if (!Number.isFinite(Number(value))) numeric = false;
+        // An empty text and no value at all are not numbers this column produced,
+        // and neither is `0x1F`, which `Number` would read as 31.
+        numeric = value !== undefined && Number.isFinite(plainNumber(value));
       }
     }
     if (!numeric) {
@@ -216,7 +216,7 @@ export function materializeColumns(
       continue;
     }
     const nums = new Float64Array(runtime.count);
-    for (let i = 0; i < runtime.count; i++) nums[i] = Number(text[i]);
+    for (let i = 0; i < runtime.count; i++) nums[i] = plainNumber(text[i] ?? '');
     out[key] = nums;
   }
   return out;

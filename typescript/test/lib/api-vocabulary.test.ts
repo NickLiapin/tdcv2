@@ -40,6 +40,10 @@ const fixture = JSON.parse(readFileSync(FIXTURE, 'utf8')) as {
     columns: Record<string, readonly (string | number | null)[]>;
     rows: readonly Record<string, string>[];
   };
+  whatAColumnCountsAsANumber: {
+    config: string;
+    columns: Record<string, readonly (string | number | null)[]>;
+  };
   aNestedRowLosesNothing: { configs: readonly string[]; rows: readonly TdcObjectRow[] };
   anExceptionNamesTheFirstError: { config: string; message: string; notInTheMessage: string };
 };
@@ -81,6 +85,15 @@ describe('a failing <assert each=> stops every reader', () => {
   }
 });
 
+function columnsOf(tdc: TDC): Record<string, (string | number | null)[]> {
+  return Object.fromEntries(
+    Object.entries(tdc.toColumns()).map(([name, cells]) => [
+      name,
+      Array.from<string | number | undefined>(cells).map((cell) => cell ?? null),
+    ]),
+  );
+}
+
 /** A record under full names, `{P: {c: '9'}}` as `P.c`, without the cells that hold no value. */
 function flat(row: TdcObjectRow): Record<string, string> {
   const cells = Object.entries(row).flatMap(([name, value]) =>
@@ -99,11 +112,7 @@ describe('every column reaches every reader', () => {
     const tdc = new TDC({ configString });
 
     it(`as columns, config ${String(at + 1)}`, () => {
-      const columns = Object.entries(tdc.toColumns()).map(([name, cells]) => [
-        name,
-        Array.from<string | number | undefined>(cells).map((cell) => cell ?? null),
-      ]);
-      expect(Object.fromEntries(columns)).toEqual(rule.columns);
+      expect(columnsOf(tdc)).toEqual(rule.columns);
     });
 
     it(`as records, config ${String(at + 1)}`, () => {
@@ -112,6 +121,11 @@ describe('every column reaches every reader', () => {
       expect(rule.rows.map((_, index) => flat(tdc.getAt(index)))).toEqual(rule.rows);
     });
   });
+});
+
+it('a column is numbers by one rule in every language', () => {
+  const rule = fixture.whatAColumnCountsAsANumber;
+  expect(columnsOf(new TDC({ configString: rule.config }))).toEqual(rule.columns);
 });
 
 describe('a nested row loses nothing', () => {

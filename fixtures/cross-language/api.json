@@ -226,6 +226,32 @@
       }
     ]
   },
+  "whatAColumnCountsAsANumber": {
+    "description": "What toColumns() counts as a number: digits, one point, an exponent and a sign, spaces around them aside - the rule a number in an attribute follows. Each language once asked its own parser, and a column of codes such as 1D came back as numbers in one of them. A column of anything else is text, as it was written.",
+    "config": "<tdc><env count=\"2\" seed=\"s\"><sequence name=\"Plain\"><gen type=\"text\" value=\"7\"/></sequence><sequence name=\"Signed\"><gen type=\"text\" value=\"+7\"/></sequence><sequence name=\"Below\"><gen type=\"text\" value=\"-7\"/></sequence><sequence name=\"Point\"><gen type=\"text\" value=\"7.\"/></sequence><sequence name=\"Half\"><gen type=\"text\" value=\".5\"/></sequence><sequence name=\"Power\"><gen type=\"text\" value=\"1e3\"/></sequence><sequence name=\"Spaced\"><data> </data><gen type=\"text\" value=\"5\"/><data> </data></sequence><sequence name=\"Hard\"><data> </data><gen type=\"text\" value=\"5\"/><data> </data></sequence><sequence name=\"Code\"><gen type=\"text\" value=\"1D\"/></sequence><sequence name=\"Float\"><gen type=\"text\" value=\"5f\"/></sequence><sequence name=\"HexPower\"><gen type=\"text\" value=\"0x1p3\"/></sequence><sequence name=\"Hex\"><gen type=\"text\" value=\"0x1F\"/></sequence><sequence name=\"Octal\"><gen type=\"text\" value=\"0o17\"/></sequence><sequence name=\"Binary\"><gen type=\"text\" value=\"0b11\"/></sequence><sequence name=\"Under\"><gen type=\"text\" value=\"1_000\"/></sequence><sequence name=\"Other\"><gen type=\"text\" value=\"٣\"/></sequence><sequence name=\"Comma\"><gen type=\"text\" value=\"1\"/><data>,5</data></sequence><sequence name=\"Endless\"><gen type=\"text\" value=\"Infinity\"/></sequence><sequence name=\"TooBig\"><gen type=\"text\" value=\"1e999\"/></sequence><sequence name=\"None\"><gen type=\"text\" value=\"nan\"/></sequence></env><block><line><data>${{Plain}}</data></line></block></tdc>",
+    "columns": {
+      "Plain": [7, 7],
+      "Signed": [7, 7],
+      "Below": [-7, -7],
+      "Point": [7, 7],
+      "Half": [0.5, 0.5],
+      "Power": [1000, 1000],
+      "Spaced": [5, 5],
+      "Hard": [5, 5],
+      "Code": ["1D", "1D"],
+      "Float": ["5f", "5f"],
+      "HexPower": ["0x1p3", "0x1p3"],
+      "Hex": ["0x1F", "0x1F"],
+      "Octal": ["0o17", "0o17"],
+      "Binary": ["0b11", "0b11"],
+      "Under": ["1_000", "1_000"],
+      "Other": ["٣", "٣"],
+      "Comma": ["1,5", "1,5"],
+      "Endless": ["Infinity", "Infinity"],
+      "TooBig": ["1e999", "1e999"],
+      "None": ["nan", "nan"]
+    }
+  },
   "anExceptionNamesTheFirstError": {
     "description": "A config can be refused with a warning standing above the error. The one-line text of the exception names the error, because the warning is not what stopped the run; three of the five used to name whatever came first. The words around it differ by language, so only the error's own message is compared.",
     "config": "<tdc><env count=\"11\" seed=\"a\"><sequence name=\"A\"><gen type=\"text\" value=\"a,b\" percent=\"6,94\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"a,b\" percent=\"60,60\"/></sequence></env><block><line><data>${{A}}${{B}}</data></line></block></tdc>",

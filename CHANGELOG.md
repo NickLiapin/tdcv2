@@ -307,6 +307,11 @@ of an object`, on the in-memory engine. It prints what the other four print.
   a run with `-o` in an error. The file is rewritten and stays read-only now, as in the other four.
   When nothing can be written there at all, `format -w` says so in one line in TypeScript and Python
   too.
+- **`toColumns()` took a column of codes for numbers**
+  ([#133](https://github.com/NickLiapin/tdcv2/issues/133)). Each language asked its own parser: `1D`
+  was `1` in Java, `0x1F` was `31` in TypeScript, `1_000` was `1000` in Python, and Rust left a
+  `5` with spaces around it as text. A number is now what it is in an attribute, in all five: digits,
+  a sign, one point, an exponent, spaces around it aside. A column of anything else stays text.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

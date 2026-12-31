@@ -104,6 +104,28 @@ public class ApiVocabularyTest
         JsonElement rule = Fixture.Value.RootElement.GetProperty("everyColumnReachesEveryReader");
         var tdc = new Tdc(new Tdc.Options { ConfigString = rule.GetProperty("configs")[at].GetString()! });
 
+        AssertColumns(rule, tdc);
+
+        Dictionary<string, string>[] rows = rule.GetProperty("rows").EnumerateArray()
+            .Select(row => row.EnumerateObject().ToDictionary(cell => cell.Name, cell => cell.Value.GetString()!))
+            .ToArray();
+        Assert.Equal(rows, tdc.ToArray().Select(row => new Dictionary<string, string>(row.ToDictionary())));
+        Assert.Equal(rows, tdc.Iterate().Select(row => new Dictionary<string, string>(row.ToDictionary())));
+        for (int i = 0; i < rows.Length; i++)
+        {
+            Assert.Equal(rows[i], new Dictionary<string, string>(tdc.GetAt(i).ToDictionary()));
+        }
+    }
+
+    [Fact]
+    public void AColumnIsNumbersByOneRuleInEveryLanguage()
+    {
+        JsonElement rule = Fixture.Value.RootElement.GetProperty("whatAColumnCountsAsANumber");
+        AssertColumns(rule, new Tdc(new Tdc.Options { ConfigString = rule.GetProperty("config").GetString()! }));
+    }
+
+    private static void AssertColumns(JsonElement rule, Tdc tdc)
+    {
         Dictionary<string, object?[]> columns = rule.GetProperty("columns").EnumerateObject().ToDictionary(
             column => column.Name,
             column => column.Value.EnumerateArray()
@@ -114,16 +136,6 @@ public class ApiVocabularyTest
         foreach ((string name, object?[] cells) in columns)
         {
             Assert.Equal(cells, ((System.Collections.IEnumerable)read[name]).Cast<object?>().ToArray());
-        }
-
-        Dictionary<string, string>[] rows = rule.GetProperty("rows").EnumerateArray()
-            .Select(row => row.EnumerateObject().ToDictionary(cell => cell.Name, cell => cell.Value.GetString()!))
-            .ToArray();
-        Assert.Equal(rows, tdc.ToArray().Select(row => new Dictionary<string, string>(row.ToDictionary())));
-        Assert.Equal(rows, tdc.Iterate().Select(row => new Dictionary<string, string>(row.ToDictionary())));
-        for (int i = 0; i < rows.Length; i++)
-        {
-            Assert.Equal(rows[i], new Dictionary<string, string>(tdc.GetAt(i).ToDictionary()));
         }
     }
 

@@ -110,10 +110,19 @@ fn even_at_a_tie(value: f64, digits: String, exponent: i32) -> String {
 /// Whether a text reads as a number: digits with an optional sign, point and exponent. Not what
 /// Rust's own parser takes, which reads `inf` and `NaN` as numbers and a config does not.
 pub fn is_plain_number(text: &str) -> bool {
+    plain_number(text).is_some()
+}
+
+/// The number itself, or `None` when the text is anything else.
+pub fn plain_number(text: &str) -> Option<f64> {
     let body = whitespace::trim(text);
-    body.bytes()
+    if !body
+        .bytes()
         .all(|b| b.is_ascii_digit() || b"+-.eE".contains(&b))
-        && body.parse::<f64>().is_ok()
+    {
+        return None;
+    }
+    body.parse().ok()
 }
 
 /// A whole number of units of the last decimal place, with the point put back: `149` at two

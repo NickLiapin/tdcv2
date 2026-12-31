@@ -112,6 +112,17 @@ public static class Numbers
                 return double.NegativeInfinity;
         }
 
+        return Plain(s);
+    }
+
+    /// <summary>
+    /// A number as a data file writes it: digits, one point, an exponent, spaces around it aside.
+    /// NaN for anything else.
+    /// </summary>
+    public static double Plain(string raw)
+    {
+        string s = Whitespace.Trim(raw);
+
         // .NET also reads "infinity", "nan" and the sign for infinity, which JavaScript does not:
         // only the characters of a decimal are let through, and what they spell is left to it.
         foreach (char c in s)

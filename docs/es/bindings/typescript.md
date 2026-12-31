@@ -119,6 +119,10 @@ máquina.
 | `writeFileAsync(path)` | escribe la salida, como promesa          | código que espera una promesa            |
 | `usesHttp()`       | `true` si la configuración llama a la red    | decidir si se reparte una corrida        |
 
+`toColumns()` devuelve una columna como números cuando cada celda es un número: dígitos, un signo,
+un punto, un exponente. La regla es la misma en los cinco lenguajes. Basta una celda como `1D`,
+`0x1F` o `1_000`, o una fila sin valor, y toda la columna queda como texto.
+
 `writeFile`, `toIterator` y `toStream` entregan el texto por partes. En un motor de streaming
 su memoria es O(cantidad de campos), sea cual sea el número de filas. `toString` sostiene toda
 la salida, y una configuración que corre en memoria (motor 1) sostiene sus columnas con

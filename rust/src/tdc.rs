@@ -34,6 +34,7 @@ use crate::errors::{has_errors, Diagnostic, Severity};
 use crate::format::plain_text::{plain_text, read_utf8, Unread};
 use crate::human_bytes::human_bytes;
 use crate::model::Config;
+use crate::numbers;
 use crate::output::parquet_output;
 use crate::packs::{project, DataPacks};
 use crate::parser::lexer::Pos;
@@ -342,11 +343,7 @@ pub enum Column {
 fn as_finite_numbers(text: &[Option<String>]) -> Option<Vec<f64>> {
     let mut out = Vec::with_capacity(text.len());
     for cell in text {
-        let cell = cell.as_deref()?;
-        if cell.is_empty() {
-            return None;
-        }
-        let value: f64 = cell.parse().ok()?;
+        let value = numbers::plain_number(cell.as_deref()?)?;
         if !value.is_finite() {
             return None;
         }

@@ -818,18 +818,8 @@ public sealed class Tdc
         var out_ = new double[text.Length];
         for (int i = 0; i < text.Length; i++)
         {
-            string? cell = text[i];
-            if (string.IsNullOrEmpty(cell))
-            {
-                return null;
-            }
-
-            if (!double.TryParse(
-                    cell,
-                    System.Globalization.NumberStyles.Float,
-                    System.Globalization.CultureInfo.InvariantCulture,
-                    out double value)
-                || !double.IsFinite(value))
+            double value = text[i] is string cell ? Stats.Numbers.Plain(cell) : double.NaN;
+            if (!double.IsFinite(value))
             {
                 return null;
             }

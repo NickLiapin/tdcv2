@@ -39,6 +39,7 @@ from .errors import Diagnostic, TdcError, has_errors, summarize
 from .generators import file as file_gen
 from .generators import http_column
 from .human_bytes import human_bytes
+from .lib.numbers import plain_number
 from .lib.one_at_a_time import OneAtATime
 from .lib.text import plain_text, read_utf8
 from .model.config import Config
@@ -169,17 +170,12 @@ class Row:
 def _as_finite_numbers(text: list[str | None]) -> list[float] | None:
     """Every cell as a finite float, or ``None`` when even one of them is not.
 
-    ``float("")`` raises and ``float(None)`` raises, which is the answer wanted: neither is a
-    value the column produced.
+    An empty text and no value at all are not numbers the column produced, and neither is
+    ``1_000``, which ``float`` would read as a thousand.
     """
     out: list[float] = []
     for cell in text:
-        if cell is None or cell == "":
-            return None
-        try:
-            number = float(cell)
-        except ValueError:
-            return None
+        number = math.nan if cell is None else plain_number(cell)
         if not math.isfinite(number):
             return None
         out.append(number)

@@ -71,6 +71,12 @@ def test_every_column_reaches_every_reader(config: str) -> None:
     assert [tdc.get_at(i).to_dict() for i in range(tdc.count)] == EVERY["rows"]
 
 
+def test_a_column_is_numbers_by_one_rule_in_every_language() -> None:
+    rule = DOC["whatAColumnCountsAsANumber"]
+    columns = TDC(config_string=rule["config"]).to_columns()
+    assert {name: list(cells) for name, cells in columns.items()} == rule["columns"]
+
+
 NESTED = DOC["aNestedRowLosesNothing"]
 
 

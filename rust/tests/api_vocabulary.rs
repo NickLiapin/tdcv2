@@ -140,13 +140,7 @@ fn every_column_reaches_every_reader() {
         Some(Value::Array(items)) => items.clone(),
         _ => panic!("the rule has no {key}"),
     };
-    let Some(Value::Object(columns)) = rule.get("columns") else {
-        panic!("the rule has no columns");
-    };
-    let columns: BTreeMap<String, Column> = columns
-        .iter()
-        .map(|(name, cells)| (name.clone(), column_of(cells)))
-        .collect();
+    let columns = columns_in(rule);
     let rows: Vec<BTreeMap<String, String>> = array("rows").iter().map(record_of).collect();
 
     for config in array("configs") {
@@ -164,6 +158,30 @@ fn every_column_reaches_every_reader() {
             assert_eq!(&tdc.get_at(index).expect("a row of the run").to_map(), row);
         }
     }
+}
+
+fn columns_in(rule: &Value) -> BTreeMap<String, Column> {
+    let Some(Value::Object(columns)) = rule.get("columns") else {
+        panic!("the rule has no columns");
+    };
+    columns
+        .iter()
+        .map(|(name, cells)| (name.clone(), column_of(cells)))
+        .collect()
+}
+
+#[test]
+fn a_column_is_numbers_by_one_rule_in_every_language() {
+    let fixture = common::read_fixture("api.json");
+    let rule = fixture
+        .get("whatAColumnCountsAsANumber")
+        .expect("api.json has the rule for numbers");
+    let Some(Value::String(config)) = rule.get("config") else {
+        panic!("the rule has no config");
+    };
+    let tdc = Tdc::from_string(config).expect("the config is valid");
+    let read: BTreeMap<String, Column> = tdc.to_columns().into_iter().collect();
+    assert_eq!(read, columns_in(rule));
 }
 
 #[test]

@@ -114,6 +114,10 @@ streaming engine the estimate never includes the output, so `preflight()` does n
 | `writeFileAsync(path)` | writes the output, as a promise   | code that expects a promise    |
 | `usesHttp()`       | `true` when the config makes a call   | deciding whether to split a run |
 
+`toColumns()` gives a column as numbers when every cell is one: digits, a sign, one point, an
+exponent. The rule is the same in all five languages. One cell such as `1D`, `0x1F` or `1_000`,
+or one row without a value, and the whole column stays text.
+
 `writeFile`, `toIterator`, and `toStream` hand the text over piece by piece. On a streaming
 engine their memory use is O(number of fields), whatever the row count. `toString` holds the
 whole output, and a config that runs in memory (engine 1) holds its columns whichever method

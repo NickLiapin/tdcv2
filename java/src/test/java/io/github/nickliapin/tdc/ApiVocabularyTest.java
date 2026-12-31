@@ -125,14 +125,7 @@ final class ApiVocabularyTest {
   List<DynamicTest> everyColumnReachesEveryReader() throws IOException {
     JsonNode rule =
         new ObjectMapper().readTree(Files.readString(FIXTURE)).get("everyColumnReachesEveryReader");
-    Map<String, List<Object>> columns = new HashMap<>();
-    for (Map.Entry<String, JsonNode> column : rule.get("columns").properties()) {
-      List<Object> cells = new ArrayList<>();
-      for (JsonNode cell : column.getValue()) {
-        cells.add(cell.isNull() ? null : cell.isNumber() ? (Object) cell.asDouble() : cell.asText());
-      }
-      columns.put(column.getKey(), cells);
-    }
+    Map<String, List<Object>> columns = columnsIn(rule);
     List<Map<String, String>> rows = new ArrayList<>();
     for (JsonNode row : rule.get("rows")) {
       Map<String, String> cells = new HashMap<>();
@@ -149,11 +142,7 @@ final class ApiVocabularyTest {
               "config " + (tests.size() + 1),
               () -> {
                 TDC tdc = TDC.options().configString(config.asText()).build();
-                Map<String, List<Object>> read = new HashMap<>();
-                for (Map.Entry<String, Object> column : tdc.toColumns().entrySet()) {
-                  read.put(column.getKey(), cellsOf(column.getValue()));
-                }
-                assertEquals(columns, read);
+                assertEquals(columns, columnsOf(tdc));
                 assertEquals(rows, tdc.toArray().stream().map(TDC.Row::toMap).toList());
                 List<Map<String, String>> walked = new ArrayList<>();
                 tdc.iterate().forEach(row -> walked.add(row.toMap()));
@@ -164,6 +153,34 @@ final class ApiVocabularyTest {
               }));
     }
     return tests;
+  }
+
+  @Test
+  void aColumnIsNumbersByOneRuleInEveryLanguage() throws IOException {
+    JsonNode rule =
+        new ObjectMapper().readTree(Files.readString(FIXTURE)).get("whatAColumnCountsAsANumber");
+    TDC tdc = TDC.options().configString(rule.get("config").asText()).build();
+    assertEquals(columnsIn(rule), columnsOf(tdc));
+  }
+
+  private static Map<String, List<Object>> columnsIn(JsonNode rule) {
+    Map<String, List<Object>> columns = new HashMap<>();
+    for (Map.Entry<String, JsonNode> column : rule.get("columns").properties()) {
+      List<Object> cells = new ArrayList<>();
+      for (JsonNode cell : column.getValue()) {
+        cells.add(cell.isNull() ? null : cell.isNumber() ? (Object) cell.asDouble() : cell.asText());
+      }
+      columns.put(column.getKey(), cells);
+    }
+    return columns;
+  }
+
+  private static Map<String, List<Object>> columnsOf(TDC tdc) {
+    Map<String, List<Object>> read = new HashMap<>();
+    for (Map.Entry<String, Object> column : tdc.toColumns().entrySet()) {
+      read.put(column.getKey(), cellsOf(column.getValue()));
+    }
+    return read;
   }
 
   @TestFactory
