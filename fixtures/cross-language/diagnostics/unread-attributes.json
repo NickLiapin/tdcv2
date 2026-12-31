@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "name": "value-where-nothing-reads-it",
+      "demonstrates": "TDC015",
+      "description": "Six types take their values from somewhere else, and `value=` on them was dropped without a word.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence>\n<sequence name=\"S0\"><gen type=\"file\" src=\"people.csv\" column=\"name\" value=\"5\"/></sequence>\n<sequence name=\"S1\"><gen type=\"formula\" expr=\"N + 1\" value=\"5\"/></sequence>\n<sequence name=\"S2\"><gen type=\"running\" of=\"N\" accumulate=\"sum\" value=\"5\"/></sequence>\n<sequence name=\"S3\"><gen type=\"stat\" of=\"N\" op=\"sum\" value=\"5\"/></sequence>\n<sequence name=\"S4\"><gen type=\"timeseries\" base=\"10\" value=\"5\"/></sequence>\n<sequence name=\"S5\"><gen type=\"pattern\" points=\"0,0 1,1\" y_range=\"0..10\" value=\"5\"/></sequence>\n<sequence name=\"S6\"><gen type=\"http\" src=\"http://localhost/a\" value=\"5\"/></sequence></env><block><line><data>${{S0}}${{S1}}${{S2}}${{S3}}${{S4}}${{S5}}${{S6}}</data></line></block></tdc>",
+      "dataPath": "data",
+      "expected": [
+        "error TDC015 2:75",
+        "error TDC015 3:60",
+        "error TDC015 4:71",
+        "error TDC015 5:60",
+        "error TDC015 6:60",
+        "error TDC015 7:80",
+        "error TDC015 8:69"
+      ]
+    },
+    {
+      "name": "missing-as-without-missing",
+      "demonstrates": "TDC015",
+      "description": "What an empty cell prints, where no cell is empty. A template is no different: the name is never a parameter of a pack.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\">\n<sequence name=\"S0\"><gen type=\"text\" value=\"a,b\" missing_as=\"NULL\"/></sequence>\n<sequence name=\"S1\"><gen type=\"template\" value=\"person.lastName\" missing_as=\"-\"/></sequence>\n<sequence name=\"S2\"><gen type=\"text\" value=\"a,b\" missing=\"0.5\" missing_as=\"NULL\"/></sequence></env><block><line><data>${{S0}}${{S1}}${{S2}}</data></line></block></tdc>",
+      "expected": ["error TDC015 2:61", "error TDC015 3:77"]
+    },
+    {
+      "name": "anomaly-factor-without-anomaly",
+      "demonstrates": "TDC015",
+      "description": "How far an outlier is pushed, where nothing is one.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\">\n<sequence name=\"S0\"><gen type=\"number\" value=\"1..9\" anomaly_factor=\"5\"/></sequence>\n<sequence name=\"S1\"><gen type=\"template\" value=\"person.lastName\" anomaly_factor=\"5\"/></sequence>\n<sequence name=\"S2\"><gen type=\"number\" value=\"1..9\" anomaly=\"0.5\" anomaly_factor=\"5\"/></sequence></env><block><line><data>${{S0}}${{S1}}${{S2}}</data></line></block></tdc>",
+      "expected": ["error TDC015 2:68", "error TDC015 3:81"]
+    },
+    {
+      "name": "ages-without-a-birthday",
+      "demonstrates": "TDC015",
+      "description": "`oldest=` and `youngest=` bound the age in `value=\"birth\"` and no other date.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"D\"><gen type=\"date\" value=\"2020-01-01\"/></sequence>\n<sequence name=\"S0\"><gen type=\"date\" from=\"2020-01-01\" to=\"2020-12-31\" oldest=\"60\"/></sequence>\n<sequence name=\"S1\"><gen type=\"date\" value=\"today\" youngest=\"18\"/></sequence>\n<sequence name=\"S2\"><gen type=\"date\" value=\"birth\" oldest=\"60\" youngest=\"18\"/></sequence>\n<sequence name=\"S3\"><gen type=\"date\" of=\"D\" plus=\"1d\" oldest=\"60\"/></sequence></env><block><line><data>${{S0}}${{S1}}${{S2}}${{S3}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 2:79",
+        "error TDC015 3:61",
+        "error TDC264 5:62"
+      ]
+    },
+    {
+      "name": "precision-of-a-date-nobody-draws",
+      "demonstrates": "TDC015",
+      "description": "A step for a date that is fixed, or walked by `step=`.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\">\n<sequence name=\"S0\"><gen type=\"date\" value=\"2020-01-01\" precision=\"second\"/></sequence>\n<sequence name=\"S1\"><gen type=\"date\" value=\"today\" precision=\"day\"/></sequence>\n<sequence name=\"S2\"><gen type=\"date\" from=\"2020-01-01\" to=\"2020-12-31\" order=\"sequential\" precision=\"second\"/></sequence>\n<sequence name=\"S3\"><gen type=\"date\" from=\"2020-01-01\" to=\"2020-12-31\" precision=\"second\"/></sequence>\n<sequence name=\"S4\"><gen type=\"date\" value=\"2020-01-01..2020-12-31\" precision=\"second\"/></sequence></env><block><line><data>${{S0}}${{S1}}${{S2}}${{S3}}${{S4}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 2:67",
+        "error TDC015 3:62",
+        "error TDC015 4:101"
+      ]
+    },
+    {
+      "name": "decimals-and-delimiter-on-a-plain-list",
+      "demonstrates": "TDC015",
+      "description": "A line of a list is printed as the file has it: there is nothing to round and no column to split off.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\">\n<sequence name=\"S0\"><gen type=\"file\" src=\"sample-ages.txt\" decimals=\"abc\"/></sequence>\n<sequence name=\"S1\"><gen type=\"file\" src=\"sample-ages.txt\" delimiter=\";\"/></sequence>\n<sequence name=\"S2\"><gen type=\"file\" src=\"sample-ages.txt\" read=\"quantile\" decimals=\"1\"/></sequence>\n<sequence name=\"S3\"><gen type=\"file\" src=\"people.csv\" column=\"name\" delimiter=\",\"/></sequence></env><block><line><data>${{S0}}${{S1}}${{S2}}${{S3}}</data></line></block></tdc>",
+      "dataPath": "data",
+      "expected": ["error TDC015 2:69", "error TDC015 3:70"]
+    },
+    {
+      "name": "header-that-is-neither-true-nor-false",
+      "demonstrates": "TDC289",
+      "description": "On a plain list and on a column alike; `1` and `0` are read as `true` and `false`.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\">\n<sequence name=\"S0\"><gen type=\"file\" src=\"sample-ages.txt\" header=\"maybe\"/></sequence>\n<sequence name=\"S1\"><gen type=\"file\" src=\"people.csv\" column=\"1\" header=\"yes\"/></sequence>\n<sequence name=\"S2\"><gen type=\"file\" src=\"sample-ages.txt\" header=\"TRUE\"/></sequence>\n<sequence name=\"S3\"><gen type=\"file\" src=\"people.csv\" column=\"1\" header=\"0\"/></sequence></env><block><line><data>${{S0}}${{S1}}${{S2}}${{S3}}</data></line></block></tdc>",
+      "dataPath": "data",
+      "expected": ["error TDC289 2:67", "error TDC289 3:73"]
+    },
+    {
+      "name": "half-a-wave",
+      "demonstrates": "TDC015",
+      "description": "A period with no amplitude has no height, an amplitude with no period has no length. `0` on its own says there is no wave.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\">\n<sequence name=\"S0\"><gen type=\"timeseries\" base=\"10\" period=\"12\"/></sequence>\n<sequence name=\"S1\"><gen type=\"timeseries\" base=\"10\" amplitude=\"5\"/></sequence>\n<sequence name=\"S2\"><gen type=\"timeseries\" base=\"10\" period=\"0\"/></sequence>\n<sequence name=\"S3\"><gen type=\"timeseries\" base=\"10\" amplitude=\"0,0\"/></sequence>\n<sequence name=\"S4\"><gen type=\"timeseries\" base=\"10\" period=\"12\" amplitude=\"5\"/></sequence></env><block><line><data>${{S0}}${{S1}}${{S2}}${{S3}}${{S4}}</data></line></block></tdc>",
+      "expected": ["error TDC015 2:61", "error TDC015 3:64"]
+    },
+    {
+      "name": "locale-where-nothing-is-translated",
+      "demonstrates": "TDC015",
+      "description": "Month names and the packs of an address have a language; a number, a list and a pattern have none.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\">\n<sequence name=\"S0\"><gen type=\"number\" value=\"1..9\" local=\"de\"/></sequence>\n<sequence name=\"S1\"><gen type=\"text\" value=\"a,b\" local=\"de\"/></sequence>\n<sequence name=\"S2\"><gen type=\"regex\" value=\"[a-z]{2}\" local=\"de\"/></sequence>\n<sequence name=\"S3\"><gen type=\"date\" value=\"2020-01-01\" format=\"MMMM\" local=\"de\"/></sequence>\n<sequence name=\"S4\"><gen type=\"template\" value=\"person.lastName\" local=\"de\"/></sequence></env><block><line><data>${{S0}}${{S1}}${{S2}}${{S3}}${{S4}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 2:59",
+        "error TDC015 3:56",
+        "error TDC015 4:62"
+      ]
+    },
+    {
+      "name": "a-misspelled-attribute-is-said-once",
+      "demonstrates": "TDC015",
+      "description": "`missing_as=` waits for the very attribute that is misspelled, so only the spelling is reported.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\">\n<sequence name=\"S0\"><gen type=\"text\" value=\"a,b\" mising=\"0.5\" missing_as=\"NULL\"/></sequence></env><block><line><data>${{S0}}</data></line></block></tdc>",
+      "expected": ["error TDC015 2:57"]
+    },
+    {
+      "name": "a-parameter-of-another-distribution",
+      "demonstrates": "TDC089",
+      "description": "`meanlog` is the lognormal's and shapes nothing beside a normal; `min` and `max` clip every distribution.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\">\n<sequence name=\"S0\"><gen type=\"number\" distribution=\"normal\" mean=\"10\" sd=\"2\" meanlog=\"3\"/></sequence>\n<sequence name=\"S1\"><gen type=\"number\" distribution=\"exponential\" rate=\"1\" sd=\"2\"/></sequence>\n<sequence name=\"S2\"><gen type=\"number\" distribution=\"gamma\" shape=\"2\" scale=\"3\" min=\"1\" max=\"9\"/></sequence></env><block><line><data>${{S0}}${{S1}}${{S2}}</data></line></block></tdc>",
+      "expected": ["error TDC089 2:87", "error TDC089 3:79"]
+    },
+    {
+      "name": "first-zero-beside-a-distribution",
+      "demonstrates": "TDC088",
+      "description": "A distribution writes a number, not digits of a given width.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\">\n<sequence name=\"S0\"><gen type=\"number\" distribution=\"normal\" mean=\"10\" sd=\"2\" first_zero=\"true\"/></sequence></env><block><line><data>${{S0}}</data></line></block></tdc>",
+      "expected": ["error TDC088 2:90"]
+    },
+    {
+      "name": "a-date-format-that-prints-nothing",
+      "demonstrates": "TDC152",
+      "description": "An empty format printed an empty cell on every row.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"D\"><gen type=\"date\" value=\"2020-01-01\"/></sequence>\n<sequence name=\"S0\"><gen type=\"date\" value=\"2020-01-01\" format=\"\"/></sequence>\n<sequence name=\"S1\"><gen type=\"date\" value=\"2020-01-01\" format=\"  \"/></sequence>\n<sequence name=\"S2\"><gen type=\"date\" of=\"D\" plus=\"1d\" format=\"\"/></sequence></env><block><line><data>${{S0}}${{S1}}${{S2}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC152 2:64",
+        "error TDC152 3:64",
+        "error TDC152 4:62"
+      ]
+    },
+    {
+      "name": "a-local-time-token",
+      "demonstrates": "TDC152",
+      "description": "`LT` and `LTS` are the hour in Moment and printed the date and a letter here. `LTHH:mm` is a date, a `T` and an hour.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\">\n<sequence name=\"S0\"><gen type=\"date\" value=\"now\" format=\"LT\"/></sequence>\n<sequence name=\"S1\"><gen type=\"date\" value=\"now\" format=\"LTS\"/></sequence>\n<sequence name=\"S2\"><gen type=\"date\" value=\"now\" format=\"L LT\"/></sequence>\n<sequence name=\"S3\"><gen type=\"date\" value=\"now\" format=\"LTHH:mm\"/></sequence>\n<sequence name=\"S4\"><gen type=\"date\" value=\"now\" format=\"L[T]\"/></sequence>\n<sequence name=\"S5\"><gen type=\"date\" value=\"now\" format=\"LLT\"/></sequence></env><block><line><data>${{S0}}${{S1}}${{S2}}${{S3}}${{S4}}${{S5}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC152 2:57",
+        "error TDC152 3:57",
+        "error TDC152 4:57"
+      ]
+    },
+    {
+      "name": "an-anomaly-on-a-date",
+      "demonstrates": "TDC243",
+      "description": "An anomaly multiplies a number, and a printed date is one only when it is digits alone.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\">\n<sequence name=\"S0\"><gen type=\"date\" value=\"2020-01-01..2020-12-31\" anomaly=\"0.5\"/></sequence>\n<sequence name=\"S1\"><gen type=\"date\" value=\"2020-01-01..2020-12-31\" format=\"MMMM\" anomaly=\"0.5\"/></sequence>\n<sequence name=\"S2\"><gen type=\"template\" value=\"person.b_day\" anomaly=\"0.5\"/></sequence>\n<sequence name=\"S3\"><gen type=\"date\" value=\"2020-01-01..2020-12-31\" format=\"YYYYMMDD\" anomaly=\"0.5\"/></sequence>\n<sequence name=\"S4\"><gen type=\"date\" value=\"2020-01-01..2020-12-31\" anomaly=\"0\"/></sequence></env><block><line><data>${{S0}}${{S1}}${{S2}}${{S3}}${{S4}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC243 2:77",
+        "error TDC243 3:91",
+        "error TDC243 4:71"
+      ]
+    },
+    {
+      "name": "attributes-on-the-text-of-a-case",
+      "demonstrates": "TDC015",
+      "description": "A `<data>` in a branch is a piece of its text: a false condition printed it all the same, and a name made no column.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"G\"><gen type=\"text\" value=\"M,F\"/></sequence>\n<mix name=\"A\" percent=\"50,50\"><case><data if=\"G == 'M'\">a</data><data comment=\"fine\">+</data></case><case><data if=\"\">b</data></case></mix>\n<switch name=\"B\" on=\"G\"><case is=\"M\"><data name=\"x\" type=\"int64\">1</data></case><default><data if=\"1 == 2\"/></default></switch></env><block><line><data>${{A}}${{B}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 2:46",
+        "error TDC015 2:116",
+        "error TDC015 3:49",
+        "error TDC015 3:58",
+        "error TDC015 3:99"
+      ]
+    }
+  ]
+}

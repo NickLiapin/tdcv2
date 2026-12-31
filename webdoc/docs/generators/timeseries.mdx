@@ -129,7 +129,7 @@ that gains 20 a day, a battery that drains a fixed amount each cycle.
 
 ### `period` and `amplitude` — the seasonal wave
 
-These two work as a pair, and neither does anything without the other. `period` is
+These two work as a pair, and one without the other is refused (`TDC015`). `period` is
 how many rows one full cycle takes (`7` = a weekly rhythm, `365` = a yearly one);
 `amplitude` is how far the wave swings above and below the trend line. Together they
 lay a repeating `sin` wave on whatever `base` + `trend` gives you.

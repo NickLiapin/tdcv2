@@ -9,7 +9,7 @@ import type {
   OpenCloseElementContext,
   SelfClosingElementContext,
 } from '../generated/TDCParser.js';
-import { loadFileValues } from '../generators/file.js';
+import { isHeaderWord, loadFileValues } from '../generators/file.js';
 import {
   buildSignalCurve,
   decimalsFromAttrs,
@@ -24,6 +24,7 @@ import {
 import { extractAttrs } from '../processor/walk.js';
 import { patternGenForGen } from '../sequence/pattern-source.js';
 import { checkGenPattern } from './pattern.js';
+import { checkBooleanAttr } from './boolean-attr.js';
 import { checkSequentialDropsPercent } from './text.js';
 import { checkDecimalsAttr } from './decimals.js';
 
@@ -70,6 +71,9 @@ export function checkGenFile(
     });
   }
 
+  // Read only where the file is, so on a plain list `header="maybe"` stopped the run alone.
+  const headerKnown = checkBooleanAttr(attrs, 'header', ctx.diagnostics, isHeaderWord);
+
   if (!srcAttr) return;
 
   const path = attrMap['src'] ?? '';
@@ -91,7 +95,7 @@ export function checkGenFile(
     return;
   }
 
-  if (!columnAttr) return;
+  if (!columnAttr || !headerKnown) return;
 
   try {
     loadFileValues(resolved, {

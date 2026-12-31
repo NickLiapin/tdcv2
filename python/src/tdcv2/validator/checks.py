@@ -21,7 +21,7 @@ from ..unicode import alphabets, char_set
 BUILTINS = frozenset({"_count", "_first", "_last", "_total", "_item", "_item_id"})
 
 # Attributes a named distribution replaces, so carrying both is a contradiction.
-DISTRIBUTION_CONFLICTS = ("value", "percent", "length", "include", "exclude")
+DISTRIBUTION_CONFLICTS = ("value", "percent", "length", "first_zero", "include", "exclude")
 
 _WHOLE = re.compile(r"^[0-9]+$")
 _RANGE = re.compile(r"^[0-9]+\s*-\s*[0-9]+$")

@@ -450,6 +450,9 @@ Use `precision="second"` cuando quiera marcas de tiempo limpias y de aspecto hum
 lugar de ruido de milisegundos; use `precision="millisecond"` (el valor por omisión para
 fecha y hora) cuando necesite resolución por debajo del segundo.
 
+`precision` es de una fecha **sorteada en un rango**. Una fecha fija no tiene nada que redondear, y un
+rango recorrido con `order="sequential"` avanza según `step`, así que ahí se rechaza (`TDC015`).
+
 ## Un intervalo: una fecha medida desde otra fecha
 
 Los registros reales están llenos de parejas: ingreso y alta, pedido y envío,
@@ -797,6 +800,9 @@ Todos los tokens sobre un mismo instante fijo — **martes 5 de marzo de 2024,
 > error[TDC152]: date format: "yyyy" is not a token — write it as [yyyy] if it is meant to be literal text
 > help: did you mean "YYYY"?
 > ```
+>
+> `LT` y `LTS` son la hora en Moment, y aquí la hora es `HH:mm`. Una `T` con una hora justo después
+> sigue siendo la letra: `LTHH:mm` da `03/05/2024T09:04`.
 >
 > **Una letra repetida más veces de las que tiene su token también es un error.** `DDD` es el día
 > del año en Moment y Java. TDC no tiene ese token, y el más largo con esa letra es `DD`. Lo mismo

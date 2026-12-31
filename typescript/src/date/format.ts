@@ -165,6 +165,16 @@ export interface UnknownDateToken {
 }
 
 /**
+ * `LT` and `LTS`, which are the hour in Moment. Here they were the date and a letter,
+ * `10/18/2024T`. A `T` with an hour after it stays the letter: `LTHH:mm`.
+ */
+function localClock(format: string, at: number): UnknownDateToken | undefined {
+  if (format.startsWith('LTS', at)) return { text: 'LTS', instead: 'HH:mm:ss' };
+  if (!format.startsWith('LT', at) || /^[Hh]/.test(format.slice(at + 2))) return undefined;
+  return { text: 'LT', instead: 'HH:mm' };
+}
+
+/**
  * The first thing in a format that was written as a token and is not one.
  *
  * Same walk the formatter does, so what is found here is exactly what would have been
@@ -191,6 +201,8 @@ export function unknownDateToken(format: string): UnknownDateToken | undefined {
       continue;
     }
     const token = tokenAt(i);
+    const clock = token === 'L' ? localClock(format, i) : undefined;
+    if (clock !== undefined) return clock;
     if (token !== undefined) {
       const run = longerRun(format, i, token);
       if (run !== undefined) return { text: run };

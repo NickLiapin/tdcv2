@@ -55,6 +55,15 @@ const PARAMS_OF: [(&str, &str); 9] = [
     ("beta", "alpha, beta"),
 ];
 
+/// Whether the distribution reads this parameter; `min` and `max` clip every one of them.
+pub fn reads_param(distribution: &str, param: &str) -> bool {
+    matches!(param, "min" | "max")
+        || PARAMS_OF
+            .iter()
+            .find(|(known, _)| *known == distribution)
+            .map_or(true, |(_, own)| own.split(", ").any(|name| name == param))
+}
+
 /// What to write for the distribution `name`; for a name nobody knows, what there is to choose.
 pub fn hint(name: &str) -> String {
     if let Some((_, params)) = PARAMS_OF.iter().find(|(known, _)| *known == name) {

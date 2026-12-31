@@ -418,7 +418,9 @@ assemble its value from several pieces — a literal [`<data>`](../core-concepts
 fragment, one or more [generators](../generators/overview.md#top), and a nested
 `<mix>`. In this context `<data>` is just a **literal chunk of the value** (glue
 text), not output formatting — for that, see
-[Masks & case](../guides/masks-and-case.md#top).
+[Masks & case](../guides/masks-and-case.md#top). It reads no attributes: an `if=` on it is refused
+(`TDC015`). For a piece that depends on the row, give it a `<sequence>` of its own and name it in
+the case: `<data>${{Name}}</data>`.
 
 ```xml
 <mix name="Charge" percent="10,12,34,">

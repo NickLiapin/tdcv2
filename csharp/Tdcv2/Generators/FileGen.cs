@@ -723,12 +723,19 @@ public static class FileGen
         }
     }
 
-    private static bool ParseHeaderFlag(string? value) => value?.Trim().ToLowerInvariant() switch
+    private static bool ParseHeaderFlag(string? value) =>
+        value is not null
+        && (HeaderWord(value)
+            ?? throw new ArgumentException("file generator: header must be true or false"));
+
+    /// <summary>Whether <c>header=</c> says one of the words it can say.</summary>
+    internal static bool IsHeaderWord(string value) => HeaderWord(value) is not null;
+
+    private static bool? HeaderWord(string value) => value.Trim().ToLowerInvariant() switch
     {
-        null => false,
         "true" or "1" => true,
         "false" or "0" => false,
-        _ => throw new ArgumentException("file generator: header must be true or false"),
+        _ => null,
     };
 
     private static string? TrimToNull(string? value)

@@ -141,7 +141,7 @@ import { checkInject } from './inject.js';
 import { checkAllUnknownAttrs, checkUnknownAttrs } from './unknown-attrs.js';
 import { checkAttrInterpolation } from './interpolation.js';
 import { FIXTURE_TAGS, checkFixture } from './fixture.js';
-import { checkData } from './data-element.js';
+import { checkCaseData } from './data-element.js';
 import { checkDataEntities } from './data-entities.js';
 import { checkDistinctShares } from './distinct-shares.js';
 import { checkUniqGroupsFit, checkWalkIsLongEnough, type ColumnSize } from './too-few.js';
@@ -1270,7 +1270,7 @@ function checkCaseContent(caseEl: OpenCloseElementContext, ctx: Ctx): void {
     const k = elementKind(el);
     if (!k) continue;
     if (k.kind === 'data') {
-      checkData(k.node, ctx);
+      checkCaseData(k.node, ctx);
       // A `${{Name}}` here reads the row the case is on.
       const at = ctx.diagnostics.length;
       const text = extractDataText(k.node);

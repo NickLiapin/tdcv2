@@ -26,7 +26,7 @@ internal static class Checks
 
     /// <summary>Attributes a named distribution replaces, so carrying both is a contradiction.</summary>
     internal static readonly IReadOnlyList<string> DistributionConflicts =
-        new[] { "value", "percent", "length", "include", "exclude" };
+        new[] { "value", "percent", "length", "first_zero", "include", "exclude" };
 
     private static readonly Regex WholeNumber = new(@"^[0-9]+$", RegexOptions.Compiled);
     private static readonly Regex NumberRange = new(@"^[0-9]+\s*-\s*[0-9]+$", RegexOptions.Compiled);

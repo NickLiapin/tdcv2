@@ -411,7 +411,9 @@ puede armar su valor con varias piezas — un fragmento literal
 [generadores](../generators/overview.mdx) y `<mix>` anidados. En este contexto
 `<data>` es solo un **trozo literal del valor** (texto de pegamento), no formato de
 salida — para eso vea
-[Máscaras y mayúsculas](../guides/masks-and-case.mdx).
+[Máscaras y mayúsculas](../guides/masks-and-case.mdx). No lee atributos: un `if=` en él se
+rechaza (`TDC015`). Si un trozo depende de la fila, dele una `<sequence>` propia y nómbrela en la
+rama: `<data>${{Name}}</data>`.
 
 ```xml
 <mix name="Charge" percent="10,12,34,">

@@ -112,6 +112,25 @@ public static class DateFormatter
         return token.All(c => c == letter) && end > at + token.Length ? format[at..end] : null;
     }
 
+    /// <summary><c>LT</c> and <c>LTS</c>, which are the hour in Moment.</summary>
+    /// <remarks>
+    /// Here they were the date and a letter, <c>10/18/2024T</c>. A <c>T</c> with an hour after it
+    /// stays the letter: <c>LTHH:mm</c>.
+    /// </remarks>
+    private static UnknownToken? LocalClock(string format, int at)
+    {
+        string rest = format.Substring(at);
+        if (rest.StartsWith("LTS", StringComparison.Ordinal))
+        {
+            return new UnknownToken("LTS", "HH:mm:ss");
+        }
+
+        bool isLetter = !rest.StartsWith("LT", StringComparison.Ordinal)
+            || rest.StartsWith("LTH", StringComparison.Ordinal)
+            || rest.StartsWith("LTh", StringComparison.Ordinal);
+        return isLetter ? null : new UnknownToken("LT", "HH:mm");
+    }
+
     /// <summary>
     /// The first thing in a format that was written as a token and is not one.
     /// </summary>
@@ -143,6 +162,11 @@ public static class DateFormatter
             }
 
             string? token = TokenAt(format, i);
+            if (token == "L" && LocalClock(format, i) is { } clock)
+            {
+                return clock;
+            }
+
             if (token is not null)
             {
                 if (LongerRun(format, i, token) is { } run)

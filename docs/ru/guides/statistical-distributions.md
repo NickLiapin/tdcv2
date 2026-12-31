@@ -643,7 +643,7 @@ n=300  min=0  max=99
 на тот же генератор вместе с диапазоном или процентами — TDC об этом честно
 сообщит:
 
-- `value` (диапазон), `percent`, `length`, `include` и `exclude` — все
+- `value` (диапазон), `percent`, `length`, `first_zero`, `include` и `exclude` — все
   несовместимы с `distribution`, ошибка `TDC088`:
 
 `tdcv2 bad.tdc`
@@ -662,6 +662,9 @@ note: A distribution replaces the range/percent. Remove "value", or drop "distri
 error[TDC089]: distribution "normal": "sd" is required and must be a number
 note: normal takes mean and sd. Optional: decimals, min, max.
 ```
+
+- Параметр другого распределения (`rate` рядом с `normal`) — тоже ошибка `TDC089`. `min` и
+  `max` работают с любым распределением.
 
 ## Детерминизм и большие объёмы
 

@@ -9,12 +9,13 @@
 use std::collections::BTreeMap;
 
 use super::list_names::{body_of, name_of};
-use super::{member_pool_ref, pool_member_nodes};
+use super::{member_pool_ref, pool_member_nodes, Attrs};
 use crate::date::{self, PlainDateTime};
 use crate::expr::chain::chain_of;
 use crate::expr::evaluate::js_number;
 use crate::expr::moment::moment_of;
 use crate::expr::Expr;
+use crate::generators::imperfections::is_spikeable;
 use crate::parser::ast::{Element, Kind};
 
 /// A column that prints dates: what one looks like, and whether dates like it can be compared.
@@ -150,6 +151,25 @@ fn printed_date(gen: &Element, env_locale: &str) -> Option<PrintedDate> {
     let day = minute - i64::from(SAMPLE.minute * 60 + SAMPLE.hour * 3600);
     let year_first = moment_of(&sample).is_some_and(|m| [day, minute, second].contains(&m.seconds));
     Some(PrintedDate { sample, year_first })
+}
+
+/// A date printed with anything but digits in it.
+///
+/// `YYYY` and `YYYYMMDD` print numbers, and an anomaly multiplies those. A date measured with `of=`
+/// refuses `anomaly=` for its own reason.
+pub(super) fn prints_no_number(attrs: &Attrs) -> bool {
+    let text = |name: &str| attrs.get(name).map_or("", String::as_str);
+    let drawn = match text("type") {
+        "date" => text("of").trim().is_empty(),
+        // The two template paths the engine draws a date for itself.
+        "template" => matches!(text("value"), "person.b_day" | "date.range"),
+        _ => false,
+    };
+    let format = attrs.get("format").map_or("L", String::as_str);
+    if !drawn || format.trim().is_empty() || has_open_bracket(format) {
+        return false;
+    }
+    !is_spikeable(&date::format::format(SAMPLE, Some(format), Some("en")))
 }
 
 fn has_open_bracket(format: &str) -> bool {

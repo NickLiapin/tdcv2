@@ -257,13 +257,24 @@ function normalizeOptionalText(value: string | undefined): string | undefined {
   return trimmed && trimmed.length > 0 ? trimmed : undefined;
 }
 
+const HEADER_WORDS: ReadonlyMap<string, boolean> = new Map([
+  ['true', true],
+  ['1', true],
+  ['false', false],
+  ['0', false],
+]);
+
+/** Whether `header=` says one of the words it can say. */
+export function isHeaderWord(value: string): boolean {
+  return HEADER_WORDS.has(value.trim().toLowerCase());
+}
+
 function parseHeaderFlag(value: string | boolean | undefined): boolean {
   if (value === undefined) return false;
   if (typeof value === 'boolean') return value;
-  const normalized = value.trim().toLowerCase();
-  if (normalized === 'true' || normalized === '1') return true;
-  if (normalized === 'false' || normalized === '0') return false;
-  throw new Error('file generator: header must be true or false');
+  const flag = HEADER_WORDS.get(value.trim().toLowerCase());
+  if (flag === undefined) throw new Error('file generator: header must be true or false');
+  return flag;
 }
 
 export function parseDelimiter(value: string | undefined): string {

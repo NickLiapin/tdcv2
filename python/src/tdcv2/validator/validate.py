@@ -82,6 +82,7 @@ from ..stats import distribution as dist
 from ..unicode import char_set
 from . import (
     checks,
+    companions,
     distinct_shares,
     dynamic_params,
     expr_reads,
@@ -382,12 +383,18 @@ _MAX_COUNT = 2_147_483_647
 _QUOTED = re.compile(r"""(?:'([^'\\]+)'|"([^"\\]+)")""")
 
 #: What to write instead of a word that is neither true nor false, by attribute.
+_TOKENS_HINT = (
+    "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text]."
+)
+
 _BOOLEAN_HINTS = {
     "distinct": 'distinct="true" draws a repeat list without replacement. Omit it, or write '
     'distinct="false".',
     "uniq": 'uniq="true" gives every row a value no other row has. Omit it, or write uniq="false".',
     "cycle": 'cycle="false" stops the run when an order="sequential" list has no value left; '
     'cycle="true", which is also what leaving it out means, starts the list again.',
+    "header": 'header="true" skips the first row of the file. Omit it, or write header="false", '
+    "when the first row is a value like the others.",
     "anomaly": 'anomaly="true" on a <case> marks its rows in the column flag= names. Omit it, or '
     'write anomaly="false".',
 }
@@ -653,6 +660,9 @@ ATTRIBUTE_OWNERS: dict[str, frozenset[str]] = {
     # The birth window, read only where a birthday is drawn.
     "oldest": frozenset({"date"}),
     "youngest": frozenset({"date"}),
+    # The language of month names, and which data packs an address is looked up in. Anywhere else
+    # there is no text of the engine's own to translate.
+    "local": frozenset({"date", "template"}),
     # ── The shape of a drawn value ────────────────────────────────────────────────────────
     #
     # length= on a text or a regex is the second-most natural thing to write and does nothing:
@@ -4082,6 +4092,25 @@ class _Validator:
                 column,
             )
 
+    def _check_case_data_attrs(self, data) -> None:
+        """A ``<data>`` inside a ``<case>`` is a piece of the branch's text and reads no attribute.
+
+        ``if=`` there printed the text on every row, whatever the condition said, and ``name=`` and
+        ``type=`` made no column.
+        """
+        for attr in data.attr():
+            attr_name = attr.attrName.text
+            if attr_name not in ("if", "name", "type"):
+                continue
+            self._error(
+                "TDC015",
+                f'<data> inside <case> does not read "{attr_name}" — it is ignored',
+                "Inside a <case> a <data> is a piece of the branch's text, printed on every row "
+                "the branch is taken. For a piece that depends on the row, give it a <sequence> "
+                "of its own and name it here: <data>${{Name}}</data>.",
+                *_at_attrs(data.attr(), attr_name, _line(data), _column(data)),
+            )
+
     def _check_sequence_data_interpolation(self, open_el) -> None:
         """TDC326: ``${{…}}`` in a ``<data>`` inside a ``<sequence>``.
 
@@ -5247,6 +5276,11 @@ class _Validator:
                 except ValueError as e:
                     self._refused_drawing(gen, name, e)
 
+        # Read only where the file is, so on a plain list `header="maybe"` stopped the run alone.
+        header_known = type_ != "file" or self._check_boolean_attr(
+            gen.attr(), "header", file_gen.is_header_word
+        )
+
         src = attrs.get("src")
         if src is None or not src.strip():
             return
@@ -5278,7 +5312,7 @@ class _Validator:
                 except (ValueError, OSError) as e:
                     self._refused_drawing(gen, "src", e)
             return
-        if attrs.get("column") is None:
+        if attrs.get("column") is None or not header_known:
             return
         # A column that names nothing in the file: caught by loading it, which is the only way to
         # know, and cheap next to discovering it a million rows in.
@@ -5329,10 +5363,14 @@ class _Validator:
                         name,
                         f'"{name}" belongs to {belongs} — a type="template" generator ignores it.',
                     )
+                    continue
+                self._say_unread(gen, name, type_, attrs)
             return
 
         has_distribution = bool((attrs.get("distribution") or "").strip())
         order = (attrs.get("order") or "").strip()
+        # A misspelled attribute, said below, may be the very one another waits for.
+        misspelled = any(name not in GEN_ATTRS for name in attrs)
         for name in attrs:
             if name not in GEN_ATTRS:
                 self._ignored(gen, name, _MISPLACED.get(f"gen:{name}", _UNKNOWN_GEN_ATTR))
@@ -5409,6 +5447,15 @@ class _Validator:
                     name,
                     f'"{name}" belongs to {belongs} — a type="{type_}" generator ignores it.',
                 )
+                continue
+            if not misspelled:
+                self._say_unread(gen, name, type_, attrs)
+
+    def _say_unread(self, gen, name: str, type_: str | None, attrs: dict[str, str]) -> None:
+        """Report ``name`` when nobody reads it beside the attributes this ``<gen>`` has."""
+        said = companions.unread(name, type_, attrs)
+        if said is not None:
+            self._error("TDC015", *said, *_at(gen, name))
 
     def _check_builtin_template_attrs(self, gen, attrs: dict[str, str]) -> None:
         """The two pack-less template paths, against their own closed parameter sets.
@@ -5818,6 +5865,15 @@ class _Validator:
                         '"distribution" to use a range.',
                         line,
                         column,
+                    )
+            # `rate=` beside a normal shapes nothing: it is the exponential's.
+            for key in attrs:
+                if key in DISTRIBUTION_PARAMS and not dist.reads_param(distribution, key):
+                    self._error(
+                        "TDC089",
+                        f'"{key}" is not a parameter of distribution="{distribution}"',
+                        dist.hint(distribution),
+                        *_at(gen, key),
                     )
             # The distribution's own parameters: a shape nobody can draw from is an error before
             # the run, not a surprise on the first row.
@@ -6847,6 +6903,9 @@ class _Validator:
         if fmt is None:
             return
         line, column = _at(gen, "format")
+        if not fmt.strip():
+            self._error("TDC152", f'format="{fmt}" prints nothing', _TOKENS_HINT, line, column)
+            return
         try:
             date_formatter.check_format(fmt)
         except ValueError as e:
@@ -6857,8 +6916,7 @@ class _Validator:
             self._error(
                 "TDC152",
                 str(e),
-                "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket "
-                "literals [text].",
+                _TOKENS_HINT,
                 line,
                 column,
                 _did_you_mean(unknown[1] if unknown and unknown[1] else ""),
@@ -7854,6 +7912,19 @@ class _Validator:
         raw = attrs.get("anomaly")
         if raw is None or not _is_probability(raw) or float(raw) == 0.0:
             return
+        if ordering.prints_no_number(attrs):
+            line, column = _at(gen, "anomaly")
+            self._error(
+                "TDC243",
+                f'anomaly="{raw}" has nothing to perturb — a date printed as '
+                f'"{attrs.get("format", "L")}" is not a number',
+                "An anomaly multiplies a number by anomaly_factor, so a date comes back "
+                "unchanged. For dates far from the others, give a <mix> a second range, or drop "
+                "anomaly=.",
+                line,
+                column,
+            )
+            return
         if type_ != "text":
             return
         listed = attrs.get("value")
@@ -8098,7 +8169,10 @@ class _Validator:
                 continue
             data = child.dataElement()
             if data is not None:
-                self._check_data(data, False, frozenset(), _line(data), _column(data))
+                self._check_interpolation_filters(
+                    _data_text(data), data.start.line, data.start.column
+                )
+                self._check_case_data_attrs(data)
                 # A `${{Name}}` here reads the row the case is on.
                 self.pending_case_data.append(
                     (

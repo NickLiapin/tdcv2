@@ -8,6 +8,7 @@ import io.github.nickliapin.tdc.expr.Evaluate;
 import io.github.nickliapin.tdc.expr.Expr;
 import io.github.nickliapin.tdc.expr.Moment;
 import io.github.nickliapin.tdc.format.Whitespace;
+import io.github.nickliapin.tdc.generators.Imperfections;
 import io.github.nickliapin.tdc.parser.generated.TDCParser;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -31,6 +32,9 @@ final class Ordering {
 
   /** Every part of it is told apart from every other, so a day in the month's place shows. */
   private static final PlainDateTime SAMPLE = new PlainDateTime(2034, 11, 25, 13, 46, 58, 0);
+
+  /** The two template paths the engine draws a date for itself. */
+  private static final Set<String> DATE_TEMPLATES = Set.of("person.b_day", "date.range");
 
   /**
    * A column that prints dates: what one looks like, and whether dates like it can be compared.
@@ -110,6 +114,29 @@ final class Ordering {
     boolean whole = own.size() == 1 && !own.get(0).containsKey("if");
     names.add(new Named(name, whole ? printedDate(own.get(0), locale) : null));
     return names;
+  }
+
+  /**
+   * A date printed with anything but digits in it.
+   *
+   * <p>{@code YYYY} and {@code YYYYMMDD} print numbers, and an anomaly multiplies those. A date
+   * measured with {@code of=} refuses {@code anomaly=} for its own reason.
+   */
+  static boolean printsNoNumber(Map<String, String> attrs) {
+    boolean drawn =
+        "date".equals(attrs.get("type"))
+            ? Whitespace.trim(attrs.getOrDefault("of", "")).isEmpty()
+            : "template".equals(attrs.get("type"))
+                && DATE_TEMPLATES.contains(attrs.getOrDefault("value", ""));
+    String format = attrs.getOrDefault("format", "L");
+    if (!drawn || Whitespace.trim(format).isEmpty()) {
+      return false;
+    }
+    try {
+      return Imperfections.spikeable(DateFormatter.format(SAMPLE, format, "en")) == null;
+    } catch (IllegalArgumentException unprintable) {
+      return false; // a format nobody can print has a diagnostic of its own
+    }
   }
 
   /** What one date generator prints; null when it is no date, or prints one as a number. */

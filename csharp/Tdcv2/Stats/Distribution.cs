@@ -59,6 +59,15 @@ public static class Distribution
     };
 
     /// <summary>
+    /// Whether the distribution reads this parameter; <c>min</c> and <c>max</c> clip every one of
+    /// them.
+    /// </summary>
+    public static bool ReadsParam(string distribution, string param) =>
+        param is "min" or "max"
+        || ParamsOf.All(entry =>
+            entry.Name != distribution || entry.Params.Split(", ").Contains(param));
+
+    /// <summary>
     /// What to write for the distribution <paramref name="name"/>; for a name nobody knows, what
     /// there is to choose.
     /// </summary>

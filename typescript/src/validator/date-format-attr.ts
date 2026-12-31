@@ -11,6 +11,10 @@ import { minutesWithoutClock, unknownDateToken, validateDateFormat } from '../da
 import { type Diagnostic, attrValueRange } from '../errors/index.js';
 import type { AttrContext } from '../generated/TDCParser.js';
 import { extractAttrs } from '../processor/walk.js';
+import { isBlank } from './blank-value.js';
+
+const TOKENS_HINT =
+  'Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].';
 
 export function checkDateFormatAttr(
   attrs: readonly AttrContext[],
@@ -19,6 +23,17 @@ export function checkDateFormatAttr(
   const formatAttr = attrs.find((a) => a._attrName?.text === 'format');
   const format = extractAttrs(attrs)['format'];
   if (!formatAttr || format === undefined) return;
+  if (isBlank(format)) {
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...attrValueRange(formatAttr),
+      message: `format="${format}" prints nothing`,
+      hint: TOKENS_HINT,
+      code: 'TDC152',
+    });
+    return;
+  }
   try {
     validateDateFormat(format);
   } catch (err) {
@@ -29,7 +44,7 @@ export function checkDateFormatAttr(
       ...attrValueRange(formatAttr),
       message: err instanceof Error ? err.message : String(err),
       ...(instead === undefined ? {} : { suggestion: `did you mean "${instead}"?` }),
-      hint: 'Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].',
+      hint: TOKENS_HINT,
       code: 'TDC152',
     });
     return;

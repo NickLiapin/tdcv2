@@ -641,8 +641,8 @@ amount.
 `distribution` **replaces** the ordinary number mode, so you can't put it on the same
 generator as a range or percentages — TDC reports it plainly:
 
-- `value` (a range), `percent`, `length`, `include`, and `exclude` are all incompatible
-  with `distribution` — error `TDC088`:
+- `value` (a range), `percent`, `length`, `first_zero`, `include`, and `exclude` are all
+  incompatible with `distribution` — error `TDC088`:
 
 `tdcv2 bad.tdc`
 
@@ -660,6 +660,9 @@ note: A distribution replaces the range/percent. Remove "value", or drop "distri
 error[TDC089]: distribution "normal": "sd" is required and must be a number
 note: normal takes mean and sd. Optional: decimals, min, max.
 ```
+
+- A parameter of another distribution (`rate` beside `normal`) is error `TDC089` too. `min` and
+  `max` work with every distribution.
 
 ## Determinism and scale
 

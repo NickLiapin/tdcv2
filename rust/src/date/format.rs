@@ -105,6 +105,11 @@ pub fn unknown_token(format: &str) -> EngineResult<Option<UnknownToken>> {
             continue;
         }
         if let Some(token) = token_at(&chars, i) {
+            if token == "L" {
+                if let Some(clock) = local_clock(&chars, i) {
+                    return Ok(Some(clock));
+                }
+            }
             if let Some(text) = longer_run(&chars, i, token) {
                 return Ok(Some(UnknownToken {
                     text,
@@ -152,6 +157,22 @@ pub fn unknown_token(format: &str) -> EngineResult<Option<UnknownToken>> {
         i += 1;
     }
     Ok(None)
+}
+
+/// `LT` and `LTS`, which are the hour in Moment. Here they were the date and a letter,
+/// `10/18/2024T`. A `T` with an hour after it stays the letter: `LTHH:mm`.
+fn local_clock(chars: &[char], at: usize) -> Option<UnknownToken> {
+    let (text, instead) = if starts_with_at(chars, at, "LTS") {
+        ("LTS", "HH:mm:ss")
+    } else if starts_with_at(chars, at, "LT") && !matches!(chars.get(at + 2), Some('H' | 'h')) {
+        ("LT", "HH:mm")
+    } else {
+        return None;
+    };
+    Some(UnknownToken {
+        text: text.to_string(),
+        instead: Some(instead.to_string()),
+    })
 }
 
 /// The whole run when `token` is only the start of a longer one of the same letter.

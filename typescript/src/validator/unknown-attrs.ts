@@ -54,8 +54,10 @@ import {
   contentElements,
   elementKind,
   elementName,
+  extractAttrs,
   mapAttrs,
 } from '../processor/walk.js';
+import { unreadAttr } from './companions.js';
 
 /** The tags that hold lines and read nothing themselves: a block and the fixtures. */
 const LINE_HOLDERS: readonly string[] = ['block', ...FIXTURE_TAGS];
@@ -339,6 +341,9 @@ export const ATTRIBUTE_OWNERS: ReadonlyMap<string, ReadonlySet<string>> = new Ma
   // The birth window, read only where a birthday is drawn.
   ['oldest', new Set(['date'])],
   ['youngest', new Set(['date'])],
+  // The language of month names, and which data packs an address is looked up in. Anywhere else
+  // there is no text of the engine's own to translate.
+  ['local', new Set(['date', 'template'])],
 
   /* ── The shape of a drawn value ───────────────────────────────────────────
    *
@@ -614,6 +619,25 @@ function reportIgnored(
   });
 }
 
+/** Report `name` when nobody reads it beside the attributes this `<gen>` has: see `unreadAttr`. */
+function reportUnread(
+  attr: AttrContext,
+  name: string,
+  type: string | undefined,
+  attrs: readonly AttrContext[],
+  diagnostics: Diagnostic[],
+): void {
+  const unread = unreadAttr(name, type, extractAttrs(attrs));
+  if (unread === undefined) return;
+  diagnostics.push({
+    severity: 'error',
+    source: 'validator',
+    ...attrValueRange(attr),
+    ...unread,
+    code: 'TDC015',
+  });
+}
+
 /**
  * Why `repeat=` cannot sit on a generator that publishes one value per row.
  *
@@ -673,6 +697,9 @@ export function checkGenAttrs(attrs: readonly AttrContext[], diagnostics: Diagno
     checkOwnershipOnly(attrs, 'template', diagnostics);
     return;
   }
+
+  // A misspelled attribute, said below, may be the very one another waits for.
+  const misspelled = attrs.some((a) => !GEN_ATTRIBUTES.has(a._attrName?.text ?? ''));
 
   for (const attr of attrs) {
     const name = attr._attrName?.text;
@@ -782,7 +809,9 @@ export function checkGenAttrs(attrs: readonly AttrContext[], diagnostics: Diagno
         [...GEN_ATTRIBUTES],
         diagnostics,
       );
+      continue;
     }
+    if (!misspelled) reportUnread(attr, name, type, attrs, diagnostics);
   }
 }
 
@@ -828,7 +857,9 @@ function checkOwnershipOnly(
         [...GEN_ATTRIBUTES],
         diagnostics,
       );
+      continue;
     }
+    reportUnread(attr, name, type, attrs, diagnostics);
   }
 }
 

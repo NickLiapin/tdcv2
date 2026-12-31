@@ -7,9 +7,11 @@ import type jsep from 'jsep';
 import { parseExpression } from '../expr/parse.js';
 
 import {
+  DISTRIBUTION_PARAMS,
   distributionHint,
   expressionParams,
   parseDistribution,
+  readsParam,
 } from '../generators/distribution.js';
 import { checkIfExpression, exprSite, type ExprSink } from './expr-check.js';
 import { checkRecordRead, checkWordNearColumn, readsOf, type VisibleNames } from './expr-reads.js';
@@ -340,7 +342,14 @@ function checkFirstZeroIsReachable(
 }
 
 /** Attributes that describe a range/percent — meaningless alongside a distribution. */
-const DISTRIBUTION_INCOMPATIBLE = ['value', 'percent', 'length', 'include', 'exclude'] as const;
+const DISTRIBUTION_INCOMPATIBLE = [
+  'value',
+  'percent',
+  'length',
+  'first_zero',
+  'include',
+  'exclude',
+] as const;
 
 /**
  * Validate a `distribution="..."` number gen: it must not carry range/percent
@@ -437,6 +446,20 @@ function checkDistribution(
         code: 'TDC088',
       });
     }
+  }
+  // `rate=` beside a normal shapes nothing: it is the exponential's.
+  const asked = attrMap['distribution'] ?? '';
+  for (const a of attrs) {
+    const key = a._attrName?.text ?? '';
+    if (!DISTRIBUTION_PARAMS.includes(key) || readsParam(asked, key)) continue;
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...attrValueRange(a),
+      message: `"${key}" is not a parameter of distribution="${asked}"`,
+      hint: distributionHint(asked),
+      code: 'TDC089',
+    });
   }
   // A parameter written as an EXPRESSION is resolved per row against the other
   // columns, so its VALUE is not knowable here. Stand a plausible number in its

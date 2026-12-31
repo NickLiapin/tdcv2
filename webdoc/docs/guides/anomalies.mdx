@@ -423,7 +423,8 @@ TDC never guesses a type it isn't sure of. See **[Output formats](output-formats
   (`TDC243`) — it can read every candidate there. When the values come from a **pack, a
   file or a regex** it cannot, so `anomaly=` on a column of names from those passes
   through silently. If a column that should have spikes comes out clean, this is the
-  first thing to check.
+  first thing to check. A date is refused the same way, unless its `format` prints a number,
+  as `YYYY` does.
 - **`anomaly="0"`** means no outliers.
 
 **What counts as a plain decimal.** An optional minus sign, then the digits `0`–`9`,

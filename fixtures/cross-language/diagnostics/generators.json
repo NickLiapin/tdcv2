@@ -334,8 +334,8 @@
       "name": "date-unknown-precision",
       "demonstrates": "TDC154",
       "description": "A precision the generator does not implement",
-      "config": "<tdc><env count=\"2\" seed=\"s\"><sequence name=\"G\"><gen type=\"date\" value=\"today\" precision=\"fortnight\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
-      "expected": ["error TDC154 1:90"]
+      "config": "<tdc><env count=\"2\" seed=\"s\"><sequence name=\"G\"><gen type=\"date\" value=\"2020-01-01..2020-12-31\" precision=\"fortnight\"/></sequence></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error TDC154 1:107"]
     },
     {
       "name": "birth-ages-inverted",

@@ -17,6 +17,7 @@ from ..date.plain import DateError, PlainDateTime, to_epoch_millis
 from ..expr.chain import chain_of
 from ..expr.moment import moment_of
 from ..expr.parse import Binary, Member, Name, Node, Num, Str, Unary
+from ..generators import imperfections
 from ..lib import numbers
 
 
@@ -34,6 +35,9 @@ Named = tuple[str, "PrintedDate | None"]
 
 #: Every part of it is told apart from every other, so a day in the month's place shows.
 _SAMPLE = PlainDateTime(2034, 11, 25, 13, 46, 58)
+
+#: The two template paths the engine draws a date for itself.
+_DATE_TEMPLATES = ("person.b_day", "date.range")
 
 _ORDERINGS = ("<", ">", "<=", ">=")
 
@@ -72,6 +76,25 @@ def dates_of(name: str, parts: list[dict[str, str]], locale: str) -> list[Named]
             if field_of(attrs)
         ),
     ]
+
+
+def prints_no_number(attrs: dict[str, str]) -> bool:
+    """A date printed with anything but digits in it.
+
+    ``YYYY`` and ``YYYYMMDD`` print numbers, and an anomaly multiplies those. A date measured with
+    ``of=`` refuses ``anomaly=`` for its own reason.
+    """
+    if attrs.get("type") == "date":
+        drawn = not (attrs.get("of") or "").strip()
+    else:
+        drawn = attrs.get("type") == "template" and attrs.get("value") in _DATE_TEMPLATES
+    fmt = attrs.get("format", "L")
+    if not drawn or not fmt.strip():
+        return False
+    try:
+        return imperfections.spikeable(formatter.format_date_time(_SAMPLE, fmt, "en")) is None
+    except DateError:
+        return False  # a format nobody can print has a diagnostic of its own
 
 
 def printed_date(attrs: dict[str, str], env_locale: str) -> PrintedDate | None:

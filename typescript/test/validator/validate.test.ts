@@ -802,17 +802,23 @@ describe('validator — <mix>/<case> checks', () => {
     expect(r.diagnostics.find((d) => d.code === 'TDC123')).toBeDefined();
   });
 
-  it('validates data if and gens inside cases', () => {
+  it('accepts text and gens inside cases', () => {
     const r = run(
       wrap(
         '<mix name="M"><case>' +
-          '<data if="_first">A</data>' +
+          '<data>A</data>' +
           '<gen type="number" value="1..9"/>' +
           '<gen type="regex" value="[A-Z]{2}[0-9]{2}"/>' +
           '</case></mix>',
       ),
     );
     expect(hasErrors(r.diagnostics)).toBe(false);
+  });
+
+  // The text was printed whatever the condition said.
+  it('refuses if= on the text of a case', () => {
+    const r = run(wrap('<mix name="M"><case><data if="_first">A</data></case></mix>'));
+    expect(r.diagnostics.map((d) => d.code)).toEqual(['TDC015']);
   });
 
   it('validates regex errors inside cases', () => {

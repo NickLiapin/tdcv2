@@ -689,12 +689,26 @@ fn parse_weight(raw: &str, value: &str, weight_column: &str) -> EngineResult<f64
     }
 }
 
+fn header_word(value: &str) -> Option<bool> {
+    match value.trim().to_lowercase().as_str() {
+        "true" | "1" => Some(true),
+        "false" | "0" => Some(false),
+        _ => None,
+    }
+}
+
+/// Whether `header=` says one of the words it can say.
+pub fn is_header_word(value: &str) -> bool {
+    header_word(value).is_some()
+}
+
 fn parse_header_flag(value: Option<&String>) -> EngineResult<bool> {
-    match value.map(|v| v.trim().to_lowercase()) {
-        None => Ok(false),
-        Some(text) if text == "true" || text == "1" => Ok(true),
-        Some(text) if text == "false" || text == "0" => Ok(false),
-        _ => invalid("file generator: header must be true or false"),
+    let Some(value) = value else {
+        return Ok(false);
+    };
+    match header_word(value) {
+        Some(flag) => Ok(flag),
+        None => invalid("file generator: header must be true or false"),
     }
 }
 

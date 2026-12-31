@@ -260,7 +260,7 @@ pub const GEN_TYPES: [&str; 17] = [
 /// An attribute in [`GEN_ATTRS`] is spelled correctly for SOME generator; this
 /// says whether it means anything for THIS one. Without it a `min=`/`max=` on a
 /// number and a `range=` on anything but a date pass silently and are dropped.
-pub const ATTRIBUTE_OWNERS: [(&str, &[&str]); 55] = [
+pub const ATTRIBUTE_OWNERS: [(&str, &[&str]); 56] = [
     // A list to walk — or, on a date, a range walked instead of drawn.
     ("order", &["text", "file", "date"]),
     ("cycle", &["text", "file", "date"]),
@@ -324,6 +324,9 @@ pub const ATTRIBUTE_OWNERS: [(&str, &[&str]); 55] = [
     // The birth window, read only where a birthday is drawn.
     ("oldest", &["date"]),
     ("youngest", &["date"]),
+    // The language of month names, and which data packs an address is looked up in. Anywhere else
+    // there is no text of the engine's own to translate.
+    ("local", &["date", "template"]),
     // ── The shape of a drawn value ──────────────────────────────────────────
     //
     // `length=` on a text or a regex is the second-most natural thing to write

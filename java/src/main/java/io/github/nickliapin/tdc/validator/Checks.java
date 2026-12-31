@@ -27,7 +27,8 @@ final class Checks {
   static final Set<String> BUILTINS = Set.of("_count", "_first", "_last", "_total", "_item", "_item_id");
 
   /** Attributes a named distribution replaces, so carrying both is a contradiction. */
-  static final Set<String> DISTRIBUTION_CONFLICTS = Set.of("value", "percent", "length", "include", "exclude");
+  static final List<String> DISTRIBUTION_CONFLICTS =
+      List.of("value", "percent", "length", "first_zero", "include", "exclude");
 
   private Checks() {}
 

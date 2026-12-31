@@ -25,7 +25,10 @@ import type {
   SelfClosingElementContext,
 } from '../generated/TDCParser.js';
 import { extractAttrs } from '../processor/walk.js';
+import { type PlainDateTime, formatDateTime } from '../date/index.js';
 import { spikeable } from '../generators/anomaly.js';
+import type { AttrMap } from '../processor/attrs.js';
+import { isBlank } from './blank-value.js';
 import { plainNumber } from '../lib/plain-number.js';
 
 function findAttr(attrs: readonly AttrContext[], name: string): AttrContext | undefined {
@@ -39,6 +42,37 @@ function findAttr(attrs: readonly AttrContext[], name: string): AttrContext | un
 function isProbability(raw: string): boolean {
   const p = plainNumber(raw);
   return Number.isFinite(p) && p >= 0 && p <= 1;
+}
+
+const DATE_TEMPLATES: ReadonlySet<string> = new Set(['person.b_day', 'date.range']);
+
+const SOME_DAY: PlainDateTime = {
+  year: 2034,
+  month: 11,
+  day: 25,
+  hour: 13,
+  minute: 46,
+  second: 58,
+  millisecond: 0,
+};
+
+/**
+ * A date printed with anything but digits in it. `YYYY` and `YYYYMMDD` print numbers, and an
+ * anomaly multiplies those. A date measured with `of=` refuses `anomaly=` for its own reason.
+ */
+function printsNoNumber(attrs: AttrMap): boolean {
+  const type = attrs['type'];
+  const drawn =
+    type === 'date'
+      ? isBlank(attrs['of'])
+      : type === 'template' && DATE_TEMPLATES.has(attrs['value'] ?? '');
+  const format = attrs['format'] ?? 'L';
+  if (!drawn || isBlank(format)) return false;
+  try {
+    return spikeable(formatDateTime(SOME_DAY, format, 'en')) === undefined;
+  } catch {
+    return false; // a format nobody can print has a diagnostic of its own
+  }
 }
 
 export function checkGenImperfections(
@@ -73,6 +107,17 @@ export function checkGenImperfections(
   if (!anomalyAttr) return;
   const raw = attrMap['anomaly'] ?? '';
   if (!isProbability(raw) || Number(raw) === 0) return;
+  if (printsNoNumber(attrMap)) {
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...attrValueRange(anomalyAttr),
+      message: `anomaly="${raw}" has nothing to perturb — a date printed as "${attrMap['format'] ?? 'L'}" is not a number`,
+      hint: 'An anomaly multiplies a number by anomaly_factor, so a date comes back unchanged. For dates far from the others, give a <mix> a second range, or drop anomaly=.',
+      code: 'TDC243',
+    });
+    return;
+  }
   if (attrMap['type'] !== 'text') return;
   const list = attrMap['value'];
   if (list === undefined || list.trim() === '') return;

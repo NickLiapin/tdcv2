@@ -272,6 +272,9 @@ public final class Validator {
           // The birth window, read only where a birthday is drawn.
           Map.entry("oldest", java.util.Set.of("date")),
           Map.entry("youngest", java.util.Set.of("date")),
+          // The language of month names, and which data packs an address is looked up in. Anywhere
+          // else there is no text of the engine's own to translate.
+          Map.entry("local", java.util.Set.of("date", "template")),
           // ── The shape of a drawn value ──────────────────────────────────────────────
           //
           // length= on a text or a regex is the second-most natural thing to write and does
@@ -5638,6 +5641,15 @@ public final class Validator {
     if (raw == null || !isProbability(raw) || Numbers.decimal(raw) == 0.0) {
       return;
     }
+    if (Ordering.printsNoNumber(attrs)) {
+      error("TDC243",
+          "anomaly=\"" + raw + "\" has nothing to perturb — a date printed as \""
+              + attrs.getOrDefault("format", "L") + "\" is not a number",
+          "An anomaly multiplies a number by anomaly_factor, so a date comes back unchanged. For "
+              + "dates far from the others, give a <mix> a second range, or drop anomaly=.",
+          at(gen, "anomaly")[0], at(gen, "anomaly")[1]);
+      return;
+    }
     if (!"text".equals(type)) {
       return;
     }
@@ -5928,6 +5940,12 @@ public final class Validator {
       }
     }
 
+    // Read only where the file is, so on a plain list header="maybe" stopped the run alone.
+    boolean headerKnown =
+        !"file".equals(type)
+            || checkBooleanAttr(
+                gen.attr(), "header", io.github.nickliapin.tdc.generators.FileGen::isHeaderWord);
+
     String src = attrs.get("src");
     if (src == null || Whitespace.trim(src).isEmpty()) {
       return;
@@ -5967,7 +5985,7 @@ public final class Validator {
       }
       return;
     }
-    if (attrs.get("column") == null) {
+    if (attrs.get("column") == null || !headerKnown) {
       return;
     }
     // A column that names nothing in the file: caught by loading it, which is the only way to
@@ -6033,7 +6051,9 @@ public final class Validator {
         if (owns != null && !owns.contains("template")) {
           ignored(gen, name, "\"" + name + "\" belongs to " + generators(owns)
               + " — a type=\"template\" generator ignores it.");
+          continue;
         }
+        sayUnread(gen, name, type, attrs);
       }
       return;
     }
@@ -6042,6 +6062,8 @@ public final class Validator {
     boolean hasDistribution = distribution != null && !Whitespace.trim(distribution).isEmpty();
     String order = Whitespace.trim(attrs.getOrDefault("order", ""));
 
+    // A misspelled attribute, said below, may be the very one another waits for.
+    boolean misspelled = !GEN_ATTRS.containsAll(attrs.keySet());
     for (String name : attrs.keySet()) {
       if (!GEN_ATTRS.contains(name)) {
         ignored(gen, name, MISPLACED.getOrDefault("gen:" + name, UNKNOWN_GEN_ATTR));
@@ -6104,7 +6126,21 @@ public final class Validator {
         ignored(gen, name,
             "\"" + name + "\" belongs to " + generators(owners) + " — a type=\"" + type
                 + "\" generator ignores it.");
+        continue;
       }
+      if (!misspelled) {
+        sayUnread(gen, name, type, attrs);
+      }
+    }
+  }
+
+  /** Report {@code name} when nobody reads it beside the attributes this {@code <gen>} has. */
+  private void sayUnread(
+      TDCParser.SelfClosingElementContext gen, String name, String type, Map<String, String> attrs) {
+    Companions.Unread said = Companions.unread(name, type, attrs);
+    if (said != null) {
+      int[] where = at(gen, name);
+      error("TDC015", said.message(), said.hint(), where[0], where[1]);
     }
   }
 
@@ -6782,6 +6818,16 @@ public final class Validator {
               "A distribution replaces the range/percent. Remove \"" + key
                   + "\", or drop \"distribution\" to use a range.",
               at(gen, key)[0], at(gen, key)[1]);
+        }
+      }
+      // rate= beside a normal shapes nothing: it is the exponential's.
+      for (String key : attrs.keySet()) {
+        if (DISTRIBUTION_PARAMS.contains(key)
+            && !io.github.nickliapin.tdc.stats.Distribution.readsParam(distribution, key)) {
+          int[] where = at(gen, key);
+          error("TDC089",
+              "\"" + key + "\" is not a parameter of distribution=\"" + distribution + "\"",
+              io.github.nickliapin.tdc.stats.Distribution.hint(distribution), where[0], where[1]);
         }
       }
       // A parameter written as an EXPRESSION is resolved per row against the other columns, so
@@ -7969,12 +8015,14 @@ public final class Validator {
       return;
     }
     int[] at = at(gen, "format");
+    if (Whitespace.trim(format).isEmpty()) {
+      error("TDC152", "format=\"" + format + "\" prints nothing", TOKENS_HINT, at[0], at[1]);
+      return;
+    }
     try {
       io.github.nickliapin.tdc.date.DateFormatter.checkFormat(format);
     } catch (RuntimeException e) {
-      errorNear("TDC152", e.getMessage(),
-          "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket "
-              + "literals [text].",
+      errorNear("TDC152", e.getMessage(), TOKENS_HINT,
           at[0], at[1], suggestedDateToken(format));
       return;
     }
@@ -8467,6 +8515,28 @@ public final class Validator {
   /** What a {@code <case>} holds, in the reference's order — the did-you-mean takes the first. */
   private static final List<String> CASE_CHILDREN = List.of("data", "gen", "mix", "switch");
 
+  /**
+   * A {@code <data>} inside a {@code <case>} is a piece of the branch's text and reads no attribute.
+   *
+   * <p>{@code if=} there printed the text on every row, whatever the condition said, and {@code
+   * name=} and {@code type=} made no column.
+   */
+  private void checkCaseDataAttrs(List<TDCParser.AttrContext> attrs) {
+    for (TDCParser.AttrContext attr : attrs) {
+      String attrName = attr.attrName.getText();
+      if (!List.of("if", "name", "type").contains(attrName)) {
+        continue;
+      }
+      int[] where = at(attrs, attrName, 0, 0);
+      error("TDC015",
+          "<data> inside <case> does not read \"" + attrName + "\" — it is ignored",
+          "Inside a <case> a <data> is a piece of the branch's text, printed on every row the "
+              + "branch is taken. For a piece that depends on the row, give it a <sequence> of its "
+              + "own and name it here: <data>${{Name}}</data>.",
+          where[0], where[1]);
+    }
+  }
+
   private void checkCaseBody(TDCParser.OpenCloseElementContext caseEl) {
     for (TDCParser.ElementContext child : caseEl.content().element()) {
       if (child.mapElement() != null) {
@@ -8484,6 +8554,7 @@ public final class Validator {
           // Its filters are judged now, as any <data>'s are; only the names wait.
           checkInterpolationFilters(PairedData.restore(data.dataContent().getText()),
               data.getStart().getLine(), data.getStart().getCharPositionInLine());
+          checkCaseDataAttrs(data.attr());
           pendingCaseData.add(
               new PendingData(
                   diagnostics.size(),
@@ -8491,6 +8562,8 @@ public final class Validator {
                   data.getStart().getLine(),
                   data.getStart().getCharPositionInLine(),
                   namesHere()));
+        } else if (child.dataElement() instanceof TDCParser.DataSelfClosedContext empty) {
+          checkCaseDataAttrs(empty.attr());
         }
         continue;
       }
@@ -10333,6 +10406,9 @@ public final class Validator {
       java.util.regex.Pattern.compile("S*\\+?[0-9]+S*".replace("S", Whitespace.CLASS));
 
   /** What to write instead of a word that is neither true nor false, by attribute. */
+  private static final String TOKENS_HINT =
+      "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].";
+
   private static final Map<String, String> BOOLEAN_HINTS =
       Map.of(
           "distinct",
@@ -10344,6 +10420,9 @@ public final class Validator {
           "cycle",
           "cycle=\"false\" stops the run when an order=\"sequential\" list has no value left; "
               + "cycle=\"true\", which is also what leaving it out means, starts the list again.",
+          "header",
+          "header=\"true\" skips the first row of the file. Omit it, or write "
+              + "header=\"false\", when the first row is a value like the others.",
           "anomaly",
           "anomaly=\"true\" on a <case> marks its rows in the column flag= names. Omit it, or "
               + "write anomaly=\"false\".");

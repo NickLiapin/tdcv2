@@ -1,5 +1,6 @@
 using Tdcv2.Date;
 using Tdcv2.Expr;
+using Tdcv2.Generators;
 
 namespace Tdcv2.Validation;
 
@@ -17,6 +18,38 @@ internal sealed class Ordering
 {
     /// <summary>Every part of it is told apart from every other, so a day in the month's place shows.</summary>
     private static readonly PlainDateTime Sample = new(2034, 11, 25, 13, 46, 58, 0);
+
+    /// <summary>The two template paths the engine draws a date for itself.</summary>
+    private static readonly string[] DateTemplates = { "person.b_day", "date.range" };
+
+    /// <summary>A date printed with anything but digits in it.</summary>
+    /// <remarks>
+    /// <c>YYYY</c> and <c>YYYYMMDD</c> print numbers, and an anomaly multiplies those. A date
+    /// measured with <c>of=</c> refuses <c>anomaly=</c> for its own reason.
+    /// </remarks>
+    internal static bool PrintsNoNumber(IReadOnlyDictionary<string, string> attrs)
+    {
+        bool drawn = attrs.GetValueOrDefault("type") switch
+        {
+            "date" => string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("of")),
+            "template" => DateTemplates.Contains(attrs.GetValueOrDefault("value")),
+            _ => false,
+        };
+        string format = attrs.GetValueOrDefault("format", "L");
+        if (!drawn || string.IsNullOrWhiteSpace(format))
+        {
+            return false;
+        }
+
+        try
+        {
+            return !Imperfections.IsSpikeable(DateFormatter.Format(Sample, format, "en"));
+        }
+        catch (ArgumentException)
+        {
+            return false; // a format nobody can print has a diagnostic of its own
+        }
+    }
 
     /// <summary>
     /// A column that prints dates: what one looks like, and whether dates like it can be compared.

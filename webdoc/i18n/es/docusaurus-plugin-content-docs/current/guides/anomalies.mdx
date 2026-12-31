@@ -431,7 +431,8 @@ salida](output-formats.mdx)**.
   (`TDC243`): allí ve todos los candidatos. Cuando los valores vienen de un **pack, un
   archivo o una regex** no puede verlos, así que ahí `anomaly=` sobre una columna de
   nombres pasa en silencio. Si una columna que debería tener picos sale limpia, esto es lo
-  primero que hay que mirar.
+  primero que hay que mirar. Una fecha se rechaza igual, salvo que su `format` imprima un
+  número, como `YYYY`.
 - **`anomaly="0"`** significa que no hay valores atípicos.
 
 **Qué cuenta como decimal simple.** Un signo menos opcional, luego los dígitos `0`–`9`, y

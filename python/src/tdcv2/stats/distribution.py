@@ -57,6 +57,12 @@ _PARAMS_OF = {
 }
 
 
+def reads_param(distribution: str, param: str) -> bool:
+    """Whether the distribution reads this parameter; ``min`` and ``max`` clip every one."""
+    own = _PARAMS_OF.get(distribution)
+    return own is None or param in ("min", "max", *own.split(", "))
+
+
 def hint(name: str) -> str:
     """What to write for ``name``; for a name nobody knows, what there is to choose from."""
     params = _PARAMS_OF.get(name)

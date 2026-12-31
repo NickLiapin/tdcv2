@@ -133,6 +133,10 @@ public final class DateFormatter {
         continue;
       }
       String token = tokenAt(format, i);
+      UnknownToken clock = "L".equals(token) ? localClock(format, i) : null;
+      if (clock != null) {
+        return clock;
+      }
       if (token != null) {
         String run = longerRun(format, i, token);
         if (run != null) {
@@ -171,6 +175,22 @@ public final class DateFormatter {
       i += 1;
     }
     return null;
+  }
+
+  /**
+   * {@code LT} and {@code LTS}, which are the hour in Moment. Here they were the date and a letter,
+   * {@code 10/18/2024T}. A {@code T} with an hour after it stays the letter: {@code LTHH:mm}.
+   */
+  private static UnknownToken localClock(String format, int at) {
+    if (format.startsWith("LTS", at)) {
+      return new UnknownToken("LTS", "HH:mm:ss");
+    }
+    if (!format.startsWith("LT", at)
+        || format.startsWith("H", at + 2)
+        || format.startsWith("h", at + 2)) {
+      return null;
+    }
+    return new UnknownToken("LT", "HH:mm");
   }
 
   /**

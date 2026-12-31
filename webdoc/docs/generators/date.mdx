@@ -409,6 +409,9 @@ Use `precision="second"` whenever you want clean, human-looking timestamps inste
 millisecond noise; use `precision="millisecond"` (the date-time default) when you need
 sub-second resolution.
 
+`precision` belongs to a date **drawn from a range**. One fixed date has nothing to round, and a
+range walked by `order="sequential"` moves by `step`, so there it is refused (`TDC015`).
+
 ## An interval: a date measured from another date
 
 Real records are full of pairs: admitted and discharged, ordered and shipped,
@@ -733,6 +736,9 @@ and an ordinal the error names the token to write:
 error[TDC152]: date format: "yyyy" is not a token — write it as [yyyy] if it is meant to be literal text
 help: did you mean "YYYY"?
 ```
+
+`LT` and `LTS` are the hour in Moment, and here the hour is `HH:mm`. A `T` with an hour right after
+it is still the letter, so `LTHH:mm` gives `03/05/2024T09:04`.
 
 **A letter repeated more times than its token has is an error too.** `DDD` is the day of the
 year in Moment and Java. TDC has no such token, and the longest one with that letter is `DD`.

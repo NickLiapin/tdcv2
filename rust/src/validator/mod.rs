@@ -14,6 +14,7 @@
 //! rule that exists in one implementation and not the other is exactly the
 //! divergence this file is meant to prevent.
 
+mod companions;
 mod compute_check;
 mod distinct_shares;
 mod dynamic_params;
@@ -60,6 +61,9 @@ type Attrs = std::collections::BTreeMap<String, String>;
 use crate::parser::ast::{constant_field_name, is_gen, Document, Element, Kind};
 use crate::parser::config_builder::{DEFAULT_COUNT, DEFAULT_INJECT};
 use crate::parser::lexer::Pos;
+
+const TOKENS_HINT: &str =
+    "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].";
 
 /// The document versions this runtime understands.
 const SUPPORTED_VERSION: &str = "0.1.0";
@@ -4278,6 +4282,29 @@ impl Validator {
         }
     }
 
+    /// A `<data>` inside a `<case>` is a piece of the branch's text and reads no attribute.
+    ///
+    /// `if=` there printed the text on every row, whatever the condition said, and `name=` and
+    /// `type=` made no column.
+    fn check_case_data_attrs(&mut self, data: &Element) {
+        for attr in &data.attrs {
+            if !matches!(attr.name.as_str(), "if" | "name" | "type") {
+                continue;
+            }
+            self.error(
+                "TDC015",
+                format!(
+                    "<data> inside <case> does not read \"{}\" — it is ignored",
+                    attr.name
+                ),
+                "Inside a <case> a <data> is a piece of the branch's text, printed on every row \
+                 the branch is taken. For a piece that depends on the row, give it a <sequence> of \
+                 its own and name it here: <data>${{Name}}</data>.",
+                attr.at(),
+            );
+        }
+    }
+
     /// TDC327: a `<data>` literal beside `<gen if="…">` branches.
     ///
     /// A sequence with `if=` branches picks ONE branch per row, and its value is what that
@@ -5403,13 +5430,28 @@ impl Validator {
 
         self.check_factor_of_one(gen, attrs);
 
-        if gen_type != Some("text") {
-            return;
-        }
         let Some(raw) = attrs.get("anomaly").map(String::as_str) else {
             return;
         };
         if !is_probability(raw) || raw.parse::<f64>().unwrap_or(0.0) == 0.0 {
+            return;
+        }
+        if ordering::prints_no_number(attrs) {
+            let format = attrs.get("format").map_or("L", String::as_str);
+            self.error(
+                "TDC243",
+                format!(
+                    "anomaly=\"{raw}\" has nothing to perturb — a date printed as \"{format}\" is \
+                     not a number"
+                ),
+                "An anomaly multiplies a number by anomaly_factor, so a date comes back \
+                 unchanged. For dates far from the others, give a <mix> a second range, or drop \
+                 anomaly=.",
+                gen.at("anomaly"),
+            );
+            return;
+        }
+        if gen_type != Some("text") {
             return;
         }
         let Some(listed) = trim_to_none(attrs.get("value")) else {
@@ -5788,6 +5830,10 @@ impl Validator {
             }
         }
 
+        // Read only where the file is, so on a plain list `header="maybe"` stopped the run alone.
+        let header_known = gen_type != Some("file")
+            || self.check_boolean_attr(gen, "header", file::is_header_word);
+
         let Some(src) = trim_to_none(attrs.get("src")) else {
             return;
         };
@@ -5823,7 +5869,7 @@ impl Validator {
             return;
         }
 
-        if !attrs.contains_key("column") {
+        if !attrs.contains_key("column") || !header_known {
             return;
         }
         // A column that names nothing in the file: caught by loading it, which is
@@ -5901,7 +5947,11 @@ impl Validator {
                                  generator ignores it."
                             ),
                         );
+                    } else {
+                        self.say_unread(gen, name, gen_type, attrs);
                     }
+                } else {
+                    self.say_unread(gen, name, gen_type, attrs);
                 }
             }
             return;
@@ -5916,6 +5966,10 @@ impl Validator {
         // reported them back to front — the reference reads them as written, and
         // so does every other implementation.
         let written: Vec<String> = gen.attrs.iter().map(|a| a.name.clone()).collect();
+        // A misspelled attribute, said below, may be the very one another waits for.
+        let misspelled = written
+            .iter()
+            .any(|name| !tables::GEN_ATTRS.contains(&name.as_str()));
         for name in &written {
             if !tables::GEN_ATTRS.contains(&name.as_str()) {
                 self.ignored(
@@ -6027,8 +6081,19 @@ impl Validator {
                             "\"{name}\" belongs to {belongs} — a type=\"{t}\" generator ignores it."
                         ),
                     );
+                    continue;
                 }
             }
+            if !misspelled {
+                self.say_unread(gen, name, gen_type, attrs);
+            }
+        }
+    }
+
+    /// Report `name` when nobody reads it beside the attributes this `<gen>` has.
+    fn say_unread(&mut self, gen: &Element, name: &str, gen_type: Option<&str>, attrs: &Attrs) {
+        if let Some((message, hint)) = companions::unread(name, gen_type, attrs) {
+            self.error("TDC015", message, hint, gen.at(name));
         }
     }
 
@@ -6578,7 +6643,14 @@ impl Validator {
             .get("distribution")
             .is_some_and(|d| !d.trim().is_empty())
         {
-            for key in ["value", "percent", "length", "include", "exclude"] {
+            for key in [
+                "value",
+                "percent",
+                "length",
+                "first_zero",
+                "include",
+                "exclude",
+            ] {
                 if attrs.contains_key(key) {
                     self.error(
                         "TDC088",
@@ -6593,6 +6665,22 @@ impl Validator {
                         gen.at(key),
                     );
                 }
+            }
+            // `rate=` beside a normal shapes nothing: it is the exponential's.
+            let asked = attrs.get("distribution").map_or("", String::as_str);
+            for attr in &gen.attrs {
+                let key = attr.name.as_str();
+                if !tables::DISTRIBUTION_PARAMS.contains(&key)
+                    || distribution::reads_param(asked, key)
+                {
+                    continue;
+                }
+                self.error(
+                    "TDC089",
+                    format!("\"{key}\" is not a parameter of distribution=\"{asked}\""),
+                    &distribution::hint(asked),
+                    gen.at(key),
+                );
             }
             // A parameter written as an EXPRESSION is resolved per row against the other
             // columns, so its VALUE is not knowable here. Stand a plausible number in its
@@ -7731,6 +7819,15 @@ impl Validator {
         let Some(format) = attrs.get("format") else {
             return;
         };
+        if format.trim().is_empty() {
+            self.error(
+                "TDC152",
+                format!("format=\"{format}\" prints nothing"),
+                TOKENS_HINT,
+                gen.at("format"),
+            );
+            return;
+        }
         if let Err(e) = date::format::check_format(format) {
             // An unclosed `[` is an error of its own: no token was meant, so none is proposed.
             let instead = date::format::unknown_token(format)
@@ -7741,8 +7838,7 @@ impl Validator {
             self.error_near(
                 "TDC152",
                 e.message().to_string(),
-                "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket \
-                 literals [text].",
+                TOKENS_HINT,
                 gen.at("format"),
                 &instead,
             );
@@ -8333,6 +8429,7 @@ impl Validator {
                 // A `${{Name}}` here reads the row the case is on.
                 Kind::Data => {
                     self.check_interpolation_filters(&child.text, child.pos);
+                    self.check_case_data_attrs(child);
                     let scope = self.names_here(None);
                     self.pending_case_data.push((
                         self.diagnostics.len(),

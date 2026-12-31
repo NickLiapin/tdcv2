@@ -104,6 +104,10 @@ fn boolean_hint(name: &str) -> &'static str {
             "cycle=\"false\" stops the run when an order=\"sequential\" list has no value left; \
              cycle=\"true\", which is also what leaving it out means, starts the list again."
         }
+        "header" => {
+            "header=\"true\" skips the first row of the file. Omit it, or write \
+             header=\"false\", when the first row is a value like the others."
+        }
         _ => {
             "anomaly=\"true\" on a <case> marks its rows in the column flag= names. Omit it, or \
              write anomaly=\"false\"."

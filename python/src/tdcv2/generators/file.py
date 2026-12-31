@@ -515,15 +515,20 @@ def _as_percents(counts: list[float]) -> list[float]:
     return [count / total * 100 for count in counts]
 
 
+_HEADER_WORDS = {"true": True, "1": True, "false": False, "0": False}
+
+
+def is_header_word(value: str) -> bool:
+    """Whether ``header=`` says one of the words it can say."""
+    return value.strip().lower() in _HEADER_WORDS
+
+
 def _parse_header_flag(value: str | None) -> bool:
     if value is None:
         return False
-    normalized = value.strip().lower()
-    if normalized in ("true", "1"):
-        return True
-    if normalized in ("false", "0"):
-        return False
-    raise ValueError("file generator: header must be true or false")
+    if not is_header_word(value):
+        raise ValueError("file generator: header must be true or false")
+    return _HEADER_WORDS[value.strip().lower()]
 
 
 def _trim_to_none(value: str | None) -> str | None:

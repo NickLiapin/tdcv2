@@ -76,6 +76,22 @@ public final class Distribution {
           new Reads("beta", "alpha, beta"));
 
   /**
+   * Whether the distribution reads this parameter; {@code min} and {@code max} clip every one of
+   * them.
+   */
+  public static boolean readsParam(String distribution, String param) {
+    if ("min".equals(param) || "max".equals(param)) {
+      return true;
+    }
+    for (Reads known : PARAMS_OF) {
+      if (known.name().equals(distribution)) {
+        return List.of(known.params().split(", ")).contains(param);
+      }
+    }
+    return true;
+  }
+
+  /**
    * What to write for the distribution {@code name}; for a name nobody knows, what there is to
    * choose.
    */

@@ -137,7 +137,7 @@ ciclo.
 
 ### `period` y `amplitude` — la onda estacional
 
-Estos dos trabajan en pareja, y ninguno hace nada sin el otro. `period` es cuántas
+Estos dos trabajan en pareja, y uno sin el otro se rechaza (`TDC015`). `period` es cuántas
 filas dura un ciclo completo (`7` = ritmo semanal, `365` = anual); `amplitude` es
 cuánto se aleja la onda por arriba y por abajo de la línea de tendencia. Juntos
 recuestan una onda `sin` que se repite sobre lo que dé `base` + `trend`.

@@ -275,6 +275,10 @@ public sealed partial class Validator
             ["oldest"] = Set("date"),
             ["youngest"] = Set("date"),
 
+            // The language of month names, and which data packs an address is looked up in.
+            // Anywhere else there is no text of the engine's own to translate.
+            ["local"] = Set("date", "template"),
+
             // ── The shape of a drawn value ────────────────────────────────────────────
             //
             // length= on a text or a regex is the second-most natural thing to write and does
@@ -6760,6 +6764,19 @@ public sealed partial class Validator
             return;
         }
 
+        if (Ordering.PrintsNoNumber(attrs))
+        {
+            (int dateLine, int dateColumn) = At(gen, "anomaly");
+            Error(
+                "TDC243",
+                $"anomaly=\"{raw}\" has nothing to perturb — a date printed as "
+                + $"\"{attrs.GetValueOrDefault("format", "L")}\" is not a number",
+                "An anomaly multiplies a number by anomaly_factor, so a date comes back unchanged. "
+                + "For dates far from the others, give a <mix> a second range, or drop anomaly=.",
+                dateLine, dateColumn);
+            return;
+        }
+
         if (type != "text")
         {
             return;
@@ -7090,6 +7107,10 @@ public sealed partial class Validator
             }
         }
 
+        // Read only where the file is, so on a plain list header="maybe" stopped the run alone.
+        bool headerKnown =
+            type != "file" || CheckBooleanAttr(gen.attr(), "header", FileGen.IsHeaderWord);
+
         string? src = attrs.GetValueOrDefault("src");
         if (string.IsNullOrWhiteSpace(src))
         {
@@ -7144,7 +7165,7 @@ public sealed partial class Validator
             return;
         }
 
-        if (!attrs.ContainsKey("column"))
+        if (!attrs.ContainsKey("column") || !headerKnown)
         {
             return;
         }
@@ -7202,6 +7223,10 @@ public sealed partial class Validator
                         $"\"{name}\" belongs to {OwnedBy(owns)} — a type=\"template\" generator "
                         + "ignores it.");
                 }
+                else
+                {
+                    SayUnread(gen, name, type, attrs);
+                }
             }
 
             return;
@@ -7210,6 +7235,9 @@ public sealed partial class Validator
         bool hasDistribution =
             !string.IsNullOrWhiteSpace(attrs.GetValueOrDefault("distribution"));
         string order = attrs.GetValueOrDefault("order", string.Empty).Trim();
+
+        // A misspelled attribute, said below, may be the very one another waits for.
+        bool misspelled = attrs.Keys.Any(name => !GenAttrs.Contains(name));
 
         foreach (string name in attrs.Keys)
         {
@@ -7296,6 +7324,25 @@ public sealed partial class Validator
                     $"\"{name}\" belongs to {OwnedBy(owners)} — a type=\"{type}\" generator "
                     + "ignores it.");
             }
+            else if (!misspelled)
+            {
+                SayUnread(gen, name, type, attrs);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Report <paramref name="name"/> when nobody reads it beside the attributes this
+    /// <c>&lt;gen&gt;</c> has.
+    /// </summary>
+    private void SayUnread(
+        TDCParser.SelfClosingElementContext gen, string name, string? type,
+        IReadOnlyDictionary<string, string> attrs)
+    {
+        if (Companions.Unread(name, type, attrs) is (string message, string hint))
+        {
+            (int line, int column) = At(gen, name);
+            Error("TDC015", message, hint, line, column);
         }
     }
 
@@ -7744,6 +7791,19 @@ public sealed partial class Validator
                         $"A distribution replaces the range/percent. Remove \"{key}\", or drop "
                         + "\"distribution\" to use a range.",
                         line, column);
+                }
+            }
+
+            // rate= beside a normal shapes nothing: it is the exponential's.
+            string asked = attrs.GetValueOrDefault("distribution") ?? "";
+            foreach (string key in attrs.Keys)
+            {
+                if (DistributionParams.Contains(key) && !Stats.Distribution.ReadsParam(asked, key))
+                {
+                    (int line, int column) = At(gen, key);
+                    Error(
+                        "TDC089", $"\"{key}\" is not a parameter of distribution=\"{asked}\"",
+                        Stats.Distribution.Hint(asked), line, column);
                 }
             }
 
@@ -9011,6 +9071,9 @@ public sealed partial class Validator
         }
     }
 
+    private const string TokensHint =
+        "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket literals [text].";
+
     private void CheckDateFormat(
         TDCParser.SelfClosingElementContext gen, IReadOnlyDictionary<string, string> attrs)
     {
@@ -9020,6 +9083,12 @@ public sealed partial class Validator
         }
 
         (int line, int column) = At(gen, "format");
+        if (string.IsNullOrWhiteSpace(format))
+        {
+            Error("TDC152", $"format=\"{format}\" prints nothing", TokensHint, line, column);
+            return;
+        }
+
         try
         {
             DateFormatter.CheckFormat(format);
@@ -9027,9 +9096,7 @@ public sealed partial class Validator
         catch (ArgumentException e)
         {
             ErrorNear(
-                "TDC152", e.Message,
-                "Use Moment-like tokens such as YYYY-MM-DD, DD.MM.YYYY, L, LL, or bracket "
-                + "literals [text].",
+                "TDC152", e.Message, TokensHint,
                 line, column, SuggestedDateToken(format));
             return;
         }
@@ -10097,6 +10164,34 @@ public sealed partial class Validator
     }
 
     /// <summary>
+    /// A <c>&lt;data&gt;</c> inside a <c>&lt;case&gt;</c> is a piece of the branch's text and reads
+    /// no attribute.
+    /// </summary>
+    /// <remarks>
+    /// <c>if=</c> there printed the text on every row, whatever the condition said, and
+    /// <c>name=</c> and <c>type=</c> made no column.
+    /// </remarks>
+    private void CheckCaseDataAttrs(TDCParser.AttrContext[] attrs)
+    {
+        foreach (string attrName in attrs.Select(attr => attr.attrName.Text))
+        {
+            if (attrName is not ("if" or "name" or "type"))
+            {
+                continue;
+            }
+
+            (int line, int column) = At(attrs, attrName, 0, 0);
+            Error(
+                "TDC015",
+                $"<data> inside <case> does not read \"{attrName}\" — it is ignored",
+                "Inside a <case> a <data> is a piece of the branch's text, printed on every row "
+                + "the branch is taken. For a piece that depends on the row, give it a <sequence> "
+                + "of its own and name it here: <data>${{Name}}</data>.",
+                line, column);
+        }
+    }
+
+    /// <summary>
     /// What may sit inside a <c>&lt;case&gt;</c>: literal text, one generator, or a nested mix.
     /// </summary>
     /// <remarks>
@@ -10123,11 +10218,14 @@ public sealed partial class Validator
                 if (child.dataElement() is TDCParser.DataWithBodyContext data)
                 {
                     string text = PairedData.Restore(data.dataContent().GetText());
-                    this.CheckDataPiece(
-                        data, text, data.Start.Line, data.Start.Column,
-                        (condition, l, c) => this.DeferExpression(condition, l, c, false));
+                    CheckInterpolationFilters(text, data.Start.Line, data.Start.Column);
+                    CheckCaseDataAttrs(data.attr());
                     _pendingCaseData.Add((
                         _diagnostics.Count, text, data.Start.Line, data.Start.Column, NamesHere()));
+                }
+                else if (child.dataElement() is TDCParser.DataSelfClosedContext empty)
+                {
+                    CheckCaseDataAttrs(empty.attr());
                 }
 
                 continue;

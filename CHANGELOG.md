@@ -385,6 +385,28 @@ of an object`, on the in-memory engine. It prints what the other four print.
   sequence, or that `filter="tier == Kind"` can never match. It now says that the column is declared
   below (`TDC308`, and `TDC240` for a `filter=` and the `<data>` of a `<case>`) and to move it above
   the pool.
+- **Attributes that were accepted and did nothing are refused**
+  ([#146](https://github.com/NickLiapin/tdcv2/issues/146)). Each of these passed `check` and left
+  the column as if the attribute had not been written. **A config that has one no longer runs;** the
+  message says what to write instead.
+  - One attribute waiting for another: `missing_as=` without `missing=`, `anomaly_factor=` without
+    `anomaly=`, `period=` without `amplitude=` and the reverse, `decimals=` on a file without
+    `read="quantile"`, `delimiter=` without `column=` (`TDC015`).
+  - `value=` on `file`, `formula`, `http`, `pattern`, `running`, `stat` and `timeseries`, and `local=`
+    on anything but a date or a template (`TDC015`).
+  - On a date: `oldest=` and `youngest=` without `value="birth"`, `precision=` where no date is drawn
+    from a range (`TDC015`), and `anomaly=` when the date does not print as a number (`TDC243`).
+  - Beside `distribution=`: a parameter of another distribution (`TDC089`) and `first_zero=`
+    (`TDC088`).
+  - `if=`, `name=` and `type=` on a `<data>` inside a `<case>`: a false condition printed the text
+    all the same (`TDC015`).
+- **`check` passed a date format that prints nothing or prints a stray letter**
+  ([#146](https://github.com/NickLiapin/tdcv2/issues/146)). `format=""` left every cell empty, and
+  `LT` and `LTS`, the hour in Moment, printed `10/18/2024T`. Both are `TDC152` now. `LTHH:mm` is a
+  date, a `T` and an hour, as before.
+- **`header="maybe"` on a plain list passed `check` and stopped the run**
+  ([#146](https://github.com/NickLiapin/tdcv2/issues/146)). It is `TDC289` now, with its line, on a
+  list and on a column alike.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

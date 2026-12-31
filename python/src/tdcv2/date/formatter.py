@@ -129,6 +129,19 @@ def _is_word_letter(fmt: str, i: int) -> bool:
     return i < len(fmt) and fmt[i].isascii() and fmt[i].isalpha() and _token_at(fmt, i) is None
 
 
+def _local_clock(fmt: str, at: int) -> tuple[str, str] | None:
+    """``LT`` and ``LTS``, which are the hour in Moment, and what to write instead.
+
+    Here they were the date and a letter, ``10/18/2024T``. A ``T`` with an hour after it stays the
+    letter: ``LTHH:mm``.
+    """
+    if fmt.startswith("LTS", at):
+        return "LTS", "HH:mm:ss"
+    if not fmt.startswith("LT", at) or fmt.startswith(("H", "h"), at + 2):
+        return None
+    return "LT", "HH:mm"
+
+
 def _longer_run(fmt: str, at: int, token: str) -> str | None:
     """The whole run when ``token`` is only the start of a longer one of the same letter.
 
@@ -166,6 +179,9 @@ def unknown_token(fmt: str) -> tuple[str, str | None] | None:
             in_word = False
             continue
         token = _token_at(fmt, i)
+        clock = _local_clock(fmt, i) if token == "L" else None
+        if clock is not None:
+            return clock
         if token is not None:
             run = _longer_run(fmt, i, token)
             if run is not None:

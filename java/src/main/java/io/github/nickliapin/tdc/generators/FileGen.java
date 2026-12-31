@@ -709,12 +709,25 @@ public final class FileGen {
     if (value == null) {
       return false;
     }
-    String normalized = Whitespace.trim(value).toLowerCase();
-    return switch (normalized) {
+    Boolean flag = headerWord(value);
+    if (flag == null) {
+      throw new IllegalArgumentException("file generator: header must be true or false");
+    }
+    return flag;
+  }
+
+  /** What {@code header=} says, or null when it is none of the words it can say. */
+  private static Boolean headerWord(String value) {
+    return switch (Whitespace.trim(value).toLowerCase(java.util.Locale.ROOT)) {
       case "true", "1" -> true;
       case "false", "0" -> false;
-      default -> throw new IllegalArgumentException("file generator: header must be true or false");
+      default -> null;
     };
+  }
+
+  /** Whether {@code header=} says one of the words it can say. */
+  public static boolean isHeaderWord(String value) {
+    return headerWord(value) != null;
   }
 
   private static String trimToNull(String value) {

@@ -74,6 +74,12 @@ const PARAMS_OF: Readonly<Record<DistributionName, string>> = {
   beta: 'alpha, beta',
 };
 
+/** Whether the distribution reads this parameter; `min` and `max` clip every one of them. */
+export function readsParam(distribution: string, param: string): boolean {
+  const own = Object.entries(PARAMS_OF).find(([known]) => known === distribution)?.[1];
+  return own === undefined || ['min', 'max', ...own.split(', ')].includes(param);
+}
+
 /** What to write for the distribution `name`; for a name nobody knows, what there is to choose. */
 export function distributionHint(name: string): string {
   const entries = Object.entries(PARAMS_OF);
