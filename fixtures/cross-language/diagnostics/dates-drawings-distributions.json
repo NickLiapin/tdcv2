@@ -187,6 +187,20 @@
       "description": "`check` passed it, and the run printed NaN on every row.",
       "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" points=\"0,0 1e400,100 1,0\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
       "expected": ["error TDC285 1:87"]
+    },
+    {
+      "name": "a-poisson-with-too-large-a-mean",
+      "demonstrates": "TDC089",
+      "description": "The message writes the number as the config does. Java wrote 800.0.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" distribution=\"poisson\" lambda=\"800\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC089 1:92"]
+    },
+    {
+      "name": "a-zipf-over-too-many-ranks",
+      "demonstrates": "TDC089",
+      "description": "A number past 2147483647 is named as it was written. Java and C# named 2147483647.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" distribution=\"zipf\" n=\"3000000000\" s=\"1.1\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC089 1:92"]
     }
   ]
 }

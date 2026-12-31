@@ -297,6 +297,19 @@ of an object`, on the in-memory engine. It prints what the other four print.
   row, and in a pack with a `percent=` it was the row's number. Read them in the config that draws from
   the pack. `_total` stays, because it is the same on every row. **A config that draws from such a pack
   no longer runs.**
+- **`distribution="zipf"` was slow in a run that makes a row at a time**
+  ([#120](https://github.com/NickLiapin/tdcv2/issues/120)). Its table of `n` ranks was worked out again
+  for every row, and so was the table of `poisson`. A table is kept now: 1,000 rows over 10,000 ranks
+  took from 3 to 8 seconds and take less than half a second. The values are the same.
+- **`<assert that=>` on a run of 0 rows in TypeScript**
+  ([#122](https://github.com/NickLiapin/tdcv2/issues/122)) read the name of a blank total instead of the
+  blank, so `Total >= 0` stopped the run and `Total` alone passed. It answers as the other four do.
+- **Python takes the time and the folders as Python writes them**
+  ([#119](https://github.com/NickLiapin/tdcv2/issues/119)). `now=time.time() * 1000` is a float, and a
+  date came out as `2025.0-12.0-30.0`. `base_dir=`, `packs_dir=` and `data_paths=` take a string as
+  well as a `Path`, as `config_file=` does.
+- **A `lambda=` or `n=` past its limit is named as it was written** in Java and C#, which wrote `800.0`
+  and `2147483647`.
 - **Python did not see `prev()` behind a sign.** `expr="-prev(A, 5)"` in the column `A` was refused with
   `TDC240`, and without `mode="sequential"` the run stopped where `check` should have said `TDC331`.
   Both work as in the other four languages now.

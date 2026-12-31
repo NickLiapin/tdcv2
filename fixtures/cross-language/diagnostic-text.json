@@ -1767,6 +1767,20 @@
         "hint": "Every drawing attribute is checked before the run, so `check` and the run agree."
       }
     ],
+    "dates-drawings-distributions.json/a-poisson-with-too-large-a-mean": [
+      {
+        "code": "TDC089",
+        "message": "distribution \"poisson\": lambda 800 is too large (max 700); for large means use distribution=\"normal\" mean=\"800\" sd=\"sqrt(lambda)\".",
+        "hint": "poisson takes lambda. Optional: decimals, min, max."
+      }
+    ],
+    "dates-drawings-distributions.json/a-zipf-over-too-many-ranks": [
+      {
+        "code": "TDC089",
+        "message": "distribution \"zipf\": n 3000000000 is too large (max 10000000).",
+        "hint": "zipf takes n and s. Optional: decimals, min, max."
+      }
+    ],
     "dates.json/from-without-to": [
       {
         "code": "TDC150",

@@ -142,6 +142,29 @@ def test_a_clip_that_runs_backwards_is_refused() -> None:
         dist.parse({"distribution": "normal", "mean": "0", "sd": "1", "min": "5", "max": "1"})
 
 
+def _table(**attrs: str):
+    return dist.parse(attrs).table
+
+
+def test_a_table_is_worked_out_once_for_the_same_parameters() -> None:
+    """The engine that makes a row at a time reads the parameters again for every row."""
+    zipf = {"distribution": "zipf", "n": "500", "s": "1.1"}
+    poisson = {"distribution": "poisson", "lambda": "40"}
+    assert _table(**zipf) is _table(**zipf)
+    assert _table(**poisson) is _table(**poisson)
+    assert _table(**zipf) != _table(**{**zipf, "s": "1.2"})
+    assert len(_table(**{**zipf, "n": "501"})) == 501
+    assert _table(**poisson) != _table(**{**poisson, "lambda": "41"})
+
+
+def test_a_table_is_right_after_many_others_were_asked_for() -> None:
+    asked = {"distribution": "zipf", "n": "300", "s": "1.3"}
+    before = list(_table(**asked))
+    for n in range(1, 201):
+        _table(distribution="zipf", n=str(n), s="0.9")
+    assert list(_table(**asked)) == before
+
+
 def test_the_zipf_table_ends_at_exactly_one() -> None:
     # Pinned against floating-point drift, so a uniform close to one still lands on the last rank.
     assert dist.zipf_cumulative(20, 1.2)[-1] == 1.0

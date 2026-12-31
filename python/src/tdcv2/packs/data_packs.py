@@ -128,7 +128,9 @@ class DataPacks:
         return DataPacks(source.Layered(layers), roots)
 
     @staticmethod
-    def install(cwd: Path | None, *bundle_ids: str, registry: Registry | None = None) -> DataPacks:
+    def install(
+        cwd: str | Path | None, *bundle_ids: str, registry: Registry | None = None
+    ) -> DataPacks:
         """A bundle installed from the shared registry into this project, and registered.
 
         The one call a Python project needs to add a locale: it downloads, verifies the digest,
@@ -137,7 +139,7 @@ class DataPacks:
         it too. The registry is shared, so this is not a Python-only mechanism reimplemented; it is
         the same catalogue, the same archives and the same store the command-line tool uses.
         """
-        project = (cwd or Path.cwd()).resolve()
+        project = Path(cwd or Path.cwd()).resolve()
         config_path = project_config.find_project_config(project)
         config_dir = config_path.parent if config_path else project
         resolved = project_config.load(project)

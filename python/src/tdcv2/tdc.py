@@ -27,7 +27,7 @@ import re
 import sys
 import time
 from array import array
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TextIO
@@ -70,6 +70,16 @@ def _absolute(path: Path) -> Path:
     the author wrote as `/tmp/x.csv`. The reference makes the path absolute and stops there.
     """
     return Path(os.path.abspath(path))
+
+
+def _path(given: str | os.PathLike[str] | None) -> Path | None:
+    return None if given is None else Path(given)
+
+
+def _paths(given: Iterable[str | os.PathLike[str]]) -> list[Path]:
+    """The folders named; one written alone is a list of one, and not the letters of its name."""
+    alone = isinstance(given, (str, os.PathLike))
+    return [Path(each) for each in ([given] if alone else given)]
 
 
 #: Why a parse failure is the only thing reported.
@@ -205,10 +215,10 @@ class TDC:
         count: int | None = None,
         seed: str | None = None,
         locale: str | None = None,
-        now: int | None = None,
-        packs_dir: Path | None = None,
-        data_paths: list[Path] | None = None,
-        base_dir: Path | None = None,
+        now: float | None = None,
+        packs_dir: str | os.PathLike[str] | None = None,
+        data_paths: Iterable[str | os.PathLike[str]] | None = None,
+        base_dir: str | os.PathLike[str] | None = None,
         engine: int | None = None,
         mode: str | None = None,
         on_progress=None,
@@ -260,6 +270,9 @@ class TDC:
             raise ValueError("TDC needs exactly one of config_file and config_string")
 
         path = Path(config_file) if config_file is not None else None
+        packs_dir = _path(packs_dir)
+        data_paths = None if data_paths is None else _paths(data_paths)
+        base_dir = _path(base_dir)
         source = plain_text(config_string if config_string is not None else read_utf8(path))
 
         parsed = facade.parse(source)
@@ -339,7 +352,7 @@ class TDC:
 
         # The clock read once, here, rather than per value: a run that straddled midnight would
         # otherwise put two different dates in one file from one "today".
-        self._now_millis = now if now is not None else int(time.time() * 1000)
+        self._now_millis = int(time.time() * 1000 if now is None else now)
         self._base_dir = config_dir
         self._on_progress = on_progress
         self._on_note = on_note

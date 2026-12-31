@@ -338,3 +338,40 @@ def test_to_columns_agrees_with_the_text_output() -> None:
     # The numbers are the same doubles the text prints, not a rounding of them.
     for i, line in enumerate(rows):
         assert columns["N"][i] == float(line)
+
+
+_TODAY = (
+    '<tdc><env count="1" seed="now" local="en"><sequence name="D">'
+    '<gen type="date" value="today" format="YYYY-MM-DD HH:mm:ss"/></sequence>'
+    '<sequence name="B"><gen type="date" value="birth" oldest="20" youngest="20"/></sequence></env>'
+    "<block><line><data>${{D}} ${{B}}</data></line></block></tdc>"
+)
+
+
+def test_now_may_be_a_float_as_time_time_gives_it() -> None:
+    """``time.time() * 1000`` is a float, and the parts of a date were printed as floats."""
+    whole = str(TDC(config_string=_TODAY, now=1767052800000))
+    assert whole.startswith("2025-12-30 00:00:00 ")
+    assert str(TDC(config_string=_TODAY, now=1767052800000.0)) == whole
+    assert str(TDC(config_string=_TODAY, now=1767052800000.9)) == whole
+
+
+def test_a_folder_may_be_a_string(tmp_path: Path) -> None:
+    (tmp_path / "names.csv").write_text("Ann\n", encoding="utf-8")
+    pack = tmp_path / "packs" / "my"
+    pack.mkdir(parents=True)
+    (pack / "city.txt").write_text("Praha\n", encoding="utf-8")
+    config = (
+        '<tdc><env count="1" seed="s" local="en">'
+        '<sequence name="N"><gen type="file" src="names.csv"/></sequence>'
+        '<sequence name="C"><gen type="template" value="my.city"/></sequence></env>'
+        "<block><line><data>${{N}} ${{C}}</data></line></block></tdc>"
+    )
+    packs = str(tmp_path / "packs")
+    for data_paths in ([packs], (packs,), packs, [Path(packs)], Path(packs)):
+        tdc = TDC(config_string=config, base_dir=str(tmp_path), data_paths=data_paths)
+        assert str(tdc) == "Ann Praha\n"
+
+
+def test_the_packs_folder_may_be_a_string() -> None:
+    assert str(TDC(config_string=CONFIG, packs_dir=str(PACKS))) == str(_tdc())

@@ -169,7 +169,8 @@ public static class Distribution
     {
         double lambda = Positive(attrs, "lambda", dist);
         return new Spec(dist, 1, decimals, min, max,
-            new Dictionary<string, double> { ["lambda"] = lambda }, PoissonCdf(lambda));
+            new Dictionary<string, double> { ["lambda"] = lambda },
+            DistributionTables.Of(dist, lambda, 0, () => PoissonCdf(lambda)));
     }
 
     private static Spec ZipfSpec(
@@ -178,7 +179,8 @@ public static class Distribution
         double n = PositiveInteger(attrs, "n", dist);
         double s = Positive(attrs, "s", dist);
         return new Spec(dist, 1, decimals, min, max,
-            new Dictionary<string, double> { ["n"] = n, ["s"] = s }, ZipfCumulative((int)n, s));
+            new Dictionary<string, double> { ["n"] = n, ["s"] = s },
+            DistributionTables.Of(dist, n, s, () => ZipfCumulative(n, s)));
     }
 
     /// <summary>
@@ -434,9 +436,9 @@ public static class Distribution
         if (lambda > PoissonMaxLambda)
         {
             throw new ArgumentException(
-                $"distribution \"poisson\": lambda {lambda} is too large (max "
+                $"distribution \"poisson\": lambda {Numbers.ToText(lambda)} is too large (max "
                 + $"{(long)PoissonMaxLambda}); for large means use distribution=\"normal\" "
-                + $"mean=\"{lambda}\" sd=\"sqrt(lambda)\".");
+                + $"mean=\"{Numbers.ToText(lambda)}\" sd=\"sqrt(lambda)\".");
         }
 
         var cdf = new List<double>();
@@ -455,13 +457,15 @@ public static class Distribution
     }
 
     /// <summary><c>cum[k] = P(rank &lt;= k+1)</c> over ranks 1..n.</summary>
-    private static double[] ZipfCumulative(int n, double s)
+    private static double[] ZipfCumulative(double ranks, double s)
     {
-        if (n > ZipfMaxN)
+        if (ranks > ZipfMaxN)
         {
             throw new ArgumentException(
-                $"distribution \"zipf\": n {n} is too large (max {ZipfMaxN}).");
+                $"distribution \"zipf\": n {Numbers.ToText(ranks)} is too large (max {ZipfMaxN}).");
         }
+
+        int n = (int)ranks;
 
         double sum = 0;
         var weights = new double[n];

@@ -13,10 +13,12 @@ library, because three languages have to agree on the last bit.
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from ..lib import numbers
 from ..math import tdc_math
+from .distribution_tables import table_of
 from .special import beta_i_inv, gamma_p_inv
 
 # e^-lambda underflows to zero above about 745, which would break the recurrence the table is
@@ -72,7 +74,7 @@ class Spec:
 
     decimals: int
     params: dict[str, float]
-    table: tuple[float, ...] | None = None
+    table: Sequence[float] | None = None
     """The cumulative table a discrete distribution is searched in."""
 
     minimum: float | None = None
@@ -166,7 +168,7 @@ def parse(attrs: dict[str, str]) -> Spec:
             f"({numbers.to_text(minimum)}) and max ({numbers.to_text(maximum)})"
         )
 
-    def spec(draws: int, params: dict[str, float], table: tuple[float, ...] | None = None) -> Spec:
+    def spec(draws: int, params: dict[str, float], table: Sequence[float] | None = None) -> Spec:
         return Spec(str(name), draws, decimals, params, table, minimum, maximum)
 
     if name == "normal":
@@ -191,11 +193,11 @@ def parse(attrs: dict[str, str]) -> Spec:
         )
     if name == "poisson":
         lam = _positive(attrs, "lambda", name)
-        return spec(1, {"lambda": lam}, poisson_cdf(lam))
+        return spec(1, {"lambda": lam}, table_of(name, (lam,), lambda: poisson_cdf(lam)))
     if name == "zipf":
         n = _positive_int(attrs, "n", name)
         s = _positive(attrs, "s", name)
-        return spec(1, {"n": n, "s": s}, zipf_cumulative(int(n), s))
+        return spec(1, {"n": n, "s": s}, table_of(name, (n, s), lambda: zipf_cumulative(int(n), s)))
     if name == "gamma":
         return spec(1, {"shape": _gamma_shape(attrs), "scale": _positive(attrs, "scale", name)})
     if name == "beta":
@@ -262,7 +264,7 @@ def _box_muller(u1: float, u2: float) -> float:
     return math.sqrt(-2 * tdc_math.log(u1)) * tdc_math.cos(2 * math.pi * u2)
 
 
-def _lower_bound(cumulative: tuple[float, ...], u: float) -> int:
+def _lower_bound(cumulative: Sequence[float], u: float) -> int:
     """The smallest k with ``cumulative[k] ≥ u``, clamped to the last."""
     lo, hi = 0, len(cumulative) - 1
     while lo < hi:

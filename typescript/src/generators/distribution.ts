@@ -21,6 +21,7 @@
  * MUST lie in the open interval (0, 1) — never exactly 0 or 1.
  */
 
+import { tableOf } from './distribution-tables.js';
 import { betaIInv, gammaPInv } from './special.js';
 import { toFixedText, withPoint } from '../lib/fixed.js';
 import * as TdcMath from '../math/tdc-math.js';
@@ -241,12 +242,27 @@ export function parseDistribution(attrs: Record<string, string | undefined>): Di
       };
     case 'poisson': {
       const lambda = requirePositive(attrs, 'lambda', name);
-      return { name, draws: 1, lambda, cdf: poissonCdf(lambda), decimals, ...clip };
+      return {
+        name,
+        draws: 1,
+        lambda,
+        cdf: tableOf(name, [lambda], () => poissonCdf(lambda)),
+        decimals,
+        ...clip,
+      };
     }
     case 'zipf': {
       const n = requireIntPositive(attrs, 'n', name);
       const s = requirePositive(attrs, 's', name);
-      return { name, draws: 1, n, s, cum: zipfCumulative(n, s), decimals, ...clip };
+      return {
+        name,
+        draws: 1,
+        n,
+        s,
+        cum: tableOf(name, [n, s], () => zipfCumulative(n, s)),
+        decimals,
+        ...clip,
+      };
     }
     case 'gamma':
       return {

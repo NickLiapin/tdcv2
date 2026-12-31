@@ -142,12 +142,14 @@ public final class Distribution {
           "beta", positive(attrs, "beta", dist)), null);
       case "poisson" -> {
         double lambda = positive(attrs, "lambda", dist);
-        yield spec(dist, 1, decimals, min, max, Map.of("lambda", lambda), poissonCdf(lambda));
+        yield spec(dist, 1, decimals, min, max, Map.of("lambda", lambda),
+            DistributionTables.of(dist, lambda, 0, () -> poissonCdf(lambda)));
       }
       case "zipf" -> {
         double n = positiveInteger(attrs, "n", dist);
         double s = positive(attrs, "s", dist);
-        yield spec(dist, 1, decimals, min, max, Map.of("n", n, "s", s), zipfCumulative((int) n, s));
+        yield spec(dist, 1, decimals, min, max, Map.of("n", n, "s", s),
+            DistributionTables.of(dist, n, s, () -> zipfCumulative(n, s)));
       }
       default -> throw new IllegalArgumentException(
           "distribution: unknown distribution \""
@@ -255,11 +257,11 @@ public final class Distribution {
     if (lambda > POISSON_MAX_LAMBDA) {
       throw new IllegalArgumentException(
           "distribution \"poisson\": lambda "
-              + lambda
+              + Numbers.toText(lambda)
               + " is too large (max "
               + (long) POISSON_MAX_LAMBDA
               + "); for large means use distribution=\"normal\" mean=\""
-              + lambda
+              + Numbers.toText(lambda)
               + "\" sd=\"sqrt(lambda)\".");
     }
     List<Double> cdf = new ArrayList<>();
@@ -280,11 +282,16 @@ public final class Distribution {
   }
 
   /** {@code cum[k] = P(rank <= k+1)} over ranks 1..n. */
-  private static double[] zipfCumulative(int n, double s) {
-    if (n > ZIPF_MAX_N) {
+  private static double[] zipfCumulative(double ranks, double s) {
+    if (ranks > ZIPF_MAX_N) {
       throw new IllegalArgumentException(
-          "distribution \"zipf\": n " + n + " is too large (max " + ZIPF_MAX_N + ").");
+          "distribution \"zipf\": n "
+              + Numbers.toText(ranks)
+              + " is too large (max "
+              + ZIPF_MAX_N
+              + ").");
     }
+    int n = (int) ranks;
     double sum = 0;
     double[] weights = new double[n];
     for (int k = 1; k <= n; k++) {

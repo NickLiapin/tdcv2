@@ -27,6 +27,35 @@ describe('parseDistribution — draw counts', () => {
   });
 });
 
+describe('the tables of poisson and zipf', () => {
+  const cumOf = (n: string, s: string): readonly number[] | undefined => {
+    const spec = parseDistribution({ distribution: 'zipf', n, s });
+    return spec.name === 'zipf' ? spec.cum : undefined;
+  };
+  const cdfOf = (lambda: string): readonly number[] | undefined => {
+    const spec = parseDistribution({ distribution: 'poisson', lambda });
+    return spec.name === 'poisson' ? spec.cdf : undefined;
+  };
+
+  // The engine that makes a row at a time reads the parameters again for every row.
+  it('are worked out once for the same parameters', () => {
+    expect(cumOf('500', '1.1')).toBe(cumOf('500', '1.1'));
+    expect(cdfOf('40')).toBe(cdfOf('40'));
+  });
+
+  it('are another for other parameters', () => {
+    expect(cumOf('500', '1.1')).not.toEqual(cumOf('500', '1.2'));
+    expect(cumOf('501', '1.1')).toHaveLength(501);
+    expect(cdfOf('40')).not.toEqual(cdfOf('41'));
+  });
+
+  it('are right after many others were asked for', () => {
+    const before = [...(cumOf('300', '1.3') ?? [])];
+    for (let n = 1; n <= 200; n++) cumOf(String(n), '0.9');
+    expect(cumOf('300', '1.3')).toEqual(before);
+  });
+});
+
 describe('sampleDistribution — golden vectors (the cross-language truth)', () => {
   const spec = (attrs: Record<string, string | undefined>) => parseDistribution(attrs);
 

@@ -17,7 +17,9 @@
 //!   language happened to pick.
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
+use super::distribution_tables::table_of;
 use super::special;
 use crate::engine::{invalid, EngineResult};
 use crate::numbers;
@@ -37,7 +39,7 @@ pub struct Spec {
     pub max: Option<f64>,
     pub params: BTreeMap<String, f64>,
     /// The cumulative table a discrete distribution is inverted through.
-    pub table: Option<Vec<f64>>,
+    pub table: Option<Rc<[f64]>>,
 }
 
 /// The parameters each distribution reads, in the order they are written about.
@@ -140,7 +142,7 @@ pub fn parse(attrs: &BTreeMap<String, String>) -> EngineResult<Spec> {
             draws = 1;
             let lambda = positive(attrs, "lambda", &dist)?;
             params.insert("lambda".into(), lambda);
-            table = Some(poisson_cdf(lambda)?);
+            table = Some(table_of("poisson", [lambda, 0.0], || poisson_cdf(lambda))?);
         }
         "zipf" => {
             draws = 1;
@@ -148,7 +150,7 @@ pub fn parse(attrs: &BTreeMap<String, String>) -> EngineResult<Spec> {
             let s = positive(attrs, "s", &dist)?;
             params.insert("n".into(), n);
             params.insert("s".into(), s);
-            table = Some(zipf_cumulative(n, s)?);
+            table = Some(table_of("zipf", [n, s], || zipf_cumulative(n, s))?);
         }
         other => {
             return invalid(&format!(

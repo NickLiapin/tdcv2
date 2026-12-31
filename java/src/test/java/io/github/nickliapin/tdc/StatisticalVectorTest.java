@@ -2,6 +2,8 @@ package io.github.nickliapin.tdc;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -10,6 +12,7 @@ import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.stats.Distribution;
 import io.github.nickliapin.tdc.stats.Timeseries;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,6 +52,31 @@ class StatisticalVectorTest {
       out.add(Distribution.format(Distribution.sample(spec, uniforms), spec));
     }
     assertEquals(List.of(expected), out, attrs.get("distribution"));
+  }
+
+  private static double[] zipf(int n, String s) {
+    return Distribution.parse(attrs("distribution", "zipf", "n", String.valueOf(n), "s", s)).table();
+  }
+
+  private static double[] poisson(String lambda) {
+    return Distribution.parse(attrs("distribution", "poisson", "lambda", lambda)).table();
+  }
+
+  /** The engine that makes a row at a time reads the parameters again for every row. */
+  @Test
+  @DisplayName("the tables of poisson and zipf are worked out once for the same parameters")
+  void tablesAreKept() {
+    assertSame(zipf(500, "1.1"), zipf(500, "1.1"));
+    assertSame(poisson("40"), poisson("40"));
+    assertFalse(Arrays.equals(zipf(500, "1.1"), zipf(500, "1.2")));
+    assertEquals(501, zipf(501, "1.1").length);
+    assertFalse(Arrays.equals(poisson("40"), poisson("41")));
+
+    double[] before = zipf(300, "1.3");
+    for (int n = 1; n <= 200; n++) {
+      zipf(n, "0.9");
+    }
+    assertArrayEquals(before, zipf(300, "1.3"));
   }
 
   @Test

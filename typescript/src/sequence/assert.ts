@@ -173,7 +173,8 @@ export function checkAssertions(
       // is what lets `Kind == a` go unquoted — so it has nothing to be constant
       // about, and the validator is the one that asks whether it was a typo.
       if (!column) return undefined;
-      const value = sequenceValueAt(column, 0);
+      // Blank, not missing: a run of 0 rows has the column and no cell in it.
+      const value = sequenceValueAt(column, 0) ?? '';
       read.set(name, value);
       return value;
     };

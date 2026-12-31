@@ -249,6 +249,18 @@
       "description": "The per-row twin of the first case here. Two `each=` conditions are answered on every one of the six rows and every answer is true, so what is pinned is that the data is untouched: an implementation that drew a value while evaluating a row's condition, or that let the extra <env> children shift the keys its columns derive from, produces different numbers and is caught by a diff. It also pins that a per-row assertion runs on WHATEVER engine the config lands on — this one is checked in memory and streamed, and both must print this.",
       "config": "<tdc><env count=\"6\" seed=\"s\" local=\"en\"><sequence name=\"Kind\"><gen type=\"text\" value=\"a,b\" percent=\"50,50\"/></sequence><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence><assert each=\"N > 0\" says=\"every number is positive\"/><assert each=\"Kind == 'a' || Kind == 'b'\" says=\"every kind is one of the two\"/></env><block><line><data>${{Kind}},${{N}}</data></line></block></tdc>",
       "expected": ["b,7", "b,4", "a,4", "b,3", "a,6", "a,6"]
+    },
+    {
+      "name": "a-whole-run-assertion-on-a-run-of-no-rows",
+      "description": "A stat of a run of 0 rows is blank, and a blank reads as 0 beside a number. The assertion answers as the if= of the <after> does. TypeScript read the name of the column instead and stopped the run.",
+      "config": "<tdc><env count=\"0\" seed=\"s\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"Total\"><gen type=\"stat\" of=\"N\" op=\"sum\"/></sequence><after><line><data if=\"Total >= 0\">holds</data></line></after><assert that=\"Total >= 0\" says=\"total is negative\"/></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["holds"]
+    },
+    {
+      "name": "a-blank-total-equals-an-empty-text",
+      "description": "The same blank beside a text.",
+      "config": "<tdc><env count=\"0\" seed=\"s\" local=\"en\"><sequence name=\"N\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"Total\"><gen type=\"stat\" of=\"N\" op=\"sum\"/></sequence><after><line><data if=\"Total == ''\">holds</data></line></after><assert that=\"Total == ''\" says=\"total is negative\"/></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "expected": ["holds"]
     }
   ]
 }

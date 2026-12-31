@@ -2608,6 +2608,22 @@
         "lines": ["b,7", "b,4", "a,4", "b,3", "a,6", "a,6"]
       }
     },
+    "assert/a-whole-run-assertion-on-a-run-of-no-rows": {
+      "engine2": {
+        "refused": "a statistic (\"Total\") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)"
+      },
+      "engine3": {
+        "lines": ["holds"]
+      }
+    },
+    "assert/a-blank-total-equals-an-empty-text": {
+      "engine2": {
+        "refused": "a statistic (\"Total\") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)"
+      },
+      "engine3": {
+        "lines": ["holds"]
+      }
+    },
     "branch-derived/a-formula-in-a-mix-case": {
       "engine2": {
         "lines": [
