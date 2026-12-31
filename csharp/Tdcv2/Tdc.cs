@@ -229,7 +229,8 @@ public sealed class Tdc
         public IReadOnlyList<string> DataPaths { get; set; } = Array.Empty<string>();
 
         /// <summary>
-        /// What a relative <c>src=</c> is relative to.
+        /// The folder the config belongs to: a relative <c>src=</c> is read from it, and the
+        /// <c>tdcv2.config.json</c> of the project is looked for from it.
         /// </summary>
         /// <remarks>
         /// With a config file it defaults to that file's folder. With a config string there is no
@@ -311,6 +312,8 @@ public sealed class Tdc
                 "Tdc needs exactly one of ConfigFile and ConfigString");
         }
 
+        RefuseBadOptions(options);
+
         Source = options.ConfigString is { } text
             ? PlainText.Of(text)
             : PlainText.Read(options.ConfigFile!);
@@ -332,10 +335,11 @@ public sealed class Tdc
                 Source);
         }
 
-        _baseDir = options.BaseDir
-            ?? (options.ConfigFile is not null
+        _baseDir = options.BaseDir is not null
+            ? Path.GetFullPath(options.BaseDir)
+            : options.ConfigFile is not null
                 ? Path.GetDirectoryName(Path.GetFullPath(options.ConfigFile))
-                : null);
+                : null;
         _onProgress = options.OnProgress;
         _onNote = options.OnNote;
         _readOnce = options.ReadOnce;
@@ -374,7 +378,7 @@ public sealed class Tdc
             .Build(parsed.Tree, projectLocale)
             .Override(options.Count, options.SeedValue, options.Locale)
             .WithEngineSelection(
-                options.Engine?.ToString(CultureInfo.InvariantCulture), TrimToNull(options.Mode));
+                options.Engine?.ToString(CultureInfo.InvariantCulture), options.Mode);
 
         // Nothing named a seed, so one is invented — and USED, which is the whole point. Leaving it
         // empty would make every seedless run produce the same bytes while SeedInfo reported a
@@ -901,8 +905,28 @@ public sealed class Tdc
     /// <summary>The declared sequences, in declaration order.</summary>
     public IReadOnlyList<string> SequenceNames => _run.Value.SequenceNames;
 
-    private static string? TrimToNull(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+    /// <summary>Refuses the option that makes no sense, in the words the other four use.</summary>
+    private static void RefuseBadOptions(Options options)
+    {
+        if (options.Count < 0)
+        {
+            throw new ArgumentException(
+                $"invalid count \"{options.Count}\" — expected a non-negative integer");
+        }
+
+        if (options.Engine is < 1 or > 3)
+        {
+            throw new ArgumentException(
+                $"invalid engine \"{options.Engine}\" — expected \"1\" (in-memory), \"2\" (streaming), "
+                + "or \"3\" (exact-on-disk)");
+        }
+
+        if (options.Mode is not (null or "memory" or "disk"))
+        {
+            throw new ArgumentException(
+                $"invalid mode \"{options.Mode}\" — expected \"memory\" or \"disk\"");
+        }
+    }
 
     /// <summary>This machine's RAM, or zero when the runtime will not say.</summary>
     /// <remarks>

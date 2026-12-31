@@ -33,6 +33,13 @@ from pathlib import Path
 from typing import TextIO
 
 from . import engine
+from .checked_options import (
+    checked_count,
+    checked_engine,
+    checked_mode,
+    checked_now,
+    checked_seed,
+)
 from .engine import http_uniq, parallel, router
 from .engine.http_groups import counts_rows_beside_http
 from .errors import Diagnostic, TdcError, has_errors, summarize
@@ -228,6 +235,10 @@ class TDC:
         test, because a config with a date generator reads the clock and the same seed would
         otherwise produce different data tomorrow.
 
+        ``base_dir`` is the folder the config belongs to, the config file's own by default: a
+        relative ``src=`` is read from it, and the project's ``tdcv2.config.json`` is looked for
+        from it.
+
         ``engine`` runs on one named engine (1 in memory, 2 streaming, 3 exact on disk), overriding
         everything the config says. NAMING an engine means it refuses rather than quietly running
         another — including engine 3 on a ``<uniq>`` too tight for its bounded repair, which used
@@ -264,11 +275,16 @@ class TDC:
         """
         if (config_file is None) == (config_string is None):
             raise ValueError("TDC needs exactly one of config_file and config_string")
+        count = checked_count(count)
+        engine = checked_engine(engine)
+        mode = checked_mode(mode)
+        now = checked_now(now)
+        seed = checked_seed(seed)
 
         path = Path(config_file) if config_file is not None else None
         packs_dir = _path(packs_dir)
         data_paths = None if data_paths is None else _paths(data_paths)
-        base_dir = _path(base_dir)
+        base_dir = None if base_dir is None else _absolute(Path(base_dir))
         source = plain_text(config_string if config_string is not None else read_utf8(path))
 
         parsed = facade.parse(source)
@@ -291,21 +307,20 @@ class TDC:
             ]
             raise TdcError(summarize(syntax), syntax, source)
 
-        # A pack directory named outright wins; otherwise the project's own tdcv2.config.json is
-        # consulted, so a downloaded pack is found by whichever runtime reads the config next.
-        self._packs = (
-            DataPacks(packs_dir)
-            if packs_dir is not None
-            else DataPacks.for_project(
-                _absolute(path).parent if path is not None else Path.cwd(), data_paths
-            )
-        )
-
         # With a config file, a relative src= is relative to that file. With a config string there
         # is no file to be relative to, so the caller says where — and if they do not, the working
         # directory is the only honest answer left.
         config_dir = (
             base_dir if base_dir is not None else (_absolute(path).parent if path else None)
+        )
+
+        # A pack directory named outright wins; otherwise the project's own tdcv2.config.json is
+        # consulted, so a downloaded pack is found by whichever runtime reads the config next. The
+        # project is the one of the folder the config belongs to, as its locale below is.
+        self._packs = (
+            DataPacks(packs_dir)
+            if packs_dir is not None
+            else DataPacks.for_project(config_dir or Path.cwd(), data_paths)
         )
 
         # Validated before building. A config the reference refuses must be refused here too, or
@@ -330,7 +345,7 @@ class TDC:
         self._diagnostics = problems
 
         built = config_builder.build(parsed.tree, project_locale).override(count, seed, locale)
-        self._config = built.with_engine_selection(None if engine is None else str(engine), mode)
+        self._config = built.with_engine_selection(engine, mode)
 
         # Nothing named a seed, so one is invented — and USED, which is the whole point. Leaving
         # it empty would make every seedless run produce the same bytes while `seed_info` reported

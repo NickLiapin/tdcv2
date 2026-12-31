@@ -78,7 +78,7 @@ had one that happened to be empty.
 | `engine`                        | Force engine 1, 2 or 3 instead of letting the config route             |
 | `now_millis`                    | Pin the clock, so a test asserting on a date does not expire overnight |
 | `packs_dir`, `data_paths`       | Where packs and `@data/…` sources are found                            |
-| `base_dir`                      | What a relative `src=` is relative to                                  |
+| `base_dir`                      | The folder the config belongs to: a relative `src=` is read from it, and the project's `tdcv2.config.json` is looked for from it. Without it, the folder of the config file, or the working directory |
 
 ## A run bigger than memory
 

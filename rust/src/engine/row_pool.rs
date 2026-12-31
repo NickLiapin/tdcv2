@@ -44,6 +44,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+use super::built_columns::BuiltColumns;
 use super::memory;
 use super::{EngineError, EngineResult};
 use crate::date::kept;
@@ -475,7 +476,7 @@ impl Lists {
 pub(super) fn register(
     spec: &RowPoolSpec,
     env: &memory::Env,
-    columns: &mut BTreeMap<String, Vec<Option<String>>>,
+    columns: &mut BuiltColumns,
     tables: &BTreeMap<String, PoolTable>,
     count: usize,
 ) -> EngineResult<Rc<Built>> {

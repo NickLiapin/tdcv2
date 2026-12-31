@@ -83,7 +83,7 @@ que sí lo tiene y que da la casualidad de que está vacío.
 | `Count`, `SeedValue`, `Locale` | Sustituyen lo declarado en `<env>`                                        |
 | `NowMillis`                    | Fija el reloj, para que una prueba con fechas no caduque de un día a otro |
 | `PacksDir`, `DataPaths`        | Dónde se buscan los packs y las fuentes `@data/…`                         |
-| `BaseDir`                      | Respecto a qué se resuelve un `src=` relativo                             |
+| `BaseDir`                      | La carpeta a la que pertenece la configuración: desde ella se lee un `src=` relativo y desde ella se busca el `tdcv2.config.json` del proyecto. Si no se indica, la carpeta del archivo de configuración o la de trabajo |
 | `Engine` | `1`, `2` o `3` — pide un motor concreto. `2` lanza una excepción con un config que no puede generar en flujo. `3` pasa al motor 1 un config que no puede construir, y entonces `EngineChoice.Downgraded` es `true`; solo lanza una excepción con un grupo `<uniq>` demasiado ajustado para repararlo en disco |
 | `Mode` | `"memory"` o `"disk"` — la misma elección que [`--mode`](../reference/cli.mdx). `Engine` tiene prioridad |
 | `OnProgress` | Una función `(phase, done, total)`. Una corrida larga la llama cientos de veces, así que debe ser rápida |

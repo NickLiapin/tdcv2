@@ -37,6 +37,24 @@ En Rust `preflight` necesita un argumento: si toda la salida se va a sostener co
 cadena. Además, un `Tdc` de Rust es la corrida ya terminada, así que para conocer el coste antes
 de pagarlo pregunte al plan; vea [Rust](rust.mdx#una-corrida-más-grande-que-la-memoria).
 
+Las columnas salen en el orden en que la configuración las declara, sea cual sea el motor.
+
+## Qué aceptan las opciones
+
+Las opciones de una corrida también se llaman igual, y una opción sin sentido se rechaza al
+crear el objeto, con las mismas palabras en todas partes:
+
+```text
+invalid count "-1" — expected a non-negative integer
+invalid engine "5" — expected "1" (in-memory), "2" (streaming), or "3" (exact-on-disk)
+invalid mode "foo" — expected "memory" or "disk"
+```
+
+Una configuración dada como texto no tiene carpeta propia, así que la nombra la carpeta base:
+`baseDir` en TypeScript y Java, `base_dir` en Python y Rust, `BaseDir` en C#. Desde ella se lee
+un `src=` relativo y desde ella se busca el `tdcv2.config.json` del proyecto, con sus paquetes y
+su idioma.
+
 ## Los campos de una secuencia, como un solo objeto
 
 En Python, Java, C# y Rust un registro es plano: el campo de una secuencia compuesta se lee por

@@ -17,7 +17,7 @@ mod common;
 use std::collections::BTreeMap;
 
 use tdcv2::json::Value;
-use tdcv2::tdc::{Column, Nested};
+use tdcv2::tdc::{Column, Nested, Options};
 use tdcv2::Tdc;
 
 /// Every `rust` spelling this test actually calls, in fixture order.
@@ -274,6 +274,124 @@ fn an_exception_names_the_first_error() {
             let message = e.to_string();
             assert!(message.contains(&text("message")), "{message}");
             assert!(!message.contains(&text("notInTheMessage")), "{message}");
+        }
+    }
+}
+
+fn text_of(value: &Value, key: &str) -> String {
+    match value.get(key) {
+        Some(Value::String(text)) => text.clone(),
+        _ => panic!("the rule has no text {key}"),
+    }
+}
+
+fn list_of<'a>(value: &'a Value, key: &str) -> &'a [Value] {
+    match value.get(key) {
+        Some(Value::Array(items)) => items,
+        _ => panic!("the rule has no list {key}"),
+    }
+}
+
+#[test]
+fn columns_come_in_the_order_of_declaration() {
+    let fixture = common::read_fixture("api.json");
+    let rule = fixture
+        .get("columnsComeInTheOrderOfDeclaration")
+        .expect("api.json has the order rule");
+    for run in list_of(rule, "runs") {
+        let expected: Vec<&str> = list_of(run, "columns")
+            .iter()
+            .map(|name| match name {
+                Value::String(text) => text.as_str(),
+                _ => panic!("a column name that is not text"),
+            })
+            .collect();
+        for engine in list_of(run, "engines") {
+            let Value::Number(engine) = engine else {
+                panic!("an engine that is not a number");
+            };
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let tdc = Tdc::new(Options {
+                config_string: Some(text_of(run, "config")),
+                engine: Some(*engine as u8),
+                ..Options::default()
+            })
+            .expect("the config runs");
+            let columns = tdc.to_columns();
+            let names: Vec<&str> = columns.iter().map(|(name, _)| name.as_str()).collect();
+            assert_eq!(names, expected, "engine {engine}");
+        }
+    }
+}
+
+#[test]
+fn the_project_is_the_one_of_base_dir() {
+    let fixture = common::read_fixture("api.json");
+    let rule = fixture
+        .get("theProjectIsTheOneOfBaseDir")
+        .expect("api.json has the base-dir rule");
+    let root = std::env::temp_dir().join(format!("tdcv2-base-dir-{}", std::process::id()));
+    let put = |name: &str, text: &str| {
+        let path = root.join(name);
+        std::fs::create_dir_all(path.parent().expect("a folder")).expect("the folder is made");
+        std::fs::write(path, text).expect("the file is written");
+    };
+    let Some(Value::Object(files)) = rule.get("files") else {
+        panic!("the rule has no files");
+    };
+    for (name, text) in files {
+        if let Value::String(text) = text {
+            put(name, text);
+        }
+    }
+    let config = text_of(rule, "config");
+    let config_file = text_of(rule, "configFile");
+    put(&config_file, &config);
+    let path = |name: &str| Some(root.join(name).to_string_lossy().into_owned());
+    let given_as_text = Options {
+        config_string: Some(config),
+        base_dir: path(&text_of(rule, "baseDir")),
+        ..Options::default()
+    };
+    let read_from_a_file = Options {
+        config_string: None,
+        config_file: path(&config_file),
+        ..given_as_text.clone()
+    };
+    let read: Vec<_> = [given_as_text, read_from_a_file]
+        .into_iter()
+        .map(|options| Tdc::new(options).map(|tdc| tdc.to_string()))
+        .collect();
+    let _ = std::fs::remove_dir_all(&root);
+    for text in read {
+        assert_eq!(text.expect("the config runs"), text_of(rule, "expected"));
+    }
+}
+
+#[test]
+fn a_bad_option_is_refused_by_name() {
+    let fixture = common::read_fixture("api.json");
+    let rule = fixture
+        .get("aBadOptionIsRefusedByName")
+        .expect("api.json has the bad-option rule");
+    for case in list_of(rule, "refused") {
+        let mut options = Options {
+            config_string: Some(text_of(rule, "config")),
+            ..Options::default()
+        };
+        match (text_of(case, "option").as_str(), case.get("value")) {
+            // A count past what the type holds cannot be asked for.
+            ("count", Some(Value::Number(n))) if *n > f64::from(i32::MAX) => continue,
+            #[allow(clippy::cast_possible_truncation)]
+            ("count", Some(Value::Number(n))) => options.count = Some(*n as i32),
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            ("engine", Some(Value::Number(n))) => options.engine = Some(*n as u8),
+            ("mode", Some(Value::String(mode))) => options.mode = Some(mode.clone()),
+            other => panic!("an option this test does not know: {other:?}"),
+        }
+        match Tdc::new(options) {
+            Ok(_) => panic!("accepted, though it is {}", text_of(case, "message")),
+            Err(error) => assert_eq!(error.to_string(), text_of(case, "message")),
         }
     }
 }

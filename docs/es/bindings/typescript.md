@@ -77,7 +77,8 @@ const tdc = new TDC({
 ```
 
 Con `configFile`, las rutas `src` relativas dentro del `.tdc` se resuelven desde la
-carpeta de ese archivo; con `configString`, fije `baseDir` usted mismo.
+carpeta de ese archivo; con `configString`, fije `baseDir` usted mismo. Desde esa misma
+carpeta se busca el `tdcv2.config.json` del proyecto, con sus paquetes y su idioma.
 
 El resto de las opciones del constructor son menos comunes, pero no menos reales:
 

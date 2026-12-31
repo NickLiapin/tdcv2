@@ -21,6 +21,7 @@ import java.util.function.BiConsumer;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The object a finished run hands back answers to the SAME names in all five implementations.
@@ -200,6 +201,75 @@ final class ApiVocabularyTest {
               }));
     }
     return tests;
+  }
+
+  @TestFactory
+  List<DynamicTest> columnsComeInTheOrderOfDeclaration() throws IOException {
+    List<DynamicTest> tests = new ArrayList<>();
+    for (JsonNode run : rule("columnsComeInTheOrderOfDeclaration").get("runs")) {
+      List<String> expected = new ArrayList<>();
+      run.get("columns").forEach(name -> expected.add(name.asText()));
+      for (JsonNode engine : run.get("engines")) {
+        tests.add(
+            DynamicTest.dynamicTest(
+                "engine " + engine + ", " + expected,
+                () -> {
+                  TDC.Options options = TDC.options().configString(run.get("config").asText());
+                  TDC tdc = options.engine(engine.asInt()).build();
+                  assertEquals(expected, List.copyOf(tdc.toColumns().keySet()));
+                }));
+      }
+    }
+    return tests;
+  }
+
+  @Test
+  void theProjectIsTheOneOfBaseDir(@TempDir Path root) throws IOException {
+    JsonNode rule = rule("theProjectIsTheOneOfBaseDir");
+    Map<String, String> files = new HashMap<>();
+    rule.get("files").fields().forEachRemaining(f -> files.put(f.getKey(), f.getValue().asText()));
+    files.put(rule.get("configFile").asText(), rule.get("config").asText());
+    for (Map.Entry<String, String> file : files.entrySet()) {
+      Path path = root.resolve(file.getKey());
+      Files.createDirectories(path.getParent());
+      Files.writeString(path, file.getValue());
+    }
+    Path baseDir = root.resolve(rule.get("baseDir").asText());
+    TDC.Options text = TDC.options().configString(rule.get("config").asText());
+    TDC.Options file = TDC.options().configFile(root.resolve(rule.get("configFile").asText()));
+    assertEquals(rule.get("expected").asText(), text.baseDir(baseDir).build().toString());
+    assertEquals(rule.get("expected").asText(), file.baseDir(baseDir).build().toString());
+  }
+
+  @TestFactory
+  List<DynamicTest> aBadOptionIsRefusedByName() throws IOException {
+    JsonNode rule = rule("aBadOptionIsRefusedByName");
+    List<DynamicTest> tests = new ArrayList<>();
+    for (JsonNode refused : rule.get("refused")) {
+      JsonNode value = refused.get("value");
+      if (value.isNumber() && !value.canConvertToInt()) {
+        continue;
+      }
+      TDC.Options options = TDC.options().configString(rule.get("config").asText());
+      switch (refused.get("option").asText()) {
+        case "count" -> options.count(value.asInt());
+        case "engine" -> options.engine(value.asInt());
+        default -> options.mode(value.asText());
+      }
+      tests.add(
+          DynamicTest.dynamicTest(
+              refused.get("option").asText() + " " + value,
+              () -> {
+                Exception thrown =
+                    assertThrows(IllegalArgumentException.class, () -> options.build());
+                assertEquals(refused.get("message").asText(), thrown.getMessage());
+              }));
+    }
+    return tests;
+  }
+
+  private static JsonNode rule(String name) throws IOException {
+    return new ObjectMapper().readTree(Files.readString(FIXTURE)).get(name);
   }
 
   /** A column as a list, whichever of its two shapes it came in: numbers or text. */

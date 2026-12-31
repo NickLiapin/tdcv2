@@ -1029,7 +1029,7 @@ export function resolveEngineSelection(attrs: AttrMap, options: RenderOptions): 
   return { mode: 'disk' };
 }
 
-function parseEngineId(raw: string): EngineId {
+export function parseEngineId(raw: string): EngineId {
   if (raw === '1' || raw === '2' || raw === '3') return Number(raw) as EngineId;
   throw new Error(
     `invalid engine "${raw}" — expected "1" (in-memory), "2" (streaming), or "3" (exact-on-disk)`,

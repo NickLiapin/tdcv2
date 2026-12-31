@@ -37,6 +37,24 @@ object is not callable`; written `data.count` it answers.
 Rust `Tdc` is also the finished run, so to learn the cost before paying it, ask the plan — see
 [Rust](rust.mdx#a-run-bigger-than-memory).
 
+The columns come in the order the config declares them, whichever engine ran.
+
+## What the options accept
+
+The options of a run go by the same names too, and an option that makes no sense is refused
+when the object is made, in the same words everywhere:
+
+```text
+invalid count "-1" — expected a non-negative integer
+invalid engine "5" — expected "1" (in-memory), "2" (streaming), or "3" (exact-on-disk)
+invalid mode "foo" — expected "memory" or "disk"
+```
+
+A config given as text has no folder of its own, so the base directory names one: `baseDir` in
+TypeScript and Java, `base_dir` in Python and Rust, `BaseDir` in C#. A relative `src=` is read
+from it, and the project's `tdcv2.config.json`, with its packs and its language, is looked for
+from it.
+
 ## The fields of a sequence, as one object
 
 A record is flat in Python, Java, C# and Rust: a field of a compound sequence is read by its

@@ -17,6 +17,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::body_reads::{owns_column, read_by, readers_of};
+use super::built_columns::BuiltColumns;
 use super::memory::{self, ColumnFields, Env, Part, Standing};
 use super::pack_generator::{body_config, Pinned};
 use super::{invalid, EngineError, EngineResult};
@@ -215,7 +216,7 @@ impl Redraw<'_, '_> {
         let env = Env::for_body(&config, self.specs, self.env.measured.clone(), self.env);
         // Every column but those being built, cut down to the rows: what they may read.
         let above = Standing {
-            columns: self.cut_down(only, &self.standing.columns, rows),
+            columns: self.columns_beside(only, rows),
             instants: self.cut_down(only, &self.standing.instants, rows),
             lists: self
                 .standing
@@ -240,6 +241,17 @@ impl Redraw<'_, '_> {
         built.instants = env.dates();
         built.lists = env.cuts();
         Ok(built)
+    }
+
+    fn columns_beside(&self, only: &[usize], rows: &[usize]) -> BuiltColumns {
+        let mut kept = BuiltColumns::default();
+        for (name, values) in self.standing.columns.in_order() {
+            if !self.owned(only, name) {
+                let cells = rows.iter().map(|&row| values[row].clone()).collect();
+                kept.insert(name.clone(), cells);
+            }
+        }
+        kept
     }
 
     fn cut_down<T: Clone>(

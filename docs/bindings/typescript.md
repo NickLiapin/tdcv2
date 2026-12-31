@@ -78,7 +78,8 @@ const tdc = new TDC({
 
 With `configFile`, relative `src` paths inside the `.tdc` are resolved against that
 file's folder. With `configString` there's no file to resolve against, so set
-`baseDir` yourself.
+`baseDir` yourself. The project's `tdcv2.config.json`, with its packs and its language, is
+looked for from the same folder.
 
 The rest of the constructor's options are less common but no less real:
 

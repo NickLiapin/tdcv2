@@ -349,6 +349,23 @@ of an object`, on the in-memory engine. It prints what the other four print.
 - **The suggestion for an unknown template address no longer changes from run to run**
   ([#142](https://github.com/NickLiapin/tdcv2/issues/142)). When several addresses are equally near,
   Python's `check` and Java's quick API named a random one. All five name the first in the alphabet.
+- **`baseDir` names the project in all five languages**
+  ([#143](https://github.com/NickLiapin/tdcv2/issues/143)). A config given as text belongs to the
+  folder its `baseDir` names: the `tdcv2.config.json` found from there gives the packs and the
+  language. Java read neither from it, and Python only the language, so the same call ended in
+  `unknown template path` there and worked in the other three. A `baseDir` given beside a config
+  file is the one that counts too.
+- **An option that makes no sense is refused by name**
+  ([#143](https://github.com/NickLiapin/tdcv2/issues/143)). `engine: 5` and `mode: "foo"` ran in
+  TypeScript as if nothing had been asked, and `count: -1` gave an empty text and a run of -1 rows
+  in all but Rust. The constructor now stops with the option and what it takes:
+  `invalid count "-1" — expected a non-negative integer`. An empty `mode` and
+  `mode: "sequential"` are refused as options too; a config still says `mode="sequential"` itself.
+  In Python a whole number is a `seed` as its text is: `seed=5` raised an `AttributeError`.
+- **Columns come in the order of the config in Rust and Java too**
+  ([#143](https://github.com/NickLiapin/tdcv2/issues/143)). `to_columns()` in Rust gave them in the
+  order of the alphabet for a run in memory, and in the order of the config for a streamed one.
+  Java put the flag and the constants of a sequence with `if=` branches before the sequence.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

@@ -260,10 +260,11 @@ public final class TDC {
     }
 
     /**
-     * The folder a relative {@code src=} inside the config resolves against.
+     * The folder the config belongs to: a relative {@code src=} resolves against it, and the
+     * {@code tdcv2.config.json} of the project is looked for from it.
      *
-     * <p>Only needed with {@code configString}: a config read from a file is already relative to
-     * that file's folder.
+     * <p>Only needed with {@code configString}: a config read from a file belongs to that file's
+     * folder.
      */
     public Options baseDir(Path value) {
       this.baseDir = value;
@@ -360,6 +361,7 @@ public final class TDC {
       throw new IllegalArgumentException(
           "TDC needs exactly one of configFile and configString");
     }
+    refuseBadOptions(options);
     String source =
         PlainText.of(
             options.configString != null ? options.configString : read(options.configFile));
@@ -387,10 +389,14 @@ public final class TDC {
     // A pack directory named outright wins; otherwise the project's own tdcv2.config.json is
     // consulted, so a downloaded pack is found by whichever runtime reads the config next.
     java.nio.file.Path packsRoot = options.packsDir;
-    java.nio.file.Path projectDir =
-        options.configFile != null
-            ? options.configFile.toAbsolutePath().getParent()
-            : java.nio.file.Path.of("").toAbsolutePath();
+    // With a config file, a relative src= is relative to that file. With a config string there
+    // is no file to be relative to, so the caller says where — and if they do not, the working
+    // directory is the only honest answer left. The project is the one of the same folder.
+    Path configDir =
+        options.baseDir != null
+            ? options.baseDir.toAbsolutePath().normalize()
+            : options.configFile != null ? options.configFile.toAbsolutePath().getParent() : null;
+    Path projectDir = configDir != null ? configDir : Path.of("").toAbsolutePath();
     List<java.nio.file.Path> extraPaths = options.dataPaths;
     this.packsFactory =
         () ->
@@ -402,10 +408,6 @@ public final class TDC {
     // Validate before building. A config the reference refuses must be refused here too, or the
     // two implementations disagree about which configs are legal — which is a portability bug
     // even when every value either of them produces is right.
-    Path configDir =
-        options.baseDir != null
-            ? options.baseDir
-            : options.configFile != null ? options.configFile.toAbsolutePath().getParent() : null;
     // `--count` decides how many rows there will be, so the warnings that are arithmetic over
     // the count have to be about that number and not the one in <env>.
     // The locale comes from outside too: `--locale`, or the project config's for a config that names
@@ -454,16 +456,28 @@ public final class TDC {
     // Reading the clock once, here, rather than per value: a run that straddled midnight would
     // otherwise put two different dates in one file from one "today".
     this.nowMillis = options.now != null ? options.now : System.currentTimeMillis();
-    // With a config file, a relative src= is relative to that file. With a config string there
-    // is no file to be relative to, so the caller says where — and if they do not, the working
-    // directory is the only honest answer left.
-    this.baseDir =
-        options.baseDir != null
-            ? options.baseDir
-            : options.configFile != null ? options.configFile.toAbsolutePath().getParent() : null;
+    this.baseDir = configDir;
     this.onProgress = options.onProgress;
     this.onNote = options.onNote;
     this.readOnce = options.readOnce;
+  }
+
+  /** Refuses the option that makes no sense, in the words the other four use. */
+  private static void refuseBadOptions(Options options) {
+    if (options.count != null && options.count < 0) {
+      throw new IllegalArgumentException(
+          "invalid count \"" + options.count + "\" — expected a non-negative integer");
+    }
+    if (options.engine != null && (options.engine < 1 || options.engine > 3)) {
+      throw new IllegalArgumentException(
+          "invalid engine \""
+              + options.engine
+              + "\" — expected \"1\" (in-memory), \"2\" (streaming), or \"3\" (exact-on-disk)");
+    }
+    if (options.mode != null && !List.of("memory", "disk").contains(options.mode)) {
+      throw new IllegalArgumentException(
+          "invalid mode \"" + options.mode + "\" — expected \"memory\" or \"disk\"");
+    }
   }
 
   /** The whole output as one string. For a run too large to hold, see {@link #writeTo}. */

@@ -2849,6 +2849,8 @@ public final class MemoryEngine {
             entry.getKey().equals(flagNames.get(winner)) && marks[i] != null ? marks[i] : "false";
       }
     }
+    // The column itself first: its flags and its constants stand after it, as they are read.
+    columns.put(spec.name(), values);
     columns.putAll(flagColumns);
     // A constant field is the same text on every row, whichever branch fired or none, as a
     // constant is in any body — and it costs no draw. Outside the parent's rows it is empty.

@@ -10,13 +10,14 @@
  *
  * The fixture is the vocabulary; this test asks the reference to answer to it.
  */
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 
-import { TDC } from '../../src/index.js';
+import { TDC, type TdcOptions } from '../../src/index.js';
 import type { TdcObjectRow } from '../../src/lib/object.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -46,6 +47,24 @@ const fixture = JSON.parse(readFileSync(FIXTURE, 'utf8')) as {
   };
   aNestedRowLosesNothing: { configs: readonly string[]; rows: readonly TdcObjectRow[] };
   anExceptionNamesTheFirstError: { config: string; message: string; notInTheMessage: string };
+  columnsComeInTheOrderOfDeclaration: {
+    runs: readonly {
+      engines: readonly (1 | 2 | 3)[];
+      config: string;
+      columns: readonly string[];
+    }[];
+  };
+  theProjectIsTheOneOfBaseDir: {
+    files: Record<string, string>;
+    baseDir: string;
+    configFile: string;
+    config: string;
+    expected: string;
+  };
+  aBadOptionIsRefusedByName: {
+    config: string;
+    refused: readonly { option: string; value: number | string; message: string }[];
+  };
 };
 
 /** Each reader, read to the end — an iterator that is never drained checks nothing. */
@@ -148,5 +167,53 @@ describe('an exception names the first error', () => {
     }
     expect(text).toContain(rule.message);
     expect(text).not.toContain(rule.notInTheMessage);
+  });
+});
+
+describe('columns come in the order of declaration', () => {
+  const cases = fixture.columnsComeInTheOrderOfDeclaration.runs.flatMap((run) =>
+    run.engines.map((engine) => ({ ...run, engine })),
+  );
+  it.each(cases)('engine $engine, $columns', ({ config, engine, columns }) => {
+    const tdc = new TDC({ configString: config, engine });
+    expect(Object.keys(tdc.toColumns())).toEqual(columns);
+  });
+});
+
+describe('the project is the one of baseDir', () => {
+  const rule = fixture.theProjectIsTheOneOfBaseDir;
+  const root = mkdtempSync(join(tmpdir(), 'tdcv2-base-dir-'));
+  afterAll(() => {
+    rmSync(root, { recursive: true, force: true });
+  });
+  for (const [name, text] of Object.entries({ ...rule.files, [rule.configFile]: rule.config })) {
+    mkdirSync(dirname(join(root, name)), { recursive: true });
+    writeFileSync(join(root, name), text);
+  }
+  const baseDir = join(root, rule.baseDir);
+
+  it('for a config given as text', () => {
+    expect(new TDC({ configString: rule.config, baseDir }).toString()).toBe(rule.expected);
+  });
+
+  it('for a config read from another folder', () => {
+    const configFile = join(root, rule.configFile);
+    expect(new TDC({ configFile, baseDir }).toString()).toBe(rule.expected);
+  });
+});
+
+describe('a bad option is refused by name', () => {
+  const rule = fixture.aBadOptionIsRefusedByName;
+  it.each(rule.refused)('$option $value', ({ option, value, message }) => {
+    const options = { configString: rule.config, [option]: value } as TdcOptions;
+    expect(() => new TDC(options)).toThrow(message);
+  });
+
+  it.each([
+    [{ count: 1.5 }, 'invalid count "1.5" — expected a non-negative integer'],
+    [{ count: Number.NaN }, 'invalid count "NaN" — expected a non-negative integer'],
+    [{ now: Number.NaN }, 'invalid now "NaN" — expected milliseconds since the epoch'],
+  ])('%o', (options, message) => {
+    expect(() => new TDC({ configString: rule.config, ...options })).toThrow(message);
   });
 });

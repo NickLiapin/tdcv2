@@ -19,6 +19,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use super::branch_derived;
+use super::built_columns::BuiltColumns;
 use super::date_keeper::{DateKeeper, FieldDates};
 use super::dealt_parts;
 use super::distinct_shares::{self, JointDecks, Picks};
@@ -75,7 +76,7 @@ use crate::stats::{dist_params, distribution, timeseries};
 /// Every column already built; text is rendered on demand from those same values.
 pub struct MaterializedRows {
     config: Config,
-    columns: BTreeMap<String, Vec<Option<String>>>,
+    columns: BuiltColumns,
     sequence_names: Vec<String>,
     /// Rendered once, when the run is built.
     ///
@@ -567,7 +568,7 @@ pub fn run_in_watched(
     let no_lists = row_pool::Lists::default();
     let (shown, shown_lists) = match &blank {
         Some(cells) => (cells, &no_lists),
-        None => (&columns, &lists),
+        None => (&*columns, &lists),
     };
     // The run is finished; now the config gets to check its own output — before
     // a single line is written, because a file that exists is a file someone
@@ -581,7 +582,8 @@ pub fn run_in_watched(
         config.count.max(0) as usize,
     )?;
     let sequence_names = columns
-        .keys()
+        .names()
+        .iter()
         .filter(|name| !name.starts_with('_'))
         .cloned()
         .collect();
@@ -626,7 +628,7 @@ pub fn render_in(config: &Config, now_millis: i64, base_dir: Option<&str>) -> En
 fn stat_column(
     spec: &SequenceSpec,
     gen: &Gen,
-    columns: &mut BTreeMap<String, Vec<Option<String>>>,
+    columns: &mut BuiltColumns,
     count: usize,
 ) -> EngineResult<()> {
     let of = gen.attrs.get("of").map(|s| s.trim()).unwrap_or("");
@@ -664,7 +666,7 @@ fn stat_column(
 fn formula_column(
     spec: &SequenceSpec,
     gen: &Gen,
-    columns: &mut BTreeMap<String, Vec<Option<String>>>,
+    columns: &mut BuiltColumns,
     count: usize,
     sequential: bool,
     mask: &[bool],
@@ -722,7 +724,7 @@ fn formula_column(
 fn date_offset_column(
     spec: &SequenceSpec,
     gen: &Gen,
-    columns: &mut BTreeMap<String, Vec<Option<String>>>,
+    columns: &mut BuiltColumns,
     count: usize,
     env: &Env,
     mask: &[bool],
@@ -767,7 +769,7 @@ fn date_offset_column(
 fn running_column(
     spec: &SequenceSpec,
     gen: &Gen,
-    columns: &mut BTreeMap<String, Vec<Option<String>>>,
+    columns: &mut BuiltColumns,
     count: usize,
 ) -> EngineResult<()> {
     let of = gen.attrs.get("of").map(|s| s.trim()).unwrap_or("");
@@ -885,7 +887,7 @@ pub(super) fn build_pool_table(
         // — a record has no value of its own — which is why the dotted keys
         // are matched here too. The row's own columns laid over a per-row pool
         // are not members, whatever they are called.
-        for (key, values) in &built {
+        for (key, values) in built.in_order() {
             if key != &member.name && !key.starts_with(&format!("{}.", member.name)) {
                 continue;
             }
@@ -961,7 +963,7 @@ fn pool_group<'t>(
 fn pool_reference(
     spec: &SequenceSpec,
     gen: &Gen,
-    columns: &mut BTreeMap<String, Vec<Option<String>>>,
+    columns: &mut BuiltColumns,
     mask: &[bool],
     count: usize,
     tables: &BTreeMap<String, PoolTable>,
@@ -1049,7 +1051,7 @@ fn pool_reference(
 fn group_pool_reference(
     spec: &SequenceSpec,
     gen: &Gen,
-    columns: &mut BTreeMap<String, Vec<Option<String>>>,
+    columns: &mut BuiltColumns,
     mask: &[bool],
     built: &row_pool::Built,
     env: &Env,
@@ -1121,7 +1123,7 @@ fn publish_members(
     spec: &SequenceSpec,
     table: &PoolTable,
     members: &[isize],
-    columns: &mut BTreeMap<String, Vec<Option<String>>>,
+    columns: &mut BuiltColumns,
     env: &Env,
 ) {
     for field in &table.fields {
@@ -1160,7 +1162,7 @@ fn build_columns_with(
     // that is not one of its fields from here. The validator has made sure none of them is also
     // a field (TDC320).
     outer: Option<&row_pool::Outer>,
-) -> EngineResult<BTreeMap<String, Vec<Option<String>>>> {
+) -> EngineResult<BuiltColumns> {
     let specs: Vec<&SequenceSpec> = env.config.sequences.iter().collect();
     let count = env.config.count.max(0) as usize;
     let mut prng = prng::create(&env.config.seed);
@@ -1173,7 +1175,7 @@ fn build_columns_with(
     };
     let mut built = build_columns_into(env, prebuilt, outer, part)?;
     // What a column drew was kept for the children built beside it; it is no column of the config's.
-    built.columns.retain(|name, _| !is_kept_beside(name));
+    built.columns.retain(|name| !is_kept_beside(name));
     Ok(built.columns)
 }
 
@@ -1181,7 +1183,7 @@ fn build_columns_with(
 /// a list is cut.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Standing {
-    pub columns: BTreeMap<String, Vec<Option<String>>>,
+    pub columns: BuiltColumns,
     /// Filled by who needs them, as the cuts are: the registry keeps both ([`Env::dates`],
     /// [`Env::cuts`]).
     pub instants: BTreeMap<String, Vec<Instant>>,
@@ -1219,7 +1221,7 @@ pub(super) fn build_columns_into(
         above,
     } = part;
     let run_total = env.config.count.max(0) as usize;
-    let mut columns: BTreeMap<String, Vec<Option<String>>> = BTreeMap::new();
+    let mut columns = BuiltColumns::default();
     // A config-level group over pool references settles every one of its members
     // at once, the first time any of them is reached: a later member needs the
     // picks of the ones before it, and a pick is not a column to read back.
@@ -1543,7 +1545,7 @@ pub(super) fn build_columns_into(
                     env,
                     Some(&stream),
                     Around {
-                        columns: &columns,
+                        columns: &*columns,
                         siblings: env,
                     },
                     notes.as_mut(),
@@ -1587,7 +1589,7 @@ pub(super) fn build_columns_into(
                     prng,
                     env,
                     Around {
-                        columns: &columns,
+                        columns: &*columns,
                         siblings: env,
                     },
                     notes.as_mut(),
@@ -1708,6 +1710,7 @@ pub(super) fn build_columns_into(
                 // takes no combination away.
                 let uniq = uniq_fields(spec);
                 if !uniq.is_empty() && applicable > 0 {
+                    let written: Vec<String> = produced.iter().map(|(n, _)| n.clone()).collect();
                     let (mut arranged, constants) = produced
                         .into_iter()
                         .partition::<Vec<_>, _>(|(name, _)| uniq.iter().any(|f| f.name == *name));
@@ -1722,6 +1725,7 @@ pub(super) fn build_columns_into(
                         &mut dates.fields,
                     )?;
                     produced = arranged.into_iter().chain(constants).collect();
+                    produced.sort_by_key(|(name, _)| written.iter().position(|n| n == name));
                 }
                 // Only when something unnamed actually composed it. A body of
                 // nothing but named items has no value of its own, and
@@ -1924,7 +1928,7 @@ impl PendingGroups {
     fn settle(
         &mut self,
         env: &Env,
-        columns: &mut BTreeMap<String, Vec<Option<String>>>,
+        columns: &mut BuiltColumns,
         count: usize,
         index: usize,
     ) -> EngineResult<()> {
@@ -2148,7 +2152,7 @@ fn uniq_short_message(name: &str, requested: usize, achievable: usize) -> String
 /// repeats a value is settled by [`settle_row`].
 fn enforce_env_distinct(
     env: &Env,
-    columns: &mut BTreeMap<String, Vec<Option<String>>>,
+    columns: &mut BuiltColumns,
     count: usize,
     group: &[String],
     one_row: bool,
@@ -2263,7 +2267,7 @@ impl SettledColumn {
         self
     }
 
-    fn replace(self, env: &Env, columns: &mut BTreeMap<String, Vec<Option<String>>>) {
+    fn replace(self, env: &Env, columns: &mut BuiltColumns) {
         env.replace_sibling(&self.name, &self.values);
         env.keep_cuts(&self.name, self.cuts);
         if let Some(dates) = self.dates {
@@ -2327,7 +2331,7 @@ fn filled<'a>(rows: &[usize], has: impl Fn(usize) -> bool + 'a) -> Option<Filled
 /// sequences.
 fn enforce_env_uniq(
     env: &Env,
-    columns: &mut BTreeMap<String, Vec<Option<String>>>,
+    columns: &mut BuiltColumns,
     count: usize,
     group: &[String],
     one_row: bool,

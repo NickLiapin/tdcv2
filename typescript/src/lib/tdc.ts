@@ -56,6 +56,7 @@ import { extractEnvUniqGroups, extractSequenceSpecs } from '../sequence/index.js
 import { NO_SEED_CODE } from '../validator/env-seed.js';
 import { validate } from '../validator/index.js';
 
+import { checkedOptions } from './checked-options.js';
 import { engineRefusal } from './engine-refusal.js';
 import {
   getObjectRowAt,
@@ -124,7 +125,10 @@ export interface TdcOptions {
    * the moment the object is made.
    */
   readonly now?: number;
-  /** Base directory for relative data-source `src` paths. */
+  /**
+   * The folder the config belongs to: a relative `src` is read from it, and the
+   * project's `tdcv2.config.json` is looked for from it.
+   */
   readonly baseDir?: string;
   /** Extra folders searched by `src="@data/..."` and relative file sources. */
   readonly dataPaths?: readonly string[];
@@ -200,7 +204,8 @@ export class TDC {
   /** Loaded data-pack registry (address -> list). Empty when no packs. */
   private readonly packs: PackRegistry;
 
-  public constructor(options: TdcOptions) {
+  public constructor(given: TdcOptions) {
+    const options = checkedOptions(given);
     const resolved = resolveSource(options);
     const source = resolved.source;
     const parseResult = parse(source);
@@ -212,10 +217,10 @@ export class TDC {
     // other three could see and this one could not is the kind of difference
     // that only shows up as missing data.
     //
-    // Searched from the CONFIG FILE's directory: a `.tdc` file belongs to the
-    // project it sits in, not to the shell that happened to invoke it. With a
-    // config string there is no file, so the working directory is the only
-    // honest answer left.
+    // Searched from `baseDir`, or from the CONFIG FILE's directory: a `.tdc`
+    // file belongs to the project it sits in, not to the shell that happened to
+    // invoke it. With a config string and no `baseDir` the working directory is
+    // the only honest answer left.
     const effective = withProjectConfig(options, resolved.baseDir);
 
     // Load data packs before validation so pack addresses are accepted as

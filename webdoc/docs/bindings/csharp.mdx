@@ -83,7 +83,7 @@ that happened to be empty.
 | `Count`, `SeedValue`, `Locale` | Override what `<env>` declared                                         |
 | `NowMillis`                    | Pin the clock, so a test asserting on a date does not expire overnight |
 | `PacksDir`, `DataPaths`        | Where packs and `@data/…` sources are found                            |
-| `BaseDir`                      | What a relative `src=` is relative to                                  |
+| `BaseDir`                      | The folder the config belongs to: a relative `src=` is read from it, and the project's `tdcv2.config.json` is looked for from it. Without it, the folder of the config file, or the working directory |
 | `Engine` | `1`, `2` or `3` — asks for one engine. `2` throws on a config it cannot stream. `3` hands a config it cannot build to engine 1, and `EngineChoice.Downgraded` is then `true`; it throws only on a `<uniq>` group too tight to repair on disk |
 | `Mode` | `"memory"` or `"disk"` — the same choice as [`--mode`](../reference/cli.mdx). `Engine` wins over it |
 | `OnProgress` | A callback `(phase, done, total)`. A long run calls it hundreds of times, so keep it cheap |

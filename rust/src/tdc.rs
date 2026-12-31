@@ -215,7 +215,8 @@ pub struct Options {
     /// config that adds one folder for its own CSVs must not lose every bundled
     /// locale by doing so.
     pub data_paths: Vec<String>,
-    /// What a relative `src=` is relative to.
+    /// The folder the config belongs to: a relative `src=` is read from it, and the
+    /// `tdcv2.config.json` of the project is looked for from it.
     ///
     /// With a config file it defaults to that file's folder. With a config
     /// string there is no file to be relative to, so the caller says where — and
@@ -383,6 +384,7 @@ impl Tdc {
     /// public: an estimate that arrives after the memory has been spent answers
     /// nothing.
     pub fn plan(options: Options) -> Result<Plan, TdcError> {
+        refuse_bad_options(&options)?;
         let source = match (&options.config_file, &options.config_string) {
             (Some(_), Some(_)) | (None, None) => {
                 return Err(TdcError::Io(
@@ -421,7 +423,11 @@ impl Tdc {
             });
         }
 
-        let base_dir = options.base_dir.clone().or_else(|| {
+        let given = options
+            .base_dir
+            .as_ref()
+            .map(|dir| project::normalize(&std::env::current_dir().unwrap_or_default().join(dir)));
+        let base_dir = given.or_else(|| {
             options
                 .config_file
                 .as_deref()
@@ -1329,6 +1335,28 @@ fn total_memory() -> Option<u64> {
 impl std::fmt::Display for Tdc {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(&self.text())
+    }
+}
+
+/// Refuses the option that makes no sense, in the words the other four use.
+fn refuse_bad_options(options: &Options) -> Result<(), TdcError> {
+    let refused = |message: String| Err(TdcError::Engine(EngineError::Invalid(message)));
+    if let Some(count) = options.count.filter(|count| *count < 0) {
+        return refused(format!(
+            "invalid count \"{count}\" — expected a non-negative integer"
+        ));
+    }
+    if let Some(engine) = options.engine.filter(|engine| !(1..=3).contains(engine)) {
+        return refused(format!(
+            "invalid engine \"{engine}\" — expected \"1\" (in-memory), \"2\" (streaming), or \"3\" \
+             (exact-on-disk)"
+        ));
+    }
+    match options.mode.as_deref() {
+        None | Some("memory" | "disk") => Ok(()),
+        Some(mode) => refused(format!(
+            "invalid mode \"{mode}\" — expected \"memory\" or \"disk\""
+        )),
     }
 }
 

@@ -13,6 +13,7 @@
 
 mod body_reads;
 pub mod branch_derived;
+pub(crate) mod built_columns;
 mod date_keeper;
 pub(crate) mod dealt_parts;
 pub mod disk;

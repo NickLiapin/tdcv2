@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using System.Text.Json;
 using Tdcv2;
@@ -163,4 +164,92 @@ public class ApiVocabularyTest
         cell.Value is IReadOnlyDictionary<string, string> parts
             ? parts.Select(part => $"{cell.Key}[{part.Key}]={part.Value}")
             : new[] { $"{cell.Key}={cell.Value}" };
+
+    [Fact]
+    public void ColumnsComeInTheOrderOfDeclaration()
+    {
+        JsonElement rule = Fixture.Value.RootElement.GetProperty("columnsComeInTheOrderOfDeclaration");
+        foreach (JsonElement run in rule.GetProperty("runs").EnumerateArray())
+        {
+            foreach (JsonElement engine in run.GetProperty("engines").EnumerateArray())
+            {
+                var tdc = new Tdc(new Tdc.Options
+                {
+                    ConfigString = run.GetProperty("config").GetString()!,
+                    Engine = engine.GetInt32(),
+                });
+                Assert.Equal(
+                    run.GetProperty("columns").EnumerateArray().Select(name => name.GetString()!),
+                    tdc.ToColumns().Keys);
+            }
+        }
+    }
+
+    [Fact]
+    public void TheProjectIsTheOneOfBaseDir()
+    {
+        JsonElement rule = Fixture.Value.RootElement.GetProperty("theProjectIsTheOneOfBaseDir");
+        string config = rule.GetProperty("config").GetString()!;
+        string root = Path.Combine(Path.GetTempPath(), "tdcv2-base-dir-" + Guid.NewGuid().ToString("N"));
+        string configFile = Path.Combine(root, rule.GetProperty("configFile").GetString()!);
+        void Put(string path, string text)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, text);
+        }
+
+        try
+        {
+            Put(configFile, config);
+            foreach (JsonProperty file in rule.GetProperty("files").EnumerateObject())
+            {
+                Put(Path.Combine(root, file.Name), file.Value.GetString()!);
+            }
+
+            string baseDir = Path.Combine(root, rule.GetProperty("baseDir").GetString()!);
+            string expected = rule.GetProperty("expected").GetString()!;
+            Assert.Equal(
+                expected,
+                new Tdc(new Tdc.Options { ConfigString = config, BaseDir = baseDir }).ToString());
+            Assert.Equal(
+                expected,
+                new Tdc(new Tdc.Options { ConfigFile = configFile, BaseDir = baseDir }).ToString());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ABadOptionIsRefusedByName()
+    {
+        JsonElement rule = Fixture.Value.RootElement.GetProperty("aBadOptionIsRefusedByName");
+        foreach (JsonElement refused in rule.GetProperty("refused").EnumerateArray())
+        {
+            JsonElement value = refused.GetProperty("value");
+            int number = 0;
+            if (value.ValueKind == JsonValueKind.Number && !value.TryGetInt32(out number))
+            {
+                continue;
+            }
+
+            var options = new Tdc.Options { ConfigString = rule.GetProperty("config").GetString()! };
+            switch (refused.GetProperty("option").GetString())
+            {
+                case "count":
+                    options.Count = number;
+                    break;
+                case "engine":
+                    options.Engine = number;
+                    break;
+                default:
+                    options.Mode = value.GetString();
+                    break;
+            }
+
+            Exception thrown = Assert.Throws<ArgumentException>(() => new Tdc(options));
+            Assert.Equal(refused.GetProperty("message").GetString(), thrown.Message);
+        }
+    }
 }

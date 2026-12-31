@@ -91,3 +91,44 @@ def test_an_exception_names_the_first_error() -> None:
     with pytest.raises(Exception, match=re.escape(rule["message"])) as raised:
         TDC(config_string=rule["config"]).to_string()
     assert rule["notInTheMessage"] not in str(raised.value)
+
+
+@pytest.mark.parametrize("engine", [1, 2, 3])
+@pytest.mark.parametrize("run", DOC["columnsComeInTheOrderOfDeclaration"]["runs"])
+def test_columns_come_in_the_order_of_declaration(run: dict, engine: int) -> None:
+    if engine not in run["engines"]:
+        pytest.skip("this engine refuses the config")
+    assert list(TDC(config_string=run["config"], engine=engine).to_columns()) == run["columns"]
+
+
+def test_the_project_is_the_one_of_base_dir(tmp_path: Path) -> None:
+    rule = DOC["theProjectIsTheOneOfBaseDir"]
+    for name, text in {**rule["files"], rule["configFile"]: rule["config"]}.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    base_dir = tmp_path / rule["baseDir"]
+    assert str(TDC(config_string=rule["config"], base_dir=base_dir)) == rule["expected"]
+    assert str(TDC(tmp_path / rule["configFile"], base_dir=base_dir)) == rule["expected"]
+
+
+BAD = DOC["aBadOptionIsRefusedByName"]
+
+
+@pytest.mark.parametrize(
+    ("option", "value", "message"),
+    [(case["option"], case["value"], case["message"]) for case in BAD["refused"]]
+    + [
+        ("count", 1.5, 'invalid count "1.5" — expected a non-negative integer'),
+        ("count", "3", 'invalid count "3" — expected a non-negative integer'),
+        ("count", True, 'invalid count "True" — expected a non-negative integer'),
+        ("now", float("nan"), 'invalid now "nan" — expected milliseconds since the epoch'),
+    ],
+)
+def test_a_bad_option_is_refused_by_name(option: str, value: object, message: str) -> None:
+    with pytest.raises(ValueError, match=re.escape(message)):
+        TDC(config_string=BAD["config"], **{option: value})
+
+
+def test_a_whole_number_is_a_seed_as_its_text_is() -> None:
+    config = BAD["config"].replace('type="text" value="a"', 'type="number" value="1..999"')
+    assert str(TDC(config_string=config, seed=5)) == str(TDC(config_string=config, seed="5"))
