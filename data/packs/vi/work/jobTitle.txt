@@ -156,7 +156,6 @@ chuyên viên thu mua
 chuyên viên ngành hàng
 trưởng phòng kinh doanh
 nhân viên kinh doanh thị trường
-nhân viên kho
 nhân viên soạn đơn
 giám đốc cửa hàng
 lễ tân khách sạn
@@ -246,6 +245,5 @@ thợ sửa giày
 thợ sửa đồng hồ
 thợ kim hoàn
 thợ gốm
-thợ đóng đồ gỗ
 chuyên gia phục chế
 thợ chỉnh dây đàn piano

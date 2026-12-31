@@ -32,7 +32,6 @@ kuki
 skrip
 pustaka
 modul
-paket
 kontainer
 citra
 klaster

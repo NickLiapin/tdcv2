@@ -166,7 +166,5 @@ Ritim
 Tempo
 Denge
 Uyum
-Zirve
 Atılım
 Gelişim
-Ufuk

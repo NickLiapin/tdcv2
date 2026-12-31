@@ -617,7 +617,7 @@ prueba de un proveedor de pagos, use los números exactos que publica ese provee
 `tdcv2 products.tdc`
 
 ```
-common.book.isbn13     9790270136387
+common.book.isbn13     9784040710174
 common.product.ean13   7027013638467
 common.device.imei     702701363846407
 common.vehicle.vin     0AK1BDNX8L5640209

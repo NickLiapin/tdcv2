@@ -282,7 +282,7 @@ Retail and hardware barcodes and identifiers — ISBN, EAN, UPC, GTIN, IMEI, ICC
 `tdcv2 products.tdc`
 
 ```
-common.book.isbn13     9783635567452
+common.book.isbn13     9780532339663
 common.product.ean13   9418766812071
 common.product.upc_a   277703531852
 common.product.gtin14  69243931643417
@@ -295,7 +295,7 @@ common.vehicle.vin     XJV8TB3B7W5726830
 | Path                     | Produces                                                     | Example               |
 | :----------------------- | :----------------------------------------------------------- | :-------------------- |
 | `common.book.isbn10`     | ISBN-10 (9 digits + mod-11 check, 10 → X)                    | `1684319684`          |
-| `common.book.isbn13`     | ISBN-13 (978/979 prefix + 9 digits + GS1 mod-10 check)       | `9783635567452`       |
+| `common.book.isbn13`     | ISBN-13 (978/979 prefix + 9 digits + GS1 mod-10 check)       | `9780532339663`       |
 | `common.periodical.issn` | ISSN (7-digit base + mod-11 check, weights 8..2, 10 → X)     | `23614552`            |
 | `common.product.ean13`   | EAN-13 (12-digit base + GS1 mod-10 check)                    | `9418766812071`       |
 | `common.product.gtin14`  | GTIN-14 (13-digit base + GS1 mod-10 check)                   | `69243931643417`      |
@@ -523,7 +523,7 @@ or company. By address:
 | `honduras.tax.rtn`                  | Honduras RTN (the 13-digit Honduras ID shape + 1 trailing digit, no check digit)              | `09281955957643`       |
 | `hungary.tax.vat`                   | Hungarian VAT / ANUM (HU + 7-digit base + weighted mod-10 check)                              | `HU27025501`           |
 | `ireland.tax.vat`                   | Irish VAT (IE + 7 digits + mod-23 check letter)                                               | `IE4886572D`           |
-| `italy.tax.vat`                     | Italian VAT / Partita IVA (IT + 10 digits + Luhn check)                                       | `IT12124511358`        |
+| `italy.tax.vat`                     | Italian VAT / Partita IVA (IT + 10 digits + Luhn check)                                       | `IT46421450548`        |
 | `latvia.tax.vat` | Latvian VAT / PVN of a company (LV + 10 digits + weighted mod-11 check) | `LV44040710178` |
 | `lithuania.tax.vat` | Lithuanian VAT / PVM (LT + 9 or 12 digits, the last a two-pass mod-11 check) | `LT404071012` |
 | `luxembourg.tax.vat` | Luxembourg VAT / TVA (LU + 6 digits + two-digit mod-89 check) | `LU10075810` |

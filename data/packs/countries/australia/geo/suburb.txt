@@ -61,7 +61,6 @@ Carindale
 Mount Gravatt
 Nundah
 Ashgrove
-Paddington
 Fremantle
 Subiaco
 Scarborough
@@ -88,7 +87,6 @@ Glenorchy
 Kingston
 Bellerive
 Braddon
-Kingston
 Belconnen
 Tuggeranong
 Gungahlin

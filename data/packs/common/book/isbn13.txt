@@ -1,9 +1,9 @@
 ---
 address: common.book.isbn13
-description: ISBN-13 (978/979 prefix + 9 digits + GS1 mod-10 check)
+description: ISBN-13 — the prefix 978 or 979, nine digits and a GS1 mod-10 check digit. After 979 come only the groups given to books, 8 and 10 to 13; 979-0 belongs to sheet music.
 generator: tdc
 ---
-<sequence name="base"><gen type="regex" value="(?:978|979)[0-9]{9}"/></sequence>
+<sequence name="base"><gen type="regex" value="(?:978[0-9]{9}|979(?:8[0-9]{8}|1[0-3][0-9]{7}))"/></sequence>
 <sequence name="isbn"><compute>
   <let name="sum">
     <reduce>

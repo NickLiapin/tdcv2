@@ -10,7 +10,6 @@ her
 zaman
 asla
 sık
-sık
 nadiren
 şimdi
 sonra
@@ -25,17 +24,14 @@ birlikte
 ayrı
 burada
 orada
-her
 yerde
 hiçbir
-yerde
 yukarı
 aşağı
 ileri
 geri
 sola
 sağa
-önce
 nihayet
 neredeyse
 tamamen

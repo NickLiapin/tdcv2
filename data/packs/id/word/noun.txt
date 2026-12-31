@@ -67,7 +67,6 @@ ikan
 nasi
 langit
 matahari
-bulan
 bintang
 awan
 angin
@@ -117,7 +116,6 @@ rakyat
 hukum
 hak
 pemerintah
-kota
 tentara
 senjata
 damai
@@ -205,12 +203,10 @@ malu
 bangga
 harapan
 cinta
-damai
 kekuatan
 kelemahan
 kecepatan
 tinggi
-dalam
 lebar
 panjang
 tebal

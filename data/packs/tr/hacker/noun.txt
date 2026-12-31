@@ -32,7 +32,6 @@ oturum
 betik
 kütüphane
 modül
-paket
 konteyner
 imaj
 küme

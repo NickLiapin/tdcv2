@@ -29,7 +29,6 @@ sermayeleştirmek
 yatırım yapmak
 kazanmak
 elde tutmak
-dönüştürmek
 segmentlere ayırmak
 konumlandırmak
 farklılaştırmak
@@ -43,11 +42,9 @@ uygulamaya almak
 yaygınlaştırmak
 devreye almak
 uyarlamak
-yapılandırmak
 güncellemek
 gözden geçirmek
 yeniden düşünmek
-güçlendirmek
 kurmak
 dengelemek
 maliyeti düşürmek

@@ -24,14 +24,12 @@ sormak
 cevaplamak
 istemek
 yardım
-etmek
 çalışmak
 dinlenmek
 uyumak
 yemek
 içmek
 satın
-almak
 satmak
 aramak
 bulmak
@@ -40,9 +38,7 @@ bitirmek
 açmak
 kapatmak
 sevmek
-istemek
 yapabilmek
-bilmek
 yaşamak
 öğrenmek
 beklemek

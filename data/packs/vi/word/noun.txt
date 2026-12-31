@@ -139,7 +139,6 @@ cơm
 bánh
 bột
 muối
-đường
 dầu
 sữa
 phô_mai
@@ -149,7 +148,6 @@ cá
 rau
 trà
 cà_phê
-nước
 mật_ong
 công_việc
 nhiệm_vụ

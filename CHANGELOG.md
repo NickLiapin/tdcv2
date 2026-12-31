@@ -277,6 +277,12 @@ of an object`, on the in-memory engine. It prints what the other four print.
   Republic of the Congo (15), the governorates of Iraq (19), the ISO codes of the Estonian counties, and
   the Danish holidays, without Store bededag. Bulgaria has the euro in `lb` and `tg` too, and Zimbabwe the
   Zimbabwe Gold in every locale that names it.
+- **Small mistakes in the data packs are corrected**
+  ([#181](https://github.com/NickLiapin/tdcv2/issues/181)). `common.book.isbn13` no longer gives numbers
+  kept for sheet music, `common.dev.spdxLicense` has the current identifiers, such as `GPL-2.0-only`, and
+  `common.finance.currencySymbol` has lost the sign of the French franc. No Finnish plate has the
+  number zero. Five words that mixed two alphabets are in one, and 74 repeated values are gone from the
+  lists.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

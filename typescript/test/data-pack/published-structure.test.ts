@@ -33,6 +33,16 @@ describe('a number has the structure its authority published', () => {
     },
   );
 
+  it('common.book.isbn13: after 979 comes a group given to books, never 0', () => {
+    const book = /^(978\d{10}|979(8|1[0-3])\d+)$/;
+    expect(drawn('common.book.isbn13').filter((v) => !book.test(v) || v.length !== 13)).toEqual([]);
+  });
+
+  it('finland.vehicle.plate: the number is 1 to 999', () => {
+    const plate = /^[A-Z]{3}-[1-9]\d{0,2}$/;
+    expect(drawn('finland.vehicle.plate').filter((v) => !plate.test(v))).toEqual([]);
+  });
+
   it('vietnam.geo.postalCode: five digits that begin with the code of a province', () => {
     const province =
       /^(0[1-8]|1[0-8]|2[0-6]|3[0-6]|4\d|5[0-79]|6[0-7]|7[0-8]|8[0-7]|9[0-24-8])\d{3}$/;
