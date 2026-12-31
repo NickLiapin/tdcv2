@@ -268,6 +268,9 @@ of an object`, on the in-memory engine. It prints what the other four print.
   the stretching mark and letters of other languages. Egypt and Saudi Arabia have the 17 letters each of
   them uses, Morocco the seven series given out so far. Lebanon and Iraq write the letter in Latin script,
   and so do their packs now. In Sudan only the letter of Khartoum could be confirmed.
+- **The Kurdish diagnoses are in Central Kurdish** ([#179](https://github.com/NickLiapin/tdcv2/issues/179)).
+  `ku.medical.diagnosis`, `diagnosisMale` and `diagnosisFemale` were in another variety of Kurdish and in
+  Latin letters. All 246 are in Arabic script now, like the rest of the locale.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

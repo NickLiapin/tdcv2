@@ -2,39 +2,39 @@
 description: Medical diagnosis that requires female anatomy — it cannot occur in a male patient. Draw from this list only for female rows; general conditions live in medical/diagnosis.
 locale: ku
 ---
-Endometrîoz
-Sendroma hêkdankên pirkîsik
-Girêkên malzarokê
-Kîsika hêkdankê
-Penceşêra hêkdankê
-Penceşêra stûyê malzarokê
-Guherîna şaneyên stûyê malzarokê
-Werimîna stûyê malzarokê
-Werimîna hundirê malzarokê
-Penceşêra malzarokê
-Nexweşiya werimîna kemaxê
-Enfeksiyona bakteriyan a zê
-Kivarka zê
-Xwîna zêde ya ayborê
-Aybora bi êş
-Rawestana ayborê
-Jehrbûna ducaniyê
-Şekirê ducaniyê
-Vereşîna giran a ducaniyê
-Ducaniya derveyî malzarokê
-Xwînçûna piştî zayînê
-Werimîna memikê
-Nexweşiya girêkên memikan
-Nîşanên rawestana ayborê
-Tengasiya beriya ayborê
-Daketina malzarokê
-Mezinbûna perdeyê di dîwarê malzarokê de
-Zivirîna hêkdankê
-Hevalçûk li ber derî
-Veqetîna hevalçûkê ya zû
-Penceşêra derveyî zê
-Penceşêra zê
-Kîsika Bartholin
-Werimîna zê ya zuwa
-Sendroma Turner
-Nezayîna jinan
+ئەندۆمێتریۆز
+سەندرۆمی هێلکەدانی کیسیلەیی
+فیبرۆیدی منداڵدان
+کیسەی هێلکەدان
+شێرپەنجەی هێلکەدان
+شێرپەنجەی ملی منداڵدان
+گۆڕانی خانەکانی ملی منداڵدان
+هەوکردنی ملی منداڵدان
+هەوکردنی ناوپۆشی منداڵدان
+شێرپەنجەی ناوپۆشی منداڵدان
+هەوکردنی حەوز
+هەوکردنی بەکتریایی زێ
+کەڕووی زێ
+خوێنڕێژیی زۆری سووڕی مانگانە
+سووڕی مانگانەی بەئازار
+نەمانی سووڕی مانگانە
+ژەهراویبوونی دووگیانی
+شەکرەی دووگیانی
+ڕشانەوەی توندی دووگیانی
+دووگیانیی دەرەوەی منداڵدان
+خوێنبەربوونی دوای منداڵبوون
+هەوکردنی مەمک
+گۆڕانی کیسیلەیی مەمک
+سەندرۆمی وەستانی سووڕی مانگانە
+شڵەژانی پێش سووڕی مانگانە
+داکەوتنی منداڵدان
+ئەدینۆمایۆز
+بادانی هێلکەدان
+وێڵاشی پێشکەوتوو
+جیابوونەوەی پێشوەختی وێڵاش
+شێرپەنجەی دەرەوەی زێ
+شێرپەنجەی زێ
+کیسەی بارتۆلین
+هەوکردنی وشکیی زێ
+سەندرۆمی تێرنەر
+نەزۆکیی ژنان

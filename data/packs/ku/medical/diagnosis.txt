@@ -2,183 +2,183 @@
 description: Medical diagnosis that can occur in any patient — no sex or ancestry restriction. Sex-specific conditions live in diagnosisMale/diagnosisFemale, ancestry-linked ones in diagnosisByAncestry. Central Kurdish clinical writing mixes two registers and both are here: native descriptive names (ڕەبۆ for asthma, ئاوی سپی for cataract, نەقرەس for gout, سیل for tuberculosis) and internationally shared terms respelled in Kurdish script (پارکینسۆن، ئەلزهایمەر، لیمفۆما).
 locale: ku
 ---
-Tansiyona bilind
-Şekirê celebê 2
-Astim
-Bronşîta tûj
-Înfluenza
-Mîgren
-Nexweşiya fikarê ya giştî
-Depresyona giran
-Osteoartrît
-Artrîta romatoîd
-Nexweşiya vegera asîdê mîdeyê
-Kêmxwîniya kêmasiya hesin
-Kêmkariya tîroîdê
-Enfeksiyona rêya mîzê
-Zatûre
-Nexweşiya gurçikê ya kronîk
-Nexweşiya damarên dil
-Lêdana dil a nerêkûpêk
-Têkçûna dil a kronîk
-Felca ji ber girtina xwînê
-Fê
-Nexweşiya Parkinson
-Nexweşiya Alzheimer
-Skleroza pirjimar
-Psorîazis
-Dermatîta atopîk
-Hilamet a alerjîk
-Sînûzîta kronîk
-Enfeksiyona guhê navîn
-Çavsorbûn
-Aveserî
-Tansiyona çavan
-Apandisît
-Werimîna kîsika zeravê
-Dîvertîkulît
-Sendroma rûviya aciz
-Nexweşiya Crohn
-Kolîta birîndar
-Hepatîta B ya kronîk
-Hişkbûna kezebê
-Werimîna pankreasê ya tûj
-Nîqris
-Pûçbûna hestiyan
-Fîbromiyaljî
-Êşa demarê qorikê
-Şemitîna dîska piştê
-Sendroma tûnela zendê
-Werimîna beniyan
-Nexweşiya pişikê ya astengker a kronîk
-Zirav
-Penceşêra xwînê
-Lîmfoma
-Melanoma
-Rûnê zêde di xwînê de
-Qelewiya zêde
-Rawestana bêhnê di xewê de
-Bêxewî
-Nexweşiya du-alî
-ADHD
-Nexweşiya celiac
-Lupusa hemû laş
-Gêjbûn
-Dengê guhan
-Bawesîr
-Damarên werimî
-Meyîna xwînê di damarên kûr de
-Girtina damarê pişikê
-Kevirên gurçikê
-Kêmxwînî
-Zêdekariya tîroîdê
-Birîna mîdeyê
-Werimîna mîdeyê
-Enfeksiyona binê çerm
-Jehrbûna xwînê
-Penceşêra memikê
-Werimîna mîde û rûviyan a tûj
-Kêmasiya vîtamîna D
-Qelsiya damaran a kronîk
-Şekirê celebê 1
-Krîza dil
-Êşa singê ya dil
-Nexweşiya damarên dûr
-Mezinbûna masûlkeya dil
-Werimîna masûlkeya dil
-Werimîna perdeya dil
-Enfeksiyona hundirê dil
-Tengbûna derîçeya aortê
-Sistbûna derîçeya mîtral
-Werimîna aorta zik
-Bronşîta kronîk
-Amfîzem
-Ava perdeya pişikê
-Hişkbûna pişikê
-Tansiyona pişikê ya bilind
-Firehbûna rêyên hewayê
-Werimîna qirikê
-Werimîna gewriyê
-Werimîna bademokan
-Werimîna boriya xwarinê
-Boriya xwarinê ya Barrett
-Penceşêra mîdeyê
-Penceşêra rûviya stûr
-Qelişîna qûnê
-Kezeba rûnî ya bê alkol
-Hepatîta C ya kronîk
-Fitqa diyafragmê
-Fitqa navranê
-Zirara gurçikê ya tûj
-Werimîna parzûnên gurçikê
-Enfeksiyona gurçikê
-Werimîna mîzdankê
-Negirtina mîzê
-Penceşêra mîzdankê
-Penceşêra şaneyên gurçikê
-Êrîşa demkî ya girtina xwînê
-Serêşa stresê
-Serêşa komî
-Êşa demarê rûyê sê-şax
-Felca rûyê Bell
-Nexweşiya demarên dûr
-Sendroma lingên bêaram
-Ricifîna xwezayî
-Qelsiya masûlkeyan a giran
-Sendroma Guillain-Barré
-Nexweşiya panîkê
-Nexweşiya fikir û zorê
-Stresa piştî trawmayê
-Tirsa civakî
-Anoreksiya nervoza
-Bulîmiya nervoza
-Şîzofrenî
-Girêdana alkolê
-Werimîna tîroîdê ya Hashimoto
-Nexweşiya Graves
-Sendroma Cushing
-Nexweşiya Addison
-Zêdekariya paratîroîdê
-Sendroma metabolîk
-Kêmasiya vîtamîna B12
-Girêka tîroîdê
-Kêmbûna pulên xwînê
-Zêdebûna xirokên sor
-Penceşêra pişikê
-Penceşêra pankreasê
-Penceşêra tîroîdê
-Miyeloma pirjimar
-Werimîna kîsika movikê
-Werimîna binê pê
-Qetîna masûlkeya milê
-Werimîna movikên piştê ya zeliqî
-Xwarbûna piştê
-Enfeksiyona hestî
-Virik
-Sorbûna rû
-Belekbûna çerm
-Weşîna porê ya gilover
-Kurîşk
-Dermatîta pêwendiyê
-Zona
-Kivarka neynûkan
-Xirabbûna navenda çav
-Nexweşiya torê çav a şekirê
-Veqetîna torê çav
-Werimîna tebeqa navîn a çav
-Zuwabûna çavan
-Nexweşiya Ménière
-Kerbûna demarî
-Goştê zêde yê difinê
-Enfeksiyona mononukleoz
-Nexweşiya Lyme
-Ta
-Taya dengê
-Enfeksiyona salmonella
-Hepatîta A
-Enfeksiyona HIV
-Enfeksiyona herpes simplex
-Sorik
-Şêrpenceya avê
-Werimîna perdeya mêjî ya bakteriyan
-Werimîna mêjî ya vîrusan
+فشاری خوێنی بەرز
+شەکرەی جۆری دووەم
+ڕەبۆ
+هەوکردنی لەناکاوی بۆڕییەکانی هەناسە
+ئەنفلۆنزا
+مایگرین
+نەخۆشیی دڵەڕاوکێی گشتی
+خەمۆکیی گەورە
+ئارسرۆزی
+ئارسریتی ڕۆماتیزمی
+گەڕانەوەی ترشی گەدە
+کەمخوێنیی کەمیی ئاسن
+کەمکاریی گلانی تیرۆید
+هەوکردنی ڕێڕەوی میز
+هەوکردنی سییە
+نەخۆشیی کۆنەی گورچیلە
+نەخۆشیی خوێنبەرەکانی دڵ
+لەرزینی ئەتریەکان
+شکستی دڵ
+جەڵتەی مێشکی گیراوی
+فێ
+پارکینسۆن
+ئەلزهایمەر
+سکلیرۆزی بڵاو
+سۆریازیس
+ئەگزیمای ئەتۆپی
+هەستیاریی لووت
+هەوکردنی کۆنەی گیرفانەکانی لووت
+هەوکردنی گوێی ناوەڕاست
+هەوکردنی پەردەی چاو
+ئاوی سپی
+ئاوی ڕەش
+هەوکردنی ڕیخۆڵە کوێرە
+هەوکردنی کیسەی زراو
+هەوکردنی گیرفانەکانی کۆڵۆن
+سەندرۆمی ڕیخۆڵەی هەستیار
+نەخۆشیی کڕۆن
+هەوکردنی برینداری کۆڵۆن
+هەوکردنی کۆنەی جگەری جۆری بی
+سیرۆزی جگەر
+هەوکردنی لەناکاوی پەنکریاس
+نەقرەس
+پووکانەوەی ئێسک
+فایبرۆمایەلجیا
+ئێشی دەماری نەسا
+دەرپەڕینی دیسک
+سەندرۆمی تونێلی مەچەک
+هەوکردنی وەتەر
+نەخۆشیی کۆنەی گرتنی سییە
+سیل
+لۆکیمیا
+لیمفۆما
+مێلانۆما
+بەرزیی چەوریی خوێن
+قەڵەوی
+ڕاوەستانی هەناسە لە خەودا
+بێخەوی
+نەخۆشیی دووجەمسەری
+سەندرۆمی کەمی سەرنج
+نەخۆشیی سیلیاک
+لوپوسی گشتی
+سەرسووڕان
+زرنگەی گوێ
+مایەسیری
+دەوالیی قاچ
+مەیینی خوێن لە خوێنهێنەری قووڵدا
+گیرانی خوێن لە سییەدا
+بەردی گورچیلە
+کەمخوێنی
+زۆرکاریی گلانی تیرۆید
+برینی گەدە
+هەوکردنی گەدە
+هەوکردنی ژێر پێست
+ژەهراویبوونی خوێن
+شێرپەنجەی مەمک
+هەوکردنی لەناکاوی گەدە و ڕیخۆڵە
+کەمیی ڤیتامین دی
+لاوازیی کۆنەی خوێنهێنەرەکان
+شەکرەی جۆری یەکەم
+جەڵتەی دڵ
+ئێشی سنگ بەهۆی دڵەوە
+نەخۆشیی خوێنبەرە دەرەکییەکان
+فراوانبوونی ماسولکەی دڵ
+هەوکردنی ماسولکەی دڵ
+هەوکردنی پەردەی دڵ
+هەوکردنی ناوپۆشی دڵ
+تەسکبوونەوەی زمانەی ئەورتا
+شلبوونی زمانەی میتراڵ
+هەڵئاوسانی ئەورتای سک
+هەوکردنی کۆنەی بۆڕییەکانی هەناسە
+ئەمفیزیما
+ئاوی پەردەی سییەکان
+فیبرۆزی سییە
+بەرزیی فشاری خوێنی سییە
+فراوانبوونی بۆڕییەکانی هەناسە
+هەوکردنی قوڕگ
+هەوکردنی گەروو
+هەوکردنی ئالووەکان
+هەوکردنی سوورێنچک
+سوورێنچکی بارێت
+شێرپەنجەی گەدە
+شێرپەنجەی کۆڵۆن و ڕیخۆڵەی ڕاست
+قڵیشی کۆم
+چەوریی جگەری نا-کحوولی
+هەوکردنی کۆنەی جگەری جۆری سی
+فتقی ناوپەنچک
+فتقی بنەڕان
+برینداریی لەناکاوی گورچیلە
+هەوکردنی گلۆمێرۆلەکان
+هەوکردنی گورچیلە
+هەوکردنی میزڵدان
+نەمانی توانای ڕاگرتنی میز
+شێرپەنجەی میزڵدان
+شێرپەنجەی خانەکانی گورچیلە
+جەڵتەی کاتیی مێشک
+سەرئێشەی گرژی
+سەرئێشەی هێشوویی
+ئێشی دەماری سێیانی
+ئیفلیجیی دەموچاوی بێڵ
+ئازاری دەمارە دەرەکییەکان
+سەندرۆمی قاچی نائارام
+لەرزینی بنەڕەتی
+لاوازیی توندی ماسولکە
+سەندرۆمی گیلان-باڕێ
+نەخۆشیی تۆقین
+نەخۆشیی وەسواس
+شڵەژانی دوای کارەسات
+دڵەڕاوکێی کۆمەڵایەتی
+ئەنۆرێکسیای دەماری
+بۆلیمیای دەماری
+شیزۆفرینیا
+ئالوودەبوون بە کحوول
+هەوکردنی تیرۆیدی هاشیمۆتۆ
+نەخۆشیی گرەیڤز
+سەندرۆمی کوشینگ
+نەخۆشیی ئەدیسۆن
+زۆرکاریی گلانی پاراتیرۆید
+سەندرۆمی مێتابۆلی
+کەمیی ڤیتامین بی 12
+گرێی گلانی تیرۆید
+کەمیی پەڕەکانی خوێن
+زۆریی خڕۆکە سوورەکان
+شێرپەنجەی سییە
+شێرپەنجەی پەنکریاس
+شێرپەنجەی گلانی تیرۆید
+مایلۆمای بڵاو
+هەوکردنی کیسەی جومگە
+هەوکردنی پەردەی بنی پێ
+دڕانی وەتەری شان
+هەوکردنی ڕەقکەرەوەی بڕبڕەکان
+لاربوونەوەی بڕبڕەی پشت
+هەوکردنی ئێسک
+زیپکە
+ڕۆزاسیا
+بەڵەکی
+قژوەرینی بازنەیی
+ئورتیکاریا
+ئەگزیمای بەرکەوتن
+زۆنا
+کەڕووی نینۆک
+پووکانەوەی ناوەندی تۆڕی چاو
+نەخۆشیی تۆڕی چاوی شەکرەیی
+جیابوونەوەی تۆڕی چاو
+هەوکردنی چینی ناوەڕاستی چاو
+سەندرۆمی وشکبوونی چاو
+نەخۆشیی مێنێر
+کەڕیی دەماری
+گۆشتەزیادەی لووت
+مۆنۆنیوکلیۆزی گوازراوە
+نەخۆشیی لایم
+مەلاریا
+تای دێنگی
+هەوکردنی سالمۆنێلا
+هەوکردنی جگەری جۆری ئەی
+تووشبوون بە ڤایرۆسی ئێچ ئای ڤی
+تووشبوون بە هێرپسی سادە
+سوورێژە
+میکوتە
+هەوکردنی بەکتریایی پەردەی مێشک
+هەوکردنی ڤایرۆسیی مێشک

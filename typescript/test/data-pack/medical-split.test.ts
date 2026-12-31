@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -140,5 +140,35 @@ describe('the conditions that started this', () => {
     expect(lines).not.toMatch(/Cervicitis|Endometritis/);
     const ru = readFileSync(join(packs, 'ru/person/male/diagnosis.txt'), 'utf8');
     expect(ru).not.toMatch(/Эндометрит|Цервицит/);
+  });
+});
+
+describe('a diagnosis is written in the script of its locale', () => {
+  /** The script most of a locale's first names are in, or `Latin`. */
+  function scriptOf(locale: string): string {
+    const names = readFileSync(join(packs, locale, 'person/male/firstName.txt'), 'utf8')
+      .split('\n---\n')
+      .slice(1)
+      .join('');
+    const letters = names.match(/\p{L}/gu) ?? [];
+    const latin = names.match(/\p{Script=Latin}/gu) ?? [];
+    return latin.length * 2 > letters.length ? 'Latin' : 'other';
+  }
+
+  const native = readdirSync(packs)
+    .filter((l) => existsSync(join(packs, l, 'medical/diagnosis.txt')))
+    .filter((l) => existsSync(join(packs, l, 'person/male/firstName.txt')))
+    .filter((l) => scriptOf(l) !== 'Latin');
+
+  it('finds the locales that have a script of their own', () => {
+    expect(native).toEqual(expect.arrayContaining(['ar', 'ku', 'ru', 'ja', 'hi', 'el']));
+  });
+
+  it.each(native)('%s', (locale) => {
+    for (const file of ['diagnosis.txt', 'diagnosisMale.txt', 'diagnosisFemale.txt']) {
+      const foreign = entries(locale, file).filter((v) => /^[\p{Script=Latin}\P{L}]+$/u.test(v));
+      // An abbreviation such as HIV may stand on its own; a list of them may not.
+      expect(foreign.length, `${file}: ${foreign.join(', ')}`).toBeLessThan(5);
+    }
   });
 });

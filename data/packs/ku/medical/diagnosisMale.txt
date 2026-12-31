@@ -2,33 +2,33 @@
 description: Medical diagnosis that requires male anatomy — it cannot occur in a female patient. Draw from this list only for male rows; general conditions live in medical/diagnosis.
 locale: ku
 ---
-Mezinbûna prostatê ya bêzirar
-Werimîna prostatê
-Penceşêra prostatê
-Penceşêra gunan
-Zivirîna gunan
-Werimîna damarên gunan
-Ava dora gunan
-Werimîna boriya tovê
-Guna nedaketî
-Tengbûna çermê pêşî
-Werimîna serê zayendê
-Ranebûna zayendê
-Nexweşiya Peyronie
-Nezayîna mêran
-Mezinbûna memikên mêran
-Kêmasiya hormona mêran
-Rabûna zayendê ya neçûyî
-Kîsika tovê
-Keçelbûna mêran
-Fitqa kîsika gunan
-Penceşêra zayendê mêr
-Werimîna gunan
-Tengbûna boriya mîzê
-Sendroma Klinefelter
-Tunebûna tovê
-Zû avêtina tovê
-Asêbûna çermê pêşî
-Kunêra prostatê
-Werimîna kîsikên tovê
-Xwîn di tovê de
+گەورەبوونی بێوەیی پرۆستات
+هەوکردنی پرۆستات
+شێرپەنجەی پرۆستات
+شێرپەنجەی گون
+بادانی گون
+دەوالیی گون
+ئاوی دەوری گون
+هەوکردنی بەربەخ
+گونی دانەبەزیو
+تەسکبوونەوەی پێستی پێشەوە
+هەوکردنی سەری ئەندامی نێرینە
+ناتوانایی ڕەپبوون
+نەخۆشیی پەیرۆنی
+نەزۆکیی پیاوان
+گەورەبوونی مەمکی پیاوان
+کەمیی هۆرمۆنی نێرینە
+ڕەپبوونی بەردەوام
+کیسەی تۆو
+کەچەڵیی پیاوان
+فتقی کیسەی گون
+شێرپەنجەی ئەندامی نێرینە
+هەوکردنی گون
+تەسکبوونەوەی بۆڕیی میز
+سەندرۆمی کلاینفێڵتەر
+نەبوونی تۆو
+زوو فڕێدانی تۆو
+گیرانی پێستی پێشەوە
+دومەڵی پرۆستات
+هەوکردنی کیسەکانی تۆو
+خوێن لە تۆودا
