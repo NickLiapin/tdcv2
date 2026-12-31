@@ -102,4 +102,33 @@ class AtomicFileTest {
       file.commit();
     }
   }
+
+  /**
+   * On Linux the name behind {@code /dev/stdout} is {@code /proc/self/fd/pipe:[22826]}, which no
+   * call finds, and the run stopped on it.
+   */
+  @Test
+  @DisabledOnOs(value = OS.WINDOWS, disabledReason = "Windows has no files under /dev")
+  void writesIntoThePipeBehindDevStdout() throws Exception {
+    Path config =
+        Files.writeString(
+            dir.resolve("ids.tdc"),
+            "<tdc><env count=\"3\"><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/>"
+                + "</sequence></env><block><line><data>${{Id}}</data></line></block></tdc>");
+    Path said = dir.resolve("said");
+    Process run =
+        new ProcessBuilder(
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-cp",
+                System.getProperty("java.class.path"),
+                "io.github.nickliapin.tdc.cli.Main",
+                config.toString(),
+                "-o",
+                "/dev/stdout")
+            .redirectError(said.toFile())
+            .start();
+    String printed = new String(run.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+    assertEquals(0, run.waitFor(), Files.readString(said));
+    assertEquals("1\n2\n3\n", printed);
+  }
 }

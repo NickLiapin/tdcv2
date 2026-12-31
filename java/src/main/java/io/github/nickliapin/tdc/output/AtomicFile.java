@@ -50,8 +50,11 @@ public final class AtomicFile implements Closeable {
   /** Open {@code path} for a run's output. */
   public static AtomicFile open(Path path) throws IOException {
     boolean exists = Files.exists(path);
-    Path target = exists ? path.toRealPath() : path;
-    if (!exists || Files.isRegularFile(target)) {
+    // What a link leads to is asked before its name is: on Linux /dev/stdout leads to a pipe, and
+    // the name behind it, /proc/self/fd/pipe:[22826], is no file.
+    boolean replaceable = !exists || Files.isRegularFile(path);
+    Path target = exists && replaceable ? path.toRealPath() : path;
+    if (replaceable) {
       for (int n = 1; ; n++) {
         Path temp = partialPath(target, n);
         OutputStream out;

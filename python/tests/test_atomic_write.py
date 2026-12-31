@@ -8,6 +8,7 @@ stays a link, a device is written in place, and a failure halfway takes its part
 from __future__ import annotations
 
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -77,3 +78,16 @@ def test_writes_a_device_in_place() -> None:
     # /dev/null is not a regular file; a rename onto it would be wrong.
     with open_atomically("/dev/null", "w") as f:
         f.write("x")
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows has no files under /dev")
+def test_writes_into_the_pipe_behind_dev_stdout(tmp_path: Path) -> None:
+    # On Linux the name behind it is /proc/self/fd/pipe:[22826], which no call finds.
+    config = tmp_path / "ids.tdc"
+    config.write_text(
+        '<tdc><env count="3"><sequence name="Id"><gen type="increment" value="1"/></sequence>'
+        "</env><block><line><data>${{Id}}</data></line></block></tdc>"
+    )
+    command = [sys.executable, "-m", "tdcv2.cli", str(config), "-o", "/dev/stdout"]
+    run = subprocess.run(command, capture_output=True, check=True, text=True)
+    assert run.stdout == "1\n2\n3\n"

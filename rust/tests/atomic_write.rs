@@ -72,6 +72,26 @@ fn writes_a_device_in_place() {
     pending.commit().unwrap();
 }
 
+/// On Linux the name behind `/dev/stdout` is `/proc/self/fd/pipe:[22826]`, which no call finds. It
+/// was taken for a file that is not there yet, and a run by root put one in place of the device.
+#[cfg(unix)]
+#[test]
+fn writes_into_the_pipe_behind_dev_stdout() {
+    let config = scratch("stdout").join("ids.tdc");
+    std::fs::write(
+        &config,
+        r#"<tdc><env count="3"><sequence name="Id"><gen type="increment" value="1"/></sequence></env><block><line><data>${{Id}}</data></line></block></tdc>"#,
+    )
+    .unwrap();
+    let run = std::process::Command::new(env!("CARGO_BIN_EXE_tdcv2"))
+        .arg(&config)
+        .args(["-o", "/dev/stdout"])
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{run:?}");
+    assert_eq!(String::from_utf8_lossy(&run.stdout), "1\n2\n3\n");
+}
+
 #[test]
 fn two_runs_that_write_one_destination_have_a_partial_file_each() {
     let dir = scratch("two-runs");

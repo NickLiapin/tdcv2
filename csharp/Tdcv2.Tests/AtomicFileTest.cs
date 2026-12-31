@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using Tdcv2.Output;
@@ -121,5 +122,35 @@ public class AtomicFileTest
         using AtomicFile file = AtomicFile.Open("/dev/null");
         file.Stream.WriteByte((byte)'x');
         file.Commit();
+    }
+
+    /// <summary>
+    /// On Linux the name behind <c>/dev/stdout</c> is <c>/proc/self/fd/pipe:[22826]</c>, which no
+    /// call finds.
+    /// </summary>
+    [Fact]
+    public void WritesIntoThePipeBehindDevStdout()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return; // Windows has no files under /dev.
+        }
+
+        string config = Path.Combine(Scratch(), "ids.tdc");
+        File.WriteAllText(
+            config,
+            "<tdc><env count=\"3\"><sequence name=\"Id\"><gen type=\"increment\" value=\"1\"/>"
+            + "</sequence></env><block><line><data>${{Id}}</data></line></block></tdc>");
+        var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true };
+        start.ArgumentList.Add("exec");
+        start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Tdcv2.Cli.dll"));
+        start.ArgumentList.Add(config);
+        start.ArgumentList.Add("-o");
+        start.ArgumentList.Add("/dev/stdout");
+        using Process run = Process.Start(start)!;
+        string printed = run.StandardOutput.ReadToEnd();
+        run.WaitForExit();
+        Assert.Equal(0, run.ExitCode);
+        Assert.Equal("1\n2\n3\n", printed);
     }
 }

@@ -64,11 +64,11 @@ pub struct Pending {
 impl Pending {
     /// Open `path` for a run's output: the file to write to, and what to commit afterwards.
     pub fn create(path: &Path) -> std::io::Result<(File, Pending)> {
-        let (target, replaceable) = match std::fs::canonicalize(path) {
-            Ok(real) => {
-                let regular = std::fs::metadata(&real).is_ok_and(|m| m.is_file());
-                (real, regular)
-            }
+        // What a link leads to is asked before its name is: on Linux /dev/stdout leads to a pipe,
+        // and the name behind it, /proc/self/fd/pipe:[22826], is no file.
+        let (target, replaceable) = match std::fs::metadata(path) {
+            Ok(there) if there.is_file() => (std::fs::canonicalize(path)?, true),
+            Ok(_) => (path.to_path_buf(), false),
             // Nothing there yet: a new file, which a rename can always make.
             Err(_) => (path.to_path_buf(), true),
         };

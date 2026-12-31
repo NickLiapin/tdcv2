@@ -44,11 +44,14 @@ export function partialPath(path: string, n = 1): string {
 /**
  * Where the bytes really go: the file behind a link, and whether it can be
  * replaced by a rename.
+ *
+ * What a link leads to is asked before its name is: on Linux `/dev/stdout` leads
+ * to a pipe, and the name behind it, `/proc/self/fd/pipe:[22826]`, is no file.
  */
 function destinationOf(path: string): { readonly target: string; readonly replaceable: boolean } {
   if (!existsSync(path)) return { target: path, replaceable: true };
-  const target = realpathSync(path);
-  return { target, replaceable: statSync(target).isFile() };
+  if (!statSync(path).isFile()) return { target: path, replaceable: false };
+  return { target: realpathSync(path), replaceable: true };
 }
 
 interface Partial {

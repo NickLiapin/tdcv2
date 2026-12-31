@@ -202,6 +202,10 @@ of an object`, on the in-memory engine. It prints what the other four print.
   ([#168](https://github.com/NickLiapin/tdcv2/issues/168)) when the reader of the pipe was slower than
   the program, with no error and exit code 0. Every byte arrives now, and a write that a full disk
   cuts short is an error on that write.
+- **On Linux `/dev/stdout` could not be the output when stdout was a pipe**, as in
+  `tdcv2 people.tdc -o /dev/stdout | gzip`: TypeScript and Java looked for the name of the pipe among
+  the files and stopped with an error, and Rust, when run as root, put a file in place of
+  `/dev/stdout`. The rows go into the pipe now, as in Python and C#.
 - **TypeScript cut a long error report at 64 KB in a pipe**
   ([#123](https://github.com/NickLiapin/tdcv2/issues/123)), so a CI log could lose the last errors and
   the summary. The command waits until the report is out before it ends.
