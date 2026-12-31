@@ -3,7 +3,7 @@ address: poland.docs.pesel
 description: Polish PESEL (century-encoded date + serial + sex digit + weighted mod-10 check)
 generator: tdc
 ---
-<sequence name="dob"><gen type="date" from="1900-01-01" to="2099-12-31" format="YYYYMMDD"/></sequence>
+<sequence name="dob"><gen type="date" from="1900-01-01" to="2012-12-31" format="YYYYMMDD"/></sequence>
 <sequence name="serial"><gen type="regex" value="[0-9]{3}"/></sequence>
 <sequence name="sex"><gen type="text" value="any"/></sequence>
 <sequence name="sexraw"><gen type="regex" value="[0-9]"/></sequence>

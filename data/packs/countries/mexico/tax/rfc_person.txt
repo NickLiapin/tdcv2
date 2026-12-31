@@ -4,7 +4,7 @@ description: Mexico RFC for a person (4 random letters + YYMMDD date + 2 homocla
 generator: tdc
 ---
 <sequence name="letters"><gen type="regex" value="[A-Z]{4}"/></sequence>
-<sequence name="date"><gen type="date" from="1970-01-01" to="2026-12-31" format="YYMMDD"/></sequence>
+<sequence name="date"><gen type="date" from="1970-01-01" to="2007-12-31" format="YYMMDD"/></sequence>
 <sequence name="homoclave"><gen type="regex" value="[A-Z0-9]{2}"/></sequence>
 <sequence name="base"><compute>
   <result><concat><field name="letters"/><field name="date"/><field name="homoclave"/></concat></result>

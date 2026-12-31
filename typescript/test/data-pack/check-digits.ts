@@ -162,6 +162,16 @@ const norwegianPerson = (v: string): boolean =>
   sum(v, [3, 7, 6, 1, 8, 9, 4, 5, 2, 1]) % 11 === 0 &&
   sum(v, [5, 4, 3, 2, 7, 6, 5, 4, 3, 2, 1]) % 11 === 0;
 
+/** Weights 7, 3, 1 over and over, letters counted from A = 10: order 251 of the Interior Ministry. */
+const belarusianPerson = (v: string): boolean =>
+  /^\d{7}[A-Z]\d{3}[A-Z]{2}\d$/.test(v) &&
+  [7, 3, 1, 7, 3, 1, 7, 3, 1, 7, 3, 1, 7].reduce(
+    (acc, w, i) => acc + w * BASE36.indexOf(v[i] ?? ''),
+    0,
+  ) %
+    10 ===
+    Number(v[13]);
+
 const japaneseCorporate = (v: string): boolean =>
   /^[1-9]\d{12}$/.test(v) &&
   9 - (sum(v.slice(1), [2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1]) % 9) === Number(v[0]);
@@ -406,6 +416,7 @@ export const CHECKED: Readonly<Record<string, CheckedPack>> = {
   // --- Europe -----------------------------------------------------------------------------
   'azerbaijan.tax.voen': { valid: voen, published: ['1400057421', '1700767721', '9900003611'] },
   'azerbaijan.tax.vat': { valid: voen, published: ['1400057421', '1700767721', '9900003611'] },
+  'belarus.docs.personalNumber': { valid: belarusianPerson, published: ['0000000A000PB2'] },
   'belarus.docs.unp': {
     valid: (v) =>
       /^[1-7]\d{8}$/.test(v) && sum(v, [29, 23, 19, 17, 13, 7, 5, 3]) % 11 === Number(v[8]),

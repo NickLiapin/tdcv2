@@ -245,6 +245,17 @@ of an object`, on the in-memory engine. It prints what the other four print.
   `austria.phone` and `india.phone` mixed landlines into the mobile numbers they promise. libphonenumber
   accepts what every path gives now, except `france.phone` and `united_kingdom.phone`, whose numbers are
   kept for fiction, and the newest area codes of `usa.phone`. **These paths give other values than before.**
+- **The birth date inside an identity number is a day that has been**
+  ([#175](https://github.com/NickLiapin/tdcv2/issues/175)). A third or more of the Polish, Kazakh,
+  Kyrgyz, Belarusian and Armenian numbers belonged to people not born yet, and dates such as 31 September
+  came out. The three Norwegian packs and the Belgian, Danish, Rwandan, Qatari and Bahraini ones had the
+  same fault. In the Danish number the seventh digit fits the century now, in the Rwandan one the sixth
+  digit is the sex, and a Kazakh number that no check digit fits is drawn again. **These paths give other
+  values than before.**
+- **`belarus.docs.personalNumber` and `kyrgyzstan.docs.inn` follow the published structure**
+  ([#178](https://github.com/NickLiapin/tdcv2/issues/178)). The Belarusian number has three digits of
+  serial, `PB`, `BA` or `BI`, and a computed check digit. The Kyrgyz one writes the date as day, month,
+  year.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

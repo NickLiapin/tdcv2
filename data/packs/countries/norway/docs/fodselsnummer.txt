@@ -4,7 +4,7 @@ description: The Norwegian national identity number (fødselsnummer) — eleven 
 generator: tdc
 locale: nb
 ---
-<sequence name="dob"><gen type="date" from="1900-01-01" to="2039-12-31" format="YYYYMMDD"/></sequence>
+<sequence name="dob"><gen type="date" from="1900-01-01" to="2012-12-31" format="YYYYMMDD"/></sequence>
 <sequence name="hundreds"><gen type="number" value="0..4"/></sequence>
 <sequence name="tens"><gen type="number" value="0..9"/></sequence>
 <sequence name="sex"><gen type="text" value="any"/></sequence>

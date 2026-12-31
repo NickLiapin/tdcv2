@@ -1,7 +1,12 @@
 ---
 address: kyrgyzstan.docs.inn
-description: Kyrgyzstani personal identification number (ИНН / ПИН) — 14 digits: sex digit + YYYYMMDD + 5-digit serial. Structure only; the official control algorithm is not published.
+description: Kyrgyzstani personal identification number (ИНН / ПИН) — 14 digits: sex (1 a woman, 2 a man) + DDMMYYYY + a registration mark (0 assigned by the social insurance body, 1 by the tax service, 5 by the state registration body) + a 3-digit serial + a check digit. The rule of the check digit is not published, so the last digit is drawn. Foreign citizens have other first digits and are left out.
 generator: tdc
 locale: ru
 ---
-<gen type="regex" value="[12](19|20)[0-9]{2}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])[0-9]{5}"/>
+<sequence name="sex"><gen type="text" value="1,2"/></sequence>
+<sequence name="dob"><gen type="date" from="1930-01-01" to="2012-12-31" format="DDMMYYYY"/></sequence>
+<sequence name="mark"><gen type="text" value="0,1,5"/></sequence>
+<sequence name="serial"><gen type="number" value="1..999" length="3" first_zero="true"/></sequence>
+<sequence name="last"><gen type="regex" value="[0-9]"/></sequence>
+<data>${{sex}}${{dob}}${{mark}}${{serial}}${{last}}</data>

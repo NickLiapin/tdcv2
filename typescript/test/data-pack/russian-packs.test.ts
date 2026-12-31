@@ -56,9 +56,9 @@ describe('belarus.finance.iban', () => {
 });
 
 describe('belarus.docs.personalNumber', () => {
-  it('is 14 chars: century/sex + DDMMYY + region letter + serial + citizenship + control', () => {
+  it('is 14 chars: century/sex + DDMMYY + region + serial + citizenship + check digit', () => {
     for (const v of render('belarus.docs.personalNumber', 30)) {
-      expect(v).toMatch(/^[3-6]\d{6}[ABCEHKM]\d{4}[PBI][0-9A-Z]$/);
+      expect(v).toMatch(/^[3-6]\d{6}[ABCEHKM]\d{3}(PB|BA|BI)\d$/);
     }
   });
 });

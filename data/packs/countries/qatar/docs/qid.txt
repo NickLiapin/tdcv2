@@ -1,7 +1,19 @@
 ---
 address: qatar.docs.qid
-description: Qatar ID (الرقم الشخصي) — 11 digits: a leading 2 or 3 (century of birth) + 10 digits. Structural; no public check digit.
+description: Qatar ID (الرقم الشخصي) — 11 digits: 2 for a birth in the 1900s or 3 for the 2000s + the last two digits of the birth year + the ISO 3166 numeric code of the nationality (634 Qatar, 356 India, 050 Bangladesh, ...) + a 5-digit serial. No public check digit.
 generator: tdc
 locale: ar
 ---
-<gen type="regex" value="[23][0-9]{10}"/>
+<sequence name="dob"><gen type="date" from="1940-01-01" to="2012-12-31" format="YYYY"/></sequence>
+<sequence name="nationality"><gen type="text" value="356,050,524,634,818,608,586,144,729,760,400,422,364,788,504,404,360,826" percent="24,14,13,11,9,8,5,4,2,2,1,1,1,1,1,1,1,1"/></sequence>
+<sequence name="serial"><gen type="number" value="1..99999" length="5" first_zero="true"/></sequence>
+<sequence name="qid"><compute>
+  <let name="century"><choose>
+    <when><test><greater_than><to_number><field name="dob"/></to_number><int v="1999"/></greater_than></test><then><int v="3"/></then></when>
+    <otherwise><int v="2"/></otherwise>
+  </choose></let>
+  <result><concat>
+    <use name="century"/><slice from="2" to="4"><field name="dob"/></slice><field name="nationality"/><field name="serial"/>
+  </concat></result>
+</compute></sequence>
+<data>${{qid}}</data>

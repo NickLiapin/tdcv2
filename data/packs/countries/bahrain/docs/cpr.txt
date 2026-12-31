@@ -1,7 +1,9 @@
 ---
 address: bahrain.docs.cpr
-description: Bahrain personal number (CPR) — 9 digits: 2-digit birth year + 7 digits including a check. Structural; no public check algorithm.
+description: Bahrain personal number (CPR) — 9 digits: the last two digits of the birth year + the birth month + a 4-digit serial + a check digit. The rule of the check digit is not published, so the last digit is drawn.
 generator: tdc
 locale: ar
 ---
-<gen type="regex" value="[0-9]{9}"/>
+<sequence name="dob"><gen type="date" from="1940-01-01" to="2012-12-31" format="YYMM"/></sequence>
+<sequence name="rest"><gen type="regex" value="[0-9]{5}"/></sequence>
+<data>${{dob}}${{rest}}</data>
