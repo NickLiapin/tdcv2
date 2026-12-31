@@ -292,4 +292,15 @@ public class QuickTest
 
         return node;
     }
+
+    [Fact]
+    public void ThreadsThatShareAStreamGetEveryValueOnce()
+    {
+        var draw = new QuickDraw("threads", null);
+        var one = new Dictionary<string, string> { ["value"] = "1" };
+        var got = new System.Collections.Concurrent.ConcurrentBag<int>();
+        System.Threading.Tasks.Parallel.For(
+            0, 20_000, _ => got.Add(int.Parse(draw.Draw("increment", one, 1)[0])));
+        Assert.Equal(Enumerable.Range(1, 20_000), got.OrderBy(value => value));
+    }
 }

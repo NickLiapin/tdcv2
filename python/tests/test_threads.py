@@ -15,7 +15,7 @@ from collections.abc import Callable, Iterator
 
 import pytest
 
-from tdcv2 import TDC
+from tdcv2 import TDC, tdc
 
 ROWS = 300
 
@@ -101,6 +101,22 @@ def test_several_threads_build_the_run_once() -> None:
     for thread in threads:
         thread.join()
     assert len({id(run) for run in built}) == 1
+
+
+@pytest.mark.usefixtures("impatient")
+def test_threads_that_share_a_quick_stream_get_every_value_once() -> None:
+    quick = tdc.seed("threads")
+    got: list[list[str]] = [[] for _ in range(4)]
+
+    def work(k: int) -> None:
+        got[k] = [quick.gen.increment("1") for _ in range(500)]
+
+    threads = [threading.Thread(target=work, args=(k,)) for k in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sorted(int(value) for values in got for value in values) == list(range(1, 2001))
 
 
 def test_a_reader_may_stop_between_two_rows() -> None:

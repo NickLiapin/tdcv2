@@ -77,8 +77,14 @@ public record PackBody(
    * like a word list, and {@code template} alone would be another name for the pack it draws from.
    */
   private static final List<String> PRIMITIVE_TYPES =
-      List.of(
-          "text", "number", "regex", "advanced_regex", "symbol", "date", "increment", "decrement");
+      List.of("text", "number", "regex", "advanced_regex", "symbol", "date");
+
+  /**
+   * A counter numbers the rows of a column, and a pack knows no row: it is asked for one value at a
+   * time. It printed its first number on every row, except beside a {@code percent=}, where it
+   * counted.
+   */
+  private static final Set<String> COUNTERS = Set.of("increment", "decrement");
 
   /**
    * Whole-COLUMN declarations, which a pack body cannot honour.
@@ -168,6 +174,9 @@ public record PackBody(
     Config.Gen gen = new Config.Gen(attrs.getOrDefault("type", ""), attrs);
     if (gen.type().isEmpty()) {
       return new Read(null, "<gen> in a generator body is missing a \"type\" attribute");
+    }
+    if (COUNTERS.contains(gen.type())) {
+      return new Read(null, counterRefusal(gen.type()));
     }
     if (!PRIMITIVE_TYPES.contains(gen.type())) {
       return new Read(
@@ -320,7 +329,18 @@ public record PackBody(
             + " and this one is taken.";
   }
 
+  private static String counterRefusal(String type) {
+    return "generator uses <gen type=\""
+        + type
+        + "\">, which a pack cannot honour: a pack builds ONE value and is asked for one per row,"
+        + " while a counter numbers the rows of a column. Declare it on a sequence in the config"
+        + " that draws from this pack instead.";
+  }
+
   private static String disallowed(Config.Gen gen) {
+    if (COUNTERS.contains(gen.type())) {
+      return counterRefusal(gen.type());
+    }
     return gen.type().equals("template") || PRIMITIVE_TYPES.contains(gen.type())
         ? null
         : "generator uses <gen type=\""

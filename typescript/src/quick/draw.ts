@@ -18,6 +18,10 @@
  * A stream is therefore a run of `BATCH_ROWS` rows; when it is exhausted the
  * next run starts under a seed derived from the batch number, so the sequence
  * continues without bound and stays reproducible from the same starting seed.
+ *
+ * A WALK is the exception: a counter, a time series and `order="sequential"` read
+ * the row's number, and a new run would count from its first row again. Its next
+ * run is the same one with twice the rows, from the row the last one stopped at.
  */
 
 import { loadConfig } from '../config/config.js';
@@ -49,8 +53,16 @@ export class TdcQuickError extends Error {
 
 interface Cursor {
   batch: number;
+  /** How many rows the open run has. */
+  size: number;
   rows: Iterator<TdcObjectRow>;
 }
+
+const WALKING_TYPES: ReadonlySet<string> = new Set(['increment', 'decrement', 'timeseries']);
+
+/** Does a value of this generator follow from the number of its row? */
+const isWalk = (spec: QuickGenSpec): boolean =>
+  WALKING_TYPES.has(spec.type) || spec.attrs['order'] === 'sequential';
 
 function escapeAttribute(value: string): string {
   if (value.includes('"')) {
@@ -59,13 +71,18 @@ function escapeAttribute(value: string): string {
   return value;
 }
 
-function configFor(spec: QuickGenSpec, locale: string | undefined, seed: string): string {
+function configFor(
+  spec: QuickGenSpec,
+  locale: string | undefined,
+  seed: string,
+  count: number,
+): string {
   const attrs = Object.entries(spec.attrs)
     .map(([name, value]) => ` ${name}="${escapeAttribute(value)}"`)
     .join('');
   const local = locale === undefined ? '' : ` local="${escapeAttribute(locale)}"`;
   return (
-    `<tdc><env count="${String(BATCH_ROWS)}" seed="${escapeAttribute(seed)}"${local}>` +
+    `<tdc><env count="${String(count)}" seed="${escapeAttribute(seed)}"${local}>` +
     `<sequence name="V"><gen type="${spec.type}"${attrs}/></sequence></env>` +
     '<block><line><data>${{V}}</data></line></block></tdc>'
   );
@@ -216,15 +233,14 @@ export class QuickDraw {
     const key = keyOf(spec);
     let cursor = this.cursors.get(key);
     if (!cursor) {
-      cursor = { batch: 0, rows: this.open(spec, 0) };
+      cursor = { batch: 0, size: BATCH_ROWS, rows: this.open(spec, this.seed, BATCH_ROWS) };
       this.cursors.set(key, cursor);
     }
     const out: string[] = [];
     while (out.length < count) {
       const step = cursor.rows.next();
       if (step.done === true) {
-        cursor.batch += 1;
-        cursor.rows = this.open(spec, cursor.batch);
+        this.goOn(spec, cursor);
         continue;
       }
       // One sequence, one column: the row is `{ V: <the value> }`, and the
@@ -236,11 +252,23 @@ export class QuickDraw {
     return out;
   }
 
-  private open(spec: QuickGenSpec, batch: number): Iterator<TdcObjectRow> {
-    const seed = batch === 0 ? this.seed : `${this.seed}#${String(batch)}`;
+  /** The run after the one that has been read to its end. */
+  private goOn(spec: QuickGenSpec, cursor: Cursor): void {
+    if (!isWalk(spec)) {
+      cursor.batch += 1;
+      cursor.rows = this.open(spec, `${this.seed}#${String(cursor.batch)}`, BATCH_ROWS);
+      return;
+    }
+    const rows = this.open(spec, this.seed, 2 * cursor.size);
+    for (let row = 0; row < cursor.size; row++) rows.next();
+    cursor.size *= 2;
+    cursor.rows = rows;
+  }
+
+  private open(spec: QuickGenSpec, seed: string, count: number): Iterator<TdcObjectRow> {
     let tdc: TDC;
     try {
-      tdc = new TDC({ configString: configFor(spec, this.locale, seed) });
+      tdc = new TDC({ configString: configFor(spec, this.locale, seed, count) });
     } catch (error) {
       throw this.explain(spec, error);
     }

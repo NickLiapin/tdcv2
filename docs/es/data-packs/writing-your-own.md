@@ -359,12 +359,11 @@ autorreferencia), y `tdcv2 check` también: `TDC170`, `generator reference cycle
 > [!NOTE]
 > **Qué se permite dentro de un generador**
 >
-> Ocho tipos de generador producen un valor por sí solos y se permiten en cualquier parte
+> Seis tipos de generador producen un valor por sí solos y se permiten en cualquier parte
 > del cuerpo de un paquete: [`text`](../generators/text.md#top),
 > [`number`](../generators/number.md#top), [`regex`](../generators/regex.md#top),
 > [`advanced_regex`](../generators/advanced-regex.md#top),
-> [`symbol`](../generators/symbol.md#top), [`date`](../generators/date.md#top),
-> [`increment`](../generators/counters.md#top) y [`decrement`](../generators/counters.md#top).
+> [`symbol`](../generators/symbol.md#top) y [`date`](../generators/date.md#top).
 > Dentro de un `<sequence>` también puede usar [`template`](../generators/template.md#top) para
 > traer una lista de datos u otro generador por dirección, junto con la distribución
 > [`<mix>`](../reference/tags.md#distribuciones-y-selección) / `percent`.
@@ -381,7 +380,9 @@ autorreferencia), y `tdcv2 check` también: `TDC170`, `generator reference cycle
 > describen **toda la columna** —qué valores pueden repetirse entre filas y en qué orden
 > salen— y a un paquete se le pide un valor por fila, así que no tiene ni el recuento de
 > filas ni las demás filas para responder. Declárelos en la secuencia de la configuración
-> que sortea del paquete. [`<distinct>`](#distinct--sin-repeticiones-dentro-de-una-fila) es
+> que sortea del paquete. Los contadores
+> [`increment` y `decrement`](../generators/counters.md#top) se rechazan por la misma razón:
+> numeran las filas, así que también van en la configuración. [`<distinct>`](#distinct--sin-repeticiones-dentro-de-una-fila) es
 > otra cosa y sigue permitido: restringe campos entre sí *dentro* de una fila, algo que un
 > paquete sí puede decidir por su cuenta.
 >

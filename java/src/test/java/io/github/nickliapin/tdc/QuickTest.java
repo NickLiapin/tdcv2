@@ -19,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -323,5 +324,19 @@ class QuickTest {
         assertFalse(message.contains(fragment.asText()), name + ": " + message);
       }
     }
+  }
+
+  @Test
+  @DisplayName("threads that share one stream get every value once")
+  void threadsShareAStream() {
+    Quick tdc = Quick.tdc().seed("threads");
+    List<Integer> got =
+        IntStream.range(0, 20_000)
+            .parallel()
+            .map(i -> Integer.parseInt(tdc.gen("increment", "1")))
+            .sorted()
+            .boxed()
+            .toList();
+    assertEquals(IntStream.rangeClosed(1, 20_000).boxed().toList(), got);
   }
 }

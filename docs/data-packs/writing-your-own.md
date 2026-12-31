@@ -345,12 +345,11 @@ for the pack. An address that does not exist is reported in the same place.
 > [!NOTE]
 > **What's allowed inside a generator**
 >
-> Eight generator types produce a value on their own and are allowed anywhere in a pack
+> Six generator types produce a value on their own and are allowed anywhere in a pack
 > body: [`text`](../generators/text.md#top), [`number`](../generators/number.md#top),
 > [`regex`](../generators/regex.md#top),
 > [`advanced_regex`](../generators/advanced-regex.md#top),
-> [`symbol`](../generators/symbol.md#top), [`date`](../generators/date.md#top),
-> [`increment`](../generators/counters.md#top) and [`decrement`](../generators/counters.md#top).
+> [`symbol`](../generators/symbol.md#top) and [`date`](../generators/date.md#top).
 > Inside a `<sequence>` you may also use [`template`](../generators/template.md#top) to pull
 > in a data list or another generator by address, along with the
 > [`<mix>`](../reference/tags.md#distributions-and-choice) / `percent` distribution.
@@ -367,6 +366,8 @@ for the pack. An address that does not exist is reported in the same place.
 > **whole column** — which values may repeat across rows, and in what order they come out —
 > and a pack is asked for one value per row, so it has neither the row count nor the other
 > rows to answer with. Declare them on the sequence in the config that draws from the pack.
+> The counters [`increment` and `decrement`](../generators/counters.md#top) are refused for the
+> same reason: they number the rows, so they belong in the config too.
 > [`<distinct>`](#distinct--no-repeats-in-one-row) is different and stays allowed: it
 > constrains fields against each other *within* one row, which a pack can decide on its own.
 >

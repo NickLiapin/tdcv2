@@ -1816,7 +1816,7 @@
       "exit": 1,
       "stderrContains": [
         "generator type \"http\" is not supported as a single-<gen> body",
-        "(supported: text, number, regex, advanced_regex, symbol, date, increment, decrement)",
+        "(supported: text, number, regex, advanced_regex, symbol, date)",
         "to reference data, use <sequence>…</sequence> + <data>"
       ]
     },
@@ -4196,6 +4196,38 @@
       "stderrContains": [
         "TDC170 1:77 ",
         "generator declares order= on <gen>, which a pack cannot honour: a pack builds ONE value and is asked for one per row, while order= is a property of the whole column."
+      ]
+    },
+    {
+      "name": "a counter that is the whole body of a pack is refused",
+      "note": "A pack is asked for one value at a time and knows no row, so the counter printed 1 on every row.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<gen type=\"increment\" value=\"1\"/>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator uses <gen type=\"increment\">, which a pack cannot honour: a pack builds ONE value and is asked for one per row, while a counter numbers the rows of a column. Declare it on a sequence in the config that draws from this pack instead."
+      ]
+    },
+    {
+      "name": "a counter in a sequence of a pack is refused",
+      "note": "The same, except beside a percent=, where it did count. Here it stands in a <case> of a <mix>.",
+      "files": {
+        "packs/en/g/x.tdc": "---\ngenerator: tdc\n---\n<mix name=\"m\" percent=\"50,50\"><case><gen type=\"decrement\" value=\"9\"/></case><case><data>-</data></case></mix><data>${{m}}</data>\n",
+        "run.tdc": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"X\"><gen type=\"template\" value=\"g.x\"/></sequence></env><block><line><data>${{X}}</data></line></block></tdc>\n",
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./packs\"] }\n"
+      },
+      "argv": ["check", "--brief", "{dir}/run.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "TDC170 1:77 ",
+        "generator uses <gen type=\"decrement\">, which a pack cannot honour: a pack builds ONE value and is asked for one per row, while a counter numbers the rows of a column. Declare it on a sequence in the config that draws from this pack instead."
       ]
     },
     {

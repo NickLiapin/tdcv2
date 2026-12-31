@@ -76,8 +76,15 @@ public sealed record PackBody(
     /// </remarks>
     private static readonly string[] PrimitiveTypes =
     {
-        "text", "number", "regex", "advanced_regex", "symbol", "date", "increment", "decrement"
+        "text", "number", "regex", "advanced_regex", "symbol", "date"
     };
+
+    /// <summary>Generators that number the rows of a column, which no pack body may use.</summary>
+    /// <remarks>
+    /// A pack knows no row: it is asked for one value at a time. A counter printed its first number
+    /// on every row, except beside a <c>percent=</c>, where it counted.
+    /// </remarks>
+    private static readonly string[] Counters = { "increment", "decrement" };
 
     /// <summary>
     /// Whole-COLUMN declarations, which a pack body cannot honour.
@@ -179,6 +186,11 @@ public sealed record PackBody(
         if (gen.Type.Length == 0)
         {
             return (null, "<gen> in a generator body is missing a \"type\" attribute");
+        }
+
+        if (Counters.Contains(gen.Type))
+        {
+            return (null, CounterRefusal(gen.Type));
         }
 
         if (!PrimitiveTypes.Contains(gen.Type))
@@ -300,10 +312,20 @@ public sealed record PackBody(
     {
         string? type = sequences.SelectMany(BodyWalk.GensOf).Select(gen => gen.Type)
             .FirstOrDefault(t => t != "template" && !PrimitiveTypes.Contains(t));
-        return type is null
-            ? null
+        if (type is null)
+        {
+            return null;
+        }
+
+        return Counters.Contains(type)
+            ? CounterRefusal(type)
             : $"generator uses <gen type=\"{type}\"> which is not allowed inside a pack generator";
     }
+
+    private static string CounterRefusal(string type) =>
+        $"generator uses <gen type=\"{type}\">, which a pack cannot honour: a pack builds ONE value "
+        + "and is asked for one per row, while a counter numbers the rows of a column. Declare it "
+        + "on a sequence in the config that draws from this pack instead.";
 
     /// <summary>
     /// A reference that names no sequence of the pack.

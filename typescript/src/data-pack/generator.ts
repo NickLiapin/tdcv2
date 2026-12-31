@@ -53,9 +53,18 @@ export const PRIMITIVE_GENERATOR_TYPES: readonly string[] = [
   'advanced_regex',
   'symbol',
   'date',
-  'increment',
-  'decrement',
 ];
+
+/**
+ * A counter numbers the rows of a column, and a pack knows no row: it is asked for one value at a
+ * time. It printed its first number on every row, except beside a `percent=`, where it counted.
+ */
+const COUNTERS: readonly string[] = ['increment', 'decrement'];
+
+const counterRefusal = (type: string): string =>
+  `generator uses <gen type="${type}">, which a pack cannot honour: a pack builds ONE value and ` +
+  'is asked for one per row, while a counter numbers the rows of a column. Declare it on a ' +
+  'sequence in the config that draws from this pack instead.';
 
 /** Types allowed for a `<gen>` inside a composed generator's local sequences. */
 const COMPOSED_GEN_TYPES: readonly string[] = [...PRIMITIVE_GENERATOR_TYPES, 'template'];
@@ -164,7 +173,9 @@ export function parseGeneratorSpec(body: string, inject?: string): GeneratorPars
       const badType = firstDisallowedType(spec, COMPOSED_GEN_TYPES);
       if (badType !== undefined) {
         return {
-          error: `generator uses <gen type="${badType}"> which is not allowed inside a pack generator`,
+          error: COUNTERS.includes(badType)
+            ? counterRefusal(badType)
+            : `generator uses <gen type="${badType}"> which is not allowed inside a pack generator`,
         };
       }
     }
@@ -199,6 +210,7 @@ export function parseGeneratorSpec(body: string, inject?: string): GeneratorPars
   if (type.length === 0) {
     return { error: '<gen> in a generator body is missing a "type" attribute' };
   }
+  if (COUNTERS.includes(type)) return { error: counterRefusal(type) };
   if (!PRIMITIVE_GENERATOR_TYPES.includes(type)) {
     return {
       error:

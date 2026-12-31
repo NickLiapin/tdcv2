@@ -330,12 +330,11 @@ there's **no cycle** (A → B → A, or a self-reference) before generation star
 for the pack. An address that does not exist is reported in the same place.
 
 :::note[What's allowed inside a generator]
-Eight generator types produce a value on their own and are allowed anywhere in a pack
+Six generator types produce a value on their own and are allowed anywhere in a pack
 body: [`text`](../generators/text.mdx), [`number`](../generators/number.mdx),
 [`regex`](../generators/regex.mdx),
 [`advanced_regex`](../generators/advanced-regex.mdx),
-[`symbol`](../generators/symbol.mdx), [`date`](../generators/date.mdx),
-[`increment`](../generators/counters.mdx) and [`decrement`](../generators/counters.mdx).
+[`symbol`](../generators/symbol.mdx) and [`date`](../generators/date.mdx).
 Inside a `<sequence>` you may also use [`template`](../generators/template.mdx) to pull
 in a data list or another generator by address, along with the
 [`<mix>`](../reference/tags.mdx#distributions-and-choice) / `percent` distribution.
@@ -352,6 +351,8 @@ generator uses <gen type="http"> which is not allowed inside a pack generator
 **whole column** — which values may repeat across rows, and in what order they come out —
 and a pack is asked for one value per row, so it has neither the row count nor the other
 rows to answer with. Declare them on the sequence in the config that draws from the pack.
+The counters [`increment` and `decrement`](../generators/counters.mdx) are refused for the
+same reason: they number the rows, so they belong in the config too.
 [`<distinct>`](#distinct--no-repeats-in-one-row) is different and stays allowed: it
 constrains fields against each other *within* one row, which a pack can decide on its own.
 

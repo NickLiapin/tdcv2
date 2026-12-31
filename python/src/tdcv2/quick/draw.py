@@ -17,6 +17,10 @@ A stream is therefore a run of ``BATCH_ROWS`` rows; when it is exhausted the nex
 run starts under a seed derived from the batch number, so the sequence continues
 without bound and stays reproducible from the same starting seed.
 
+A WALK is the exception: a counter, a time series and ``order="sequential"`` read
+the row's number, and a new run would count from its first row again. Its next run
+is the same one with twice the rows, from the row the last one stopped at.
+
 Every number and every string here is part of the cross-language contract. The
 batch size, the ``#`` in the derived seed, the sequence name ``V`` and the shape
 of the synthesised config all match ``typescript/src/quick/draw.ts`` exactly,
@@ -26,9 +30,12 @@ which is what makes the same seed give the same values in both.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from dataclasses import dataclass
+from itertools import islice
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from ..lib.one_at_a_time import OneAtATime
 from ..packs import DataPacks, project_config
 from ..packs.data_packs import locale_steps
 from ..tdc import TDC
@@ -45,17 +52,35 @@ class TdcQuickError(Exception):
     """Raised for anything the quick API can explain better than the engine can."""
 
 
+_WALKING_TYPES = frozenset({"increment", "decrement", "timeseries"})
+
+
+def _is_walk(gen_type: str, attrs: dict[str, str]) -> bool:
+    """Does a value of this generator follow from the number of its row?"""
+    return gen_type in _WALKING_TYPES or attrs.get("order") == "sequential"
+
+
+@dataclass(slots=True)
+class _Cursor:
+    batch: int
+    #: How many rows the open run has.
+    size: int
+    rows: Iterator[Any]
+
+
 def _escape(value: str) -> str:
     if '"' in value:
         raise TdcQuickError(f"a double quote is not allowed in a generator value: {value}")
     return value
 
 
-def _config_for(gen_type: str, attrs: dict[str, str], locale: str | None, seed: str) -> str:
+def _config_for(
+    gen_type: str, attrs: dict[str, str], locale: str | None, seed: str, count: int
+) -> str:
     rendered = "".join(f' {name}="{_escape(value)}"' for name, value in attrs.items())
     local = "" if locale is None else f' local="{_escape(locale)}"'
     return (
-        f'<tdc><env count="{BATCH_ROWS}" seed="{_escape(seed)}"{local}>'
+        f'<tdc><env count="{count}" seed="{_escape(seed)}"{local}>'
         f'<sequence name="V"><gen type="{gen_type}"{rendered}/></sequence></env>'
         "<block><line><data>${{V}}</data></line></block></tdc>"
     )
@@ -148,33 +173,37 @@ class QuickDraw:
     """Streams held open per generator, for one seed and one locale.
 
     Keyed by the generator and its attributes: two different addresses draw
-    independently, and the same address asked twice continues where it left off.
+    independently, and the same address asked twice continues where it left off. Threads that
+    share one take turns, so no value is handed out twice or lost.
     """
 
-    __slots__ = ("_cursors", "_locale", "_seed")
+    __slots__ = ("_cursors", "_locale", "_seed", "_turn")
 
     def __init__(self, seed: str, locale: str | None) -> None:
         self._seed = seed
         self._locale = locale
-        self._cursors: dict[str, tuple[list[int], Iterator[Any]]] = {}
+        self._cursors: dict[str, _Cursor] = {}
+        self._turn = OneAtATime()
 
     def draw(self, gen_type: str, attrs: dict[str, str], count: int) -> list[str]:
         if not isinstance(count, int) or isinstance(count, bool) or count < 1:
             raise TdcQuickError(f"count must be a positive whole number, got {count!r}")
+        with self._turn:
+            return self._next(gen_type, attrs, count)
+
+    def _next(self, gen_type: str, attrs: dict[str, str], count: int) -> list[str]:
         key = _key_of(gen_type, attrs)
         cursor = self._cursors.get(key)
         if cursor is None:
-            cursor = ([0], self._open(gen_type, attrs, 0))
+            rows = self._open(gen_type, attrs, self._seed, BATCH_ROWS)
+            cursor = _Cursor(batch=0, size=BATCH_ROWS, rows=rows)
             self._cursors[key] = cursor
 
-        batch, rows = cursor
         out: list[str] = []
         while len(out) < count:
-            row = next(rows, None)
+            row = next(cursor.rows, None)
             if row is None:
-                batch[0] += 1
-                rows = self._open(gen_type, attrs, batch[0])
-                self._cursors[key] = (batch, rows)
+                self._go_on(gen_type, attrs, cursor)
                 continue
             # One sequence, one column: the row is {"V": <the value>}, and the value
             # of a scalar sequence is a string. A compound row cannot appear here —
@@ -183,10 +212,20 @@ class QuickDraw:
             out.append(value if isinstance(value, str) else "")
         return out
 
-    def _open(self, gen_type: str, attrs: dict[str, str], batch: int) -> Iterator[Any]:
-        seed = self._seed if batch == 0 else f"{self._seed}#{batch}"
+    def _go_on(self, gen_type: str, attrs: dict[str, str], cursor: _Cursor) -> None:
+        """The run after the one that has been read to its end."""
+        if not _is_walk(gen_type, attrs):
+            cursor.batch += 1
+            seed = f"{self._seed}#{cursor.batch}"
+            cursor.rows = self._open(gen_type, attrs, seed, BATCH_ROWS)
+            return
+        rows = self._open(gen_type, attrs, self._seed, 2 * cursor.size)
+        cursor.rows = islice(rows, cursor.size, None)
+        cursor.size *= 2
+
+    def _open(self, gen_type: str, attrs: dict[str, str], seed: str, count: int) -> Iterator[Any]:
         try:
-            data = TDC(config_string=_config_for(gen_type, attrs, self._locale, seed))
+            data = TDC(config_string=_config_for(gen_type, attrs, self._locale, seed, count))
         except Exception as error:
             raise self._explain(gen_type, attrs, error) from None
         return iter(data)

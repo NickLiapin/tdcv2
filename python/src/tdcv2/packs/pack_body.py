@@ -75,9 +75,11 @@ _PRIMITIVE_TYPES = (
     "advanced_regex",
     "symbol",
     "date",
-    "increment",
-    "decrement",
 )
+
+#: A counter numbers the rows of a column, and a pack knows no row: it is asked for one value at a
+#: time. It printed its first number on every row, except beside a ``percent=``, where it counted.
+_COUNTERS = ("increment", "decrement")
 
 #: Whole-COLUMN declarations, which a pack body cannot honour.
 #:
@@ -187,6 +189,8 @@ def _read_single(env) -> PackBody:
     gen = Gen(attrs.get("type", ""), attrs)
     if not gen.type:
         raise UnusableBodyError('<gen> in a generator body is missing a "type" attribute')
+    if gen.type in _COUNTERS:
+        raise UnusableBodyError(_counter_refusal(gen.type))
     if gen.type not in _PRIMITIVE_TYPES:
         raise UnusableBodyError(
             f'generator type "{gen.type}" is not supported as a single-<gen> body '
@@ -320,9 +324,19 @@ def _unreachable_parameter(sequence) -> str | None:
     )
 
 
+def _counter_refusal(kind: str) -> str:
+    return (
+        f'generator uses <gen type="{kind}">, which a pack cannot honour: a pack builds ONE value '
+        "and is asked for one per row, while a counter numbers the rows of a column. Declare it on "
+        "a sequence in the config that draws from this pack instead."
+    )
+
+
 def _disallowed(gen: Gen) -> str | None:
     if gen.type == "template" or gen.type in _PRIMITIVE_TYPES:
         return None
+    if gen.type in _COUNTERS:
+        return _counter_refusal(gen.type)
     return f'generator uses <gen type="{gen.type}"> which is not allowed inside a pack generator'
 
 

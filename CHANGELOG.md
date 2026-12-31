@@ -217,6 +217,15 @@ of an object`, on the in-memory engine. It prints what the other four print.
   middle of `A ? … : B`, every sign after the first in `!!A` and the groups of a `regex` or an
   `advanced_regex` have it too. **A config that nests deeper is refused** with `TDC100`, `TDC097` or
   `TDC130`.
+- **A counter in the quick API started again after 512 values**
+  ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
+  or a date with `order="sequential"`. They go on now, however many values are taken.
+- **Threads that shared one quick API object** got a value twice or an error in Python, Java and C#. They
+  take turns now.
+- **A counter inside a data pack is refused** ([#136](https://github.com/NickLiapin/tdcv2/issues/136)). A
+  pack is asked for one value per row and knows no row, so `increment` printed its first number on every
+  row. `check` answers with `TDC170`; the counter goes into the config that draws from the pack. **A
+  config that draws from such a pack no longer runs.**
 - **Python did not see `prev()` behind a sign.** `expr="-prev(A, 5)"` in the column `A` was refused with
   `TDC240`, and without `mode="sequential"` the run stopped where `check` should have said `TDC331`.
   Both work as in the other four languages now.

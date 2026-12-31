@@ -65,6 +65,9 @@ public final class Quick {
    */
   public static final int BATCH_ROWS = 512;
 
+  /** Types whose value follows from the number of its row. */
+  private static final Set<String> WALKING_TYPES = Set.of("increment", "decrement", "timeseries");
+
   /**
    * Words the API answers to at the ROOT of an address, so no data CATEGORY may be called one of
    * them. {@code location.country} is fine — {@code country} there is a leaf.
@@ -86,6 +89,10 @@ public final class Quick {
 
   private static final class Cursor {
     private int batch;
+
+    /** How many rows the open run has. */
+    private int size;
+
     private Iterator<TDC.Row> rows;
   }
 
@@ -210,8 +217,10 @@ public final class Quick {
    * the same address asked twice continues where it left off. That is forced by a measured fact —
    * values depend on the row COUNT, not only on the seed, so a call cannot mean "render one row"
    * or a loop of calls returns the same value forever.
+   *
+   * <p>Threads that share one take turns, so no value is handed out twice or lost.
    */
-  private List<String> draw(String genType, Map<String, String> attrs, int count) {
+  private synchronized List<String> draw(String genType, Map<String, String> attrs, int count) {
     if (count < 1) {
       throw new TdcQuickException("count must be a positive whole number, got " + count);
     }
@@ -220,15 +229,15 @@ public final class Quick {
     if (cursor == null) {
       cursor = new Cursor();
       cursor.batch = 0;
-      cursor.rows = open(genType, attrs, 0);
+      cursor.size = BATCH_ROWS;
+      cursor.rows = open(genType, attrs, seed, BATCH_ROWS);
       cursors.put(key, cursor);
     }
 
     List<String> out = new ArrayList<>(count);
     while (out.size() < count) {
       if (!cursor.rows.hasNext()) {
-        cursor.batch++;
-        cursor.rows = open(genType, attrs, cursor.batch);
+        goOn(genType, attrs, cursor);
         continue;
       }
       // One sequence, one column: the row is { V: <the value> }. A compound row cannot appear
@@ -239,11 +248,32 @@ public final class Quick {
     return out;
   }
 
-  private Iterator<TDC.Row> open(String genType, Map<String, String> attrs, int batch) {
-    String batchSeed = batch == 0 ? seed : seed + "#" + batch;
+  /**
+   * The run after the one that has been read to its end.
+   *
+   * <p>Another seed for most. A walk — a counter, a time series, {@code order="sequential"} — reads
+   * the row's number, and a new run would count from its first row again: its next run is the same
+   * one with twice the rows, from the row the last one stopped at.
+   */
+  private void goOn(String genType, Map<String, String> attrs, Cursor cursor) {
+    if (!WALKING_TYPES.contains(genType) && !"sequential".equals(attrs.get("order"))) {
+      cursor.batch++;
+      cursor.rows = open(genType, attrs, seed + "#" + cursor.batch, BATCH_ROWS);
+      return;
+    }
+    Iterator<TDC.Row> rows = open(genType, attrs, seed, 2 * cursor.size);
+    for (int row = 0; row < cursor.size; row++) {
+      rows.next();
+    }
+    cursor.size *= 2;
+    cursor.rows = rows;
+  }
+
+  private Iterator<TDC.Row> open(
+      String genType, Map<String, String> attrs, String runSeed, int count) {
     try {
       return TDC.options()
-          .configString(configFor(genType, attrs, locale, batchSeed))
+          .configString(configFor(genType, attrs, locale, runSeed, count))
           .build()
           .iterate()
           .iterator();
@@ -393,13 +423,13 @@ public final class Quick {
   }
 
   private static String configFor(
-      String genType, Map<String, String> attrs, String locale, String seed) {
+      String genType, Map<String, String> attrs, String locale, String seed, int count) {
     StringBuilder rendered = new StringBuilder();
     for (Map.Entry<String, String> attr : attrs.entrySet()) {
       rendered.append(' ').append(attr.getKey()).append("=\"").append(escape(attr.getValue())).append('"');
     }
     String local = locale == null ? "" : " local=\"" + escape(locale) + "\"";
-    return "<tdc><env count=\"" + BATCH_ROWS + "\" seed=\"" + escape(seed) + "\"" + local + ">"
+    return "<tdc><env count=\"" + count + "\" seed=\"" + escape(seed) + "\"" + local + ">"
         + "<sequence name=\"V\"><gen type=\"" + genType + "\"" + rendered + "/></sequence></env>"
         + "<block><line><data>${{V}}</data></line></block></tdc>";
   }

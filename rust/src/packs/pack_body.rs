@@ -84,16 +84,18 @@ pub const ENGINE_ATTRIBUTES: [&str; 25] = [
 /// missing from this list is what makes it worth having: `file` would read a path relative to
 /// nothing in particular, `http` would put a network call behind an address that looks like a word
 /// list, and `template` alone would be another name for the pack it draws from.
-const PRIMITIVE_TYPES: [&str; 8] = [
+const PRIMITIVE_TYPES: [&str; 6] = [
     "text",
     "number",
     "regex",
     "advanced_regex",
     "symbol",
     "date",
-    "increment",
-    "decrement",
 ];
+
+/// A counter numbers the rows of a column, and a pack knows no row: it is asked for one value at a
+/// time. It printed its first number on every row, except beside a `percent=`, where it counted.
+const COUNTERS: [&str; 2] = ["increment", "decrement"];
 
 /// Whole-COLUMN declarations, which a pack body cannot honour.
 ///
@@ -173,6 +175,9 @@ impl PackBody {
         let gen = config_builder::gen_of(element);
         if gen.gen_type.is_empty() {
             return Err("<gen> in a generator body is missing a \"type\" attribute".to_string());
+        }
+        if COUNTERS.contains(&gen.gen_type.as_str()) {
+            return Err(counter_refusal(&gen.gen_type));
         }
         if !PRIMITIVE_TYPES.contains(&gen.gen_type.as_str()) {
             return Err(format!(
@@ -307,8 +312,19 @@ fn unreachable_parameter(sequence: &Element) -> Option<String> {
     ))
 }
 
+fn counter_refusal(kind: &str) -> String {
+    format!(
+        "generator uses <gen type=\"{kind}\">, which a pack cannot honour: a pack builds ONE value \
+         and is asked for one per row, while a counter numbers the rows of a column. Declare it on \
+         a sequence in the config that draws from this pack instead."
+    )
+}
+
 fn disallowed(gen: &Gen) -> Option<String> {
     let kind = gen.gen_type.as_str();
+    if COUNTERS.contains(&kind) {
+        return Some(counter_refusal(kind));
+    }
     (kind != "template" && !PRIMITIVE_TYPES.contains(&kind)).then(|| {
         format!("generator uses <gen type=\"{kind}\"> which is not allowed inside a pack generator")
     })

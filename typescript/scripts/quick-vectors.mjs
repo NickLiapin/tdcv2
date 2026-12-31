@@ -116,6 +116,27 @@ const GENERATORS = [
     attrs: { value: '50', anomaly: '0.5', anomaly_factor: '10' },
     count: 8,
   },
+  // A value that follows from the row's number goes on past the 512th and the 1,024th.
+  { seed: 'demo', type: 'increment', attrs: { value: '1' }, count: 1030 },
+  {
+    seed: 'demo',
+    type: 'decrement',
+    attrs: { value: '9.50', step: '0.25', missing: '0.2' },
+    count: 520,
+  },
+  { seed: 'demo', type: 'text', attrs: { value: 'a,b,c', order: 'sequential' }, count: 520 },
+  {
+    seed: 'demo',
+    type: 'date',
+    attrs: { range: '2024-01-01..2027-01-01', format: 'YYYY-MM-DD', order: 'sequential' },
+    count: 520,
+  },
+  {
+    seed: 'demo',
+    type: 'timeseries',
+    attrs: { base: '10', amplitude: '5', period: '100', noise: '1' },
+    count: 520,
+  },
 ];
 
 /**
@@ -245,7 +266,9 @@ const document = {
   $comment:
     'The quick API — one value, one call, no config — as the TypeScript reference computes ' +
     'it. Every implementation opens a run of 512 rows under the given seed, reads values from ' +
-    'it in order, and reopens under the seed plus "#<batch>" when that run is exhausted; the ' +
+    'it in order, and reopens under the seed plus "#<batch>" when that run is exhausted — except for a value that ' +
+    'follows from the number of the row (a counter, a timeseries, order="sequential"), which ' +
+    'reopens the same seed twice as long and goes on where it stopped; the ' +
     '600-value case is there because that boundary is the one place two implementations drift ' +
     'without anything else noticing. `addresses` carries the locale each draw runs under, and ' +
     'an address that names its own pack outranks it. `diagnostics` carries what the API says ' +

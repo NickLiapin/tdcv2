@@ -210,7 +210,7 @@ impl Quick {
 
         let key = key_of(gen_type, attrs);
         if !self.cursors.contains_key(&key) {
-            let run = self.open(gen_type, attrs, 0)?;
+            let run = self.open(gen_type, attrs, &self.seed, BATCH_ROWS)?;
             self.cursors.insert(
                 key.clone(),
                 Cursor {
@@ -223,17 +223,10 @@ impl Quick {
 
         let mut out = Vec::with_capacity(count);
         while out.len() < count {
-            let (needs_next_batch, next_batch) = {
-                let cursor = &self.cursors[&key];
-                (cursor.position >= cursor.run.count(), cursor.batch + 1)
-            };
-            if needs_next_batch {
-                let run = self.open(gen_type, attrs, next_batch)?;
-                let cursor = self.cursors.get_mut(&key).expect("just inserted");
-                cursor.run = run;
-                cursor.batch = next_batch;
-                cursor.position = 0;
-                continue;
+            let cursor = &self.cursors[&key];
+            if cursor.position >= cursor.run.count() {
+                let next = self.after(gen_type, attrs, cursor)?;
+                self.cursors.insert(key.clone(), next);
             }
 
             let cursor = self.cursors.get_mut(&key).expect("just inserted");
@@ -250,18 +243,48 @@ impl Quick {
         Ok(out)
     }
 
+    /// The run after the one that has been read to its end.
+    ///
+    /// Another seed for most. A walk — a counter, a time series, `order="sequential"` — reads the
+    /// row's number, and a new run would count from its first row again: its next run is the same
+    /// one with twice the rows, from the row the last one stopped at.
+    fn after(
+        &self,
+        gen_type: &str,
+        attrs: &[(String, String)],
+        done: &Cursor,
+    ) -> Result<Cursor, QuickError> {
+        let walk = matches!(gen_type, "increment" | "decrement" | "timeseries")
+            || attrs.iter().any(|(k, v)| k == "order" && v == "sequential");
+        if walk {
+            let rows = done.run.count();
+            return Ok(Cursor {
+                run: self.open(gen_type, attrs, &self.seed, 2 * rows)?,
+                batch: 0,
+                position: rows,
+            });
+        }
+        let batch = done.batch + 1;
+        Ok(Cursor {
+            run: self.open(
+                gen_type,
+                attrs,
+                &format!("{}#{batch}", self.seed),
+                BATCH_ROWS,
+            )?,
+            batch,
+            position: 0,
+        })
+    }
+
     fn open(
         &self,
         gen_type: &str,
         attrs: &[(String, String)],
-        batch: usize,
+        seed: &str,
+        count: usize,
     ) -> Result<Tdc, QuickError> {
-        let seed = if batch == 0 {
-            self.seed.clone()
-        } else {
-            format!("{}#{batch}", self.seed)
-        };
-        let config = config_for(gen_type, attrs, self.locale.as_deref(), &seed)?;
+        let config = config_for(gen_type, attrs, self.locale.as_deref(), seed, count)?;
         Tdc::from_string(config).map_err(|error| self.explain(gen_type, attrs, error))
     }
 
@@ -461,6 +484,7 @@ fn config_for(
     attrs: &[(String, String)],
     locale: Option<&str>,
     seed: &str,
+    count: usize,
 ) -> Result<String, QuickError> {
     let mut rendered = String::new();
     for (name, value) in attrs {
@@ -471,7 +495,7 @@ fn config_for(
         None => String::new(),
     };
     Ok(format!(
-        "<tdc><env count=\"{BATCH_ROWS}\" seed=\"{}\"{local}>\
+        "<tdc><env count=\"{count}\" seed=\"{}\"{local}>\
          <sequence name=\"V\"><gen type=\"{gen_type}\"{rendered}/></sequence></env>\
          <block><line><data>${{{{V}}}}</data></line></block></tdc>",
         escape(seed)?

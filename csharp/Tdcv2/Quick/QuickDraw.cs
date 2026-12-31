@@ -27,6 +27,14 @@ namespace Tdcv2.Quick;
 /// stays reproducible from the same starting seed.
 /// </para>
 /// <para>
+/// A WALK is the exception: a counter, a time series and <c>order="sequential"</c> read the row's
+/// number, and a new run would count from its first row again. Its next run is the same one with
+/// twice the rows, from the row the last one stopped at.
+/// </para>
+/// <para>
+/// Threads that share one take turns, so no value is handed out twice or lost.
+/// </para>
+/// <para>
 /// Every number and every string here is part of the cross-language contract. The batch size,
 /// the <c>#</c> in the derived seed, the sequence name <c>V</c> and the shape of the
 /// synthesised config all match <c>typescript/src/quick/draw.ts</c> exactly, which is what
@@ -48,8 +56,16 @@ public sealed class QuickDraw
     private sealed class Cursor
     {
         public int Batch;
+
+        /// <summary>How many rows the open run has.</summary>
+        public int Size = BatchRows;
+
         public IEnumerator<Tdc.Row> Rows = null!;
     }
+
+    /// <summary>Types whose value follows from the number of its row.</summary>
+    private static readonly HashSet<string> WalkingTypes =
+        new(System.StringComparer.Ordinal) { "increment", "decrement", "timeseries" };
 
     private readonly Dictionary<string, Cursor> _cursors = new(System.StringComparer.Ordinal);
     private readonly string _seed;
@@ -68,10 +84,18 @@ public sealed class QuickDraw
             throw new TdcQuickException($"count must be a positive whole number, got {count}");
         }
 
+        lock (_cursors)
+        {
+            return Next(genType, attrs, count);
+        }
+    }
+
+    private List<string> Next(string genType, IReadOnlyDictionary<string, string> attrs, int count)
+    {
         string key = KeyOf(genType, attrs);
         if (!_cursors.TryGetValue(key, out Cursor? cursor))
         {
-            cursor = new Cursor { Batch = 0, Rows = Open(genType, attrs, 0) };
+            cursor = new Cursor { Rows = Open(genType, attrs, _seed, BatchRows) };
             _cursors[key] = cursor;
         }
 
@@ -80,8 +104,7 @@ public sealed class QuickDraw
         {
             if (!cursor.Rows.MoveNext())
             {
-                cursor.Batch++;
-                cursor.Rows = Open(genType, attrs, cursor.Batch);
+                GoOn(genType, attrs, cursor);
                 continue;
             }
 
@@ -93,14 +116,39 @@ public sealed class QuickDraw
         return output;
     }
 
-    private IEnumerator<Tdc.Row> Open(string genType, IReadOnlyDictionary<string, string> attrs, int batch)
+    /// <summary>The run after the one that has been read to its end.</summary>
+    private void GoOn(string genType, IReadOnlyDictionary<string, string> attrs, Cursor cursor)
     {
-        string seed = batch == 0 ? _seed : $"{_seed}#{batch}";
+        bool walk = WalkingTypes.Contains(genType)
+            || (attrs.TryGetValue("order", out string? order) && order == "sequential");
+        if (!walk)
+        {
+            cursor.Batch++;
+            cursor.Rows = Open(genType, attrs, $"{_seed}#{cursor.Batch}", BatchRows);
+            return;
+        }
+
+        IEnumerator<Tdc.Row> rows = Open(genType, attrs, _seed, 2 * cursor.Size);
+        for (int row = 0; row < cursor.Size; row++)
+        {
+            rows.MoveNext();
+        }
+
+        cursor.Size *= 2;
+        cursor.Rows = rows;
+    }
+
+    private IEnumerator<Tdc.Row> Open(
+        string genType,
+        IReadOnlyDictionary<string, string> attrs,
+        string seed,
+        int count)
+    {
         try
         {
             return new Tdc(new Tdc.Options
             {
-                ConfigString = ConfigFor(genType, attrs, _locale, seed),
+                ConfigString = ConfigFor(genType, attrs, _locale, seed, count),
             }).Rows().GetEnumerator();
         }
         catch (System.Exception error)
@@ -265,11 +313,12 @@ public sealed class QuickDraw
         string genType,
         IReadOnlyDictionary<string, string> attrs,
         string? locale,
-        string seed)
+        string seed,
+        int count)
     {
         string rendered = string.Concat(attrs.Select(a => $" {a.Key}=\"{Escape(a.Value)}\""));
         string local = locale is null ? string.Empty : $" local=\"{Escape(locale)}\"";
-        return $"<tdc><env count=\"{BatchRows}\" seed=\"{Escape(seed)}\"{local}>"
+        return $"<tdc><env count=\"{count}\" seed=\"{Escape(seed)}\"{local}>"
             + $"<sequence name=\"V\"><gen type=\"{genType}\"{rendered}/></sequence></env>"
             + "<block><line><data>${{V}}</data></line></block></tdc>";
     }
