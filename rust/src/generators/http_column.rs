@@ -59,7 +59,7 @@ pub struct HttpColumn {
     answered: VecDeque<(usize, Rc<Vec<String>>)>,
     keep: usize,
     /// Where answers go when the column is read more than once; `None` otherwise.
-    kept: Option<AnswerFile>,
+    kept: Option<KeptAnswers>,
 }
 
 /// Reads the `in=` column at an absolute row.
@@ -136,7 +136,7 @@ impl HttpColumn {
         if let Some((_, values)) = self.answered.iter().find(|(at, _)| *at == k) {
             return Ok(Rc::clone(values));
         }
-        // Answered once already and kept on disk: read back, never asked again.
+        // Answered once already and kept: read back, never asked again.
         if let Some(back) = self.kept.as_mut().and_then(|kept| kept.read(k)) {
             let values = Rc::new(back);
             self.remember(k, Rc::clone(&values));
@@ -260,12 +260,12 @@ fn parse_count(raw: Option<&String>, fallback: usize) -> usize {
 #[derive(Default)]
 pub struct HttpSession {
     columns: RefCell<BTreeMap<(usize, String), Rc<RefCell<HttpColumn>>>>,
-    /// Keep every answer on disk, because some column of the run is read twice.
+    /// Keep every answer, because the columns of the run are read more than once.
     keep_answers: bool,
 }
 
 impl HttpSession {
-    /// A session that keeps every answer on disk when `keep_answers` is set.
+    /// A session that keeps every answer when `keep_answers` is set.
     pub fn keeping(keep_answers: bool) -> Self {
         Self {
             columns: RefCell::default(),
@@ -318,7 +318,7 @@ impl HttpSession {
         };
         let mut column = HttpColumn::new(spec, total);
         if self.keep_answers {
-            column.kept = Some(AnswerFile::default());
+            column.kept = Some(KeptAnswers::default());
         }
         let made = Rc::new(RefCell::new(column));
         self.columns.borrow_mut().insert(key, Rc::clone(&made));
@@ -326,30 +326,43 @@ impl HttpSession {
     }
 }
 
-/// A column's answers on disk, for a column read twice.
+/// Bytes of a column's answers held in memory before the rest go to a file.
+const KEPT_IN_MEMORY: usize = 4 * 1024 * 1024;
+
+/// Every answer of a column, for a column read more than once.
 ///
 /// `uniq="true"` on an http column reads every answer to check them, then reads
-/// them again to write the rows. Memory holds a few batches; the service must be
+/// them again to write the rows; and a `Tdc` holds the records and the text, which
+/// are two reads. A column holds only its last few batches, and the service must be
 /// asked once — a second request costs its time and, from a service that does not
-/// answer alike twice, would write rows other than the ones checked. So each batch
-/// is appended here as it arrives and read back by position. Answers are lines of
-/// the reply, so none holds a newline, and one joins them. The file is removed when
-/// the column is dropped.
+/// answer alike twice, gives rows other than the ones already checked or handed out.
+/// So each batch is kept here as it arrives: the first few megabytes in memory, so
+/// that a small run needs no file, and the rest on disk. Answers are lines of the
+/// reply, so none holds a newline, and one joins them. The file is removed when the
+/// column is dropped.
 #[derive(Default)]
-struct AnswerFile {
+struct KeptAnswers {
     file: Option<(std::fs::File, std::path::PathBuf)>,
     end: u64,
+    held: usize,
+    small: BTreeMap<usize, Vec<u8>>,
     place: BTreeMap<usize, (u64, usize)>,
 }
 
-impl AnswerFile {
+impl KeptAnswers {
     fn has(&self, k: usize) -> bool {
-        self.place.contains_key(&k)
+        self.small.contains_key(&k) || self.place.contains_key(&k)
     }
 
     fn write(&mut self, k: usize, values: &[String]) -> EngineResult<()> {
         use std::io::{Seek, SeekFrom, Write};
-        if self.place.contains_key(&k) {
+        if self.has(k) {
+            return Ok(());
+        }
+        let bytes = values.join("\n").into_bytes();
+        if self.held + bytes.len() <= KEPT_IN_MEMORY {
+            self.held += bytes.len();
+            self.small.insert(k, bytes);
             return Ok(());
         }
         if self.file.is_none() {
@@ -373,7 +386,6 @@ impl AnswerFile {
         let Some((file, _)) = self.file.as_mut() else {
             return Ok(());
         };
-        let bytes = values.join("\n").into_bytes();
         file.seek(SeekFrom::Start(self.end))
             .and_then(|_| file.write_all(&bytes))
             .map_err(|e| EngineError::Invalid(format!("cannot keep http answers: {e}")))?;
@@ -384,21 +396,27 @@ impl AnswerFile {
 
     fn read(&mut self, k: usize) -> Option<Vec<String>> {
         use std::io::{Read, Seek, SeekFrom};
+        if let Some(bytes) = self.small.get(&k) {
+            return Some(lines(bytes));
+        }
         let (at, length) = *self.place.get(&k)?;
         let (file, _) = self.file.as_mut()?;
         let mut bytes = vec![0u8; length];
         file.seek(SeekFrom::Start(at)).ok()?;
         file.read_exact(&mut bytes).ok()?;
-        Some(
-            String::from_utf8_lossy(&bytes)
-                .split('\n')
-                .map(str::to_string)
-                .collect(),
-        )
+        Some(lines(&bytes))
     }
 }
 
-impl Drop for AnswerFile {
+/// The answers of one batch, as they were joined to be kept.
+fn lines(bytes: &[u8]) -> Vec<String> {
+    String::from_utf8_lossy(bytes)
+        .split('\n')
+        .map(str::to_string)
+        .collect()
+}
+
+impl Drop for KeptAnswers {
     fn drop(&mut self) {
         if let Some((_, path)) = self.file.take() {
             let _ = std::fs::remove_file(path);

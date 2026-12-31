@@ -52,29 +52,53 @@ export interface HttpColumnSpec {
   readonly parallel: number;
 }
 
+/** Bytes of a column's answers held in memory before the rest go to a file. */
+const KEPT_IN_MEMORY = 4 * 1024 * 1024;
+
+/** Closes the files of columns nobody holds any more: a file number is not collected with them. */
+const abandoned = new FinalizationRegistry<() => void>((close) => {
+  close();
+});
+
 /**
- * A column's answers on disk, for a column read twice.
+ * Every answer of a column, for a column read more than once.
  *
  * `uniq="true"` on an http column reads every answer to check them, then reads
- * them again to write the rows. Memory holds a few batches; the service must be
- * asked once — a second request costs its time and, from a service that does
- * not answer alike twice, would write rows other than the ones checked. So each
- * batch is appended here as it arrives and read back by position.
+ * them again to write the rows; and a `TDC` object may be read any number of
+ * times. A column holds only its last few batches, and the service must be asked
+ * once — a second request costs its time and, from a service that does not
+ * answer alike twice, gives rows other than the ones already checked or handed
+ * out. So each batch is kept here as it arrives: the first few megabytes in
+ * memory, so that a small run needs no file, and the rest on disk.
  *
  * Answers are lines of the reply, so none holds a newline, and one joins them.
  */
-export class AnswerFile {
+export class KeptAnswers {
   private fd: number | undefined;
   private end = 0;
-  private readonly where = new Map<number, { readonly at: number; readonly length: number }>();
+  private held = 0;
+  private readonly where = new Map<
+    number,
+    Buffer | { readonly at: number; readonly length: number }
+  >();
 
   public has(k: number): boolean {
     return this.where.has(k);
   }
 
+  /** How many batches are here. */
+  public get size(): number {
+    return this.where.size;
+  }
+
   public write(k: number, values: readonly string[]): void {
     if (this.where.has(k)) return;
     const bytes = Buffer.from(values.join('\n'), 'utf8');
+    if (this.held + bytes.length <= KEPT_IN_MEMORY) {
+      this.where.set(k, bytes);
+      this.held += bytes.length;
+      return;
+    }
     writeAllSync(this.open(), bytes, this.end);
     this.where.set(k, { at: this.end, length: bytes.length });
     this.end += bytes.length;
@@ -82,7 +106,9 @@ export class AnswerFile {
 
   public read(k: number): string[] | undefined {
     const place = this.where.get(k);
-    if (place === undefined || this.fd === undefined) return undefined;
+    if (place === undefined) return undefined;
+    if (Buffer.isBuffer(place)) return place.toString('utf8').split('\n');
+    if (this.fd === undefined) return undefined;
     const bytes = Buffer.alloc(place.length);
     readSync(this.fd, bytes, 0, place.length, place.at);
     return bytes.toString('utf8').split('\n');
@@ -94,15 +120,21 @@ export class AnswerFile {
     const fd = openSync(join(dir, 'answers'), 'w+');
     this.fd = fd;
     // Gone from the directory at once where the system allows an open file to
-    // be removed; where it does not, at exit.
+    // be removed; where it does not, when it is closed.
     try {
       rmSync(dir, { recursive: true, force: true });
+      abandoned.register(this, () => {
+        closeSync(fd);
+      });
     } catch {
       hold(dir);
-      process.once('exit', () => {
+      const close = (): void => {
+        process.off('exit', close);
         closeSync(fd);
         rmSync(dir, { recursive: true, force: true });
-      });
+      };
+      process.once('exit', close);
+      abandoned.register(this, close);
     }
     return fd;
   }
@@ -130,6 +162,9 @@ interface InFlight {
   readonly inputs: readonly string[] | undefined;
 }
 
+/** The input of a column that has every answer already, and asks for nothing more. */
+const noInput = (): string => '';
+
 export class HttpColumn {
   private readonly batches: number;
   private readonly inFlight = new Map<number, InFlight>();
@@ -142,18 +177,26 @@ export class HttpColumn {
     /** Rows in the whole run — `X-TDC-Total`. */
     private readonly total: number,
     /** The `in=` column's value at an absolute row. */
-    private readonly inputAt: (row: number) => string,
+    private inputAt: (row: number) => string,
     private readonly transport: SyncHttpTransport,
     /** The rows this process writes, under `--jobs`; the whole run otherwise. */
     private readonly range?: RowSpan | undefined,
     /** Where answers go when the column will be read more than once; absent otherwise. */
-    private readonly kept?: AnswerFile | undefined,
+    private readonly kept?: KeptAnswers | undefined,
   ) {
     this.spec = fitted(spec, total);
     this.batches = Math.ceil(total / this.spec.batch);
     // The batch being read, the one before it (a reader may look one row back
     // across the seam) and everything already on the wire.
     this.keep = this.spec.parallel + 2;
+  }
+
+  /**
+   * From here on `in=` is read out of this render. The values are the same; the render that
+   * asked first need not outlive its reader, and none is held once every batch is answered.
+   */
+  public reads(inputAt: (row: number) => string): void {
+    this.inputAt = this.kept?.size === this.batches ? noInput : inputAt;
   }
 
   /** The answer for one absolute row. */
@@ -212,6 +255,7 @@ export class HttpColumn {
     this.inFlight.delete(k);
     const values = this.answer(flight);
     this.kept?.write(k, values);
+    if (this.kept?.size === this.batches) this.inputAt = noInput;
     this.remember(k, values);
     if (next !== undefined && next < this.batches) this.send(next);
     return values;
@@ -365,6 +409,9 @@ interface HttpGenLike {
  * One {@link HttpColumn} per generator and column, made on first use and kept,
  * so the streaming engine — which builds a row at a time — reads the same
  * batches the previous row fetched instead of asking again.
+ *
+ * A `TDC` object keeps one session for all it renders, so every output of the
+ * object holds the answers of one round of requests.
  */
 export class HttpSession {
   private readonly columns = new Map<HttpGenLike, Map<string, HttpColumn>>();
@@ -375,7 +422,7 @@ export class HttpSession {
     private readonly transport: () => SyncHttpTransport,
     /** The rows this process writes, when a `--jobs` worker writes only some. */
     private readonly range?: RowSpan | undefined,
-    /** Keep every answer on disk, because some column of the run is read twice. */
+    /** Keep every answer, because the columns of the run are read more than once. */
     private readonly keepAnswers = false,
   ) {}
 
@@ -392,14 +439,17 @@ export class HttpSession {
       this.columns.set(gen, bySequence);
     }
     const known = bySequence.get(sequence);
-    if (known !== undefined) return known;
+    if (known !== undefined) {
+      known.reads(inputAt);
+      return known;
+    }
     const made = new HttpColumn(
       this.spec(gen, sequence),
       total,
       inputAt,
       this.transport(),
       this.range,
-      this.keepAnswers ? new AnswerFile() : undefined,
+      this.keepAnswers ? new KeptAnswers() : undefined,
     );
     bySequence.set(sequence, made);
     return made;

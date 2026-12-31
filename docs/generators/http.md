@@ -158,6 +158,12 @@ a config that calls a service runs as one process, however large. A config that 
 by something other than a plain list is never split; see
 [Large outputs](../guides/large-outputs.md#parallelism--automatic).
 
+In a program, one `TDC` object asks for each batch once and keeps the answers. The text, the
+records and the file you take from it hold the same values, however often you read them. The
+first 4 MB of a column stay in memory, and the rest goes to a temporary file. Such an object
+writes its file with one worker, whatever number you pass. To have several requests on the
+wire, use `parallel`.
+
 ## A whole service, in five languages
 
 Each of these is complete and answers **both** modes: it wraps whatever you send, and

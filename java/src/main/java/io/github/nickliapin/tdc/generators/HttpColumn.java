@@ -92,7 +92,7 @@ public final class HttpColumn {
   private final int keep;
   private final java.util.function.Supplier<int[]> span;
   /** Where answers go when the column is read more than once; null otherwise. */
-  private final AnswerFile kept;
+  private final KeptAnswers kept;
 
   public HttpColumn(Spec spec, int total) {
     this(spec, total, () -> null);
@@ -109,7 +109,7 @@ public final class HttpColumn {
   }
 
   private HttpColumn(
-      Spec spec, int total, java.util.function.Supplier<int[]> span, AnswerFile kept) {
+      Spec spec, int total, java.util.function.Supplier<int[]> span, KeptAnswers kept) {
     // A batch ends where the rows do: nothing past the run is asked for or kept.
     int most = Math.max(1, total);
     spec = spec.within(most);
@@ -171,7 +171,7 @@ public final class HttpColumn {
     if (done != null) {
       return done;
     }
-    // Answered once already and kept on disk: read back, never asked again.
+    // Answered once already and kept: read back, never asked again.
     List<String> back = kept == null ? null : kept.read(k);
     if (back != null) {
       remember(k, back);
@@ -293,26 +293,38 @@ public final class HttpColumn {
   }
 
   /**
-   * A column's answers on disk, for a column read twice.
+   * Every answer of a column, for a column read more than once.
    *
    * <p>{@code uniq="true"} on an http column reads every answer to check them, then reads them
-   * again to write the rows. Memory holds a few batches; the service must be asked once — a second
-   * request costs its time and, from a service that does not answer alike twice, would write rows
-   * other than the ones checked. So each batch is appended here as it arrives and read back by
-   * position. Answers are lines of the reply, so none holds a newline, and one joins them. The
-   * file is deleted when the channel closes, and at exit.
+   * again to write the rows; and a {@code TDC} may be read any number of times. A column holds only
+   * its last few batches, and the service must be asked once — a second request costs its time and,
+   * from a service that does not answer alike twice, gives rows other than the ones already checked
+   * or handed out. So each batch is kept here as it arrives: the first few megabytes in memory, so
+   * that a small run needs no file, and the rest on disk. Answers are lines of the reply, so none
+   * holds a newline, and one joins them. The file is deleted when the channel closes, and at exit.
    */
-  private static final class AnswerFile {
+  private static final class KeptAnswers {
+    /** Bytes of a column's answers held in memory before the rest go to a file. */
+    private static final long IN_MEMORY = 4L * 1024 * 1024;
+
     private java.nio.channels.FileChannel channel;
     private long end;
+    private long held;
+    private final Map<Integer, byte[]> small = new HashMap<>();
     private final Map<Integer, long[]> where = new HashMap<>();
 
     boolean has(int k) {
-      return where.containsKey(k);
+      return small.containsKey(k) || where.containsKey(k);
     }
 
     void write(int k, List<String> values) {
-      if (where.containsKey(k)) {
+      if (has(k)) {
+        return;
+      }
+      byte[] bytes = String.join("\n", values).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+      if (held + bytes.length <= IN_MEMORY) {
+        small.put(k, bytes);
+        held += bytes.length;
         return;
       }
       try {
@@ -326,7 +338,6 @@ public final class HttpColumn {
                   java.nio.file.StandardOpenOption.WRITE,
                   java.nio.file.StandardOpenOption.DELETE_ON_CLOSE);
         }
-        byte[] bytes = String.join("\n", values).getBytes(java.nio.charset.StandardCharsets.UTF_8);
         java.nio.ByteBuffer buffer = java.nio.ByteBuffer.wrap(bytes);
         long at = end;
         while (buffer.hasRemaining()) {
@@ -340,6 +351,10 @@ public final class HttpColumn {
     }
 
     List<String> read(int k) {
+      byte[] bytes = small.get(k);
+      if (bytes != null) {
+        return lines(bytes);
+      }
       long[] place = where.get(k);
       if (place == null || channel == null) {
         return null;
@@ -354,11 +369,15 @@ public final class HttpColumn {
           }
           at += read;
         }
-        String text = new String(buffer.array(), java.nio.charset.StandardCharsets.UTF_8);
-        return new ArrayList<>(List.of(text.split("\n", -1)));
+        return lines(buffer.array());
       } catch (java.io.IOException e) {
         throw new java.io.UncheckedIOException("cannot read kept http answers", e);
       }
+    }
+
+    private static List<String> lines(byte[] bytes) {
+      String text = new String(bytes, java.nio.charset.StandardCharsets.UTF_8);
+      return new ArrayList<>(List.of(text.split("\n", -1)));
     }
   }
 
@@ -519,7 +538,7 @@ public final class HttpColumn {
     private final Session previous;
     private final java.util.function.BiFunction<String, Integer, String> reader;
     private volatile int[] span;
-    /** Keep every answer on disk, because some column of the run is read twice. */
+    /** Keep every answer, because the columns of the run are read more than once. */
     private boolean keepAnswers;
 
     private Session(
@@ -568,6 +587,11 @@ public final class HttpColumn {
       Session made = new Session(envSeed, baseDir, total, reader, null);
       made.keepAnswers = keepAnswers;
       return made;
+    }
+
+    /** From here on every answer is kept: the rows of the run will be read more than once. */
+    public void keepAnswers() {
+      keepAnswers = true;
     }
 
     /** Make this the current session until the returned scope closes. */
@@ -658,7 +682,7 @@ public final class HttpColumn {
               batchOf(attrs),
               parseCount(attrs.get("parallel"), 1));
       HttpColumn made =
-          new HttpColumn(spec, total, () -> span, keepAnswers ? new AnswerFile() : null);
+          new HttpColumn(spec, total, () -> span, keepAnswers ? new KeptAnswers() : null);
       bySequence.put(sequence, made);
       return made;
     }

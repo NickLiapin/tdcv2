@@ -190,6 +190,7 @@ class TDC:
         "_on_progress",
         "_options",
         "_packs",
+        "_read_once",
         "_rendered",
         "_seed_generated",
         "_source",
@@ -213,6 +214,7 @@ class TDC:
         on_progress=None,
         uniq_plan=None,
         on_note=None,
+        read_once: bool = False,
     ) -> None:
         """Exactly one of ``config_file`` and ``config_string``; the rest override ``<env>``.
 
@@ -249,6 +251,10 @@ class TDC:
         engine — whose memory grows with the row count, on a config ``check`` said runs on disk.
         Called at most once per run, when the run is built. The library never prints it; the
         command line writes it to standard error.
+
+        ``read_once`` says that only one output will be taken from this object, as the command line
+        takes one. The object then does not keep the answers of a web service for the next, and a
+        run that asks one may be split across processes.
         """
         if (config_file is None) == (config_string is None):
             raise ValueError("TDC needs exactly one of config_file and config_string")
@@ -338,6 +344,7 @@ class TDC:
         self._on_progress = on_progress
         self._on_note = on_note
         self._uniq_plan = uniq_plan
+        self._read_once = read_once
         self._rendered = None
         self._building = OneAtATime()
         self._source = source
@@ -356,6 +363,8 @@ class TDC:
             "base_dir": base_dir,
             "engine": engine,
             "mode": mode,
+            # A worker writes its blocks and ends.
+            "read_once": True,
         }
 
     # ── output ──────────────────────────────────────────────────────────────────────────────
@@ -378,6 +387,8 @@ class TDC:
         exact engines, a config given as a string rather than a file, Parquet output, and runs too
         short for the process startup to earn its cost. So does a ``<uniq>`` too tight for engine
         3's repair, which the in-memory engine has to build, once.
+        So does a config that calls a web service, whose answers this object asks for once and
+        keeps; ``parallel=`` on the generator is how many requests may be out together.
         """
         path = Path(target)
         # A .parquet name asks for the typed binary form. The extension is the whole switch —
@@ -553,6 +564,11 @@ class TDC:
             raise ValueError(f'workers must be an int or "auto", not {workers!r}')
 
         if asked <= 1 or self._config_file is None or self.split_refusal() is not None:
+            return 1
+        # Each worker asks the service for its own rows, and this process would have to ask again
+        # for whatever is read next: other answers than the ones just written, from a service that
+        # does not answer alike twice.
+        if not self._read_once and http_column.batches_in(self._config):
             return 1
         # An `each=` assertion does NOT keep a run on one process. The row its failure names is a
         # statement about the whole run, and the split run keeps it: blocks are written in order
@@ -889,6 +905,7 @@ class TDC:
             self._on_progress,
             self._uniq_plan,
             self._on_note,
+            read_again=not self._read_once,
         )
 
 

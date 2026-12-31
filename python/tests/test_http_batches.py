@@ -7,6 +7,7 @@ one behaviour.
 
 from __future__ import annotations
 
+import itertools
 import json
 import threading
 import time
@@ -25,6 +26,7 @@ FIXTURE = json.loads(
     (REPO / "fixtures" / "cross-language" / "http-batches.json").read_text(encoding="utf-8")
 )
 _PACKS = DataPacks.for_project(REPO)
+_FRESH = itertools.count(1)
 
 
 def _answer(service: str, served: int, offset: int, inputs: list[str], count: int):
@@ -38,6 +40,11 @@ def _answer(service: str, served: int, offset: int, inputs: list[str], count: in
         return 200, [*inputs, ""] if service == "echo-nl" else inputs, True
     if service == "row-repeat":
         return 200, [f"r{1 if offset + i == 3 else offset + i}" for i in range(count)], True
+    if service == "fresh":
+        # Never the same answer twice: a batch asked for again shows in the data.
+        return 200, [f"a{next(_FRESH)}" for _ in range(count)], True
+    if service == "fresh-long":
+        return 200, [f"a{next(_FRESH)}" + "ю" * 300_000 for _ in range(count)], True
     if service == "row-no-echo":
         return 200, [f"r{i}" for i in range(count)], False
     # row, and fail-second's first answer
@@ -221,5 +228,73 @@ def test_a_streamed_split_worker_asks_only_for_the_batches_in_its_own_blocks() -
         assert "".join(second).split() == [f"r{i}" for i in range(40, 60)]
         time.sleep(0.5)
         assert sorted(r["offset"] for r in service.seen) == [0, 10, 40, 50]
+    finally:
+        service.close()
+
+
+@pytest.mark.parametrize("engine_id", [1, 2, 3])
+def test_one_object_asks_the_service_once_whatever_is_read_from_it(tmp_path, engine_id) -> None:
+    from tdcv2 import TDC
+
+    service = _Service("fresh")
+    try:
+        # Ten batches a column: more than a column keeps in memory.
+        http = f'type="http" src="{service.url}" batch="3"'
+        config = tmp_path / "http.tdc"
+        config.write_text(
+            f'<tdc><env count="30" seed="s" engine="{engine_id}">'
+            '<sequence name="N"><gen type="increment"/></sequence>'
+            f'<sequence name="Id"><gen {http}/></sequence>'
+            f'<sequence name="Hash"><gen {http} in="N" parallel="2"/></sequence>'
+            f'<sequence name="Loud"><gen {http} case="upper" missing="0.4"/></sequence>'
+            f'<sequence name="Pair"><gen name="a" type="text" value="x"/><gen name="b" {http}/>'
+            "</sequence></env><block><line><data>${{Id}},${{Hash}},${{Loud}},${{Pair.b}}</data>"
+            "</line></block></tdc>",
+            encoding="utf-8",
+        )
+        tdc = TDC(config, packs_dir=REPO / "data" / "packs")
+
+        def line(row) -> str:
+            return ",".join(row.get(name) or "" for name in ("Id", "Hash", "Loud", "Pair.b"))
+
+        text = str(tdc)
+        lines = text.split("\n")[:-1]
+        assert len(lines) == 30
+
+        assert str(tdc) == text
+        assert [line(row) for row in tdc.to_list()] == lines
+        assert [line(row) for row in tdc] == lines
+        assert line(tdc.get_at(17)) == lines[17]
+        assert line(tdc.get_at(2)) == lines[2]
+        assert tdc.to_columns()["Hash"] == [each.split(",")[1] for each in lines]
+        out = tmp_path / "out.txt"
+        tdc.write_file(out)
+        assert out.read_text(encoding="utf-8") == text
+        tdc.write_file(out, workers=2)
+        assert out.read_text(encoding="utf-8") == text
+
+        # Four columns of ten batches, each asked for once whatever was read.
+        assert len(service.seen) == 40
+    finally:
+        service.close()
+
+
+def test_answers_too_many_for_memory_are_kept_in_a_file() -> None:
+    from tdcv2 import TDC
+
+    service = _Service("fresh-long")
+    try:
+        # Six batches of 1.2 MB and more: the first ones stay in memory, the others go to disk.
+        tdc = TDC(
+            config_string='<tdc><env count="12" seed="s" mode="disk"><sequence name="Id">'
+            f'<gen type="http" src="{service.url}" batch="2"/></sequence></env>'
+            "<block><line><data>${{Id}}</data></line></block></tdc>",
+            packs_dir=REPO / "data" / "packs",
+        )
+        text = str(tdc)
+        # Compared as a truth value: a failure would print megabytes otherwise.
+        assert (str(tdc) == text) is True
+        assert ("".join(f"{row['Id']}\n" for row in tdc) == text) is True
+        assert len(service.seen) == 6
     finally:
         service.close()

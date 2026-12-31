@@ -222,6 +222,7 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
                 // when both are given is the model's rule, not the command line's.
                 Engine = options.Engine,
                 Mode = options.Mode,
+                ReadOnce = true,
             };
             data = new Tdc(built);
 

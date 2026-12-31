@@ -77,6 +77,7 @@ public sealed class Tdc
     private readonly string? _baseDir;
     private readonly Progress? _onProgress;
     private readonly Action<string>? _onNote;
+    private readonly bool _readOnce;
     private readonly Lazy<IRowSource> _run;
 
     /// <summary>
@@ -287,6 +288,13 @@ public sealed class Tdc
         /// by <see cref="Engine"/>, and beats whatever <c>&lt;env&gt;</c> declared.
         /// </remarks>
         public string? Mode { get; set; }
+
+        /// <summary>Only one output will be taken from the object, as the command line takes one.</summary>
+        /// <remarks>
+        /// The object then does not keep the answers of a web service for the next, and a run that
+        /// asks one may be split across threads.
+        /// </remarks>
+        internal bool ReadOnce { get; set; }
     }
 
     /// <summary>A config file, everything else from <c>&lt;env&gt;</c>.</summary>
@@ -330,6 +338,7 @@ public sealed class Tdc
                 : null);
         _onProgress = options.OnProgress;
         _onNote = options.OnNote;
+        _readOnce = options.ReadOnce;
 
         // A pack directory named outright wins; otherwise the project's own tdcv2.config.json is
         // consulted, so a pack downloaded by any implementation is found by this one. Searched from
@@ -387,7 +396,8 @@ public sealed class Tdc
         // Generated once and kept: asking for text and then for rows must not run the generator
         // twice, which would be both slow and — with a generated seed — a different answer.
         _run = new Lazy<IRowSource>(
-            () => Engines.Run(_config, _packs, _nowMillis, _baseDir, _onProgress, _onNote),
+            () => Engines.Run(
+                _config, _packs, _nowMillis, _baseDir, _onProgress, _onNote, !_readOnce),
             LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
@@ -590,7 +600,9 @@ public sealed class Tdc
     /// It applies only to the streaming engine and only to a run big enough to pay for the threads;
     /// anything else writes on one thread, which is a slower answer and never a wrong one. Parquet
     /// is one of those: the file is a single framed container ending in a footer, not a
-    /// concatenation of pieces.
+    /// concatenation of pieces. So is a config that calls a web service, whose answers this object
+    /// asks for once and keeps; <c>parallel=</c> on the generator is how many requests may be out
+    /// together.
     /// </para>
     /// </remarks>
     public void WriteFile(string target, int workers)
@@ -714,11 +726,18 @@ public sealed class Tdc
         // A config that calls a web service runs ONE worker unless told otherwise: splitting it
         // on its own would hand the service several requests at once, which `parallel=` is the
         // place to allow, not the size of this machine.
-        int? asked = workers > 0
-            ? workers
-            : Tdcv2.Generators.HttpColumn.BatchesIn(_config).Count > 0 ? 1 : null;
+        bool asksService = Tdcv2.Generators.HttpColumn.BatchesIn(_config).Count > 0;
+        int? asked = workers > 0 ? workers : asksService ? 1 : null;
         // One thread asked for is one thread, whatever the config: no need to ask the router.
         if (asked == 1)
+        {
+            return false;
+        }
+
+        // Each worker asks the service for its own rows, and this object would have to ask again
+        // for whatever is read next: other answers than the ones just written, from a service that
+        // does not answer alike twice.
+        if (asksService && !_readOnce)
         {
             return false;
         }

@@ -77,11 +77,14 @@ def build(
     on_progress=None,
     uniq_plan=None,
     on_note=None,
+    read_again: bool = False,
 ):
     """The run as rows, on whichever engine the router picked.
 
     ``on_note(sentence)`` is told when engine 3 hands a ``<uniq>`` too tight for its bounded repair
     to the in-memory engine — a run ``check`` described as on disk that now holds the whole table.
+    ``read_again`` says the rows will be read more than once, so the answers of a web service are
+    kept; the in-memory engine holds the whole run and needs no telling.
     """
     # Can the uniq groups cover `count` at all? Asked before an engine is chosen,
     # because the answer does not depend on which one runs. It used to be asked
@@ -102,9 +105,19 @@ def build(
             uniq_plan,
             engine_was_named(config),
             on_note,
+            read_again,
         )
     try:
-        return stream.rows(config, packs, now_millis, base_dir, False, on_progress, uniq_plan)
+        return stream.rows(
+            config,
+            packs,
+            now_millis,
+            base_dir,
+            False,
+            on_progress,
+            uniq_plan,
+            read_again=read_again,
+        )
     except stream.UnsupportedError:
         if engine_was_named(config):
             raise

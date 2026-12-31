@@ -161,6 +161,12 @@ proceso pide sus propios lotes, así que el servicio recibe esas peticiones a la
 config que además elige filas por algo que no es una lista corriente no se reparte nunca; vea
 [Salidas grandes](../guides/large-outputs.md#paralelismo--automático).
 
+En un programa, un objeto `TDC` pide cada lote una sola vez y guarda las respuestas. El texto,
+los registros y el archivo que usted saca de él llevan los mismos valores, los lea las veces
+que los lea. Los primeros 4 MB de una columna quedan en memoria y el resto va a un archivo
+temporal. Un objeto así escribe su archivo con un solo trabajador, sea cual sea el número que
+usted pase. Para tener varias peticiones en camino, use `parallel`.
+
 ## Un servicio entero, en cinco lenguajes
 
 Cada uno está completo y responde a **ambos** modos: envuelve lo que usted manda e

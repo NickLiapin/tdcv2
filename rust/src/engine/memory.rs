@@ -206,7 +206,7 @@ impl<'a> Env<'a> {
             measured,
             instants: RefCell::new(BTreeMap::new()),
             // A column checked for repeats is read twice — once to check, once to write —
-            // and the service must be asked once, so then its answers are kept on disk.
+            // and the service must be asked once, so then its answers are kept.
             http: crate::generators::http_column::HttpSession::keeping(
                 !super::http_uniq::sequences(config).is_empty(),
             ),

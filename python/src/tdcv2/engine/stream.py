@@ -308,6 +308,7 @@ class StreamEngine:
         uniq_plan=None,
         on_uniq_plan=None,
         build_only: bool = False,
+        read_again: bool = False,
     ) -> None:
         self.build_only = build_only
         #: Held while a row is worked out, for a finished run read by several threads.
@@ -325,12 +326,12 @@ class StreamEngine:
         self.exact_uniq = exact_uniq
         self.on_progress = on_progress
         # Every `type="http"` column of the run, fetched batch by batch as rows are read.
-        # A column checked for repeats is read twice — once to check, once to write — and the
-        # service must be asked once, so then its answers are kept on disk.
+        # The service must be asked once, so its answers are kept when the columns are read more
+        # than once: checked for repeats and then written, or taken out of one TDC again.
         self.http = http_column.HttpSession(
             config.seed,
             str(base_dir) if base_dir else ".",
-            keep_answers=bool(http_uniq.sequences(config)),
+            keep_answers=read_again or bool(http_uniq.sequences(config)),
         )
         # Pools are computed before anything streams — small, and off a derived seed, so the
         # bounded-memory promise is untouched and no other column moves.
@@ -2723,6 +2724,7 @@ def rows(
     on_progress=None,
     uniq_plan=None,
     on_uniq_plan=None,
+    read_again: bool = False,
 ) -> StreamEngine:
     """The run as addressable records, computed on demand.
 
@@ -2732,9 +2734,19 @@ def rows(
     ``exact_uniq`` decides how a ``uniq="true"`` sequence is built: false gives uniform distinct
     combinations, which is all this engine can promise on its own; true builds each column to its
     exact quota instead and verifies the result on disk.
+
+    ``read_again`` keeps the answers of a web service for a run whose rows are read more than once.
     """
     return StreamEngine(
-        config, packs, now_millis, base_dir, exact_uniq, on_progress, uniq_plan, on_uniq_plan
+        config,
+        packs,
+        now_millis,
+        base_dir,
+        exact_uniq,
+        on_progress,
+        uniq_plan,
+        on_uniq_plan,
+        read_again=read_again,
     )
 
 

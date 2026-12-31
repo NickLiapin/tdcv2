@@ -908,7 +908,8 @@ pub fn rows_in_watched(
     base_dir: Option<&str>,
     on_progress: crate::engine::Watch<'_>,
 ) -> EngineResult<StreamRows> {
-    let engine = StreamEngine::build_with(config, packs, now_millis, base_dir, false, on_progress)?;
+    let engine =
+        StreamEngine::build_to_read_again(config, packs, now_millis, base_dir, false, on_progress)?;
     StreamRows::of(&engine)
 }
 
@@ -930,7 +931,8 @@ pub fn rows_exact_watched(
     base_dir: Option<&str>,
     on_progress: crate::engine::Watch<'_>,
 ) -> EngineResult<StreamRows> {
-    let engine = StreamEngine::build_with(config, packs, now_millis, base_dir, true, on_progress)?;
+    let engine =
+        StreamEngine::build_to_read_again(config, packs, now_millis, base_dir, true, on_progress)?;
     StreamRows::of(&engine)
 }
 
@@ -1032,7 +1034,29 @@ impl<'a> StreamEngine<'a> {
         exact_uniq: bool,
         on_progress: crate::engine::Watch<'a>,
     ) -> EngineResult<StreamEngine<'a>> {
+        Self::start(config, packs, now_millis, base_dir, exact_uniq, on_progress)?.built()
+    }
+
+    /// The same, for a reader that goes over the columns more than once: [`StreamRows`] holds the
+    /// records and the text. Every answer of a web service is kept, so that it is asked once and
+    /// the two agree.
+    fn build_to_read_again(
+        config: &'a Config,
+        packs: &'a DataPacks,
+        now_millis: i64,
+        base_dir: Option<&'a str>,
+        exact_uniq: bool,
+        on_progress: crate::engine::Watch<'a>,
+    ) -> EngineResult<StreamEngine<'a>> {
         let mut engine = Self::start(config, packs, now_millis, base_dir, exact_uniq, on_progress)?;
+        engine.env.http = crate::generators::http_column::HttpSession::keeping(true);
+        engine.built()
+    }
+
+    /// The engine with its columns built and the run's checks made.
+    fn built(mut self) -> EngineResult<StreamEngine<'a>> {
+        let config = self.env.config;
+        let engine = &mut self;
         engine.build_columns()?;
         // Env-level <uniq> comes last, for the same reason <distinct> comes
         // second-to-last: the constraint is about a tuple, so every member has
@@ -1066,7 +1090,7 @@ impl<'a> StreamEngine<'a> {
             .filter(|n| !n.starts_with('_'))
             .cloned()
             .collect();
-        Ok(engine)
+        Ok(self)
     }
 
     /// Build the columns and stop there: no row is read, and no service is asked.

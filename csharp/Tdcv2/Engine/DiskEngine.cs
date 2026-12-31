@@ -39,13 +39,18 @@ public static class DiskEngine
     /// Told, once, when a uniq group too tight for the bounded repair sends the run to the
     /// in-memory engine. The engine never prints; the caller decides where a sentence goes.
     /// </param>
+    /// <param name="readAgain">
+    /// Whether the rows will be read more than once, so that the answers of a web service are kept.
+    /// </param>
     public static IRowSource Rows(
         Config config, DataPacks packs, long nowMillis, string? baseDir,
-        Progress? onProgress = null, bool named = false, Action<string>? onNote = null)
+        Progress? onProgress = null, bool named = false, Action<string>? onNote = null,
+        bool readAgain = false)
     {
         try
         {
-            return StreamEngine.Rows(config, packs, nowMillis, baseDir, true, onProgress);
+            return StreamEngine.Rows(
+                config, packs, nowMillis, baseDir, true, onProgress, readAgain);
         }
         catch (Exception e) when (e is StreamEngine.UnsupportedHere or ExactUniq.RepairNeeded)
         {

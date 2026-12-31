@@ -57,7 +57,7 @@ public sealed class HttpColumn
     private readonly Func<(int Size, int Stride, int Offset)?> _blocks;
 
     /// <summary>Where answers go when the column is read more than once; null otherwise.</summary>
-    private readonly AnswerFile? _kept;
+    private readonly KeptAnswers? _kept;
 
     public HttpColumn(Spec spec, int total, Func<(int Start, int End)?>? span = null)
         : this(spec, total, span, null, null)
@@ -69,7 +69,7 @@ public sealed class HttpColumn
         int total,
         Func<(int Start, int End)?>? span,
         Func<(int Size, int Stride, int Offset)?>? blocks,
-        AnswerFile? kept)
+        KeptAnswers? kept)
     {
         _kept = kept;
         // A batch ends where the rows do: nothing past the run is asked for or kept.
@@ -143,7 +143,7 @@ public sealed class HttpColumn
             }
         }
 
-        // Answered once already and kept on disk: read back, never asked again.
+        // Answered once already and kept: read back, never asked again.
         IReadOnlyList<string>? back = _kept?.Read(k);
         if (back is not null)
         {
@@ -271,22 +271,29 @@ public sealed class HttpColumn
             || first / size % stride == offset;
     }
 
-    /// <summary>A column's answers on disk, for a column read twice.</summary>
+    /// <summary>Every answer of a column, for a column read more than once.</summary>
     /// <remarks>
     /// <c>uniq="true"</c> on an http column reads every answer to check them, then reads them again
-    /// to write the rows. Memory holds a few batches; the service must be asked once — a second
-    /// request costs its time and, from a service that does not answer alike twice, would write
-    /// rows other than the ones checked. So each batch is appended here as it arrives and read back
-    /// by position. Answers are lines of the reply, so none holds a newline, and one joins them.
-    /// The file is deleted when it is closed — at the latest, when the process ends.
+    /// to write the rows; and a <c>Tdc</c> may be read any number of times. A column holds only its
+    /// last few batches, and the service must be asked once — a second request costs its time and,
+    /// from a service that does not answer alike twice, gives rows other than the ones already
+    /// checked or handed out. So each batch is kept here as it arrives: the first few megabytes in
+    /// memory, so that a small run needs no file, and the rest on disk. Answers are lines of the
+    /// reply, so none holds a newline, and one joins them. The file is deleted when it is closed —
+    /// at the latest, when the process ends.
     /// </remarks>
-    private sealed class AnswerFile
+    private sealed class KeptAnswers
     {
+        /// <summary>Bytes of a column's answers held in memory before the rest go to a file.</summary>
+        private const long InMemory = 4L * 1024 * 1024;
+
         private FileStream? _file;
         private long _end;
+        private long _held;
+        private readonly Dictionary<int, byte[]> _small = new();
         private readonly Dictionary<int, (long At, int Length)> _where = new();
 
-        public bool Has(int k) => _where.ContainsKey(k);
+        public bool Has(int k) => _small.ContainsKey(k) || _where.ContainsKey(k);
 
         private static FileStream Open()
         {
@@ -310,13 +317,20 @@ public sealed class HttpColumn
 
         public void Write(int k, IReadOnlyList<string> values)
         {
-            if (_where.ContainsKey(k))
+            if (Has(k))
             {
                 return;
             }
 
-            _file ??= Open();
             byte[] bytes = System.Text.Encoding.UTF8.GetBytes(string.Join("\n", values));
+            if (_held + bytes.Length <= InMemory)
+            {
+                _small[k] = bytes;
+                _held += bytes.Length;
+                return;
+            }
+
+            _file ??= Open();
             _file.Position = _end;
             _file.Write(bytes, 0, bytes.Length);
             _where[k] = (_end, bytes.Length);
@@ -325,6 +339,11 @@ public sealed class HttpColumn
 
         public IReadOnlyList<string>? Read(int k)
         {
+            if (_small.TryGetValue(k, out byte[]? held))
+            {
+                return System.Text.Encoding.UTF8.GetString(held).Split('\n');
+            }
+
             if (_file is null || !_where.TryGetValue(k, out (long At, int Length) place))
             {
                 return null;
@@ -518,7 +537,7 @@ public sealed class HttpColumn
         private (int Start, int End)? _span;
         private (int Size, int Stride, int Offset)? _blocks;
 
-        /// <summary>Keep every answer on disk, because some column of the run is read twice.</summary>
+        /// <summary>Keep every answer, because the columns of the run are read more than once.</summary>
         private readonly bool _keepAnswers;
 
         public Session(string envSeed, string baseDir, bool keepAnswers = false)
@@ -581,7 +600,7 @@ public sealed class HttpColumn
                 BatchOf(attrs),
                 ParseCount(attrs.GetValueOrDefault("parallel"), 1));
             var made = new HttpColumn(
-                spec, total, () => _span, () => _blocks, _keepAnswers ? new AnswerFile() : null);
+                spec, total, () => _span, () => _blocks, _keepAnswers ? new KeptAnswers() : null);
             bySequence[sequence] = made;
             return made;
         }

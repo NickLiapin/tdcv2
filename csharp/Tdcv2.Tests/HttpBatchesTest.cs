@@ -29,6 +29,7 @@ public class HttpBatchesTest
     {
         private readonly HttpListener _listener = new();
         private readonly string _name;
+        private int _answers;
         public readonly List<Seen> Seen = new();
         public readonly List<string> Seeds = new();
 
@@ -112,6 +113,17 @@ public class HttpBatchesTest
             else if (_name == "row-repeat")
             {
                 lines.AddRange(Enumerable.Range(0, count).Select(i => "r" + (offset + i == 3 ? 1 : offset + i)));
+            }
+            else if (_name == "fresh")
+            {
+                // Never the same answer twice: a batch asked for again shows in the data.
+                lines.AddRange(Enumerable.Range(0, count).Select(_ => "a" + Interlocked.Increment(ref _answers)));
+            }
+            else if (_name == "fresh-long")
+            {
+                string tail = new('ю', 300_000);
+                lines.AddRange(
+                    Enumerable.Range(0, count).Select(_ => "a" + Interlocked.Increment(ref _answers) + tail));
             }
             else if (_name == "row-no-echo")
             {
@@ -198,6 +210,78 @@ public class HttpBatchesTest
         Thread.Sleep(500);
         Assert.Equal(
             new[] { 0, 10, 40, 50 }, service.Seen.Select(s => s.Offset).OrderBy(o => o).ToArray());
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void OneObjectAsksTheServiceOnceWhateverIsReadFromIt(int engine)
+    {
+        using var service = new Service("fresh");
+        // Ten batches a column: more than a column keeps in memory.
+        string http = $"type=\"http\" src=\"{service.Url}\" batch=\"3\"";
+        string text = $"<tdc><env count=\"30\" seed=\"s\" engine=\"{engine}\">"
+            + "<sequence name=\"N\"><gen type=\"increment\"/></sequence>"
+            + $"<sequence name=\"Id\"><gen {http}/></sequence>"
+            + $"<sequence name=\"Hash\"><gen {http} in=\"N\" parallel=\"2\"/></sequence>"
+            + $"<sequence name=\"Loud\"><gen {http} case=\"upper\" missing=\"0.4\"/></sequence>"
+            + $"<sequence name=\"Pair\"><gen name=\"a\" type=\"text\" value=\"x\"/><gen name=\"b\" {http}/>"
+            + "</sequence></env><block><line><data>${{Id}},${{Hash}},${{Loud}},${{Pair.b}}</data></line>"
+            + "</block></tdc>";
+        var tdc = new Tdc(new Tdc.Options { ConfigString = text });
+        static string Line(Tdc.Row row) =>
+            string.Join(",", new[] { "Id", "Hash", "Loud", "Pair.b" }.Select(name => row[name] ?? ""));
+
+        string first = tdc.ToString();
+        string[] lines = first.TrimEnd('\n').Split('\n');
+        Assert.Equal(30, lines.Length);
+
+        Assert.Equal(first, tdc.ToString());
+        Assert.Equal(lines, tdc.ToArray().Select(Line));
+        Assert.Equal(lines, tdc.Iterate().Select(Line));
+        Assert.Equal(lines[17], Line(tdc.GetAt(17)));
+        Assert.Equal(lines[2], Line(tdc.GetAt(2)));
+        Assert.Equal(lines.Select(l => l.Split(',')[1]), (string?[])tdc.ToColumns()["Hash"]);
+        string file = Path.GetTempFileName();
+        try
+        {
+            tdc.WriteFile(file);
+            Assert.Equal(first, File.ReadAllText(file));
+            tdc.WriteFile(file, 2);
+            Assert.Equal(first, File.ReadAllText(file));
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+
+        // Four columns of ten batches, each asked for once whatever was read.
+        lock (service.Seen)
+        {
+            Assert.Equal(40, service.Seen.Count);
+        }
+    }
+
+    [Fact]
+    public void AnswersTooManyForMemoryAreKeptInAFile()
+    {
+        using var service = new Service("fresh-long");
+        // Six batches of 1.2 MB and more: the first ones stay in memory, the others go to disk.
+        var tdc = new Tdc(new Tdc.Options
+        {
+            ConfigString = "<tdc><env count=\"12\" seed=\"s\" mode=\"disk\"><sequence name=\"Id\">"
+                + $"<gen type=\"http\" src=\"{service.Url}\" batch=\"2\"/></sequence></env>"
+                + "<block><line><data>${{Id}}</data></line></block></tdc>",
+        });
+        string text = tdc.ToString();
+        // Compared as truth values: a failure would print megabytes otherwise.
+        Assert.True(tdc.ToString() == text);
+        Assert.True(string.Concat(tdc.ToArray().Select(row => row["Id"] + "\n")) == text);
+        lock (service.Seen)
+        {
+            Assert.Equal(6, service.Seen.Count);
+        }
     }
 
     [Fact]

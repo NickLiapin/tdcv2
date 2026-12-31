@@ -11,11 +11,12 @@ mod common;
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use tdcv2::json::Value;
 use tdcv2::parser::{self, config_builder};
-use tdcv2::Severity;
+use tdcv2::{Severity, Tdc};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Seen {
@@ -24,6 +25,8 @@ struct Seen {
     total: Option<i64>,
     input: Option<i64>,
 }
+
+static FRESH: AtomicU64 = AtomicU64::new(1);
 
 struct Service {
     url: String,
@@ -52,6 +55,24 @@ fn answer(
         // A last line of nothing is a line break after the one before it.
         "echo-nl" => (200, [inputs, &[String::new()]].concat(), true),
         "row-no-echo" => (200, (0..count).map(|i| format!("r{i}")).collect(), false),
+        // Never the same answer twice: a batch asked for again shows in the data.
+        "fresh" => (
+            200,
+            (0..count)
+                .map(|_| format!("a{}", FRESH.fetch_add(1, Ordering::SeqCst)))
+                .collect(),
+            true,
+        ),
+        "fresh-long" => (
+            200,
+            (0..count)
+                .map(|_| {
+                    let answer = FRESH.fetch_add(1, Ordering::SeqCst);
+                    format!("a{answer}{}", "ю".repeat(300_000))
+                })
+                .collect(),
+            true,
+        ),
         "row-repeat" => (
             200,
             (0..count)
@@ -286,4 +307,66 @@ fn every_shared_http_case() {
             assert_eq!(got, want, "{name}: seeds");
         }
     }
+}
+
+#[test]
+fn one_object_asks_the_service_once_whatever_is_read_from_it() {
+    for engine in 1..=3 {
+        let service = start("fresh");
+        // Ten batches a column: more than a column keeps in memory.
+        let http = format!(r#"type="http" src="{}" batch="3""#, service.url);
+        let config = format!(
+            r#"<tdc><env count="30" seed="s" engine="{engine}">
+<sequence name="N"><gen type="increment"/></sequence>
+<sequence name="Id"><gen {http}/></sequence>
+<sequence name="Hash"><gen {http} in="N" parallel="2"/></sequence>
+<sequence name="Loud"><gen {http} case="upper" missing="0.4"/></sequence>
+<sequence name="Pair"><gen name="a" type="text" value="x"/><gen name="b" {http}/></sequence>
+</env><block><line><data>${{{{Id}}}},${{{{Hash}}}},${{{{Loud}}}},${{{{Pair.b}}}}</data></line></block></tdc>"#
+        );
+        let tdc = Tdc::from_string(config).expect("runs");
+        let line = |row: &tdcv2::Row<'_>| {
+            ["Id", "Hash", "Loud", "Pair.b"]
+                .map(|name| row.get(name).unwrap_or(""))
+                .join(",")
+        };
+
+        let first = tdc.text();
+        let lines: Vec<&str> = first.lines().collect();
+        assert_eq!(lines.len(), 30);
+
+        assert_eq!(tdc.text(), first);
+        let rows: Vec<String> = tdc.rows().map(|row| line(&row)).collect();
+        assert_eq!(rows, lines, "engine {engine}");
+        assert_eq!(line(&tdc.get_at(17).expect("row 17")), lines[17]);
+
+        // Four columns of ten batches, each asked for once whatever was read.
+        assert_eq!(
+            service.seen.lock().expect("lock").len(),
+            40,
+            "engine {engine}"
+        );
+    }
+}
+
+#[test]
+fn answers_too_many_for_memory_are_kept_in_a_file() {
+    let service = start("fresh-long");
+    // Six batches of 1.2 MB and more: the first ones stay in memory, the others go to disk.
+    let tdc = Tdc::from_string(format!(
+        r#"<tdc><env count="12" seed="s" mode="disk"><sequence name="Id"><gen type="http" src="{}" batch="2"/></sequence></env><block><line><data>${{{{Id}}}}</data></line></block></tdc>"#,
+        service.url
+    ))
+    .expect("runs");
+    let rows: String = (0..tdc.count())
+        .map(|i| {
+            format!(
+                "{}\n",
+                tdc.row(i).and_then(|row| row.get("Id")).unwrap_or("")
+            )
+        })
+        .collect();
+    // Compared as a truth value: a failure would print megabytes otherwise.
+    assert!(rows == tdc.text());
+    assert_eq!(service.seen.lock().unwrap().len(), 6);
 }

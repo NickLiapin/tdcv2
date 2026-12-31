@@ -202,7 +202,10 @@ public final class Main {
       // A sentence from the engine for the person running the config: beside the data, never in
       // it. The library hands it over rather than printing, so this is where it reaches stderr.
       TDC.Options built =
-          TDC.options().configFile(options.input()).onNote(message -> note("note: " + message));
+          TDC.options()
+              .configFile(options.input())
+              .onNote(message -> note("note: " + message))
+              .readOnce();
       if (status != null) {
         built.onProgress(status::report);
       }

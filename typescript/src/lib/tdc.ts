@@ -30,7 +30,8 @@ import { type Diagnostic, TdcDiagnosticError, hasErrors } from '../errors/index.
 
 import { estimateMemoryUsage, memoryWarning } from '../errors/memory-estimate.js';
 import type { DocumentContext, OpenCloseElementContext } from '../generated/TDCParser.js';
-import { httpBatchOf } from '../generators/http-column.js';
+import { HttpSession, httpBatchOf } from '../generators/http-column.js';
+import { syncHttpTransport } from '../generators/http-transport.js';
 import { renderParquetChunks } from '../output/render-parquet.js';
 import { writeAllStringSync, writeAllSync } from '../output/write-all.js';
 import { parse } from '../parser/index.js';
@@ -141,6 +142,12 @@ export interface TdcOptions {
    * instead, and a config that says that may still be handed to another engine.
    */
   readonly engine?: 1 | 2 | 3;
+  /**
+   * Only one output will be read, so the answers of a web service are not kept for the next.
+   *
+   * @internal What the command line says, which writes one file and ends.
+   */
+  readonly readOnce?: boolean;
 }
 
 export interface TdcPreflightOptions {
@@ -165,6 +172,12 @@ export class TDC {
    * dates from one "today".
    */
   private readonly now: number;
+  /**
+   * The answers of the config's web services, asked for once whatever is read out of the object
+   * and however often. Every reader renders afresh, and asked again each time: a service that
+   * does not answer alike twice then gave `toArray()` other rows than `toString()` had printed.
+   */
+  private readonly http: HttpSession | undefined;
   /**
    * Original DSL source. Exposed so callers can pass it to
    * `formatDiagnostics` if they catch `TdcDiagnosticError` later on —
@@ -263,6 +276,10 @@ export class TDC {
     this.baseDir = resolved.baseDir;
     this.source = source;
     this.diagnostics = combined;
+    this.http =
+      this.usesHttp() && effective.readOnce !== true
+        ? new HttpSession(this.seedInfo().seed, this.baseDir, syncHttpTransport, undefined, true)
+        : undefined;
   }
 
   /** Render and return the complete textual output. */
@@ -695,6 +712,7 @@ export class TDC {
       done: number;
       total: number;
     }) => void;
+    http?: HttpSession;
   } {
     const r: {
       seed?: string;
@@ -715,6 +733,7 @@ export class TDC {
         total: number;
       }) => void;
       onNote?: (message: string) => void;
+      http?: HttpSession;
     } = {
       baseDir: this.baseDir,
       source: this.source,
@@ -731,6 +750,7 @@ export class TDC {
     if (this.options.dataPaths !== undefined) r.dataPaths = this.options.dataPaths;
     if (this.options.onProgress !== undefined) r.onProgress = this.options.onProgress;
     if (this.options.onNote !== undefined) r.onNote = this.options.onNote;
+    if (this.http !== undefined) r.http = this.http;
     return r;
   }
 }

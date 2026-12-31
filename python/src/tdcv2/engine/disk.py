@@ -40,6 +40,7 @@ def rows(
     uniq_plan=None,
     named: bool = False,
     on_note=None,
+    read_again: bool = False,
 ):
     """The run as addressable records, exact and bounded — or in memory when it cannot be both.
 
@@ -48,7 +49,16 @@ def rows(
     to the in-memory engine; see ``fall_back``.
     """
     try:
-        return stream.rows(config, packs, now_millis, base_dir, True, on_progress, uniq_plan)
+        return stream.rows(
+            config,
+            packs,
+            now_millis,
+            base_dir,
+            True,
+            on_progress,
+            uniq_plan,
+            read_again=read_again,
+        )
     except (stream.UnsupportedError, RepairNeededError) as e:
         return fall_back(e, config, packs, now_millis, base_dir, on_progress, named, on_note)
 

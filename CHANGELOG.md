@@ -225,6 +225,14 @@ of an object`, on the in-memory engine. It prints what the other four print.
   ([#121](https://github.com/NickLiapin/tdcv2/issues/121)): with `value="now"` the row `getAt()`
   returned was not the row `toString()` had printed, and around midnight `today` was two days. One
   `TDC` object has one moment now, the one it was made at, as in the other four.
+- **One `TDC` object asked a web service again for every reading**
+  ([#162](https://github.com/NickLiapin/tdcv2/issues/162)). In TypeScript each `toString()`,
+  `toArray()` or `writeFile()` sent every request again; in the other four languages a run on disk
+  did, once it had more batches than the few held in memory. A service that does not answer alike twice
+  then gave the records other values than the text. The object asks for each batch once now and keeps
+  the answers, 4 MB a column in memory and the rest in a temporary file. In Python, Java and C# such an
+  object writes its file with one worker, whatever number it is given; `parallel=` on the generator is
+  how many requests may be out together. The command line splits a run with `--jobs` as before.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

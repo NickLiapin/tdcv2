@@ -281,7 +281,7 @@ public final class StreamEngine {
     this.exactUniq = exactUniq;
     this.onProgress = onProgress;
     // A column checked for repeats is read twice — once to check, once to write — and the service
-    // must be asked once, so then its answers are kept on disk.
+    // must be asked once, so then its answers are kept.
     this.http =
         HttpColumn.Session.detached(
             seed, baseDir, count, this::valueAt, !HttpUniq.sequences(config).isEmpty());
@@ -446,13 +446,13 @@ public final class StreamEngine {
    * and read the same values the in-memory engine would have given them.
    */
   public static RowSource rows(Config config, DataPacks packs, long nowMillis, Path baseDir) {
-    return rows(config, packs, nowMillis, baseDir, false, null);
+    return rows(config, packs, nowMillis, baseDir, false, null, false);
   }
 
   /** The same, reporting what it is doing as it goes. */
   public static RowSource rows(
       Config config, DataPacks packs, long nowMillis, Path baseDir, Progress onProgress) {
-    return rows(config, packs, nowMillis, baseDir, false, onProgress);
+    return rows(config, packs, nowMillis, baseDir, false, onProgress, false);
   }
 
   /**
@@ -461,15 +461,22 @@ public final class StreamEngine {
    * <p>False gives uniform distinct combinations, which is all this engine can promise on its
    * own. True builds each column to its exact quota instead and verifies the result on disk —
    * what the exact engine asks for, and the one place the two differ.
+   *
+   * <p>{@code readAgain} keeps the answers of a web service, for rows that will be read more than
+   * once.
    */
-  static RowSource rows(
+  public static RowSource rows(
       Config config,
       DataPacks packs,
       long nowMillis,
       Path baseDir,
       boolean exactUniq,
-      Progress onProgress) {
+      Progress onProgress,
+      boolean readAgain) {
     StreamEngine engine = new StreamEngine(config, packs, nowMillis, baseDir, exactUniq, onProgress, null, null);
+    if (readAgain) {
+      engine.http.keepAnswers();
+    }
     engine.buildColumns();
     return new RowSource() {
       @Override

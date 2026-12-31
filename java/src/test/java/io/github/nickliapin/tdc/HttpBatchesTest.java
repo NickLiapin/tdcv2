@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
@@ -53,6 +54,7 @@ class HttpBatchesTest {
     final String url;
     final List<Seen> seen = Collections.synchronizedList(new ArrayList<>());
     final List<String> seeds = Collections.synchronizedList(new ArrayList<>());
+    private final AtomicInteger answers = new AtomicInteger();
 
     Service(String name) throws IOException {
       server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -108,6 +110,15 @@ class HttpBatchesTest {
       } else if ("row-repeat".equals(name)) {
         for (int i = 0; i < count; i++) {
           lines.add("r" + (offset + i == 3 ? 1 : offset + i));
+        }
+      } else if ("fresh".equals(name)) {
+        // Never the same answer twice: a batch asked for again shows in the data.
+        for (int i = 0; i < count; i++) {
+          lines.add("a" + answers.incrementAndGet());
+        }
+      } else if ("fresh-long".equals(name)) {
+        for (int i = 0; i < count; i++) {
+          lines.add("a" + answers.incrementAndGet() + "ю".repeat(300_000));
         }
       } else if ("row-no-echo".equals(name)) {
         for (int i = 0; i < count; i++) {
@@ -269,6 +280,79 @@ class HttpBatchesTest {
       Collections.sort(offsets);
       assertEquals(List.of(0, 10, 40, 50), offsets);
     }
+  }
+
+  @TestFactory
+  Stream<DynamicTest> oneObjectAsksTheServiceOnceWhateverIsReadFromIt() {
+    return Stream.of(1, 2, 3)
+        .map(engine -> DynamicTest.dynamicTest("engine " + engine, () -> askedOnce(engine)));
+  }
+
+  private static void askedOnce(int engine) throws IOException {
+    Path dir = Files.createTempDirectory("tdc-one-run-");
+    Path file = dir.resolve("out.txt");
+    try (Service service = new Service("fresh")) {
+      // Ten batches a column: more than a column keeps in memory.
+      String http = "type=\"http\" src=\"" + service.url + "\" batch=\"3\"";
+      String text =
+          "<tdc><env count=\"30\" seed=\"s\">"
+              + "<sequence name=\"N\"><gen type=\"increment\"/></sequence>"
+              + "<sequence name=\"Id\"><gen " + http + "/></sequence>"
+              + "<sequence name=\"Hash\"><gen " + http + " in=\"N\" parallel=\"2\"/></sequence>"
+              + "<sequence name=\"Loud\"><gen " + http + " case=\"upper\" missing=\"0.4\"/></sequence>"
+              + "<sequence name=\"Pair\"><gen name=\"a\" type=\"text\" value=\"x\"/><gen name=\"b\" "
+              + http + "/></sequence></env><block><line><data>${{Id}},${{Hash}},${{Loud}},${{Pair.b}}"
+              + "</data></line></block></tdc>";
+      TDC tdc = render(text, engine);
+      String first = tdc.toString();
+      List<String> lines = List.of(first.split("\n"));
+      assertEquals(30, lines.size());
+
+      assertEquals(first, tdc.toString());
+      assertEquals(lines, tdc.toList().stream().map(HttpBatchesTest::line).toList());
+      assertEquals(lines.get(17), line(tdc.getAt(17)));
+      assertEquals(lines.get(2), line(tdc.getAt(2)));
+      assertEquals(
+          lines.stream().map(l -> l.split(",")[1]).toList(),
+          List.of((String[]) tdc.toColumns().get("Hash")));
+      tdc.writeFile(file);
+      assertEquals(first, Files.readString(file));
+      tdc.writeFile(file, 2);
+      assertEquals(first, Files.readString(file));
+
+      // Four columns of ten batches, each asked for once whatever was read.
+      assertEquals(40, service.seen.size());
+    } finally {
+      Files.deleteIfExists(file);
+      Files.deleteIfExists(dir);
+    }
+  }
+
+  @Test
+  void answersTooManyForMemoryAreKeptInAFile() throws IOException {
+    try (Service service = new Service("fresh-long")) {
+      // Six batches of 1.2 MB and more: the first ones stay in memory, the others go to disk.
+      TDC tdc =
+          TDC.options()
+              .configString(
+                  "<tdc><env count=\"12\" seed=\"s\" mode=\"disk\"><sequence name=\"Id\"><gen type=\"http\""
+                      + " src=\"" + service.url + "\" batch=\"2\"/></sequence></env><block><line>"
+                      + "<data>${{Id}}</data></line></block></tdc>")
+              .build();
+      String text = tdc.toString();
+      StringBuilder rows = new StringBuilder();
+      tdc.toList().forEach(row -> rows.append(row.get("Id")).append('\n'));
+      // Compared as truth values: a failure would print megabytes otherwise.
+      assertTrue(tdc.toString().equals(text));
+      assertTrue(rows.toString().equals(text));
+      assertEquals(6, service.seen.size());
+    }
+  }
+
+  private static String line(TDC.Row row) {
+    return Stream.of("Id", "Hash", "Loud", "Pair.b")
+        .map(name -> row.get(name) == null ? "" : row.get(name))
+        .collect(java.util.stream.Collectors.joining(","));
   }
 
   private static List<List<Integer>> spans(List<int[]> ranges) {

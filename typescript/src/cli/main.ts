@@ -524,7 +524,8 @@ export async function main(argv: readonly string[]): Promise<number> {
         total: number;
       }) => void;
       onNote?: (message: string) => void;
-    } = { configFile: inputFile, onNote: noteOnStderr };
+      readOnce: true;
+    } = { configFile: inputFile, onNote: noteOnStderr, readOnce: true };
     let finishProgress: (() => void) | undefined;
     if (args.progress) {
       if (!args.output) {

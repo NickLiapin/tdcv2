@@ -214,6 +214,7 @@ def _generate(options: Options) -> int:
             mode=options.mode,
             on_progress=status.report if status is not None else None,
             on_note=_note_on_stderr,
+            read_once=True,
         )
     except TdcError as e:
         _report(_for_the_run(e.diagnostics), options.input, e.source)

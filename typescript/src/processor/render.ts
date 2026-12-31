@@ -199,6 +199,11 @@ export interface RenderOptions {
    * only an http column's read-ahead looks at it. See `RowSpan`.
    */
   readonly range?: RowSpan | undefined;
+  /**
+   * The answers of the config's web services, for a document rendered more than once: the
+   * renders share them, and the services are asked once. Without it each render asks for its own.
+   */
+  readonly http?: HttpSession | undefined;
 }
 
 interface EnvConfig {
@@ -538,6 +543,21 @@ export interface PreparedRender {
   readonly perRowAsserts: readonly AssertSpec[];
 }
 
+const specsOfEnv = new WeakMap<OpenCloseElementContext, readonly SequenceSpec[]>();
+
+/**
+ * The sequences of an `<env>`, the same objects however often the document is rendered: an http
+ * session knows the generator that asked before by the object it was given.
+ */
+function sequenceSpecsOf(envEl: OpenCloseElementContext | undefined): readonly SequenceSpec[] {
+  if (envEl === undefined) return [];
+  const known = specsOfEnv.get(envEl);
+  if (known !== undefined) return known;
+  const specs = extractSequenceSpecs(envEl);
+  specsOfEnv.set(envEl, specs);
+  return specs;
+}
+
 /**
  * Parse the document and build the sequence registry — everything that happens
  * before output is produced. Shared by the text renderer and the columnar
@@ -572,7 +592,7 @@ export function prepareRender(
   // order. This must happen BEFORE the main render loop (which also
   // consumes the prng via in-line generators) so child sequences see
   // the right parent values and the consumption order is stable.
-  const sequenceSpecs = extractSequenceSpecs(envEl);
+  const sequenceSpecs = sequenceSpecsOf(envEl);
   const eachInfo = buildEachInfo(sequenceSpecs);
   const envUniqGroups = extractEnvUniqGroups(envEl);
   const envDistinctGroups = extractEnvDistinctGroups(envEl);
@@ -610,15 +630,17 @@ export function prepareRender(
     // Every `type="http"` column of this run, fetched batch by batch where it is
     // read. Opening the session costs nothing; the helper thread starts with the
     // first request.
-    http: new HttpSession(
-      env.seed,
-      options.baseDir ?? '.',
-      syncHttpTransport,
-      options.range,
-      // A column checked for repeats is read twice — once to check, once to
-      // write — and the service must be asked once, so its answers go to disk.
-      httpUniqSequences(sequenceSpecs).length > 0,
-    ),
+    http:
+      options.http ??
+      new HttpSession(
+        env.seed,
+        options.baseDir ?? '.',
+        syncHttpTransport,
+        options.range,
+        // A column checked for repeats is read twice — once to check, once to
+        // write — and the service must be asked once, so its answers are kept.
+        httpUniqSequences(sequenceSpecs).length > 0,
+      ),
     // A `<data>` inside a `<case>` interpolates by the document's own marker, so
     // a config that set `inject=` to emit `${{…}}` literally still does.
     inject: env.inject,

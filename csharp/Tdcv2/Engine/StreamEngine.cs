@@ -162,7 +162,8 @@ public sealed partial class StreamEngine
         Config config, DataPacks packs, long nowMillis, string? baseDir, bool exactUniq,
         Progress? onProgress,
         IReadOnlyDictionary<string, ExactUniq.Arrangement>? uniqPlan = null,
-        Action<string, ExactUniq.Arrangement>? onUniqPlan = null)
+        Action<string, ExactUniq.Arrangement>? onUniqPlan = null,
+        bool readAgain = false)
     {
         _exactUniq = exactUniq;
         _onProgress = onProgress;
@@ -176,10 +177,10 @@ public sealed partial class StreamEngine
         _count = config.Count;
         _run = new Reads(this);
         _reads = _run;
-        // A column checked for repeats is read twice — once to check, once to write — and the
-        // service must be asked once, so then its answers are kept on disk.
+        // The service must be asked once, so its answers are kept when the columns are read more
+        // than once: checked for repeats and then written, or taken out of one Tdc again.
         _http = new HttpColumn.Session(
-            config.Seed, baseDir ?? ".", HttpUniq.Sequences(config).Count > 0);
+            config.Seed, baseDir ?? ".", readAgain || HttpUniq.Sequences(config).Count > 0);
     }
 
     /// <summary>
@@ -209,9 +210,10 @@ public sealed partial class StreamEngine
     /// </remarks>
     internal static IRowSource Rows(
         Config config, DataPacks packs, long nowMillis, string? baseDir, bool exactUniq,
-        Progress? onProgress = null)
+        Progress? onProgress = null, bool readAgain = false)
     {
-        var engine = new StreamEngine(config, packs, nowMillis, baseDir, exactUniq, onProgress);
+        var engine = new StreamEngine(
+            config, packs, nowMillis, baseDir, exactUniq, onProgress, readAgain: readAgain);
         engine.BuildColumns();
         return new StreamRows(engine);
     }

@@ -80,6 +80,8 @@ public final class TDC {
   private final Path baseDir;
   private final io.github.nickliapin.tdc.engine.Progress onProgress;
   private final java.util.function.Consumer<String> onNote;
+  /** One output and no more: see {@link Options#readOnce}. */
+  private final boolean readOnce;
   private final List<Diagnostic> diagnostics;
 
   /** A materialized cell, roughly: a short string plus its object header and the slot holding it. */
@@ -195,6 +197,7 @@ public final class TDC {
     private String mode;
     private io.github.nickliapin.tdc.engine.Progress onProgress;
     private java.util.function.Consumer<String> onNote;
+    private boolean readOnce;
 
     public Options configFile(Path value) {
       this.configFile = value;
@@ -319,6 +322,17 @@ public final class TDC {
      */
     public Options onNote(java.util.function.Consumer<String> value) {
       this.onNote = value;
+      return this;
+    }
+
+    /**
+     * Only one output will be taken from the object, as the command line takes one.
+     *
+     * <p>The object then does not keep the answers of a web service for the next, and a run that
+     * asks one may be split across threads. Read again all the same, it asks the service again.
+     */
+    public Options readOnce() {
+      this.readOnce = true;
       return this;
     }
 
@@ -448,6 +462,7 @@ public final class TDC {
             : options.configFile != null ? options.configFile.toAbsolutePath().getParent() : null;
     this.onProgress = options.onProgress;
     this.onNote = options.onNote;
+    this.readOnce = options.readOnce;
   }
 
   /** The whole output as one string. For a run too large to hold, see {@link #writeTo}. */
@@ -476,7 +491,9 @@ public final class TDC {
    * pay for the threads; anything else quietly uses one, which is slower and never wrong.
    *
    * <p>Parquet is written by one thread whatever is asked: its output is a single framed file with
-   * a footer, not a concatenation of pieces.
+   * a footer, not a concatenation of pieces. So is a config that calls a web service, whose answers
+   * this object asks for once and keeps; {@code parallel=} on the generator is how many requests may
+   * be out together.
    */
   public void writeFile(Path target, int workers) {
     try {
@@ -540,6 +557,14 @@ public final class TDC {
    */
   private boolean writeSplit(java.io.OutputStream out, int workers) {
     int count = config.count();
+    boolean asksService =
+        !io.github.nickliapin.tdc.generators.HttpColumn.batchesIn(config).isEmpty();
+    // Each worker asks the service for its own rows, and this object would have to ask again for
+    // whatever is read next: other answers than the ones just written, from a service that does
+    // not answer alike twice.
+    if (asksService && !readOnce) {
+      return false;
+    }
     int resolved =
         io.github.nickliapin.tdc.engine.Parallel.resolveWorkers(
             // A config that calls a web service runs ONE worker unless told otherwise: splitting
@@ -547,9 +572,7 @@ public final class TDC {
             // is the place to allow, not the size of this machine.
             workers > 0
                 ? Integer.valueOf(workers)
-                : io.github.nickliapin.tdc.generators.HttpColumn.batchesIn(config).isEmpty()
-                    ? null
-                    : Integer.valueOf(1),
+                : asksService ? Integer.valueOf(1) : null,
             io.github.nickliapin.tdc.engine.Parallel.canSplit(config, packs),
             count);
     if (resolved <= 1) {
@@ -953,10 +976,11 @@ public final class TDC {
       // the engine was NAMED, in which case the refusal is the answer, exactly as it is for the
       // streaming engine below.
       return DiskEngine.rows(
-          config, packs, nowMillis, baseDir, onProgress, forcedEngine(), onNote);
+          config, packs, nowMillis, baseDir, onProgress, forcedEngine(), onNote, !readOnce);
     }
     try {
-      return StreamEngine.rows(config, packs, nowMillis, baseDir, onProgress);
+      return StreamEngine.rows(
+          config, packs, nowMillis, baseDir, false, onProgress, !readOnce);
     } catch (StreamEngine.Unsupported e) {
       if (forcedEngine()) {
         throw e; // named outright, so the refusal is the answer

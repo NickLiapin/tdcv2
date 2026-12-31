@@ -89,7 +89,7 @@ class HttpColumn:
         total: int,
         input_at: Callable[[int], str],
         span: Callable[[], RowSpan | Blocks | None] = lambda: None,
-        kept: AnswerFile | None = None,
+        kept: KeptAnswers | None = None,
     ) -> None:
         # A batch ends where the rows do: nothing past the run is asked for or kept.
         most = max(1, total)
@@ -141,7 +141,7 @@ class HttpColumn:
         done = self._answered.get(k)
         if done is not None:
             return done
-        # Answered once already and kept on disk: read back, never asked again.
+        # Answered once already and kept: read back, never asked again.
         back = self._kept.read(k) if self._kept is not None else None
         if back is not None:
             self._remember(k, back)
@@ -227,21 +227,28 @@ class HttpColumn:
             self._answered.popitem(last=False)
 
 
-class AnswerFile:
-    """A column's answers on disk, for a column read twice.
+_KEPT_IN_MEMORY = 4 * 1024 * 1024
+"""Bytes of a column's answers held in memory before the rest go to a file."""
+
+
+class KeptAnswers:
+    """Every answer of a column, for a column read more than once.
 
     ``uniq="true"`` on an http column reads every answer to check them, then reads them again to
-    write the rows. Memory holds a few batches; the service must be asked once — a second request
-    costs its time and, from a service that does not answer alike twice, would write rows other
-    than the ones checked. So each batch is appended here as it arrives and read back by position.
-    Answers are lines of the reply, so none holds a newline, and one joins them. The file is gone
-    when it is closed or the process ends.
+    write the rows; and a ``TDC`` object may be read any number of times. A column holds only its
+    last few batches, and the service must be asked once — a second request costs its time and,
+    from a service that does not answer alike twice, gives rows other than the ones already checked
+    or handed out. So each batch is kept here as it arrives: the first few megabytes in memory, so
+    that a small run needs no file, and the rest on disk. Answers are lines of the reply, so none
+    holds a newline, and one joins them. The file is gone when it is closed or the process ends.
     """
 
     def __init__(self) -> None:
         self._file = None
         self._end = 0
-        self._where: dict[int, tuple[int, int]] = {}
+        self._held = 0
+        #: The batch itself, or where it lies in the file.
+        self._where: dict[int, bytes | tuple[int, int]] = {}
 
     def has(self, k: int) -> bool:
         return k in self._where
@@ -249,10 +256,14 @@ class AnswerFile:
     def write(self, k: int, values: list[str]) -> None:
         if k in self._where:
             return
+        data = "\n".join(values).encode("utf-8")
+        if self._held + len(data) <= _KEPT_IN_MEMORY:
+            self._where[k] = data
+            self._held += len(data)
+            return
         if self._file is None:
             # Held open for the run and closed with it, so no `with` block can own it.
             self._file = tempfile.TemporaryFile(prefix="tdc-http-")  # noqa: SIM115
-        data = "\n".join(values).encode("utf-8")
         self._file.seek(self._end)
         self._file.write(data)
         self._where[k] = (self._end, len(data))
@@ -260,6 +271,8 @@ class AnswerFile:
 
     def read(self, k: int) -> list[str] | None:
         place = self._where.get(k)
+        if isinstance(place, bytes):
+            return place.decode("utf-8").split("\n")
         if place is None or self._file is None:
             return None
         self._file.seek(place[0])
@@ -362,7 +375,7 @@ class HttpSession:
     def __init__(self, env_seed: str, base_dir: str, keep_answers: bool = False) -> None:
         self._env_seed = env_seed
         self._base_dir = base_dir
-        # Keep every answer on disk, because some column of the run is read twice.
+        # Keep every answer, because the columns of the run are read more than once.
         self._keep_answers = keep_answers
         self._span: RowSpan | Blocks | None = None
         self._columns: dict[tuple[int, str], HttpColumn] = {}
@@ -386,7 +399,7 @@ class HttpSession:
             total,
             input_at,
             lambda: self._span,
-            AnswerFile() if self._keep_answers else None,
+            KeptAnswers() if self._keep_answers else None,
         )
         self._columns[key] = made
         self._gens.append(gen)

@@ -54,7 +54,7 @@ public final class DiskEngine {
       Path baseDir,
       Progress onProgress,
       boolean named) {
-    return rows(config, packs, nowMillis, baseDir, onProgress, named, null);
+    return rows(config, packs, nowMillis, baseDir, onProgress, named, null, false);
   }
 
   /**
@@ -63,6 +63,9 @@ public final class DiskEngine {
    * <p>{@code onNote} hears when a uniq group too tight for the bounded repair goes to the
    * in-memory engine. The engine never prints it: a library has no business writing to a stream
    * its caller did not hand it, so the command line is the one that puts it on stderr.
+   *
+   * <p>{@code readAgain} keeps the answers of a web service, for rows that will be read more than
+   * once.
    */
   public static RowSource rows(
       Config config,
@@ -71,9 +74,10 @@ public final class DiskEngine {
       Path baseDir,
       Progress onProgress,
       boolean named,
-      Consumer<String> onNote) {
+      Consumer<String> onNote,
+      boolean readAgain) {
     try {
-      return StreamEngine.rows(config, packs, nowMillis, baseDir, true, onProgress);
+      return StreamEngine.rows(config, packs, nowMillis, baseDir, true, onProgress, readAgain);
     } catch (StreamEngine.Unsupported | ExactUniq.RepairNeeded e) {
       refuseIfItMust(e, config.count(), named && e instanceof ExactUniq.RepairNeeded);
       // Said, not done in silence: `check` named engine 3 for this config, and the in-memory

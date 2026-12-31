@@ -27,7 +27,7 @@ public static class Engines
     /// </param>
     public static IRowSource Run(
         Config config, DataPacks? packs, long? nowMillis = null, string? baseDir = null,
-        Progress? onProgress = null, Action<string>? onNote = null)
+        Progress? onProgress = null, Action<string>? onNote = null, bool readAgain = false)
     {
         DataPacks resolved = packs ?? DataPacks.Discover();
         long now = nowMillis ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
@@ -51,12 +51,14 @@ public static class Engines
             // unless the engine was NAMED, in which case the refusal is the answer, exactly as it
             // is for the streaming engine below.
             return DiskEngine.Rows(
-                config, resolved, now, baseDir, onProgress, EngineRouter.Forced(config), onNote);
+                config, resolved, now, baseDir, onProgress, EngineRouter.Forced(config), onNote,
+                readAgain);
         }
 
         try
         {
-            return StreamEngine.Rows(config, resolved, now, baseDir, onProgress);
+            return StreamEngine.Rows(
+                config, resolved, now, baseDir, false, onProgress, readAgain);
         }
         catch (StreamEngine.UnsupportedHere) when (!EngineRouter.Forced(config))
         {
