@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import subprocess
+import sys
 import time
 import zipfile
 from pathlib import Path
@@ -40,6 +42,14 @@ def test_the_starter_set_is_english_common_and_one_country() -> None:
     # for data almost no run uses, and it grows without bound.
     assert not carried.has_top_level("ru")
     assert not carried.has_country("france")
+
+
+def test_the_packs_are_bundled_before_the_package_is_installed() -> None:
+    """A wheel is built where neither the package nor its dependencies can be imported."""
+    script = Path(__file__).resolve().parents[1] / "scripts" / "bundle_packs.py"
+    code = f"import runpy; print(runpy.run_path({str(script)!r})['is_ignored_entry']('README.md'))"
+    done = subprocess.run([sys.executable, "-I", "-S", "-c", code], capture_output=True, text=True)
+    assert (done.stdout, done.stderr) == ("True\n", "")
 
 
 def test_a_bundled_pack_loads_without_any_configuration() -> None:

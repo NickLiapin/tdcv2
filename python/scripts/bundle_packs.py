@@ -23,9 +23,9 @@ HERE = Path(__file__).resolve().parent
 SOURCE = HERE.parent.parent / "data" / "packs"
 TARGET = HERE.parent / "src" / "tdcv2" / "packs_data"
 
-# Run as a file, not imported as `tdcv2.packs.source`: the import would load the whole package,
+# Run as a file, not imported as `tdcv2.packs.entry_names`: the import would load the whole package,
 # and with it the ANTLR runtime, which the isolated environment pip builds in does not have.
-is_ignored_entry = runpy.run_path(str(HERE.parent / "src" / "tdcv2" / "packs" / "source.py"))[
+is_ignored_entry = runpy.run_path(str(HERE.parent / "src" / "tdcv2" / "packs" / "entry_names.py"))[
     "is_ignored_entry"
 ]
 
