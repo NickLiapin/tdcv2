@@ -1,6 +1,8 @@
 ---
 address: vietnam.geo.postalCode
-description: Vietnamese postal code (mã bưu chính) — 6 digits. THIS MODELS THE POST-2018 SCHEME, the national postcode set issued by Quyết định 2475/QĐ-BTTTT and in force from 15 June 2018, which replaced the older 6-digit codes wholesale: the digit count did not change but the values did, so a pre-2018 code and a post-2018 code for the same place are usually different numbers and neither converts to the other. Under the current scheme the first two digits are the province, the next three narrow to district and commune, and the last is the delivery unit — Hà Nội is 10xxxx, Hồ Chí Minh 70xxxx, Đà Nẵng 55xxxx, Cần Thơ 90xxxx. The per-province prefix table is a THIRD numbering of Vietnam's provinces, agreeing with neither the administrative code in vietnam.geo.provinceCode nor the plate code in vietnam.vehicle.plate, and it is NOT modelled here — this generator is structural, so the six digits are well-formed but the place they name is not guaranteed to exist. A leading zero is excluded because no province prefix uses one.
+description: Vietnamese postal code (mã bưu chính) — five digits, the national scheme of Quyết định 2475/QĐ-BTTTT in force since 1 January 2018, which replaced the older six-digit codes. The first two digits are the province and are drawn from the ones given out: 10 to 14 Hà Nội, 70 to 74 Hồ Chí Minh, 50 Đà Nẵng, 94 Cần Thơ. Some provinces begin with a zero (01 Quảng Ninh). The last three digits are drawn, so the code need not name a real commune. This numbering agrees neither with the administrative code in vietnam.geo.provinceCode nor with the plate code in vietnam.vehicle.plate.
 generator: tdc
 ---
-<gen type="regex" value="[1-9][0-9]{5}"/>
+<sequence name="province"><gen type="text" value="01,02,03,04,05,06,07,08,10,11,12,13,14,15,16,17,18,20,21,22,23,24,25,26,30,31,32,33,34,35,36,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,59,60,61,62,63,64,65,66,67,70,71,72,73,74,75,76,77,78,80,81,82,83,84,85,86,87,90,91,92,94,95,96,97,98"/></sequence>
+<sequence name="rest"><gen type="regex" value="[0-9]{3}"/></sequence>
+<data>${{province}}${{rest}}</data>

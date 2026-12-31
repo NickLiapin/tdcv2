@@ -252,10 +252,12 @@ of an object`, on the in-memory engine. It prints what the other four print.
   same fault. In the Danish number the seventh digit fits the century now, in the Rwandan one the sixth
   digit is the sex, and a Kazakh number that no check digit fits is drawn again. **These paths give other
   values than before.**
-- **`belarus.docs.personalNumber` and `kyrgyzstan.docs.inn` follow the published structure**
-  ([#178](https://github.com/NickLiapin/tdcv2/issues/178)). The Belarusian number has three digits of
-  serial, `PB`, `BA` or `BI`, and a computed check digit. The Kyrgyz one writes the date as day, month,
-  year.
+- **Numbers of five countries follow the published structure**
+  ([#178](https://github.com/NickLiapin/tdcv2/issues/178)). `belarus.docs.personalNumber` has three digits
+  of serial, `PB`, `BA` or `BI`, and a computed check digit. `kyrgyzstan.docs.inn` writes the date as day,
+  month, year. In `italy.tax.vat` digits 8 to 10 are an office that issues such numbers. The New Zealand
+  packs `docs.ird`, `docs.irdFormatted` and `tax.gst` stay under the highest number Inland Revenue
+  accepts. `vietnam.geo.postalCode` has five digits, as since 2018, and begins with the code of a province.
 - **The national check digits inside an IBAN are computed in twelve more countries**
   ([#177](https://github.com/NickLiapin/tdcv2/issues/177)): Poland, Finland, Croatia, Albania, Tunisia,
   Mauritania, Comoros, East Timor, Cape Verde, Angola, Mozambique and São Tomé and Príncipe. The two

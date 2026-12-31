@@ -1,21 +1,23 @@
 ---
 address: italy.tax.vat
-description: Italian VAT / Partita IVA (IT + 10 digits + Luhn check)
+description: Italian VAT number, the Partita IVA — IT, seven digits of the holder, three digits of the office that issued it (001 to 100, 120, 121, 888 or 999) and a Luhn check digit
 generator: tdc
 locale: it
 ---
-<sequence name="base"><gen type="regex" value="[0-9]{10}"/></sequence>
+<sequence name="holder"><gen type="number" value="1..9999999" length="7" first_zero="true"/></sequence>
+<sequence name="office"><gen type="text" value="001,002,003,004,005,006,007,008,009,010,011,012,013,014,015,016,017,018,019,020,021,022,023,024,025,026,027,028,029,030,031,032,033,034,035,036,037,038,039,040,041,042,043,044,045,046,047,048,049,050,051,052,053,054,055,056,057,058,059,060,061,062,063,064,065,066,067,068,069,070,071,072,073,074,075,076,077,078,079,080,081,082,083,084,085,086,087,088,089,090,091,092,093,094,095,096,097,098,099,100,120,121,888,999"/></sequence>
 <sequence name="vat"><compute>
+  <let name="base"><concat><field name="holder"/><field name="office"/></concat></let>
   <let name="sum">
     <reduce>
-      <over><field name="base"/></over>
+      <over><use name="base"/></over>
       <init><int v="0"/></init>
       <do><add><acc/>
         <choose>
           <when>
             <test><equals>
               <mod><current_index/><int v="2"/></mod>
-              <mod><add><length><field name="base"/></length><int v="1"/></add><int v="2"/></mod>
+              <mod><add><length><use name="base"/></length><int v="1"/></add><int v="2"/></mod>
             </equals></test>
             <then>
               <let name="d"><multiply><current/><int v="2"/></multiply></let>
@@ -32,6 +34,6 @@ locale: it
     </reduce>
   </let>
   <let name="check"><mod><subtract><int v="10"/><mod><use name="sum"/><int v="10"/></mod></subtract><int v="10"/></mod></let>
-  <result><concat><str v="IT"/><field name="base"/><use name="check"/></concat></result>
+  <result><concat><str v="IT"/><use name="base"/><use name="check"/></concat></result>
 </compute></sequence>
 <data>${{vat}}</data>
