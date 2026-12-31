@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.generators;
 
+import io.github.nickliapin.tdc.format.PlainText;
 import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.lib.Numbers;
 import io.github.nickliapin.tdc.prng.Prng;
@@ -47,6 +48,7 @@ public final class HttpGen {
     NETWORK,
     COUNT_MISMATCH,
     TOO_LARGE,
+    NOT_UTF8,
     /** A source that did not echo {@code X-TDC-Offset} — always fatal. */
     OFFSET_IGNORED
   }
@@ -276,7 +278,14 @@ public final class HttpGen {
       }
     }
 
-    List<String> lines = splitLines(new String(raw, java.nio.charset.StandardCharsets.UTF_8), count);
+    String text = PlainText.decodeOrNull(raw);
+    if (text == null) {
+      return fail(new ServiceException(
+              "answered with text that is not UTF-8 — send the reply as UTF-8",
+              FailureKind.NOT_UTF8, src, response.statusCode()),
+          count, onError);
+    }
+    List<String> lines = splitLines(PlainText.of(text), count);
     if (lines.size() != count) {
       return fail(new ServiceException(
               "returned " + lines.size() + " line(s) for a batch of " + count,

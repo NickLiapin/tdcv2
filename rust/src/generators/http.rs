@@ -24,6 +24,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::format::plain_text::plain_text;
 use crate::prng;
 
 use super::http_target::{http_target, HTTP_METHOD};
@@ -81,7 +82,7 @@ pub fn fetch(batch: &Batch) -> Result<Vec<String>, Failed> {
         .map(|lines| lines.join("\n"))
         .unwrap_or_default();
     match post(batch, &body) {
-        Ok((text, echoed)) => {
+        Ok((reply, echoed)) => {
             // A source cut into batches: the service has to show it read the
             // offset, or the second batch would be the first one again. A
             // transform needs no echo — each answer comes from its own input.
@@ -102,7 +103,14 @@ pub fn fetch(batch: &Batch) -> Result<Vec<String>, Failed> {
                     });
                 }
             }
-            let lines = split_lines(&text, count);
+            let Ok(text) = String::from_utf8(reply) else {
+                return failed(
+                    "answered with text that is not UTF-8 — send the reply as UTF-8",
+                    count,
+                    batch.on_error,
+                );
+            };
+            let lines = split_lines(&plain_text(text), count);
             if lines.len() != count {
                 return failed(
                     &format!("returned {} line(s) for a batch of {count}", lines.len()),
@@ -273,7 +281,7 @@ fn curl_command(batch: &Batch, body: &str, now_seconds: u64) -> std::process::Co
 /// The body goes on stdin rather than as an argument: an input column is the
 /// whole run, and a command line has a length limit that a million names would
 /// pass long before anything else went wrong.
-fn post(batch: &Batch, body: &str) -> Result<(String, Option<String>), Failure> {
+fn post(batch: &Batch, body: &str) -> Result<(Vec<u8>, Option<String>), Failure> {
     use std::io::Write;
 
     let timeout_ms = batch.timeout_ms;
@@ -347,14 +355,14 @@ fn post(batch: &Batch, body: &str) -> Result<(String, Option<String>), Failure> 
     }
 
     // The status and the echoed offset were appended after a newline by `--write-out`.
-    let whole = String::from_utf8_lossy(&reply).into_owned();
-    let Some(split) = whole.rfind('\n') else {
+    let Some(split) = reply.iter().rposition(|&b| b == b'\n') else {
         return Err(Failure::Said("returned nothing".to_string()));
     };
-    let mut tail = whole[split + 1..].split_whitespace();
+    let last = String::from_utf8_lossy(&reply[split + 1..]).into_owned();
+    let mut tail = last.split_whitespace();
     let status: i32 = tail.next().and_then(|s| s.parse().ok()).unwrap_or(0);
     let echoed = tail.next().map(str::to_string);
-    let text = whole[..split].to_string();
+    reply.truncate(split);
 
     if status == 429 {
         return Err(Failure::RateLimited);
@@ -362,7 +370,7 @@ fn post(batch: &Batch, body: &str) -> Result<(String, Option<String>), Failure> 
     if !(200..300).contains(&status) {
         return Err(Failure::Said(format!("returned {status}")));
     }
-    Ok((text, echoed))
+    Ok((reply, echoed))
 }
 
 /// The value sent as `X-TDC-Seed`: eight hex digits from the run's seed and the

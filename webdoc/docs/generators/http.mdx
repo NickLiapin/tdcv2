@@ -111,8 +111,9 @@ The engine speaks one small protocol and expects nothing else back:
 - **`X-TDC-Timestamp`** and **`X-TDC-Signature`** travel only when the config carries
   [`secret`](#proving-the-request-came-from-tdc).
 - The **response** must be exactly **`N` lines**, in the same order — line _i_ answers
-  input line _i_. Plain text. An empty line is an empty value, also at the end; one line break
-  after the last value is allowed.
+  input line _i_. Plain text in **UTF-8**. An empty line is an empty value, also at the end; one
+  line break after the last value is allowed. A byte order mark at the start of the reply and the
+  carriage return of a CRLF line end are not part of the values.
 - **A source sends `X-TDC-Offset` back** in its response, with the value it received. A
   source decides each value from its row, so it has to know which rows it is answering — one
   that ignores the offset answers every batch with rows 0, 1, 2… again. The echo is how TDC
@@ -391,6 +392,8 @@ The service is outside TDC's control, so failures are handled, not hidden:
   rather than hanging the run.
 - A service that **floods** — answering with far more than one value per line — is cut
   off at 64 MB per batch with an error instead of being read into memory to the end.
+- A reply in **another encoding** fails the batch: `answered with text that is not UTF-8`. Read
+  as UTF-8 anyway, it would lose every letter outside ASCII.
 - A **source that does not send `X-TDC-Offset` back** stops a run of more than one batch, at
   its first answer and even under `empty`: `answered the batch at row 0 without echoing
   X-TDC-Offset`. Every batch after the first would otherwise repeat the first.

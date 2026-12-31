@@ -59,8 +59,9 @@ function readBody(req) {
 }
 
 function sendLines(res, lines, offset) {
-  const body = lines.join('\n');
-  const headers = { 'Content-Type': 'text/plain', 'Content-Length': Buffer.byteLength(body) };
+  const text = (opts.byteOrderMark ? '\uFEFF' : '') + lines.join(opts.lineBreak ?? '\n');
+  const body = Buffer.from(text, opts.encoding ?? 'utf8');
+  const headers = { 'Content-Type': 'text/plain', 'Content-Length': body.length };
   if (echoOffset) headers['X-TDC-Offset'] = String(offset);
   res.writeHead(200, headers);
   res.end(body);

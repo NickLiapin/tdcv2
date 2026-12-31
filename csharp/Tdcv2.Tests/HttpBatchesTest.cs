@@ -102,10 +102,10 @@ public class HttpBatchesTest
                 lines.AddRange(inputs.Select(line => "H" + line));
                 echo = _name == "upper";
             }
-            else if (_name is "echo" or "echo-nl")
+            else if (_name is "echo" or "echo-nl" or "echo-windows")
             {
                 lines.AddRange(inputs);
-                if (_name == "echo-nl")
+                if (_name != "echo")
                 {
                     lines.Add(""); // a last line of nothing is a line break after the one before it
                 }
@@ -135,7 +135,14 @@ public class HttpBatchesTest
                 lines.AddRange(Enumerable.Range(0, count).Select(i => "r" + (offset + i)));
             }
 
-            byte[] payload = Encoding.UTF8.GetBytes(string.Join("\n", lines));
+            byte[] payload = _name switch
+            {
+                "echo-windows" => Encoding.UTF8.GetBytes("\uFEFF" + string.Join("\r\n", lines)),
+                // The bytes C4 C0 on every line.
+                "not-utf8" => Encoding.Latin1.GetBytes(
+                    string.Join("\n", lines.Select(_ => "\u00C4\u00C0"))),
+                _ => Encoding.UTF8.GetBytes(string.Join("\n", lines)),
+            };
             context.Response.StatusCode = status;
             context.Response.ContentType = "text/plain";
             if (echo)
@@ -157,8 +164,8 @@ public class HttpBatchesTest
         Assert.Equal(
             new[]
             {
-                "echo", "echo-nl", "fail-second", "row", "row-no-echo", "row-repeat", "upper",
-                "upper-no-echo",
+                "echo", "echo-nl", "echo-windows", "fail-second", "not-utf8", "row", "row-no-echo",
+                "row-repeat", "upper", "upper-no-echo",
             },
             Fixture().GetProperty("services").EnumerateObject().Select(p => p.Name)
                 .OrderBy(n => n, StringComparer.Ordinal).ToArray());

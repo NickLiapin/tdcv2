@@ -330,6 +330,13 @@ of an object`, on the in-memory engine. It prints what the other four print.
 - **`.5` and `5.` are numbers for a running total and a statistic**, in `base=` and in the cells they
   read. `base="abc"` is refused by `check` (`TDC090`); before, it stopped the run.
 - **`round(0.49999999999999994)` is `0`**, not `1`.
+- **An `http` reply was read differently in the five languages when it was not plain UTF-8**
+  ([#140](https://github.com/NickLiapin/tdcv2/issues/140)).
+  - A reply in another encoding, such as Windows-1251, stopped Python with a decoding error even
+    under `on_error="empty"`, and printed `�` for every letter in the other four. It is a failed
+    batch now, `answered with text that is not UTF-8`, and follows `on_error=`.
+  - A byte order mark at the start of a reply stayed in the first value, except in TypeScript.
+  - A reply with CRLF line ends left a carriage return at the end of every value.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

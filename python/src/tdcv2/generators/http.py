@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from enum import Enum
 
 from ..lib import numbers
+from ..lib.text import plain_text
 from .http_target import HTTP_METHOD, http_target
 
 DEFAULT_TIMEOUT_MS = 30_000
@@ -49,6 +50,8 @@ class FailureKind(Enum):
     COUNT_MISMATCH = "count-mismatch"
     """2xx, but not exactly ``count`` lines back."""
     TOO_LARGE = "too-large"
+    NOT_UTF8 = "not-utf8"
+    """2xx, but the body is in another encoding."""
     OFFSET_IGNORED = "offset-ignored"
     """A source that did not echo ``X-TDC-Offset`` — always fatal."""
 
@@ -233,7 +236,6 @@ def fetch(request: Request) -> list[str]:
                         status,
                     ),
                 )
-            text = raw.decode("utf-8")
             echoed = response.headers.get("X-TDC-Offset")
     except urllib.error.HTTPError as e:
         status = e.code
@@ -285,7 +287,19 @@ def fetch(request: Request) -> list[str]:
                 status,
             )
 
-    lines = _split_lines(text, request.count)
+    try:
+        reply = plain_text(raw.decode("utf-8"))
+    except UnicodeDecodeError:
+        return _fail(
+            request,
+            ServiceError(
+                "answered with text that is not UTF-8 — send the reply as UTF-8",
+                FailureKind.NOT_UTF8,
+                request.src,
+                status,
+            ),
+        )
+    lines = _split_lines(reply, request.count)
     if len(lines) != request.count:
         return _fail(
             request,
@@ -334,13 +348,13 @@ def _fail(request: Request, error: ServiceError) -> list[str]:
     raise error
 
 
-def _split_lines(text: str, count: int) -> list[str]:
+def _split_lines(reply: str, count: int) -> list[str]:
     """The reply as value lines.
 
     A line break after the last value is allowed and is not a value of its own — unless the count
     says it is: ``a\\nb\\n`` answers a batch of three whose last value is empty.
     """
-    lines = text.split("\n")
+    lines = reply.split("\n")
     if len(lines) != count and lines[-1] == "":
         lines.pop()
     return lines

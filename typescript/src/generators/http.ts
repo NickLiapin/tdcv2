@@ -13,8 +13,10 @@
  * than a billion, and keeps any one reply small enough to hold.
  */
 
+import { isUtf8 } from 'node:buffer';
 import { createHmac } from 'node:crypto';
 
+import { plainText } from '../lib/plain-text.js';
 import { cyrb128 } from '../prng/prng.js';
 
 import { HTTP_METHOD, httpTarget } from './http-target.js';
@@ -33,6 +35,7 @@ export type HttpFailureKind =
   | 'network' // connection refused / DNS / socket error
   | 'count-mismatch' // 2xx, but not exactly `count` lines back
   | 'too-large' // 2xx, but the body outgrew MAX_RESPONSE_BYTES
+  | 'not-utf8' // 2xx, but the body is in another encoding
   | 'offset-ignored'; // a source that did not echo X-TDC-Offset — always fatal
 
 /**
@@ -287,7 +290,18 @@ export function interpretHttpResult(opts: HttpFetchOptions, raw: RawResult): str
     }
   }
 
-  const lines = splitLines(raw.text, count);
+  if (!isUtf8(raw.body)) {
+    return fail(
+      opts,
+      new HttpServiceError(
+        'answered with text that is not UTF-8 — send the reply as UTF-8',
+        'not-utf8',
+        src,
+        raw.status,
+      ),
+    );
+  }
+  const lines = splitLines(plainText(Buffer.from(raw.body).toString('utf8')), count);
   if (lines.length !== count) {
     return fail(
       opts,

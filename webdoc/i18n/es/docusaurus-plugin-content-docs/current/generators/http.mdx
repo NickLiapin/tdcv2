@@ -112,8 +112,10 @@ El motor habla un protocolo pequeño y no espera nada más de vuelta:
 - **`X-TDC-Timestamp`** y **`X-TDC-Signature`** viajan solo cuando la configuración lleva
   [`secret`](#probar-que-la-petición-viene-de-tdc).
 - La **respuesta** debe ser exactamente **`N` líneas**, en el mismo orden — la línea _i_
-  responde a la entrada _i_. Texto plano. Una línea vacía es un valor vacío, también al final; se
-  admite un salto de línea después del último valor.
+  responde a la entrada _i_. Texto plano en **UTF-8**. Una línea vacía es un valor vacío, también
+  al final; se admite un salto de línea después del último valor. La marca de orden de bytes (BOM)
+  al principio de la respuesta y el retorno de carro de un salto de línea CRLF no forman parte de
+  los valores.
 - **Una fuente devuelve `X-TDC-Offset`** en su respuesta, con el valor que recibió. Una
   fuente decide cada valor por su fila, así que tiene que saber a qué filas responde; una
   que ignora el desplazamiento responde cada lote con las filas 0, 1, 2… otra vez. El eco
@@ -394,6 +396,8 @@ El servicio está fuera del control de TDC, así que los fallos se manejan, no s
   vez de colgar la corrida.
 - Un servicio que **inunda** — respondiendo mucho más que un valor por línea — se corta
   a los 64 MB por lote con un error, en vez de leerse en memoria hasta el final.
+- Una respuesta **en otra codificación** hace fallar el lote: `answered with text that is not
+  UTF-8`. Leída de todos modos como UTF-8, perdería todas las letras fuera de ASCII.
 - Una **fuente que no devuelve `X-TDC-Offset`** detiene una corrida de más de un lote en la
   primera respuesta, incluso con `empty`: `answered the batch at row 0 without echoing
   X-TDC-Offset`. Si no, cada lote después del primero repetiría el primero.

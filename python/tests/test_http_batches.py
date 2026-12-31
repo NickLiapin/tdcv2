@@ -35,9 +35,9 @@ def _answer(service: str, served: int, offset: int, inputs: list[str], count: in
         return 500, [], True
     if service in ("upper", "upper-no-echo"):
         return 200, [f"H{line}" for line in inputs], service == "upper"
-    if service in ("echo", "echo-nl"):
+    if service in ("echo", "echo-nl", "echo-windows"):
         # A last line of nothing is a line break after the one before it.
-        return 200, [*inputs, ""] if service == "echo-nl" else inputs, True
+        return 200, inputs if service == "echo" else [*inputs, ""], True
     if service == "row-repeat":
         return 200, [f"r{1 if offset + i == 3 else offset + i}" for i in range(count)], True
     if service == "fresh":
@@ -49,6 +49,14 @@ def _answer(service: str, served: int, offset: int, inputs: list[str], count: in
         return 200, [f"r{i}" for i in range(count)], False
     # row, and fail-second's first answer
     return 200, [f"r{offset + i}" for i in range(count)], True
+
+
+def _payload(service: str, lines: list[str]) -> bytes:
+    if service == "echo-windows":
+        return ("\ufeff" + "\r\n".join(lines)).encode("utf-8")
+    if service == "not-utf8":
+        return b"\n".join(b"\xc4\xc0" for _ in lines)
+    return "\n".join(lines).encode("utf-8")
 
 
 class _Service:
@@ -83,7 +91,7 @@ class _Service:
                     )
                     served = len(outer.seen)
                 status, lines, echo = _answer(name, served, offset, inputs, count)
-                payload = "\n".join(lines).encode("utf-8")
+                payload = _payload(name, lines)
                 self.send_response(status)
                 self.send_header("Content-Type", "text/plain")
                 self.send_header("Content-Length", str(len(payload)))
@@ -116,7 +124,9 @@ def test_every_service_the_fixture_names_is_run_here():
         "upper-no-echo",
         "echo",
         "echo-nl",
+        "echo-windows",
         "fail-second",
+        "not-utf8",
         "row-repeat",
     }
 

@@ -102,9 +102,9 @@ class HttpBatchesTest {
           lines.add("H" + line);
         }
         echo = "upper".equals(name);
-      } else if ("echo".equals(name) || "echo-nl".equals(name)) {
+      } else if (name.startsWith("echo")) {
         lines.addAll(inputs);
-        if ("echo-nl".equals(name)) {
+        if (!"echo".equals(name)) {
           lines.add(""); // a last line of nothing is a line break after the one before it
         }
       } else if ("row-repeat".equals(name)) {
@@ -130,7 +130,7 @@ class HttpBatchesTest {
           lines.add("r" + (offset + i));
         }
       }
-      byte[] payload = String.join("\n", lines).getBytes(StandardCharsets.UTF_8);
+      byte[] payload = payload(name, lines);
       exchange.getResponseHeaders().set("Content-Type", "text/plain");
       if (echo) {
         exchange.getResponseHeaders().set("X-TDC-Offset", String.valueOf(offset));
@@ -139,6 +139,19 @@ class HttpBatchesTest {
       try (OutputStream out = exchange.getResponseBody()) {
         out.write(payload);
       }
+    }
+
+    private static byte[] payload(String name, List<String> lines) {
+      if ("not-utf8".equals(name)) {
+        // The two letters below are the bytes C4 C0 in this encoding.
+        return String.join("\n", Collections.nCopies(lines.size(), "\u00C4\u00C0"))
+            .getBytes(StandardCharsets.ISO_8859_1);
+      }
+      String text =
+          "echo-windows".equals(name)
+              ? "\uFEFF" + String.join("\r\n", lines)
+              : String.join("\n", lines);
+      return text.getBytes(StandardCharsets.UTF_8);
     }
 
     @Override
@@ -156,7 +169,9 @@ class HttpBatchesTest {
             List.of(
                 "echo",
                 "echo-nl",
+                "echo-windows",
                 "fail-second",
+                "not-utf8",
                 "row",
                 "row-no-echo",
                 "row-repeat",

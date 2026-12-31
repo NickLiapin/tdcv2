@@ -9,7 +9,9 @@
     "fail-second": "Answers the first request it receives like row; every later request gets a 500.",
     "row-repeat": "Like row, except that the line for absolute row 3 is answered with \"r1\" — a repeat of row 1. Echoes X-TDC-Offset.",
     "echo": "A transform that answers each input line with itself: N lines joined with line breaks, none after the last. Echoes X-TDC-Offset.",
-    "echo-nl": "Like echo, with a line break after the last line too."
+    "echo-nl": "Like echo, with a line break after the last line too.",
+    "echo-windows": "Like echo, with a UTF-8 byte order mark in front of the reply and a CRLF after every line, the last one included.",
+    "not-utf8": "A transform that answers each input line with the two bytes C4 C0, which are not UTF-8 (two letters in Windows-1251). Echoes X-TDC-Offset."
   },
   "cases": [
     {
@@ -468,6 +470,54 @@
         }
       ],
       "output": "a=Ha\nb=Hb\nc=Hc\n"
+    },
+    {
+      "name": "a byte order mark and CRLF line ends are not part of the values",
+      "service": "echo-windows",
+      "note": "The mark stayed in the first value of each batch, and the carriage return in every value.",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"V\"><gen type=\"text\" value=\"a,b,,\" order=\"sequential\"/></sequence><sequence name=\"Out\"><gen type=\"http\" src=\"{{SRC}}\" in=\"V\" batch=\"3\"/></sequence></env><block><line><data>[${{Out}}]</data></line></block></tdc>",
+      "output": "[a]\n[b]\n[]\n[]\n",
+      "requests": [
+        {
+          "count": 3,
+          "offset": 0,
+          "total": 4,
+          "input": 3
+        },
+        {
+          "count": 1,
+          "offset": 3,
+          "total": 4,
+          "input": 1
+        }
+      ]
+    },
+    {
+      "name": "a reply that is not UTF-8 stops the run",
+      "service": "not-utf8",
+      "note": "Decoded anyway, every letter outside ASCII is lost.",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"V\"><gen type=\"text\" value=\"a,b,,\" order=\"sequential\"/></sequence><sequence name=\"Out\"><gen type=\"http\" src=\"{{SRC}}\" in=\"V\" batch=\"3\"/></sequence></env><block><line><data>[${{Out}}]</data></line></block></tdc>",
+      "error": "http service for sequence \"Out\" at {{SRC}} (rows 0–2) answered with text that is not UTF-8 — send the reply as UTF-8"
+    },
+    {
+      "name": "on_error=\"empty\" blanks a batch whose reply is not UTF-8",
+      "service": "not-utf8",
+      "config": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"V\"><gen type=\"text\" value=\"a,b,,\" order=\"sequential\"/></sequence><sequence name=\"Out\"><gen type=\"http\" src=\"{{SRC}}\" in=\"V\" batch=\"3\" on_error=\"empty\"/></sequence></env><block><line><data>[${{Out}}]</data></line></block></tdc>",
+      "output": "[]\n[]\n[]\n[]\n",
+      "requests": [
+        {
+          "count": 3,
+          "offset": 0,
+          "total": 4,
+          "input": 3
+        },
+        {
+          "count": 1,
+          "offset": 3,
+          "total": 4,
+          "input": 1
+        }
+      ]
     }
   ]
 }

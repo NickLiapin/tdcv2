@@ -63,6 +63,12 @@ export interface ServiceOptions {
   readonly latencyMs?: number;
   /** `ok`: end the reply with a line break after its last line. Default false. */
   readonly finalNewline?: boolean;
+  /** What stands between the lines of a reply. Default `\n`. */
+  readonly lineBreak?: '\n' | '\r\n';
+  /** Start the reply with a byte order mark. Default false. */
+  readonly byteOrderMark?: boolean;
+  /** The encoding of the reply. Default UTF-8, the one the contract asks for. */
+  readonly encoding?: 'utf8' | 'latin1';
   /** `ok`: drop this many lines from the reply, to force a count mismatch. */
   readonly dropLines?: number;
   /**

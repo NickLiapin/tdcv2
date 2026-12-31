@@ -51,8 +51,8 @@ export type RawResult =
       readonly status: number;
       /** Response headers, names in lower case. */
       readonly headers: Readonly<Record<string, string>>;
-      /** The body for a 2xx reply; '' otherwise. */
-      readonly text: string;
+      /** The body for a 2xx reply; nothing otherwise. Which encoding it is in, `http.ts` decides. */
+      readonly body: Uint8Array;
     }
   | {
       readonly ok: false;
@@ -99,7 +99,7 @@ parentPort.on('message', async (req) => {
   if (response.status < 200 || response.status >= 300) {
     clearTimeout(timer);
     try { await response.body?.cancel(); } catch {}
-    settle(req.id, { ok: true, status: response.status, headers, text: '' });
+    settle(req.id, { ok: true, status: response.status, headers, body: new Uint8Array(0) });
     return;
   }
   // The timer stays armed through the body: a service that answers its headers
@@ -107,9 +107,9 @@ parentPort.on('message', async (req) => {
   try {
     const reader = response.body ? response.body.getReader() : undefined;
     if (!reader) {
-      const text = await response.text();
+      const body = new Uint8Array(await response.arrayBuffer());
       clearTimeout(timer);
-      settle(req.id, { ok: true, status: response.status, headers, text });
+      settle(req.id, { ok: true, status: response.status, headers, body });
       return;
     }
     const chunks = [];
@@ -130,7 +130,7 @@ parentPort.on('message', async (req) => {
     const joined = new Uint8Array(received);
     let at = 0;
     for (const chunk of chunks) { joined.set(chunk, at); at += chunk.length; }
-    settle(req.id, { ok: true, status: response.status, headers, text: new TextDecoder().decode(joined) });
+    settle(req.id, { ok: true, status: response.status, headers, body: joined });
   } catch (err) {
     clearTimeout(timer);
     const aborted = err && err.name === 'AbortError';

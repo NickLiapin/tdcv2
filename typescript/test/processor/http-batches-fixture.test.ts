@@ -47,6 +47,13 @@ const SERVICES: Record<string, ServiceOptions> = {
   'upper-no-echo': { echoOffset: false, transform: (line) => `H${line}` },
   echo: { transform: (line) => line },
   'echo-nl': { finalNewline: true, transform: (line) => line },
+  'echo-windows': {
+    byteOrderMark: true,
+    lineBreak: '\r\n',
+    finalNewline: true,
+    transform: (line) => line,
+  },
+  'not-utf8': { encoding: 'latin1', transform: () => '\u00c4\u00c0' },
   'row-repeat': { transform: (_line, _i, row) => (row === 3 ? 'r1' : `r${String(row)}`) },
   'fail-second': {
     mode: 'error-after',

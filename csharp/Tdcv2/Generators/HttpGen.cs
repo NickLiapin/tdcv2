@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
+using Tdcv2.Format;
 
 namespace Tdcv2.Generators;
 
@@ -44,6 +45,7 @@ public static class HttpGen
         Network,
         CountMismatch,
         TooLarge,
+        NotUtf8,
 
         /// <summary>A source that did not echo <c>X-TDC-Offset</c> — always fatal.</summary>
         OffsetIgnored,
@@ -244,7 +246,6 @@ public static class HttpGen
                         FailureKind.TooLarge, src, status),
                     count, onError);
             }
-            string text = Encoding.UTF8.GetString(raw);
             if (status == 429)
             {
                 // The one failure on_error cannot soften. "Slow down" and "give me the whole
@@ -282,7 +283,15 @@ public static class HttpGen
                 }
             }
 
-            IReadOnlyList<string> lines = SplitLines(text, count);
+            if (!PlainText.TryDecode(raw, out string text))
+            {
+                return Fail(
+                    new ServiceException(
+                        "answered with text that is not UTF-8 — send the reply as UTF-8",
+                        FailureKind.NotUtf8, src, status),
+                    count, onError);
+            }
+            IReadOnlyList<string> lines = SplitLines(PlainText.Of(text), count);
             if (lines.Count != count)
             {
                 return Fail(

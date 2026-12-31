@@ -53,7 +53,7 @@ fn answer(
         ),
         "echo" => (200, inputs.to_vec(), true),
         // A last line of nothing is a line break after the one before it.
-        "echo-nl" => (200, [inputs, &[String::new()]].concat(), true),
+        "echo-nl" | "echo-windows" => (200, [inputs, &[String::new()]].concat(), true),
         "row-no-echo" => (200, (0..count).map(|i| format!("r{i}")).collect(), false),
         // Never the same answer twice: a batch asked for again shows in the data.
         "fresh" => (
@@ -155,7 +155,11 @@ fn handle(
         seen.len()
     };
     let (status, lines, echo) = answer(name, served, offset, &inputs, count);
-    let payload = lines.join("\n");
+    let payload = match name {
+        "echo-windows" => format!("\u{feff}{}", lines.join("\r\n")).into_bytes(),
+        "not-utf8" => vec![[0xc4, 0xc0]; lines.len()].join(&b'\n'),
+        _ => lines.join("\n").into_bytes(),
+    };
     let mut reply = format!(
         "HTTP/1.1 {status} {}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n",
         if status == 200 { "OK" } else { "Error" },
@@ -165,8 +169,7 @@ fn handle(
         reply.push_str(&format!("X-TDC-Offset: {offset}\r\n"));
     }
     reply.push_str("\r\n");
-    reply.push_str(&payload);
-    let _ = stream.write_all(reply.as_bytes());
+    let _ = stream.write_all(&[reply.as_bytes(), &payload].concat());
 }
 
 fn start(name: &str) -> Service {
@@ -210,7 +213,9 @@ fn every_shared_http_case() {
         [
             "echo",
             "echo-nl",
+            "echo-windows",
             "fail-second",
+            "not-utf8",
             "row",
             "row-no-echo",
             "row-repeat",
