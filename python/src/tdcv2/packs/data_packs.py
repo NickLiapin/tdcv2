@@ -8,6 +8,7 @@ name file contains precisely as many Jameses as the census says, not approximate
 
 from __future__ import annotations
 
+from collections.abc import KeysView
 from pathlib import Path
 
 from ..date import locales as date_locales
@@ -79,7 +80,7 @@ class DataPacks:
         self._resolved: dict[tuple[str, str], str] = {}
         self._entries: dict[str, Entry | None] = {}
         self._reach = PackReach(self)
-        self._addresses: frozenset[str] | None = None
+        self._addresses: dict[str, None] | None = None
         #: Folders searched by ``src="@data/…"``, and by a relative ``src=`` the config's own
         #: folder does not hold. Highest priority last, as the layers are.
         self.data_roots: list[Path] = list(data_roots or [])
@@ -261,17 +262,18 @@ class DataPacks:
         """
         return [problem for layer in self._layers for problem in layer.problems]
 
-    def addresses(self) -> frozenset[str]:
-        """Every address these packs can answer to.
+    def addresses(self) -> KeysView[str]:
+        """Every address these packs can answer to, in the order of the alphabet.
 
         The quick API needs the whole list rather than a yes-or-no about one address: to say "did
-        you mean" it has to compare what was typed against all of them.
+        you mean" it has to compare what was typed against all of them. The first of the nearest
+        is what it says, so the order is part of the answer: out of a set it changed every run.
         """
         if self._addresses is None:
-            self._addresses = frozenset(
-                address for layer in self._layers for address in layer.addresses()
+            self._addresses = dict.fromkeys(
+                sorted({address for layer in self._layers for address in layer.addresses()})
             )
-        return self._addresses
+        return self._addresses.keys()
 
     def parameter_names(self, dotted_path: str, locale: str) -> list[str] | None:
         """The parameters a pack accepts, in the order it declares them, or ``None`` when nothing is

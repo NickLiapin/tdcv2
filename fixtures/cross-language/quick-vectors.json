@@ -4015,6 +4015,14 @@
       "message": "unknown address \"usa.docs.sn\" (locale \"en\"). Did you mean \"usa.docs.ssn\"?"
     },
     {
+      "name": "of-two-equally-near-the-first-in-the-alphabet",
+      "seed": "e",
+      "locale": "en",
+      "address": "common.internet.ipv5",
+      "verbatim": true,
+      "message": "unknown address \"common.internet.ipv5\" (locale \"en\"). Did you mean \"common.internet.ipv4\"?"
+    },
+    {
       "name": "the-nearest-address-may-be-the-qualified-one",
       "seed": "e",
       "locale": "en",

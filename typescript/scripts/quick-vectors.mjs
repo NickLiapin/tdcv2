@@ -160,6 +160,14 @@ const DIAGNOSTICS = [
     verbatim: true,
   },
   {
+    // `ipv4` and `ipv6` are equally near. The first in the alphabet is the answer, in every run.
+    name: 'of-two-equally-near-the-first-in-the-alphabet',
+    seed: 'e',
+    locale: 'en',
+    address: 'common.internet.ipv5',
+    verbatim: true,
+  },
+  {
     // The near miss is found against the LOCALE-QUALIFIED form too: what was typed has no locale
     // and what is proposed does.
     name: 'the-nearest-address-may-be-the-qualified-one',

@@ -138,7 +138,7 @@ function reach(): Reach {
     const roots = [bundledPacksDir(), ...config.dataPaths].filter(
       (p): p is string => p !== undefined,
     );
-    return { known: [...scanPacks(roots).registry.keys()], locale: config.locale ?? 'en' };
+    return { known: [...scanPacks(roots).registry.keys()].sort(), locale: config.locale ?? 'en' };
   } catch {
     return { known: [], locale: 'en' };
   }

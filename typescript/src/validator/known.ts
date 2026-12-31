@@ -108,10 +108,13 @@ export function localesHavingPath(
  * paths", which is what a reader who wrote `usa.geo.province` sees — while
  * `usa.geo.city`, absent from that list, works. The list was not a list of
  * known paths at all; it was a list of paths every locale happens to ship.
+ *
+ * Addresses come in the order of the alphabet: a suggestion is the first of the nearest, and the
+ * order the packs were found in is the file system's.
  */
 export function candidateTemplatePaths(packAddresses: readonly string[]): readonly string[] {
   const out = new Set<string>(KNOWN_TEMPLATE_PATHS);
-  for (const address of packAddresses) {
+  for (const address of [...packAddresses].sort()) {
     out.add(address);
     const dot = address.indexOf('.');
     if (dot > 0) out.add(address.slice(dot + 1));

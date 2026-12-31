@@ -414,13 +414,15 @@ public sealed class DataPacks
             ? ParamWidth.ParameterWidths(body)
             : new Dictionary<string, int>(StringComparer.Ordinal);
 
-    /// <summary>Every address these packs can answer to, in no particular order.</summary>
+    /// <summary>Every address these packs can answer to, in the order of the alphabet.</summary>
     /// <remarks>
     /// The quick API needs the whole list rather than a yes-or-no about one address: to say "did
-    /// you mean" it has to compare what was typed against all of them.
+    /// you mean" it has to compare what was typed against all of them. The first of the nearest is
+    /// what it says, so the order is part of the answer.
     /// </remarks>
     public IReadOnlyCollection<string> AddressList() => _addresses ??=
-        _layers.SelectMany(layer => layer.Addresses()).ToHashSet(StringComparer.Ordinal);
+        new SortedSet<string>(
+            _layers.SelectMany(layer => layer.Addresses()), StringComparer.Ordinal);
 
     private IReadOnlyCollection<string>? _addresses;
 

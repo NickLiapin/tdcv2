@@ -559,7 +559,7 @@ public final class Validator {
    */
   private static List<String> candidateTemplatePaths(java.util.Set<String> addresses) {
     java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>(TemplatePaths.CANONICAL);
-    for (String address : new java.util.TreeSet<>(addresses)) {
+    for (String address : addresses) {
       out.add(address);
       int dot = address.indexOf('.');
       if (dot > 0) {

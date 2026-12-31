@@ -5,13 +5,14 @@ import io.github.nickliapin.tdc.errors.Diagnostic;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Collectors;
 
 /**
  * Reads data packs off disk.
@@ -487,18 +488,20 @@ public final class DataPacks {
   }
 
   /**
-   * Every address these packs can answer to, in no particular order.
+   * Every address these packs can answer to, in the order of the alphabet.
    *
    * <p>The quick API needs the whole list rather than a yes-or-no about one address: to say "did you
-   * mean" it has to compare what was typed against all of them.
+   * mean" it has to compare what was typed against all of them. The first of the nearest is what it
+   * says, so the order is part of the answer: an unmodifiable set changes it from run to run.
    */
   public Set<String> addressList() {
     Set<String> known = addresses;
     if (known == null) {
-      known =
-          layers.stream()
-              .flatMap(layer -> layer.addresses().stream())
-              .collect(Collectors.toUnmodifiableSet());
+      Set<String> sorted = new TreeSet<>();
+      for (PackLayer layer : layers) {
+        sorted.addAll(layer.addresses());
+      }
+      known = Collections.unmodifiableSet(sorted);
       addresses = known;
     }
     return known;
