@@ -56,7 +56,8 @@ jobs:
   python:
     name: Python
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # The suite takes 14 minutes here on a fast runner and more than 25 on a slow one.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       # The parser is ANTLR output, generated rather than committed, and the generator runs
