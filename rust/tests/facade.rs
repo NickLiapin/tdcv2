@@ -128,6 +128,24 @@ fn the_seed_says_whether_the_run_is_reproducible() {
     .expect("the config is valid");
     assert_eq!(replayed.text(), first.text());
     assert!(!replayed.seed().generated);
+
+    // An empty one names nothing, from the config or from the option.
+    let empty = UNSEEDED.replace("count=", "seed=\"\" count=");
+    let given = |config: &str, seed: Option<&str>| {
+        Tdc::new(Options {
+            config_string: Some(config.to_string()),
+            seed: seed.map(str::to_string),
+            ..Options::default()
+        })
+        .expect("the config is valid")
+    };
+    for run in [given(&empty, None), given(UNSEEDED, Some(""))] {
+        assert!(run.seed().generated);
+        assert!(!run.seed().value.is_empty());
+        let codes: Vec<&str> = run.diagnostics().iter().map(|d| d.code.as_str()).collect();
+        assert_eq!(codes, ["TDC309"]);
+    }
+    assert!(given(&empty, Some("7")).diagnostics().is_empty());
 }
 
 #[test]

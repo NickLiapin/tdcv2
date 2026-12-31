@@ -97,6 +97,25 @@ public class TdcTest
         Assert.NotEqual("", unseeded.SeedInfo.Value);
     }
 
+    [Fact]
+    public void AnEmptySeedIsNoSeed()
+    {
+        string empty = Unseeded.Replace("count=", "seed=\"\" count=");
+        foreach (Tdc.Options options in new[]
+        {
+            new Tdc.Options { ConfigString = empty },
+            new Tdc.Options { ConfigString = Unseeded, SeedValue = "" },
+        })
+        {
+            var run = new Tdc(options);
+            Assert.True(run.SeedInfo.Generated);
+            Assert.NotEqual("", run.SeedInfo.Value);
+            Assert.Equal(new[] { "TDC309" }, run.Diagnostics.Select(d => d.Code));
+        }
+
+        Assert.Empty(new Tdc(new Tdc.Options { ConfigString = empty, SeedValue = "7" }).Diagnostics);
+    }
+
     private const string Unseeded =
         "<tdc><env count=\"8\" mode=\"memory\"><sequence name=\"N\">"
         + "<gen type=\"number\" value=\"1..999999\"/></sequence></env>"

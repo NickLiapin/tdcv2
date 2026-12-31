@@ -408,7 +408,7 @@ public final class TDC {
                 projectLocale));
     // A seed given from outside — `--seed`, or the `seed` option — fixes the file after all, so
     // the config's missing one is no longer news.
-    if (options.seed != null) {
+    if (options.seed != null && !options.seed.isEmpty()) {
       problems.removeIf(d -> Validator.NO_SEED_CODE.equals(d.code()));
     }
     if (Diagnostic.hasErrors(problems)) {

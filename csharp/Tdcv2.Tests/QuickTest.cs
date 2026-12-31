@@ -294,6 +294,13 @@ public class QuickTest
     }
 
     [Fact]
+    public void AnEmptySeedIsNoSeed()
+    {
+        dynamic one = Quick.Quick.Seed(""), two = Quick.Quick.Tdc.seed("");
+        Assert.NotEqual((string)one.gen.number("1..1000000000"), (string)two.gen.number("1..1000000000"));
+    }
+
+    [Fact]
     public void ThreadsThatShareAStreamGetEveryValueOnce()
     {
         var draw = new QuickDraw("threads", null);

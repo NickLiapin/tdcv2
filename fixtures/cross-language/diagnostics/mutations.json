@@ -6472,11 +6472,11 @@
       "expected": ["warning TDC309 1:6", "error TDC036 1:20"]
     },
     {
-      "name": "silent-traps--an-empty-seed-is-a-seed--double-sequence",
+      "name": "silent-traps--an-empty-seed-is-no-seed--double-sequence",
       "demonstrates": "",
-      "description": "double-sequence applied to silent-traps.json / an-empty-seed-is-a-seed",
+      "description": "double-sequence applied to silent-traps.json / an-empty-seed-is-no-seed",
       "config": "<tdc><env count=\"3\" seed=\"\"><sequence name=\"A\"><gen type=\"text\" value=\"x\"/></sequence><sequence name=\"A\"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
-      "expected": ["error TDC032 1:102"]
+      "expected": ["warning TDC309 1:6", "error TDC032 1:102"]
     },
     {
       "name": "silent-traps--minutes-for-month--misspell-attribute",
@@ -14956,11 +14956,11 @@
       "expected": ["error TDC015 1:50", "warning TDC309 1:6"]
     },
     {
-      "name": "silent-traps--an-empty-seed-is-a-seed--garble-value--2",
+      "name": "silent-traps--an-empty-seed-is-no-seed--garble-value--2",
       "demonstrates": "",
-      "description": "garble-value applied to silent-traps.json / an-empty-seed-is-a-seed",
+      "description": "garble-value applied to silent-traps.json / an-empty-seed-is-no-seed",
       "config": "<tdc><env count=\"3\" seed=\"\"><sequence name=\"A\"><gen type=\"text\" value=\"?? 1..x\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
-      "expected": []
+      "expected": ["warning TDC309 1:6"]
     },
     {
       "name": "silent-traps--minutes-for-month--stray-attribute--2",

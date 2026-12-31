@@ -234,6 +234,7 @@ stable: a snapshot test, a shared fixture, a bug report. Leave it out and every 
 different: a run then prints the seed it drew, and only `--seed` with that value gets the
 same file back. `check` points this out on an `<env>` with no `seed=` — warning `TDC309` —
 because a config handed to someone else without one will not give them the data you saw.
+An empty `seed=""` is the same as none.
 
 ```xml
 <env count="3" seed="demo" local="en">

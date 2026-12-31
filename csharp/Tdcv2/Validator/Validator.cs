@@ -1861,10 +1861,13 @@ public sealed partial class Validator
         // No seed=: a file that will not come out the same twice. A warning, because fresh data
         // every run is sometimes the point; a run with a seed from outside, or one that prints the
         // seed it drew, takes it back (see Tdc and the command line).
-        if (!envAttrs.ContainsKey("seed"))
+        // An empty one is no seed either.
+        bool written = envAttrs.TryGetValue("seed", out string? seed);
+        if (string.IsNullOrEmpty(seed))
         {
             Warn(
-                NoSeedCode, "<env> has no seed=, so every run draws a different file",
+                NoSeedCode,
+                $"<env> has {(written ? "an empty" : "no")} seed=, so every run draws a different file",
                 "Add seed=\"…\" — any text will do — and this config gives the same bytes on every "
                 + "run, in all five implementations. Leave it out only when fresh data each time is "
                 + "the point.",

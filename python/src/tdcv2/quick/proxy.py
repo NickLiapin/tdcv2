@@ -148,9 +148,10 @@ class Quick:
     __slots__ = ("_draw", "_locale", "_seed")
 
     def __init__(self, seed: str, locale: str | None) -> None:
-        self._seed = seed
+        # An empty seed is no seed, here as in a config.
+        self._seed = seed or token_hex(8)
         self._locale = locale
-        self._draw = QuickDraw(seed, locale)
+        self._draw = QuickDraw(self._seed, locale)
 
     def seed(self, value: str) -> Quick:
         return Quick(value, self._locale)

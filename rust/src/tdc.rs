@@ -481,7 +481,7 @@ impl Tdc {
         );
         // A seed given from outside — `--seed`, or the `seed` option — fixes the
         // file after all, so the config's missing one is no longer news.
-        if options.seed.is_some() {
+        if options.seed.as_deref().is_some_and(|s| !s.is_empty()) {
             diagnostics.retain(|d| d.code != validator::NO_SEED_CODE);
         }
         if has_errors(&diagnostics) {

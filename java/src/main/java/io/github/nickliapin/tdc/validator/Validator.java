@@ -1711,8 +1711,11 @@ public final class Validator {
     // No seed=: a file that will not come out the same twice. A warning, because fresh data
     // every run is sometimes the point; a run with a seed from outside, or one that prints the
     // seed it drew, takes it back (see TDC and the command line).
-    if (!envAttrs.containsKey("seed")) {
-      warn(NO_SEED_CODE, "<env> has no seed=, so every run draws a different file",
+    // An empty one is no seed either.
+    if (envAttrs.getOrDefault("seed", "").isEmpty()) {
+      warn(NO_SEED_CODE,
+          "<env> has " + (envAttrs.containsKey("seed") ? "an empty" : "no")
+              + " seed=, so every run draws a different file",
           "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, "
               + "in all five implementations. Leave it out only when fresh data each time is the "
               + "point.",

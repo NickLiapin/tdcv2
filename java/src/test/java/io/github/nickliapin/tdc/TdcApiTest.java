@@ -208,6 +208,15 @@ class TdcApiTest {
     // A generated seed has to BE a seed: an empty one makes the advice to re-run with it
     // reproduce nothing.
     assertFalse(config(source).build().seedInfo().seed().isEmpty());
+
+    // An empty one names nothing, from the config or from the option.
+    String empty = source.replace("count=", "seed=\"\" count=");
+    for (TDC run : List.of(config(empty).build(), config(source).seed("").build())) {
+      assertTrue(run.seedInfo().generated());
+      assertFalse(run.seedInfo().seed().isEmpty());
+      assertEquals(List.of("TDC309"), run.diagnostics().stream().map(d -> d.code()).toList());
+    }
+    assertEquals(List.of(), config(empty).seed("7").build().diagnostics());
   }
 
   @Test

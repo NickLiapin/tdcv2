@@ -13700,7 +13700,12 @@
         "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
       }
     ],
-    "mutations.json/silent-traps--an-empty-seed-is-a-seed--double-sequence": [
+    "mutations.json/silent-traps--an-empty-seed-is-no-seed--double-sequence": [
+      {
+        "code": "TDC309",
+        "message": "<env> has an empty seed=, so every run draws a different file",
+        "hint": "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, in all five implementations. Leave it out only when fresh data each time is the point."
+      },
       {
         "code": "TDC032",
         "message": "duplicate sequence name \"A\"",
@@ -25984,7 +25989,13 @@
         "hint": "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, in all five implementations. Leave it out only when fresh data each time is the point."
       }
     ],
-    "mutations.json/silent-traps--an-empty-seed-is-a-seed--garble-value--2": [],
+    "mutations.json/silent-traps--an-empty-seed-is-no-seed--garble-value--2": [
+      {
+        "code": "TDC309",
+        "message": "<env> has an empty seed=, so every run draws a different file",
+        "hint": "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, in all five implementations. Leave it out only when fresh data each time is the point."
+      }
+    ],
     "mutations.json/silent-traps--minutes-for-month--stray-attribute--2": [
       {
         "code": "TDC310",
@@ -29893,7 +29904,13 @@
         "hint": "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, in all five implementations. Leave it out only when fresh data each time is the point."
       }
     ],
-    "silent-traps.json/an-empty-seed-is-a-seed": [],
+    "silent-traps.json/an-empty-seed-is-no-seed": [
+      {
+        "code": "TDC309",
+        "message": "<env> has an empty seed=, so every run draws a different file",
+        "hint": "Add seed=\"…\" — any text will do — and this config gives the same bytes on every run, in all five implementations. Leave it out only when fresh data each time is the point."
+      }
+    ],
     "silent-traps.json/minutes-for-month": [
       {
         "code": "TDC310",

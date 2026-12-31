@@ -220,6 +220,20 @@ def test_the_seed_says_whether_the_config_supplied_one() -> None:
     assert bare.seed_info().generated is True
 
 
+def test_an_empty_seed_is_no_seed() -> None:
+    config = (
+        '<tdc><env count="1" seed="{}"><sequence name="A"><gen type="text" value="x"/></sequence>'
+        "</env><block><line><data>${{{{A}}}}</data></line></block></tdc>"
+    )
+    for text, seed in (("", None), ("", ""), ("named", "")):
+        info = TDC(config_string=config.format(text), seed=seed, packs_dir=PACKS).seed_info()
+        assert info.generated
+        assert info.seed != ""
+    for seed, codes in (("", ["TDC309"]), ("7", [])):
+        run = TDC(config_string=config.format(""), seed=seed, packs_dir=PACKS)
+        assert [d.code for d in run.diagnostics] == codes
+
+
 def test_the_repository_readme_example_still_runs() -> None:
     """A run through the whole stack: packs, a compound, a template and a computed value."""
     config = (

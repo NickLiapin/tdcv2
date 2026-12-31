@@ -327,6 +327,14 @@ class QuickTest {
   }
 
   @Test
+  @DisplayName("an empty seed is no seed")
+  void emptySeedIsNone() {
+    assertNotEquals(
+        Quick.seeded("").gen("number", "1..1000000000"),
+        Quick.tdc().seed("").gen("number", "1..1000000000"));
+  }
+
+  @Test
   @DisplayName("threads that share one stream get every value once")
   void threadsShareAStream() {
     Quick tdc = Quick.tdc().seed("threads");

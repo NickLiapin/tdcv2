@@ -235,7 +235,8 @@ usa siempre que un conjunto de datos deba ser estable: una prueba de snapshot, u
 compartida, la reproducción de un bug. Si se omite, cada ejecución es nueva: el run imprime
 la semilla que sacó, y solo `--seed` con ese valor devuelve el mismo archivo. `check` lo
 señala en un `<env>` sin `seed=` con la advertencia `TDC309`, porque una configuración sin
-semilla que se entrega a otra persona no le dará los datos que usted vio.
+semilla que se entrega a otra persona no le dará los datos que usted vio. Un `seed=""`
+vacío equivale a no ponerlo.
 
 ```xml
 <env count="3" seed="demo" local="en">

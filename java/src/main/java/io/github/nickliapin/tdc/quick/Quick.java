@@ -101,7 +101,8 @@ public final class Quick {
   private final Map<String, Cursor> cursors = new LinkedHashMap<>();
 
   private Quick(String seed, String locale) {
-    this.seed = seed;
+    // An empty seed is no seed, here as in a config.
+    this.seed = seed.isEmpty() ? randomSeed() : seed;
     this.locale = locale;
   }
 
@@ -112,9 +113,13 @@ public final class Quick {
    * wants the same values twice asks for them by name.
    */
   public static Quick tdc() {
+    return new Quick(randomSeed(), null);
+  }
+
+  private static String randomSeed() {
     byte[] bytes = new byte[8];
     new SecureRandom().nextBytes(bytes);
-    return new Quick(HexFormat.of().formatHex(bytes), null);
+    return HexFormat.of().formatHex(bytes);
   }
 
   /**

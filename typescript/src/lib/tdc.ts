@@ -240,7 +240,7 @@ export class TDC {
     // A seed given from outside — `--seed`, or the `seed` option — fixes the
     // file after all, so the config's missing one is no longer news.
     const combined: Diagnostic[] = [...packScan.diagnostics, ...validation.diagnostics].filter(
-      (d) => effective.seed === undefined || d.code !== NO_SEED_CODE,
+      (d) => (effective.seed ?? '') === '' || d.code !== NO_SEED_CODE,
     );
     if (hasErrors(combined)) {
       throw new TdcDiagnosticError(combined, source);
@@ -652,19 +652,14 @@ export class TDC {
    */
   public seedInfo(): { readonly seed: string; readonly generated: boolean } {
     if (this.cachedSeed) return this.cachedSeed;
-    let resolved: { readonly seed: string; readonly generated: boolean };
-    if (this.options.seed !== undefined) {
-      resolved = { seed: this.options.seed, generated: false };
-    } else {
-      const envEl = findEnv(this.tree);
-      const envSeed = envEl ? extractAttrs(envEl.attr())['seed'] : undefined;
-      resolved =
-        envSeed !== undefined
-          ? { seed: envSeed, generated: false }
-          : { seed: String(Math.random()), generated: true };
-    }
-    this.cachedSeed = resolved;
-    return resolved;
+    const envEl = findEnv(this.tree);
+    const given = this.options.seed ?? (envEl ? extractAttrs(envEl.attr())['seed'] : undefined);
+    // An empty text names no seed, from either place.
+    this.cachedSeed =
+      given !== undefined && given !== ''
+        ? { seed: given, generated: false }
+        : { seed: String(Math.random()), generated: true };
+    return this.cachedSeed;
   }
 
   private renderOptions(): {

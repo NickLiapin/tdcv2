@@ -1389,10 +1389,13 @@ impl Validator {
         // from outside, or one that prints the seed it drew, takes it back (see
         // `Tdc` and the command line). Placed after inject= and before the shares,
         // the order the reference reports them in.
-        if env.attr("seed").is_none() {
+        // An empty one is no seed either.
+        let seed = env.attr_value("seed");
+        if seed.map_or(true, str::is_empty) {
+            let which = if seed.is_none() { "no" } else { "an empty" };
             self.warn(
                 NO_SEED_CODE,
-                "<env> has no seed=, so every run draws a different file".to_string(),
+                format!("<env> has {which} seed=, so every run draws a different file"),
                 "Add seed=\"…\" — any text will do — and this config gives the same bytes on \
                  every run, in all five implementations. Leave it out only when fresh data \
                  each time is the point.",

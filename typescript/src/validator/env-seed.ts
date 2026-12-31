@@ -15,17 +15,23 @@
 
 import { type Diagnostic, nodeRange, tokenRange } from '../errors/index.js';
 import type { OpenCloseElementContext } from '../generated/TDCParser.js';
+import { extractAttrs } from '../processor/walk.js';
 
 export const NO_SEED_CODE = 'TDC309';
 
 export function checkEnvSeed(envEl: OpenCloseElementContext, diagnostics: Diagnostic[]): void {
-  if (envEl.attr().some((a) => a._attrName?.text === 'seed')) return;
+  const seed = extractAttrs(envEl.attr())['seed'];
+  // An empty one is no seed either: the run draws its own.
+  if (seed !== undefined && seed !== '') return;
   const name = envEl._name;
   diagnostics.push({
     severity: 'warning',
     source: 'validator',
     ...(name ? tokenRange(name) : nodeRange(envEl)),
-    message: '<env> has no seed=, so every run draws a different file',
+    message:
+      seed === undefined
+        ? '<env> has no seed=, so every run draws a different file'
+        : '<env> has an empty seed=, so every run draws a different file',
     hint:
       'Add seed="…" — any text will do — and this config gives the same bytes on every run, ' +
       'in all five implementations. Leave it out only when fresh data each time is the point.',

@@ -9,11 +9,11 @@
       "expected": ["warning TDC309 1:6"]
     },
     {
-      "name": "an-empty-seed-is-a-seed",
-      "demonstrates": "",
-      "description": "seed=\"\" is a seed like any other — the empty text — and fixes the file",
+      "name": "an-empty-seed-is-no-seed",
+      "demonstrates": "TDC309",
+      "description": "seed=\"\" names nothing: every run draws its own seed, as with none written",
       "config": "<tdc><env count=\"3\" seed=\"\"><sequence name=\"A\"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
-      "expected": []
+      "expected": ["warning TDC309 1:6"]
     },
     {
       "name": "minutes-for-month",

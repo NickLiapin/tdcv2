@@ -107,7 +107,7 @@ impl Quick {
     /// The same API under a chosen seed.
     pub fn seeded(seed: impl Into<String>) -> Quick {
         Quick {
-            seed: seed.into(),
+            seed: or_random(seed.into()),
             locale: None,
             cursors: BTreeMap::new(),
         }
@@ -116,7 +116,7 @@ impl Quick {
     /// The same API under a chosen seed, from an existing one.
     pub fn seed(&self, value: impl Into<String>) -> Quick {
         Quick {
-            seed: value.into(),
+            seed: or_random(value.into()),
             locale: self.locale.clone(),
             cursors: BTreeMap::new(),
         }
@@ -360,6 +360,15 @@ fn without_signpost(path: &str) -> &str {
         .find_map(|signpost| path.strip_prefix(signpost))
         .filter(|rest| !rest.is_empty())
         .unwrap_or(path)
+}
+
+/// An empty seed is no seed, here as in a config.
+fn or_random(seed: String) -> String {
+    if seed.is_empty() {
+        random_seed()
+    } else {
+        seed
+    }
 }
 
 /// A seed nobody chose, from the clock and the address of a heap allocation.

@@ -217,6 +217,10 @@ of an object`, on the in-memory engine. It prints what the other four print.
   middle of `A ? … : B`, every sign after the first in `!!A` and the groups of a `regex` or an
   `advanced_regex` have it too. **A config that nests deeper is refused** with `TDC100`, `TDC097` or
   `TDC130`.
+- **TypeScript took `seed=""` for a seed** ([#137](https://github.com/NickLiapin/tdcv2/issues/137)):
+  every run gave the same rows and said nothing. It is no seed, as in the other four: the run draws
+  one and prints it. `check` warns about it (`TDC309`) in all five, and `tdc.seed("")` of the quick
+  API draws a seed too.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

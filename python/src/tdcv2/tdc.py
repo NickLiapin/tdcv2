@@ -308,7 +308,7 @@ class TDC:
         problems = validate(parsed.tree, config_dir, self._packs, count, locale, project_locale)
         # A seed given from outside — `--seed`, or the `seed` argument — fixes the file after
         # all, so the config's missing one is no longer news.
-        if seed is not None:
+        if seed:
             problems = [p for p in problems if p.code != NO_SEED_CODE]
         if has_errors(problems):
             raise TdcError(summarize(problems), problems, source)

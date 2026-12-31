@@ -38,6 +38,11 @@ describe('quick API', () => {
     expect(new Set(drawn).size).toBeGreaterThan(1);
   });
 
+  it('takes an empty seed for no seed', () => {
+    const [one, two] = [tdc.seed(''), tdc.seed('')];
+    expect(one.gen.number('1..1000000000')).not.toBe(two.gen.number('1..1000000000'));
+  });
+
   it('is reproducible: same seed, same values', () => {
     const a = tdc.seed('same').locale('en').person.lastName.many(8);
     const b = tdc.seed('same').locale('en').person.lastName.many(8);

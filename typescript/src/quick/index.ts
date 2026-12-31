@@ -160,7 +160,9 @@ function packProxy(draw: QuickDraw): Record<string, QuickAddress> {
   );
 }
 
-function makeQuick(seed: string, locale: string | undefined): QuickTdc {
+function makeQuick(given: string, locale: string | undefined): QuickTdc {
+  // An empty seed is no seed, here as in a config.
+  const seed = given === '' ? randomSeed() : given;
   const draw = new QuickDraw(seed, locale);
   return new Proxy({} as QuickTdc, {
     get(_target, property): unknown {

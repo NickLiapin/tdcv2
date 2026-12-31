@@ -68,7 +68,7 @@ public static class Quick
     /// <summary>The same object under a chosen seed — shorthand for <c>Quick.Tdc.seed(value)</c>.</summary>
     public static dynamic Seed(string value) => new QuickRoot(value, null);
 
-    private static string RandomSeed()
+    internal static string RandomSeed()
     {
         byte[] bytes = new byte[8];
         System.Security.Cryptography.RandomNumberGenerator.Fill(bytes);
@@ -89,9 +89,10 @@ internal sealed class QuickRoot : DynamicObject
 
     internal QuickRoot(string seed, string? locale)
     {
-        _seed = seed;
+        // An empty seed is no seed, here as in a config.
+        _seed = seed.Length == 0 ? Quick.RandomSeed() : seed;
         _locale = locale;
-        _draw = new QuickDraw(seed, locale);
+        _draw = new QuickDraw(_seed, locale);
     }
 
     public override bool TryGetMember(GetMemberBinder binder, out object? result)

@@ -76,6 +76,16 @@ fn the_stream_continues_past_one_batch() {
 }
 
 #[test]
+fn an_empty_seed_is_no_seed() {
+    let draw = |mut quick: Quick| {
+        quick
+            .gen("number", &[("value", "1..1000000000")])
+            .expect("a value")
+    };
+    assert_ne!(draw(Quick::seeded("")), draw(Quick::new().seed("")));
+}
+
+#[test]
 fn seed_and_locale_return_a_new_value() {
     // Two tests must be able to hold two seeds at once without either leaking
     // into the other.

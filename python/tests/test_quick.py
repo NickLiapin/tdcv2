@@ -67,6 +67,14 @@ class TestValues:
     def test_a_different_seed_gives_different_values(self) -> None:
         assert tdc.seed("other").locale("en").person.lastName() != "Harris"
 
+    def test_an_empty_seed_is_no_seed(self) -> None:
+        one, two = tdc.seed(""), tdc.seed("")
+        wide = "1..1000000000"
+        assert one.gen.number(wide) != two.gen.number(wide)
+        # One object keeps the seed it drew, so a walk past the batch goes on in the same series.
+        steps = [int(one.gen.increment("1")) for _ in range(BATCH_ROWS + 2)]
+        assert steps == list(range(1, BATCH_ROWS + 3))
+
     def test_seed_and_locale_return_a_new_object(self) -> None:
         # Two tests must be able to hold two seeds at once without either leaking
         # into the other, and neither may disturb the shared `tdc`.

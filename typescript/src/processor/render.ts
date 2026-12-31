@@ -912,7 +912,8 @@ function extractEnvConfig(
   const tdcAttrs = extractAttrs(tdcEl.attr());
   const attrs = envEl ? extractAttrs(envEl.attr()) : {};
   const count = options.count ?? (attrs['count'] ? Number(attrs['count']) : DEFAULT_COUNT);
-  const seed = options.seed ?? attrs['seed'] ?? String(Math.random());
+  const given = options.seed ?? attrs['seed'] ?? '';
+  const seed = given === '' ? String(Math.random()) : given;
   const locale = options.locale ?? attrs['local'] ?? options.defaultLocale ?? 'en';
   const regexMaxLength = parseRegexMaxLength(tdcAttrs['regex_max_length']);
 

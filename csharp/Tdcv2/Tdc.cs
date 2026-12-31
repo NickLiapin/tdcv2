@@ -353,7 +353,7 @@ public sealed class Tdc
             parsed.Tree, _baseDir, _packs, options.Count, options.Locale, projectLocale);
         // A seed given from outside — `--seed`, or the SeedValue option — fixes the file after
         // all, so the config's missing one is no longer news.
-        Diagnostics = options.SeedValue is null
+        Diagnostics = string.IsNullOrEmpty(options.SeedValue)
             ? found
             : found.Where(d => d.Code != Validator.NoSeedCode).ToList();
         if (Diagnostic.HasErrors(Diagnostics))

@@ -27,6 +27,23 @@ describe('TDC.seedInfo — effective seed resolution', () => {
     expect(info).toEqual({ seed: 'override', generated: false });
   });
 
+  it('takes an empty seed for none, from the config and from the option', () => {
+    const empty = ENV_SEED.replace('from-env', '');
+    for (const options of [
+      { configString: empty },
+      { configString: NO_SEED, seed: '' },
+      { configString: ENV_SEED, seed: '' },
+    ]) {
+      const info = new TDC(options).seedInfo();
+      expect(info.generated).toBe(true);
+      expect(info.seed.length).toBeGreaterThan(0);
+    }
+    const codes = (seed: string): (string | undefined)[] =>
+      new TDC({ configString: empty, seed }).diagnostics.map((d) => d.code);
+    expect(codes('')).toEqual(['TDC309']);
+    expect(codes('7')).toEqual([]);
+  });
+
   it('caches the generated seed so repeated terminals reproduce output', () => {
     // With no seed, a random one is generated ONCE and cached — so two
     // toString() calls on the same instance must produce identical output
