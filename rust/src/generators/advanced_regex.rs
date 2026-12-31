@@ -157,6 +157,7 @@ fn deal_rows(
 
 /// Deals every weighted choice of a pattern from a deck of its own, keyed `{stream}#arx{k}` with
 /// `k` the choice's place in the pattern: its next card goes to whoever reaches it next.
+#[derive(Debug)]
 pub struct ChoiceDecks(HashMap<*const Node, (Deck, u64)>);
 
 impl ChoiceDecks {
@@ -186,13 +187,36 @@ impl ChoiceDecks {
 }
 
 /// One text written from a pattern, with the branches it was dealt on the way.
+#[derive(Debug)]
 pub struct Walked {
+    root: Rc<Node>,
     pub text: String,
     dealt: Vec<Dealt>,
 }
 
+impl Walked {
+    /// Another text along the branches this one was dealt: the rest is drawn afresh, so no share
+    /// moves. A draw that leads past another choice than this one met is thrown away; when none
+    /// stays on the branches, the text itself comes back.
+    pub fn again(&self, prng: &mut Sfc32) -> String {
+        (0..WALKS_PER_REDRAW)
+            .find_map(|_| walk_along(&self.root, &self.dealt, prng))
+            .unwrap_or_else(|| self.text.clone())
+    }
+
+    /// The branches it was dealt: the same for every text of one column that was dealt the same.
+    pub fn path(&self) -> Vec<(usize, usize)> {
+        let met = self.dealt.iter();
+        met.map(|(node, branch)| (*node as usize, *branch))
+            .collect()
+    }
+}
+
+/// Walks tried for one redraw before it answers with the value it was asked to replace.
+const WALKS_PER_REDRAW: usize = 64;
+
 /// Writes one text, taking every weighted choice from `decks`.
-pub fn walk(root: &Node, decks: &mut ChoiceDecks, prng: &mut Sfc32) -> Walked {
+pub fn walk(root: &Rc<Node>, decks: &mut ChoiceDecks, prng: &mut Sfc32) -> Walked {
     let mut rows = [RowState {
         dealt: Some(Vec::new()),
         ..RowState::default()
@@ -201,17 +225,14 @@ pub fn walk(root: &Node, decks: &mut ChoiceDecks, prng: &mut Sfc32) -> Walked {
     generate_into(root, &mut rows, &[0], prng, &mut Some(&mut dealer));
     let [row] = rows;
     Walked {
+        root: root.clone(),
         text: row.out,
         dealt: row.dealt.unwrap_or_default(),
     }
 }
 
-/// Another text along the branches the first one was dealt, or `None` if the walk strayed past
-/// another choice than it met.
-pub fn walk_again(root: &Node, first: &Walked, prng: &mut Sfc32) -> Option<String> {
-    walk_along(root, &first.dealt, prng)
-}
-
+/// Another text along the branches in `dealt`, or `None` if the walk strayed past another choice
+/// than they are of.
 fn walk_along(root: &Node, dealt: &[Dealt], prng: &mut Sfc32) -> Option<String> {
     let mut fresh = RowState::default();
     let mut cursor = 0usize;
@@ -279,6 +300,26 @@ fn node_can_be_empty(node: &Node) -> bool {
                     .iter()
                     .any(|branch| node_can_be_empty(&branch.inner))
         }
+    }
+}
+
+/// Does the pattern draw anything beside its weighted choices?
+pub fn draws_freely(pattern: &str) -> bool {
+    Parser::new(pattern)
+        .parse()
+        .is_ok_and(|root| node_draws_freely(&root))
+}
+
+fn node_draws_freely(node: &Node) -> bool {
+    match node {
+        Node::Empty | Node::Backref(_) | Node::Literal(_) => false,
+        Node::Chars(chars) => chars.iter().any(|c| *c != chars[0]),
+        Node::Alternation(choices) => choices.len() > 1 || choices.iter().any(node_draws_freely),
+        Node::Repeat(inner, min, max) => max > min || (*max > 0 && node_draws_freely(inner)),
+        Node::Sequence(parts) => parts.iter().any(node_draws_freely),
+        Node::Capture(_, inner, _) => node_draws_freely(inner),
+        Node::Weighted(branches) => branches.iter().any(|b| node_draws_freely(&b.inner)),
+        Node::Conditional(branches) => branches.iter().any(|b| node_draws_freely(&b.inner)),
     }
 }
 

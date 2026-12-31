@@ -10,10 +10,11 @@ of it; the last collects every part. A note nobody asked for is not collected â€
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from typing import NamedTuple
 
 from ..generators.date_offset import Instant
-from ..model.config import Gen
+from ..model.config import Gen, HeldElement
 from .list_items import list_separator
 
 
@@ -24,6 +25,8 @@ class DealtPart(NamedTuple):
     pick: int | None
     #: What the generator printed; empty for a mix.
     text: str
+    #: What its elements were dealt; worked out when asked.
+    held: Callable[[], Sequence[HeldElement] | None] | None = None
 
 
 class CellNotes:

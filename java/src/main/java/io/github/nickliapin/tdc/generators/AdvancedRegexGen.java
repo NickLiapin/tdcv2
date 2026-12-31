@@ -3,6 +3,7 @@ package io.github.nickliapin.tdc.generators;
 import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.distribution.Deck;
 import io.github.nickliapin.tdc.lib.Numbers;
+import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.prng.Random;
 import io.github.nickliapin.tdc.unicode.Alphabets;
@@ -226,7 +227,7 @@ public final class AdvancedRegexGen {
   private static final int WALKS_PER_REDRAW = 64;
 
   /**
-   * One walk per element of a repeating pattern that holds a weighted choice, handed out in the
+   * One walk per element of a pattern that holds a weighted choice, handed out in the
    * order of the file so that the decks deal in it. Null for a pattern with none.
    *
    * <p>Asked a second time — {@code distinct="true"} turned the value down — a walk keeps the
@@ -234,7 +235,7 @@ public final class AdvancedRegexGen {
    * so no share moves. A draw that leads past another choice than the element met is thrown away;
    * when none stays on the branches, the first value comes back and is turned down again.
    */
-  public static Supplier<Function<Prng.Sfc32, String>> elementWalks(
+  public static Supplier<Config.ElementWalk> elementWalks(
       Map<String, String> attrs, int documentMaxLength, String seed, String streamId) {
     String pattern = attrs.getOrDefault("value", "");
     if (!hasWeightedChoice(pattern)) {
@@ -242,24 +243,73 @@ public final class AdvancedRegexGen {
     }
     Node root = compile(pattern, RegexGen.limitOf(attrs, documentMaxLength));
     Dealer dealer = choiceDealer(root, seed, streamId);
+    Map<Weighted, Integer> ids = new IdentityHashMap<>();
+    numberWeighted(root, ids);
     return () -> {
       RowState first = new RowState(new ArrayList<>());
-      boolean[] walked = {false};
-      return prng -> {
-        if (walked[0]) {
-          for (int walk = 0; walk < WALKS_PER_REDRAW; walk++) {
-            String again = walkAlong(root, first.dealt, prng);
-            if (again != null) {
-              return again;
+      return new Config.ElementWalk() {
+        private boolean walked;
+
+        @Override
+        public String draw(Prng.Sfc32 prng) {
+          if (walked) {
+            for (int walk = 0; walk < WALKS_PER_REDRAW; walk++) {
+              String again = walkAlong(root, first.dealt, prng);
+              if (again != null) {
+                return again;
+              }
             }
+          } else {
+            generateInto(root, List.of(first), prng, dealer);
+            walked = true;
           }
-        } else {
-          generateInto(root, List.of(first), prng, dealer);
-          walked[0] = true;
+          return first.out.toString();
         }
-        return first.out.toString();
+
+        @Override
+        public String path() {
+          StringBuilder path = new StringBuilder();
+          for (Dealt dealt : first.dealt) {
+            path.append(ids.get(dealt.node())).append('.').append(dealt.branch()).append('/');
+          }
+          return path.toString();
+        }
       };
     };
+  }
+
+  /** Does the pattern draw anything beside its weighted choices? */
+  public static boolean drawsFreely(String pattern) {
+    try {
+      return drawsFreely(compiled(pattern, Integer.MAX_VALUE));
+    } catch (RuntimeException e) {
+      return false;
+    }
+  }
+
+  private static boolean drawsFreely(Node node) {
+    if (node instanceof Chars c) {
+      return c.chars().stream().distinct().count() > 1;
+    }
+    if (node instanceof Alternation a) {
+      return a.choices().size() > 1 || a.choices().stream().anyMatch(AdvancedRegexGen::drawsFreely);
+    }
+    if (node instanceof Repeat r) {
+      return r.max() > r.min() || (r.max() > 0 && drawsFreely(r.node()));
+    }
+    if (node instanceof Sequence s) {
+      return s.parts().stream().anyMatch(AdvancedRegexGen::drawsFreely);
+    }
+    if (node instanceof Capture c) {
+      return drawsFreely(c.node());
+    }
+    if (node instanceof Weighted w) {
+      return w.choices().stream().anyMatch(b -> drawsFreely(b.node()));
+    }
+    if (node instanceof Conditional c) {
+      return c.branches().stream().anyMatch(b -> drawsFreely(b.node()));
+    }
+    return false;
   }
 
   /** Can the pattern make an empty text? See {@link RegexGen#canBeEmpty}. */

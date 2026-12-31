@@ -49,7 +49,7 @@ final class RepeatKeyed {
       int row,
       String streamId,
       Prng.Sfc32 prng,
-      Function<Prng.Sfc32, String> walk,
+      Config.ElementWalk walk,
       boolean[] flag) {}
 
   /** One element of a LISTED row: the row it belongs to, its raw value, and its index in the row. */
@@ -62,6 +62,8 @@ final class RepeatKeyed {
    *
    * <p>Element k of a row comes off the row's own {@code #e{k}} stream, so the row still resolves
    * alone — which is also what lets a worker render a range of rows without seeing the rest.
+   *
+   * @param held what each element of the one cell was dealt when the cell is drawn again, or null
    */
   static List<String> buildDraws(
       Repeat.Spec spec,
@@ -71,11 +73,12 @@ final class RepeatKeyed {
       String seed,
       String streamId,
       Config.Gen single,
+      List<Config.HeldElement> held,
       int regexMaxLength,
       Function<Element, String> build,
       List<String> flagTextOut) {
     LongFunction<Config.Gen> groupAt = RepeatShares.lengthGroupAt(single, seed, streamId);
-    Supplier<Function<Prng.Sfc32, String>> walks =
+    Supplier<Config.ElementWalk> walks =
         RepeatShares.elementWalks(single, regexMaxLength, seed, streamId);
     List<String> out = new ArrayList<>(count);
     for (int i = 0; i < count; i++) {
@@ -88,8 +91,16 @@ final class RepeatKeyed {
         boolean[] flag = new boolean[1];
         final int at = k;
         final int atRow = row;
-        Config.Gen drawn = groupAt == null ? single : groupAt.apply(slots.start() + k);
-        Function<Prng.Sfc32, String> walk = walks == null ? null : walks.get();
+        Config.HeldElement dealt = held == null ? null : held.get(k);
+        Config.Gen drawn;
+        Config.ElementWalk walk;
+        if (dealt != null) {
+          drawn = dealt.gen() == null ? single : dealt.gen();
+          walk = dealt.walk();
+        } else {
+          drawn = groupAt == null ? single : groupAt.apply(slots.start() + k);
+          walk = walks == null ? null : walks.get();
+        }
         // A drawn generator has no pool to draw down, so `distinct` is rejection sampling on
         // fresh sub-streams — the same ids the reference uses, so the two agree value for value.
         // The element's stream travels with it, so whatever the element is built from can key

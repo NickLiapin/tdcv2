@@ -24,9 +24,10 @@ another engine, and the router sends them there.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable, Iterator, MutableMapping
+from collections.abc import Callable, Hashable, Iterator, MutableMapping, Sequence
 from copy import copy
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 from typing import NamedTuple
 
@@ -47,7 +48,7 @@ from ..generators import repeat as repeat_gen
 from ..generators.date_offset import NO_DATE, Instant
 from ..lib import numbers
 from ..lib.text import split_list
-from ..model.config import Config, Gen, Group, Item, Line, SequenceSpec
+from ..model.config import Config, Gen, Group, HeldElement, Item, Line, SequenceSpec
 from ..packs import DataPacks
 from ..packs.dynamic_address import is_dynamic_template
 from ..pattern import gen as patterns
@@ -95,6 +96,7 @@ from .drawn_values import (
     parent_column,
     printed,
 )
+from .held_elements import HeldAt, HeldColumn, held_elements
 from .stream_domain import (
     Column,
     Domain,
@@ -142,6 +144,8 @@ class Built:
     #: What a deck chose for a row before the value was drawn: a ``<mix>``'s case, a number's
     #: length group, the length of a list. A ``<distinct>`` that draws the cell again stays with it.
     pick_at: Callable[[int], int | None] | None = None
+    #: What the elements of a row's cell were dealt, beside that (``held_elements.py``).
+    held_at: HeldAt | None = None
     #: What each part of a row's cell was dealt (``dealt_parts.py``), for a mix and a switch.
     dealt_at: DealtAt | None = None
 
@@ -163,9 +167,13 @@ class CaseRows(NamedTuple):
 
 def _dealt_to_gen(built: Built) -> DealtAt:
     """What a ``<gen>`` of a case was dealt, by row."""
-    pick_at = built.pick_at
+    pick_at, held_at = built.pick_at, built.held_at
     return lambda row: [
-        DealtPart(None if pick_at is None else pick_at(row), built.column(row) or "")
+        DealtPart(
+            None if pick_at is None else pick_at(row),
+            built.column(row) or "",
+            None if held_at is None else partial(held_at, row),
+        )
     ]
 
 
@@ -269,6 +277,7 @@ class StreamEngine:
         "count",
         "dealt",
         "exact_uniq",
+        "held",
         "http",
         "instant_columns",
         "joint_decks",
@@ -332,6 +341,8 @@ class StreamEngine:
         self.instant_columns: MutableMapping[str, Dates] = {}
         #: What a deck chose for a row before its value was drawn, by column (``Built.pick_at``).
         self.picks: dict[str, Callable[[int], int | None]] = {}
+        #: And what the elements of its cells were (``Built.held_at``).
+        self.held: dict[str, HeldAt] = {}
         #: What each part of a row's cell was dealt, by column (``Built.dealt_at``).
         self.dealt: dict[str, DealtAt] = {}
         #: The decks a ``<distinct>`` deals together, by stream (``distinct_shares.py``).
@@ -942,7 +953,7 @@ class StreamEngine:
         # The one part that makes the whole of the value, when there is just one, and its dates.
         sole = list_items.sole_item(spec.items)
         dates: Dates | None = None
-        pick_at: Callable[[int], int | None] | None = None
+        dealt: Built | None = None
 
         for item in spec.items:
             if item.constant_name is not None:
@@ -967,7 +978,7 @@ class StreamEngine:
             unnamed += 1
             parts.append(built.column)
             # A member of a `<distinct>` or a `<uniq>` has one unnamed generator.
-            pick_at = built.pick_at
+            dealt = built
             if item.gen is sole:
                 dates = built.dates
 
@@ -1004,7 +1015,14 @@ class StreamEngine:
         # last answered, so nothing is drawn twice.
         items = list_items.gen_items(sole, column)
         self._register_field(
-            spec.name or "", Built(column, items=items, dates=dates, pick_at=pick_at)
+            spec.name or "",
+            Built(
+                column,
+                items=items,
+                dates=dates,
+                pick_at=dealt and dealt.pick_at,
+                held_at=dealt and dealt.held_at,
+            ),
         )
 
     def _register_field(self, field_id: str, built: Built) -> None:
@@ -1018,6 +1036,8 @@ class StreamEngine:
             self.instant_columns[field_id] = built.dates
         if built.pick_at is not None:
             self.picks[field_id] = built.pick_at
+        if built.held_at is not None:
+            self.held[field_id] = built.held_at
         if built.dealt_at is not None:
             self.dealt[field_id] = built.dealt_at
 
@@ -1070,6 +1090,7 @@ class StreamEngine:
         # both on one row, it is drawn once.
         column = _remember_last_row(built.column)
         listed = replace(built, column=column, items=list_items.gen_items(gen, column), dates=None)
+        listed = replace(listed, held_at=self._held_at(stream_id, gen, domain))
         repeat = distinct_shares.lengths_of_list(gen)
         if repeat is None:
             return listed
@@ -1085,6 +1106,21 @@ class StreamEngine:
             return deal.keep_at(p) - repeat.min
 
         return replace(listed, pick_at=length_at)
+
+    def _held_at(self, stream_id: str, gen: Gen, domain: Domain) -> HeldAt | None:
+        """What the numbers of a list were dealt, by row. Only their lengths: a weighted choice is
+        refused before anything is streamed."""
+        limit = self.config.regex_max_length
+        column = HeldColumn(self.seed, stream_id, limit, lambda place: place, domain.lengths)
+        held_of = held_elements(gen, column)
+        if held_of is None:
+            return None
+
+        def held_at(row: int) -> Sequence[HeldElement] | None:
+            p = domain.pop_index_at(row)
+            return None if p is None else held_of(p)
+
+        return held_at
 
     def _build_value(self, stream_id: str, gen: Gen, domain: Domain) -> Built:
         attrs = gen.attrs
@@ -2076,6 +2112,14 @@ class StreamEngine:
             return None if pick is None else pick(row)
 
         self.picks[name] = pick_at
+        if any(m.held_at is not None for m in made):
+
+            def held_at(row: int) -> Sequence[HeldElement] | None:
+                k = winner_at(row)
+                held = None if k < 0 else made[k].held_at
+                return None if held is None else held(row)
+
+            self.held[name] = held_at
 
         # A branch carrying ``anomaly_flag="NAME"`` mints the companion ground-truth column.
         # It answers over the SAME conditions: the row's flag comes from whichever branch
@@ -2140,11 +2184,13 @@ class StreamEngine:
         def cell(member: _DistinctField, value: str | None, row: int):
             pick_at = self.picks.get(member.id)
             pick = None if pick_at is None else pick_at(row)
+            held_at = self.held.get(member.id)
 
             def redraw(attempt: int, keep: int) -> settled_cells.Drawn:
-                kept = distinct_shares.keeping_pick(
-                    member.gen, None if keep == KEEP_NOTHING else pick
-                )
+                kept = member.gen
+                if keep != KEEP_NOTHING:
+                    held = None if held_at is None else held_at(row)
+                    kept = distinct_shares.keeping_pick(member.gen, pick, held)
                 made: list[Instant] = []
                 text = self._draw(kept, f"{member.id}#d{attempt}", row, None, made)
                 return settled_cells.Drawn(text, instant=instants_mod.only(made))
@@ -2157,7 +2203,7 @@ class StreamEngine:
                     "distinct values."
                 )
 
-            keeps = KEEP_NOTHING if pick is None else KEEP_PICK
+            keeps = KEEP_NOTHING if pick is None and held_at is None else KEEP_PICK
             return RowCell(value or "", member.firmness, member.missed, keeps, redraw, refuse)
 
         def settled(row: int) -> dict[str, settled_cells.Drawn]:
@@ -2189,15 +2235,17 @@ class StreamEngine:
         def one_row(row: int, stream: str) -> memory._Run:
             return reads._row_run(seekable.generator(self.seed, stream, row), row, stream)
 
-        def picks_of_member(spec: SequenceSpec) -> group_members.Picks:
-            return self.picks.get(spec.name or "") or (lambda _row: None)
+        def dealt_to(spec: SequenceSpec) -> group_members.DealtRows:
+            name = spec.name or ""
+            pick_at = self.picks.get(name) or (lambda _row: None)
+            return group_members.DealtRows(pick_at, self.held.get(name))
 
         return group_members.group_members(
             group,
             by_name,
             reads.columns.get,
             group_members.Drawing(self._case_run(), one_row, self.dealt.get),
-            picks_of_member,
+            dealt_to,
         )
 
     def _apply_env_distinct(self, members: list[group_members.GroupMember]) -> None:

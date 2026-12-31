@@ -54,11 +54,6 @@ export interface SequenceBuildContext {
    */
   readonly perRow?: boolean | undefined;
   /**
-   * Set while building ONE ELEMENT of a repeating pattern with weighted choices: the element's
-   * branches are dealt by the column, not by this one-value build. See `elementWalks`.
-   */
-  readonly elementWalk?: ((prng: () => number) => string) | undefined;
-  /**
    * The lengths of a `repeat=` column, by position, when something wider than this build dealt
    * them: the rows of one address of a `${{…}}` template share the lengths of the whole column.
    */

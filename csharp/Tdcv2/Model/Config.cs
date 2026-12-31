@@ -1,10 +1,38 @@
+using Tdcv2.Prng;
+
 namespace Tdcv2.Model;
 
 /// <summary>A single <c>&lt;gen&gt;</c>: its type plus every attribute, unparsed.</summary>
 public sealed record Gen(string Type, IReadOnlyDictionary<string, string> Attrs)
 {
+    /// <summary>
+    /// What each element of the cell was dealt, when the cell is drawn again: the new draw keeps it.
+    /// Null in a config, where every generator deals for itself.
+    /// </summary>
+    internal IReadOnlyList<HeldElement>? Held { get; init; }
+
     public string? Attr(string name, string? fallback = null) =>
         Attrs.TryGetValue(name, out string? value) ? value : fallback;
+}
+
+/// <summary>What one element of a cell was dealt by a share of its generator.</summary>
+/// <param name="Gen">The number, held to the length group the element was dealt; or null.</param>
+/// <param name="Walk">
+/// The way of a pattern along the branches the element was dealt; or null.
+/// </param>
+/// <param name="Key">The same for elements that were dealt the same.</param>
+internal sealed record HeldElement(Gen? Gen, IElementWalk? Walk, string Key);
+
+/// <summary>
+/// Writes one element of a pattern with weighted choices: the first draw is dealt its branches, and
+/// every later one keeps them.
+/// </summary>
+internal interface IElementWalk
+{
+    /// <summary>The branches the element was dealt.</summary>
+    string Path { get; }
+
+    string Draw(Sfc32 prng);
 }
 
 /// <summary>

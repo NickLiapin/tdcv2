@@ -201,6 +201,36 @@ export function advancedRegexHasWeightedChoice(pattern: string): boolean {
   }
 }
 
+/** Does the pattern draw anything beside its weighted choices? */
+export function advancedRegexDrawsFreely(pattern: string): boolean {
+  try {
+    return drawsFreely(parseAdvancedRegex(pattern, Number.MAX_SAFE_INTEGER).root);
+  } catch {
+    return false;
+  }
+}
+
+function drawsFreely(node: AdvancedRegexNode): boolean {
+  switch (node.kind) {
+    case 'charSet':
+      return new Set(node.chars).size > 1;
+    case 'alternation':
+      return node.choices.length > 1 || node.choices.some(drawsFreely);
+    case 'repeat':
+      return node.max > node.min || (node.max > 0 && drawsFreely(node.node));
+    case 'sequence':
+      return node.parts.some(drawsFreely);
+    case 'capture':
+      return drawsFreely(node.node);
+    case 'weightedChoice':
+      return node.choices.some((choice) => drawsFreely(choice.node));
+    case 'conditional':
+      return node.branches.some((branch) => drawsFreely(branch.node));
+    default:
+      return false;
+  }
+}
+
 /** Can the pattern make an empty text? See `regexCanBeEmpty`. */
 export function advancedRegexCanBeEmpty(pattern: string): boolean {
   return canBeEmpty(parseAdvancedRegex(pattern, Number.MAX_SAFE_INTEGER).root);

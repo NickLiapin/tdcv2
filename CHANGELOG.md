@@ -75,6 +75,13 @@ page — is tracked in that implementation's own changelog:
   ([#185](https://github.com/NickLiapin/tdcv2/issues/185)), as in `a7`: a repeated text was drawn again
   whole, the word too. Only the number is drawn again now. The word stays, and so do the case of a
   `<mix>` inside a case, the shares of `length=` and the shares of the lengths of `repeat="1..3"`.
+- **`<distinct>` and `<uniq>` moved the shares of a weighted choice in a pattern**
+  ([#188](https://github.com/NickLiapin/tdcv2/issues/188)), as in `(?%{70:RU;30:US})-[0-9]`. A `<distinct>`
+  drew the repeated value again whole, the country too, and a `<uniq>` did not draw it again at all, so it
+  could refuse a run it had room for. Now the value keeps its branch and only the rest of the pattern is
+  drawn again. The same goes for a list of such patterns, and for a list of numbers with several lengths,
+  `length="1,2" percent="70,30" repeat="1..2"`: every number stays in the length it was dealt. **Rows of
+  such groups change once, where a text used to repeat.**
 - **`check` warns when a `<distinct>` cannot keep its shares (TDC345):** one text is asked for on more
   rows than there are, over the whole run or on the rows of one branch, or a member stands on rows that
   only the run can tell (`if="Age > 60"`) and shares a text with a member on other rows. The values still

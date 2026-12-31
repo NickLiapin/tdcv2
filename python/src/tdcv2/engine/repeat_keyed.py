@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 from ..distribution import deck
 from ..generators import imperfections
 from ..generators import repeat as repeat_gen
+from ..model.config import HeldElement
 from ..prng import permute, seekable
 from ..sequence.distinct_repair import redraw_until_fresh
 from . import per_row, repeat_shares
@@ -37,7 +38,7 @@ def build_draws(
     run: _Run,
     seed: str,
     stream_id: str,
-    one: Callable[[Gen, _Run, list[bool], repeat_shares.ElementWalk | None], str],
+    one: Callable[[Gen, _Run, list[bool]], str],
     flag_text_out: list[str] | None = None,
     *,
     gen: Gen,
@@ -46,8 +47,7 @@ def build_draws(
 
     Element k of a row comes off the row's own ``#e{k}`` stream, so the row still resolves
     alone — which is also what lets a worker render a range of rows without seeing the rest.
-    ``one`` builds and finishes one value for a one-row build, as the column builder does; it is
-    handed what writes the element when that is a pattern with weighted choices.
+    ``one`` builds and finishes one value for a one-row build, as the column builder does.
     """
     single = _without_repeat(gen)
     group_at = repeat_shares.length_group_at(single, seed, stream_id)
@@ -60,8 +60,14 @@ def build_draws(
         labels: list[str] = []
         for k in range(keep):
             flags = [False]
-            drawn = single if group_at is None else group_at(start + k)
-            walk = None if walks is None else walks()
+            held = gen.held[k] if gen.held is not None else None
+            walk = held.walk if held is not None else walks() if walks is not None else None
+            if held is not None and held.gen is not None:
+                drawn = held.gen
+            else:
+                drawn = single if group_at is None else group_at(start + k)
+            if walk is not None:
+                drawn = replace(drawn, held=[HeldElement(None, walk=walk)])
 
             # A drawn generator has no pool to draw down, so `distinct` is rejection
             # sampling on fresh sub-streams — the same ids the reference uses, so the two
@@ -72,7 +78,6 @@ def build_draws(
                 flags: list[bool] = flags,
                 row: int = row,
                 drawn: Gen = drawn,
-                walk: repeat_shares.ElementWalk | None = walk,
             ) -> str:
                 element = f"{stream_id}#e{k}{suffix}"
                 one_run = replace(
@@ -91,7 +96,7 @@ def build_draws(
                     column_seed=seed,
                     column_stream_id=element,
                 )
-                return one(drawn, one_run, flags, walk)
+                return one(drawn, one_run, flags)
 
             chosen = redraw_until_fresh(parts, gen, draw_at) if spec.distinct else draw_at("")
             parts.append(chosen)

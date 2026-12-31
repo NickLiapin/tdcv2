@@ -9,13 +9,22 @@ namespace Tdcv2.Engine;
 /// The case of a mix, the length group of a number or the length of a list; null when none was dealt.
 /// </param>
 /// <param name="Text">What a generator printed; empty for a mix.</param>
-internal readonly record struct DealtPart(int? Pick, string Text);
+/// <param name="Held">
+/// What its elements were dealt, worked out when asked; null when nothing was.
+/// </param>
+internal readonly record struct DealtPart(
+    int? Pick, string Text, Func<IReadOnlyList<HeldElement>?>? Held = null)
+{
+    /// <summary>What a redraw of the part keeps.</summary>
+    internal Stays Stays => new(Pick, Held?.Invoke());
+}
 
 /// <summary>One part of a cell on the way its row took through the cases.</summary>
 /// <param name="Gen">Null for a part that is a text.</param>
+/// <param name="Dealt">What the generator was dealt; empty for a text.</param>
 /// <param name="Text">The text as it is written, or what the generator printed.</param>
 /// <param name="Sole">Is the generator the whole of the value?</param>
-internal readonly record struct CellPart(Gen? Gen, int? Pick, string Text, bool Sole);
+internal readonly record struct CellPart(Gen? Gen, DealtPart Dealt, string Text, bool Sole);
 
 /// <summary>The parts of one cell.</summary>
 /// <param name="Cases">
@@ -45,9 +54,10 @@ internal sealed record CellParts(IReadOnlyList<CellPart> Parts, IReadOnlyList<in
         foreach (CellPart part in Parts)
         {
             // The length first, so that no text can pass for the seam after it.
-            key.Append(part.Gen is not null && firmnessOf(part.Gen) == loose
-                ? string.Create(CultureInfo.InvariantCulture, $"#{part.Pick};")
-                : string.Create(CultureInfo.InvariantCulture, $"{part.Text.Length}:{part.Text}"));
+            bool again = part.Gen is not null && firmnessOf(part.Gen) == loose;
+            string stays = again ? part.Dealt.Stays.Key : part.Text;
+            key.Append(
+                CultureInfo.InvariantCulture, $"{(again ? "#" : "")}{stays.Length}:{stays}");
         }
 
         return key.ToString();
@@ -84,7 +94,9 @@ internal static class DealtParts
     {
         List<CasePart> drawn = body.Parts.Where(part => part.Text is null).ToList();
         return drawn.Count == 1
-            ? drawn[0].Gen is not { } gen || DistinctShares.PickDeckOf(gen, "") is not null
+            ? drawn[0].Gen is not { } gen
+                || DistinctShares.PickDeckOf(gen, "") is not null
+                || HeldElements.DealsTo(gen)
             : drawn.Count > 1;
     }
 
@@ -132,12 +144,12 @@ internal static class DealtParts
                 bool whole = sole && ListItems.IsSolePart(body, part);
                 if (part.Text is not null)
                 {
-                    parts.Add(new CellPart(null, null, part.Text, false));
+                    parts.Add(new CellPart(null, default, part.Text, false));
                 }
                 else if (part.Gen is not null)
                 {
                     DealtPart made = dealt[next++];
-                    parts.Add(new CellPart(part.Gen, made.Pick, made.Text, whole));
+                    parts.Add(new CellPart(part.Gen, made, made.Text, whole));
                 }
                 else
                 {

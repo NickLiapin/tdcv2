@@ -1,3 +1,4 @@
+using System.Globalization;
 using Tdcv2.Distribution;
 using Tdcv2.Generators;
 using Tdcv2.Model;
@@ -51,8 +52,8 @@ internal static class RepeatShares
     private const int WalksPerRedraw = 64;
 
     /// <summary>
-    /// One walk per element of a repeating pattern that holds a weighted choice, handed out in the
-    /// order of the file so that the decks deal in it. Null for any other generator.
+    /// One walk per element of a pattern that holds a weighted choice, handed out in the order of the
+    /// file so that the decks deal in it. Null for any other generator.
     /// </summary>
     /// <remarks>
     /// Asked a second time — <c>distinct="true"</c> turned the value down — a walk keeps the
@@ -61,7 +62,7 @@ internal static class RepeatShares
     /// thrown away; when none stays on the branches, the first value comes back and is turned down
     /// again.
     /// </remarks>
-    internal static Func<Func<Sfc32, string>>? ElementWalks(
+    internal static Func<IElementWalk>? ElementWalks(
         Gen gen, int documentMaxLength, string seed, string streamId)
     {
         string pattern = gen.Attr("value") ?? "";
@@ -74,27 +75,48 @@ internal static class RepeatShares
             pattern, RegexGen.LimitOf(gen.Attrs, documentMaxLength));
         Func<AdvancedRegexGen.Node.Weighted, int> deal =
             AdvancedRegexGen.ChoiceDealer(root, seed, streamId);
-        return () =>
+        var ids = new Dictionary<AdvancedRegexGen.Node.Weighted, int>(
+            ReferenceEqualityComparer.Instance);
+        AdvancedRegexGen.NumberWeighted(root, ids);
+        return () => new Walk(root, deal, ids);
+    }
+
+    private sealed class Walk : IElementWalk
+    {
+        private readonly AdvancedRegexGen.Node _root;
+        private readonly Func<AdvancedRegexGen.Node.Weighted, int> _deal;
+        private readonly IReadOnlyDictionary<AdvancedRegexGen.Node.Weighted, int> _ids;
+        private AdvancedRegexGen.RowState? _first;
+
+        internal Walk(
+            AdvancedRegexGen.Node root, Func<AdvancedRegexGen.Node.Weighted, int> deal,
+            IReadOnlyDictionary<AdvancedRegexGen.Node.Weighted, int> ids)
         {
-            AdvancedRegexGen.RowState? first = null;
-            return prng =>
+            _root = root;
+            _deal = deal;
+            _ids = ids;
+        }
+
+        public string Path => string.Concat(_first!.Dealt!.Select(met =>
+            string.Create(CultureInfo.InvariantCulture, $"{_ids[met.Node]}.{met.Branch}/")));
+
+        public string Draw(Sfc32 prng)
+        {
+            if (_first is null)
             {
-                if (first is not null)
+                _first = AdvancedRegexGen.DealtRow(_root, prng, _deal);
+                return _first.Out.ToString();
+            }
+
+            for (int walk = 0; walk < WalksPerRedraw; walk++)
+            {
+                if (AdvancedRegexGen.WalkAlong(_root, _first.Dealt!, prng) is { } again)
                 {
-                    for (int walk = 0; walk < WalksPerRedraw; walk++)
-                    {
-                        if (AdvancedRegexGen.WalkAlong(root, first.Dealt!, prng) is { } again)
-                        {
-                            return again;
-                        }
-                    }
-
-                    return first.Out.ToString();
+                    return again;
                 }
+            }
 
-                first = AdvancedRegexGen.DealtRow(root, prng, deal);
-                return first.Out.ToString();
-            };
-        };
+            return _first.Out.ToString();
+        }
     }
 }

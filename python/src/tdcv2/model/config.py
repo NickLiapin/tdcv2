@@ -7,8 +7,11 @@ guess about what the reference does.
 
 from __future__ import annotations
 
+from collections.abc import Hashable, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Protocol
+
+from ..prng.prng import Sfc32
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,9 +20,35 @@ class Gen:
 
     type: str
     attrs: dict[str, str]
+    #: What each element of the cell was dealt, when the cell is drawn again: the new draw keeps
+    #: it. Absent in a config, where every generator deals for itself (``engine/held_elements.py``).
+    held: Sequence[HeldElement] | None = None
 
     def attr(self, name: str, fallback: str = "") -> str:
         return self.attrs.get(name, fallback)
+
+
+class ElementWalk(Protocol):
+    """Writes one element of a pattern with weighted choices: the first draw is dealt its branches,
+    and every later one keeps them (``engine/repeat_shares.py``)."""
+
+    def draw(self, prng: Sfc32) -> str: ...
+
+    def path(self) -> Hashable:
+        """The branches the element was dealt."""
+        ...
+
+
+@dataclass(frozen=True, slots=True)
+class HeldElement:
+    """What one element of a cell was dealt by a share of its generator."""
+
+    #: The same for elements that were dealt the same.
+    key: Hashable
+    #: The number, held to the length group the element was dealt.
+    gen: Gen | None = None
+    #: The way of a pattern along the branches the element was dealt.
+    walk: ElementWalk | None = None
 
 
 @dataclass(frozen=True, slots=True)

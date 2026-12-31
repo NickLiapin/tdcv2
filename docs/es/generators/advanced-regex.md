@@ -705,6 +705,10 @@ El sesenta por ciento de las matrículas empieza por `77` y el cuarenta por `78`
 matrícula que se repite se vuelve a sacar **por las mismas ramas**, así que una fila de `77` sigue
 siendo de `77` y ninguna cuota se mueve ni una fila.
 
+Un patrón dentro de un grupo [`<distinct>`](../guides/distinct.md#top) o
+[`<uniq>`](../constructs/unique-values.md#top) se vuelve a sacar igual: su fila conserva las ramas que le
+tocaron y solo cambia el resto del texto.
+
 Por eso «¿hay sitio?» se pregunta a cada cuota, no solo al patrón. Cada cuota se cuenta por sus
 propias ramas: `(?%{70:RU;30:US})-[0-9]{3}` produce 2 000 cadenas, y con 2 000 filas su cuota
 RU necesita 1 400 de las 1 000 que empiezan por `RU-`. La corrida se rehúsa antes de volver a

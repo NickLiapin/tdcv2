@@ -10,6 +10,7 @@ use super::branch_derived;
 use super::dealt_parts::{CellPart, CellParts};
 use super::distinct_shares::{keeping_pick, JointDecks};
 use super::dynamic_template;
+use super::held_elements::Dealt;
 use super::memory::{self, Around, Beside, BesideRow, Env, Neighbours, SiblingScope, Siblings};
 use super::per_row::{self, Stream};
 use super::switch_branches::Branches;
@@ -52,8 +53,20 @@ impl Cell<'_, '_> {
         &self,
         gen: &Gen,
         prng: &mut Sfc32,
+        dates: Option<&mut Vec<Instant>>,
+    ) -> EngineResult<(String, bool)> {
+        self.keeping(gen, &Dealt::default(), prng, dates)
+    }
+
+    /// The same for a cell drawn again, with the length and the shares it was `dealt`.
+    pub fn keeping(
+        &self,
+        gen: &Gen,
+        dealt: &Dealt,
+        prng: &mut Sfc32,
         mut dates: Option<&mut Vec<Instant>>,
     ) -> EngineResult<(String, bool)> {
+        let gen = &*keeping_pick(gen, dealt.pick)?;
         if is_dynamic_template(gen) {
             let (packs, config) = (self.env.packs, self.env.config);
             let written =
@@ -63,7 +76,8 @@ impl Cell<'_, '_> {
         let here = [self.row];
         // The COLUMN's name and row travel with the build: a pack generator's body is seeded
         // from them.
-        let one = Stream::for_row(self.seed, self.stream_id, self.row);
+        let mut one = Stream::for_row(self.seed, self.stream_id, self.row);
+        one.held = dealt.held();
         if branch_derived::is_row_local(gen) {
             let (env, siblings) = (self.env, self.siblings);
             let built = branch_derived::values(gen, 1, prng, env, Some(&one), siblings, dates)?;
@@ -111,18 +125,18 @@ impl Cell<'_, '_> {
 
     /// One value of a whole sequence, whatever its shape: a generator, one with a literal glued to
     /// it, an `if=` branch, a `<mix>`, or the branch of a `<switch>` the row's subject selects — a
-    /// `<case is="p">` row comes back with another p value. `pick` is the case, or the length, the
-    /// row was dealt, when the redraw is to stay with it.
+    /// `<case is="p">` row comes back with another p value. `dealt` is what the row was dealt, when
+    /// the redraw is to stay with it.
     pub fn of_sequence(
         &self,
         spec: &SequenceSpec,
         columns: &dyn Beside,
-        pick: Option<usize>,
+        dealt: &Dealt,
     ) -> EngineResult<Drawn> {
         let mut prng = self.generator();
         match &spec.source {
-            Source::Gen(gen) => self.of_sole_gen(&*keeping_pick(gen, pick)?, &mut prng),
-            Source::Mix(mix) => match pick.and_then(|case| mix.cases.get(case)) {
+            Source::Gen(gen) => self.of_sole_gen(gen, dealt, &mut prng),
+            Source::Mix(mix) => match dealt.pick.and_then(|case| mix.cases.get(case)) {
                 Some(case) => self.of_case(case, &mut prng, columns),
                 None => self.of_mix(mix, &mut prng, columns),
             },
@@ -133,20 +147,19 @@ impl Cell<'_, '_> {
             // A group takes one generator per member (TDC129), so there is one branch, and a row
             // that holds a value to redraw is a row it took.
             Source::Branches(branches, _) => match branches.first() {
-                Some(branch) => self.of_sole_gen(&*keeping_pick(&branch.gen, pick)?, &mut prng),
+                Some(branch) => self.of_sole_gen(&branch.gen, dealt, &mut prng),
                 None => Ok(Drawn::default()),
             },
             Source::Items(items) => {
                 if let Some(sole) = sole_item(items) {
-                    return self.of_sole_gen(&*keeping_pick(sole, pick)?, &mut prng);
+                    return self.of_sole_gen(sole, dealt, &mut prng);
                 }
                 let mut value = String::new();
                 for item in items {
                     match item {
                         Item::Text(text) => value.push_str(text),
                         Item::Gen(gen) => {
-                            let gen = keeping_pick(gen, pick)?;
-                            value.push_str(&self.of_gen(&gen, &mut prng, None)?.0);
+                            value.push_str(&self.keeping(gen, dealt, &mut prng, None)?.0);
                         }
                         Item::Field(_) | Item::Constant { .. } => {}
                     }
@@ -174,9 +187,9 @@ impl Cell<'_, '_> {
                     drawn.value.push_str(text);
                 }
                 CellPart::Gen {
-                    gen, pick, sole, ..
+                    gen, dealt, sole, ..
                 } => {
-                    let made = self.of_sole_gen(&*keeping_pick(gen, *pick)?, &mut prng)?;
+                    let made = self.of_sole_gen(gen, dealt, &mut prng)?;
                     drawn.value.push_str(&made.value);
                     if *sole {
                         drawn.separator = made.separator;
@@ -196,9 +209,9 @@ impl Cell<'_, '_> {
     }
 
     /// One value `gen` alone makes.
-    fn of_sole_gen(&self, gen: &Gen, prng: &mut Sfc32) -> EngineResult<Drawn> {
+    fn of_sole_gen(&self, gen: &Gen, dealt: &Dealt, prng: &mut Sfc32) -> EngineResult<Drawn> {
         let mut dates = Vec::new();
-        let (value, _) = self.of_gen(gen, prng, Some(&mut dates))?;
+        let (value, _) = self.keeping(gen, dealt, prng, Some(&mut dates))?;
         Ok(Drawn {
             value,
             separator: list_separator(gen),
@@ -230,7 +243,7 @@ impl Cell<'_, '_> {
                     value: self.of_text(literal, columns)?,
                     ..Drawn::default()
                 },
-                CasePart::Gen(gen) => self.of_sole_gen(gen, prng)?,
+                CasePart::Gen(gen) => self.of_sole_gen(gen, &Dealt::default(), prng)?,
                 CasePart::Mix(mix) => self.of_mix(mix, prng, columns)?,
                 CasePart::Switch(sw) => self.of_nested_switch(sw, prng, columns)?,
             };

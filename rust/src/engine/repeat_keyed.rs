@@ -13,6 +13,7 @@
 
 use std::sync::Arc;
 
+use super::held_elements::HeldElement;
 use super::per_row::{Draws, Stream};
 use super::repeat_shares::{ElementWalks, LengthGroups};
 use super::EngineResult;
@@ -38,7 +39,8 @@ pub struct Element<'a> {
 ///
 /// Element k of a row comes off the row's own `#e{k}` stream, so the row still resolves alone —
 /// which is also what lets a worker render a range of rows without seeing the rest. `one_element`
-/// builds and finishes one value.
+/// builds and finishes one value. A cell that is drawn again keeps what its elements were dealt
+/// ([`Stream::held`]).
 #[allow(clippy::too_many_arguments)]
 pub fn build_draws(
     spec: &repeat::Spec,
@@ -52,6 +54,7 @@ pub fn build_draws(
     mut flag_text_out: Option<&mut Vec<String>>,
 ) -> EngineResult<Vec<String>> {
     let single = Gen::new(gen.gen_type.clone(), repeat::without(&gen.attrs));
+    let held = stream.and_then(|s| s.held.as_deref());
     let groups = LengthGroups::of(&single, &draws.seed, &draws.id)?;
     let mut walks = ElementWalks::of(&single, regex_max_length, &draws.seed, &draws.id)?;
     let missed = MissingText::of([gen])?;
@@ -66,16 +69,26 @@ pub fn build_draws(
         let mut marks = Vec::with_capacity(keep);
         for k in 0..keep {
             let mut flag = [false];
-            let drawn = groups.as_ref().map_or(&single, |g| g.at(start + k as u64));
+            let dealt = held.map(|elements| &elements[k]);
+            let drawn = match (dealt, &groups) {
+                (Some(HeldElement::Number(number)), _) => number,
+                (None, Some(groups)) => groups.at(start + k as u64),
+                _ => &single,
+            };
             let mut first = None;
             let mut draw_at = |suffix: &str| -> EngineResult<String> {
                 let stream_id = format!("{}#e{k}{suffix}", draws.id);
                 let mut prng = seekable::generator(&draws.seed, &stream_id, row as i32);
+                let written = match dealt {
+                    Some(HeldElement::Pattern(walked)) => Some(walked.again(&mut prng)),
+                    Some(HeldElement::Number(_)) => None,
+                    None => walks.as_mut().map(|w| w.write(&mut first, &mut prng)),
+                };
                 let element = Element {
                     row,
                     stream_id: &stream_id,
                     gen: drawn,
-                    written: walks.as_mut().map(|w| w.write(&mut first, &mut prng)),
+                    written,
                 };
                 flag = [false];
                 one_element(element, &mut prng, &mut flag)

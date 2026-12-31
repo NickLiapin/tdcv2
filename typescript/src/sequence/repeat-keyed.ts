@@ -62,8 +62,10 @@ export function buildKeyedRepeatDraws(
     const parts: string[] = [];
     const marks: string[] = [];
     for (let k = 0; k < keep; k++) {
-      const drawn = groupAt ? groupAt(start + k) : single;
-      const elementWalk = walks?.();
+      const held = gen.held?.[k];
+      const walk = held?.walk ?? walks?.();
+      const own = held?.gen ?? (groupAt ? groupAt(start + k) : single);
+      const drawn = walk ? { ...own, held: [{ walk, key: '' }] } : own;
       const flags: string[] | undefined = flagTextOut ? [] : undefined;
       // A drawn generator has no pool to draw down, so `distinct` is rejection
       // sampling on fresh sub-streams — the shared helper, so this engine and
@@ -85,7 +87,6 @@ export function buildKeyedRepeatDraws(
           rows: [row],
           columnSeed: seed,
           columnStreamId: element,
-          elementWalk,
         };
         const draw = seekableGen(seed, element, row);
         return buildGenValues(drawn, 1, draw, locale, now, oneRow, flags)[0] ?? '';

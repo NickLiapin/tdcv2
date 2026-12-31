@@ -94,8 +94,8 @@ export function numberLengthValues(
  * the rows after — so a longer run deals the same branches to the same rows and its shares are
  * exact in every full window of the rows that reached the choice.
  *
- * An element of a repeating column is dealt its branches by the column (see `elementWalks`). Any
- * other one-row build, or one without a column of its own, walks its rows as one bucket and deals
+ * An element of a repeating column is dealt its branches by the column (see `elementWalks`), and a
+ * cell drawn again keeps the ones it was dealt (`GenSpec.held`). Any other one-row build, or one without a column of its own, walks its rows as one bucket and deals
  * each choice from a deck keyed by a draw (see `generateWeightedChoice`).
  */
 export function advancedRegexColumn(
@@ -104,7 +104,8 @@ export function advancedRegexColumn(
   prng: () => number,
   ctx: SequenceBuildContext,
 ): string[] {
-  if (ctx.elementWalk) return [ctx.elementWalk(prng)];
+  const walk = gen.held?.[0]?.walk;
+  if (walk) return [walk.draw(prng)];
   const program = parseAdvancedRegex(
     gen.attrs['value'] ?? '',
     parseRegexMaxLength(gen.attrs['regex_max_length'] ?? ctx.regexMaxLength),

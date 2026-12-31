@@ -36,6 +36,7 @@ use super::distinct_shares::{self, JointDecks, Stands};
 use super::drawn_values::{drawn_gen, drawn_name, GroupsToSettle};
 use super::dynamic_template::ByAddress;
 use super::group_members::{has_flag, uniq_tag, unless_blank, Stance};
+use super::held_elements::{Dealt, Held, HeldAt};
 use super::memory::{self, Env};
 use super::pack_generator;
 use super::redraw::Cell;
@@ -601,6 +602,14 @@ struct GroupPick {
 enum Part {
     Text(String),
     Column(Box<Column>),
+}
+
+/// The generator of a value that has text around it: a member of a group has no more than one.
+fn only_column(parts: &[Part]) -> Option<&Column> {
+    parts.iter().find_map(|part| match part {
+        Part::Column(column) => Some(&**column),
+        Part::Text(_) => None,
+    })
 }
 
 /// One member of a `<distinct>` or a `<uniq>` group: the column it would have had, and what it is
@@ -4543,11 +4552,11 @@ impl StreamEngine<'_> {
             None => None,
         };
         // Which branch of a `<switch>` a row takes, its subject says and no deck does.
-        let pick = match spec.is_switch() {
-            true => None,
-            false => self.pick_at(&member.base, row)?,
+        let own = match spec.is_switch() {
+            true => Dealt::default(),
+            false => self.dealt_at(&member.base, row)?,
         };
-        self.settled(Ok(Stance::of(spec, &member.stands, pick, cell, subject)))
+        self.settled(Ok(Stance::of(spec, &member.stands, own, cell, subject)))
     }
 
     /// What each part of a cell was dealt; `None` on a row that has no cell.
@@ -4578,7 +4587,10 @@ impl StreamEngine<'_> {
             return Ok(false);
         };
         dealt.push(DealtPart {
-            pick: Some(case),
+            dealt: Dealt {
+                pick: Some(case),
+                held: None,
+            },
             text: String::new(),
         });
         self.dealt_in_body(&mix.cases[case], parts, row, dealt)?;
@@ -4612,7 +4624,7 @@ impl StreamEngine<'_> {
             match part {
                 CasePart::Text(_) => {}
                 CasePart::Gen(_) => dealt.push(DealtPart {
-                    pick: self.pick_at(column, row)?,
+                    dealt: self.dealt_at(column, row)?,
                     text: self.value_of(column, row)?.unwrap_or_default(),
                 }),
                 CasePart::Mix(mix) => {
@@ -4659,6 +4671,41 @@ impl StreamEngine<'_> {
         self.settled(stance.redraw(&member.spec, &cell, self, keep))
     }
 
+    /// What a row's cell was dealt before anything in it was drawn.
+    fn dealt_at(&self, column: &Column, row: i32) -> EngineResult<Dealt> {
+        Ok(Dealt {
+            pick: self.pick_at(column, row)?,
+            held: self.held_at(column, row)?.map(HeldAt::Known),
+        })
+    }
+
+    /// What the numbers of a list were dealt; `None` for any other cell. Only their lengths: a
+    /// weighted choice is refused before anything is streamed.
+    fn held_at(&self, column: &Column, row: i32) -> EngineResult<Option<Held>> {
+        match column {
+            Column::Repeated {
+                domain,
+                deal,
+                groups: Some(groups),
+                ..
+            } => {
+                let slots = domain.slots_at(row, deal, &LiveRows { engine: self })?;
+                Ok(slots.map(|(keep, start)| groups.held(start, keep)))
+            }
+            // As in `pick_at`: a member has one generator.
+            Column::Branches { branches, .. } => match branches.first() {
+                Some(branch) => self.held_at(branch, row),
+                None => Ok(None),
+            },
+            Column::Composed { parts, .. } => match only_column(parts) {
+                Some(column) => self.held_at(column, row),
+                None => Ok(None),
+            },
+            Column::Distinct { group, at } => self.held_at(&group.members[*at].base, row),
+            _ => Ok(None),
+        }
+    }
+
     /// What a deck chose for a row before the value was drawn: the case of a `<mix>`, the length
     /// group of a number, the length of a list.
     fn pick_at(&self, column: &Column, row: i32) -> EngineResult<Option<usize>> {
@@ -4674,16 +4721,10 @@ impl StreamEngine<'_> {
                 None => Ok(None),
             },
             // One generator with text around it.
-            Column::Composed { parts, .. } => {
-                let mut own = parts.iter().filter_map(|part| match part {
-                    Part::Column(column) => Some(column),
-                    Part::Text(_) => None,
-                });
-                match own.next() {
-                    Some(column) => self.pick_at(column, row),
-                    None => Ok(None),
-                }
-            }
+            Column::Composed { parts, .. } => match only_column(parts) {
+                Some(column) => self.pick_at(column, row),
+                None => Ok(None),
+            },
             Column::LengthGroups { domain, deck, .. } => match self.pop_index_at(domain, row)? {
                 Some(r) => deck.card(r as u64, &LiveRows { engine: self }).map(Some),
                 None => Ok(None),

@@ -204,7 +204,7 @@ impl Deal {
 }
 
 /// How many values each position of a repeating column keeps, and where they start.
-pub trait Lengths {
+pub trait Lengths: std::fmt::Debug {
     /// How many values position `p` keeps, for a reader that has no use for the slots.
     fn keep_at(&self, p: u64) -> usize;
     /// How many values position `p` keeps, and its first value slot.

@@ -1,6 +1,7 @@
 package io.github.nickliapin.tdc.model;
 
 import io.github.nickliapin.tdc.format.Whitespace;
+import io.github.nickliapin.tdc.prng.Prng;
 import java.util.List;
 import java.util.Map;
 
@@ -13,11 +14,42 @@ import java.util.Map;
  */
 public final class Config {
 
-  /** A single {@code <gen>}: its type plus every attribute, unparsed. */
-  public record Gen(String type, Map<String, String> attrs) {
+  /**
+   * A single {@code <gen>}: its type plus every attribute, unparsed.
+   *
+   * @param held what each element of the cell was dealt, when the cell is drawn again: the new draw
+   *     keeps it. Null in a config, where every generator deals for itself
+   */
+  public record Gen(String type, Map<String, String> attrs, List<HeldElement> held) {
+
+    public Gen(String type, Map<String, String> attrs) {
+      this(type, attrs, null);
+    }
+
     public String attr(String name, String fallback) {
       return attrs.getOrDefault(name, fallback);
     }
+  }
+
+  /**
+   * What one element of a cell was dealt by a share of its generator.
+   *
+   * @param gen the number, held to the length group the element was dealt; or null
+   * @param walk the way of a pattern along the branches the element was dealt; or null
+   * @param key the same for elements that were dealt the same
+   */
+  public record HeldElement(Gen gen, ElementWalk walk, String key) {}
+
+  /**
+   * Writes one element of a pattern with weighted choices: the first draw is dealt its branches,
+   * and every later one keeps them.
+   */
+  public interface ElementWalk {
+
+    String draw(Prng.Sfc32 prng);
+
+    /** The branches the element was dealt. */
+    String path();
   }
 
   /**

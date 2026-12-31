@@ -33,7 +33,7 @@ import { parseRegexMaxLength } from '../generators/regex.js';
 import { permuteKey } from '../prng/permute.js';
 
 import { numberLengthChoicesOf, withLength } from './stream-weighted.js';
-import type { GenSpec } from './types.js';
+import type { ElementWalk, GenSpec } from './types.js';
 
 /**
  * The generator that draws the element at a slot: the number, held to the length group the slot was
@@ -74,15 +74,12 @@ export function choiceDealer(root: AdvancedRegexNode, seed: string, streamId: st
   };
 }
 
-/** Writes one element of a repeating pattern from the draws it is handed. */
-export type ElementWalk = (prng: () => number) => string;
-
 /** Walks tried for one redraw before it answers with the value it was asked to replace. */
 const WALKS_PER_REDRAW = 64;
 
 /**
- * One walk per element of a repeating pattern that holds a weighted choice, handed out in the order
- * of the file so that the decks deal in it. Undefined for any other generator.
+ * One walk per element of a pattern that holds a weighted choice, handed out in the order of the
+ * file so that the decks deal in it. Undefined for any other generator.
  *
  * Asked a second time — `distinct="true"` turned the value down — a walk keeps the branches the
  * element was dealt and draws the rest afresh, as a `uniq="true"` column does, so no share moves. A
@@ -100,20 +97,28 @@ export function elementWalks(
   const limit = parseRegexMaxLength(gen.attrs['regex_max_length'] ?? regexMaxLength);
   const { root } = parseAdvancedRegex(pattern, limit);
   const deal = choiceDealer(root, seed, streamId);
+  const ids = new Map<WeightedChoiceNode, number>();
+  numberWeighted(root, ids);
   return () => {
     let first: { readonly out: string; readonly dealt: readonly Dealt[] } | undefined;
-    return (prng) => {
-      if (first) {
-        for (let walk = 0; walk < WALKS_PER_REDRAW; walk++) {
-          const again = walkAlong(root, first.dealt, prng);
-          if (again !== undefined) return again;
+    return {
+      draw(prng) {
+        if (first) {
+          for (let walk = 0; walk < WALKS_PER_REDRAW; walk++) {
+            const again = walkAlong(root, first.dealt, prng);
+            if (again !== undefined) return again;
+          }
+          return first.out;
         }
-        return first.out;
-      }
-      const row: GenerateRow = { out: '', captures: [], dealt: [] };
-      generateInto(root, [row], prng, deal);
-      first = { out: row.out, dealt: row.dealt ?? [] };
-      return row.out;
+        const row: GenerateRow = { out: '', captures: [], dealt: [] };
+        generateInto(root, [row], prng, deal);
+        first = { out: row.out, dealt: row.dealt ?? [] };
+        return row.out;
+      },
+      path: () =>
+        (first?.dealt ?? [])
+          .map(({ node, branch }) => `${String(ids.get(node))}.${String(branch)}`)
+          .join('/'),
     };
   };
 }

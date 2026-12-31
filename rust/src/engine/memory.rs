@@ -25,6 +25,7 @@ use super::distinct_shares::{self, JointDecks, Picks};
 use super::drawn_values::{drawn_gen, drawn_name, is_kept_beside};
 use super::dynamic_template;
 use super::group_members::{group_members, GroupCells, RecordCells, RecordField};
+use super::held_elements::{Dealt, HeldAt, HeldColumn, HeldElement};
 use super::pack_generator;
 use super::per_row;
 use super::pool_picks::{self, Cells, Reference};
@@ -3860,7 +3861,7 @@ pub(super) fn generate_in_column(
 
 /// An `advanced_regex` column: walked row by row with a deck per weighted choice when the build
 /// has a column of its own and more than one row, as one bucket off `prng` otherwise. See
-/// [`advanced_regex::generate_column`].
+/// [`advanced_regex::generate_column`]. A cell drawn again keeps the branches it was dealt.
 fn advanced_regex_column(
     gen: &Gen,
     count: usize,
@@ -3868,6 +3869,9 @@ fn advanced_regex_column(
     env: &Env,
     stream: Option<&per_row::Stream>,
 ) -> EngineResult<Vec<String>> {
+    if let Some([HeldElement::Pattern(walked), ..]) = stream.and_then(|s| s.held.as_deref()) {
+        return Ok(vec![walked.again(prng)]);
+    }
     let rows: Vec<usize> = (0..count)
         .map(|i| stream.map_or(i, |s| s.row_at(i)))
         .collect();
@@ -4157,9 +4161,14 @@ fn note_dealt(
     };
     let pick = distinct_shares::pick_deck_of_gen(gen, &stream.id)?;
     let picks = Picks::of(pick, values.len(), stream, &env.joint_decks.borrow())?;
+    let regex_max_length = env.config.regex_max_length;
+    let held = HeldColumn::of(gen, stream.clone(), values.len(), regex_max_length)?;
     for (i, (cell, text)) in dealt.iter_mut().zip(values).enumerate() {
         cell.push(DealtPart {
-            pick: picks.at(i),
+            dealt: Dealt {
+                pick: picks.at(i),
+                held: held.clone().map(|column| HeldAt::Place(column, i)),
+            },
             text: text.clone(),
         });
     }
@@ -4226,7 +4235,10 @@ fn mix_values(
             for (i, &position) in positions.iter().enumerate() {
                 if let Some(dealt) = &mut notes.dealt {
                     dealt[position].push(DealtPart {
-                        pick: Some(c),
+                        dealt: Dealt {
+                            pick: Some(c),
+                            held: None,
+                        },
                         text: String::new(),
                     });
                 }

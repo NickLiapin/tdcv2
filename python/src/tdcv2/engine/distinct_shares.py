@@ -27,7 +27,7 @@ from ..format.interpolate import names_in
 from ..format.transforms import gen_formatter
 from ..generators import advanced_regex, number
 from ..generators import repeat as repeat_gen
-from ..model.config import Case, Gen, Item, Mix, SequenceSpec, Switch
+from ..model.config import Case, Gen, HeldElement, Item, Mix, SequenceSpec, Switch
 from ..prng import permute
 from ..sequence import list_items
 from ..sequence.bound_columns import belongs_to_its_row, ties_of
@@ -35,6 +35,7 @@ from ..sequence.composed import field_gens
 from ..sequence.distinct_repair import DEALT, DRAWN, EVEN, FIXED
 from . import per_row
 from .deck_columns import number_length_choices_of
+from .held_elements import HeldAt, HeldColumn, held_elements
 from .if_branch_key import BranchValues, if_branch_values
 from .switch_branches import branch_bodies, branch_of
 
@@ -505,13 +506,20 @@ def firmness_of_gen(gen: Gen, run: _Run) -> int:
         return DEALT if _has_shares(listed[1]) else EVEN
     keeps_share = (
         gen.attrs.get("sample") == "exact"
-        or (
-            gen.type == "advanced_regex"
-            and advanced_regex.has_weighted_choice(gen.attrs.get("value", ""))
-        )
+        or _deals_branches_only(gen)
         or (gen.type == "template" and per_row._pack_needs_whole_column(gen, run))
     )
     return DEALT if keeps_share else DRAWN
+
+
+def _deals_branches_only(gen: Gen) -> bool:
+    """A pattern of weighted choices with nothing to draw beside them."""
+    pattern = gen.attrs.get("value", "")
+    return (
+        gen.type == "advanced_regex"
+        and advanced_regex.has_weighted_choice(pattern)
+        and not advanced_regex.draws_freely(pattern)
+    )
 
 
 def _several_texts(values: Sequence[str], weights: Sequence[int]) -> bool:
@@ -544,14 +552,21 @@ def pick_deck_of(spec: SequenceSpec) -> PickDeck | None:
         if cases == 0:
             return None
         return PickDeck(f"{spec.name}#switch", deck.percent_weights(spec.mix.percent, cases))
+    own = own_gen_of(spec)
+    return None if own is None else pick_deck_of_gen(*own)
+
+
+def own_gen_of(spec: SequenceSpec) -> tuple[Gen, str] | None:
+    """The one generator of a member that is neither a mix nor a switch, and the stream it draws
+    on."""
     if spec.gen is not None:
-        return pick_deck_of_gen(spec.gen, spec.name or "")
+        return spec.gen, spec.name or ""
     # One generator with text around it: a member has no more than one.
     inside = next((item.gen for item in spec.items or () if _is_unnamed(item)), None)
     if inside is not None:
-        return pick_deck_of_gen(inside, f"{spec.name}#p0")
+        return inside, f"{spec.name}#p0"
     if spec.branches:
-        return pick_deck_of_gen(spec.branches[0].gen, f"{spec.name}#if0")
+        return spec.branches[0].gen, f"{spec.name}#if0"
     return None
 
 
@@ -579,8 +594,27 @@ def picks_of(pick: PickDeck | None, count: int, run: _Run) -> Callable[[int], in
     return lambda position: deck.category_at(dealt, position)
 
 
-def keeping_pick(gen: Gen, pick: int | None) -> Gen:
-    """The generator held to the length its row was dealt."""
+def held_in_column(gen: Gen | None, stream_id: str | None, count: int, run: _Run) -> HeldAt | None:
+    """What the elements of a column built in memory over ``count`` positions were dealt, by
+    position."""
+    if gen is None or stream_id is None or (run.per_row and count == 1):
+        return None
+    return held_elements(
+        gen,
+        HeldColumn(
+            run.config.seed,
+            stream_id,
+            run.config.regex_max_length,
+            lambda position: per_row.absolute_row(run, position),
+            run.lengths,
+        ),
+    )
+
+
+def keeping_pick(gen: Gen, pick: int | None, held: Sequence[HeldElement] | None = None) -> Gen:
+    """The generator held to what its row was dealt: the length, and what each element was."""
+    if held is not None:
+        return replace(keeping_pick(gen, pick), held=held)
     if pick is None:
         return gen
     repeat = lengths_of_list(gen)

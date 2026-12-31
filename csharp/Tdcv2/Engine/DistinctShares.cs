@@ -638,11 +638,17 @@ internal static class DistinctShares
         }
 
         bool keepsShare = gen.Attr("sample") == "exact"
-            || (gen.Type == "advanced_regex"
-                && AdvancedRegexGen.HasWeightedChoice(gen.Attr("value") ?? ""))
+            || DealsBranchesOnly(gen)
             || MemoryEngine.PackNeedsWholeColumn(gen, ctx);
         return keepsShare ? Firmness.Dealt : Firmness.Drawn;
     }
+
+    /// <summary>A pattern of weighted choices with nothing to draw beside them.</summary>
+    private static bool DealsBranchesOnly(Gen gen) =>
+        gen.Type == "advanced_regex"
+        && gen.Attr("value") is { } pattern
+        && AdvancedRegexGen.HasWeightedChoice(pattern)
+        && !AdvancedRegexGen.DrawsFreely(pattern);
 
     private static bool SeveralTexts(Listed list)
     {
@@ -686,13 +692,21 @@ internal static class DistinctShares
     internal static PickDeck? PickDeckOf(SequenceSpec spec) =>
         spec.Mix is { Cases.Count: > 0 } mix
             ? new PickDeck(spec.Name + "#switch", Deck.PercentWeights(mix.Percent, mix.Cases.Count))
-            : spec.Gen is not null ? PickDeckOf(spec.Gen, spec.Name)
-            // One generator with text around it: a member has no more than one.
-            : spec.Items?.FirstOrDefault(i => i.Gen is not null && i.Field is null) is { } inside
-                ? PickDeckOf(inside.Gen!, spec.Name + "#p0")
-            : spec.Branches is { Count: > 0 } branches
-                ? PickDeckOf(branches[0].Gen, spec.Name + "#if0")
-                : null;
+            : OwnGenOf(spec) is var (gen, streamId) ? PickDeckOf(gen, streamId)
+            : null;
+
+    /// <summary>
+    /// The one generator of a member that is neither a mix nor a switch, and the stream it draws on;
+    /// null for one that is.
+    /// </summary>
+    internal static (Gen Gen, string StreamId)? OwnGenOf(SequenceSpec spec) =>
+        spec.Gen is not null ? (spec.Gen, spec.Name)
+        // One generator with text around it: a member has no more than one.
+        : spec.Items?.FirstOrDefault(i => i.Gen is not null && i.Field is null) is { } inside
+            ? (inside.Gen!, spec.Name + "#p0")
+        : spec.Branches is { Count: > 0 } branches
+            ? (branches[0].Gen, spec.Name + "#if0")
+            : null;
 
     /// <summary>
     /// The deck that dealt a number its length group, or a list its length; null for any other
@@ -723,8 +737,26 @@ internal static class DistinctShares
         return position => dealt.CategoryAt(position);
     }
 
-    /// <summary>The generator held to the length its row was dealt.</summary>
-    internal static Gen KeepingPick(Gen gen, int? pick)
+    /// <summary>
+    /// What the elements of a column built in memory over <paramref name="count"/> positions were
+    /// dealt, by position; null when it deals them nothing.
+    /// </summary>
+    internal static Func<int, IReadOnlyList<HeldElement>>? HeldInColumn(
+        Gen gen, PerRow.Stream? stream, int count, MemoryEngine.Ctx ctx) =>
+        stream is null || (ctx.OneRow && count == 1)
+            ? null
+            : HeldElements.Of(gen, stream, ctx.RegexMax);
+
+    /// <summary>
+    /// The generator held to what its row was dealt: the length, and what each element was.
+    /// </summary>
+    internal static Gen Keeping(Gen gen, Stays stays)
+    {
+        Gen kept = OfLength(gen, stays.Pick);
+        return stays.Held is null ? kept : kept with { Held = stays.Held };
+    }
+
+    private static Gen OfLength(Gen gen, int? pick)
     {
         if (pick is not { } group)
         {
@@ -750,4 +782,27 @@ internal static class DistinctShares
 
     private static IReadOnlyList<NumberGen.LengthChoice>? LengthsOf(Gen gen) =>
         Repeats(gen) || gen.Type != "number" ? null : NumberGen.WeightedLengthChoices(gen.Attrs);
+}
+
+/// <summary>What a redraw leaves as its row was dealt it.</summary>
+/// <param name="Pick">The case, the length group or the length of a list; null when none stays.</param>
+/// <param name="Held">What each element was dealt; null when none stays.</param>
+internal readonly record struct Stays(int? Pick, IReadOnlyList<HeldElement>? Held)
+{
+    /// <summary>The same for cells alike in what they keep.</summary>
+    internal string Key => $"{Pick};{HeldElements.KeyOf(Held)}";
+}
+
+/// <summary>What the rows of a member were dealt; a cell drawn again keeps it.</summary>
+/// <param name="PickAt">
+/// The case of a mix, the length group of a number or the length of a list.
+/// </param>
+/// <param name="HeldAt">What the elements were dealt; null when they were dealt nothing.</param>
+internal sealed record DealtRows(
+    Func<int, int?> PickAt, Func<int, IReadOnlyList<HeldElement>?>? HeldAt)
+{
+    internal Stays At(int row) => new(PickAt(row), HeldAt?.Invoke(row));
+
+    /// <summary>Is there anything on this row to keep?</summary>
+    internal bool Any(int row) => HeldAt is not null || PickAt(row) is not null;
 }

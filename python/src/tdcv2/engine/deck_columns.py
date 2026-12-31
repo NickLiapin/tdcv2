@@ -105,8 +105,13 @@ def advanced_regex_column(gen: Gen, count: int, run: _Run) -> list[str]:
     its shares are exact in every full window of the rows that reached the choice.
 
     A one-row build, or one without a column of its own, walks its rows as one bucket and deals
-    each choice from a deck keyed by a draw.
+    each choice from a deck keyed by a draw. An element of a repeating column is dealt its branches
+    by the column (``repeat_shares.element_walks``), and a cell drawn again keeps the ones it was
+    dealt (``Gen.held``).
     """
+    walk = gen.held[0].walk if gen.held else None
+    if walk is not None:
+        return [walk.draw(run.prng)]
     limit = advanced_regex.limit_of(gen.attrs, run.config.regex_max_length)
     program = advanced_regex.compile_pattern(gen.attrs.get("value", ""), limit)
     rows = [advanced_regex._Row() for _ in range(count)]

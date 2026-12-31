@@ -30,7 +30,7 @@ internal static class RepeatKeyed
     /// weighted choices, and where to say it was spiked.
     /// </summary>
     internal readonly record struct Element(
-        Gen Gen, int Row, string StreamId, Sfc32 Prng, Func<Sfc32, string>? Walk, bool[] Flag);
+        Gen Gen, int Row, string StreamId, Sfc32 Prng, IElementWalk? Walk, bool[] Flag);
 
     /// <summary>
     /// A repeating column of DRAWN values.
@@ -38,19 +38,24 @@ internal static class RepeatKeyed
     /// <remarks>
     /// Element k of a row comes off the row's own <c>#e{k}</c> stream, so the row still resolves
     /// alone — which is also what lets a worker render a range of rows without seeing the rest.
+    /// <para>
+    /// <paramref name="held"/> is what each element of the one cell was dealt, when the cell is
+    /// drawn again.
+    /// </para>
     /// </remarks>
     internal static IReadOnlyList<string> BuildDraws(
         Repeat.Spec spec,
         int count,
         PerRow.Stream stream,
         Gen single,
+        IReadOnlyList<HeldElement>? held,
         int regexMaxLength,
         Func<Element, string> oneElement,
         List<string>? flagTextOut)
     {
         Repeat.ILengths deal = stream.Lengths ?? Repeat.DealOf(spec, stream.Seed, stream.Id);
         Func<long, Gen>? groupAt = RepeatShares.LengthGroupAt(single, stream.Seed, stream.Id);
-        Func<Func<Sfc32, string>>? walks =
+        Func<IElementWalk>? walks =
             RepeatShares.ElementWalks(single, regexMaxLength, stream.Seed, stream.Id);
         var result = new List<string>(count);
         for (int i = 0; i < count; i++)
@@ -64,8 +69,10 @@ internal static class RepeatKeyed
                 var flag = new bool[1];
                 int at = k;
                 int atRow = row;
-                Gen drawn = groupAt is null ? single : groupAt(start + k);
-                Func<Sfc32, string>? walk = walks?.Invoke();
+                HeldElement? dealt = held?[k];
+                Gen drawn = dealt?.Gen
+                    ?? (dealt is not null || groupAt is null ? single : groupAt(start + k));
+                IElementWalk? walk = dealt is null ? walks?.Invoke() : dealt.Walk;
 
                 // A drawn generator has no pool to draw down, so `distinct` is rejection
                 // sampling on fresh sub-streams — the same ids the reference uses, so the two

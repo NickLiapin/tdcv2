@@ -25,7 +25,7 @@ import {
   noteSeparators,
   partNotes,
 } from './cell-notes.js';
-import { pickDeckOfGen, picksOf } from './distinct-shares.js';
+import { heldInColumn, pickDeckOfGen, picksOf } from './distinct-shares.js';
 import { withInstants } from './instants.js';
 import { mixHoldsList, type Separator, withItems } from './list-items.js';
 
@@ -120,8 +120,9 @@ function noteDealtValues(
 ): void {
   if (!notes?.dealt) return;
   const pickAt = picksOf(pickDeckOfGen(gen, ctx.streamId ?? ''), values.length, ctx);
+  const heldAt = heldInColumn(gen, ctx.streamId, values.length, ctx);
   values.forEach((text, i) => {
-    noteDealt(notes, i, { pick: pickAt(i), text });
+    noteDealt(notes, i, { pick: pickAt(i), text, held: heldAt && (() => heldAt(i)) });
   });
 }
 

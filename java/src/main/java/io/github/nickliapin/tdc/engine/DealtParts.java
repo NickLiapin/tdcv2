@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
 /**
@@ -34,22 +35,34 @@ final class DealtParts {
    * @param pick the case of a mix, the length group of a number or the length of a list; null when
    *     none was dealt
    * @param text what a generator printed; empty for a mix
+   * @param held what its elements were dealt, worked out when asked; null when nothing was
    */
-  record Dealt(Integer pick, String text) {}
+  record Dealt(Integer pick, String text, Supplier<List<Config.HeldElement>> held) {
+
+    Dealt(Integer pick, String text) {
+      this(pick, text, null);
+    }
+
+    /** What a redraw of the part keeps. */
+    DistinctShares.Stays stays() {
+      return new DistinctShares.Stays(pick, held == null ? null : held.get());
+    }
+  }
 
   /**
    * One part of a cell on the way its row took through the cases.
    *
    * @param gen null for a part that is a text
+   * @param dealt what the generator was dealt; null for a text
    * @param text the text as it is written, or what the generator printed
    * @param sole is the generator the whole of the value?
    */
-  record Part(Config.Gen gen, Integer pick, String text, boolean sole) {}
+  record Part(Config.Gen gen, Dealt dealt, String text, boolean sole) {}
 
   /**
    * What a cell keeps when its loosest parts are drawn again: cells alike in it may print alike.
    *
-   * @param parts the text of a part that stays, the pick of one that is drawn again
+   * @param parts the text of a part that stays, what one that is drawn again was dealt
    */
   record Kept(List<Integer> cases, List<Object> parts) {}
 
@@ -76,7 +89,7 @@ final class DealtParts {
       List<Object> stays = new ArrayList<>();
       for (Part part : parts) {
         boolean again = part.gen() != null && firmnessOf.apply(part.gen()) == loose;
-        stays.add(again ? part.pick() : part.text());
+        stays.add(again ? part.dealt().stays().key() : part.text());
       }
       return new Kept(cases, stays);
     }
@@ -98,7 +111,9 @@ final class DealtParts {
       return drawn.size() > 1;
     }
     Config.Gen gen = drawn.get(0).gen();
-    return gen == null || DistinctShares.pickDeckOf(gen, "") != null;
+    return gen == null
+        || DistinctShares.pickDeckOf(gen, "") != null
+        || HeldElements.dealsTo(gen);
   }
 
   /** The parts of the cell a row was {@code dealt}; {@code subject} reads a column of that row. */
@@ -123,7 +138,7 @@ final class DealtParts {
     }
     if (part.gen() != null) {
       Dealt made = dealt.next();
-      cell.parts().add(new Part(part.gen(), made.pick(), made.text(), sole));
+      cell.parts().add(new Part(part.gen(), made, made.text(), sole));
       return;
     }
     Config.Case body = null;

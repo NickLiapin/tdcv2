@@ -9,14 +9,14 @@
 //! is `None`.
 
 use super::list_items::{list_separator, Separator};
+use crate::engine::held_elements::Dealt;
 use crate::generators::date_offset::Instant;
 use crate::model::Gen;
 
 /// What one part of a cell was dealt: a `<mix>` its case, a `<gen>` what it made there.
 #[derive(Clone, Debug, Default)]
 pub struct DealtPart {
-    /// The case, the length group of a number or the length of a list; `None` when none was dealt.
-    pub pick: Option<usize>,
+    pub dealt: Dealt,
     /// What the generator printed; empty for a mix.
     pub text: String,
 }

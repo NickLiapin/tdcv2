@@ -196,7 +196,9 @@ Un miembro sin cuotas, como un número, una fecha o un patrón, **se vuelve a ex
 difiere. Junto a una lista, es él quien cede. Un miembro que solo puede dar un valor, como una rama de
 [`<switch>`](../constructs/switch.md#top) con texto simple, lo conserva, y ceden los demás. No hace falta
 pensar en qué orden escribir los miembros. Si en un mismo `<case>` hay una lista junto a un número,
-solo se vuelve a extraer el número.
+solo se vuelve a extraer el número. En un patrón con una
+[elección ponderada](../generators/advanced-regex.md#la-elección-ponderada), como
+`(?%{70:RU;30:US})-[0-9]`, el país se queda y solo se vuelve a extraer el dígito.
 
 Lo mismo vale para un miembro que está solo en algunas filas:
 

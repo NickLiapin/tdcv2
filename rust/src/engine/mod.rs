@@ -24,6 +24,7 @@ pub mod exact_uniq;
 pub mod external_sort;
 pub mod fingerprint;
 mod group_members;
+pub(crate) mod held_elements;
 pub mod http_groups;
 pub mod http_uniq;
 pub mod if_branch_key;

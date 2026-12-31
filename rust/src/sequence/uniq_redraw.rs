@@ -21,13 +21,15 @@ use std::collections::{HashMap, HashSet};
 use super::distinct_repair::{ATTEMPTS, FUSE};
 use super::settled_cells::Drawn;
 use super::uniq_blocks::{record_key, UniqBlocks};
+use crate::engine::held_elements::HeldKey;
 use crate::engine::EngineResult;
 
 /// One part of what a cell keeps when it is drawn again.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum KeptPart {
     Text(String),
-    Pick(Option<usize>),
+    /// The case or the length it was dealt, and what each of its elements was.
+    Dealt(Option<usize>, Option<Vec<HeldKey>>),
 }
 
 /// What a cell keeps when it is drawn again: cells alike in it have the same choice.
@@ -38,11 +40,11 @@ pub struct Kept {
 }
 
 impl Kept {
-    /// For a cell that keeps the case, or the length, its row was dealt.
-    pub fn pick(pick: Option<usize>) -> Self {
+    /// For a cell that has no parts to tell apart.
+    pub fn whole(cell: KeptPart) -> Self {
         Self {
-            cases: vec![pick],
-            parts: Vec::new(),
+            cases: Vec::new(),
+            parts: vec![cell],
         }
     }
 }

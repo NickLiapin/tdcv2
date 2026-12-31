@@ -41,7 +41,8 @@ final class GroupMembers {
   interface Drawing {
 
     /** One fresh value for a sequence of any shape. */
-    SettledCells.Drawn cell(Config.SequenceSpec spec, String stream, int row, Integer pick);
+    SettledCells.Drawn cell(
+        Config.SequenceSpec spec, String stream, int row, DistinctShares.Stays stays);
 
     /** A cell with the generators that {@code holds} names as they were, and the others anew. */
     SettledCells.Drawn parts(
@@ -82,7 +83,7 @@ final class GroupMembers {
       Function<String, IntFunction<String>> columnOf,
       String inject,
       DistinctShares.Lists lists,
-      Function<Config.SequenceSpec, IntFunction<Integer>> picksOf,
+      Function<Config.SequenceSpec, DistinctShares.DealtRows> dealtTo,
       Drawing drawing) {
     List<Config.SequenceSpec> fellows =
         group.stream().filter(byName::containsKey).map(byName::get).toList();
@@ -94,7 +95,7 @@ final class GroupMembers {
       if (spec == null || column == null || !Composed.isScalar(spec)) {
         continue;
       }
-      IntFunction<Integer> picks = picksOf.apply(spec);
+      DistinctShares.DealtRows dealt = dealtTo.apply(spec);
       IntFunction<UnaryOperator<String>> subjectsAt =
           row ->
               other -> {
@@ -105,7 +106,11 @@ final class GroupMembers {
           new Cells(
               spec,
               read.contains(name),
-              row -> column.apply(row) == null ? null : picks.apply(row),
+              new DistinctShares.DealtRows(
+                  row -> column.apply(row) == null ? null : dealt.pickAt().apply(row),
+                  dealt.heldAt() == null
+                      ? null
+                      : row -> column.apply(row) == null ? null : dealt.heldAt().apply(row)),
               subjectsAt,
               lists,
               drawing);
@@ -128,7 +133,7 @@ final class GroupMembers {
 
     private final Config.SequenceSpec spec;
     private final boolean read;
-    private final IntFunction<Integer> pickAt;
+    private final DistinctShares.DealtRows dealt;
     private final IntFunction<UnaryOperator<String>> subjectsAt;
     private final DistinctShares.Stands stands;
     private final Map<Config.Gen, Firmness> firmness = new ConcurrentHashMap<>();
@@ -143,13 +148,13 @@ final class GroupMembers {
     Cells(
         Config.SequenceSpec spec,
         boolean read,
-        IntFunction<Integer> pickAt,
+        DistinctShares.DealtRows dealt,
         IntFunction<UnaryOperator<String>> subjectsAt,
         DistinctShares.Lists lists,
         Drawing drawing) {
       this.spec = spec;
       this.read = read;
-      this.pickAt = pickAt;
+      this.dealt = dealt;
       this.subjectsAt = subjectsAt;
       this.stands = DistinctShares.standsOf(spec, read, lists);
       this.firmnessOf =
@@ -162,11 +167,11 @@ final class GroupMembers {
     private DealtParts.Cell cellAt(int row) {
       LastCell seen = last;
       if (seen.row() != row) {
-        List<DealtParts.Dealt> dealt = dealtAt == null ? null : dealtAt.apply(row);
+        List<DealtParts.Dealt> parts = dealtAt == null ? null : dealtAt.apply(row);
         seen =
             new LastCell(
                 row,
-                dealt == null ? null : DealtParts.partsOf(spec, dealt, subjectsAt.apply(row)));
+                parts == null ? null : DealtParts.partsOf(spec, parts, subjectsAt.apply(row)));
         last = seen;
       }
       return seen.cell();
@@ -175,7 +180,7 @@ final class GroupMembers {
     Firmness firmnessAt(int row) {
       DealtParts.Cell cell = cellAt(row);
       if (cell == null || read) {
-        return stands.at(pickAt.apply(row), subjectsAt.apply(row));
+        return stands.at(dealt.pickAt().apply(row), subjectsAt.apply(row));
       }
       // Which case a mix deals is a share, whatever stands in the case.
       return cell.loosest(firmnessOf).or(cell.cases().isEmpty() ? Firmness.FIXED : Firmness.DEALT);
@@ -186,17 +191,17 @@ final class GroupMembers {
       if (cell != null) {
         return cell.loosest(firmnessOf) == Firmness.FIXED ? Keep.NOTHING : Keep.DEALT;
       }
-      Integer pick = pickAt.apply(row);
+      Integer pick = dealt.pickAt().apply(row);
       boolean literal =
           pick != null
               && spec.isMix()
               && spec.mix().cases().get(pick).parts().stream().allMatch(part -> part.gen() == null);
-      return pick == null || literal ? Keep.NOTHING : Keep.PICK;
+      return literal || !dealt.any(row) ? Keep.NOTHING : Keep.PICK;
     }
 
     Object keptAt(int row) {
       DealtParts.Cell cell = cellAt(row);
-      return cell == null ? pickAt.apply(row) : cell.kept(firmnessOf);
+      return cell == null ? dealt.at(row).key() : cell.kept(firmnessOf);
     }
 
     SettledCells.Drawn redraw(int row, String tag, Keep keep) {
@@ -206,26 +211,28 @@ final class GroupMembers {
         Firmness loose = cell.loosest(firmnessOf);
         return drawing.parts(cell, gen -> firmnessOf.apply(gen) != loose, stream, row);
       }
-      return drawing.cell(spec, stream, row, keep == Keep.NOTHING ? null : pickAt.apply(row));
+      return drawing.cell(
+          spec, stream, row,
+          keep == Keep.NOTHING ? DistinctShares.Stays.NOTHING : dealt.at(row));
     }
   }
 
   /**
    * One field of a record, on the rows the record has: how a cell of it is drawn again.
    *
-   * @param pickAt by the place among the record's rows, as in {@link #redraw}
+   * @param dealt by the place among the record's rows, as in {@link #redraw}
    */
   record RecordField(
       String name,
       Predicate<String> missed,
       Firmness firmness,
-      IntFunction<Integer> pickAt,
+      DistinctShares.DealtRows dealt,
       Redraw redraw,
       boolean flagged) {
 
     /** The most a redraw of the {@code k}-th cell can keep. */
     Keep keepsAt(int k) {
-      return pickAt.apply(k) == null ? Keep.NOTHING : Keep.PICK;
+      return dealt.any(k) ? Keep.PICK : Keep.NOTHING;
     }
   }
 
@@ -297,7 +304,7 @@ final class GroupMembers {
 
       @Override
       public Object kept(int m, int k) {
-        return fields.get(m).pickAt().apply(k);
+        return fields.get(m).dealt().at(k).key();
       }
 
       @Override

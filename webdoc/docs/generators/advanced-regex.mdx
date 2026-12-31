@@ -646,6 +646,10 @@ two plates are the same. The column is dealt first, share by share; a plate that
 drawn again **along the same branches**, so a `77` row stays a `77` row and no share moves by a
 single row.
 
+A pattern in a [`<distinct>`](../guides/distinct.mdx) or a [`<uniq>`](../constructs/unique-values.mdx)
+group is drawn again the same way: its row keeps the branches it was dealt, and only the rest of the
+text changes.
+
 That makes "is there room?" a question for every share, not only for the pattern. Each share is
 counted along its own branches — `(?%{70:RU;30:US})-[0-9]{3}` can make 2 000 strings, and at
 2 000 rows its RU share needs 1 400 of the 1 000 that start `RU-`. The run is refused before

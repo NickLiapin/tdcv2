@@ -21,6 +21,7 @@
 use std::sync::Arc;
 
 use super::distinct_shares::JointDecks;
+use super::held_elements::Held;
 use super::EngineResult;
 use crate::distribution::deck::{self, Deck};
 use crate::generators::repeat::LengthsAt;
@@ -49,6 +50,9 @@ pub struct Stream {
     /// them: the rows of one address of a `${{…}}` template share the lengths of the whole column.
     /// No other build inherits them.
     pub lengths: Option<LengthsAt>,
+    /// What each element of the cell was dealt, when this is the build of ONE cell drawn again: the
+    /// new draw keeps it. No other build inherits it either.
+    pub held: Option<Held>,
 }
 
 impl Stream {
@@ -60,6 +64,7 @@ impl Stream {
             one_row: false,
             whole_run: false,
             lengths: None,
+            held: None,
         }
     }
 
@@ -79,6 +84,7 @@ impl Stream {
             one_row: self.one_row,
             whole_run: self.whole_run,
             lengths: None,
+            held: None,
         }
     }
 
@@ -93,6 +99,7 @@ impl Stream {
             one_row: false,
             whole_run: false,
             lengths: None,
+            held: None,
         }
     }
 
@@ -107,6 +114,7 @@ impl Stream {
             one_row: self.one_row,
             whole_run: self.whole_run,
             lengths: None,
+            held: None,
         }
     }
 
@@ -127,6 +135,7 @@ impl Stream {
             one_row: true,
             whole_run: false,
             lengths: None,
+            held: None,
         }
     }
 

@@ -175,6 +175,32 @@ def has_weighted_choice(pattern: str) -> bool:
     return parser.weighted_choice_count > 0
 
 
+def draws_freely(pattern: str) -> bool:
+    """Does the pattern draw anything beside its weighted choices?"""
+    try:
+        return _draws_freely(_Parser(pattern).parse())
+    except ValueError:
+        return False
+
+
+def _draws_freely(node: Node) -> bool:
+    if isinstance(node, Chars):
+        return len(set(node.chars)) > 1
+    if isinstance(node, Alternation):
+        return len(node.choices) > 1 or any(_draws_freely(choice) for choice in node.choices)
+    if isinstance(node, Repeat):
+        return node.max > node.min or (node.max > 0 and _draws_freely(node.node))
+    if isinstance(node, Sequence):
+        return any(_draws_freely(part) for part in node.parts)
+    if isinstance(node, Capture):
+        return _draws_freely(node.node)
+    if isinstance(node, WeightedChoice):
+        return any(_draws_freely(choice.node) for choice in node.choices)
+    if isinstance(node, Conditional):
+        return any(_draws_freely(branch.node) for branch in node.branches)
+    return False
+
+
 # ── generating ──────────────────────────────────────────────────────────────────────────────
 
 

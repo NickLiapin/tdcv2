@@ -18,7 +18,7 @@ internal static class GroupMembers
     internal delegate DrawnCell CellRedraw(int row, string tag, Keep keep);
 
     /// <summary>What draws a cell again, on one row and off the stream of a name.</summary>
-    /// <param name="Cell">One fresh value for a sequence of any shape: spec, stream, row, pick.</param>
+    /// <param name="Cell">One fresh value for a sequence of any shape: spec, stream, row, what stays.</param>
     /// <param name="Parts">
     /// A cell with the generators the second argument names as they were, and the others anew.
     /// </param>
@@ -26,7 +26,7 @@ internal static class GroupMembers
     /// What the parts of a column's cells were dealt; null for a column that does not say.
     /// </param>
     internal sealed record Drawing(
-        Func<SequenceSpec, string, int, int?, DrawnCell> Cell,
+        Func<SequenceSpec, string, int, Stays, DrawnCell> Cell,
         Func<CellParts, Func<Gen, bool>, string, int, DrawnCell> Parts,
         Func<string, Func<int, IReadOnlyList<DealtPart>?>?> DealtOf);
 
@@ -60,7 +60,7 @@ internal static class GroupMembers
         IReadOnlyDictionary<string, SequenceSpec> byName,
         Func<string, Func<int, string?>?> columnOf,
         MemoryEngine.Ctx ctx,
-        Func<SequenceSpec, Func<int, int?>> picksOf,
+        Func<SequenceSpec, DealtRows> dealtTo,
         Drawing drawing)
     {
         IReadOnlySet<string> read = DistinctShares.ReadByFellows(
@@ -76,11 +76,15 @@ internal static class GroupMembers
                 continue;
             }
 
-            Func<int, int?> picks = picksOf(spec);
+            DealtRows dealt = dealtTo(spec);
             var cells = new Cells(
                 spec,
                 read.Contains(name),
-                row => column(row) is null ? null : picks(row),
+                new DealtRows(
+                    row => column(row) is null ? null : dealt.PickAt(row),
+                    dealt.HeldAt is { } heldAt
+                        ? row => column(row) is null ? null : heldAt(row)
+                        : null),
                 row => other => columnOf(other)?.Invoke(row) ?? "",
                 ctx,
                 drawing);
@@ -103,7 +107,7 @@ internal static class GroupMembers
     {
         private readonly SequenceSpec _spec;
         private readonly bool _read;
-        private readonly Func<int, int?> _pickAt;
+        private readonly DealtRows _dealt;
         private readonly Func<int, Func<string, string>> _subjectsAt;
         private readonly DistinctShares.Stands _stands;
         private readonly Func<Gen, Firmness> _firmnessOf;
@@ -114,12 +118,12 @@ internal static class GroupMembers
         private LastCell _last = new(-1, null);
 
         internal Cells(
-            SequenceSpec spec, bool read, Func<int, int?> pickAt,
+            SequenceSpec spec, bool read, DealtRows dealt,
             Func<int, Func<string, string>> subjectsAt, MemoryEngine.Ctx ctx, Drawing drawing)
         {
             _spec = spec;
             _read = read;
-            _pickAt = pickAt;
+            _dealt = dealt;
             _subjectsAt = subjectsAt;
             _stands = DistinctShares.StandsOf(spec, read, ctx);
             var known = new ConcurrentDictionary<Gen, Firmness>();
@@ -134,7 +138,7 @@ internal static class GroupMembers
         {
             if (_read || CellAt(row) is not { } cell)
             {
-                return _stands(_pickAt(row), _subjectsAt(row));
+                return _stands(_dealt.PickAt(row), _subjectsAt(row));
             }
 
             // Which case a mix deals is a share, whatever stands in the case.
@@ -149,18 +153,14 @@ internal static class GroupMembers
                 return cell.Loosest(_firmnessOf) > Firmness.Fixed ? Keep.Dealt : Keep.Nothing;
             }
 
-            if (_pickAt(row) is not { } pick)
-            {
-                return Keep.Nothing;
-            }
-
-            bool literal =
-                _spec.Mix is { } mix && mix.Cases[pick].Parts.All(part => part.Gen is null);
-            return literal ? Keep.Nothing : Keep.Pick;
+            bool literal = _spec.Mix is { } mix
+                && _dealt.PickAt(row) is { } pick
+                && mix.Cases[pick].Parts.All(part => part.Gen is null);
+            return literal || !_dealt.Any(row) ? Keep.Nothing : Keep.Pick;
         }
 
         internal string KeptAt(int row) =>
-            CellAt(row) is { } cell ? cell.Kept(_firmnessOf) : $"{_pickAt(row)}";
+            CellAt(row) is { } cell ? cell.Kept(_firmnessOf) : _dealt.At(row).Key;
 
         internal DrawnCell Redraw(int row, string tag, Keep keep)
         {
@@ -171,7 +171,8 @@ internal static class GroupMembers
                 return _drawing.Parts(cell, gen => _firmnessOf(gen) < loose, stream, row);
             }
 
-            return _drawing.Cell(_spec, stream, row, keep == Keep.Nothing ? null : _pickAt(row));
+            return _drawing.Cell(
+                _spec, stream, row, keep == Keep.Nothing ? default : _dealt.At(row));
         }
 
         /// <summary>The parts of the cell of this row; null when it has none to tell apart.</summary>
@@ -182,8 +183,8 @@ internal static class GroupMembers
             {
                 seen = new LastCell(
                     row,
-                    _dealtAt?.Invoke(row) is { } dealt
-                        ? DealtParts.Of(_spec, dealt, _subjectsAt(row))
+                    _dealtAt?.Invoke(row) is { } parts
+                        ? DealtParts.Of(_spec, parts, _subjectsAt(row))
                         : null);
                 _last = seen;
             }
@@ -195,17 +196,17 @@ internal static class GroupMembers
     /// <summary>
     /// One field of a record, on the rows the record has: how a cell of it is drawn again.
     /// </summary>
-    /// <param name="PickAt">By the place among the record's rows, as in <c>Redraw</c>.</param>
+    /// <param name="Dealt">By the place among the record's rows, as in <c>Redraw</c>.</param>
     internal sealed record RecordField(
         string Name,
         Func<string, bool> Missed,
         Firmness Firmness,
-        Func<int, int?> PickAt,
+        DealtRows Dealt,
         CellRedraw Redraw,
         bool Flagged)
     {
         /// <summary>The most a redraw of the cell can keep.</summary>
-        internal Keep KeepsAt(int k) => PickAt(k) is null ? Keep.Nothing : Keep.Pick;
+        internal Keep KeepsAt(int k) => Dealt.Any(k) ? Keep.Pick : Keep.Nothing;
     }
 
     /// <summary>
@@ -246,7 +247,7 @@ internal static class GroupMembers
                 && !kept[m]
                 && columns[m][k] is { Length: > 0 } value
                 && !field.Missed(value),
-            (m, k) => $"{fields[m].PickAt(k)}",
+            (m, k) => fields[m].Dealt.At(k).Key,
             (m, k, attempt) =>
                 UnlessBlank(fields[m].Redraw(k, $"uq{attempt}", Keep.Pick), fields[m].Missed));
 

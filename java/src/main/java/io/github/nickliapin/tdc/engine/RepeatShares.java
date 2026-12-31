@@ -5,9 +5,7 @@ import io.github.nickliapin.tdc.generators.AdvancedRegexGen;
 import io.github.nickliapin.tdc.generators.NumberGen;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.prng.Permute;
-import io.github.nickliapin.tdc.prng.Prng;
 import java.util.List;
-import java.util.function.Function;
 import java.util.function.LongFunction;
 import java.util.function.Supplier;
 
@@ -56,10 +54,10 @@ final class RepeatShares {
   }
 
   /**
-   * One walk per element of a repeating pattern that holds a weighted choice — see {@link
+   * One walk per element of a pattern that holds a weighted choice — see {@link
    * AdvancedRegexGen#elementWalks}. Null for any other generator.
    */
-  static Supplier<Function<Prng.Sfc32, String>> elementWalks(
+  static Supplier<Config.ElementWalk> elementWalks(
       Config.Gen gen, int documentMaxLength, String seed, String streamId) {
     return "advanced_regex".equals(gen.type())
         ? AdvancedRegexGen.elementWalks(gen.attrs(), documentMaxLength, seed, streamId)

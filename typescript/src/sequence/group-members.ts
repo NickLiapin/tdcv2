@@ -28,12 +28,14 @@ import {
   type Firmness,
   firmnessOf,
   firmnessOfGen,
+  heldInColumn,
   keepingPick,
   pickDeckOfGen,
   picksOf,
   readByFellows,
   type RowChoice,
 } from './distinct-shares.js';
+import { heldKey } from './held-elements.js';
 import { listSeparator, type Separator, soleItem } from './list-items.js';
 import { buildCaseValues, buildMixValues } from './mix-values.js';
 import { redrawCtx } from './per-row.js';
@@ -43,6 +45,7 @@ import {
   type CaseSpec,
   type CellInstant,
   type GenSpec,
+  type HeldElement,
   type Sequence,
   type SequenceSpec,
   type SwitchSpec,
@@ -91,6 +94,13 @@ export interface Drawing {
   readonly ctx: SequenceBuildContext;
 }
 
+/** What the rows of a member were dealt; a cell drawn again keeps it. */
+export interface DealtRows {
+  /** The case of a mix, the length group of a number or the length of a list. */
+  readonly pickAt: (row: number) => number | undefined;
+  readonly heldAt: ((row: number) => readonly HeldElement[] | undefined) | undefined;
+}
+
 /** The members of `group` that have a column, in the order of the config. */
 export function groupMembers(
   group: readonly string[],
@@ -98,7 +108,7 @@ export function groupMembers(
   { seed, locale, now, ctx }: Drawing,
   /** The columns a redraw reads, the members' own among them. */
   registry: Readonly<Record<string, Sequence>>,
-  picksOfMember: (spec: SequenceSpec, column: Sequence) => (row: number) => number | undefined,
+  dealtTo: (spec: SequenceSpec, column: Sequence) => DealtRows,
 ): GroupMember[] {
   const read = readByFellows(
     group.flatMap((name) => specByName.get(name) ?? []),
@@ -108,7 +118,7 @@ export function groupMembers(
     const spec = specByName.get(name);
     const column = registry[name];
     if (!spec || !column || !isScalarSpec(spec)) return [];
-    const pickAt = picksOfMember(spec, column);
+    const { pickAt, heldAt } = dealtTo(spec, column);
     const firmness = firmnessOf(spec, read.has(name), locale, ctx);
     const reader =
       (row: number) =>
@@ -145,11 +155,14 @@ export function groupMembers(
           const cell = cellAt(row);
           if (cell) return loosest(cell, firmnessIn) > 0 ? KEEP_DEALT : KEEP_NOTHING;
           const literal = spec.mixSpec && !hasGen(spec.mixSpec.cases[pickAt(row) ?? -1]);
-          return pickAt(row) === undefined || literal === true ? KEEP_NOTHING : KEEP_PICK;
+          if (literal === true) return KEEP_NOTHING;
+          return pickAt(row) === undefined && !heldAt ? KEEP_NOTHING : KEEP_PICK;
         },
         keptAt: (row) => {
           const cell = cellAt(row);
-          return cell ? keptOf(cell, firmnessIn) : String(pickAt(row));
+          return cell
+            ? keptOf(cell, firmnessIn)
+            : `${String(pickAt(row))}${heldKey(heldAt?.(row))}`;
         },
         redraw: (row, tag, keep) => {
           const stream = `${name}#${tag}`;
@@ -161,8 +174,8 @@ export function groupMembers(
             const holds = (gen: GenSpec): boolean => firmnessIn(gen) < loose;
             return redrawLoosest(cell, holds, draw, locale, now, oneRow, row);
           }
-          const pick = keep === KEEP_NOTHING ? undefined : pickAt(row);
-          return produceOneScalar(spec, draw, locale, now, oneRow, registry, row, pick);
+          const kept = keep === KEEP_NOTHING ? {} : { pick: pickAt(row), held: heldAt?.(row) };
+          return produceOneScalar(spec, draw, locale, now, oneRow, registry, row, kept);
         },
       },
     ];
@@ -190,7 +203,8 @@ export interface RecordField {
   /** As `GroupMember.redraw`, for the `k`-th row the record has. */
   readonly redraw: (k: number, tag: string, keep: Keep) => DrawnCell;
   readonly keepsAt: (k: number) => Keep;
-  readonly pickAt: (k: number) => number | undefined;
+  /** What the cell keeps when it is drawn again; cells alike in it have the same choice. */
+  readonly keptAt: (k: number) => string;
   readonly flagged: boolean;
 }
 
@@ -202,19 +216,20 @@ export function recordField(
 ): RecordField {
   const id = `${record}.${name}`;
   const pickAt = picksOf(pickDeckOfGen(gen, id), rows.length, ctx);
+  const heldAt = heldInColumn(gen, id, rows.length, { ...ctx, seed, rows });
   return {
     name,
     missed: missingTextOf([gen]),
     firmness: firmnessOfGen(gen, locale, ctx),
-    pickAt,
-    keepsAt: (k) => (pickAt(k) === undefined ? KEEP_NOTHING : KEEP_PICK),
+    keepsAt: (k) => (pickAt(k) === undefined && !heldAt ? KEEP_NOTHING : KEEP_PICK),
+    keptAt: (k) => `${String(pickAt(k))}${heldKey(heldAt?.(k))}`,
     flagged: hasFlag(gen),
     redraw: (k, tag, keep) => {
       const row = rows[k] ?? k;
       const stream = `${id}#${tag}`;
       const draw = seekableGen(seed, stream, row);
       const oneRow = redrawCtx({ ...ctx, seed }, row, stream);
-      const kept = keepingPick(gen, keep === KEEP_NOTHING ? undefined : pickAt(k));
+      const kept = keep === KEEP_NOTHING ? gen : keepingPick(gen, pickAt(k), heldAt?.(k));
       const dates: CellInstant[] = [];
       const value = buildGenValues(kept, 1, draw, locale, now, oneRow, undefined, dates)[0];
       return { value: value ?? '', separator: listSeparator(gen), instant: dates[0] };
@@ -270,7 +285,7 @@ export function recordCells(
       if (field?.firmness !== DRAWN || kept?.[m] === true || field.flagged) return false;
       return value !== '' && !field.missed(value);
     },
-    kept: (m, k) => String(fields[m]?.pickAt(k)),
+    kept: (m, k) => fields[m]?.keptAt(k) ?? '',
     redraw: (m, k, attempt) => {
       const field = fields[m];
       return field && unlessBlank(field.redraw(k, uniqTag(attempt), KEEP_PICK), field.missed);
@@ -306,8 +321,8 @@ export function produceOneScalar(
   ctx: SequenceBuildContext,
   registry: Readonly<Record<string, Sequence>>,
   row: number,
-  /** The case, or the length group, the row was dealt, when the redraw is to stay with it. */
-  pick?: number,
+  /** What the row was dealt, when the redraw is to stay with it: the case or the length, and more. */
+  { pick, held }: Kept = {},
 ): DrawnCell {
   // One row, so the build must not reach for a whole-column plan — `perRow`
   // is the same mark the streaming engines put on their one-row contexts.
@@ -326,7 +341,7 @@ export function produceOneScalar(
     separator: separators[0],
     instant: instants[0],
   });
-  if (spec.gen) return alone(keepingPick(spec.gen, pick));
+  if (spec.gen) return alone(keepingPick(spec.gen, pick, held));
   if (spec.mixSpec) {
     const dealt = pick === undefined ? undefined : spec.mixSpec.cases[pick];
     if (dealt) return drawnAs(buildCaseValues(dealt, 1, prng, locale, now, oneRow, notes));
@@ -340,15 +355,21 @@ export function produceOneScalar(
   // A group takes one generator per member (TDC129), so there is one branch, and a row that holds
   // a value to redraw is a row it took.
   const branch = spec.conditional?.[0];
-  if (branch) return alone(keepingPick(branch.gen, pick));
+  if (branch) return alone(keepingPick(branch.gen, pick, held));
   const sole = soleItem(spec.items ?? []);
-  if (sole) return alone(keepingPick(sole, pick));
+  if (sole) return alone(keepingPick(sole, pick, held));
   let text = '';
   for (const item of spec.items ?? []) {
     if (item.kind === 'text') text += item.text;
-    else if (item.kind === 'gen') text += fromGen(keepingPick(item.gen, pick));
+    else if (item.kind === 'gen') text += fromGen(keepingPick(item.gen, pick, held));
   }
   return drawnAs([text]);
+}
+
+/** What one row of a member was dealt. */
+interface Kept {
+  readonly pick?: number | undefined;
+  readonly held?: readonly HeldElement[] | undefined;
 }
 
 /** A cell with the parts that `holds` names as they were, and the others drawn again. */
@@ -371,7 +392,7 @@ function redrawLoosest(
     } else if (holds(part.gen)) {
       value += part.dealt?.text ?? '';
     } else {
-      const gen = keepingPick(part.gen, part.dealt?.pick);
+      const gen = keepingPick(part.gen, part.dealt?.pick, part.dealt?.held?.());
       const dates = part.sole ? instants : undefined;
       value += buildGenValues(gen, 1, prng, locale, now, ctx, undefined, dates)[0] ?? '';
       if (part.sole) separator = listSeparator(gen);

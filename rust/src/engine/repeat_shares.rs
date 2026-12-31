@@ -17,6 +17,7 @@
 
 use std::rc::Rc;
 
+use super::held_elements::{Held, HeldElement};
 use super::EngineResult;
 use crate::distribution::deck::{self, Deck};
 use crate::generators::advanced_regex::{self, ChoiceDecks, Node, Walked};
@@ -53,10 +54,19 @@ impl LengthGroups {
     pub fn at(&self, slot: u64) -> &Gen {
         &self.held[self.dealt.category_at(slot)]
     }
+
+    /// The elements of a list that takes `keep` slots from `start` on.
+    pub fn held(&self, start: u64, keep: usize) -> Held {
+        let slots = start..start + keep as u64;
+        slots
+            .map(|slot| HeldElement::Number(self.at(slot).clone()))
+            .collect()
+    }
 }
 
-/// The elements of a repeating pattern that holds a weighted choice, written in the order of the
-/// file so that the decks deal in it.
+/// The elements of a pattern that holds a weighted choice, written in the order of the file so that
+/// the decks deal in it.
+#[derive(Debug)]
 pub struct ElementWalks {
     root: Rc<Node>,
     decks: ChoiceDecks,
@@ -80,25 +90,20 @@ impl ElementWalks {
         Ok(Some(Self { root, decks }))
     }
 
+    /// The next element down the column, dealt its branches.
+    pub fn first(&mut self, prng: &mut Sfc32) -> Walked {
+        advanced_regex::walk(&self.root, &mut self.decks, prng)
+    }
+
     /// One element from the draws of `prng`. `first` holds what the element wrote the first time,
     /// empty before that.
     ///
     /// Asked a second time — `distinct="true"` turned the value down — the element keeps the
-    /// branches it was dealt and draws the rest afresh, as a `uniq="true"` column does, so no share
-    /// moves. A draw that leads past another choice than the element met is thrown away; when none
-    /// stays on the branches, the first value comes back and is turned down again.
+    /// branches it was dealt ([`Walked::again`]), as in a `uniq="true"` column.
     pub fn write(&mut self, first: &mut Option<Walked>, prng: &mut Sfc32) -> String {
         match first {
-            None => {
-                let walked = advanced_regex::walk(&self.root, &mut self.decks, prng);
-                first.insert(walked).text.clone()
-            }
-            Some(first) => (0..WALKS_PER_REDRAW)
-                .find_map(|_| advanced_regex::walk_again(&self.root, first, prng))
-                .unwrap_or_else(|| first.text.clone()),
+            None => first.insert(self.first(prng)).text.clone(),
+            Some(first) => first.again(prng),
         }
     }
 }
-
-/// Walks tried for one redraw before it answers with the value it was asked to replace.
-const WALKS_PER_REDRAW: usize = 64;

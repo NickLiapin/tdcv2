@@ -1652,25 +1652,36 @@ public final class MemoryEngine {
           // The number of each row among the rows the column has.
           String[] column = columns.get(spec.name());
           int[] places = new int[column.length];
-          int filled = 0;
+          List<Integer> rows = new ArrayList<>();
           for (int row = 0; row < column.length; row++) {
-            places[row] = filled;
-            filled += column[row] == null ? 0 : 1;
+            places[row] = rows.size();
+            if (column[row] != null) {
+              rows.add(row);
+            }
           }
+          PerRow.Keys keys = keysOf.apply(spec.name());
           java.util.function.IntFunction<Integer> pickOf =
-              DistinctShares.picksOf(
-                  DistinctShares.pickDeckOf(spec), filled, keysOf.apply(spec.name()));
-          return row -> pickOf.apply(places[row]);
+              DistinctShares.picksOf(DistinctShares.pickDeckOf(spec), rows.size(), keys);
+          DistinctShares.OwnGen own = DistinctShares.ownGenOf(spec);
+          java.util.function.IntFunction<List<Config.HeldElement>> heldOf =
+              own == null
+                  ? null
+                  : DistinctShares.heldInColumn(
+                      own.gen(), keys.stream(own.streamId(), rows), rows.size(),
+                      config.regexMaxLength());
+          return new DistinctShares.DealtRows(
+              row -> pickOf.apply(places[row]),
+              heldOf == null ? null : row -> heldOf.apply(places[row]));
         },
         // Told its row, exactly as in the streaming engines, so the replacement is the same value on
         // all of them.
         new GroupMembers.Drawing() {
           @Override
           public SettledCells.Drawn cell(
-              Config.SequenceSpec spec, String stream, int row, Integer pick) {
+              Config.SequenceSpec spec, String stream, int row, DistinctShares.Stays stays) {
             return oneScalar(
                 spec, packs, config, nowMillis, baseDir, Siblings.of(columns), oneRow(stream, row),
-                pick);
+                stays);
           }
 
           @Override
@@ -2030,8 +2041,8 @@ public final class MemoryEngine {
    * column's value on that row, so a redraw has to land in the branch the original did — a
    * {@code <case is="p">} row must come back with another p value.
    *
-   * @param pick the case, or the length, the row was dealt, when the redraw is to stay with it;
-   *     null otherwise
+   * @param stays what the redraw leaves as the row was dealt it: the case or the length, and what
+   *     its elements were
    */
   static SettledCells.Drawn oneScalar(
       Config.SequenceSpec spec,
@@ -2041,7 +2052,7 @@ public final class MemoryEngine {
       Path baseDir,
       Siblings columns,
       PerRow.Stream stream,
-      Integer pick) {
+      DistinctShares.Stays stays) {
     int row = stream.rowAt(0);
     Prng.Sfc32 prng = Seekable.generator(stream.seed(), stream.builtFor(), row);
     java.util.function.Function<Config.Gen, SettledCells.Drawn> fromGen =
@@ -2054,14 +2065,14 @@ public final class MemoryEngine {
           return new SettledCells.Drawn(value, ListItems.separator(gen), Instants.only(instant));
         };
     if (spec.gen() != null) {
-      return fromGen.apply(DistinctShares.keepingPick(spec.gen(), pick));
+      return fromGen.apply(DistinctShares.keeping(spec.gen(), stays));
     }
     CellNotes notes = CellNotes.of(1, true, true, false);
     if (spec.isMix()) {
       List<String> built =
-          pick != null
+          stays.pick() != null
               ? caseValues(
-                  spec.mix().cases().get(pick), 1, prng, packs, config, nowMillis, baseDir,
+                  spec.mix().cases().get(stays.pick()), 1, prng, packs, config, nowMillis, baseDir,
                   new LinkedHashMap<>(), stream, columns, notes)
               : mixValues(
                   spec.mix(), 1, prng, packs, config, nowMillis, baseDir, new LinkedHashMap<>(),
@@ -2083,16 +2094,16 @@ public final class MemoryEngine {
     if (spec.isConditional()) {
       // A group takes one generator per member (TDC129), so there is one branch, and a row that
       // holds a value to redraw is a row it took.
-      return fromGen.apply(DistinctShares.keepingPick(spec.branches().get(0).gen(), pick));
+      return fromGen.apply(DistinctShares.keeping(spec.branches().get(0).gen(), stays));
     }
     Config.Gen sole = ListItems.soleItem(spec.items());
     if (sole != null) {
-      return fromGen.apply(DistinctShares.keepingPick(sole, pick));
+      return fromGen.apply(DistinctShares.keeping(sole, stays));
     }
     StringBuilder text = new StringBuilder();
     for (Config.Item item : spec.items()) {
       if (item.gen() != null) {
-        text.append(fromGen.apply(DistinctShares.keepingPick(item.gen(), pick)).value());
+        text.append(fromGen.apply(DistinctShares.keeping(item.gen(), stays)).value());
       } else if (item.field() == null && item.constantName() == null) {
         text.append(item.text());
       }
@@ -2124,7 +2135,7 @@ public final class MemoryEngine {
       } else if (holds.test(part.gen())) {
         value.append(part.text());
       } else {
-        Config.Gen gen = DistinctShares.keepingPick(part.gen(), part.pick());
+        Config.Gen gen = DistinctShares.keeping(part.gen(), part.dealt().stays());
         value.append(
             firstOf(
                 oneRowValues(
@@ -2259,15 +2270,18 @@ public final class MemoryEngine {
   private static GroupMembers.RecordField recordField(
       String record, String name, Config.Gen gen, int count, RecordDrawing run) {
     String id = record + "." + name;
-    java.util.function.IntFunction<Integer> pickAt =
-        DistinctShares.picksOf(DistinctShares.pickDeckOf(gen, id), count, run.keys());
+    DistinctShares.DealtRows dealt =
+        new DistinctShares.DealtRows(
+            DistinctShares.picksOf(DistinctShares.pickDeckOf(gen, id), count, run.keys()),
+            DistinctShares.heldInColumn(
+                gen, run.keys().stream(id, run.rows()), count, run.config().regexMaxLength()));
     DistinctShares.Lists lists =
         new DistinctShares.Lists(run.packs(), run.config(), run.baseDir());
     return new GroupMembers.RecordField(
         name,
         DistinctRepair.missingTextOf(List.of(gen)),
         DistinctShares.firmnessOf(gen, lists),
-        pickAt,
+        dealt,
         (k, tag, keep) -> {
           String stream = id + "#" + tag;
           String seed = run.config().seed();
@@ -2275,8 +2289,9 @@ public final class MemoryEngine {
           List<Long> one = new ArrayList<>(1);
           List<String> drawn =
               oneRowValues(
-                  DistinctShares.keepingPick(
-                      gen, keep == DistinctRepair.Keep.NOTHING ? null : pickAt.apply(k)),
+                  keep == DistinctRepair.Keep.NOTHING
+                      ? gen
+                      : DistinctShares.keeping(gen, dealt.at(k)),
                   Seekable.generator(seed, stream, row), run.packs(), run.config(),
                   run.nowMillis(), run.baseDir(), run.others(),
                   PerRow.Stream.oneRow(seed, stream, row).withInstants(run.instants()), null, one);
@@ -2541,7 +2556,7 @@ public final class MemoryEngine {
                 dates, columns);
         if (ofPart != null) {
           ofPart.made(part.gen(), dates);
-          noteDealt(ofPart, part.gen(), values, sub);
+          noteDealt(ofPart, part.gen(), values, sub, config.regexMaxLength());
         }
       } else if (part.mix() != null) {
         values =
@@ -2567,15 +2582,28 @@ public final class MemoryEngine {
 
   /** Note what a {@code <gen>} of a case was dealt in each of its cells. */
   private static void noteDealt(
-      CellNotes notes, Config.Gen gen, List<String> values, PerRow.Stream stream) {
+      CellNotes notes,
+      Config.Gen gen,
+      List<String> values,
+      PerRow.Stream stream,
+      int regexMaxLength) {
     if (notes.dealt() == null) {
       return;
     }
     java.util.function.IntFunction<Integer> pickAt =
         DistinctShares.picksOf(
             DistinctShares.pickDeckOf(gen, stream.id()), values.size(), stream.keys());
+    java.util.function.IntFunction<List<Config.HeldElement>> heldAt =
+        DistinctShares.heldInColumn(gen, stream, values.size(), regexMaxLength);
     for (int i = 0; i < values.size(); i++) {
-      notes.dealt().get(i).add(new DealtParts.Dealt(pickAt.apply(i), values.get(i)));
+      int at = i;
+      notes
+          .dealt()
+          .get(i)
+          .add(
+              new DealtParts.Dealt(
+                  pickAt.apply(i), values.get(i),
+                  heldAt == null ? null : () -> heldAt.apply(at)));
     }
   }
 
@@ -2954,6 +2982,7 @@ public final class MemoryEngine {
         draws.seed(),
         draws.id(),
         element,
+        gen.held(),
         config.regexMaxLength(),
         // One element of ONE row, told which row and which element stream it is, as the streaming
         // engine's one-row build is: a pack body seeds itself from them, and a distribution reads
@@ -2963,7 +2992,7 @@ public final class MemoryEngine {
         e -> {
           List<String> drawn =
               e.walk() != null
-                  ? List.of(e.walk().apply(e.prng()))
+                  ? List.of(e.walk().draw(e.prng()))
                   : generate(
                       e.gen(), 1, e.prng(), packs, config, nowMillis, baseDir, rowLinks, null,
                       siblings, position -> e.row(), e.streamId(), true);
@@ -4556,6 +4585,10 @@ public final class MemoryEngine {
         return RegexGen.generate(gen.attrs(), count, config.regexMaxLength(), prng);
       }
       case "advanced_regex" -> {
+        // A cell drawn again keeps the branches it was dealt.
+        if (gen.held() != null) {
+          return List.of(gen.held().get(0).walk().draw(prng));
+        }
         // A column of its own is walked one row at a time, each row off its own stream and each
         // weighted choice dealing from a deck keyed by the column. One row, or no column, is one
         // bucket drawn from the PRNG.

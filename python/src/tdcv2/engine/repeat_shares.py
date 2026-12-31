@@ -23,6 +23,7 @@ from collections.abc import Callable
 from ..distribution import deck
 from ..generators import advanced_regex, number
 from ..model import Gen
+from ..model.config import ElementWalk
 from ..prng import permute
 from ..prng.prng import Sfc32
 
@@ -64,18 +65,44 @@ def choice_dealer(root: advanced_regex.Node, seed: str, stream_id: str) -> advan
     return deal
 
 
-#: Writes one element of a repeating pattern from the draws it is handed.
-ElementWalk = Callable[[Sfc32], str]
-
 #: Walks tried for one redraw before it answers with the value it was asked to replace.
 _WALKS_PER_REDRAW = 64
+
+
+class _Walk:
+    """One element of a pattern, on the way it was dealt (see :func:`element_walks`)."""
+
+    __slots__ = ("_deal", "_first", "_ids", "_root")
+
+    def __init__(
+        self, root: advanced_regex.Node, deal: advanced_regex.Dealer, ids: dict[int, int]
+    ) -> None:
+        self._root = root
+        self._deal = deal
+        self._ids = ids
+        self._first: advanced_regex._Row | None = None
+
+    def draw(self, prng: Sfc32) -> str:
+        if self._first is not None:
+            for _ in range(_WALKS_PER_REDRAW):
+                again = advanced_regex.walk_along(self._root, self._first.dealt or [], prng)
+                if again is not None:
+                    return again
+            return self._first.out
+        self._first = advanced_regex._Row([])
+        advanced_regex.generate_into(self._root, [self._first], prng, self._deal)
+        return self._first.out
+
+    def path(self) -> tuple[tuple[int, int], ...]:
+        dealt = (self._first.dealt if self._first is not None else None) or []
+        return tuple((self._ids[id(node)], branch) for node, branch in dealt)
 
 
 def element_walks(
     gen: Gen, regex_max_length: int, seed: str, stream_id: str
 ) -> Callable[[], ElementWalk] | None:
-    """One walk per element of a repeating pattern that holds a weighted choice, handed out in the
-    order of the file so that the decks deal in it. ``None`` for any other generator.
+    """One walk per element of a pattern that holds a weighted choice, handed out in the order of
+    the file so that the decks deal in it. ``None`` for any other generator.
 
     Asked a second time — ``distinct="true"`` turned the value down — a walk keeps the branches the
     element was dealt and draws the rest afresh, as a ``uniq="true"`` column does, so no share
@@ -89,22 +116,6 @@ def element_walks(
         pattern, advanced_regex.limit_of(gen.attrs, regex_max_length)
     ).root
     deal = choice_dealer(root, seed, stream_id)
-
-    def next_walk() -> ElementWalk:
-        first: list[advanced_regex._Row] = []
-
-        def walk(prng: Sfc32) -> str:
-            if first:
-                for _ in range(_WALKS_PER_REDRAW):
-                    again = advanced_regex.walk_along(root, first[0].dealt or [], prng)
-                    if again is not None:
-                        return again
-                return first[0].out
-            row = advanced_regex._Row([])
-            advanced_regex.generate_into(root, [row], prng, deal)
-            first.append(row)
-            return row.out
-
-        return walk
-
-    return next_walk
+    ids: dict[int, int] = {}
+    advanced_regex.number_weighted(root, ids)
+    return lambda: _Walk(root, deal, ids)

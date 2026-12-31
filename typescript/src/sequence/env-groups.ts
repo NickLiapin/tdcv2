@@ -22,7 +22,7 @@
  */
 
 import { type Keep, repeatsOnRow, settleRow } from './distinct-repair.js';
-import { pickDeckOf, picksOf } from './distinct-shares.js';
+import { heldInColumn, ownGenOf, pickDeckOf, picksOf } from './distinct-shares.js';
 import { type Drawing, type GroupMember, groupMembers, uniqCells } from './group-members.js';
 import {
   dealtTo,
@@ -51,7 +51,13 @@ function builtMembers(
     const places = column.values.map((value) => (value === undefined ? -1 : filled++));
     const own = wholeRun(spec.name) ? { ...drawing.ctx, wholeRun: true } : drawing.ctx;
     const pickOf = picksOf(pickDeckOf(spec), filled, own);
-    return (row) => pickOf(places[row] ?? -1);
+    const gen = ownGenOf(spec);
+    const rows = places.flatMap((place, row) => (place < 0 ? [] : [row]));
+    const heldOf = heldInColumn(gen?.gen, gen?.streamId, filled, { ...own, rows });
+    return {
+      pickAt: (row) => pickOf(places[row] ?? -1),
+      heldAt: heldOf && ((row) => heldOf(places[row] ?? -1)),
+    };
   });
 }
 

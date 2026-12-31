@@ -800,14 +800,21 @@ pub(super) fn firmness_of_gen(gen: &Gen, env: &Env) -> EngineResult<Firmness> {
         });
     }
     let keeps_share = gen.attr("sample") == Some("exact")
-        || (gen.gen_type == "advanced_regex"
-            && advanced_regex::has_weighted_choice(gen.attr_or("value", "")))
+        || deals_branches_only(gen)
         || memory::pack_needs_whole_column(gen, env);
     Ok(if keeps_share {
         Firmness::Dealt
     } else {
         Firmness::Drawn
     })
+}
+
+/// A pattern of weighted choices with nothing to draw beside them.
+fn deals_branches_only(gen: &Gen) -> bool {
+    let pattern = gen.attr_or("value", "");
+    gen.gen_type == "advanced_regex"
+        && advanced_regex::has_weighted_choice(pattern)
+        && !advanced_regex::draws_freely(pattern)
 }
 
 /// Can a deck of these cards print more than one text?
@@ -844,23 +851,30 @@ pub(super) fn pick_deck_of(spec: &SequenceSpec) -> EngineResult<Option<PickDeck>
             weights: deck::percent_weights(mix.percent.as_deref(), mix.cases.len())?,
             windowed: false,
         })),
-        crate::model::Source::Gen(gen) => pick_deck_of_gen(gen, &spec.name),
-        crate::model::Source::Branches(branches, _) => match branches.first() {
-            Some(branch) => pick_deck_of_gen(&branch.gen, &format!("{}#if0", spec.name)),
+        _ => match own_gen_of(spec) {
+            Some((gen, stream_id)) => pick_deck_of_gen(gen, &stream_id),
             None => Ok(None),
         },
+    }
+}
+
+/// The one generator of a member that is neither a mix nor a switch, and the stream it draws on.
+pub(super) fn own_gen_of(spec: &SequenceSpec) -> Option<(&Gen, String)> {
+    match &spec.source {
+        crate::model::Source::Gen(gen) => Some((gen, spec.name.clone())),
+        crate::model::Source::Branches(branches, _) => {
+            let branch = branches.first()?;
+            Some((&branch.gen, format!("{}#if0", spec.name)))
+        }
         // One generator with text around it: a member has no more than one.
         crate::model::Source::Items(items) => {
-            let mut own = items.iter().filter_map(|item| match item {
+            let gen = items.iter().find_map(|item| match item {
                 Item::Gen(gen) => Some(gen),
                 _ => None,
-            });
-            match own.next() {
-                Some(gen) => pick_deck_of_gen(gen, &format!("{}#p0", spec.name)),
-                None => Ok(None),
-            }
+            })?;
+            Some((gen, format!("{}#p0", spec.name)))
         }
-        _ => Ok(None),
+        _ => None,
     }
 }
 

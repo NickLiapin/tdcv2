@@ -59,9 +59,10 @@ import {
   switchHoldsList,
   withGenItems,
 } from './list-items.js';
-import { type DrawnCell, redrawnCells } from './settled-cells.js';
+import { dealtTo, type DrawnCell, redrawnCells } from './settled-cells.js';
 import { datedColumn, printsDate } from './stream-instants.js';
 import { isDynamicTemplateGen, streamDynamicTemplate } from './dynamic-template.js';
+import { heldElements } from './held-elements.js';
 import { instantReader, isDateOffset, lazyDateOffset } from './date-offset.js';
 import { parentRowFilter } from './assemble.js';
 import {
@@ -153,6 +154,7 @@ import type {
   DealtPart,
   CondBranch,
   GenSpec,
+  HeldElement,
   Sequence,
   SequenceRegistry,
   SequenceSpec,
@@ -352,12 +354,12 @@ export function buildLazyRegistry(
       const fieldParents = new Map<string, ParentCapable>();
       const sole = soleItem(spec.items);
       let instantAt: Sequence['instantAt'];
-      let pickAt: Sequence['pickAt'];
+      let dealt: Pick<Sequence, 'pickAt' | 'heldAt'> = {};
       const part: BuildPart = (id, item) => {
         const built = build(id, item.gen, domain, seed, locale, now, options);
         if (item.gen === sole) instantAt = built.sequence.instantAt;
         // A member of a `<distinct>` or a `<uniq>` has one unnamed generator.
-        if (item.kind === 'gen') ({ pickAt } = built.sequence);
+        if (item.kind === 'gen') dealt = dealtTo(built.sequence);
         // Only a named field has a name a `<switch on=…>` can give.
         if (item.kind === 'field' && built.parentCapable) fieldParents.set(id, built.parentCapable);
         return built.sequence;
@@ -374,7 +376,7 @@ export function buildLazyRegistry(
         registry[spec.name] = {
           ...withGenItems(sole, sequence),
           ...(instantAt ? { instantAt } : {}),
-          ...(pickAt ? { pickAt } : {}),
+          ...dealt,
         };
       }
       continue;
@@ -422,13 +424,10 @@ export function buildLazyRegistry(
     const reads = beforeTheGroup(registry, group);
     const ctx = { ...streamCtx(readingFrom(runOptions, reads)), seed };
     const drawing = { seed, locale, now, ctx };
-    return groupMembers(
-      group,
-      specByName,
-      drawing,
-      reads,
-      (_, column) => (row) => column.pickAt?.(row),
-    );
+    return groupMembers(group, specByName, drawing, reads, (_, { pickAt, heldAt }) => ({
+      pickAt: (row) => pickAt?.(row),
+      heldAt,
+    }));
   };
 
   // Env-level `<distinct>`: after all members exist, wrap them with a per-row
@@ -528,6 +527,9 @@ function buildConditionalSeq(
       : {}),
     instantAt: (i) => built[winnerAt(i)]?.seq.instantAt?.(i),
     pickAt: (i) => built[winnerAt(i)]?.seq.pickAt?.(i),
+    heldAt: built.some(({ seq }) => seq.heldAt)
+      ? (i) => built[winnerAt(i)]?.seq.heldAt?.(i)
+      : undefined,
   };
 
   // One column per distinct `anomaly_flag` name; branches sharing a name share
@@ -647,7 +649,7 @@ export function build(
   return flag ? { ...result, flag } : result;
 }
 
-/** A column that repeats, with the elements of each cell and the length its row was dealt. */
+/** A column that repeats, with the elements of each cell and what its row was dealt. */
 function withListLengths(
   streamId: string,
   gen: GenSpec,
@@ -655,10 +657,25 @@ function withListLengths(
   seed: string,
   sequence: Sequence,
 ): Sequence {
-  const listed = withGenItems(gen, sequence);
+  const { lengths } = domain;
+  // Only the lengths of a number: a weighted choice is refused before anything is streamed.
+  const heldOf = heldElements(gen, {
+    seed,
+    streamId,
+    regexMaxLength: undefined,
+    rowAt: (place) => place,
+    lengths,
+  });
+  const heldAt =
+    heldOf &&
+    ((i: number): readonly HeldElement[] | undefined => {
+      const r = domain.popIndexAt(i);
+      return r === undefined ? undefined : heldOf(r);
+    });
+  const listed = { ...withGenItems(gen, sequence), heldAt };
   const repeat = lengthsOfList(gen);
   if (!repeat) return listed;
-  let deal = domain.lengths;
+  let deal = lengths;
   return {
     ...listed,
     pickAt: (i) => {
@@ -1051,7 +1068,13 @@ export function buildCaseResolver(
     dealtParts.push(
       part.kind === 'mix'
         ? (i) => sub.dealtAt?.(i) ?? []
-        : (i) => [{ pick: sub.pickAt?.(i), text: sequenceValueAt(sub, i) ?? '' }],
+        : (i) => [
+            {
+              pick: sub.pickAt?.(i),
+              text: sequenceValueAt(sub, i) ?? '',
+              held: () => sub.heldAt?.(i),
+            },
+          ],
     );
     if (isSolePart(caseSpec, part)) {
       soleItems = (i) => elementsAt(sub, i);
@@ -1119,10 +1142,13 @@ function applyDistinct(
           value: values[m] ?? '',
           firmness,
           missed,
-          keeps: column.pickAt?.(i) === undefined ? KEEP_NOTHING : KEEP_PICK,
+          keeps: column.pickAt?.(i) === undefined && !column.heldAt ? KEEP_NOTHING : KEEP_PICK,
           redraw: (attempt: number, keep: Keep): DrawnField => {
             const key = `${spec.name}.${name}#d${String(attempt)}`;
-            const kept = keepingPick(gen, keep > KEEP_NOTHING ? column.pickAt?.(i) : undefined);
+            const kept =
+              keep === KEEP_NOTHING
+                ? gen
+                : keepingPick(gen, column.pickAt?.(i), column.heldAt?.(i));
             const value = resolveGenValueAt(kept, i, seed, key, locale, now, options);
             return { value, key, gen: kept };
           },

@@ -247,6 +247,31 @@ public static class AdvancedRegexGen
         _ => throw new InvalidOperationException($"unknown regex node {node.GetType().Name}"),
     };
 
+    /// <summary>Does the pattern draw anything beside its weighted choices?</summary>
+    public static bool DrawsFreely(string pattern)
+    {
+        try
+        {
+            return DrawsFreely(new Parser(pattern).Parse());
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    private static bool DrawsFreely(Node node) => node switch
+    {
+        Node.Chars c => c.Values.Distinct(StringComparer.Ordinal).Skip(1).Any(),
+        Node.Alternation a => a.Choices.Count > 1 || a.Choices.Any(DrawsFreely),
+        Node.Repeat r => r.Max > r.Min || (r.Max > 0 && DrawsFreely(r.Inner)),
+        Node.Sequence s => s.Parts.Any(DrawsFreely),
+        Node.Capture c => DrawsFreely(c.Inner),
+        Node.Weighted w => w.Choices.Any(branch => DrawsFreely(branch.Inner)),
+        Node.Conditional c => c.Branches.Any(branch => DrawsFreely(branch.Inner)),
+        _ => false,
+    };
+
     /// <summary>Whether a pattern uses a weighted choice — the thing that needs a whole column at once.</summary>
     public static bool HasWeightedChoice(string pattern)
     {

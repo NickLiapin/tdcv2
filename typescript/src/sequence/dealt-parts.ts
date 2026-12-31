@@ -13,6 +13,7 @@
  */
 
 import { type Firmness, pickDeckOfGen } from './distinct-shares.js';
+import { dealsToElements, heldKey } from './held-elements.js';
 import { isSolePart } from './list-items.js';
 import { branchOf } from './switch-branches.js';
 import type { CasePart, CaseSpec, DealtPart, GenSpec, SequenceSpec, SwitchSpec } from './types.js';
@@ -41,7 +42,8 @@ export function tellsParts(spec: SequenceSpec): boolean {
   return bodies.some(({ parts }) => {
     const [first, ...more] = parts.filter((part) => part.kind !== 'data');
     if (!first) return false;
-    return more.length > 0 || first.kind !== 'gen' || pickDeckOfGen(first.gen, '') !== undefined;
+    if (more.length > 0 || first.kind !== 'gen') return true;
+    return pickDeckOfGen(first.gen, '') !== undefined || dealsToElements(first.gen);
   });
 }
 
@@ -101,7 +103,8 @@ export function keptOf(cell: CellParts, firmnessOfGen: (gen: GenSpec) => Firmnes
   const loose = loosest(cell, firmnessOfGen);
   const parts = cell.parts.map((part) => {
     if (part.kind === 'data') return part.text;
-    return firmnessOfGen(part.gen) < loose ? part.dealt?.text : part.dealt?.pick;
+    if (firmnessOfGen(part.gen) < loose) return part.dealt?.text;
+    return [part.dealt?.pick, heldKey(part.dealt?.held?.())];
   });
   return JSON.stringify([cell.cases, parts]);
 }

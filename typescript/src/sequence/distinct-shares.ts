@@ -23,7 +23,10 @@ import {
 } from '../distribution/deck.js';
 import { crowdOf, dealTogether, type CardText, type Standing } from '../distribution/joint-deal.js';
 import { deckTally } from '../distribution/tally.js';
-import { advancedRegexHasWeightedChoice } from '../generators/advanced-regex.js';
+import {
+  advancedRegexDrawsFreely,
+  advancedRegexHasWeightedChoice,
+} from '../generators/advanced-regex.js';
 import { genFormatter } from '../format/transforms.js';
 import { permuteKey } from '../prng/permute.js';
 import { DEFAULT_INJECT, hasInterpolation } from '../processor/interpolate.js';
@@ -31,13 +34,14 @@ import { DEFAULT_INJECT, hasInterpolation } from '../processor/interpolate.js';
 import { belongsToItsRow, tiesOf } from './bound-columns.js';
 import { fieldGens } from './composed.js';
 import type { SequenceBuildContext } from './context.js';
+import { heldElements } from './held-elements.js';
 import { ifBranchValues, type BranchValues } from './if-branch-key.js';
 import { isSolePart } from './list-items.js';
-import { layoutDeck, listedValues } from './per-row.js';
+import { absoluteRow, layoutDeck, listedValues } from './per-row.js';
 import { lengthWeights, parseRepeat, type RepeatSpec } from './repeat.js';
 import { numberLengthChoicesOf, packKeepsShare, withLength } from './stream-weighted.js';
 import { branchOf } from './switch-branches.js';
-import type { CaseSpec, GenSpec, MixSpec, SequenceSpec } from './types.js';
+import type { CaseSpec, GenSpec, HeldElement, MixSpec, SequenceSpec } from './types.js';
 
 /** The decks dealt together, by the stream each belongs to. */
 export type JointDecks = ReadonlyMap<string, Deck>;
@@ -530,9 +534,19 @@ export function firmnessOfGen(gen: GenSpec, locale: string, build: Build): Firmn
   if (listed) return !severalTexts(listed) ? FIXED : hasShares(listed) ? DEALT : EVEN;
   const keepsShare =
     gen.attrs['sample'] === 'exact' ||
-    (gen.type === 'advanced_regex' && advancedRegexHasWeightedChoice(gen.attrs['value'] ?? '')) ||
+    dealsBranchesOnly(gen) ||
     packKeepsShare(gen, build.packs, locale);
   return keepsShare ? DEALT : DRAWN;
+}
+
+/** A pattern of weighted choices with nothing to draw beside them. */
+function dealsBranchesOnly(gen: GenSpec): boolean {
+  const pattern = gen.attrs['value'] ?? '';
+  return (
+    gen.type === 'advanced_regex' &&
+    advancedRegexHasWeightedChoice(pattern) &&
+    !advancedRegexDrawsFreely(pattern)
+  );
 }
 
 /** Can a deck of these cards print more than one text? */
@@ -575,12 +589,20 @@ export function pickDeckOf(spec: SequenceSpec): PickDeck | undefined {
       weights: percentWeights(attrs['percent'], cases.length),
     };
   }
-  if (spec.gen) return pickDeckOfGen(spec.gen, spec.name);
+  const own = ownGenOf(spec);
+  return own && pickDeckOfGen(own.gen, own.streamId);
+}
+
+/** The one generator of a member that is neither a mix nor a switch, and the stream it draws on. */
+export function ownGenOf(
+  spec: SequenceSpec,
+): { readonly gen: GenSpec; readonly streamId: string } | undefined {
+  if (spec.gen) return { gen: spec.gen, streamId: spec.name };
   // One generator with text around it: a member has no more than one.
   const part = (spec.items ?? []).find((item) => item.kind === 'gen');
-  if (part) return pickDeckOfGen(part.gen, `${spec.name}#p0`);
+  if (part) return { gen: part.gen, streamId: `${spec.name}#p0` };
   const branch = spec.conditional?.[0];
-  return branch && pickDeckOfGen(branch.gen, `${spec.name}#if0`);
+  return branch && { gen: branch.gen, streamId: `${spec.name}#if0` };
 }
 
 /** The deck that dealt a number its length group, or a list its length. */
@@ -614,8 +636,27 @@ export function picksOf(
   return (position) => categoryAt(deck, position);
 }
 
-/** The generator held to the length its row was dealt. */
-export function keepingPick(gen: GenSpec, pick: number | undefined): GenSpec {
+/** What the elements of a column built in memory over `count` positions were dealt, by position. */
+export function heldInColumn(
+  gen: GenSpec | undefined,
+  streamId: string | undefined,
+  count: number,
+  ctx: SequenceBuildContext,
+): ((position: number) => readonly HeldElement[] | undefined) | undefined {
+  const { seed, regexMaxLength, lengths } = ctx;
+  if (!gen || seed === undefined || streamId === undefined) return undefined;
+  if (ctx.perRow === true && count === 1) return undefined;
+  const rowAt = (position: number): number => absoluteRow(ctx, position);
+  return heldElements(gen, { seed, streamId, regexMaxLength, rowAt, lengths });
+}
+
+/** The generator held to what its row was dealt: the length, and what each element was. */
+export function keepingPick(
+  gen: GenSpec,
+  pick: number | undefined,
+  held?: readonly HeldElement[],
+): GenSpec {
+  if (held) return { ...keepingPick(gen, pick), held };
   if (pick === undefined) return gen;
   const repeat = lengthsOfList(gen);
   if (repeat) {

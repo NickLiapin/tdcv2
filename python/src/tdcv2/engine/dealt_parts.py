@@ -19,10 +19,10 @@ from __future__ import annotations
 from collections.abc import Callable, Hashable, Iterator, Sequence
 from dataclasses import dataclass
 
-from ..model.config import Case, CasePart, Gen, SequenceSpec
+from ..model.config import Case, CasePart, Gen, HeldElement, SequenceSpec
 from ..sequence.cell_notes import DealtPart
 from ..sequence.list_items import is_sole_part
-from . import distinct_shares
+from . import distinct_shares, held_elements
 from .switch_branches import branch_bodies, branch_of
 
 #: What each part of a row's cell was dealt; ``None`` on a row that has no cell.
@@ -35,10 +35,15 @@ class CellPart:
 
     text: str
     gen: Gen | None = None
-    #: The case or the length the generator was dealt.
-    pick: int | None = None
+    #: What the generator was dealt.
+    dealt: DealtPart | None = None
     #: Is the generator the whole of the value?
     sole: bool = False
+
+    def held(self) -> Sequence[HeldElement] | None:
+        """What its elements were dealt."""
+        asked = None if self.dealt is None else self.dealt.held
+        return None if asked is None else asked()
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,13 +64,13 @@ class CellParts:
         """What the cell keeps when its loosest parts are drawn again: cells alike in it may print
         alike."""
         loose = self.loosest(firmness_of)
-        return (
-            tuple(self.cases),
-            tuple(
-                part.text if part.gen is None or firmness_of(part.gen) < loose else part.pick
-                for part in self.parts
-            ),
-        )
+
+        def of_part(part: CellPart) -> Hashable:
+            if part.gen is None or part.dealt is None or firmness_of(part.gen) < loose:
+                return part.text
+            return part.dealt.pick, held_elements.held_key(part.held())
+
+        return tuple(self.cases), tuple(of_part(part) for part in self.parts)
 
 
 def tells_parts(spec: SequenceSpec) -> bool:
@@ -83,7 +88,9 @@ def _body_tells_parts(body: Case) -> bool:
     if len(drawn) != 1:
         return len(drawn) > 1
     gen = drawn[0].gen
-    return gen is None or distinct_shares.pick_deck_of_gen(gen, "") is not None
+    if gen is None or distinct_shares.pick_deck_of_gen(gen, "") is not None:
+        return True
+    return held_elements.deals_to_elements(gen)
 
 
 def parts_of_cell(
@@ -111,7 +118,7 @@ def _follow(
         return
     if part.gen is not None:
         made = next(dealt)
-        parts.append(CellPart(made.text, part.gen, made.pick, sole))
+        parts.append(CellPart(made.text, part.gen, made, sole))
         return
     if part.mix is not None:
         pick = next(dealt).pick

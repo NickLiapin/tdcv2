@@ -106,9 +106,6 @@ public static class MemoryEngine
         // This build is the body of a pack generator, or a part of one: see BodyBuild. Read once,
         // by the build it was made for.
         BodyBuild? Body = null,
-        // Set while building ONE ELEMENT of a repeating pattern with weighted choices: the
-        // element's branches are dealt by the column, not by this one-value build.
-        Func<Sfc32, string>? ElementWalk = null,
         // The rows of the run behind the positions of a build with no stream of its own: the rows of
         // one address of a ${{…}} template stand on these, and read their columns here.
         IReadOnlyList<int>? Rows = null,
@@ -2129,20 +2126,22 @@ public static class MemoryEngine
     {
         Gen gen = field.Gen;
         string id = $"{record}.{field.Name}";
-        Func<int, int?> pickAt =
-            DistinctShares.PicksOf(DistinctShares.PickDeckOf(gen, id), rows.Count, ctx);
+        var dealt = new DealtRows(
+            DistinctShares.PicksOf(DistinctShares.PickDeckOf(gen, id), rows.Count, ctx),
+            DistinctShares.HeldInColumn(
+                gen, new PerRow.Stream(ctx.Config.Seed, id, rows), rows.Count, ctx));
         return new GroupMembers.RecordField(
             field.Name,
             DistinctRepair.MissingTextOf(gen),
             DistinctShares.FirmnessOf(gen, ctx),
-            pickAt,
+            dealt,
             (k, tag, keep) =>
             {
                 string stream = $"{id}#{tag}";
                 int row = rows[k];
                 var one = new List<long?>(1);
                 string drawn = OneRowValues(
-                    DistinctShares.KeepingPick(gen, keep == Keep.Nothing ? null : pickAt(k)), row,
+                    DistinctShares.Keeping(gen, keep == Keep.Nothing ? default : dealt.At(k)), row,
                     Seekable.Generator(ctx.Config.Seed, stream, row),
                     RedrawCtx(ctx, row, stream), null, one)[0];
                 return new DrawnCell(
@@ -2345,19 +2344,35 @@ public static class MemoryEngine
             spec =>
             {
                 // The number of each row among the rows the column has.
-                int filled = 0;
-                int[] places = Array.ConvertAll(
-                    columns[spec.Name], value => value is null ? filled : filled++);
-                Func<int, int?> pickOf =
-                    DistinctShares.PicksOf(DistinctShares.PickDeckOf(spec), filled, Own(spec));
-                return row => pickOf(places[row]);
+                string[] column = columns[spec.Name];
+                var rows = new List<int>();
+                var places = new int[column.Length];
+                for (int row = 0; row < column.Length; row++)
+                {
+                    places[row] = rows.Count;
+                    if (column[row] is not null)
+                    {
+                        rows.Add(row);
+                    }
+                }
+
+                Func<int, int?> pickOf = DistinctShares.PicksOf(
+                    DistinctShares.PickDeckOf(spec), rows.Count, Own(spec));
+                Func<int, IReadOnlyList<HeldElement>>? heldOf =
+                    DistinctShares.OwnGenOf(spec) is var (gen, streamId)
+                        ? DistinctShares.HeldInColumn(
+                            gen, new PerRow.Stream(ctx.Config.Seed, streamId, rows), rows.Count,
+                            Own(spec))
+                        : null;
+                return new DealtRows(
+                    row => pickOf(places[row]), heldOf is null ? null : row => heldOf(places[row]));
             },
             // Told its row, exactly as in the streaming engines, so the replacement is the same value
             // on all of them.
             new GroupMembers.Drawing(
-                (spec, stream, row, pick) => OneScalar(
+                (spec, stream, row, stays) => OneScalar(
                     spec, Seekable.Generator(ctx.Config.Seed, stream, row),
-                    RedrawCtx(Own(spec), row, stream), row, pick),
+                    RedrawCtx(Own(spec), row, stream), row, stays),
                 (cell, holds, stream, row) => LoosestAgain(
                     cell, holds, Seekable.Generator(ctx.Config.Seed, stream, row),
                     RedrawCtx(ctx, row, stream), row),
@@ -2767,11 +2782,12 @@ public static class MemoryEngine
     /// <param name="prng">The generator of this redraw.</param>
     /// <param name="ctx">The build the redraw reads.</param>
     /// <param name="row">The row it is drawn for.</param>
-    /// <param name="pick">
-    /// The case, or the length, the row was dealt, when the redraw is to stay with it.
+    /// <param name="stays">
+    /// What the redraw leaves as the row was dealt it: the case or the length, and what its elements
+    /// were.
     /// </param>
     internal static DrawnCell OneScalar(
-        SequenceSpec spec, Sfc32 prng, Ctx ctx, int row, int? pick)
+        SequenceSpec spec, Sfc32 prng, Ctx ctx, int row, Stays stays)
     {
         DrawnCell FromGen(Gen gen)
         {
@@ -2785,7 +2801,7 @@ public static class MemoryEngine
 
         if (spec.Gen is not null)
         {
-            return FromGen(DistinctShares.KeepingPick(spec.Gen, pick));
+            return FromGen(DistinctShares.Keeping(spec.Gen, stays));
         }
 
         CellNotes notes = CellNotes.Of(1, true, true)!;
@@ -2793,7 +2809,7 @@ public static class MemoryEngine
             new(built.Count == 0 ? "" : built[0], notes.Separators![0], notes.Instants![0]);
         if (spec.IsMix)
         {
-            return Noted(pick is { } dealt
+            return Noted(stays.Pick is { } dealt
                 ? CaseValues(spec.Mix!.Cases[dealt], 1, prng, ctx, null, notes)
                 : MixValues(spec.Mix!, 1, prng, new bool[1], ctx, null, notes));
         }
@@ -2818,12 +2834,12 @@ public static class MemoryEngine
         // holds a value to redraw is a row it took.
         if (spec.Branches is { Count: > 0 } branches)
         {
-            return FromGen(DistinctShares.KeepingPick(branches[0].Gen, pick));
+            return FromGen(DistinctShares.Keeping(branches[0].Gen, stays));
         }
 
         if (ListItems.SoleItem(spec.Items) is { } sole)
         {
-            return FromGen(DistinctShares.KeepingPick(sole, pick));
+            return FromGen(DistinctShares.Keeping(sole, stays));
         }
 
         string text = "";
@@ -2831,7 +2847,7 @@ public static class MemoryEngine
         {
             text += item.ConstantName is not null || item.Field is not null ? ""
                 : item.Gen is not null
-                    ? FromGen(DistinctShares.KeepingPick(item.Gen, pick)).Value
+                    ? FromGen(DistinctShares.Keeping(item.Gen, stays)).Value
                 : item.Text;
         }
 
@@ -2861,7 +2877,7 @@ public static class MemoryEngine
             }
             else
             {
-                Gen gen = DistinctShares.KeepingPick(part.Gen, part.Pick);
+                Gen gen = DistinctShares.Keeping(part.Gen, part.Dealt.Stays);
                 IReadOnlyList<string> built =
                     OneRowValues(gen, row, prng, ctx, null, part.Sole ? instants : null);
                 value.Append(built.Count == 0 ? "" : built[0]);
@@ -3298,9 +3314,13 @@ public static class MemoryEngine
                 {
                     Func<int, int?> pickAt = DistinctShares.PicksOf(
                         DistinctShares.PickDeckOf(part.Gen, sub?.Id ?? ""), count, ctx);
+                    Func<int, IReadOnlyList<HeldElement>>? heldAt =
+                        DistinctShares.HeldInColumn(part.Gen, sub, count, ctx);
                     for (int i = 0; i < count; i++)
                     {
-                        dealt[i].Add(new DealtPart(pickAt(i), values[i]));
+                        int at = i;
+                        dealt[i].Add(new DealtPart(
+                            pickAt(i), values[i], heldAt is null ? null : () => heldAt(at)));
                     }
                 }
             }
@@ -3578,7 +3598,7 @@ public static class MemoryEngine
         }
 
         return RepeatKeyed.BuildDraws(
-            repeat, count, dealt, element, ctx.RegexMax,
+            repeat, count, dealt, element, gen.Held, ctx.RegexMax,
             // One element of ONE row, told which row and which element stream it is, as the
             // streaming engine's one-row build is: a pack body seeds itself from them, and a
             // distribution reads its parameter off the row.
@@ -3586,13 +3606,14 @@ public static class MemoryEngine
             {
                 IReadOnlyList<string> done = Finish(
                     Generate(
-                        e.Gen,
+                        e.Walk is null
+                            ? e.Gen
+                            : e.Gen with { Held = new[] { new HeldElement(null, e.Walk, "") } },
                         1,
                         e.Prng,
                         ctx with
                         {
                             ColumnStreamId = e.StreamId, ColumnRow = e.Row, OneRow = true,
-                            ElementWalk = e.Walk,
                         },
                         null,
                         _ => e.Row),
@@ -3841,15 +3862,16 @@ public static class MemoryEngine
     /// </summary>
     /// <remarks>
     /// An element of a repeating column is dealt its branches by the column (see
-    /// <see cref="RepeatShares.ElementWalks"/>). Any other one-row build is a pick, not a column: it
+    /// <see cref="RepeatShares.ElementWalks"/>), and a cell drawn again keeps the branches it was
+    /// dealt (<see cref="HeldElements"/>). Any other one-row build is a pick, not a column: it
     /// draws from the PRNG it was handed, exactly as the streaming engine's one-row build does.
     /// </remarks>
     private static IReadOnlyList<string> AdvancedRegexColumn(
         Gen gen, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream)
     {
-        if (ctx.ElementWalk is { } walk)
+        if (gen.Held is { Count: > 0 } held && held[0].Walk is { } walk)
         {
-            return new[] { walk(prng) };
+            return new[] { walk.Draw(prng) };
         }
 
         PerRow.Stream? keyed = ctx.OneRow && count == 1 ? null : stream;

@@ -17,6 +17,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use super::distinct_shares::{firmness_of_gen, pick_deck_of_gen};
+use super::held_elements::{deals_to, Dealt};
 use super::memory::Env;
 use super::switch_branches::{bodies, Branches};
 use super::EngineResult;
@@ -32,8 +33,7 @@ pub(super) enum CellPart<'c> {
     Text(&'c str),
     Gen {
         gen: &'c Gen,
-        /// The case or the length the generator was dealt.
-        pick: Option<usize>,
+        dealt: Dealt,
         /// What it printed.
         text: String,
         /// Is it the whole of the value?
@@ -68,7 +68,7 @@ impl CellParts<'_> {
             CellPart::Gen { text, firmness, .. } if *firmness < loose => {
                 KeptPart::Text(text.clone())
             }
-            CellPart::Gen { pick, .. } => KeptPart::Pick(*pick),
+            CellPart::Gen { dealt, .. } => dealt.kept(),
         });
         Kept {
             cases: self.cases.clone(),
@@ -99,7 +99,9 @@ fn body_tells_parts(body: &Case) -> EngineResult<bool> {
         .filter(|part| !matches!(part, CasePart::Text(_)));
     match (drawn.next(), drawn.next()) {
         (None, _) => Ok(false),
-        (Some(CasePart::Gen(gen)), None) => Ok(pick_deck_of_gen(gen, "")?.is_some()),
+        (Some(CasePart::Gen(gen)), None) => {
+            Ok(pick_deck_of_gen(gen, "")?.is_some() || deals_to(gen)?)
+        }
         _ => Ok(true),
     }
 }
@@ -154,7 +156,7 @@ struct Walk<'a, 'c, 'e> {
 
 impl<'c> Walk<'_, 'c, '_> {
     fn mix(&mut self, mix: &'c Mix, sole: bool) -> EngineResult<()> {
-        let pick = self.dealt.next().and_then(|made| made.pick);
+        let pick = self.dealt.next().and_then(|made| made.dealt.pick);
         self.cell.cases.push(pick);
         match pick.and_then(|case| mix.cases.get(case)) {
             Some(body) => self.body(body, sole),
@@ -181,7 +183,7 @@ impl<'c> Walk<'_, 'c, '_> {
                     let firmness = self.known.of(gen, self.env)?;
                     self.cell.parts.push(CellPart::Gen {
                         gen,
-                        pick: made.pick,
+                        dealt: made.dealt,
                         text: made.text,
                         sole,
                         firmness,

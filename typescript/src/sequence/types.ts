@@ -184,6 +184,31 @@ export interface CondBranch {
 export interface GenSpec {
   readonly type: string;
   readonly attrs: AttrMap;
+  /**
+   * What each element of the cell was dealt, when the cell is drawn again: the new draw keeps it.
+   * Absent in a config, where every generator deals for itself. See `held-elements.ts`.
+   */
+  readonly held?: readonly HeldElement[] | undefined;
+}
+
+/** What one element of a cell was dealt by a share of its generator. */
+export interface HeldElement {
+  /** The number, held to the length group the element was dealt. */
+  readonly gen?: GenSpec;
+  /** The way of a pattern along the branches the element was dealt. */
+  readonly walk?: ElementWalk;
+  /** The same for elements that were dealt the same. */
+  readonly key: string;
+}
+
+/**
+ * Writes one element of a pattern with weighted choices: the first draw is dealt its branches, and
+ * every later one keeps them. See `elementWalks`.
+ */
+export interface ElementWalk {
+  draw(prng: () => number): string;
+  /** The branches the element was dealt. */
+  path(): string;
 }
 
 export interface MixSpec {
@@ -287,6 +312,8 @@ export interface Sequence {
    * group — for a streaming column. A `<distinct>` that draws the cell again stays with it.
    */
   readonly pickAt?: (i: number) => number | undefined;
+  /** What the elements of row `i`'s cell were dealt, beside that: `held-elements.ts`. */
+  readonly heldAt?: ((i: number) => readonly HeldElement[] | undefined) | undefined;
   /** What each part of row `i`'s cell was dealt, for a member of a `<distinct>`: `dealt-parts.ts`. */
   readonly dealtAt?: (i: number) => readonly DealtPart[] | undefined;
 }
@@ -297,6 +324,8 @@ export interface DealtPart {
   readonly pick: number | undefined;
   /** What the generator printed; '' for a mix. */
   readonly text: string;
+  /** What its elements were dealt; worked out when asked. */
+  readonly held?: (() => readonly HeldElement[] | undefined) | undefined;
 }
 
 /** Read a sequence's value for row `i` — lazy resolver if present, else array. */

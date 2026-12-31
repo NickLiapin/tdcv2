@@ -17,6 +17,7 @@ import io.github.nickliapin.tdc.sequence.DistinctRepair.Firmness;
 import io.github.nickliapin.tdc.sequence.ListItems;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -676,10 +677,17 @@ public final class DistinctShares {
     }
     boolean keepsShare =
         "exact".equals(gen.attrs().get("sample"))
-            || ("advanced_regex".equals(gen.type())
-                && AdvancedRegexGen.hasWeightedChoice(gen.attr("value", "")))
+            || dealsBranchesOnly(gen)
             || MemoryEngine.packNeedsWholeColumn(gen, lists.packs(), lists.config());
     return keepsShare ? Firmness.DEALT : Firmness.DRAWN;
+  }
+
+  /** A pattern of weighted choices with nothing to draw beside them. */
+  private static boolean dealsBranchesOnly(Config.Gen gen) {
+    String pattern = gen.attr("value", "");
+    return "advanced_regex".equals(gen.type())
+        && AdvancedRegexGen.hasWeightedChoice(pattern)
+        && !AdvancedRegexGen.drawsFreely(pattern);
   }
 
   private static boolean severalTexts(Listed list) {
@@ -725,19 +733,28 @@ public final class DistinctShares {
           : new PickDeck(
               spec.name() + "#switch", Deck.percentWeights(spec.mix().percent(), cases), false);
     }
+    OwnGen own = ownGenOf(spec);
+    return own == null ? null : pickDeckOf(own.gen(), own.streamId());
+  }
+
+  /** The one generator of a member, and the stream it draws on. */
+  record OwnGen(Config.Gen gen, String streamId) {}
+
+  /** The generator of a member that is neither a mix nor a switch; null for one that is. */
+  static OwnGen ownGenOf(Config.SequenceSpec spec) {
     if (spec.gen() != null) {
-      return pickDeckOf(spec.gen(), spec.name());
+      return new OwnGen(spec.gen(), spec.name());
     }
     if (spec.items() != null) {
       // One generator with text around it: a member has no more than one.
       for (Config.Item item : spec.items()) {
         if (item.gen() != null && item.field() == null) {
-          return pickDeckOf(item.gen(), spec.name() + "#p0");
+          return new OwnGen(item.gen(), spec.name() + "#p0");
         }
       }
     }
     if (spec.isConditional() && !spec.branches().isEmpty()) {
-      return pickDeckOf(spec.branches().get(0).gen(), spec.name() + "#if0");
+      return new OwnGen(spec.branches().get(0).gen(), spec.name() + "#if0");
     }
     return null;
   }
@@ -774,8 +791,63 @@ public final class DistinctShares {
     return dealt::categoryAt;
   }
 
-  /** The generator held to the length its row was dealt. */
-  static Config.Gen keepingPick(Config.Gen gen, Integer pick) {
+  /**
+   * What the elements of a column built in memory over {@code count} positions were dealt, by
+   * position; null when it deals them nothing.
+   */
+  static IntFunction<List<Config.HeldElement>> heldInColumn(
+      Config.Gen gen, PerRow.Stream stream, int count, int regexMaxLength) {
+    if (stream.id() == null || (stream.oneRow() && count == 1)) {
+      return null;
+    }
+    return HeldElements.of(
+        gen,
+        new HeldElements.Column(
+            stream.seed(), stream.id(), regexMaxLength, stream::rowAt, stream.lengths()));
+  }
+
+  /**
+   * What a redraw leaves as its row was dealt it.
+   *
+   * @param pick the case, the length group or the length of a list; null when none stays
+   * @param held what each element was dealt; null when none stays
+   */
+  record Stays(Integer pick, List<Config.HeldElement> held) {
+
+    static final Stays NOTHING = new Stays(null, null);
+
+    /** The same for cells alike in what they keep. */
+    Object key() {
+      return Arrays.asList(pick, HeldElements.keyOf(held));
+    }
+  }
+
+  /**
+   * What the rows of a member were dealt; a cell drawn again keeps it.
+   *
+   * @param pickAt the case of a mix, the length group of a number or the length of a list
+   * @param heldAt what the elements were dealt; null when they were dealt nothing
+   */
+  record DealtRows(
+      IntFunction<Integer> pickAt, IntFunction<List<Config.HeldElement>> heldAt) {
+
+    Stays at(int row) {
+      return new Stays(pickAt.apply(row), heldAt == null ? null : heldAt.apply(row));
+    }
+
+    /** Is there anything on this row to keep? */
+    boolean any(int row) {
+      return heldAt != null || pickAt.apply(row) != null;
+    }
+  }
+
+  /** The generator held to what its row was dealt: the length, and what each element was. */
+  static Config.Gen keeping(Config.Gen gen, Stays stays) {
+    Config.Gen kept = ofLength(gen, stays.pick());
+    return stays.held() == null ? kept : new Config.Gen(kept.type(), kept.attrs(), stays.held());
+  }
+
+  private static Config.Gen ofLength(Config.Gen gen, Integer pick) {
     if (pick == null) {
       return gen;
     }

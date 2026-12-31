@@ -282,7 +282,10 @@ campo hasta que la combinación es nueva, y ninguna otra fila cambia. Un número
 se queda en la longitud que le tocó a su fila, así que las partes de `length=` también siguen
 exactas, y una columna con [`repeat="1..3"`](multiple-values.mdx) conserva cuántos valores tiene cada
 fila. Si en el mismo `<case>` hay una lista junto al número, solo se vuelve a sortear el número y el
-valor de la lista se queda. Una celda vacía sigue vacía, y un número con `anomaly_flag=` nunca se
+valor de la lista se queda. Un patrón con una
+[elección ponderada](../generators/advanced-regex.mdx#la-elección-ponderada), como
+`(?%{70:RU;30:US})-[0-9]`, conserva la rama que le tocó a su fila, y solo se vuelve a sortear el dígito.
+Una celda vacía sigue vacía, y un número con `anomaly_flag=` nunca se
 vuelve a sortear, porque la marca que lleva al lado habla del primer sorteo.
 
 ### `uniq` cambia con `count`

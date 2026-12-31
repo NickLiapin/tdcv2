@@ -14,6 +14,7 @@ from __future__ import annotations
 from array import array
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from functools import partial
 from pathlib import Path
 
 from ..compute import evaluate_row as compute_row
@@ -39,7 +40,7 @@ from ..generators import repeat as repeat_gen
 from ..generators import stat as stat_gen
 from ..generators.date_offset import NO_DATE, Instant
 from ..lib.text import split_list
-from ..model.config import Config, Gen, Group, Line, SequenceSpec
+from ..model.config import Config, Gen, Group, HeldElement, Line, SequenceSpec
 from ..packs import DataPacks
 from ..packs.dynamic_address import is_dynamic_template
 from ..pattern import gen as patterns
@@ -1320,7 +1321,7 @@ def _repeat_values(
         run,
         seed,
         stream_id,
-        _one_element,
+        _one_value,
         repeat_flags,
         gen=gen,
     )
@@ -1412,16 +1413,6 @@ def _one_value(gen: Gen, run: _Run, flags: list[bool]) -> str:
     ``buildGenValues(gen, 1, …)`` answers, its modifiers applied with the row's own stream."""
     built = _column_values(gen, 1, run, flags)
     return built[0] if built else ""
-
-
-def _one_element(
-    gen: Gen, run: _Run, flags: list[bool], walk: Callable[[Sfc32], str] | None
-) -> str:
-    """:func:`_one_value` for one element of a list: ``walk`` writes it when it is a pattern with
-    weighted choices, whose branches are dealt over the elements."""
-    if walk is None:
-        return _one_value(gen, run, flags)
-    return _finish([walk(run.prng)], gen.attrs, run.prng, flags, run, gen.type)[0]
 
 
 def _plain_column(
@@ -1796,8 +1787,10 @@ def _note_dealt(notes: CellNotes, gen: Gen, values: list[str], run: _Run) -> Non
         return
     pick = distinct_shares.pick_deck_of_gen(gen, run.stream_id or "")
     pick_at = distinct_shares.picks_of(pick, len(values), run)
+    held_at = distinct_shares.held_in_column(gen, run.stream_id, len(values), run)
     for i, text in enumerate(values):
-        notes.dealt[i].append(DealtPart(pick_at(i), text))
+        held = None if held_at is None else partial(held_at, i)
+        notes.dealt[i].append(DealtPart(pick_at(i), text, held))
 
 
 def case_data_reader(text: str, run: _Run) -> Callable[[int], str] | None:
@@ -2221,23 +2214,29 @@ def _built_members(
     """The members of a group on finished columns, each with the shares it was dealt over them.
     ``whole_run`` names the columns dealt over the whole run, as a member of a ``<uniq>`` is."""
 
-    def picks_of_member(spec: SequenceSpec) -> group_members.Picks:
+    def dealt_to(spec: SequenceSpec) -> group_members.DealtRows:
         # The number of each row among the rows the column has.
         places: list[int] = []
-        filled = 0
-        for value in columns[spec.name]:
-            places.append(filled)
-            filled += value is not None
+        rows: list[int] = []
+        for row, value in enumerate(columns[spec.name]):
+            places.append(len(rows))
+            if value is not None:
+                rows.append(row)
         own = replace(run, whole_run=True) if spec.name in whole_run else run
-        pick_of = distinct_shares.picks_of(distinct_shares.pick_deck_of(spec), filled, own)
-        return lambda row: pick_of(places[row])
+        pick_of = distinct_shares.picks_of(distinct_shares.pick_deck_of(spec), len(rows), own)
+        gen, stream_id = distinct_shares.own_gen_of(spec) or (None, None)
+        held_of = distinct_shares.held_in_column(gen, stream_id, len(rows), replace(own, rows=rows))
+        return group_members.DealtRows(
+            lambda row: pick_of(places[row]),
+            None if held_of is None else lambda row: held_of(places[row]),
+        )
 
     return group_members.group_members(
         group,
         {spec.name: spec for spec in config.sequences},
         lambda name: columns[name].__getitem__ if name in columns else None,
         _drawing(run),
-        picks_of_member,
+        dealt_to,
     )
 
 
@@ -2535,11 +2534,16 @@ def one_value(
     return built[0] if built else ""
 
 
-def one_scalar(spec: SequenceSpec, run: _Run, pick: int | None = None) -> settled_cells.Drawn:
+def one_scalar(
+    spec: SequenceSpec,
+    run: _Run,
+    pick: int | None = None,
+    held: Sequence[HeldElement] | None = None,
+) -> settled_cells.Drawn:
     """One fresh value for a member of a ``<distinct>`` group, whatever its shape, and what is
     known of it beside the text. One function for both kinds of engine: the streaming one calls it
     with the same stream and the same row. ``pick`` is the case, or the length, the row was dealt,
-    when the redraw is to stay with it.
+    and ``held`` what its elements were, when the redraw is to stay with it.
 
     A switch needs the ROW, which the other shapes do not: its branch is chosen by the subject
     column's value on that row, so a redraw has to land in the branch the original did — a
@@ -2549,7 +2553,7 @@ def one_scalar(spec: SequenceSpec, run: _Run, pick: int | None = None) -> settle
     as supported.
     """
     if spec.gen is not None:
-        return _one_drawn(distinct_shares.keeping_pick(spec.gen, pick), run)
+        return _one_drawn(distinct_shares.keeping_pick(spec.gen, pick, held), run)
     if spec.mix is not None:
         notes = CellNotes(1, lists=True, dates=True)
         if pick is not None:
@@ -2560,15 +2564,15 @@ def one_scalar(spec: SequenceSpec, run: _Run, pick: int | None = None) -> settle
     if spec.branches:
         # A group takes one generator per member (TDC129), so there is one branch, and a row that
         # holds a value to redraw is a row it took.
-        return _one_drawn(distinct_shares.keeping_pick(spec.branches[0].gen, pick), run)
+        return _one_drawn(distinct_shares.keeping_pick(spec.branches[0].gen, pick, held), run)
     items = spec.items or []
     sole = list_items.sole_item(items)
     if sole is not None:
-        return _one_drawn(distinct_shares.keeping_pick(sole, pick), run)
+        return _one_drawn(distinct_shares.keeping_pick(sole, pick, held), run)
     text = ""
     for item in items:
         if item.field is None and item.constant_name is None:
-            gen = None if item.gen is None else distinct_shares.keeping_pick(item.gen, pick)
+            gen = item.gen and distinct_shares.keeping_pick(item.gen, pick, held)
             text += item.text or "" if gen is None else one_value(gen, run)
     return settled_cells.Drawn(text)
 
