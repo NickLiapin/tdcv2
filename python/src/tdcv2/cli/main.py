@@ -559,8 +559,12 @@ def _format(argv: list[str]) -> int:
         return 0
 
     if formatted != source:
-        with open_atomically(path, "w", encoding="utf-8") as out:
-            out.write(formatted)
+        try:
+            with open_atomically(path, "w", encoding="utf-8") as out:
+                out.write(formatted)
+        except OSError as e:
+            _fail(f"format: cannot write {files[0]}: {e}")
+            return 1
         _note(f"formatted {files[0]}")
     else:
         _note(f"{files[0]} is already formatted")

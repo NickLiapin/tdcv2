@@ -37,7 +37,9 @@ import {
 } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 
+import { readConfigObject } from '../config/config.js';
 import { INSTALLED_FILE } from '../data-pack/trusted.js';
+import { jsonFault } from '../lib/json-fault.js';
 
 /** The folder inside a bundle's zip that holds its pack tree. */
 export const BUNDLE_PACKS_DIR = 'packs';
@@ -176,7 +178,7 @@ export function parseIndex(text: string): PackIndex {
   try {
     parsed = JSON.parse(text);
   } catch (err) {
-    throw new PackError(`registry index is not valid JSON: ${(err as Error).message}`);
+    throw new PackError(`registry index is not valid JSON: ${jsonFault(err)}`);
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     throw new PackError('registry index must be a JSON object');
@@ -261,7 +263,7 @@ export function readInstalled(store: string): InstalledRecord {
     parsed = JSON.parse(readFileSync(path, 'utf8'));
   } catch (err) {
     throw new PackError(
-      `pack store record "${path}" is not valid JSON: ${(err as Error).message}. ` +
+      `pack store record "${path}" is not valid JSON: ${jsonFault(err)}. ` +
         `Delete it and re-add your bundles.`,
     );
   }
@@ -388,20 +390,6 @@ export function bundleOwnedPaths(files: readonly string[]): string[] {
 export function isPathInside(child: string, parent: string): boolean {
   const rel = relative(resolve(parent), resolve(child));
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
-}
-
-/** Read a config file as a JSON object, complaining precisely if it is not one. */
-function readConfigObject(configPath: string): Record<string, unknown> {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(readFileSync(configPath, 'utf8'));
-  } catch (err) {
-    throw new PackError(`config "${configPath}" is not valid JSON: ${(err as Error).message}`);
-  }
-  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
-    throw new PackError(`config "${configPath}" must be a JSON object`);
-  }
-  return parsed as Record<string, unknown>;
 }
 
 function currentDataPaths(cfg: Record<string, unknown>): string[] {

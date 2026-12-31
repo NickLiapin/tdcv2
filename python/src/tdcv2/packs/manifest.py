@@ -19,6 +19,8 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from ..lib.text import not_utf8, plain_text
+
 FILENAME = "_pack.json"
 
 FIELDS = ("name", "version", "license", "author", "homepage", "description")
@@ -42,7 +44,7 @@ class Sweep:
     """One line per manifest that would not parse, in the order the folders were read."""
 
 
-def parse(content: str, folder: str) -> dict[str, str] | str:
+def parse(content: bytes, folder: str) -> dict[str, str] | str:
     """Parse a ``_pack.json``, or return the complaint to raise.
 
     Unknown keys are kept quietly: a manifest is metadata, and a folder written for a newer
@@ -52,7 +54,9 @@ def parse(content: str, folder: str) -> dict[str, str] | str:
     arrive.
     """
     try:
-        raw = json.loads(content)
+        raw = json.loads(plain_text(content.decode("utf-8")))
+    except UnicodeDecodeError:
+        return f"{FILENAME} in {not_utf8(folder)}"
     except ValueError as e:
         return (
             f'{FILENAME} in "{folder}" is not valid JSON ({e}); '
@@ -67,16 +71,26 @@ def parse(content: str, folder: str) -> dict[str, str] | str:
             continue
         value = raw[field]
         if not isinstance(value, str):
-            kind = "a list" if isinstance(value, list) else type(value).__name__
-            return f'{FILENAME} in "{folder}" has "{field}" as {kind}, and it must be text'
+            return f'{FILENAME} in "{folder}" has "{field}" as {_kind(value)}, and it must be text'
         if value.strip():
             manifest[field] = value
     return manifest
 
 
+def _kind(value: object) -> str:
+    """What a value is, in the words all five implementations use."""
+    if value is None:
+        return "null"
+    if isinstance(value, bool):
+        return "a boolean"
+    if isinstance(value, list):
+        return "a list"
+    return "an object" if isinstance(value, dict) else "a number"
+
+
 def sweep(
     roots: list[str],
-    read: Callable[[str], str | None],
+    read: Callable[[str], bytes | None],
     folders: Callable[[str], list[str]],
     join: Callable[[str, str], str],
 ) -> Sweep:

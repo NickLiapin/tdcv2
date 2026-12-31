@@ -97,9 +97,9 @@ def _info(cwd: Path | None = None) -> int:
         )
         return 0
 
-    def read(path: str) -> str | None:
+    def read(path: str) -> bytes | None:
         try:
-            return Path(path).read_text(encoding="utf-8")
+            return Path(path).read_bytes()
         except OSError:
             return None
 
@@ -179,16 +179,11 @@ def run_pack(argv: list[str], cwd: Path | None = None) -> int:
     # is one somebody wrote themselves, which is a data path and not the download store. Asking
     # them to run `init` first — so that a store they will never download into can exist —
     # would be asking for nothing.
-    if command == "info":
-        return _info(cwd)
-
     try:
+        if command == "info":
+            return _info(cwd)
+
         store = resolve_store(cwd)
-    except PackError as e:
-        sys.stderr.write(f"tdcv2: {e}\n")
-        return 2
-
-    try:
         # Before anything reads the store: a store from an older tdcv2 is in the old per-bundle
         # layout, which `list`, `add` and `remove` all now misread. The first `tdcv2 pack` after
         # an upgrade fixes it, once, and says what it did.
@@ -210,11 +205,11 @@ def run_pack(argv: list[str], cwd: Path | None = None) -> int:
                 sys.stderr.write("tdcv2: `pack remove` needs at least one bundle id\n")
                 return 2
             return _remove(store, ids)
-    except PackError as e:
+    except (PackError, project_config.ConfigError) as e:
         sys.stderr.write(f"tdcv2: {e}\n")
         return 2
 
-    sys.stderr.write(f'tdcv2: unknown pack command "{command}" (use list | add | remove)\n')
+    sys.stderr.write(f'tdcv2: unknown pack command "{command}" (use list | info | add | remove)\n')
     return 2
 
 

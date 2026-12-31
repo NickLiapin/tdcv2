@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Tdcv2.Format;
 
 namespace Tdcv2.Packs;
 
@@ -280,20 +281,25 @@ public static class ProjectConfig
 
     private static JsonElement Document(string path)
     {
-        string text;
+        byte[] bytes;
         try
         {
-            text = File.ReadAllText(path);
+            bytes = File.ReadAllBytes(path);
         }
-        catch (IOException e)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             throw new ConfigException($"cannot read config \"{path}\": {e.Message}");
+        }
+
+        if (!PlainText.TryDecode(bytes, out string text))
+        {
+            throw new ConfigException($"config {PlainText.NotUtf8(path)}");
         }
 
         JsonDocument parsed;
         try
         {
-            parsed = JsonDocument.Parse(text);
+            parsed = JsonDocument.Parse(PlainText.Of(text));
         }
         catch (JsonException e)
         {

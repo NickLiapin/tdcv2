@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.packs;
 
+import io.github.nickliapin.tdc.format.PlainText;
 import io.github.nickliapin.tdc.format.Whitespace;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -49,10 +50,14 @@ public final class PackManifest {
    * field this version has no use for. What is refused is a field that IS known and holds the
    * wrong kind of thing, because that one was meant for this reader and will not arrive.
    */
-  public static Parsed parse(String content, String folder) {
+  public static Parsed parse(byte[] content, String folder) {
+    String written = PlainText.decodeOrNull(content);
+    if (written == null) {
+      return new Parsed(null, FILENAME + " in " + PlainText.notUtf8(folder));
+    }
     Object root;
     try {
-      root = Json.parse(content);
+      root = Json.parse(PlainText.of(written));
     } catch (RuntimeException e) {
       return new Parsed(
           null,
@@ -67,13 +72,14 @@ public final class PackManifest {
 
     Map<String, String> manifest = new LinkedHashMap<>();
     for (String field : FIELDS) {
-      Object value = table.get(field);
-      if (value == null) {
+      if (!table.containsKey(field)) {
         continue;
       }
+      Object value = table.get(field);
       if (!(value instanceof String text)) {
         String kind =
-            value instanceof List ? "a list"
+            value == null ? "null"
+                : value instanceof List ? "a list"
                 : value instanceof Map ? "an object"
                     : value instanceof Boolean ? "a boolean" : "a number";
         return new Parsed(
@@ -98,7 +104,7 @@ public final class PackManifest {
    */
   public static Sweep sweep(
       List<String> roots,
-      Function<String, String> read,
+      Function<String, byte[]> read,
       Function<String, List<String>> folders,
       BiFunction<String, String, String> join) {
     List<Found> found = new ArrayList<>();
@@ -116,7 +122,7 @@ public final class PackManifest {
           continue; // a root listed twice describes itself once
         }
         seen.add(folder);
-        String content = read.apply(join.apply(folder, FILENAME));
+        byte[] content = read.apply(join.apply(folder, FILENAME));
         if (content == null) {
           continue;
         }

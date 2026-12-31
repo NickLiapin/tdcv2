@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.packs;
 
+import io.github.nickliapin.tdc.format.PlainText;
 import io.github.nickliapin.tdc.format.Whitespace;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -121,24 +122,11 @@ public final class ProjectConfig {
   private record FileConfig(List<Path> dataPaths, String locale, Path packStore) {}
 
   private static FileConfig read(Path path) {
-    Object parsed;
-    try {
-      parsed = Json.parse(Files.readString(path));
-    } catch (IOException e) {
-      throw new ConfigException("cannot read config \"" + path + "\": " + e.getMessage());
-    } catch (Json.SyntaxException e) {
-      throw new ConfigException("config \"" + path + "\" is not valid JSON: " + e.getMessage());
-    }
-    if (!(parsed instanceof Map)) {
-      throw new ConfigException("config \"" + path + "\" must be a JSON object");
-    }
-    @SuppressWarnings("unchecked")
-    Map<String, Object> root = (Map<String, Object>) parsed;
-
+    Map<String, Object> root = settings(path);
     Path base = path.getParent();
     List<Path> dataPaths = new ArrayList<>();
-    Object paths = root.get("dataPaths");
-    if (paths != null) {
+    if (root.containsKey("dataPaths")) {
+      Object paths = root.get("dataPaths");
       if (!(paths instanceof List)) {
         throw new ConfigException(
             "config \"" + path + "\": \"dataPaths\" must be an array of strings");
@@ -152,18 +140,18 @@ public final class ProjectConfig {
       }
     }
 
-    String locale = text(root.get("locale"), path, "locale");
-    String store = text(root.get("packStore"), path, "packStore");
+    String locale = text(root, path, "locale");
+    String store = text(root, path, "packStore");
 
     return new FileConfig(dataPaths, locale, store == null ? null : against(base, store));
   }
 
   /** A scalar string setting: absent, or present and non-empty. Nothing in between. */
-  private static String text(Object value, Path path, String field) {
-    if (value == null) {
+  private static String text(Map<String, Object> root, Path path, String field) {
+    if (!root.containsKey(field)) {
       return null;
     }
-    if (!(value instanceof String s) || Whitespace.trim(s).isEmpty()) {
+    if (!(root.get(field) instanceof String s) || Whitespace.trim(s).isEmpty()) {
       throw new ConfigException(
           "config \"" + path + "\": \"" + field + "\" must be a non-empty string");
     }
@@ -218,14 +206,24 @@ public final class ProjectConfig {
    * the three settings we happen to parse would silently delete anything else a project put there.
    */
   private static Map<String, Object> document(Path path) {
-    if (!Files.isRegularFile(path)) {
-      return new java.util.LinkedHashMap<>();
+    return Files.isRegularFile(path) ? settings(path) : new java.util.LinkedHashMap<>();
+  }
+
+  /** Everything one config file holds. */
+  private static Map<String, Object> settings(Path path) {
+    byte[] bytes;
+    try {
+      bytes = Files.readAllBytes(path);
+    } catch (IOException e) {
+      throw new ConfigException("cannot read config \"" + path + "\": " + e.getMessage());
+    }
+    String text = PlainText.decodeOrNull(bytes);
+    if (text == null) {
+      throw new ConfigException("config " + PlainText.notUtf8(path.toString()));
     }
     Object parsed;
     try {
-      parsed = Json.parse(Files.readString(path));
-    } catch (IOException e) {
-      throw new ConfigException("cannot read config \"" + path + "\": " + e.getMessage());
+      parsed = Json.parse(PlainText.of(text));
     } catch (Json.SyntaxException e) {
       throw new ConfigException("config \"" + path + "\" is not valid JSON: " + e.getMessage());
     }

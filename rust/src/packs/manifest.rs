@@ -12,6 +12,7 @@
 //! seed gives the same bytes whether it parses or not, so halting a generation
 //! over it would punish the run for something it does not depend on.
 
+use crate::format::plain_text::decode_utf8;
 use crate::json::{self, Value};
 
 pub const FILENAME: &str = "_pack.json";
@@ -46,8 +47,9 @@ pub struct Sweep {
 /// working here because it carries a field this version has no use for. What is
 /// refused is a field that IS known and holds the wrong kind of thing, because
 /// that one was meant for this reader and will not arrive.
-pub fn parse(content: &str, folder: &str) -> Result<Vec<(String, String)>, String> {
-    let root = match json::parse(content) {
+pub fn parse(content: Vec<u8>, folder: &str) -> Result<Vec<(String, String)>, String> {
+    let content = decode_utf8(content, folder).map_err(|said| format!("{FILENAME} in {said}"))?;
+    let root = match json::parse(&content) {
         Ok(root) => root,
         Err(e) => {
             return Err(format!(
@@ -100,7 +102,7 @@ pub fn parse(content: &str, folder: &str) -> Result<Vec<(String, String)>, Strin
 /// one a single list of city names has its own answer to.
 pub fn sweep(
     roots: &[String],
-    read: &dyn Fn(&str) -> Option<String>,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
     folders: &dyn Fn(&str) -> Vec<String>,
     join: &dyn Fn(&str, &str) -> String,
 ) -> Sweep {
@@ -116,7 +118,7 @@ pub fn sweep(
         let Some(content) = read(&join(&folder, FILENAME)) else {
             return;
         };
-        match parse(&content, &folder) {
+        match parse(content, &folder) {
             Ok(manifest) => found.push(Found { folder, manifest }),
             Err(complaint) => broken.push(complaint),
         }

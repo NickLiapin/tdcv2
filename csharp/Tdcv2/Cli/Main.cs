@@ -619,7 +619,7 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
         {
             source = PlainText.Read(files[0]);
         }
-        catch (Exception e) when (e is IOException or ArgumentException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
             Fail(stderr, $"format: cannot read {files[0]}: {e.Message}", false);
             return 1;
@@ -663,7 +663,7 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
                 Note(stderr, files[0] + " is already formatted");
             }
         }
-        catch (IOException e)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Fail(stderr, $"format: cannot write {files[0]}: {e.Message}", false);
             return 1;

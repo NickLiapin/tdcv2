@@ -7,9 +7,16 @@
  * of each test.
  */
 
-import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -231,6 +238,21 @@ describe('CLI — format command', () => {
     expect(code).toBe(1);
     expect(readFileSync(p, 'utf8')).toBe('<tdc><env><gen></tdc>');
   });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'format -w says in one line that it cannot write',
+    async () => {
+      const p = writeTmp('closed.tdc', TINY);
+      chmodSync(p, 0o444);
+      chmodSync(dirname(p), 0o555);
+      try {
+        expect(await main(['format', '-w', p])).toBe(1);
+      } finally {
+        chmodSync(dirname(p), 0o755);
+      }
+      expect(stderrBuf).toMatch(/^tdcv2: format: cannot write .*closed\.tdc: .+\n$/);
+    },
+  );
 
   it('format with no file exits 2', async () => {
     const code = await main(['format']);

@@ -464,7 +464,7 @@ function cmdInfo(ctx: PackContext): number {
     roots,
     (path) => {
       try {
-        return readFileSync(path, 'utf8');
+        return readFileSync(path);
       } catch {
         return undefined;
       }

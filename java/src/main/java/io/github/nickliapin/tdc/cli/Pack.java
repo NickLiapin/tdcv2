@@ -113,22 +113,15 @@ public final class Pack {
     // is one somebody wrote themselves, which is a data path and not the download store. Asking
     // them to run `init` first — so that a store they will never download into can exist — would
     // be asking for nothing.
-    if (command.equals("info")) {
-      return info(cwd);
-    }
-
-    Store store;
     try {
-      store = resolveStore(cwd);
-    } catch (PackRegistry.PackException e) {
-      System.err.println("tdcv2: " + e.getMessage());
-      return 2;
-    }
+      if (command.equals("info")) {
+        return info(cwd);
+      }
 
-    PackRegistry registry =
-        registryUrl == null ? new PackRegistry() : new PackRegistry(registryUrl);
+      Store store = resolveStore(cwd);
+      PackRegistry registry =
+          registryUrl == null ? new PackRegistry() : new PackRegistry(registryUrl);
 
-    try {
       // Before anything reads the store: a store from an older tdcv2 is in the old per-bundle
       // layout, which `list`, `add` and `remove` all now misread. The first `tdcv2 pack` after an
       // upgrade fixes it, once, and says what it did.
@@ -162,7 +155,9 @@ public final class Pack {
               "tdcv2: unknown pack command \"" + command + "\" (use list | info | add | remove)");
           return 2;
       }
-    } catch (PackRegistry.PackException | UncheckedIOException e) {
+    } catch (PackRegistry.PackException
+        | ProjectConfig.ConfigException
+        | UncheckedIOException e) {
       System.err.println("tdcv2: " + e.getMessage());
       return 2;
     }
@@ -193,7 +188,7 @@ public final class Pack {
             roots,
             path -> {
               try {
-                return Files.readString(Path.of(path));
+                return Files.readAllBytes(Path.of(path));
               } catch (IOException e) {
                 return null;
               }

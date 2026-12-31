@@ -262,7 +262,7 @@ describe('addDataPath', () => {
     const dir = tmp();
     const p = join(dir, 'tdcv2.config.json');
     writeFileSync(p, '{ not json');
-    expect(() => addDataPath(p, join(dir, 'p'))).toThrow(PackError);
+    expect(() => addDataPath(p, join(dir, 'p'))).toThrow(/tdcv2\.config\.json" is not valid JSON/);
   });
 });
 

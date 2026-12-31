@@ -162,7 +162,7 @@ pub fn run(
             Ok(code) => Ok(code),
             Err(e) => {
                 writeln!(stderr, "tdcv2: {e}")?;
-                Ok(1)
+                Ok(2)
             }
         };
     }
@@ -262,7 +262,7 @@ fn info(cwd: &str, stdout: &mut dyn Write, stderr: &mut dyn Write) -> std::io::R
         return Ok(0);
     }
 
-    let read = |path: &str| std::fs::read_to_string(path).ok();
+    let read = |path: &str| std::fs::read(path).ok();
     let folders = |path: &str| {
         let Ok(entries) = std::fs::read_dir(path) else {
             return Vec::new();

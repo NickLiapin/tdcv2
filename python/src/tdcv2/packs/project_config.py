@@ -19,6 +19,8 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..lib.text import not_utf8, plain_text
+
 CONFIG_NAME = "tdcv2.config.json"
 
 
@@ -193,33 +195,30 @@ def _document(path: Path) -> dict[str, object]:
     was written, including keys this version knows nothing about. Rebuilding the document from
     the three settings we happen to parse would silently delete anything else a project put there.
     """
-    if not path.is_file():
-        return {}
+    return _settings(path) if path.is_file() else {}
+
+
+def _settings(path: Path) -> dict[str, object]:
+    """Everything one config file holds."""
     try:
-        parsed = json.loads(path.read_text(encoding="utf-8"))
+        parsed = json.loads(plain_text(path.read_bytes().decode("utf-8")))
     except OSError as e:
         raise ConfigError(f'cannot read config "{path}": {e}') from e
+    except UnicodeDecodeError as e:
+        raise ConfigError(f"config {not_utf8(str(path))}") from e
     except json.JSONDecodeError as e:
-        raise ConfigError(f'config "{path}" is not valid JSON: {e.msg}') from e
+        raise ConfigError(f'config "{path}" is not valid JSON: {e}') from e
     if not isinstance(parsed, dict):
         raise ConfigError(f'config "{path}" must be a JSON object')
     return parsed
 
 
 def _read(path: Path) -> tuple[list[Path], str | None, Path | None]:
-    try:
-        parsed = json.loads(path.read_text(encoding="utf-8"))
-    except OSError as e:
-        raise ConfigError(f'cannot read config "{path}": {e}') from e
-    except json.JSONDecodeError as e:
-        raise ConfigError(f'config "{path}" is not valid JSON: {e.msg}') from e
-    if not isinstance(parsed, dict):
-        raise ConfigError(f'config "{path}" must be a JSON object')
-
+    parsed = _settings(path)
     base = path.parent
     data_paths: list[Path] = []
-    raw_paths = parsed.get("dataPaths")
-    if raw_paths is not None:
+    if "dataPaths" in parsed:
+        raw_paths = parsed["dataPaths"]
         if not isinstance(raw_paths, list):
             raise ConfigError(f'config "{path}": "dataPaths" must be an array of strings')
         for entry in raw_paths:
@@ -227,15 +226,16 @@ def _read(path: Path) -> tuple[list[Path], str | None, Path | None]:
                 raise ConfigError(f'config "{path}": "dataPaths" entries must be non-empty strings')
             data_paths.append(_against(base, entry))
 
-    locale = _text(parsed.get("locale"), path, "locale")
-    store = _text(parsed.get("packStore"), path, "packStore")
+    locale = _text(parsed, path, "locale")
+    store = _text(parsed, path, "packStore")
     return data_paths, locale, _against(base, store) if store else None
 
 
-def _text(value: object, path: Path, key: str) -> str | None:
+def _text(parsed: dict[str, object], path: Path, key: str) -> str | None:
     """A scalar string setting: absent, or present and non-empty. Nothing in between."""
-    if value is None:
+    if key not in parsed:
         return None
+    value = parsed[key]
     if not isinstance(value, str) or not value.strip():
         raise ConfigError(f'config "{path}": "{key}" must be a non-empty string')
     return value.strip()

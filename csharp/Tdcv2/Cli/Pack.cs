@@ -114,26 +114,16 @@ public static class Pack
         // FOR is one somebody wrote themselves, which is a data path and not the download store.
         // Asking them to run `init` first — so that a store they will never download into can
         // exist — would be asking for nothing.
-        if (command == "info")
-        {
-            return Info(cwd, stdout, stderr);
-        }
-
-        Store store;
         try
         {
-            store = ResolveStore(cwd);
-        }
-        catch (PackRegistry.PackException e)
-        {
-            stderr.Write("tdcv2: " + e.Message + "\n");
-            return 2;
-        }
+            if (command == "info")
+            {
+                return Info(cwd, stdout, stderr);
+            }
 
-        var registry = registryUrl is null ? new PackRegistry() : new PackRegistry(registryUrl);
+            Store store = ResolveStore(cwd);
+            var registry = registryUrl is null ? new PackRegistry() : new PackRegistry(registryUrl);
 
-        try
-        {
             // Before anything reads the store: a store from an older tdcv2 is in the old
             // per-bundle layout, which `list`, `add` and `remove` all now misread. The first
             // `tdcv2 pack` after an upgrade fixes it, once, and says what it did.
@@ -299,17 +289,7 @@ public static class Pack
     private static int Info(string cwd, TextWriter stdout, TextWriter stderr)
     {
         string here = System.IO.Path.GetFullPath(cwd);
-        IReadOnlyList<string> roots;
-        try
-        {
-            roots = ProjectConfig.Load(here).DataPaths;
-        }
-        catch (ProjectConfig.ConfigException e)
-        {
-            stderr.Write("tdcv2: " + e.Message + "\n");
-            return 2;
-        }
-
+        IReadOnlyList<string> roots = ProjectConfig.Load(here).DataPaths;
         if (roots.Count == 0)
         {
             stdout.Write("No data paths configured, so there is nothing to describe.\n");
@@ -324,9 +304,9 @@ public static class Pack
             {
                 try
                 {
-                    return File.ReadAllText(path);
+                    return File.ReadAllBytes(path);
                 }
-                catch (IOException)
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
                     return null;
                 }

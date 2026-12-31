@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import zipfile
 from pathlib import Path
 
@@ -335,3 +336,23 @@ def test_a_reader_closing_the_pipe_ends_the_run_quietly(tmp_path: Path) -> None:
     )
     assert run.stderr == ""
     assert code.read_text().strip() == "0"
+
+
+@pytest.mark.skipif(os.name != "posix" or os.geteuid() == 0, reason="permissions do not hold here")
+def test_format_says_in_one_line_that_it_cannot_write(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = tmp_path / "closed"
+    folder.mkdir()
+    path = folder / "a.tdc"
+    path.write_text("<tdc><env count='1'></env><block></block></tdc>", encoding="utf-8")
+    path.chmod(0o444)
+    folder.chmod(0o555)
+    try:
+        code = main(["format", "-w", str(path)])
+    finally:
+        folder.chmod(0o755)
+    assert code == 1
+    said = capsys.readouterr().err
+    assert said.startswith(f"tdcv2: format: cannot write {path}: ")
+    assert said.count("\n") == 1

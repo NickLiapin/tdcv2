@@ -17,6 +17,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::engine::{invalid, EngineResult};
+use crate::format::plain_text::{read_utf8, Unread};
 use crate::json::{self, Value};
 
 pub const PROJECT_CONFIG_NAME: &str = "tdcv2.config.json";
@@ -111,15 +112,7 @@ pub fn find_project_config(from: Option<&str>) -> Option<PathBuf> {
 /// One file's contribution, folded onto whatever came before it.
 fn merge(into: &mut Resolved, path: &Path) -> EngineResult<()> {
     let shown = path.display().to_string();
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return invalid(&format!("config \"{shown}\": cannot be read"));
-    };
-    let Ok(root) = json::parse(&text) else {
-        return invalid(&format!("config \"{shown}\": is not valid JSON"));
-    };
-    let Value::Object(_) = root else {
-        return invalid(&format!("config \"{shown}\": must be a JSON object"));
-    };
+    let root = Value::Object(read_settings(path)?);
     // Relative paths in a config file are relative to that FILE, not to whoever
     // read it — the same config has to mean the same folder from any directory.
     let base = path.parent().unwrap_or(Path::new("."));
@@ -287,12 +280,20 @@ fn storable(dir: &Path, target: &str) -> String {
 /// Rebuilding the document from the three settings we happen to parse would
 /// silently delete anything else a project put there.
 fn read_document(path: &Path) -> EngineResult<Vec<(String, Value)>> {
-    if !path.is_file() {
-        return Ok(Vec::new());
+    if path.is_file() {
+        read_settings(path)
+    } else {
+        Ok(Vec::new())
     }
+}
+
+/// Everything one config file holds.
+fn read_settings(path: &Path) -> EngineResult<Vec<(String, Value)>> {
     let shown = path.display().to_string();
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return invalid(&format!("cannot read config \"{shown}\""));
+    let text = match read_utf8(&shown) {
+        Ok(text) => text,
+        Err(Unread::Io(e)) => return invalid(&format!("cannot read config \"{shown}\": {e}")),
+        Err(Unread::NotUtf8(said)) => return invalid(&format!("config {said}")),
     };
     match json::parse(&text) {
         Ok(Value::Object(entries)) => Ok(entries),

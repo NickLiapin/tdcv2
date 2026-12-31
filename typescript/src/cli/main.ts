@@ -849,9 +849,14 @@ function runFormat(argv: readonly string[]): number {
   const formatted = formatTdc(source);
   if (write) {
     if (formatted !== source) {
-      writeAtomicallySync(file, (fd) => {
-        writeFileSync(fd, formatted);
-      });
+      try {
+        writeAtomicallySync(file, (fd) => {
+          writeFileSync(fd, formatted);
+        });
+      } catch (err) {
+        process.stderr.write(`tdcv2: format: cannot write ${file}: ${(err as Error).message}\n`);
+        return 1;
+      }
       process.stderr.write(`tdcv2: formatted ${file}\n`);
     } else {
       process.stderr.write(`tdcv2: ${file} is already formatted\n`);

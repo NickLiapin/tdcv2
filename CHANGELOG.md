@@ -297,6 +297,16 @@ of an object`, on the in-memory engine. It prints what the other four print.
 - **`lengths=` works on a `date`, an `advanced_regex` and a `formula` in Python and Rust.** They
   refused it, and they passed a `filter=` on a generator that does not read one
   ([#128](https://github.com/NickLiapin/tdcv2/issues/128)).
+- **A mistake in `tdcv2.config.json` ended `tdcv2 pack` in a stack trace in Python, Java and C#**
+  ([#131](https://github.com/NickLiapin/tdcv2/issues/131)). It is one line and exit code 2 in all
+  five now. A byte order mark at the start of the file is skipped, a file that is not UTF-8 is refused
+  by name, and `"dataPaths": null` is an error in Python and Java too. `_pack.json` is read the same
+  way.
+- **C#: a read-only file could not be written again**
+  ([#132](https://github.com/NickLiapin/tdcv2/issues/132)). `tdcv2 format -w` ended in a stack trace,
+  a run with `-o` in an error. The file is rewritten and stays read-only now, as in the other four.
+  When nothing can be written there at all, `format -w` says so in one line in TypeScript and Python
+  too.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

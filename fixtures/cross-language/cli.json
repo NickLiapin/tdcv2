@@ -2151,6 +2151,132 @@
       "stdoutContains": ["license:", "MIT"]
     },
     {
+      "name": "pack list names a project config that is not valid JSON",
+      "command": "pack",
+      "files": {
+        "tdcv2.config.json": "{\n  \"packStore\": \"./store\",\n  \"dataPaths\": [\"./store\"],\n}\n"
+      },
+      "argv": ["list"],
+      "exit": 2,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: config \"{dir}/tdcv2.config.json\" is not valid JSON: "
+      ],
+      "note": "Three of the five stopped with a stack trace."
+    },
+    {
+      "name": "pack remove names a project config that is not valid JSON",
+      "command": "pack",
+      "files": {
+        "tdcv2.config.json": "{\n  \"packStore\": \"./store\",\n  \"dataPaths\": [\"./store\"],\n}\n"
+      },
+      "argv": ["remove", "france"],
+      "exit": 2,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: config \"{dir}/tdcv2.config.json\" is not valid JSON: "
+      ]
+    },
+    {
+      "name": "pack info names a project config that is not valid JSON",
+      "command": "pack",
+      "files": {
+        "tdcv2.config.json": "{\n  \"packStore\": \"./store\",\n  \"dataPaths\": [\"./store\"],\n}\n"
+      },
+      "argv": ["info"],
+      "exit": 2,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: config \"{dir}/tdcv2.config.json\" is not valid JSON: "
+      ]
+    },
+    {
+      "name": "pack list refuses a project config that is a list",
+      "command": "pack",
+      "files": {
+        "tdcv2.config.json": "[]\n"
+      },
+      "argv": ["list"],
+      "exit": 2,
+      "stdout": "",
+      "stderr": "tdcv2: config \"{dir}/tdcv2.config.json\" must be a JSON object\n"
+    },
+    {
+      "name": "pack list refuses a project config in another encoding by name",
+      "command": "pack",
+      "latin1": {
+        "tdcv2.config.json": "{ \"packStore\": \"./données\" }\n"
+      },
+      "argv": ["list"],
+      "exit": 2,
+      "stdout": "",
+      "stderr": "tdcv2: config \"{dir}/tdcv2.config.json\" is not UTF-8 text — save it as UTF-8 and run again\n"
+    },
+    {
+      "name": "a setting of the project config that is null is refused",
+      "command": "pack",
+      "files": {
+        "tdcv2.config.json": "{ \"dataPaths\": null }\n"
+      },
+      "argv": ["info"],
+      "exit": 2,
+      "stdout": "",
+      "stderr": "tdcv2: config \"{dir}/tdcv2.config.json\": \"dataPaths\" must be an array of strings\n"
+    },
+    {
+      "name": "a run refuses a project config in another encoding by name",
+      "files": {
+        "a.tdc": "<tdc><env count=\"1\" seed=\"s\"><sequence name=\"A\"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>"
+      },
+      "latin1": {
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./données\"] }\n"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "tdcv2: config \"{dir}/tdcv2.config.json\" is not UTF-8 text — save it as UTF-8 and run again"
+      ]
+    },
+    {
+      "name": "a byte order mark in the project config and in a manifest is skipped",
+      "command": "pack",
+      "files": {
+        "tdcv2.config.json": "﻿{\n  \"locale\": \"en\",\n  \"packStore\": \"./store\",\n  \"dataPaths\": [\"./mypacks\"]\n}\n",
+        "mypacks/_pack.json": "﻿{ \"license\": \"MIT\" }\n"
+      },
+      "argv": ["info"],
+      "exit": 0,
+      "stdoutContains": ["mypacks", "license:", "MIT"],
+      "note": "An editor on Windows may put one in front of the file."
+    },
+    {
+      "name": "pack info refuses a manifest in another encoding by name",
+      "command": "pack",
+      "files": {
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./mypacks\"] }\n"
+      },
+      "latin1": {
+        "mypacks/_pack.json": "{ \"author\": \"Société\" }\n"
+      },
+      "argv": ["info"],
+      "exit": 2,
+      "stderr": "tdcv2: _pack.json in \"{dir}/mypacks\" is not UTF-8 text — save it as UTF-8 and run again\n"
+    },
+    {
+      "name": "pack info says what a known field holds in place of text",
+      "command": "pack",
+      "files": {
+        "tdcv2.config.json": "{ \"dataPaths\": [\"./mypacks\"] }\n",
+        "mypacks/a/_pack.json": "{ \"version\": 2 }\n",
+        "mypacks/b/_pack.json": "{ \"license\": null }\n",
+        "mypacks/c/_pack.json": "{ \"author\": {} }\n"
+      },
+      "argv": ["info"],
+      "exit": 2,
+      "stderr": "tdcv2: _pack.json in \"{dir}/mypacks/a\" has \"version\" as a number, and it must be text\ntdcv2: _pack.json in \"{dir}/mypacks/b\" has \"license\" as null, and it must be text\ntdcv2: _pack.json in \"{dir}/mypacks/c\" has \"author\" as an object, and it must be text\n"
+    },
+    {
       "name": "pack list names the proxy it went through when the proxy is down",
       "posix": true,
       "command": "pack",
@@ -5335,6 +5461,41 @@
       "wrote": {
         "real.csv": "a\nb\nb\nb\n"
       }
+    },
+    {
+      "name": "format -w rewrites a read-only file and leaves it read-only",
+      "posix": true,
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\"><sequence name=\"G\"><gen type=\"text\" value=\"a,b\"/></sequence></env><block><line><data>${{G}}</data></line></block></tdc>"
+      },
+      "modes": {
+        "a.tdc": "444"
+      },
+      "argv": ["format", "-w", "{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "",
+      "wrote": {
+        "a.tdc": "<tdc>\n    <env count=\"4\" seed=\"s\">\n        <sequence name=\"G\">\n            <gen type=\"text\" value=\"a,b\"/>\n        </sequence>\n    </env>\n    <block>\n        <line><data>${{G}}</data></line>\n    </block>\n</tdc>\n"
+      },
+      "absent": ["a.tdc.partial"],
+      "note": "One language opened its new file after closing it to writing, and stopped with a stack trace."
+    },
+    {
+      "name": "a run that writes over a read-only file leaves it read-only",
+      "posix": true,
+      "files": {
+        "a.tdc": "<tdc><env count=\"1\" seed=\"s\"><sequence name=\"A\"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+        "out.csv": "old\n"
+      },
+      "modes": {
+        "out.csv": "444"
+      },
+      "argv": ["{dir}/a.tdc", "-o", "{dir}/out.csv"],
+      "exit": 0,
+      "wrote": {
+        "out.csv": "x\n"
+      },
+      "absent": ["out.csv.partial"]
     },
     {
       "name": "format keeps a map row that is not a mapping",

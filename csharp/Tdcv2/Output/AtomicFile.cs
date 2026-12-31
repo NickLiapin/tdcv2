@@ -62,25 +62,19 @@ internal sealed class AtomicFile : IDisposable
         for (int n = 1; !device; n++)
         {
             string temp = PartialPath(target, n);
-            bool own = false;
             try
             {
-                own = Scratch.InOneStep(() =>
+                FileStream own = Scratch.InOneStep(() =>
                 {
-                    MakeOwn(temp, target);
+                    FileStream made = MakeOwn(temp, target);
                     Scratch.Hold(temp);
-                    return true;
+                    return made;
                 });
-                return new AtomicFile(Create(temp), temp, target);
+                return new AtomicFile(own, temp, target);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                if (own)
-                {
-                    File.Delete(temp);
-                    Scratch.Release(temp);
-                }
-                else if (AlreadyThere(e) || Directory.Exists(temp))
+                if (AlreadyThere(e) || Directory.Exists(temp))
                 {
                     continue; // another run's
                 }
@@ -105,25 +99,52 @@ internal sealed class AtomicFile : IDisposable
 
     /// <summary>The partial file, made here or not at all: a file already there is another run's.</summary>
     /// <remarks>
-    /// A file written again stays as closed, or as open, as it was. .NET 6 can neither read nor set a
-    /// file's permissions, and the copy the system makes carries them, so the partial file starts as
-    /// one; opening it for the output empties it. From .NET 7 on there is a call for each, and a
-    /// large file is not copied for its permissions alone.
+    /// A file written again stays as closed, or as open, as it was, and a read-only one is opened
+    /// before it is closed to writing. .NET 6 can neither read nor set a file's permissions, and the
+    /// copy the system makes carries them, so the partial file starts as one; opening it for the
+    /// output empties it. From .NET 7 on there is a call for each, and a large file is not copied for
+    /// its permissions alone.
     /// </remarks>
-    private static void MakeOwn(string temp, string target)
+    private static FileStream MakeOwn(string temp, string target)
     {
         bool keep = !OperatingSystem.IsWindows() && File.Exists(target);
-        bool settable = GetMode is not null && SetMode is not null;
-        if (keep && !settable && !new FileInfo(target).IsReadOnly)
+        if (keep && (GetMode is null || SetMode is null))
         {
             File.Copy(target, temp, overwrite: false);
-            return;
+            return OpenCopy(temp);
         }
 
-        new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None).Dispose();
-        if (keep && settable)
+        FileStream stream = new(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1 << 16);
+        if (keep)
         {
-            SetMode!.Invoke(null, new[] { temp, GetMode!.Invoke(null, new object[] { target }) });
+            try
+            {
+                SetMode!.Invoke(null, new[] { temp, GetMode!.Invoke(null, new object[] { target }) });
+            }
+            catch (TargetInvocationException)
+            {
+                // A filesystem without permissions has none to keep.
+            }
+        }
+
+        return stream;
+    }
+
+    private static FileStream OpenCopy(string temp)
+    {
+        var copy = new FileInfo(temp);
+        bool closed = copy.IsReadOnly;
+        try
+        {
+            copy.IsReadOnly = false;
+            FileStream stream = Create(temp);
+            copy.IsReadOnly = closed;
+            return stream;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            File.Delete(temp);
+            throw;
         }
     }
 

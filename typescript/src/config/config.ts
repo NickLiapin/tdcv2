@@ -20,9 +20,13 @@
  * touching the real filesystem layout.
  */
 
+import { isUtf8 } from 'node:buffer';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir, platform } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
+
+import { jsonFault } from '../lib/json-fault.js';
+import { notUtf8, plainText } from '../lib/plain-text.js';
 
 export const PROJECT_CONFIG_NAME = 'tdcv2.config.json';
 
@@ -128,27 +132,33 @@ interface FileConfig {
 }
 
 /**
- * Read and validate one config file. A malformed config is a clear ERROR, not a
- * silent skip — it is the user's file and a typo there should be seen, not
- * absorbed. `dataPaths` are resolved relative to the config file's directory.
+ * Everything one config file holds, the keys this version knows nothing about included. A
+ * malformed config is a clear ERROR, not a silent skip — it is the user's file and a typo there
+ * should be seen, not absorbed.
  */
-function readConfigFile(path: string): FileConfig {
-  let text: string;
+export function readConfigObject(path: string): Record<string, unknown> {
+  let bytes: Buffer;
   try {
-    text = readFileSync(path, 'utf8');
+    bytes = readFileSync(path);
   } catch (err) {
     throw new ConfigError(`cannot read config "${path}": ${(err as Error).message}`);
   }
+  if (!isUtf8(bytes)) throw new ConfigError(`config ${notUtf8(path)}`);
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = JSON.parse(plainText(bytes.toString('utf8')));
   } catch (err) {
-    throw new ConfigError(`config "${path}" is not valid JSON: ${(err as Error).message}`);
+    throw new ConfigError(`config "${path}" is not valid JSON: ${jsonFault(err)}`);
   }
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     throw new ConfigError(`config "${path}" must be a JSON object`);
   }
-  const raw = parsed as RawConfig;
+  return parsed as Record<string, unknown>;
+}
+
+/** One config file, validated. `dataPaths` are resolved relative to the file's directory. */
+function readConfigFile(path: string): FileConfig {
+  const raw: RawConfig = readConfigObject(path);
 
   const base = dirname(path);
   const dataPaths: string[] = [];

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Tdcv2.Format;
 
 namespace Tdcv2.Packs;
 
@@ -48,12 +49,17 @@ public static class PackManifest
     /// a field this version has no use for. What is refused is a field that IS known and holds the
     /// wrong kind of thing, because that one was meant for this reader and will not arrive.
     /// </remarks>
-    public static Parsed Parse(string content, string folder)
+    public static Parsed Parse(byte[] content, string folder)
     {
+        if (!PlainText.TryDecode(content, out string written))
+        {
+            return new Parsed(null, $"{Filename} in {PlainText.NotUtf8(folder)}");
+        }
+
         JsonDocument document;
         try
         {
-            document = JsonDocument.Parse(content);
+            document = JsonDocument.Parse(PlainText.Of(written));
         }
         catch (JsonException e)
         {
@@ -116,7 +122,7 @@ public static class PackManifest
     /// </remarks>
     public static Sweep DoSweep(
         IReadOnlyList<string> roots,
-        Func<string, string?> read,
+        Func<string, byte[]?> read,
         Func<string, IReadOnlyList<string>> folders,
         Func<string, string, string> join)
     {
@@ -139,7 +145,7 @@ public static class PackManifest
                     continue; // a root listed twice describes itself once
                 }
 
-                string? content = read(join(folder, Filename));
+                byte[]? content = read(join(folder, Filename));
                 if (content is null)
                 {
                     continue;

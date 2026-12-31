@@ -21,6 +21,11 @@
  * uses.
  */
 
+import { isUtf8 } from 'node:buffer';
+
+import { jsonFault } from '../lib/json-fault.js';
+import { notUtf8, plainText } from '../lib/plain-text.js';
+
 /** The fields a `_pack.json` may carry. Every one of them is optional. */
 export interface PackManifest {
   /** A human name for the folder — "Acme internal packs". */
@@ -55,14 +60,15 @@ export const PACK_MANIFEST_FIELDS = [
  * refused is a field that IS known and holds the wrong kind of thing, because
  * that one was meant for this reader and will not arrive.
  */
-export function parsePackManifest(content: string, folder: string): PackManifest | string {
+export function parsePackManifest(content: Buffer, folder: string): PackManifest | string {
+  if (!isUtf8(content)) return `${PACK_MANIFEST_FILENAME} in ${notUtf8(folder)}`;
   let raw: unknown;
   try {
-    raw = JSON.parse(content);
+    raw = JSON.parse(plainText(content.toString('utf8')));
   } catch (error) {
     return (
       `${PACK_MANIFEST_FILENAME} in "${folder}" is not valid JSON ` +
-      `(${(error as Error).message}); nothing in this folder is described until it is fixed`
+      `(${jsonFault(error)}); nothing in this folder is described until it is fixed`
     );
   }
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -77,12 +83,19 @@ export function parsePackManifest(content: string, folder: string): PackManifest
     if (typeof value !== 'string') {
       return (
         `${PACK_MANIFEST_FILENAME} in "${folder}" has "${field}" as ` +
-        `${Array.isArray(value) ? 'a list' : typeof value}, and it must be text`
+        `${kindOf(value)}, and it must be text`
       );
     }
     if (value.trim() !== '') manifest[field] = value;
   }
   return manifest;
+}
+
+/** What a value is, in the words all five implementations use. */
+function kindOf(value: unknown): string {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'a list';
+  return typeof value === 'object' ? 'an object' : `a ${typeof value}`;
 }
 
 /** One folder's manifest, and where it was found. */
@@ -107,13 +120,13 @@ export interface ManifestSweep {
  * question this answers — who wrote this data, and under what licence — is not
  * one a single list of city names has its own answer to.
  *
- * `read` returns the file's text, or `undefined` when there is none; `folders`
- * lists a directory's subdirectories. Both are passed in so this stays a pure
- * function of what it is told, and so the four ports can hand it their own.
+ * `read` returns the file, or `undefined` when there is none; `folders` lists a
+ * directory's subdirectories. Both are passed in so this stays a pure function of
+ * what it is told, and so the four ports can hand it their own.
  */
 export function sweepPackManifests(
   roots: readonly string[],
-  read: (path: string) => string | undefined,
+  read: (path: string) => Buffer | undefined,
   folders: (path: string) => readonly string[],
   join: (a: string, b: string) => string,
 ): ManifestSweep {
