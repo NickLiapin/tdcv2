@@ -34,14 +34,15 @@
  * are written once and used twice. A column of `19.99`s totals to the same bytes
  * whether it is read row by row or all at once.
  *
- * `mean`, `median` and `stddev` are ratios and cannot be exact, so they are
+ * `mean`, `median` and `stddev` need not end, so without `decimals=` they are
  * computed in floating point over the numeric values — the same three formulas
  * the expression language's list functions use, including the POPULATION
- * standard deviation. `decimals=` rounds the answer; without it the full value
- * is printed, because a mean that quietly lost digits is worse than an ugly one.
+ * standard deviation — and printed in full, because a mean that quietly lost
+ * digits is worse than an ugly one. With `decimals=` a mean and a median are
+ * divided out in whole numbers and rounded once, like the other three.
  */
 
-import { accumulateColumn, isNumberText, roundText } from './accumulate.js';
+import { accumulateColumn, isNumberText, meanText, medianText, roundText } from './accumulate.js';
 import * as TdcMath from '../math/tdc-math.js';
 import { sequenceValueAt } from './types.js';
 import type { Sequence, SequenceSpec } from './types.js';
@@ -131,6 +132,9 @@ export function statisticOf(
     return decimals === undefined ? last : roundText(last, decimals);
   }
 
+  if (decimals !== undefined && op === 'mean') return meanText(present, decimals);
+  if (decimals !== undefined && op === 'median') return medianText(present, decimals);
+
   const numbers = present.map((v) => Number(v));
   const answer =
     op === 'mean' ? mean(numbers) : op === 'median' ? median(numbers) : stddev(numbers);
@@ -157,7 +161,7 @@ function stddev(values: readonly number[]): number {
 }
 
 /**
- * `decimals=` applied.
+ * `decimals=` applied to a standard deviation, which is a square root and has no exact text.
  *
  * `toFixed` and nothing hand-rolled, deliberately. The first draft multiplied by
  * 10^decimals and floored — which introduces a rounding error of its own before

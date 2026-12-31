@@ -8095,6 +8095,11 @@ public final class Validator {
           "Add accumulate=\"…\" — one of: " + String.join(", ", Accumulate.OPS) + ".",
           line(gen), column(gen));
     }
+    String base = attrs.getOrDefault("base", "");
+    if (!Whitespace.trim(base).isEmpty() && !Accumulate.isNumberText(base)) {
+      error("TDC090", "invalid base \"" + base + "\" — expected a number", "",
+          at(gen, "base")[0], at(gen, "base")[1]);
+    }
     // `of=` and `reset=` both read a column, so both take the rule. Reported separately: naming
     // the wrong one would send the reader to the wrong attribute.
     for (String name : new String[] {"of", "reset"}) {

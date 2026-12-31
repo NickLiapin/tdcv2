@@ -489,8 +489,13 @@ const FUNCTIONS: Readonly<Record<string, (args: readonly unknown[]) => unknown>>
   round: (a) => {
     const whole = asExactInteger(at(a, 0));
     if (whole !== null) return whole;
+    // The fraction is taken off exactly. Adding a half first rounds by itself, and carried
+    // 0.49999999999999994 up to 1.
     const x = num(a, 0);
-    return x < 0 ? -Math.floor(-x + 0.5) : Math.floor(x + 0.5);
+    const size = Math.abs(x);
+    const below = Math.floor(size);
+    const nearest = size - below >= 0.5 ? below + 1 : below;
+    return x < 0 ? -nearest : nearest;
   },
   trunc: (a) => asExactInteger(at(a, 0)) ?? Math.trunc(num(a, 0)),
 

@@ -34499,6 +34499,12 @@
         "hint": "A running total is built from a column that already exists, so the column it reads has to come first."
       }
     ],
+    "running.json/a-starting-value-that-is-no-number": [
+      {
+        "code": "TDC090",
+        "message": "invalid base \"abc\" — expected a number"
+      }
+    ],
     "sequences.json/sequence-without-name": [
       {
         "code": "TDC030",

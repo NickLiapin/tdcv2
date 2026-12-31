@@ -20,11 +20,11 @@ import java.util.Map;
  * features are kept from drifting: the fixed-point scale rule, the treatment of an empty cell and
  * the "min returns the winning element's own spelling" rule are written once and used twice.
  *
- * <p>{@code mean}, {@code median} and {@code stddev} are ratios and cannot be exact, so they are
- * computed in floating point over the numeric values — the same three formulas the expression
- * language's list functions use, including the POPULATION standard deviation. {@code decimals=}
- * rounds the answer through the same {@link Fixed#toFixed} that {@code decimals=} on a number
- * already uses.
+ * <p>{@code mean}, {@code median} and {@code stddev} need not end, so without {@code decimals=}
+ * they are computed in floating point over the numeric values — the same three formulas the
+ * expression language's list functions use, including the POPULATION standard deviation. With
+ * {@code decimals=} a mean and a median are divided out in whole numbers and rounded once, like the
+ * other three.
  */
 public final class Stat {
 
@@ -145,6 +145,13 @@ public final class Stat {
       return decimals == null ? last : Accumulate.roundText(last, decimals);
     }
 
+    if (decimals != null && "mean".equals(op)) {
+      return Accumulate.meanText(present, decimals);
+    }
+    if (decimals != null && "median".equals(op)) {
+      return Accumulate.medianText(present, decimals);
+    }
+
     double[] figures = new double[present.size()];
     for (int i = 0; i < figures.length; i++) {
       figures[i] = asNumber(present.get(i));
@@ -195,7 +202,7 @@ public final class Stat {
   }
 
   /**
-   * {@code decimals=} applied.
+   * {@code decimals=} applied to a standard deviation, a square root that has no exact text.
    *
    * <p>The same {@link Fixed#toFixed} that {@code decimals=} on {@code <gen type="number">}
    * already uses, and nothing hand-rolled: multiplying by 10^decimals and flooring introduces a

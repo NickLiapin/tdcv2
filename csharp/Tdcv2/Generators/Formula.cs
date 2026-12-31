@@ -113,17 +113,7 @@ internal static class Formula
     /// </summary>
     private static string RoundCell(string cell, int decimals)
     {
-        if (Accumulate.IsNumberText(cell))
-        {
-            return Accumulate.RoundText(cell, decimals);
-        }
-
-        // `.5` and `5.`, which a file may hold and no generator writes.
-        return double.TryParse(
-                cell.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double value)
-            && double.IsFinite(value)
-            ? Distributions.ToFixed(value, decimals)
-            : cell;
+        return Accumulate.IsNumberText(cell) ? Accumulate.RoundText(cell, decimals) : cell;
     }
 
     /// <summary>One row's answer, or <c>null</c> when a column it read was empty.</summary>

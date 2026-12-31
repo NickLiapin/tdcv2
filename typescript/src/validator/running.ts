@@ -15,7 +15,7 @@ import type { Diagnostic } from '../errors/index.js';
 import type { OpenCloseElementContext, SelfClosingElementContext } from '../generated/TDCParser.js';
 import { attrValueRange, closestMatch, formatCandidates, nodeRange } from '../errors/index.js';
 import { extractAttrs } from '../processor/walk.js';
-import { ACCUMULATE_OPS } from '../sequence/accumulate.js';
+import { ACCUMULATE_OPS, isNumberText } from '../sequence/accumulate.js';
 
 /** Every attribute a running total cannot do without. */
 export function checkGenRunning(
@@ -48,6 +48,18 @@ export function checkGenRunning(
       message: '<gen type="running"> does not say how to accumulate',
       hint: `Add accumulate="…" — one of: ${ACCUMULATE_OPS.join(', ')}.`,
       code: 'TDC239',
+    });
+  }
+
+  const base = attrs['base'] ?? '';
+  const baseAttr = gen.attr().find((a) => a._attrName?.text === 'base');
+  if (baseAttr && base.trim() !== '' && !isNumberText(base)) {
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...attrValueRange(baseAttr),
+      message: `invalid base "${base}" — expected a number`,
+      code: 'TDC090',
     });
   }
 

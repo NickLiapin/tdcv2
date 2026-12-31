@@ -9328,6 +9328,13 @@ public sealed partial class Validator
                 Line(gen), Column(gen));
         }
 
+        string opening = attrs.GetValueOrDefault("base") ?? "";
+        if (opening.Trim().Length != 0 && !Accumulate.IsNumberText(opening))
+        {
+            (int line, int column) = At(gen, "base");
+            Error("TDC090", $"invalid base \"{opening}\" — expected a number", "", line, column);
+        }
+
         // `of=` and `reset=` both read a column, so both take the rule. Reported separately:
         // naming the wrong one would send the reader to the wrong attribute.
         foreach (string name in new[] { "of", "reset" })

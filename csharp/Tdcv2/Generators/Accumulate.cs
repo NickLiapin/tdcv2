@@ -36,7 +36,7 @@ internal static class Accumulate
     /// exponent hold every number there is.
     /// </summary>
     private static readonly Regex Number = new(
-        @"\A([+-]?)([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]{1,3}))?\z",
+        @"\A([+-]?)(?=\.?[0-9])([0-9]*)(?:\.([0-9]*))?(?:[eE]([+-]?[0-9]{1,3}))?\z",
         RegexOptions.CultureInvariant);
 
     /// <summary>
@@ -251,6 +251,44 @@ internal static class Accumulate
     {
         (BigInteger value, int scale) = ParseFixed(text);
         return FormatAt(value, scale, places);
+    }
+
+    /// <summary><paramref name="value"/> over <paramref name="by"/>, to <paramref name="places"/> decimals.</summary>
+    /// <remarks>
+    /// The digits past the first one dropped are only cut off: that one alone says whether the
+    /// number goes up.
+    /// </remarks>
+    private static string DivideAt(BigInteger value, int scale, int by, int places)
+    {
+        int wide = Math.Max(scale, places + 1);
+        return FormatAt(value * BigInteger.Pow(10, wide - scale) / by, wide, places);
+    }
+
+    /// <summary>Numbers' texts as whole numbers of one unit, the smallest any of them has.</summary>
+    private static (BigInteger[] Values, int Scale) AtOneScale(IReadOnlyList<string> texts)
+    {
+        (BigInteger Value, int Scale)[] numbers = texts.Select(ParseFixed).ToArray();
+        int scale = numbers.Max(n => n.Scale);
+        return (numbers.Select(n => n.Value * BigInteger.Pow(10, scale - n.Scale)).ToArray(), scale);
+    }
+
+    /// <summary>The mean of numbers' texts, rounded once, to <paramref name="places"/> decimals.</summary>
+    internal static string MeanText(IReadOnlyList<string> texts, int places)
+    {
+        (BigInteger[] values, int scale) = AtOneScale(texts);
+        BigInteger total = values.Aggregate(BigInteger.Zero, (sum, v) => sum + v);
+        return DivideAt(total, scale, values.Length, places);
+    }
+
+    /// <summary>Their median: the middle one, or half the sum of the two in the middle.</summary>
+    internal static string MedianText(IReadOnlyList<string> texts, int places)
+    {
+        (BigInteger[] values, int scale) = AtOneScale(texts);
+        Array.Sort(values);
+        int low = (values.Length - 1) / 2;
+        return low == values.Length / 2
+            ? DivideAt(values[low], scale, 1, places)
+            : DivideAt(values[low] + values[low + 1], scale, 2, places);
     }
 
     /// <summary>The product of two numbers' texts, rounded once, to <paramref name="places"/> decimals.</summary>

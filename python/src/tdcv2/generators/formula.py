@@ -14,7 +14,6 @@ Two rules decide what a cell holds, and both are the same ones ``stat`` already 
 
 from __future__ import annotations
 
-import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -108,11 +107,7 @@ def render(value: object, decimals: int | None, read: ColumnsRead | None = None)
 
 def _round_cell(cell: str, decimals: int) -> str:
     """A cell's text at ``decimals`` places, digit by digit; one that holds no number as it is."""
-    if is_number_text(cell):
-        return round_text(cell, decimals)
-    # ``.5`` and ``5.``, which a file may hold and no generator writes.
-    value = numbers.plain_number(cell)
-    return numbers.to_fixed(value, decimals) if math.isfinite(value) else cell
+    return round_text(cell, decimals) if is_number_text(cell) else cell
 
 
 def row_scope(

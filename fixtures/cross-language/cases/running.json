@@ -71,6 +71,12 @@
         "-0.25|99999999999999999999999999999999999999.75|7.72,14.24,17.85",
         "99999999999999999999999999999999999999|199999999999999999999999999999999999998.75|1.62,10.48,12.55"
       ]
+    },
+    {
+      "name": "a starting value written .5",
+      "description": "`.5` is a number for base=, for a cell of the column and for a statistic of it, as it is everywhere else",
+      "config": "<tdc><env count=\"2\" seed=\"s\"><sequence name=\"A\"><gen type=\"text\" value=\".5\"/></sequence><sequence name=\"V\"><gen type=\"running\" of=\"A\" accumulate=\"sum\" base=\"1.\"/></sequence><sequence name=\"W\"><gen type=\"running\" of=\"A\" accumulate=\"sum\" base=\".5\"/></sequence><sequence name=\"M\"><gen type=\"stat\" of=\"A\" op=\"mean\" decimals=\"2\"/></sequence></env><block><line><data>${{V}} ${{W}} ${{M}}</data></line></block></tdc>",
+      "expected": ["1.5 1.0 0.50", "2.0 1.5 0.50"]
     }
   ]
 }

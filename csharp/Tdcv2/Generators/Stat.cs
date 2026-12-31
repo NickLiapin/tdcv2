@@ -16,10 +16,11 @@ namespace Tdcv2.Generators;
 /// cell and the "min returns the winning element's own spelling" rule are written once and used
 /// twice.</para>
 ///
-/// <para><c>mean</c>, <c>median</c> and <c>stddev</c> are ratios and cannot be exact, so they are
-/// computed in floating point over the numeric values — the same three formulas the expression
-/// language's list functions use, including the POPULATION standard deviation. <c>decimals=</c>
-/// rounds the answer through the same ToFixed <c>decimals=</c> on a number already uses.</para>
+/// <para><c>mean</c>, <c>median</c> and <c>stddev</c> need not end, so without <c>decimals=</c>
+/// they are computed in floating point over the numeric values — the same three formulas the
+/// expression language's list functions use, including the POPULATION standard deviation. With
+/// <c>decimals=</c> a mean and a median are divided out in whole numbers and rounded once, like the
+/// other three.</para>
 /// </remarks>
 internal static class Stat
 {
@@ -143,6 +144,13 @@ internal static class Stat
             return decimals is null ? last : Accumulate.RoundText(last, decimals.Value);
         }
 
+        if (decimals is int places && op is "mean" or "median")
+        {
+            return op == "mean"
+                ? Accumulate.MeanText(present, places)
+                : Accumulate.MedianText(present, places);
+        }
+
         double[] figures = present.Select(AsNumber).ToArray();
         double answer = op switch
         {
@@ -180,7 +188,7 @@ internal static class Stat
     }
 
     /// <summary>
-    /// <c>decimals=</c> applied.
+    /// <c>decimals=</c> applied to a standard deviation, a square root that has no exact text.
     /// </summary>
     /// <remarks>
     /// The same ToFixed <c>decimals=</c> on <c>&lt;gen type="number"&gt;</c> already uses, and

@@ -265,8 +265,14 @@ def _round_half_away_from_zero(x: float) -> float:
     Python's own ``round`` sends a half to even (0.5 → 0, 2.5 → 2), JavaScript sends it toward
     +inf, Java rounds half up. None of the three is symmetric, so TDC states its own rule and
     every implementation writes it out rather than calling the host.
+
+    The fraction is taken off exactly. Adding a half first rounds by itself, and carried
+    0.49999999999999994 up to 1.
     """
-    return -_rounded(math.floor, -x + 0.5) if x < 0 else _rounded(math.floor, x + 0.5)
+    size = abs(x)
+    below = _rounded(math.floor, size)
+    nearest = below + 1 if size - below >= 0.5 else below
+    return -nearest if x < 0 else nearest
 
 
 def _rounded(rounding: Callable[[float], int], x: float) -> float:

@@ -64,11 +64,11 @@ interface Fixed {
 }
 
 /**
- * A number as any generator writes one: digits, a fraction, and the exponent the shortest text of a
- * very large or very small number has, `5.551115123125783e-17`. Three digits of exponent hold every
- * number there is.
+ * A number as a generator or a file writes one: digits, a fraction, `.5` and `5.` too, and the
+ * exponent the shortest text of a very large or very small number has, `5.551115123125783e-17`.
+ * Three digits of exponent hold every number there is.
  */
-const NUMBER = /^([+-]?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d{1,3}))?$/;
+const NUMBER = /^([+-]?)(?=\.?\d)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d{1,3}))?$/;
 
 /** Is this text a number that can be accumulated? `stat` asks the same, so the two agree. */
 export function isNumberText(text: string): boolean {
@@ -129,6 +129,38 @@ function formatAt(value: bigint, scale: number, places: number): string {
 export function roundText(text: string, places: number): string {
   const n = parseFixed(text);
   return formatAt(n.value, n.scale, places);
+}
+
+/**
+ * `value` over `by`, to `places` decimals. The digits past the first one dropped are only cut off:
+ * that one alone says whether the number goes up.
+ */
+function divideAt(value: bigint, scale: number, by: number, places: number): string {
+  const wide = Math.max(scale, places + 1);
+  return formatAt(rescale({ value, scale }, wide) / BigInt(by), wide, places);
+}
+
+/** Numbers' texts as whole numbers of one unit, the smallest any of them has. */
+function atOneScale(texts: readonly string[]): { values: bigint[]; scale: number } {
+  const numbers = texts.map(parseFixed);
+  const scale = numbers.reduce((widest, n) => Math.max(widest, n.scale), 0);
+  return { values: numbers.map((n) => rescale(n, scale)), scale };
+}
+
+/** The mean of numbers' texts, rounded once, to `places` decimals. */
+export function meanText(texts: readonly string[], places: number): string {
+  const { values, scale } = atOneScale(texts);
+  const total = values.reduce((sum, v) => sum + v, 0n);
+  return divideAt(total, scale, values.length, places);
+}
+
+/** Their median: the middle one, or half the sum of the two in the middle. */
+export function medianText(texts: readonly string[], places: number): string {
+  const { values, scale } = atOneScale(texts);
+  values.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const middle = values.slice((values.length - 1) >> 1, (values.length >> 1) + 1);
+  const total = middle.reduce((sum, v) => sum + v, 0n);
+  return divideAt(total, scale, middle.length, places);
 }
 
 /** The product of two numbers' texts, rounded once, to `places` decimals. */

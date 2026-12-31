@@ -490,8 +490,13 @@ public final class Evaluate {
         if (whole != null) {
           return whole;
         }
+        // The fraction is taken off exactly. Adding a half first rounds by itself, and carried
+        // 0.49999999999999994 up to 1.
         double x = num(args, 0);
-        return x < 0 ? -Math.floor(-x + 0.5) : Math.floor(x + 0.5);
+        double size = Math.abs(x);
+        double below = Math.floor(size);
+        double nearest = size - below >= 0.5 ? below + 1 : below;
+        return x < 0 ? -nearest : nearest;
       }
       // One list argument spread out, or the arguments themselves — so
       // max(split(Prices, ",")) and max(1, 9, 4) both work.

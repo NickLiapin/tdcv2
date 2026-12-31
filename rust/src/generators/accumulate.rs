@@ -49,9 +49,9 @@ pub fn parse(attrs: &BTreeMap<String, String>) -> Result<Option<String>, String>
     Ok(Some(raw.to_string()))
 }
 
-/// A number as any generator writes one, cut into its parts: digits, a fraction, and the exponent
-/// the shortest text of a very large or very small number has, `5.551115123125783e-17`. Three
-/// digits of exponent hold every number there is.
+/// A number as a generator or a file writes one, cut into its parts: digits, a fraction, `.5` and
+/// `5.` too, and the exponent the shortest text of a very large or very small number has,
+/// `5.551115123125783e-17`. Three digits of exponent hold every number there is.
 struct NumberText<'a> {
     negative: bool,
     whole: &'a str,
@@ -60,25 +60,22 @@ struct NumberText<'a> {
 }
 
 fn number_text(text: &str) -> Option<NumberText<'_>> {
-    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
     let trimmed = text.trim();
     let (mantissa, exponent) = match trimmed.split_once(['e', 'E']) {
         None => (trimmed, 0),
         Some((mantissa, power)) => {
             let places = power.strip_prefix(['+', '-']).unwrap_or(power);
-            if !digits(places) || places.len() > 3 {
+            if !digits(places) || !(1..=3).contains(&places.len()) {
                 return None;
             }
             (mantissa, power.parse().ok()?)
         }
     };
     let body = mantissa.strip_prefix(['+', '-']).unwrap_or(mantissa);
-    let (whole, fraction) = match body.split_once('.') {
-        Some((whole, fraction)) if digits(fraction) => (whole, fraction),
-        Some(_) => return None,
-        None => (body, ""),
-    };
-    digits(whole).then_some(NumberText {
+    let (whole, fraction) = body.split_once('.').unwrap_or((body, ""));
+    let some = !(whole.is_empty() && fraction.is_empty());
+    (some && digits(whole) && digits(fraction)).then_some(NumberText {
         negative: mantissa.starts_with('-'),
         whole,
         fraction,
@@ -167,6 +164,18 @@ impl Whole {
         }
     }
 
+    /// Over a small number, cut to a whole one.
+    fn over(&self, by: u64) -> Self {
+        let mut limbs = vec![0u32; self.limbs.len()];
+        let mut rest = 0u128;
+        for (i, limb) in self.limbs.iter().enumerate().rev() {
+            let part = rest * u128::from(LIMB) + u128::from(*limb);
+            limbs[i] = (part / u128::from(by)) as u32;
+            rest = part % u128::from(by);
+        }
+        Self::trimmed(self.negative, limbs)
+    }
+
     fn compare_size(&self, other: &Self) -> Ordering {
         (self.limbs.len().cmp(&other.limbs.len()))
             .then_with(|| self.limbs.iter().rev().cmp(other.limbs.iter().rev()))
@@ -231,12 +240,12 @@ impl Whole {
         kept.plus(&Self::read(self.negative, "1", 0)).text(places)
     }
 
-    fn is_less(&self, other: &Self) -> bool {
+    fn compare(&self, other: &Self) -> Ordering {
         match (self.negative, other.negative) {
-            (true, false) => true,
-            (false, true) => false,
-            (false, false) => self.compare_size(other).is_lt(),
-            (true, true) => self.compare_size(other).is_gt(),
+            (true, false) => Ordering::Less,
+            (false, true) => Ordering::Greater,
+            (false, false) => self.compare_size(other),
+            (true, true) => other.compare_size(self),
         }
     }
 
@@ -268,6 +277,45 @@ impl Whole {
 pub fn round_text(text: &str, places: usize) -> Result<String, String> {
     let n = parse_fixed(text)?;
     Ok(Whole::read(n.negative, &n.digits, 0).text_at(n.scale, places))
+}
+
+/// Numbers' texts as whole numbers of one unit, the smallest any of them has. One digit past
+/// `places` at least, for [`mean_of`].
+fn at_one_scale(texts: &[&String], places: usize) -> Result<(Vec<Whole>, usize), String> {
+    let numbers = texts
+        .iter()
+        .map(|text| parse_fixed(text))
+        .collect::<Result<Vec<Fixed>, String>>()?;
+    let widest = numbers.iter().map(|n| n.scale).max().unwrap_or(0);
+    let scale = widest.max(places + 1);
+    let values = numbers
+        .iter()
+        .map(|n| Whole::read(n.negative, &n.digits, scale - n.scale))
+        .collect();
+    Ok((values, scale))
+}
+
+/// The digits past the first one dropped are only cut off: that one alone says whether the number
+/// goes up.
+fn mean_of(values: &[Whole], scale: usize, places: usize) -> String {
+    let total = values
+        .iter()
+        .fold(Whole::read(false, "0", 0), |sum, v| sum.plus(v));
+    total.over(values.len() as u64).text_at(scale, places)
+}
+
+/// The mean of numbers' texts, rounded once, to `places` decimals.
+pub fn mean_text(texts: &[&String], places: usize) -> Result<String, String> {
+    let (values, scale) = at_one_scale(texts, places)?;
+    Ok(mean_of(&values, scale, places))
+}
+
+/// Their median: the middle one, or half the sum of the two in the middle.
+pub fn median_text(texts: &[&String], places: usize) -> Result<String, String> {
+    let (mut values, scale) = at_one_scale(texts, places)?;
+    values.sort_by(Whole::compare);
+    let middle = &values[(values.len() - 1) / 2..=values.len() / 2];
+    Ok(mean_of(middle, scale, places))
 }
 
 /// The product of two numbers' texts, rounded once, to `places` decimals.
@@ -310,7 +358,7 @@ pub fn apply(parts: &[String], op: &str) -> Result<Vec<String>, String> {
         let scaled = Whole::read(number.negative, &number.digits, scale - number.scale);
         let total = match acc.take() {
             Some(current) if op == "sum" => current.plus(&scaled),
-            Some(current) if scaled.is_less(&current) != (op == "min") => current,
+            Some(current) if scaled.compare(&current).is_lt() != (op == "min") => current,
             _ => {
                 acc_text.clone_from(part);
                 scaled

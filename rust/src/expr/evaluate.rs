@@ -373,12 +373,16 @@ fn call_function(name: &str, args: &[V]) -> EngineResult<V> {
         "round" => match whole(0) {
             Some(w) => V::Int(w),
             None => {
+                // The fraction is taken off exactly. Adding a half first rounds by itself, and
+                // carried 0.49999999999999994 up to 1.
                 let x = num(0)?;
-                V::Num(if x < 0.0 {
-                    -(-x + 0.5).floor()
+                let below = x.abs().floor();
+                let nearest = if x.abs() - below >= 0.5 {
+                    below + 1.0
                 } else {
-                    (x + 0.5).floor()
-                })
+                    below
+                };
+                V::Num(if x < 0.0 { -nearest } else { nearest })
             }
         },
         "max" | "min" => {

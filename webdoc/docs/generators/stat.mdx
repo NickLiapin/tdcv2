@@ -119,10 +119,10 @@ whole numbers scaled by the widest fraction in the column, never on floating poi
 `20.009999999999998` in one of them. `min` and `max` return an element that already exists,
 so a value that arrived as `007` stays `007`.
 
-`mean`, `median` and `stddev` are **ratios** and cannot be exact. Without `decimals=` they
-print in full, digits and all, because a mean that quietly lost digits is worse than an
-ugly one. With it they are rounded — and a half goes **away from zero**, the same rule
-`round()` follows everywhere else in TDC, so `117.045` at two places is `117.05`.
+`mean`, `median` and `stddev` rarely come out even. Without `decimals=` they print in full,
+digits and all, because a mean that quietly lost digits is worse than an ugly one. With it the
+mean and the median are worked out exactly and rounded once. A half goes **away from zero**, the
+same rule `round()` follows everywhere else in TDC, so `117.045` at two places is `117.05`.
 
 ## Declaration order
 

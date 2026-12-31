@@ -42,7 +42,7 @@ import { parentRowFilter } from './assemble.js';
 import { sequenceValueAt } from './types.js';
 import type { Sequence, SequenceSpec } from './types.js';
 import { toFixedText } from '../lib/fixed.js';
-import { plainNumber, plainWhole } from '../lib/plain-number.js';
+import { plainWhole } from '../lib/plain-number.js';
 
 /** A value that reads as a number: the expression language's own idea of one. */
 /** A cell that reads as a number. Shared with the distribution parameters. */
@@ -134,10 +134,7 @@ export function renderFormulaValue(
 
 /** A cell's text at `decimals` places, digit by digit; a cell that holds no number as it is. */
 function roundCell(cell: string, decimals: number): string {
-  if (isNumberText(cell)) return roundText(cell, decimals);
-  // `.5` and `5.`, which a file may hold and no generator writes.
-  const value = plainNumber(cell);
-  return Number.isFinite(value) ? toFixedText(value, decimals) : cell;
+  return isNumberText(cell) ? roundText(cell, decimals) : cell;
 }
 
 /**

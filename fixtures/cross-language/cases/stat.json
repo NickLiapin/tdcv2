@@ -81,6 +81,18 @@
       "description": "A whole number from 0 to 10, as every other decimals= reads it",
       "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"V\"><gen type=\"stat\" op=\"mean\" of=\"A\" decimals=\"02\"/></sequence><sequence name=\"W\"><gen type=\"stat\" op=\"mean\" of=\"A\" decimals=\"-0\"/></sequence></env><block><line><data>${{A}} ${{V}} ${{W}}</data></line></block></tdc>",
       "expected": ["7 4.00 4", "2 4.00 4", "3 4.00 4"]
+    },
+    {
+      "name": "a half rounds one way in every statistic",
+      "description": "The mean and the median of one value are that value, so decimals= rounds them as it rounds the largest",
+      "config": "<tdc><env count=\"1\" seed=\"s\"><sequence name=\"A\"><gen type=\"text\" value=\"1.005\"/></sequence><sequence name=\"X\"><gen type=\"stat\" of=\"A\" op=\"max\" decimals=\"2\"/></sequence><sequence name=\"M\"><gen type=\"stat\" of=\"A\" op=\"mean\" decimals=\"2\"/></sequence><sequence name=\"D\"><gen type=\"stat\" of=\"A\" op=\"median\" decimals=\"2\"/></sequence><sequence name=\"S\"><gen type=\"stat\" of=\"A\" op=\"sum\" decimals=\"2\"/></sequence></env><block><line><data>${{X}} ${{M}} ${{D}} ${{S}}</data></line></block></tdc>",
+      "expected": ["1.01 1.01 1.01 1.01"]
+    },
+    {
+      "name": "a mean and a median that are a half",
+      "description": "1.00 and 1.01 make 1.005 between them, which no double holds",
+      "config": "<tdc><env count=\"2\" seed=\"s\"><sequence name=\"A\"><gen type=\"text\" order=\"sequential\" value=\"1.00,1.01\"/></sequence><sequence name=\"M\"><gen type=\"stat\" of=\"A\" op=\"mean\" decimals=\"2\"/></sequence><sequence name=\"D\"><gen type=\"stat\" of=\"A\" op=\"median\" decimals=\"2\"/></sequence></env><block><line><data>${{A}} ${{M}} ${{D}}</data></line></block></tdc>",
+      "expected": ["1.00 1.01 1.01", "1.01 1.01 1.01"]
     }
   ]
 }

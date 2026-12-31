@@ -7138,6 +7138,12 @@ class _Validator:
                 line,
                 column,
             )
+        base = attrs.get("base") or ""
+        if base.strip() and not accumulate_gen.is_number_text(base):
+            at_line, at_column = _at(gen, "base")
+            self._error(
+                "TDC090", f'invalid base "{base}" — expected a number', "", at_line, at_column
+            )
         # `of=` and `reset=` both read a column, so both take the declaration-order rule.
         # Reported separately: naming the wrong one would send the reader to the wrong
         # attribute.

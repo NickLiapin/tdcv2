@@ -9,11 +9,11 @@ about EVERY row, including the ones after it.
 features are kept from drifting: the fixed-point scale rule, the treatment of an empty cell and
 the "min returns the winning element's own spelling" rule are written once and used twice.
 
-``mean``, ``median`` and ``stddev`` are ratios and cannot be exact, so they are computed in
+``mean``, ``median`` and ``stddev`` need not end, so without ``decimals=`` they are computed in
 floating point over the numeric values — the same three formulas the expression language's list
-functions use, including the POPULATION standard deviation. ``decimals=`` rounds the answer;
-without it the full value is printed, because a mean that quietly lost digits is worse than an
-ugly one.
+functions use, including the POPULATION standard deviation — and printed in full, because a mean
+that quietly lost digits is worse than an ugly one. With ``decimals=`` a mean and a median are
+divided out in whole numbers and rounded once, like the other three.
 """
 
 from __future__ import annotations
@@ -86,6 +86,11 @@ def statistic(values: list[str | None], op: str, decimals: int | None) -> str:
         last = running[-1] if running and running[-1] is not None else ""
         return last if decimals is None else accumulate_gen.round_text(last, decimals)
 
+    if decimals is not None and op == "mean":
+        return accumulate_gen.mean_text(present, decimals)
+    if decimals is not None and op == "median":
+        return accumulate_gen.median_text(present, decimals)
+
     figures = [float(v) for v in present]
     if op == "mean":
         answer = _mean(figures)
@@ -116,7 +121,7 @@ def _stddev(values: list[float]) -> float:
 
 
 def _fixed(value: float, decimals: int) -> str:
-    """``decimals=`` applied.
+    """``decimals=`` applied to a standard deviation, a square root that has no exact text.
 
     ``numbers.to_fixed`` and nothing hand-rolled, deliberately. Multiplying by 10^decimals and
     flooring introduces a rounding error of its own before the rounding rule ever runs, so two

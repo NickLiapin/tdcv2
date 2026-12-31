@@ -323,6 +323,13 @@ of an object`, on the in-memory engine. It prints what the other four print.
 - **Java: a distance read from a column could wrap round to an ordinary date.** `plus="N d"` with
   `213503982334` in `N` printed the source date moved back by a day. The run stops now and names the
   row, as in the other four.
+- **`stat` with `decimals=` rounds a mean and a median exactly**
+  ([#139](https://github.com/NickLiapin/tdcv2/issues/139)). Over the single value `1.005`, `max` with
+  `decimals="2"` printed `1.01` while `mean` and `median` printed `1.00`. They are worked out in
+  whole numbers now, as a sum is, and a half goes away from zero in all of them.
+- **`.5` and `5.` are numbers for a running total and a statistic**, in `base=` and in the cells they
+  read. `base="abc"` is refused by `check` (`TDC090`); before, it stopped the run.
+- **`round(0.49999999999999994)` is `0`**, not `1`.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

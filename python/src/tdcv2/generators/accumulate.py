@@ -25,10 +25,12 @@ import re
 #: What a running accumulation can do. Each keeps a value that only ever moves one way.
 OPS = ("sum", "min", "max")
 
-#: A number as any generator writes one: digits, a fraction, and the exponent the shortest text of a
-#: very large or very small number has, ``5.551115123125783e-17``. Three digits of exponent hold
-#: every number there is.
-_NUMBER = re.compile(r"([+-]?)([0-9]+)(?:\.([0-9]+))?(?:[eE]([+-]?[0-9]{1,3}))?")
+#: A number as a generator or a file writes one: digits, a fraction, ``.5`` and ``5.`` too, and the
+#: exponent the shortest text of a very large or very small number has, ``5.551115123125783e-17``.
+#: Three digits of exponent hold every number there is.
+_NUMBER = re.compile(
+    r"([+-]?)(?=\.?[0-9])([0-9]*)(?:\.([0-9]*))?(?:[eE]([+-]?[0-9]{1,3}))?",
+)
 
 
 class AccumulateError(ValueError):
@@ -112,6 +114,38 @@ def round_text(text: str, places: int) -> str:
     and came out ``1.00``, and 9007199254740993 came out as its even neighbour.
     """
     return _format_at(*_parse_fixed(text), places)
+
+
+def _divide_at(value: int, scale: int, by: int, places: int) -> str:
+    """``value`` over ``by``, to ``places`` decimals.
+
+    The digits past the first one dropped are only cut off: that one alone says whether the number
+    goes up.
+    """
+    wide = max(scale, places + 1)
+    size = abs(value) * 10 ** (wide - scale) // by
+    return _format_at(-size if value < 0 else size, wide, places)
+
+
+def _at_one_scale(texts: list[str]) -> tuple[list[int], int]:
+    """Numbers' texts as whole numbers of one unit, the smallest any of them has."""
+    fixed = [_parse_fixed(text) for text in texts]
+    scale = max(s for _, s in fixed)
+    return [value * 10 ** (scale - s) for value, s in fixed], scale
+
+
+def mean_text(texts: list[str], places: int) -> str:
+    """The mean of numbers' texts, rounded once, to ``places`` decimals."""
+    values, scale = _at_one_scale(texts)
+    return _divide_at(sum(values), scale, len(values), places)
+
+
+def median_text(texts: list[str], places: int) -> str:
+    """Their median: the middle one, or half the sum of the two in the middle."""
+    values, scale = _at_one_scale(texts)
+    values.sort()
+    middle = values[(len(values) - 1) // 2 : len(values) // 2 + 1]
+    return _divide_at(sum(middle), scale, len(middle), places)
 
 
 def multiply_text(text: str, by: str, places: int) -> str:

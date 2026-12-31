@@ -151,12 +151,7 @@ public final class Formula {
 
   /** A cell's text at {@code decimals} places, digit by digit; one that holds no number as it is. */
   private static String roundCell(String cell, int decimals) {
-    if (Accumulate.isNumberText(cell)) {
-      return Accumulate.roundText(cell, decimals);
-    }
-    // `.5` and `5.`, which a file may hold and no generator writes.
-    double value = Numbers.plain(Whitespace.trim(cell));
-    return Double.isNaN(value) || Double.isInfinite(value) ? cell : Fixed.toFixed(value, decimals);
+    return Accumulate.isNumberText(cell) ? Accumulate.roundText(cell, decimals) : cell;
   }
 
   /**

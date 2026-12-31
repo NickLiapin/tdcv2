@@ -4763,6 +4763,16 @@ impl Validator {
                 gen.pos,
             );
         }
+        if let Some(base) = attrs.get("base") {
+            if !base.trim().is_empty() && !accumulate::is_number_text(base) {
+                self.error(
+                    "TDC090",
+                    format!("invalid base \"{base}\" — expected a number"),
+                    "",
+                    gen.at("base"),
+                );
+            }
+        }
         // `of=` and `reset=` both read a column, so both take the rule. Reported
         // separately: naming the wrong one would send the reader to the wrong
         // attribute.

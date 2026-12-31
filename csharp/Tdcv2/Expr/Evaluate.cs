@@ -439,8 +439,13 @@ public static class Evaluate
             case "round":
             {
                 if (Whole(args, 0) is object already) return already;
+                // The fraction is taken off exactly. Adding a half first rounds by itself, and
+                // carried 0.49999999999999994 up to 1.
                 double x = Num(0);
-                return x < 0 ? -Math.Floor(-x + 0.5) : Math.Floor(x + 0.5);
+                double size = Math.Abs(x);
+                double below = Math.Floor(size);
+                double nearest = size - below >= 0.5 ? below + 1 : below;
+                return x < 0 ? -nearest : nearest;
             }
             // Spread: one list argument read as the arguments themselves, so
             // max(split(Prices, ",")) and max(1, 9, 4) both work.

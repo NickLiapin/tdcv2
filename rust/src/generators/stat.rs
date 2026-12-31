@@ -10,11 +10,12 @@
 //! treatment of an empty cell and the "min returns the winning element's own
 //! spelling" rule are written once and used twice.
 //!
-//! `mean`, `median` and `stddev` are ratios and cannot be exact, so they are
+//! `mean`, `median` and `stddev` need not end, so without `decimals=` they are
 //! computed in floating point over the numeric values — the same three formulas
 //! the expression language's list functions use, including the POPULATION
-//! standard deviation. `decimals=` rounds the answer; without it the full value
-//! is printed, because a mean that quietly lost digits is worse than an ugly one.
+//! standard deviation — and printed in full, because a mean that quietly lost
+//! digits is worse than an ugly one. With `decimals=` a mean and a median are
+//! divided out in whole numbers and rounded once, like the other three.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -127,6 +128,12 @@ pub fn statistic(
         };
     }
 
+    match (decimals, op) {
+        (Some(places), "mean") => return accumulate::mean_text(&present, places),
+        (Some(places), "median") => return accumulate::median_text(&present, places),
+        _ => {}
+    }
+
     let figures: Vec<f64> = present.iter().map(|v| as_number(v)).collect();
     let answer = match op {
         "mean" => mean(&figures),
@@ -171,7 +178,7 @@ fn stddev(values: &[f64]) -> f64 {
     crate::math::sqrt(variance)
 }
 
-/// `decimals=` applied.
+/// `decimals=` applied to a standard deviation, a square root that has no exact text.
 ///
 /// `numbers::to_fixed` and nothing hand-rolled, deliberately. Multiplying by
 /// 10^decimals and flooring introduces a rounding error of its own before the

@@ -111,14 +111,10 @@ pub fn render(value: &V, decimals: Option<usize>, read: &ColumnsRead) -> EngineR
 
 /// A cell's text at `places` decimals, digit by digit; a cell that holds no number as it is.
 fn round_cell(cell: &str, places: usize) -> EngineResult<String> {
-    if accumulate::is_number_text(cell) {
-        return accumulate::round_text(cell, places).map_err(EngineError::Invalid);
+    if !accumulate::is_number_text(cell) {
+        return Ok(cell.to_string());
     }
-    // `.5` and `5.`, which a file may hold and no generator writes.
-    Ok(match cell.trim().parse::<f64>() {
-        Ok(value) if value.is_finite() => numbers::to_fixed(value, places),
-        _ => cell.to_string(),
-    })
+    accumulate::round_text(cell, places).map_err(EngineError::Invalid)
 }
 
 /// The scope one row's evaluation reads through.

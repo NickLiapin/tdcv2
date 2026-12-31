@@ -123,10 +123,11 @@ escalados por la fracción más larga de la columna, nunca sobre coma flotante, 
 una de ellas. `min` y `max` devuelven un elemento que ya existe, así que un valor que llegó
 como `007` sigue siendo `007`.
 
-`mean`, `median` y `stddev` son **razones** y no pueden ser exactas. Sin `decimals=` se
-imprimen enteras, con todos sus dígitos, porque una media que perdió dígitos en silencio es
-peor que una fea. Con `decimals=` se redondean — y un medio va **alejándose del cero**, la
-misma regla que sigue `round()` en todo TDC, así que `117.045` a dos decimales es `117.05`.
+`mean`, `median` y `stddev` rara vez salen redondas. Sin `decimals=` se imprimen enteras, con
+todos sus dígitos, porque una media que perdió dígitos en silencio es peor que una fea. Con
+`decimals=` la media y la mediana se calculan con exactitud y se redondean una sola vez. Un medio
+va **alejándose del cero**, la misma regla que sigue `round()` en todo TDC, así que `117.045` a dos
+decimales es `117.05`.
 
 ## Orden de declaración
 

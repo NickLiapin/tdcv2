@@ -69,15 +69,15 @@ public final class Accumulate {
   }
 
   /**
-   * A number as any generator writes one: digits, a fraction, and the exponent the shortest text of
-   * a very large or very small number has, {@code 5.551115123125783e-17}. Three digits of exponent
-   * hold every number there is.
+   * A number as a generator or a file writes one: digits, a fraction, {@code .5} and {@code 5.}
+   * too, and the exponent the shortest text of a very large or very small number has, {@code
+   * 5.551115123125783e-17}. Three digits of exponent hold every number there is.
    */
   private static final Pattern NUMBER =
-      Pattern.compile("([+-]?)([0-9]+)(?:\\.([0-9]+))?(?:[eE]([+-]?[0-9]{1,3}))?");
+      Pattern.compile("([+-]?)(?=\\.?[0-9])([0-9]*)(?:\\.([0-9]*))?(?:[eE]([+-]?[0-9]{1,3}))?");
 
   /** Is this text a number that can be accumulated? {@code stat} asks the same. */
-  static boolean isNumberText(String text) {
+  public static boolean isNumberText(String text) {
     return NUMBER.matcher(Whitespace.trim(text)).matches();
   }
 
@@ -225,6 +225,51 @@ public final class Accumulate {
    */
   static String roundText(String text, int places) {
     return formatAt(parseFixed(text), places);
+  }
+
+  /**
+   * {@code value} over {@code by}, to {@code places} decimals. The digits past the first one
+   * dropped are only cut off: that one alone says whether the number goes up.
+   */
+  private static String divideAt(BigInteger value, int scale, int by, int places) {
+    int wide = Math.max(scale, places + 1);
+    BigInteger widened = value.multiply(BigInteger.TEN.pow(wide - scale));
+    return formatAt(new Fixed(widened.divide(BigInteger.valueOf(by)), wide), places);
+  }
+
+  /** Numbers' texts as whole numbers of one unit, the smallest any of them has. */
+  private static List<Fixed> atOneScale(List<String> texts) {
+    List<Fixed> numbers = new ArrayList<>(texts.size());
+    int widest = 0;
+    for (String text : texts) {
+      Fixed number = parseFixed(text);
+      numbers.add(number);
+      widest = Math.max(widest, number.scale());
+    }
+    int scale = widest;
+    numbers.replaceAll(
+        n -> new Fixed(n.value().multiply(BigInteger.TEN.pow(scale - n.scale())), scale));
+    return numbers;
+  }
+
+  private static String meanOf(List<Fixed> numbers, int places) {
+    BigInteger total = BigInteger.ZERO;
+    for (Fixed number : numbers) {
+      total = total.add(number.value());
+    }
+    return divideAt(total, numbers.get(0).scale(), numbers.size(), places);
+  }
+
+  /** The mean of numbers' texts, rounded once, to {@code places} decimals. */
+  static String meanText(List<String> texts, int places) {
+    return meanOf(atOneScale(texts), places);
+  }
+
+  /** Their median: the middle one, or half the sum of the two in the middle. */
+  static String medianText(List<String> texts, int places) {
+    List<Fixed> numbers = atOneScale(texts);
+    numbers.sort(java.util.Comparator.comparing(Fixed::value));
+    return meanOf(numbers.subList((numbers.size() - 1) / 2, numbers.size() / 2 + 1), places);
   }
 
   /** The product of two numbers' texts, rounded once, to {@code places} decimals. */
