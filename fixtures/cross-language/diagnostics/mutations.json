@@ -4789,6 +4789,13 @@
       "expected": ["error TDC194 1:128"]
     },
     {
+      "name": "generators--decimal-with-a-hexadecimal-precision--drop-gen",
+      "demonstrates": "",
+      "description": "drop-gen applied to generators.json / decimal-with-a-hexadecimal-precision",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"></sequence></env><block><line><data name=\"v\" type=\"decimal(0x5,2)\">${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC036 1:40", "error TDC194 1:110"]
+    },
+    {
       "name": "generators--a-length-cap-that-is-no-number--garble-value",
       "demonstrates": "",
       "description": "garble-value applied to generators.json / a-length-cap-that-is-no-number",
@@ -14109,6 +14116,13 @@
       "description": "misspell-attribute applied to generators.json / a-map-as-a-column-type",
       "config": "<tdc><env conut=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"1\"/></sequence></env><block><line><data name=\"a\" type=\"map\">${{A}}</data></line></block></tdc>",
       "expected": ["error TDC015 1:17", "error TDC194 1:138"]
+    },
+    {
+      "name": "generators--decimal-with-a-hexadecimal-precision--drop-attribute--2",
+      "demonstrates": "",
+      "description": "drop-attribute applied to generators.json / decimal-with-a-hexadecimal-precision",
+      "config": "<tdc><env count=\"2\" seed=\"s\"><sequence name=\"V\"><gen type=\"text\" value=\"1.5\"/></sequence></env><block><line><data name=\"v\" type=\"decimal(0x5,2)\">${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC194 1:129"]
     },
     {
       "name": "generators--a-length-cap-that-is-no-number--misspell-tag--2",

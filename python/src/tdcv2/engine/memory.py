@@ -3026,7 +3026,7 @@ def _formula(
             previous_row if sequential else None,
             per_row.lists_at(lists, i),
         )
-        values.append("" if answer is None else answer)
+        values.append(answer)
     columns[own] = values
 
 

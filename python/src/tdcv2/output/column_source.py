@@ -97,7 +97,7 @@ def flag_owner(name: str, specs: list[SequenceSpec]) -> SequenceSpec | None:
     """
     for spec in specs:
         if (
-            (spec.mix is not None and trim(spec.mix.flag or "") == name)
+            (spec.mix is not None and _names(spec.mix.flag, name))
             or writes_flag(spec.gen, name)
             or any(writes_flag(branch.gen, name) for branch in spec.branches or [])
             or any(writes_flag(field.gen, name) for field in spec.fields or [])
@@ -108,7 +108,12 @@ def flag_owner(name: str, specs: list[SequenceSpec]) -> SequenceSpec | None:
 
 def writes_flag(gen: Gen | None, name: str) -> bool:
     """Does this generator label its anomalies in the column ``name``?"""
-    return gen is not None and trim(gen.attrs.get("anomaly_flag") or "") == name
+    return gen is not None and _names(gen.attrs.get("anomaly_flag"), name)
+
+
+def _names(flag: str | None, name: str) -> bool:
+    """A flag nobody wrote is no name, not an empty one."""
+    return flag is not None and trim(flag) == name
 
 
 def _members_of(pool: RowPoolSpec, specs: list[SequenceSpec]) -> list[SequenceSpec]:

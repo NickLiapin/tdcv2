@@ -6125,6 +6125,131 @@
       "exit": 1,
       "stdout": "",
       "stderrContains": ["pattern: the SVG curve has no horizontal extent"]
+    },
+    {
+      "name": "a blank in a number column of a Parquet file is no number",
+      "note": "The reference read it as 0, so a missing value beside a space in the template became a zero.",
+      "files": {
+        "v.tdc": "<tdc><env count=\"1\" seed=\"s\" local=\"en\"></env><block><line><data name=\"v\" type=\"double|null\"> </data></line></block></tdc>"
+      },
+      "argv": ["{dir}/v.tdc", "-o", "{dir}/v.parquet"],
+      "exit": 1,
+      "stderr": "tdcv2: column \"v\", row 1: \" \" is not a number\n",
+      "absent": ["v.parquet", "v.parquet.partial"]
+    },
+    {
+      "name": "a hexadecimal in a number column of a Parquet file is no number",
+      "note": "JavaScript reads 0x1F as 31, and nobody else does.",
+      "files": {
+        "v.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"0x1F\"/></sequence></env><block><line><data name=\"v\" type=\"double\">${{V}}</data></line></block></tdc>"
+      },
+      "argv": ["{dir}/v.tdc", "-o", "{dir}/v.parquet"],
+      "exit": 1,
+      "stderr": "tdcv2: column \"v\", row 1: \"0x1F\" is not a number\n",
+      "absent": ["v.parquet", "v.parquet.partial"]
+    },
+    {
+      "name": "the same in a float column",
+      "note": "Each of the three widths reads the number for itself.",
+      "files": {
+        "v.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"0x1F\"/></sequence></env><block><line><data name=\"v\" type=\"float\">${{V}}</data></line></block></tdc>"
+      },
+      "argv": ["{dir}/v.tdc", "-o", "{dir}/v.parquet"],
+      "exit": 1,
+      "stderr": "tdcv2: column \"v\", row 1: \"0x1F\" is not a number\n",
+      "absent": ["v.parquet", "v.parquet.partial"]
+    },
+    {
+      "name": "the same in a half column",
+      "note": "The third of them.",
+      "files": {
+        "v.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"0x1F\"/></sequence></env><block><line><data name=\"v\" type=\"float16\">${{V}}</data></line></block></tdc>"
+      },
+      "argv": ["{dir}/v.tdc", "-o", "{dir}/v.parquet"],
+      "exit": 1,
+      "stderr": "tdcv2: column \"v\", row 1: \"0x1F\" is not a number\n",
+      "absent": ["v.parquet", "v.parquet.partial"]
+    },
+    {
+      "name": "an offset of ninety-nine hours is no offset",
+      "note": "It was accepted everywhere, and the instant moved by four days.",
+      "files": {
+        "v.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"2024-01-01T00:00:00+99:99\"/></sequence></env><block><line><data name=\"v\" type=\"timestamp\">${{V}}</data></line></block></tdc>"
+      },
+      "argv": ["{dir}/v.tdc", "-o", "{dir}/v.parquet"],
+      "exit": 1,
+      "stderr": "tdcv2: column \"v\", row 1: \"2024-01-01T00:00:00+99:99\" is not a timestamp (expected ISO-8601)\n",
+      "absent": ["v.parquet", "v.parquet.partial"]
+    },
+    {
+      "name": "an offset of twenty-four hours is no offset",
+      "note": "A day has the hours 0 to 23.",
+      "files": {
+        "v.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"2024-01-01T00:00:00-2400\"/></sequence></env><block><line><data name=\"v\" type=\"timestamp\">${{V}}</data></line></block></tdc>"
+      },
+      "argv": ["{dir}/v.tdc", "-o", "{dir}/v.parquet"],
+      "exit": 1,
+      "stderr": "tdcv2: column \"v\", row 1: \"2024-01-01T00:00:00-2400\" is not a timestamp (expected ISO-8601)\n",
+      "absent": ["v.parquet", "v.parquet.partial"]
+    },
+    {
+      "name": "an offset of sixty minutes is no offset",
+      "note": "And an hour the minutes 0 to 59.",
+      "files": {
+        "v.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"2024-01-01T00:00:00+05:60\"/></sequence></env><block><line><data name=\"v\" type=\"timestamp\">${{V}}</data></line></block></tdc>"
+      },
+      "argv": ["{dir}/v.tdc", "-o", "{dir}/v.parquet"],
+      "exit": 1,
+      "stderr": "tdcv2: column \"v\", row 1: \"2024-01-01T00:00:00+05:60\" is not a timestamp (expected ISO-8601)\n",
+      "absent": ["v.parquet", "v.parquet.partial"]
+    },
+    {
+      "name": "a date column has no year 0",
+      "note": "Dates live in the years 1 to 9999. Three of the five wrote this one.",
+      "files": {
+        "v.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"0000-02-29\"/></sequence></env><block><line><data name=\"v\" type=\"date\">${{V}}</data></line></block></tdc>"
+      },
+      "argv": ["{dir}/v.tdc", "-o", "{dir}/v.parquet"],
+      "exit": 1,
+      "stderr": "tdcv2: column \"v\", row 1: \"0000-02-29\" is not a date (no such calendar day)\n",
+      "absent": ["v.parquet", "v.parquet.partial"]
+    },
+    {
+      "name": "nor its first day",
+      "note": "The reference refused the leap day of the year 0 and wrote the others.",
+      "files": {
+        "v.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"0000-01-01\"/></sequence></env><block><line><data name=\"v\" type=\"date\">${{V}}</data></line></block></tdc>"
+      },
+      "argv": ["{dir}/v.tdc", "-o", "{dir}/v.parquet"],
+      "exit": 1,
+      "stderr": "tdcv2: column \"v\", row 1: \"0000-01-01\" is not a date (no such calendar day)\n",
+      "absent": ["v.parquet", "v.parquet.partial"]
+    },
+    {
+      "name": "nor a timestamp column",
+      "note": "A timestamp follows the date.",
+      "files": {
+        "v.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"0000-01-01T00:00:00Z\"/></sequence></env><block><line><data name=\"v\" type=\"timestamp\">${{V}}</data></line></block></tdc>"
+      },
+      "argv": ["{dir}/v.tdc", "-o", "{dir}/v.parquet"],
+      "exit": 1,
+      "stderr": "tdcv2: column \"v\", row 1: \"0000-01-01T00:00:00Z\" is not a timestamp (expected ISO-8601)\n",
+      "absent": ["v.parquet", "v.parquet.partial"]
+    },
+    {
+      "name": "an output that names a folder leaves nothing beside it",
+      "note": "Refused by all five, each in the words of its system. C# made the partial file first and left it there, empty.",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"text\" value=\"x\"/></sequence></env><block><line><data name=\"v\" type=\"string\">${{V}}</data></line></block></tdc>",
+        "out/keep.txt": "kept\n"
+      },
+      "argv": ["{dir}/a.tdc", "-o", "{dir}/out"],
+      "exit": 1,
+      "stderrContains": ["out"],
+      "wrote": {
+        "out/keep.txt": "kept\n"
+      },
+      "absent": ["out.partial"]
     }
   ],
   "gaps": {

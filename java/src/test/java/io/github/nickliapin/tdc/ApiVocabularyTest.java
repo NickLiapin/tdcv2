@@ -186,8 +186,17 @@ final class ApiVocabularyTest {
 
   @TestFactory
   List<DynamicTest> aNestedRowLosesNothing() throws IOException {
+    return nestedRows("aNestedRowLosesNothing");
+  }
+
+  @TestFactory
+  List<DynamicTest> aCellWithoutAValueIsLeftOut() throws IOException {
+    return nestedRows("aCellWithoutAValueIsLeftOut");
+  }
+
+  private static List<DynamicTest> nestedRows(String name) throws IOException {
     ObjectMapper json = new ObjectMapper();
-    JsonNode rule = json.readTree(Files.readString(FIXTURE)).get("aNestedRowLosesNothing");
+    JsonNode rule = json.readTree(Files.readString(FIXTURE)).get(name);
     List<DynamicTest> tests = new ArrayList<>();
     for (JsonNode config : rule.get("configs")) {
       tests.add(

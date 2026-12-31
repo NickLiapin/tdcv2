@@ -77,13 +77,11 @@ def test_a_column_is_numbers_by_one_rule_in_every_language() -> None:
     assert {name: list(cells) for name, cells in columns.items()} == rule["columns"]
 
 
-NESTED = DOC["aNestedRowLosesNothing"]
-
-
-@pytest.mark.parametrize("config", NESTED["configs"], ids=["streamed", "in memory"])
-def test_a_nested_row_loses_nothing(config: str) -> None:
-    rows = TDC(config_string=config).to_array()
-    assert [row.nested() for row in rows] == NESTED["rows"]
+@pytest.mark.parametrize("at", [0, 1], ids=["streamed", "in memory"])
+@pytest.mark.parametrize("rule", ["aNestedRowLosesNothing", "aCellWithoutAValueIsLeftOut"])
+def test_a_row_read_as_an_object(rule: str, at: int) -> None:
+    rows = TDC(config_string=DOC[rule]["configs"][at]).to_array()
+    assert [row.nested() for row in rows] == DOC[rule]["rows"]
 
 
 def test_an_exception_names_the_first_error() -> None:

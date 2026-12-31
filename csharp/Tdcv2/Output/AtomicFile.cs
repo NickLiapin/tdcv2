@@ -58,6 +58,12 @@ internal sealed class AtomicFile : IDisposable
             target = real.FullName;
         }
 
+        if (Directory.Exists(target))
+        {
+            // A folder cannot be written. Opening it says so, and nothing has been made beside it yet.
+            return new AtomicFile(Create(path), null, target);
+        }
+
         bool device = target.StartsWith("/dev/", StringComparison.Ordinal);
         for (int n = 1; !device; n++)
         {

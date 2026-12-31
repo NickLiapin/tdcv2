@@ -201,7 +201,9 @@ fn days(text: &str) -> Result<i32, ConvertError> {
     let year: i32 = text[0..4].parse().unwrap_or(0);
     let month: i32 = text[5..7].parse().unwrap_or(0);
     let day: i32 = text[8..10].parse().unwrap_or(0);
-    if !(1..=12).contains(&month) || day < 1 || day > date::days_in_month(year, month) {
+    // Dates live in the years 1 to 9999, here as in the date generator: there is no year 0.
+    if year == 0 || !(1..=12).contains(&month) || day < 1 || day > date::days_in_month(year, month)
+    {
         return fail(format!("\"{text}\" is not a date (no such calendar day)"));
     }
     Ok(date::days_from_civil(year, month, day) as i32)
@@ -266,7 +268,8 @@ fn zone_seconds(zone: &str) -> Option<i64> {
     let sign = if zone.starts_with('-') { -1 } else { 1 };
     let (hours, rest) = two_digits(zone.strip_prefix(['+', '-'])?)?;
     let (minutes, rest) = two_digits(rest.strip_prefix(':').unwrap_or(rest))?;
-    rest.is_empty()
+    // An offset is a time of the clock, so `+99:99` moved the instant by four days.
+    (rest.is_empty() && hours <= 23 && minutes <= 59)
         .then_some(sign * (hours * 3600 + minutes * 60))
 }
 

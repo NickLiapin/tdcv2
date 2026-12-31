@@ -187,7 +187,8 @@ def _days(text: str) -> int:
     if not m:
         raise ValueError(f'"{text}" is not a date (expected YYYY-MM-DD)')
     year, month, day = int(m.group(1)), int(m.group(2)), int(m.group(3))
-    if not 1 <= month <= 12 or not 1 <= day <= days_in_month(year, month):
+    # Dates live in the years 1 to 9999, here as in the date generator: there is no year 0.
+    if year == 0 or not 1 <= month <= 12 or not 1 <= day <= days_in_month(year, month):
         raise ValueError(f'"{text}" is not a date (no such calendar day)')
     return to_epoch_millis(PlainDateTime(year, month, day)) // 86_400_000
 
@@ -207,7 +208,8 @@ def _millis(text: str) -> int:
         )
     year, month, day, hour, minute, second = (int(part or 0) for part in m.group(1, 2, 3, 4, 5, 6))
     if (
-        not 1 <= month <= 12
+        year == 0
+        or not 1 <= month <= 12
         or not 1 <= day <= days_in_month(year, month)
         or hour > 23
         or minute > 59
@@ -220,8 +222,11 @@ def _millis(text: str) -> int:
     offset = m.group(8)
     if offset and offset != "Z":
         sign = -1 if offset[0] == "-" else 1
-        body = offset[1:].replace(":", "")
-        total -= sign * (int(body[:2]) * 3600 + int(body[2:]) * 60) * 1000
+        hours, minutes = int(offset[1:3]), int(offset[-2:])
+        # An offset is a time of the clock, so `+99:99` moved the instant by four days.
+        if hours > 23 or minutes > 59:
+            raise ValueError(f'"{text}" is not a timestamp (expected ISO-8601)')
+        total -= sign * (hours * 3600 + minutes * 60) * 1000
     return total
 
 

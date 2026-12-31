@@ -8,6 +8,7 @@
  * Spec: docs/specs/2026-07-19-typed-output-and-parquet-writer.md §5.
  */
 
+import { plainNumber } from '../../lib/plain-number.js';
 import type { ColumnType } from '../column-type.js';
 
 import { halfBits, halfToNumber } from './plain.js';
@@ -32,10 +33,11 @@ function toDays(text: string): number {
   const year = Number(m[1]);
   const month = Number(m[2]);
   const day = Number(m[3]);
-  const dt = new Date(Date.UTC(year, month - 1, day));
-  // Date.UTC maps years 0..99 onto 1900..1999 — undo that.
-  if (year < 100) dt.setUTCFullYear(year);
-  if (dt.getUTCFullYear() !== year || dt.getUTCMonth() !== month - 1 || dt.getUTCDate() !== day) {
+  // Not `Date.UTC`, which takes the year 50 for 1950.
+  const dt = new Date(0);
+  dt.setUTCFullYear(year, month - 1, day);
+  // Dates live in the years 1 to 9999, here as in the date generator: there is no year 0.
+  if (year === 0 || dt.getUTCMonth() !== month - 1 || dt.getUTCDate() !== day) {
     throw new Error(`"${text}" is not a date (no such calendar day)`);
   }
   return Math.floor(dt.getTime() / MS_PER_DAY);
@@ -80,6 +82,7 @@ function toMillis(text: string): number {
   at.setUTCFullYear(Number(y), Number(mo) - 1, Number(d));
   at.setUTCHours(Number(hh), Number(mi), Number(ss), Number(frac.slice(0, 3).padEnd(3, '0')));
   if (
+    Number(y) === 0 ||
     at.getUTCMonth() !== Number(mo) - 1 ||
     at.getUTCDate() !== Number(d) ||
     at.getUTCHours() !== Number(hh) ||
@@ -91,8 +94,13 @@ function toMillis(text: string): number {
   const ms = at.getTime();
   if (zone === undefined || zone === 'Z') return ms;
   const sign = zone.startsWith('-') ? 1 : -1;
-  const [zh, zm] = zone.slice(1).replace(':', '').match(/\d{2}/g) ?? ['0', '0'];
-  return ms + sign * (Number(zh) * 60 + Number(zm)) * 60_000;
+  const hours = Number(zone.slice(1, 3));
+  const minutes = Number(zone.slice(-2));
+  // An offset is a time of the clock, so `+99:99` moved the instant by four days.
+  if (hours > 23 || minutes > 59) {
+    throw new Error(`"${text}" is not a timestamp (expected ISO-8601)`);
+  }
+  return ms + sign * (hours * 60 + minutes) * 60_000;
 }
 
 function toDecimal(text: string, precision: number, scale: number): bigint {
@@ -175,7 +183,7 @@ export function convertValue(raw: string, type: ColumnType): TypedValue {
     case 'uint64':
       return BigInt.asIntN(64, toUnsigned(text, raw, 64n));
     case 'float': {
-      const v = Number(text);
+      const v = plainNumber(text);
       if (!Number.isFinite(v)) throw new Error(`"${raw}" is not a number`);
       // Round to what a 4-byte float can actually hold, so the value in memory
       // is the value on disk — otherwise the column statistics would describe
@@ -185,14 +193,14 @@ export function convertValue(raw: string, type: ColumnType): TypedValue {
       return rounded;
     }
     case 'float16': {
-      const v = Number(text);
+      const v = plainNumber(text);
       if (!Number.isFinite(v)) throw new Error(`"${raw}" is not a number`);
       const rounded = halfToNumber(halfBits(v));
       if (!Number.isFinite(rounded)) throw new Error(`"${raw}" is out of range for float16`);
       return rounded;
     }
     case 'double': {
-      const v = Number(text);
+      const v = plainNumber(text);
       if (!Number.isFinite(v)) throw new Error(`"${raw}" is not a number`);
       return v;
     }

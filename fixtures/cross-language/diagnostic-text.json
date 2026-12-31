@@ -9025,6 +9025,13 @@
         "hint": "Supported: bool, int32, int64, double, string, date, timestamp, decimal(p,s), uuid, json — plus |null, and []T for a list (e.g. []int64, []string|null)."
       }
     ],
+    "generators.json/decimal-with-a-hexadecimal-precision": [
+      {
+        "code": "TDC194",
+        "message": "decimal precision must be an integer 1..18, got \"0x5\"",
+        "hint": "Supported: bool, int32, int64, double, string, date, timestamp, decimal(p,s), uuid, json — plus |null, and []T for a list (e.g. []int64, []string|null)."
+      }
+    ],
     "generators.json/a-length-cap-that-is-no-number": [
       {
         "code": "TDC096",
@@ -16502,6 +16509,18 @@
       {
         "code": "TDC194",
         "message": "unknown column type \"map\"",
+        "hint": "Supported: bool, int32, int64, double, string, date, timestamp, decimal(p,s), uuid, json — plus |null, and []T for a list (e.g. []int64, []string|null)."
+      }
+    ],
+    "mutations.json/generators--decimal-with-a-hexadecimal-precision--drop-gen": [
+      {
+        "code": "TDC036",
+        "message": "<sequence name=\"V\"> has no <gen> child",
+        "hint": "A sequence needs at least one <gen type=\"…\"/> describing how values are produced. For a percentage distribution use a standalone <mix name=\"…\"> in <env>."
+      },
+      {
+        "code": "TDC194",
+        "message": "decimal precision must be an integer 1..18, got \"0x5\"",
         "hint": "Supported: bool, int32, int64, double, string, date, timestamp, decimal(p,s), uuid, json — plus |null, and []T for a list (e.g. []int64, []string|null)."
       }
     ],
@@ -29774,6 +29793,13 @@
       {
         "code": "TDC194",
         "message": "unknown column type \"map\"",
+        "hint": "Supported: bool, int32, int64, double, string, date, timestamp, decimal(p,s), uuid, json — plus |null, and []T for a list (e.g. []int64, []string|null)."
+      }
+    ],
+    "mutations.json/generators--decimal-with-a-hexadecimal-precision--drop-attribute--2": [
+      {
+        "code": "TDC194",
+        "message": "decimal precision must be an integer 1..18, got \"0x5\"",
         "hint": "Supported: bool, int32, int64, double, string, date, timestamp, decimal(p,s), uuid, json — plus |null, and []T for a list (e.g. []int64, []string|null)."
       }
     ],

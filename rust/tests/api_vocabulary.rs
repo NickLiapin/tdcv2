@@ -186,10 +186,17 @@ fn a_column_is_numbers_by_one_rule_in_every_language() {
 
 #[test]
 fn a_nested_row_loses_nothing() {
+    rows_read_as_objects("aNestedRowLosesNothing");
+}
+
+#[test]
+fn a_cell_without_a_value_is_left_out() {
+    rows_read_as_objects("aCellWithoutAValueIsLeftOut");
+}
+
+fn rows_read_as_objects(name: &str) {
     let fixture = common::read_fixture("api.json");
-    let rule = fixture
-        .get("aNestedRowLosesNothing")
-        .expect("api.json has the nested rule");
+    let rule = fixture.get(name).expect("api.json has the rule");
     let (Some(Value::Array(configs)), Some(Value::Array(rows))) =
         (rule.get("configs"), rule.get("rows"))
     else {

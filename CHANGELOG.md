@@ -432,6 +432,19 @@ of an object`, on the in-memory engine. It prints what the other four print.
   come out without a tracking number, and it is 181; Relational tables named the wrong order keys and
   the wrong split of the paths; Number counted 16 leading zeros where there are 15. The check of the
   examples reads the message of a run that stops now, and numbers in the text beside an example.
+- **A Parquet column says when a value is not of its type.** In Node a space in a `double` column was
+  written as `0`, and `0x1F` as 31; the other four refused both, and now all five do. An offset that
+  no clock shows, as in `2024-01-01T00:00:00+99:99`, moved the instant by four days and is refused.
+  The year `0000` is refused in a `date` and in a `timestamp` column too: dates live in the years 1
+  to 9999, as they do everywhere else.
+- **In Python a Parquet column of dates is required again.** Beside a list that can be empty, and in
+  a list of dates that can be empty, the column of dates was declared nullable. The other four
+  declared it required, so the files differed.
+- **A formula with no answer leaves its cell out of the row in Python.** Where a formula reads a
+  column outside its `parent=`, `to_array()` gave the name with an empty text. The other four leave
+  the name out, as Python does for every other column without a value.
+- **C# leaves no empty file beside a folder.** `-o out`, where `out` is a folder, is refused in all
+  five; C# had made an empty `out.partial` first, and left it there.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

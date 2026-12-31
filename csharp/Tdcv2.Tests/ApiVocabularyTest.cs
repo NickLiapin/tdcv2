@@ -141,11 +141,13 @@ public class ApiVocabularyTest
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    public void ANestedRowLosesNothing(int at)
+    [InlineData("aNestedRowLosesNothing", 0)]
+    [InlineData("aNestedRowLosesNothing", 1)]
+    [InlineData("aCellWithoutAValueIsLeftOut", 0)]
+    [InlineData("aCellWithoutAValueIsLeftOut", 1)]
+    public void ARowReadAsAnObject(string name, int at)
     {
-        JsonElement rule = Fixture.Value.RootElement.GetProperty("aNestedRowLosesNothing");
+        JsonElement rule = Fixture.Value.RootElement.GetProperty(name);
         var tdc = new Tdc(new Tdc.Options { ConfigString = rule.GetProperty("configs")[at].GetString()! });
 
         IEnumerable<string> expected = rule.GetProperty("rows").EnumerateArray()

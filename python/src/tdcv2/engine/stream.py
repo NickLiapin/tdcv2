@@ -1296,7 +1296,7 @@ class StreamEngine:
             def computed(row: int) -> str | None:
                 if not domain.has(row):
                     return None
-                answer = formula_gen.value_at_row(
+                return formula_gen.value_at_row(
                     source,
                     decimals,
                     lambda name, rr=row: (
@@ -1309,7 +1309,6 @@ class StreamEngine:
                     None,
                     self._lists_at(row),
                 )
-                return "" if answer is None else answer
 
             return Built(_wrap(mod, computed))
 

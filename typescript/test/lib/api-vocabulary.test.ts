@@ -46,6 +46,7 @@ const fixture = JSON.parse(readFileSync(FIXTURE, 'utf8')) as {
     columns: Record<string, readonly (string | number | null)[]>;
   };
   aNestedRowLosesNothing: { configs: readonly string[]; rows: readonly TdcObjectRow[] };
+  aCellWithoutAValueIsLeftOut: { configs: readonly string[]; rows: readonly TdcObjectRow[] };
   anExceptionNamesTheFirstError: { config: string; message: string; notInTheMessage: string };
   columnsComeInTheOrderOfDeclaration: {
     runs: readonly {
@@ -147,8 +148,8 @@ it('a column is numbers by one rule in every language', () => {
   expect(columnsOf(new TDC({ configString: rule.config }))).toEqual(rule.columns);
 });
 
-describe('a nested row loses nothing', () => {
-  const rule = fixture.aNestedRowLosesNothing;
+describe.each(['aNestedRowLosesNothing', 'aCellWithoutAValueIsLeftOut'] as const)('%s', (name) => {
+  const rule = fixture[name];
   rule.configs.forEach((configString, at) => {
     it(`config ${String(at + 1)}`, () => {
       expect(new TDC({ configString }).toArray()).toEqual(rule.rows);

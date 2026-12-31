@@ -311,6 +311,71 @@
       }
     ]
   },
+  "aCellWithoutAValueIsLeftOut": {
+    "description": "A cell with no value is left out of the row, whatever computed it: a column outside its parent=, and a formula, a running total or a date measured from such a column. A text that came out empty is there as an empty text. Python gave the formula as an empty text. Both configs, on the disk engine and in memory, give the same.",
+    "configs": [
+      "<tdc><env count=\"4\" seed=\"i\" local=\"en\" mode=\"disk\"><sequence name=\"N\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"G\"><gen type=\"text\" value=\"F,M\" order=\"sequential\"/></sequence><sequence name=\"V\" parent=\"G.M\"><gen type=\"number\" value=\"3\"/></sequence><sequence name=\"D\" parent=\"G.M\"><gen type=\"date\" value=\"2024-01-01\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"V + 1\"/></sequence><sequence name=\"FI\"><gen if=\"N < 3\" type=\"formula\" expr=\"V + 1\"/><gen type=\"text\" value=\"z\"/></sequence><sequence name=\"FP\" parent=\"G.F\"><gen type=\"formula\" expr=\"V + 1\"/></sequence><sequence name=\"R\"><gen type=\"running\" of=\"V\" accumulate=\"sum\"/></sequence><sequence name=\"S\"><gen type=\"stat\" of=\"V\" op=\"sum\"/></sequence><sequence name=\"DO\"><gen type=\"date\" of=\"D\" plus=\"1d\"/></sequence><sequence name=\"C\"><compute><result><add><to_number><field name=\"N\"/></to_number><int v=\"1\"/></add></result></compute></sequence><sequence name=\"CV\"><compute><result><field name=\"V\"/></result></compute></sequence><switch name=\"W\" on=\"G\"><case is=\"F\"><gen type=\"formula\" expr=\"V + 1\"/></case><default><gen type=\"date\" of=\"D\" plus=\"1d\"/></default></switch><switch name=\"W2\" on=\"V\"><case is=\"3\"><data>three</data></case></switch><sequence name=\"ND\"><gen type=\"number\" distribution=\"normal\" mean=\"V\" sd=\"1\"/></sequence><sequence name=\"FE\"><gen type=\"formula\" expr=\"is_empty(V) ? '' : 'ok'\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
+      "<tdc><env count=\"4\" seed=\"i\" local=\"en\" mode=\"memory\"><sequence name=\"N\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"G\"><gen type=\"text\" value=\"F,M\" order=\"sequential\"/></sequence><sequence name=\"V\" parent=\"G.M\"><gen type=\"number\" value=\"3\"/></sequence><sequence name=\"D\" parent=\"G.M\"><gen type=\"date\" value=\"2024-01-01\"/></sequence><sequence name=\"F\"><gen type=\"formula\" expr=\"V + 1\"/></sequence><sequence name=\"FI\"><gen if=\"N < 3\" type=\"formula\" expr=\"V + 1\"/><gen type=\"text\" value=\"z\"/></sequence><sequence name=\"FP\" parent=\"G.F\"><gen type=\"formula\" expr=\"V + 1\"/></sequence><sequence name=\"R\"><gen type=\"running\" of=\"V\" accumulate=\"sum\"/></sequence><sequence name=\"S\"><gen type=\"stat\" of=\"V\" op=\"sum\"/></sequence><sequence name=\"DO\"><gen type=\"date\" of=\"D\" plus=\"1d\"/></sequence><sequence name=\"C\"><compute><result><add><to_number><field name=\"N\"/></to_number><int v=\"1\"/></add></result></compute></sequence><sequence name=\"CV\"><compute><result><field name=\"V\"/></result></compute></sequence><switch name=\"W\" on=\"G\"><case is=\"F\"><gen type=\"formula\" expr=\"V + 1\"/></case><default><gen type=\"date\" of=\"D\" plus=\"1d\"/></default></switch><switch name=\"W2\" on=\"V\"><case is=\"3\"><data>three</data></case></switch><sequence name=\"ND\"><gen type=\"number\" distribution=\"normal\" mean=\"V\" sd=\"1\"/></sequence><sequence name=\"FE\"><gen type=\"formula\" expr=\"is_empty(V) ? '' : 'ok'\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>"
+    ],
+    "rows": [
+      {
+        "N": "1",
+        "G": "F",
+        "FI": "",
+        "S": "6",
+        "C": "2",
+        "CV": "",
+        "W": "",
+        "ND": "",
+        "FE": ""
+      },
+      {
+        "N": "2",
+        "G": "M",
+        "V": "3",
+        "D": "01/01/2024",
+        "F": "4",
+        "FI": "4",
+        "R": "3",
+        "S": "6",
+        "DO": "01/02/2024",
+        "C": "3",
+        "CV": "3",
+        "W": "01/02/2024",
+        "W2": "three",
+        "ND": "3",
+        "FE": "ok"
+      },
+      {
+        "N": "3",
+        "G": "F",
+        "FI": "z",
+        "S": "6",
+        "C": "4",
+        "CV": "",
+        "W": "",
+        "ND": "",
+        "FE": ""
+      },
+      {
+        "N": "4",
+        "G": "M",
+        "V": "3",
+        "D": "01/01/2024",
+        "F": "4",
+        "FI": "z",
+        "R": "6",
+        "S": "6",
+        "DO": "01/02/2024",
+        "C": "5",
+        "CV": "3",
+        "W": "01/02/2024",
+        "W2": "three",
+        "ND": "3",
+        "FE": "ok"
+      }
+    ]
+  },
   "columnsComeInTheOrderOfDeclaration": {
     "description": "Columns read as a table come in the order the config declares them, whichever engine ran: a compound sequence gives its fields where it stands, and a pool reference its columns. A column with conditions stands before its flag and its constants. Rust gave them all in the order of the alphabet when the run was in memory, and Java a flag before its column.",
     "runs": [

@@ -179,11 +179,19 @@ public final class Convert {
     int day = Integer.parseInt(m.group(3));
     LocalDate date;
     try {
-      date = LocalDate.of(year, month, day);
+      date = LocalDate.of(sinceYearOne(year), month, day);
     } catch (java.time.DateTimeException e) {
       throw new IllegalArgumentException("\"" + text + "\" is not a date (no such calendar day)");
     }
     return (int) date.toEpochDay();
+  }
+
+  /** Dates live in the years 1 to 9999, here as in the date generator: there is no year 0. */
+  private static int sinceYearOne(int year) {
+    if (year == 0) {
+      throw new java.time.DateTimeException("the year 0");
+    }
+    return year;
   }
 
   /** An ISO-8601 instant in milliseconds since the epoch, no zone meaning UTC. */
@@ -204,7 +212,7 @@ public final class Convert {
     try {
       at =
           LocalDateTime.of(
-              part(m, 1), part(m, 2), part(m, 3), part(m, 4), part(m, 5), part(m, 6),
+              sinceYearOne(part(m, 1)), part(m, 2), part(m, 3), part(m, 4), part(m, 5), part(m, 6),
               Integer.parseInt(padRight(fraction, 3).substring(0, 3)) * 1_000_000);
     } catch (java.time.DateTimeException e) {
       throw notATimestamp(text);
@@ -214,10 +222,14 @@ public final class Convert {
     if (zone == null || zone.equals("Z")) {
       return ms;
     }
-    int minutes =
-        Integer.parseInt(zone.substring(1, 3)) * 60
-            + Integer.parseInt(zone.substring(zone.length() - 2));
-    return ms + (zone.startsWith("-") ? minutes : -minutes) * 60_000L;
+    int hours = Integer.parseInt(zone.substring(1, 3));
+    int minutes = Integer.parseInt(zone.substring(zone.length() - 2));
+    // An offset is a time of the clock, so `+99:99` moved the instant by four days.
+    if (hours > 23 || minutes > 59) {
+      throw notATimestamp(text);
+    }
+    int east = hours * 60 + minutes;
+    return ms + (zone.startsWith("-") ? east : -east) * 60_000L;
   }
 
   private static int part(Matcher m, int group) {

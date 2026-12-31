@@ -8,6 +8,8 @@
  * Spec: docs/specs/2026-07-19-typed-output-and-parquet-writer.md §2.
  */
 
+import { plainWhole } from '../lib/plain-number.js';
+
 export const COLUMN_KINDS = [
   'bool',
   'int32',
@@ -158,8 +160,8 @@ export function parseColumnType(raw: string): ColumnType {
   if (parts.length !== 2) {
     throw new Error(`decimal requires (precision,scale), got "${head}"`);
   }
-  const precision = Number((parts[0] ?? '').trim());
-  const scale = Number((parts[1] ?? '').trim());
+  const precision = plainWhole(parts[0] ?? '');
+  const scale = plainWhole(parts[1] ?? '');
   if (!Number.isInteger(precision) || precision < 1 || precision > MAX_DECIMAL_PRECISION) {
     throw new Error(
       `decimal precision must be an integer 1..${String(MAX_DECIMAL_PRECISION)}, got "${parts[0]?.trim() ?? ''}"`,

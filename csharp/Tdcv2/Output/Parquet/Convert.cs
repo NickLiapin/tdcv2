@@ -261,9 +261,16 @@ public static class Convert
             return ms;
         }
 
-        int minutes = (int.Parse(zone[1..3], CultureInfo.InvariantCulture) * 60)
-            + int.Parse(zone[^2..], CultureInfo.InvariantCulture);
-        return ms + ((zone[0] == '-' ? minutes : -minutes) * 60_000L);
+        int hours = int.Parse(zone[1..3], CultureInfo.InvariantCulture);
+        int minutes = int.Parse(zone[^2..], CultureInfo.InvariantCulture);
+        // An offset is a time of the clock, so `+99:99` moved the instant by four days.
+        if (hours > 23 || minutes > 59)
+        {
+            throw NotATimestamp(text);
+        }
+
+        int east = (hours * 60) + minutes;
+        return ms + ((zone[0] == '-' ? east : -east) * 60_000L);
     }
 
     private static ArgumentException NotATimestamp(string text) =>
