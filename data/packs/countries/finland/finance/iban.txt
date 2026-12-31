@@ -1,13 +1,26 @@
 ---
 address: finland.finance.iban
-description: Finnish IBAN — 18 chars: FI + 2 ISO 7064 check digits + a 6-digit bank code + an 8-digit account number. The ISO 7064 check digits are computed; the bank code and account body are structural, not drawn from real issued ranges.
+description: Finnish IBAN — 18 chars: FI + 2 ISO 7064 check digits + a 6-digit bank code + an 8-digit account number. The last digit of the account is a Luhn check over the 14 digits, and it is computed, as the ISO 7064 check digits are; the bank code and account body are structural, not drawn from real issued ranges.
 generator: tdc
 locale: fi
 ---
 <sequence name="bankcode"><gen type="regex" value="[1-8][0-9]{5}"/></sequence>
-<sequence name="account"><gen type="regex" value="[0-9]{8}"/></sequence>
+<sequence name="account"><gen type="regex" value="[0-9]{7}"/></sequence>
 <sequence name="iban"><compute>
-  <let name="bban"><concat><field name="bankcode"/><field name="account"/></concat></let>
+  <!-- Luhn over the 14 digits: with the check digit last, the even places here double. -->
+  <let name="body"><concat><field name="bankcode"/><field name="account"/></concat></let>
+  <let name="sum"><reduce>
+    <over><use name="body"/></over>
+    <init><int v="0"/></init>
+    <do><add><acc/><choose>
+      <when><test><equals><mod><current_index/><int v="2"/></mod><int v="1"/></equals></test><then><current/></then></when>
+      <when><test><greater_than><current/><int v="4"/></greater_than></test>
+        <then><subtract><multiply><current/><int v="2"/></multiply><int v="9"/></subtract></then></when>
+      <otherwise><multiply><current/><int v="2"/></multiply></otherwise>
+    </choose></add></do>
+  </reduce></let>
+  <let name="national"><mod><subtract><int v="10"/><mod><use name="sum"/><int v="10"/></mod></subtract><int v="10"/></mod></let>
+  <let name="bban"><concat><use name="body"/><use name="national"/></concat></let>
   <let name="rearranged"><concat><use name="bban"/><str v="FI"/><str v="00"/></concat></let>
   <let name="digits"><join><each>
     <over><use name="rearranged"/></over>

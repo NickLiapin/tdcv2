@@ -256,6 +256,11 @@ of an object`, on the in-memory engine. It prints what the other four print.
   ([#178](https://github.com/NickLiapin/tdcv2/issues/178)). The Belarusian number has three digits of
   serial, `PB`, `BA` or `BI`, and a computed check digit. The Kyrgyz one writes the date as day, month,
   year.
+- **The national check digits inside an IBAN are computed in twelve more countries**
+  ([#177](https://github.com/NickLiapin/tdcv2/issues/177)): Poland, Finland, Croatia, Albania, Tunisia,
+  Mauritania, Comoros, East Timor, Cape Verde, Angola, Mozambique and São Tomé and Príncipe. The two
+  digits in front were right, but a bank in the country would have refused nine numbers in ten or more.
+  Every country with such a rule has it now.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

@@ -1,12 +1,32 @@
 ---
 address: croatia.finance.iban
-description: Croatian IBAN — 21 chars: HR + 2 ISO 7064 MOD-97 check digits + a 7-digit bank code (vodeći broj banke, VBDI) + a 10-digit account number. The bank codes drawn here are real VBDIs, each confirmed against a published Croatian IBAN. Accounts denominated in euro since 1 January 2023, when Croatia left the kuna; the IBAN itself did not change.
+description: Croatian IBAN — 21 chars: HR + 2 ISO 7064 MOD-97 check digits + a 7-digit bank code (vodeći broj banke, VBDI) + a 10-digit account number, whose last digit is an ISO 7064 MOD 11,10 check over the nine before it. The bank codes drawn here are real VBDIs, each confirmed against a published Croatian IBAN. Accounts denominated in euro since 1 January 2023, when Croatia left the kuna; the IBAN itself did not change.
 generator: tdc
 ---
 <sequence name="bank"><gen type="text" value="2360000,2340009,2402006,2484008,2407000,2390001,2500009,1001005"/></sequence>
-<sequence name="account"><gen type="regex" value="[0-9]{10}"/></sequence>
+<sequence name="account"><gen type="regex" value="[0-9]{9}"/></sequence>
 <sequence name="iban"><compute>
-  <let name="bban"><concat><field name="bank"/><field name="account"/></concat></let>
+  <!-- The last digit of the account: ISO 7064 MOD 11,10, a running product. The bank code ends in one of its own. -->
+  <let name="product">
+    <reduce>
+      <over><field name="account"/></over>
+      <init><int v="10"/></init>
+      <do>
+        <let name="s"><mod><add><current/><acc/></add><int v="10"/></mod></let>
+        <mod>
+          <multiply><int v="2"/>
+            <choose>
+              <when><test><equals><use name="s"/><int v="0"/></equals></test><then><int v="10"/></then></when>
+              <otherwise><use name="s"/></otherwise>
+            </choose>
+          </multiply>
+          <int v="11"/>
+        </mod>
+      </do>
+    </reduce>
+  </let>
+  <let name="national"><mod><subtract><int v="11"/><use name="product"/></subtract><int v="10"/></mod></let>
+  <let name="bban"><concat><field name="bank"/><field name="account"/><use name="national"/></concat></let>
   <let name="rearranged"><concat><use name="bban"/><str v="HR"/><str v="00"/></concat></let>
   <let name="digits"><join><each>
     <over><use name="rearranged"/></over>

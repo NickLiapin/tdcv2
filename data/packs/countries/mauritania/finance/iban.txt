@@ -1,12 +1,21 @@
 ---
 address: mauritania.finance.iban
-description: Mauritanian IBAN — 27 chars: MR + 2 ISO 7064 check digits + 23-digit BBAN (bank, branch, account and key).
+description: Mauritanian IBAN — 27 chars: MR + 2 ISO 7064 check digits + 23-digit BBAN (5-digit bank + 5-digit branch + 11-digit account + a 2-digit key that makes the BBAN divisible by 97).
 generator: tdc
 locale: ar
 ---
-<sequence name="bban"><gen type="regex" value="[0-9]{23}"/></sequence>
+<sequence name="body"><gen type="regex" value="[0-9]{21}"/></sequence>
 <sequence name="iban"><compute>
-  <let name="rearranged"><concat><field name="bban"/><str v="MR"/><str v="00"/></concat></let>
+  <!-- The national key is 97 less the remainder of the digits before it, so it runs from 01 to 97. -->
+  <let name="body00"><concat><field name="body"/><str v="00"/></concat></let>
+  <let name="remN"><reduce>
+    <over><use name="body00"/></over>
+    <init><int v="0"/></init>
+    <do><mod><add><multiply><acc/><int v="10"/></multiply><current/></add><int v="97"/></mod></do>
+  </reduce></let>
+  <let name="key"><pad width="2" fill="0"><subtract><int v="97"/><use name="remN"/></subtract></pad></let>
+  <let name="bban"><concat><field name="body"/><use name="key"/></concat></let>
+  <let name="rearranged"><concat><use name="bban"/><str v="MR"/><str v="00"/></concat></let>
   <let name="digits"><join><each>
     <over><use name="rearranged"/></over>
     <do><encode as="base36"><current/></encode></do>
@@ -17,6 +26,6 @@ locale: ar
     <do><mod><add><multiply><acc/><int v="10"/></multiply><current/></add><int v="97"/></mod></do>
   </reduce></let>
   <let name="check"><pad width="2" fill="0"><subtract><int v="98"/><use name="rem"/></subtract></pad></let>
-  <result><concat><str v="MR"/><use name="check"/><field name="bban"/></concat></result>
+  <result><concat><str v="MR"/><use name="check"/><use name="bban"/></concat></result>
 </compute></sequence>
 <data>${{iban}}</data>
