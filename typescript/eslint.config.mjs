@@ -67,6 +67,25 @@ export default tseslint.config(
     },
   },
   {
+    files: ['**/src/**/*.ts'],
+    ignores: ['**/src/output/write-all.ts'],
+    rules: {
+      // A bare `writeSync` may write part of what it was given and only say so in its result.
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'node:fs',
+              importNames: ['writeSync'],
+              message: 'Use writeAllSync or writeAllStringSync from src/output/write-all.ts.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Build scripts are plain ESM run by node, not part of the type-checked
     // project — the type-aware rules need a tsconfig they are deliberately not
     // in. They still get the core rules, which is the point of linting them.

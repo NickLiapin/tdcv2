@@ -85,6 +85,14 @@ describe('writeAllSync', () => {
     });
     expect(back.toString()).toBe('first second');
   });
+
+  it('writes at the position it is given', () => {
+    const back = roundTrip('at.bin', (fd) => {
+      writeAllSync(fd, Buffer.from('0123456789'));
+      writeAllSync(fd, Buffer.from('abc'), 4);
+    });
+    expect(back.toString()).toBe('0123abc789');
+  });
 });
 
 describe('writeAllStringSync', () => {

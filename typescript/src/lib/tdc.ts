@@ -19,7 +19,6 @@
  * deterministic per (config, seed, now).
  */
 
-import { writeSync } from 'node:fs';
 import type { EngineId } from '../processor/render.js';
 import { writeAtomicallySync } from './atomic-write.js';
 import { dirname, resolve } from 'node:path';
@@ -33,6 +32,7 @@ import { estimateMemoryUsage, memoryWarning } from '../errors/memory-estimate.js
 import type { DocumentContext, OpenCloseElementContext } from '../generated/TDCParser.js';
 import { httpBatchOf } from '../generators/http-column.js';
 import { renderParquetChunks } from '../output/render-parquet.js';
+import { writeAllStringSync, writeAllSync } from '../output/write-all.js';
 import { parse } from '../parser/index.js';
 import {
   contentElements,
@@ -552,7 +552,7 @@ export class TDC {
     // Synchronous file descriptor lets us stream chunks without
     // buffering the full output, while keeping the call itself
     // synchronous (the classic behaviour callers expect). We use the
-    // low-level `writeSync` rather than `createWriteStream` because
+    // synchronous `writeAllStringSync` rather than `createWriteStream` because
     // the latter flushes asynchronously — callers reading the file
     // right after `writeFile()` would race against the flush.
     //
@@ -560,18 +560,18 @@ export class TDC {
     // `atomic-write.ts`): a run that stops partway leaves the previous file
     // exactly as it was, rather than truncated to what came before the error.
     writeAtomicallySync(path, (fd) => {
-      // Batch cards into ~1 MB buffers before writing: one `writeSync` per
+      // Batch cards into ~1 MB buffers before writing: one write per
       // card is one syscall per row (millions of them). Peak memory stays
       // bounded by the batch size, not the output length.
       let buf = '';
       for (const chunk of this.toIterator()) {
         buf += chunk;
         if (buf.length >= WRITE_BATCH_BYTES) {
-          writeSync(fd, buf);
+          writeAllStringSync(fd, buf);
           buf = '';
         }
       }
-      if (buf.length > 0) writeSync(fd, buf);
+      if (buf.length > 0) writeAllStringSync(fd, buf);
     });
   }
 
@@ -830,6 +830,8 @@ function writeParquetAtomicallySync(
   produce: (write: (c: Uint8Array) => void) => void,
 ): void {
   writeAtomicallySync(path, (fd) => {
-    produce((chunk) => void writeSync(fd, chunk));
+    produce((chunk) => {
+      writeAllSync(fd, chunk);
+    });
   });
 }

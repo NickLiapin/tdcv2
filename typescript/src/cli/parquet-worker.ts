@@ -11,10 +11,11 @@
  * would stop matching — which is the property `--jobs` is supposed to preserve.
  */
 
-import { closeSync, openSync, writeSync } from 'node:fs';
+import { closeSync, openSync } from 'node:fs';
 import { parentPort, workerData } from 'node:worker_threads';
 
 import { renderParquetBlocks, ROW_GROUP_ROWS } from '../output/render-parquet.js';
+import { writeAllSync } from '../output/write-all.js';
 import type { ChunkMeta } from '../output/parquet/writer.js';
 import { scanListedPacks, type PackListing } from '../data-pack/load.js';
 import { parseStrict } from '../parser/index.js';
@@ -90,7 +91,7 @@ function run(input: ParquetWorkerInput): ParquetWorkerResult {
       },
       { from: input.startGroup * ROW_GROUP_ROWS, to: input.endGroup * ROW_GROUP_ROWS },
     )) {
-      for (const page of block.pages) writeSync(fd, page);
+      for (const page of block.pages) writeAllSync(fd, page);
       groups.push({
         chunks: block.chunks,
         numRows: block.numRows,

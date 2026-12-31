@@ -33,9 +33,10 @@
  * orders of magnitude inside the limit.
  */
 
-import { closeSync, mkdtempSync, openSync, readSync, rmSync, statSync, writeSync } from 'node:fs';
+import { closeSync, mkdtempSync, openSync, readSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { writeAllSync } from '../output/write-all.js';
 import { cyrb128 } from '../prng/prng.js';
 
 /**
@@ -112,7 +113,7 @@ export class FingerprintWriter {
   }
 
   private flush(): void {
-    if (this.used > 0) writeSync(this.fd, this.buffer, 0, this.used);
+    if (this.used > 0) writeAllSync(this.fd, this.buffer.subarray(0, this.used));
     this.used = 0;
   }
 

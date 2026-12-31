@@ -16,10 +16,11 @@
  * Records must not contain the record separator `\n`.
  */
 
-import { closeSync, openSync, readSync, writeSync } from 'node:fs';
+import { closeSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { makeScratchDir, removeScratchDir } from '../lib/scratch.js';
+import { writeAllStringSync } from '../output/write-all.js';
 
 const DEFAULT_CHUNK = 1_000_000;
 const WRITE_BATCH = 1 << 20;
@@ -159,13 +160,13 @@ export class RunWriter {
     this.buffer += record;
     this.buffer += '\n';
     if (this.buffer.length >= WRITE_BATCH) {
-      writeSync(this.fd, this.buffer);
+      writeAllStringSync(this.fd, this.buffer);
       this.buffer = '';
     }
   }
 
   close(): void {
-    if (this.buffer.length > 0) writeSync(this.fd, this.buffer);
+    if (this.buffer.length > 0) writeAllStringSync(this.fd, this.buffer);
     this.buffer = '';
     closeSync(this.fd);
   }
@@ -179,11 +180,11 @@ function writeRun(records: readonly string[], path: string): void {
       buf += r;
       buf += '\n';
       if (buf.length >= WRITE_BATCH) {
-        writeSync(fd, buf);
+        writeAllStringSync(fd, buf);
         buf = '';
       }
     }
-    if (buf.length > 0) writeSync(fd, buf);
+    if (buf.length > 0) writeAllStringSync(fd, buf);
   } finally {
     closeSync(fd);
   }

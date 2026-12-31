@@ -22,7 +22,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -116,4 +116,78 @@ describe('stdout is a pipe', () => {
     },
     180_000,
   );
+
+  // The library writes through a descriptor it opened itself, `/dev/stdout`, and Node makes the
+  // pipe behind it non-blocking as soon as the program touches `process.stdout`.
+  it.skipIf(process.platform === 'win32')(
+    'delivers every byte of writeFile("/dev/stdout") to a reader that starts late',
+    () => {
+      const app = join(dir, 'app.mjs');
+      const out = join(dir, 'via-library.csv');
+      writeFileSync(
+        app,
+        `import { TDC } from ${JSON.stringify(pathToFileURL(join(pkgRoot, 'dist', 'index.js')).href)};
+process.stdout.write('');
+new TDC({ configFile: process.argv[2], count: 3000 }).writeFile('/dev/stdout');
+`,
+      );
+      const r = spawnSync(
+        'sh',
+        ['-c', `node '${app}' '${join(dir, 'c.tdc')}' | { sleep 1; cat > '${out}'; }`],
+        { stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8' },
+      );
+      expect(r.stderr).toBe('');
+      expect(readFileSync(out, 'utf8').split('\n').filter(Boolean)).toHaveLength(3000);
+    },
+    60_000,
+  );
+});
+
+describe('stderr is a pipe', () => {
+  let dir: string;
+
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), 'tdc-stderr-'));
+    // Every sequence is an error with an excerpt: far more than the 64 KB a pipe holds.
+    const wrong = Array.from(
+      { length: 400 },
+      (_, i) => `<sequence name="S${String(i)}"><gen type="nope" value="1"/></sequence>`,
+    ).join('\n');
+    writeFileSync(
+      join(dir, 'wrong.tdc'),
+      `<tdc><env count="5" seed="1">\n${wrong}\n</env><block><line><data>x</data></line></block></tdc>`,
+    );
+  });
+
+  afterAll(() => {
+    if (dir) rmSync(dir, { recursive: true, force: true });
+  });
+
+  it.each([['check'], ['']])(
+    'delivers a long report whole to a reader that starts late: %s',
+    (command) => {
+      const cfg = join(dir, 'wrong.tdc');
+      const out = join(dir, 'report.txt');
+      const code = join(dir, 'code');
+      spawnSync('sh', [
+        '-c',
+        `{ node '${distMain}' ${command} '${cfg}' 2>&1; echo $? > '${code}'; } | { sleep 1; cat > '${out}'; }`,
+      ]);
+      const report = readFileSync(out, 'utf8');
+      expect(report.length).toBeGreaterThan(65_536);
+      expect(report.trimEnd()).toMatch(/aborted: 400 errors$/);
+      expect(readFileSync(code, 'utf8').trim()).toBe('1');
+    },
+    60_000,
+  );
+
+  it('ends with its own code when the reader of the report leaves early', () => {
+    const cfg = join(dir, 'wrong.tdc');
+    const code = join(dir, 'code');
+    spawnSync('sh', [
+      '-c',
+      `{ node '${distMain}' check '${cfg}' 2>&1; echo $? > '${code}'; } | head -1 > /dev/null`,
+    ]);
+    expect(readFileSync(code, 'utf8').trim()).toBe('1');
+  }, 60_000);
 });

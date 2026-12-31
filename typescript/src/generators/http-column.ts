@@ -17,7 +17,7 @@
  * requested the moment the current one arrives, while its rows are written.
  */
 
-import { closeSync, mkdtempSync, openSync, readSync, rmSync, writeSync } from 'node:fs';
+import { closeSync, mkdtempSync, openSync, readSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -32,6 +32,7 @@ import {
 } from './http.js';
 import { plainNumber } from '../lib/plain-number.js';
 import { hold } from '../lib/scratch.js';
+import { writeAllSync } from '../output/write-all.js';
 
 /** Everything one http generator needs, resolved once per run. */
 export interface HttpColumnSpec {
@@ -74,7 +75,7 @@ export class AnswerFile {
   public write(k: number, values: readonly string[]): void {
     if (this.where.has(k)) return;
     const bytes = Buffer.from(values.join('\n'), 'utf8');
-    writeSync(this.open(), bytes, 0, bytes.length, this.end);
+    writeAllSync(this.open(), bytes, this.end);
     this.where.set(k, { at: this.end, length: bytes.length });
     this.end += bytes.length;
   }

@@ -953,15 +953,32 @@ export function isDirectInvocation(
   }
 }
 
+/**
+ * End the process once everything it has written is out.
+ *
+ * Node writes to a pipe in the background on macOS and Windows, and `process.exit` drops what is
+ * still waiting: a report longer than the pipe holds was cut at 64 KB, its last errors and the
+ * summary with it.
+ */
+function exitWhenWritten(code: number): void {
+  let waiting = 2;
+  const written = (): void => {
+    waiting -= 1;
+    if (waiting === 0) process.exit(code);
+  };
+  process.stdout.write('', written);
+  process.stderr.write('', written);
+}
+
 // Run when invoked directly, not when imported.
 if (isDirectInvocation()) {
   cleanUpWhenStopped();
+  // A reader that left has nobody to be told about it, and the exit code is the run's own.
+  for (const stream of [process.stdout, process.stderr]) stream.on('error', () => undefined);
   main(process.argv.slice(2))
-    .then((code) => {
-      process.exit(code);
-    })
+    .then(exitWhenWritten)
     .catch((err: unknown) => {
       process.stderr.write(`tdcv2: fatal: ${err instanceof Error ? err.message : String(err)}\n`);
-      process.exit(1);
+      exitWhenWritten(1);
     });
 }
