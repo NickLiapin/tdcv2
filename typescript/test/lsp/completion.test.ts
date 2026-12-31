@@ -213,3 +213,58 @@ describe('computeCompletions — single-quoted values', () => {
     expect(labels).not.toContain('y_range');
   });
 });
+
+describe('computeCompletions — a tag is read by the rules of the lexer', () => {
+  const inEnv = '<tdc><env count="1">';
+  const inSequence = `${inEnv}<sequence name="A">`;
+
+  it('a ">" inside a value does not end the tag', () => {
+    expect(labelsAt('<gen value="a>b" |')).toEqual(labelsAt('<gen value="ab" |'));
+    expect(labelsAt('<gen if="A > 1" type="|')).toEqual(labelsAt('<gen if="A" type="|'));
+    expect(labelsAt(`${inSequence}<gen if="A == 'x>y'" type="regex" |`)).toContain('value');
+  });
+
+  it('a "<" inside a value does not start one', () => {
+    expect(labelsAt('<gen if="A < 1" |')).toEqual(labelsAt('<gen if="A" |'));
+    expect(labelsAt('<gen if="A < |')).toEqual([]);
+  });
+
+  it('a tag name may hold "_"', () => {
+    expect(labelsAt(`${inEnv}<before_|`)).toContain('before_block');
+    expect(labelsAt(`${inEnv}<before_block>x</before_block><|`)).toContain('sequence');
+  });
+
+  it('finds the name of a sequence whose other values hold a ">"', () => {
+    const src = `${inEnv}<sequence if="B > 1" name="Q"/><sequence name="Z" parent="|`;
+    expect(labelsAt(src)).toEqual(['Q', 'Z']);
+  });
+
+  it('a value left open ends with its line', () => {
+    const src = `${inEnv}\n<sequence name="A" parent="|\n<sequence name="B"/>`;
+    expect(labelsAt(src)).toEqual(['A', 'B']);
+  });
+
+  it('a comment holds no tags and no names', () => {
+    expect(labelsAt(`${inSequence}<!-- a > b <gen |`)).toEqual([]);
+    expect(labelsAt(`${inSequence}<!-- <gen --><|`)).toEqual(['gen', 'data', 'compute']);
+    expect(labelsAt(`${inEnv}<!-- <sequence name="No"/> --><sequence parent="|`)).toEqual([]);
+  });
+
+  it('a "<" in a raw body is text, and only its closing tag is offered', () => {
+    expect(labelsAt(`${inSequence}<data>x <|`)).toEqual([]);
+    expect(labelsAt(`${inSequence}<data>x</|`)).toEqual(['data']);
+    expect(labelsAt(`${inSequence}<data><b>x</|`)).toEqual(['data']);
+    expect(labelsAt(`${inSequence}<data>a < b</data><|`)).toEqual(['gen', 'data', 'compute']);
+    expect(labelsAt(`${inSequence}<map>a=<b\n</m|`)).toEqual(['map']);
+  });
+
+  it('the names below a body that is still being typed are found', () => {
+    const src = `${inEnv}<sequence name="A" parent="|"><data>x\n</sequence><sequence name="B"/>`;
+    expect(labelsAt(src)).toEqual(['A', 'B']);
+  });
+
+  it('a closing tag offers the element it can close', () => {
+    expect(labelsAt(`${inSequence}<gen type="text" value="a>b"/></|`)).toEqual(['sequence']);
+    expect(labelsAt('</|')).toEqual([]);
+  });
+});

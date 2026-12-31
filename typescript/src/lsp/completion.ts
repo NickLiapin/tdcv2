@@ -1,11 +1,10 @@
 /**
  * The completion brain: (document text, cursor) → autocomplete items.
  *
- * Pure and dependency-free. Cursor context is derived from lightweight text
- * heuristics on the characters before the caret — robust while the document
- * is half-typed and invalid (a full parse would often fail). Dynamic lists
- * that DO need the document (sequence names for `parent=`) come from a
- * simple regex scan, not a parse, for the same robustness.
+ * Pure and dependency-free. Where the caret stands is read off the tags before
+ * it (`tag-scan.ts`), not off a parse: the document is half-typed and invalid,
+ * and a full parse would often fail. The names of sequences for `parent=` come
+ * from the same scan of the whole document.
  *
  * Contexts detected:
  *   - `<` (+ partial)            → tag names
@@ -33,6 +32,7 @@ import {
   KNOWN_TEMPLATE_PATHS,
 } from '../validator/index.js';
 
+import { attributeOf, scanTags, selfClosing, type ScannedTag } from './tag-scan.js';
 import { CompletionItemKind, type CompletionItem, type Position } from './types.js';
 
 /** A pack address plus its human description, for the value list detail. */
@@ -141,32 +141,26 @@ export function computeCompletions(
   position: Position,
   ctx: CompletionContext = {},
 ): CompletionItem[] {
-  const before = sliceBefore(text, position);
-  const lastLt = before.lastIndexOf('<');
-  const lastGt = before.lastIndexOf('>');
-  if (lastLt <= lastGt) return []; // caret is in body text, not inside a tag
+  const { tags, typing } = scanTags(sliceBefore(text, position));
+  if (!typing) return []; // caret is in body text, not inside a tag
 
-  const openTag = before.slice(lastLt); // e.g. '<gen type="te'
-  const quote = openQuote(openTag);
-
-  if (quote !== undefined) {
-    const m = new RegExp(`([A-Za-z_][\\w-]*)\\s*=\\s*${quote}[^${quote}]*$`).exec(openTag);
-    if (!m?.[1]) return [];
-    return valueCompletions(m[1], openTag, text, ctx);
+  if (typing.openQuote !== undefined) {
+    const attr = /([A-Za-z_]\w*)\s*=\s*$/.exec(typing.text.slice(0, typing.openQuote))?.[1];
+    return attr === undefined ? [] : valueCompletions(attr, text, ctx);
   }
 
   // Not inside a value → either the tag name or an attribute name.
-  if (/^<\/?[A-Za-z]*$/.test(openTag)) {
-    return tagsFor(before.slice(0, lastLt)).map((t) => item(t, CompletionItemKind.Keyword));
+  const stack = openTags(tags);
+  if (/^<\/?(?:[A-Za-z_]\w*)?$/.test(typing.text)) {
+    const names = typing.closing ? stack.slice(-1) : tagsFor(stack);
+    return names.map((t) => item(t, CompletionItemKind.Keyword));
   }
-  const tagName = /^<\/?([A-Za-z][\w-]*)/.exec(openTag)?.[1];
-  if (!tagName) return [];
-  if (tagName === 'gen') {
-    return genAttrCompletions(openTag);
-  }
-  const inCompute = openTags(before.slice(0, lastLt)).includes('compute');
+  if (typing.name === 'gen') return genAttrCompletions(typing);
   const computeAttrs: Readonly<Record<string, readonly string[]>> = COMPUTE_ATTRIBUTES;
-  const attrs = (inCompute ? computeAttrs[tagName] : undefined) ?? TAG_ATTRIBUTES[tagName] ?? [];
+  const attrs =
+    (stack.includes('compute') ? computeAttrs[typing.name] : undefined) ??
+    TAG_ATTRIBUTES[typing.name] ??
+    [];
   return attrs.map((a) => item(a, CompletionItemKind.Property));
 }
 
@@ -178,30 +172,23 @@ export function computeCompletions(
  * tag this map does not know filters nothing, and anywhere inside a
  * `<compute>` subtree the offer is the compute sub-language.
  */
-function tagsFor(before: string): readonly string[] {
-  const stack = openTags(before);
+function tagsFor(stack: readonly string[]): readonly string[] {
   if (stack.includes('compute')) return [...COMPUTE_TAGS];
   const parent = stack[stack.length - 1];
   if (parent === undefined) return ['tdc'];
   return CHILDREN.get(parent) ?? TAGS;
 }
 
-/**
- * The stack of elements still open at the end of `text`. A lightweight scan,
- * like everything here: quotes are respected so a `>` inside an attribute
- * value does not end a tag, and raw `<data>`/`<map>` bodies cannot confuse it
- * because completion never fires inside body text (the caret check above).
- */
-function openTags(text: string): string[] {
+/** The elements still open after these tags, outermost first. */
+function openTags(tags: readonly ScannedTag[]): string[] {
   const stack: string[] = [];
-  const tag = /<(\/?)([A-Za-z][\w-]*)((?:"[^"]*"|'[^']*'|[^"'>])*)>/g;
-  for (let m = tag.exec(text); m !== null; m = tag.exec(text)) {
-    const [, close, name, body] = m;
-    if (close === '/') {
-      const at = stack.lastIndexOf(name ?? '');
+  for (const tag of tags) {
+    if (!tag.finished || tag.name === '') continue;
+    if (tag.closing) {
+      const at = stack.lastIndexOf(tag.name);
       if (at >= 0) stack.length = at;
-    } else if (!(body ?? '').trimEnd().endsWith('/')) {
-      stack.push(name ?? '');
+    } else if (!selfClosing(tag)) {
+      stack.push(tag.name);
     }
   }
   return stack;
@@ -213,10 +200,9 @@ function openTags(text: string): string[] {
  * every attribute stays on offer. The ownership map is the validator's own,
  * so the offer and the later check cannot disagree.
  */
-function genAttrCompletions(openTag: string): CompletionItem[] {
+function genAttrCompletions(tag: ScannedTag): CompletionItem[] {
   const all = TAG_ATTRIBUTES['gen'] ?? [];
-  const typeMatch = /\btype\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(openTag);
-  const type = typeMatch?.[1] ?? typeMatch?.[2];
+  const type = attributeOf(tag, 'type');
   const known = type !== undefined && KNOWN_GEN_TYPES.includes(type);
   const attrs = !known
     ? all
@@ -229,7 +215,6 @@ function genAttrCompletions(openTag: string): CompletionItem[] {
 
 function valueCompletions(
   attrName: string,
-  openTag: string,
   text: string,
   ctx: CompletionContext,
 ): CompletionItem[] {
@@ -237,7 +222,7 @@ function valueCompletions(
     case 'type':
       return KNOWN_GEN_TYPES.map((t) => item(t, CompletionItemKind.EnumMember));
     case 'value':
-      return valueAttrCompletions(openTag, ctx);
+      return valueAttrCompletions(ctx);
     case 'parent':
     case 'on': // <switch on="Subject"> — a declared sequence, like parent=
       return sequenceNames(text).map((n) => item(n, CompletionItemKind.Reference));
@@ -253,7 +238,7 @@ function valueCompletions(
  * paths — the common case. (`type="preset"` was retired; identifiers are
  * template paths now.)
  */
-function valueAttrCompletions(_openTag: string, ctx: CompletionContext): CompletionItem[] {
+function valueAttrCompletions(ctx: CompletionContext): CompletionItem[] {
   const packs = (ctx.packAddresses ?? []).map((p) =>
     item(p.address, CompletionItemKind.Value, p.description),
   );
@@ -261,31 +246,12 @@ function valueAttrCompletions(_openTag: string, ctx: CompletionContext): Complet
   return [...packs, ...builtins];
 }
 
-/**
- * The quote a tag's text is still inside at its end, if any. A value opens
- * with `"` or `'` and only the same quote closes it, so `if="A == 'x` is
- * inside the double-quoted value.
- */
-function openQuote(openTag: string): string | undefined {
-  let quote: string | undefined;
-  for (const ch of openTag) {
-    if (quote === undefined) {
-      if (ch === '"' || ch === "'") quote = ch;
-    } else if (ch === quote) {
-      quote = undefined;
-    }
-  }
-  return quote;
-}
-
-/** All `<sequence name="…">` names in the document (regex, parse-free). */
+/** Every declared sequence name, above the caret and below it. */
 function sequenceNames(text: string): string[] {
-  const out: string[] = [];
-  const re = /<sequence\b[^>]*\bname\s*=\s*(["'])([^"'\r\n]+)\1/g;
-  for (let m = re.exec(text); m !== null; m = re.exec(text)) {
-    if (m[2]) out.push(m[2]);
-  }
-  return out;
+  return scanTags(text)
+    .tags.filter((tag) => tag.name === 'sequence' && !tag.closing)
+    .map((tag) => attributeOf(tag, 'name') ?? '')
+    .filter((name) => name !== '');
 }
 
 function item(label: string, kind: CompletionItem['kind'], detail?: string): CompletionItem {

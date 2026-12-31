@@ -366,6 +366,12 @@ of an object`, on the in-memory engine. It prints what the other four print.
   ([#143](https://github.com/NickLiapin/tdcv2/issues/143)). `to_columns()` in Rust gave them in the
   order of the alphabet for a run in memory, and in the order of the config for a streamed one.
   Java put the flag and the constants of a sequence with `if=` branches before the sequence.
+- **Editor completions after a `>` in a value and after a `_`**
+  ([#144](https://github.com/NickLiapin/tdcv2/issues/144)). The language server took the last `>`
+  for the end of a tag, so nothing was offered after `<gen if="A > 1"`, and nothing after
+  `<before_`. It now reads a tag as the engine does: quotes, comments and the raw body of `<data>`
+  and `<map>` hold no tags. After `</` it offers the element that is open, and no longer the tags
+  that could stand inside it.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.
