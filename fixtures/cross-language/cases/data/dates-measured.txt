@@ -1,0 +1,7 @@
+---
+address: common.demo.dates_measured
+generator: tdc
+---
+<sequence name="From"><gen type="date" from="2020-01-01" to="2020-01-02" format="DD"/></sequence>
+<sequence name="Till"><gen type="date" of="From" plus="1..2d" format="DD"/></sequence>
+<data>${{From}}-${{Till}}</data>

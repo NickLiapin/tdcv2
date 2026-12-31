@@ -1,11 +1,12 @@
 //! What a cell was dealt before anything in it was drawn, for a cell that is drawn again.
 //!
 //! Beside the case or the length its row was dealt, a cell may hold a share for each value in it.
-//! Two generators deal one: a weighted choice in an `advanced_regex`, `(?%{70:RU;30:US})-[0-9]`,
-//! and the length groups of a number in a list ([`repeat_shares`](super::repeat_shares)). When a
-//! `<distinct>` or a `<uniq>` finds the text of a cell taken, the digits may be drawn again and the
-//! share may not. So the build of the new cell is told what each of its elements was dealt
-//! ([`Stream::held`]): the branches, or the length group.
+//! Three generators deal one: a weighted choice in an `advanced_regex`, `(?%{70:RU;30:US})-[0-9]`,
+//! the length groups of a number in a list ([`repeat_shares`](super::repeat_shares)), and a pack
+//! whose body keeps a share ([`pack_redraw`]). When a `<distinct>` or a `<uniq>` finds the text of a
+//! cell taken, the digits may be drawn again and the share may not. So the build of the new cell is
+//! told what each of its elements was dealt ([`Stream::held`]): the branches, the length group, or
+//! the place in the body.
 //!
 //! It is worked out when a cell is drawn again and not before: most columns never need it. A length
 //! group follows from the element's number alone; the branches of a pattern do not, since which rows
@@ -14,8 +15,11 @@
 //! The port of the reference's `held-elements.ts`.
 
 use std::cell::RefCell;
+use std::convert::Infallible;
 use std::rc::Rc;
 
+use super::memory::Env;
+use super::pack_redraw::{self, BodyPlace, BodyRedraw};
 use super::per_row::Stream;
 use super::repeat_shares::{ElementWalks, LengthGroups};
 use super::EngineResult;
@@ -33,6 +37,8 @@ pub enum HeldElement {
     Number(Gen),
     /// The way of a pattern along the branches the element was dealt.
     Pattern(Walked),
+    /// The place of the element in a pack that keeps a share.
+    Body(BodyPlace),
 }
 
 /// The elements of one cell.
@@ -44,6 +50,7 @@ impl HeldElement {
         match self {
             Self::Number(gen) => HeldKey::Length(gen.attr_or("length", "").to_string()),
             Self::Pattern(walked) => HeldKey::Branches(walked.path()),
+            Self::Body(place) => HeldKey::Place(place.slot),
         }
     }
 }
@@ -53,6 +60,7 @@ impl HeldElement {
 pub enum HeldKey {
     Length(String),
     Branches(Vec<(usize, usize)>),
+    Place(usize),
 }
 
 /// What a row's cell, or one part of it, was dealt.
@@ -93,7 +101,10 @@ impl Dealt {
 }
 
 /// Does this generator deal a share to its elements?
-pub(super) fn deals_to(gen: &Gen) -> EngineResult<bool> {
+pub(super) fn deals_to(gen: &Gen, env: &Env) -> EngineResult<bool> {
+    if gen.gen_type == "template" {
+        return pack_redraw::lays_out_body(gen, env);
+    }
     if gen.gen_type == "advanced_regex" {
         return Ok(advanced_regex::has_weighted_choice(
             gen.attr_or("value", ""),
@@ -117,6 +128,7 @@ pub struct HeldColumn {
 enum Shares {
     Lengths(LengthGroups),
     Branches(RefCell<Branches>),
+    Body(Rc<BodyRedraw>),
 }
 
 /// A pattern, walked down the column as far as anyone has asked.
@@ -132,10 +144,10 @@ impl HeldColumn {
         gen: &Gen,
         stream: Stream,
         count: usize,
-        regex_max_length: i32,
+        env: &Env,
     ) -> EngineResult<Option<Rc<Self>>> {
         // On one row alone the column was dealt by a draw.
-        if (stream.one_row && count == 1) || !deals_to(gen)? {
+        if (stream.one_row && count == 1) || !deals_to(gen, env)? {
             return Ok(None);
         }
         let (seed, id) = (&stream.seed, &stream.id);
@@ -146,7 +158,13 @@ impl HeldColumn {
             (Some(list), None) => Some(Box::new(repeat::deal(list, seed, id)?)),
         };
         let single = Gen::new(gen.gen_type.clone(), repeat::without(&gen.attrs));
-        let shares = if let Some(groups) = LengthGroups::of(&single, seed, id)? {
+        let regex_max_length = env.config.regex_max_length;
+        let shares = if gen.gen_type == "template" {
+            match BodyRedraw::of(&single, seed, id, env)? {
+                Some(redraw) => Shares::Body(redraw),
+                None => return Ok(None),
+            }
+        } else if let Some(groups) = LengthGroups::of(&single, seed, id)? {
             Shares::Lengths(groups)
         } else if let Some(walks) = ElementWalks::of(&single, regex_max_length, seed, id)? {
             let known = Vec::new();
@@ -162,26 +180,43 @@ impl HeldColumn {
     }
 
     fn at(&self, place: usize) -> Held {
-        match &self.shares {
+        let row_at = |place| Ok::<_, Infallible>(self.stream.row_at(place));
+        match self.in_turn(place, row_at) {
+            Ok(held) => held,
+            Err(never) => match never {},
+        }
+    }
+
+    /// The same, where `row_at` names the row of a place, asked for one place after another.
+    pub(super) fn in_turn<E>(
+        &self,
+        place: usize,
+        mut row_at: impl FnMut(usize) -> Result<usize, E>,
+    ) -> Result<Held, E> {
+        let slots = || self.lengths.as_ref().map(|of| of.at(place as u64));
+        Ok(match &self.shares {
             Shares::Lengths(groups) => {
-                let slots = self.lengths.as_ref().map(|of| of.at(place as u64));
-                let (keep, start) = slots.unwrap_or((1, 0));
+                let (keep, start) = slots().unwrap_or((1, 0));
                 groups.held(start, keep)
+            }
+            Shares::Body(redraw) => {
+                let (keep, start) = slots().unwrap_or((1, place as u64));
+                redraw.held(start, keep)
             }
             Shares::Branches(branches) => {
                 let mut branches = branches.borrow_mut();
                 while branches.known.len() <= place {
-                    let next = self.walked(branches.known.len(), &mut branches.walks);
+                    let at = branches.known.len();
+                    let next = self.walked(at, row_at(at)? as i32, &mut branches.walks);
                     branches.known.push(next);
                 }
                 branches.known[place].clone()
             }
-        }
+        })
     }
 
-    fn walked(&self, place: usize, walks: &mut ElementWalks) -> Held {
+    fn walked(&self, place: usize, row: i32, walks: &mut ElementWalks) -> Held {
         let (seed, id) = (&self.stream.seed, &self.stream.id);
-        let row = self.stream.row_at(place) as i32;
         let mut element = |stream_id: &str| {
             HeldElement::Pattern(walks.first(&mut seekable::generator(seed, stream_id, row)))
         };

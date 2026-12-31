@@ -12,7 +12,11 @@ import { seekableUniforms } from '../prng/seekable.js';
 import type { DataSourceOptions } from '../data-source/index.js';
 import type { PackEntry } from '../data-pack/load.js';
 import { elementFlag } from './build-elements.js';
-import type { JointDecks } from './distinct-shares.js';
+import { type JointDecks, keepingPick, lengthsOfList } from './distinct-shares.js';
+import { resolveColumnValueAt } from './gen-resolve.js';
+import { heldElements } from './held-elements.js';
+import { withGenItems } from './list-items.js';
+import type { ColumnRun } from './pack-redraw.js';
 import { drawDistinct, joinParts, repeatDeal, type RepeatSpec } from './repeat.js';
 import {
   dealtValue,
@@ -218,4 +222,101 @@ export function listedColumn(
     return raws;
   };
   return laidOutRepeat(streamId, gen, repeat, rawsAt, seed, mod);
+}
+
+/** What the elements of each cell were dealt, by row. */
+function heldByRow(
+  gen: GenSpec,
+  domain: Domain,
+  { streamId, seed, locale, now, options }: ColumnRun,
+): Sequence['heldAt'] {
+  const heldOf = heldElements(gen, {
+    packs: options.packs,
+    dataSources: options.dataSources ?? {},
+    regexMaxLength: options.regexMaxLength,
+    locale,
+    now,
+    total: options.total ?? 0,
+    seed,
+    streamId,
+    rowAt: rowsInTurn(domain),
+    lengths: domain.lengths,
+  });
+  return (
+    heldOf &&
+    ((i) => {
+      const r = domain.popIndexAt(i);
+      return r === undefined ? undefined : heldOf(r);
+    })
+  );
+}
+
+/** The rows of a domain by their numbers in it, which are asked for one after another. */
+function rowsInTurn({ full, has }: Domain): (place: number) => number {
+  if (full) return (place) => place;
+  let next = 0;
+  return () => {
+    while (!has(next)) next += 1;
+    return next++;
+  };
+}
+
+/** A pattern with a weighted choice, whose branches are dealt to the rows one after another. */
+export function walkedChoices(
+  gen: GenSpec,
+  domain: Domain,
+  run: ColumnRun,
+): { sequence: Sequence; flag?: { name: string; sequence: Sequence } } {
+  const { streamId, seed, locale, now, options } = run;
+  const heldAt = heldByRow(gen, domain, run);
+  const pickAt = lengthByRow(gen, domain, run);
+  // The first draw along the branches the row was dealt, off the stream the walk itself was drawn on.
+  const drawn = (i: number, flags?: string[]): string | undefined => {
+    const held = heldAt?.(i);
+    if (!held) return undefined;
+    const dealt = keepingPick(gen, pickAt?.(i), held);
+    return resolveColumnValueAt(dealt, i, seed, streamId, locale, now, options, flags);
+  };
+  const cells = withGenItems(
+    gen,
+    lazy(streamId, (i) => drawn(i)),
+  );
+  const sequence = { ...cells, heldAt, pickAt };
+  const name = (gen.attrs['anomaly_flag'] ?? '').trim();
+  if (name === '') return { sequence };
+  const flag = lazy(`${streamId}#flag`, (i) => {
+    const flags: string[] = [];
+    return drawn(i, flags) === undefined ? undefined : flags[0];
+  });
+  return { sequence, flag: { name, sequence: flag } };
+}
+
+/** A column that repeats, with the elements of each cell and what its row was dealt. */
+export function withListLengths(
+  gen: GenSpec,
+  domain: Domain,
+  run: ColumnRun,
+  sequence: Sequence,
+): Sequence {
+  return {
+    ...withGenItems(gen, sequence),
+    heldAt: heldByRow(gen, domain, run),
+    pickAt: lengthByRow(gen, domain, run) ?? sequence.pickAt,
+  };
+}
+
+/** Which of the lengths its cells may have each row of a list was dealt; `undefined` for one length. */
+function lengthByRow(
+  gen: GenSpec,
+  domain: Domain,
+  { seed, streamId }: ColumnRun,
+): ((i: number) => number | undefined) | undefined {
+  const repeat = lengthsOfList(gen);
+  if (!repeat) return undefined;
+  let deal = domain.lengths;
+  return (i) => {
+    const r = domain.popIndexAt(i);
+    deal ??= repeatDeal(repeat, seed, streamId);
+    return r === undefined ? undefined : deal.keepAt(r) - repeat.min;
+  };
 }

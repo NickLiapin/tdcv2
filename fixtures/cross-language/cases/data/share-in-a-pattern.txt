@@ -1,0 +1,6 @@
+---
+address: common.demo.share_in_a_pattern
+generator: tdc
+---
+<sequence name="Code"><gen type="advanced_regex" value="(?%{70:A;20:B;10:C})[0-3]"/></sequence>
+<data>${{Code}}</data>

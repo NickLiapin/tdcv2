@@ -7,7 +7,7 @@ guess about what the reference does.
 
 from __future__ import annotations
 
-from collections.abc import Hashable, Sequence
+from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -41,6 +41,15 @@ class ElementWalk(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
+class DrawnText:
+    """A text drawn for one cell, and the date it was printed from."""
+
+    value: str
+    #: Its milliseconds, or ``None`` when it was printed from no date.
+    instant: int | None
+
+
+@dataclass(frozen=True, slots=True)
 class HeldElement:
     """What one element of a cell was dealt by a share of its generator."""
 
@@ -50,6 +59,10 @@ class HeldElement:
     gen: Gen | None = None
     #: The way of a pattern along the branches the element was dealt.
     walk: ElementWalk | None = None
+    #: The cell of a pack that keeps a share, drawn again on the stream given with the share in
+    #: place; ``None`` when the pack turns down whatever the share allows
+    #: (``engine/pack_redraw.py``).
+    body: Callable[[str], DrawnText | None] | None = None
 
 
 @dataclass(frozen=True, slots=True)

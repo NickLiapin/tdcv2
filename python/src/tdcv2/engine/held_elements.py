@@ -1,10 +1,11 @@
 """What the elements of a cell were dealt, for a cell that is drawn again.
 
-Two generators deal a share to each value they draw: a weighted choice in an ``advanced_regex``,
-``(?%{70:RU;30:US})-[0-9]``, and the length groups of a number in a list (``repeat_shares.py``).
-When a ``<distinct>`` or a ``<uniq>`` finds the text of a cell taken, the digits may be drawn again
-and the share may not. So the generator that draws the cell again is told what each of its elements
-was dealt (``Gen.held``): the branches, or the length group.
+Three generators deal a share to each value they draw: a weighted choice in an ``advanced_regex``,
+``(?%{70:RU;30:US})-[0-9]``, the length groups of a number in a list (``repeat_shares.py``), and a
+pack whose body keeps a share (``pack_redraw.py``). When a ``<distinct>`` or a ``<uniq>`` finds the
+text of a cell taken, the digits may be drawn again and the share may not. So the generator that
+draws the cell again is told what each of its elements was dealt (``Gen.held``): the branches, the
+length group, or the place in the body.
 
 It is worked out when a cell is drawn again and not before: most columns never need it. A length
 group follows from the element's number alone; the branches of a pattern do not, since which rows
@@ -17,12 +18,17 @@ from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass
+from functools import partial
+from typing import TYPE_CHECKING
 
 from ..generators import advanced_regex, number
 from ..generators import repeat as repeat_gen
 from ..model.config import Gen, HeldElement
 from ..prng import seekable
-from . import repeat_shares
+from . import pack_redraw, repeat_shares
+
+if TYPE_CHECKING:
+    from .memory import _Run
 
 #: What the elements of the cell at a place, or on a row, were dealt.
 HeldAt = Callable[[int], "Sequence[HeldElement] | None"]
@@ -32,16 +38,17 @@ HeldAt = Callable[[int], "Sequence[HeldElement] | None"]
 class HeldColumn:
     """The column whose cells are drawn again."""
 
-    seed: str
+    run: _Run
     stream_id: str
-    regex_max_length: int
     #: The row at a place of the column: its places are numbered as its decks number them.
     row_at: Callable[[int], int]
     lengths: repeat_gen.Lengths | None = None
 
 
-def deals_to_elements(gen: Gen) -> bool:
+def deals_to_elements(gen: Gen, run: _Run) -> bool:
     """Does this generator deal a share to its elements?"""
+    if gen.type == "template":
+        return pack_redraw.lays_out_body(gen, run)
     if gen.type == "advanced_regex":
         return advanced_regex.has_weighted_choice(gen.attrs.get("value", ""))
     if gen.type != "number" or repeat_gen.parse(gen.attrs) is None:
@@ -51,14 +58,27 @@ def deals_to_elements(gen: Gen) -> bool:
 
 def held_elements(gen: Gen, column: HeldColumn) -> HeldAt | None:
     """What the elements of the cell at a place were dealt; ``None`` for any other generator."""
-    if not deals_to_elements(gen):
+    if not deals_to_elements(gen, column.run):
         return None
-    seed, stream_id = column.seed, column.stream_id
+    config, stream_id = column.run.config, column.stream_id
+    seed = config.seed
     repeat = repeat_gen.parse(gen.attrs)
     single = gen if repeat is None else Gen(gen.type, repeat_gen.without(gen.attrs))
     deal: repeat_gen.Lengths | None = None
     if repeat is not None:
         deal = column.lengths or repeat_gen.RepeatDeal(repeat, seed, stream_id)
+    if gen.type == "template":
+        redraw = pack_redraw.redraws_of_body(single, column.run, stream_id)
+        if redraw is None:
+            return None
+
+        def slots(place: int) -> Sequence[HeldElement]:
+            keep, start = (1, place) if deal is None else deal.at(place)
+            return [
+                HeldElement(slot, body=partial(redraw, slot)) for slot in range(start, start + keep)
+            ]
+
+        return slots
     group_at = repeat_shares.length_group_at(single, seed, stream_id)
     if group_at is not None:
 
@@ -68,7 +88,7 @@ def held_elements(gen: Gen, column: HeldColumn) -> HeldAt | None:
             return [HeldElement(gen.attrs.get("length"), gen=gen) for gen in made]
 
         return groups
-    walks = repeat_shares.element_walks(single, column.regex_max_length, seed, stream_id)
+    walks = repeat_shares.element_walks(single, config.regex_max_length, seed, stream_id)
     if walks is None:
         return None
     known: list[list[HeldElement]] = []

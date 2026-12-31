@@ -1,3 +1,4 @@
+using System.Globalization;
 using Tdcv2.Generators;
 using Tdcv2.Model;
 using Tdcv2.Prng;
@@ -7,12 +8,13 @@ namespace Tdcv2.Engine;
 /// <summary>What the elements of a cell were dealt, for a cell that is drawn again.</summary>
 /// <remarks>
 /// <para>
-/// Two generators deal a share to each value they draw: a weighted choice in an
-/// <c>advanced_regex</c>, <c>(?%{70:RU;30:US})-[0-9]</c>, and the length groups of a number in a list
-/// (<see cref="RepeatShares"/>). When a <c>&lt;distinct&gt;</c> or a <c>&lt;uniq&gt;</c> finds the
-/// text of a cell taken, the digits may be drawn again and the share may not. So the generator that
-/// draws the cell again is told what each of its elements was dealt (<see cref="Gen.Held"/>): the
-/// branches, or the length group.
+/// Three generators deal a share to each value they draw: a weighted choice in an
+/// <c>advanced_regex</c>, <c>(?%{70:RU;30:US})-[0-9]</c>, the length groups of a number in a list
+/// (<see cref="RepeatShares"/>), and a pack whose body keeps a share (<see cref="PackRedraw"/>). When
+/// a <c>&lt;distinct&gt;</c> or a <c>&lt;uniq&gt;</c> finds the text of a cell taken, the digits may be
+/// drawn again and the share may not. So the generator that draws the cell again is told what each of
+/// its elements was dealt (<see cref="Gen.Held"/>): the branches, the length group, or the place in
+/// the body.
 /// </para>
 /// <para>
 /// It is worked out when a cell is drawn again and not before: most columns never need it. A length
@@ -24,8 +26,9 @@ namespace Tdcv2.Engine;
 internal static class HeldElements
 {
     /// <summary>Does this generator deal a share to its elements?</summary>
-    internal static bool DealsTo(Gen gen) =>
-        gen.Type == "advanced_regex"
+    internal static bool DealsTo(Gen gen, MemoryEngine.Ctx ctx) =>
+        gen.Type == "template" ? PackRedraw.LaysOutBody(gen, ctx)
+        : gen.Type == "advanced_regex"
             ? AdvancedRegexGen.HasWeightedChoice(gen.Attr("value") ?? "")
             : gen.Type == "number"
                 && Repeat.Parse(gen.Attrs) is not null
@@ -39,11 +42,15 @@ internal static class HeldElements
     /// The column: its places are numbered as its decks number them, and it holds the lengths of a
     /// list when something wider dealt them.
     /// </param>
-    /// <param name="regexMaxLength">The document's own limit on a pattern.</param>
+    /// <param name="ctx">The build of the column.</param>
+    /// <param name="rowAt">
+    /// The row of the run at a place, asked for one place after another; the rows of
+    /// <paramref name="stream"/> when null.
+    /// </param>
     internal static Func<int, IReadOnlyList<HeldElement>>? Of(
-        Gen gen, PerRow.Stream stream, int regexMaxLength)
+        Gen gen, PerRow.Stream stream, MemoryEngine.Ctx ctx, Func<int, int>? rowAt = null)
     {
-        if (!DealsTo(gen))
+        if (!DealsTo(gen, ctx))
         {
             return null;
         }
@@ -53,6 +60,29 @@ internal static class HeldElements
         Repeat.ILengths? deal = repeat is { } list
             ? stream.Lengths ?? Repeat.DealOf(list, stream.Seed, stream.Id)
             : null;
+        if (gen.Type == "template")
+        {
+            if (PackRedraw.RedrawsOfBody(single, stream.Seed, stream.Id, ctx) is not { } redraw)
+            {
+                return null;
+            }
+
+            return place =>
+            {
+                (int keep, long start) = deal?.At(place) ?? (1, place);
+                var held = new HeldElement[keep];
+                for (int k = 0; k < keep; k++)
+                {
+                    int slot = checked((int)(start + k));
+                    held[k] = new HeldElement(
+                        null, null, slot.ToString(CultureInfo.InvariantCulture),
+                        id => redraw(slot, id));
+                }
+
+                return held;
+            };
+        }
+
         if (RepeatShares.LengthGroupAt(single, stream.Seed, stream.Id) is { } groupAt)
         {
             return place =>
@@ -69,7 +99,7 @@ internal static class HeldElements
             };
         }
 
-        if (RepeatShares.ElementWalks(single, regexMaxLength, stream.Seed, stream.Id)
+        if (RepeatShares.ElementWalks(single, ctx.RegexMax, stream.Seed, stream.Id)
             is not { } walks)
         {
             return null;
@@ -82,7 +112,7 @@ internal static class HeldElements
             {
                 while (known.Count <= place)
                 {
-                    int row = stream.RowAt(known.Count);
+                    int row = (rowAt ?? stream.RowAt)(known.Count);
                     var held = new HeldElement[deal?.KeepAt(known.Count) ?? 1];
                     for (int k = 0; k < held.Length; k++)
                     {

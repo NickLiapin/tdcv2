@@ -69,6 +69,8 @@ def build_draws(
                 drawn = single if group_at is None else group_at(start + k)
             if walk is not None:
                 drawn = replace(drawn, held=[HeldElement(None, walk=walk)])
+            elif held is not None and held.body is not None:
+                drawn = replace(drawn, held=[held])
 
             # A drawn generator has no pool to draw down, so `distinct` is rejection
             # sampling on fresh sub-streams — the same ids the reference uses, so the two

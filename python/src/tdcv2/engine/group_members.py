@@ -12,7 +12,6 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from ..generators.date_offset import Instant
-from ..lib.text import trim
 from ..model.config import Gen, HeldElement, SequenceSpec
 from ..sequence import instants, list_items
 from ..sequence.composed import is_scalar_spec
@@ -29,7 +28,7 @@ from ..sequence.distinct_repair import (
 )
 from ..sequence.settled_cells import Drawn
 from ..sequence.uniq_redraw import UniqCells
-from . import dealt_parts, distinct_shares, memory
+from . import dealt_parts, distinct_shares, memory, pack_redraw
 from .held_elements import HeldAt, held_key
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -106,7 +105,7 @@ def _member(
 ) -> GroupMember:
     firmness = distinct_shares.firmness_of(spec, read, drawing.run)
     firmness_in = _firmness_by_gen(drawing.run)
-    dealt_at = drawing.dealt_of(name) if dealt_parts.tells_parts(spec) else None
+    dealt_at = drawing.dealt_of(name) if dealt_parts.tells_parts(spec, drawing.run) else None
 
     def subject_on(row: int) -> Callable[[str], str]:
         def subject(other: str) -> str:
@@ -252,20 +251,16 @@ def record_field(
         lambda k: KEEP_NOTHING if pick_at(k) is None and held_at is None else KEEP_PICK,
         lambda k: (pick_at(k), held_key(held(k))),
         redraw,
-        _has_flag(gen),
+        pack_redraw.has_flag(gen),
     )
-
-
-def _has_flag(gen: Gen) -> bool:
-    """A cell with a flag column beside it stays: the flag says whether THIS draw was an
-    anomaly."""
-    return bool(trim(gen.attrs.get("anomaly_flag") or ""))
 
 
 def uniq_cells(members: Sequence[GroupMember], rows: Sequence[int] | None = None) -> UniqCells:
     """The cells of a ``<uniq>`` group; ``rows`` names the row of each place, which is the row
     itself when it is left out."""
-    flagged = [any(_has_flag(gen) for gen in cell_gens(member.spec)) for member in members]
+    flagged = [
+        any(pack_redraw.has_flag(gen) for gen in cell_gens(member.spec)) for member in members
+    ]
 
     def row_of(k: int) -> int:
         return k if rows is None else rows[k]

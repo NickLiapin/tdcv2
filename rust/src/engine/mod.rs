@@ -32,6 +32,7 @@ pub mod if_branch_key;
 pub mod memory;
 mod no_rows;
 mod pack_generator;
+pub(crate) mod pack_redraw;
 mod pack_valid;
 pub mod per_row;
 mod pool_picks;

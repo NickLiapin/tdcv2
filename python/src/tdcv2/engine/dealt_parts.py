@@ -18,12 +18,16 @@ from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Iterator, Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from ..model.config import Case, CasePart, Gen, HeldElement, SequenceSpec
 from ..sequence.cell_notes import DealtPart
 from ..sequence.list_items import is_sole_part
 from . import distinct_shares, held_elements
 from .switch_branches import branch_bodies, branch_of
+
+if TYPE_CHECKING:
+    from .memory import _Run
 
 #: What each part of a row's cell was dealt; ``None`` on a row that has no cell.
 DealtAt = Callable[[int], "Sequence[DealtPart] | None"]
@@ -73,24 +77,24 @@ class CellParts:
         return tuple(self.cases), tuple(of_part(part) for part in self.parts)
 
 
-def tells_parts(spec: SequenceSpec) -> bool:
+def tells_parts(spec: SequenceSpec, run: _Run) -> bool:
     """Does a cell of this member have parts to tell apart?"""
     bodies: list[Case] = []
     if spec.mix is not None:
         bodies = list(spec.mix.cases)
     elif spec.switch_spec is not None:
         bodies = [body for _, body in branch_bodies(spec.switch_spec)]
-    return any(_body_tells_parts(body) for body in bodies)
+    return any(_body_tells_parts(body, run) for body in bodies)
 
 
-def _body_tells_parts(body: Case) -> bool:
+def _body_tells_parts(body: Case, run: _Run) -> bool:
     drawn = [part for part in body.parts if part.text is None]
     if len(drawn) != 1:
         return len(drawn) > 1
     gen = drawn[0].gen
     if gen is None or distinct_shares.pick_deck_of_gen(gen, "") is not None:
         return True
-    return held_elements.deals_to_elements(gen)
+    return held_elements.deals_to_elements(gen, run)
 
 
 def parts_of_cell(

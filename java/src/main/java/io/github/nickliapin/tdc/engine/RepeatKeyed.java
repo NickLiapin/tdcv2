@@ -94,7 +94,11 @@ final class RepeatKeyed {
         Config.Gen drawn;
         Config.ElementWalk walk;
         if (dealt != null) {
-          drawn = dealt.gen() == null ? single : dealt.gen();
+          Config.Gen own = dealt.gen() == null ? single : dealt.gen();
+          drawn =
+              dealt.body() == null
+                  ? own
+                  : new Config.Gen(own.type(), own.attrs(), List.of(dealt));
           walk = dealt.walk();
         } else {
           drawn = groupAt == null ? single : groupAt.apply(slots.start() + k);

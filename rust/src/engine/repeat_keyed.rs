@@ -14,6 +14,7 @@
 use std::sync::Arc;
 
 use super::held_elements::HeldElement;
+use super::pack_redraw::BodyPlace;
 use super::per_row::{Draws, Stream};
 use super::repeat_shares::{ElementWalks, LengthGroups};
 use super::EngineResult;
@@ -33,6 +34,8 @@ pub struct Element<'a> {
     /// The element already written from the same draws: a pattern whose branches are dealt over the
     /// elements.
     pub written: Option<String>,
+    /// Where the element stands in a pack that keeps a share, when its cell is drawn again.
+    pub place: Option<&'a BodyPlace>,
 }
 
 /// A repeating column of DRAWN values.
@@ -81,7 +84,7 @@ pub fn build_draws(
                 let mut prng = seekable::generator(&draws.seed, &stream_id, row as i32);
                 let written = match dealt {
                     Some(HeldElement::Pattern(walked)) => Some(walked.again(&mut prng)),
-                    Some(HeldElement::Number(_)) => None,
+                    Some(HeldElement::Number(_) | HeldElement::Body(_)) => None,
                     None => walks.as_mut().map(|w| w.write(&mut first, &mut prng)),
                 };
                 let element = Element {
@@ -89,6 +92,10 @@ pub fn build_draws(
                     stream_id: &stream_id,
                     gen: drawn,
                     written,
+                    place: match dealt {
+                        Some(HeldElement::Body(place)) => Some(place),
+                        _ => None,
+                    },
                 };
                 flag = [false];
                 one_element(element, &mut prng, &mut flag)

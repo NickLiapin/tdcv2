@@ -21,12 +21,13 @@ import { seekableGen, seekableUniforms } from '../prng/seekable.js';
 import { buildGenValues } from './build.js';
 import { elementFlag, elementModifier } from './build-elements.js';
 import type { SequenceBuildContext } from './context.js';
+import { laysOutBody } from './pack-redraw.js';
 import { absoluteRow, layoutDraws } from './per-row.js';
 import { walkedElements } from './sequential.js';
 import { redrawUntilFresh } from './repeat-distinct.js';
 import { elementWalks, lengthGroupAt } from './repeat-shares.js';
 import { drawDistinct, joinParts, repeatDeal, type RepeatSpec } from './repeat.js';
-import { packKeepsShare, withoutModifiers } from './stream-weighted.js';
+import { withoutModifiers } from './stream-weighted.js';
 import type { GenSpec } from './types.js';
 
 /** The same gen with `repeat` removed, so the per-element build cannot re-apply it. */
@@ -65,7 +66,11 @@ export function buildKeyedRepeatDraws(
       const held = gen.held?.[k];
       const walk = held?.walk ?? walks?.();
       const own = held?.gen ?? (groupAt ? groupAt(start + k) : single);
-      const drawn = walk ? { ...own, held: [{ walk, key: '' }] } : own;
+      const drawn = walk
+        ? { ...own, held: [{ walk, key: '' }] }
+        : held
+          ? { ...own, held: [held] }
+          : own;
       const flags: string[] | undefined = flagTextOut ? [] : undefined;
       // A drawn generator has no pool to draw down, so `distinct` is rejection
       // sampling on fresh sub-streams — the shared helper, so this engine and
@@ -231,7 +236,8 @@ export function buildKeyedRepeatBody(
   streamId: string,
   flagTextOut?: string[],
 ): string[] | undefined {
-  if (spec.distinct || !packKeepsShare(gen, ctx.packs, locale)) return undefined;
+  // A cell drawn again keeps the slots its elements were dealt; see `heldElements`.
+  if (gen.held || !laysOutBody(gen, ctx.packs, locale)) return undefined;
   const deal = ctx.lengths ?? repeatDeal(spec, seed, streamId);
   const last = count > 0 ? deal.at(count - 1) : { keep: 0, start: 0 };
   // The column's own build over the slots, not a row's: the body lays its shares out over them.

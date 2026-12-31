@@ -15,12 +15,12 @@ import java.util.function.Supplier;
 /**
  * What the elements of a cell were dealt, for a cell that is drawn again.
  *
- * <p>Two generators deal a share to each value they draw: a weighted choice in an {@code
- * advanced_regex}, {@code (?%{70:RU;30:US})-[0-9]}, and the length groups of a number in a list
- * ({@link RepeatShares}). When a {@code <distinct>} or a {@code <uniq>} finds the text of a cell
+ * <p>Three generators deal a share to each value they draw: a weighted choice in an {@code
+ * advanced_regex}, {@code (?%{70:RU;30:US})-[0-9]}, the length groups of a number in a list
+ * ({@link RepeatShares}), and a pack whose body keeps a share ({@link PackRedraw}). When a {@code <distinct>} or a {@code <uniq>} finds the text of a cell
  * taken, the digits may be drawn again and the share may not. So the generator that draws the cell
- * again is told what each of its elements was dealt ({@link Config.Gen#held}): the branches, or the
- * length group.
+ * again is told what each of its elements was dealt ({@link Config.Gen#held}): the branches, the
+ * length group, or the place in the body.
  *
  * <p>It is worked out when a cell is drawn again and not before: most columns never need it. A
  * length group follows from the element's number alone; the branches of a pattern do not, since
@@ -40,12 +40,15 @@ final class HeldElements {
   record Column(
       String seed,
       String streamId,
-      int regexMaxLength,
+      PackGenerator.Run run,
       IntUnaryOperator rowAt,
       Repeat.Deal lengths) {}
 
   /** Does this generator deal a share to its elements? */
-  static boolean dealsTo(Config.Gen gen) {
+  static boolean dealsTo(Config.Gen gen, DistinctShares.Lists known) {
+    if ("template".equals(gen.type())) {
+      return PackRedraw.laysOutBody(gen, known);
+    }
     if ("advanced_regex".equals(gen.type())) {
       return AdvancedRegexGen.hasWeightedChoice(gen.attr("value", ""));
     }
@@ -58,7 +61,8 @@ final class HeldElements {
 
   /** What the elements of the cell at a place were dealt; null for any other generator. */
   static IntFunction<List<Config.HeldElement>> of(Config.Gen gen, Column column) {
-    if (!dealsTo(gen)) {
+    PackGenerator.Run run = column.run();
+    if (!dealsTo(gen, new DistinctShares.Lists(run.packs(), run.config(), run.baseDir()))) {
       return null;
     }
     String seed = column.seed();
@@ -70,6 +74,23 @@ final class HeldElements {
         repeat == null || column.lengths() != null
             ? column.lengths()
             : Repeat.deal(repeat, seed, streamId);
+    if ("template".equals(gen.type())) {
+      PackRedraw.Redraw redraw = PackRedraw.redrawsOfBody(single, seed, streamId, run);
+      if (redraw == null) {
+        return null;
+      }
+      return place -> {
+        Repeat.Slots slots = deal == null ? new Repeat.Slots(1, place) : deal.at(place);
+        List<Config.HeldElement> held = new ArrayList<>(slots.keep());
+        for (int k = 0; k < slots.keep(); k++) {
+          int slot = Math.toIntExact(slots.start() + k);
+          held.add(
+              new Config.HeldElement(
+                  null, null, stream -> redraw.at(slot, stream), String.valueOf(slot)));
+        }
+        return held;
+      };
+    }
     LongFunction<Config.Gen> groupAt = RepeatShares.lengthGroupAt(single, seed, streamId);
     if (groupAt != null) {
       return place -> {
@@ -77,13 +98,13 @@ final class HeldElements {
         List<Config.HeldElement> held = new ArrayList<>(slots.keep());
         for (int k = 0; k < slots.keep(); k++) {
           Config.Gen group = groupAt.apply(slots.start() + k);
-          held.add(new Config.HeldElement(group, null, group.attr("length", "")));
+          held.add(new Config.HeldElement(group, null, null, group.attr("length", "")));
         }
         return held;
       };
     }
     Supplier<Config.ElementWalk> walks =
-        RepeatShares.elementWalks(single, column.regexMaxLength(), seed, streamId);
+        RepeatShares.elementWalks(single, run.config().regexMaxLength(), seed, streamId);
     if (walks == null) {
       return null;
     }
@@ -98,7 +119,7 @@ final class HeldElements {
             Config.ElementWalk walk = walks.get();
             String stream = repeat == null ? streamId : streamId + "#e" + k;
             walk.draw(Seekable.generator(seed, stream, row));
-            held.add(new Config.HeldElement(null, walk, walk.path()));
+            held.add(new Config.HeldElement(null, walk, null, walk.path()));
           }
           known.add(held);
         }

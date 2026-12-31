@@ -96,16 +96,16 @@ final class DealtParts {
   }
 
   /** Does a cell of this member have parts to tell apart? */
-  static boolean tellsParts(Config.SequenceSpec spec) {
+  static boolean tellsParts(Config.SequenceSpec spec, DistinctShares.Lists known) {
     if (spec.isMix()) {
-      return spec.mix().cases().stream().anyMatch(DealtParts::bodyTellsParts);
+      return spec.mix().cases().stream().anyMatch(body -> bodyTellsParts(body, known));
     }
     return spec.isSwitch()
         && new SwitchBranches(spec.switchSpec())
-            .all().stream().anyMatch(branch -> bodyTellsParts(branch.body()));
+            .all().stream().anyMatch(branch -> bodyTellsParts(branch.body(), known));
   }
 
-  private static boolean bodyTellsParts(Config.Case body) {
+  private static boolean bodyTellsParts(Config.Case body, DistinctShares.Lists known) {
     List<Config.CasePart> drawn = body.parts().stream().filter(part -> part.text() == null).toList();
     if (drawn.size() != 1) {
       return drawn.size() > 1;
@@ -113,7 +113,7 @@ final class DealtParts {
     Config.Gen gen = drawn.get(0).gen();
     return gen == null
         || DistinctShares.pickDeckOf(gen, "") != null
-        || HeldElements.dealsTo(gen);
+        || HeldElements.dealsTo(gen, known);
   }
 
   /** The parts of the cell a row was {@code dealt}; {@code subject} reads a column of that row. */

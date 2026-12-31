@@ -963,8 +963,9 @@ public final class MemoryEngine {
     Set<String> grouped = new HashSet<>();
     config.envDistinctGroups().forEach(grouped::addAll);
     config.envUniqGroups().forEach(grouped::addAll);
+    DistinctShares.Lists known = new DistinctShares.Lists(packs, config, baseDir);
     for (Config.SequenceSpec spec : config.sequences()) {
-      if (grouped.contains(spec.name()) && DealtParts.tellsParts(spec)) {
+      if (grouped.contains(spec.name()) && DealtParts.tellsParts(spec, known)) {
         columns.dealt.put(spec.name(), new HashMap<>());
       }
     }
@@ -1668,7 +1669,7 @@ public final class MemoryEngine {
                   ? null
                   : DistinctShares.heldInColumn(
                       own.gen(), keys.stream(own.streamId(), rows), rows.size(),
-                      config.regexMaxLength());
+                      new PackGenerator.Run(config, packs, nowMillis, baseDir));
           return new DistinctShares.DealtRows(
               row -> pickOf.apply(places[row]),
               heldOf == null ? null : row -> heldOf.apply(places[row]));
@@ -2274,7 +2275,8 @@ public final class MemoryEngine {
         new DistinctShares.DealtRows(
             DistinctShares.picksOf(DistinctShares.pickDeckOf(gen, id), count, run.keys()),
             DistinctShares.heldInColumn(
-                gen, run.keys().stream(id, run.rows()), count, run.config().regexMaxLength()));
+                gen, run.keys().stream(id, run.rows()), count,
+                new PackGenerator.Run(run.config(), run.packs(), run.nowMillis(), run.baseDir())));
     DistinctShares.Lists lists =
         new DistinctShares.Lists(run.packs(), run.config(), run.baseDir());
     return new GroupMembers.RecordField(
@@ -2556,7 +2558,9 @@ public final class MemoryEngine {
                 dates, columns);
         if (ofPart != null) {
           ofPart.made(part.gen(), dates);
-          noteDealt(ofPart, part.gen(), values, sub, config.regexMaxLength());
+          noteDealt(
+              ofPart, part.gen(), values, sub,
+              new PackGenerator.Run(config, packs, nowMillis, baseDir));
         }
       } else if (part.mix() != null) {
         values =
@@ -2586,7 +2590,7 @@ public final class MemoryEngine {
       Config.Gen gen,
       List<String> values,
       PerRow.Stream stream,
-      int regexMaxLength) {
+      PackGenerator.Run run) {
     if (notes.dealt() == null) {
       return;
     }
@@ -2594,7 +2598,7 @@ public final class MemoryEngine {
         DistinctShares.picksOf(
             DistinctShares.pickDeckOf(gen, stream.id()), values.size(), stream.keys());
     java.util.function.IntFunction<List<Config.HeldElement>> heldAt =
-        DistinctShares.heldInColumn(gen, stream, values.size(), regexMaxLength);
+        DistinctShares.heldInColumn(gen, stream, values.size(), run);
     for (int i = 0; i < values.size(); i++) {
       int at = i;
       notes
@@ -2958,11 +2962,14 @@ public final class MemoryEngine {
           repeat, deal, listed.values(), listed.weights(), count, stream, draws.seed(),
           draws.id(), modify, flags, flagTextOut);
     }
+    // A pack seeds its body from the key the elements are drawn under, which on one row is a drawn one.
+    Config keyed =
+        "template".equals(gen.type()) ? config.override(null, draws.seed(), null) : config;
     // A pack whose own body keeps a share is built over the slots — but not under `distinct`, where
-    // a cell chooses its values rather than being dealt them.
-    if (!repeat.distinct() && packNeedsWholeColumn(element, packs, config)) {
+    // a cell chooses its values rather than being dealt them. A cell drawn again keeps the slots its
+    // elements were dealt (HeldElements).
+    if (!repeat.distinct() && gen.held() == null && packNeedsWholeColumn(element, packs, config)) {
       Config.Gen bare = new Config.Gen(gen.type(), NumberGen.withoutModifiers(element.attrs()));
-      Config keyed = config.override(null, draws.seed(), null);
       return RepeatKeyed.buildBody(
           repeat,
           deal,
@@ -2996,7 +3003,7 @@ public final class MemoryEngine {
               e.walk() != null
                   ? List.of(e.walk().draw(e.prng()))
                   : generate(
-                      e.gen(), 1, e.prng(), packs, config, nowMillis, baseDir, rowLinks, null,
+                      e.gen(), 1, e.prng(), packs, keyed, nowMillis, baseDir, rowLinks, null,
                       siblings, position -> e.row(), e.streamId(), true);
           List<String> done = finish(drawn, e.gen().attrs(), e.prng(), e.flag());
           return done.isEmpty() ? "" : done.get(0);
@@ -4622,6 +4629,17 @@ public final class MemoryEngine {
             prng);
       }
       case "template" -> {
+        if (gen.held() != null && gen.held().get(0).body() != null) {
+          // A cell drawn again with the shares of the pack's body in place.
+          Config.DrawnText again =
+              gen.held().get(0).body().apply(config.seed() + "|" + (streamId == null ? "" : streamId));
+          if (again != null) {
+            if (instants != null) {
+              instants.add(again.date());
+            }
+            return List.of(again.value());
+          }
+        }
         String path = gen.attr("value", "");
         // Two template paths are generators rather than lists. They are resolved before the
         // pack registry is consulted, which is why no pack file is named after them.

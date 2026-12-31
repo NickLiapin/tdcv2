@@ -49,7 +49,7 @@ from ..generators.date_offset import NO_DATE, Instant
 from ..lib import numbers
 from ..lib.one_at_a_time import OneAtATime
 from ..lib.text import split_list, trim
-from ..model.config import Config, Gen, Group, HeldElement, Item, Line, SequenceSpec
+from ..model.config import Config, Gen, Group, HeldElement, Line, SequenceSpec
 from ..packs import DataPacks
 from ..packs.dynamic_address import is_dynamic_template
 from ..pattern import gen as patterns
@@ -61,6 +61,9 @@ from ..sequence import pool as pool_mod
 from ..sequence.cell_notes import DealtPart
 from ..sequence.composed import composes_own_value, field_gens, uniq_fields, uniq_needs_column
 from ..sequence.distinct_repair import (
+    DEALT,
+    DRAWN,
+    FIXED,
     KEEP_NOTHING,
     KEEP_PICK,
     RowCell,
@@ -82,6 +85,7 @@ from . import (
     memory,
     no_rows,
     pack_generator,
+    pack_redraw,
     repeat_keyed,
     repeat_shares,
     stream_refusals,
@@ -108,6 +112,7 @@ from .stream_domain import (
     deck_over,
     domain_of,
     full_domain,
+    rows_in_turn,
 )
 from .stream_errors import StreamError, UnsupportedError, unsupported
 from .stream_partitions import (
@@ -271,6 +276,7 @@ def _remember_last_row(column: Column) -> Column:
 
 class StreamEngine:
     __slots__ = (
+        "again",
         "base_dir",
         "build_only",
         "columns",
@@ -295,6 +301,7 @@ class StreamEngine:
         "seed",
         "uniq_plan",
         "walked",
+        "walks_choices",
     )
 
     def __init__(
@@ -309,8 +316,15 @@ class StreamEngine:
         on_uniq_plan=None,
         build_only: bool = False,
         read_again: bool = False,
+        again: pack_redraw.DrawnAgain | None = None,
+        walks_choices: bool = False,
     ) -> None:
         self.build_only = build_only
+        #: Set when the body of a pack is built to draw a cell of it again (``pack_redraw.py``).
+        self.again = again
+        #: Set with it, and for the columns it leaves alone too: a weighted choice in a pattern,
+        #: which the streaming engines refuse, is walked from the first row on.
+        self.walks_choices = walks_choices
         #: Held while a row is worked out, for a finished run read by several threads.
         self.one_reader = OneAtATime()
         self.uniq_plan = uniq_plan
@@ -353,7 +367,8 @@ class StreamEngine:
         #: The decks a ``<distinct>`` deals together, by stream (``distinct_shares.py``).
         self.joint_decks: distinct_shares.JointDecks = {}
         self._build_columns()
-        if build_only:
+        # A body built to draw a cell again tells what the cell was made by, on every read of it.
+        if build_only or again is not None:
             return
         if self.count == 0:
             self.columns = no_rows.columns(self.columns)
@@ -750,12 +765,16 @@ class StreamEngine:
             self.config.inject,
             distinct_shares.lists_of(self._case_run()),
         )
+        # A sequence that decides which rows the others stand on is not drawn again with them.
+        firm = [] if self.again is None else pack_redraw.row_deciders(specs)
         for index, spec in enumerate(specs):
             settle(index)
             # A member of a `<distinct>` or `<uniq>` that reads another one reads it as it was
             # drawn.
             fellows = next((g for g in groups if spec.name in g), None)
             build = self if fellows is None else self._before_the_group(fellows)
+            if spec in firm:
+                build = build._as_drawn()
             if spec.row_pool is not None:
                 self._build_row_pool(spec)
                 continue
@@ -856,6 +875,12 @@ class StreamEngine:
             for group in self.config.env_uniq_groups:
                 self._apply_env_uniq(self._members_of(group, by_name), by_name)
 
+    def _as_drawn(self) -> StreamEngine:
+        """This engine, drawing nothing again."""
+        view = copy(self)
+        view.again = None
+        return view
+
     def _before_the_group(self, members: list[str]) -> StreamEngine:
         """This engine, reading the members of a group as they stand now."""
         view = copy(self)
@@ -913,17 +938,21 @@ class StreamEngine:
         in-memory engine's keyed draw, so the bytes are that engine's row by row."""
         assert spec.gen is not None
         name = spec.name or ""
+        # A distance drawn from a range is drawn again; a fixed one is what it is.
+        again = self.again
+        if again is not None and pack_redraw.offset_looseness(spec.gen) == FIXED:
+            again = None
         text_at, millis_at = date_offset_gen.lazy(
             name,
             spec.gen.attrs,
-            self.seed,
+            self.seed if again is None else f"{self.seed}|{again.stream}",
             self.config.locale,
             lambda column, row: self.columns[column](row) if column in self.columns else None,
             lambda column: column in self.columns,
             self._instants_of,
             None if _trim_to_none(spec.parent) is None else self._parent_row_filter(spec),
         )
-        self.columns[name] = text_at
+        self.columns[name] = text_at if again is None else _telling(again, text_at)
         self.instant_columns[name] = millis_at
 
     def _lists_at(self, row: int):
@@ -1106,17 +1135,36 @@ class StreamEngine:
 
     def _build_gen(self, stream_id: str, gen: Gen, domain: Domain) -> Built:
         """One generator over ``domain``: its column, and the elements of a repeating one."""
-        built = self._build_value(stream_id, gen, domain)
+        if self.again is not None:
+            looseness = pack_redraw.looseness_of(gen, self._case_run())
+            if looseness > DEALT:
+                return self._drawn_again(stream_id, gen, domain, looseness, self.again)
+        held_at = self._held_at(stream_id, gen, domain)
+        length_at = self._length_at(stream_id, gen, domain)
+        if (
+            self.walks_choices
+            and gen.type == "advanced_regex"
+            and advanced_regex.has_weighted_choice(gen.attr("value"))
+        ):
+            built = self._walked_choices(stream_id, gen, held_at, length_at)
+        else:
+            built = self._build_value(stream_id, gen, domain)
+        built = replace(built, held_at=held_at, pick_at=length_at or built.pick_at)
         if list_items.list_separator(gen) is None:
             return built
         # The elements are cut from the very cell the line prints, so the cell is kept: asked for
         # both on one row, it is drawn once.
         column = _remember_last_row(built.column)
-        listed = replace(built, column=column, items=list_items.gen_items(gen, column), dates=None)
-        listed = replace(listed, held_at=self._held_at(stream_id, gen, domain))
+        return replace(built, column=column, items=list_items.gen_items(gen, column), dates=None)
+
+    def _length_at(
+        self, stream_id: str, gen: Gen, domain: Domain
+    ) -> Callable[[int], int | None] | None:
+        """Which of the lengths its cells may have each row of a list was dealt; ``None`` for one
+        length."""
         repeat = distinct_shares.lengths_of_list(gen)
         if repeat is None:
-            return listed
+            return None
         deal = domain.lengths
 
         def length_at(row: int) -> int | None:
@@ -1128,13 +1176,78 @@ class StreamEngine:
                 deal = repeat_gen.RepeatDeal(repeat, self.seed, stream_id)
             return deal.keep_at(p) - repeat.min
 
-        return replace(listed, pick_at=length_at)
+        return length_at
+
+    def _drawn_again(
+        self,
+        stream_id: str,
+        gen: Gen,
+        domain: Domain,
+        looseness: int,
+        again: pack_redraw.DrawnAgain,
+    ) -> Built:
+        """A column of a pack's body whose cells are drawn again (``pack_redraw.py``)."""
+        was = self._as_drawn()._build_gen(stream_id, gen, domain)
+        drawn_at = pack_redraw.redrawn_gen(gen, was, looseness, again)
+        key = f"{stream_id}#{again.stream}"
+
+        def column(row: int) -> str | None:
+            drawn = drawn_at(row)
+            return was.column(row) if drawn is None else self._draw(drawn, key, row)
+
+        def dates(row: int) -> Instant:
+            drawn = drawn_at(row)
+            if drawn is None:
+                return None if was.dates is None else was.dates(row)
+            made: list[Instant] = []
+            self._draw(drawn, key, row, None, made)
+            return instants_mod.only(made)
+
+        return Built(
+            column,
+            items=list_items.gen_items(gen, column),
+            dates=None if was.dates is None else dates,
+        )
+
+    def _walked_choices(
+        self,
+        stream_id: str,
+        gen: Gen,
+        held_at: HeldAt | None,
+        length_at: Callable[[int], int | None] | None,
+    ) -> Built:
+        """A pattern with a weighted choice, whose branches are dealt to the rows one after
+        another."""
+
+        def drawn(row: int, labels: list[str] | None = None) -> str | None:
+            held = None if held_at is None else held_at(row)
+            if held is None:
+                return None
+            # The first draw along the branches the row was dealt, off the stream the walk itself
+            # was drawn on: one row of the column the in-memory engine builds whole.
+            length = None if length_at is None else length_at(row)
+            dealt = distinct_shares.keeping_pick(gen, length, held)
+            run = self._row_run(seekable.generator(self.seed, stream_id, row), row, stream_id)
+            run = replace(run, stream_id=stream_id, per_row=False)
+            repeat = repeat_gen.parse(dealt.attrs)
+            if repeat is not None:
+                return memory._repeat_values(dealt, repeat, 1, run, labels)[0]
+            spiked = [False]
+            value = memory._column_values(dealt, 1, run, spiked)[0]
+            if labels is not None:
+                labels.append(str(spiked[0]).lower())
+            return value
+
+        def label(row: int) -> str | None:
+            labels: list[str] = []
+            return None if drawn(row, labels) is None else labels[0]
+
+        return Built(drawn, flag_name=_anomaly_flag_name(gen.attrs), flag=label)
 
     def _held_at(self, stream_id: str, gen: Gen, domain: Domain) -> HeldAt | None:
-        """What the numbers of a list were dealt, by row. Only their lengths: a weighted choice is
-        refused before anything is streamed."""
-        limit = self.config.regex_max_length
-        column = HeldColumn(self.seed, stream_id, limit, lambda place: place, domain.lengths)
+        """What the elements of each cell were dealt, by row."""
+        row_at = rows_in_turn(domain)
+        column = HeldColumn(self._case_run(), stream_id, row_at, domain.lengths)
         held_of = held_elements(gen, column)
         if held_of is None:
             return None
@@ -1710,29 +1823,21 @@ class StreamEngine:
         one unnamed part, keyed ``value#p0`` on every engine. A body carrying its own ``<valid>``
         is refused: rejecting a row and redrawing it is a whole-column decision with no lazy form.
         """
-        if not self._pack_needs_whole_column(gen):
+        body = pack_redraw.pack_body(gen, self._case_run())
+        if body is None:
             return None
-        address = gen.attrs.get("value", "")
-        locale = gen.attrs.get("local", self.config.locale)
-        body = self.packs.load(address, locale).body
-        assert body is not None
-        if body.validate is not None:
-            raise stream_refusals.rejecting_refusal(address)
-        inject = body.inject
-        if body.single is None:
-            sequences, output = pack_generator.pin(body.sequences, gen.attrs).specs, body.output
-        else:
-            name = pack_generator.SINGLE_NAME
-            sequences, output = (
-                [SequenceSpec(name, items=[Item(gen=body.single)])],
-                f"${{{{{name}}}}}",
-            )
-
+        if body.guard is not None:
+            raise stream_refusals.rejecting_refusal(gen.attr("value"))
+        output, inject = body.output, body.inject
         inner = StreamEngine(
-            pack_generator.body_config(self.config, f"{self.seed}|{stream_id}", inject, sequences),
+            pack_generator.body_config(
+                self.config, f"{self.seed}|{stream_id}", inject, body.sequences
+            ),
             self.packs,
             self.now_millis,
             self.base_dir,
+            again=self.again,
+            walks_choices=self.walks_choices,
         )
 
         def at(r: int) -> str:
@@ -1747,16 +1852,6 @@ class StreamEngine:
         printed_column = interpolate.sole_reference(output, inject)
         dates = None if printed_column is None else inner.instant_columns.get(printed_column)
         return at, dates
-
-    def _pack_needs_whole_column(self, gen: Gen | None) -> bool:
-        """Is this ``<gen>`` a pack generator that only answers correctly over a whole column?"""
-        if gen is None or gen.type != "template":
-            return False
-        address = gen.attrs.get("value", "")
-        locale = gen.attrs.get("local", self.config.locale)
-        if not address:
-            return False
-        return self.packs.needs_whole_column(address, locale, self.config.locale)
 
     def _plain_list(self, gen: Gen, weight_column: str | None) -> list[str] | None:
         """The value list of a PLAIN pack or a PLAIN file — no weights, no rows, no quantile."""
@@ -2782,6 +2877,16 @@ def build_only(config: Config, packs: DataPacks, now_millis: int, base_dir: Path
 
 
 # ── small helpers ───────────────────────────────────────────────────────────────────────────
+
+
+def _telling(again: pack_redraw.DrawnAgain, column: Column) -> Column:
+    """A column drawn again on every row, which says so on every read."""
+
+    def told(row: int) -> str | None:
+        again.met(DRAWN)
+        return column(row)
+
+    return told
 
 
 def _wrap(mod, column: Column) -> Column:

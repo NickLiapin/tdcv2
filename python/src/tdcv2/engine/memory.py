@@ -871,7 +871,7 @@ def _build_columns(
     run.dealt_parts = {
         spec.name: {}
         for spec in config.sequences
-        if spec.name in grouped and dealt_parts.tells_parts(spec)
+        if spec.name in grouped and dealt_parts.tells_parts(spec, run)
     }
 
     # Pools first, and off a DERIVED seed. A pool must be invisible to every column it does not
@@ -1287,6 +1287,8 @@ def _repeat_values(
     # where a cell chooses its values rather than being dealt them.
     if (
         not repeat.distinct
+        # A cell drawn again keeps the slots its elements were dealt (`held_elements.py`).
+        and gen.held is None
         and gen.type == "template"
         and per_row._pack_needs_whole_column(gen, run)
     ):
@@ -2833,6 +2835,14 @@ def _generate(
         values = split_list(gen.attr("value"))
         percent = gen.attr("percent")
     elif gen.type == "template":
+        if gen.held is not None and gen.held[0].body is not None:
+            # A cell drawn again with the shares of the pack's body in place.
+            seed = run.column_seed if run.column_seed is not None else config.seed
+            again = gen.held[0].body(f"{seed}|{run.column_stream_id or ''}")
+            if again is not None:
+                if instants_out is not None:
+                    instants_out.append(again.instant)
+                return [again.value]
         path = gen.attr("value")
         # `local=` on the <gen> picks the pack, exactly as it does on the <env>. Reading only
         # the env locale here made a gen-level `local=` a NO-OP for every pack file that does

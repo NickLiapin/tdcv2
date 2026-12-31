@@ -78,21 +78,21 @@ impl CellParts<'_> {
 }
 
 /// Does a cell of this member have parts to tell apart?
-pub(super) fn tells_parts(spec: &SequenceSpec) -> EngineResult<bool> {
+pub(super) fn tells_parts(spec: &SequenceSpec, env: &Env) -> EngineResult<bool> {
     let bodies: Vec<&Case> = match &spec.source {
         Source::Mix(mix) => mix.cases.iter().collect(),
         Source::Switch(sw) => bodies(sw).map(|(_, body)| body).collect(),
         _ => return Ok(false),
     };
     for body in bodies {
-        if body_tells_parts(body)? {
+        if body_tells_parts(body, env)? {
             return Ok(true);
         }
     }
     Ok(false)
 }
 
-fn body_tells_parts(body: &Case) -> EngineResult<bool> {
+fn body_tells_parts(body: &Case, env: &Env) -> EngineResult<bool> {
     let mut drawn = body
         .parts
         .iter()
@@ -100,7 +100,7 @@ fn body_tells_parts(body: &Case) -> EngineResult<bool> {
     match (drawn.next(), drawn.next()) {
         (None, _) => Ok(false),
         (Some(CasePart::Gen(gen)), None) => {
-            Ok(pick_deck_of_gen(gen, "")?.is_some() || deals_to(gen)?)
+            Ok(pick_deck_of_gen(gen, "")?.is_some() || deals_to(gen, env)?)
         }
         _ => Ok(true),
     }

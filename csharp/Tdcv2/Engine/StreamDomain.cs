@@ -91,6 +91,28 @@ internal sealed record Domain(
     }
 
     /// <summary>
+    /// The rows of the domain by their numbers in it, which are asked for one after another.
+    /// </summary>
+    internal Func<int, int> RowsInTurn()
+    {
+        if (Full)
+        {
+            return place => place;
+        }
+
+        int next = 0;
+        return _ =>
+        {
+            while (!Has(next))
+            {
+                next++;
+            }
+
+            return next++;
+        };
+    }
+
+    /// <summary>
     /// The deck a layout over this domain is dealt from: in windows, whole-run inside a uniq, or
     /// together with the other members of a <c>&lt;distinct&gt;</c> (<paramref name="joint"/>).
     /// </summary>

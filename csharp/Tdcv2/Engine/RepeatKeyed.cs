@@ -72,6 +72,11 @@ internal static class RepeatKeyed
                 HeldElement? dealt = held?[k];
                 Gen drawn = dealt?.Gen
                     ?? (dealt is not null || groupAt is null ? single : groupAt(start + k));
+                if (dealt?.Body is not null)
+                {
+                    drawn = drawn with { Held = new[] { dealt } };
+                }
+
                 IElementWalk? walk = dealt is null ? walks?.Invoke() : dealt.Walk;
 
                 // A drawn generator has no pool to draw down, so `distinct` is rejection

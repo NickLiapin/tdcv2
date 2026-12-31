@@ -7,13 +7,11 @@
  */
 
 import { itemsOfCell, type Separator } from './list-items.js';
-import { sequenceInstantAt, sequenceValueAt, type CellInstant, type Sequence } from './types.js';
+import { sequenceInstantAt, sequenceValueAt, type DrawnText, type Sequence } from './types.js';
 
 /** One value drawn again for one row, and what is known of it beside the text. */
-export interface DrawnCell {
-  readonly value: string;
+export interface DrawnCell extends DrawnText {
   readonly separator: Separator;
-  readonly instant: CellInstant;
 }
 
 /** What the rows of a column were dealt, for a group around this one that draws them again too. */

@@ -63,16 +63,27 @@ public sealed partial class StreamEngine
     /// <summary>A whole column of <c>&lt;gen type="date" of="…"&gt;</c>, measured a row at a time.</summary>
     private void BuildDateOffset(SequenceSpec spec)
     {
+        // A distance drawn from a range is drawn again; a fixed one is what it is.
+        DrawnAgain? redraw =
+            PackRedraw.OffsetLooseness(spec.Gen!) == Firmness.Fixed ? null : _again;
         var offset = new LazyDateOffset(
             spec.Name,
             spec.Gen!.Attrs,
-            _seed,
+            redraw is null ? _seed : $"{_seed}|{redraw.Stream}",
             _config.Locale,
             _reads.Has,
             _reads.ValueAt,
             _reads.InstantsOf,
             ParentFilter(spec, _reads));
-        Put(spec.Name, offset.Resolve, null, offset.InstantAt);
+        Put(
+            spec.Name,
+            row =>
+            {
+                redraw?.Met(Firmness.Drawn);
+                return offset.Resolve(row);
+            },
+            null,
+            offset.InstantAt);
     }
 
     /// <summary>

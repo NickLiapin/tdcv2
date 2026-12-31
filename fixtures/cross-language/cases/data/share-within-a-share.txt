@@ -1,0 +1,7 @@
+---
+address: common.demo.share_within_a_share
+generator: tdc
+---
+<sequence name="Code"><gen type="template" value="common.demo.share_and_digit"/></sequence>
+<sequence name="Zone"><gen type="text" value="x,y" percent="50,50"/></sequence>
+<data>${{Code}}${{Zone}}</data>

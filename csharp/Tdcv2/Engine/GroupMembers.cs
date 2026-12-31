@@ -130,7 +130,7 @@ internal static class GroupMembers
             var known = new ConcurrentDictionary<Gen, Firmness>();
             _firmnessOf = gen => known.GetOrAdd(gen, one => DistinctShares.FirmnessOf(one, ctx));
             _drawing = drawing;
-            _dealtAt = DealtParts.TellsParts(spec) ? drawing.DealtOf(spec.Name) : null;
+            _dealtAt = DealtParts.TellsParts(spec, ctx) ? drawing.DealtOf(spec.Name) : null;
         }
 
         private sealed record LastCell(int Row, CellParts? Cell);

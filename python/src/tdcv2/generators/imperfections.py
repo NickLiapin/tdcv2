@@ -56,6 +56,12 @@ class Anomaly:
     factor: float
 
 
+def without_missing(attrs: dict[str, str]) -> dict[str, str]:
+    """The same attributes, which leave no cell blank."""
+    own = ("missing", "missing_as", "missing_when")
+    return {name: value for name, value in attrs.items() if name not in own}
+
+
 def parse_missing(attrs: dict[str, str]) -> Missing | None:
     raw = attrs.get("missing")
     if raw is None or not trim(raw):

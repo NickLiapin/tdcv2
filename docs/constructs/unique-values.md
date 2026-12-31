@@ -290,7 +290,9 @@ so the shares of `length=` stay exact too, and a column with [`repeat="1..3"`](m
 keeps the number of values in each row. When a list stands beside a number in one `<case>`, only the
 number is drawn again and the value from the list stays. A pattern with a
 [weighted choice](../generators/advanced-regex.md#weighted-choice), such as `(?%{70:RU;30:US})-[0-9]`,
-keeps the branch its row was given, and only the digit is drawn again. An empty cell stays empty, and a number with
+keeps the branch its row was given, and only the digit is drawn again. A
+[data pack](../data-packs/writing-your-own.md#top) that keeps shares inside works the same way: the parts
+with a share stay, and the numbers, dates, and patterns beside them are drawn again. An empty cell stays empty, and a number with
 `anomaly_flag=` is never drawn again, because the flag beside it tells about the first draw.
 
 ### `uniq` changes with `count`

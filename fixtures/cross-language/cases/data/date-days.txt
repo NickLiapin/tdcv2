@@ -1,0 +1,9 @@
+---
+address: common.demo.date_days
+generator: tdc
+---
+<mix name="Day" percent="70,30">
+  <case><gen type="date" from="2026-01-01" to="2026-01-03" format="D MMM"/></case>
+  <case><gen type="date" from="2027-01-02" to="2027-01-04" format="D MMM"/></case>
+</mix>
+<data>${{Day}}</data>

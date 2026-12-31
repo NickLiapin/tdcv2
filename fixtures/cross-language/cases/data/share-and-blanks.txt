@@ -1,0 +1,7 @@
+---
+address: common.demo.share_and_blanks
+generator: tdc
+---
+<sequence name="Kind"><gen type="text" value="A,B,C" percent="70,20,10"/></sequence>
+<sequence name="Digit"><gen type="number" value="0..3" missing="0.3" missing_as="?"/></sequence>
+<data>${{Kind}}${{Digit}}</data>

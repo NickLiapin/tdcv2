@@ -675,10 +675,11 @@ public final class DistinctShares {
       }
       return hasShares(list) ? Firmness.DEALT : Firmness.EVEN;
     }
+    if (MemoryEngine.packNeedsWholeColumn(gen, lists.packs(), lists.config())) {
+      return PackRedraw.firmnessOf(gen, lists);
+    }
     boolean keepsShare =
-        "exact".equals(gen.attrs().get("sample"))
-            || dealsBranchesOnly(gen)
-            || MemoryEngine.packNeedsWholeColumn(gen, lists.packs(), lists.config());
+        "exact".equals(gen.attrs().get("sample")) || dealsBranchesOnly(gen);
     return keepsShare ? Firmness.DEALT : Firmness.DRAWN;
   }
 
@@ -796,14 +797,14 @@ public final class DistinctShares {
    * position; null when it deals them nothing.
    */
   static IntFunction<List<Config.HeldElement>> heldInColumn(
-      Config.Gen gen, PerRow.Stream stream, int count, int regexMaxLength) {
+      Config.Gen gen, PerRow.Stream stream, int count, PackGenerator.Run run) {
     if (stream.id() == null || (stream.oneRow() && count == 1)) {
       return null;
     }
     return HeldElements.of(
         gen,
         new HeldElements.Column(
-            stream.seed(), stream.id(), regexMaxLength, stream::rowAt, stream.lengths()));
+            stream.seed(), stream.id(), run, stream::rowAt, stream.lengths()));
   }
 
   /**

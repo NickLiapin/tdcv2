@@ -1290,7 +1290,7 @@ pub(super) fn build_columns_into(
     let grouped: BTreeSet<&String> = groups.into_iter().flatten().flatten().collect();
     let mut dealt = BTreeMap::new();
     for spec in specs {
-        if grouped.contains(&spec.name) && dealt_parts::tells_parts(spec)? {
+        if grouped.contains(&spec.name) && dealt_parts::tells_parts(spec, env)? {
             dealt.insert(spec.name.clone(), HashMap::new());
         }
     }
@@ -2968,8 +2968,10 @@ pub(super) fn repeat_values(
         );
     }
     // A pack whose own body keeps a share is built over the slots — but not under `distinct`,
-    // where a cell chooses its values rather than being dealt them.
-    if !repeat_spec.distinct && pack_needs_whole_column(gen, env) {
+    // where a cell chooses its values rather than being dealt them. A cell drawn again keeps the
+    // slots its elements were dealt.
+    let again = stream.is_some_and(|s| s.held.is_some());
+    if !repeat_spec.distinct && !again && pack_needs_whole_column(gen, env) {
         let bare = number::without_modifiers(&repeat::without(&gen.attrs));
         let bare = Gen::new(gen.gen_type.clone(), bare);
         // The column's own build over the slots, not a row's: the body lays its shares out over
@@ -3009,7 +3011,11 @@ pub(super) fn repeat_values(
                         rows: &here,
                         siblings,
                     };
-                    let one = per_row::Stream::for_row(&draws.seed, element.stream_id, element.row);
+                    let mut one =
+                        per_row::Stream::for_row(&draws.seed, element.stream_id, element.row);
+                    one.held = element
+                        .place
+                        .map(|place| [HeldElement::Body(place.clone())].into());
                     let (scope, one) = (Some(&scope), Some(&one));
                     generate_in_column(element.gen, 1, element_prng, env, None, scope, one)?
                 }
@@ -4186,8 +4192,7 @@ fn note_dealt(
     };
     let pick = distinct_shares::pick_deck_of_gen(gen, &stream.id)?;
     let picks = Picks::of(pick, values.len(), stream, &env.joint_decks.borrow())?;
-    let regex_max_length = env.config.regex_max_length;
-    let held = HeldColumn::of(gen, stream.clone(), values.len(), regex_max_length)?;
+    let held = HeldColumn::of(gen, stream.clone(), values.len(), env)?;
     for (i, (cell, text)) in dealt.iter_mut().zip(values).enumerate() {
         cell.push(DealtPart {
             dealt: Dealt {
@@ -4828,6 +4833,17 @@ fn template_values(
     stream: Option<&per_row::Stream>,
     mut instants: Option<&mut Vec<Instant>>,
 ) -> EngineResult<Vec<String>> {
+    let own = stream.and_then(|s| Some((s, s.held.as_deref()?.first()?)));
+    if let Some((stream, HeldElement::Body(place))) = own {
+        // A cell drawn again with the shares of the pack's body in place.
+        let key = format!("{}|{}", stream.seed, stream.id);
+        if let Some(again) = place.redraw.at(place.slot, &key, env)? {
+            if let Some(sink) = instants {
+                sink.push(again.instant);
+            }
+            return Ok(vec![again.value]);
+        }
+    }
     let path = gen.attr_or("value", "");
 
     // Two template paths are generators rather than packs, resolved before the

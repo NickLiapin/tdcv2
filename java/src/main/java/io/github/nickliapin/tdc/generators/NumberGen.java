@@ -276,6 +276,13 @@ public final class NumberGen {
     return out;
   }
 
+  /** The same attributes, which leave no cell blank. */
+  public static Map<String, String> withoutMissing(Map<String, String> attrs) {
+    Map<String, String> out = new java.util.LinkedHashMap<>(attrs);
+    out.keySet().removeAll(List.of("missing", "missing_as", "missing_when"));
+    return out;
+  }
+
   /** The attributes held to ONE length group, modifiers and all: an element of a list takes its own. */
   public static Map<String, String> withLength(Map<String, String> attrs, LengthChoice group) {
     Map<String, String> out = new java.util.LinkedHashMap<>(attrs);

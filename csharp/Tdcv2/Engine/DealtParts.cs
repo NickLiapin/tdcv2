@@ -84,19 +84,19 @@ internal sealed record CellParts(IReadOnlyList<CellPart> Parts, IReadOnlyList<in
 internal static class DealtParts
 {
     /// <summary>Does a cell of this member have parts to tell apart?</summary>
-    internal static bool TellsParts(SequenceSpec spec) =>
-        spec.Mix is { } mix ? mix.Cases.Any(BodyTellsParts)
+    internal static bool TellsParts(SequenceSpec spec, MemoryEngine.Ctx ctx) =>
+        spec.Mix is { } mix ? mix.Cases.Any(body => BodyTellsParts(body, ctx))
         : spec.SwitchSpec is { } sw
             && Enumerable.Range(0, SwitchBranches.Count(sw))
-                .Any(k => BodyTellsParts(SwitchBranches.Body(sw, k)));
+                .Any(k => BodyTellsParts(SwitchBranches.Body(sw, k), ctx));
 
-    private static bool BodyTellsParts(Case body)
+    private static bool BodyTellsParts(Case body, MemoryEngine.Ctx ctx)
     {
         List<CasePart> drawn = body.Parts.Where(part => part.Text is null).ToList();
         return drawn.Count == 1
             ? drawn[0].Gen is not { } gen
                 || DistinctShares.PickDeckOf(gen, "") is not null
-                || HeldElements.DealsTo(gen)
+                || HeldElements.DealsTo(gen, ctx)
             : drawn.Count > 1;
     }
 

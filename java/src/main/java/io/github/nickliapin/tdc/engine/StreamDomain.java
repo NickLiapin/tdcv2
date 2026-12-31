@@ -88,6 +88,20 @@ final class StreamDomain {
     };
   }
 
+  /** The rows of a domain by their numbers in it, which are asked for one after another. */
+  static IntUnaryOperator rowsInTurn(Domain rows) {
+    if (rows.full()) {
+      return place -> place;
+    }
+    int[] later = {0};
+    return place -> {
+      while (!rows.has(later[0])) {
+        later[0]++;
+      }
+      return later[0]++;
+    };
+  }
+
   /** The same rows, dealt whole-run when the column over them takes part in a uniq. */
   static Domain dealtAs(Domain rows, boolean wholeRun) {
     if (rows.wholeRun() == wholeRun) {

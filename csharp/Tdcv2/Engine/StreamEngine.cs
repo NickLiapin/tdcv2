@@ -151,6 +151,18 @@ public sealed partial class StreamEngine
     /// <summary>The columns are built to learn whether they can be, and nothing is read from them.</summary>
     private bool _buildOnly;
 
+    /// <summary>
+    /// Set when the body of a pack is built to draw a cell of it again (<see cref="PackRedraw"/>). A
+    /// builder takes it when it makes a column, as it takes <see cref="_reads"/>.
+    /// </summary>
+    private DrawnAgain? _again;
+
+    /// <summary>
+    /// Set with it, and for the columns it leaves alone too: a weighted choice in a pattern, which
+    /// the streaming engines refuse, is walked from the first row on.
+    /// </summary>
+    private bool _walksChoices;
+
     /// <summary>Every <c>type="http"</c> column of the run, fetched batch by batch as rows are read.</summary>
     private readonly HttpColumn.Session _http;
     /// <summary>Arrangements worked out elsewhere, keyed by the group's label.</summary>
@@ -216,6 +228,22 @@ public sealed partial class StreamEngine
             config, packs, nowMillis, baseDir, exactUniq, onProgress, readAgain: readAgain);
         engine.BuildColumns();
         return new StreamRows(engine);
+    }
+
+    /// <summary>The columns of a pack's body, built over the run.</summary>
+    /// <param name="ctx">The build the pack stands in, with the config of the body.</param>
+    /// <param name="again">What to draw again; null for the body as it is.</param>
+    /// <param name="walksChoices">Whether a weighted choice in a pattern is walked.</param>
+    internal static StreamEngine OfBody(MemoryEngine.Ctx ctx, DrawnAgain? again, bool walksChoices)
+    {
+        var engine = new StreamEngine(
+            ctx.Config, ctx.Packs, ctx.NowMillis, ctx.BaseDir, false, null)
+        {
+            _again = again,
+            _walksChoices = walksChoices,
+        };
+        engine.BuildColumns();
+        return engine;
     }
 
     /// <summary>
@@ -972,9 +1000,14 @@ public sealed partial class StreamEngine
             gen => MemoryEngine.ListedValues(gen, OneRowCtx(_run, 0, "")),
             long.MaxValue);
 
+        DrawnAgain? redraw = _again;
+        // A sequence that decides which rows the others stand on is not drawn again with them.
+        IReadOnlySet<SequenceSpec>? firm =
+            redraw is null ? null : PackRedraw.RowDeciders(_config.Sequences);
         for (int index = 0; index < _config.Sequences.Count; index++)
         {
             SequenceSpec spec = _config.Sequences[index];
+            _again = firm?.Contains(spec) == true ? null : redraw;
             settler.Reach(index);
             // A member of a <distinct> or <uniq> that reads another one reads it as it was drawn.
             IReadOnlyList<string>? fellows = _config.EnvDistinctGroups
@@ -1143,6 +1176,12 @@ public sealed partial class StreamEngine
         }
 
         _reads = _run;
+        if (redraw is not null)
+        {
+            // Every read of a cell tells what it was made by, so none is kept.
+            return;
+        }
+
         foreach (IReadOnlyList<string> group in _config.EnvDistinctGroups)
         {
             ApplyEnvDistinct(MembersOf(group, byName));
@@ -1650,35 +1689,138 @@ public sealed partial class StreamEngine
     /// <summary>One generator's column over its rows, with its lists' elements when it repeats.</summary>
     private Built BuildGen(string streamId, Gen gen, Domain domain)
     {
-        Built built = WithItems(gen, BuildValue(streamId, gen, domain)) with
+        if (_again is not null)
         {
-            HeldAt = HeldAt(streamId, gen, domain),
+            Firmness looseness = PackRedraw.LoosenessOf(gen, OneRowCtx(_reads, 0, streamId));
+            if (looseness > Firmness.Dealt)
+            {
+                return DrawnAgainBuilt(streamId, gen, domain, looseness);
+            }
+        }
+
+        Func<int, IReadOnlyList<HeldElement>?>? heldAt = HeldAt(streamId, gen, domain);
+        Func<int, int?>? lengthAt = LengthAt(streamId, gen, domain);
+        bool walked = _walksChoices
+            && gen.Type == "advanced_regex"
+            && AdvancedRegexGen.HasWeightedChoice(gen.Attr("value") ?? "");
+        Built built = WithItems(
+            gen,
+            walked
+                ? WalkedChoices(streamId, gen, heldAt!, lengthAt)
+                : BuildValue(streamId, gen, domain)) with
+        {
+            HeldAt = heldAt,
         };
+        return lengthAt is null ? built : built with { PickAt = lengthAt };
+    }
+
+    /// <summary>
+    /// Which of the lengths its cells may have each row of a list was dealt; null for one length.
+    /// </summary>
+    private Func<int, int?>? LengthAt(string streamId, Gen gen, Domain domain)
+    {
         if (DistinctShares.LengthsOfList(gen) is not { } repeat)
         {
-            return built;
+            return null;
         }
 
         Repeat.ILengths? lengths = domain.Lengths;
-        return built with
+        return row =>
         {
-            PickAt = row =>
-            {
-                int p = domain.PopIndexAt(row);
-                lengths ??= Repeat.DealOf(repeat, _seed, streamId);
-                return p < 0 ? null : lengths.KeepAt(p) - repeat.Min;
-            },
+            int p = domain.PopIndexAt(row);
+            lengths ??= Repeat.DealOf(repeat, _seed, streamId);
+            return p < 0 ? null : lengths.KeepAt(p) - repeat.Min;
         };
     }
 
     /// <summary>
-    /// What the numbers of a list were dealt, by row; null for any other. Only their lengths: a
-    /// weighted choice is refused before anything is streamed.
+    /// A column of a pack's body whose cells are drawn again (<see cref="PackRedraw"/>).
+    /// </summary>
+    private Built DrawnAgainBuilt(string streamId, Gen gen, Domain domain, Firmness looseness)
+    {
+        DrawnAgain redraw = _again!;
+        _again = null;
+        Built was = BuildGen(streamId, gen, domain);
+        _again = redraw;
+        Func<int, Gen?> drawnAt = PackRedraw.RedrawnGen(gen, was, looseness, redraw);
+        string key = $"{streamId}#{redraw.Stream}";
+        Reads from = _reads;
+        string? Cell(int row) => drawnAt(row) is { } drawn
+            ? First(GenValues(from, drawn, Seekable.Generator(_seed, key, row), null, row, key))
+            : was.Column(row);
+        long? DateOf(int row)
+        {
+            if (drawnAt(row) is not { } drawn)
+            {
+                return was.Dates!(row);
+            }
+
+            var dates = new List<long?>(1);
+            GenValues(from, drawn, Seekable.Generator(_seed, key, row), null, row, key, dates);
+            return dates.Count > 0 ? dates[0] : null;
+        }
+
+        return new Built(
+            Cell,
+            Items: ListItems.SeparatorOf(gen) is { } separator
+                ? row => ListItems.OfCell(Cell(row), separator)
+                : null,
+            Dates: was.Dates is null ? null : DateOf);
+    }
+
+    /// <summary>
+    /// A pattern with a weighted choice, whose branches are dealt to the rows one after another.
+    /// </summary>
+    private Built WalkedChoices(
+        string streamId, Gen gen, Func<int, IReadOnlyList<HeldElement>?> heldAt,
+        Func<int, int?>? lengthAt)
+    {
+        Reads from = _reads;
+        string? Drawn(int row, List<string>? labels)
+        {
+            if (heldAt(row) is not { } held)
+            {
+                return null;
+            }
+
+            // The first draw along the branches the row was dealt, off the stream the walk itself was
+            // drawn on: one row of the column the in-memory engine builds whole.
+            Gen dealt = DistinctShares.Keeping(gen, new Stays(lengthAt?.Invoke(row), held));
+            MemoryEngine.Ctx ctx = OneRowCtx(from, row, streamId) with
+            {
+                OneRow = false, ColumnStreamId = null, ColumnRow = null,
+            };
+            var own = new PerRow.Stream(_seed, streamId, new[] { row });
+            Sfc32 prng = Seekable.Generator(_seed, streamId, row);
+            if (Repeat.Parse(dealt.Attrs) is { } repeat)
+            {
+                return MemoryEngine.RepeatValues(dealt, repeat, 1, prng, ctx, own, labels)[0];
+            }
+
+            var spiked = new bool[1];
+            IReadOnlyList<string> value =
+                MemoryEngine.ColumnValues(dealt, 1, prng, ctx, own, spiked);
+            labels?.Add(spiked[0] ? "true" : "false");
+            return value[0];
+        }
+
+        return new Built(
+            row => Drawn(row, null), null, AnomalyFlagName(gen.Attrs),
+            row =>
+            {
+                var labels = new List<string>(1);
+                return Drawn(row, labels) is null ? null : labels[0];
+            });
+    }
+
+    /// <summary>
+    /// What the elements of each cell were dealt, by row; null when they are dealt nothing.
     /// </summary>
     private Func<int, IReadOnlyList<HeldElement>?>? HeldAt(string streamId, Gen gen, Domain domain)
     {
         if (HeldElements.Of(
-            gen, new PerRow.Stream(_seed, streamId, null, domain.Lengths), _config.RegexMaxLength)
+            gen, new PerRow.Stream(_seed, streamId, null, domain.Lengths),
+            OneRowCtx(_reads, 0, streamId), domain.RowsInTurn())
             is not { } heldOf)
         {
             return null;
@@ -2370,35 +2512,16 @@ public sealed partial class StreamEngine
     private Built? WholeColumnPackBody(
         Gen gen, string streamId, Domain domain, Modifier? mod, Repeat.Spec? repeat)
     {
-        string address = gen.Attrs.GetValueOrDefault("value", "");
-        if (_packs.Load(address, LocaleOf(gen.Attrs)).Body is not { Validate: null } body)
+        MemoryEngine.Ctx ctx = OneRowCtx(_reads, 0, streamId);
+        if (PackRedraw.BodyOf(gen, ctx) is not { Guard: null } body)
         {
             return null;
         }
 
-        // The default markers for a lone <gen>, whatever anybody injects with: that output is the
-        // engine's own text, never an author's.
-        bool lone = body.Single is not null;
-        IReadOnlyList<SequenceSpec> sequences = lone
-            ? new[]
-            {
-                new SequenceSpec(
-                    PackGenerator.SingleName, null, null, Items: new[] { new Item(Gen: body.Single) }),
-            }
-            : PackGenerator.Pin(body.Sequences, gen.Attrs).Specs;
-        string output = lone ? "${{" + PackGenerator.SingleName + "}}" : body.Output;
-        var inner = new StreamEngine(
-            new Config(
-                _config.Count, _seed + "|" + streamId, _config.Locale, body.Inject,
-                _config.RegexMaxLength, sequences, _config.Block, _config.Fixtures,
-                _config.Mode, _config.Engine),
-            _packs,
-            _nowMillis,
-            _baseDir,
-            false,
-            null);
-        inner.BuildColumns();
-        string CellAt(int r) => Interpolate.Apply(output, body.Inject, new BodyLookup(inner, r));
+        StreamEngine inner = OfBody(
+            ctx with { Config = body.Over(_config, _seed, streamId) }, _again, _walksChoices);
+        string CellAt(int r) =>
+            Interpolate.Apply(body.Output, body.Inject, inner.RowOfBody(r));
 
         // With `repeat=` a cell of the body belongs to an ELEMENT: a row reads the slots its length
         // deal gave it.
@@ -2421,11 +2544,22 @@ public sealed partial class StreamEngine
         }
 
         // A body that prints one column and nothing else prints that column's date.
-        string? printed = Interpolate.SoleReference(output, body.Inject);
+        string? printed = Interpolate.SoleReference(body.Output, body.Inject);
         return DatedBuilt(
             mod, CellAt, printed is null ? null : inner._instants.GetValueOrDefault(printed),
             streamId, gen, domain);
     }
+
+    /// <summary>One row of the columns, as the output of a pack's body reads them.</summary>
+    internal Interpolate.ILookup RowOfBody(int row) => new BodyLookup(this, row);
+
+    /// <summary>The same for the <c>&lt;valid&gt;</c> of the pack.</summary>
+    internal Compute.Compute.IFields FieldsOf(int row) =>
+        Compute.Compute.FieldsOf(
+            name => _columns.TryGetValue(name, out Column? column) ? column(row) ?? "" : null);
+
+    /// <summary>The date behind a column's cell, or null when it keeps none.</summary>
+    internal long? InstantAt(string name, int row) => InstantsOf(name)?.Invoke(row);
 
     /// <summary>One row of a pack body's nested columns, as the interpolator reads them.</summary>
     private sealed class BodyLookup : Interpolate.ILookup

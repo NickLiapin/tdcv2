@@ -53,7 +53,7 @@ function builtMembers(
     const pickOf = picksOf(pickDeckOf(spec), filled, own);
     const gen = ownGenOf(spec);
     const rows = places.flatMap((place, row) => (place < 0 ? [] : [row]));
-    const heldOf = heldInColumn(gen?.gen, gen?.streamId, filled, { ...own, rows });
+    const heldOf = heldInColumn(gen?.gen, gen?.streamId, filled, { ...own, rows }, drawing);
     return {
       pickAt: (row) => pickOf(places[row] ?? -1),
       heldAt: heldOf && ((row) => heldOf(places[row] ?? -1)),

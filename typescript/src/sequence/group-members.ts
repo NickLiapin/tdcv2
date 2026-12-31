@@ -128,11 +128,12 @@ export function groupMembers(
       };
     const choiceAt = (row: number): RowChoice => ({ pick: pickAt(row), subject: reader(row) });
     const firmnessIn = firmnessByGen(locale, ctx);
+    const parted = tellsParts(spec, { packs: ctx.packs, locale });
     // The parts of the last cell asked for: a cell is drawn again many times.
     let last: { readonly row: number; readonly cell: CellParts | undefined } | undefined;
     const cellAt = (row: number): CellParts | undefined => {
       if (last?.row !== row) {
-        const dealt = tellsParts(spec) ? column.dealtAt?.(row) : undefined;
+        const dealt = parted ? column.dealtAt?.(row) : undefined;
         last = { row, cell: dealt && partsOfCell(spec, dealt, reader(row)) };
       }
       return last.cell;
@@ -216,7 +217,7 @@ export function recordField(
 ): RecordField {
   const id = `${record}.${name}`;
   const pickAt = picksOf(pickDeckOfGen(gen, id), rows.length, ctx);
-  const heldAt = heldInColumn(gen, id, rows.length, { ...ctx, seed, rows });
+  const heldAt = heldInColumn(gen, id, rows.length, { ...ctx, seed, rows }, { locale, now });
   return {
     name,
     missed: missingTextOf([gen]),
@@ -238,7 +239,7 @@ export function recordField(
 }
 
 /** A cell with a flag column beside it stays: the flag says whether THIS draw was an anomaly. */
-const hasFlag = (gen: GenSpec | undefined): boolean =>
+export const hasFlag = (gen: GenSpec | undefined): boolean =>
   (gen?.attrs['anomaly_flag'] ?? '').trim() !== '';
 
 /**

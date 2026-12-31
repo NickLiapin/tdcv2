@@ -1,0 +1,13 @@
+---
+address: common.demo.share_picks_a_case
+generator: tdc
+---
+<sequence name="Kind"><gen type="advanced_regex" value="(?%{70:A;20:B;10:C})"/></sequence>
+<sequence name="Old"><gen type="text" value="1,0" percent="30,70"/></sequence>
+<switch name="Tail" on="Kind">
+  <case is="A"><gen type="number" value="0..3"/></case>
+  <case is="B"><gen type="regex" value="[a-c]"/></case>
+  <default><gen type="number" length="1,2" percent="50,50"/></default>
+</switch>
+<sequence name="Mark"><gen if="Old == 1" type="regex" value="[xy]"/><gen type="text" value="-"/></sequence>
+<data>${{Kind}}${{Tail}}${{Mark}}</data>

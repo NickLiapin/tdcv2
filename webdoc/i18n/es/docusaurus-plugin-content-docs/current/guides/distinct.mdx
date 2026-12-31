@@ -190,7 +190,9 @@ difiere. Junto a una lista, es él quien cede. Un miembro que solo puede dar un 
 pensar en qué orden escribir los miembros. Si en un mismo `<case>` hay una lista junto a un número,
 solo se vuelve a extraer el número. En un patrón con una
 [elección ponderada](../generators/advanced-regex.mdx#la-elección-ponderada), como
-`(?%{70:RU;30:US})-[0-9]`, el país se queda y solo se vuelve a extraer el dígito.
+`(?%{70:RU;30:US})-[0-9]`, el país se queda y solo se vuelve a extraer el dígito. Lo mismo
+hace un [paquete de datos](../data-packs/writing-your-own.mdx) que guarda cuotas en su interior: las
+partes con cuota se quedan, y los números, las fechas y los patrones de al lado se vuelven a extraer.
 
 Lo mismo vale para un miembro que está solo en algunas filas:
 

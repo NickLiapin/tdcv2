@@ -297,6 +297,8 @@ fila. Si en el mismo `<case>` hay una lista junto al número, solo se vuelve a s
 valor de la lista se queda. Un patrón con una
 [elección ponderada](../generators/advanced-regex.md#la-elección-ponderada), como
 `(?%{70:RU;30:US})-[0-9]`, conserva la rama que le tocó a su fila, y solo se vuelve a sortear el dígito.
+Lo mismo hace un [paquete de datos](../data-packs/writing-your-own.md#top) que lleva partes en su
+interior: lo que tiene una parte asignada se queda, y los números, las fechas y los patrones de al lado se vuelven a sortear.
 Una celda vacía sigue vacía, y un número con `anomaly_flag=` nunca se
 vuelve a sortear, porque la marca que lleva al lado habla del primer sorteo.
 

@@ -27,18 +27,20 @@
 //! engine, and the router sends them there.
 
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{Cell as Slot, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use super::dealt_parts::{parts_of_cell, tells_parts, KnownFirmness};
-use super::distinct_shares::{self, JointDecks, Stands};
+use super::distinct_shares::{self, keeping_pick, JointDecks, Stands};
 use super::drawn_values::{drawn_gen, drawn_name, GroupsToSettle};
 use super::dynamic_template::ByAddress;
 use super::group_members::{has_flag, uniq_tag, unless_blank, Stance};
-use super::held_elements::{Dealt, Held, HeldAt};
-use super::memory::{self, Env};
+use super::held_elements::{Dealt, Held, HeldAt, HeldColumn};
+use super::memory::{self, Env, Neighbours};
 use super::pack_generator;
+use super::pack_redraw::{self, Again, Body, Redraws};
+use super::per_row::Stream;
 use super::redraw::Cell;
 use super::repeat_shares::LengthGroups;
 use super::row_pool;
@@ -71,7 +73,6 @@ use crate::numbers;
 use crate::packs::dynamic_address::is_dynamic_template;
 use crate::packs::DataPacks;
 use crate::parser::ast::Element;
-use crate::parser::config_builder::DEFAULT_INJECT;
 use crate::pattern::PatternGen;
 use crate::prng::seekable;
 use crate::sequence::cell_notes::DealtPart;
@@ -101,14 +102,6 @@ struct Modifier {
     missing: Option<imperfections::Missing>,
     mask: Option<String>,
     case: Option<String>,
-}
-
-/// What a share-declaring pack body is planned from: its sequences, and the text they are
-/// assembled into under `inject`.
-struct PackBodyPlan {
-    sequences: Vec<SequenceSpec>,
-    output: String,
-    inject: String,
 }
 
 /// A LISTED column — a `text` list, a weighted or plain pack, a weighted or plain file — dealt
@@ -358,6 +351,7 @@ enum Column {
         spec: repeat::Spec,
         deal: std::rc::Rc<repeat::Deal>,
         modifier: Option<Modifier>,
+        redraws: Redraws,
         /// The labels of the elements rather than the elements.
         flags: bool,
     },
@@ -451,6 +445,14 @@ enum Column {
         /// The naming `<gen>`'s own `missing=`/`anomaly=`/`mask=`/`case=`, applied to the
         /// assembled value under the OUTER seed, as for any column this engine lays out.
         modifier: Option<Modifier>,
+        redraws: Redraws,
+    },
+    /// A column of a pack's body whose cells are drawn again ([`pack_redraw`]).
+    DrawnAgain(Box<DrawnAgain>),
+    /// A pattern with a weighted choice, or the `anomaly_flag` beside it.
+    Choices {
+        walk: std::rc::Rc<Choices>,
+        flag: bool,
     },
     /// A literal piece of a `<case>` body.
     Text(String),
@@ -553,10 +555,48 @@ struct Offset {
     gen: Gen,
     /// The rows it covers: a branch's, the ones a `parent=` names, or every one.
     domain: Domain,
+    /// The redraw the distance is drawn again for ([`pack_redraw`]).
+    again: Option<std::rc::Rc<str>>,
     /// The last row measured and where it landed, so the text and the instant a later offset
     /// reads cost one measurement between them.
     last: RefCell<Option<(i32, Option<date::PlainDateTime>)>>,
 }
+
+/// A column of a pack's body, and what it takes to draw its cells again.
+#[derive(Clone, Debug)]
+struct DrawnAgain {
+    /// The column as it was drawn first.
+    was: Column,
+    /// Its generator, which leaves no cell blank.
+    gen: Gen,
+    missed: MissingText,
+    /// Does a `missing_when=` say which cells may be blank?
+    conditional: bool,
+    looseness: Firmness,
+    /// The stream the new draws are made on.
+    stream: String,
+    from: Firmness,
+}
+
+/// A pattern with a weighted choice, whose branches are dealt to the rows one after another.
+///
+/// Only the body of a pack built to draw a cell of it again has one: the streaming engines refuse
+/// the pattern, whose row 900,000,000 takes the walk of every row before it.
+#[derive(Debug)]
+struct Choices {
+    gen: Gen,
+    stream: String,
+    domain: Domain,
+    held: std::rc::Rc<HeldColumn>,
+    /// The lengths, when it is a list.
+    deal: Option<repeat::Deal>,
+    /// The first row the walk has not looked at.
+    next: Slot<i32>,
+}
+
+/// The columns of a pack's body.
+#[derive(Clone, Debug)]
+pub(super) struct BodyColumns(Overlay);
 
 /// Columns that stand before the run's own while something is being read, with where their lists
 /// are cut.
@@ -807,6 +847,13 @@ pub struct StreamEngine<'a> {
     /// member. Replayed per row rather than materialised, because a pick is a
     /// pure function of the row and bounded memory is the whole point here.
     pool_groups: BTreeMap<String, std::rc::Rc<Vec<PoolRefParams>>>,
+    /// Set when the body of a pack is built to draw a cell of it again ([`pack_redraw`]).
+    again: RefCell<Option<Again>>,
+    /// Set with it, and for the columns it leaves alone too: a weighted choice in a pattern, which
+    /// this engine refuses, is walked from the first row on.
+    walks_choices: bool,
+    /// The loosest generator that made the cell of such a body being read.
+    met: Slot<Firmness>,
     /// The first failure a lookup swallowed, waiting to be re-raised.
     ///
     /// Interpolation and the expression layer cannot return a `Result` — they
@@ -1150,8 +1197,98 @@ impl<'a> StreamEngine<'a> {
             .into_iter()
             .map(|(k, v)| (k, std::rc::Rc::new(v)))
             .collect(),
+            again: RefCell::new(None),
+            walks_choices: false,
+            met: Slot::new(Firmness::Fixed),
             failure: RefCell::new(None),
         })
+    }
+
+    /// The columns of a pack's body, built over the run.
+    fn body_columns(
+        config: &Config,
+        env: &Env,
+        again: Option<Again>,
+        walks_choices: bool,
+    ) -> EngineResult<Overlay> {
+        let mut inner = StreamEngine::for_body(config, env)?;
+        inner.again = RefCell::new(again);
+        inner.walks_choices = walks_choices;
+        inner.build_columns()?;
+        Ok(std::rc::Rc::new(Shelf {
+            columns: inner.columns,
+            lists: inner.lists,
+        }))
+    }
+
+    /// The columns of a pack's body with generators of it drawn again.
+    pub(super) fn body_again(
+        config: &Config,
+        env: &Env,
+        again: Again,
+    ) -> EngineResult<BodyColumns> {
+        Self::body_columns(config, env, Some(again), true).map(BodyColumns)
+    }
+
+    /// The engine that reads such columns, which has none of its own.
+    pub(super) fn for_body<'b>(
+        config: &'b Config,
+        env: &Env<'b>,
+    ) -> EngineResult<StreamEngine<'b>> {
+        StreamEngine::start(config, env.packs, env.now_millis, env.base_dir, false, None)
+    }
+
+    /// The text of a body at a place, with the date it prints, and how loose the loosest generator
+    /// is that made them.
+    pub(super) fn cell_of_body(
+        &self,
+        body: &Body,
+        columns: &BodyColumns,
+        place: usize,
+    ) -> EngineResult<(Drawn, Firmness)> {
+        self.met.set(Firmness::Fixed);
+        let row = place as i32;
+        let (inject, seed) = (std::rc::Rc::from(body.inject.as_str()), self.seed.clone());
+        let value = self.pack_text(&columns.0, &body.output, &inject, &seed, row)?;
+        let instant = match interpolate::sole_reference(&body.output, Some(&body.inject)) {
+            Some(name) => {
+                let scope = self.scope_of_body(body, columns);
+                self.within(scope, || self.instant_at(&name, row))?
+            }
+            None => None,
+        };
+        let cell = Drawn {
+            value,
+            separator: None,
+            instant,
+        };
+        self.settled(Ok((cell, self.met.get())))
+    }
+
+    /// Does the `<valid>` of a pack take the row its body has at a place?
+    pub(super) fn body_passes(
+        &self,
+        guard: &Element,
+        body: &Body,
+        columns: &BodyColumns,
+        place: usize,
+    ) -> EngineResult<bool> {
+        let row = StreamFields {
+            engine: self,
+            row: place as i32,
+        };
+        let scope = self.scope_of_body(body, columns);
+        let passes = self.within(scope, || compute::evaluate_predicate(guard, &row));
+        let passes = passes.map_err(|e| EngineError::Invalid(e.message))?;
+        self.settled(Ok(passes))
+    }
+
+    fn scope_of_body(&self, body: &Body, columns: &BodyColumns) -> Scope {
+        Scope::Body {
+            seed: self.seed.clone(),
+            inject: std::rc::Rc::from(body.inject.as_str()),
+            columns: columns.0.clone(),
+        }
     }
 
     fn put(&mut self, name: &str, column: Column) {
@@ -1186,7 +1323,15 @@ impl<'a> StreamEngine<'a> {
         let joint = distinct_shares::joint_decks_of(&specs, &self.env)?;
         self.env.joint_decks.replace(joint);
 
+        let redraw = self.again.take();
+        // A sequence that decides which rows the others stand on is not drawn again with them.
+        let firm = match &redraw {
+            Some(_) => pack_redraw::row_deciders(&config.sequences),
+            None => std::collections::BTreeSet::new(),
+        };
         for (index, spec) in config.sequences.iter().enumerate() {
+            let redraw = redraw.as_ref().filter(|_| !firm.contains(&index));
+            self.again.replace(redraw.cloned());
             // A column declared below a `<distinct>` or `<uniq>` group reads the values the
             // group left behind, so the deck a member was dealt from no longer says which row
             // holds which value.
@@ -1272,6 +1417,9 @@ impl<'a> StreamEngine<'a> {
                 // so it streams for the same reason a formula does: see `offset_landed`.
                 if date_offset::is_offset(&gen.gen_type, &gen.attrs) {
                     let domain = self.asked_domain(spec);
+                    // A distance drawn from a range is drawn again; a fixed one is what it is.
+                    let ranged = pack_redraw::offset_looseness(gen) == Firmness::Drawn;
+                    let again = redraw.filter(|_| ranged).map(|r| r.stream.clone());
                     self.put(
                         &spec.name,
                         Column::DateOffset(Box::new(Offset {
@@ -1279,6 +1427,7 @@ impl<'a> StreamEngine<'a> {
                             stream: spec.name.clone(),
                             gen: gen.clone(),
                             domain,
+                            again,
                             last: RefCell::new(None),
                         })),
                     );
@@ -1838,12 +1987,22 @@ impl StreamEngine<'_> {
         let attrs = &gen.attrs;
         let gen_type = gen.gen_type.as_str();
 
+        let redraw = self.again.borrow().clone();
+        if let Some(redraw) = redraw {
+            let looseness = pack_redraw::looseness_of(gen, &self.env)?;
+            if looseness > Firmness::Dealt {
+                return self.drawn_again(stream_id, gen, domain, looseness, redraw);
+            }
+        }
         if is_dynamic_template(gen) {
             return self.by_address(stream_id, gen, domain);
         }
         if gen_type == "advanced_regex"
             && crate::generators::advanced_regex::has_weighted_choice(gen.attr_or("value", ""))
         {
+            if self.walks_choices {
+                return self.walked_choices(stream_id, gen, domain);
+            }
             return stream_refusals::weighted_choice(stream_id);
         }
         // A date offset inside a `<case>` or an `if=` branch reads only its own row, as the
@@ -1855,6 +2014,7 @@ impl StreamEngine<'_> {
                 stream: stream_id.to_string(),
                 gen: gen.clone(),
                 domain,
+                again: None,
                 last: RefCell::new(None),
             }))));
         }
@@ -1896,7 +2056,11 @@ impl StreamEngine<'_> {
                 // numbers, so its share holds over the elements. Under `distinct="true"` a cell
                 // chooses its values, and each is drawn off the row's own `#e{k}` stream below,
                 // as on any other generator pack.
-                match (self.pack_body_plan(gen), &repeat) {
+                //
+                // A body carrying its own `<valid>` is left to the in-memory engine: rejecting a
+                // row and redrawing it is a whole-column decision with no lazy form.
+                let body = Body::of(gen, &self.env)?.filter(|body| body.guard.is_none());
+                match (body, &repeat) {
                     (Some(plan), None) => {
                         return self.whole_column_pack_body(plan, gen, stream_id, domain, modifier);
                     }
@@ -2956,7 +3120,7 @@ impl StreamEngine<'_> {
                 base: Box::new(base.clone()),
                 missed: MissingText::of(cell_gens(spec))?,
                 stands: Stands::of(spec, read.contains(&spec.name), &self.env)?,
-                in_parts: tells_parts(spec)?,
+                in_parts: tells_parts(spec, &self.env)?,
                 known: KnownFirmness::default(),
                 spec: std::rc::Rc::new(spec.clone()),
             });
@@ -3232,49 +3396,6 @@ impl StreamEngine<'_> {
         self.elements_at(name, row as i32)
     }
 
-    /// The parts a share-declaring pack body is planned from: its own sequences and the text
-    /// they are assembled into, or `None` for the shapes still left to the in-memory engine.
-    ///
-    /// A body of one `<gen percent=…>` comes back as a one-sequence body named `value` whose
-    /// only part is that gen — part 0, stream `value#p0` — so both shapes take one road from
-    /// here, the road the in-memory engine builds the same body on. This shape used to come back
-    /// as nothing, and a config naming this engine was refused where the reference streams it.
-    ///
-    /// A body carrying its own `<valid>` comes back as nothing: rejecting a row and redrawing it
-    /// is a whole-column decision with no lazy form yet.
-    fn pack_body_plan(&self, gen: &Gen) -> Option<PackBodyPlan> {
-        let address = gen.attr_or("value", "");
-        let entry = self
-            .env
-            .packs
-            .load(address, self.locale_of(&gen.attrs))
-            .ok()?;
-        let body = entry.body.as_ref()?;
-        if let Some(single) = &body.single {
-            let name = pack_generator::SINGLE_NAME;
-            return Some(PackBodyPlan {
-                sequences: vec![SequenceSpec {
-                    name: name.to_string(),
-                    parent: None,
-                    source: Source::Items(vec![Item::Gen(single.clone())]),
-                    distinct_groups: Vec::new(),
-                    uniq: false,
-                }],
-                output: format!("${{{{{name}}}}}"),
-                inject: DEFAULT_INJECT.to_string(),
-            });
-        }
-        if body.validate.is_some() {
-            return None;
-        }
-        let pinned = pack_generator::pin(&body.sequences, &gen.attrs);
-        Some(PackBodyPlan {
-            sequences: pinned.specs.into_owned(),
-            output: body.output.clone(),
-            inject: body.inject.clone(),
-        })
-    }
-
     /// A share-declaring pack body, built here over the column rather than refused.
     ///
     /// A nested engine over the body's own sequences, over the whole run and
@@ -3291,7 +3412,7 @@ impl StreamEngine<'_> {
     /// literal `${{Flag}}`.
     fn whole_column_pack_body(
         &self,
-        plan: PackBodyPlan,
+        plan: Body,
         gen: &Gen,
         stream_id: &str,
         domain: Domain,
@@ -3303,18 +3424,10 @@ impl StreamEngine<'_> {
             &plan.inject,
         );
         inner_config.sequences = plan.sequences;
-        let inner = StreamEngine::build_with(
-            &inner_config,
-            self.env.packs,
-            self.env.now_millis,
-            self.env.base_dir,
-            false,
-            None,
-        )?;
-        let columns = std::rc::Rc::new(Shelf {
-            columns: inner.columns,
-            lists: inner.lists,
-        });
+        let again = self.again.borrow().clone();
+        let columns = Self::body_columns(&inner_config, &self.env, again, self.walks_choices)?;
+        let one = Gen::new(gen.gen_type.clone(), repeat::without(&gen.attrs));
+        let redraws = Redraws::of(one, &self.seed, stream_id);
         let printed = interpolate::sole_reference(&plan.output, Some(&plan.inject));
         let inject: std::rc::Rc<str> = std::rc::Rc::from(plan.inject.as_str());
         let body = |modifier: Option<Modifier>| Column::PackBody {
@@ -3325,6 +3438,7 @@ impl StreamEngine<'_> {
             inject: inject.clone(),
             seed: std::rc::Rc::from(inner_config.seed.as_str()),
             modifier,
+            redraws: redraws.clone(),
         };
         self.keyed_built(body(modifier), body(None), gen, stream_id, &domain)
     }
@@ -3333,7 +3447,7 @@ impl StreamEngine<'_> {
     /// every element takes the modifier and its label for itself.
     fn repeated_body(
         &self,
-        plan: PackBodyPlan,
+        plan: Body,
         gen: &Gen,
         stream_id: &str,
         domain: Domain,
@@ -3344,7 +3458,10 @@ impl StreamEngine<'_> {
         let slots = Domain::full(self.count, false);
         let body = self.whole_column_pack_body(plan, &bare, stream_id, slots, None)?;
         let deal = std::rc::Rc::new(repeat::deal(spec, &self.seed, stream_id)?);
+        let one = Gen::new(gen.gen_type.clone(), repeat::without(&gen.attrs));
+        let redraws = Redraws::of(one, &self.seed, stream_id);
         let column = |flags: bool| Column::RepeatedBody {
+            redraws: redraws.clone(),
             domain: domain.clone(),
             body: Box::new(body.column.clone()),
             spec: spec.clone(),
@@ -3363,6 +3480,154 @@ impl StreamEngine<'_> {
             flag: flag_name.as_ref().map(|_| column(true)),
             flag_name,
         })
+    }
+
+    /// A column of a pack's body whose cells are drawn again.
+    fn drawn_again(
+        &self,
+        stream_id: &str,
+        gen: &Gen,
+        domain: Domain,
+        looseness: Firmness,
+        redraw: Again,
+    ) -> EngineResult<Built> {
+        self.again.replace(None);
+        let was = self.build_gen(stream_id, gen, domain);
+        self.again.replace(Some(redraw.clone()));
+        // The blanks of a list belong to its elements, and those are drawn again with it.
+        let filled = match repeat::parse(&gen.attrs)? {
+            Some(_) => gen.clone(),
+            None => Gen::new(gen.gen_type.clone(), number::without_missing(&gen.attrs)),
+        };
+        Ok(Built::plain(Column::DrawnAgain(Box::new(DrawnAgain {
+            was: was?.column,
+            gen: filled,
+            missed: MissingText::of([gen])?,
+            conditional: gen.attr("missing_when").is_some(),
+            looseness,
+            stream: format!("{stream_id}#{}", redraw.stream),
+            from: redraw.from,
+        }))))
+    }
+
+    /// The cell of a row in such a column, drawn again with what the row was dealt; `None` for a
+    /// cell that stays.
+    ///
+    /// No cell becomes blank, and one that is stays so while the cell of the pack has anything else
+    /// to draw.
+    fn cell_again(&self, of: &DrawnAgain, row: i32) -> EngineResult<Option<(String, Instant)>> {
+        let Some(text) = self.value_of(&of.was, row)? else {
+            return Ok(None);
+        };
+        let blank = of.missed.is(&text);
+        // Left blank by a condition, it is blank whatever is drawn.
+        if blank && of.conditional {
+            return Ok(None);
+        }
+        let own = if blank { Firmness::Dealt } else { of.looseness };
+        self.met.set(self.met.get().max(own));
+        if own < of.from {
+            return Ok(None);
+        }
+        let cell = Cell {
+            seed: &self.drawing_seed(),
+            stream_id: &of.stream,
+            row: row.max(0) as usize,
+            env: &self.env,
+            siblings: self,
+        };
+        let dealt = self.dealt_at(&of.was, row)?;
+        let mut dates = Vec::new();
+        let (value, _) = cell.keeping(&of.gen, &dealt, &mut cell.generator(), Some(&mut dates))?;
+        Ok(Some((value, instants::only(&dates))))
+    }
+
+    /// A pattern with a weighted choice, for the body of a pack that is built to draw a cell again.
+    fn walked_choices(&self, stream_id: &str, gen: &Gen, domain: Domain) -> EngineResult<Built> {
+        let own = Stream::new(&self.seed, stream_id);
+        let Some(held) = HeldColumn::of(gen, own, self.count.max(0) as usize, &self.env)? else {
+            return stream_refusals::weighted_choice(stream_id);
+        };
+        let list = repeat::parse(&gen.attrs)?;
+        let walk = std::rc::Rc::new(Choices {
+            gen: gen.clone(),
+            stream: stream_id.to_string(),
+            domain,
+            held,
+            deal: list
+                .map(|list| repeat::deal(&list, &self.seed, stream_id))
+                .transpose()?,
+            next: Slot::new(0),
+        });
+        let flag_name = trim_to_none(gen.attr("anomaly_flag"))
+            .filter(|_| matches!(imperfections::parse_anomaly(&gen.attrs), Ok(Some(_))))
+            .map(str::to_string);
+        let column = |flag| Column::Choices {
+            walk: walk.clone(),
+            flag,
+        };
+        Ok(Built {
+            column: column(false),
+            parent: None,
+            flag: flag_name.as_ref().map(|_| column(true)),
+            flag_name,
+        })
+    }
+
+    /// The branches a row of such a pattern was dealt.
+    fn branches_dealt(&self, walk: &Choices, row: i32) -> EngineResult<Option<Held>> {
+        let Some(place) = self.pop_index_at(&walk.domain, row)? else {
+            return Ok(None);
+        };
+        let next_row = |_| loop {
+            let row = walk.next.get();
+            walk.next.set(row + 1);
+            if self.has_row(&walk.domain, row)? {
+                return Ok(row as usize);
+            }
+        };
+        walk.held.in_turn(place as usize, next_row).map(Some)
+    }
+
+    /// The cell of a row, and its `anomaly_flag`: the first draw along the branches the row was
+    /// dealt, off the stream the walk itself was drawn on. It is one row of the column the in-memory
+    /// engine builds whole.
+    fn walked_choice(&self, walk: &Choices, row: i32) -> EngineResult<Option<(String, String)>> {
+        let Some(held) = self.branches_dealt(walk, row)? else {
+            return Ok(None);
+        };
+        let gen = &*keeping_pick(&walk.gen, self.length_dealt(walk, row)?)?;
+        let seed = self.drawing_seed();
+        let here = [row.max(0) as usize];
+        let mut own = Stream::with_rows(&seed, &walk.stream, here.to_vec());
+        own.held = Some(held);
+        let own = Some(&own);
+        let mut prng = seekable::generator(&seed, &walk.stream, row);
+        let first = |values: Vec<String>| values.into_iter().next().unwrap_or_default();
+        if let Some(list) = repeat::parse(&gen.attrs)? {
+            let mut labels = Vec::new();
+            let flags = Some(&mut labels);
+            let env = &self.env;
+            let cell = memory::repeat_values(gen, &list, 1, &mut prng, env, own, flags, self)?;
+            return Ok(Some((first(cell), first(labels))));
+        }
+        let mut spiked = [false];
+        let beside = Some(Neighbours {
+            siblings: self,
+            rows: &here,
+        });
+        let flags = Some(&mut spiked[..]);
+        let cell = memory::column_values(gen, 1, &mut prng, &self.env, own, flags, beside)?;
+        Ok(Some((first(cell), bool_text(spiked[0]))))
+    }
+
+    /// Which of its lengths the list of a row was dealt.
+    fn length_dealt(&self, walk: &Choices, row: i32) -> EngineResult<Option<usize>> {
+        let Some(deal) = &walk.deal else {
+            return Ok(None);
+        };
+        let keep = walk.domain.keep_at(row, deal, &LiveRows { engine: self })?;
+        Ok(keep.and_then(|keep| deal.pick(keep)))
     }
 
     /// Read something while `scope` says what its names mean.
@@ -4071,6 +4336,7 @@ impl StreamEngine<'_> {
                 deal,
                 modifier,
                 flags,
+                ..
             } => {
                 let rows = LiveRows { engine: self };
                 let Some((keep, start)) = domain.slots_at(row, deal, &rows)? else {
@@ -4279,6 +4545,16 @@ impl StreamEngine<'_> {
                 self.modify(modifier, row, Some(text), 0)
             }
 
+            Column::DrawnAgain(of) => match self.cell_again(of, row)? {
+                Some((value, _)) => Ok(Some(value)),
+                None => self.value_of(&of.was, row),
+            },
+
+            Column::Choices { walk, flag } => {
+                let cell = self.walked_choice(walk, row)?;
+                Ok(cell.map(|(value, label)| if *flag { label } else { value }))
+            }
+
             Column::DateOffset(offset) => {
                 let Some(landed) = self.offset_landed(offset, row)? else {
                     return Ok(None);
@@ -4318,17 +4594,25 @@ impl StreamEngine<'_> {
         offset: &Offset,
         row: i32,
     ) -> EngineResult<Option<date::PlainDateTime>> {
+        if offset.again.is_some() {
+            self.met.set(Firmness::Drawn);
+        }
         if let Some((seen, landed)) = *offset.last.borrow() {
             if seen == row {
                 return Ok(landed);
             }
         }
         let landed = if self.has_row(&offset.domain, row)? {
+            let seed = self.drawing_seed();
+            let seed = match &offset.again {
+                Some(redraw) => format!("{seed}|{redraw}").into(),
+                None => seed,
+            };
             date_offset::landed_at(
                 &offset.name,
                 &offset.stream,
                 &offset.gen.attrs,
-                &self.drawing_seed(),
+                &seed,
                 row.max(0) as usize,
                 &|name| self.value_at(name, row),
                 &|name| self.instant_at(name, row),
@@ -4360,6 +4644,10 @@ impl StreamEngine<'_> {
     /// makes for the text.
     fn date_of(&self, column: &Column, row: i32) -> EngineResult<Instant> {
         match column {
+            Column::DrawnAgain(of) => match self.cell_again(of, row)? {
+                Some((_, instant)) => Ok(instant),
+                None => self.date_of(&of.was, row),
+            },
             Column::DateOffset(offset) => {
                 let landed = self.offset_landed(offset, row)?;
                 let format = offset.gen.attrs.get("format").map(String::as_str);
@@ -4406,6 +4694,7 @@ impl StreamEngine<'_> {
                 printed: Some(printed),
                 seed,
                 modifier,
+                ..
             } => {
                 let Some(r) = self.pop_index_at(domain, row)? else {
                     return Ok(None);
@@ -4708,8 +4997,7 @@ impl StreamEngine<'_> {
         })
     }
 
-    /// What the numbers of a list were dealt; `None` for any other cell. Only their lengths: a
-    /// weighted choice is refused before anything is streamed.
+    /// What the elements of a cell were dealt; `None` when they were dealt nothing.
     fn held_at(&self, column: &Column, row: i32) -> EngineResult<Option<Held>> {
         match column {
             Column::Repeated {
@@ -4721,6 +5009,28 @@ impl StreamEngine<'_> {
                 let slots = domain.slots_at(row, deal, &LiveRows { engine: self })?;
                 Ok(slots.map(|(keep, start)| groups.held(start, keep)))
             }
+            Column::PackBody {
+                domain, redraws, ..
+            } => {
+                let place = self.pop_index_at(domain, row)?;
+                let redraw = redraws.get(&self.env)?;
+                Ok(redraw
+                    .zip(place)
+                    .map(|(of, place)| of.held(place as u64, 1)))
+            }
+            Column::RepeatedBody {
+                domain,
+                deal,
+                redraws,
+                ..
+            } => {
+                let slots = domain.slots_at(row, deal, &LiveRows { engine: self })?;
+                let redraw = redraws.get(&self.env)?;
+                Ok(redraw
+                    .zip(slots)
+                    .map(|(of, (keep, start))| of.held(start, keep)))
+            }
+            Column::Choices { walk, .. } => self.branches_dealt(walk, row),
             // As in `pick_at`: a member has one generator.
             Column::Branches { branches, .. } => match branches.first() {
                 Some(branch) => self.held_at(branch, row),
@@ -4765,6 +5075,7 @@ impl StreamEngine<'_> {
             Column::Repeated { domain, deal, .. } | Column::RepeatedBody { domain, deal, .. } => {
                 length_of(domain, deal)
             }
+            Column::Choices { walk, .. } => self.length_dealt(walk, row),
             Column::ByAddress(by) => match self.address_at(by, row)? {
                 Some(built) => self.pick_at(&built.column, row),
                 None => Ok(None),

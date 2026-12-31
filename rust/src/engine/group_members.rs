@@ -158,7 +158,7 @@ pub(super) fn group_members<'c>(
             Some((gen, id)) => {
                 let mut own = Stream::with_rows(&config.seed, &id, rows);
                 own.one_row = one_row;
-                HeldColumn::of(gen, own, filled, config.regex_max_length)?
+                HeldColumn::of(gen, own, filled, env)?
             }
             None => None,
         };
@@ -257,12 +257,7 @@ impl<'f> RecordField<'f> {
             missed: MissingText::of([&field.gen])?,
             firmness: distinct_shares::firmness_of_gen(&field.gen, env)?,
             picks: Picks::of(pick, built, stream, &env.joint_decks.borrow())?,
-            held: HeldColumn::of(
-                &field.gen,
-                stream.named(&id),
-                built,
-                env.config.regex_max_length,
-            )?,
+            held: HeldColumn::of(&field.gen, stream.named(&id), built, env)?,
             id,
         })
     }

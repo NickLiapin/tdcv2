@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.engine;
 
+import io.github.nickliapin.tdc.compute.Compute;
 import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.expr.MatchKey;
 import io.github.nickliapin.tdc.date.DateFormatter;
@@ -27,7 +28,6 @@ import io.github.nickliapin.tdc.generators.Repeat;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.packs.DataPacks;
 import io.github.nickliapin.tdc.packs.DynamicAddress;
-import io.github.nickliapin.tdc.packs.PackBody;
 import io.github.nickliapin.tdc.pattern.PatternGen;
 import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.prng.Seekable;
@@ -247,6 +247,35 @@ public final class StreamEngine {
 
   /** The columns are built to learn whether they can be, and nothing is read from them. */
   private boolean buildOnly;
+
+  /**
+   * Set when the body of a pack is built to draw a cell of it again ({@link PackRedraw}). A builder
+   * takes it when it makes a column, as it takes {@link #reads}.
+   */
+  private PackRedraw.DrawnAgain again;
+
+  /**
+   * Set with it, and for the columns it leaves alone too: a weighted choice in a pattern, which the
+   * streaming engines refuse, is walked from the first row on.
+   */
+  private boolean walksChoices;
+
+  /**
+   * The columns of a pack's body, built over the run.
+   *
+   * @param run with the config of the body
+   * @param again what to draw again; null for the body as it is
+   */
+  static StreamEngine ofBody(
+      PackGenerator.Run run, PackRedraw.DrawnAgain again, boolean walksChoices) {
+    StreamEngine engine =
+        new StreamEngine(
+            run.config(), run.packs(), run.nowMillis(), run.baseDir(), false, null, null, null);
+    engine.again = again;
+    engine.walksChoices = walksChoices;
+    engine.buildColumns();
+    return engine;
+  }
 
   /**
    * Build the columns and stop there: no row is read, and no service is asked.
@@ -546,6 +575,10 @@ public final class StreamEngine {
     // A column declared below a `<distinct>` or `<uniq>` group reads the values the group left
     // behind, so the deck a member was dealt from no longer says which row holds which value.
     DrawnValues.Settling groups = new DrawnValues.Settling(config);
+    PackRedraw.DrawnAgain redraw = again;
+    // A sequence that decides which rows the others stand on is not drawn again with them.
+    Set<Config.SequenceSpec> firm =
+        redraw == null ? Set.of() : PackRedraw.rowDeciders(config.sequences());
     for (int index = 0; index < config.sequences().size(); index++) {
       Config.SequenceSpec spec = config.sequences().get(index);
       groups.before(
@@ -555,6 +588,7 @@ public final class StreamEngine {
             columns.remove(DrawnValues.nameOf(name));
           });
       reads = readsOf(spec);
+      again = firm.contains(spec) ? null : redraw;
       // A pool built again for every row: read lazily, one row's table at a time.
       if (spec.isRowPool()) {
         registerRowPool(spec.rowPool());
@@ -694,6 +728,10 @@ public final class StreamEngine {
     }
 
     reads = live;
+    if (redraw != null) {
+      // Every read of a cell tells what it was made by, so none is kept.
+      return;
+    }
 
     for (List<String> group : config.envDistinctGroups()) {
       applyEnvDistinct(membersOf(group, byName));
@@ -1709,23 +1747,33 @@ public final class StreamEngine {
    * in-memory engine applies to the finished column.
    */
   private void registerOffset(Config.SequenceSpec spec) {
+    // A distance drawn from a range is drawn again; a fixed one is what it is.
+    boolean fixed = PackRedraw.offsetLooseness(spec.gen()) == DistinctRepair.Firmness.FIXED;
+    PackRedraw.DrawnAgain redraw = fixed ? null : again;
     DateOffset.Lazy lazy =
         DateOffset.lazy(
             spec.name(),
             spec.gen().attrs(),
-            seed,
+            redraw == null ? seed : seed + "|" + redraw.stream(),
             config.locale(),
             reads::has,
             reads::valueAt,
             reads::instantsOf,
             DrawnValues.rowFilter(spec, reads));
-    columns.put(spec.name(), lazy.text()::apply);
+    columns.put(
+        spec.name(),
+        row -> {
+          if (redraw != null) {
+            redraw.met().accept(DistinctRepair.Firmness.DRAWN);
+          }
+          return lazy.text().apply(row);
+        });
     // An offset is itself a date, so a THIRD column may measure from it.
     instants.put(spec.name(), lazy.instant());
   }
 
   /** The instant behind {@code name}'s date on {@code row}, or null when it keeps none. */
-  private Long instantAt(String name, int row) {
+  Long instantAt(String name, int row) {
     IntFunction<Long> reader = instants.get(name);
     return reader == null ? null : reader.apply(row);
   }
@@ -1859,36 +1907,143 @@ public final class StreamEngine {
 
   /** One generator over its rows, and the elements it makes there when it repeats. */
   private Built buildGen(String streamId, Config.Gen gen, Domain domain) {
-    Built built = buildCells(streamId, gen, domain);
+    if (again != null) {
+      DistinctRepair.Firmness looseness = PackRedraw.loosenessOf(gen, lists());
+      if (looseness.compareTo(DistinctRepair.Firmness.DEALT) > 0) {
+        return drawnAgain(streamId, gen, domain, looseness);
+      }
+    }
+    IntFunction<List<Config.HeldElement>> heldAt = heldAt(streamId, gen, domain);
+    IntFunction<Integer> lengthAt = lengthAt(streamId, gen, domain);
+    boolean walked =
+        walksChoices
+            && "advanced_regex".equals(gen.type())
+            && AdvancedRegexGen.hasWeightedChoice(gen.attr("value", ""));
+    Built built =
+        (walked ? walkedChoices(streamId, gen, heldAt, lengthAt) : buildCells(streamId, gen, domain))
+            .heldBy(heldAt);
+    if (lengthAt != null) {
+      built = built.pickedBy(lengthAt);
+    }
     String separator = ListItems.separator(gen);
-    if (separator == null) {
-      return built;
-    }
-    Built list = built.cutBy(separator).heldBy(heldAt(streamId, gen, domain));
-    Repeat.Spec repeat = DistinctShares.lengthsOfList(gen);
-    if (repeat == null) {
-      return list;
-    }
-    Supplier<Repeat.Deal> dealAt =
-        domain.lengths() != null ? domain::lengths : once(() -> Repeat.deal(repeat, seed, streamId));
-    return list.pickedBy(
-        row -> {
-          int p = domain.popIndexAt(row);
-          return p < 0 ? null : dealAt.get().keepAt(p) - repeat.min();
-        });
+    return separator == null ? built : built.cutBy(separator);
   }
 
   /**
-   * What the numbers of a list were dealt, by row; null for any other. Only their lengths: a
-   * weighted choice is refused before anything is streamed.
+   * Which of the lengths its cells may have each row of a list was dealt; null for one length.
    */
+  private IntFunction<Integer> lengthAt(String streamId, Config.Gen gen, Domain domain) {
+    Repeat.Spec repeat = DistinctShares.lengthsOfList(gen);
+    if (repeat == null) {
+      return null;
+    }
+    Supplier<Repeat.Deal> dealAt =
+        domain.lengths() != null ? domain::lengths : once(() -> Repeat.deal(repeat, seed, streamId));
+    return row -> {
+      int p = domain.popIndexAt(row);
+      return p < 0 ? null : dealAt.get().keepAt(p) - repeat.min();
+    };
+  }
+
+  /** A column of a pack's body whose cells are drawn again ({@link PackRedraw}). */
+  private Built drawnAgain(
+      String streamId, Config.Gen gen, Domain domain, DistinctRepair.Firmness looseness) {
+    PackRedraw.DrawnAgain redraw = again;
+    again = null;
+    Built was = buildGen(streamId, gen, domain);
+    again = redraw;
+    IntFunction<Config.Gen> drawnAt = PackRedraw.redrawnGen(gen, was, looseness, redraw);
+    String key = streamId + "#" + redraw.stream();
+    StreamReads from = reads;
+    Column column =
+        row -> {
+          Config.Gen drawn = drawnAt.apply(row);
+          return drawn == null
+              ? was.column().valueAt(row)
+              : first(genValues(drawn, Seekable.generator(seed, key, row), null, row, key, from));
+        };
+    IntFunction<Long> dates =
+        row -> {
+          Config.Gen drawn = drawnAt.apply(row);
+          if (drawn == null) {
+            return was.dates().apply(row);
+          }
+          List<Long> made = new ArrayList<>(1);
+          genValues(drawn, Seekable.generator(seed, key, row), null, row, key, from, made);
+          return Instants.only(made);
+        };
+    String separator = ListItems.separator(gen);
+    return new Built(
+        column,
+        null,
+        null,
+        null,
+        separator == null ? null : row -> ListItems.ofCell(column.valueAt(row), separator),
+        was.dates() == null ? null : dates);
+  }
+
+  /**
+   * A pattern with a weighted choice, whose branches are dealt to the rows one after another.
+   */
+  private Built walkedChoices(
+      String streamId,
+      Config.Gen gen,
+      IntFunction<List<Config.HeldElement>> heldAt,
+      IntFunction<Integer> lengthAt) {
+    StreamReads from = reads;
+    java.util.function.BiFunction<Integer, List<String>, String> drawn =
+        (row, labels) -> {
+          List<Config.HeldElement> held = heldAt.apply(row);
+          if (held == null) {
+            return null;
+          }
+          // The first draw along the branches the row was dealt, off the stream the walk itself was
+          // drawn on: one row of the column the in-memory engine builds whole.
+          Integer length = lengthAt == null ? null : lengthAt.apply(row);
+          Config.Gen dealt = DistinctShares.keeping(gen, new DistinctShares.Stays(length, held));
+          PerRow.Stream own =
+              PerRow.Stream.of(seed, streamId, List.of(row), false)
+                  .withInstants(from::instantsOf);
+          Prng.Sfc32 prng = Seekable.generator(seed, streamId, row);
+          Repeat.Spec repeat = Repeat.parse(dealt.attrs());
+          if (repeat != null) {
+            return MemoryEngine.repeatValues(
+                    dealt, repeat, 1, prng, packs, config, nowMillis, baseDir,
+                    new LinkedHashMap<>(), own, from.siblings(), labels)
+                .get(0);
+          }
+          boolean[] spiked = new boolean[1];
+          List<String> value =
+              MemoryEngine.columnValues(
+                  dealt, 1, prng, packs, config, nowMillis, baseDir, new LinkedHashMap<>(), own,
+                  spiked, from.siblings());
+          if (labels != null) {
+            labels.add(String.valueOf(spiked[0]));
+          }
+          return value.get(0);
+        };
+    return new Built(
+        row -> drawn.apply(row, null),
+        null,
+        anomalyFlagName(gen.attrs()),
+        row -> {
+          List<String> labels = new ArrayList<>(1);
+          return drawn.apply(row, labels) == null ? null : labels.get(0);
+        });
+  }
+
+  /** What the elements of each cell were dealt, by row; null when they are dealt nothing. */
   private IntFunction<List<Config.HeldElement>> heldAt(
       String streamId, Config.Gen gen, Domain domain) {
     IntFunction<List<Config.HeldElement>> heldOf =
         HeldElements.of(
             gen,
             new HeldElements.Column(
-                seed, streamId, config.regexMaxLength(), place -> place, domain.lengths()));
+                seed,
+                streamId,
+                new PackGenerator.Run(config, packs, nowMillis, baseDir),
+                StreamDomain.rowsInTurn(domain),
+                domain.lengths()));
     if (heldOf == null) {
       return null;
     }
@@ -2540,35 +2695,21 @@ public final class StreamEngine {
    */
   private Built wholeColumnPackBody(
       Config.Gen gen, String streamId, Domain domain, Modifier mod, Repeat.Spec repeat) {
-    String address = gen.attrs().getOrDefault("value", "");
-    PackBody body = packs.load(address, localeOf(gen.attrs())).body();
-    if (body == null || body.validate() != null) {
+    PackRedraw.Body body = PackRedraw.bodyOf(gen, lists());
+    if (body == null || body.guard() != null) {
       return null;
     }
-    // A body that is ONE `<gen percent="…">` is built as one unnamed part of a sequence called
-    // `value` — stream `value#p0`, the stream the in-memory engine deals the same share on — and the
-    // cell is that sequence's own value.
-    List<Config.SequenceSpec> sequences =
-        body.single() == null
-            ? PackGenerator.pin(body.sequences(), gen.attrs()).specs()
-            : List.of(
-                Config.SequenceSpec.composed(
-                    PackGenerator.SINGLE_NAME, null, List.of(Config.Item.ofGen(body.single())), null,
-                    false));
-    String output =
-        body.single() == null ? body.output() : "${{" + PackGenerator.SINGLE_NAME + "}}";
+    String output = body.output();
     String inject = body.inject();
     StreamEngine inner =
-        new StreamEngine(
-            PackGenerator.bodyConfig(config, seed + "|" + streamId, inject, sequences),
-            packs,
-            nowMillis,
-            baseDir,
-            false,
-            null,
-            null,
-            null);
-    inner.buildColumns();
+        ofBody(
+            new PackGenerator.Run(
+                PackGenerator.bodyConfig(config, seed + "|" + streamId, inject, body.sequences()),
+                packs,
+                nowMillis,
+                baseDir),
+            again,
+            walksChoices);
     IntFunction<String> cellAt = at -> Interpolate.apply(output, inject, inner.lookup(at));
     // With `repeat=` a cell of the body belongs to an ELEMENT: a row reads the slots its length
     // deal gave it.
@@ -3578,7 +3719,12 @@ public final class StreamEngine {
     return column == null ? null : column.valueAt(row);
   }
 
-  private Interpolate.Lookup lookup(int row) {
+  /** The columns on a row, for a {@code <compute>}: empty text where one has nothing. */
+  Compute.Fields fieldsOf(int row) {
+    return name -> columns.containsKey(name) ? nullToEmpty(valueAt(name, row)) : null;
+  }
+
+  Interpolate.Lookup lookup(int row) {
     return lookup(row, live);
   }
 

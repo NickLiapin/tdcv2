@@ -21,7 +21,16 @@ public sealed record Gen(string Type, IReadOnlyDictionary<string, string> Attrs)
 /// The way of a pattern along the branches the element was dealt; or null.
 /// </param>
 /// <param name="Key">The same for elements that were dealt the same.</param>
-internal sealed record HeldElement(Gen? Gen, IElementWalk? Walk, string Key);
+/// <param name="Body">
+/// The cell of a pack that keeps a share, drawn again on the stream given with the share in place; it
+/// answers null when the pack turns down whatever the share allows. Null for any other element.
+/// </param>
+internal sealed record HeldElement(
+    Gen? Gen, IElementWalk? Walk, string Key, Func<string, DrawnText?>? Body = null);
+
+/// <summary>A text drawn for one cell.</summary>
+/// <param name="Instant">The date it was printed from, or null when it is none.</param>
+internal sealed record DrawnText(string Value, long? Instant);
 
 /// <summary>
 /// Writes one element of a pattern with weighted choices: the first draw is dealt its branches, and

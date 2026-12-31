@@ -196,7 +196,9 @@ differs. Beside a list, it is the one that gives way. A member that can print on
 don't have to think about the order in which you write the members. When one `<case>` holds a list
 beside a number, only the number is drawn again. In a pattern with a
 [weighted choice](../generators/advanced-regex.md#weighted-choice), such as `(?%{70:RU;30:US})-[0-9]`,
-the country stays, and only the digit is drawn again.
+the country stays, and only the digit is drawn again. A
+[data pack](../data-packs/writing-your-own.md#top) that keeps shares inside works the same way: the parts
+with a share stay, and the numbers, dates, and patterns beside them are drawn again.
 
 The same goes for a member that stands on some of the rows only:
 

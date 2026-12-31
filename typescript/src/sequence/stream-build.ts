@@ -62,7 +62,6 @@ import {
 import { dealtTo, type DrawnCell, redrawnCells } from './settled-cells.js';
 import { datedColumn, printsDate } from './stream-instants.js';
 import { isDynamicTemplateGen, streamDynamicTemplate } from './dynamic-template.js';
-import { heldElements } from './held-elements.js';
 import { instantReader, isDateOffset, lazyDateOffset } from './date-offset.js';
 import { parentRowFilter } from './assemble.js';
 import {
@@ -73,7 +72,7 @@ import {
   repeatsOnRow,
   settleRow,
 } from './distinct-repair.js';
-import { firmnessOfGen, jointDecksOf, keepingPick, lengthsOfList } from './distinct-shares.js';
+import { DEALT, firmnessOfGen, FIXED, jointDecksOf, keepingPick } from './distinct-shares.js';
 import {
   distinctFuseError,
   distinctValues,
@@ -81,6 +80,13 @@ import {
 } from './stream-distinct-errors.js';
 import { redrawUntilFresh, redrawUntilFreshAt } from './repeat-distinct.js';
 import { type GroupMember, groupMembers } from './group-members.js';
+import {
+  type ColumnRun,
+  drawnAgain,
+  loosenessOf,
+  offsetAgain,
+  rowDeciders,
+} from './pack-redraw.js';
 import { poolRefName } from './pool.js';
 import { poolGroupPicks } from './pool-member.js';
 import { lazyPoolRefColumns } from './pool-ref.js';
@@ -111,7 +117,14 @@ import {
   type ParentCapable,
   type Partition,
 } from './stream-domain.js';
-import { listedColumn, repeatedBody, streamListedValues, walkedColumn } from './stream-listed.js';
+import {
+  listedColumn,
+  repeatedBody,
+  streamListedValues,
+  walkedChoices,
+  walkedColumn,
+  withListLengths,
+} from './stream-listed.js';
 
 export type { Domain } from './stream-domain.js';
 import {
@@ -123,6 +136,7 @@ import {
 import { StreamUnsupportedError, unsupported } from './stream-errors.js';
 import {
   refuseIfAnAddressIs,
+  hasWeightedChoice,
   refuseIfLazyImpossible,
   refuseIfWholeColumn,
 } from './stream-refusals.js';
@@ -154,7 +168,6 @@ import type {
   DealtPart,
   CondBranch,
   GenSpec,
-  HeldElement,
   Sequence,
   SequenceRegistry,
   SequenceSpec,
@@ -206,6 +219,10 @@ export function buildLazyRegistry(
   );
   const runOptions = readingFrom({ ...baseOptions, total: count, dealt, jointDecks }, registry);
 
+  // A sequence that decides which rows the others stand on is not drawn again with them.
+  const firm = baseOptions.again && rowDeciders(specs);
+  const firmOptions = { ...runOptions, again: undefined };
+
   const specByName = new Map(specs.map((s) => [s.name, s]));
 
   // The same repair the in-memory engine applies, from the same function: a
@@ -222,7 +239,8 @@ export function buildLazyRegistry(
     // A member of a `<distinct>` or `<uniq>` that reads another one reads it as it was drawn.
     const fellows = [...envGroups.distinct, ...envGroups.uniq].find((g) => g.includes(spec.name));
     const reads = fellows ? beforeTheGroup(registry, fellows) : registry;
-    const options = fellows ? readingFrom(runOptions, reads) : runOptions;
+    const own = firm?.has(spec) ? firmOptions : runOptions;
+    const options = fellows ? readingFrom(own, reads) : own;
     // A reference to a <pool>. The table was computed before the run, so only
     // the per-row PICK happens here — and it is seekable, so it costs the
     // streaming engines nothing.
@@ -263,7 +281,9 @@ export function buildLazyRegistry(
     }
     // A date measured from another one streams for the same reason: see `lazyDateOffset`.
     if (isDateOffset(spec)) {
-      registry[spec.name] = lazyDateOffset(spec, reads, seed, locale);
+      registry[spec.name] = offsetAgain(spec, options.again, seed, (from) =>
+        lazyDateOffset(spec, reads, from, locale),
+      );
       continue;
     }
 
@@ -439,6 +459,8 @@ export function buildLazyRegistry(
   for (const group of envGroups.uniq) {
     applyEnvUniq(membersOf(group), specByName, registry, count, runOptions);
   }
+  // A body built to draw a cell again tells what the cell was made by, on every read of it.
+  if (baseOptions.again) return registry;
   for (const [name, seq] of Object.entries(registry)) registry[name] = rememberLastRow(seq);
   for (const [name, window] of httpInputWindows(specs, count)) {
     const seq = registry[name];
@@ -628,6 +650,7 @@ export function build(
   now: number,
   options: SequenceBuildOptions,
 ): BuildResult {
+  const run: ColumnRun = { streamId, seed, locale, now, options };
   if (isDynamicTemplateGen(gen)) {
     refuseIfAnAddressIs(gen, streamId, { packs: options.packs, locale });
     const over = (id: string, one: GenSpec, rows: Domain): BuildResult => {
@@ -638,52 +661,25 @@ export function build(
     };
     const built = streamDynamicTemplate(streamId, gen, domain, seed, locale, options, over);
     const { sequence } = built;
-    return { ...built, sequence: withListLengths(streamId, gen, domain, seed, sequence) };
+    return { ...built, sequence: withListLengths(gen, domain, run, sequence) };
+  }
+  const { again } = options;
+  const loose = again ? loosenessOf(gen, streamCtx(options), locale) : FIXED;
+  if (again && loose > DEALT) {
+    const once = { ...options, again: undefined };
+    const { sequence } = build(streamId, gen, domain, seed, locale, now, once);
+    return { sequence: drawnAgain(gen, sequence, loose, again, { ...run, options: once }) };
+  }
+  if (options.walksChoices && gen.type === 'advanced_regex' && hasWeightedChoice(gen, undefined)) {
+    return walkedChoices(gen, domain, run);
   }
   const raw: { at?: RawAt } = {};
   const built = buildValueSequence(streamId, gen, domain, seed, locale, now, options, raw);
   const { sequence } = built;
-  const result = { ...built, sequence: withListLengths(streamId, gen, domain, seed, sequence) };
+  const result = { ...built, sequence: withListLengths(gen, domain, run, sequence) };
   if (result.flag || !raw.at) return result;
   const flag = anomalyFlagSequence(gen, seed, streamId, domain, locale, now, options, raw.at);
   return flag ? { ...result, flag } : result;
-}
-
-/** A column that repeats, with the elements of each cell and what its row was dealt. */
-function withListLengths(
-  streamId: string,
-  gen: GenSpec,
-  domain: Domain,
-  seed: string,
-  sequence: Sequence,
-): Sequence {
-  const { lengths } = domain;
-  // Only the lengths of a number: a weighted choice is refused before anything is streamed.
-  const heldOf = heldElements(gen, {
-    seed,
-    streamId,
-    regexMaxLength: undefined,
-    rowAt: (place) => place,
-    lengths,
-  });
-  const heldAt =
-    heldOf &&
-    ((i: number): readonly HeldElement[] | undefined => {
-      const r = domain.popIndexAt(i);
-      return r === undefined ? undefined : heldOf(r);
-    });
-  const listed = { ...withGenItems(gen, sequence), heldAt };
-  const repeat = lengthsOfList(gen);
-  if (!repeat) return listed;
-  let deal = lengths;
-  return {
-    ...listed,
-    pickAt: (i) => {
-      const r = domain.popIndexAt(i);
-      deal ??= repeatDeal(repeat, seed, streamId);
-      return r === undefined ? undefined : deal.keepAt(r) - repeat.min;
-    },
-  };
 }
 
 function buildValueSequence(

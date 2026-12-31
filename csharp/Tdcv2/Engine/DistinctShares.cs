@@ -637,9 +637,12 @@ internal static class DistinctShares
                 : Firmness.Even;
         }
 
-        bool keepsShare = gen.Attr("sample") == "exact"
-            || DealsBranchesOnly(gen)
-            || MemoryEngine.PackNeedsWholeColumn(gen, ctx);
+        if (MemoryEngine.PackNeedsWholeColumn(gen, ctx))
+        {
+            return PackRedraw.FirmnessOf(gen, ctx);
+        }
+
+        bool keepsShare = gen.Attr("sample") == "exact" || DealsBranchesOnly(gen);
         return keepsShare ? Firmness.Dealt : Firmness.Drawn;
     }
 
@@ -745,7 +748,7 @@ internal static class DistinctShares
         Gen gen, PerRow.Stream? stream, int count, MemoryEngine.Ctx ctx) =>
         stream is null || (ctx.OneRow && count == 1)
             ? null
-            : HeldElements.Of(gen, stream, ctx.RegexMax);
+            : HeldElements.Of(gen, stream, ctx);
 
     /// <summary>
     /// The generator held to what its row was dealt: the length, and what each element was.

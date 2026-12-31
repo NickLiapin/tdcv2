@@ -160,7 +160,7 @@ final class GroupMembers {
       this.firmnessOf =
           gen -> firmness.computeIfAbsent(gen, one -> DistinctShares.firmnessOf(one, lists));
       this.drawing = drawing;
-      this.dealtAt = DealtParts.tellsParts(spec) ? drawing.dealtOf(spec.name()) : null;
+      this.dealtAt = DealtParts.tellsParts(spec, lists) ? drawing.dealtOf(spec.name()) : null;
     }
 
     /** The parts of the cell of this row; null when it has none to tell apart. */

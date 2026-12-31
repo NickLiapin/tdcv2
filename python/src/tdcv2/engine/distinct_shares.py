@@ -34,7 +34,7 @@ from ..sequence import list_items
 from ..sequence.bound_columns import belongs_to_its_row, ties_of
 from ..sequence.composed import field_gens
 from ..sequence.distinct_repair import DEALT, DRAWN, EVEN, FIXED
-from . import per_row
+from . import pack_redraw, per_row
 from .deck_columns import number_length_choices_of
 from .held_elements import HeldAt, HeldColumn, held_elements
 from .if_branch_key import BranchValues, if_branch_values
@@ -505,12 +505,9 @@ def firmness_of_gen(gen: Gen, run: _Run) -> int:
         if not _several_texts(*listed):
             return FIXED
         return DEALT if _has_shares(listed[1]) else EVEN
-    keeps_share = (
-        gen.attrs.get("sample") == "exact"
-        or _deals_branches_only(gen)
-        or (gen.type == "template" and per_row._pack_needs_whole_column(gen, run))
-    )
-    return DEALT if keeps_share else DRAWN
+    if gen.type == "template" and per_row._pack_needs_whole_column(gen, run):
+        return pack_redraw.firmness_of_pack(gen, run)
+    return DEALT if gen.attrs.get("sample") == "exact" or _deals_branches_only(gen) else DRAWN
 
 
 def _deals_branches_only(gen: Gen) -> bool:
@@ -603,9 +600,8 @@ def held_in_column(gen: Gen | None, stream_id: str | None, count: int, run: _Run
     return held_elements(
         gen,
         HeldColumn(
-            run.config.seed,
+            run,
             stream_id,
-            run.config.regex_max_length,
             lambda position: per_row.absolute_row(run, position),
             run.lengths,
         ),

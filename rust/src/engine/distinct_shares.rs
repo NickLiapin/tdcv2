@@ -22,6 +22,7 @@ use std::sync::Arc;
 
 use super::if_branch_key::{if_branch_values, BranchValues};
 use super::memory::{self, Env};
+use super::pack_redraw;
 use super::per_row::{self, Stream};
 use super::switch_branches::{bodies, Branches};
 use super::EngineResult;
@@ -800,9 +801,10 @@ pub(super) fn firmness_of_gen(gen: &Gen, env: &Env) -> EngineResult<Firmness> {
             Firmness::Even
         });
     }
-    let keeps_share = gen.attr("sample") == Some("exact")
-        || deals_branches_only(gen)
-        || memory::pack_needs_whole_column(gen, env);
+    if memory::pack_needs_whole_column(gen, env) {
+        return pack_redraw::firmness_of_pack(gen, env);
+    }
+    let keeps_share = gen.attr("sample") == Some("exact") || deals_branches_only(gen);
     Ok(if keeps_share {
         Firmness::Dealt
     } else {

@@ -14,6 +14,7 @@ import { resolvePackAddress } from '../data-pack/locales.js';
 import { packNeedsWholeColumn } from '../data-pack/reach.js';
 import { DEFAULT_INJECT } from '../processor/interpolate.js';
 import type { PackEntry } from '../data-pack/load.js';
+import type { OpenCloseElementContext } from '../generated/TDCParser.js';
 
 import type { GenSpec, SequenceSpec } from './types.js';
 import type { DataSourceOptions } from '../data-source/resolve.js';
@@ -71,6 +72,12 @@ export function withoutModifiers(gen: GenSpec): GenSpec {
   return { ...gen, attrs };
 }
 
+/** The same gen, which leaves no cell blank. */
+export function withoutMissing(gen: GenSpec): GenSpec {
+  const { missing: _p, missing_as: _token, missing_when: _when, ...attrs } = gen.attrs;
+  return { ...gen, attrs };
+}
+
 /** The gen held to ONE length group, modifiers and all: an element of a list takes its own. */
 export function withLength(gen: GenSpec, group: NumberLengthChoice): GenSpec {
   const attrs: Record<string, string> = {};
@@ -102,14 +109,30 @@ export function wholeColumnPackBody(
   gen: GenSpec,
   packs: ReadonlyMap<string, PackEntry> | undefined,
   locale: string,
-): { sequences: readonly SequenceSpec[]; output: string; inject: string } | undefined {
+): PackBody | undefined {
+  const body = packBodyParts(gen, packs, locale);
+  return body?.validate ? undefined : body;
+}
+
+/** The body of a pack that apportions a share over the whole column, its `<valid>` beside it. */
+export interface PackBody {
+  readonly sequences: readonly SequenceSpec[];
+  readonly output: string;
+  readonly inject: string;
+  readonly validate?: OpenCloseElementContext;
+}
+
+export function packBodyParts(
+  gen: GenSpec,
+  packs: ReadonlyMap<string, PackEntry> | undefined,
+  locale: string,
+): PackBody | undefined {
   if (gen.type !== 'template') return undefined;
   const address = resolvePackAddress(gen.attrs['value'] ?? '', gen.attrs['local'] ?? locale, packs);
   const entry = packs?.get(address);
   const body = entry?.generator;
   if (body === undefined || !packNeedsWholeColumn(packs, address, locale)) return undefined;
   if (body.kind === 'composed') {
-    if (body.validate !== undefined) return undefined;
     // A parameter stands in for the sequence it names: a constant text, which draws nothing.
     // This road used to lose it, so engines 2 and 3 printed what the pack draws by itself.
     const given = paramOverrides(gen.attrs);
@@ -117,7 +140,7 @@ export function wholeColumnPackBody(
       const text = given[spec.name];
       return text === undefined ? spec : { name: spec.name, items: [{ kind: 'text', text }] };
     });
-    return { sequences, output: body.output, inject: body.inject };
+    return { ...body, sequences };
   }
   const name = 'value';
   return {

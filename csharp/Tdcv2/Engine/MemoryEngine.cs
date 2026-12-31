@@ -885,7 +885,7 @@ public static class MemoryEngine
             .ToHashSet(StringComparer.Ordinal);
         foreach (SequenceSpec spec in config.Sequences)
         {
-            if (grouped.Contains(spec.Name) && DealtParts.TellsParts(spec))
+            if (grouped.Contains(spec.Name) && DealtParts.TellsParts(spec, ctx))
             {
                 columns.Dealt[spec.Name] = new IReadOnlyList<DealtPart>?[count];
             }
@@ -1795,6 +1795,14 @@ public static class MemoryEngine
         Gen gen, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream, Func<int, int>? rowAt,
         List<long?>? instants)
     {
+        if (gen.Held is { Count: > 0 } held && held[0].Body is { } body
+            && body($"{ctx.Config.Seed}|{ctx.ColumnStreamId}") is { } again)
+        {
+            // A cell drawn again with the shares of the pack's body in place.
+            instants?.Add(again.Instant);
+            return new[] { again.Value };
+        }
+
         string path = gen.Attr("value") ?? "";
         // Two template paths are generators rather than packs, resolved before the registry is
         // consulted — which is why no pack file is named after either of them.
@@ -3551,7 +3559,7 @@ public static class MemoryEngine
     /// the caller names an <c>anomaly_flag</c>; it is left empty when there is nothing to label.
     /// </para>
     /// </remarks>
-    private static IReadOnlyList<string> RepeatValues(
+    internal static IReadOnlyList<string> RepeatValues(
         Gen gen, Repeat.Spec repeat, int count, Sfc32 prng, Ctx ctx, PerRow.Stream? stream,
         List<string>? flagTextOut = null)
     {
@@ -3582,8 +3590,9 @@ public static class MemoryEngine
         }
 
         // A pack whose own body keeps a share is built over the slots — but not under `distinct`,
-        // where a cell chooses its values rather than being dealt them.
-        if (!repeat.Distinct && PackNeedsWholeColumn(element, ctx))
+        // where a cell chooses its values rather than being dealt them. A cell drawn again keeps the
+        // slots its elements were dealt (HeldElements).
+        if (!repeat.Distinct && gen.Held is null && PackNeedsWholeColumn(element, ctx))
         {
             Gen bare = new(gen.Type, NumberGen.WithoutModifiers(element.Attrs));
             Ctx overSlots = ctx with
@@ -3597,6 +3606,9 @@ public static class MemoryEngine
                 modify, gen.Attrs, flagTextOut);
         }
 
+        // A pack seeds its body from the key the elements are drawn under, which on one row is a
+        // drawn one.
+        Config keyed = gen.Type == "template" ? ctx.Config.WithSeed(dealt.Seed) : ctx.Config;
         return RepeatKeyed.BuildDraws(
             repeat, count, dealt, element, gen.Held, ctx.RegexMax,
             // One element of ONE row, told which row and which element stream it is, as the
@@ -3613,7 +3625,8 @@ public static class MemoryEngine
                         e.Prng,
                         ctx with
                         {
-                            ColumnStreamId = e.StreamId, ColumnRow = e.Row, OneRow = true,
+                            Config = keyed, ColumnStreamId = e.StreamId, ColumnRow = e.Row,
+                            OneRow = true,
                         },
                         null,
                         _ => e.Row),
@@ -4194,7 +4207,7 @@ public static class MemoryEngine
     /// wrong language — <c>Smith</c> is the heaviest line of the weighted ENGLISH file, so the
     /// column came out a CONSTANT, and <c>check</c> called it valid.
     /// </summary>
-    private static string? PackLocale(Gen gen, Ctx ctx) => gen.Attr("local") ?? ctx.Locale;
+    internal static string? PackLocale(Gen gen, Ctx ctx) => gen.Attr("local") ?? ctx.Locale;
 
 
     /// <summary>

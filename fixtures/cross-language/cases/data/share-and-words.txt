@@ -1,0 +1,8 @@
+---
+address: common.demo.share_and_words
+generator: tdc
+---
+<sequence name="Kind"><gen type="text" value="A,B,C" percent="70,20,10"/></sequence>
+<sequence name="Word"><gen type="text" value="u,v"/></sequence>
+<sequence name="Digit"><gen type="number" value="0..2"/></sequence>
+<data>${{Kind}}${{Word}}${{Digit}}</data>

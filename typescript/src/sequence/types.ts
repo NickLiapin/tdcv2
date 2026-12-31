@@ -191,12 +191,23 @@ export interface GenSpec {
   readonly held?: readonly HeldElement[] | undefined;
 }
 
+/** A text drawn for one cell, and the date it was printed from. */
+export interface DrawnText {
+  readonly value: string;
+  readonly instant: CellInstant;
+}
+
 /** What one element of a cell was dealt by a share of its generator. */
 export interface HeldElement {
   /** The number, held to the length group the element was dealt. */
   readonly gen?: GenSpec;
   /** The way of a pattern along the branches the element was dealt. */
   readonly walk?: ElementWalk;
+  /**
+   * The cell of a pack that keeps a share, drawn again on the stream given with the share in place;
+   * undefined when the pack turns down whatever the share allows. See `pack-redraw.ts`.
+   */
+  readonly body?: (stream: string) => DrawnText | undefined;
   /** The same for elements that were dealt the same. */
   readonly key: string;
 }
@@ -311,7 +322,7 @@ export interface Sequence {
    * What a deck chose for row `i` before the value was drawn — a `<mix>`'s case, a number's length
    * group — for a streaming column. A `<distinct>` that draws the cell again stays with it.
    */
-  readonly pickAt?: (i: number) => number | undefined;
+  readonly pickAt?: ((i: number) => number | undefined) | undefined;
   /** What the elements of row `i`'s cell were dealt, beside that: `held-elements.ts`. */
   readonly heldAt?: ((i: number) => readonly HeldElement[] | undefined) | undefined;
   /** What each part of row `i`'s cell was dealt, for a member of a `<distinct>`: `dealt-parts.ts`. */

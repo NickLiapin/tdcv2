@@ -4,6 +4,7 @@ import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.prng.Prng;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * The parts of a config the engine works from.
@@ -36,9 +37,19 @@ public final class Config {
    *
    * @param gen the number, held to the length group the element was dealt; or null
    * @param walk the way of a pattern along the branches the element was dealt; or null
+   * @param body the cell of a pack that keeps a share, drawn again on the stream given with the
+   *     share in place; it answers null when the pack turns down whatever the share allows; or null
    * @param key the same for elements that were dealt the same
    */
-  public record HeldElement(Gen gen, ElementWalk walk, String key) {}
+  public record HeldElement(
+      Gen gen, ElementWalk walk, Function<String, DrawnText> body, String key) {}
+
+  /**
+   * A text drawn for one cell.
+   *
+   * @param date the milliseconds of the date it was printed from, or null when it is none
+   */
+  public record DrawnText(String value, Long date) {}
 
   /**
    * Writes one element of a pattern with weighted choices: the first draw is dealt its branches,

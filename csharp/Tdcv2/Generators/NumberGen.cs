@@ -193,6 +193,12 @@ public static class NumberGen
         IReadOnlyDictionary<string, string> attrs, LengthChoice group) =>
         WithoutModifiers(WithLength(attrs, group));
 
+    /// <summary>The same attributes, which leave no cell blank.</summary>
+    internal static IReadOnlyDictionary<string, string> WithoutMissing(
+        IReadOnlyDictionary<string, string> attrs) =>
+        attrs.Where(attr => attr.Key is not ("missing" or "missing_as" or "missing_when"))
+            .ToDictionary(attr => attr.Key, attr => attr.Value, StringComparer.Ordinal);
+
     /// <summary>The same attributes, the value left as it is drawn.</summary>
     internal static IReadOnlyDictionary<string, string> WithoutModifiers(
         IReadOnlyDictionary<string, string> attrs)

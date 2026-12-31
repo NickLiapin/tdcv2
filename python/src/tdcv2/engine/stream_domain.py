@@ -48,6 +48,22 @@ def full_domain(count: int, whole_run: bool = False) -> Domain:
     return Domain(lambda i: True, lambda i: i, lambda: count, True, whole_run)
 
 
+def rows_in_turn(domain: Domain) -> Callable[[int], int]:
+    """The rows of a domain by their numbers in it, which are asked for one after another."""
+    if domain.full:
+        return lambda place: place
+    later = 0
+
+    def row_at(_place: int) -> int:
+        nonlocal later
+        while not domain.has(later):
+            later += 1
+        later += 1
+        return later - 1
+
+    return row_at
+
+
 @dataclass(frozen=True, slots=True)
 class Partition:
     """Rows split into parts, each part a domain of its own."""

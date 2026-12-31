@@ -117,10 +117,11 @@ function noteDealtValues(
   gen: GenSpec,
   values: readonly string[],
   ctx: SequenceBuildContext,
+  run: { readonly locale: string; readonly now: number },
 ): void {
   if (!notes?.dealt) return;
   const pickAt = picksOf(pickDeckOfGen(gen, ctx.streamId ?? ''), values.length, ctx);
-  const heldAt = heldInColumn(gen, ctx.streamId, values.length, ctx);
+  const heldAt = heldInColumn(gen, ctx.streamId, values.length, ctx, run);
   values.forEach((text, i) => {
     noteDealt(notes, i, { pick: pickAt(i), text, held: heldAt && (() => heldAt(i)) });
   });
@@ -223,7 +224,7 @@ function buildKeyedCaseValues(
       const dates = notes?.instants;
       values = buildGenValues(part.gen, size, prng, locale, now, over, undefined, dates);
       noteSeparators(notes, part.gen, size);
-      noteDealtValues(notes, part.gen, values, over);
+      noteDealtValues(notes, part.gen, values, over, { locale, now });
     } else if (part.kind === 'mix') {
       values = buildKeyedMixValues(
         part.mixSpec,
@@ -339,7 +340,7 @@ export function buildCaseValues(
       const dates = notes?.instants;
       values = buildGenValues(part.gen, count, prng, locale, now, partCtx, undefined, dates);
       noteSeparators(notes, part.gen, count);
-      noteDealtValues(notes, part.gen, values, partCtx);
+      noteDealtValues(notes, part.gen, values, partCtx, { locale, now });
     } else if (part.kind === 'mix') {
       const { mixSpec } = part;
       values = buildMixValues(mixSpec, count, prng, locale, now, partCtx, undefined, notes);

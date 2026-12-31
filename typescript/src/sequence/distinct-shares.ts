@@ -37,6 +37,7 @@ import type { SequenceBuildContext } from './context.js';
 import { heldElements } from './held-elements.js';
 import { ifBranchValues, type BranchValues } from './if-branch-key.js';
 import { isSolePart } from './list-items.js';
+import { firmnessOfPack } from './pack-redraw.js';
 import { absoluteRow, layoutDeck, listedValues } from './per-row.js';
 import { lengthWeights, parseRepeat, type RepeatSpec } from './repeat.js';
 import { numberLengthChoicesOf, packKeepsShare, withLength } from './stream-weighted.js';
@@ -466,11 +467,11 @@ const hasShares = ({ weights }: Listed): boolean => deckShape(weights).even !== 
 export type Firmness = 0 | 1 | 2 | 3;
 
 /** It answers to its row, a fellow member answers to it, or there is nothing in it to draw again. */
-const FIXED: Firmness = 0;
+export const FIXED: Firmness = 0;
 /** It was dealt, and a redraw would move a share. */
-const DEALT: Firmness = 1;
+export const DEALT: Firmness = 1;
 /** It holds one of many plain values, each as frequent as the next: a redraw moves two counts by one. */
-const EVEN: Firmness = 2;
+export const EVEN: Firmness = 2;
 /** It was drawn, and any other draw is as good: the one kind of cell a `<uniq>` draws again. */
 export const DRAWN: Firmness = 3;
 
@@ -532,11 +533,8 @@ export function firmnessOfGen(gen: GenSpec, locale: string, build: Build): Firmn
   if (belongsToItsRow(gen) || gen.type === 'http') return FIXED;
   const listed = listedValues(gen, { ...build, fileRowLinks: new Map() }, locale);
   if (listed) return !severalTexts(listed) ? FIXED : hasShares(listed) ? DEALT : EVEN;
-  const keepsShare =
-    gen.attrs['sample'] === 'exact' ||
-    dealsBranchesOnly(gen) ||
-    packKeepsShare(gen, build.packs, locale);
-  return keepsShare ? DEALT : DRAWN;
+  if (packKeepsShare(gen, build.packs, locale)) return firmnessOfPack(gen, build, locale);
+  return gen.attrs['sample'] === 'exact' || dealsBranchesOnly(gen) ? DEALT : DRAWN;
 }
 
 /** A pattern of weighted choices with nothing to draw beside them. */
@@ -642,12 +640,15 @@ export function heldInColumn(
   streamId: string | undefined,
   count: number,
   ctx: SequenceBuildContext,
+  { locale, now }: { readonly locale: string; readonly now: number },
 ): ((position: number) => readonly HeldElement[] | undefined) | undefined {
-  const { seed, regexMaxLength, lengths } = ctx;
+  const { seed, regexMaxLength, lengths, packs, dataSources } = ctx;
   if (!gen || seed === undefined || streamId === undefined) return undefined;
   if (ctx.perRow === true && count === 1) return undefined;
   const rowAt = (position: number): number => absoluteRow(ctx, position);
-  return heldElements(gen, { seed, streamId, regexMaxLength, rowAt, lengths });
+  const total = ctx.total ?? count;
+  const run = { packs, dataSources, regexMaxLength, locale, now, total };
+  return heldElements(gen, { ...run, seed, streamId, rowAt, lengths });
 }
 
 /** The generator held to what its row was dealt: the length, and what each element was. */

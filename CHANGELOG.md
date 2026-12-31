@@ -82,6 +82,17 @@ page — is tracked in that implementation's own changelog:
   drawn again. The same goes for a list of such patterns, and for a list of numbers with several lengths,
   `length="1,2" percent="70,30" repeat="1..2"`: every number stays in the length it was dealt. **Rows of
   such groups change once, where a text used to repeat.**
+- **`<distinct>` and `<uniq>` moved the shares inside a data pack**
+  ([#189](https://github.com/NickLiapin/tdcv2/issues/189)). A pack can keep a share and draw a number
+  beside it, such as a country of 70/20/10 and then a digit. A `<distinct>` drew the repeated value
+  again whole, the country too, and a `<uniq>` did not draw it again at all, so it could refuse a run it
+  had room for. Now the parts with a share stay where they were dealt, and only the numbers, dates and
+  patterns beside them are drawn again. The same goes for a list of such values, for a pack inside a
+  pack, and for a weighted choice in a pattern of the pack. A pack with a `<valid>` of its own passes it
+  on every new draw. **Rows of such groups change once, where a value used to repeat.**
+- **Java and C# printed other values than the other three languages for some lists in a `<distinct>`.**
+  The list had `repeat=` over a data pack with a date and a second date measured from it by a range,
+  such as `plus="1..3d"`, and a value of the list was drawn again.
 - **`check` warns when a `<distinct>` cannot keep its shares (TDC345):** one text is asked for on more
   rows than there are, over the whole run or on the rows of one branch, or a member stands on rows that
   only the run can tell (`if="Age > 60"`) and shares a text with a member on other rows. The values still

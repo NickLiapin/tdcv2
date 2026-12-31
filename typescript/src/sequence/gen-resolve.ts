@@ -55,6 +55,26 @@ export function resolveGenValueAt(
 }
 
 /**
+ * Row `i` of a column that is built whole: its modifiers come off the column's own `#anom` and
+ * `#miss` streams, and the elements of a list off the column's `#e{k}`. The gen is held to what the
+ * row was dealt (`keepingPick`), since one row has no deck to deal from.
+ */
+export function resolveColumnValueAt(
+  gen: GenSpec,
+  i: number,
+  seed: string,
+  streamId: string,
+  locale: string,
+  now: number,
+  options: SequenceBuildOptions,
+  flagTextOut?: string[],
+): string {
+  const ctx = { ...streamCtx(options), perRow: false, rows: [i], seed, streamId };
+  const draw = seekableGen(seed, streamId, i);
+  return buildGenValues(gen, 1, draw, locale, now, ctx, flagTextOut)[0] ?? '';
+}
+
+/**
  * Whether row `i` of an independent-path gen was selected as an anomaly — the
  * seekable twin of `resolveGenValueAt`, for the `anomaly_flag` column in the
  * streaming engines. Re-runs the same per-row build so the flag reflects exactly

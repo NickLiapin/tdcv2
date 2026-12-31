@@ -15,6 +15,7 @@
 import { type Firmness, pickDeckOfGen } from './distinct-shares.js';
 import { dealsToElements, heldKey } from './held-elements.js';
 import { isSolePart } from './list-items.js';
+import type { KnownPacks } from './stream-refusals.js';
 import { branchOf } from './switch-branches.js';
 import type { CasePart, CaseSpec, DealtPart, GenSpec, SequenceSpec, SwitchSpec } from './types.js';
 
@@ -37,13 +38,13 @@ export interface CellParts {
 }
 
 /** Does a cell of this member have parts to tell apart? */
-export function tellsParts(spec: SequenceSpec): boolean {
+export function tellsParts(spec: SequenceSpec, known: KnownPacks): boolean {
   const bodies = spec.mixSpec?.cases ?? (spec.switchSpec ? bodiesOf(spec.switchSpec) : []);
   return bodies.some(({ parts }) => {
     const [first, ...more] = parts.filter((part) => part.kind !== 'data');
     if (!first) return false;
     if (more.length > 0 || first.kind !== 'gen') return true;
-    return pickDeckOfGen(first.gen, '') !== undefined || dealsToElements(first.gen);
+    return pickDeckOfGen(first.gen, '') !== undefined || dealsToElements(first.gen, known);
   });
 }
 

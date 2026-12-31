@@ -1,0 +1,10 @@
+---
+address: common.demo.share_and_derived
+generator: tdc
+---
+<sequence name="Kind"><gen type="text" value="A,B,C" percent="70,20,10"/></sequence>
+<sequence name="Base"><gen type="number" value="1..4"/></sequence>
+<sequence name="Twice"><compute><concat><field name="Base"/><field name="Base"/></concat></compute></sequence>
+<sequence name="From"><gen type="date" value="2026-01-01" format="YYYY-MM-DD"/></sequence>
+<sequence name="Day"><gen type="date" of="From" plus="1..2d" format="D"/></sequence>
+<data>${{Kind}}${{Twice}}/${{Day}}</data>

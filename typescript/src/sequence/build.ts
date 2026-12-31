@@ -117,6 +117,7 @@ import { instantReader } from './date-offset.js';
 import { isRowLocalDerived, rowLocalDerivedValues } from './branch-derived.js';
 import { registerDerivedColumn } from './derived.js';
 import { distributionColumn } from './dist-params.js';
+import type { DrawnAgain } from './pack-redraw.js';
 import { enforceValid } from './pack-valid.js';
 import { refusePackThatRejects } from './stream-refusals.js';
 
@@ -269,6 +270,13 @@ export interface SequenceBuildOptions {
   readonly packs?: PackRegistry | undefined;
   /** The decks a `<distinct>` deals together; the streaming builder works them out for itself. */
   readonly jointDecks?: JointDecks | undefined;
+  /** Set when a pack's body is built to draw a cell of it again; see `pack-redraw.ts`. */
+  readonly again?: DrawnAgain | undefined;
+  /**
+   * Set with it, and for the columns it leaves alone too: a weighted choice in a pattern, which the
+   * streaming engines refuse, is walked from the first row on.
+   */
+  readonly walksChoices?: true | undefined;
   /** The most members this build can ever have, for a pool built again on every row. */
   readonly mostRows?: number | undefined;
   /**
@@ -462,7 +470,11 @@ export function buildSequences(
       ...(options.measured ?? []),
     ]),
     dealtColumns: new Set(
-      specs.flatMap((spec) => (grouped.has(spec.name) && tellsParts(spec) ? [spec.name] : [])),
+      specs.flatMap((spec) =>
+        grouped.has(spec.name) && tellsParts(spec, { packs: options.packs, locale })
+          ? [spec.name]
+          : [],
+      ),
     ),
   };
 
@@ -1234,6 +1246,12 @@ function buildGenValuesRaw(
       return buildFileValues(gen, count, prng, ctx);
     }
     case 'template': {
+      // A cell drawn again with the shares of the pack's body in place.
+      const again = gen.held?.[0]?.body?.(`${ctx.columnSeed ?? ''}|${ctx.columnStreamId ?? ''}`);
+      if (again) {
+        if (instantsOut) instantsOut[0] = again.instant;
+        return [again.value];
+      }
       const path = gen.attrs['value'] ?? '';
       // Soft/hard locale resolution: a bare address is relative to the
       // (gen or env) locale; a locale-prefixed address is absolute. Data-pack
