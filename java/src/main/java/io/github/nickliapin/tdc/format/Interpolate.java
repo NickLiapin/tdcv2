@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
@@ -167,15 +168,38 @@ public final class Interpolate {
   private record Reference(String name, List<Filter> filters) {}
 
   /**
+   * The filters of a reference as they are written, for the renderer and the validator alike.
+   *
+   * <p>A space is part of an argument — {@code replace:_, } puts one in — except the one that
+   * only lays the reference out: one before the next {@code |}, and one before the closing braces
+   * when the reference opens with a space too, as <code>${{ Name | upper }}</code> does.
+   */
+  public static List<String> filterTexts(String raw) {
+    if (raw.indexOf('|') < 0) {
+      return List.of();
+    }
+    String[] parts = raw.split("\\|", -1);
+    List<String> out = new ArrayList<>();
+    for (int i = 1; i < parts.length; i++) {
+      String piece = parts[i];
+      boolean spaced = i < parts.length - 1 || raw.startsWith(" ");
+      out.add(spaced && piece.endsWith(" ") ? piece.substring(0, piece.length() - 1) : piece);
+    }
+    return out;
+  }
+
+  /** Filters whose argument is text, where a space is a character like any other. */
+  private static final Set<String> TEXT_ARGUMENT = Set.of("mask", "replace", "group");
+
+  /**
    * {@code NAME ( "|" filter )*}, where a filter is a bare word or {@code word:arg}. The argument
    * runs to the next {@code |}, which is why a mask pattern may contain anything but a pipe.
    */
   private static Reference parseReference(String raw) {
-    String[] parts = raw.split("\\|", -1);
-    String name = Whitespace.trim(parts[0]);
+    int bar = raw.indexOf('|');
+    String name = Whitespace.trim(bar < 0 ? raw : raw.substring(0, bar));
     List<Filter> filters = new ArrayList<>();
-    for (int i = 1; i < parts.length; i++) {
-      String piece = parts[i];
+    for (String piece : filterTexts(raw)) {
       int colon = piece.indexOf(':');
       if (colon < 0) {
         String kind = Whitespace.trim(piece);
@@ -185,7 +209,8 @@ public final class Interpolate {
       } else {
         String kind = Whitespace.trim(piece.substring(0, colon));
         if (!kind.isEmpty()) {
-          filters.add(new Filter(kind, Whitespace.trim(piece.substring(colon + 1))));
+          String arg = piece.substring(colon + 1);
+          filters.add(new Filter(kind, TEXT_ARGUMENT.contains(kind) ? arg : Whitespace.trim(arg)));
         }
       }
     }

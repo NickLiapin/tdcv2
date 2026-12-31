@@ -152,7 +152,7 @@ export function checkFilterArg(
     return;
   }
 
-  // The renderer trims an argument, so `json: ` is as empty as `json:`.
+  // A list is split without its spaces, so `json: ` is as empty as `json:`.
   if (kind === 'json' && arg?.trim() === '') {
     push(
       diagnostics,

@@ -3535,6 +3535,21 @@
         "hint": "Write ${{X|json}} for one value — a quoted string, or null when empty — and ${{X|json:;}} for a list joined with \";\", which comes out as a JSON array."
       }
     ],
+    "filters.json/replace-with-only-the-space-before-the-next-filter": [
+      {
+        "code": "TDC275",
+        "message": "the \"replace\" filter needs something to look for — ${{X|replace}} changes nothing",
+        "hint": "Write both parts: ${{X|replace:from,to}}. Leave the second empty to delete: ${{X|replace:-,}}."
+      }
+    ],
+    "filters.json/replace-that-looks-for-a-space": [],
+    "filters.json/an-argument-is-named-without-the-space-before-the-next-filter": [
+      {
+        "code": "TDC273",
+        "message": "\"slice:5,2\" ends before it starts — the column comes out empty",
+        "hint": "Swap them: ${{X|slice:2,5}}. The end is exclusive, so 0,4 is four characters."
+      }
+    ],
     "generators.json/file-without-src": [
       {
         "code": "TDC060",

@@ -8638,8 +8638,7 @@ class _Validator:
         if self.custom_inject:
             return
         for m in _INTERPOLATION.finditer(text):
-            parts = m.group(1).split("|")
-            for filter_text in parts[1:]:
+            for filter_text in interpolate.filter_texts(m.group(1)):
                 colon = filter_text.find(":")
                 kind = (filter_text if colon < 0 else filter_text[:colon]).strip()
                 arg = None if colon < 0 else filter_text[colon + 1 :]
@@ -8720,7 +8719,7 @@ class _Validator:
                 column,
             )
             return
-        # The renderer trims an argument, so `json: ` is as empty as `json:`.
+        # A list is split without its spaces, so `json: ` is as empty as `json:`.
         if kind == "json" and arg is not None and not arg.strip():
             self._error(
                 "TDC273",

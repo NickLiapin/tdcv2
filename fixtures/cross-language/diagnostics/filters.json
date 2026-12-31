@@ -84,6 +84,27 @@
       "description": "The argument is trimmed, so json: followed by a space names no separator either.",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"L\"><gen type=\"text\" value=\"Milk,Soy\" repeat=\"0..2\" separator=\";\"/></sequence></env><block><line><data>${{L | json: }}</data></line></block></tdc>",
       "expected": ["error TDC273 1:152"]
+    },
+    {
+      "name": "replace-with-only-the-space-before-the-next-filter",
+      "demonstrates": "TDC275",
+      "description": "The space before the next | is not an argument, so there is nothing to look for.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"W\"><gen type=\"text\" value=\"a b\"/></sequence></env><block><line><data>${{W | replace: | upper}}</data></line></block></tdc>",
+      "expected": ["error TDC275 1:119"]
+    },
+    {
+      "name": "replace-that-looks-for-a-space",
+      "demonstrates": "",
+      "description": "A space is something to look for.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"W\"><gen type=\"text\" value=\"a b\"/></sequence></env><block><line><data>${{W | replace: ,_}}</data></line></block></tdc>",
+      "expected": []
+    },
+    {
+      "name": "an-argument-is-named-without-the-space-before-the-next-filter",
+      "demonstrates": "TDC273",
+      "description": "The message names the argument, not the space that lays the reference out.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"W\"><gen type=\"text\" value=\"a b\"/></sequence></env><block><line><data>${{W | slice:5,2 | upper}}</data></line></block></tdc>",
+      "expected": ["error TDC273 1:119"]
     }
   ]
 }

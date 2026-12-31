@@ -179,12 +179,11 @@ public static class Interpolate
     /// </remarks>
     private static Reference ParseReference(string raw)
     {
-        string[] parts = raw.Split('|');
-        string name = parts[0].Trim();
+        int bar = raw.IndexOf('|');
+        string name = (bar < 0 ? raw : raw[..bar]).Trim();
         var filters = new List<Filter>();
-        for (int i = 1; i < parts.Length; i++)
+        foreach (string piece in FilterTexts(raw))
         {
-            string piece = parts[i];
             int colon = piece.IndexOf(':');
             if (colon < 0)
             {
@@ -199,13 +198,39 @@ public static class Interpolate
                 string kind = piece[..colon].Trim();
                 if (kind.Length > 0)
                 {
-                    filters.Add(new Filter(kind, piece[(colon + 1)..].Trim()));
+                    string arg = piece[(colon + 1)..];
+                    filters.Add(new Filter(kind, TextArgument.Contains(kind) ? arg : arg.Trim()));
                 }
             }
         }
 
         return new Reference(name, filters);
     }
+
+    /// <summary>
+    /// The filters of a reference as they are written, for the renderer and the validator alike.
+    /// </summary>
+    /// <remarks>
+    /// A space is part of an argument — <c>replace:_, </c> puts one in — except the one that only
+    /// lays the reference out: one before the next <c>|</c>, and one before the closing braces
+    /// when the reference opens with a space too, as <c>${{ Name | upper }}</c> does.
+    /// </remarks>
+    internal static List<string> FilterTexts(string raw)
+    {
+        string[] parts = raw.Split('|');
+        bool padded = raw.StartsWith(' ');
+        var texts = new List<string>();
+        for (int i = 1; i < parts.Length; i++)
+        {
+            bool spaced = i < parts.Length - 1 || padded;
+            texts.Add(spaced && parts[i].EndsWith(' ') ? parts[i][..^1] : parts[i]);
+        }
+
+        return texts;
+    }
+
+    /// <summary>Filters whose argument is text, where a space is a character like any other.</summary>
+    private static readonly HashSet<string> TextArgument = new() { "mask", "replace", "group" };
 
     /// <summary>Null when the inject has no <c>%</c> slot at all.</summary>
     private static Regex? PatternFor(string? inject)

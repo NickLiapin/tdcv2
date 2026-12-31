@@ -388,8 +388,13 @@ The middle column is the value after the mask; the right one is after the mask *
 `upper`. Each filter takes the previous one's result.
 
 :::note
-A mask argument reads up to the next `|` or the closing `}}`, so spaces and colons live
-happily inside it (`mask:w:w`, `mask:xxx-xx-xxxx`).
+The argument of `mask`, `replace` and `group` reads up to the next `|` or the closing
+`}}`, so spaces and colons live happily inside it (`mask:w:w`, `mask:xxx-xx-xxxx`). A
+space at either end counts too: `replace:_, ` puts a space in place of `_`.
+
+Two spaces are layout and are not read: the one right before a `|`, and the one right
+before `}}` when there is one after `${{` as well. So `${{ Name | mask:w:w | upper }}`
+means the same as `${{Name|mask:w:w|upper}}`.
 :::
 
 ## More filters: slice, replace, trim, group
@@ -445,6 +450,9 @@ does not do, each of which fails quietly rather than loudly:
   look for, so [TDC275](../reference/errors.mdx) stops the run rather than letting the
   filter do nothing quietly. To DELETE, give the second part instead: `replace:-,`.
 
+A space is a character here like any other: `replace: ,_` turns `San Jose` into
+`San_Jose`, and `replace:_, ` turns it back.
+
 Where any of those matter, use the [`<replace>`](../compute/strings.mdx#reshaping) tag
 in `<compute>` instead: it takes `from=` and `to=` as separate attributes, so a comma is
 just a character.
@@ -492,7 +500,8 @@ Only the edges are touched — spaces inside the value are left alone. See
 
 Grouping runs from the **right**, so the short group ends up on the left (`1 234 567`).
 `group:3` gives you thousands (the default separator is a space), `group:3,-` sets your
-own separator, and `group:4` reads like the blocks on a card. `42` is shorter than a
+own separator, spaces included (`group:3, / ` gives `1 / 234 / 567`), and `group:4` reads
+like the blocks on a card. `42` is shorter than a
 single group, so it comes back unchanged. See
 [`<group>`](../compute/strings.mdx#reshaping).
 

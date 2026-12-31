@@ -297,6 +297,12 @@ of an object`, on the in-memory engine. It prints what the other four print.
   row, and in a pack with a `percent=` it was the row's number. Read them in the config that draws from
   the pack. `_total` stays, because it is the same on every row. **A config that draws from such a pack
   no longer runs.**
+- **A space in the argument of a filter counts**
+  ([#130](https://github.com/NickLiapin/tdcv2/issues/130)). `${{W | replace:_, }}` deleted the
+  underscore instead of putting a space, and `${{W | replace: ,_}}` changed nothing. The spaces at
+  either end of an argument of `replace`, `group` and `mask` are read now. Not read are the one space
+  before the next `|`, and the one before `}}` when there is one after `${{` too. **If you write a space
+  after the colon**, as in `replace: -,/`, take it out: it is part of what is looked for.
 - **`distribution="zipf"` was slow in a run that makes a row at a time**
   ([#120](https://github.com/NickLiapin/tdcv2/issues/120)). Its table of `n` ranks was worked out again
   for every row, and so was the table of `poisson`. A table is kept now: 1,000 rows over 10,000 ranks

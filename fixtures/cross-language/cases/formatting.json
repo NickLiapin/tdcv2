@@ -130,6 +130,28 @@
         "62 [] [[]] [q-] [Q]",
         "12 [] [[]] [-] []"
       ]
+    },
+    {
+      "name": "a-space-in-the-argument-of-a-filter",
+      "description": "The argument of replace, group and mask is read as it is written, spaces included: a space put in, a space looked for, a space between the digits and a space after a mask.",
+      "config": "<tdc><env count=\"1\" seed=\"1\" local=\"en\"><sequence name=\"W\"><gen type=\"text\" value=\"san_jose x-y\"/></sequence><sequence name=\"N\"><gen type=\"text\" value=\"1234567\"/></sequence></env><block><line><data>[${{W | replace:_, }}] [${{W | replace: ,_}}]</data></line><line><data>[${{W | replace: ,}}] [${{W | replace:_, - }}]</data></line><line><data>[${{N | group:3, }}] [${{N | group:3, / }}]</data></line><line><data>[${{W | mask:xxx }}] [${{W | mask: xxx}}]</data></line></block></tdc>",
+      "expected": [
+        "[san jose x-y] [san_jose_x-y]",
+        "[san_josex-y] [san - jose x-y]",
+        "[1 234 567] [1 / 234 / 567]",
+        "[san ] [ san]"
+      ]
+    },
+    {
+      "name": "a-space-that-lays-a-reference-out",
+      "description": "One space before the next | belongs to the |, and one before the closing braces belongs to them when the reference opens with a space too. A second space is the argument's.",
+      "config": "<tdc><env count=\"1\" seed=\"1\" local=\"en\"><sequence name=\"W\"><gen type=\"text\" value=\"san_jose x-y\"/></sequence><sequence name=\"N\"><gen type=\"text\" value=\"1234567\"/></sequence></env><block><line><data>[${{W | replace:_,+ | upper}}] [${{W | replace:_,  | upper}}]</data></line><line><data>[${{ W | replace:_,+ }}] [${{ W | replace:_,  }}]</data></line><line><data>[${{W | replace:_, | upper}}] [${{ W | mask:xxx }}]</data></line><line><data>[${{ N | group:3,- }}] [${{ N | group: 3 }}] [${{N | slice: 0, 3 | upper}}]</data></line></block></tdc>",
+      "expected": [
+        "[SAN+JOSE X-Y] [SAN JOSE X-Y]",
+        "[san+jose x-y] [san jose x-y]",
+        "[SANJOSE X-Y] [san]",
+        "[1-234-567] [1 234 567] [123]"
+      ]
     }
   ]
 }

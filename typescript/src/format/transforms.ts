@@ -163,7 +163,7 @@ export function applyFilter(kind: string, arg: string | undefined, value: string
       return applyTrim(value);
     case 'group': {
       const [a, b] = splitFirst(arg ?? '', ',');
-      return applyGroup(value, Number(a || '3'), b ?? ' ');
+      return applyGroup(value, Number(a.trim() || '3'), b ?? ' ');
     }
     case 'compact':
       return applyCompact(value, arg === undefined || arg === '' ? 36 : Number(arg));
@@ -447,8 +447,8 @@ export function applySql(value: string): string {
  * A value as a complete JSON value: a quoted, escaped string, or `null` when the cell is empty.
  *
  * With a separator (`json:;`) the cell is a LIST — a `repeat=` column joined with that
- * separator — and comes out as an array of strings, `[]` when empty. Elements are trimmed, since
- * an argument cannot carry the space of a `", "` separator.
+ * separator — and comes out as an array of strings, `[]` when empty. Elements are trimmed, so
+ * the space of a `", "` separator needs no writing.
  *
  * Without it a name with a quote or a backslash in it broke the document, and the docs could only
  * suggest `replace`, one character at a time. Written by hand rather than with

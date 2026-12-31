@@ -9106,9 +9106,7 @@ public final class Validator {
     }
     java.util.regex.Matcher m = INTERPOLATION.matcher(text);
     while (m.find()) {
-      String[] parts = m.group(1).split("\\|", -1);
-      for (int i = 1; i < parts.length; i++) {
-        String filter = parts[i];
+      for (String filter : io.github.nickliapin.tdc.format.Interpolate.filterTexts(m.group(1))) {
         int colon = filter.indexOf(':');
         String kind = (colon < 0 ? filter : filter.substring(0, colon)).trim();
         String arg = colon < 0 ? null : filter.substring(colon + 1);
@@ -9188,7 +9186,7 @@ public final class Validator {
    * with mixed signs the answer depends on the value's length, and a refusal has to be a proof.
    */
   private void checkFilterArg(String kind, String arg, int line, int column) {
-    // The renderer trims an argument, so `json: ` is as empty as `json:`.
+    // A list is split without its spaces, so `json: ` is as empty as `json:`.
     if ("json".equals(kind) && arg != null && Whitespace.trim(arg).isEmpty()) {
       error("TDC273", "the \"json\" filter has a colon and no separator after it",
           "Write ${{X|json}} for one value — a quoted string, or null when empty — and "

@@ -201,7 +201,7 @@ def apply_json(value: str, separator: str | None) -> str:
 
     With a separator (``json:;``) the cell is a LIST — a ``repeat=`` column joined with that
     separator — and comes out as an array of strings, ``[]`` when empty. Elements are trimmed,
-    since an argument cannot carry the space of a ``", "`` separator. Written by hand rather than
+    so the space of a ``", "`` separator needs no writing. Written by hand rather than
     with ``json.dumps``: the five implementations must agree byte for byte, and their JSON
     libraries do not — ``json.dumps`` escapes every non-ASCII character unless told otherwise.
     """
@@ -259,7 +259,7 @@ def apply_filter(kind: str, arg: str | None, value: str) -> str:
     if kind == "group":
         size, separator = _split_first(arg or "", ",")
         joiner = " " if separator is None else separator
-        return apply_group(value, numbers.parse(size or "3"), joiner)
+        return apply_group(value, numbers.parse(size.strip() or "3"), joiner)
     if kind == "compact":
         return apply_compact(value, 36 if not arg else numbers.parse(arg))
     if kind == "csv":

@@ -94,6 +94,7 @@ pub fn apply_filter(kind: &str, arg: Option<&str>, value: &str) -> EngineResult<
                 Some(comma) => (&a[..comma], &a[comma + 1..]),
                 None => (a, " "),
             };
+            let size = size.trim();
             let size = if size.is_empty() {
                 3
             } else {
@@ -121,7 +122,7 @@ pub fn apply_filter(kind: &str, arg: Option<&str>, value: &str) -> EngineResult<
 ///
 /// With a separator (`json:;`) the cell is a LIST — a `repeat=` column joined with that
 /// separator — and comes out as an array of strings, `[]` when empty. Elements are trimmed,
-/// since an argument cannot carry the space of a `", "` separator. Written by hand: the five
+/// so the space of a `", "` separator needs no writing. Written by hand: the five
 /// implementations must agree byte for byte, and their JSON libraries do not.
 pub fn json(value: &str, separator: Option<&str>) -> String {
     let Some(sep) = separator else {

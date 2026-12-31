@@ -10954,10 +10954,8 @@ public sealed partial class Validator
 
         foreach (Match m in Interpolation.Matches(text))
         {
-            string[] parts = m.Groups[1].Value.Split('|');
-            for (int i = 1; i < parts.Length; i++)
+            foreach (string filter in Interpolate.FilterTexts(m.Groups[1].Value))
             {
-                string filter = parts[i];
                 int colon = filter.IndexOf(':');
                 string kind = (colon < 0 ? filter : filter[..colon]).Trim();
                 string? arg = colon < 0 ? null : filter[(colon + 1)..];
@@ -11056,7 +11054,7 @@ public sealed partial class Validator
     /// </remarks>
     private void CheckFilterArg(string kind, string? arg, int line, int column)
     {
-        // The renderer trims an argument, so `json: ` is as empty as `json:`.
+        // A list is split without its spaces, so `json: ` is as empty as `json:`.
         if (kind == "json" && arg is not null && arg.Trim().Length == 0)
         {
             Error(

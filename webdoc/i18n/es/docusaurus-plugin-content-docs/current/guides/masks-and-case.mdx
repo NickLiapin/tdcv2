@@ -393,9 +393,14 @@ La columna del medio es después de la máscara; la de la derecha es después de
 **y** de `upper`. Cada filtro recibe el resultado anterior.
 
 :::note
-El argumento de una máscara se lee hasta el siguiente `|` o hasta el `}}` de cierre, así
-que los espacios y los dos puntos viven felices dentro de él (`mask:w:w`,
-`mask:xxx-xx-xxxx`).
+El argumento de `mask`, `replace` y `group` se lee hasta el siguiente `|` o hasta el `}}`
+de cierre, así que los espacios y los dos puntos viven felices dentro de él (`mask:w:w`,
+`mask:xxx-xx-xxxx`). Un espacio en un extremo también cuenta: `replace:_, ` pone un
+espacio en lugar de `_`.
+
+Dos espacios son de presentación y no se leen: el que va justo antes de un `|`, y el que
+va justo antes de `}}` cuando también hay uno después de `${{`. Por eso
+`${{ Name | mask:w:w | upper }}` significa lo mismo que `${{Name|mask:w:w|upper}}`.
 :::
 
 ## Más filtros: slice, replace, trim, group
@@ -451,6 +456,9 @@ que no hace, y cada una falla en silencio en vez de avisar:
   así que [TDC275](../reference/errors.mdx) detiene la ejecución en lugar de dejar que el
   filtro no haga nada en silencio. Para BORRAR, dé la segunda parte: `replace:-,`.
 
+Aquí un espacio es un carácter como cualquier otro: `replace: ,_` convierte `San Jose` en
+`San_Jose`, y `replace:_, ` lo deshace.
+
 Donde algo de esto importe, use la etiqueta
 [`<replace>`](../compute/strings.mdx#reestructuración) dentro de `<compute>`: toma `from=`
 y `to=` como atributos separados, así que una coma es solo un carácter.
@@ -498,7 +506,7 @@ Solo los extremos — los espacios internos se dejan en paz. Vea
 
 La agrupación corre desde la **derecha**, así que el grupo corto termina a la izquierda
 (`1 234 567`). `group:3` da miles (el separador por omisión es un espacio), `group:3,-`
-define un separador propio, y `group:4` se lee como bloques de tarjeta. Un `42` corto es
+define un separador propio, espacios incluidos (`group:3, / ` da `1 / 234 / 567`), y `group:4` se lee como bloques de tarjeta. Un `42` corto es
 más chico que un grupo, así que vuelve sin cambios. Vea
 [`<group>`](../compute/strings.mdx#reestructuración).
 

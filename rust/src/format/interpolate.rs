@@ -254,15 +254,38 @@ fn next_char_len(text: &str, at: usize) -> usize {
     text[at..].chars().next().map_or(1, char::len_utf8)
 }
 
+/// The filters of a reference as they are written, for the renderer and the
+/// validator alike.
+///
+/// A space is part of an argument — `replace:_, ` puts one in — except the one
+/// that only lays the reference out: one before the next `|`, and one before the
+/// closing braces when the reference opens with a space too, as
+/// `${{ Name | upper }}` does.
+pub fn filter_texts(raw: &str) -> Vec<&str> {
+    let pieces: Vec<&str> = raw.split('|').skip(1).collect();
+    let last = pieces.len().saturating_sub(1);
+    let padded = raw.starts_with(' ');
+    pieces
+        .iter()
+        .enumerate()
+        .map(|(i, piece)| match piece.strip_suffix(' ') {
+            Some(text) if i < last || padded => text,
+            _ => piece,
+        })
+        .collect()
+}
+
+/// Filters whose argument is text, where a space is a character like any other.
+const TEXT_ARGUMENT: [&str; 3] = ["mask", "replace", "group"];
+
 /// `NAME ( "|" filter )*`, where a filter is a bare word or `word:arg`.
 ///
 /// The argument runs to the next `|`, which is why a mask pattern may contain
 /// anything but a pipe.
 pub fn parse_reference(raw: &str) -> Reference {
-    let mut parts = raw.split('|');
-    let name = parts.next().unwrap_or("").trim().to_string();
+    let name = raw.split('|').next().unwrap_or("").trim().to_string();
     let mut filters = Vec::new();
-    for piece in parts {
+    for piece in filter_texts(raw) {
         match piece.find(':') {
             None => {
                 let bare = piece.trim();
@@ -276,9 +299,15 @@ pub fn parse_reference(raw: &str) -> Reference {
             Some(colon) => {
                 let kind = piece[..colon].trim();
                 if !kind.is_empty() {
+                    let arg = &piece[colon + 1..];
+                    let arg = if TEXT_ARGUMENT.contains(&kind) {
+                        arg
+                    } else {
+                        arg.trim()
+                    };
                     filters.push(Filter {
                         kind: kind.to_string(),
-                        arg: Some(piece[colon + 1..].trim().to_string()),
+                        arg: Some(arg.to_string()),
                     });
                 }
             }

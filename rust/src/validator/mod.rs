@@ -9115,8 +9115,7 @@ impl Validator {
             return;
         }
         for body in interpolations(text) {
-            let parts = body.split('|').skip(1);
-            for filter in parts {
+            for filter in interpolate::filter_texts(&body) {
                 let colon = filter.find(':');
                 let kind = match colon {
                     Some(c) => &filter[..c],
@@ -9201,7 +9200,7 @@ impl Validator {
 
         const NO_ARGUMENT: [&str; 6] = ["trim", "sql", "upper", "lower", "capitalize", "title"];
 
-        // The renderer trims an argument, so `json: ` is as empty as `json:`.
+        // A list is split without its spaces, so `json: ` is as empty as `json:`.
         if kind == "json" && arg.is_some_and(|a| a.trim().is_empty()) {
             self.error(
                 "TDC273",

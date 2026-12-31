@@ -3,6 +3,7 @@ import { type Diagnostic, closestMatch, nodeRange } from '../errors/index.js';
 import type { DataElementContext } from '../generated/TDCParser.js';
 
 import { BUILTIN_SEQUENCES } from './known.js';
+import { filterTexts } from '../processor/interpolate.js';
 import { checkFilterArg } from './filter-args.js';
 import { checkJsonLists } from './json-lists.js';
 import { FILTER_NAMES, isFilterName } from '../format/transforms.js';
@@ -163,7 +164,7 @@ export function checkInterpolationFilters(
   for (const m of text.matchAll(INTERP_REF)) {
     const content = m[1] ?? '';
     if (!content.includes('|')) continue;
-    for (const piece of content.split('|').slice(1)) {
+    for (const piece of filterTexts(content)) {
       const colon = piece.indexOf(':');
       const kind = (colon < 0 ? piece : piece.slice(0, colon)).trim();
       const arg = colon < 0 ? undefined : piece.slice(colon + 1);

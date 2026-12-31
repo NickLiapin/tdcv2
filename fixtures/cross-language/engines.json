@@ -16098,6 +16098,42 @@
         ]
       }
     },
+    "formatting/a-space-in-the-argument-of-a-filter": {
+      "engine2": {
+        "lines": [
+          "[san jose x-y] [san_jose_x-y]",
+          "[san_josex-y] [san - jose x-y]",
+          "[1 234 567] [1 / 234 / 567]",
+          "[san ] [ san]"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "[san jose x-y] [san_jose_x-y]",
+          "[san_josex-y] [san - jose x-y]",
+          "[1 234 567] [1 / 234 / 567]",
+          "[san ] [ san]"
+        ]
+      }
+    },
+    "formatting/a-space-that-lays-a-reference-out": {
+      "engine2": {
+        "lines": [
+          "[SAN+JOSE X-Y] [SAN JOSE X-Y]",
+          "[san+jose x-y] [san jose x-y]",
+          "[SANJOSE X-Y] [san]",
+          "[1-234-567] [1 234 567] [123]"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "[SAN+JOSE X-Y] [SAN JOSE X-Y]",
+          "[san+jose x-y] [san jose x-y]",
+          "[SANJOSE X-Y] [san]",
+          "[1-234-567] [1 234 567] [123]"
+        ]
+      }
+    },
     "generators/number-padded-range": {
       "engine2": {
         "lines": ["6031", "2219", "9836", "2213", "8452", "7620"]

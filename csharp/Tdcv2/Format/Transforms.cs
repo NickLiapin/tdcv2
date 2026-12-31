@@ -35,7 +35,7 @@ public static class Transforms
     /// <remarks>
     /// With a separator (<c>json:;</c>) the cell is a LIST — a <c>repeat=</c> column joined with
     /// that separator — and comes out as an array of strings, <c>[]</c> when empty. Elements are
-    /// trimmed, since an argument cannot carry the space of a <c>", "</c> separator. Written by
+    /// trimmed, so the space of a <c>", "</c> separator needs no writing. Written by
     /// hand: the five implementations must agree byte for byte, and their JSON libraries do not.
     /// </remarks>
     public static string Json(string value, string? separator)
@@ -124,7 +124,7 @@ public static class Transforms
             case "group":
             {
                 int comma = a.IndexOf(',');
-                string size = comma < 0 ? a : a[..comma];
+                string size = (comma < 0 ? a : a[..comma]).Trim();
                 string sep = comma < 0 ? " " : a[(comma + 1)..];
                 return Group(value, size.Length == 0 ? 3 : IntOr(size, 3) ?? 3, sep);
             }

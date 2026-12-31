@@ -58,7 +58,7 @@ public final class Transforms {
       case "trim" -> Whitespace.trim(value);
       case "group" -> {
         int comma = a.indexOf(',');
-        String size = comma < 0 ? a : a.substring(0, comma);
+        String size = Whitespace.trim(comma < 0 ? a : a.substring(0, comma));
         String sep = comma < 0 ? " " : a.substring(comma + 1);
         yield group(value, size.isEmpty() ? 3 : intOr(size, 3), sep);
       }
@@ -171,7 +171,7 @@ public final class Transforms {
    *
    * <p>With a separator ({@code json:;}) the cell is a LIST — a {@code repeat=} column joined with
    * that separator — and comes out as an array of strings, {@code []} when empty. Elements are
-   * trimmed, since an argument cannot carry the space of a {@code ", "} separator. Written by hand:
+   * trimmed, so the space of a {@code ", "} separator needs no writing. Written by hand:
    * the five implementations must agree byte for byte, and their JSON libraries do not.
    */
   public static String json(String value, String separator) {

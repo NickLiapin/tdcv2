@@ -190,23 +190,41 @@ function applyFilters(value: string, filters: readonly Filter[]): string {
 }
 
 /**
+ * The filters of a reference as they are written, each with its argument, for the renderer and
+ * the validator alike.
+ *
+ * A space is part of an argument — `replace:_, ` puts one in — except the one that only lays the
+ * reference out: one before the next `|`, and one before the closing braces when the reference
+ * opens with a space too, as `${{ Name | upper }}` does.
+ */
+export function filterTexts(raw: string): string[] {
+  const pieces = raw.split('|').slice(1);
+  return pieces.map((piece, i) => {
+    const spaced = i < pieces.length - 1 || raw.startsWith(' ');
+    return spaced && piece.endsWith(' ') ? piece.slice(0, -1) : piece;
+  });
+}
+
+/** Filters whose argument is text, where a space is a character like any other. */
+const TEXT_ARGUMENT: ReadonlySet<string> = new Set(['mask', 'replace', 'group']);
+
+/**
  * Parse the braces' content `NAME ( "|" filter )*` into a name + filter chain.
  * `filter` is `word` (no-arg transform) or `word ":" arg` (e.g. `mask:xxx-xxx`);
  * the arg runs to the next `|` (mask patterns never contain `|`).
  */
 function parseRef(raw: string): { name: string; filters: Filter[] } {
-  const parts = raw.split('|');
-  const name = (parts[0] ?? '').trim();
+  const name = (raw.split('|', 1)[0] ?? '').trim();
   const filters: Filter[] = [];
-  for (let i = 1; i < parts.length; i++) {
-    const piece = parts[i] ?? '';
+  for (const piece of filterTexts(raw)) {
     const colon = piece.indexOf(':');
     if (colon < 0) {
       const kind = piece.trim();
       if (kind) filters.push({ kind });
     } else {
       const kind = piece.slice(0, colon).trim();
-      if (kind) filters.push({ kind, arg: piece.slice(colon + 1).trim() });
+      const arg = piece.slice(colon + 1);
+      if (kind) filters.push({ kind, arg: TEXT_ARGUMENT.has(kind) ? arg : arg.trim() });
     }
   }
   return { name, filters };

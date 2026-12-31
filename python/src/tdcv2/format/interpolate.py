@@ -164,16 +164,35 @@ def sole_reference(template: str, inject: str) -> str | None:
     return only.name if isinstance(only, _Reference) else None
 
 
+def filter_texts(raw: str) -> list[str]:
+    """The filters of a reference as they are written, for the renderer and the validator alike.
+
+    A space is part of an argument — ``replace:_, `` puts one in — except the one that only lays
+    the reference out: one before the next ``|``, and one before the closing braces when the
+    reference opens with a space too, as ``${{ Name | upper }}`` does.
+    """
+    pieces = raw.split("|")[1:]
+    last = len(pieces) - 1
+    padded = raw.startswith(" ")
+    return [
+        piece[:-1] if (i < last or padded) and piece.endswith(" ") else piece
+        for i, piece in enumerate(pieces)
+    ]
+
+
+# Filters whose argument is text, where a space is a character like any other.
+_TEXT_ARGUMENT = frozenset({"mask", "replace", "group"})
+
+
 def parse_reference(raw: str) -> tuple[str, list[_Filter]]:
     """``NAME ( "|" filter )*``, where a filter is a bare word or ``word:arg``.
 
     The argument runs to the next ``|``, which is why a mask pattern may contain anything except a
     pipe.
     """
-    parts = raw.split("|")
-    name = parts[0].strip()
+    name = raw.split("|", 1)[0].strip()
     filters: list[_Filter] = []
-    for piece in parts[1:]:
+    for piece in filter_texts(raw):
         colon = piece.find(":")
         if colon < 0:
             kind = piece.strip()
@@ -181,8 +200,9 @@ def parse_reference(raw: str) -> tuple[str, list[_Filter]]:
                 filters.append(_Filter(kind, None))
         else:
             kind = piece[:colon].strip()
+            arg = piece[colon + 1 :]
             if kind:
-                filters.append(_Filter(kind, piece[colon + 1 :].strip()))
+                filters.append(_Filter(kind, arg if kind in _TEXT_ARGUMENT else arg.strip()))
     return name, filters
 
 
