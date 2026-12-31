@@ -77,7 +77,8 @@ const IMPLEMENTATIONS = [
     label: 'C#',
     cwd: 'csharp',
     generateParser: true,
-    command: ['dotnet', ['test', '--nologo', '-v', 'q']],
+    // Not `-v q`: it names the tests that failed and leaves out why.
+    command: ['dotnet', ['test', '--nologo']],
     install: 'https://dotnet.microsoft.com/download',
   },
   {
