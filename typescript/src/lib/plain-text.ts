@@ -18,7 +18,7 @@ export function decodeUtf8(bytes: Buffer, path: string): string {
 }
 
 /** The same words in all five implementations. */
-function notUtf8(path: string): string {
+export function notUtf8(path: string): string {
   return `"${path}" is not UTF-8 text — save it as UTF-8 and run again`;
 }
 

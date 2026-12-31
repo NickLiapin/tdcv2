@@ -5642,6 +5642,115 @@
       ]
     },
     {
+      "name": "a data pack saved in another encoding is refused by name",
+      "note": "Its header is still read, so the address is the one the author gave it. Two languages printed replacement marks, and three said that the address is unknown.",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"template\" value=\"some.where\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>"
+      },
+      "latin1": {
+        "packs/my/city.txt": "---\naddress: some.where\n---\nMálaga\nLeón\n"
+      },
+      "argv": ["{dir}/a.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC170]: data-pack file \"{dir}/packs/my/city.txt\" is not UTF-8 text — save it as UTF-8 and run again"
+      ]
+    },
+    {
+      "name": "a data pack in another encoding stops nothing when the config does not use it",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"a,b\" order=\"sequential\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>"
+      },
+      "latin1": {
+        "packs/my/city.txt": "Málaga\nLeón\n"
+      },
+      "argv": ["{dir}/a.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "[a]\n[b]\n"
+    },
+    {
+      "name": "the data file of a pack in another encoding is refused by name",
+      "files": {
+        "a.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"template\" value=\"my.city\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>",
+        "packs/my/city.txt": "---\nfile: ../../city.csv\ncolumn: name\n---\n"
+      },
+      "latin1": {
+        "city.csv": "name\nMálaga\n"
+      },
+      "argv": ["{dir}/a.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC170]: data-pack file \"{dir}/packs/my/city.txt\" references unreadable data file \"{dir}/city.csv\": file generator: \"{dir}/city.csv\" is not UTF-8 text — save it as UTF-8 and run again"
+      ]
+    },
+    {
+      "name": "a date table that is not JSON is named where a date needs it",
+      "note": "One language stopped every run that named the folder, and three said that the locale is unknown.",
+      "files": {
+        "a.tdc": "<tdc><env count=\"1\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"date\" value=\"2020-05-05..2020-05-06\" local=\"tt\" format=\"MMMM\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>",
+        "packs/tt/DATE_LOCALE.json": "{\"months\": ["
+      },
+      "argv": ["{dir}/a.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC170]: data-pack file \"{dir}/packs/tt/DATE_LOCALE.json\" is not valid JSON"
+      ]
+    },
+    {
+      "name": "a date table without a whole list of months is named through <env local=> too",
+      "files": {
+        "a.tdc": "<tdc><env count=\"1\" seed=\"s\" local=\"tt\"><sequence name=\"A\"><gen type=\"date\" value=\"2020-05-05..2020-05-06\" format=\"MMMM\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>",
+        "packs/tt/DATE_LOCALE.json": "{\"months\": [\"Janvaris\", \"Janvaris\", \"Janvaris\", \"Janvaris\", \"Janvaris\", \"Janvaris\", \"Janvaris\", \"Janvaris\", \"Janvaris\", \"Janvaris\", \"Janvaris\"], \"monthsShort\": [\"jan\", \"jan\", \"jan\", \"jan\", \"jan\", \"jan\", \"jan\", \"jan\", \"jan\", \"jan\", \"jan\", \"jan\"], \"weekdays\": [\"pirmdiena\", \"pirmdiena\", \"pirmdiena\", \"pirmdiena\", \"pirmdiena\", \"pirmdiena\", \"pirmdiena\"], \"weekdaysShort\": [\"P\", \"P\", \"P\", \"P\", \"P\", \"P\", \"P\"], \"formats\": {\"L\": \"DD.MM.YYYY\", \"LL\": \"D MMMM\"}}"
+      },
+      "argv": ["{dir}/a.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC170]: data-pack file \"{dir}/packs/tt/DATE_LOCALE.json\" has no list of 12 names in \"months\""
+      ]
+    },
+    {
+      "name": "a date table without a layout is named",
+      "files": {
+        "a.tdc": "<tdc><env count=\"1\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"date\" value=\"2020-05-05..2020-05-06\" local=\"tt\" format=\"L\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>",
+        "packs/tt/DATE_LOCALE.json": "{\"months\": [\"Maijs\", \"Maijs\", \"Maijs\", \"Maijs\", \"Maijs\", \"Maijs\", \"Maijs\", \"Maijs\", \"Maijs\", \"Maijs\", \"Maijs\", \"Maijs\"], \"monthsShort\": [\"jan\", \"jan\", \"jan\", \"jan\", \"jan\", \"jan\", \"jan\", \"jan\", \"jan\", \"jan\", \"jan\", \"jan\"], \"weekdays\": [\"pirmdiena\", \"pirmdiena\", \"pirmdiena\", \"pirmdiena\", \"pirmdiena\", \"pirmdiena\", \"pirmdiena\"], \"weekdaysShort\": [\"P\", \"P\", \"P\", \"P\", \"P\", \"P\", \"P\"], \"formats\": {\"L\": \"D\"}}"
+      },
+      "argv": ["{dir}/a.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC170]: data-pack file \"{dir}/packs/tt/DATE_LOCALE.json\" has no \"LL\" in \"formats\""
+      ]
+    },
+    {
+      "name": "a date table in another encoding is refused by name",
+      "files": {
+        "a.tdc": "<tdc><env count=\"1\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"date\" value=\"2020-05-05..2020-05-06\" local=\"tt\" format=\"MMMM\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>"
+      },
+      "latin1": {
+        "packs/tt/DATE_LOCALE.json": "{\"months\": [\"Março\", \"Março\", \"Março\", \"Março\", \"Março\", \"Março\", \"Março\", \"Março\", \"Março\", \"Março\", \"Março\", \"Março\"], \"monthsShort\": [\"jan\", \"jan\", \"jan\", \"jan\", \"jan\", \"jan\", \"jan\", \"jan\", \"jan\", \"jan\", \"jan\", \"jan\"], \"weekdays\": [\"pirmdiena\", \"pirmdiena\", \"pirmdiena\", \"pirmdiena\", \"pirmdiena\", \"pirmdiena\", \"pirmdiena\"], \"weekdaysShort\": [\"P\", \"P\", \"P\", \"P\", \"P\", \"P\", \"P\"], \"formats\": {\"L\": \"DD.MM.YYYY\", \"LL\": \"D MMMM\"}}"
+      },
+      "argv": ["{dir}/a.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC170]: data-pack file \"{dir}/packs/tt/DATE_LOCALE.json\" is not UTF-8 text — save it as UTF-8 and run again"
+      ]
+    },
+    {
+      "name": "a broken date table stops nothing when no date reads it",
+      "files": {
+        "a.tdc": "<tdc><env count=\"1\" seed=\"s\" local=\"tt\"><sequence name=\"A\"><gen type=\"date\" value=\"2020-05-05..2020-05-06\" format=\"YYYY\"/></sequence></env><block><line><data>[${{A}}]</data></line></block></tdc>",
+        "packs/tt/DATE_LOCALE.json": "{\"months\": ["
+      },
+      "argv": ["{dir}/a.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "[2020]\n"
+    },
+    {
       "name": "an SVG saved in another encoding is refused by name",
       "note": "As a list or a CSV is. Four of the five drew it.",
       "files": {

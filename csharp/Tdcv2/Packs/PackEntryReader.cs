@@ -28,7 +28,7 @@ internal static class PackEntryReader
         {
             try
             {
-                read = PackFile.Parse(layer.Source.ReadLines(placed.File));
+                read = PackFile.Parse(layer.Source.ReadBytes(placed.File));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {

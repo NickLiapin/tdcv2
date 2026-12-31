@@ -309,8 +309,8 @@ def test_layers_are_searched_from_the_top_down(tmp_path: Path) -> None:
     layered = source.Layered(
         [source.Directory(tmp_path / "low"), source.Directory(tmp_path / "high")]
     )
-    assert layered.read_lines("xx/a.txt")[0] == "high"
-    assert layered.read_lines("xx/b.txt")[0] == "only-low"
+    assert layered.read_bytes("xx/a.txt").startswith(b"high")
+    assert layered.read_bytes("xx/b.txt").startswith(b"only-low")
 
 
 class _Listing:

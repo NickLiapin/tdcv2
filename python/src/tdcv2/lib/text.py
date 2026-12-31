@@ -55,7 +55,12 @@ def decode_utf8(data: bytes, path: Path) -> str:
     try:
         return data.decode("utf-8")
     except UnicodeDecodeError as e:
-        raise ValueError(f'"{path}" is not UTF-8 text — save it as UTF-8 and run again') from e
+        raise ValueError(not_utf8(str(path))) from e
+
+
+def not_utf8(path: str) -> str:
+    """The same words in all five implementations."""
+    return f'"{path}" is not UTF-8 text — save it as UTF-8 and run again'
 
 
 def plain_text(raw: str) -> str:

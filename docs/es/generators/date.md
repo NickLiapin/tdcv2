@@ -870,7 +870,8 @@ propios meses y días de la semana, incluida la forma del mes dentro de una fech
 y si no son `LL` más la hora, con el día de la semana delante.
 
 Un locale sin palabras de fecha, puesto en `<env>`, imprime inglés con una advertencia
-(`TDC272`). Puesto en el propio `<gen>`, se rechaza (`TDC153`).
+(`TDC272`). Puesto en el propio `<gen>`, se rechaza (`TDC153`). Un `DATE_LOCALE.json` con
+un error se rechaza en los dos casos (`TDC170`), y el mensaje dice qué tiene mal.
 
 Aquí está la fecha fija `2024-03-15` con `format="LL"`, primero en el locale inglés por
 omisión y luego la misma fecha renderizada de nuevo con `local="ru"` para mostrar el

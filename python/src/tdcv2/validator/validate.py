@@ -6576,6 +6576,10 @@ class _Validator:
             outside = re.sub(r"\[[^\]]*\]", "", fmt)
             if not self._LOCALE_TOKENS.search(outside):
                 return
+        fault = date_locales.fault_of(self.locale)
+        if fault is not None:
+            self._error("TDC170", fault, "", _line(gen), _column(gen))
+            return
         self._warn(
             "TDC272",
             f'locale "{self.locale}" ships no date translations, so this date renders in English',
@@ -6849,7 +6853,11 @@ class _Validator:
         """
         self._check_date_format(gen, attrs)
         local = attrs.get("local")
-        if local is not None and not checks.is_known_date_locale(local):
+        fault = None if local is None else date_locales.fault_of(local)
+        if fault is not None:
+            line, column = _at(gen, "local")
+            self._error("TDC170", fault, "", line, column)
+        elif local is not None and not checks.is_known_date_locale(local):
             line, column = _at(gen, "local")
             self._error(
                 "TDC153",

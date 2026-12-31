@@ -25,6 +25,8 @@
  * See docs/superpowers/specs/2026-07-14-data-packs-design.md.
  */
 
+import { isUtf8 } from 'node:buffer';
+
 const HEADER_FENCE = '---';
 
 /** Every key a header may hold. */
@@ -59,6 +61,14 @@ export interface ParsedPackFile {
   readonly bodyStartLine: number;
   /** Body values: each non-blank line, trimmed, in order. */
   readonly values: readonly string[];
+  /** The bytes are in another encoding: the header says where the pack belongs, the rest is lost. */
+  readonly notUtf8?: true;
+}
+
+/** The same from the bytes of the file. */
+export function parsePackBytes(bytes: Buffer): ParsedPackFile {
+  const parsed = parsePackFile(bytes.toString('utf8'));
+  return isUtf8(bytes) ? parsed : { ...parsed, notUtf8: true };
 }
 
 /**

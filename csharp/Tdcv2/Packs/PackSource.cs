@@ -56,7 +56,8 @@ public interface IPackSource
     /// <summary>Whether a pack exists at this path, e.g. <c>en/person/lastName.txt</c>.</summary>
     bool Has(string relativePath);
 
-    IReadOnlyList<string> ReadLines(string relativePath);
+    /// <summary>The bytes of a pack. What they say is <c>PackFile</c>'s to read.</summary>
+    byte[] ReadBytes(string relativePath);
 
     /// <summary>Every pack file this source can serve, as relative paths.</summary>
     /// <remarks>
@@ -172,8 +173,7 @@ public sealed class DirectorySource : IPackSource
             .ToList();
     }
 
-    public IReadOnlyList<string> ReadLines(string relativePath) =>
-        File.ReadAllLines(Resolve(relativePath));
+    public byte[] ReadBytes(string relativePath) => File.ReadAllBytes(Resolve(relativePath));
 
     public IReadOnlyList<string> ListFiles()
     {
@@ -247,8 +247,8 @@ public sealed class LayeredSource : IPackSource
 
     public bool Has(string relativePath) => Owning(relativePath) is not null;
 
-    public IReadOnlyList<string> ReadLines(string relativePath) =>
-        Owning(relativePath)?.ReadLines(relativePath)
+    public byte[] ReadBytes(string relativePath) =>
+        Owning(relativePath)?.ReadBytes(relativePath)
         ?? throw new FileNotFoundException($"no pack source holds \"{relativePath}\"");
 
     public IReadOnlyList<string> ListFiles()
@@ -336,24 +336,12 @@ public sealed class EmbeddedSource : IPackSource
 
     public bool Has(string relativePath) => Paths.Contains(relativePath);
 
-    public IReadOnlyList<string> ReadLines(string relativePath)
+    public byte[] ReadBytes(string relativePath)
     {
         using Stream? stream = Owner.GetManifestResourceStream(Prefix + relativePath);
-        if (stream is null)
-        {
-            return Array.Empty<string>();
-        }
-
-        // Split the same way DirectorySource does, so an embedded pack and a pack on disk give
-        // the identical list of values — including the trailing-newline rule.
-        using var reader = new StreamReader(stream);
-        var lines = new List<string>();
-        while (reader.ReadLine() is { } line)
-        {
-            lines.Add(line);
-        }
-
-        return lines;
+        using var bytes = new MemoryStream();
+        stream?.CopyTo(bytes);
+        return bytes.ToArray();
     }
 
     public IReadOnlyList<string> ListFiles() => Paths;

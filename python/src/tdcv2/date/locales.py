@@ -1066,7 +1066,7 @@ NAMES = (
 # tables always win, so the locales the engine always knew keep their bytes, and the packs
 # only fill the gap.
 _PROVIDER: object | None = None
-_PACK_LOCALES: dict[str, DateLocale | None] = {}
+_PACK_LOCALES: dict[str, DateLocale | str | None] = {}
 
 
 def set_pack_provider(provider) -> None:
@@ -1076,7 +1076,7 @@ def set_pack_provider(provider) -> None:
     _PACK_LOCALES.clear()
 
 
-def _from_packs(name: str) -> DateLocale | None:
+def _from_packs(name: str) -> DateLocale | str | None:
     try:
         return _PACK_LOCALES[name]
     except KeyError:  # not asked for yet, or cleared by another thread that made a run
@@ -1093,15 +1093,22 @@ def resolve(name: str | None) -> DateLocale:
     table of its own yet, and refusing to render a date over that would be a worse answer than
     English month names.
     """
-    return _table(name or "en") or EN
+    table = _table(name or "en")
+    return table if isinstance(table, DateLocale) else EN
 
 
 def is_known(name: str) -> bool:
-    return _table(name) is not None
+    return isinstance(_table(name), DateLocale)
 
 
-def _table(name: str) -> DateLocale | None:
-    """The table of a locale, or the one it inherits.
+def fault_of(name: str) -> str | None:
+    """What is wrong with the pack file a locale's dates are read from, if it is there and broken."""
+    table = _table(name)
+    return table if isinstance(table, str) else None
+
+
+def _table(name: str) -> DateLocale | str | None:
+    """The table of a locale, or the one it inherits. A text says what is wrong with its file.
 
     A variant reads its base language's calendar before it reads English: ``de-at`` is Austrian
     German, and a run that says so should not be handed January and February.

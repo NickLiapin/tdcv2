@@ -152,9 +152,11 @@ def test_case(case: dict, tmp_path: Path, capsys, monkeypatch) -> None:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(body.encode("utf-8"))
     for name, contents in case.get("latin1", {}).items():
-        (tmp_path / name).write_bytes(contents.encode("latin-1"))
-    for name, target in case.get("links", {}).items():
-        (tmp_path / name).symlink_to(target)
+        target = tmp_path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(contents.encode("latin-1"))
+    for name, points_at in case.get("links", {}).items():
+        (tmp_path / name).symlink_to(points_at)
     for name, mode in case.get("modes", {}).items():
         (tmp_path / name).chmod(int(mode, 8))
 

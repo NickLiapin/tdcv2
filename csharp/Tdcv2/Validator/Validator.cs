@@ -8752,6 +8752,12 @@ public sealed partial class Validator
             }
         }
 
+        if (DateLocales.FaultOf(_locale) is { } fault)
+        {
+            Error("TDC170", fault, "", Line(gen), Column(gen));
+            return;
+        }
+
         Warn(
             "TDC272",
             $"locale \"{_locale}\" ships no date translations, so this date renders in English",
@@ -9024,7 +9030,12 @@ public sealed partial class Validator
         CheckDateFormat(gen, attrs);
 
         string? local = attrs.GetValueOrDefault("local");
-        if (local is not null && !Checks.IsKnownDateLocale(local))
+        if (local is not null && DateLocales.FaultOf(local) is { } fault)
+        {
+            (int line, int column) = At(gen, "local");
+            Error("TDC170", fault, "", line, column);
+        }
+        else if (local is not null && !Checks.IsKnownDateLocale(local))
         {
             (int line, int column) = At(gen, "local");
             ErrorNear(

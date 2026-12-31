@@ -40,8 +40,9 @@ import {
   parseLocaleManifest,
   type LocaleManifest,
 } from './locales.js';
+import { readDateTable } from './date-table.js';
 import { headerFault, weightedFlag } from './header-fault.js';
-import { parsePackFile as parseContent, type ParsedPackFile } from './parse.js';
+import { parsePackBytes, type ParsedPackFile } from './parse.js';
 import { PackIndex } from './registry.js';
 import { packFault, type PackDraw } from './reach.js';
 import { trustedFiles } from './trusted.js';
@@ -202,14 +203,14 @@ function scanFiles(listing: PackListing): ScanResult {
   const rootOf = new Map<string, number>();
   const duplicated = new Set<string>();
 
-  const dateLocales = new Map<string, DateLocale>();
+  const dateTables = new Map<string, DateLocale | string>();
   const shipped = shippedPacksDir();
   listing.roots.forEach((root, rootIndex) => {
     if (!isDirectory(root)) return;
     loadLocaleManifests(root, locales);
     // Later roots shadow earlier ones here exactly as they do for addresses: a
     // project's own DATE_LOCALE.json overrides the installed bundle's.
-    loadDateLocales(root, dateLocales, diagnostics);
+    loadDateTables(root, dateTables);
     const files = listing.files[rootIndex] ?? [];
     const trusted = trustedFiles(root, files, root === shipped);
     for (const rel of files) {
@@ -247,7 +248,7 @@ function scanFiles(listing: PackListing): ScanResult {
       else registry.defer(address, file);
     }
   });
-  registerPackDateLocales(dateLocales);
+  registerPackDateLocales(dateTables);
 
   return { registry, locales, diagnostics };
 }
@@ -277,22 +278,8 @@ function loadLocaleManifests(root: string, into: Map<string, LocaleManifest>): v
   }
 }
 
-/**
- * The date words a locale ships — `DATE_LOCALE.json` beside its name lists.
- *
- * Months (with the in-a-date form every shipped file carries), weekdays, and
- * the `L`/`LL` layouts. `LLL`/`LLLL` are taken when the file writes them and
- * derived otherwise — `LL` plus the time, the weekday in front — because a
- * derived long form in the right language beats the fully English date these
- * locales rendered before this loader existed. A file that cannot be read is
- * said out loud: the silent version of that is exactly the years `local="ka"`
- * printed English months with the Georgian ones sitting in the pack.
- */
-function loadDateLocales(
-  root: string,
-  into: Map<string, DateLocale>,
-  diagnostics: Diagnostic[],
-): void {
+/** The date table of every locale folder that has one, or what is wrong with the file. */
+function loadDateTables(root: string, into: Map<string, DateLocale | string>): void {
   let entries: Dirent[];
   try {
     entries = readdirSync(root, { withFileTypes: true });
@@ -301,71 +288,9 @@ function loadDateLocales(
   }
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
-    const path = resolve(root, entry.name, 'DATE_LOCALE.json');
-    let content: string;
-    try {
-      content = readFileSync(path, 'utf8');
-    } catch {
-      continue; // most locale folders ship none, and that is fine
-    }
-    const parsed = parseDateLocale(content, entry.name);
-    if (typeof parsed === 'string') {
-      diagnostics.push(packError(parsed, path));
-      continue;
-    }
-    into.set(entry.name, parsed);
+    const table = readDateTable(resolve(root, entry.name, 'DATE_LOCALE.json'), entry.name);
+    if (table !== undefined) into.set(entry.name, table);
   }
-}
-
-/** The parsed locale, or the complaint to raise. */
-function parseDateLocale(content: string, name: string): DateLocale | string {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(content);
-  } catch (error) {
-    return (
-      `DATE_LOCALE.json for "${name}" is not valid JSON (${(error as Error).message}); ` +
-      'dates in this locale render in English until it is fixed'
-    );
-  }
-  const table = raw as {
-    months?: unknown;
-    monthsInDate?: unknown;
-    monthsShort?: unknown;
-    weekdays?: unknown;
-    weekdaysShort?: unknown;
-    formats?: Record<string, unknown>;
-  };
-  const list = (value: unknown, length: number): string[] | undefined =>
-    Array.isArray(value) && value.length === length && value.every((x) => typeof x === 'string')
-      ? value
-      : undefined;
-  const months = list(table.months, 12);
-  const monthsShort = list(table.monthsShort, 12);
-  const weekdays = list(table.weekdays, 7);
-  const weekdaysShort = list(table.weekdaysShort, 7);
-  const L = typeof table.formats?.['L'] === 'string' ? table.formats['L'] : undefined;
-  const LL = typeof table.formats?.['LL'] === 'string' ? table.formats['LL'] : undefined;
-  if (!months || !monthsShort || !weekdays || !weekdaysShort || !L || !LL) {
-    return (
-      `DATE_LOCALE.json for "${name}" is missing a required field ` +
-      '(months, monthsShort ×12, weekdays, weekdaysShort ×7, formats.L, formats.LL); ' +
-      'dates in this locale render in English until it is fixed'
-    );
-  }
-  const monthsInDate = list(table.monthsInDate, 12);
-  const LLL = typeof table.formats?.['LLL'] === 'string' ? table.formats['LLL'] : `${LL} HH:mm`;
-  const LLLL =
-    typeof table.formats?.['LLLL'] === 'string' ? table.formats['LLLL'] : `dddd, ${LL} HH:mm`;
-  return {
-    name,
-    months,
-    ...(monthsInDate ? { monthsInDate } : {}),
-    monthsShort,
-    weekdays,
-    weekdaysShort,
-    formats: { L, LL, LLL, LLLL },
-  };
 }
 
 /**
@@ -533,13 +458,11 @@ function readDeferred(address: string, file: string): PackEntry {
 
 /** The parsed file, or nothing when it cannot be read. */
 function parseFile(file: string): ParsedPackFile | undefined {
-  let content: string;
   try {
-    content = readFileSync(file, 'utf8');
+    return parsePackBytes(readFileSync(file));
   } catch {
     return undefined;
   }
-  return parseContent(content);
 }
 
 /** The entry a parsed file makes at `address`. What is wrong with the file is on the entry. */

@@ -61,7 +61,9 @@ class Source(Protocol):
         """Whether a pack exists at e.g. ``en/person/lastName.txt``."""
         ...
 
-    def read_lines(self, relative_path: str) -> list[str]: ...
+    def read_bytes(self, relative_path: str) -> bytes:
+        """The bytes of a pack. What they say is ``pack_file``'s to read."""
+        ...
 
     def has_top_level(self, name: str) -> bool:
         """Whether a top-level folder by this name exists — ``en``, ``common``.
@@ -123,8 +125,8 @@ class Directory:
             folder = folder / part
         return True
 
-    def read_lines(self, relative_path: str) -> list[str]:
-        return (self.root / relative_path).read_text(encoding="utf-8").split("\n")
+    def read_bytes(self, relative_path: str) -> bytes:
+        return (self.root / relative_path).read_bytes()
 
     def list_files(self) -> list[str]:
         found = []
@@ -191,11 +193,11 @@ class Bundled:
     def has(self, relative_path: str) -> bool:
         return relative_path in self._index
 
-    def read_lines(self, relative_path: str) -> list[str]:
+    def read_bytes(self, relative_path: str) -> bytes:
         target = self._root / relative_path
         if not target.is_file():
             raise ValueError(f"bundled pack is missing: {relative_path}")
-        return target.read_text(encoding="utf-8").split("\n")
+        return target.read_bytes()
 
     def list_files(self) -> list[str]:
         return sorted(self._index)
@@ -236,11 +238,11 @@ class Layered:
     def has(self, relative_path: str) -> bool:
         return self._owning(relative_path) is not None
 
-    def read_lines(self, relative_path: str) -> list[str]:
+    def read_bytes(self, relative_path: str) -> bytes:
         source = self._owning(relative_path)
         if source is None:
             raise ValueError(f"no pack at {relative_path}")
-        return source.read_lines(relative_path)
+        return source.read_bytes(relative_path)
 
     def list_files(self) -> list[str]:
         # In order, each path once. The membership test is a set: against the list itself it

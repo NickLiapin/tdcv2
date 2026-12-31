@@ -124,10 +124,10 @@ class CliFixtureTest {
       }
     }
     for (String name : names(testCase, "latin1")) {
+      Path target = dir.resolve(name);
+      Files.createDirectories(target.getParent());
       Files.writeString(
-          dir.resolve(name),
-          testCase.get("latin1").get(name).asText(),
-          StandardCharsets.ISO_8859_1);
+          target, testCase.get("latin1").get(name).asText(), StandardCharsets.ISO_8859_1);
     }
     for (String name : names(testCase, "links")) {
       Files.createSymbolicLink(

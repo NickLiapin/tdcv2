@@ -33,14 +33,27 @@ pub(super) struct PackFile {
     /// line is the rest of the value above it, and is never one.
     pub stray_line: Option<String>,
     pub values: Vec<String>,
+    /// The bytes are in another encoding: the header says where the pack belongs, the rest is lost.
+    pub not_utf8: bool,
 }
 
 impl PackFile {
-    pub fn parse(lines: &[String]) -> Self {
+    pub fn parse(bytes: Vec<u8>) -> Self {
+        match String::from_utf8(bytes) {
+            Ok(text) => Self::of(&text),
+            Err(e) => Self {
+                not_utf8: true,
+                ..Self::of(&String::from_utf8_lossy(e.as_bytes()))
+            },
+        }
+    }
+
+    fn of(text: &str) -> Self {
+        let lines: Vec<&str> = text.split('\n').collect();
         let first = lines.iter().position(|line| !trim(line).is_empty());
-        let Some(open) = first.filter(|&at| trim(&lines[at]) == FENCE) else {
+        let Some(open) = first.filter(|&at| trim(lines[at]) == FENCE) else {
             return Self {
-                values: body(lines),
+                values: body(&lines),
                 ..Self::default()
             };
         };
@@ -54,6 +67,7 @@ impl PackFile {
                     header,
                     stray_line,
                     values: body(&lines[at + 1..]),
+                    ..Self::default()
                 };
             }
             if line.is_empty() || line.starts_with('#') {
@@ -72,7 +86,7 @@ impl PackFile {
             has_header: true,
             header,
             stray_line,
-            values: Vec::new(),
+            ..Self::default()
         }
     }
 
@@ -81,7 +95,7 @@ impl PackFile {
     }
 }
 
-fn body(lines: &[String]) -> Vec<String> {
+fn body(lines: &[&str]) -> Vec<String> {
     lines
         .iter()
         .map(|line| trim(line))

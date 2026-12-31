@@ -134,7 +134,7 @@ final class PackLayer {
       String address = addressOf(file);
       if (!trusted.contains(file)) {
         try {
-          read = PackFile.parse(source.readLines(file));
+          read = PackFile.parse(source.readBytes(file));
         } catch (java.io.UncheckedIOException e) {
           problems.add(broken("cannot read data-pack file \"" + locate(file) + "\"", file));
           continue;

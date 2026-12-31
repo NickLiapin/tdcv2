@@ -10,7 +10,7 @@ is never closed takes the whole file, and the body is then empty.
 from __future__ import annotations
 
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ..lib.text import trim
 
@@ -38,15 +38,26 @@ class PackFile:
 
     ``stray_line`` is the first header line nothing reads: its key is not in ``HEADER_KEYS``, or it
     has none. An indented line is the rest of the value above it, and is never one.
+
+    ``utf8`` is false when the bytes are in another encoding: the header says where the pack
+    belongs, and the rest is lost.
     """
 
     values: list[str]
     has_header: bool = False
     header: dict[str, str] = field(default_factory=dict)
     stray_line: str | None = None
+    utf8: bool = True
 
 
-def parse(lines: list[str]) -> PackFile:
+def parse(data: bytes) -> PackFile:
+    try:
+        return _parse(data.decode("utf-8").split("\n"))
+    except UnicodeDecodeError:
+        return replace(_parse(data.decode("utf-8", "replace").split("\n")), utf8=False)
+
+
+def _parse(lines: list[str]) -> PackFile:
     start = next((i for i, line in enumerate(lines) if trim(line)), len(lines))
     if start == len(lines) or trim(lines[start]) != _FENCE:
         return PackFile(_body(lines))

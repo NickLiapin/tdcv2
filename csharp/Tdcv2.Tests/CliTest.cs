@@ -213,8 +213,9 @@ public class CliTest
 
         foreach (JsonProperty file in Listed(root, "latin1"))
         {
-            File.WriteAllText(
-                Path.Combine(dir, file.Name), file.Value.GetString()!, Encoding.Latin1);
+            string target = Path.Combine(dir, file.Name);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.WriteAllText(target, file.Value.GetString()!, Encoding.Latin1);
         }
 
         foreach (JsonProperty link in Listed(root, "links"))

@@ -240,7 +240,9 @@ fn listed<'a>(case: &'a Value, key: &str) -> Vec<(&'a str, &'a str)> {
 fn prepare(case: &Value, dir: &Path) {
     for (relative, contents) in listed(case, "latin1") {
         let bytes: Vec<u8> = contents.chars().map(|c| c as u8).collect();
-        std::fs::write(dir.join(relative), bytes).expect("the temp dir is writable");
+        let target = dir.join(relative);
+        std::fs::create_dir_all(target.parent().unwrap_or(dir)).expect("the temp dir is writable");
+        std::fs::write(target, bytes).expect("the temp dir is writable");
     }
     #[cfg(unix)]
     {

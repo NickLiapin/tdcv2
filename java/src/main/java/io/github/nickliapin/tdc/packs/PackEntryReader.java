@@ -28,7 +28,7 @@ final class PackEntryReader {
     PackFile read = placed.read();
     if (read == null) {
       try {
-        read = PackFile.parse(layer.source().readLines(placed.file()));
+        read = PackFile.parse(layer.source().readBytes(placed.file()));
       } catch (UncheckedIOException e) {
         return DataPacks.Entry.broken(address, "cannot read data-pack file \"" + file + "\"");
       }

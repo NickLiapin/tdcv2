@@ -1,11 +1,13 @@
 /**
- * What is wrong with a pack's header: a line nothing reads, or a key this pack has no use for.
+ * What is wrong with a pack before its body is read: the encoding of the file, a line of the header
+ * nothing reads, or a key this pack has no use for.
  *
  * Such a line used to pass without a word, and the pack ran as if it had not been written: a
  * misspelt `wieght:` drew a uniform list, and `weighted: yes` drew the counts with the values.
  */
 
 import { closestMatch } from '../errors/suggestions.js';
+import { notUtf8 } from '../lib/plain-text.js';
 
 import { PACK_HEADER_KEYS, type ParsedPackFile } from './parse.js';
 
@@ -31,9 +33,10 @@ export function weightedFlag(value: string | undefined): boolean | undefined {
   return written === 'true' || written === '1' ? true : undefined;
 }
 
-/** The sentence for the entry, or nothing when every line of the header does something. */
+/** The sentence for the entry, or nothing when the file is text and its whole header is read. */
 export function headerFault(file: string, parsed: ParsedPackFile): string | undefined {
   const { header, strayLine } = parsed;
+  if (parsed.notUtf8) return `data-pack file ${notUtf8(file)}`;
   const said = (what: string): string => `data-pack file "${file}" has ${what}`;
   if (strayLine !== undefined) return said(strayFault(strayLine));
 

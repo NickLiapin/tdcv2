@@ -291,7 +291,7 @@ public class EmbeddedPacksTest
         // address and hands back nothing.
         var source = new EmbeddedSource();
         Assert.False(source.Has("en/person/lastName.txt"));
-        Assert.Empty(source.ReadLines("en/person/lastName.txt"));
+        Assert.Empty(source.ReadBytes("en/person/lastName.txt"));
         Assert.Empty(source.ListFiles());
         Assert.False(source.HasTopLevel("en"));
         Assert.False(source.HasCountry("usa"));

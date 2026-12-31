@@ -118,22 +118,33 @@ export const DATE_LOCALE_NAMES: readonly string[] = [
  * always win, so the twenty-four locales the engine always knew keep their
  * bytes, and the registry only fills the gap.
  */
-const PACK_LOCALES = new Map<string, DateLocale>();
+const PACK_LOCALES = new Map<string, DateLocale | string>();
 
-export function registerPackDateLocales(entries: ReadonlyMap<string, DateLocale>): void {
-  for (const [name, locale] of entries) PACK_LOCALES.set(name, locale);
+/** A text in place of a table says what is wrong with the file that should hold it. */
+export function registerPackDateLocales(entries: ReadonlyMap<string, DateLocale | string>): void {
+  for (const [name, table] of entries) PACK_LOCALES.set(name, table);
 }
 
 export function resolveDateLocale(name: string | undefined): DateLocale {
-  const key = name ?? 'en';
-  return tableOf(key) ?? inheritedTable(key) ?? EN;
+  const table = tableOf(name ?? 'en');
+  return typeof table === 'object' ? table : EN;
 }
 
 export function isKnownDateLocale(name: string): boolean {
-  return (tableOf(name) ?? inheritedTable(name)) !== undefined;
+  return typeof tableOf(name) === 'object';
 }
 
-function tableOf(name: string): DateLocale | undefined {
+/** What is wrong with the pack file a locale's dates are read from, if it is there and broken. */
+export function dateLocaleFault(name: string): string | undefined {
+  const table = tableOf(name);
+  return typeof table === 'string' ? table : undefined;
+}
+
+function tableOf(name: string): DateLocale | string | undefined {
+  return entryOf(name) ?? inheritedTable(name);
+}
+
+function entryOf(name: string): DateLocale | string | undefined {
   return LOCALES.get(name) ?? PACK_LOCALES.get(name);
 }
 
@@ -142,7 +153,7 @@ function tableOf(name: string): DateLocale | undefined {
  * and a run that says so should not be handed January and February. The steps are the ones the pack
  * addresses take.
  */
-function inheritedTable(name: string): DateLocale | undefined {
-  const step = localeSteps(name).find((s) => tableOf(s) !== undefined);
-  return step === undefined ? undefined : tableOf(step);
+function inheritedTable(name: string): DateLocale | string | undefined {
+  const step = localeSteps(name).find((s) => entryOf(s) !== undefined);
+  return step === undefined ? undefined : entryOf(step);
 }

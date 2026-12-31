@@ -1513,8 +1513,34 @@ public final class DateLocales {
   private static final java.util.concurrent.ConcurrentHashMap<String, DateFormatter.DateLocale>
       PACK_LOCALES = new java.util.concurrent.ConcurrentHashMap<>();
 
+  /** What is wrong with the pack file a locale's dates are read from. */
+  private static final java.util.concurrent.ConcurrentHashMap<String, String> FAULTS =
+      new java.util.concurrent.ConcurrentHashMap<>();
+
   public static void registerPackLocale(String name, DateFormatter.DateLocale locale) {
+    FAULTS.remove(name);
     PACK_LOCALES.put(name, locale);
+  }
+
+  public static void registerFault(String name, String sentence) {
+    PACK_LOCALES.remove(name);
+    FAULTS.put(name, sentence);
+  }
+
+  /** The sentence about a locale's date table when its file is there and broken, or null. */
+  public static String faultOf(String name) {
+    if (BY_NAME.containsKey(name)) {
+      return null;
+    }
+    for (String step : io.github.nickliapin.tdc.packs.DataPacks.localeSteps(name)) {
+      if (BY_NAME.containsKey(step) || PACK_LOCALES.containsKey(step)) {
+        return null;
+      }
+      if (FAULTS.containsKey(step)) {
+        return FAULTS.get(step);
+      }
+    }
+    return null;
   }
 
   public static DateFormatter.DateLocale resolve(String name) {
@@ -1539,7 +1565,7 @@ public final class DateLocales {
     }
     for (String step : io.github.nickliapin.tdc.packs.DataPacks.localeSteps(name)) {
       DateFormatter.DateLocale found = BY_NAME.getOrDefault(step, PACK_LOCALES.get(step));
-      if (found != null) {
+      if (found != null || FAULTS.containsKey(step)) {
         return found;
       }
     }

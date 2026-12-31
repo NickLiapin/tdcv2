@@ -27,16 +27,27 @@ internal static class PlainText
     /// <summary>The same for a file that has been read already.</summary>
     public static string Decode(byte[] bytes, string path)
     {
+        return TryDecode(bytes, out string text) ? Of(text) : throw new ArgumentException(NotUtf8(path));
+    }
+
+    /// <summary>The text, and whether the bytes are UTF-8. Where they are not, letters are lost.</summary>
+    internal static bool TryDecode(byte[] bytes, out string text)
+    {
         try
         {
-            return Of(Strict.GetString(bytes));
+            text = Strict.GetString(bytes);
+            return true;
         }
-        catch (DecoderFallbackException e)
+        catch (DecoderFallbackException)
         {
-            throw new ArgumentException(
-                $"\"{path}\" is not UTF-8 text — save it as UTF-8 and run again", e);
+            text = Encoding.UTF8.GetString(bytes);
+            return false;
         }
     }
+
+    /// <summary>The same words in all five implementations.</summary>
+    internal static string NotUtf8(string path) =>
+        $"\"{path}\" is not UTF-8 text — save it as UTF-8 and run again";
 
     public static string Of(string raw)
     {

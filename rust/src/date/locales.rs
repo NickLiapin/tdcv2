@@ -17,6 +17,9 @@
 //! by hand, because a single mistyped month name is a bug no test of the
 //! FORMATTER would catch.
 
+use std::collections::BTreeMap;
+use std::sync::{Mutex, OnceLock};
+
 /// One language's names and its shorthand formats.
 ///
 /// `formats` is L, LL, LLL, LLLL in that order — an array rather than a map,
@@ -1187,13 +1190,13 @@ pub static NAMES: [&str; 25] = [
  * same content (every test that builds a `DataPacks` does) reuses the leaked
  * copy instead of growing.
  */
-static PACK_LOCALES: std::sync::OnceLock<
-    std::sync::Mutex<std::collections::BTreeMap<String, (u64, &'static DateLocale)>>,
-> = std::sync::OnceLock::new();
+static PACK_LOCALES: OnceLock<Mutex<BTreeMap<String, PackTable>>> = OnceLock::new();
 
-fn pack_locales(
-) -> &'static std::sync::Mutex<std::collections::BTreeMap<String, (u64, &'static DateLocale)>> {
-    PACK_LOCALES.get_or_init(|| std::sync::Mutex::new(std::collections::BTreeMap::new()))
+/// What a pack's file gave: its table with the hash of the content, or what is wrong with it.
+type PackTable = Result<(u64, &'static DateLocale), String>;
+
+fn pack_locales() -> &'static Mutex<BTreeMap<String, PackTable>> {
+    PACK_LOCALES.get_or_init(|| Mutex::new(BTreeMap::new()))
 }
 
 pub struct PackDateLocale {
@@ -1207,7 +1210,7 @@ pub struct PackDateLocale {
 
 pub fn register_pack_locale(name: &str, content_hash: u64, parsed: PackDateLocale) {
     let mut map = pack_locales().lock().expect("date-locale registry");
-    if let Some((hash, _)) = map.get(name) {
+    if let Some(Ok((hash, _))) = map.get(name) {
         if *hash == content_hash {
             return; // the same file again — the leaked copy already serves it
         }
@@ -1230,38 +1233,51 @@ pub fn register_pack_locale(name: &str, content_hash: u64, parsed: PackDateLocal
         weekdays_short: leak7(parsed.weekdays_short),
         formats: parsed.formats.map(leak),
     }));
-    map.insert(name.to_string(), (content_hash, locale));
+    map.insert(name.to_string(), Ok((content_hash, locale)));
 }
 
-fn from_packs(name: &str) -> Option<&'static DateLocale> {
-    pack_locales()
-        .lock()
-        .expect("date-locale registry")
-        .get(name)
-        .map(|(_, locale)| *locale)
+pub fn register_fault(name: &str, sentence: String) {
+    let mut map = pack_locales().lock().expect("date-locale registry");
+    map.insert(name.to_string(), Err(sentence));
+}
+
+fn from_packs(name: &str) -> Option<Result<&'static DateLocale, String>> {
+    let map = pack_locales().lock().expect("date-locale registry");
+    let table = map.get(name)?;
+    Some(
+        table
+            .as_ref()
+            .map(|(_, table)| *table)
+            .map_err(Clone::clone),
+    )
 }
 
 pub fn resolve(name: Option<&str>) -> &'static DateLocale {
     let Some(name) = name else {
         return &EN;
     };
-    table(name).unwrap_or(&EN)
+    table(name).and_then(Result::ok).unwrap_or(&EN)
 }
 
 pub fn is_known(name: &str) -> bool {
-    table(name).is_some()
+    matches!(table(name), Some(Ok(_)))
+}
+
+/// What is wrong with the pack file a locale's dates are read from, if it is there and broken.
+pub fn fault_of(name: &str) -> Option<String> {
+    table(name)?.err()
 }
 
 /// The table of a locale, or the one it inherits.
 ///
 /// A variant reads its base language's calendar before it reads English: `de-at` is Austrian
 /// German, and a run that says so should not be handed January and February.
-fn table(name: &str) -> Option<&'static DateLocale> {
+fn table(name: &str) -> Option<Result<&'static DateLocale, String>> {
     let built_in = |name: &str| {
         BY_NAME
             .iter()
             .find(|(key, _)| *key == name)
-            .map(|found| found.1)
+            .map(|found| Ok(found.1))
     };
     built_in(name).or_else(|| {
         crate::packs::locale_steps(name)

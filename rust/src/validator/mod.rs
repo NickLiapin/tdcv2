@@ -7526,6 +7526,10 @@ impl Validator {
             }
         }
         let locale = self.locale.clone();
+        if let Some(fault) = date::locales::fault_of(&locale) {
+            self.error("TDC170", fault, "", gen.pos);
+            return;
+        }
         self.warn(
             "TDC272",
             format!(
@@ -7730,7 +7734,9 @@ impl Validator {
     fn check_date_common_attrs(&mut self, gen: &Element, attrs: &Attrs) {
         self.check_date_format(gen, attrs);
         if let Some(local) = attrs.get("local") {
-            if !date::locales::is_known(local) {
+            if let Some(fault) = date::locales::fault_of(local) {
+                self.error("TDC170", fault, "", gen.at("local"));
+            } else if !date::locales::is_known(local) {
                 let names: Vec<String> = date::locales::NAMES
                     .iter()
                     .map(|n| (*n).to_string())

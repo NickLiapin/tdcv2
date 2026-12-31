@@ -72,7 +72,7 @@ def _read(layer: PackLayer, address: str, placed: Placed) -> Entry:
     pack = placed.read
     if pack is None:
         try:
-            pack = pack_file.parse(layer.source.read_lines(placed.file))
+            pack = pack_file.parse(layer.source.read_bytes(placed.file))
         except (OSError, ValueError):
             raise _UnusableError(f'cannot read data-pack file "{file}"') from None
         # Its address came from its path, unread. A header that names another one would have been

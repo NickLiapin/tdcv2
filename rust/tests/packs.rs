@@ -305,7 +305,7 @@ mod embedded {
         // claims to have an address and hands back nothing.
         let source = EmbeddedSource::new();
         assert!(!source.has("en/person/lastName.txt"));
-        assert_eq!(source.read_lines("en/person/lastName.txt"), None);
+        assert_eq!(source.read_bytes("en/person/lastName.txt"), None);
         assert!(source.list_files().is_empty());
         assert!(!source.has_top_level("en"));
         assert!(!source.has_country("usa"));

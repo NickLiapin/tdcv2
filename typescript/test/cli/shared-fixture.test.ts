@@ -270,7 +270,9 @@ describe('the shared CLI fixture', () => {
         writeFileSync(target, body ?? '');
       }
       for (const [name, contents] of Object.entries(testCase.latin1 ?? {})) {
-        writeFileSync(join(dir, name), contents, 'latin1');
+        const target = join(dir, name);
+        mkdirSync(dirname(target), { recursive: true });
+        writeFileSync(target, contents, 'latin1');
       }
       for (const [name, target] of Object.entries(testCase.links ?? {})) {
         symlinkSync(target, join(dir, name));

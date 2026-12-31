@@ -187,9 +187,15 @@ of an object`, on the in-memory engine. It prints what the other four print.
 - **A PNG that is cut off gave values in Java and C#**
   ([#171](https://github.com/NickLiapin/tdcv2/issues/171)), made from the rows that had arrived. All
   five refuse it now with `TDC285` and the same message, and a damaged one with it.
-- **An SVG that is not UTF-8 is refused by name, as a CSV is**
-  ([#127](https://github.com/NickLiapin/tdcv2/issues/127)). Four of the five drew it, and Python
-  stopped with a system error.
+- **A data pack or an SVG that is not UTF-8 is refused by name, as a CSV is**
+  ([#127](https://github.com/NickLiapin/tdcv2/issues/127)). From such a pack TypeScript and C# printed
+  `�` for the letters; Python, Java and Rust said that its address is unknown, and one such file in a
+  data folder stopped every run. A pack that the config does not ask for stops nothing now. An SVG was
+  drawn by four of the five, and Python stopped with a system error.
+- **A mistake in a pack's `DATE_LOCALE.json` is named where a date needs it (TDC170)**
+  ([#191](https://github.com/NickLiapin/tdcv2/issues/191)). TypeScript stopped every run that named the
+  folder, and the other four said that the locale is unknown or printed English months. A file that no
+  date needs stops nothing.
 - **Python printed other values than the other four languages for an SVG curve that runs straight up
   or down.** It multiplied in another order, which moves the last digit, and on such a curve the last
   digit decides which points share a position. **Such a config prints other rows in Python once.**
@@ -452,8 +458,8 @@ decimals="2"` it was 0.13 and is 0.12, and limits with no such number between th
 - **A data file in another encoding**
   ([#100](https://github.com/NickLiapin/tdcv2/issues/100)). A `.csv` or a list saved as Windows-1251 or UTF-16 printed `�` for its letters in
   some languages and ended with an unexplained error in others. The run stops now and names the
-  file: `"people.csv" is not UTF-8 text — save it as UTF-8 and run again`. A config, a pack and a
-  `<map src=>` are read the same way.
+  file: `"people.csv" is not UTF-8 text — save it as UTF-8 and run again`. A config is read the same
+  way.
 - **`tdcv2 format -w` replaced a link with a file and dropped a broken `<map>` row**
   ([#101](https://github.com/NickLiapin/tdcv2/issues/101)). It rewrites the file a link points to now, keeps the permissions, and puts the new
   text in place only when all of it is written. A row it cannot read stays as it was; in

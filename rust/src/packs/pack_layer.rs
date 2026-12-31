@@ -132,14 +132,14 @@ impl PackLayer {
             let (address, read) = if trusted.contains(&file) {
                 (path, None)
             } else {
-                let Some(lines) = self.source.read_lines(&file) else {
+                let Some(bytes) = self.source.read_bytes(&file) else {
                     index.problems.push(self.broken(
                         format!("cannot read data-pack file \"{}\"", self.locate(&file)),
                         &file,
                     ));
                     continue;
                 };
-                let read = PackFile::parse(&lines);
+                let read = PackFile::parse(bytes);
                 match self.place(&file, path, &read) {
                     Ok(address) => (address, Some(read)),
                     Err(problem) => {

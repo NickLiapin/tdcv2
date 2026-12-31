@@ -419,6 +419,8 @@ independent of each other.
 
 - **Two files claiming the same address** → `TDC170`, naming both files, once a config
   asks for that address. Rename or move one.
+- **A file that is not UTF-8** → `TDC170`, naming the file, once a config asks for its
+  address. Save it as UTF-8. A file no config asks for stops nothing.
 - **A file that lands at no address** — a loose file at the top of a data folder, with a
   header but no `address:` and no `locale:` → `TDC171`, a warning naming the file. It is
   skipped, so a later `value=` naming it fails with `TDC071`. Any folder gives the file an

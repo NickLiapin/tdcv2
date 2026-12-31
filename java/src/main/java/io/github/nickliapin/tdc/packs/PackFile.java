@@ -1,5 +1,7 @@
 package io.github.nickliapin.tdc.packs;
 
+import io.github.nickliapin.tdc.format.PlainText;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -17,9 +19,15 @@ import java.util.Map;
  *
  * @param strayLine the first header line nothing reads, or null: its key is not in {@link #KEYS}, or
  *     it has none. An indented line is the rest of the value above it, and is never one.
+ * @param utf8 false when the bytes are in another encoding: the header says where the pack belongs,
+ *     and the rest is lost
  */
 record PackFile(
-    boolean hasHeader, Map<String, String> header, String strayLine, List<String> values) {
+    boolean hasHeader,
+    Map<String, String> header,
+    String strayLine,
+    List<String> values,
+    boolean utf8) {
 
   private static final String FENCE = "---";
 
@@ -42,20 +50,28 @@ record PackFile(
     return header.get(name);
   }
 
-  static PackFile parse(List<String> lines) {
+  static PackFile parse(byte[] bytes) {
+    String text = PlainText.decodeOrNull(bytes);
+    return text == null
+        ? parse(new String(bytes, StandardCharsets.UTF_8), false)
+        : parse(text, true);
+  }
+
+  private static PackFile parse(String text, boolean utf8) {
+    List<String> lines = List.of(text.split("\n", -1));
     int at = 0;
     while (at < lines.size() && trim(lines.get(at)).isEmpty()) {
       at++;
     }
     if (at >= lines.size() || !trim(lines.get(at)).equals(FENCE)) {
-      return new PackFile(false, Map.of(), null, body(lines, 0));
+      return new PackFile(false, Map.of(), null, body(lines, 0), utf8);
     }
     Map<String, String> header = new HashMap<>();
     String stray = null;
     for (int i = at + 1; i < lines.size(); i++) {
       String line = trim(lines.get(i));
       if (line.equals(FENCE)) {
-        return new PackFile(true, header, stray, body(lines, i + 1));
+        return new PackFile(true, header, stray, body(lines, i + 1), utf8);
       }
       if (line.isEmpty() || line.startsWith("#")) {
         continue;
@@ -69,7 +85,7 @@ record PackFile(
         header.put(key, trim(line.substring(colon + 1)));
       }
     }
-    return new PackFile(true, header, stray, List.of());
+    return new PackFile(true, header, stray, List.of(), utf8);
   }
 
   private static List<String> body(List<String> lines, int from) {

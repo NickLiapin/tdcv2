@@ -115,7 +115,7 @@ internal sealed class PackLayer
             {
                 try
                 {
-                    read = PackFile.Parse(Source.ReadLines(file));
+                    read = PackFile.Parse(Source.ReadBytes(file));
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {

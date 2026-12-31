@@ -66,7 +66,8 @@ public interface PackSource {
   /** Whether a pack exists at this path, e.g. {@code en/person/lastName.txt}. */
   boolean has(String relativePath);
 
-  List<String> readLines(String relativePath);
+  /** The bytes of a pack. What they say is {@link PackFile}'s to read. */
+  byte[] readBytes(String relativePath);
 
   /**
    * Every pack file this source can serve, as relative paths.
@@ -189,12 +190,12 @@ public interface PackSource {
     }
 
     @Override
-    public List<String> readLines(String relativePath) {
+    public byte[] readBytes(String relativePath) {
       PackSource source = owning(relativePath);
       if (source == null) {
         throw new IllegalStateException("no pack at " + relativePath);
       }
-      return source.readLines(relativePath);
+      return source.readBytes(relativePath);
     }
 
     @Override
@@ -307,9 +308,9 @@ public interface PackSource {
     }
 
     @Override
-    public List<String> readLines(String relativePath) {
+    public byte[] readBytes(String relativePath) {
       try {
-        return Files.readAllLines(root.resolve(relativePath), StandardCharsets.UTF_8);
+        return Files.readAllBytes(root.resolve(relativePath));
       } catch (IOException e) {
         throw new UncheckedIOException("cannot read pack " + root.resolve(relativePath), e);
       }
@@ -436,13 +437,15 @@ public interface PackSource {
     }
 
     @Override
-    public List<String> readLines(String relativePath) {
-      InputStream in =
-          loader().getResourceAsStream(PREFIX + relativePath);
-      if (in == null) {
-        throw new IllegalArgumentException("bundled pack is missing: " + relativePath);
+    public byte[] readBytes(String relativePath) {
+      try (InputStream in = loader().getResourceAsStream(PREFIX + relativePath)) {
+        if (in == null) {
+          throw new IllegalArgumentException("bundled pack is missing: " + relativePath);
+        }
+        return in.readAllBytes();
+      } catch (IOException e) {
+        throw new UncheckedIOException("cannot read a bundled pack", e);
       }
-      return readAll(in);
     }
 
     @Override

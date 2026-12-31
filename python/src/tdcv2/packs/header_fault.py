@@ -1,4 +1,6 @@
-"""What is wrong with a pack's header: a line nothing reads, or a key this pack has no use for.
+"""What is wrong with a pack before its body is read.
+
+The encoding of the file, a line of the header nothing reads, or a key this pack has no use for.
 
 Such a line used to pass without a word, and the pack ran as if it had not been written: a misspelt
 ``wieght:`` drew a uniform list, and ``weighted: yes`` drew the counts with the values.
@@ -7,7 +9,7 @@ Such a line used to pass without a word, and the pack ran as if it had not been 
 from __future__ import annotations
 
 from ..errors.diagnostic import closest_match
-from ..lib.text import trim
+from ..lib.text import not_utf8, trim
 from .pack_file import HEADER_KEYS, PackFile
 
 #: What a key works on. Without one of these it does nothing.
@@ -31,7 +33,9 @@ def weighted_flag(value: str | None) -> bool | None:
 
 
 def header_fault(file: str, pack: PackFile) -> str | None:
-    """The sentence for the entry, or ``None`` when every line of the header does something."""
+    """The sentence for the entry, or ``None`` when the file is text and all its header is read."""
+    if not pack.utf8:
+        return f"data-pack file {not_utf8(file)}"
     said = f'data-pack file "{file}" has '
     if pack.stray_line is not None:
         return said + _stray(pack.stray_line)

@@ -1,6 +1,7 @@
 package io.github.nickliapin.tdc.packs;
 
 import io.github.nickliapin.tdc.errors.Diagnostic;
+import io.github.nickliapin.tdc.format.PlainText;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -8,7 +9,8 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
- * What is wrong with a pack's header: a line nothing reads, or a key this pack has no use for.
+ * What is wrong with a pack before its body is read: the encoding of the file, a line of the header
+ * nothing reads, or a key this pack has no use for.
  *
  * <p>Such a line used to pass without a word, and the pack ran as if it had not been written: a
  * misspelt {@code wieght:} drew a uniform list, and {@code weighted: yes} drew the counts with the
@@ -46,8 +48,11 @@ final class HeaderFault {
     };
   }
 
-  /** The sentence for the entry, or null when every line of the header does something. */
+  /** The sentence for the entry, or null when the file is text and its whole header is read. */
   static String of(String file, PackFile read) {
+    if (!read.utf8()) {
+      return "data-pack file " + PlainText.notUtf8(file);
+    }
     String said = "data-pack file \"" + file + "\" has ";
     if (read.strayLine() != null) {
       return said + stray(read.strayLine());

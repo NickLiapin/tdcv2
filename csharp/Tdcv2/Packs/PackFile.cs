@@ -1,3 +1,5 @@
+using Tdcv2.Format;
+
 namespace Tdcv2.Packs;
 
 /// <summary>
@@ -14,9 +16,13 @@ namespace Tdcv2.Packs;
 /// The first header line nothing reads, or null: its key is not in <see cref="Keys"/>, or it has
 /// none. An indented line is the rest of the value above it, and is never one.
 /// </param>
+/// <param name="Utf8">
+/// False when the bytes are in another encoding: the header says where the pack belongs, and the
+/// rest is lost.
+/// </param>
 internal sealed record PackFile(
     bool HasHeader, IReadOnlyDictionary<string, string> Header, string? StrayLine,
-    IReadOnlyList<string> Values)
+    IReadOnlyList<string> Values, bool Utf8)
 {
     private const string Fence = "---";
 
@@ -41,27 +47,29 @@ internal sealed record PackFile(
 
     internal string? Key(string name) => Header.TryGetValue(name, out string? value) ? value : null;
 
-    internal static PackFile Parse(IReadOnlyList<string> lines)
+    internal static PackFile Parse(byte[] bytes)
     {
+        bool utf8 = PlainText.TryDecode(bytes, out string text);
+        string[] lines = PlainText.Of(text).Split('\n');
         int at = 0;
-        while (at < lines.Count && lines[at].Trim().Length == 0)
+        while (at < lines.Length && lines[at].Trim().Length == 0)
         {
             at++;
         }
 
-        if (at >= lines.Count || lines[at].Trim() != Fence)
+        if (at >= lines.Length || lines[at].Trim() != Fence)
         {
-            return new PackFile(false, NoHeader, null, Body(lines, 0));
+            return new PackFile(false, NoHeader, null, Body(lines, 0), utf8);
         }
 
         var header = new Dictionary<string, string>(StringComparer.Ordinal);
         string? stray = null;
-        for (int i = at + 1; i < lines.Count; i++)
+        for (int i = at + 1; i < lines.Length; i++)
         {
             string line = lines[i].Trim();
             if (line == Fence)
             {
-                return new PackFile(true, header, stray, Body(lines, i + 1));
+                return new PackFile(true, header, stray, Body(lines, i + 1), utf8);
             }
 
             if (line.Length == 0 || line.StartsWith('#'))
@@ -82,7 +90,7 @@ internal sealed record PackFile(
             }
         }
 
-        return new PackFile(true, header, stray, Array.Empty<string>());
+        return new PackFile(true, header, stray, Array.Empty<string>(), utf8);
     }
 
     private static IReadOnlyList<string> Body(IReadOnlyList<string> lines, int from)

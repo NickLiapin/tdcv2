@@ -1,10 +1,12 @@
-//! What is wrong with a pack's header: a line nothing reads, or a key this pack has no use for.
+//! What is wrong with a pack before its body is read: the encoding of the file, a line of the header
+//! nothing reads, or a key this pack has no use for.
 //!
 //! Such a line used to pass without a word, and the pack ran as if it had not been written: a
 //! misspelt `wieght:` drew a uniform list, and `weighted: yes` drew the counts with the values.
 
 use super::pack_file::{trim, PackFile, KEYS};
 use crate::errors::closest_match;
+use crate::format::plain_text::not_utf8;
 
 /// What a key works on. Without one of these it does nothing.
 const WORKS_ON: [(&str, &[&str]); 5] = [
@@ -33,8 +35,11 @@ pub(super) fn weighted_flag(value: Option<&str>) -> Option<bool> {
     }
 }
 
-/// The sentence for the entry, or `None` when every line of the header does something.
+/// The sentence for the entry, or `None` when the file is text and its whole header is read.
 pub(super) fn header_fault(file: &str, read: &PackFile) -> Option<String> {
+    if read.not_utf8 {
+        return Some(format!("data-pack file {}", not_utf8(file)));
+    }
     let said = format!("data-pack file \"{file}\" has ");
     if let Some(line) = &read.stray_line {
         return Some(said + &stray(line));

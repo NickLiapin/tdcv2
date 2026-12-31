@@ -18,7 +18,12 @@ pub fn read_utf8(path: &str) -> Result<String, Unread> {
 pub fn decode_utf8(bytes: Vec<u8>, path: &str) -> Result<String, String> {
     String::from_utf8(bytes)
         .map(plain_text)
-        .map_err(|_| format!("\"{path}\" is not UTF-8 text — save it as UTF-8 and run again"))
+        .map_err(|_| not_utf8(path))
+}
+
+/// The same words in all five implementations.
+pub fn not_utf8(path: &str) -> String {
+    format!("\"{path}\" is not UTF-8 text — save it as UTF-8 and run again")
 }
 
 /// Why a file could not be read as text.

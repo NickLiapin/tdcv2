@@ -53,7 +53,8 @@ pub trait PackSource: std::fmt::Debug {
     /// Whether a pack exists at this path, e.g. `en/person/lastName.txt`.
     fn has(&self, relative_path: &str) -> bool;
 
-    fn read_lines(&self, relative_path: &str) -> Option<Vec<String>>;
+    /// The bytes of a pack. What they say is `PackFile`'s to read.
+    fn read_bytes(&self, relative_path: &str) -> Option<Vec<u8>>;
 
     /// Whether a top-level folder by this name exists — `en`, `usa`, `common`.
     ///
@@ -173,11 +174,8 @@ impl PackSource for DirectorySource {
         out
     }
 
-    fn read_lines(&self, relative_path: &str) -> Option<Vec<String>> {
-        let text = std::fs::read_to_string(self.resolve(relative_path)).ok()?;
-        // `lines()` drops a trailing newline and splits on \n, treating \r\n as
-        // a line too — the same shape `File.ReadAllLines` gives the other four.
-        Some(text.lines().map(str::to_string).collect())
+    fn read_bytes(&self, relative_path: &str) -> Option<Vec<u8>> {
+        std::fs::read(self.resolve(relative_path)).ok()
     }
 
     fn list_files(&self) -> Vec<String> {
@@ -311,16 +309,8 @@ impl PackSource for EmbeddedSource {
             .clone()
     }
 
-    fn read_lines(&self, relative_path: &str) -> Option<Vec<String>> {
-        // Split the same way DirectorySource does, so an embedded pack and a
-        // pack on disk give the identical list of values — including the
-        // trailing-newline and \r\n rules the other four implementations follow.
-        Some(
-            Self::find(relative_path)?
-                .lines()
-                .map(str::to_string)
-                .collect(),
-        )
+    fn read_bytes(&self, relative_path: &str) -> Option<Vec<u8>> {
+        Self::find(relative_path).map(|text| text.as_bytes().to_vec())
     }
 
     fn list_files(&self) -> Vec<String> {

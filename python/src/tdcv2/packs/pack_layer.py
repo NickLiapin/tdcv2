@@ -106,8 +106,8 @@ class PackLayer:
             address: str | None = _address_of(file)
             if file not in trusted:
                 try:
-                    read = pack_file.parse(self.source.read_lines(file))
-                except (OSError, UnicodeDecodeError):
+                    read = pack_file.parse(self.source.read_bytes(file))
+                except OSError:
                     said = f'cannot read data-pack file "{self.locate(file)}"'
                     index.problems.append(self._broken(said, file))
                     continue

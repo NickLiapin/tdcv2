@@ -1,9 +1,11 @@
 using Tdcv2.Errors;
+using Tdcv2.Format;
 
 namespace Tdcv2.Packs;
 
 /// <summary>
-/// What is wrong with a pack's header: a line nothing reads, or a key this pack has no use for.
+/// What is wrong with a pack before its body is read: the encoding of the file, a line of the header
+/// nothing reads, or a key this pack has no use for.
 /// </summary>
 /// <remarks>
 /// Such a line used to pass without a word, and the pack ran as if it had not been written: a
@@ -35,9 +37,14 @@ internal static class HeaderFault
         _ => null,
     };
 
-    /// <summary>The sentence for the entry, or null when every line of the header does something.</summary>
+    /// <summary>The sentence for the entry, or null when the file is text and its whole header is read.</summary>
     internal static string? Of(string file, PackFile read)
     {
+        if (!read.Utf8)
+        {
+            return $"data-pack file {PlainText.NotUtf8(file)}";
+        }
+
         string said = $"data-pack file \"{file}\" has ";
         if (read.StrayLine is not null)
         {

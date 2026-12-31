@@ -1728,8 +1728,47 @@ public static class DateLocales
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateLocale>
         PackLocales = new(StringComparer.Ordinal);
 
-    public static void RegisterPackLocale(string name, DateLocale locale) =>
+    /// <summary>What is wrong with the pack file a locale's dates are read from.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string>
+        Faults = new(StringComparer.Ordinal);
+
+    public static void RegisterPackLocale(string name, DateLocale locale)
+    {
+        Faults.TryRemove(name, out _);
         PackLocales[name] = locale;
+    }
+
+    public static void RegisterFault(string name, string sentence)
+    {
+        PackLocales.TryRemove(name, out _);
+        Faults[name] = sentence;
+    }
+
+    /// <summary>
+    /// The sentence about a locale's date table when its file is there and broken, or null.
+    /// </summary>
+    public static string? FaultOf(string name)
+    {
+        if (ByName.ContainsKey(name))
+        {
+            return null;
+        }
+
+        foreach (string step in Packs.DataPacks.LocaleSteps(name))
+        {
+            if (ByName.ContainsKey(step) || PackLocales.ContainsKey(step))
+            {
+                return null;
+            }
+
+            if (Faults.TryGetValue(step, out string? sentence))
+            {
+                return sentence;
+            }
+        }
+
+        return null;
+    }
 
     public static DateLocale Resolve(string? name)
     {
@@ -1755,6 +1794,11 @@ public static class DateLocales
             if (ByName.TryGetValue(step, out DateLocale? found) || PackLocales.TryGetValue(step, out found))
             {
                 return found;
+            }
+
+            if (Faults.ContainsKey(step))
+            {
+                return null;
             }
         }
 

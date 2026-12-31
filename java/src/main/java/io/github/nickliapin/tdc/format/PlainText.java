@@ -32,12 +32,25 @@ public final class PlainText {
 
   /** The same for a file that has been read already. */
   public static String decode(byte[] bytes, Path path) {
-    try {
-      return of(StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString());
-    } catch (CharacterCodingException e) {
-      throw new IllegalArgumentException(
-          "\"" + path + "\" is not UTF-8 text — save it as UTF-8 and run again", e);
+    String text = decodeOrNull(bytes);
+    if (text == null) {
+      throw new IllegalArgumentException(notUtf8(path.toString()));
     }
+    return of(text);
+  }
+
+  /** The text of the bytes, or null when they are in another encoding. */
+  public static String decodeOrNull(byte[] bytes) {
+    try {
+      return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+    } catch (CharacterCodingException e) {
+      return null;
+    }
+  }
+
+  /** The same words in all five implementations. */
+  public static String notUtf8(String path) {
+    return "\"" + path + "\" is not UTF-8 text — save it as UTF-8 and run again";
   }
 
   public static String of(String raw) {

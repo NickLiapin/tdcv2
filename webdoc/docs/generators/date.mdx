@@ -803,7 +803,8 @@ including the month form used inside a date (`15 იანვარს`). The fi
 with the weekday in front.
 
 A locale with no date words renders English when it is set on `<env>`, with a warning
-(`TDC272`). Set on the `<gen>` itself, it is refused (`TDC153`).
+(`TDC272`). Set on the `<gen>` itself, it is refused (`TDC153`). A `DATE_LOCALE.json` with
+a mistake in it is refused in both places (`TDC170`), with what is wrong in it.
 
 Here is the fixed date `2024-03-15` under `format="LL"`, first in the default English
 locale, then re-rendered with `local="ru"` to show the localized month name and

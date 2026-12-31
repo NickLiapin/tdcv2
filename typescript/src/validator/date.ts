@@ -5,6 +5,7 @@
 import {
   DATE_LOCALE_NAMES,
   DateRuntimeError,
+  dateLocaleFault,
   isKnownDateLocale,
   parseDateRangeValue,
   parseDateTimeStrict,
@@ -176,7 +177,16 @@ function checkDateCommonAttrs(attrs: readonly AttrContext[], diagnostics: Diagno
 
   const localAttr = findAttr(attrs, 'local');
   const local = attrMap['local'];
-  if (localAttr && local !== undefined && !isKnownDateLocale(local)) {
+  const fault = local === undefined ? undefined : dateLocaleFault(local);
+  if (localAttr && fault !== undefined) {
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...attrValueRange(localAttr),
+      message: fault,
+      code: 'TDC170',
+    });
+  } else if (localAttr && local !== undefined && !isKnownDateLocale(local)) {
     const suggestion = closestMatch(local, DATE_LOCALE_NAMES);
     diagnostics.push({
       severity: 'error',
@@ -445,7 +455,9 @@ function formatReadsTheLocale(format: string | undefined): boolean {
  * So this warns rather than refuses, and only when the format actually reads
  * the locale. `format="YYYY-MM-DD"` is the same in every language and says
  * nothing here; a missing `format=` does, because the default `L` is a layout
- * the locale chooses.
+ * the locale chooses. *
+ * A table that is there and cannot be read is another matter: the author meant
+ * these dates to be translated, so it is an error in both places.
  */
 function checkEnvLocaleHasDates(
   gen: OpenCloseElementContext | SelfClosingElementContext,
@@ -456,6 +468,17 @@ function checkEnvLocaleHasDates(
   if (envLocale === '' || isKnownDateLocale(envLocale)) return;
   if (attrMap['local'] !== undefined) return; // its own local= is TDC153's business
   if (!formatReadsTheLocale(attrMap['format'])) return;
+  const fault = dateLocaleFault(envLocale);
+  if (fault !== undefined) {
+    diagnostics.push({
+      severity: 'error',
+      source: 'validator',
+      ...nodeRange(gen),
+      message: fault,
+      code: 'TDC170',
+    });
+    return;
+  }
   diagnostics.push({
     severity: 'warning',
     source: 'validator',

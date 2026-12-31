@@ -8,6 +8,7 @@
 
 pub(crate) mod body_walk;
 pub mod bundled_files;
+mod date_tables;
 pub mod dynamic_address;
 pub(crate) mod env_proxy;
 mod header_fault;
@@ -106,7 +107,7 @@ impl DataPacks {
     /// Packs read from `sources`, lowest priority first.
     pub fn new(sources: Vec<Box<dyn PackSource + Send + Sync>>, data_roots: Vec<String>) -> Self {
         let layers: Vec<PackLayer> = sources.into_iter().map(PackLayer::new).collect();
-        register_date_locales(&layers);
+        date_tables::register(&layers, describe(&layers));
         Self {
             layers,
             data_roots,
@@ -346,95 +347,6 @@ impl DataPacks {
             .iter()
             .flat_map(|layer| layer.problems().iter().cloned())
             .collect()
-    }
-}
-
-/// The date words each locale ships — `DATE_LOCALE.json` beside its name lists.
-///
-/// Months (with the in-a-date form every shipped file carries), weekdays, and
-/// the `L`/`LL` layouts. `LLL`/`LLLL` are taken when the file writes them and
-/// derived otherwise — `LL` plus the time, the weekday in front — because a
-/// derived long form in the right language beats the fully English date these
-/// locales rendered before this loader existed. A file that cannot be parsed
-/// registers nothing: the built-in fallback to English then stands, and the
-/// validator's warning says so.
-fn register_date_locales(layers: &[PackLayer]) {
-    // Once per SOURCE IDENTITY, not per construction: tests build thousands of
-    // `DataPacks` over the same folder, and re-reading seventy files each time
-    // is what turned a three-minute suite into twenty-five.
-    static DONE: std::sync::OnceLock<std::sync::Mutex<std::collections::BTreeSet<String>>> =
-        std::sync::OnceLock::new();
-    let done = DONE.get_or_init(|| std::sync::Mutex::new(std::collections::BTreeSet::new()));
-    {
-        let mut seen = done.lock().expect("date-locale sources");
-        if !seen.insert(describe(layers)) {
-            return;
-        }
-    }
-    let names: BTreeSet<String> = layers
-        .iter()
-        .flat_map(|layer| layer.source().list_top_level_names())
-        .collect();
-    for name in names {
-        let file = format!("{name}/DATE_LOCALE.json");
-        // The last folder that ships the table wins, as it does for a pack.
-        let found = layers.iter().rev().find(|layer| layer.source().has(&file));
-        let Some(lines) = found.and_then(|layer| layer.source().read_lines(&file)) else {
-            continue;
-        };
-        let content = lines.join("\n");
-        let mut hash: u64 = 1469598103934665603;
-        for byte in content.as_bytes() {
-            hash ^= u64::from(*byte);
-            hash = hash.wrapping_mul(1099511628211);
-        }
-        let Ok(raw) = crate::json::parse(&content) else {
-            continue;
-        };
-        let strings = |key: &str, len: usize| -> Option<Vec<String>> {
-            let values = raw.get(key)?.as_array()?;
-            if values.len() != len {
-                return None;
-            }
-            values
-                .iter()
-                .map(|v| v.as_str().map(str::to_string))
-                .collect()
-        };
-        let fmt = |key: &str| -> Option<String> {
-            raw.get("formats")?.get(key)?.as_str().map(str::to_string)
-        };
-        let (Some(months), Some(months_short), Some(weekdays), Some(weekdays_short)) = (
-            strings("months", 12),
-            strings("monthsShort", 12),
-            strings("weekdays", 7),
-            strings("weekdaysShort", 7),
-        ) else {
-            continue;
-        };
-        let (Some(l), Some(ll)) = (fmt("L"), fmt("LL")) else {
-            continue;
-        };
-        let lll = fmt("LLL").unwrap_or_else(|| format!("{ll} HH:mm"));
-        let llll = fmt("LLLL").unwrap_or_else(|| format!("dddd, {ll} HH:mm"));
-        let into12 = |v: Vec<String>| -> [String; 12] {
-            v.try_into()
-                .unwrap_or_else(|_| unreachable!("length checked"))
-        };
-        let into7 =
-            |v: Vec<String>| -> [String; 7] { v.try_into().unwrap_or_else(|_| unreachable!()) };
-        crate::date::locales::register_pack_locale(
-            &name,
-            hash,
-            crate::date::locales::PackDateLocale {
-                months: into12(months),
-                months_in_date: strings("monthsInDate", 12).map(into12),
-                months_short: into12(months_short),
-                weekdays: into7(weekdays),
-                weekdays_short: into7(weekdays_short),
-                formats: [l, ll, lll, llll],
-            },
-        );
     }
 }
 

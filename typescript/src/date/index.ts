@@ -35,6 +35,7 @@ export {
 } from './format.js';
 export {
   DATE_LOCALE_NAMES,
+  dateLocaleFault,
   isKnownDateLocale,
   resolveDateLocale,
   type DateLocale,

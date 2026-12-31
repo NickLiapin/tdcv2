@@ -437,6 +437,9 @@ implementados y son independientes.
 
 - **Dos archivos que reclaman una misma dirección** → `TDC170`, nombrando ambos
   archivos, cuando una configuración pide esa dirección. Renombre o mueva uno.
+- **Un archivo que no está en UTF-8** → `TDC170`, nombrando el archivo, cuando una
+  configuración pide su dirección. Guárdelo en UTF-8. Un archivo que nadie pide no detiene
+  nada.
 - **Un archivo que no llega a ninguna dirección** — está suelto en la raíz de una carpeta de
   datos, con cabecera pero sin `address:` ni `locale:` → `TDC171`, una advertencia que nombra
   el archivo. Se omite, así que un `value=` posterior que lo nombre falla con `TDC071`.

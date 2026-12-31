@@ -14,6 +14,7 @@ use super::pack_layer::{PackLayer, Placed};
 use super::Entry;
 use crate::engine::EngineError;
 use crate::expr::evaluate::js_number;
+use crate::format::plain_text::{read_utf8, Unread};
 use crate::generators::file;
 
 pub(super) fn read(layer: &PackLayer, address: &str, placed: Placed) -> Entry {
@@ -35,11 +36,11 @@ fn contents(layer: &PackLayer, address: &str, placed: Placed) -> Result<Entry, S
     let read = match placed.read {
         Some(read) => read,
         None => {
-            let lines = layer
+            let bytes = layer
                 .source()
-                .read_lines(&placed.file)
+                .read_bytes(&placed.file)
                 .ok_or_else(|| format!("cannot read data-pack file \"{path}\""))?;
-            let read = PackFile::parse(&lines);
+            let read = PackFile::parse(bytes);
             // Its address came from its path, unread. A header that names another one would have been
             // obeyed in a folder somebody fills by hand.
             if let Some(declared) = read.key("address").filter(|declared| *declared != address) {
@@ -106,7 +107,12 @@ fn external(address: &str, path: &str, read: &PackFile) -> Result<Entry, String>
     let unreadable = |said: String| {
         format!("data-pack file \"{path}\" references unreadable data file \"{source}\"{said}")
     };
-    let content = std::fs::read_to_string(&source).map_err(|_| unreadable(String::new()))?;
+    let content = read_utf8(&source).map_err(|e| {
+        unreadable(match e {
+            Unread::NotUtf8(why) => format!(": file generator: {why}"),
+            Unread::Io(_) => String::new(),
+        })
+    })?;
     let explain = |error: EngineError| unreadable(format!(": {error}"));
     let mut entry = Entry {
         address: address.to_string(),

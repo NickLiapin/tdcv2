@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.validator;
 
+import io.github.nickliapin.tdc.date.DateLocales;
 import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.lib.Numbers;
 import io.github.nickliapin.tdc.expr.Chain;
@@ -7740,10 +7741,15 @@ public final class Validator {
         return;
       }
     }
+    String fault = DateLocales.faultOf(locale);
+    if (fault != null) {
+      error("TDC170", fault, "", line(gen), column(gen));
+      return;
+    }
     warn("TDC272",
         "locale \"" + locale + "\" ships no date translations, so this date renders in English",
         "Built-in date locales: "
-            + candidates(io.github.nickliapin.tdc.date.DateLocales.NAMES, 6)
+            + candidates(DateLocales.NAMES, 6)
             + " \u2014 and any locale whose data pack ships a DATE_LOCALE.json translates its "
             + "dates too. Use format=\"YYYY-MM-DD\" "
             + "\u2014 or any format without month or weekday names \u2014 to get the same text "
@@ -7959,14 +7965,17 @@ public final class Validator {
       TDCParser.SelfClosingElementContext gen, Map<String, String> attrs) {
     checkDateFormat(gen, attrs);
     String local = attrs.get("local");
-    if (local != null && !Checks.isKnownDateLocale(local)) {
+    String fault = local == null ? null : DateLocales.faultOf(local);
+    if (fault != null) {
+      error("TDC170", fault, "", at(gen, "local")[0], at(gen, "local")[1]);
+    } else if (local != null && !Checks.isKnownDateLocale(local)) {
       errorNear("TDC153", "unknown date locale \"" + local + "\"",
           "Built-in date locales: "
-              + candidates(io.github.nickliapin.tdc.date.DateLocales.NAMES, 6)
+              + candidates(DateLocales.NAMES, 6)
               + " \u2014 and any locale whose data pack ships a DATE_LOCALE.json is known once "
               + "its packs are installed.",
           at(gen, "local")[0], at(gen, "local")[1],
-          Diagnostic.closestMatch(local, io.github.nickliapin.tdc.date.DateLocales.NAMES));
+          Diagnostic.closestMatch(local, DateLocales.NAMES));
     }
     if (attrs.get("precision") != null) {
       try {
