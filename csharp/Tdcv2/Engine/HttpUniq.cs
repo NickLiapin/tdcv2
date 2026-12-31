@@ -66,7 +66,7 @@ internal static class HttpUniq
             }
         }
 
-        foreach (string record in ExternalSort.Sort(Records(), 0, Path.GetTempPath()))
+        foreach (string record in ExternalSort.Sort(Records(), 0))
         {
             int split = record.LastIndexOf(Sep);
             string key = record.Substring(0, split);

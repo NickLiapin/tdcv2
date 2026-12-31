@@ -9,6 +9,7 @@ use std::io::Write;
 
 fn main() {
     let argv: Vec<String> = std::env::args().skip(1).collect();
+    tdcv2::scratch::clean_up_when_stopped();
 
     // Locked once and written through a buffer, rather than `println!` per line:
     // a run of a million rows would otherwise take the stdout lock a million

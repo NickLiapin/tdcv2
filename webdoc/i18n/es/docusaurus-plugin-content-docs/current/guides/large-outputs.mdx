@@ -400,6 +400,10 @@ En estos dos casos la memoria se mantiene acotada mientras haya pocas repeticion
 se resuelven a partir del número de fila, y la revisión de duplicados corre en disco en vez de
 retener el conjunto de datos. Lo que cuesta es tiempo, no RAM — vea la advertencia arriba.
 
+La revisión guarda sus archivos en la carpeta temporal del sistema, hasta 26 MB por cada millón
+de filas de un grupo `<uniq>`, y los borra cuando la corrida termina, falla o se detiene. Para
+ponerlos en otro disco, indique una carpeta de ese disco en `TMPDIR` (`TEMP` en Windows).
+
 **La capacidad se revisa antes de que empiece la corrida.** Si pide más filas únicas de
 las que los datos pueden producir, TDC falla de inmediato con un error claro, no a media
 escritura del archivo:

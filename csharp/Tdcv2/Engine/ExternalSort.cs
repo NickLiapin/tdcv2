@@ -36,39 +36,43 @@ internal static class ExternalSort
     /// Ordinal order, not culture order — the keys are opaque and only equality of neighbours
     /// matters, and a culture-aware comparison would also be slower and machine-dependent.
     /// </remarks>
-    internal static IEnumerable<string> Sort(
-        IEnumerable<string> records, int chunkSize, string tmpDir)
+    internal static IEnumerable<string> Sort(IEnumerable<string> records, int chunkSize)
     {
         int chunkLimit = Math.Max(1, chunkSize <= 0 ? DefaultChunk : chunkSize);
         var runs = new List<string>();
         var chunk = new List<string>();
-        string? dir = null;
-
-        foreach (string record in records)
+        var folder = new Scratch.Folder("tdc-esort-");
+        try
         {
-            chunk.Add(record);
-            if (chunk.Count >= chunkLimit)
+            foreach (string record in records)
             {
-                dir ??= Directory.CreateDirectory(
-                    Path.Combine(tmpDir, "tdc-esort-" + Guid.NewGuid().ToString("N"))).FullName;
-                runs.Add(WriteRun(chunk, dir, runs.Count));
-                chunk = new List<string>();
+                chunk.Add(record);
+                if (chunk.Count >= chunkLimit)
+                {
+                    runs.Add(WriteRun(chunk, folder.Path, runs.Count));
+                    chunk = new List<string>();
+                }
+            }
+
+            // It all fit. Sort in memory and never create a file — the common case by far.
+            if (runs.Count == 0)
+            {
+                chunk.Sort(StringComparer.Ordinal);
+                return chunk;
+            }
+
+            if (chunk.Count > 0)
+            {
+                runs.Add(WriteRun(chunk, folder.Path, runs.Count));
             }
         }
-
-        // It all fit. Sort in memory and never create a file — the common case by far.
-        if (runs.Count == 0)
+        catch
         {
-            chunk.Sort(StringComparer.Ordinal);
-            return chunk;
+            folder.Dispose();
+            throw;
         }
 
-        if (chunk.Count > 0)
-        {
-            runs.Add(WriteRun(chunk, dir!, runs.Count));
-        }
-
-        return Merge(runs, dir!);
+        return Merge(runs, folder);
     }
 
     private static string WriteRun(List<string> chunk, string dir, int index)
@@ -88,7 +92,7 @@ internal static class ExternalSort
     }
 
     /// <summary>The k-way merge: one line per run in memory, and the temp files gone when it ends.</summary>
-    private static IEnumerable<string> Merge(List<string> runs, string dir)
+    private static IEnumerable<string> Merge(List<string> runs, Scratch.Folder folder)
     {
         var readers = new List<StreamReader>(runs.Count);
         try
@@ -133,14 +137,7 @@ internal static class ExternalSort
 
             // Dropped as soon as the scan ends rather than left for a caller to remember. A run
             // abandoned part-way still cleans up, because this is a finally on the iterator.
-            try
-            {
-                Directory.Delete(dir, recursive: true);
-            }
-            catch (IOException)
-            {
-                // Temp files in the system's own temp directory; the OS clears them eventually.
-            }
+            folder.Dispose();
         }
     }
 }

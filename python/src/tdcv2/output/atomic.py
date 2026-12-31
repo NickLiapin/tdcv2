@@ -1,9 +1,11 @@
 """Writing a run's output so a failed run leaves the destination as it found it.
 
 The output is written to ``<path>.partial`` beside the destination and renamed over it only once
-the run has finished; a run that fails removes the partial file and never touches the destination.
-The rename is within one directory, so within one filesystem, and therefore atomic: a reader sees
-the old file or the new one, never half of either.
+the run has finished; a run that fails, or is stopped, removes the partial file and never touches
+the destination. Two runs that write one destination at once have a partial file each — the second
+takes ``<path>.2.partial`` — so neither can put its rows into the other's. The rename is within one
+directory, so within one filesystem, and therefore atomic: a reader sees the old file or the new
+one, never half of either.
 
 Measured before this module, on all five implementations: a run that failed with ``-o out.csv``
 truncated an existing ``out.csv`` to nothing — the previous, successful run's output gone — and one
@@ -22,13 +24,16 @@ import os
 import stat
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
+from itertools import count
 from pathlib import Path
 from typing import IO, Any
 
+from ..scratch import hold, release
 
-def partial_path(path: Path) -> Path:
-    """The partial file beside a destination."""
-    return path.with_name(path.name + ".partial")
+
+def partial_path(path: Path, n: int = 1) -> Path:
+    """The partial file beside a destination: the ``n``th, when earlier ones are other runs'."""
+    return path.with_name(path.name + (".partial" if n == 1 else f".{n}.partial"))
 
 
 def _destination(path: Path) -> tuple[Path, bool]:
@@ -39,13 +44,30 @@ def _destination(path: Path) -> tuple[Path, bool]:
     return real, real.is_file()
 
 
-def _keep_permissions(target: Path) -> None:
+def _open_partial(target: Path, mode: str, kwargs: dict[str, Any]) -> tuple[Path, IO[Any]] | None:
+    """A partial file of this run's own, or ``None`` when none can be made beside ``target``."""
+    for n in count(1):
+        path = partial_path(target, n)
+        try:
+            # Made here or not at all: a file already there is another run's.
+            out = path.open(mode.replace("w", "x"), **kwargs)
+        except FileExistsError:
+            continue
+        except OSError:
+            return None
+        hold(path)
+        _keep_permissions(target, path)
+        return path, out
+    return None  # pragma: no cover - `count` has no end
+
+
+def _keep_permissions(target: Path, partial: Path) -> None:
     """A file written again stays as closed, or as open, as it was. Windows keeps none here."""
     if os.name != "posix":
         return
     # Nothing there yet, or a filesystem without permissions: none to keep.
     with suppress(OSError):
-        os.chmod(partial_path(target), stat.S_IMODE(target.stat().st_mode) & 0o777)
+        os.chmod(partial, stat.S_IMODE(target.stat().st_mode) & 0o777)
 
 
 @contextmanager
@@ -58,24 +80,20 @@ def open_atomically(path: str | Path, mode: str, **kwargs: Any) -> Iterator[IO[A
     if "b" not in mode:
         kwargs.setdefault("newline", "\n")
     target, replaceable = _destination(Path(path))
-    partial = None
-    if replaceable:
-        try:
-            partial = partial_path(target).open(mode, **kwargs)
-        except OSError:
-            partial = None
-        else:
-            _keep_permissions(target)
+    partial = _open_partial(target, mode, kwargs) if replaceable else None
     if partial is None:
         # In place, by the name it was given — exactly as before this module.
         with Path(path).open(mode, **kwargs) as out:
             yield out
         return
-    temp = partial_path(target)
+    temp, stream = partial
     try:
-        with partial as out:
+        with stream as out:
             yield out
+        # First, or the name would be free for another run while this one still meant to remove it.
+        release(temp)
+        os.replace(temp, target)
     except BaseException:
         temp.unlink(missing_ok=True)
+        release(temp)
         raise
-    os.replace(temp, target)

@@ -44,7 +44,7 @@ pub fn check(
             None
         }
     });
-    let mut sorted = external_sort::sort(records, 0, &std::env::temp_dir())?;
+    let mut sorted = external_sort::sort(records, 0)?;
     // The groups arrive in key order; the one reported is the first a reader of
     // the file would meet — the lowest row that repeats an answer above it.
     let mut first: Option<(usize, usize)> = None;

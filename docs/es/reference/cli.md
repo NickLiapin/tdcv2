@@ -34,7 +34,7 @@ y los datos — vea [Instalar packs](../data-packs/installing-packs.md#top) — 
 
 | Opción                  | Qué hace                                                                                                                                                                                                                                                                                                                                                                         |
 | :---------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-o, --output <path>`   | Escribe en un archivo. Sin ella, imprime en stdout. Una ruta terminada en `.parquet` selecciona el escritor [Parquet](../guides/typed-output-parquet.md#top) — es la única forma de obtenerlo. El archivo aparece solo cuando la corrida termina: se escribe como `<path>.partial` y se renombra, así que una corrida que falla deja intacto el archivo existente y no crea ninguno |
+| `-o, --output <path>`   | Escribe en un archivo. Sin ella, imprime en stdout. Una ruta terminada en `.parquet` selecciona el escritor [Parquet](../guides/typed-output-parquet.md#top) — es la única forma de obtenerlo. El archivo aparece solo cuando la corrida termina: se escribe como `<path>.partial` y se renombra, así que una corrida que falla, o que se detiene con Ctrl-C o `kill`, deja intacto el archivo existente y no crea ninguno. Un `<path>.partial` que ya está ahí pertenece a otra corrida y no se toca: la segunda corrida escribe en `<path>.2.partial` |
 | `--seed <seed>`         | Sobrescribe el `seed` de `<env>`                                                                                                                                                                                                                                                                                                                                                 |
 | `--count <n>`           | Sobrescribe el `count` de `<env>` — un entero no negativo, solo dígitos, hasta 2147483647                                                                                                                                                                                                                                                                                                          |
 | `--locale <loc>`        | Sobrescribe el locale (por omisión `en`)                                                                                                                                                                                                                                                                                                                                         |
@@ -209,9 +209,9 @@ tdcv2 demo.tdc -o out.csv --progress
 `updatedAt`: se mueve en cada escritura, así que distingue una corrida viva de una detenida
 sin preguntarle al sistema de archivos por la hora de modificación.
 
-Cada refresco escribe `<output>.progress.tmp` y lo renombra sobre `<output>.progress`, así
-que un lector nunca alcanza un archivo a medio escribir. El `.tmp` queda visible junto a la
-salida mientras dura la corrida. `tdcv2 format -w` hace lo mismo con `<file>.partial`.
+Cada refresco escribe `<output>.progress.<pid>.tmp` y lo renombra sobre `<output>.progress`,
+así que un lector nunca alcanza un archivo a medio escribir. El `.tmp` se ve por un momento
+junto a la salida. `tdcv2 format -w` hace lo mismo con `<file>.partial`.
 
 La primera escritura es `{"phase":"starting"}`, antes de que el trabajo tenga un número que
 informar. Está ahí para que el archivo EXISTA desde el primer momento: quien no encuentra

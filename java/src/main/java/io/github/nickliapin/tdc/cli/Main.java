@@ -296,7 +296,8 @@ public final class Main {
     }
 
     private void write(String payload) {
-      Path tmp = path.resolveSibling(path.getFileName() + ".tmp");
+      // Named by the process: another run writing the same output has a status of its own to rename.
+      Path tmp = path.resolveSibling(path.getFileName() + "." + ProcessHandle.current().pid() + ".tmp");
       try {
         java.nio.file.Files.writeString(tmp, payload + "\n");
         java.nio.file.Files.move(tmp, path, java.nio.file.StandardCopyOption.REPLACE_EXISTING);

@@ -16,9 +16,8 @@
  * cores the text path already uses brings the wall clock down accordingly.
  */
 
-import { closeSync, mkdtempSync, openSync, readSync, rmSync } from 'node:fs';
+import { closeSync, openSync, readSync } from 'node:fs';
 import { writeAllSync } from '../output/write-all.js';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
@@ -71,6 +70,7 @@ export interface ParquetParallelParams {
 // carries it out, which is why it is excluded from coverage. See `parallel-plan.ts`.
 import { listPacks } from '../data-pack/load.js';
 import { rootsOf } from '../lib/pack-roots.js';
+import { makeScratchDir, removeScratchDir } from '../lib/scratch.js';
 
 import { partitionGroups } from './parallel-plan.js';
 import { earliestFailure, newFailureFlag } from './first-failure.js';
@@ -97,7 +97,7 @@ export async function runParquetParallel(params: ParquetParallelParams): Promise
   });
   const ranges = partitionGroups(totalGroups, params.jobs);
 
-  const dir = mkdtempSync(join(tmpdir(), 'tdc-parquet-'));
+  const dir = makeScratchDir('tdc-parquet-');
   const tmpPaths = ranges.map((_, k) => join(dir, `group-${String(k)}.bin`));
   // One slot per worker: a later report REPLACES that worker's earlier one.
   const rendered = new Array<number>(ranges.length).fill(0);
@@ -160,7 +160,7 @@ export async function runParquetParallel(params: ParquetParallelParams): Promise
 
     writeAllSync(params.destFd, parquetFooter(schema, groups, numRows));
   } finally {
-    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    removeScratchDir(dir);
   }
 }
 

@@ -2483,18 +2483,11 @@ impl StreamEngine<'_> {
             });
         }
 
-        // The run's own folder when there is one, so a temp file lands beside
-        // the work rather than wherever the shell happens to point.
-        let tmp = self
-            .env
-            .base_dir
-            .map_or_else(std::env::temp_dir, std::path::PathBuf::from);
         let arranged = exact_uniq::arrange(
             &built,
             self.count,
             &self.seed,
             &format!("\"{}\"", spec.name),
-            &tmp,
             self.on_progress,
         )?;
         for (id, resolver) in arranged {
@@ -2579,13 +2572,6 @@ impl StreamEngine<'_> {
             .cloned()
             .collect();
 
-        // The run's own folder when there is one, so a temp file lands beside
-        // the work rather than wherever the shell happens to point.
-        let tmp = self
-            .env
-            .base_dir
-            .map_or_else(std::env::temp_dir, std::path::PathBuf::from);
-
         let repaired = {
             // Shared, not moved: a closure that took `self` would take the
             // engine's `&mut` with it and nothing after this block could touch
@@ -2642,7 +2628,6 @@ impl StreamEngine<'_> {
                 &sources,
                 self.count,
                 &format!("\"{label}\""),
-                &tmp,
                 cut.then_some(&blocks),
                 self.on_progress,
                 Some(&rows),

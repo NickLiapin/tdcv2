@@ -31,11 +31,42 @@ class AtomicFileTest {
     try (AtomicFile file = AtomicFile.open(out)) {
       file.stream().write("new\n".getBytes(StandardCharsets.UTF_8));
       assertEquals("old\n", Files.readString(out));
-      assertTrue(Files.exists(AtomicFile.partialPath(out)));
+      assertTrue(Files.exists(AtomicFile.partialPath(out, 1)));
       file.commit();
     }
     assertEquals("new\n", Files.readString(out));
-    assertFalse(Files.exists(AtomicFile.partialPath(out)));
+    assertFalse(Files.exists(AtomicFile.partialPath(out, 1)));
+  }
+
+  @Test
+  void twoRunsThatWriteOneDestinationHaveAPartialFileEach() throws IOException {
+    Path out = dir.resolve("out.csv");
+    try (AtomicFile first = AtomicFile.open(out)) {
+      first.stream().write("first, begun\n".getBytes(StandardCharsets.UTF_8));
+      try (AtomicFile second = AtomicFile.open(out)) {
+        assertTrue(Files.exists(AtomicFile.partialPath(out, 2)));
+        second.stream().write("second\n".getBytes(StandardCharsets.UTF_8));
+        second.commit();
+      }
+      assertEquals("second\n", Files.readString(out));
+      first.stream().write("first, finished\n".getBytes(StandardCharsets.UTF_8));
+      first.commit();
+    }
+    assertEquals("first, begun\nfirst, finished\n", Files.readString(out));
+    assertFalse(Files.exists(AtomicFile.partialPath(out, 1)));
+    assertFalse(Files.exists(AtomicFile.partialPath(out, 2)));
+  }
+
+  @Test
+  void aPartialFileAlreadyThereBelongsToAnotherRunAndStays() throws IOException {
+    Path out = dir.resolve("out.csv");
+    Files.writeString(AtomicFile.partialPath(out, 1), "another run");
+    try (AtomicFile file = AtomicFile.open(out)) {
+      file.stream().write("new\n".getBytes(StandardCharsets.UTF_8));
+      file.commit();
+    }
+    assertEquals("new\n", Files.readString(out));
+    assertEquals("another run", Files.readString(AtomicFile.partialPath(out, 1)));
   }
 
   @Test
@@ -46,7 +77,7 @@ class AtomicFileTest {
       file.stream().write("half of a ".getBytes(StandardCharsets.UTF_8));
     }
     assertEquals("old\n", Files.readString(out));
-    assertFalse(Files.exists(AtomicFile.partialPath(out)));
+    assertFalse(Files.exists(AtomicFile.partialPath(out, 1)));
   }
 
   @Test

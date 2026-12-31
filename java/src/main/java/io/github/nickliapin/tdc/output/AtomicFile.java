@@ -1,20 +1,25 @@
 package io.github.nickliapin.tdc.output;
 
+import io.github.nickliapin.tdc.lib.Scratch;
 import java.io.Closeable;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 
 /**
  * Writing a run's output so a failed run leaves the destination as it found it.
  *
  * <p>The output is written to {@code <path>.partial} beside the destination and moved over it only
- * on {@link #commit()}; closed without a commit, the partial file is removed and the destination
- * is untouched. The move is within one directory, so within one filesystem, and therefore atomic: a
- * reader sees the old file or the new one, never half of either.
+ * on {@link #commit()}; closed without a commit, or stopped, the partial file is removed and the
+ * destination is untouched. Two runs that write one destination at once have a partial file each —
+ * the second takes {@code <path>.2.partial} — so neither can put its rows into the other's. The move
+ * is within one directory, so within one filesystem, and therefore atomic: a reader sees the old
+ * file or the new one, never half of either.
  *
  * <p>Measured before this class, on all five implementations: a run that failed with {@code -o
  * out.csv} destroyed an existing {@code out.csv} — four truncated it to nothing, one deleted it.
@@ -37,9 +42,9 @@ public final class AtomicFile implements Closeable {
     this.target = target;
   }
 
-  /** The partial file beside a destination. */
-  public static Path partialPath(Path path) {
-    return path.resolveSibling(path.getFileName() + ".partial");
+  /** The partial file beside a destination: the {@code n}th, when earlier ones are other runs'. */
+  public static Path partialPath(Path path, int n) {
+    return path.resolveSibling(path.getFileName() + (n == 1 ? "" : "." + n) + ".partial");
   }
 
   /** Open {@code path} for a run's output. */
@@ -47,15 +52,24 @@ public final class AtomicFile implements Closeable {
     boolean exists = Files.exists(path);
     Path target = exists ? path.toRealPath() : path;
     if (!exists || Files.isRegularFile(target)) {
-      Path temp = partialPath(target);
-      try {
-        OutputStream out = Files.newOutputStream(temp);
+      for (int n = 1; ; n++) {
+        Path temp = partialPath(target, n);
+        OutputStream out;
+        try {
+          // Made here or not at all: a file already there is another run's.
+          out =
+              Files.newOutputStream(temp, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        } catch (FileAlreadyExistsException e) {
+          continue;
+        } catch (IOException e) {
+          // No file can be made beside it: written in place, below.
+          break;
+        }
+        Scratch.hold(temp);
         if (exists) {
           keepPermissions(target, temp);
         }
         return new AtomicFile(out, temp, target);
-      } catch (IOException e) {
-        // No file can be made beside it: written in place, below.
       }
     }
     return new AtomicFile(Files.newOutputStream(path), null, target);
@@ -82,6 +96,17 @@ public final class AtomicFile implements Closeable {
     if (temp == null) {
       return;
     }
+    // First, or the name would be free for another run while this one still meant to remove it.
+    Scratch.release(temp);
+    try {
+      moveOver();
+    } catch (IOException e) {
+      Files.deleteIfExists(temp);
+      throw e;
+    }
+  }
+
+  private void moveOver() throws IOException {
     try {
       Files.move(
           temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
@@ -102,6 +127,7 @@ public final class AtomicFile implements Closeable {
     } finally {
       if (temp != null) {
         Files.deleteIfExists(temp);
+        Scratch.release(temp);
       }
     }
   }

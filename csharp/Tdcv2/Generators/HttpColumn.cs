@@ -288,6 +288,26 @@ public sealed class HttpColumn
 
         public bool Has(int k) => _where.ContainsKey(k);
 
+        private static FileStream Open()
+        {
+            string path = Path.Combine(Path.GetTempPath(), "tdc-http-" + Guid.NewGuid().ToString("N"));
+            var file = new FileStream(
+                path,
+                FileMode.CreateNew,
+                FileAccess.ReadWrite,
+                FileShare.None,
+                4096,
+                FileOptions.DeleteOnClose);
+            if (!OperatingSystem.IsWindows())
+            {
+                // Gone from the folder at once, so a run stopped from outside leaves nothing; an open
+                // file is read and written all the same. Windows removes it with the process.
+                File.Delete(path);
+            }
+
+            return file;
+        }
+
         public void Write(int k, IReadOnlyList<string> values)
         {
             if (_where.ContainsKey(k))
@@ -295,13 +315,7 @@ public sealed class HttpColumn
                 return;
             }
 
-            _file ??= new FileStream(
-                Path.Combine(Path.GetTempPath(), "tdc-http-" + Guid.NewGuid().ToString("N")),
-                FileMode.CreateNew,
-                FileAccess.ReadWrite,
-                FileShare.None,
-                4096,
-                FileOptions.DeleteOnClose);
+            _file ??= Open();
             byte[] bytes = System.Text.Encoding.UTF8.GetBytes(string.Join("\n", values));
             _file.Position = _end;
             _file.Write(bytes, 0, bytes.Length);

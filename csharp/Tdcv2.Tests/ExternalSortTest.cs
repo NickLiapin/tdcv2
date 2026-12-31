@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using Tdcv2.Engine;
 using Xunit;
@@ -25,20 +24,10 @@ namespace Tdcv2.Tests;
 /// handful.
 /// </para>
 /// </remarks>
-public class ExternalSortTest : IDisposable
+public class ExternalSortTest
 {
-    private readonly string _dir = Directory.CreateDirectory(
-        Path.Combine(Path.GetTempPath(), "tdc-esort-test-" + Guid.NewGuid().ToString("N")[..8]))
-        .FullName;
-
-    public void Dispose()
-    {
-        Directory.Delete(_dir, recursive: true);
-        GC.SuppressFinalize(this);
-    }
-
-    private List<string> Sorted(IEnumerable<string> records, int chunk) =>
-        ExternalSort.Sort(records, chunk, _dir).ToList();
+    private static List<string> Sorted(IEnumerable<string> records, int chunk) =>
+        ExternalSort.Sort(records, chunk).ToList();
 
     [Fact]
     public void SpansManyRunsAndLosesNothing()
@@ -95,14 +84,4 @@ public class ExternalSortTest : IDisposable
         Assert.Equal(
             new[] { "10", "100", "2", "30", "9" },
             Sorted(new[] { "10", "9", "100", "2", "30" }, 2));
-
-    [Fact]
-    public void TheTempFilesAreGoneWhenTheScanEnds()
-    {
-        List<string> records = Enumerable.Range(0, 60).Select(i => i.ToString()).ToList();
-        List<string> got = Sorted(records, 4);
-        Assert.Equal(records.OrderBy(r => r, StringComparer.Ordinal).ToList(), got);
-        // A long run sorts many times; a leaked run directory each time fills the disk.
-        Assert.Empty(Directory.GetFileSystemEntries(_dir));
-    }
 }

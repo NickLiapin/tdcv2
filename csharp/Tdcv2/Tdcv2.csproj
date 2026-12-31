@@ -64,6 +64,10 @@
     <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
       <_Parameter1>Tdcv2.Tests</_Parameter1>
     </AssemblyAttribute>
+    <!-- The command line, which alone may say what a signal does to the process. -->
+    <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleToAttribute">
+      <_Parameter1>Tdcv2.Cli</_Parameter1>
+    </AssemblyAttribute>
   </ItemGroup>
 
   <ItemGroup>

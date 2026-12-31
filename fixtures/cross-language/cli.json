@@ -2401,6 +2401,23 @@
       "absent": ["out.csv", "out.csv.partial"]
     },
     {
+      "name": "a partial file that is there already belongs to another run",
+      "note": "Two runs with one -o used to open the same out.csv.partial, and the finished file could hold rows of both. The partial file is made anew or not at all, so a run that meets one takes the next name and leaves it alone.",
+      "files": {
+        "a.tdc": "@tiny",
+        "out.csv": "previous good output\n",
+        "out.csv.partial": "another run, half way"
+      },
+      "argv": ["{dir}/a.tdc", "-o", "{dir}/out.csv"],
+      "exit": 0,
+      "stdout": "",
+      "wrote": {
+        "out.csv": "row 1\nrow 2\nrow 3\n",
+        "out.csv.partial": "another run, half way"
+      },
+      "absent": ["out.csv.2.partial"]
+    },
+    {
       "name": "a statistic sum over text is refused in the statistic's own words",
       "note": "op=\"sum\" used to refuse through the running total, in its words (\"accumulate=: … belongs on a numeric generator\") — a sentence about an attribute the config never wrote. Every op but count now refuses the same way, before the arithmetic.",
       "files": {

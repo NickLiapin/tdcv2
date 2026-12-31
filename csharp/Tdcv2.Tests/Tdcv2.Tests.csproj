@@ -23,6 +23,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Tdcv2\Tdcv2.csproj" />
+    <!-- What a signal does belongs to a process, so TemporaryFilesTest starts one. -->
+    <ProjectReference Include="..\Tdcv2.Cli.Tool\Tdcv2.Cli.Tool.csproj" />
   </ItemGroup>
 
 </Project>

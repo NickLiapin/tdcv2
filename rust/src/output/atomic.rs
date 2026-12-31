@@ -2,8 +2,10 @@
 //!
 //! The output is written to `<path>.partial` beside the destination and renamed over it only once
 //! the run has finished; a run that fails drops the pending file, which removes the partial one and
-//! never touches the destination. The rename is within one directory, so within one filesystem, and
-//! therefore atomic: a reader sees the old file or the new one, never half of either.
+//! never touches the destination, and one that is stopped leaves no more. Two runs that write one
+//! destination at once have a partial file each — the second takes `<path>.2.partial` — so neither
+//! can put its rows into the other's. The rename is within one directory, so within one filesystem,
+//! and therefore atomic: a reader sees the old file or the new one, never half of either.
 //!
 //! Measured before this module, on all five implementations: a run that failed with `-o out.csv`
 //! destroyed an existing `out.csv` — four truncated it to nothing, and this one deleted it.
@@ -16,11 +18,33 @@
 use std::fs::File;
 use std::path::{Path, PathBuf};
 
-/// The partial file beside a destination.
-pub fn partial_path(path: &Path) -> PathBuf {
+use crate::scratch;
+
+/// The partial file beside a destination: the `n`th, when earlier ones belong to other runs.
+pub fn partial_path(path: &Path, n: usize) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
+    if n > 1 {
+        name.push(format!(".{n}"));
+    }
     name.push(".partial");
     path.with_file_name(name)
+}
+
+/// A partial file of this run's own, or `None` when none can be made beside `target`.
+fn open_partial(target: &Path) -> Option<(File, PathBuf)> {
+    for n in 1.. {
+        let temp = partial_path(target, n);
+        // Made here or not at all: a file already there is another run's.
+        match File::create_new(&temp) {
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(_) => return None,
+            Ok(file) => {
+                scratch::hold(&temp);
+                return Some((file, temp));
+            }
+        }
+    }
+    None
 }
 
 /// A file written again stays as closed, or as open, as it was. Windows keeps none here.
@@ -52,8 +76,7 @@ impl Pending {
             Err(_) => (path.to_path_buf(), true),
         };
         if replaceable {
-            let temp = partial_path(&target);
-            if let Ok(file) = File::create(&temp) {
+            if let Some((file, temp)) = open_partial(&target) {
                 keep_permissions(&target, &file);
                 return Ok((
                     file,
@@ -72,7 +95,14 @@ impl Pending {
     /// The finished output takes the destination's place.
     pub fn commit(mut self) -> std::io::Result<()> {
         match self.temp.take() {
-            Some(temp) => std::fs::rename(&temp, &self.target),
+            Some(temp) => {
+                // First, or the name would be free for another run while this one still meant to
+                // remove it.
+                scratch::release(&temp);
+                std::fs::rename(&temp, &self.target).inspect_err(|_| {
+                    let _ = std::fs::remove_file(&temp);
+                })
+            }
             None => Ok(()),
         }
     }
@@ -81,7 +111,8 @@ impl Pending {
 impl Drop for Pending {
     fn drop(&mut self) {
         if let Some(temp) = self.temp.take() {
-            let _ = std::fs::remove_file(temp);
+            let _ = std::fs::remove_file(&temp);
+            scratch::release(&temp);
         }
     }
 }

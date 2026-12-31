@@ -37,9 +37,10 @@ import {
   hash64,
   sortFingerprintFiles,
 } from './fingerprint.js';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { rmSync } from 'node:fs';
 import { join as joinPath } from 'node:path';
+
+import { makeScratchDir, removeScratchDir } from '../lib/scratch.js';
 
 const SEP = String.fromCharCode(0); // NUL — cannot appear in a generated value
 const JOIN = String.fromCharCode(1); // SOH — column separator inside a tuple key
@@ -95,8 +96,6 @@ export const IN_MEMORY_FALLBACK_MAX_ROWS = 20_000_000;
 export interface DuplicateScanOptions {
   /** Records held in RAM per sort run (passed to externalSort). */
   readonly chunkSize?: number;
-  /** Directory for temp files. */
-  readonly tmpDir?: string;
   /**
    * The colliding rows, already found somewhere else.
    *
@@ -160,7 +159,6 @@ export function* findDuplicateGroups(
   // is far cheaper than parsing each record on every comparison.
   for (const record of externalSort(encode(rows), {
     chunkSize: options.chunkSize,
-    tmpDir: options.tmpDir,
   })) {
     const split = record.lastIndexOf(SEP);
     const key = record.slice(0, split);
@@ -359,10 +357,9 @@ export function writeFingerprintPiles(
   return paths;
 }
 
-/** What the fingerprint path knows: the sorted piles, their temp home, the verified excess. */
+/** What the fingerprint path knows: the sorted piles and the verified excess. */
 interface FingerprintScan {
   readonly sorted: readonly string[];
-  readonly ownDir?: string;
   readonly excess: readonly number[];
   /** True when the verify stopped at the cap, so `excess` is a floor. */
   readonly partial?: boolean;
@@ -390,6 +387,8 @@ function resolveFingerprints(
   // Past the cap the caller refuses whatever the exact figure is, so the verify
   // is told where the answer stops mattering.
   stopAfter: number,
+  /** Makes the folder for the piles this call writes; the caller removes it. */
+  ownDir: () => string,
   report?: RepairReport,
 ): FingerprintScan | undefined {
   if (
@@ -403,7 +402,7 @@ function resolveFingerprints(
   const buckets = options.fingerprintBuckets ?? 1;
   if (buckets < 2) return undefined;
 
-  const dir = mkdtempSync(joinPath(options.tmpDir ?? tmpdir(), 'tdc-fp-'));
+  const dir = ownDir();
   const rawPaths = writeFingerprintPiles(
     resolvers,
     0,
@@ -427,7 +426,7 @@ function resolveFingerprints(
   }
 
   const excess = verifyCandidates(resolvers, candidates, report, stopAfter);
-  return { sorted, ownDir: dir, excess, partial: excess.length > stopAfter };
+  return { sorted, excess, partial: excess.length > stopAfter };
 }
 
 /**
@@ -635,225 +634,221 @@ export function repairExactUniq(
    */
   const cap = maxRepairRowsFor(count);
   const drawnCap = cells === undefined ? cap : maxRedrawnRowsFor(count);
-  const fingerprint = resolveFingerprints(resolvers, count, options, drawnCap, report);
-
   /*
-   * Copied with a loop, not with a spread.
-   *
-   * `push(...excess)` passes every element as an ARGUMENT, and a config that
-   * collides heavily produces hundreds of thousands of them — enough to
-   * overflow the call stack before the cap below ever gets to refuse it. Found
-   * by a 1,200,000-row config with 200,000 expected collisions: "Maximum call
-   * stack size exceeded" instead of the refusal it had earned.
+   * The fingerprint files are the LEDGER the arrangement queries, so they stay
+   * until it is worked out, and go on every way out of here, an error included.
+   * Only the piles this call wrote: the ones handed in from outside are the
+   * coordinator's to remove.
    */
-  const repeated: number[] = [];
-  const found = fingerprint?.excess ?? options.knownExcess;
-  if (found !== undefined) {
-    for (const row of found) repeated.push(row);
-  } else {
-    for (const group of findDuplicateGroups(tuples(), options)) {
-      for (let m = 1; m < group.length; m++) {
-        const idx = group[m];
-        if (idx !== undefined) repeated.push(idx);
-      }
-    }
-  }
-
-  const k = resolvers.length;
-  /*
-   * The fingerprint files are the LEDGER the arrangement queries — they have
-   * to outlive it, so they are dropped after it, and on every early way out.
-   * Piles this call created live in their own temp home; piles handed in from
-   * outside are the coordinator's to remove.
-   */
-  const dropFingerprints = (): void => {
-    if (fingerprint?.ownDir !== undefined) {
-      rmSync(fingerprint.ownDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-    }
-  };
-
-  if (repeated.length === 0) {
-    dropFingerprints();
-    plan?.onComputed?.({ drawn: {}, moved: {} }); // nothing moved, and the other threads need to know that
-    const clean: Record<string, Sequence> = {};
-    for (const r of resolvers) clean[r.id] = { name: r.id, values: [], resolve: r.resolve };
-    return clean;
-  }
-  // Collisions grow as the square of the run; the cap grows with the run too.
-  // Tripping it on a run small enough for the in-memory engine falls back
-  // there; past that the caller refuses honestly (see exact-disk.ts).
-  if (repeated.length > drawnCap) {
-    dropFingerprints();
-    // The fingerprint path stops counting once it is past the cap, so the figure
-    // it hands over is a floor. Said as a floor; everywhere else it is exact.
-    const partial = fingerprint?.partial === true;
-    throw new ExactUniqRepairNeeded(partial ? drawnCap : repeated.length, label, partial);
-  }
-  repeated.sort((a, b) => a - b);
-
-  /*
-   * 2. A row with a cell that may be drawn again needs no other row: its record is asked for until
-   *    it is new, which is told by the records as they were drawn — the fingerprints on a large run.
-   */
-  let original: FingerprintLedger | undefined;
-  const records = (): TakenRecords => {
-    if (fingerprint !== undefined) {
-      return (original = new FingerprintLedger(fingerprint.sorted, new Set()));
-    }
-    const all = new Set<string>();
-    for (const { key } of tuples()) all.add(key);
-    return all;
-  };
-  const { drawn, left, tight } =
-    cells === undefined
-      ? { drawn: new Map<number, number>(), left: repeated, tight: false }
-      : redrawRepeats(repeated, resolvers.length, cells, records);
-  original?.close();
-  const settled = redrawnResolvers(resolvers, cells, drawn);
-  const excess = left;
-  if (tight || excess.length > cap) {
-    dropFingerprints();
-    throw new ExactUniqRepairNeeded(excess.length, label);
-  }
-  const done = (override: ReadonlyMap<number, readonly string[]>): Record<string, Sequence> => {
-    report.finish();
-    dropFingerprints();
-    plan?.onComputed?.({
-      drawn: Object.fromEntries(drawn),
-      moved: Object.fromEntries(override),
-    });
-    return applyOverride(settled, override);
-  };
-  if (excess.length === 0) return done(new Map());
-
-  // 3. The excess rows alone often lack the value diversity to move (e.g. a
-  // single duplicate can only re-form its own tuple). So build a REPAIR POOL =
-  // excess rows + donor rows sampled evenly across the dataset. Rearranging the
-  // whole pool (preserving its multiset) gives room to place everything, and
-  // the global marginals stay exact because only pool rows move among pool
-  // values. Pool stays small (collisions are few).
-  const donorTarget = Math.min(count - excess.length, 8 * excess.length + 24);
-  const poolSet = new Set(excess);
-  if (donorTarget > 0) {
-    if (blockOf === undefined) {
-      const stride = Math.max(1, Math.floor(count / donorTarget));
-      for (let i = 0; i < count && poolSet.size - excess.length < donorTarget; i += stride) {
-        poolSet.add(i);
-      }
-    } else {
-      // Donors have to come from the row's OWN block, or they bring values it
-      // is not allowed to hold. Wanted per block, in proportion to how many
-      // rows of that block need moving.
-      const wanted = new Map<string, number>();
-      for (const row of excess) {
-        const block = blockOf(row);
-        wanted.set(block, (wanted.get(block) ?? 0) + 8);
-      }
-      for (const block of wanted.keys()) wanted.set(block, (wanted.get(block) ?? 0) + 24);
-      const stride = Math.max(1, Math.floor(count / Math.max(1, donorTarget)));
-      for (let i = 0; i < count; i += stride) {
-        if (poolSet.has(i)) continue;
-        const block = blockOf(i);
-        const left = wanted.get(block);
-        if (left === undefined || left <= 0) continue;
-        wanted.set(block, left - 1);
-        poolSet.add(i);
-      }
-    }
-  }
-
-  // Settle one pool: the new values of its rows, or null when no arrangement was found.
-  const settle = (rows: Set<number>, arrange: ArrangePool): Map<number, string[]> | null => {
-    const pool = [...rows].sort((a, b) => a - b);
-    const poolSet = rows;
+  let own: string | undefined;
+  const ownDir = (): string => (own = makeScratchDir('tdc-fp-'));
+  try {
+    const fingerprint = resolveFingerprints(resolvers, count, options, drawnCap, ownDir, report);
 
     /*
-     * Pool value space + the present NON-pool tuples that lie entirely within it
-     * (the only tuples a rearranged pool row could clash with).
+     * Copied with a loop, not with a spread.
      *
-     * This walks the whole run, so it is the one part of the repair whose size
-     * follows the DATASET rather than the collisions — and on a large run it was
-     * the part that died. Below the fingerprint threshold the set stays exact
-     * and small; above it the fingerprint ledger answers from disk instead.
+     * `push(...excess)` passes every element as an ARGUMENT, and a config that
+     * collides heavily produces hundreds of thousands of them — enough to
+     * overflow the call stack before the cap below ever gets to refuse it. Found
+     * by a 1,200,000-row config with 200,000 expected collisions: "Maximum call
+     * stack size exceeded" instead of the refusal it had earned.
      */
-    /*
-     * From here to the first `render` is the repair, and on a large run it is most
-     * of the wall clock: measured at 6,000,000 rows, the scan took 13 s, sorting
-     * the piles 2 s, and everything below 56 s. It used to report nothing at all.
-     */
-    report.step(pool.length);
-    const poolColumns = settled.map((r) => pool.map((i) => r.resolve(i)));
-    const poolSpace = poolColumns.map((col) => new Set(col));
-    const inPoolSpace = (values: readonly string[]): boolean => {
-      for (let j = 0; j < k; j++) {
-        if (!poolSpace[j]?.has(values[j] ?? '')) return false;
+    const repeated: number[] = [];
+    const found = fingerprint?.excess ?? options.knownExcess;
+    if (found !== undefined) {
+      for (const row of found) repeated.push(row);
+    } else {
+      for (const group of findDuplicateGroups(tuples(), options)) {
+        for (let m = 1; m < group.length; m++) {
+          const idx = group[m];
+          if (idx !== undefined) repeated.push(idx);
+        }
       }
-      return true;
+    }
+
+    const k = resolvers.length;
+
+    if (repeated.length === 0) {
+      plan?.onComputed?.({ drawn: {}, moved: {} }); // nothing moved, and the other threads need to know that
+      const clean: Record<string, Sequence> = {};
+      for (const r of resolvers) clean[r.id] = { name: r.id, values: [], resolve: r.resolve };
+      return clean;
+    }
+    // Collisions grow as the square of the run; the cap grows with the run too.
+    // Tripping it on a run small enough for the in-memory engine falls back
+    // there; past that the caller refuses honestly (see exact-disk.ts).
+    if (repeated.length > drawnCap) {
+      // The fingerprint path stops counting once it is past the cap, so the figure
+      // it hands over is a floor. Said as a floor; everywhere else it is exact.
+      const partial = fingerprint?.partial === true;
+      throw new ExactUniqRepairNeeded(partial ? drawnCap : repeated.length, label, partial);
+    }
+    repeated.sort((a, b) => a - b);
+
+    /*
+     * 2. A row with a cell that may be drawn again needs no other row: its record is asked for until
+     *    it is new, which is told by the records as they were drawn — the fingerprints on a large run.
+     */
+    let original: FingerprintLedger | undefined;
+    const records = (): TakenRecords => {
+      if (fingerprint !== undefined) {
+        return (original = new FingerprintLedger(fingerprint.sorted, new Set()));
+      }
+      const all = new Set<string>();
+      for (const { key } of tuples()) all.add(key);
+      return all;
+    };
+    const { drawn, left, tight } =
+      cells === undefined
+        ? { drawn: new Map<number, number>(), left: repeated, tight: false }
+        : redrawRepeats(repeated, resolvers.length, cells, records);
+    original?.close();
+    const settled = redrawnResolvers(resolvers, cells, drawn);
+    const excess = left;
+    if (tight || excess.length > cap) {
+      throw new ExactUniqRepairNeeded(excess.length, label);
+    }
+    const done = (override: ReadonlyMap<number, readonly string[]>): Record<string, Sequence> => {
+      report.finish();
+      plan?.onComputed?.({
+        drawn: Object.fromEntries(drawn),
+        moved: Object.fromEntries(override),
+      });
+      return applyOverride(settled, override);
+    };
+    if (excess.length === 0) return done(new Map());
+
+    // 3. The excess rows alone often lack the value diversity to move (e.g. a
+    // single duplicate can only re-form its own tuple). So build a REPAIR POOL =
+    // excess rows + donor rows sampled evenly across the dataset. Rearranging the
+    // whole pool (preserving its multiset) gives room to place everything, and
+    // the global marginals stay exact because only pool rows move among pool
+    // values. Pool stays small (collisions are few).
+    const donorTarget = Math.min(count - excess.length, 8 * excess.length + 24);
+    const poolSet = new Set(excess);
+    if (donorTarget > 0) {
+      if (blockOf === undefined) {
+        const stride = Math.max(1, Math.floor(count / donorTarget));
+        for (let i = 0; i < count && poolSet.size - excess.length < donorTarget; i += stride) {
+          poolSet.add(i);
+        }
+      } else {
+        // Donors have to come from the row's OWN block, or they bring values it
+        // is not allowed to hold. Wanted per block, in proportion to how many
+        // rows of that block need moving.
+        const wanted = new Map<string, number>();
+        for (const row of excess) {
+          const block = blockOf(row);
+          wanted.set(block, (wanted.get(block) ?? 0) + 8);
+        }
+        for (const block of wanted.keys()) wanted.set(block, (wanted.get(block) ?? 0) + 24);
+        const stride = Math.max(1, Math.floor(count / Math.max(1, donorTarget)));
+        for (let i = 0; i < count; i += stride) {
+          if (poolSet.has(i)) continue;
+          const block = blockOf(i);
+          const left = wanted.get(block);
+          if (left === undefined || left <= 0) continue;
+          wanted.set(block, left - 1);
+          poolSet.add(i);
+        }
+      }
+    }
+
+    // Settle one pool: the new values of its rows, or null when no arrangement was found.
+    const settle = (rows: Set<number>, arrange: ArrangePool): Map<number, string[]> | null => {
+      const pool = [...rows].sort((a, b) => a - b);
+      const poolSet = rows;
+
+      /*
+       * Pool value space + the present NON-pool tuples that lie entirely within it
+       * (the only tuples a rearranged pool row could clash with).
+       *
+       * This walks the whole run, so it is the one part of the repair whose size
+       * follows the DATASET rather than the collisions — and on a large run it was
+       * the part that died. Below the fingerprint threshold the set stays exact
+       * and small; above it the fingerprint ledger answers from disk instead.
+       */
+      /*
+       * From here to the first `render` is the repair, and on a large run it is most
+       * of the wall clock: measured at 6,000,000 rows, the scan took 13 s, sorting
+       * the piles 2 s, and everything below 56 s. It used to report nothing at all.
+       */
+      report.step(pool.length);
+      const poolColumns = settled.map((r) => pool.map((i) => r.resolve(i)));
+      const poolSpace = poolColumns.map((col) => new Set(col));
+      const inPoolSpace = (values: readonly string[]): boolean => {
+        for (let j = 0; j < k; j++) {
+          if (!poolSpace[j]?.has(values[j] ?? '')) return false;
+        }
+        return true;
+      };
+
+      /*
+       * The membership question, answered one of two ways.
+       *
+       * Small run (no fingerprint piles): derive every row's tuple once more and
+       * hold the in-space ones in a plain exact set — affordable below a million
+       * rows, and what keeps every existing small-config byte where it was.
+       *
+       * Large run: no structure at all. The sorted fingerprint piles on disk ARE
+       * the ledger, a query is a binary search of ~25 record-sized reads, and the
+       * answers are exact — with one one-sided caveat: a 64-bit collision can call
+       * a free tuple taken (the repair picks another), never a taken one free.
+       */
+      let forbidden: TakenRecords;
+      let ledger: FingerprintLedger | undefined;
+      if (fingerprint !== undefined) {
+        // A row drawn again left the record its fingerprint was taken of, and holds another.
+        const sorted = new FingerprintLedger(
+          fingerprint.sorted,
+          new Set([...poolSet, ...drawn.keys()]),
+        );
+        const again = new Set<string>();
+        for (const i of drawn.keys()) if (!poolSet.has(i)) again.add(tupleKeyAt(settled, i));
+        ledger = sorted;
+        forbidden = { has: (key) => again.has(key) || sorted.has(key) };
+      } else {
+        const seen = new Set<string>();
+        for (let i = 0; i < count; i++) {
+          if (poolSet.has(i)) continue; // pool rows are being reassigned
+          const values: string[] = [];
+          for (let j = 0; j < k; j++) values.push(settled[j]?.resolve(i) ?? '');
+          if (inPoolSpace(values)) seen.add(values.join(JOIN));
+        }
+        forbidden = seen;
+      }
+
+      // 4. Arrange the pool's values into distinct tuples avoiding the present ones.
+      const arranged = arrange(poolColumns, { rows: pool, blockOf }, forbidden, report);
+      ledger?.close();
+      return arranged && new Map(pool.map((row, m) => [row, arranged.map((col) => col[m] ?? '')]));
     };
 
-    /*
-     * The membership question, answered one of two ways.
-     *
-     * Small run (no fingerprint piles): derive every row's tuple once more and
-     * hold the in-space ones in a plain exact set — affordable below a million
-     * rows, and what keeps every existing small-config byte where it was.
-     *
-     * Large run: no structure at all. The sorted fingerprint piles on disk ARE
-     * the ledger, a query is a binary search of ~25 record-sized reads, and the
-     * answers are exact — with one one-sided caveat: a 64-bit collision can call
-     * a free tuple taken (the repair picks another), never a taken one free.
-     */
-    let forbidden: TakenRecords;
-    let ledger: FingerprintLedger | undefined;
-    if (fingerprint !== undefined) {
-      // A row drawn again left the record its fingerprint was taken of, and holds another.
-      const sorted = new FingerprintLedger(
-        fingerprint.sorted,
-        new Set([...poolSet, ...drawn.keys()]),
-      );
-      const again = new Set<string>();
-      for (const i of drawn.keys()) if (!poolSet.has(i)) again.add(tupleKeyAt(settled, i));
-      ledger = sorted;
-      forbidden = { has: (key) => again.has(key) || sorted.has(key) };
-    } else {
-      const seen = new Set<string>();
-      for (let i = 0; i < count; i++) {
-        if (poolSet.has(i)) continue; // pool rows are being reassigned
-        const values: string[] = [];
-        for (let j = 0; j < k; j++) values.push(settled[j]?.resolve(i) ?? '');
-        if (inPoolSpace(values)) seen.add(values.join(JOIN));
+    let override = settle(poolSet, arrangeEachBlock);
+    if (override === null && blockOf !== undefined && each !== undefined) {
+      // The rows of a block have nothing left to trade, and a column may ask less than the block does:
+      // its value may come from any row of its class. Every row is looked at when the even walk does not meet enough of them: the children
+      // of one parent value can be a few rows of thousands.
+      const stride = Math.max(1, Math.floor(count / Math.max(1, donorTarget)));
+      let left = donorTarget;
+      for (let first = 0; first < stride && left > 0; first++) {
+        for (let i = first; i < count && left > 0; i += stride) {
+          if (poolSet.has(i) || blockOf(i) === OUTSIDE_BLOCK) continue;
+          poolSet.add(i);
+          left--;
+        }
       }
-      forbidden = seen;
+      override = settle(poolSet, arrangeAcrossBlocks(each));
+    }
+    if (override === null) {
+      throw new ExactUniqRepairNeeded(excess.length, label);
     }
 
-    // 4. Arrange the pool's values into distinct tuples avoiding the present ones.
-    const arranged = arrange(poolColumns, { rows: pool, blockOf }, forbidden, report);
-    ledger?.close();
-    return arranged && new Map(pool.map((row, m) => [row, arranged.map((col) => col[m] ?? '')]));
-  };
-
-  let override = settle(poolSet, arrangeEachBlock);
-  if (override === null && blockOf !== undefined && each !== undefined) {
-    // The rows of a block have nothing left to trade, and a column may ask less than the block does:
-    // its value may come from any row of its class. Every row is looked at when the even walk does not meet enough of them: the children
-    // of one parent value can be a few rows of thousands.
-    const stride = Math.max(1, Math.floor(count / Math.max(1, donorTarget)));
-    let left = donorTarget;
-    for (let first = 0; first < stride && left > 0; first++) {
-      for (let i = first; i < count && left > 0; i += stride) {
-        if (poolSet.has(i) || blockOf(i) === OUTSIDE_BLOCK) continue;
-        poolSet.add(i);
-        left--;
-      }
-    }
-    override = settle(poolSet, arrangeAcrossBlocks(each));
+    return done(override);
+  } finally {
+    if (own !== undefined) removeScratchDir(own);
   }
-  if (override === null) {
-    dropFingerprints();
-    throw new ExactUniqRepairNeeded(excess.length, label);
-  }
-
-  return done(override);
 }
 
 /** Names the block of a row — see `repairExactUniq`. */

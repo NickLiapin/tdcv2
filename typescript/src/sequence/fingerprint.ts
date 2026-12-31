@@ -34,7 +34,6 @@
  */
 
 import { closeSync, mkdtempSync, openSync, readSync, rmSync, statSync, writeSync } from 'node:fs';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { cyrb128 } from '../prng/prng.js';
@@ -227,10 +226,10 @@ const SORT_BATCH = 2_000_000;
 export function sortFingerprintFiles(
   inputs: readonly string[],
   outPath: string,
-  tmpRoot?: string,
+  tmpRoot: string,
   batchSize = SORT_BATCH,
 ): number {
-  const dir = mkdtempSync(join(tmpRoot ?? tmpdir(), 'tdc-fp-sort-'));
+  const dir = mkdtempSync(join(tmpRoot, 'tdc-fp-sort-'));
   const runs: string[] = [];
   let total = 0;
   try {

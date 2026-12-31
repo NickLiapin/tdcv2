@@ -7,9 +7,11 @@ namespace Tdcv2.Output;
 /// <summary>Writing a run's output so a failed run leaves the destination as it found it.</summary>
 /// <remarks>
 /// The output is written to <c>&lt;path&gt;.partial</c> beside the destination and moved over it
-/// only on <see cref="Commit"/>; disposed without a commit, the partial file is removed and the
-/// destination is untouched. The move is within one directory, so within one filesystem, and
-/// therefore atomic: a reader sees the old file or the new one, never half of either.
+/// only on <see cref="Commit"/>; disposed without a commit, or stopped, the partial file is removed
+/// and the destination is untouched. Two runs that write one destination at once have a partial file
+/// each — the second takes <c>&lt;path&gt;.2.partial</c> — so neither can put its rows into the
+/// other's. The move is within one directory, so within one filesystem, and therefore atomic: a
+/// reader sees the old file or the new one, never half of either.
 /// <para>
 /// Measured before this class, on all five implementations: a run that failed with
 /// <c>-o out.csv</c> destroyed an existing <c>out.csv</c> — four truncated it to nothing, one
@@ -39,8 +41,12 @@ internal sealed class AtomicFile : IDisposable
     /// <summary>Where the output goes until it is committed.</summary>
     internal FileStream Stream { get; }
 
-    /// <summary>The partial file beside a destination.</summary>
-    internal static string PartialPath(string path) => path + ".partial";
+    /// <summary>
+    /// The partial file beside a destination: the <paramref name="n"/>th, when earlier ones belong
+    /// to other runs.
+    /// </summary>
+    internal static string PartialPath(string path, int n = 1) =>
+        path + (n == 1 ? string.Empty : $".{n}") + ".partial";
 
     /// <summary>Open <paramref name="path"/> for a run's output.</summary>
     internal static AtomicFile Open(string path)
@@ -53,44 +59,68 @@ internal sealed class AtomicFile : IDisposable
         }
 
         bool device = target.StartsWith("/dev/", StringComparison.Ordinal);
-        if (!device)
+        for (int n = 1; !device; n++)
         {
-            string temp = PartialPath(target);
+            string temp = PartialPath(target, n);
+            bool own = false;
             try
             {
-                CopyPermissions(target, temp);
+                MakeOwn(temp, target);
+                own = true;
+                Scratch.Hold(temp);
                 return new AtomicFile(Create(temp), temp, target);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
+                if (own)
+                {
+                    File.Delete(temp);
+                    Scratch.Release(temp);
+                }
+                else if (AlreadyThere(e) || Directory.Exists(temp))
+                {
+                    continue; // another run's
+                }
+
                 // No file can be made beside it: written in place, below.
+                break;
             }
         }
 
         return new AtomicFile(Create(path), null, target);
     }
 
-    /// <summary>A file written again stays as closed, or as open, as it was.</summary>
+    /// <summary>
+    /// Whether a file was not made because one is there. Asked of the error, not of the folder: the
+    /// other run may have finished since, and its file is gone.
+    /// </summary>
+    private static bool AlreadyThere(Exception e) =>
+        e is IOException
+        && (OperatingSystem.IsWindows()
+            ? (e.HResult & 0xFFFF) is 80 or 183 // ERROR_FILE_EXISTS, ERROR_ALREADY_EXISTS
+            : e.HResult == 17); // EEXIST
+
+    /// <summary>The partial file, made here or not at all: a file already there is another run's.</summary>
     /// <remarks>
-    /// .NET 6 can neither read nor set a file's permissions, and the copy the system makes carries
-    /// them, so the partial file starts as one; opening it for the output empties it. From .NET 7
-    /// on there is a call for each, and a large file is not copied for its permissions alone.
+    /// A file written again stays as closed, or as open, as it was. .NET 6 can neither read nor set a
+    /// file's permissions, and the copy the system makes carries them, so the partial file starts as
+    /// one; opening it for the output empties it. From .NET 7 on there is a call for each, and a
+    /// large file is not copied for its permissions alone.
     /// </remarks>
-    private static void CopyPermissions(string target, string temp)
+    private static void MakeOwn(string temp, string target)
     {
-        if (OperatingSystem.IsWindows() || !File.Exists(target))
+        bool keep = !OperatingSystem.IsWindows() && File.Exists(target);
+        bool settable = GetMode is not null && SetMode is not null;
+        if (keep && !settable && !new FileInfo(target).IsReadOnly)
         {
+            File.Copy(target, temp, overwrite: false);
             return;
         }
 
-        if (GetMode is not null && SetMode is not null)
+        new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None).Dispose();
+        if (keep && settable)
         {
-            Create(temp).Dispose();
-            SetMode.Invoke(null, new[] { temp, GetMode.Invoke(null, new object[] { target }) });
-        }
-        else if (!new FileInfo(target).IsReadOnly)
-        {
-            File.Copy(target, temp, overwrite: true);
+            SetMode!.Invoke(null, new[] { temp, GetMode!.Invoke(null, new object[] { target }) });
         }
     }
 
@@ -106,9 +136,21 @@ internal sealed class AtomicFile : IDisposable
     {
         Stream.Dispose();
         _done = true;
-        if (_temp is not null)
+        if (_temp is null)
+        {
+            return;
+        }
+
+        // First, or the name would be free for another run while this one still meant to remove it.
+        Scratch.Release(_temp);
+        try
         {
             File.Move(_temp, _target, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            File.Delete(_temp);
+            throw;
         }
     }
 
@@ -125,6 +167,7 @@ internal sealed class AtomicFile : IDisposable
         if (_temp is not null)
         {
             File.Delete(_temp);
+            Scratch.Release(_temp);
         }
     }
 

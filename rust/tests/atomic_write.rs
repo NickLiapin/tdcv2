@@ -25,10 +25,10 @@ fn replaces_the_destination_only_when_committed() {
     file.write_all(b"new\n").unwrap();
     drop(file);
     assert_eq!(std::fs::read_to_string(&out).unwrap(), "old\n");
-    assert!(partial_path(&out).exists());
+    assert!(partial_path(&out, 1).exists());
     pending.commit().unwrap();
     assert_eq!(std::fs::read_to_string(&out).unwrap(), "new\n");
-    assert!(!partial_path(&out).exists());
+    assert!(!partial_path(&out, 1).exists());
 }
 
 #[test]
@@ -41,7 +41,7 @@ fn dropped_without_a_commit_leaves_the_destination_and_no_partial_file() {
         file.write_all(b"half of a ").unwrap();
     }
     assert_eq!(std::fs::read_to_string(&out).unwrap(), "old\n");
-    assert!(!partial_path(&out).exists());
+    assert!(!partial_path(&out, 1).exists());
 }
 
 #[cfg(unix)]
@@ -70,4 +70,42 @@ fn writes_a_device_in_place() {
     file.write_all(b"x").unwrap();
     drop(file);
     pending.commit().unwrap();
+}
+
+#[test]
+fn two_runs_that_write_one_destination_have_a_partial_file_each() {
+    let dir = scratch("two-runs");
+    let out = dir.join("out.csv");
+    let (mut first, first_pending) = Pending::create(&out).unwrap();
+    first.write_all(b"first, begun\n").unwrap();
+    let (mut second, second_pending) = Pending::create(&out).unwrap();
+    assert!(partial_path(&out, 2).exists());
+    second.write_all(b"second\n").unwrap();
+    drop(second);
+    second_pending.commit().unwrap();
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), "second\n");
+    first.write_all(b"first, finished\n").unwrap();
+    drop(first);
+    first_pending.commit().unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&out).unwrap(),
+        "first, begun\nfirst, finished\n"
+    );
+    assert!(!partial_path(&out, 1).exists() && !partial_path(&out, 2).exists());
+}
+
+#[test]
+fn a_partial_file_already_there_belongs_to_another_run_and_stays() {
+    let dir = scratch("another-run");
+    let out = dir.join("out.csv");
+    std::fs::write(partial_path(&out, 1), "another run").unwrap();
+    let (mut file, pending) = Pending::create(&out).unwrap();
+    file.write_all(b"new\n").unwrap();
+    drop(file);
+    pending.commit().unwrap();
+    assert_eq!(std::fs::read_to_string(&out).unwrap(), "new\n");
+    assert_eq!(
+        std::fs::read_to_string(partial_path(&out, 1)).unwrap(),
+        "another run"
+    );
 }

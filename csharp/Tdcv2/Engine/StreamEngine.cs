@@ -1289,7 +1289,7 @@ public sealed partial class StreamEngine
             _onUniqPlan?.Invoke(label, settled);
         });
         IReadOnlyDictionary<string, ExactUniq.Resolver> repaired = ExactUniq.Repair(
-            members, resolvers, _count, $"\"{label}\"", _baseDir ?? Path.GetTempPath(), blockOf,
+            members, resolvers, _count, $"\"{label}\"", blockOf,
             _onProgress, plan, each: key is null ? null : each, cells: cells);
         Dictionary<int, int> redrawn = arrangement.Drawn;
         List<int> moved = arrangement.Moved.Keys.OrderBy(row => row).ToList();
@@ -3088,8 +3088,7 @@ public sealed partial class StreamEngine
         }
 
         IReadOnlyDictionary<string, ExactUniq.Resolver> built = ExactUniq.Arrange(
-            fields, _count, _seed, $"\"{spec.Name}\"", _baseDir ?? Path.GetTempPath(),
-            _onProgress);
+            fields, _count, _seed, $"\"{spec.Name}\"", _onProgress);
         foreach (KeyValuePair<string, ExactUniq.Resolver> entry in built)
         {
             ExactUniq.Resolver resolver = entry.Value;

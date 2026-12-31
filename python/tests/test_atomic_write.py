@@ -28,6 +28,28 @@ def test_replaces_the_destination_only_when_the_write_finishes(tmp_path: Path) -
     assert not partial_path(out).exists()
 
 
+def test_two_runs_that_write_one_destination_have_a_partial_file_each(tmp_path: Path) -> None:
+    out = tmp_path / "out.csv"
+    with open_atomically(out, "w") as first:
+        first.write("first, begun\n")
+        with open_atomically(out, "w") as second:
+            assert partial_path(out, 2).exists()
+            second.write("second\n")
+        assert out.read_text() == "second\n"
+        first.write("first, finished\n")
+    assert out.read_text() == "first, begun\nfirst, finished\n"
+    assert [p.name for p in tmp_path.iterdir()] == ["out.csv"]
+
+
+def test_a_partial_file_already_there_belongs_to_another_run_and_stays(tmp_path: Path) -> None:
+    out = tmp_path / "out.csv"
+    partial_path(out).write_text("another run")
+    with open_atomically(out, "w") as f:
+        f.write("new\n")
+    assert out.read_text() == "new\n"
+    assert partial_path(out).read_text() == "another run"
+
+
 def test_a_failure_halfway_leaves_the_destination_and_no_partial_file(tmp_path: Path) -> None:
     out = tmp_path / "out.csv"
     out.write_text("old\n")

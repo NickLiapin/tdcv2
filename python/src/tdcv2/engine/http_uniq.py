@@ -53,7 +53,7 @@ def check(name: str, value: Callable[[int], str | None], count: int) -> None:
         if first is None or group[1] < first[1]:
             first = group
 
-    for record in external_sort.sort(records(), 0, None):
+    for record in external_sort.sort(records()):
         split = record.rfind(SEP)
         key = record[:split]
         if key != current:

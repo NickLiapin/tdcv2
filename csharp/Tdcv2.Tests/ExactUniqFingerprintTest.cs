@@ -100,7 +100,7 @@ public class ExactUniqFingerprintTest
                 $"{c.Name}: nothing to repair, so the case proves nothing");
 
             List<string> text = RowsOf(
-                ExactUniq.Repair(c.Ids, c.Columns, c.Count, label, string.Empty, null),
+                ExactUniq.Repair(c.Ids, c.Columns, c.Count, label, null),
                 c.Ids,
                 c.Count);
             Assert.Equal(c.Count, new HashSet<string>(text, StringComparer.Ordinal).Count);
@@ -109,7 +109,7 @@ public class ExactUniqFingerprintTest
             {
                 List<string> printed = RowsOf(
                     ExactUniq.Repair(
-                        c.Ids, c.Columns, c.Count, label, string.Empty, null, null, null, buckets),
+                        c.Ids, c.Columns, c.Count, label, null, null, null, buckets),
                     c.Ids,
                     c.Count);
                 Assert.Equal(text, printed);
@@ -130,7 +130,7 @@ public class ExactUniqFingerprintTest
         var ids = new[] { "A", "B" };
         ExactUniq.Arrangement? made = told;
         IReadOnlyDictionary<string, ExactUniq.Resolver> built = ExactUniq.Repair(
-            ids, columns, 900, "\"A × B\"", string.Empty, null, null,
+            ids, columns, 900, "\"A × B\"", null, null,
             new ExactUniq.Plan(told, settled => made = settled), buckets,
             cells: EveryThird(columns));
         return (RowsOf(built, ids, 900), made!);
@@ -190,7 +190,7 @@ public class ExactUniqFingerprintTest
         var columns = new[] { Column(Many(400, "a"), 1), Column(Many(400, "b"), 1) };
         var ids = new[] { "A", "B" };
         IReadOnlyDictionary<string, ExactUniq.Resolver> built = ExactUniq.Repair(
-            ids, columns, 400, "\"A × B\"", string.Empty, null, null, null, 8);
+            ids, columns, 400, "\"A × B\"", null, null, null, 8);
         List<string> rows = RowsOf(built, ids, 400);
         Assert.Equal(400, new HashSet<string>(rows, StringComparer.Ordinal).Count);
         // Untouched means untouched: every row still holds what it drew.

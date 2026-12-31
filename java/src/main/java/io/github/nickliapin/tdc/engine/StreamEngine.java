@@ -845,7 +845,6 @@ public final class StreamEngine {
             resolvers,
             count,
             "\"" + label + "\"",
-            baseDir,
             blockOf,
             onProgress,
             plan,
@@ -3219,7 +3218,7 @@ public final class StreamEngine {
 
     Map<String, ExactUniq.Resolver> built =
         ExactUniq.arrange(
-            fields, count, seed, "\"" + spec.name() + "\"", baseDir, onProgress);
+            fields, count, seed, "\"" + spec.name() + "\"", onProgress);
     for (Map.Entry<String, ExactUniq.Resolver> entry : built.entrySet()) {
       ExactUniq.Resolver resolver = entry.getValue();
       columns.put(entry.getKey(), resolver::valueAt);

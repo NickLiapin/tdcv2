@@ -16,16 +16,16 @@ replace.
 from __future__ import annotations
 
 import heapq
-import shutil
-import tempfile
 from collections.abc import Iterable, Iterator
 from pathlib import Path
+
+from .. import scratch
 
 # Records held in memory per run. Roughly a hundred megabytes of short keys.
 DEFAULT_CHUNK = 1_000_000
 
 
-def sort(records: Iterable[str], chunk_size: int = 0, tmp_dir: Path | None = None) -> Iterator[str]:
+def sort(records: Iterable[str], chunk_size: int = 0) -> Iterator[str]:
     """The records in ascending order.
 
     A generator rather than a list on purpose: the caller scans it once, and materializing the
@@ -35,26 +35,25 @@ def sort(records: Iterable[str], chunk_size: int = 0, tmp_dir: Path | None = Non
     limit = max(1, DEFAULT_CHUNK if chunk_size <= 0 else chunk_size)
     runs: list[Path] = []
     chunk: list[str] = []
-    directory: Path | None = None
+    folder = scratch.Folder("tdc-esort-")
+    try:
+        for record in records:
+            chunk.append(record)
+            if len(chunk) >= limit:
+                runs.append(_write_run(chunk, folder.path(), len(runs)))
+                chunk = []
 
-    for record in records:
-        chunk.append(record)
-        if len(chunk) >= limit:
-            if directory is None:
-                directory = Path(tempfile.mkdtemp(prefix="tdc-esort-", dir=tmp_dir))
-            runs.append(_write_run(chunk, directory, len(runs)))
-            chunk = []
+        # It all fit. Sorted in memory, and no file was ever created — the common case by far.
+        if not runs:
+            chunk.sort()
+            return iter(chunk)
 
-    # It all fit. Sorted in memory, and no file was ever created — the common case by far.
-    if not runs:
-        chunk.sort()
-        return iter(chunk)
-
-    if chunk:
-        assert directory is not None
-        runs.append(_write_run(chunk, directory, len(runs)))
-    assert directory is not None
-    return _merge(runs, directory)
+        if chunk:
+            runs.append(_write_run(chunk, folder.path(), len(runs)))
+    except BaseException:
+        folder.remove()
+        raise
+    return _merge(runs, folder)
 
 
 def _write_run(chunk: list[str], directory: Path, index: int) -> Path:
@@ -67,7 +66,7 @@ def _write_run(chunk: list[str], directory: Path, index: int) -> Path:
     return path
 
 
-def _merge(runs: list[Path], directory: Path) -> Iterator[str]:
+def _merge(runs: list[Path], folder: scratch.Folder) -> Iterator[str]:
     """The k-way merge: one line per run in memory, and the temp files gone when it ends."""
     handles = [path.open(encoding="utf-8", newline="\n") for path in runs]
     try:
@@ -85,5 +84,4 @@ def _merge(runs: list[Path], directory: Path) -> Iterator[str]:
     finally:
         for handle in handles:
             handle.close()
-        # Temp files in the system's own temp directory; a leftover is not worth failing over.
-        shutil.rmtree(directory, ignore_errors=True)
+        folder.remove()

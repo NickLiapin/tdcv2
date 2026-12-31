@@ -23,7 +23,7 @@ export interface PileWorkerInput {
   /** Where the sorted pile goes. Kept: the repair binary-searches it later. */
   readonly outPath: string;
   /** Where the sort may put its own temp files. */
-  readonly tmpDir?: string | undefined;
+  readonly tmpDir: string;
 }
 
 function run(input: PileWorkerInput): (readonly number[])[] {

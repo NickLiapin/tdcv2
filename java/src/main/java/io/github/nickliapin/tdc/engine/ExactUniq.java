@@ -1,6 +1,7 @@
 package io.github.nickliapin.tdc.engine;
 
 import io.github.nickliapin.tdc.distribution.Deck;
+import io.github.nickliapin.tdc.lib.Scratch;
 import io.github.nickliapin.tdc.sequence.Uniq;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -173,8 +174,8 @@ final class ExactUniq {
    * @return one resolver per field, in the order they were given
    */
   static Map<String, Resolver> arrange(
-      List<Field> fields, int count, String seed, String label, Path tmpDir, Progress onProgress) {
-    return arrange(fields, count, seed, label, tmpDir, onProgress, null);
+      List<Field> fields, int count, String seed, String label, Progress onProgress) {
+    return arrange(fields, count, seed, label, onProgress, null);
   }
 
   /** The same, with an arrangement handed in or handed out — see {@link Plan}. */
@@ -183,7 +184,6 @@ final class ExactUniq {
       int count,
       String seed,
       String label,
-      Path tmpDir,
       Progress onProgress,
       Plan plan) {
     // Whole-run, as every column of a uniq is dealt: each share exact over the run, the same
@@ -241,7 +241,7 @@ final class ExactUniq {
         return registryOf(idsOf(fields), resolvers);
       }
     }
-    return repair(idsOf(fields), resolvers, count, label, tmpDir, null, onProgress, plan);
+    return repair(idsOf(fields), resolvers, count, label, null, onProgress, plan);
   }
 
   private static Map<String, Resolver> registryOf(List<String> ids, List<Resolver> resolvers) {
@@ -278,10 +278,9 @@ final class ExactUniq {
       List<Resolver> resolvers,
       int count,
       String label,
-      Path tmpDir,
       IntFunction<String> blockOf,
       Progress onProgress) {
-    return repair(ids, resolvers, count, label, tmpDir, blockOf, onProgress, null);
+    return repair(ids, resolvers, count, label, blockOf, onProgress, null);
   }
 
   /** The same, with an arrangement handed in or handed out — see {@link Plan}. */
@@ -290,11 +289,10 @@ final class ExactUniq {
       List<Resolver> resolvers,
       int count,
       String label,
-      Path tmpDir,
       IntFunction<String> blockOf,
       Progress onProgress,
       Plan plan) {
-    return repair(ids, resolvers, count, label, tmpDir, blockOf, onProgress, plan, 0, null, null);
+    return repair(ids, resolvers, count, label, blockOf, onProgress, plan, 0, null, null);
   }
 
   /**
@@ -316,7 +314,6 @@ final class ExactUniq {
       List<Resolver> resolvers,
       int count,
       String label,
-      Path tmpDir,
       IntFunction<String> blockOf,
       Progress onProgress,
       Plan plan,
@@ -335,16 +332,18 @@ final class ExactUniq {
     // fingerprint is verified against the true tuples before it is believed.
     RepairReport report = new RepairReport(onProgress);
     int drawnCap = cells == null ? maxRepairRowsFor(count) : maxRedrawnRowsFor(count);
-    FingerprintScan scan =
-        fingerprintScan(
-            resolvers, count, tmpDir, onProgress, report, fingerprintBuckets, drawnCap);
-    try {
+    // The piles are the ledger the arrangement asks, so they stay until it is worked out, and go on
+    // every way out of it.
+    try (Scratch.Folder piles = new Scratch.Folder("tdc-fp-")) {
+      FingerprintScan scan =
+          fingerprintScan(
+              resolvers, count, piles, onProgress, report, fingerprintBuckets, drawnCap);
       List<Integer> repeated = new ArrayList<>();
       if (scan != null) {
         repeated.addAll(scan.excess());
       } else {
         // Keep the first row of every colliding group; the rest have to change.
-        Iterator<List<Integer>> groups = duplicateGroups(resolvers, count, tmpDir);
+        Iterator<List<Integer>> groups = duplicateGroups(resolvers, count);
         while (groups.hasNext()) {
           List<Integer> group = groups.next();
           repeated.addAll(group.subList(1, group.size()));
@@ -369,10 +368,6 @@ final class ExactUniq {
       }
       return applyOverride(
           ids, redrawnResolvers(resolvers, cells, settled.drawn()), settled.moved());
-    } finally {
-      if (scan != null) {
-        scan.drop();
-      }
     }
   }
 
@@ -654,22 +649,7 @@ final class ExactUniq {
   /** What the fingerprint hunt produced: the sorted piles, their home, and the verified rows. */
   /** {@code partial} is true when the verify stopped at the cap, so {@code excess} is a floor. */
   private record FingerprintScan(
-      List<Path> sortedPaths, Path directory, List<Integer> excess, boolean partial) {
-    void drop() {
-      for (Path path : sortedPaths) {
-        try {
-          Files.deleteIfExists(path);
-        } catch (IOException ignored) {
-          // A leftover pile in a temp directory is not worth failing a run over.
-        }
-      }
-      try {
-        Files.deleteIfExists(directory);
-      } catch (IOException ignored) {
-        // Same.
-      }
-    }
-  }
+      List<Path> sortedPaths, List<Integer> excess, boolean partial) {}
 
   /**
    * Hunt duplicates by fingerprint, or return null to leave the text path in charge.
@@ -682,7 +662,7 @@ final class ExactUniq {
   private static FingerprintScan fingerprintScan(
       List<Resolver> resolvers,
       int count,
-      Path tmpDir,
+      Scratch.Folder piles,
       Progress onProgress,
       RepairReport report,
       int bucketsNamed,
@@ -694,15 +674,7 @@ final class ExactUniq {
     if (buckets < 2) {
       return null;
     }
-    Path directory;
-    try {
-      directory =
-          tmpDir == null
-              ? Files.createTempDirectory("tdc-fp-")
-              : Files.createTempDirectory(tmpDir, "tdc-fp-");
-    } catch (IOException e) {
-      throw new UncheckedIOException(e);
-    }
+    Path directory = piles.path();
 
     List<java.util.function.IntFunction<String>> asFunctions = new ArrayList<>();
     for (Resolver resolver : resolvers) {
@@ -731,7 +703,7 @@ final class ExactUniq {
     // Past the cap the caller refuses whatever the exact figure is, so the verify is told where
     // the answer stops mattering.
     List<Integer> excess = verify(resolvers, candidates, report, stopAfter);
-    return new FingerprintScan(sortedPaths, directory, excess, excess.size() > stopAfter);
+    return new FingerprintScan(sortedPaths, excess, excess.size() > stopAfter);
   }
 
   /**
@@ -842,7 +814,7 @@ final class ExactUniq {
   }
 
   private static Iterator<List<Integer>> duplicateGroups(
-      List<Resolver> resolvers, int count, Path tmpDir) {
+      List<Resolver> resolvers, int count) {
     Iterator<String> records =
         new Iterator<>() {
           private int row;
@@ -872,7 +844,7 @@ final class ExactUniq {
           }
         };
 
-    Iterator<String> sorted = ExternalSort.sort(records, 0, tmpDir);
+    Iterator<String> sorted = ExternalSort.sort(records, 0);
     return new Iterator<>() {
       private String currentKey;
       private List<Integer> group = new ArrayList<>();

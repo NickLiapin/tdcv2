@@ -22,14 +22,13 @@ that is nearly unique.
 from __future__ import annotations
 
 import os
-import tempfile
 from collections.abc import Callable, Hashable, Iterator, Mapping
-from contextlib import suppress
 from dataclasses import dataclass
 from itertools import chain
 from pathlib import Path
 from typing import NamedTuple
 
+from .. import scratch
 from ..distribution import deck as deck_mod
 from ..sequence import uniq as uniq_lib
 from ..sequence.uniq_blocks import RowKey
@@ -160,7 +159,6 @@ def arrange(
     count: int,
     seed: str,
     label: str,
-    tmp_dir: Path | None = None,
     on_progress=None,
     plan: Plan | None = None,
 ) -> dict[str, Resolver]:
@@ -195,7 +193,7 @@ def arrange(
                 plan.on_computed({})
             return _registry([f.id for f in fields], resolvers)
 
-    return repair([f.id for f in fields], resolvers, count, label, tmp_dir, None, on_progress, plan)
+    return repair([f.id for f in fields], resolvers, count, label, None, on_progress, plan)
 
 
 def _registry(ids: list[str], resolvers: list[Resolver]) -> dict[str, Resolver]:
@@ -244,7 +242,6 @@ def repair(
     resolvers: list[Resolver],
     count: int,
     label: str,
-    tmp_dir: Path | None = None,
     block_of: BlockOf | None = None,
     on_progress=None,
     plan: Plan | None = None,
@@ -280,6 +277,40 @@ def repair(
         told = plan.preset
         return _apply_override(ids, _redrawn_resolvers(resolvers, cells, told.drawn), told.moved)
 
+    # The piles are the ledger the arrangement asks, so they stay until it is worked out, and go on
+    # every way out of it.
+    piles = scratch.Folder("tdc-fp-")
+    try:
+        return _repair(
+            piles,
+            ids,
+            resolvers,
+            count,
+            label,
+            block_of,
+            on_progress,
+            plan,
+            fingerprint_buckets,
+            each,
+            cells,
+        )
+    finally:
+        piles.remove()
+
+
+def _repair(
+    piles: scratch.Folder,
+    ids: list[str],
+    resolvers: list[Resolver],
+    count: int,
+    label: str,
+    block_of: BlockOf | None,
+    on_progress,
+    plan: Plan | None,
+    fingerprint_buckets: int,
+    each: list[RowKey | None] | None,
+    cells: UniqCells | None,
+) -> dict[str, Resolver]:
     # How the duplicates are hunted: by fingerprint on a large run, by tuple text on a small one.
     # The carrier is all that differs — the rows found are the same rows either way, because a
     # matching fingerprint is verified against the true tuples before it is believed.
@@ -287,7 +318,7 @@ def repair(
     cap = max_repair_rows_for(count)
     drawn_cap = cap if cells is None else max_redrawn_rows_for(count)
     scan = _fingerprint_scan(
-        resolvers, count, tmp_dir, drawn_cap, on_progress, report, fingerprint_buckets
+        resolvers, count, piles, drawn_cap, on_progress, report, fingerprint_buckets
     )
 
     repeated: list[int] = []
@@ -295,17 +326,13 @@ def repair(
         repeated = list(scan.excess)
     else:
         # The first row of every colliding group stays; the rest have to change.
-        for group in _duplicate_groups(resolvers, count, tmp_dir):
+        for group in _duplicate_groups(resolvers, count):
             repeated.extend(group[1:])
     if not repeated:
-        if scan is not None:
-            scan.drop()
         if plan is not None and plan.on_computed is not None:
             plan.on_computed(UniqArrangement({}, {}))
         return _registry(ids, resolvers)
     if len(repeated) > drawn_cap:
-        if scan is not None:
-            scan.drop()
         # The fingerprint path stops counting once it is past the cap, so its figure is a floor.
         # Said as a floor; everywhere else it is exact.
         partial = scan is not None and scan.partial
@@ -316,22 +343,13 @@ def repair(
     drawn: dict[int, int] = {}
     excess = repeated
     if cells is not None:
-        try:
-            drawn, excess, tight = _redraw(resolvers, count, repeated, cells, scan)
-        except BaseException:
-            if scan is not None:
-                scan.drop()
-            raise
+        drawn, excess, tight = _redraw(resolvers, count, repeated, cells, scan)
         if tight or len(excess) > cap:
-            if scan is not None:
-                scan.drop()
             raise RepairNeededError(len(excess), label)
     settled = _redrawn_resolvers(resolvers, cells, drawn)
 
     def done(override: dict[int, list[str]]) -> dict[str, Resolver]:
         report.finish()
-        if scan is not None:
-            scan.drop()
         if plan is not None and plan.on_computed is not None:
             plan.on_computed(UniqArrangement(drawn, override))
         return _apply_override(ids, settled, override)
@@ -414,29 +432,24 @@ def repair(
             return None
         return {row: [column[m] for column in arranged] for m, row in enumerate(pool)}
 
-    try:
-        override = settle(arrange_each_block)
-        if override is None and block_of is not None and each is not None:
-            # The rows of a block have nothing left to trade, and a column may ask less than the
-            # block does: its value may come from any row of its class. Every row is looked at when
-            # the even walk does not meet enough of them: the children of one parent value can be a
-            # few rows of thousands.
-            stride = max(1, count // max(1, donor_target))
-            left = donor_target
-            for i in chain.from_iterable(range(first, count, stride) for first in range(stride)):
-                if left <= 0:
-                    break
-                if i in in_pool or block_of(i) == OUTSIDE_BLOCK:
-                    continue
-                in_pool.add(i)
-                left -= 1
-            override = settle(arrange_across_blocks(each))
-        if override is None:
-            raise RepairNeededError(len(excess), label)
-    except BaseException:
-        if scan is not None:
-            scan.drop()
-        raise
+    override = settle(arrange_each_block)
+    if override is None and block_of is not None and each is not None:
+        # The rows of a block have nothing left to trade, and a column may ask less than the
+        # block does: its value may come from any row of its class. Every row is looked at when
+        # the even walk does not meet enough of them: the children of one parent value can be a
+        # few rows of thousands.
+        stride = max(1, count // max(1, donor_target))
+        left = donor_target
+        for i in chain.from_iterable(range(first, count, stride) for first in range(stride)):
+            if left <= 0:
+                break
+            if i in in_pool or block_of(i) == OUTSIDE_BLOCK:
+                continue
+            in_pool.add(i)
+            left -= 1
+        override = settle(arrange_across_blocks(each))
+    if override is None:
+        raise RepairNeededError(len(excess), label)
     return done(override)
 
 
@@ -526,25 +539,18 @@ class _DrawnMembership:
 
 @dataclass
 class _FingerprintScan:
-    """What the fingerprint hunt produced: the sorted piles, their home, and the verified rows."""
+    """What the fingerprint hunt produced: the sorted piles, and the verified rows."""
 
     sorted_paths: list[Path]
-    directory: Path
     excess: list[int]
     #: True when the verify stopped at the cap, so ``excess`` is a floor.
     partial: bool = False
-
-    def drop(self) -> None:
-        for path in self.sorted_paths:
-            path.unlink(missing_ok=True)
-        with suppress(OSError):
-            self.directory.rmdir()
 
 
 def _fingerprint_scan(
     resolvers: list[Resolver],
     count: int,
-    tmp_dir: Path | None,
+    piles: scratch.Folder,
     stop_after: int,
     on_progress=None,
     report=None,
@@ -561,7 +567,7 @@ def _fingerprint_scan(
     if buckets < 2:
         return None
 
-    directory = Path(tempfile.mkdtemp(prefix="tdc-fp-", dir=tmp_dir))
+    directory = piles.path()
     raw_paths = fingerprint.write_piles(resolvers, 0, count, directory, "raw", buckets, on_progress)
 
     sorted_paths: list[Path] = []
@@ -578,7 +584,7 @@ def _fingerprint_scan(
     # Past the cap the caller refuses whatever the exact figure is, so the verify is told where
     # the answer stops mattering.
     excess = _verify(resolvers, candidates, report, stop_after)
-    return _FingerprintScan(sorted_paths, directory, excess, len(excess) > stop_after)
+    return _FingerprintScan(sorted_paths, excess, len(excess) > stop_after)
 
 
 def _verify(
@@ -621,9 +627,7 @@ def _verify(
     return excess
 
 
-def _duplicate_groups(
-    resolvers: list[Resolver], count: int, tmp_dir: Path | None
-) -> Iterator[list[int]]:
+def _duplicate_groups(resolvers: list[Resolver], count: int) -> Iterator[list[int]]:
     """The groups of rows whose tuples are identical, in bounded memory.
 
     Sorting is what makes this affordable: equal keys end up adjacent, so the scan holds one group
@@ -639,7 +643,7 @@ def _duplicate_groups(
 
     current_key: str | None = None
     group: list[int] = []
-    for record in external_sort.sort(records(), 0, tmp_dir):
+    for record in external_sort.sort(records()):
         split = record.rfind(SEP)
         key = record[:split]
         index = int(record[split + 1 :])

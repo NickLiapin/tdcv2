@@ -7,6 +7,7 @@
 //
 // Stdout goes in twice: the console's writer for what people read, the raw stream for generated
 // rows (see Main.Run). Which raw stream depends on what descriptor 1 is.
+Tdcv2.Scratch.CleanUpWhenStopped();
 using Stream rows = OpenRows();
 SpeakUtf8WhenRedirected();
 return Tdcv2.Cli.Main.Run(args, Console.Out, Console.Error, rows);

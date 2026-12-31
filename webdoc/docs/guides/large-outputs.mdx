@@ -382,6 +382,10 @@ In both of these the memory stays bounded while repeats are few: the columns are
 from the row number, and the duplicate check runs on disk rather than holding the dataset.
 Time is the cost, not RAM — see the warning above.
 
+The check keeps its files in the system's temporary folder, up to 26 MB for each million rows
+of a `<uniq>` group, and removes them when the run finishes, fails or is stopped. To put them on
+another disk, set `TMPDIR` (`TEMP` on Windows) to a folder there.
+
 **Capacity is checked before the run starts.** If you ask for more unique rows than the
 data can produce, TDC fails immediately with a clear error, not halfway through the file:
 

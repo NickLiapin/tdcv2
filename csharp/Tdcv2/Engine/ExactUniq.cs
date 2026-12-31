@@ -171,7 +171,7 @@ internal static class ExactUniq
     /// </summary>
     /// <returns>One resolver per field, in the order they were given.</returns>
     internal static IReadOnlyDictionary<string, Resolver> Arrange(
-        IReadOnlyList<Field> fields, int count, string seed, string label, string tmpDir,
+        IReadOnlyList<Field> fields, int count, string seed, string label,
         Progress? onProgress = null, Plan? plan = null)
     {
         // Whole-run, as every column of a uniq is dealt (see Deck.ForWholeRun): each share exact
@@ -213,7 +213,7 @@ internal static class ExactUniq
             return RegistryOf(IdsOf(fields), resolvers);
         }
 
-        return Repair(IdsOf(fields), resolvers, count, label, tmpDir, null, onProgress, plan);
+        return Repair(IdsOf(fields), resolvers, count, label, null, onProgress, plan);
     }
 
     private static IReadOnlyList<string> IdsOf(IReadOnlyList<Field> fields) =>
@@ -263,7 +263,7 @@ internal static class ExactUniq
     /// </param>
     internal static IReadOnlyDictionary<string, Resolver> Repair(
         IReadOnlyList<string> ids, IReadOnlyList<Resolver> resolvers, int count, string label,
-        string tmpDir, Func<int, string>? blockOf, Progress? onProgress = null, Plan? plan = null,
+        Func<int, string>? blockOf, Progress? onProgress = null, Plan? plan = null,
         int fingerprintBuckets = 0, IReadOnlyList<RowAnswer?>? each = null, UniqCells? cells = null)
     {
         // Told rather than worked out: the whole point of a plan. Nothing below this line runs.
@@ -277,41 +277,39 @@ internal static class ExactUniq
         // matching fingerprint is verified against the true tuples before it is believed.
         var report = new RepairReport(onProgress);
         int drawnCap = cells is null ? MaxRepairRowsFor(count) : MaxRedrawnRowsFor(count);
+
+        // The piles are the ledger the arrangement asks, so they stay until it is worked out, and go
+        // on every way out of it.
+        using var piles = new Scratch.Folder("tdc-fp-");
         FingerprintScan? scan = RunFingerprintScan(
-            resolvers, count, tmpDir, onProgress, report, fingerprintBuckets, drawnCap);
-        try
-        {
-            // Keep the first row of every colliding group; the rest have to change.
-            List<int> repeated = scan is not null
-                ? scan.Excess.ToList()
-                : DuplicateGroups(resolvers, count, tmpDir)
-                    .SelectMany(group => group.Skip(1))
-                    .ToList();
-            if (repeated.Count > drawnCap)
-            {
-                // The fingerprint path stops counting once it is past the cap, so its figure is a
-                // floor. Said as a floor; everywhere else it is exact.
-                bool partial = scan?.Partial ?? false;
-                throw new RepairNeeded(partial ? drawnCap : repeated.Count, label, partial);
-            }
+            resolvers, count, piles, onProgress, report, fingerprintBuckets, drawnCap);
 
-            repeated.Sort();
-            Arrangement settled = Arrangement.None;
-            if (repeated.Count > 0)
-            {
-                settled = Settle(
-                    resolvers, count, repeated, label, blockOf, each, cells, scan, report);
-                report.Finish();
-            }
-
-            plan?.OnComputed?.Invoke(settled);
-            return ApplyOverride(
-                ids, RedrawnResolvers(resolvers, cells, settled.Drawn), settled.Moved);
-        }
-        finally
+        // Keep the first row of every colliding group; the rest have to change.
+        List<int> repeated = scan is not null
+            ? scan.Excess.ToList()
+            : DuplicateGroups(resolvers, count)
+                .SelectMany(group => group.Skip(1))
+                .ToList();
+        if (repeated.Count > drawnCap)
         {
-            scan?.Drop();
+            // The fingerprint path stops counting once it is past the cap, so its figure is a
+            // floor. Said as a floor; everywhere else it is exact.
+            bool partial = scan?.Partial ?? false;
+            throw new RepairNeeded(partial ? drawnCap : repeated.Count, label, partial);
         }
+
+        repeated.Sort();
+        Arrangement settled = Arrangement.None;
+        if (repeated.Count > 0)
+        {
+            settled = Settle(
+                resolvers, count, repeated, label, blockOf, each, cells, scan, report);
+            report.Finish();
+        }
+
+        plan?.OnComputed?.Invoke(settled);
+        return ApplyOverride(
+            ids, RedrawnResolvers(resolvers, cells, settled.Drawn), settled.Moved);
     }
 
     /// <summary>
@@ -646,20 +644,7 @@ internal static class ExactUniq
 
     /// <param name="Partial">True when the verify stopped at the cap, so <c>Excess</c> is a floor.</param>
     private sealed record FingerprintScan(
-        List<string> SortedPaths, string Directory, List<int> Excess, bool Partial)
-    {
-        internal void Drop()
-        {
-            try
-            {
-                System.IO.Directory.Delete(Directory, recursive: true);
-            }
-            catch (IOException)
-            {
-                // A leftover pile in a temp directory is not worth failing a run over.
-            }
-        }
-    }
+        List<string> SortedPaths, List<int> Excess, bool Partial);
 
     /// <summary>
     /// Hunt duplicates by fingerprint, or return null to leave the text path in charge.
@@ -671,7 +656,7 @@ internal static class ExactUniq
     /// false duplicate — the rows returned are exactly the ones the text sort would name.
     /// </remarks>
     private static FingerprintScan? RunFingerprintScan(
-        IReadOnlyList<Resolver> resolvers, int count, string tmpDir, Progress? onProgress,
+        IReadOnlyList<Resolver> resolvers, int count, Scratch.Folder piles, Progress? onProgress,
         RepairReport report, int bucketsNamed, int stopAfter)
     {
         int buckets = bucketsNamed > 0
@@ -682,9 +667,7 @@ internal static class ExactUniq
             return null;
         }
 
-        string root = string.IsNullOrEmpty(tmpDir) ? Path.GetTempPath() : tmpDir;
-        string directory = Path.Combine(root, "tdc-fp-" + Guid.NewGuid().ToString("N")[..8]);
-        System.IO.Directory.CreateDirectory(directory);
+        string directory = piles.Path;
 
         var asFunctions = new List<Func<int, string>>();
         foreach (Resolver resolver in resolvers)
@@ -710,7 +693,7 @@ internal static class ExactUniq
         // Past the cap the caller refuses whatever the exact figure is, so the verify is told
         // where the answer stops mattering.
         List<int> excess = Verify(resolvers, candidates, report, stopAfter);
-        return new FingerprintScan(sortedPaths, directory, excess, excess.Count > stopAfter);
+        return new FingerprintScan(sortedPaths, excess, excess.Count > stopAfter);
     }
 
     /// <summary>Verification on its own, for a caller holding candidate groups of its own making.</summary>
@@ -784,7 +767,7 @@ internal static class ExactUniq
     }
 
     private static IEnumerable<List<int>> DuplicateGroups(
-        IReadOnlyList<Resolver> resolvers, int count, string tmpDir, Progress? onProgress = null)
+        IReadOnlyList<Resolver> resolvers, int count, Progress? onProgress = null)
     {
         IEnumerable<string> Records()
         {
@@ -809,7 +792,7 @@ internal static class ExactUniq
 
         string? currentKey = null;
         var group = new List<int>();
-        foreach (string record in ExternalSort.Sort(Records(), 0, tmpDir))
+        foreach (string record in ExternalSort.Sort(Records(), 0))
         {
             int split = record.LastIndexOf(Sep);
             string key = record[..split];

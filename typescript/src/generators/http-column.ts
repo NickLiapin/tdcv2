@@ -31,6 +31,7 @@ import {
   type OnError,
 } from './http.js';
 import { plainNumber } from '../lib/plain-number.js';
+import { hold } from '../lib/scratch.js';
 
 /** Everything one http generator needs, resolved once per run. */
 export interface HttpColumnSpec {
@@ -96,6 +97,7 @@ export class AnswerFile {
     try {
       rmSync(dir, { recursive: true, force: true });
     } catch {
+      hold(dir);
       process.once('exit', () => {
         closeSync(fd);
         rmSync(dir, { recursive: true, force: true });

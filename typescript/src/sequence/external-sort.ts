@@ -16,9 +16,10 @@
  * Records must not contain the record separator `\n`.
  */
 
-import { closeSync, mkdtempSync, openSync, readSync, rmSync, writeSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { closeSync, openSync, readSync, writeSync } from 'node:fs';
 import { join } from 'node:path';
+
+import { makeScratchDir, removeScratchDir } from '../lib/scratch.js';
 
 const DEFAULT_CHUNK = 1_000_000;
 const WRITE_BATCH = 1 << 20;
@@ -27,8 +28,6 @@ const READ_BUFFER = 1 << 16;
 export interface ExternalSortOptions {
   /** Records held in RAM per run (Phase 1). Smaller → more, smaller runs. */
   readonly chunkSize?: number | undefined;
-  /** Directory for temp run files (default: OS temp). */
-  readonly tmpDir?: string | undefined;
   /** Total order over records. Default: byte-wise (`<`/`>`). */
   readonly compare?: ((a: string, b: string) => number) | undefined;
 }
@@ -245,19 +244,19 @@ export function* externalSort(
 
   const flushChunk = (): void => {
     chunk.sort(compare);
-    dir ??= mkdtempSync(join(options.tmpDir ?? tmpdir(), 'tdc-esort-'));
+    dir ??= makeScratchDir('tdc-esort-');
     const path = join(dir, `run-${String(runs.length)}.txt`);
     writeRun(chunk, path);
     runs.push(path);
     chunk = [];
   };
 
-  for (const r of records) {
-    chunk.push(r);
-    if (chunk.length >= chunkSize) flushChunk();
-  }
-
   try {
+    for (const r of records) {
+      chunk.push(r);
+      if (chunk.length >= chunkSize) flushChunk();
+    }
+
     // Everything fit in one chunk → sort in RAM, never touch disk.
     if (runs.length === 0) {
       chunk.sort(compare);
@@ -268,7 +267,6 @@ export function* externalSort(
 
     yield* mergeRuns(runs, compare);
   } finally {
-    if (dir !== undefined)
-      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    if (dir !== undefined) removeScratchDir(dir);
   }
 }

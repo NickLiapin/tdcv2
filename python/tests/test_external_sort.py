@@ -17,6 +17,8 @@ from __future__ import annotations
 import tempfile
 from pathlib import Path
 
+import pytest
+
 from tdcv2.engine.external_sort import sort
 
 
@@ -67,11 +69,12 @@ def test_a_record_holding_a_newline_would_break_the_merge():
     assert list(sort(iter(records), chunk_size=1)) == ["a", "b"]
 
 
-def test_the_temp_files_are_gone_when_the_scan_ends():
-    with tempfile.TemporaryDirectory() as raw:
-        root = Path(raw)
-        records = [str(i) for i in range(60)]
-        out = list(sort(iter(records), chunk_size=4, tmp_dir=root))
-        assert out == sorted(records)
-        # A long run sorts many times; a leaked run directory each time fills the disk.
-        assert list(root.iterdir()) == []
+def test_the_temp_files_are_gone_when_the_scan_ends(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    records = [str(i) for i in range(60)]
+    out = list(sort(iter(records), chunk_size=4))
+    assert out == sorted(records)
+    # A long run sorts many times; a leaked run directory each time fills the disk.
+    assert list(tmp_path.iterdir()) == []

@@ -22,9 +22,7 @@
  * and falls back to single-threaded generation when it returns a reason.
  */
 
-import { mkdtempSync, rmSync } from 'node:fs';
 import { writeAllSync } from '../output/write-all.js';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Worker } from 'node:worker_threads';
@@ -37,6 +35,7 @@ import {
 } from '../processor/render.js';
 import { listPacks, scanPacks } from '../data-pack/load.js';
 import { rootsOf } from '../lib/pack-roots.js';
+import { makeScratchDir, removeScratchDir } from '../lib/scratch.js';
 import type { UniqArrangement, UniqPlan } from '../sequence/build.js';
 import { parseStrict } from '../parser/index.js';
 
@@ -235,25 +234,8 @@ export async function runParallel(params: ParallelParams): Promise<void> {
   // for a directory, so a run without one leaves nothing in the temp folder,
   // not even an empty directory.
   const needsScratch = envUniqGroupsOf(parseStrict(params.source)).length > 0;
-  const dir = needsScratch ? mkdtempSync(join(tmpdir(), 'tdc-parallel-')) : undefined;
+  const dir = needsScratch ? makeScratchDir('tdc-parallel-') : undefined;
   const scanDir = dir === undefined ? '' : join(dir, 'scan');
-  const removeScratch = (): void => {
-    // retries: workers have exited, but the OS may briefly hold a handle.
-    if (dir !== undefined)
-      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-  };
-  // Ctrl-C or a kill used to leave the piles behind. The handler removes them
-  // and then lets the signal do what it would have done.
-  const onSignal = (signal: NodeJS.Signals): void => {
-    removeScratch();
-    process.removeListener('SIGINT', onSignal);
-    process.removeListener('SIGTERM', onSignal);
-    process.kill(process.pid, signal);
-  };
-  if (dir !== undefined) {
-    process.once('SIGINT', onSignal);
-    process.once('SIGTERM', onSignal);
-  }
 
   try {
     /*
@@ -294,11 +276,7 @@ export async function runParallel(params: ParallelParams): Promise<void> {
     }
     await renderBlocks(params, planned);
   } finally {
-    if (dir !== undefined) {
-      process.removeListener('SIGINT', onSignal);
-      process.removeListener('SIGTERM', onSignal);
-    }
-    removeScratch();
+    if (dir !== undefined) removeScratchDir(dir);
   }
 }
 

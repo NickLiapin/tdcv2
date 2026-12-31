@@ -197,7 +197,7 @@ impl StatusFile {
                     ),
                     None => last,
                 };
-                let tmp = format!("{path}.tmp");
+                let tmp = Self::temporary(&path);
                 if std::fs::write(&tmp, format!("{refreshed}\n")).is_ok() {
                     let _ = std::fs::rename(&tmp, &path);
                 }
@@ -208,8 +208,13 @@ impl StatusFile {
         file
     }
 
+    /// Named by the process: another run writing the same output has a status of its own to rename.
+    fn temporary(path: &str) -> String {
+        format!("{path}.{}.tmp", std::process::id())
+    }
+
     fn write(&self, payload: &str) {
-        let tmp = format!("{}.tmp", self.path);
+        let tmp = Self::temporary(&self.path);
         // A status file nobody can write is not a reason to lose the run it describes.
         if std::fs::write(&tmp, format!("{payload}\n")).is_ok() {
             let _ = std::fs::rename(&tmp, &self.path);

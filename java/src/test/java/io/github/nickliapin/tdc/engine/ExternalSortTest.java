@@ -1,12 +1,16 @@
 package io.github.nickliapin.tdc.engine;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -19,16 +23,30 @@ import org.junit.jupiter.api.io.TempDir;
  * shortcut and the merge would go untested until a real run needed it.
  */
 class ExternalSortTest {
+  /** The folder for temporary files, for the length of a test. */
+  @TempDir Path dir;
+
+  private String systems;
+
+  @BeforeEach
+  void useOwnFolder() {
+    systems = System.setProperty("java.io.tmpdir", dir.toString());
+  }
+
+  @AfterEach
+  void restore() {
+    System.setProperty("java.io.tmpdir", systems);
+  }
 
   @Test
   @DisplayName("many runs merged from disk come out in order")
-  void mergesRunsFromDisk(@TempDir Path dir) {
+  void mergesRunsFromDisk() {
     List<String> input = new ArrayList<>();
     // Deliberately adversarial order: descending, so no run is accidentally already sorted.
     for (int i = 999; i >= 0; i--) {
       input.add(String.format("%04d", i));
     }
-    List<String> out = drain(ExternalSort.sort(input.iterator(), 7, dir));
+    List<String> out = drain(ExternalSort.sort(input.iterator(), 7));
 
     assertEquals(1000, out.size());
     for (int i = 0; i < 1000; i++) {
@@ -39,20 +57,20 @@ class ExternalSortTest {
 
   @Test
   @DisplayName("an input that fits never touches the disk")
-  void staysInMemoryWhenItFits(@TempDir Path dir) {
-    List<String> out = drain(ExternalSort.sort(List.of("c", "a", "b").iterator(), 100, dir));
+  void staysInMemoryWhenItFits() {
+    List<String> out = drain(ExternalSort.sort(List.of("c", "a", "b").iterator(), 100));
     assertEquals(List.of("a", "b", "c"), out);
     assertTrue(isEmptyOrGone(dir), "nothing should have been written for three records");
   }
 
   @Test
   @DisplayName("equal records stay together, which is the whole point of sorting them")
-  void keepsDuplicatesAdjacent(@TempDir Path dir) {
+  void keepsDuplicatesAdjacent() {
     List<String> input = new ArrayList<>();
     for (int i = 0; i < 60; i++) {
       input.add("key-" + (i % 5));
     }
-    List<String> out = drain(ExternalSort.sort(input.iterator(), 4, dir));
+    List<String> out = drain(ExternalSort.sort(input.iterator(), 4));
     assertEquals(60, out.size());
     for (int i = 1; i < out.size(); i++) {
       assertTrue(out.get(i - 1).compareTo(out.get(i)) <= 0, "out of order at " + i);
@@ -63,6 +81,31 @@ class ExternalSortTest {
         assertEquals("key-" + block, out.get(block * 12 + k));
       }
     }
+  }
+
+  @Test
+  @DisplayName("records that stop with an error leave no runs behind")
+  void removesItsRunsWhenTheRecordsFail() {
+    Iterator<String> records =
+        new Iterator<>() {
+          private int next;
+
+          @Override
+          public boolean hasNext() {
+            return true;
+          }
+
+          @Override
+          public String next() {
+            if (next == 10) {
+              assertFalse(isEmptyOrGone(dir), "the first runs should be on disk by now");
+              throw new IllegalStateException("no more");
+            }
+            return String.valueOf(next++);
+          }
+        };
+    assertThrows(IllegalStateException.class, () -> ExternalSort.sort(records, 3));
+    assertTrue(isEmptyOrGone(dir), "the runs of a failed sort should be gone");
   }
 
   private static List<String> drain(Iterator<String> it) {

@@ -31,6 +31,7 @@ from ..errors import Diagnostic, Severity, TdcError, format_diagnostic, format_d
 from ..lib.text import plain_text, read_utf8
 from ..output.atomic import open_atomically
 from ..output.closed_pipe import reader_left
+from ..scratch import removed_when_stopped
 from .args import Options, UsageError, parse
 
 if TYPE_CHECKING:  # `TDC` is imported inside the function it is used in, to keep startup cheap.
@@ -141,7 +142,8 @@ def main(argv: list[str] | None = None) -> int:
         _fail("input file is required", usage=True)
         return 2
 
-    return _generate(options)
+    with removed_when_stopped():
+        return _generate(options)
 
 
 def cli() -> None:
@@ -305,7 +307,8 @@ class _StatusFile:
                     self._write({**self._last, "updatedAt": int(time.time() * 1000)})
 
     def _write(self, payload: dict) -> None:
-        tmp = self._path.with_name(self._path.name + ".tmp")
+        # Named by the process: another run writing the same output has a status of its own.
+        tmp = self._path.with_name(f"{self._path.name}.{os.getpid()}.tmp")
         tmp.write_text(
             json.dumps(payload, separators=(",", ":")) + "\n", encoding="utf-8", newline="\n"
         )

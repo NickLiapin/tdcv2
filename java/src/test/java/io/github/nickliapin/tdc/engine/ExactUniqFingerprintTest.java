@@ -111,7 +111,7 @@ class ExactUniqFingerprintTest {
 
       List<String> text =
           rowsOf(
-              ExactUniq.repair(c.ids(), c.columns(), c.count(), label, null, null, null),
+              ExactUniq.repair(c.ids(), c.columns(), c.count(), label, null, null),
               c.ids(),
               c.count());
       assertEquals(
@@ -121,8 +121,7 @@ class ExactUniqFingerprintTest {
         List<String> printed =
             rowsOf(
                 ExactUniq.repair(
-                    c.ids(), c.columns(), c.count(), label, null, null, null, null, buckets, null,
-                    null),
+                    c.ids(), c.columns(), c.count(), label, null, null, null, buckets, null, null),
                 c.ids(),
                 c.count());
         assertEquals(text, printed, c.name() + ": " + buckets + " piles produced a different table");
@@ -161,7 +160,7 @@ class ExactUniqFingerprintTest {
     AtomicReference<ExactUniq.Arrangement> made = new AtomicReference<>(told);
     Map<String, ExactUniq.Resolver> built =
         ExactUniq.repair(
-            List.of("A", "B"), columns, 900, "\"A × B\"", null, null, null,
+            List.of("A", "B"), columns, 900, "\"A × B\"", null, null,
             new ExactUniq.Plan(told, made::set), buckets, null, new EveryThird(columns));
     return new Repaired(rowsOf(built, List.of("A", "B"), 900), made.get());
   }
@@ -209,7 +208,7 @@ class ExactUniqFingerprintTest {
     List<ExactUniq.Resolver> columns = List.of(column(many(400, "a"), 1), column(many(400, "b"), 1));
     List<String> ids = List.of("A", "B");
     Map<String, ExactUniq.Resolver> built =
-        ExactUniq.repair(ids, columns, 400, "\"A × B\"", null, null, null, null, 8, null, null);
+        ExactUniq.repair(ids, columns, 400, "\"A × B\"", null, null, null, 8, null, null);
     List<String> rows = rowsOf(built, ids, 400);
     assertEquals(400, new LinkedHashSet<>(rows).size());
     // Untouched means untouched: every row still holds what it drew.

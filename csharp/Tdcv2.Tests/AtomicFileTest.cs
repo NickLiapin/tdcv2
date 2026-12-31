@@ -39,6 +39,46 @@ public class AtomicFileTest
     }
 
     [Fact]
+    public void TwoRunsThatWriteOneDestinationHaveAPartialFileEach()
+    {
+        string output = Path.Combine(Scratch(), "out.csv");
+        using (AtomicFile first = AtomicFile.Open(output))
+        {
+            first.Stream.Write(Encoding.UTF8.GetBytes("first, begun\n"));
+            using (AtomicFile second = AtomicFile.Open(output))
+            {
+                Assert.True(File.Exists(AtomicFile.PartialPath(output, 2)));
+                second.Stream.Write(Encoding.UTF8.GetBytes("second\n"));
+                second.Commit();
+            }
+
+            Assert.Equal("second\n", File.ReadAllText(output));
+            first.Stream.Write(Encoding.UTF8.GetBytes("first, finished\n"));
+            first.Commit();
+        }
+
+        Assert.Equal("first, begun\nfirst, finished\n", File.ReadAllText(output));
+        Assert.False(File.Exists(AtomicFile.PartialPath(output)));
+        Assert.False(File.Exists(AtomicFile.PartialPath(output, 2)));
+    }
+
+    [Fact]
+    public void APartialFileAlreadyThereBelongsToAnotherRunAndStays()
+    {
+        string output = Path.Combine(Scratch(), "out.csv");
+        File.WriteAllText(output, "old\n");
+        File.WriteAllText(AtomicFile.PartialPath(output), "another run");
+        using (AtomicFile file = AtomicFile.Open(output))
+        {
+            file.Stream.Write(Encoding.UTF8.GetBytes("new\n"));
+            file.Commit();
+        }
+
+        Assert.Equal("new\n", File.ReadAllText(output));
+        Assert.Equal("another run", File.ReadAllText(AtomicFile.PartialPath(output)));
+    }
+
+    [Fact]
     public void DisposedWithoutACommitLeavesTheDestinationAndNoPartialFile()
     {
         string output = Path.Combine(Scratch(), "out.csv");

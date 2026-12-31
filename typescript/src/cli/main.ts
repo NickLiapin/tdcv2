@@ -31,6 +31,7 @@ import {
 import { formatTdc } from '../formatter/index.js';
 import { writeAtomically } from '../lib/atomic-write.js';
 import { writeAtomicallySync } from '../lib/atomic-write.js';
+import { cleanUpWhenStopped } from '../lib/scratch.js';
 import { plainText, readUtf8 } from '../lib/plain-text.js';
 import { TDC, WRITE_BATCH_BYTES } from '../lib/tdc.js';
 import { parse } from '../parser/index.js';
@@ -341,7 +342,8 @@ function statusFileWriter(path: string): {
   let lastWrite = 0;
   let last: Record<string, unknown> | undefined;
   const write = (payload: Record<string, unknown>): void => {
-    const tmp = `${path}.tmp`;
+    // Named by the process: another run writing the same output has a status of its own to rename.
+    const tmp = `${path}.${String(process.pid)}.tmp`;
     writeFileSync(tmp, `${JSON.stringify(payload)}\n`);
     renameSync(tmp, path);
     lastWrite = Date.now();
@@ -953,6 +955,7 @@ export function isDirectInvocation(
 
 // Run when invoked directly, not when imported.
 if (isDirectInvocation()) {
+  cleanUpWhenStopped();
   main(process.argv.slice(2))
     .then((code) => {
       process.exit(code);

@@ -77,8 +77,7 @@ public final class HttpUniq {
     int repeats = 0;
     String current = null;
     List<Integer> group = new ArrayList<>();
-    Iterator<String> sorted =
-        ExternalSort.sort(records, 0, java.nio.file.Path.of(System.getProperty("java.io.tmpdir")));
+    Iterator<String> sorted = ExternalSort.sort(records, 0);
     while (true) {
       String record = sorted.hasNext() ? sorted.next() : null;
       String key = null;

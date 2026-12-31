@@ -151,7 +151,7 @@ def write_piles(
 
 
 def sort_files(
-    inputs: list[Path], out_path: Path, tmp_root: Path | None = None, batch_size: int = SORT_BATCH
+    inputs: list[Path], out_path: Path, tmp_root: Path, batch_size: int = SORT_BATCH
 ) -> int:
     """Sort any number of fingerprint files into ONE sorted file. Returns the record count.
 

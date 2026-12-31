@@ -141,6 +141,18 @@ of an object`, on the in-memory engine. It prints what the other four print.
 - **A cell of spaces emptied a formula in Java, C# and Rust.** `len()` of two spaces is 2 there too.
 - **Rust read the first of two attributes with one name** where the other four read the last:
   `if="A == x" if="A == y"` wrote another file.
+- **A large `<uniq>` run kept its temporary files beside the config**
+  ([#157](https://github.com/NickLiapin/tdcv2/issues/157)), so a config in a folder that cannot be
+  written to stopped with a system error, and in some languages went to the in-memory engine
+  instead. The files go to the system's temporary folder now; `TMPDIR` (`TEMP` on Windows) names
+  another one, and a folder that cannot be written to is named in the error.
+- **A run that failed or was stopped left its temporary files behind**
+  ([#157](https://github.com/NickLiapin/tdcv2/issues/157)). Ctrl-C, `kill` and a closed terminal
+  remove them now, and the `.partial` file beside the output with them.
+- **Two runs with one `-o` wrote into one `.partial` file**
+  ([#164](https://github.com/NickLiapin/tdcv2/issues/164)), and the output could hold rows of both.
+  Each run has a file of its own now, and the output is the whole file of the run that finished
+  last. With `--progress`, such a pair could also stop on the status file; it no longer does.
 
 ## [0.8.0] — 2026-12-29
 

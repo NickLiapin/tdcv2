@@ -88,14 +88,13 @@ fn cases() -> Vec<(&'static str, i32, Vec<Source<'static>>)> {
 
 #[test]
 fn the_carrier_does_not_change_the_answer() {
-    let tmp = std::env::temp_dir();
     for (name, count, sources) in cases() {
         assert!(
             duplicate_count(&sources, count) > 0,
             "{name}: nothing to repair, so the case proves nothing"
         );
 
-        let text_moves = exact_uniq::repair(&sources, count, "\"A × B\"", &tmp, None, None, None)
+        let text_moves = exact_uniq::repair(&sources, count, "\"A × B\"", None, None, None)
             .expect("the text repair should succeed")
             .moved;
         let text = rows_of(&text_moves, &sources, count);
@@ -111,7 +110,6 @@ fn the_carrier_does_not_change_the_answer() {
                 &sources,
                 count,
                 "\"A × B\"",
-                &tmp,
                 None,
                 None,
                 None,
@@ -160,7 +158,6 @@ impl UniqCells for EveryThird<'_> {
 
 #[test]
 fn rows_drawn_again_and_rows_that_trade_beside_them_are_the_same_table() {
-    let tmp = std::env::temp_dir();
     let sources = vec![column(many(60, "a"), 1), column(many(25, "b"), 7)];
     let cells = EveryThird(&sources);
     let build = |buckets: usize| {
@@ -168,7 +165,6 @@ fn rows_drawn_again_and_rows_that_trade_beside_them_are_the_same_table() {
             &sources,
             900,
             "\"A × B\"",
-            &tmp,
             None,
             None,
             Some(&cells),
@@ -204,11 +200,10 @@ fn rows_drawn_again_and_rows_that_trade_beside_them_are_the_same_table() {
 fn repairs_at_the_same_time_in_one_process_do_not_share_files() {
     let repaired = || {
         let (_, count, sources) = cases().swap_remove(0);
-        let tmp = std::env::temp_dir();
         let label = "\"A × B\"";
         (0..3)
             .map(|_| {
-                exact_uniq::repair_with_buckets(&sources, count, label, &tmp, None, None, None, 8)
+                exact_uniq::repair_with_buckets(&sources, count, label, None, None, None, 8)
                     .map(|settled| rows_of(&settled.moved, &sources, count))
                     .expect("the fingerprint repair should succeed")
             })
@@ -274,12 +269,10 @@ fn a_hash_collision_between_different_tuples_never_becomes_a_duplicate() {
 
 #[test]
 fn a_run_with_nothing_to_repair_passes_through_untouched() {
-    let tmp = std::env::temp_dir();
     let sources: Vec<Source<'static>> = vec![column(many(400, "a"), 1), column(many(400, "b"), 1)];
-    let moves =
-        exact_uniq::repair_with_buckets(&sources, 400, "\"A × B\"", &tmp, None, None, None, 8)
-            .unwrap()
-            .moved;
+    let moves = exact_uniq::repair_with_buckets(&sources, 400, "\"A × B\"", None, None, None, 8)
+        .unwrap()
+        .moved;
     assert!(
         moves.is_empty(),
         "nothing needed repairing, so nothing may move"

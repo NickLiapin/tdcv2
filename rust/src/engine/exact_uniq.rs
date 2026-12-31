@@ -22,13 +22,14 @@
 //! rather than shipping data that is nearly unique.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::uniq_pool::{arrange_across_blocks, arrange_each_block, PoolRows};
 use super::{external_sort, fingerprint};
 use crate::distribution::deck::{self, Deck};
 use crate::engine::{invalid, EngineError, EngineResult};
+use crate::scratch::ScratchDir;
 use crate::sequence::uniq;
 use crate::sequence::uniq_blocks::RowKey;
 use crate::sequence::uniq_redraw::{redraw_repeats, redrawn_cell_at, Redraws, UniqCells};
@@ -202,7 +203,6 @@ pub fn arrange(
     count: i32,
     seed: &str,
     label: &str,
-    tmp_dir: &Path,
     on_progress: crate::engine::Watch<'_>,
 ) -> EngineResult<Vec<(String, Resolver)>> {
     // Whole-run, as every column of a uniq is dealt (see `deck_for_whole_run`): each share
@@ -251,7 +251,7 @@ pub fn arrange(
             .iter()
             .map(|r| Box::new(move |row: i32| r.value_at(row)) as Source<'_>)
             .collect();
-        repair(&sources, count, label, tmp_dir, None, on_progress, None)?.moved
+        repair(&sources, count, label, None, on_progress, None)?.moved
     };
     for (row, values) in &overrides {
         for (j, resolver) in resolvers.iter_mut().enumerate() {
@@ -278,21 +278,11 @@ pub fn repair(
     sources: &[Source<'_>],
     count: i32,
     label: &str,
-    tmp_dir: &Path,
     blocks: Option<&Blocks<'_>>,
     on_progress: crate::engine::Watch<'_>,
     cells: Option<&dyn UniqCells>,
 ) -> EngineResult<Arrangement> {
-    repair_with_buckets(
-        sources,
-        count,
-        label,
-        tmp_dir,
-        blocks,
-        on_progress,
-        cells,
-        0,
-    )
+    repair_with_buckets(sources, count, label, blocks, on_progress, cells, 0)
 }
 
 /// The same, with the pile count named instead of worked out from `count`.
@@ -307,7 +297,6 @@ pub fn repair_with_buckets(
     sources: &[Source<'_>],
     count: i32,
     label: &str,
-    tmp_dir: &Path,
     blocks: Option<&Blocks<'_>>,
     on_progress: crate::engine::Watch<'_>,
     cells: Option<&dyn UniqCells>,
@@ -323,7 +312,6 @@ pub fn repair_with_buckets(
     let scan = fingerprint_scan(
         sources,
         count,
-        tmp_dir,
         on_progress,
         &mut report,
         fingerprint_buckets,
@@ -335,7 +323,7 @@ pub fn repair_with_buckets(
         Some(found) => repeated.extend(found.excess.iter().map(|row| *row as usize)),
         None => {
             // Keep the first row of every colliding group; the rest have to move.
-            for group in duplicate_groups(sources, count, tmp_dir)? {
+            for group in duplicate_groups(sources, count)? {
                 repeated.extend(group.into_iter().skip(1).map(|row| row as usize));
             }
         }
@@ -620,7 +608,8 @@ fn taken_outside(
 /// What the fingerprint hunt produced: the sorted piles, their home, the rows.
 struct FingerprintScan {
     sorted_paths: Vec<PathBuf>,
-    directory: PathBuf,
+    /// The piles are the ledger the arrangement asks, so they go when it is done, however it ended.
+    _home: ScratchDir,
     excess: Vec<i32>,
     /// True when the verify stopped at the cap, so `excess` is a floor.
     partial: bool,
@@ -630,14 +619,7 @@ impl FingerprintScan {
     /// The records of the run but for the rows `moving`.
     fn ledger(&self, moving: HashSet<usize>) -> EngineResult<fingerprint::Ledger> {
         fingerprint::Ledger::open(&self.sorted_paths, moving)
-            .map_err(|e| EngineError::Unsupported(format!("uniq fingerprint ledger: {e}")))
-    }
-}
-
-/// The piles are the ledger the arrangement asks, so they go when it is done, however it ended.
-impl Drop for FingerprintScan {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.directory);
+            .map_err(|e| EngineError::Invalid(format!("uniq fingerprint ledger: {e}")))
     }
 }
 
@@ -651,7 +633,6 @@ impl Drop for FingerprintScan {
 fn fingerprint_scan(
     sources: &[Source<'_>],
     count: i32,
-    tmp_dir: &Path,
     on_progress: crate::engine::Watch<'_>,
     report: &mut RepairReport<'_>,
     buckets_named: usize,
@@ -671,8 +652,8 @@ fn fingerprint_scan(
         return Ok(None);
     }
 
-    let directory = fingerprint::new_dir(tmp_dir, "tdc-fp")
-        .map_err(|e| EngineError::Unsupported(format!("uniq fingerprint dir: {e}")))?;
+    let home = ScratchDir::new("tdc-fp")?;
+    let directory = home.path();
 
     let join = JOIN.to_string();
     let functions: Vec<Box<dyn Fn(usize) -> String + '_>> = sources
@@ -686,13 +667,13 @@ fn fingerprint_scan(
         &functions,
         0,
         count as usize,
-        &directory,
+        directory,
         "raw",
         buckets,
         &join,
         on_progress,
     )
-    .map_err(|e| EngineError::Unsupported(format!("uniq fingerprint scan: {e}")))?;
+    .map_err(|e| EngineError::Invalid(format!("uniq fingerprint scan: {e}")))?;
 
     let mut sorted_paths = Vec::with_capacity(buckets);
     let mut candidates: Vec<Vec<usize>> = Vec::new();
@@ -701,12 +682,12 @@ fn fingerprint_scan(
             report("uniq-sort", b, buckets);
         }
         let out = directory.join(format!("sorted-{b}"));
-        fingerprint::sort_files(std::slice::from_ref(raw), &out, &directory)
-            .map_err(|e| EngineError::Unsupported(format!("uniq fingerprint sort: {e}")))?;
+        fingerprint::sort_files(std::slice::from_ref(raw), &out, directory)
+            .map_err(|e| EngineError::Invalid(format!("uniq fingerprint sort: {e}")))?;
         let _ = std::fs::remove_file(raw);
         candidates.extend(
             fingerprint::candidate_groups(&out)
-                .map_err(|e| EngineError::Unsupported(format!("uniq candidates: {e}")))?,
+                .map_err(|e| EngineError::Invalid(format!("uniq candidates: {e}")))?,
         );
         sorted_paths.push(out);
     }
@@ -715,7 +696,7 @@ fn fingerprint_scan(
     let partial = excess.len() > stop_after;
     Ok(Some(FingerprintScan {
         sorted_paths,
-        directory,
+        _home: home,
         excess,
         partial,
     }))
@@ -823,11 +804,7 @@ fn verify(
     excess
 }
 
-fn duplicate_groups(
-    sources: &[Source<'_>],
-    count: i32,
-    tmp_dir: &Path,
-) -> EngineResult<Vec<Vec<i32>>> {
+fn duplicate_groups(sources: &[Source<'_>], count: i32) -> EngineResult<Vec<Vec<i32>>> {
     let records = (0..count).map(|i| {
         let mut key = key_at(sources, i);
         key.push(SEP);
@@ -835,7 +812,7 @@ fn duplicate_groups(
         key
     });
 
-    let mut sorted = external_sort::sort(records, 0, tmp_dir)?;
+    let mut sorted = external_sort::sort(records, 0)?;
     let mut groups: Vec<Vec<i32>> = Vec::new();
     let mut current: Option<String> = None;
     let mut group: Vec<i32> = Vec::new();

@@ -2315,7 +2315,6 @@ class StreamEngine:
             resolvers,
             self.count,
             f'"{label}"',
-            self.base_dir,
             block_of,
             self.on_progress,
             exact_uniq.Plan(preset, computed),
@@ -2394,7 +2393,7 @@ class StreamEngine:
             fields.append(Field(f"{spec.name}.{f.name}", values, weights))
 
         for name, resolver in arrange(
-            fields, self.count, self.seed, f'"{spec.name}"', self.base_dir, self.on_progress
+            fields, self.count, self.seed, f'"{spec.name}"', self.on_progress
         ).items():
             self.columns[name] = resolver
         # Constants and literals beside the fields say the same on every row, whatever moved.

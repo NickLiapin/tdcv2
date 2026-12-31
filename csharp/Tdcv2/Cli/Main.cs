@@ -347,7 +347,8 @@ See https://github.com/NickLiapin/tdcv2 for the DSL reference.
 
         private void Write(string payload)
         {
-            string tmp = _path + ".tmp";
+            // Named by the process: another run writing the same output has a status of its own to rename.
+            string tmp = $"{_path}.{Environment.ProcessId}.tmp";
             try
             {
                 File.WriteAllText(tmp, payload + "\n");

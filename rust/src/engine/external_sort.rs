@@ -18,6 +18,7 @@ use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::{Path, PathBuf};
 
 use crate::engine::{invalid, EngineResult};
+use crate::scratch::ScratchDir;
 
 /// Records held in memory per run. Roughly a hundred megabytes of short keys.
 pub const DEFAULT_CHUNK: usize = 1_000_000;
@@ -30,11 +31,7 @@ pub const DEFAULT_CHUNK: usize = 1_000_000;
 ///
 /// The result is handed back as a `Sorted`, which either owns the whole thing
 /// (it fit) or reads it back from disk one record at a time (it did not).
-pub fn sort(
-    records: impl Iterator<Item = String>,
-    chunk_size: usize,
-    tmp_dir: &Path,
-) -> EngineResult<Sorted> {
+pub fn sort(records: impl Iterator<Item = String>, chunk_size: usize) -> EngineResult<Sorted> {
     let limit = if chunk_size == 0 {
         DEFAULT_CHUNK
     } else {
@@ -43,20 +40,16 @@ pub fn sort(
 
     let mut runs: Vec<PathBuf> = Vec::new();
     let mut chunk: Vec<String> = Vec::new();
-    let mut dir: Option<PathBuf> = None;
+    let mut dir: Option<ScratchDir> = None;
 
     for record in records {
         chunk.push(record);
         if chunk.len() >= limit {
             let target = match &dir {
-                Some(dir) => dir.clone(),
-                None => {
-                    let made = make_dir(tmp_dir, runs.len())?;
-                    dir = Some(made.clone());
-                    made
-                }
+                Some(dir) => dir,
+                None => dir.insert(ScratchDir::new("tdc-esort")?),
             };
-            runs.push(write_run(&mut chunk, &target, runs.len())?);
+            runs.push(write_run(&mut chunk, target.path(), runs.len())?);
             chunk = Vec::new();
         }
     }
@@ -73,7 +66,7 @@ pub fn sort(
 
     let dir = dir.expect("a run was written, so the directory exists");
     if !chunk.is_empty() {
-        runs.push(write_run(&mut chunk, &dir, runs.len())?);
+        runs.push(write_run(&mut chunk, dir.path(), runs.len())?);
     }
     Sorted::merging(runs, dir)
 }
@@ -91,12 +84,14 @@ pub enum Sorted {
         /// The smallest unread line of each run, or `None` when that run is
         /// spent.
         heads: Vec<Option<String>>,
-        dir: PathBuf,
+        /// Dropped as soon as the scan ends rather than left for a caller to remove, and by a run
+        /// abandoned part-way as well.
+        dir: ScratchDir,
     },
 }
 
 impl Sorted {
-    fn merging(runs: Vec<PathBuf>, dir: PathBuf) -> EngineResult<Sorted> {
+    fn merging(runs: Vec<PathBuf>, dir: ScratchDir) -> EngineResult<Sorted> {
         let mut readers = Vec::with_capacity(runs.len());
         let mut heads = Vec::with_capacity(runs.len());
         for path in &runs {
@@ -155,17 +150,6 @@ impl Sorted {
     }
 }
 
-impl Drop for Sorted {
-    fn drop(&mut self) {
-        // Dropped as soon as the scan ends rather than left for a caller to
-        // remember. A run abandoned part-way still cleans up.
-        if let Sorted::Merging { readers, dir, .. } = self {
-            readers.clear();
-            let _ = std::fs::remove_dir_all(dir);
-        }
-    }
-}
-
 fn read_line(reader: &mut BufReader<std::fs::File>) -> EngineResult<Option<String>> {
     let mut line = String::new();
     match reader.read_line(&mut line) {
@@ -177,26 +161,6 @@ fn read_line(reader: &mut BufReader<std::fs::File>) -> EngineResult<Option<Strin
             Ok(Some(line))
         }
         Err(e) => invalid(&format!("external sort: cannot read a run ({e})")),
-    }
-}
-
-fn make_dir(tmp_dir: &Path, salt: usize) -> EngineResult<PathBuf> {
-    // Named from the process and a counter rather than at random: the crate has
-    // no random source outside a seeded run, and two sorts in one process must
-    // not share a folder.
-    let dir = tmp_dir.join(format!(
-        "tdc-esort-{}-{}-{salt}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos())
-    ));
-    match std::fs::create_dir_all(&dir) {
-        Ok(()) => Ok(dir),
-        Err(e) => invalid(&format!(
-            "external sort: cannot create \"{}\" ({e})",
-            dir.display()
-        )),
     }
 }
 

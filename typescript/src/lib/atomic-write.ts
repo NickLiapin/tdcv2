@@ -2,8 +2,10 @@
  * Writing a run's output so a failed run leaves the destination as it found it.
  *
  * The output is written to `<path>.partial` beside the destination and renamed
- * over it only once the run has finished; a run that fails removes the partial
- * file and never touches the destination. The rename is within one directory,
+ * over it only once the run has finished; a run that fails, or is stopped,
+ * removes the partial file and never touches the destination. Two runs that
+ * write one destination at once have a partial file each — the second takes
+ * `<path>.2.partial` — so neither can put its rows into the other's. The rename is within one directory,
  * so within one filesystem, and therefore atomic: a reader sees the old file or
  * the new one, never half of either.
  *
@@ -32,9 +34,11 @@ import {
   statSync,
 } from 'node:fs';
 
-/** The partial file beside a destination. */
-export function partialPath(path: string): string {
-  return `${path}.partial`;
+import { hold, release } from './scratch.js';
+
+/** The partial file beside a destination: the `n`th, when earlier ones belong to other runs. */
+export function partialPath(path: string, n = 1): string {
+  return n === 1 ? `${path}.partial` : `${path}.${String(n)}.partial`;
 }
 
 /**
@@ -47,16 +51,50 @@ function destinationOf(path: string): { readonly target: string; readonly replac
   return { target, replaceable: statSync(target).isFile() };
 }
 
-/** The partial file opened for writing, or `undefined` when none can be made beside `target`. */
-function openPartial(target: string): number | undefined {
-  let fd: number;
-  try {
-    fd = openSync(partialPath(target), 'w');
-  } catch {
-    return undefined;
+interface Partial {
+  readonly path: string;
+  readonly fd: number;
+}
+
+/** A partial file of this run's own, or `undefined` when none can be made beside `target`. */
+function openPartial(target: string): Partial | undefined {
+  for (let n = 1; ; n++) {
+    const path = partialPath(target, n);
+    let fd: number;
+    try {
+      // Made here or not at all: a file already there is another run's.
+      fd = openSync(path, 'wx');
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'EEXIST') continue;
+      return undefined;
+    }
+    hold(path);
+    keepPermissions(target, fd);
+    return { path, fd };
   }
-  keepPermissions(target, fd);
-  return fd;
+}
+
+/** The run failed: its partial file goes. */
+function discard({ path, fd }: Partial): void {
+  try {
+    closeSync(fd);
+  } catch {
+    // Closing it was what failed.
+  }
+  rmSync(path, { force: true });
+  release(path);
+}
+
+/** The finished output takes the destination's place. */
+function commit({ path }: Partial, target: string): void {
+  // First, or the name would be free for another run while this one still meant to remove it.
+  release(path);
+  try {
+    renameSync(path, target);
+  } catch (err) {
+    rmSync(path, { force: true });
+    throw err;
+  }
 }
 
 /** A file written again stays as closed, or as open, as it was. Windows keeps none here. */
@@ -83,17 +121,14 @@ export function writeAtomicallySync(path: string, produce: (fd: number) => void)
     }
     return;
   }
-  const temp = partialPath(target);
-  const fd = partial;
   try {
-    produce(fd);
-    closeSync(fd);
+    produce(partial.fd);
+    closeSync(partial.fd);
   } catch (err) {
-    closeSync(fd);
-    rmSync(temp, { force: true });
+    discard(partial);
     throw err;
   }
-  renameSync(temp, target);
+  commit(partial, target);
 }
 
 /** The same, for a producer that awaits. */
@@ -113,15 +148,12 @@ export async function writeAtomically(
     }
     return;
   }
-  const temp = partialPath(target);
-  const fd = partial;
   try {
-    await produce(fd);
-    closeSync(fd);
+    await produce(partial.fd);
+    closeSync(partial.fd);
   } catch (err) {
-    closeSync(fd);
-    rmSync(temp, { force: true });
+    discard(partial);
     throw err;
   }
-  renameSync(temp, target);
+  commit(partial, target);
 }

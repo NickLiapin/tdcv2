@@ -365,6 +365,9 @@ impl AnswerFile {
                 .truncate(true)
                 .open(&path)
                 .map_err(|e| EngineError::Invalid(format!("cannot keep http answers: {e}")))?;
+            // Gone from the folder at once where the system allows an open file to be removed, so a
+            // run stopped from outside leaves nothing; where it does not, when this is dropped.
+            let _ = std::fs::remove_file(&path);
             self.file = Some((file, path));
         }
         let Some((file, _)) = self.file.as_mut() else {
