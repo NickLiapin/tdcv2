@@ -235,6 +235,14 @@ public abstract record Expr
     /// </remarks>
     private static List<Expr> ReadAll(string source)
     {
+        // A separator before the first expression has nothing to separate.
+        string body = Whitespace.Trim(source);
+        if (body.StartsWith(',') || body.StartsWith(';'))
+        {
+            throw new ArgumentException(
+                $"Unexpected \"{body[0]}\" at character {source.IndexOf(body[0])}");
+        }
+
         var parser = new Parser(source);
         var found = new List<Expr>();
         while (true)

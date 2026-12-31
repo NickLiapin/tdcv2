@@ -37,16 +37,15 @@ public static class DistParams
 
     /// <summary>Digits, a point, a sign, an exponent — anything a plain number can be.</summary>
     public static bool IsPlainNumber(string text) =>
-        double.TryParse(
-            text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double v)
-        && !double.IsNaN(v) && !double.IsInfinity(v);
+        double.IsFinite(Numbers.Plain(text));
 
     /// <summary>The parameters this generator wrote as an expression rather than a number.</summary>
     public static IReadOnlyList<string> ExpressionParams(IReadOnlyDictionary<string, string> attrs)
         => Params
             .Where(name => attrs.TryGetValue(name, out string? raw)
                 && raw.Trim().Length > 0
-                && !IsPlainNumber(raw))
+                // `1e400` is a number too, one the distribution refuses for its size.
+                && double.IsNaN(Numbers.Plain(raw)))
             .ToArray();
 
     /// <summary>How many uniforms a row of this distribution spends, known from the NAME alone.</summary>

@@ -21,6 +21,12 @@ public final class DateStep {
 
   private static final long MS_PER_SECOND = 1000L;
 
+  /**
+   * The longest step, in milliseconds or months: 285 thousand years. Past the whole numbers a
+   * double holds the five implementations would each walk it their own way.
+   */
+  private static final long MAX_SAFE = 9_007_199_254_740_991L;
+
   /** How far one row advances: milliseconds, or months. Exactly one is non-zero. */
   public record Spec(long ms, long months) {}
 
@@ -101,7 +107,7 @@ public final class DateStep {
       } catch (NumberFormatException e) {
         return new Result(null, Reason.SYNTAX);
       }
-      return days >= 1
+      return days >= 1 && days <= MAX_SAFE / Calendar.MS_PER_DAY
           ? new Result(new Spec(days * Calendar.MS_PER_DAY, 0), null)
           : new Result(null, Reason.SYNTAX);
     }
@@ -136,11 +142,18 @@ public final class DateStep {
 
       long fixed = fixedUnitMs(unit);
       long calendar = calendarUnitMonths(unit);
+      if (fixed < 0 && calendar < 0) {
+        return new Result(null, Reason.SYNTAX);
+      }
+      if (count > MAX_SAFE / Math.max(fixed, calendar)) {
+        return new Result(null, Reason.SYNTAX);
+      }
       if (fixed >= 0) {
         ms += count * fixed;
-      } else if (calendar >= 0) {
-        months += count * calendar;
       } else {
+        months += count * calendar;
+      }
+      if (ms + months > MAX_SAFE) {
         return new Result(null, Reason.SYNTAX);
       }
     }
@@ -164,7 +177,12 @@ public final class DateStep {
    */
   public static PlainDateTime addStep(PlainDateTime start, Spec step, long n) {
     if (step.months() == 0) {
-      return Calendar.fromEpochMillis(Calendar.toEpochMillis(start) + n * step.ms());
+      // A distance read from a column can be past what a long holds, and a wrapped sum lands on an
+      // ordinary-looking date. Held far outside the calendar instead, where the caller refuses it.
+      long far = Long.MAX_VALUE / 4;
+      long most = step.ms() == 0 ? far : far / step.ms();
+      long moved = n > most ? far : n < -most ? -far : n * step.ms();
+      return Calendar.fromEpochMillis(Calendar.toEpochMillis(start) + moved);
     }
     long months = (long) start.year() * 12 + (start.month() - 1) + n * step.months();
     // Kept past the end of the calendar, where the caller looks for it, and not wrapped back in.
@@ -378,6 +396,9 @@ public final class DateStep {
     if (fixed < 0 && calendar < 0) {
       return new OffsetResult(null, OffsetReason.SYNTAX);
     }
+    if (Math.max(Math.abs(lo), Math.abs(hi)) > MAX_SAFE / Math.max(fixed, calendar)) {
+      return new OffsetResult(null, OffsetReason.SYNTAX);
+    }
 
     Spec unit = fixed >= 0 ? new Spec(fixed, 0) : new Spec(0, calendar);
     return new OffsetResult(new OffsetSpec(lo, hi, unit), null);
@@ -396,7 +417,8 @@ public final class DateStep {
       }
     }
     try {
-      return Long.valueOf(text);
+      long value = Long.parseLong(text);
+      return value < -MAX_SAFE || value > MAX_SAFE ? null : (Long) value;
     } catch (NumberFormatException e) {
       return null;
     }

@@ -38,10 +38,12 @@ import java.util.regex.Pattern;
  */
 public final class NumberGen {
 
-  private static final Pattern RANGE = Pattern.compile("^\\s*(-?\\d+)\\s*\\.\\.\\s*(-?\\d+)\\s*$");
+  private static final Pattern RANGE =
+      Pattern.compile("^S*(-?\\d+)S*\\.\\.S*(-?\\d+)S*$".replace("S", Whitespace.CLASS));
   private static final Pattern SINGLE = Pattern.compile("^-?\\d+$");
   private static final Pattern INT = Pattern.compile("^-?\\d+$");
-  private static final Pattern LENGTH_RANGE = Pattern.compile("^(\\d+)\\s*-\\s*(\\d+)$");
+  private static final Pattern LENGTH_RANGE = 
+      Pattern.compile("^(\\d+)S*-S*(\\d+)$".replace("S", Whitespace.CLASS));
 
   /**
    * An inclusive integer range; {@code width} is how many DIGITS its bounds were written with when

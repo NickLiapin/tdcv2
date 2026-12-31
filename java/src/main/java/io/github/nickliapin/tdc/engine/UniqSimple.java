@@ -34,7 +34,8 @@ import java.util.regex.Pattern;
  */
 public final class UniqSimple {
 
-  private static final Pattern INT_RANGE = Pattern.compile("^\\s*(-?\\d+)\\s*\\.\\.\\s*(-?\\d+)\\s*$");
+  private static final Pattern INT_RANGE =
+      Pattern.compile("^S*(-?\\d+)S*\\.\\.S*(-?\\d+)S*$".replace("S", Whitespace.CLASS));
 
   private UniqSimple() {}
 

@@ -179,9 +179,9 @@ export function parseStep(raw: string | undefined): StepResult {
   const value = (raw ?? '').trim().toLowerCase();
   if (value === '') return { ok: true, step: DEFAULT_STEP };
   if (/^\d+$/.test(value)) {
-    const days = Number(value);
-    return days >= 1
-      ? { ok: true, step: { ms: days * MS_PER_DAY, months: 0 } }
+    const ms = Number(value) * MS_PER_DAY;
+    return ms >= 1 && Number.isSafeInteger(ms)
+      ? { ok: true, step: { ms, months: 0 } }
       : { ok: false, reason: 'syntax' };
   }
   if (!/^(?:\d+(?:mo|[smhdwy]))+$/.test(value)) return { ok: false, reason: 'syntax' };
@@ -197,6 +197,9 @@ export function parseStep(raw: string | undefined): StepResult {
     const fixed = FIXED_UNIT_MS[name];
     if (fixed === undefined) months += n * (CALENDAR_UNIT_MONTHS[name] ?? 0);
     else ms += n * fixed;
+    // Past the whole numbers a double holds — 285 thousand years — the five would each walk it
+    // their own way.
+    if (!Number.isSafeInteger(ms + months)) return { ok: false, reason: 'syntax' };
   }
   if (ms > 0 && months > 0) return { ok: false, reason: 'mixed' };
   if (ms === 0 && months === 0) return { ok: false, reason: 'syntax' };
@@ -350,6 +353,10 @@ export function parseOffset(raw: string | undefined): OffsetResult {
 
   const unit = offsetUnit(unitName ?? 'd');
   if (!unit) return { ok: false, reason: 'syntax' };
+  // One of the two is zero, so this is the length of one step.
+  const length = unit.ms + unit.months;
+  if (!Number.isSafeInteger(lo * length) || !Number.isSafeInteger(hi * length))
+    return { ok: false, reason: 'syntax' };
   return { ok: true, offset: { lo, hi, unit } };
 }
 

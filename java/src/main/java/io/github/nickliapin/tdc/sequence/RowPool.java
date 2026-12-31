@@ -40,7 +40,7 @@ public final class RowPool {
   private static final Pattern RANGE = Pattern.compile("([0-9]+)\\.\\.([0-9]+)");
   private static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
   private static final Pattern NUMBER_RANGE =
-      Pattern.compile("\\s*[0-9]+\\s*\\.\\.\\s*([0-9]+)\\s*");
+      Pattern.compile("S*[0-9]+S*\\.\\.S*([0-9]+)S*".replace("S", Whitespace.CLASS));
 
   private RowPool() {}
 

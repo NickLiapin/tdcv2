@@ -104,7 +104,7 @@ final class Checks {
   static boolean isValidLength(String raw) {
     for (String part : raw.split(",", -1)) {
       String p = Whitespace.trim(part);
-      if (!p.matches("^\\d+$") && !p.matches("^\\d+\\s*-\\s*\\d+$")) {
+      if (!p.matches("^\\d+$") && !p.matches("^\\d+S*-S*\\d+$".replace("S", Whitespace.CLASS))) {
         return false;
       }
       int least = 1;

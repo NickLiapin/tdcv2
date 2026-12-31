@@ -6260,6 +6260,20 @@
       }
     ],
     "date-offset.json/plus-reads-a-column-of-whole-numbers": [],
+    "date-offset.json/an-offset-past-any-calendar": [
+      {
+        "code": "TDC264",
+        "message": "plus=\"11111111111111111111d\" is not an offset",
+        "hint": "One of: 7d, 3..10d, 1..3mo, -5..-1d, or a column holding the number: Dur m — units s, m, h, d, w, mo, y. A bare number, or a bare column name, means days."
+      }
+    ],
+    "date-offset.json/an-offset-of-more-milliseconds-than-count": [
+      {
+        "code": "TDC264",
+        "message": "plus=\"-104249992..1d\" is not an offset",
+        "hint": "One of: 7d, 3..10d, 1..3mo, -5..-1d, or a column holding the number: Dur m — units s, m, h, d, w, mo, y. A bare number, or a bare column name, means days."
+      }
+    ],
     "dates-drawings-distributions.json/weekdays-beside-an-offset": [
       {
         "code": "TDC264",
@@ -6777,6 +6791,20 @@
         "code": "TDC153",
         "message": "unknown date locale \"\"",
         "hint": "Built-in date locales: ar, cs, de, el, en, es, … (19 more) — and any locale whose data pack ships a DATE_LOCALE.json is known once its packs are installed."
+      }
+    ],
+    "dates.json/a-step-past-any-calendar": [
+      {
+        "code": "TDC247",
+        "message": "step=\"11111111111111111111d\" is not a step this engine can walk",
+        "hint": "Write 15m, 1h30m, 2d, 3mo, 1y — units s, m, h, d, w, mo, y. A bare number means days, so step=\"2\" is every other day."
+      }
+    ],
+    "dates.json/a-step-of-more-milliseconds-than-count": [
+      {
+        "code": "TDC247",
+        "message": "step=\"104249992d\" is not a step this engine can walk",
+        "hint": "Write 15m, 1h30m, 2d, 3mo, 1y — units s, m, h, d, w, mo, y. A bare number means days, so step=\"2\" is every other day."
       }
     ],
     "derived-columns.json/a-formula-that-names-a-column-that-is-not-there": [
@@ -7749,6 +7777,20 @@
         "code": "TDC081",
         "message": "invalid number range \"1..99999999999999999999\"",
         "hint": "Expected \"bit\", a single number like \"50\", a list like \"10,20,35\", a range \"MIN..MAX\", or a mix of those: \"0,10..20,99\"."
+      }
+    ],
+    "expr.json/a-comma-before-the-condition": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \", V > 3\": Unexpected \",\" at character 0",
+        "hint": "See the operator table: https://nickliapin.github.io/tdcv2/docs/core-concepts/output-formatting"
+      }
+    ],
+    "expr.json/a-semicolon-before-the-condition": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \" ; V > 3\": Unexpected \";\" at character 1",
+        "hint": "See the operator table: https://nickliapin.github.io/tdcv2/docs/core-concepts/output-formatting"
       }
     ],
     "expressions.json/each-names-nothing": [
@@ -33899,6 +33941,48 @@
         "code": "TDC130",
         "message": "invalid advanced_regex generator pattern: advanced_regex: weighted choice percentages sum to 60.599999999999994, expected 100 at offset 25",
         "hint": "Use finite advanced regex. Weighted choice syntax is (?%{70:A;30:B}); branch percentages must sum to 100."
+      }
+    ],
+    "numbers.json/a-length-no-text-can-have": [
+      {
+        "code": "TDC083",
+        "message": "invalid length \"2147483648\" — expected a positive integer, range, or comma-separated length groups",
+        "hint": "Examples: length=\"10\", length=\"2-10\", length=\"2,10-12\"."
+      }
+    ],
+    "numbers.json/a-length-range-that-ends-past-any-text": [
+      {
+        "code": "TDC083",
+        "message": "invalid length \"1-2147483648\" — expected a positive integer, range, or comma-separated length groups",
+        "hint": "Examples: length=\"10\", length=\"2-10\", length=\"2,10-12\"."
+      }
+    ],
+    "numbers.json/a-bound-past-the-largest-number": [
+      {
+        "code": "TDC089",
+        "message": "distribution: \"min\" must be a number (got \"1e400\")",
+        "hint": "normal takes mean and sd. Optional: decimals, min, max."
+      }
+    ],
+    "numbers.json/a-mean-past-the-largest-number": [
+      {
+        "code": "TDC089",
+        "message": "distribution \"normal\": \"mean\" is required and must be a number",
+        "hint": "normal takes mean and sd. Optional: decimals, min, max."
+      }
+    ],
+    "numbers.json/an-endless-timeout": [
+      {
+        "code": "TDC069",
+        "message": "invalid timeout \"Infinity\" — expected a positive number of seconds",
+        "hint": "timeout=\"30\" waits thirty seconds for one answer. Omit it for the default of 30."
+      }
+    ],
+    "numbers.json/a-timeout-past-the-largest-number": [
+      {
+        "code": "TDC069",
+        "message": "invalid timeout \"1e400\" — expected a positive number of seconds",
+        "hint": "timeout=\"30\" waits thirty seconds for one answer. Omit it for the default of 30."
       }
     ],
     "pack-params.json/declared-parameter-is-accepted": [],

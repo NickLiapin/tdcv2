@@ -58,7 +58,8 @@ public final class ColumnType {
   /** The widest decimal an int64 can hold; 10^19 overflows a signed 64-bit integer. */
   private static final int MAX_DECIMAL_PRECISION = 18;
 
-  private static final Pattern HEAD = Pattern.compile("^([a-zA-Z0-9_]+)\\s*(?:\\(([^)]*)\\))?$");
+  private static final Pattern HEAD = 
+      Pattern.compile("^([a-zA-Z0-9_]+)S*(?:\\(([^)]*)\\))?$".replace("S", Whitespace.CLASS));
 
   private final Kind kind;
   private final boolean nullable;

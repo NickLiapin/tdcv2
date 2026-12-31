@@ -72,6 +72,10 @@ fn calendar_unit_months(unit: &str) -> Option<i64> {
     }
 }
 
+/// The longest step, in milliseconds or months: 285 thousand years. Past the whole numbers a
+/// double holds the five implementations would each walk it their own way.
+const MAX_SAFE: i64 = 9_007_199_254_740_991;
+
 /// `step="15m"`, `step="1h30m"`, `step="3mo"`, `step="2"` — how far a row moves.
 ///
 /// A bare number means DAYS, the default unit, so `step="2"` is every other day.
@@ -84,9 +88,9 @@ pub fn parse_step(raw: Option<&str>) -> Result<StepSpec, StepError> {
     }
     if value.chars().all(|c| c.is_ascii_digit()) {
         let days: i64 = value.parse().map_err(|_| StepError::Syntax)?;
-        return if days >= 1 {
+        return if (1..=MAX_SAFE / MS_PER_DAY).contains(&days) {
             Ok(StepSpec {
-                ms: days.saturating_mul(MS_PER_DAY),
+                ms: days * MS_PER_DAY,
                 months: 0,
             })
         } else {
@@ -131,6 +135,9 @@ pub fn parse_step(raw: Option<&str>) -> Result<StepSpec, StepError> {
         } else if let Some(per) = calendar_unit_months(unit) {
             months = months.saturating_add(count.saturating_mul(per));
         } else {
+            return Err(StepError::Syntax);
+        }
+        if ms.saturating_add(months) > MAX_SAFE {
             return Err(StepError::Syntax);
         }
     }
@@ -319,6 +326,10 @@ pub fn parse_offset(raw: Option<&str>) -> Result<OffsetSpec, OffsetError> {
             None => return Err(OffsetError::Syntax),
         },
     };
+    // One of the two is zero, so their sum is the length of one step.
+    if lo.abs().max(hi.abs()) > MAX_SAFE / (unit.ms + unit.months) {
+        return Err(OffsetError::Syntax);
+    }
     Ok(OffsetSpec { lo, hi, unit })
 }
 
@@ -328,7 +339,10 @@ fn parse_bound(text: &str) -> Result<i64, OffsetError> {
     if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
         return Err(OffsetError::Syntax);
     }
-    text.parse::<i64>().map_err(|_| OffsetError::Syntax)
+    match text.parse::<i64>() {
+        Ok(n) if n.unsigned_abs() <= MAX_SAFE as u64 => Ok(n),
+        _ => Err(OffsetError::Syntax),
+    }
 }
 
 /// `plus="Dur m"`: the distance read from a column, row by row, in one unit.

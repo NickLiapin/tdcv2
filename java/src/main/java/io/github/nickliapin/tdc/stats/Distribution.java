@@ -333,12 +333,12 @@ public final class Distribution {
     if (raw == null || Whitespace.trim(raw).isEmpty()) {
       return null;
     }
-    try {
-      return Numbers.decimal(raw);
-    } catch (NumberFormatException e) {
+    double n = Numbers.plain(Whitespace.trim(raw));
+    if (!Double.isFinite(n)) {
       throw new IllegalArgumentException(
           "distribution: \"" + label + "\" must be a number (got \"" + raw + "\")");
     }
+    return n;
   }
 
   private static double required(Map<String, String> attrs, String key, String dist) {

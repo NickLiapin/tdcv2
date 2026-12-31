@@ -17018,6 +17018,14 @@
         "lines": ["7", "2"]
       }
     },
+    "generators/a no-break space inside a range": {
+      "engine2": {
+        "lines": ["1 613", "3,5,1 48", "5,3,4 2"]
+      },
+      "engine3": {
+        "lines": ["1 613", "3,5,1 48", "5,3,4 2"]
+      }
+    },
     "group-pool/a-pool-per-day-is-shared-by-every-row-of-that-day": {
       "engine2": {
         "lines": [
@@ -38447,6 +38455,14 @@
           "0.39999999999999997 sum=0.60000000000000002551115123125783 min=5.551115123125783e-17 max=0.39999999999999997 mean=0.20000000000000004 median=0.2 stddev=0.16329931618554516 count=3 running=0.40000000000000002551115123125783",
           "0.2 sum=0.60000000000000002551115123125783 min=5.551115123125783e-17 max=0.39999999999999997 mean=0.20000000000000004 median=0.2 stddev=0.16329931618554516 count=3 running=0.60000000000000002551115123125783"
         ]
+      }
+    },
+    "stat/decimals written 02 and -0": {
+      "engine2": {
+        "refused": "a statistic (\"V\") is computed over every row of the run, including the ones after this one, so it cannot be computed one row at a time; the in-memory engine handles it (run without a forced streaming engine)"
+      },
+      "engine3": {
+        "lines": ["7 4.00 4", "2 4.00 4", "3 4.00 4"]
       }
     },
     "statistics/distribution-normal": {

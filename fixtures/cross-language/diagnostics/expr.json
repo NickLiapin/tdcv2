@@ -371,6 +371,20 @@
       "description": "The bound is past 64 bits, so there is no range to draw from without repeats either.",
       "config": "<tdc><env count=\"3\" seed=\"wide\" local=\"en\" mode=\"memory\"><sequence name=\"A\" uniq=\"true\"><gen type=\"number\" value=\"1..99999999999999999999\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
       "expected": ["error TDC218 1:82", "error TDC081 1:114"]
+    },
+    {
+      "name": "a-comma-before-the-condition",
+      "demonstrates": "TDC100",
+      "description": "A separator before the first expression separates nothing; two of the five read over it",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"V\"><gen type=\"increment\" value=\"1\"/></sequence></env><block><line if=\", V > 3\"><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC100 1:115"]
+    },
+    {
+      "name": "a-semicolon-before-the-condition",
+      "demonstrates": "TDC100",
+      "description": "The same for a semicolon, with a space before it",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"V\"><gen type=\"increment\" value=\"1\"/></sequence></env><block><line if=\" ; V > 3\"><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC100 1:115"]
     }
   ]
 }

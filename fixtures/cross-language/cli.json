@@ -2735,6 +2735,17 @@
       "stderr": "tdcv2: date offset (\"Due\"): on row 1 the date lands outside the years 1 to 9999, and a date prints with a four-digit year. Shorten plus=, or keep the column it is measured from further from the edge of the calendar.\n"
     },
     {
+      "name": "a distance from a column that is past any calendar is refused, not wrapped round to a date",
+      "note": "213503982334 days are 2^64 milliseconds, less a little over half a day. One language multiplied them past what its integer holds and printed the source date moved back by a day, with exit 0.",
+      "files": {
+        "bad.tdc": "<tdc><env count=\"2\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2020-01-01\" to=\"2021-01-01\"/></sequence><sequence name=\"N\"><gen type=\"text\" value=\"213503982334\"/></sequence><sequence name=\"V\"><gen type=\"date\" of=\"A\" plus=\"N d\"/></sequence></env><block><line><data>${{A}} ${{V}}</data></line></block></tdc>"
+      },
+      "argv": ["{dir}/bad.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderr": "tdcv2: date offset (\"V\"): on row 1 the date lands outside the years 1 to 9999, and a date prints with a four-digit year. Shorten plus=, or keep the column it is measured from further from the edge of the calendar.\n"
+    },
+    {
       "name": "a date offset inside a <mix> case that lands past year 9999 is refused the same way",
       "note": "The branch builder measures an offset separately from the column builder, so the edge is checked there too. Every engine meets the rows in file order and names the first that fails — row 2, the first row the case holds — and all five agree on it. Row 1 has already been printed when row 2 fails: the streaming engine writes each row as it is made.",
       "files": {

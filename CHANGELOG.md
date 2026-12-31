@@ -312,6 +312,17 @@ of an object`, on the in-memory engine. It prints what the other four print.
   was `1` in Java, `0x1F` was `31` in TypeScript, `1_000` was `1000` in Python, and Rust left a
   `5` with spaces around it as text. A number is now what it is in an attribute, in all five: digits,
   a sign, one point, an exponent, spaces around it aside. A column of anything else stays text.
+- **Numbers that only some of the five read**
+  ([#138](https://github.com/NickLiapin/tdcv2/issues/138)). One answer now:
+  - a comma or a semicolon before the first expression of `if=` is refused (`TDC100`);
+  - a no-break space around the dots of a range or the hyphen of `length=` is a space;
+  - `decimals="05"` on `stat` is five;
+  - a `length=` past 2147483647 is refused (`TDC083`), instead of a run that never ends;
+  - `step=` and `plus=` past 285 thousand years are refused by `check` (`TDC247`, `TDC264`), and so
+    are `1e400` in a distribution (`TDC089`) and in `timeout=` (`TDC069`), and `timeout="Infinity"`.
+- **Java: a distance read from a column could wrap round to an ordinary date.** `plus="N d"` with
+  `213503982334` in `N` printed the source date moved back by a day. The run stops now and names the
+  row, as in the other four.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

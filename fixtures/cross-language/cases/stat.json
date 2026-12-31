@@ -75,6 +75,12 @@
         "0.39999999999999997 sum=0.60000000000000002551115123125783 min=5.551115123125783e-17 max=0.39999999999999997 mean=0.20000000000000004 median=0.2 stddev=0.16329931618554516 count=3 running=0.40000000000000002551115123125783",
         "0.2 sum=0.60000000000000002551115123125783 min=5.551115123125783e-17 max=0.39999999999999997 mean=0.20000000000000004 median=0.2 stddev=0.16329931618554516 count=3 running=0.60000000000000002551115123125783"
       ]
+    },
+    {
+      "name": "decimals written 02 and -0",
+      "description": "A whole number from 0 to 10, as every other decimals= reads it",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\"/></sequence><sequence name=\"V\"><gen type=\"stat\" op=\"mean\" of=\"A\" decimals=\"02\"/></sequence><sequence name=\"W\"><gen type=\"stat\" op=\"mean\" of=\"A\" decimals=\"-0\"/></sequence></env><block><line><data>${{A}} ${{V}} ${{W}}</data></line></block></tdc>",
+      "expected": ["7 4.00 4", "2 4.00 4", "3 4.00 4"]
     }
   ]
 }

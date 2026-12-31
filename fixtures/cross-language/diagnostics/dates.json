@@ -357,6 +357,20 @@
       "description": "local=\"\" names no language",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" format=\"LL\" local=\"\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
       "expected": ["error TDC153 1:126"]
+    },
+    {
+      "name": "a-step-past-any-calendar",
+      "demonstrates": "TDC247",
+      "description": "More digits than any of the five can hold",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"V\"><gen type=\"date\" from=\"2020-01-01\" order=\"sequential\" step=\"11111111111111111111d\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC247 1:108"]
+    },
+    {
+      "name": "a-step-of-more-milliseconds-than-count",
+      "demonstrates": "TDC247",
+      "description": "104249992 days are the first whole number of days whose milliseconds pass 2^53",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"V\"><gen type=\"date\" from=\"2020-01-01\" order=\"sequential\" step=\"104249992d\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC247 1:108"]
     }
   ]
 }

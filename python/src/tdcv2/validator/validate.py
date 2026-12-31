@@ -10616,10 +10616,8 @@ _MAX_SAFE_INTEGER = 2**53 - 1
 
 def _positive_seconds(raw: str) -> bool:
     """A timeout the engine can actually use: a positive number of seconds."""
-    try:
-        return numbers.decimal(raw) > 0
-    except ValueError:
-        return False
+    seconds = numbers.plain_number(raw)
+    return math.isfinite(seconds) and seconds > 0
 
 
 def _check_parent_on_whole_column(v, open_el, parent: str, line: int, column: int) -> None:

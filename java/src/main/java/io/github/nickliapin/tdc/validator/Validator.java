@@ -5470,11 +5470,8 @@ public final class Validator {
   }
 
   private static boolean isPositiveSeconds(String raw) {
-    try {
-      return Numbers.decimal(raw) > 0;
-    } catch (NumberFormatException e) {
-      return false;
-    }
+    double seconds = Numbers.plain(Whitespace.trim(raw));
+    return Double.isFinite(seconds) && seconds > 0;
   }
 
   /**
@@ -10252,7 +10249,7 @@ public final class Validator {
 
   /** Digits, with spaces around them if the author left some: no other script's, no sign but +. */
   private static final java.util.regex.Pattern WHOLE_COUNT =
-      java.util.regex.Pattern.compile("\\s*\\+?[0-9]+\\s*");
+      java.util.regex.Pattern.compile("S*\\+?[0-9]+S*".replace("S", Whitespace.CLASS));
 
   /** What to write instead of a word that is neither true nor false, by attribute. */
   private static final Map<String, String> BOOLEAN_HINTS =

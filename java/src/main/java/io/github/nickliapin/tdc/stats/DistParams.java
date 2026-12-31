@@ -57,7 +57,10 @@ public final class DistParams {
     List<String> out = new ArrayList<>();
     for (String name : PARAMS) {
       String raw = attrs.get(name);
-      if (raw != null && !Whitespace.trim(raw).isEmpty() && !isPlainNumber(raw)) {
+      // `1e400` is a number too, one the distribution refuses for its size.
+      if (raw != null
+          && !Whitespace.trim(raw).isEmpty()
+          && Double.isNaN(Numbers.plain(Whitespace.trim(raw)))) {
         out.add(name);
       }
     }

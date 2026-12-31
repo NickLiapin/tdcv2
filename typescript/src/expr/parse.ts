@@ -66,5 +66,10 @@ export const isTooDeep = (expr: string): boolean => nestingOf(expr) > MAX_EXPR_N
 /** The expression as a tree. Throws on text that is none, and on what nests past the ceiling. */
 export function parseExpression(expr: string): jsep.Expression {
   if (isTooDeep(expr)) throw new Error(TOO_DEEP);
+  // jsep reads over a separator before the first expression, and only when no space precedes it.
+  const at = expr.search(/\S/);
+  const first = expr.charAt(at);
+  if (first === ',' || first === ';')
+    throw new Error(`Unexpected "${first}" at character ${String(at)}`);
   return jsep(expr);
 }

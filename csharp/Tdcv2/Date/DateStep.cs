@@ -77,6 +77,12 @@ public static class DateStep
     };
 
     /// <summary>
+    /// The longest step, in milliseconds or months: 285 thousand years. Past the whole numbers a
+    /// double holds the five implementations would each walk it their own way.
+    /// </summary>
+    private const long MaxSafe = 9_007_199_254_740_991L;
+
+    /// <summary>
     /// <c>step="15m"</c>, <c>step="1h30m"</c>, <c>step="3mo"</c>, <c>step="2"</c>.
     /// </summary>
     /// <remarks>
@@ -95,7 +101,7 @@ public static class DateStep
         if (AllDigits(value))
         {
             return long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out long days)
-                && days >= 1
+                && days >= 1 && days <= MaxSafe / Calendar.MsPerDay
                 ? new Result(new Spec(days * Calendar.MsPerDay, 0), null)
                 : new Result(null, Reason.Syntax);
         }
@@ -134,15 +140,22 @@ public static class DateStep
 
             long fixedMs = FixedUnitMs(unit);
             long calendarMonths = CalendarUnitMonths(unit);
+            if ((fixedMs < 0 && calendarMonths < 0)
+                || count > MaxSafe / System.Math.Max(fixedMs, calendarMonths))
+            {
+                return new Result(null, Reason.Syntax);
+            }
+
             if (fixedMs >= 0)
             {
                 ms += count * fixedMs;
             }
-            else if (calendarMonths >= 0)
+            else
             {
                 months += count * calendarMonths;
             }
-            else
+
+            if (ms + months > MaxSafe)
             {
                 return new Result(null, Reason.Syntax);
             }
@@ -458,7 +471,9 @@ public static class DateStep
         // reads that way rather than testing for zero: a zero-length step is not the failure.
         long fixedMs = FixedUnitMs(unitName);
         long calendarMonths = CalendarUnitMonths(unitName);
-        if (fixedMs < 0 && calendarMonths < 0)
+        if ((fixedMs < 0 && calendarMonths < 0)
+            || System.Math.Max(System.Math.Abs(lo), System.Math.Abs(hi))
+                > MaxSafe / System.Math.Max(fixedMs, calendarMonths))
         {
             return new OffsetResult(null, OffsetReason.Syntax);
         }
@@ -485,7 +500,8 @@ public static class DateStep
             }
         }
 
-        return long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value);
+        return long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value)
+            && value is >= -MaxSafe and <= MaxSafe;
     }
 
     /// <summary>The source date moved by <c>n</c> steps of the offset's unit.</summary>

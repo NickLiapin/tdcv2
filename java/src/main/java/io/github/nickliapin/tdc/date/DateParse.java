@@ -55,7 +55,9 @@ public final class DateParse {
    */
   public static Range legacyRange(String source) {
     java.util.regex.Matcher m =
-        java.util.regex.Pattern.compile("^(\\d{4}\\.\\d{2}\\.\\d{2})\\s*-\\s*(\\d{4}\\.\\d{2}\\.\\d{2})$")
+        java.util.regex.Pattern.compile(
+            "^(\\d{4}\\.\\d{2}\\.\\d{2})S*-S*(\\d{4}\\.\\d{2}\\.\\d{2})$"
+                .replace("S", Whitespace.CLASS))
             .matcher(Whitespace.trim(source));
     if (!m.matches()) {
       throw new IllegalArgumentException("date.range: invalid range attribute \"" + source + "\"");

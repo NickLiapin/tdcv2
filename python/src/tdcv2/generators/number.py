@@ -336,8 +336,12 @@ def parse_length_choices(source: str) -> list[LengthChoice]:
     return out
 
 
+#: The longest text any of the five implementations can hold.
+MAX_LENGTH = 2147483647
+
+
 def _to_length_choice(minimum: int, maximum: int, source: str) -> LengthChoice:
-    if minimum <= 0 or maximum <= 0 or minimum > maximum:
+    if minimum <= 0 or maximum > MAX_LENGTH or minimum > maximum:
         raise ValueError(f'number generator: invalid length "{source}"')
     return LengthChoice(minimum, maximum)
 

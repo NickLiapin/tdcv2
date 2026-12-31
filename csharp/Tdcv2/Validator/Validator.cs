@@ -6548,8 +6548,7 @@ public sealed partial class Validator
     }
 
     private static bool IsPositiveSeconds(string raw) =>
-        double.TryParse(raw.Trim(), System.Globalization.NumberStyles.Float,
-            System.Globalization.CultureInfo.InvariantCulture, out double v) && v > 0;
+        Stats.Numbers.Plain(raw) is double seconds && double.IsFinite(seconds) && seconds > 0;
 
     // A backslash before the path: the reference's URL parser reads it as `/`, and
     // System.Uri does the same, so the signed path would not be the one sent.

@@ -77,6 +77,20 @@
       "description": "A distance column declared above and holding one number per row is accepted, a leading minus and a pool reference's field included.",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><pool name=\"R\" count=\"2\"><sequence name=\"gap\"><gen type=\"number\" value=\"1..5\"/></sequence></pool><sequence name=\"Ref\"><gen type=\"pool\" value=\"R\"/></sequence><sequence name=\"Start\"><gen type=\"date\" from=\"2026-03-02\" to=\"2026-03-09\"/></sequence><sequence name=\"Dur\"><gen type=\"number\" value=\"10..60\"/></sequence><sequence name=\"End\"><gen type=\"date\" of=\"Start\" plus=\"-Dur h\"/></sequence><sequence name=\"Next\"><gen type=\"date\" of=\"Start\" plus=\"Ref.gap w\"/></sequence></env><block><line><data>${{End}} ${{Next}}</data></line></block></tdc>",
       "expected": []
+    },
+    {
+      "name": "an-offset-past-any-calendar",
+      "demonstrates": "TDC264",
+      "description": "More digits than any of the five can hold",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2020-01-01\" to=\"2021-01-01\"/></sequence><sequence name=\"V\"><gen type=\"date\" of=\"A\" plus=\"11111111111111111111d\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC264 1:160"]
+    },
+    {
+      "name": "an-offset-of-more-milliseconds-than-count",
+      "demonstrates": "TDC264",
+      "description": "One bound of a range is enough",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"date\" from=\"2020-01-01\" to=\"2021-01-01\"/></sequence><sequence name=\"V\"><gen type=\"date\" of=\"A\" plus=\"-104249992..1d\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC264 1:160"]
     }
   ]
 }

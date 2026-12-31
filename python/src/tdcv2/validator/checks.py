@@ -98,7 +98,7 @@ def is_valid_length(raw: str) -> bool:
         if not _WHOLE.match(p) and not _RANGE.match(p):
             return False
         bounds = [numbers.whole(n) for n in p.split("-")]
-        if bounds[0] <= 0 or bounds[0] > bounds[-1]:
+        if bounds[0] <= 0 or bounds[0] > bounds[-1] or bounds[-1] > number.MAX_LENGTH:
             return False
     return True
 

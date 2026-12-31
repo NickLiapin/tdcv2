@@ -175,6 +175,48 @@
       "description": "The same total for the choices of an advanced_regex",
       "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"N\"><gen type=\"advanced_regex\" value=\"(?%{10.1:A;20.2:B;30.3:C})\"/></sequence></env><block><line><data>${{N}}</data></line></block></tdc>",
       "expected": ["error TDC130 1:93"]
+    },
+    {
+      "name": "a-length-no-text-can-have",
+      "demonstrates": "TDC083",
+      "description": "2147483648 digits are more than a text holds; two of the five took it and never finished",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"V\"><gen type=\"number\" length=\"2147483648\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC083 1:75"]
+    },
+    {
+      "name": "a-length-range-that-ends-past-any-text",
+      "demonstrates": "TDC083",
+      "description": "The same for the end of a range of lengths",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"V\"><gen type=\"number\" length=\"1-2147483648\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC083 1:75"]
+    },
+    {
+      "name": "a-bound-past-the-largest-number",
+      "demonstrates": "TDC089",
+      "description": "1e400 is written as a number and is infinity: refused by check, not by the run",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"V\"><gen type=\"number\" distribution=\"normal\" mean=\"5\" sd=\"1\" min=\"1e400\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC089 1:81"]
+    },
+    {
+      "name": "a-mean-past-the-largest-number",
+      "demonstrates": "TDC089",
+      "description": "The same for a parameter the distribution cannot do without",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"V\"><gen type=\"number\" distribution=\"normal\" mean=\"1e400\" sd=\"1\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC089 1:81"]
+    },
+    {
+      "name": "an-endless-timeout",
+      "demonstrates": "TDC069",
+      "description": "Infinity is no number of seconds",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"text\" value=\"a\"/></sequence><sequence name=\"V\"><gen type=\"http\" src=\"http://127.0.0.1:9/\" in=\"A\" timeout=\"Infinity\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC069 1:165"]
+    },
+    {
+      "name": "a-timeout-past-the-largest-number",
+      "demonstrates": "TDC069",
+      "description": "Neither is 1e400",
+      "config": "<tdc><env count=\"3\" seed=\"s\"><sequence name=\"A\"><gen type=\"text\" value=\"a\"/></sequence><sequence name=\"V\"><gen type=\"http\" src=\"http://127.0.0.1:9/\" in=\"A\" timeout=\"1e400\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": ["error TDC069 1:165"]
     }
   ]
 }

@@ -10,6 +10,9 @@ package io.github.nickliapin.tdc.format;
  */
 public final class Whitespace {
 
+  /** One such character, for a pattern: {@code \\s} there is ASCII only. */
+  public static final String CLASS = "[\\t-\\r\\p{Zs}\\u2028\\u2029\\uFEFF]";
+
   private Whitespace() {}
 
   public static boolean isSpace(int c) {

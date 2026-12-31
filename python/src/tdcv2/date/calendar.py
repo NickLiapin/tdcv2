@@ -70,6 +70,11 @@ class StepResult:
         return self.step is not None
 
 
+#: The longest step, in milliseconds or months: 285 thousand years. Past the whole numbers a double
+#: holds the five implementations would each walk it their own way.
+_MAX_SAFE = 2**53 - 1
+
+
 def parse_step(raw: str | None) -> StepResult:
     """``step="15m"``, ``step="1h30m"``, ``step="3mo"``, ``step="2"``.
 
@@ -80,10 +85,10 @@ def parse_step(raw: str | None) -> StepResult:
     if value == "":
         return StepResult(DEFAULT_STEP, None)
     if _DAYS.match(value):
-        days = int(value)
+        ms = int(value) * MS_PER_DAY
         return (
-            StepResult(StepSpec(days * MS_PER_DAY, 0), None)
-            if days >= 1
+            StepResult(StepSpec(ms, 0), None)
+            if 1 <= ms <= _MAX_SAFE
             else StepResult(None, "syntax")
         )
     if not _WHOLE_STEP.match(value):
@@ -101,6 +106,8 @@ def parse_step(raw: str | None) -> StepResult:
             ms += n * _FIXED_UNIT_MS[unit]
         else:
             months += n * _CALENDAR_UNIT_MONTHS[unit]
+        if ms + months > _MAX_SAFE:
+            return StepResult(None, "syntax")
     if ms > 0 and months > 0:
         return StepResult(None, "mixed")
     if ms == 0 and months == 0:
@@ -256,11 +263,14 @@ def parse_offset(raw: str | None) -> OffsetResult:
     lo_text, hi_text, unit_name = shape.group(1), shape.group(2), shape.group(3)
     lo = int(lo_text)
     hi = lo if hi_text is None else int(hi_text)
+    if max(abs(lo), abs(hi)) > _MAX_SAFE:
+        return OffsetResult(None, "syntax")
     if lo > hi:
         return OffsetResult(None, "order")
 
     unit = _offset_unit(unit_name or "d")
-    if unit is None:
+    # One of the two is zero, so their sum is the length of one step.
+    if unit is None or max(abs(lo), abs(hi)) * (unit.ms + unit.months) > _MAX_SAFE:
         return OffsetResult(None, "syntax")
     return OffsetResult(OffsetSpec(lo, hi, unit), None)
 

@@ -514,7 +514,8 @@ public static class Distribution
             return null;
         }
 
-        if (!double.TryParse(raw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double n))
+        double n = Numbers.Plain(raw);
+        if (!double.IsFinite(n))
         {
             throw new ArgumentException($"distribution: \"{label}\" must be a number (got \"{raw}\")");
         }
@@ -524,10 +525,8 @@ public static class Distribution
 
     private static double Required(IReadOnlyDictionary<string, string> attrs, string key, string dist)
     {
-        string? raw = attrs.GetValueOrDefault(key);
-        if (string.IsNullOrWhiteSpace(raw)
-            || !double.TryParse(raw.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double n)
-            || !double.IsFinite(n))
+        double n = Numbers.Plain(attrs.GetValueOrDefault(key) ?? string.Empty);
+        if (!double.IsFinite(n))
         {
             throw new ArgumentException(
                 $"distribution \"{dist}\": \"{key}\" is required and must be a number");

@@ -272,8 +272,11 @@ function toRange(minText: string, maxText: string, source: string): NumberRange 
   return width === undefined ? { min, max } : { min, max, width };
 }
 
+/** The longest text any of the five implementations can hold. */
+const MAX_LENGTH = 2147483647;
+
 function toLengthChoice(min: number, max: number, source: string): NumberLengthChoice {
-  if (!Number.isInteger(min) || !Number.isInteger(max) || min <= 0 || max <= 0 || min > max) {
+  if (!Number.isInteger(min) || min <= 0 || max > MAX_LENGTH || min > max) {
     throw new Error(`number generator: invalid length "${source}"`);
   }
   return { min, max };

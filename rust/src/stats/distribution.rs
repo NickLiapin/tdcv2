@@ -338,8 +338,8 @@ fn optional(raw: Option<&str>, label: &str) -> EngineResult<Option<f64>> {
         return Ok(None);
     }
     match raw.trim().parse::<f64>() {
-        Ok(n) => Ok(Some(n)),
-        Err(_) => invalid(&format!(
+        Ok(n) if n.is_finite() => Ok(Some(n)),
+        _ => invalid(&format!(
             "distribution: \"{label}\" must be a number (got \"{raw}\")"
         )),
     }
