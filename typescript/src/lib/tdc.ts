@@ -118,7 +118,10 @@ export interface TdcOptions {
    */
   readonly defaultLocale?: string;
 
-  /** Freeze the "now" clock used by date-based templates (ms since epoch). */
+  /**
+   * The moment `now` and `today` stand for, in ms since the epoch. Absent, it is
+   * the moment the object is made.
+   */
   readonly now?: number;
   /** Base directory for relative data-source `src` paths. */
   readonly baseDir?: string;
@@ -153,6 +156,15 @@ export class TDC {
   private readonly tree: DocumentContext;
   private readonly options: TdcOptions;
   private readonly baseDir: string;
+  /**
+   * The moment `now` and `today` stand for, read once, when the object is made.
+   *
+   * Every reader renders afresh, so a clock read by the render gave each of them
+   * its own moment: the row `getAt()` returned was not the row `toString()` had
+   * printed a millisecond earlier, and a run that straddled midnight held two
+   * dates from one "today".
+   */
+  private readonly now: number;
   /**
    * Original DSL source. Exposed so callers can pass it to
    * `formatDiagnostics` if they catch `TdcDiagnosticError` later on —
@@ -247,6 +259,7 @@ export class TDC {
     }
     this.tree = parseResult.tree;
     this.options = effective;
+    this.now = effective.now ?? Date.now();
     this.baseDir = resolved.baseDir;
     this.source = source;
     this.diagnostics = combined;
@@ -276,6 +289,7 @@ export class TDC {
     readonly source: string;
     readonly seed: string;
     readonly count: number;
+    readonly now: number;
     readonly locale: string | undefined;
     readonly defaultLocale: string | undefined;
     readonly dataPaths: readonly string[] | undefined;
@@ -286,6 +300,7 @@ export class TDC {
       source: this.source,
       seed: this.seedInfo().seed,
       count: this.effectiveCount(),
+      now: this.now,
       locale: this.options.locale,
       defaultLocale: this.options.defaultLocale,
       dataPaths: this.options.dataPaths,
@@ -704,12 +719,12 @@ export class TDC {
       baseDir: this.baseDir,
       source: this.source,
       seed: this.seedInfo().seed,
+      now: this.now,
       packs: this.packs,
     };
     if (this.options.count !== undefined) r.count = this.options.count;
     if (this.options.locale !== undefined) r.locale = this.options.locale;
     if (this.options.defaultLocale !== undefined) r.defaultLocale = this.options.defaultLocale;
-    if (this.options.now !== undefined) r.now = this.options.now;
     if (this.options.stream !== undefined) r.stream = this.options.stream;
     if (this.options.mode !== undefined) r.mode = this.options.mode;
     if (this.options.engine !== undefined) r.engine = this.options.engine;

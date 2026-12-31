@@ -221,6 +221,10 @@ of an object`, on the in-memory engine. It prints what the other four print.
   every run gave the same rows and said nothing. It is no seed, as in the other four: the run draws
   one and prints it. `check` warns about it (`TDC309`) in all five, and `tdc.seed("")` of the quick
   API draws a seed too.
+- **TypeScript read the clock again on every call**
+  ([#121](https://github.com/NickLiapin/tdcv2/issues/121)): with `value="now"` the row `getAt()`
+  returned was not the row `toString()` had printed, and around midnight `today` was two days. One
+  `TDC` object has one moment now, the one it was made at, as in the other four.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

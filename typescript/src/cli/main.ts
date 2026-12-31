@@ -883,7 +883,6 @@ async function renderParallel(
   // instead is what made a parallel run silently differ from a serial one.
   const params = {
     ...tdc.workerOptions(),
-    now: args.now ?? Date.now(),
     jobs,
     align: tdc.httpBatchAlignment(),
     ...(onProgress !== undefined ? { onProgress } : {}),
@@ -916,7 +915,7 @@ function isBrokenPipe(err: unknown): boolean {
  */
 async function renderParquetParallel(
   tdc: TDC,
-  args: { output?: string | undefined; now?: number | undefined },
+  args: { output?: string | undefined },
   jobs: number,
   onProgress?: (progress: {
     phase: 'uniq-scan' | 'uniq-sort' | 'uniq-repair' | 'render';
@@ -924,15 +923,13 @@ async function renderParquetParallel(
     total: number;
   }) => void,
 ): Promise<void> {
-  const now = args.now ?? Date.now();
   // From the instance, like the text path: the command line does not know what
   // the project config added.
   const worker = tdc.workerOptions();
   const params = {
     ...worker,
-    now,
     // Never more workers than there are groups to hand out.
-    jobs: parquetJobLimit(worker.source, jobs, now, worker.seed),
+    jobs: parquetJobLimit(worker.source, jobs, worker.now, worker.seed),
     ...(onProgress !== undefined ? { onProgress } : {}),
   };
   await writeAtomically(args.output ?? '', (fd) => runParquetParallel({ ...params, destFd: fd }));
