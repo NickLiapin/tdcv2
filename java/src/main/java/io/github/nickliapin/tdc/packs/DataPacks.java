@@ -321,6 +321,18 @@ public final class DataPacks {
   }
 
   /**
+   * The pack to install for a name nobody here has data for: {@code ru-RU} is spoken by {@code ru},
+   * {@code zh-TW} by {@code zh-tw}. A name that is no language we know is a country, or a pack newer
+   * than this library.
+   */
+  public static String packNamed(String name) {
+    return localeSteps(name).stream()
+        .filter(Locales.CANONICAL::contains)
+        .findFirst()
+        .orElse(name.toLowerCase(java.util.Locale.ROOT));
+  }
+
+  /**
    * The names a locale is looked up by, in order: as written, in lower case, and its base language.
    *
    * <p>A language tag means the same in any case. The standard writes {@code zh-CN} and the pack is

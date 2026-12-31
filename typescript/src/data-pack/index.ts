@@ -35,6 +35,7 @@ export {
 } from './load.js';
 export {
   localeSteps,
+  packNamed,
   CANONICAL_LOCALES,
   CANONICAL_COUNTRIES,
   RTL_LOCALES,

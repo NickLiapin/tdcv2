@@ -19,8 +19,11 @@ import {
   TdcQuickError,
   tdc,
   type QuickAddress,
+  type QuickGenCall,
+  type QuickParams,
+  type QuickValue,
 } from '../../src/quick/index.js';
-import { BATCH_ROWS, QuickDraw } from '../../src/quick/draw.js';
+import { BATCH_ROWS, QuickDraw, uninstalledPack } from '../../src/quick/draw.js';
 import { CANONICAL_LOCALES, bundledPacksDir, scanPacks } from '../../src/data-pack/index.js';
 
 describe('quick API', () => {
@@ -248,6 +251,18 @@ describe('the shared quick vectors', () => {
       count: number;
       expected: string[];
     }[];
+    written: {
+      seed: QuickValue;
+      type: string;
+      attrs?: QuickParams;
+      value?: QuickValue;
+      count: number;
+      expected: string[];
+    }[];
+    missingPacks: {
+      known: string[];
+      cases: { address: string; locale: string; pack: string | null }[];
+    };
     diagnostics: {
       name: string;
       seed: string;
@@ -303,6 +318,35 @@ describe('the shared quick vectors', () => {
       const draw = new QuickDraw(testCase.seed, undefined);
       const drawn = draw.draw({ type: testCase.type, attrs: testCase.attrs }, testCase.count);
       expect(drawn, testCase.type).toEqual(testCase.expected);
+    }
+  });
+
+  it('takes a number and a boolean as the text a config has', () => {
+    for (const { seed, type, attrs, value, count, expected } of fixture.written) {
+      const call = (tdc.seed(seed).gen as unknown as Record<string, QuickGenCall>)[type];
+      expect(call?.many(count, attrs ?? value), type).toEqual(expected);
+    }
+  });
+
+  it('refuses a value no config can hold, and names it', () => {
+    // What plain JavaScript lets through. The types refuse all of it.
+    const gen = tdc.gen.number as unknown as Record<'many', (...args: unknown[]) => string[]>;
+    const says = (...args: unknown[]) => expect(() => gen.many(1, ...args));
+    says([1, 2]).toThrow('value takes text, a number, true or false, not a list');
+    says({ value: '1..9', length: [5] }).toThrow('length takes text, a number, true or false');
+    says(Number.NaN).toThrow('value takes text, a number, true or false, not NaN');
+    says({ value: '1..9', length: undefined }).not.toThrow();
+    const address = tdc.person.lastName as unknown as (arg: unknown) => string;
+    expect(() => address(5)).toThrow('an address takes its parameters by name');
+    const seed = tdc.seed as unknown as (arg?: unknown) => typeof tdc;
+    expect(() => seed({})).toThrow('seed takes text, a number, true or false');
+    expect(seed().person.lastName()).not.toBe('');
+  });
+
+  it('advises the pack that holds the language', () => {
+    const { known, cases } = fixture.missingPacks;
+    for (const { address, locale, pack } of cases) {
+      expect(uninstalledPack(address, locale, known) ?? null, `${address} ${locale}`).toBe(pack);
     }
   });
 

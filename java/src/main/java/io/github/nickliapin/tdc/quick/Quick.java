@@ -367,7 +367,7 @@ public final class Quick {
    * {@code person.lastName} is; the {@code lastName} of {@code persn.lastName} is not, and matching
    * it as any address's ending told a caller with a typo to install a pack called {@code persn}.
    */
-  private static String uninstalledPack(String address, String locale, List<String> known) {
+  static String uninstalledPack(String address, String locale, List<String> known) {
     Set<String> heads = new HashSet<>();
     Set<String> shapes = new HashSet<>();
     for (String candidate : known) {
@@ -377,13 +377,13 @@ public final class Quick {
     }
     if (shapes.contains(address)) {
       boolean installed = DataPacks.localeSteps(locale).stream().anyMatch(heads::contains);
-      return installed ? null : locale.toLowerCase(java.util.Locale.ROOT);
+      return installed ? null : DataPacks.packNamed(locale);
     }
     int dot = address.indexOf('.');
     return dot > 0
             && !heads.contains(address.substring(0, dot))
             && shapes.contains(address.substring(dot + 1))
-        ? address.substring(0, dot)
+        ? DataPacks.packNamed(address.substring(0, dot))
         : null;
   }
 

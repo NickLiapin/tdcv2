@@ -270,6 +270,14 @@ public sealed class DataPacks
     }
 
     /// <summary>
+    /// The pack to install for a name nobody here has data for: <c>ru-RU</c> is spoken by <c>ru</c>,
+    /// <c>zh-TW</c> by <c>zh-tw</c>. A name that is no language we know is a country, or a pack newer
+    /// than this library.
+    /// </summary>
+    public static string PackNamed(string name) =>
+        LocaleSteps(name).FirstOrDefault(Locales.Canonical.Contains) ?? name.ToLowerInvariant();
+
+    /// <summary>
     /// The names a locale is looked up by, in order: as written, in lower case, its base language.
     /// </summary>
     /// <remarks>

@@ -463,6 +463,14 @@ export function localeSteps(locale: string): readonly string[] {
   return [...new Set([locale, lower, ...(base === undefined ? [] : [base])])];
 }
 
+/**
+ * The pack to install for a name nobody here has data for: `ru-RU` is spoken by `ru`, `zh-TW` by
+ * `zh-tw`. A name that is no language we know is a country, or a pack newer than this library.
+ */
+export function packNamed(name: string): string {
+  return localeSteps(name).find((step) => CANONICAL_LOCALES.has(step)) ?? name.toLowerCase();
+}
+
 export function resolvePackAddress(
   path: string,
   locale: string,

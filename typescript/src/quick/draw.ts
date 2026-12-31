@@ -25,7 +25,7 @@
  */
 
 import { loadConfig } from '../config/config.js';
-import { localeSteps, scanPacks, bundledPacksDir } from '../data-pack/index.js';
+import { localeSteps, packNamed, scanPacks, bundledPacksDir } from '../data-pack/index.js';
 import { TDC, type TdcObjectRow } from '../lib/index.js';
 
 /**
@@ -196,7 +196,7 @@ function resolves(address: string, locale: string, known: readonly string[]): bo
  * it as any address's ending told a caller with a typo to install a pack called
  * `persn`.
  */
-function uninstalledPack(
+export function uninstalledPack(
   address: string,
   locale: string,
   known: readonly string[],
@@ -205,11 +205,13 @@ function uninstalledPack(
   const shapes = new Set(known.map((a) => a.slice(a.indexOf('.') + 1)));
   const shipped = (path: string): boolean => shapes.has(path);
   if (shipped(address)) {
-    return localeSteps(locale).some((step) => heads.has(step)) ? undefined : locale.toLowerCase();
+    return localeSteps(locale).some((step) => heads.has(step)) ? undefined : packNamed(locale);
   }
   const dot = address.indexOf('.');
   const head = address.slice(0, dot);
-  return dot > 0 && !heads.has(head) && shipped(address.slice(dot + 1)) ? head : undefined;
+  return dot > 0 && !heads.has(head) && shipped(address.slice(dot + 1))
+    ? packNamed(head)
+    : undefined;
 }
 
 /**

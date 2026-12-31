@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "$comment": "The quick API — one value, one call, no config — as the TypeScript reference computes it. Every implementation opens a run of 512 rows under the given seed, reads values from it in order, and reopens under the seed plus \"#<batch>\" when that run is exhausted — except for a value that follows from the number of the row (a counter, a timeseries, order=\"sequential\"), which reopens the same seed twice as long and goes on where it stopped; the 600-value case is there because that boundary is the one place two implementations drift without anything else noticing. `addresses` carries the locale each draw runs under, and an address that names its own pack outranks it. `diagnostics` carries what the API says when it cannot draw at all: `message` is the reference wording, and where `verbatim` is false an implementation may word it differently but still owes every fragment in `contains` and none of those in `absent`. `paths` are the same draws spelled from the root of the API, where `lang` and `country` announce a pack and are not part of the address; `pathDiagnostics` is what a path says when its pack is missing. Regenerate with `npm run fixtures:quick`.",
+  "$comment": "The quick API — one value, one call, no config — as the TypeScript reference computes it. Every implementation opens a run of 512 rows under the given seed, reads values from it in order, and reopens under the seed plus \"#<batch>\" when that run is exhausted — except for a value that follows from the number of the row (a counter, a timeseries, order=\"sequential\"), which reopens the same seed twice as long and goes on where it stopped; the 600-value case is there because that boundary is the one place two implementations drift without anything else noticing. `addresses` carries the locale each draw runs under, and an address that names its own pack outranks it. `diagnostics` carries what the API says when it cannot draw at all: `message` is the reference wording, and where `verbatim` is false an implementation may word it differently but still owes every fragment in `contains` and none of those in `absent`. `paths` are the same draws spelled from the root of the API, where `lang` and `country` announce a pack and are not part of the address; `pathDiagnostics` is what a path says when its pack is missing. `written` are draws whose arguments are numbers and booleans rather than text, the seed too, and `value` alone is the bare argument. `missingPacks` says which pack the advice names (`pack`, or null for none) when only the addresses in `known` exist. Regenerate with `npm run fixtures:quick`.",
   "batchRows": 512,
   "addresses": [
     {
@@ -4005,6 +4005,57 @@
       ]
     }
   ],
+  "written": [
+    {
+      "seed": 42,
+      "type": "number",
+      "attrs": {
+        "value": "1..9",
+        "length": 5,
+        "first_zero": true
+      },
+      "count": 3,
+      "expected": ["00004", "00004", "00004"]
+    },
+    {
+      "seed": 42,
+      "type": "number",
+      "attrs": {
+        "value": "0..99",
+        "length": 2,
+        "first_zero": false
+      },
+      "count": 4,
+      "expected": ["42", "34", "40", "78"]
+    },
+    {
+      "seed": 0,
+      "type": "number",
+      "value": 50,
+      "count": 2,
+      "expected": ["50", "50"]
+    },
+    {
+      "seed": 0.5,
+      "type": "increment",
+      "attrs": {
+        "value": 1,
+        "step": 0.25
+      },
+      "count": 3,
+      "expected": ["1.00", "1.25", "1.50"]
+    },
+    {
+      "seed": true,
+      "type": "text",
+      "attrs": {
+        "value": "a,b,c",
+        "missing": 0.5
+      },
+      "count": 12,
+      "expected": ["a", "c", "b", "b", "a", "a", "b", "c", "", "b", "", "c"]
+    }
+  ],
   "diagnostics": [
     {
       "name": "a-typo-names-the-nearest-address",
@@ -4095,5 +4146,60 @@
       "absent": ["not installed", "unknown address"],
       "message": "error: \"gendr\" is not a parameter of \"person.lastName\" — it would be ignored (line 1, col 114)"
     }
-  ]
+  ],
+  "missingPacks": {
+    "known": ["common.id.uuid", "en.person.lastName", "usa.geo.city"],
+    "cases": [
+      {
+        "address": "person.lastName",
+        "locale": "ru",
+        "pack": "ru"
+      },
+      {
+        "address": "person.lastName",
+        "locale": "ru-RU",
+        "pack": "ru"
+      },
+      {
+        "address": "person.lastName",
+        "locale": "pt-BR",
+        "pack": "pt-br"
+      },
+      {
+        "address": "person.lastName",
+        "locale": "zh-TW",
+        "pack": "zh-tw"
+      },
+      {
+        "address": "person.lastName",
+        "locale": "zh-Hant-TW",
+        "pack": "zh"
+      },
+      {
+        "address": "person.lastName",
+        "locale": "zz",
+        "pack": "zz"
+      },
+      {
+        "address": "person.lastName",
+        "locale": "en-GB",
+        "pack": null
+      },
+      {
+        "address": "ru-RU.person.lastName",
+        "locale": "en",
+        "pack": "ru"
+      },
+      {
+        "address": "japan.geo.city",
+        "locale": "en",
+        "pack": "japan"
+      },
+      {
+        "address": "persn.lastName",
+        "locale": "en",
+        "pack": null
+      }
+    ]
+  }
 }

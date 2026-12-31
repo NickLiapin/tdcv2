@@ -504,7 +504,13 @@ tdc.gen("regex", &[("value", "[A-Z]{2}-[0-9]{4}")])?;  // FZ-3994
 
 The string is shorthand for `value=`. Every other attribute is passed by name: an object in
 TypeScript, keyword arguments in Python, a `Map` in Java, a `Dictionary` in C#, a slice of
-pairs in Rust. Asking for several values at once works on generators as it does on addresses:
+pairs in Rust.
+
+TypeScript, Python and C# also take a number or a boolean as it is, for an attribute and for the
+seed. It becomes the text a config would hold, so `length: 5` is `length="5"`, and `tdc.seed(42)`
+draws what `tdc.seed('42')` draws. Java and Rust ask for text.
+
+Asking for several values at once works on generators as it does on addresses:
 
 <Tabs groupId="lang">
 <TabItem value="ts" label="TypeScript" default>

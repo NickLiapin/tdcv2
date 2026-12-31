@@ -270,6 +270,68 @@ public class QuickTest
         }
     }
 
+    private static System.Text.Json.JsonElement Vectors(string name) => System.Text.Json.JsonDocument
+        .Parse(System.IO.File.ReadAllText(
+            System.IO.Path.Combine(PrngVectorsTest.FixturesDir(), "quick-vectors.json")))
+        .RootElement.GetProperty(name);
+
+    /// <summary>A number of the fixture as a number, a boolean as a boolean.</summary>
+    private static object Written(System.Text.Json.JsonElement value) => value.ValueKind switch
+    {
+        System.Text.Json.JsonValueKind.True => true,
+        System.Text.Json.JsonValueKind.False => false,
+        System.Text.Json.JsonValueKind.Number => value.TryGetInt32(out int whole) ? whole : value.GetDouble(),
+        _ => value.GetString()!,
+    };
+
+    [Fact]
+    public void ANumberAndABooleanAreTheTextAConfigHas()
+    {
+        foreach (System.Text.Json.JsonElement c in Vectors("written").EnumerateArray())
+        {
+            object argument = c.TryGetProperty("attrs", out System.Text.Json.JsonElement attrs)
+                ? attrs.EnumerateObject().ToDictionary(a => a.Name, a => Written(a.Value))
+                : Written(c.GetProperty("value"));
+            dynamic seeded = Quick.Quick.Tdc.seed(Written(c.GetProperty("seed")));
+            int count = c.GetProperty("count").GetInt32();
+            IReadOnlyList<string> drawn = c.GetProperty("type").GetString() switch
+            {
+                "number" => seeded.gen.number.many(count, argument),
+                "increment" => seeded.gen.increment.many(count, argument),
+                _ => seeded.gen.text.many(count, argument),
+            };
+            Assert.Equal(c.GetProperty("expected").EnumerateArray().Select(v => v.GetString()!), drawn);
+        }
+    }
+
+    [Fact]
+    public void AValueNoConfigCanHoldIsRefusedByName()
+    {
+        dynamic tdc = Quick.Quick.Tdc;
+        TdcQuickException list = Assert.Throws<TdcQuickException>(
+            () => { _ = tdc.gen.number(new[] { 1, 2 }); });
+        Assert.Contains("value takes text, a number, true or false, not a", list.Message);
+        var given = new Dictionary<string, object?> { ["value"] = "1..9", ["length"] = double.NaN };
+        TdcQuickException none = Assert.Throws<TdcQuickException>(() => { _ = tdc.gen.number(given); });
+        Assert.Contains("length takes text, a number, true or false, not NaN", none.Message);
+        given["length"] = null;
+        Assert.NotEmpty((string)tdc.gen.number(given));
+    }
+
+    [Fact]
+    public void TheAdviceNamesThePackThatHoldsTheLanguage()
+    {
+        System.Text.Json.JsonElement rule = Vectors("missingPacks");
+        List<string> known = rule.GetProperty("known").EnumerateArray().Select(v => v.GetString()!).ToList();
+        foreach (System.Text.Json.JsonElement c in rule.GetProperty("cases").EnumerateArray())
+        {
+            Assert.Equal(
+                c.GetProperty("pack").GetString(),
+                QuickDraw.UninstalledPack(
+                    c.GetProperty("address").GetString()!, c.GetProperty("locale").GetString()!, known));
+        }
+    }
+
     private static object Walk(System.Text.Json.JsonElement c)
     {
         object node = Quick.Quick.Seed(c.GetProperty("seed").GetString()!)

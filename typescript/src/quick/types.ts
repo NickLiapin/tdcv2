@@ -5,8 +5,11 @@
  * without pulling in the engine.
  */
 
+/** What a call may write where a config has an attribute: `5` is `"5"`, `true` is `"true"`. */
+export type QuickValue = string | number | boolean;
+
 /** Parameters written on the call, e.g. `{ domain: 'example.test' }`. */
-export type QuickParams = Readonly<Record<string, string | number | boolean>>;
+export type QuickParams = Readonly<Record<string, QuickValue>>;
 
 /**
  * One address. Calling it draws a value; `many` draws several.
@@ -24,8 +27,8 @@ export interface QuickAddress {
 
 /** One engine generator: `tdc.gen.number('20..30')`. */
 export interface QuickGenCall {
-  (arg?: string | QuickParams): string;
-  many: (count: number, arg?: string | QuickParams) => string[];
+  (arg?: QuickValue | QuickParams): string;
+  many: (count: number, arg?: QuickValue | QuickParams) => string[];
 }
 
 /**

@@ -363,6 +363,15 @@ pub fn base_locale(locale: &str) -> Option<&str> {
     }
 }
 
+/// The pack to install for a name nobody here has data for: `ru-RU` is spoken by `ru`, `zh-TW` by
+/// `zh-tw`. A name that is no language we know is a country, or a pack newer than this library.
+pub fn pack_named(name: &str) -> String {
+    locale_steps(name)
+        .into_iter()
+        .find(|step| locales::is_canonical(step))
+        .unwrap_or_else(|| name.to_lowercase())
+}
+
 /// The names a locale is looked up by, in order: as written, in lower case, and its base language.
 ///
 /// A language tag means the same in any case. The standard writes `zh-CN` and the pack is called

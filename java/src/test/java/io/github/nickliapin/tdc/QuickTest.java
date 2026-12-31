@@ -293,6 +293,23 @@ class QuickTest {
       assertEquals(expected, drawn, c.get("type").asText());
     }
 
+    // Written as numbers and booleans by those whose types allow it. Java asks for text, and the
+    // same text has to draw the same.
+    for (JsonNode c : root.get("written")) {
+      List<String> expected = new ArrayList<>();
+      c.get("expected").forEach(v -> expected.add(v.asText()));
+      Map<String, String> attrs = new LinkedHashMap<>();
+      c.path("attrs").fields().forEachRemaining(e -> attrs.put(e.getKey(), e.getValue().asText()));
+      if (c.has("value")) {
+        attrs.put("value", c.get("value").asText());
+      }
+      List<String> drawn =
+          Quick.tdc()
+              .seed(c.get("seed").asText())
+              .genMany(c.get("type").asText(), attrs, c.get("count").asInt());
+      assertEquals(expected, drawn, c.toString());
+    }
+
     for (JsonNode c : root.get("diagnostics")) {
       String name = c.get("name").asText();
       Map<String, String> params = new LinkedHashMap<>();

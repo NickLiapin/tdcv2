@@ -244,19 +244,19 @@ public sealed class QuickDraw
     /// <c>persn</c>.
     /// </para>
     /// </remarks>
-    private static string? UninstalledPack(string address, string locale, List<string> known)
+    internal static string? UninstalledPack(string address, string locale, List<string> known)
     {
         var heads = known.Select(a => a.Split('.', 2)[0]).ToHashSet(System.StringComparer.Ordinal);
         var shapes = known.Select(a => a[(a.IndexOf('.') + 1)..])
             .ToHashSet(System.StringComparer.Ordinal);
         if (shapes.Contains(address))
         {
-            return DataPacks.LocaleSteps(locale).Any(heads.Contains) ? null : locale.ToLowerInvariant();
+            return DataPacks.LocaleSteps(locale).Any(heads.Contains) ? null : DataPacks.PackNamed(locale);
         }
 
         int dot = address.IndexOf('.');
         return dot > 0 && !heads.Contains(address[..dot]) && shapes.Contains(address[(dot + 1)..])
-            ? address[..dot]
+            ? DataPacks.PackNamed(address[..dot])
             : null;
     }
 

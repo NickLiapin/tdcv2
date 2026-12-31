@@ -505,7 +505,13 @@ tdc.gen("regex", &[("value", "[A-Z]{2}-[0-9]{4}")])?;  // FZ-3994
 
 La cadena es una forma corta de `value=`. Los demás atributos se pasan por nombre: un objeto
 en TypeScript, argumentos con nombre en Python, un `Map` en Java, un `Dictionary` en C#, un
-slice de pares en Rust. Pedir varios valores a la vez funciona en generadores igual que en
+slice de pares en Rust.
+
+TypeScript, Python y C# aceptan también un número o un booleano tal cual, en un atributo y en la
+semilla. Se convierte en el texto que tendría una configuración: `length: 5` es `length="5"`, y
+`tdc.seed(42)` da lo mismo que `tdc.seed('42')`. Java y Rust piden texto.
+
+Pedir varios valores a la vez funciona en generadores igual que en
 direcciones:
 
 <Tabs groupId="lang">

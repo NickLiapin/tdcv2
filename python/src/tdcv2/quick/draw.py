@@ -37,7 +37,7 @@ from typing import Any, NamedTuple
 
 from ..lib.one_at_a_time import OneAtATime
 from ..packs import DataPacks, project_config
-from ..packs.data_packs import locale_steps
+from ..packs.data_packs import locale_steps, pack_named
 from ..tdc import TDC
 
 #: Rows per underlying run. Small enough that opening a stream is free, large
@@ -164,9 +164,9 @@ def _uninstalled_pack(address: str, locale: str, known: list[str]) -> str | None
     heads = {a.partition(".")[0] for a in known}
     shapes = {a.partition(".")[2] for a in known}
     if address in shapes:
-        return None if heads.intersection(locale_steps(locale)) else locale.lower()
+        return None if heads.intersection(locale_steps(locale)) else pack_named(locale)
     head, _, tail = address.partition(".")
-    return head if tail in shapes and head and tail and head not in heads else None
+    return pack_named(head) if tail in shapes and head and tail and head not in heads else None
 
 
 class QuickDraw:

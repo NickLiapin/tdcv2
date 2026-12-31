@@ -42,6 +42,16 @@ def base_locale(locale: str) -> str | None:
     return locale[:dash] if dash > 0 else None
 
 
+def pack_named(name: str) -> str:
+    """The pack to install for a name nobody here has data for.
+
+    ``ru-RU`` is spoken by ``ru``, ``zh-TW`` by ``zh-tw``. A name that is no language we know is a
+    country, or a pack newer than this library.
+    """
+    known = (step for step in locale_steps(name) if step in locales.CANONICAL)
+    return next(known, name.lower())
+
+
 def locale_steps(locale: str) -> list[str]:
     """The names a locale is looked up by, in order: as written, in lower case, its base language.
 

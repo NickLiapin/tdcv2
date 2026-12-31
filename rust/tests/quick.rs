@@ -6,8 +6,45 @@
 //! list, in the same order, under the same seed. The constants below were read
 //! out of the published npm package.
 
+use std::collections::BTreeMap;
+
+use tdcv2::json::Value;
 use tdcv2::packs::DataPacks;
-use tdcv2::quick::{Quick, BATCH_ROWS, RESERVED_ROOT_NAMES};
+use tdcv2::quick::{uninstalled_pack, Quick, BATCH_ROWS, RESERVED_ROOT_NAMES};
+
+/// A value of the fixture as the text a config has.
+fn as_written(value: &Value) -> String {
+    match value {
+        Value::Bool(flag) => flag.to_string(),
+        Value::Number(number) => number.to_string(),
+        Value::String(text) => text.clone(),
+        other => panic!("no value to write: {other:?}"),
+    }
+}
+
+/// Which pack the advice names, given the addresses there are: the cases all five read.
+#[test]
+fn the_advice_names_the_pack_that_holds_the_language() {
+    let fixture = common::read_fixture("quick-vectors.json");
+    let rule = fixture.get("missingPacks").expect("missingPacks");
+    let known: Vec<String> = rule
+        .get("known")
+        .and_then(|v| v.as_array())
+        .expect("known")
+        .iter()
+        .map(as_written)
+        .collect();
+    for case in rule.get("cases").and_then(|v| v.as_array()).expect("cases") {
+        let address = case
+            .get("address")
+            .and_then(|v| v.as_str())
+            .expect("address");
+        let locale = case.get("locale").and_then(|v| v.as_str()).expect("locale");
+        let pack = case.get("pack").and_then(|v| v.as_str());
+        let named = uninstalled_pack(address, locale, &known);
+        assert_eq!(named.as_deref(), pack, "{address} under {locale}");
+    }
+}
 
 fn demo() -> Quick {
     Quick::seeded("demo").locale("en")
@@ -306,6 +343,42 @@ fn matches_the_shared_quick_vectors() {
             .gen_many(gen_type, &borrowed, count)
             .unwrap_or_else(|e| panic!("{gen_type}: {e}"));
         assert_eq!(drawn, expected, "gen {gen_type} under seed {seed}");
+    }
+
+    // Written as numbers and booleans by those whose types allow it. Rust asks for text, and the
+    // same text has to draw the same.
+    for case in fixture
+        .get("written")
+        .and_then(|v| v.as_array())
+        .expect("written")
+    {
+        let mut attrs: BTreeMap<String, String> = match case.get("attrs") {
+            Some(Value::Object(attrs)) => attrs
+                .iter()
+                .map(|(name, value)| (name.clone(), as_written(value)))
+                .collect(),
+            _ => BTreeMap::new(),
+        };
+        if let Some(value) = case.get("value") {
+            attrs.insert("value".to_string(), as_written(value));
+        }
+        let borrowed: Vec<(&str, &str)> = attrs
+            .iter()
+            .map(|(k, v)| (k.as_str(), v.as_str()))
+            .collect();
+        let gen_type = case.get("type").and_then(|v| v.as_str()).expect("type");
+        let count = case.get("count").and_then(|v| v.as_f64()).expect("count") as usize;
+        let expected: Vec<&str> = case
+            .get("expected")
+            .and_then(|v| v.as_array())
+            .expect("expected")
+            .iter()
+            .filter_map(|v| v.as_str())
+            .collect();
+        let drawn = Quick::seeded(as_written(case.get("seed").expect("seed")))
+            .gen_many(gen_type, &borrowed, count)
+            .unwrap_or_else(|e| panic!("{gen_type}: {e}"));
+        assert_eq!(drawn, expected, "{borrowed:?}");
     }
 
     for case in fixture

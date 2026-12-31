@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Dynamic;
+using System.Globalization;
 using System.Linq;
 
 namespace Tdcv2.Quick;
@@ -76,6 +77,60 @@ public static class Quick
     }
 }
 
+/// <summary>What a caller may write where a config has an attribute.</summary>
+internal static class QuickArguments
+{
+    /// <summary>
+    /// The text a value has in a config: <c>true</c> is <c>true</c>, not C#'s <c>True</c>, and a
+    /// fraction has a point in every culture.
+    /// </summary>
+    internal static string Written(string name, object value) => value switch
+    {
+        string text => text,
+        bool flag => flag ? "true" : "false",
+        double number when double.IsFinite(number) => Stats.Numbers.ToText(number),
+        float number when float.IsFinite(number) => number.ToString(CultureInfo.InvariantCulture),
+        decimal or int or long or short or byte or sbyte or uint or ulong or ushort =>
+            ((System.IFormattable)value).ToString(null, CultureInfo.InvariantCulture),
+        double or float => throw NoValue(name, value.ToString()!),
+        _ => throw NoValue(name, $"a {value.GetType().Name}"),
+    };
+
+    private static TdcQuickException NoValue(string name, string what) =>
+        new($"{name} takes text, a number, true or false, not {what}");
+
+    /// <summary>
+    /// The entries of a dictionary, as attributes; false when it is none. An entry that is null was
+    /// not given.
+    /// </summary>
+    internal static bool Named(object? arg, Dictionary<string, string> attrs)
+    {
+        switch (arg)
+        {
+            case IReadOnlyDictionary<string, string> texts:
+                foreach (KeyValuePair<string, string> pair in texts)
+                {
+                    attrs[pair.Key] = pair.Value;
+                }
+
+                return true;
+            case System.Collections.IDictionary named:
+                foreach (System.Collections.DictionaryEntry pair in named)
+                {
+                    if (pair.Value is not null)
+                    {
+                        string name = pair.Key.ToString()!;
+                        attrs[name] = Written(name, pair.Value);
+                    }
+                }
+
+                return true;
+            default:
+                return false;
+        }
+    }
+}
+
 /// <summary>The object <see cref="Quick.Tdc"/> hands back.</summary>
 /// <remarks>
 /// <c>seed()</c> and <c>locale()</c> return a NEW object rather than changing this one, so two
@@ -114,10 +169,10 @@ internal sealed class QuickRoot : DynamicObject
         switch (binder.Name)
         {
             case "seed":
-                result = new QuickRoot(Text(arguments, 0), _locale);
+                result = new QuickRoot(Text("seed", arguments), _locale);
                 return true;
             case "locale":
-                result = new QuickRoot(_seed, Text(arguments, 0));
+                result = new QuickRoot(_seed, Text("locale", arguments));
                 return true;
             default:
                 // `tdc.person.lastName()` reaches TryInvokeMember on the object holding
@@ -127,9 +182,9 @@ internal sealed class QuickRoot : DynamicObject
         }
     }
 
-    private static string Text(object?[] args, int index) =>
-        args.Length > index && args[index] is not null
-            ? args[index]!.ToString()!
+    private static string Text(string name, object?[] args) =>
+        args.Length > 0 && args[0] is not null
+            ? QuickArguments.Written(name, args[0]!)
             : throw new TdcQuickException("seed() and locale() each need a value");
 
     public override string ToString() =>
@@ -221,14 +276,7 @@ internal sealed class QuickAddress : DynamicObject
         };
         foreach (object? arg in args.Skip(skip))
         {
-            if (arg is IReadOnlyDictionary<string, string> named)
-            {
-                foreach (KeyValuePair<string, string> pair in named)
-                {
-                    attrs[pair.Key] = pair.Value;
-                }
-            }
-            else if (arg is not null)
+            if (!QuickArguments.Named(arg, attrs) && arg is not null)
             {
                 throw new TdcQuickException(
                     "an address takes its parameters as a dictionary, "
@@ -309,26 +357,11 @@ internal sealed class QuickGenCall : DynamicObject
         var attrs = new Dictionary<string, string>(System.StringComparer.Ordinal);
         foreach (object? arg in args.Skip(skip))
         {
-            switch (arg)
+            // An argument that is no dictionary is the `value` attribute, which is what nearly every
+            // call wants: tdc.gen.number("20..30") rather than a dictionary of one entry.
+            if (!QuickArguments.Named(arg, attrs) && arg is not null)
             {
-                case null:
-                    break;
-
-                // A bare string is the `value` attribute, which is what nearly every call wants:
-                // tdc.gen.number("20..30") rather than a dictionary of one entry.
-                case string value:
-                    attrs["value"] = value;
-                    break;
-                case IReadOnlyDictionary<string, string> named:
-                    foreach (KeyValuePair<string, string> pair in named)
-                    {
-                        attrs[pair.Key] = pair.Value;
-                    }
-
-                    break;
-                default:
-                    throw new TdcQuickException(
-                        $"a generator takes a value string or a dictionary, not a {arg.GetType().Name}");
+                attrs["value"] = QuickArguments.Written("value", arg);
             }
         }
 

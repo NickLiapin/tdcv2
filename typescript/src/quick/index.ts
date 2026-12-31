@@ -39,10 +39,10 @@ import { randomBytes } from 'node:crypto';
 
 import type { QuickAddressTree } from './addresses.js';
 import { type QuickGenSpec, QuickDraw, TdcQuickError } from './draw.js';
-import type { QuickAddress, QuickGen, QuickGenCall, QuickParams } from './types.js';
+import type { QuickAddress, QuickGen, QuickGenCall, QuickParams, QuickValue } from './types.js';
 
 export { TdcQuickError, BATCH_ROWS } from './draw.js';
-export type { QuickAddress, QuickGen, QuickGenCall, QuickParams } from './types.js';
+export type { QuickAddress, QuickGen, QuickGenCall, QuickParams, QuickValue } from './types.js';
 export type { QuickAddressTree } from './addresses.js';
 
 /**
@@ -52,7 +52,7 @@ export type { QuickAddressTree } from './addresses.js';
  * two tests can hold different seeds at the same time.
  */
 export type QuickTdc = QuickAddressTree & {
-  readonly seed: (value: string) => QuickTdc;
+  readonly seed: (value: QuickValue) => QuickTdc;
   readonly locale: (value: string) => QuickTdc;
   readonly gen: QuickGen;
 };
@@ -96,14 +96,48 @@ const NOT_A_SEGMENT: ReadonlySet<string> = new Set([
   '$$typeof',
 ]);
 
-const asAttributes = (params: QuickParams | undefined): Record<string, string> =>
-  Object.fromEntries(Object.entries(params ?? {}).map(([k, v]) => [k, String(v)]));
+const isRecord = (given: unknown): given is Readonly<Record<string, unknown>> =>
+  typeof given === 'object' && given !== null && !Array.isArray(given);
+
+/**
+ * The text a value has in a config: `true` is `true` and 5 is `5`.
+ *
+ * The types say what may be written, and plain JavaScript does not read them. A list became the
+ * text of its members, and a number given for the seed failed on a method a number does not have.
+ */
+function written(name: string, value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'boolean' || typeof value === 'bigint' || Number.isFinite(value)) {
+    return String(value);
+  }
+  throw new TdcQuickError(`${name} takes text, a number, true or false, not ${kindOf(value)}`);
+}
+
+function kindOf(value: unknown): string {
+  if (Array.isArray(value)) return 'a list';
+  return typeof value === 'number' ? String(value) : `a value of type ${typeof value}`;
+}
+
+/** The parameters as attributes. One that is `undefined` was not given. */
+const asAttributes = (params: Readonly<Record<string, unknown>>): Record<string, string> =>
+  Object.fromEntries(
+    Object.entries(params)
+      .filter(([, value]) => value !== undefined && value !== null)
+      .map(([name, value]) => [name, written(name, value)]),
+  );
 
 function addressProxy(draw: QuickDraw, segments: readonly string[]): QuickAddress {
-  const spec = (params?: QuickParams): QuickGenSpec => ({
-    type: 'template',
-    attrs: { value: segments.join('.'), ...asAttributes(params) },
-  });
+  const spec = (params: unknown): QuickGenSpec => {
+    if (params !== undefined && !isRecord(params)) {
+      throw new TdcQuickError(
+        `an address takes its parameters by name, as in { name: value }, not ${kindOf(params)}`,
+      );
+    }
+    return {
+      type: 'template',
+      attrs: { value: segments.join('.'), ...asAttributes(params ?? {}) },
+    };
+  };
   const target = (): void => undefined;
   return new Proxy(target as unknown as QuickAddress, {
     get(_target, property): unknown {
@@ -114,7 +148,7 @@ function addressProxy(draw: QuickDraw, segments: readonly string[]): QuickAddres
       return addressProxy(draw, [...segments, property]);
     },
     apply(_target, _thisArg, args: unknown[]): string {
-      return draw.draw(spec(args[0] as QuickParams | undefined), 1)[0] ?? '';
+      return draw.draw(spec(args[0]), 1)[0] ?? '';
     },
   });
 }
@@ -124,20 +158,20 @@ function addressProxy(draw: QuickDraw, segments: readonly string[]): QuickAddres
  * rather than addresses. They live under one name because pack categories are
  * already called `date`, `text` and `word`, so the top level is not free.
  *
- * A string argument is the `value` attribute, which is what nearly every call
+ * An argument that is no object is the `value` attribute, which is what nearly every call
  * wants: `tdc.gen.number('20..30')` is `tdc.gen.number({ value: '20..30' })`.
  */
 function genProxy(draw: QuickDraw): QuickGen {
   return new Proxy({} as QuickGen, {
     get(_target, property): unknown {
       if (typeof property !== 'string' || NOT_A_SEGMENT.has(property)) return undefined;
-      const spec = (arg?: string | QuickParams): QuickGenSpec => ({
+      const spec = (arg?: QuickValue | QuickParams): QuickGenSpec => ({
         type: property,
-        attrs: typeof arg === 'string' ? { value: arg } : asAttributes(arg),
+        attrs: asAttributes(isRecord(arg) ? arg : { value: arg }),
       });
-      const call = ((arg?: string | QuickParams): string =>
+      const call = ((arg?: QuickValue | QuickParams): string =>
         draw.draw(spec(arg), 1)[0] ?? '') as QuickGenCall;
-      call.many = (count: number, arg?: string | QuickParams): string[] =>
+      call.many = (count: number, arg?: QuickValue | QuickParams): string[] =>
         draw.draw(spec(arg), count);
       return call;
     },
@@ -168,7 +202,8 @@ function makeQuick(given: string, locale: string | undefined): QuickTdc {
     get(_target, property): unknown {
       if (typeof property !== 'string' || NOT_A_SEGMENT.has(property)) return undefined;
       if (property === 'seed') {
-        return (value: string): unknown => makeQuick(value, locale);
+        // A seed that is `undefined` is no seed, as an empty one is.
+        return (value?: QuickValue): unknown => makeQuick(written('seed', value ?? ''), locale);
       }
       if (property === 'locale') {
         return (value: string): unknown => makeQuick(seed, value);

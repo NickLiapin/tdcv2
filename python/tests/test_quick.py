@@ -18,7 +18,7 @@ import pytest
 from tdcv2 import TdcError, TdcQuickError, tdc
 from tdcv2.packs import DataPacks
 from tdcv2.quick import RESERVED_PATH_NAMES, RESERVED_ROOT_NAMES
-from tdcv2.quick.draw import BATCH_ROWS, QuickDraw
+from tdcv2.quick.draw import BATCH_ROWS, QuickDraw, _uninstalled_pack
 
 
 @pytest.fixture
@@ -235,6 +235,28 @@ class TestSharedVectors:
         for case in self.VECTORS["generators"]:
             node = getattr(tdc.seed(case["seed"]).gen, case["type"])
             assert node.many(case["count"], **case["attrs"]) == case["expected"], case["type"]
+
+    def test_a_number_and_a_boolean_are_the_text_a_config_has(self) -> None:
+        for case in self.VECTORS["written"]:
+            node = getattr(tdc.seed(case["seed"]).gen, case["type"])
+            given = case["attrs"] if "attrs" in case else {"value": case["value"]}
+            assert node.many(case["count"], **given) == case["expected"], case["type"]
+
+    def test_a_value_no_config_can_hold_is_refused_by_name(self) -> None:
+        with pytest.raises(TdcQuickError, match="value takes text, a number, True or False, not a"):
+            tdc.gen.number([1, 2])
+        with pytest.raises(TdcQuickError, match="length takes text"):
+            tdc.gen.number("1..9", length=(5,))
+        with pytest.raises(TdcQuickError, match="True or False, not nan"):
+            tdc.gen.number(float("nan"))
+        assert tdc.gen.number("1..9", length=None)
+        assert tdc.seed(None).person.lastName()
+
+    def test_the_advice_names_the_pack_that_holds_the_language(self) -> None:
+        known = self.VECTORS["missingPacks"]["known"]
+        for case in self.VECTORS["missingPacks"]["cases"]:
+            pack = _uninstalled_pack(case["address"], case["locale"], known)
+            assert pack == case["pack"], case
 
     def test_every_diagnostic_vector(self) -> None:
         for case in self.VECTORS["diagnostics"]:

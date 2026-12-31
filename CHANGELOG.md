@@ -445,6 +445,13 @@ of an object`, on the in-memory engine. It prints what the other four print.
   the name out, as Python does for every other column without a value.
 - **C# leaves no empty file beside a folder.** `-o out`, where `out` is a folder, is refused in all
   five; C# had made an empty `out.partial` first, and left it there.
+- **The quick API takes numbers and booleans.** `first_zero=True` was refused in Python, and
+  `tdc.seed(42)` failed in Python and in plain JavaScript with an error about a method. In plain
+  JavaScript `tdc.gen.number.many(5, 50)` ignored the `50` and drew from 0 to 9. A number or a
+  boolean now becomes the text a config would hold, in TypeScript, Python and C#; an option that is
+  `undefined` or `None` counts as not given; and a list is refused by the name of its argument.
+- **The advice to install a pack names a pack that exists.** Under `.locale("ru-RU")` all five
+  advised `tdcv2 pack add ru-ru`. The Russian pack is called `ru`, and the advice says so now.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

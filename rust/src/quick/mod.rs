@@ -40,7 +40,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use crate::packs::{locale_steps, DataPacks};
+use crate::packs::{locale_steps, pack_named, DataPacks};
 use crate::tdc::Tdc;
 
 /// Rows per underlying run.
@@ -432,7 +432,8 @@ fn resolves(address: &str, locale: &str, known: &[String]) -> bool {
 /// path has to be the whole of what follows a pack's name. `person.lastName` is;
 /// the `lastName` of `persn.lastName` is not, and matching it as any address's
 /// ending told a caller with a typo to install a pack called `persn`.
-fn uninstalled_pack(address: &str, locale: &str, known: &[String]) -> Option<String> {
+#[doc(hidden)]
+pub fn uninstalled_pack(address: &str, locale: &str, known: &[String]) -> Option<String> {
     let has_head = |head: &str| {
         known
             .iter()
@@ -445,11 +446,11 @@ fn uninstalled_pack(address: &str, locale: &str, known: &[String]) -> Option<Str
     };
     if is_shape(address) {
         let spoken = locale_steps(locale).iter().any(|step| has_head(step));
-        return (!spoken).then(|| locale.to_lowercase());
+        return (!spoken).then(|| pack_named(locale));
     }
     let (head, tail) = address.split_once('.')?;
     (!head.is_empty() && !tail.is_empty() && is_shape(tail) && !has_head(head))
-        .then(|| head.to_string())
+        .then(|| pack_named(head))
 }
 
 /// The nearest reachable address to what was typed, compared against the address

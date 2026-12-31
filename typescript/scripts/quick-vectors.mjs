@@ -22,7 +22,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { BATCH_ROWS, QuickDraw } from '../dist/quick/draw.js';
+import { BATCH_ROWS, QuickDraw, uninstalledPack } from '../dist/quick/draw.js';
 import { tdc } from '../dist/quick/index.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -250,6 +250,47 @@ const DIAGNOSTICS = [
   },
 ];
 
+/**
+ * Values written as a caller writes them, not as text: a number, `true`, and a number for the seed.
+ *
+ * TypeScript, Python and C# take them through the public API and turn them into the text a config
+ * has. In Java and Rust the types ask for text to begin with, so there each is given as text, and
+ * the draw has to be the same. `value` alone is the bare argument: `tdc.gen.number(50)`.
+ */
+const WRITTEN = [
+  { seed: 42, type: 'number', attrs: { value: '1..9', length: 5, first_zero: true }, count: 3 },
+  { seed: 42, type: 'number', attrs: { value: '0..99', length: 2, first_zero: false }, count: 4 },
+  { seed: 0, type: 'number', value: 50, count: 2 },
+  { seed: 0.5, type: 'increment', attrs: { value: 1, step: 0.25 }, count: 3 },
+  { seed: true, type: 'text', attrs: { value: 'a,b,c', missing: 0.5 }, count: 12 },
+];
+
+/** Draw it through the public API, as a caller does. */
+function drawWritten({ seed, type, attrs, value, count }) {
+  return tdc.seed(seed).gen[type].many(count, attrs ?? value);
+}
+
+/**
+ * Which pack the advice names, given the addresses there are.
+ *
+ * Here and not among the diagnostics, because a checkout has every pack: no locale but the pseudo
+ * one is missing in it. A regional name is the pack of its language where it has none of its own,
+ * and `null` is an address whose fault is something else.
+ */
+const HERE = ['common.id.uuid', 'en.person.lastName', 'usa.geo.city'];
+const MISSING_PACKS = [
+  { address: 'person.lastName', locale: 'ru' },
+  { address: 'person.lastName', locale: 'ru-RU' },
+  { address: 'person.lastName', locale: 'pt-BR' },
+  { address: 'person.lastName', locale: 'zh-TW' },
+  { address: 'person.lastName', locale: 'zh-Hant-TW' },
+  { address: 'person.lastName', locale: 'zz' },
+  { address: 'person.lastName', locale: 'en-GB' },
+  { address: 'ru-RU.person.lastName', locale: 'en' },
+  { address: 'japan.geo.city', locale: 'en' },
+  { address: 'persn.lastName', locale: 'en' },
+];
+
 /** The message the reference raises for a draw that cannot happen. */
 function refusal({ seed, locale, address, attrs = {} }) {
   try {
@@ -284,7 +325,10 @@ const document = {
     'false an implementation may word it differently but still owes every fragment in ' +
     '`contains` and none of those in `absent`. `paths` are the same draws spelled from the root ' +
     'of the API, where `lang` and `country` announce a pack and are not part of the address; ' +
-    '`pathDiagnostics` is what a path says when its pack is missing. Regenerate with ' +
+    '`pathDiagnostics` is what a path says when its pack is missing. `written` are draws whose ' +
+    'arguments are numbers and booleans rather than text, the seed too, and `value` alone is the ' +
+    'bare argument. `missingPacks` says which pack the advice names (`pack`, or null for none) ' +
+    'when only the addresses in `known` exist. Regenerate with ' +
     '`npm run fixtures:quick`.',
   batchRows: BATCH_ROWS,
   addresses: ADDRESSES.map((c) => ({
@@ -300,7 +344,15 @@ const document = {
     ...g,
     expected: new QuickDraw(g.seed, undefined).draw({ type: g.type, attrs: g.attrs }, g.count),
   })),
+  written: WRITTEN.map((w) => ({ ...w, expected: drawWritten(w) })),
   diagnostics: DIAGNOSTICS.map((d) => ({ ...d, message: refusal(d) })),
+  missingPacks: {
+    known: HERE,
+    cases: MISSING_PACKS.map((m) => ({
+      ...m,
+      pack: uninstalledPack(m.address, m.locale, HERE) ?? null,
+    })),
+  },
 };
 
 /**
