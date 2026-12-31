@@ -102,6 +102,40 @@ describe.skipIf(process.platform === 'win32')('temporary files', () => {
     expect(readdirSync(configs)).toEqual(['pairs.tdc']);
     chmodSync(configs, 0o755); // so that it can be removed
   });
+
+  // Between a file being made and something knowing that it is to be removed there was a gap of a few
+  // milliseconds, and in most of the runs stopped this soon the file stayed.
+  it.each([
+    ['its output is opened', 'out.csv.partial', ''],
+    ['its first folder is made', 'temp/', 'uniq'],
+  ])('a run stopped the moment %s leaves nothing', async (_, sign, wrapper) => {
+    const pair = `<sequence name="A"><gen type="number" value="1..60000"/></sequence>
+      <sequence name="B"><gen type="number" value="1..60000"/></sequence>`;
+    const config = join(root, 'pairs.tdc');
+    writeFileSync(
+      config,
+      `<tdc><env count="1000000" seed="b" local="en" mode="disk">${
+        wrapper === '' ? pair : `<${wrapper}>${pair}</${wrapper}>`
+      }</env><block><line><data>\${{A}},\${{B}}</data></line></block></tdc>`,
+    );
+    const there = (): boolean =>
+      sign === 'temp/' ? readdirSync(temp).length > 0 : existsSync(join(root, sign));
+    for (let i = 0; i < 4; i++) {
+      const run = spawn(
+        process.execPath,
+        [CLI, config, '-o', join(root, 'out.csv'), '--jobs', '2'],
+        { stdio: 'ignore' },
+      );
+      const ended = new Promise((resolve) => run.once('exit', resolve));
+      const end = Date.now() + 60_000;
+      // Without a pause: a look every few milliseconds comes too late.
+      while (!there()) if (Date.now() > end) throw new Error('waited a minute for it');
+      run.kill('SIGTERM');
+      await ended;
+      await until(() => !there());
+      expect(readdirSync(root).sort()).toEqual(['pairs.tdc', 'temp']);
+    }
+  });
 });
 
 /** Waits for `holds`; the test's own time limit is what ends a wait for something that never comes. */

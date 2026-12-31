@@ -58,14 +58,20 @@ public final class AtomicFile implements Closeable {
         try {
           // Made here or not at all: a file already there is another run's.
           out =
-              Files.newOutputStream(temp, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+              Scratch.inOneStep(
+                  () -> {
+                    OutputStream made =
+                        Files.newOutputStream(
+                            temp, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+                    Scratch.hold(temp);
+                    return made;
+                  });
         } catch (FileAlreadyExistsException e) {
           continue;
         } catch (IOException e) {
           // No file can be made beside it: written in place, below.
           break;
         }
-        Scratch.hold(temp);
         if (exists) {
           keepPermissions(target, temp);
         }
@@ -96,14 +102,18 @@ public final class AtomicFile implements Closeable {
     if (temp == null) {
       return;
     }
-    // First, or the name would be free for another run while this one still meant to remove it.
-    Scratch.release(temp);
-    try {
-      moveOver();
-    } catch (IOException e) {
-      Files.deleteIfExists(temp);
-      throw e;
-    }
+    Scratch.inOneStep(
+        () -> {
+          // First, or the name would be free for another run while this one still meant to remove it.
+          Scratch.release(temp);
+          try {
+            moveOver();
+          } catch (IOException e) {
+            Files.deleteIfExists(temp);
+            throw e;
+          }
+          return null;
+        });
   }
 
   private void moveOver() throws IOException {

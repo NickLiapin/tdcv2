@@ -36,6 +36,19 @@ internal static class Scratch
         }
     }
 
+    /// <summary>
+    /// Runs <paramref name="step"/>, and a stop waits for its end. One that came after a file was
+    /// made and before it was written down here left the file.
+    /// </summary>
+    internal static T InOneStep<T>(Func<T> step)
+    {
+        lock (Held)
+        {
+            WaitIfStopped();
+            return step();
+        }
+    }
+
     /// <summary><paramref name="path"/> is gone, or is the run's output now: nothing is to be removed.</summary>
     internal static void Release(string path)
     {
@@ -117,7 +130,7 @@ internal static class Scratch
 
         internal Folder(string prefix) => _prefix = prefix;
 
-        internal string Path => _path ??= Make(_prefix);
+        internal string Path => _path ??= InOneStep(() => Make(_prefix));
 
         public void Dispose()
         {

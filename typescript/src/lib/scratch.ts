@@ -11,12 +11,16 @@
  * and to remove what is still there. It is told of the end by its input closing, which happens
  * however the run is stopped, and it is dismissed when the run removes the files itself.
  *
+ * That is asked before the file or the folder is made: starting a process takes milliseconds, and a
+ * run stopped meanwhile left what it had just made.
+ *
  * The folders go where the system keeps temporary files and never beside the config: a config may
  * sit in a folder that cannot be written to, and the rows must not depend on that.
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getEnvironmentData, setEnvironmentData } from 'node:worker_threads';
@@ -32,7 +36,7 @@ export function cleanUpWhenStopped(): void {
   setEnvironmentData(WHEN_STOPPED, true);
 }
 
-/** `path` goes with the run if it is stopped before `release`. */
+/** `path`, about to be made, goes with the run if it is stopped before `release`. */
 export function hold(path: string): void {
   if (getEnvironmentData(WHEN_STOPPED) !== true) return;
   const [command, args] =
@@ -60,7 +64,7 @@ export function hold(path: string): void {
   waiting.set(path, child);
 }
 
-/** `path` is gone, or is the run's output now: nothing is to be removed. */
+/** `path` is gone, or is the run's output now, or was never made: nothing is to be removed. */
 export function release(path: string): void {
   waiting.get(path)?.kill('SIGKILL');
   waiting.delete(path);
@@ -69,16 +73,18 @@ export function release(path: string): void {
 /** A folder of the run's own among the system's temporary files. */
 export function makeScratchDir(prefix: string): string {
   const root = tmpdir();
-  let dir: string;
+  const dir = join(root, prefix + randomUUID());
+  hold(dir);
   try {
-    dir = mkdtempSync(join(root, prefix));
+    // The folder it is made in is everybody's, and the values are the owner's.
+    mkdirSync(dir, { mode: 0o700 });
   } catch {
+    release(dir);
     const setting = process.platform === 'win32' ? 'TEMP' : 'TMPDIR';
     throw new Error(
       `cannot write temporary files to "${root}" — set ${setting} to a folder that can be written to`,
     );
   }
-  hold(dir);
   return dir;
 }
 

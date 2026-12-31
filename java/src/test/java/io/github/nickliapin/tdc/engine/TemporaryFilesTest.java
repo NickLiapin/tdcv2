@@ -118,6 +118,45 @@ class TemporaryFilesTest {
     }
   }
 
+  /**
+   * Between the file being made and the JVM knowing that it is to be removed there was a gap, and in
+   * a third of the runs stopped this soon the file stayed.
+   */
+  @Test
+  @DisabledOnOs(OS.WINDOWS)
+  @DisplayName("a run stopped the moment its output is opened leaves nothing")
+  void aRunStoppedAtOnceLeavesNothing() throws Exception {
+    Path config =
+        Files.writeString(root.resolve("pairs.tdc"), PAIRS.replaceAll("</?uniq>", ""));
+    Path partial = root.resolve("out.csv.partial");
+    for (int i = 0; i < 4; i++) {
+      Process run =
+          new ProcessBuilder(
+                  Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                  "-cp",
+                  System.getProperty("java.class.path"),
+                  "io.github.nickliapin.tdc.cli.Main",
+                  config.toString(),
+                  "-o",
+                  root.resolve("out.csv").toString())
+              .redirectErrorStream(true)
+              .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+              .start();
+      try {
+        long end = System.nanoTime() + 60_000_000_000L;
+        // Without a pause: a look every few milliseconds comes too late.
+        while (Files.notExists(partial)) {
+          assertTrue(System.nanoTime() < end && run.isAlive(), "no output was opened");
+        }
+        run.destroy();
+        assertEquals(143, run.waitFor());
+        assertEquals(List.of("pairs.tdc"), names(root));
+      } finally {
+        run.destroyForcibly();
+      }
+    }
+  }
+
   private static List<String> names(Path folder) {
     try (Stream<Path> inside = Files.list(folder)) {
       return inside.map(path -> path.getFileName().toString()).sorted().toList();

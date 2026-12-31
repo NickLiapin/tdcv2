@@ -23,6 +23,10 @@ from pathlib import Path
 
 _held: set[Path] = set()
 
+#: Steps under way that a stop waits for, and the signal that is waiting.
+_steps = 0
+_asked: int | None = None
+
 
 def hold(path: Path) -> None:
     """``path`` goes with the run if it is stopped before ``release``."""
@@ -32,6 +36,23 @@ def hold(path: Path) -> None:
 def release(path: Path) -> None:
     """``path`` is gone, or is the run's output now: nothing is to be removed."""
     _held.discard(path)
+
+
+@contextmanager
+def in_one_step() -> Iterator[None]:
+    """A stop waits for the end of this.
+
+    A signal is handled between any two instructions, so one that came after a file was made and
+    before it was written down left the file.
+    """
+    global _steps
+    _steps += 1
+    try:
+        yield
+    finally:
+        _steps -= 1
+        if _steps == 0 and _asked is not None:
+            _stopped(_asked, None)
 
 
 class Folder:
@@ -44,8 +65,9 @@ class Folder:
 
     def path(self) -> Path:
         if self._path is None:
-            self._path = _make(self._prefix)
-            hold(self._path)
+            with in_one_step():
+                self._path = _make(self._prefix)
+                hold(self._path)
         return self._path
 
     def remove(self) -> None:
@@ -89,6 +111,10 @@ def removed_when_stopped() -> Iterator[None]:
 
 
 def _stopped(number: int, _frame: object) -> None:
+    global _asked
+    if _steps:
+        _asked = number
+        return
     for path in list(_held):
         if path.is_dir():
             shutil.rmtree(path, ignore_errors=True)

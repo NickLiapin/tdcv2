@@ -65,9 +65,12 @@ internal sealed class AtomicFile : IDisposable
             bool own = false;
             try
             {
-                MakeOwn(temp, target);
-                own = true;
-                Scratch.Hold(temp);
+                own = Scratch.InOneStep(() =>
+                {
+                    MakeOwn(temp, target);
+                    Scratch.Hold(temp);
+                    return true;
+                });
                 return new AtomicFile(Create(temp), temp, target);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -141,17 +144,23 @@ internal sealed class AtomicFile : IDisposable
             return;
         }
 
-        // First, or the name would be free for another run while this one still meant to remove it.
-        Scratch.Release(_temp);
-        try
+        Scratch.InOneStep(() =>
         {
-            File.Move(_temp, _target, overwrite: true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            File.Delete(_temp);
-            throw;
-        }
+            // First, or the name would be free for another run while this one still meant to remove
+            // it.
+            Scratch.Release(_temp);
+            try
+            {
+                File.Move(_temp, _target, overwrite: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                File.Delete(_temp);
+                throw;
+            }
+
+            return true;
+        });
     }
 
     /// <summary>Without a commit: the partial file goes, and the destination stays as it was.</summary>

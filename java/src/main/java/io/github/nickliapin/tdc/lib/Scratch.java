@@ -31,16 +31,38 @@ public final class Scratch {
   /** {@code path} goes with the run if it is stopped before {@link #release}. */
   public static void hold(Path path) {
     synchronized (HELD) {
-      waitIfStopped();
-      if (!watched) {
-        watched = true;
-        try {
-          Runtime.getRuntime().addShutdownHook(new Thread(Scratch::removeAll, "tdcv2-clean-up"));
-        } catch (IllegalStateException e) {
-          // Shutting down already: the run is not going to get far.
-        }
-      }
+      watch();
       HELD.add(path);
+    }
+  }
+
+  /** To be called before anything is made: what is made once the JVM shuts down is not removed. */
+  private static void watch() {
+    if (!watched) {
+      watched = true;
+      try {
+        Runtime.getRuntime().addShutdownHook(new Thread(Scratch::removeAll, "tdcv2-clean-up"));
+      } catch (IllegalStateException e) {
+        stopped = true; // shutting down already
+      }
+    }
+    waitIfStopped();
+  }
+
+  /** Work that makes a file. */
+  @FunctionalInterface
+  public interface Step<T> {
+    T run() throws IOException;
+  }
+
+  /**
+   * Runs {@code step}, and a stop waits for its end. One that came after a file was made and before
+   * it was written down here left the file.
+   */
+  public static <T> T inOneStep(Step<T> step) throws IOException {
+    synchronized (HELD) {
+      watch();
+      return step.run();
     }
   }
 
@@ -120,14 +142,19 @@ public final class Scratch {
       if (path == null) {
         Path root = root(System.getProperty("java.io.tmpdir"), System.getenv("TMPDIR"));
         try {
-          path = Files.createTempDirectory(root, prefix);
+          path =
+              inOneStep(
+                  () -> {
+                    Path made = Files.createTempDirectory(root, prefix);
+                    hold(made);
+                    return made;
+                  });
         } catch (IOException e) {
           boolean windows = System.getProperty("os.name").startsWith("Windows");
           throw new IllegalStateException(
               "cannot write temporary files to \"" + root + "\" — set "
                   + (windows ? "TEMP" : "TMPDIR") + " to a folder that can be written to");
         }
-        hold(path);
       }
       return path;
     }

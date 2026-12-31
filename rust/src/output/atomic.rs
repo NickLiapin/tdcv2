@@ -35,13 +35,10 @@ fn open_partial(target: &Path) -> Option<(File, PathBuf)> {
     for n in 1.. {
         let temp = partial_path(target, n);
         // Made here or not at all: a file already there is another run's.
-        match File::create_new(&temp) {
+        match scratch::hold(|| File::create_new(&temp).map(|file| (temp.clone(), file))) {
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(_) => return None,
-            Ok(file) => {
-                scratch::hold(&temp);
-                return Some((file, temp));
-            }
+            Ok((temp, file)) => return Some((file, temp)),
         }
     }
     None
@@ -98,9 +95,10 @@ impl Pending {
             Some(temp) => {
                 // First, or the name would be free for another run while this one still meant to
                 // remove it.
-                scratch::release(&temp);
-                std::fs::rename(&temp, &self.target).inspect_err(|_| {
-                    let _ = std::fs::remove_file(&temp);
+                scratch::release_and(&temp, || {
+                    std::fs::rename(&temp, &self.target).inspect_err(|_| {
+                        let _ = std::fs::remove_file(&temp);
+                    })
                 })
             }
             None => Ok(()),

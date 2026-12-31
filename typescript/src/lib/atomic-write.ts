@@ -60,15 +60,18 @@ interface Partial {
 function openPartial(target: string): Partial | undefined {
   for (let n = 1; ; n++) {
     const path = partialPath(target, n);
+    // Another run's: not to be removed with this one.
+    if (existsSync(path)) continue;
+    hold(path);
     let fd: number;
     try {
-      // Made here or not at all: a file already there is another run's.
+      // Made here or not at all: the other run may have made its own since.
       fd = openSync(path, 'wx');
     } catch (err) {
+      release(path);
       if ((err as NodeJS.ErrnoException).code === 'EEXIST') continue;
       return undefined;
     }
-    hold(path);
     keepPermissions(target, fd);
     return { path, fd };
   }

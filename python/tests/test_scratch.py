@@ -109,6 +109,43 @@ def test_a_stopped_run_leaves_nothing(tmp_path: Path, stop: str) -> None:
         configs.chmod(0o755)
 
 
+@pytest.mark.skipif(os.name != "posix", reason="a stop by signal")
+@pytest.mark.parametrize("made", ["the folder", "the partial file"])
+def test_a_stop_right_after_a_file_is_made_removes_it(tmp_path: Path, made: str) -> None:
+    """The signal comes before the file can be written down as one to remove."""
+    script = """
+import signal, sys, tempfile
+from pathlib import Path
+from tdcv2.output.atomic import open_atomically
+from tdcv2.scratch import Folder, removed_when_stopped
+
+def then_stopped(make):
+    def wrapped(*args, **kwargs):
+        made = make(*args, **kwargs)
+        signal.raise_signal(signal.SIGTERM)
+        return made
+    return wrapped
+
+with removed_when_stopped():
+    if sys.argv[1] == "the folder":
+        tempfile.mkdtemp = then_stopped(tempfile.mkdtemp)
+        Folder("tdc-fp-").path()
+    else:
+        Path.open = then_stopped(Path.open)
+        with open_atomically(sys.argv[2], "w"):
+            pass
+print("not stopped")
+"""
+    run = subprocess.run(
+        [sys.executable, "-c", script, made, str(tmp_path / "out.csv")],
+        env={**os.environ, "TMPDIR": str(tmp_path), "PYTHONPATH": os.pathsep.join(sys.path)},
+        capture_output=True,
+        timeout=60,
+    )
+    assert (run.returncode, run.stdout) == (-signal.SIGTERM, b"")
+    assert list(tmp_path.iterdir()) == []
+
+
 def _until(holds: Callable[[], bool]) -> None:
     end = time.monotonic() + 60
     while not holds():

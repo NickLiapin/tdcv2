@@ -22,14 +22,27 @@ fn held() -> MutexGuard<'static, Vec<PathBuf>> {
     HELD.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// `path` goes with the run if it is stopped before [`release`].
-pub fn hold(path: &Path) {
-    held().push(path.to_path_buf());
+/// What `make` makes goes with the run if it is stopped before [`release`].
+///
+/// A stop waits for the end of `make`: one that came after a file was made and before it was
+/// written down here left the file.
+pub fn hold<T, E>(make: impl FnOnce() -> Result<(PathBuf, T), E>) -> Result<(PathBuf, T), E> {
+    let mut held = held();
+    let made = make()?;
+    held.push(made.0.clone());
+    Ok(made)
 }
 
 /// `path` is gone, or is the run's output now: nothing is to be removed.
 pub fn release(path: &Path) {
-    held().retain(|other| other != path);
+    release_and(path, || ());
+}
+
+/// [`release`], and what goes with it: a stop waits for the end of `then`.
+pub fn release_and<T>(path: &Path, then: impl FnOnce() -> T) -> T {
+    let mut held = held();
+    held.retain(|other| other != path);
+    then()
 }
 
 /// A folder of the run's own among the system's temporary files, removed when dropped.
@@ -41,11 +54,8 @@ pub struct ScratchDir {
 impl ScratchDir {
     pub fn new(label: &str) -> EngineResult<ScratchDir> {
         let root = std::env::temp_dir();
-        match make(&root, label) {
-            Ok(path) => {
-                hold(&path);
-                Ok(ScratchDir { path })
-            }
+        match hold(|| make(&root, label).map(|path| (path, ()))) {
+            Ok((path, ())) => Ok(ScratchDir { path }),
             Err(_) => invalid(&format!(
                 "cannot write temporary files to \"{}\" — set {} to a folder that can be written to",
                 // As it was given, without the slash macOS ends it with.

@@ -28,7 +28,7 @@ from itertools import count
 from pathlib import Path
 from typing import IO, Any
 
-from ..scratch import hold, release
+from ..scratch import hold, in_one_step, release
 
 
 def partial_path(path: Path, n: int = 1) -> Path:
@@ -49,13 +49,14 @@ def _open_partial(target: Path, mode: str, kwargs: dict[str, Any]) -> tuple[Path
     for n in count(1):
         path = partial_path(target, n)
         try:
-            # Made here or not at all: a file already there is another run's.
-            out = path.open(mode.replace("w", "x"), **kwargs)
+            with in_one_step():
+                # Made here or not at all: a file already there is another run's.
+                out = path.open(mode.replace("w", "x"), **kwargs)
+                hold(path)
         except FileExistsError:
             continue
         except OSError:
             return None
-        hold(path)
         _keep_permissions(target, path)
         return path, out
     return None  # pragma: no cover - `count` has no end
@@ -90,9 +91,11 @@ def open_atomically(path: str | Path, mode: str, **kwargs: Any) -> Iterator[IO[A
     try:
         with stream as out:
             yield out
-        # First, or the name would be free for another run while this one still meant to remove it.
-        release(temp)
-        os.replace(temp, target)
+        with in_one_step():
+            # First, or the name would be free for another run while this one still meant to remove
+            # it.
+            release(temp)
+            os.replace(temp, target)
     except BaseException:
         temp.unlink(missing_ok=True)
         release(temp)
