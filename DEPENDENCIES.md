@@ -20,7 +20,8 @@ recorded here.
 `antlr-ng` (grammar codegen), `vitest` + `@vitest/coverage-v8` (tests), `eslint` +
 `typescript-eslint` (lint), `prettier` (format), `typescript` (compiler), `hyparquet`
 (reads the Parquet the writer produces, so the round-trip is asserted against an
-independent reader), and the optional `vscode-languageserver*` peer deps for the LSP.
+independent reader), `libphonenumber-js` (checks the numbers the phone packs give against
+the numbering plans), and the optional `vscode-languageserver*` peer deps for the LSP.
 None of these are runtime dependencies.
 
 ## Not dependencies (deliberately hand-written)

@@ -379,6 +379,11 @@ common.logistics.container_iso6346  PQXU6242844
 all emit E.164 format. **Use them when** a contact fixture has to parse as a valid
 international number.
 
+The numbers open with prefixes that are in use in the country, so libraries such as
+libphonenumber accept them. Three paths are an exception. `france.phone` and
+`united_kingdom.phone` use ranges kept for fiction, which such a library refuses, and
+`usa.phone` may draw an area code newer than the library's tables.
+
 > [!CAUTION]
 > **Do not call or text these numbers**
 >
@@ -408,7 +413,7 @@ common.phone.e164     +5491126272479
 
 | Path                   | Produces                                             | Example          |
 | :--------------------- | :--------------------------------------------------- | :--------------- |
-| `argentina.phone`      | Argentina mobile, E.164 (+54 9 11…)                  | `+5491185268868` |
+| `argentina.phone`      | Argentina mobile, E.164 (+54 9 11…)                  | `+5491154194180` |
 | `brazil.phone`         | Brazil mobile, E.164 (+55 + DDD + 9…)                | `+5562940038023` |
 | `canada.phone`         | Canada, E.164 (real area code, 555-01XX fiction)     | `+17785550122`   |
 | `common.phone.e164`    | E.164 phone, with a random country from the set      | `+5491126272479` |
@@ -416,7 +421,7 @@ common.phone.e164     +5491126272479
 | `germany.phone`        | Germany, E.164 (numbers set aside for films, mostly landline) | `+492214710347`  |
 | `ireland.phone`        | Ireland mobile, E.164 (ComReg drama range +353 89 011 0…) | `+353890110427`  |
 | `mexico.phone`         | Mexico, E.164 (+52 + LADA, 10-digit national number) | `+527353382246`  |
-| `poland.phone`         | Poland mobile, E.164 (+48 5…)                        | `+48587209191`   |
+| `poland.phone`         | Poland mobile, E.164 (+48 and nine digits)           | `+48605295094`   |
 | `russia.phone`         | Russia mobile, E.164 (+7 9…)                         | `+79962527739`   |
 | `spain.phone`          | Spain mobile, E.164 (+34 6…)                         | `+34631634932`   |
 | `united_kingdom.phone` | UK mobile, E.164 (Ofcom drama range +44 7700 900xxx) | `+447700900211`  |

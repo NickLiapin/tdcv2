@@ -3,4 +3,6 @@ address: romania.phone
 description: Romanian mobile number in E.164 form — +40 then a nine-digit national number opening 7X, where X is 1-9 (071 Orange, 072-073 Vodafone, 074-075 Orange, 076 and 078 Telekom, 077 and 079 Digi). 070 is personal numbering, not mobile, so it is excluded.
 generator: tdc
 ---
-<gen type="regex" value="\+407[1-9][0-9]{7}"/>
+<sequence name="prefix"><gen type="text" value="710,711,712,713,720,721,722,723,724,725,726,727,728,729,730,731,732,733,734,735,736,737,738,739,740,741,742,743,744,745,746,747,748,749,750,751,752,753,754,755,756,757,758,759,760,761,762,763,764,765,766,767,768,769,770,771,772,773,774,775,776,777,778,779,780,783,784,785,786,787,788,790,791,792,793,799"/></sequence>
+<sequence name="line"><gen type="regex" value="[0-9]{6}"/></sequence>
+<data>+40${{prefix}}${{line}}</data>

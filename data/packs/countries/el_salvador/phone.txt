@@ -3,4 +3,12 @@ address: el_salvador.phone
 description: El Salvador phone in E.164 form — every number is +503 plus 8 digits; mobiles start with 6 or 7, geographic fixed lines with 2. Mobiles dominate, so they are drawn three times as often
 generator: tdc
 ---
-<gen type="regex" value="(\+503[67][0-9]{7}|\+503[67][0-9]{7}|\+503[67][0-9]{7}|\+5032[0-9]{7})"/>
+<!-- 1 = mobile, 2 = a fixed line. -->
+<sequence name="kind"><gen type="text" value="1,2" percent="75,25"/></sequence>
+<sequence name="mobile"><gen type="regex" value="\+503[67][0-9]{7}"/></sequence>
+<sequence name="fixed"><gen type="regex" value="\+5032[1-69][0-9]{6}"/></sequence>
+<sequence name="number"><compute><result><choose>
+  <when><test><equals><field name="kind"/><int v="1"/></equals></test><then><field name="mobile"/></then></when>
+  <otherwise><field name="fixed"/></otherwise>
+</choose></result></compute></sequence>
+<data>${{number}}</data>

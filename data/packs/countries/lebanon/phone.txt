@@ -1,6 +1,15 @@
 ---
 address: lebanon.phone
-description: Lebanese mobile phone in E.164 form (+961 [37]XXXXXXX)
+description: Lebanese mobile phone in E.164 form (+961, then 3 and six digits, or eight digits opening with 7 or 8)
 generator: tdc
 ---
-<gen type="regex" value="\+961[37][0-9]{7}"/>
+<!-- 1 = eight digits, 2 = 3 and six digits. -->
+<sequence name="kind"><gen type="text" value="1,2" percent="80,20"/></sequence>
+<sequence name="eightPrefix"><gen type="text" value="700,701,702,703,704,705,706,707,708,709,710,711,712,713,714,715,716,717,718,719,760,761,763,764,765,766,767,768,769,787,788,789,790,791,792,793,794,810,811,812,813,814,815,816,817,818,819"/></sequence>
+<sequence name="eightLine"><gen type="regex" value="[0-9]{5}"/></sequence>
+<sequence name="seven"><gen type="regex" value="\+9613[0-9]{6}"/></sequence>
+<sequence name="number"><compute><result><choose>
+  <when><test><equals><field name="kind"/><int v="1"/></equals></test><then><concat><str v="+961"/><field name="eightPrefix"/><field name="eightLine"/></concat></then></when>
+  <otherwise><field name="seven"/></otherwise>
+</choose></result></compute></sequence>
+<data>${{number}}</data>

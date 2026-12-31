@@ -168,7 +168,7 @@ describe('bundled phone packs (common.phone.e164 + <country>.phone)', () => {
     'mexico.phone': /^\+52\d{10}$/,
     'argentina.phone': /^\+54911\d{8}$/,
     'spain.phone': /^\+346\d{8}$/,
-    'poland.phone': /^\+485\d{8}$/,
+    'poland.phone': /^\+48[5-8]\d{8}$/,
   };
 
   for (const [address, re] of Object.entries(COUNTRY_PATTERNS)) {

@@ -4,6 +4,14 @@ description: Palauan number in E.164 form — +680 and seven digits.
 generator: tdc
 locale: en
 ---
-<sequence name="prefix"><gen type="text" value="6,7,4" percent="45,35,20"/></sequence>
-<sequence name="line"><gen type="regex" value="[0-9]{6}"/></sequence>
-<data>+680${{prefix}}${{line}}</data>
+<!-- 1 = mobile, 2 = a fixed line. -->
+<sequence name="kind"><gen type="text" value="1,2" percent="80,20"/></sequence>
+<sequence name="mobilePrefix"><gen type="text" value="450,451,452,453,454,455,456,457,458,459,460,461,462,463,464,465,620,630,640,660,680,690,770,771,772,773,774,775,776,777,778,779,780,830,831,832,833,834,835,880,881,882,883,884,885,886,887,888,889"/></sequence>
+<sequence name="mobileLine"><gen type="regex" value="[0-9]{4}"/></sequence>
+<sequence name="fixedPrefix"><gen type="text" value="255,277,345,488,535,544,587,622,654,679,733,747,824,855,876,900"/></sequence>
+<sequence name="fixedLine"><gen type="regex" value="[0-9]{4}"/></sequence>
+<sequence name="number"><compute><result><choose>
+  <when><test><equals><field name="kind"/><int v="1"/></equals></test><then><concat><str v="+680"/><field name="mobilePrefix"/><field name="mobileLine"/></concat></then></when>
+  <otherwise><concat><str v="+680"/><field name="fixedPrefix"/><field name="fixedLine"/></concat></otherwise>
+</choose></result></compute></sequence>
+<data>${{number}}</data>

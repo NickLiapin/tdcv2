@@ -3,4 +3,12 @@ address: guatemala.phone
 description: Guatemalan phone in E.164 form — +502 then 8 digits. Mobiles start 3, 4 or 5; fixed lines start 2 (Guatemala City) or 6/7 (the rest of the country). Mobiles dominate, so they are drawn three times as often
 generator: tdc
 ---
-<gen type="regex" value="(\+502[345][0-9]{7}|\+502[345][0-9]{7}|\+502[345][0-9]{7}|\+502[267][0-9]{7})"/>
+<!-- 1 = mobile, 2 = a fixed line. -->
+<sequence name="kind"><gen type="text" value="1,2" percent="75,25"/></sequence>
+<sequence name="mobile"><gen type="regex" value="\+502[3-5][0-9]{7}"/></sequence>
+<sequence name="fixed"><gen type="regex" value="\+502[267][2-9][0-9]{6}"/></sequence>
+<sequence name="number"><compute><result><choose>
+  <when><test><equals><field name="kind"/><int v="1"/></equals></test><then><field name="mobile"/></then></when>
+  <otherwise><field name="fixed"/></otherwise>
+</choose></result></compute></sequence>
+<data>${{number}}</data>

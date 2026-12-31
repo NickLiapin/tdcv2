@@ -4,4 +4,6 @@ description: Kyrgyzstan mobile phone in E.164 form (+996)
 generator: tdc
 locale: ru
 ---
-<gen type="regex" value="\+996(20[0-9]|22[0-9]|50[0-9]|51[0-9]|55[0-9]|70[0-9]|77[0-9]|99[0-9])[0-9]{6}"/>
+<sequence name="prefix"><gen type="text" value="22,50,51,55,70,77"/></sequence>
+<sequence name="line"><gen type="regex" value="[0-9]{7}"/></sequence>
+<data>+996${{prefix}}${{line}}</data>

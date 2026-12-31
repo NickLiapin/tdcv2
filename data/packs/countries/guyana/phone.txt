@@ -4,6 +4,15 @@ description: Guyanese number in E.164 form — +592 and seven digits. Guyana has
 generator: tdc
 locale: en
 ---
-<sequence name="prefix"><gen type="text" value="6,7,2,3,4" percent="60,12,10,10,8"/></sequence>
-<sequence name="line"><gen type="regex" value="[0-9]{6}"/></sequence>
-<data>+592${{prefix}}${{line}}</data>
+<!-- 1 = mobile, 6, 2 = mobile, 7, 3 = a fixed line. -->
+<sequence name="kind"><gen type="text" value="1,2,3" percent="60,12,28"/></sequence>
+<sequence name="six"><gen type="regex" value="\+5926[0-9]{6}"/></sequence>
+<sequence name="seven"><gen type="regex" value="\+5927[0-5][0-9]{5}"/></sequence>
+<sequence name="fixedPrefix"><gen type="text" value="216,217,218,219,220,221,222,223,225,226,227,228,229,231,232,233,234,253,254,255,256,257,258,259,260,261,262,263,264,265,266,267,268,269,270,271,272,273,274,275,276,277,279,322,325,326,327,328,329,330,331,332,333,334,335,336,337,338,339,440,441,442,444,455,456"/></sequence>
+<sequence name="fixedLine"><gen type="regex" value="[0-9]{4}"/></sequence>
+<sequence name="number"><compute><result><choose>
+  <when><test><equals><field name="kind"/><int v="1"/></equals></test><then><field name="six"/></then></when>
+  <when><test><equals><field name="kind"/><int v="2"/></equals></test><then><field name="seven"/></then></when>
+  <otherwise><concat><str v="+592"/><field name="fixedPrefix"/><field name="fixedLine"/></concat></otherwise>
+</choose></result></compute></sequence>
+<data>${{number}}</data>

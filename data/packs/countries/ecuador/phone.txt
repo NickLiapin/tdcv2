@@ -3,4 +3,6 @@ address: ecuador.phone
 description: Ecuadorian mobile phone in E.164 form (+593 9XXXXXXXX) — every Ecuadorian mobile number is nine digits and starts with 9, so the national trunk 0 is dropped after the +593 country code
 generator: tdc
 ---
-<gen type="regex" value="\+5939[0-9]{8}"/>
+<sequence name="prefix"><gen type="text" value="930,931,932,939,958,959,960,961,962,963,966,967,968,969,978,979,980,981,982,983,984,985,986,987,988,989,990,991,992,993,994,995,996,997,998,999"/></sequence>
+<sequence name="line"><gen type="regex" value="[0-9]{6}"/></sequence>
+<data>+593${{prefix}}${{line}}</data>

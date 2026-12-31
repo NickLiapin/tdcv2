@@ -4,6 +4,12 @@ description: Surinamese number in E.164 form — +597 and six or seven digits. M
 generator: tdc
 locale: en
 ---
-<sequence name="prefix"><gen type="text" value="7,8" percent="52,48"/></sequence>
-<sequence name="line"><gen type="regex" value="[0-9]{6}"/></sequence>
-<data>+597${{prefix}}${{line}}</data>
+<!-- 1 = numbers in 7, 2 = numbers in 8. -->
+<sequence name="kind"><gen type="text" value="1,2" percent="52,48"/></sequence>
+<sequence name="seven"><gen type="regex" value="\+5977[1-79][0-9]{5}"/></sequence>
+<sequence name="eight"><gen type="regex" value="\+5978[1-9][0-9]{5}"/></sequence>
+<sequence name="number"><compute><result><choose>
+  <when><test><equals><field name="kind"/><int v="1"/></equals></test><then><field name="seven"/></then></when>
+  <otherwise><field name="eight"/></otherwise>
+</choose></result></compute></sequence>
+<data>${{number}}</data>

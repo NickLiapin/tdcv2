@@ -6,4 +6,10 @@ locale: en
 ---
 <sequence name="prefix"><gen type="text" value="2,3,5,6,7,9" percent="18,22,12,12,20,16"/></sequence>
 <sequence name="line"><gen type="regex" value="[0-9]{6}"/></sequence>
-<data>+220${{prefix}}${{line}}</data>
+<sequence name="five"><gen type="regex" value="5[0-489][0-9]{5}"/></sequence>
+<sequence name="number"><compute><result><choose>
+  <!-- 55, 56 and 57 are not mobile ranges. -->
+  <when><test><equals><field name="prefix"/><int v="5"/></equals></test><then><field name="five"/></then></when>
+  <otherwise><concat><field name="prefix"/><field name="line"/></concat></otherwise>
+</choose></result></compute></sequence>
+<data>+220${{number}}</data>

@@ -4,6 +4,6 @@ description: Saint Lucia number in the North American Numbering Plan — +1 758.
 generator: tdc
 locale: en
 ---
-<sequence name="exchange"><gen type="number" value="200..799" length="3"/></sequence>
+<sequence name="prefix"><gen type="text" value="234,284,285,286,287,384,430,450,451,452,453,454,455,456,457,458,459,460,461,462,463,464,465,466,467,468,469,480,481,482,484,485,486,487,488,489,518,519,520,570,571,572,584,638,712,713,714,715,716,717,718,719,720,721,722,723,724,725,726,727,728,729,730,731,732,733,758,812"/></sequence>
 <sequence name="line"><gen type="regex" value="[0-9]{4}"/></sequence>
-<data>+1758${{exchange}}${{line}}</data>
+<data>+1758${{prefix}}${{line}}</data>

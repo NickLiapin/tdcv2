@@ -3,4 +3,13 @@ address: chile.phone
 description: Chilean phone in E.164 form — mobiles are +56 9 plus eight digits, Santiago landlines are +56 2 2 plus seven. Mobiles dominate, so they are drawn three times as often
 generator: tdc
 ---
-<gen type="regex" value="(\+569[3-9][0-9]{7}|\+569[3-9][0-9]{7}|\+569[3-9][0-9]{7}|\+5622[0-9]{7})"/>
+<!-- 1 = mobile, 2 = a fixed line. -->
+<sequence name="kind"><gen type="text" value="1,2" percent="75,25"/></sequence>
+<sequence name="mobilePrefix"><gen type="text" value="920,921,922,923,924,925,926,927,928,929,930,931,932,933,934,935,937,938,939,940,941,942,943,944,945,946,947,948,949,950,951,952,953,954,955,956,957,958,959,960,961,962,963,964,965,966,967,968,971,972,973,974,975,976,977,978,979,980,981,982,983,984,985,986,987,988,989,990,993,994,995,996,997,998,999"/></sequence>
+<sequence name="mobileLine"><gen type="regex" value="[0-9]{6}"/></sequence>
+<sequence name="fixed"><gen type="regex" value="\+5622[0-9]{7}"/></sequence>
+<sequence name="number"><compute><result><choose>
+  <when><test><equals><field name="kind"/><int v="1"/></equals></test><then><concat><str v="+56"/><field name="mobilePrefix"/><field name="mobileLine"/></concat></then></when>
+  <otherwise><field name="fixed"/></otherwise>
+</choose></result></compute></sequence>
+<data>${{number}}</data>

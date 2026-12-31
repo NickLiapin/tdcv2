@@ -4,6 +4,14 @@ description: Fijian number in E.164 form — +679 and seven digits. Mobile numbe
 generator: tdc
 locale: en
 ---
-<sequence name="prefix"><gen type="text" value="7,8,9" percent="45,30,25"/></sequence>
-<sequence name="line"><gen type="regex" value="[0-9]{6}"/></sequence>
-<data>+679${{prefix}}${{line}}</data>
+<!-- 1 = numbers in 7, 2 = numbers in 8, 3 = numbers in 9. -->
+<sequence name="kind"><gen type="text" value="1,2,3" percent="45,30,25"/></sequence>
+<sequence name="seven"><gen type="regex" value="\+6797[0-9]{6}"/></sequence>
+<sequence name="eight"><gen type="regex" value="\+6798[034679][0-9]{5}"/></sequence>
+<sequence name="nine"><gen type="regex" value="\+6799[0-9]{6}"/></sequence>
+<sequence name="number"><compute><result><choose>
+  <when><test><equals><field name="kind"/><int v="1"/></equals></test><then><field name="seven"/></then></when>
+  <when><test><equals><field name="kind"/><int v="2"/></equals></test><then><field name="eight"/></then></when>
+  <otherwise><field name="nine"/></otherwise>
+</choose></result></compute></sequence>
+<data>${{number}}</data>

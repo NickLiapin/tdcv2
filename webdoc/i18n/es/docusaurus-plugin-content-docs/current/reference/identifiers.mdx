@@ -363,6 +363,11 @@ common.logistics.container_iso6346  PQXU6242844`}
 emiten la forma E.164. **Úselas cuando** un fixture de contactos deba analizarse como un
 número internacional válido.
 
+Los números empiezan por prefijos en uso en el país, así que bibliotecas como libphonenumber
+los aceptan. Hay tres rutas que son la excepción. `france.phone` y `united_kingdom.phone` usan
+rangos reservados para la ficción, que esas bibliotecas rechazan, y `usa.phone` puede dar un
+código de área más nuevo que las tablas de la biblioteca.
+
 :::danger[No llame ni escriba a estos números]
 Solo las rutas de teléfono de
 [la tabla de arriba](#rutas-que-nunca-dan-un-número-real) usan números reservados para la
@@ -390,7 +395,7 @@ common.phone.e164     +5491126272479`}
 
 | Ruta                   | Produce                                                                  | Ejemplo          |
 | :--------------------- | :----------------------------------------------------------------------- | :--------------- |
-| `argentina.phone`      | Móvil de Argentina, E.164 (+54 9 11…)                                    | `+5491185268868` |
+| `argentina.phone`      | Móvil de Argentina, E.164 (+54 9 11…)                                    | `+5491154194180` |
 | `brazil.phone`         | Móvil de Brasil, E.164 (+55 + DDD + 9…)                                  | `+5562940038023` |
 | `canada.phone`         | Canadá, E.164 (código de área real, ficción 555-01XX)                    | `+17785550122`   |
 | `common.phone.e164`    | Teléfono E.164, país al azar del conjunto                                | `+5491126272479` |
@@ -398,7 +403,7 @@ common.phone.e164     +5491126272479`}
 | `germany.phone`        | Alemania, E.164 (números reservados para películas, casi todos fijos)    | `+492214710347`  |
 | `ireland.phone`        | Móvil de Irlanda, E.164 (rango de ficción de ComReg +353 89 011 0…)      | `+353890110427`  |
 | `mexico.phone`         | México, E.164 (+52 + LADA, número nacional de 10 dígitos)                | `+527353382246`  |
-| `poland.phone`         | Móvil de Polonia, E.164 (+48 5…)                                         | `+48587209191`   |
+| `poland.phone`         | Móvil de Polonia, E.164 (+48 y nueve dígitos)                            | `+48605295094`   |
 | `russia.phone`         | Móvil de Rusia, E.164 (+7 9…)                                            | `+79962527739`   |
 | `spain.phone`          | Móvil de España, E.164 (+34 6…)                                          | `+34631634932`   |
 | `united_kingdom.phone` | Móvil del Reino Unido, E.164 (rango de ficción de Ofcom +44 7700 900xxx) | `+447700900211`  |

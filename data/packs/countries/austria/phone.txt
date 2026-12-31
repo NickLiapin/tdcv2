@@ -4,4 +4,6 @@ description: Austria mobile phone in E.164 form (+43, mobile prefixes 650-699)
 generator: tdc
 locale: de
 ---
-<gen type="regex" value="\+436(5[0-9]|6[0-9]|7[0-9]|8[0-9]|9[0-9])[0-9]{7}"/>
+<sequence name="prefix"><gen type="text" value="650,651,652,653,655,657,659,660,661,663,664,665,666,667,668,669,670,671,672,673,674,675,676,677,678,679,680,681,682,683,684,685,686,687,688,689,690,691,692,693,694,695,696,697,698,699"/></sequence>
+<sequence name="line"><gen type="regex" value="[0-9]{7}"/></sequence>
+<data>+43${{prefix}}${{line}}</data>

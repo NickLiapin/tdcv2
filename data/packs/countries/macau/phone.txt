@@ -4,4 +4,6 @@ description: Macau mobile phone in E.164 form (+853, mobile numbers start with 6
 generator: tdc
 locale: pt
 ---
-<gen type="regex" value="\+8536[0-9]{7}"/>
+<sequence name="prefix"><gen type="text" value="620,621,622,623,624,625,626,627,628,629,630,631,632,633,634,635,636,637,638,639,650,651,652,653,654,655,656,657,658,659,661,662,663,664,665,666,667,668,669,681,684,685,686,687,688"/></sequence>
+<sequence name="line"><gen type="regex" value="[0-9]{5}"/></sequence>
+<data>+853${{prefix}}${{line}}</data>

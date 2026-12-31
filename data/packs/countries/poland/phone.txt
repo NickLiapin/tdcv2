@@ -1,6 +1,8 @@
 ---
 address: poland.phone
-description: Poland mobile phone in E.164 form (+48 5XXXXXXXX)
+description: Poland mobile phone in E.164 form (+48 and nine digits; mobile numbers open with 50, 51, 53, 57, 60, 66, 69, 72, 73, 78, 79 or 88)
 generator: tdc
 ---
-<gen type="regex" value="\+485[0-9]{8}"/>
+<sequence name="prefix"><gen type="text" value="50,51,53,57,60,66,69,72,73,78,79,88"/></sequence>
+<sequence name="line"><gen type="regex" value="[0-9]{7}"/></sequence>
+<data>+48${{prefix}}${{line}}</data>

@@ -4,6 +4,6 @@ description: Zimbabwean mobile number in E.164 form — +263 followed by a nine-
 generator: tdc
 locale: en
 ---
-<sequence name="prefix"><gen type="text" value="71,73,77,78"/></sequence>
-<sequence name="subscriber"><gen type="regex" value="[0-9]{7}"/></sequence>
-<data>+263${{prefix}}${{subscriber}}</data>
+<sequence name="prefix"><gen type="text" value="710,711,712,713,714,715,716,717,718,719,731,732,733,734,735,736,737,738,739,770,771,772,773,774,775,776,777,778,779,780,781,782,783,784,785,786,787,788,789"/></sequence>
+<sequence name="line"><gen type="regex" value="[0-9]{6}"/></sequence>
+<data>+263${{prefix}}${{line}}</data>

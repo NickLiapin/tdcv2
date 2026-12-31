@@ -3,4 +3,4 @@ address: syria.phone
 description: Syrian mobile phone in E.164 form (+963 9XXXXXXXX)
 generator: tdc
 ---
-<gen type="regex" value="\+9639[0-9]{8}"/>
+<gen type="regex" value="\+9639[3-689][0-9]{7}"/>

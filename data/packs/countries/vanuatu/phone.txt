@@ -4,6 +4,12 @@ description: Vanuatu number in E.164 form — +678 and seven digits. Mobile numb
 generator: tdc
 locale: en
 ---
-<sequence name="prefix"><gen type="text" value="5,7" percent="55,45"/></sequence>
-<sequence name="line"><gen type="regex" value="[0-9]{6}"/></sequence>
-<data>+678${{prefix}}${{line}}</data>
+<!-- 1 = numbers in 5, 2 = numbers in 7. -->
+<sequence name="kind"><gen type="text" value="1,2" percent="55,45"/></sequence>
+<sequence name="five"><gen type="regex" value="\+6785[0-9]{6}"/></sequence>
+<sequence name="seven"><gen type="regex" value="\+6787[0-7][0-9]{5}"/></sequence>
+<sequence name="number"><compute><result><choose>
+  <when><test><equals><field name="kind"/><int v="1"/></equals></test><then><field name="five"/></then></when>
+  <otherwise><field name="seven"/></otherwise>
+</choose></result></compute></sequence>
+<data>${{number}}</data>

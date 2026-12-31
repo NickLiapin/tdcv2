@@ -1,9 +1,16 @@
 ---
 address: liberia.phone
-description: Liberian mobile number in E.164 form — +231 and eight or nine digits. Orange Liberia holds the 77x and 88x blocks, Lonestar Cell MTN the 88x and 55x. Written nationally the number starts 0. Mobile money on both networks does the work a branch network never did: Liberia's banks are concentrated in Monrovia and the interior banks by phone.
+description: Liberian mobile number in E.164 form — +231 and nine digits. Orange Liberia holds the 77x and 88x blocks, Lonestar Cell MTN the 88x and 55x. Written nationally the number starts 0. Mobile money on both networks does the work a branch network never did: Liberia's banks are concentrated in Monrovia and the interior banks by phone.
 generator: tdc
 locale: en
 ---
-<sequence name="prefix"><gen type="text" value="77,88,55,66" percent="38,38,14,10"/></sequence>
-<sequence name="line"><gen type="regex" value="[0-9]{7}"/></sequence>
-<data>+231${{prefix}}${{line}}</data>
+<!-- 1 = 77 and 88, 2 = 555. -->
+<sequence name="kind"><gen type="text" value="1,2" percent="86,14"/></sequence>
+<sequence name="mainPrefix"><gen type="text" value="77,88"/></sequence>
+<sequence name="mainLine"><gen type="regex" value="[0-9]{7}"/></sequence>
+<sequence name="second"><gen type="regex" value="\+231555[0-9]{6}"/></sequence>
+<sequence name="number"><compute><result><choose>
+  <when><test><equals><field name="kind"/><int v="1"/></equals></test><then><concat><str v="+231"/><field name="mainPrefix"/><field name="mainLine"/></concat></then></when>
+  <otherwise><field name="second"/></otherwise>
+</choose></result></compute></sequence>
+<data>${{number}}</data>

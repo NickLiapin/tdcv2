@@ -1,8 +1,12 @@
 ---
 address: uzbekistan.phoneLandline
-description: An Uzbek fixed-line number in E.164 form — +998, a geographic area code from uzbekistan.phoneAreaCode and seven subscriber digits. Fixed lines are a shrinking minority in Uzbekistan: mobile penetration passed one line per person in the 2010s while the copper network stayed largely where the Soviet Union left it, so a dataset in which most Uzbek rows are landlines is describing 1995. The subscriber block excludes numbers beginning 0 and 1, which are reserved for short codes and service numbers within the local plan.
+description: An Uzbek fixed-line number in E.164 form — +998, a geographic area code from uzbekistan.phoneAreaCode and seven subscriber digits. Fixed lines are a shrinking minority in Uzbekistan: mobile penetration passed one line per person in the 2010s while the copper network stayed largely where the Soviet Union left it, so a dataset in which most Uzbek rows are landlines is describing 1995. The subscriber number opens with digits in use behind that code. None opens with 0 or 1, which are reserved for short codes and service numbers within the local plan.
 generator: tdc
 ---
-<sequence name="area"><gen type="template" value="uzbekistan.phoneAreaCode"/></sequence>
-<sequence name="rest"><gen type="regex" value="[2-9][0-9]{6}"/></sequence>
-<data>+998${{area}}${{rest}}</data>
+<sequence name="prefix"><gen type="text" value="6131,6132,6134,6141,6142,6151,6153,6230,6231,6232,6233,6234,6235,6237,6533,6534,6535,6536,6550,6552,6554,6620,6627,6628,6629,665,666,668,6720,6721,6725,6726,6728,6729,673,692,693,694,695,696,697,698,712,713,714,715,716,717,718,7231,7233,7234,7235,7241,7242,7243,7320,7324,7325,7331,7341,7342,7351,7420,7421,7423,7424,7431,7432,7433,7551,7553,7554,7555,7561,7564,7565,762,763,764,765,766,767,768,7951,7952,7953,7954,7955,7956,7958"/></sequence>
+<sequence name="line"><gen type="regex" value="[0-9]{6}"/></sequence>
+<sequence name="number"><compute>
+<!-- The prefixes differ in length; the national number is always 9 digits. -->
+<result><slice from="0" to="9"><concat><field name="prefix"/><field name="line"/></concat></slice></result>
+</compute></sequence>
+<data>+998${{number}}</data>

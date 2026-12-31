@@ -207,7 +207,7 @@ describe('colombia generated formats', () => {
   it('generates 10-digit national numbers in E.164 form', () => {
     const values = render('colombia.phone', '', 200);
     for (const v of values) {
-      expect(v).toMatch(/^\+57(?:3(?:0[0-5]|1\d|2[0-4]|5[01])\d{7}|60[124-8]\d{7})$/);
+      expect(v).toMatch(/^\+57(?:3(?:0[0-5]|1\d|2[0-4]|5[01]|70)\d{7}|60[124-8]\d{7})$/);
       expect(v).toHaveLength(13); // "+57" + ten national digits
     }
     expect(values.some((v) => v.startsWith('+573'))).toBe(true);

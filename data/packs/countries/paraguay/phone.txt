@@ -3,4 +3,6 @@ address: paraguay.phone
 description: Paraguayan mobile phone in E.164 form — +595 then the nine-digit national number, which always starts 9 and whose second digit is the operator block 6-9 (96 Vox, 97 Personal, 98 Tigo, 99 Claro; portability means the block no longer guarantees the carrier)
 generator: tdc
 ---
-<gen type="regex" value="\+5959[6-9][0-9]{7}"/>
+<sequence name="prefix"><gen type="text" value="961,962,969,971,972,973,974,975,976,981,982,983,984,985,986,987,991,992,993,994,995"/></sequence>
+<sequence name="line"><gen type="regex" value="[0-9]{6}"/></sequence>
+<data>+595${{prefix}}${{line}}</data>

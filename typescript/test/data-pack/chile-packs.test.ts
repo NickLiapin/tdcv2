@@ -197,7 +197,7 @@ describe('chile generated formats', () => {
 
   it('generates E.164 mobiles and Santiago landlines', () => {
     const values = render('chile.phone', '', 200);
-    for (const v of values) expect(v).toMatch(/^\+56(?:9[3-9]\d{7}|22\d{7})$/);
+    for (const v of values) expect(v).toMatch(/^\+56(?:9[2-9]\d{7}|22\d{7})$/);
     expect(values.some((v) => v.startsWith('+569'))).toBe(true);
     expect(values.some((v) => v.startsWith('+562'))).toBe(true);
   });

@@ -237,6 +237,14 @@ of an object`, on the in-memory engine. It prints what the other four print.
   ([#155](https://github.com/NickLiapin/tdcv2/issues/155)): Bahrain, Iraq, Jordan, Kuwait, Palestine and
   Qatar. Their check digits were right, but a validator that knows the structure refused them. They carry
   the four letters of a real bank now, such as `NBOK` or `QNBA`.
+- **Phone numbers open with prefixes the country has given out**
+  ([#156](https://github.com/NickLiapin/tdcv2/issues/156)). Twelve paths gave numbers of a wrong length
+  or in ranges that do not exist, most of all `libya.phone`, `madagascar.phone`, `yemen.phone`,
+  `east_timor.phone`, `guinea_bissau.phone`, `kiribati.phone` and `marshall_islands.phone`, where not one
+  number was valid. Over a hundred more drew part of theirs from prefixes nobody has. `poland.phone`,
+  `austria.phone` and `india.phone` mixed landlines into the mobile numbers they promise. libphonenumber
+  accepts what every path gives now, except `france.phone` and `united_kingdom.phone`, whose numbers are
+  kept for fiction, and the newest area codes of `usa.phone`. **These paths give other values than before.**
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

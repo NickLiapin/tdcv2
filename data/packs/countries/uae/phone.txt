@@ -1,6 +1,6 @@
 ---
 address: uae.phone
-description: UAE mobile phone in E.164 form (+971 5[0245678]XXXXXXX)
+description: UAE mobile phone in E.164 form (+971 5[0234568]XXXXXXX)
 generator: tdc
 ---
-<gen type="regex" value="\+9715[0245678][0-9]{7}"/>
+<gen type="regex" value="\+9715[02-68][0-9]{7}"/>

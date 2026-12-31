@@ -6,7 +6,8 @@ locale: sq
 ---
 <sequence name="code"><gen type="template" value="albania.telecom.areaCode"/></sequence>
 <sequence name="lead"><gen type="regex" value="[2-9]"/></sequence>
-<sequence name="rest"><gen type="regex" value="[0-9]{6}"/></sequence>
+<!-- Behind 4 the second digit of the subscriber number is not 0 or 1 either. -->
+<sequence name="rest"><gen type="regex" value="[2-9][0-9]{5}"/></sequence>
 <sequence name="number"><compute>
   <let name="len"><length><field name="code"/></length></let>
   <!-- Total must be 8: len(code) + 1 lead digit + tail. -->

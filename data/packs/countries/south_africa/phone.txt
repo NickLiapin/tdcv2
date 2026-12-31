@@ -4,4 +4,6 @@ description: South African mobile phone in E.164 form (+27 6/7/8 + 8 digits)
 generator: tdc
 locale: en
 ---
-<gen type="regex" value="\+27[678][0-9]{8}"/>
+<sequence name="prefix"><gen type="text" value="60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,81,82,83,84,85"/></sequence>
+<sequence name="line"><gen type="regex" value="[0-9]{7}"/></sequence>
+<data>+27${{prefix}}${{line}}</data>

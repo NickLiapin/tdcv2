@@ -4,6 +4,6 @@ description: Antigua and Barbuda number in the North American Numbering Plan —
 generator: tdc
 locale: en
 ---
-<sequence name="exchange"><gen type="number" value="200..799" length="3"/></sequence>
+<sequence name="prefix"><gen type="text" value="460,461,462,463,464,468,484,560,561,562,713,714,715,716,717,718,719,720,721,722,723,724,725,726,727,728,729,730,732,734,736,764,770,771,772,773,774,775,776,778,779,780,781,782,783,784,785,786,787,788,789"/></sequence>
 <sequence name="line"><gen type="regex" value="[0-9]{4}"/></sequence>
-<data>+1268${{exchange}}${{line}}</data>
+<data>+1268${{prefix}}${{line}}</data>

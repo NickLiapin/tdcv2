@@ -4,4 +4,6 @@ description: Kazakhstan mobile phone in E.164 form (+7 7xx)
 generator: tdc
 locale: ru
 ---
-<gen type="regex" value="\+77(0[0-57]|1[0-8]|47|58|6[0-9]|7[0-8])[0-9]{7}"/>
+<sequence name="prefix"><gen type="text" value="700,701,702,705,706,707,708,747,760,761,762,763,764,771,775,776,777,778,785"/></sequence>
+<sequence name="line"><gen type="regex" value="[0-9]{7}"/></sequence>
+<data>+7${{prefix}}${{line}}</data>

@@ -1,9 +1,17 @@
 ---
 address: tuvalu.phone
-description: Tuvaluan number in E.164 form — +688 and five to six digits. One operator serves the country.
+description: Tuvaluan number in E.164 form — +688 and five to seven digits: 70 and 71 open a mobile number of seven digits, 90 one of six, and 2 a fixed line of five. One operator serves the country.
 generator: tdc
 locale: en
 ---
-<sequence name="prefix"><gen type="text" value="90,70,20" percent="50,30,20"/></sequence>
-<sequence name="line"><gen type="regex" value="[0-9]{4}"/></sequence>
-<data>+688${{prefix}}${{line}}</data>
+<!-- 1 = mobile, seven digits, 2 = mobile, six digits, 3 = a fixed line. -->
+<sequence name="kind"><gen type="text" value="1,2,3" percent="30,50,20"/></sequence>
+<sequence name="mobile7"><gen type="regex" value="\+6887[01][0-9]{5}"/></sequence>
+<sequence name="mobile6"><gen type="regex" value="\+68890[0-9]{4}"/></sequence>
+<sequence name="fixed"><gen type="regex" value="\+6882[02-9][0-9]{3}"/></sequence>
+<sequence name="number"><compute><result><choose>
+  <when><test><equals><field name="kind"/><int v="1"/></equals></test><then><field name="mobile7"/></then></when>
+  <when><test><equals><field name="kind"/><int v="2"/></equals></test><then><field name="mobile6"/></then></when>
+  <otherwise><field name="fixed"/></otherwise>
+</choose></result></compute></sequence>
+<data>${{number}}</data>

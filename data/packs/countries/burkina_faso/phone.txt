@@ -3,4 +3,6 @@ address: burkina_faso.phone
 description: Burkinabè mobile phone in E.164 form (+226 [567]XXXXXXX)
 generator: tdc
 ---
-<gen type="regex" value="\+226[567][0-9]{7}"/>
+<sequence name="prefix"><gen type="text" value="50,51,52,53,54,55,56,57,58,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79"/></sequence>
+<sequence name="line"><gen type="regex" value="[0-9]{6}"/></sequence>
+<data>+226${{prefix}}${{line}}</data>

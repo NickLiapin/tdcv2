@@ -3,4 +3,13 @@ address: colombia.phone
 description: Colombian phone in E.164 form — mobiles are +57 3 plus nine digits; since the 2022 renumbering fixed lines are +57 60 plus the one-digit indicativo (1 Bogotá, 2 Cali, 4 Medellín, 5 Barranquilla, 6 Pereira, 7 Bucaramanga, 8 Ibagué) and seven digits. Mobiles dominate, so they are drawn three times as often
 generator: tdc
 ---
-<gen type="regex" value="(\+573(?:0[0-5]|1[0-9]|2[0-4]|5[0-1])[0-9]{7}|\+573(?:0[0-5]|1[0-9]|2[0-4]|5[0-1])[0-9]{7}|\+573(?:0[0-5]|1[0-9]|2[0-4]|5[0-1])[0-9]{7}|\+5760[124-8][0-9]{7})"/>
+<!-- 1 = mobile, 2 = a fixed line. -->
+<sequence name="kind"><gen type="text" value="1,2" percent="75,25"/></sequence>
+<sequence name="mobilePrefix"><gen type="text" value="300,301,302,303,304,305,310,311,312,313,314,315,316,317,318,319,320,321,322,323,350,351,370"/></sequence>
+<sequence name="mobileLine"><gen type="regex" value="[0-9]{7}"/></sequence>
+<sequence name="fixed"><gen type="regex" value="\+5760[124-8][2-9][0-9]{6}"/></sequence>
+<sequence name="number"><compute><result><choose>
+  <when><test><equals><field name="kind"/><int v="1"/></equals></test><then><concat><str v="+57"/><field name="mobilePrefix"/><field name="mobileLine"/></concat></then></when>
+  <otherwise><field name="fixed"/></otherwise>
+</choose></result></compute></sequence>
+<data>${{number}}</data>

@@ -3,4 +3,6 @@ address: israel.phone
 description: Israeli mobile number in E.164 form. The country code is +972 and the trunk prefix 0 is DROPPED when the number is dialled from abroad: the number written 054-123-4567 at home is +972-54-123-4567 internationally, nine digits after the country code, not ten. Writing +9720541234567 is the single commonest mistake in Israeli phone data and produces a number that cannot be dialled. Mobile prefixes in national form are 050, 052, 053, 054, 055 and 058 (Pelephone, Cellcom, Hot Mobile, Partner, and the virtual operators), so the international form always begins +9725.
 generator: tdc
 ---
-<gen type="regex" value="\+9725(0|2|3|4|5|8)[0-9]{7}"/>
+<sequence name="prefix"><gen type="text" value="500,502,503,504,505,506,507,508,509,520,522,523,524,525,526,527,528,529,530,531,532,533,534,535,536,537,538,539,542,543,544,545,546,547,548,549,552,583,584,585,586,587"/></sequence>
+<sequence name="line"><gen type="regex" value="[0-9]{6}"/></sequence>
+<data>+972${{prefix}}${{line}}</data>

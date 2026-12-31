@@ -3,4 +3,4 @@ address: mauritania.phone
 description: Mauritanian mobile phone in E.164 form (+222 [234]XXXXXXX)
 generator: tdc
 ---
-<gen type="regex" value="\+222[234][0-9]{7}"/>
+<gen type="regex" value="\+222[2-4][0-46-9][0-9]{6}"/>

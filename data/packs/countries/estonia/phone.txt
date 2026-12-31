@@ -4,4 +4,13 @@ description: An Estonian mobile number in E.164 form — +372 and then a subscri
 generator: tdc
 locale: et
 ---
-<gen type="regex" value="\+3725[0-9]{6,7}"/>
+<!-- 1 = seven digits, 2 = eight digits. -->
+<sequence name="kind"><gen type="text" value="1,2" percent="50,50"/></sequence>
+<sequence name="sevenPrefix"><gen type="text" value="500,501,502,503,504,505,506,507,508,509,510,511,512,513,514,515,516,517,518,520,521,522,523,524,525,526,527,528,529,550,551,552,553,554,557,558"/></sequence>
+<sequence name="sevenLine"><gen type="regex" value="[0-9]{4}"/></sequence>
+<sequence name="eight"><gen type="regex" value="\+3725[0-9]{7}"/></sequence>
+<sequence name="number"><compute><result><choose>
+  <when><test><equals><field name="kind"/><int v="1"/></equals></test><then><concat><str v="+372"/><field name="sevenPrefix"/><field name="sevenLine"/></concat></then></when>
+  <otherwise><field name="eight"/></otherwise>
+</choose></result></compute></sequence>
+<data>${{number}}</data>

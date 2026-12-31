@@ -4,6 +4,6 @@ description: Trinidad and Tobago number in the North American Numbering Plan —
 generator: tdc
 locale: en
 ---
-<sequence name="exchange"><gen type="number" value="200..799" length="3"/></sequence>
-<sequence name="line"><gen type="regex" value="[0-9]{4}"/></sequence>
-<data>+1868${{exchange}}${{line}}</data>
+<sequence name="prefix"><gen type="text" value="22,23,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,46,47,48,49,62,63,64,65,66,67,68,69,72,73,74,75,76,77,78,79"/></sequence>
+<sequence name="line"><gen type="regex" value="[0-9]{5}"/></sequence>
+<data>+1868${{prefix}}${{line}}</data>

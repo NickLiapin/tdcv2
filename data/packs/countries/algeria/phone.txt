@@ -3,4 +3,6 @@ address: algeria.phone
 description: Algerian mobile phone in E.164 form (+213 [567]XXXXXXXX)
 generator: tdc
 ---
-<gen type="regex" value="\+213[567][0-9]{8}"/>
+<sequence name="prefix"><gen type="text" value="55,60,61,62,63,64,65,66,67,68,69,77,78,79"/></sequence>
+<sequence name="line"><gen type="regex" value="[0-9]{7}"/></sequence>
+<data>+213${{prefix}}${{line}}</data>

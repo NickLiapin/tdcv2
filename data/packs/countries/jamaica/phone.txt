@@ -4,7 +4,13 @@ description: Jamaican number in the North American Numbering Plan — +1 876, an
 generator: tdc
 locale: en
 ---
-<sequence name="area"><gen type="text" value="876,658" percent="88,12"/></sequence>
-<sequence name="exchange"><gen type="number" value="200..999" length="3"/></sequence>
-<sequence name="line"><gen type="regex" value="[0-9]{4}"/></sequence>
-<data>+1${{area}}${{exchange}}${{line}}</data>
+<!-- 1 = 876, 2 = 658. -->
+<sequence name="kind"><gen type="text" value="1,2" percent="88,12"/></sequence>
+<sequence name="mainPrefix"><gen type="text" value="87621,87623,87624,87625,87626,87627,87628,87629,87630,87631,87632,87633,87634,87635,87636,87637,87638,87639,87640,87641,87642,87643,87644,87645,87646,87647,87648,87649,87651,87652,87653,87654,87655,87656,87657,87658,87659,87662,87663,87671,87672,87673,87674,87675,87676,87677,87678,87679,87680,87681,87682,87683,87684,87685,87686,87687,87688,87689,87692,87693,87694,87695,87696,87697,87698"/></sequence>
+<sequence name="mainLine"><gen type="regex" value="[0-9]{5}"/></sequence>
+<sequence name="overlay"><gen type="regex" value="\+1658[2-9][0-9]{6}"/></sequence>
+<sequence name="number"><compute><result><choose>
+  <when><test><equals><field name="kind"/><int v="1"/></equals></test><then><concat><str v="+1"/><field name="mainPrefix"/><field name="mainLine"/></concat></then></when>
+  <otherwise><field name="overlay"/></otherwise>
+</choose></result></compute></sequence>
+<data>${{number}}</data>

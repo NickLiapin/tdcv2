@@ -1,9 +1,9 @@
 ---
 address: kiribati.phone
-description: Kiribati number in E.164 form — +686 and five to eight digits. The numbering plan was extended from five digits in 2015 as mobile use grew.
+description: Kiribati mobile number in E.164 form — +686 and eight digits, opening with 63, 72 or 73. The numbering plan was extended from five digits in 2015 as mobile use grew; the old five-digit fixed lines are not drawn here.
 generator: tdc
 locale: en
 ---
-<sequence name="prefix"><gen type="text" value="6,7,3" percent="45,40,15"/></sequence>
-<sequence name="line"><gen type="regex" value="[0-9]{6}"/></sequence>
+<sequence name="prefix"><gen type="text" value="630,631,632,633,634,635,636,637,638,639,720,721,722,723,724,725,726,728,729,730,731,732,733,734,735,736,737,738,739"/></sequence>
+<sequence name="line"><gen type="regex" value="[0-9]{5}"/></sequence>
 <data>+686${{prefix}}${{line}}</data>

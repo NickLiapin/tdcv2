@@ -3,4 +3,13 @@ address: nicaragua.phone
 description: Nicaraguan phone in E.164 form — +505 plus 8 digits. Mobiles begin with 5, 7 or 8 (Claro, Tigo); fixed lines begin with 2. Mobiles dominate, so they are drawn three times as often
 generator: tdc
 ---
-<gen type="regex" value="(\+505[578][0-9]{7}|\+505[578][0-9]{7}|\+505[578][0-9]{7}|\+5052[0-9]{7})"/>
+<!-- 1 = mobile, 2 = a fixed line. -->
+<sequence name="kind"><gen type="text" value="1,2" percent="75,25"/></sequence>
+<sequence name="mobilePrefix"><gen type="text" value="57,58,75,76,77,78,80,81,82,83,84,85,86,87,88,89"/></sequence>
+<sequence name="mobileLine"><gen type="regex" value="[0-9]{6}"/></sequence>
+<sequence name="fixed"><gen type="regex" value="\+5052[0-9]{7}"/></sequence>
+<sequence name="number"><compute><result><choose>
+  <when><test><equals><field name="kind"/><int v="1"/></equals></test><then><concat><str v="+505"/><field name="mobilePrefix"/><field name="mobileLine"/></concat></then></when>
+  <otherwise><field name="fixed"/></otherwise>
+</choose></result></compute></sequence>
+<data>${{number}}</data>

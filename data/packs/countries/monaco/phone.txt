@@ -1,6 +1,14 @@
 ---
 address: monaco.phone
-description: Monaco mobile phone in E.164 form (+377 4 or 6 + 7 digits)
+description: Monaco mobile phone in E.164 form (+377, then 4 and seven digits, or 6 and eight digits)
 generator: tdc
 ---
-<gen type="regex" value="\+377[46][0-9]{7}"/>
+<!-- 1 = 4 and seven digits, 2 = 6 and eight digits. -->
+<sequence name="kind"><gen type="text" value="1,2" percent="50,50"/></sequence>
+<sequence name="four"><gen type="regex" value="\+3774[46][0-9]{6}"/></sequence>
+<sequence name="six"><gen type="regex" value="\+3776[0-9]{8}"/></sequence>
+<sequence name="number"><compute><result><choose>
+  <when><test><equals><field name="kind"/><int v="1"/></equals></test><then><field name="four"/></then></when>
+  <otherwise><field name="six"/></otherwise>
+</choose></result></compute></sequence>
+<data>${{number}}</data>

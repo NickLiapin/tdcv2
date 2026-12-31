@@ -1,6 +1,6 @@
 ---
 address: madagascar.phone
-description: Malagasy mobile phone in E.164 form (+261 3[2-49]XXXXXX)
+description: Malagasy mobile phone in E.164 form (+261 3[2-478]XXXXXXX)
 generator: tdc
 ---
-<gen type="regex" value="\+2613[2-49][0-9]{6}"/>
+<gen type="regex" value="\+2613[2-478][0-9]{7}"/>

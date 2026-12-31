@@ -4,4 +4,6 @@ description: Belarus mobile phone in E.164 form (+375, operator codes 25/29/33/4
 generator: tdc
 locale: ru
 ---
-<gen type="regex" value="\+375(25|29|33|44)[0-9]{7}"/>
+<sequence name="prefix"><gen type="text" value="255,256,257,259,291,292,293,294,295,296,297,298,299,330,331,332,333,334,335,336,337,338,339,440,441,442,443,444,445,446,447,448,449"/></sequence>
+<sequence name="line"><gen type="regex" value="[0-9]{6}"/></sequence>
+<data>+375${{prefix}}${{line}}</data>

@@ -1,9 +1,9 @@
 ---
 address: ghana.phoneNational
-description: Ghanaian mobile number in the domestic form Ghanaians actually write and read aloud — the trunk 0, then the 2-digit network prefix, then seven digits: 0241234567, ten digits in total. This is what goes on a business card, into a bank's records, into a *USSD# menu, and — because the wallet number is the phone number — into a mobile money transfer. The +233 form in ghana.phone is the same number for an international dialler, with this leading 0 removed. Both draw their prefix from ghana.phonePrefix so the two cannot drift apart. Emitted unspaced because that is how it is stored; written by hand a Ghanaian groups it 024 123 4567.
+description: Ghanaian mobile number in the domestic form Ghanaians actually write and read aloud — the trunk 0, then the 2-digit network prefix, then seven digits: 0241234567, ten digits in total. This is what goes on a business card, into a bank's records, into a *USSD# menu, and — because the wallet number is the phone number — into a mobile money transfer. The +233 form in ghana.phone is the same number for an international dialler, with this leading 0 removed. Both draw from the same blocks, those of ghana.phonePrefix. Emitted unspaced because that is how it is stored; written by hand a Ghanaian groups it 024 123 4567.
 generator: tdc
 locale: en
 ---
-<sequence name="prefix"><gen type="template" value="ghana.phonePrefix"/></sequence>
-<sequence name="rest"><gen type="regex" value="[0-9]{7}"/></sequence>
-<data>0${{prefix}}${{rest}}</data>
+<sequence name="prefix"><gen type="text" value="200,201,202,203,204,205,206,207,208,209,230,231,232,233,234,235,236,237,238,239,240,241,242,243,244,245,246,247,248,249,256,257,260,261,262,263,264,265,266,267,268,269,270,271,272,273,274,275,276,277,278,279,500,501,502,503,504,505,506,507,508,509,530,531,532,533,534,535,536,537,538,539,540,541,542,543,544,545,546,547,548,549,550,551,552,553,554,555,556,557,558,559,560,561,562,563,564,565,566,567,568,569,570,571,572,573,574,575,576,577,578,579,591,592,593,594,595,596,597,598,599"/></sequence>
+<sequence name="line"><gen type="regex" value="[0-9]{6}"/></sequence>
+<data>0${{prefix}}${{line}}</data>

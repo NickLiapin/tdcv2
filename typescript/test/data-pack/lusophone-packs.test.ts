@@ -147,9 +147,9 @@ describe('lusophone phone prefixes match the country calling code', () => {
     ['angola.phone', /^\+2449\d{8}$/],
     ['mozambique.phone', /^\+2588\d{8}$/],
     ['cape_verde.phone', /^\+2389\d{6}$/],
-    ['guinea_bissau.phone', /^\+2459\d{6}$/],
+    ['guinea_bissau.phone', /^\+2459\d{8}$/],
     ['sao_tome_and_principe.phone', /^\+2399\d{6}$/],
-    ['east_timor.phone', /^\+6707\d{6}$/],
+    ['east_timor.phone', /^\+6707\d{7}$/],
     ['macau.phone', /^\+8536\d{7}$/],
   ] as const)('%s', (addr, re) => {
     for (const v of render(addr, 20)) expect(v).toMatch(re);

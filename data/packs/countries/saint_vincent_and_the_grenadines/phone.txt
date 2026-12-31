@@ -4,6 +4,6 @@ description: Saint Vincent and the Grenadines number in the North American Numbe
 generator: tdc
 locale: en
 ---
-<sequence name="exchange"><gen type="number" value="200..799" length="3"/></sequence>
+<sequence name="prefix"><gen type="text" value="266,366,367,368,369,370,371,372,373,374,375,376,377,378,379,380,381,382,383,384,385,386,430,431,432,433,434,435,438,450,451,452,453,454,455,456,457,458,480,481,482,483,484,485,486,487,488,489,490,491,492,493,494,495,496,497,498,526,527,528,529,530,531,532,533,534,555,570,571,572,593,638,720,784"/></sequence>
 <sequence name="line"><gen type="regex" value="[0-9]{4}"/></sequence>
-<data>+1784${{exchange}}${{line}}</data>
+<data>+1784${{prefix}}${{line}}</data>

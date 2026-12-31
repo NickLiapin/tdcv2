@@ -4,6 +4,12 @@ description: Eritrean mobile number in E.164 form — +291 and seven digits. Eri
 generator: tdc
 locale: en
 ---
-<sequence name="prefix"><gen type="text" value="7,1" percent="88,12"/></sequence>
-<sequence name="line"><gen type="regex" value="[0-9]{6}"/></sequence>
-<data>+291${{prefix}}${{line}}</data>
+<!-- 1 = 7 and six digits, 2 = 17 and five. -->
+<sequence name="kind"><gen type="text" value="1,2" percent="88,12"/></sequence>
+<sequence name="mobile"><gen type="regex" value="\+2917[0-9]{6}"/></sequence>
+<sequence name="other"><gen type="regex" value="\+29117[1-3][0-9]{4}"/></sequence>
+<sequence name="number"><compute><result><choose>
+  <when><test><equals><field name="kind"/><int v="1"/></equals></test><then><field name="mobile"/></then></when>
+  <otherwise><field name="other"/></otherwise>
+</choose></result></compute></sequence>
+<data>${{number}}</data>

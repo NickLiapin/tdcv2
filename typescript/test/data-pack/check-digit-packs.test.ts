@@ -65,6 +65,8 @@ function computePacks(): string[] {
 
 const computed = computePacks();
 const ibans = computed.filter((a) => a.endsWith('.iban'));
+/** phone-numbers.test.ts holds every one of these to the numbering plan of its country. */
+const phones = computed.filter((a) => /^[a-z_]+\.phone(Landline|National)?$/.test(a));
 
 describe('each validator accepts published numbers and refuses their neighbours', () => {
   for (const [address, { valid, published }] of Object.entries(CHECKED)) {
@@ -121,7 +123,12 @@ describe('the list is complete', () => {
     const named = (a: string): boolean =>
       otherTests.includes(`'${a}'`) || otherTests.includes(`"${a}"`);
     const forgotten = computed.filter(
-      (a) => !(a in CHECKED) && !ibans.includes(a) && !COMPUTES_SOMETHING_ELSE.has(a) && !named(a),
+      (a) =>
+        !(a in CHECKED) &&
+        !ibans.includes(a) &&
+        !phones.includes(a) &&
+        !COMPUTES_SOMETHING_ELSE.has(a) &&
+        !named(a),
     );
     expect(forgotten, 'add these to check-digits.ts with a published number').toEqual([]);
   });

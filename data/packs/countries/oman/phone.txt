@@ -3,4 +3,6 @@ address: oman.phone
 description: Omani mobile phone in E.164 form (+968 [79]XXXXXXX)
 generator: tdc
 ---
-<gen type="regex" value="\+968[79][0-9]{7}"/>
+<sequence name="prefix"><gen type="text" value="71,72,74,75,76,77,78,79,91,92,93,94,95,96,97,98,99"/></sequence>
+<sequence name="line"><gen type="regex" value="[0-9]{6}"/></sequence>
+<data>+968${{prefix}}${{line}}</data>

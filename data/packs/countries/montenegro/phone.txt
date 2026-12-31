@@ -4,6 +4,8 @@ description: Montenegrin mobile number in E.164 form — +382 and eight digits, 
 generator: tdc
 locale: en
 ---
-<sequence name="prefix"><gen type="text" value="67,68,69,63" percent="34,24,32,10"/></sequence>
+<!-- 63 is open in three blocks only, so it is listed by block. -->
+<sequence name="prefix"><gen type="text" value="67,68,69,630,632,634" percent="34,24,32,4,3,3"/></sequence>
 <sequence name="line"><gen type="regex" value="[0-9]{6}"/></sequence>
-<data>+382${{prefix}}${{line}}</data>
+<sequence name="number"><compute><result><slice from="0" to="8"><concat><field name="prefix"/><field name="line"/></concat></slice></result></compute></sequence>
+<data>+382${{number}}</data>

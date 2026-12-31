@@ -3,4 +3,13 @@ address: costa_rica.phone
 description: Costa Rican phone in E.164 form (+506 + 8 digits) — first digit 2 is a fixed line, 6/7/8 a mobile
 generator: tdc
 ---
-<gen type="regex" value="\+506[2678][0-9]{7}"/>
+<!-- 1 = mobile, 2 = a fixed line. -->
+<sequence name="kind"><gen type="text" value="1,2" percent="75,25"/></sequence>
+<sequence name="mobilePrefix"><gen type="text" value="60,61,62,63,64,70,71,72,73,83,84,85,86,87,88,89"/></sequence>
+<sequence name="mobileLine"><gen type="regex" value="[0-9]{6}"/></sequence>
+<sequence name="fixed"><gen type="regex" value="\+5062[24-7][0-9]{6}"/></sequence>
+<sequence name="number"><compute><result><choose>
+  <when><test><equals><field name="kind"/><int v="1"/></equals></test><then><concat><str v="+506"/><field name="mobilePrefix"/><field name="mobileLine"/></concat></then></when>
+  <otherwise><field name="fixed"/></otherwise>
+</choose></result></compute></sequence>
+<data>${{number}}</data>

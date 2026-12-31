@@ -4,4 +4,12 @@ description: Finnish mobile phone in E.164 form (+3584XXXXXXX)
 generator: tdc
 locale: fi
 ---
-<gen type="regex" value="\+3584[0-9]{7,8}"/>
+<!-- 1 = nine digits, 2 = ten digits. -->
+<sequence name="kind"><gen type="text" value="1,2" percent="50,50"/></sequence>
+<sequence name="nine"><gen type="regex" value="\+3584[0-8][0-9]{7}"/></sequence>
+<sequence name="ten"><gen type="regex" value="\+3584[0-8][0-9]{8}"/></sequence>
+<sequence name="number"><compute><result><choose>
+  <when><test><equals><field name="kind"/><int v="1"/></equals></test><then><field name="nine"/></then></when>
+  <otherwise><field name="ten"/></otherwise>
+</choose></result></compute></sequence>
+<data>${{number}}</data>

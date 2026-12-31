@@ -4,6 +4,6 @@ description: Saint Kitts and Nevis number in the North American Numbering Plan â
 generator: tdc
 locale: en
 ---
-<sequence name="exchange"><gen type="number" value="200..799" length="3"/></sequence>
+<sequence name="prefix"><gen type="text" value="229,236,302,460,461,465,466,467,468,469,470,488,489,556,557,558,565,566,567,660,661,662,663,664,665,666,667,668,669,760,762,763,764,765,766,767"/></sequence>
 <sequence name="line"><gen type="regex" value="[0-9]{4}"/></sequence>
-<data>+1869${{exchange}}${{line}}</data>
+<data>+1869${{prefix}}${{line}}</data>

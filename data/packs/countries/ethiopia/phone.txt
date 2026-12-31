@@ -4,6 +4,14 @@ description: Ethiopian mobile number in E.164 form. Ethio Telecom was a state mo
 generator: tdc
 locale: en
 ---
-<sequence name="prefix"><gen type="text" value="91,92,93,94,90,70,71,72" percent="22,20,16,14,12,6,5,5"/></sequence>
-<sequence name="line"><gen type="regex" value="[0-9]{7}"/></sequence>
-<data>+251${{prefix}}${{line}}</data>
+<!-- 1 = Ethio Telecom (9), 2 = Safaricom Ethiopia (7). -->
+<sequence name="kind"><gen type="text" value="1,2" percent="84,16"/></sequence>
+<sequence name="telecomPrefix"><gen type="text" value="91,92,93,94,90" percent="26,24,19,17,14"/></sequence>
+<sequence name="telecomLine"><gen type="regex" value="[0-9]{7}"/></sequence>
+<sequence name="safaricomPrefix"><gen type="text" value="700,701,702,703,704,705,706,707,708,709,710,711,712,713,714,715,716,717,718,721,722,723,725,726,727,729"/></sequence>
+<sequence name="safaricomLine"><gen type="regex" value="[0-9]{6}"/></sequence>
+<sequence name="number"><compute><result><choose>
+  <when><test><equals><field name="kind"/><int v="1"/></equals></test><then><concat><field name="telecomPrefix"/><field name="telecomLine"/></concat></then></when>
+  <otherwise><concat><field name="safaricomPrefix"/><field name="safaricomLine"/></concat></otherwise>
+</choose></result></compute></sequence>
+<data>+251${{number}}</data>

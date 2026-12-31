@@ -4,6 +4,6 @@ description: Grenada number in the North American Numbering Plan — +1 473, the
 generator: tdc
 locale: en
 ---
-<sequence name="exchange"><gen type="number" value="200..799" length="3"/></sequence>
+<sequence name="prefix"><gen type="text" value="230,231,232,269,328,329,386,402,403,404,405,406,407,408,409,410,414,415,416,417,418,419,420,421,422,423,424,425,435,436,437,438,439,440,441,442,443,444,449,455,456,457,458,459,468,473,490,520,521,533,534,535,536,537,538,636,638,758,784,800,901,938"/></sequence>
 <sequence name="line"><gen type="regex" value="[0-9]{4}"/></sequence>
-<data>+1473${{exchange}}${{line}}</data>
+<data>+1473${{prefix}}${{line}}</data>

@@ -4,6 +4,12 @@ description: Seychellois number in E.164 form — +248 and seven digits. Mobile 
 generator: tdc
 locale: en
 ---
-<sequence name="prefix"><gen type="text" value="2,4" percent="80,20"/></sequence>
-<sequence name="line"><gen type="regex" value="[0-9]{6}"/></sequence>
-<data>+248${{prefix}}${{line}}</data>
+<!-- 1 = mobile, 2 = a fixed line. -->
+<sequence name="kind"><gen type="text" value="1,2" percent="80,20"/></sequence>
+<sequence name="mobile"><gen type="regex" value="\+2482[125-8][0-9]{5}"/></sequence>
+<sequence name="fixed"><gen type="regex" value="\+2484[2-46][0-9]{5}"/></sequence>
+<sequence name="number"><compute><result><choose>
+  <when><test><equals><field name="kind"/><int v="1"/></equals></test><then><field name="mobile"/></then></when>
+  <otherwise><field name="fixed"/></otherwise>
+</choose></result></compute></sequence>
+<data>${{number}}</data>

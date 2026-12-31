@@ -4,6 +4,6 @@ description: Dominica number in the North American Numbering Plan — +1 767. Th
 generator: tdc
 locale: en
 ---
-<sequence name="exchange"><gen type="number" value="200..799" length="3"/></sequence>
+<sequence name="prefix"><gen type="text" value="225,235,245,255,265,266,275,276,277,285,295,315,316,317,420,421,440,441,442,445,446,447,448,449,500,501,502,503,504,611,612,613,614,615,616,617,618,701,702,703,704,705,706"/></sequence>
 <sequence name="line"><gen type="regex" value="[0-9]{4}"/></sequence>
-<data>+1767${{exchange}}${{line}}</data>
+<data>+1767${{prefix}}${{line}}</data>
