@@ -1077,8 +1077,10 @@ def set_pack_provider(provider) -> None:
 
 
 def _from_packs(name: str) -> DateLocale | None:
-    if name in _PACK_LOCALES:
+    try:
         return _PACK_LOCALES[name]
+    except KeyError:  # not asked for yet, or cleared by another thread that made a run
+        pass
     found = _PROVIDER(name) if callable(_PROVIDER) else None
     _PACK_LOCALES[name] = found
     return found

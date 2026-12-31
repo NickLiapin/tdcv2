@@ -268,23 +268,28 @@ internal static class RepeatKeyed
     /// </summary>
     /// <remarks>
     /// One draw per element, pulled a whole row at a time — the budget is the row's maximum
-    /// length, so which uniform element k gets does not depend on how long its row turned out.
+    /// length, so which uniform element k gets does not depend on how long its row turned out. The
+    /// row and its draws are one record swapped whole, so a reader on another thread sees both or
+    /// draws its own.
     /// </remarks>
     internal static Func<int, int, double> ElementUniforms(
         PerRow.Stream stream, string purpose, int budget)
     {
         string id = stream.Id + purpose;
-        int cachedRow = -1;
-        double[]? cached = null;
+        RowUniforms? last = null;
         return (row, k) =>
         {
-            if (cached is null || cachedRow != row)
+            RowUniforms? drawn = Volatile.Read(ref last);
+            if (drawn is null || drawn.Row != row)
             {
-                cached = Seekable.Uniforms(stream.Seed, id, row, budget);
-                cachedRow = row;
+                drawn = new RowUniforms(row, Seekable.Uniforms(stream.Seed, id, row, budget));
+                Volatile.Write(ref last, drawn);
             }
 
-            return k < cached.Length ? cached[k] : 1.0;
+            return k < drawn.Values.Length ? drawn.Values[k] : 1.0;
         };
     }
+
+    /// <summary>What the elements of one row were given.</summary>
+    private sealed record RowUniforms(int Row, double[] Values);
 }

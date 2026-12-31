@@ -199,14 +199,25 @@ public class GroupRowsTest
         Assert.True(one.AsSpan().SequenceEqual(Written(workers)), $"{name}: the split run differs");
     }
 
+    private const string Spiky =
+        "type=\"text\" value=\"10,20,30\" repeat=\"1..3\" missing=\"0.2\" anomaly=\"0.4\" anomaly_factor=\"10\"";
+
     /// <summary>A finished run may be handed to several threads, and each reads the same rows.</summary>
     [Theory]
     [InlineData("a parent= child")]
     [InlineData("an if= branch reading two columns")]
+    [InlineData("a list")]
+    [InlineData("the spikes of a list")]
     public void SeveralThreadsReadingOneRunSeeTheRowsOneThreadSees(string name)
     {
+        string body = name switch
+        {
+            "a list" => Seq("C", $"<gen {Spiky} anomaly_flag=\"F\"/>"),
+            "the spikes of a list" => Seq("X", $"<gen {Spiky} anomaly_flag=\"C\"/>"),
+            _ => Groups[name],
+        };
         IRowSource Run() => StreamEngine.Rows(
-            ConfigBuilder.Build(TdcParserFacade.Parse(Config(Groups[name], "x", Rows, "")).Tree),
+            ConfigBuilder.Build(TdcParserFacade.Parse(Config(body, "x", Rows, "")).Tree),
             Packs.DataPacks.Discover(), 0L, null);
         IRowSource one = Run();
         string?[] want = Enumerable.Range(0, Rows).Select(row => one.Value("C", row)).ToArray();

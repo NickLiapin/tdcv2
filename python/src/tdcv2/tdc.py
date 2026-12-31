@@ -39,6 +39,7 @@ from .errors import Diagnostic, TdcError, has_errors, summarize
 from .generators import file as file_gen
 from .generators import http_column
 from .human_bytes import human_bytes
+from .lib.one_at_a_time import OneAtATime
 from .lib.text import plain_text, read_utf8
 from .model.config import Config
 from .output import parquet_output
@@ -180,6 +181,7 @@ class TDC:
 
     __slots__ = (
         "_base_dir",
+        "_building",
         "_config",
         "_config_file",
         "_diagnostics",
@@ -337,6 +339,7 @@ class TDC:
         self._on_note = on_note
         self._uniq_plan = uniq_plan
         self._rendered = None
+        self._building = OneAtATime()
         self._source = source
 
         # Enough to rebuild this exact run in another process — see `write_file(workers=…)`. The
@@ -456,17 +459,18 @@ class TDC:
         do it twice. The refusals and the note are the ordinary build's, from the one function
         both go through.
         """
-        if self._rendered is None:
-            self._rendered = engine.disk.fall_back(
-                error,
-                self._config,
-                self._packs,
-                self._now_millis,
-                self._base_dir,
-                self._on_progress,
-                engine.engine_was_named(self._config),
-                self._on_note,
-            )
+        with self._building:
+            if self._rendered is None:
+                self._rendered = engine.disk.fall_back(
+                    error,
+                    self._config,
+                    self._packs,
+                    self._now_millis,
+                    self._base_dir,
+                    self._on_progress,
+                    engine.engine_was_named(self._config),
+                    self._on_note,
+                )
 
     def write_to(self, out: TextIO, workers: int | str | None = None) -> None:
         """The output written to an open text stream — ``sys.stdout``, an ``io.StringIO``.
@@ -866,9 +870,12 @@ class TDC:
             )
 
     def _run(self):
-        """Generated once and kept: asking for text and then for rows must not run it twice."""
+        """Generated once and kept: asking for text and then for rows must not run it twice, and
+        neither must two threads that ask at once."""
         if self._rendered is None:
-            self._rendered = self._build()
+            with self._building:
+                if self._rendered is None:
+                    self._rendered = self._build()
         return self._rendered
 
     def _build(self):

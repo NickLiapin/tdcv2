@@ -47,6 +47,7 @@ from ..generators import formula as formula_gen
 from ..generators import repeat as repeat_gen
 from ..generators.date_offset import NO_DATE, Instant
 from ..lib import numbers
+from ..lib.one_at_a_time import OneAtATime
 from ..lib.text import split_list
 from ..model.config import Config, Gen, Group, HeldElement, Item, Line, SequenceSpec
 from ..packs import DataPacks
@@ -285,6 +286,7 @@ class StreamEngine:
         "now_millis",
         "on_progress",
         "on_uniq_plan",
+        "one_reader",
         "packs",
         "parents",
         "picks",
@@ -308,6 +310,8 @@ class StreamEngine:
         build_only: bool = False,
     ) -> None:
         self.build_only = build_only
+        #: Held while a row is worked out, for a finished run read by several threads.
+        self.one_reader = OneAtATime()
         self.uniq_plan = uniq_plan
         self.on_uniq_plan = on_uniq_plan
         self.config = config
@@ -385,12 +389,18 @@ class StreamEngine:
 
     def value(self, column: str, row: int) -> str | None:
         found = self.columns.get(column)
-        return None if found is None else found(row)
+        if found is None:
+            return None
+        with self.one_reader:
+            return found(row)
 
     def items(self, column: str, row: int) -> list[str] | None:
         """Row ``row`` of a list column, element by element; ``None`` for any other column."""
         elements = self.lists.get(column)
-        return None if elements is None else elements(row)
+        if elements is None:
+            return None
+        with self.one_reader:
+            return elements(row)
 
     def text(self) -> str:
         out: list[str] = []
@@ -426,7 +436,19 @@ class StreamEngine:
         come as records of their own. So a consumer that stops between two records — because a
         later row failed — has written whole rows and never part of one, which is what lets
         standard output carry the rows made before a failure without carrying a torn one.
+
+        The run is held while a record is made and free between two of them, so a slow consumer
+        keeps no other reader waiting.
         """
+        made = self._records(start, stop)
+        while True:
+            with self.one_reader:
+                record = next(made, None)
+            if record is None:
+                return
+            yield record
+
+    def _records(self, start: int, stop: int | None) -> Iterator[str]:
         if stop is None:
             stop = self.count
         fx = self.config.fixtures

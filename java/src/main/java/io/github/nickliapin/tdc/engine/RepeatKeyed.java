@@ -9,7 +9,6 @@ import io.github.nickliapin.tdc.prng.Permute;
 import io.github.nickliapin.tdc.prng.Prng;
 import io.github.nickliapin.tdc.prng.Seekable;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -315,21 +314,28 @@ final class RepeatKeyed {
    * The {@code anomaly=}/{@code missing=} draw for one element of a repeating LISTED column.
    *
    * <p>One draw per element, pulled a whole row at a time — the budget is the row's maximum length,
-   * so which uniform element k gets does not depend on how long its row turned out.
+   * so which uniform element k gets does not depend on how long its row turned out. The row and its
+   * draws are one record swapped whole, so a reader on another thread sees both or draws its own.
    */
   static ElementDraw elementUniforms(String seed, String streamId, String purpose, int budget) {
     String id = streamId + purpose;
-    Map<Integer, double[]> cache = new HashMap<>(1);
-    return (row, k) -> {
-      double[] drawn = cache.get(row);
-      if (drawn == null) {
-        drawn = Seekable.uniforms(seed, id, row, budget);
-        cache.clear();
-        cache.put(row, drawn);
+    return new ElementDraw() {
+      private volatile RowUniforms last;
+
+      @Override
+      public double at(int row, int k) {
+        RowUniforms drawn = last;
+        if (drawn == null || drawn.row() != row) {
+          drawn = new RowUniforms(row, Seekable.uniforms(seed, id, row, budget));
+          last = drawn;
+        }
+        return k < drawn.values().length ? drawn.values()[k] : 1.0;
       }
-      return k < drawn.length ? drawn[k] : 1.0;
     };
   }
+
+  /** What the elements of one row were given. */
+  private record RowUniforms(int row, double[] values) {}
 
   /** The uniform element {@code k} of {@code row} gets. */
   interface ElementDraw {

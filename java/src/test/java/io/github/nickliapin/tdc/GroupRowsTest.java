@@ -242,6 +242,26 @@ class GroupRowsTest {
     }
   }
 
+  /** The draws of a list's elements are kept for the row in hand, and each thread has its own. */
+  @Test
+  @DisplayName("a list and the spikes of its elements read from several threads are the file's")
+  void listReadFromSeveralThreads() {
+    String body =
+        seq(
+            "C",
+            "<gen type=\"text\" value=\"10,20,30\" repeat=\"1..3\" missing=\"0.2\" anomaly=\"0.4\""
+                + " anomaly_factor=\"10\" anomaly_flag=\"F\"/>");
+    int count = 30_000;
+    List<TDC.Row> rows = run(body, 2, count, "${{C}}").toList();
+    List<String> expected = lines(body, 1, count, "${{C}}/${{F}}");
+    List<String> read =
+        IntStream.range(0, count)
+            .parallel()
+            .mapToObj(i -> cell(rows.get(i).get("C")) + "/" + cell(rows.get(i).get("F")))
+            .toList();
+    assertEquals(expected, read);
+  }
+
   private static String cell(String value) {
     return value == null ? "" : value;
   }

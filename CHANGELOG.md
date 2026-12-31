@@ -193,6 +193,18 @@ of an object`, on the in-memory engine. It prints what the other four print.
 - **Python printed other values than the other four languages for an SVG curve that runs straight up
   or down.** It multiplied in another order, which moves the last digit, and on such a curve the last
   digit decides which points share a position. **Such a config prints other rows in Python once.**
+- **Several threads reading one `TDC` got wrong rows in Python**
+  ([#167](https://github.com/NickLiapin/tdcv2/issues/167)), with no error, on the streaming engines: a
+  column keeps the last row it worked out, and one thread read half of another's. Each thread gets
+  the rows a single one gets now. In C# the same went wrong in one place, the `anomaly_flag=` of a
+  column with `repeat=`.
+- **TypeScript lost everything after 64 KB in `writeFile("/dev/stdout")`**
+  ([#168](https://github.com/NickLiapin/tdcv2/issues/168)) when the reader of the pipe was slower than
+  the program, with no error and exit code 0. Every byte arrives now, and a write that a full disk
+  cuts short is an error on that write.
+- **TypeScript cut a long error report at 64 KB in a pipe**
+  ([#123](https://github.com/NickLiapin/tdcv2/issues/123)), so a CI log could lose the last errors and
+  the summary. The command waits until the report is out before it ends.
 
 ## [0.8.0] — 2026-12-29
 
