@@ -4765,17 +4765,8 @@ public sealed partial class Validator
         }
     }
 
-    private static bool CallsPrev(Expr.Expr node) =>
-        node switch
-        {
-            Expr.Expr.Unary u => CallsPrev(u.Operand),
-            Expr.Expr.Binary b => CallsPrev(b.Left) || CallsPrev(b.Right),
-            Expr.Expr.Conditional t =>
-                CallsPrev(t.Test) || CallsPrev(t.Consequent) || CallsPrev(t.Alternate),
-            Expr.Expr.Call c => c.Callee == "prev" || c.Args.Any(CallsPrev),
-            Expr.Expr.Arr a => a.Items.Any(CallsPrev),
-            _ => false,
-        };
+    private static bool CallsPrev(Expr.Expr root) =>
+        Expr.Chain.EachNode(root).Any(node => node is Expr.Expr.Call { Callee: "prev" });
 
     /// <summary>
     /// TDC328: <c>repeat=</c> beside a reading of the file that hands each row exactly ONE value.
@@ -9246,46 +9237,17 @@ public sealed partial class Validator
     /// <summary>Every column named as the FIRST argument of a <c>prev(...)</c> call.</summary>
     /// <remarks>
     /// Read off the tree rather than the text, so <c>prevention</c> and a quoted "prev(" inside a
-    /// string are not mistaken for the form. The traversal mirrors <see cref="CollectIdentifiers"/>
-    /// exactly: a node shape it forgets is a prev() the exemption would silently miss.
+    /// string are not mistaken for the form.
     /// </remarks>
-    private static void CollectPrevTargets(Expr.Expr node, ISet<string> found)
+    private static void CollectPrevTargets(Expr.Expr root, ISet<string> found)
     {
-        switch (node)
+        foreach (Expr.Expr node in Expr.Chain.EachNode(root))
         {
-            case Expr.Expr.Unary u:
-                CollectPrevTargets(u.Operand, found);
-                break;
-            case Expr.Expr.Binary b:
-                CollectPrevTargets(b.Left, found);
-                CollectPrevTargets(b.Right, found);
-                break;
-            case Expr.Expr.Conditional t:
-                CollectPrevTargets(t.Test, found);
-                CollectPrevTargets(t.Consequent, found);
-                CollectPrevTargets(t.Alternate, found);
-                break;
-            case Expr.Expr.Call c:
-                if (c.Callee == "prev" && c.Args.Count > 0 && c.Args[0] is Expr.Expr.Name target)
-                {
-                    found.Add(target.Value);
-                }
-
-                foreach (Expr.Expr arg in c.Args)
-                {
-                    CollectPrevTargets(arg, found);
-                }
-
-                break;
-            case Expr.Expr.Arr a:
-                foreach (Expr.Expr item in a.Items)
-                {
-                    CollectPrevTargets(item, found);
-                }
-
-                break;
-            default:
-                break;
+            if (node is Expr.Expr.Call { Callee: "prev" } c
+                && c.Args.Count > 0 && c.Args[0] is Expr.Expr.Name target)
+            {
+                found.Add(target.Value);
+            }
         }
     }
 
@@ -11333,35 +11295,43 @@ public sealed partial class Validator
             }
 
             case Expr.Expr.Conditional ternary:
-                Walk(ternary.Test, true);
-                Walk(ternary.Consequent, false);
-                Walk(ternary.Alternate, false);
+            {
+                Expr.Expr rest = ternary;
+                for (; rest is Expr.Expr.Conditional arm; rest = arm.Alternate)
+                {
+                    Walk(arm.Test, true);
+                    Walk(arm.Consequent, false);
+                }
+
+                Walk(rest, false);
                 return;
+            }
+
             case Expr.Expr.Unary unary:
                 Walk(unary.Operand, asName);
                 return;
             case Expr.Expr.Binary binary:
             {
-                // Each side of && or || is a condition in its own right; arithmetic on a bare word
-                // is meaningless, so both sides are names there; on a comparison the right side may
-                // be the word to match.
-                bool logical = binary.Op is "&&" or "||";
-                bool comparison = ExprReads.IsComparison(binary.Op);
-                Walk(binary.Left, true);
-                if (!logical)
+                Expr.Chain chain = Expr.Chain.Of(binary);
+                Walk(chain.First, true);
+                foreach (Expr.Expr.Binary next in chain.Operators)
                 {
-                    CheckEqualityValue(binary, line, column, each);
+                    CheckEqualityValue(next, line, column, each);
+                    if (ExprReads.MatchedWord(next) is { } matched)
+                    {
+                        checkWord(matched, false);
+                        continue;
+                    }
+
+                    // Each side of && or || is a condition in its own right; arithmetic on a bare
+                    // word is meaningless, so both sides are names there; on a comparison the right
+                    // side may be the word to match.
+                    bool comparison = ExprReads.IsComparison(next.Op);
+                    Walk(
+                        next.Right, !comparison,
+                        comparison ? ExprReads.ComparedColumn(next.Left) : null);
                 }
 
-                if (ExprReads.MatchedWord(binary) is { } matched)
-                {
-                    checkWord(matched, false);
-                    return;
-                }
-
-                Walk(
-                    binary.Right, logical || !comparison,
-                    comparison ? ExprReads.ComparedColumn(binary.Left) : null);
                 return;
             }
 
@@ -11853,47 +11823,44 @@ public sealed partial class Validator
                 return;
 
             case Expr.Expr.Conditional ternary:
-                CheckExprNode(ternary.Test, line, column, site);
-                CheckExprNode(ternary.Consequent, line, column, site);
-                CheckExprNode(ternary.Alternate, line, column, site);
+            {
+                Expr.Expr rest = ternary;
+                for (; rest is Expr.Expr.Conditional arm; rest = arm.Alternate)
+                {
+                    CheckExprNode(arm.Test, line, column, site);
+                    CheckExprNode(arm.Consequent, line, column, site);
+                }
+
+                CheckExprNode(rest, line, column, site);
                 return;
+            }
 
             case Expr.Expr.Binary binary:
-                if (binary.Op == "in" && binary.Right is Expr.Expr.Arr members)
+            {
+                Expr.Chain chain = Expr.Chain.Of(binary);
+                foreach (Expr.Expr.Binary next in chain.Operators.Reverse())
                 {
+                    CheckOperator(next, line, column, site);
+                }
+
+                CheckExprNode(chain.First, line, column, site);
+                foreach (Expr.Expr.Binary next in chain.Operators)
+                {
+                    if (next.Op != "in" || next.Right is not Expr.Expr.Arr members)
+                    {
+                        CheckExprNode(next.Right, line, column, site);
+                        continue;
+                    }
+
                     // The one place a list belongs: check its items, not the list.
-                    CheckExprNode(binary.Left, line, column, site);
                     foreach (Expr.Expr item in members.Items)
                     {
                         CheckExprNode(item, line, column, site);
                     }
-
-                    return;
                 }
 
-                if (binary.Op == "in")
-                {
-                    MarkListPlace(binary.Right, site.ListPlaces);
-                }
-
-                if (!SupportedBinaryOperators.Contains(binary.Op))
-                {
-                    string nearOp = Diagnostic.ClosestMatch(binary.Op, SupportedBinaryOperators);
-                    ErrorNear(
-                        "TDC101", $"unsupported operator \"{binary.Op}\" in {site.Article} {site.Label}",
-                        "Supported binary operators: "
-                        + string.Join(" ", SupportedBinaryOperators)
-                        + ". Functions: " + string.Join(", ", ExprFunctionNames.OrderBy(n => n, StringComparer.Ordinal))
-                        + ". Anything an expression cannot say, a <compute> sequence can — it has "
-                        + "integer division, remainders, string surgery and checksums — and the "
-                        + "sequence it produces is what if= then compares.",
-                        line, column, nearOp == binary.Op ? "" : nearOp);
-                }
-
-                CheckOrdering(binary, line, column);
-                CheckExprNode(binary.Left, line, column, site);
-                CheckExprNode(binary.Right, line, column, site);
                 return;
+            }
 
             case Expr.Expr.Call call:
                 (string Name, int Low, int High)? spec =
@@ -11979,7 +11946,7 @@ public sealed partial class Validator
 
                 return;
 
-            case Expr.Expr.Computed computed:
+            case Expr.Expr.Computed:
                 Error(
                 // The message is BUILT from the site, like every other complaint in this walk:
                 // `article` and `label` are the caller's ("an if expression", "a mean=
@@ -11988,7 +11955,6 @@ public sealed partial class Validator
                 // rather than the sentence.
                     "TDC103", $"computed member access is not supported in {site.Article} {site.Label}",
                     "Use plain dotted access like Gender.Male or Person.FirstName.", line, column);
-                CheckExprNode(computed.Object, line, column, site);
                 return;
 
             case Expr.Expr.Unary unary:
@@ -12006,6 +11972,31 @@ public sealed partial class Validator
         }
     }
 
+    /// <summary>One operator on its own; what stands on its sides is checked after it.</summary>
+    private void CheckOperator(Expr.Expr.Binary binary, int line, int column, ExprSite site)
+    {
+        if (binary.Op == "in")
+        {
+            MarkListPlace(binary.Right, site.ListPlaces);
+        }
+
+        if (!SupportedBinaryOperators.Contains(binary.Op))
+        {
+            string nearOp = Diagnostic.ClosestMatch(binary.Op, SupportedBinaryOperators);
+            ErrorNear(
+                "TDC101", $"unsupported operator \"{binary.Op}\" in {site.Article} {site.Label}",
+                "Supported binary operators: "
+                + string.Join(" ", SupportedBinaryOperators)
+                + ". Functions: " + string.Join(", ", ExprFunctionNames.OrderBy(n => n, StringComparer.Ordinal))
+                + ". Anything an expression cannot say, a <compute> sequence can — it has "
+                + "integer division, remainders, string surgery and checksums — and the "
+                + "sequence it produces is what if= then compares.",
+                line, column, nearOp == binary.Op ? "" : nearOp);
+        }
+
+        CheckOrdering(binary, line, column);
+    }
+
     /// <summary>Where an expression stands, and what may stand where inside it.</summary>
     /// <param name="NoPrev">Why <c>prev()</c> cannot be read here, when it cannot. A formula answers for itself.</param>
     private sealed record ExprSite(string Label, string Article, string? NoPrev)
@@ -12017,12 +12008,14 @@ public sealed partial class Validator
     /// <summary><paramref name="node"/> may be a list — and, when it is a ternary, so may either branch.</summary>
     private static void MarkListPlace(Expr.Expr node, HashSet<Expr.Expr> places)
     {
-        places.Add(node);
-        if (node is Expr.Expr.Conditional ternary)
+        Expr.Expr rest = node;
+        for (; rest is Expr.Expr.Conditional arm; rest = arm.Alternate)
         {
-            MarkListPlace(ternary.Consequent, places);
-            MarkListPlace(ternary.Alternate, places);
+            places.Add(arm);
+            MarkListPlace(arm.Consequent, places);
         }
+
+        places.Add(rest);
     }
 
     /// <summary>

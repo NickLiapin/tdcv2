@@ -1,5 +1,6 @@
 package io.github.nickliapin.tdc.engine;
 
+import io.github.nickliapin.tdc.expr.Chain;
 import io.github.nickliapin.tdc.expr.Evaluate;
 import io.github.nickliapin.tdc.expr.Expr;
 import io.github.nickliapin.tdc.model.Config;
@@ -150,8 +151,10 @@ final class IfBranchKey {
       return true;
     }
     if (node instanceof Expr.Binary binary) {
-      return collectColumns(binary.left(), isColumn, out)
-          && collectColumns(binary.right(), isColumn, out);
+      Chain chain = Chain.of(binary);
+      return collectColumns(chain.first(), isColumn, out)
+          && chain.operators().stream()
+              .allMatch(next -> collectColumns(next.right(), isColumn, out));
     }
     if (node instanceof Expr.Unary unary) {
       return collectColumns(unary.operand(), isColumn, out);

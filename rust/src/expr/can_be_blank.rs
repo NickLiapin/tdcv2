@@ -6,6 +6,7 @@
 //! `is_empty(Age) ? 0 : Age` does. Or the answer is itself an empty text:
 //! `Age > 65 ? 'senior' : ''`, and `at` and `join`, which answer so past the end of a list.
 
+use super::chain::{arms_of, chain_of};
 use super::evaluate::{asks_about_cell, LIST_TAKING, NEEDS_AN_ELEMENT};
 use super::{parse, Expr};
 
@@ -57,27 +58,51 @@ fn reads(node: &Expr, columns: &Columns<'_>) -> bool {
                         .iter()
                         .all(|arg| list_named(arg).is_some_and(|list| (columns.blank)(&list))))
         }
-        // The right side of these two is read only when the left has not settled the answer.
-        Expr::Binary(op, left, right) if op == "&&" || op == "||" => {
-            reads(left, columns) || reads_where(left, op == "&&", right, columns)
+        Expr::Binary(..) => {
+            let chain = chain_of(node);
+            // The cells that hold something where the chain so far came out true, and where false.
+            let mut held = filled_when(chain.first, true);
+            let mut failed = filled_when(chain.first, false);
+            reads(chain.first, columns)
+                || chain.operators.into_iter().any(|next| {
+                    // The right side of these two is read only when the left has not settled the
+                    // answer.
+                    let blank = match next.op {
+                        "&&" => reads_where(&held, next.right, columns),
+                        "||" => reads_where(&failed, next.right, columns),
+                        _ => reads(next.right, columns),
+                    };
+                    held = match next.op {
+                        "&&" => joined(&held, filled_when(next.right, true)),
+                        _ => Vec::new(),
+                    };
+                    failed = match next.op {
+                        "||" => joined(&failed, filled_when(next.right, false)),
+                        _ => Vec::new(),
+                    };
+                    blank
+                })
         }
-        Expr::Binary(_, left, right) => reads(left, columns) || reads(right, columns),
-        Expr::Unary(_, operand) | Expr::Computed(operand) => reads(operand, columns),
-        Expr::Conditional(test, yes, no) => {
-            reads(test, columns)
-                || reads_where(test, true, yes, columns)
-                || reads_where(test, false, no, columns)
+        Expr::Unary(_, operand) => reads(operand, columns),
+        Expr::Conditional(..) => {
+            let (arms, otherwise) = arms_of(node);
+            let mut seen = Vec::new();
+            for (test, answer) in arms {
+                let here = joined(&seen, filled_when(test, true));
+                if reads_where(&seen, test, columns) || reads_where(&here, answer, columns) {
+                    return true;
+                }
+                seen = joined(&seen, filled_when(test, false));
+            }
+            reads_where(&seen, otherwise, columns)
         }
         Expr::Array(items) => items.iter().any(|item| reads(item, columns)),
-        Expr::Num(_) | Expr::Int(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null => false,
+        _ => false,
     }
 }
 
-/// [`reads`], on the rows where `test` came out as `held`: the cells it found to hold something are
-/// not empty there, nor are the records they are of.
-fn reads_where(test: &Expr, held: bool, node: &Expr, columns: &Columns<'_>) -> bool {
-    let mut filled = Vec::new();
-    filled_when(test, held, &mut filled);
+/// [`reads`], on the rows where these cells hold something, and the records they are of.
+fn reads_where(filled: &[&str], node: &Expr, columns: &Columns<'_>) -> bool {
     let holds = |name: &str| {
         filled.iter().any(|cell| {
             cell.strip_prefix(name)
@@ -93,27 +118,49 @@ fn reads_where(test: &Expr, held: bool, node: &Expr, columns: &Columns<'_>) -> b
 }
 
 /// The cells that hold something on a row where `test` came out as `held`.
-fn filled_when<'a>(test: &'a Expr, held: bool, filled: &mut Vec<&'a str>) {
+fn filled_when(test: &Expr, held: bool) -> Vec<&str> {
     match test {
-        Expr::Unary(op, operand) if op == "!" => filled_when(operand, !held, filled),
-        Expr::Binary(op, left, right) if op == (if held { "&&" } else { "||" }) => {
-            filled_when(left, held, filled);
-            filled_when(right, held, filled);
-        }
-        Expr::Call(name, args) if !held && asks_about_cell(name, args) => {
-            if let Some(Expr::Name(cell) | Expr::Member(cell)) = args.first() {
-                filled.push(cell);
+        Expr::Unary(op, operand) if op == "!" => filled_when(operand, !held),
+        Expr::Binary(..) => {
+            let chain = chain_of(test);
+            let mut cells = filled_when(chain.first, held);
+            for next in chain.operators {
+                // Any other operator says nothing of the cells below it.
+                cells = if next.op == (if held { "&&" } else { "||" }) {
+                    joined(&cells, filled_when(next.right, held))
+                } else {
+                    Vec::new()
+                };
             }
+            cells
         }
-        _ => {}
+        Expr::Call(name, args) if !held && asks_about_cell(name, args) => match args.first() {
+            Some(Expr::Name(cell) | Expr::Member(cell)) => vec![cell],
+            _ => Vec::new(),
+        },
+        _ => Vec::new(),
     }
+}
+
+/// Each cell once: a long expression asks about the same few columns again and again.
+fn joined<'e>(known: &[&'e str], more: Vec<&'e str>) -> Vec<&'e str> {
+    let mut cells = known.to_vec();
+    for cell in more {
+        if !cells.contains(&cell) {
+            cells.push(cell);
+        }
+    }
+    cells
 }
 
 /// Is the value this expression hands back an empty text on some row?
 fn answers_empty(node: &Expr) -> bool {
     match node {
         Expr::Str(text) => text.is_empty(),
-        Expr::Conditional(_, yes, no) => answers_empty(yes) || answers_empty(no),
+        Expr::Conditional(..) => {
+            let (arms, otherwise) = arms_of(node);
+            arms.into_iter().any(|(_, answer)| answers_empty(answer)) || answers_empty(otherwise)
+        }
         Expr::Call(name, args) if name == "prev" => args.iter().skip(1).any(answers_empty),
         Expr::Call(name, _) => name == "at" || name == "join",
         _ => false,

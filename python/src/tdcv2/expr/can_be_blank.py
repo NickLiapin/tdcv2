@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from .chain import arms_of, chain_of
 from .evaluate import LIST_TAKING, NEEDS_AN_ELEMENT, asks_about_cell
 from .parse import Array, Binary, Call, Conditional, Member, Name, Node, Str, Unary, parse
 
@@ -49,17 +50,32 @@ def _reads(node: Node, columns: Columns) -> bool:
             return any(_reads(arg, columns) for arg in node.args[1:])
         return any(_argument(node.name, i, arg, columns) for i, arg in enumerate(node.args))
     if isinstance(node, Binary):
-        # The right side of these two is read only when the left has not settled the answer.
-        known = _filled_when(node.left, node.op == "&&") if node.op in ("&&", "||") else []
-        return _reads(node.left, columns) or _reads(node.right, _without(columns, known))
+        first, operators = chain_of(node)
+        if _reads(first, columns):
+            return True
+        # The cells that hold something where the chain so far came out true, and where false.
+        held, failed = _filled_when(first, True), _filled_when(first, False)
+        for each in operators:
+            # The right side of these two is read only when the left has not settled the answer.
+            known = held if each.op == "&&" else failed if each.op == "||" else []
+            if _reads(each.right, _without(columns, known)):
+                return True
+            held = _joined(held, _filled_when(each.right, True)) if each.op == "&&" else []
+            failed = _joined(failed, _filled_when(each.right, False)) if each.op == "||" else []
+        return False
     if isinstance(node, Unary):
         return _reads(node.operand, columns)
     if isinstance(node, Conditional):
-        return (
-            _reads(node.test, columns)
-            or _reads(node.consequent, _without(columns, _filled_when(node.test, True)))
-            or _reads(node.alternate, _without(columns, _filled_when(node.test, False)))
-        )
+        arms, otherwise = arms_of(node)
+        seen: list[str] = []
+        for arm in arms:
+            if _reads(arm.test, _without(columns, seen)):
+                return True
+            here = _joined(seen, _filled_when(arm.test, True))
+            if _reads(arm.consequent, _without(columns, here)):
+                return True
+            seen = _joined(seen, _filled_when(arm.test, False))
+        return _reads(otherwise, _without(columns, seen))
     return isinstance(node, Array) and any(_reads(item, columns) for item in node.items)
 
 
@@ -68,13 +84,23 @@ def _filled_when(test: Node, held: bool) -> list[str]:
     if isinstance(test, Unary):
         return _filled_when(test.operand, not held) if test.op == "!" else []
     if isinstance(test, Binary):
-        if test.op != ("&&" if held else "||"):
-            return []
-        return _filled_when(test.left, held) + _filled_when(test.right, held)
+        first, operators = chain_of(test)
+        cells = _filled_when(first, held)
+        for each in operators:
+            # Any other operator says nothing of the cells below it.
+            wanted = each.op == ("&&" if held else "||")
+            cells = _joined(cells, _filled_when(each.right, held)) if wanted else []
+        return cells
     if held or not isinstance(test, Call) or not asks_about_cell(test):
         return []
     cell = _name_of(test.args[0])
     return [] if cell is None else [cell]
+
+
+def _joined(known: list[str], more: list[str]) -> list[str]:
+    """Each cell once: a long expression asks about the same few columns again and again."""
+    fresh = [cell for cell in more if cell not in known]
+    return known + fresh if fresh else known
 
 
 def _without(columns: Columns, filled: list[str]) -> Columns:
@@ -103,7 +129,8 @@ def _answers_empty(node: Node) -> bool:
     if isinstance(node, Str):
         return node.value == ""
     if isinstance(node, Conditional):
-        return _answers_empty(node.consequent) or _answers_empty(node.alternate)
+        arms, otherwise = arms_of(node)
+        return any(_answers_empty(arm.consequent) for arm in arms) or _answers_empty(otherwise)
     if isinstance(node, Call):
         if node.name == "prev":
             return any(_answers_empty(arg) for arg in node.args[1:])

@@ -220,7 +220,10 @@ internal sealed class Ordering
     {
         Expr.Expr.Num or Expr.Expr.Int => true,
         Expr.Expr.Unary u => IsNumber(u.Operand),
-        Expr.Expr.Binary b => IsNumber(b.Left) && IsNumber(b.Right),
+        Expr.Expr.Binary b => IsNumber(Expr.Chain.Of(b)),
         _ => false,
     };
+
+    private static bool IsNumber(Expr.Chain chain) =>
+        IsNumber(chain.First) && chain.Operators.All(next => IsNumber(next.Right));
 }

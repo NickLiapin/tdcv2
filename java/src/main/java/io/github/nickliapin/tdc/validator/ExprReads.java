@@ -1,6 +1,7 @@
 package io.github.nickliapin.tdc.validator;
 
 import io.github.nickliapin.tdc.errors.Diagnostic;
+import io.github.nickliapin.tdc.expr.Chain;
 import io.github.nickliapin.tdc.expr.Expr;
 import java.util.ArrayList;
 import java.util.List;
@@ -139,20 +140,29 @@ final class ExprReads {
     if (read != null) {
       add(word ? found.words() : found.names(), read);
     } else if (node instanceof Expr.Binary b) {
-      boolean compare = isComparison(b.op());
-      walk(b.left(), false, null, found);
-      Read matched = matchedWord(b);
-      if (matched != null) {
-        add(found.words(), matched);
-      } else {
-        walk(b.right(), compare || word, compare ? comparedColumn(b.left()) : null, found);
+      Chain chain = Chain.of(b);
+      walk(chain.first(), false, null, found);
+      for (Expr.Binary next : chain.operators()) {
+        boolean compare = isComparison(next.op());
+        Read matched = matchedWord(next);
+        if (matched != null) {
+          add(found.words(), matched);
+        } else {
+          // What stands on the left of an operator is a value, even where a word is wanted.
+          boolean asWord = compare || (word && next == b);
+          walk(next.right(), asWord, compare ? comparedColumn(next.left()) : null, found);
+        }
       }
     } else if (node instanceof Expr.Unary u) {
       walk(u.operand(), word, null, found);
     } else if (node instanceof Expr.Conditional t) {
-      walk(t.test(), false, null, found);
-      walk(t.consequent(), true, null, found);
-      walk(t.alternate(), true, null, found);
+      Expr rest = t;
+      while (rest instanceof Expr.Conditional arm) {
+        walk(arm.test(), false, null, found);
+        walk(arm.consequent(), true, null, found);
+        rest = arm.alternate();
+      }
+      walk(rest, true, null, found);
     } else if (node instanceof Expr.Call c) {
       for (Expr arg : c.args()) {
         walk(arg, false, null, found);

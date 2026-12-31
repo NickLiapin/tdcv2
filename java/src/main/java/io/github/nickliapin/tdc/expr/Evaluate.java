@@ -268,9 +268,13 @@ public final class Evaluate {
       return items;
     }
     if (node instanceof Expr.Conditional t) {
-      return toBoolean(eval(t.test(), scope))
-          ? eval(t.consequent(), scope)
-          : eval(t.alternate(), scope);
+      while (!toBoolean(eval(t.test(), scope))) {
+        if (!(t.alternate() instanceof Expr.Conditional next)) {
+          return eval(t.alternate(), scope);
+        }
+        t = next;
+      }
+      return eval(t.consequent(), scope);
     }
     if (node instanceof Expr.Member m) {
       return member(m.dotted(), scope);
@@ -279,18 +283,30 @@ public final class Evaluate {
       return unary(u.op(), eval(u.operand(), scope));
     }
     if (node instanceof Expr.Binary b) {
-      Object left = eval(b.left(), scope);
-      // The right side is computed only when the left has not settled the answer, so
-      // `V != 0 && 12 % V == 2` never divides by the zero it has just ruled out.
-      if ("&&".equals(b.op())) {
-        return toBoolean(left) && toBoolean(eval(b.right(), scope));
+      if (!(b.left() instanceof Expr.Binary)) {
+        return operate(b, eval(b.left(), scope), scope);
       }
-      if ("||".equals(b.op())) {
-        return toBoolean(left) || toBoolean(eval(b.right(), scope));
+      Chain chain = Chain.of(b);
+      Object value = eval(chain.first(), scope);
+      for (Expr.Binary next : chain.operators()) {
+        value = operate(next, value, scope);
       }
-      return binary(b.op(), left, eval(b.right(), scope));
+      return value;
     }
     throw new IllegalStateException("unhandled node " + node);
+  }
+
+  /** One operator, its left side worked out already. */
+  private static Object operate(Expr.Binary b, Object left, Scope scope) {
+    // The right side is computed only when the left has not settled the answer, so
+    // `V != 0 && 12 % V == 2` never divides by the zero it has just ruled out.
+    if ("&&".equals(b.op())) {
+      return toBoolean(left) && toBoolean(eval(b.right(), scope));
+    }
+    if ("||".equals(b.op())) {
+      return toBoolean(left) || toBoolean(eval(b.right(), scope));
+    }
+    return binary(b.op(), left, eval(b.right(), scope));
   }
 
   /**

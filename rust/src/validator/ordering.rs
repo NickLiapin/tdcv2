@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use super::list_names::{body_of, name_of};
 use super::{member_pool_ref, pool_member_nodes};
 use crate::date::{self, PlainDateTime};
+use crate::expr::chain::chain_of;
 use crate::expr::evaluate::js_number;
 use crate::expr::moment::moment_of;
 use crate::expr::Expr;
@@ -236,7 +237,10 @@ fn is_number(node: &Expr) -> bool {
     match node {
         Expr::Num(_) | Expr::Int(_) => true,
         Expr::Unary(_, operand) => is_number(operand),
-        Expr::Binary(_, left, right) => is_number(left) && is_number(right),
+        Expr::Binary(..) => {
+            let chain = chain_of(node);
+            is_number(chain.first) && chain.operators.iter().all(|next| is_number(next.right))
+        }
         _ => false,
     }
 }

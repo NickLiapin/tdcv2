@@ -33,6 +33,7 @@ from ..unicode import alphabets
 from .regex import (
     ALPHABET_NAME,
     DIGITS,
+    MAX_GROUP_NESTING,
     PRINTABLE_ASCII,
     SPACE_CAP,
     SPACES,
@@ -651,6 +652,7 @@ class _Parser:
     def __init__(self, pattern: str) -> None:
         self.pattern = pattern
         self.pos = 0
+        self.open_groups = 0
         self.capture_count = 0
         self.closed_capture_count = 0
         self.weighted_choice_count = 0
@@ -739,7 +741,12 @@ class _Parser:
         if ch is None:
             return Empty()
         if ch == "(":
-            return self._group()
+            if self.open_groups == MAX_GROUP_NESTING:
+                raise self._error(f"groups nest deeper than {MAX_GROUP_NESTING} levels")
+            self.open_groups += 1
+            group = self._group()
+            self.open_groups -= 1
+            return group
         if ch == "[":
             return self._char_class()
         if ch == "\\":

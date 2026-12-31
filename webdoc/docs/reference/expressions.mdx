@@ -178,6 +178,11 @@ list of numeric words still matches.
 <gen if="Country in [US, CA, MX]" .../>   <!-- instead of three == joined by || -->
 ```
 
+An expression can be as long as you need: a sum, a row of `||` and a ladder of
+`A ? 1 : B ? 2 : 3` have no limit on the number of their parts. Nesting has one, 32 levels, and
+past it `check` reports [TDC100](errors.mdx). A level is a bracket, the middle of `A ? … : B`, and
+every sign after the first in a row of them, as in `!!A`.
+
 ## Functions
 
 | Function                   | Takes  | Gives                                            |

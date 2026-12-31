@@ -107,17 +107,25 @@ public abstract record Expr
     };
 
     /// <summary>
-    /// A hard ceiling on parenthesis nesting. The parser recurses per '(', so a generated
-    /// "((((...))))" is a stack overflow — which kills a .NET process outright — for the price
-    /// of a text file. Real expressions nest a handful. The scan is linear and quote-aware; the
-    /// same ceiling lives in every implementation.
+    /// A hard ceiling on nesting. The parser recurses per '(', so a generated "((((...))))" is a
+    /// stack overflow — which kills a .NET process outright — for the price of a text file. Real
+    /// expressions nest a handful. The scan is linear and quote-aware; the same ceiling lives in
+    /// every implementation.
     /// </summary>
     private const int MaxExprNesting = 32;
 
-    private static int ParenDepth(string source)
+    /// <summary>
+    /// How deep the expression goes. A level is a bracket, the middle of <c>? :</c>, and every sign
+    /// after the first in a row of them, <c>!!!V</c>. Terms side by side are not nested, however
+    /// many there are, and neither is a <c>? :</c> after another one's colon.
+    /// </summary>
+    private static int NestingOf(string source)
     {
+        // The levels each bracket and each '?' still open has added.
+        var open = new Stack<int>();
         int depth = 0;
         int deepest = 0;
+        int signs = 0;
         char inString = '\0';
         bool escaped = false;
         foreach (char ch in source)
@@ -127,6 +135,7 @@ public abstract record Expr
                 escaped = false;
                 continue;
             }
+
             if (inString != '\0')
             {
                 if (ch == '\\')
@@ -137,21 +146,39 @@ public abstract record Expr
                 {
                     inString = '\0';
                 }
+
                 continue;
             }
+
+            if (Whitespace.IsSpace(ch))
+            {
+                continue;
+            }
+
+            if (ch is '!' or '-' or '+' or '~')
+            {
+                signs++;
+                deepest = Math.Max(deepest, depth + signs - 1);
+                continue;
+            }
+
             if (ch is '\'' or '"')
             {
                 inString = ch;
             }
-            else if (ch is '(' or '[')
+            else if (ch is '(' or '[' or '?')
             {
-                depth++;
+                int levels = Math.Max(1, signs);
+                open.Push(levels);
+                depth += levels;
                 deepest = Math.Max(deepest, depth);
             }
-            else if (ch is ')' or ']')
+            else if (ch is ')' or ']' or ':')
             {
-                depth = Math.Max(0, depth - 1);
+                depth -= open.TryPop(out int added) ? added : 0;
             }
+
+            signs = 0;
         }
 
         return deepest;
@@ -159,7 +186,7 @@ public abstract record Expr
 
     public static Expr Parse(string source)
     {
-        if (ParenDepth(source) > MaxExprNesting)
+        if (NestingOf(source) > MaxExprNesting)
         {
             throw new ArgumentException(
                 $"nests deeper than {MaxExprNesting} levels");
@@ -181,17 +208,15 @@ public abstract record Expr
     /// The tree the reference's parser hands its NAME checks, or null when it hands back none.
     /// </summary>
     /// <remarks>
-    /// jsep returns the one expression of <c>A ;</c> and parses any depth of parentheses, so the
-    /// reference still names an undeclared <c>A</c> beside the TDC100 that refuses the shape.
-    /// <see cref="Parse"/> refuses both outright, which is right for running a condition and wrong
-    /// for asking what it reads. Two expressions side by side read nothing, as in the reference.
+    /// jsep returns the one expression of <c>A ;</c>, so the reference still names an undeclared
+    /// <c>A</c> beside the TDC100 that refuses the shape. <see cref="Parse"/> refuses it outright,
+    /// which is right for running a condition and wrong for asking what it reads. Two expressions
+    /// side by side read nothing, as in the reference, and neither does one past the ceiling.
     /// Throws, like <see cref="Parse"/>, on text that is not an expression at all.
     /// </remarks>
     public static Expr? ParseForNames(string source)
     {
-        // A ceiling still, so a generated condition cannot exhaust the stack; far above any
-        // nesting a person writes, and far above MaxExprNesting.
-        if (ParenDepth(source) > 1000)
+        if (NestingOf(source) > MaxExprNesting)
         {
             return null;
         }
@@ -273,24 +298,34 @@ public abstract record Expr
         /// </remarks>
         internal Expr Ternary(int minPrecedence)
         {
-            Expr test = Expression(minPrecedence);
+            Expr last = Expression(minPrecedence);
+            // One arm after another: a ladder of `? :` is as long as its writer needs, and a call
+            // per arm would end the process on a long one.
+            var arms = new List<(Expr Test, Expr Consequent)>();
             SkipSpace();
-            if (Done || _src[_pos] != '?')
+            while (!Done && _src[_pos] == '?')
             {
-                return test;
+                _pos++;
+                Expr consequent = Ternary(0);
+                SkipSpace();
+                if (Done || _src[_pos] != ':')
+                {
+                    // Named by what is missing and where, like every other parse failure.
+                    throw new ArgumentException($"Expected : at character {_pos}");
+                }
+
+                _pos++;
+                arms.Add((last, consequent));
+                last = Expression(0);
+                SkipSpace();
             }
 
-            _pos++;
-            Expr consequent = Ternary(0);
-            SkipSpace();
-            if (Done || _src[_pos] != ':')
+            for (int i = arms.Count - 1; i >= 0; i--)
             {
-                // Named by what is missing and where, like every other parse failure.
-                throw new ArgumentException($"Expected : at character {_pos}");
+                last = new Conditional(arms[i].Test, arms[i].Consequent, last);
             }
 
-            _pos++;
-            return new Conditional(test, consequent, Ternary(0));
+            return last;
         }
 
         internal Expr Expression(int minPrecedence)

@@ -20,7 +20,7 @@ import { resolveAlphabetChars } from '../unicode/alphabets.js';
 
 import type { Generator } from './generator.js';
 import { escapedLiteral, hexEscape } from './regex-escape.js';
-import { parseRegexMaxLength } from './regex.js';
+import { MAX_GROUP_NESTING, parseRegexMaxLength } from './regex.js';
 
 const DIGITS = charsBetween('0', '9');
 const LOWER = charsBetween('a', 'z');
@@ -307,6 +307,7 @@ function parseAdvancedRegexText(
 
 class AdvancedRegexParser {
   private pos = 0;
+  private openGroups = 0;
   private closedCaptureCount = 0;
   private readonly mutableCaptureMaxLengths = new Map<number, number>();
   /**
@@ -432,7 +433,15 @@ class AdvancedRegexParser {
   private parseAtom(): AdvancedRegexNode {
     const ch = this.peek();
     if (ch === undefined) return emptyNode();
-    if (ch === '(') return this.parseGroup();
+    if (ch === '(') {
+      if (this.openGroups === MAX_GROUP_NESTING) {
+        throw this.error(`groups nest deeper than ${String(MAX_GROUP_NESTING)} levels`);
+      }
+      this.openGroups += 1;
+      const group = this.parseGroup();
+      this.openGroups -= 1;
+      return group;
+    }
     if (ch === '[') return this.parseCharClass();
     if (ch === '\\') return this.parseEscape();
     if (ch === '.') {

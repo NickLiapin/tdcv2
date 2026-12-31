@@ -16,6 +16,12 @@ import { plainWhole } from '../lib/plain-number.js';
 
 export const DEFAULT_REGEX_MAX_LENGTH = 32;
 
+/**
+ * How many groups may stand inside one another. The parser calls itself for each, so a pattern of
+ * brackets alone would run it out of stack. The same ceiling lives in every implementation.
+ */
+export const MAX_GROUP_NESTING = 32;
+
 const DIGITS = charsBetween('0', '9');
 const LOWER = charsBetween('a', 'z');
 const UPPER = charsBetween('A', 'Z');
@@ -277,6 +283,7 @@ function parseRegexText(pattern: string, regexMaxLength: number): ParsedRegexPro
 
 class RegexParser {
   private pos = 0;
+  private openGroups = 0;
   private closedCaptureCount = 0;
   private readonly mutableCaptureMaxLengths = new Map<number, number>();
   /** Every name written down, so a repeat is caught even when nested. */
@@ -389,7 +396,15 @@ class RegexParser {
   private parseAtom(): RegexNode {
     const ch = this.peek();
     if (ch === undefined) return emptyNode();
-    if (ch === '(') return this.parseGroup();
+    if (ch === '(') {
+      if (this.openGroups === MAX_GROUP_NESTING) {
+        throw this.error(`groups nest deeper than ${String(MAX_GROUP_NESTING)} levels`);
+      }
+      this.openGroups += 1;
+      const group = this.parseGroup();
+      this.openGroups -= 1;
+      return group;
+    }
     if (ch === '[') return this.parseCharClass();
     if (ch === '\\') return this.parseEscape();
     if (ch === '.') {

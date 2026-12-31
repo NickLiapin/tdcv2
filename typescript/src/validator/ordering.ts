@@ -13,6 +13,7 @@ import { formatDateTime } from '../date/format.js';
 import { toEpochMillis } from '../date/calendar.js';
 import type { PlainDateTime } from '../date/types.js';
 import type { Diagnostic, Range } from '../errors/index.js';
+import { isBinary } from '../expr/chain.js';
 import { momentOf } from '../expr/moment.js';
 import type { OpenCloseElementContext } from '../generated/TDCParser.js';
 import type { AttrMap } from '../processor/attrs.js';
@@ -200,7 +201,8 @@ function wordComplaint({ operator, left, right }: jsep.BinaryExpression): Compla
 function isNumber(node: jsep.Expression): boolean {
   if (node.type === 'Literal') return typeof (node as jsep.Literal).value === 'number';
   if (node.type === 'UnaryExpression') return isNumber((node as jsep.UnaryExpression).argument);
-  if (node.type !== 'BinaryExpression') return false;
-  const { left, right } = node as jsep.BinaryExpression;
-  return isNumber(left) && isNumber(right);
+  if (!isBinary(node)) return false;
+  let rest: jsep.Expression = node;
+  for (; isBinary(rest); rest = rest.left) if (!isNumber(rest.right)) return false;
+  return isNumber(rest);
 }

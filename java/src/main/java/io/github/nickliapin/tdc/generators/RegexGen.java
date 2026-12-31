@@ -34,6 +34,12 @@ public final class RegexGen {
 
   public static final int DEFAULT_MAX_LENGTH = 32;
 
+  /**
+   * How many groups may stand inside one another. The parser calls itself for each, so a pattern
+   * of brackets alone would run it out of stack. The same ceiling lives in every implementation.
+   */
+  static final int MAX_GROUP_NESTING = 32;
+
   static final List<String> DIGITS = Alphabets.between('0', '9');
   static final List<String> LOWER = Alphabets.between('a', 'z');
   static final List<String> UPPER = Alphabets.between('A', 'Z');
@@ -377,6 +383,7 @@ public final class RegexGen {
      */
     private final List<String> chars;
     private int pos;
+    private int openGroups;
     private int captureCount;
     private int closedCaptureCount;
     final Map<Integer, Long> captureMaxLengths = new HashMap<>();
@@ -485,7 +492,13 @@ public final class RegexGen {
       }
       switch (ch) {
         case "(":
-          return group();
+          if (openGroups == MAX_GROUP_NESTING) {
+            throw error("groups nest deeper than " + MAX_GROUP_NESTING + " levels");
+          }
+          openGroups++;
+          Node group = group();
+          openGroups--;
+          return group;
         case "[":
           return charClass();
         case "\\":

@@ -28,6 +28,10 @@ from .regex_escape import escaped_literal, hex_escape
 
 DEFAULT_MAX_LENGTH = 32
 
+#: How many groups may stand inside one another. The parser calls itself for each, so a pattern of
+#: brackets alone would run it out of stack. The same ceiling lives in every implementation.
+MAX_GROUP_NESTING = 32
+
 DIGITS = alphabets.between(ord("0"), ord("9"))
 LOWER = alphabets.between(ord("a"), ord("z"))
 UPPER = alphabets.between(ord("A"), ord("Z"))
@@ -321,6 +325,7 @@ class _Parser:
     def __init__(self, pattern: str) -> None:
         self.pattern = pattern
         self.pos = 0
+        self.open_groups = 0
         self.capture_count = 0
         self.closed_capture_count = 0
         self.capture_max_lengths: dict[int, int] = {}
@@ -401,7 +406,12 @@ class _Parser:
         if ch is None:
             return Empty()
         if ch == "(":
-            return self._group()
+            if self.open_groups == MAX_GROUP_NESTING:
+                raise self._error(f"groups nest deeper than {MAX_GROUP_NESTING} levels")
+            self.open_groups += 1
+            group = self._group()
+            self.open_groups -= 1
+            return group
         if ch == "[":
             return self._char_class()
         if ch == "\\":

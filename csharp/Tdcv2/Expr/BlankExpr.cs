@@ -60,23 +60,61 @@ internal static class BlankExpr
                         && c.Args.All(arg => IsList(arg) && columns.Blank(NameOf(arg)!)));
             }
 
-            // The right side of these two is read only when the left has not settled the answer.
-            case Expr.Binary { Op: "&&" or "||" } b:
-                return Reads(b.Left, columns)
-                    || Reads(b.Right, Without(columns, FilledWhen(b.Left, b.Op == "&&")));
             case Expr.Binary b:
-                return Reads(b.Left, columns) || Reads(b.Right, columns);
+                return ChainReads(Chain.Of(b), columns);
             case Expr.Unary u:
                 return Reads(u.Operand, columns);
             case Expr.Conditional t:
-                return Reads(t.Test, columns)
-                    || Reads(t.Consequent, Without(columns, FilledWhen(t.Test, true)))
-                    || Reads(t.Alternate, Without(columns, FilledWhen(t.Test, false)));
+            {
+                var seen = new List<string>();
+                Expr rest = t;
+                for (; rest is Expr.Conditional arm; rest = arm.Alternate)
+                {
+                    List<string> here = Joined(seen, FilledWhen(arm.Test, true));
+                    if (Reads(arm.Test, Without(columns, seen))
+                        || Reads(arm.Consequent, Without(columns, here)))
+                    {
+                        return true;
+                    }
+
+                    seen = Joined(seen, FilledWhen(arm.Test, false));
+                }
+
+                return Reads(rest, Without(columns, seen));
+            }
+
             case Expr.Arr a:
                 return a.Items.Any(item => Reads(item, columns));
             default:
                 return false;
         }
+    }
+
+    private static bool ChainReads(Chain chain, Columns columns)
+    {
+        if (Reads(chain.First, columns))
+        {
+            return true;
+        }
+
+        // The cells that hold something where the chain so far came out true, and where false.
+        List<string> held = FilledWhen(chain.First, true);
+        List<string> failed = FilledWhen(chain.First, false);
+        foreach (Expr.Binary next in chain.Operators)
+        {
+            // The right side of these two is read only when the left has not settled the answer.
+            bool and = next.Op == "&&";
+            bool or = next.Op == "||";
+            if (Reads(next.Right, Without(columns, and ? held : or ? failed : new())))
+            {
+                return true;
+            }
+
+            held = and ? Joined(held, FilledWhen(next.Right, true)) : new();
+            failed = or ? Joined(failed, FilledWhen(next.Right, false)) : new();
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -86,11 +124,28 @@ internal static class BlankExpr
     private static List<string> FilledWhen(Expr test, bool held) => test switch
     {
         Expr.Unary { Op: "!" } u => FilledWhen(u.Operand, !held),
-        Expr.Binary b when b.Op == (held ? "&&" : "||") =>
-            FilledWhen(b.Left, held).Concat(FilledWhen(b.Right, held)).ToList(),
+        Expr.Binary b => FilledWhen(Chain.Of(b), held),
         Expr.Call c when !held && Evaluate.AsksAboutCell(c) => new() { NameOf(c.Args[0])! },
         _ => new(),
     };
+
+    private static List<string> FilledWhen(Chain chain, bool held)
+    {
+        List<string> cells = FilledWhen(chain.First, held);
+        foreach (Expr.Binary next in chain.Operators)
+        {
+            // Any other operator says nothing of the cells below it.
+            cells = next.Op == (held ? "&&" : "||")
+                ? Joined(cells, FilledWhen(next.Right, held))
+                : new();
+        }
+
+        return cells;
+    }
+
+    /// <summary>Each cell once: a long expression asks about the same few columns again and again.</summary>
+    private static List<string> Joined(List<string> known, List<string> more) =>
+        more.All(known.Contains) ? known : known.Union(more).ToList();
 
     /// <summary>
     /// The columns as they stand where these cells hold something, and the records they are of.
@@ -107,11 +162,25 @@ internal static class BlankExpr
     private static bool AnswersEmpty(Expr node) => node switch
     {
         Expr.Str s => s.Value.Length == 0,
-        Expr.Conditional t => AnswersEmpty(t.Consequent) || AnswersEmpty(t.Alternate),
+        Expr.Conditional t => AnAnswerEmpty(t),
         Expr.Call { Callee: "prev" } c => c.Args.Skip(1).Any(AnswersEmpty),
         Expr.Call c => c.Callee is "at" or "join",
         _ => false,
     };
+
+    private static bool AnAnswerEmpty(Expr.Conditional first)
+    {
+        Expr rest = first;
+        for (; rest is Expr.Conditional arm; rest = arm.Alternate)
+        {
+            if (AnswersEmpty(arm.Consequent))
+            {
+                return true;
+            }
+        }
+
+        return AnswersEmpty(rest);
+    }
 
     /// <summary>The column a node names, <c>Age</c> or <c>Doctor.age</c>; null for any other node.</summary>
     private static string? NameOf(Expr node) => node switch

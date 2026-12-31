@@ -205,6 +205,17 @@ of an object`, on the in-memory engine. It prints what the other four print.
 - **TypeScript cut a long error report at 64 KB in a pipe**
   ([#123](https://github.com/NickLiapin/tdcv2/issues/123)), so a CI log could lose the last errors and
   the summary. The command waits until the report is out before it ends.
+- **A long expression or a deeply nested pattern ended the run in a stack overflow**
+  ([#163](https://github.com/NickLiapin/tdcv2/issues/163)). A sum of 3,000 terms was enough in
+  TypeScript and one of 1,000 in Python; a pattern 3,000 groups deep in TypeScript and Java and one of
+  300 in Python. A sum, a row of `||` or a ladder of `A ? 1 : B ? 2 : 3` may be of any length now. What
+  nests has one limit in all five, 32 levels: the brackets of an expression had it already, and the
+  middle of `A ? … : B`, every sign after the first in `!!A` and the groups of a `regex` or an
+  `advanced_regex` have it too. **A config that nests deeper is refused** with `TDC100`, `TDC097` or
+  `TDC130`.
+- **Python did not see `prev()` behind a sign.** `expr="-prev(A, 5)"` in the column `A` was refused with
+  `TDC240`, and without `mode="sequential"` the run stopped where `check` should have said `TDC331`.
+  Both work as in the other four languages now.
 
 ## [0.8.0] — 2026-12-29
 

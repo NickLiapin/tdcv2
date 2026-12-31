@@ -586,6 +586,7 @@ resultado ya finito sea más largo.
 | `\p{...}` / `\P{...}`  | Las propiedades Unicode aún no son portables   | `\a{name}` o una clase explícita |
 | `\n` / `\r`            | La generación multilínea vive en otro lado     | Use `<line>`s separados          |
 | `\b` `\B` `\A` `\Z` `\z` `\G` | Ancho cero: un valor generado no tiene nada alrededor | Quítelo — `\bINV-\d{6}\b` es `INV-\d{6}` |
+| Grupos anidados a más de 32 niveles | Ningún patrón escrito por una persona llega tan hondo | Un patrón más plano |
 | Cualquier otra letra, p. ej. `\q` | Un escape desconocido es una errata, nunca la letra | La letra misma, o `\xHH` / `\uHHHH` |
 
 Por ejemplo, `+` se rechaza de inmediato:

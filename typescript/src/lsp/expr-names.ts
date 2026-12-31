@@ -12,6 +12,8 @@ import jsep from 'jsep';
 
 // `in` is an operator here as it is for the evaluator; without it `A in [x]` does not parse.
 import '../expr/operators.js';
+import { eachNode, pathOf } from '../expr/chain.js';
+import { isTooDeep } from '../expr/parse.js';
 
 /** One name of a dotted path, and its offset in the expression. */
 export interface PathPart {
@@ -40,45 +42,19 @@ class LocatingParser extends Jsep {
  * one of them. An expression that does not parse has no names — `check` says what is wrong there.
  */
 export function pathsIn(expr: string): readonly (readonly PathPart[])[] {
+  if (isTooDeep(expr)) return [];
   let ast: jsep.Expression;
   try {
     ast = new LocatingParser(expr).parse();
   } catch {
     return [];
   }
-  const paths: PathPart[][] = [];
-  visit(ast, paths);
+  const paths: (readonly PathPart[])[] = [];
+  eachNode(ast, (node) => {
+    // Every name was read by the parser above, which says where it began.
+    const path = pathOf(node) as readonly PathPart[] | undefined;
+    if (path) paths.push(path);
+    return path !== undefined;
+  });
   return paths.sort((a, b) => (a[0]?.at ?? 0) - (b[0]?.at ?? 0));
-}
-
-function visit(node: unknown, paths: PathPart[][]): void {
-  if (Array.isArray(node)) {
-    for (const item of node) visit(item, paths);
-    return;
-  }
-  if (typeof node !== 'object' || node === null) return;
-  const expr = node as jsep.Expression;
-  const path = pathOf(expr);
-  if (path) {
-    paths.push(path);
-    return;
-  }
-  for (const [key, child] of Object.entries(expr)) {
-    if (key === 'callee' && (child as jsep.Expression).type === 'Identifier') continue;
-    visit(child, paths);
-  }
-}
-
-/** `A` or `A.b.c` as its parts; undefined for every other node. */
-function pathOf(node: jsep.Expression): PathPart[] | undefined {
-  if (node.type === 'Identifier') {
-    const { name, at } = node as jsep.Identifier & { readonly at: number };
-    return [{ name, at }];
-  }
-  if (node.type !== 'MemberExpression') return undefined;
-  const member = node as jsep.MemberExpression;
-  if (member.computed) return undefined;
-  const head = pathOf(member.object);
-  const tail = pathOf(member.property);
-  return head && tail ? [...head, ...tail] : undefined;
 }

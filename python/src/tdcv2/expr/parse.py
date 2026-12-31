@@ -209,16 +209,26 @@ class Computed(Node):
     obj: Node
 
 
-# A hard ceiling on parenthesis nesting. The parser recurses per "(", so a
-# generated "((((...))))" is a stack overflow for the price of a text file.
-# Real expressions nest a handful. The scan is linear and quote-aware; the
-# same ceiling lives in every implementation.
+# A hard ceiling on nesting. The parser recurses per "(", so a generated "((((...))))" is a stack
+# overflow for the price of a text file. Real expressions nest a handful. The scan is linear and
+# quote-aware; the same ceiling lives in every implementation.
 _MAX_EXPR_NESTING = 32
 
+_SIGNS = "!-+~"
 
-def _paren_depth(source: str) -> int:
+
+def _nesting_of(source: str) -> int:
+    """How deep the expression goes.
+
+    A level is a bracket, the middle of ``? :``, and every sign after the first in a row of them,
+    ``!!!V``. Terms side by side are not nested, however many there are, and neither is a ``? :``
+    after another one's colon.
+    """
+    # The levels each bracket and each "?" still open has added.
+    opened: list[int] = []
     depth = 0
     deepest = 0
+    signs = 0
     in_string: str | None = None
     escaped = False
     for ch in source:
@@ -231,25 +241,29 @@ def _paren_depth(source: str) -> int:
             elif ch == in_string:
                 in_string = None
             continue
+        if text.is_space(ch):
+            continue
+        if ch in _SIGNS:
+            signs += 1
+            deepest = max(deepest, depth + signs - 1)
+            continue
         if ch in ("'", '"'):
             in_string = ch
-        elif ch in ("(", "["):
-            depth += 1
+        elif ch in ("(", "[", "?"):
+            levels = max(1, signs)
+            opened.append(levels)
+            depth += levels
             deepest = max(deepest, depth)
-        elif ch in (")", "]"):
-            depth = max(0, depth - 1)
+        elif ch in (")", "]", ":"):
+            depth -= opened.pop() if opened else 0
+        signs = 0
     return deepest
 
 
-def parse(source: str, *, ceiling: bool = True) -> Node:
-    """One expression, as a tree.
-
-    ``ceiling=False`` reads past the nesting ceiling. Only the validator asks for that, to name the
-    columns an expression reads once the ceiling itself has been reported (TDC100), as the
-    reference's name pass does; a parse that recurses too deep for the interpreter raises
-    ``RecursionError``.
-    """
-    if ceiling and _paren_depth(source) > _MAX_EXPR_NESTING:
+def parse(source: str) -> Node:
+    """One expression, as a tree. ``ValueError`` on text that is none, and on what nests past the
+    ceiling."""
+    if _nesting_of(source) > _MAX_EXPR_NESTING:
         raise ValueError(f"nests deeper than {_MAX_EXPR_NESTING} levels")
     if not source.strip():
         # Nothing at all is not one expression either. The reference's parser reads an empty
@@ -332,18 +346,26 @@ class _Parser:
         Wrapping the binary loop rather than living inside it is what makes
         ``x > 1 ? a : b`` read as ``(x > 1) ? a : b`` and not ``x > (1 ? a : b)``.
         """
-        test = self.expression(min_precedence)
-        self.skip_space()
-        if self.done() or self.src[self.pos] != "?":
-            return test
-        self.pos += 1
-        consequent = self._operand("Expected expression")
-        self.skip_space()
-        if self.done() or self.src[self.pos] != ":":
-            # Named by what is missing and where, like every other parse failure.
-            raise ValueError(f"Expected : at character {self.pos}")
-        self.pos += 1
-        return Conditional(test, consequent, self._operand("Expected expression"))
+        last = self.expression(min_precedence)
+        # One arm after another: a ladder of `? :` is as long as its writer needs, and a call per
+        # arm would end the run at a few hundred.
+        arms: list[tuple[Node, Node]] = []
+        while True:
+            self.skip_space()
+            if self.done() or self.src[self.pos] != "?":
+                break
+            self.pos += 1
+            consequent = self._operand("Expected expression")
+            self.skip_space()
+            if self.done() or self.src[self.pos] != ":":
+                # Named by what is missing and where, like every other parse failure.
+                raise ValueError(f"Expected : at character {self.pos}")
+            self.pos += 1
+            arms.append((last, consequent))
+            last = self._operand("Expected expression", lambda: self.expression(0))
+        for test, consequent in reversed(arms):
+            last = Conditional(test, consequent, last)
+        return last
 
     def _operand(self, missing: str, read=None, ran_out: str | None = None) -> Node:
         """A part the construct around it cannot do without — named by that construct.

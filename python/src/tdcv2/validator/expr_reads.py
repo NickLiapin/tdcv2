@@ -22,6 +22,7 @@ from dataclasses import dataclass
 
 from ..errors import Diagnostic
 from ..errors.diagnostic import closest_match, did_you_mean
+from ..expr.chain import arms_of, chain_of
 from ..expr.parse import Binary, Call, Conditional, Member, Name, Node, Unary
 from .checks import ROW_BUILTIN_ORDER
 
@@ -111,19 +112,25 @@ def reads_of(root: Node) -> tuple[list[Read], list[Read]]:
         if read is not None:
             (words if word else names)[read.text] = read
         elif isinstance(node, Binary):
-            compare = node.op in COMPARISONS
-            walk(node.left, False)
-            matched = matched_word(node)
-            if matched is not None:
-                words[matched.text] = matched
-                return
-            walk(node.right, compare or word, compared_column(node.left) if compare else None)
+            first, operators = chain_of(node)
+            walk(first, False)
+            for each in operators:
+                compare = each.op in COMPARISONS
+                matched = matched_word(each)
+                if matched is not None:
+                    words[matched.text] = matched
+                    continue
+                # What stands on the left of an operator is a value, even where a word is wanted.
+                as_word = compare or (word and each is node)
+                walk(each.right, as_word, compared_column(each.left) if compare else None)
         elif isinstance(node, Unary):
             walk(node.operand, word)
         elif isinstance(node, Conditional):
-            walk(node.test, False)
-            walk(node.consequent, True)
-            walk(node.alternate, True)
+            arms, otherwise = arms_of(node)
+            for arm in arms:
+                walk(arm.test, False)
+                walk(arm.consequent, True)
+            walk(otherwise, True)
         elif isinstance(node, Call):
             for arg in node.args:
                 walk(arg, False)

@@ -1,7 +1,9 @@
 package io.github.nickliapin.tdc.expr;
 
 import io.github.nickliapin.tdc.format.Whitespace;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Map;
 
@@ -104,15 +106,23 @@ public sealed interface Expr {
           Map.entry("in", 7));
 
   /**
-   * A hard ceiling on parenthesis nesting. The parser recurses per '(', so a generated
-   * "((((...))))" is a stack overflow for the price of a text file. Real expressions nest a
-   * handful. The scan is linear and quote-aware; the same ceiling lives in every implementation.
+   * A hard ceiling on nesting. The parser recurses per '(', so a generated "((((...))))" is a stack
+   * overflow for the price of a text file. Real expressions nest a handful. The scan is linear and
+   * quote-aware; the same ceiling lives in every implementation.
    */
   static final int MAX_EXPR_NESTING = 32;
 
-  private static int parenDepth(String source) {
+  /**
+   * How deep the expression goes. A level is a bracket, the middle of {@code ? :}, and every sign
+   * after the first in a row of them, {@code !!!V}. Terms side by side are not nested, however many
+   * there are, and neither is a {@code ? :} after another one's colon.
+   */
+  private static int nestingOf(String source) {
+    // The levels each bracket and each '?' still open has added.
+    Deque<Integer> open = new ArrayDeque<>();
     int depth = 0;
     int deepest = 0;
+    int signs = 0;
     char inString = 0;
     boolean escaped = false;
     for (int i = 0; i < source.length(); i++) {
@@ -129,20 +139,31 @@ public sealed interface Expr {
         }
         continue;
       }
+      if (Whitespace.isSpace(ch)) {
+        continue;
+      }
+      if ("!-+~".indexOf(ch) >= 0) {
+        signs++;
+        deepest = Math.max(deepest, depth + signs - 1);
+        continue;
+      }
       if (ch == '\'' || ch == '"') {
         inString = ch;
-      } else if (ch == '(' || ch == '[') {
-        depth++;
+      } else if (ch == '(' || ch == '[' || ch == '?') {
+        int levels = Math.max(1, signs);
+        open.push(levels);
+        depth += levels;
         deepest = Math.max(deepest, depth);
-      } else if (ch == ')' || ch == ']') {
-        depth = Math.max(0, depth - 1);
+      } else if ((ch == ')' || ch == ']' || ch == ':') && !open.isEmpty()) {
+        depth -= open.pop();
       }
+      signs = 0;
     }
     return deepest;
   }
 
   static Expr parse(String source) {
-    if (parenDepth(source) > MAX_EXPR_NESTING) {
+    if (nestingOf(source) > MAX_EXPR_NESTING) {
       throw new IllegalArgumentException(
           "nests deeper than " + MAX_EXPR_NESTING + " levels");
     }
@@ -207,20 +228,28 @@ public sealed interface Expr {
      * read as {@code (x > 1) ? a : b} and not {@code x > (1 ? a : b)}.
      */
     Expr ternary(int minPrecedence) {
-      Expr test = expression(minPrecedence);
+      Expr last = expression(minPrecedence);
+      // One arm after another: a ladder of `? :` is as long as its writer needs, and a call per
+      // arm would end the process on a long one.
+      List<Expr[]> arms = new ArrayList<>();
       skipSpace();
-      if (done() || src.charAt(pos) != '?') {
-        return test;
+      while (!done() && src.charAt(pos) == '?') {
+        pos++;
+        Expr consequent = ternary(0);
+        skipSpace();
+        if (done() || src.charAt(pos) != ':') {
+          // Named by what is missing and where, like every other parse failure.
+          throw new IllegalArgumentException("Expected : at character " + pos);
+        }
+        pos++;
+        arms.add(new Expr[] {last, consequent});
+        last = expression(0);
+        skipSpace();
       }
-      pos++;
-      Expr consequent = ternary(0);
-      skipSpace();
-      if (done() || src.charAt(pos) != ':') {
-        // Named by what is missing and where, like every other parse failure.
-        throw new IllegalArgumentException("Expected : at character " + pos);
+      for (int i = arms.size() - 1; i >= 0; i--) {
+        last = new Conditional(arms.get(i)[0], arms.get(i)[1], last);
       }
-      pos++;
-      return new Conditional(test, consequent, ternary(0));
+      return last;
     }
 
     Expr expression(int minPrecedence) {

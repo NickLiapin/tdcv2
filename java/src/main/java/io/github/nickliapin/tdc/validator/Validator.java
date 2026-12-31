@@ -2,6 +2,7 @@ package io.github.nickliapin.tdc.validator;
 
 import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.lib.Numbers;
+import io.github.nickliapin.tdc.expr.Chain;
 import io.github.nickliapin.tdc.expr.MatchKey;
 import io.github.nickliapin.tdc.date.DateGen;
 import io.github.nickliapin.tdc.date.DateParse;
@@ -3987,30 +3988,17 @@ public final class Validator {
    * a string are not mistaken for the form.
    */
   private static void collectPrevTargets(
-      io.github.nickliapin.tdc.expr.Expr node, java.util.Set<String> found) {
-    if (node instanceof io.github.nickliapin.tdc.expr.Expr.Unary u) {
-      collectPrevTargets(u.operand(), found);
-    } else if (node instanceof io.github.nickliapin.tdc.expr.Expr.Binary b) {
-      collectPrevTargets(b.left(), found);
-      collectPrevTargets(b.right(), found);
-    } else if (node instanceof io.github.nickliapin.tdc.expr.Expr.Conditional t) {
-      collectPrevTargets(t.test(), found);
-      collectPrevTargets(t.consequent(), found);
-      collectPrevTargets(t.alternate(), found);
-    } else if (node instanceof io.github.nickliapin.tdc.expr.Expr.Call c) {
-      if ("prev".equals(c.callee())
-          && !c.args().isEmpty()
-          && c.args().get(0) instanceof io.github.nickliapin.tdc.expr.Expr.Name target) {
-        found.add(target.value());
-      }
-      for (io.github.nickliapin.tdc.expr.Expr arg : c.args()) {
-        collectPrevTargets(arg, found);
-      }
-    } else if (node instanceof io.github.nickliapin.tdc.expr.Expr.Arr a) {
-      for (io.github.nickliapin.tdc.expr.Expr item : a.items()) {
-        collectPrevTargets(item, found);
-      }
-    }
+      io.github.nickliapin.tdc.expr.Expr root, java.util.Set<String> found) {
+    Chain.eachNode(
+        root,
+        node -> {
+          if (node instanceof io.github.nickliapin.tdc.expr.Expr.Call c
+              && "prev".equals(c.callee())
+              && !c.args().isEmpty()
+              && c.args().get(0) instanceof io.github.nickliapin.tdc.expr.Expr.Name target) {
+            found.add(target.value());
+          }
+        });
   }
 
   /** {@code expr=} is what a formula IS, and every name in it must be declared above. */
@@ -4147,20 +4135,16 @@ public final class Validator {
     }
   }
 
-  private static boolean callsPrev(io.github.nickliapin.tdc.expr.Expr node) {
-    if (node instanceof io.github.nickliapin.tdc.expr.Expr.Unary u) {
-      return callsPrev(u.operand());
-    } else if (node instanceof io.github.nickliapin.tdc.expr.Expr.Binary b) {
-      return callsPrev(b.left()) || callsPrev(b.right());
-    } else if (node instanceof io.github.nickliapin.tdc.expr.Expr.Conditional t) {
-      return callsPrev(t.test()) || callsPrev(t.consequent()) || callsPrev(t.alternate());
-    } else if (node instanceof io.github.nickliapin.tdc.expr.Expr.Call c) {
-      return "prev".equals(c.callee())
-          || c.args().stream().anyMatch(Validator::callsPrev);
-    } else if (node instanceof io.github.nickliapin.tdc.expr.Expr.Arr a) {
-      return a.items().stream().anyMatch(Validator::callsPrev);
-    }
-    return false;
+  private static boolean callsPrev(io.github.nickliapin.tdc.expr.Expr root) {
+    List<io.github.nickliapin.tdc.expr.Expr.Call> calls = new ArrayList<>();
+    Chain.eachNode(
+        root,
+        node -> {
+          if (node instanceof io.github.nickliapin.tdc.expr.Expr.Call c && "prev".equals(c.callee())) {
+            calls.add(c);
+          }
+        });
+    return !calls.isEmpty();
   }
 
   /**
@@ -9362,9 +9346,13 @@ public final class Validator {
       return;
     }
     if (node instanceof io.github.nickliapin.tdc.expr.Expr.Conditional ternary) {
-      walkExpressionNames(ternary.test(), place, true, null);
-      walkExpressionNames(ternary.consequent(), place, false, null);
-      walkExpressionNames(ternary.alternate(), place, false, null);
+      io.github.nickliapin.tdc.expr.Expr rest = ternary;
+      while (rest instanceof io.github.nickliapin.tdc.expr.Expr.Conditional arm) {
+        walkExpressionNames(arm.test(), place, true, null);
+        walkExpressionNames(arm.consequent(), place, false, null);
+        rest = arm.alternate();
+      }
+      walkExpressionNames(rest, place, false, null);
       return;
     }
     if (node instanceof io.github.nickliapin.tdc.expr.Expr.Unary unary) {
@@ -9372,26 +9360,33 @@ public final class Validator {
       return;
     }
     if (node instanceof io.github.nickliapin.tdc.expr.Expr.Binary binary) {
-      // Each side of && or || is a condition in its own right; arithmetic on a bare word is
-      // meaningless, so both sides are names there; on a comparison the right side may be the
-      // word to match.
-      boolean logical = "&&".equals(binary.op()) || "||".equals(binary.op());
-      boolean comparison = ExprReads.isComparison(binary.op());
-      walkExpressionNames(binary.left(), place, true, null);
-      if (!logical) {
-        checkEqualityValue(binary, place.site().line(), place.site().column(), place.each());
+      Chain chain = Chain.of(binary);
+      walkExpressionNames(chain.first(), place, true, null);
+      for (io.github.nickliapin.tdc.expr.Expr.Binary next : chain.operators()) {
+        walkRightSide(next, place);
       }
-      ExprReads.Read matched = ExprReads.matchedWord(binary);
-      if (matched != null) {
-        checkConditionWord(matched, false, place);
-        return;
-      }
-      walkExpressionNames(
-          binary.right(),
-          place,
-          logical || !comparison,
-          comparison ? ExprReads.comparedColumn(binary.left()) : null);
     }
+  }
+
+  /**
+   * Each side of {@code &&} or {@code ||} is a condition in its own right; arithmetic on a bare
+   * word is meaningless, so both sides are names there; on a comparison the right side may be the
+   * word to match.
+   */
+  private void walkRightSide(
+      io.github.nickliapin.tdc.expr.Expr.Binary binary, ConditionSite place) {
+    checkEqualityValue(binary, place.site().line(), place.site().column(), place.each());
+    ExprReads.Read matched = ExprReads.matchedWord(binary);
+    if (matched != null) {
+      checkConditionWord(matched, false, place);
+      return;
+    }
+    boolean comparison = ExprReads.isComparison(binary.op());
+    walkExpressionNames(
+        binary.right(),
+        place,
+        !comparison,
+        comparison ? ExprReads.comparedColumn(binary.left()) : null);
   }
 
   /**
@@ -9771,38 +9766,33 @@ public final class Validator {
       return;
     }
     if (node instanceof io.github.nickliapin.tdc.expr.Expr.Conditional ternary) {
-      checkExprNode(ternary.test(), line, column, site);
-      checkExprNode(ternary.consequent(), line, column, site);
-      checkExprNode(ternary.alternate(), line, column, site);
+      io.github.nickliapin.tdc.expr.Expr rest = ternary;
+      while (rest instanceof io.github.nickliapin.tdc.expr.Expr.Conditional arm) {
+        checkExprNode(arm.test(), line, column, site);
+        checkExprNode(arm.consequent(), line, column, site);
+        rest = arm.alternate();
+      }
+      checkExprNode(rest, line, column, site);
       return;
     }
     if (node instanceof io.github.nickliapin.tdc.expr.Expr.Binary binary) {
-      if (binary.op().equals("in")
-          && binary.right() instanceof io.github.nickliapin.tdc.expr.Expr.Arr members) {
-        // The one place a list belongs: check its items, not the list itself.
-        checkExprNode(binary.left(), line, column, site);
-        for (io.github.nickliapin.tdc.expr.Expr item : members.items()) {
-          checkExprNode(item, line, column, site);
+      Chain chain = Chain.of(binary);
+      List<io.github.nickliapin.tdc.expr.Expr.Binary> operators = chain.operators();
+      for (int i = operators.size() - 1; i >= 0; i--) {
+        checkOperator(operators.get(i), line, column, site);
+      }
+      checkExprNode(chain.first(), line, column, site);
+      for (io.github.nickliapin.tdc.expr.Expr.Binary next : operators) {
+        if (next.op().equals("in")
+            && next.right() instanceof io.github.nickliapin.tdc.expr.Expr.Arr members) {
+          // The one place a list belongs: check its items, not the list itself.
+          for (io.github.nickliapin.tdc.expr.Expr item : members.items()) {
+            checkExprNode(item, line, column, site);
+          }
+        } else {
+          checkExprNode(next.right(), line, column, site);
         }
-        return;
       }
-      if (binary.op().equals("in")) {
-        markListPlace(binary.right(), site.listPlaces());
-      }
-      if (!SUPPORTED_BINARY_OPERATORS.contains(binary.op())) {
-        String nearOp = Diagnostic.closestMatch(binary.op(), SUPPORTED_BINARY_OPERATORS);
-        errorNear("TDC101",
-            "unsupported operator \"" + binary.op() + "\" in " + article + " " + label,
-            "Supported binary operators: " + String.join(" ", SUPPORTED_BINARY_OPERATORS)
-                + ". Functions: " + String.join(", ", new java.util.TreeSet<>(EXPR_FUNCTION_NAMES))
-                + ". Anything an expression cannot say, a <compute> sequence can — it has integer "
-                + "division, remainders, string surgery and checksums — and the sequence it "
-                + "produces is what if= then compares.",
-            line, column, nearOp.equals(binary.op()) ? "" : nearOp);
-      }
-      checkOrdering(binary, line, column);
-      checkExprNode(binary.left(), line, column, site);
-      checkExprNode(binary.right(), line, column, site);
       return;
     }
     if (node instanceof io.github.nickliapin.tdc.expr.Expr.Call call) {
@@ -9865,10 +9855,9 @@ public final class Validator {
       }
       return;
     }
-    if (node instanceof io.github.nickliapin.tdc.expr.Expr.Computed computed) {
+    if (node instanceof io.github.nickliapin.tdc.expr.Expr.Computed) {
       error("TDC103", "computed member access is not supported in " + article + " " + label,
           "Use plain dotted access like Gender.Male or Person.FirstName.", line, column);
-      checkExprNode(computed.object(), line, column, site);
       return;
     }
     if (node instanceof io.github.nickliapin.tdc.expr.Expr.Unary unary) {
@@ -9879,6 +9868,26 @@ public final class Validator {
       }
       checkExprNode(unary.operand(), line, column, site);
     }
+  }
+
+  /** One operator on its own; what stands on its sides is checked after it. */
+  private void checkOperator(
+      io.github.nickliapin.tdc.expr.Expr.Binary binary, int line, int column, ExprSite site) {
+    if (binary.op().equals("in")) {
+      markListPlace(binary.right(), site.listPlaces());
+    }
+    if (!SUPPORTED_BINARY_OPERATORS.contains(binary.op())) {
+      String nearOp = Diagnostic.closestMatch(binary.op(), SUPPORTED_BINARY_OPERATORS);
+      errorNear("TDC101",
+          "unsupported operator \"" + binary.op() + "\" in " + site.article() + " " + site.label(),
+          "Supported binary operators: " + String.join(" ", SUPPORTED_BINARY_OPERATORS)
+              + ". Functions: " + String.join(", ", new java.util.TreeSet<>(EXPR_FUNCTION_NAMES))
+              + ". Anything an expression cannot say, a <compute> sequence can — it has integer "
+              + "division, remainders, string surgery and checksums — and the sequence it "
+              + "produces is what if= then compares.",
+          line, column, nearOp.equals(binary.op()) ? "" : nearOp);
+    }
+    checkOrdering(binary, line, column);
   }
 
   /**
@@ -9898,11 +9907,13 @@ public final class Validator {
   /** {@code node} may be a list — and, when it is a ternary, so may either of its branches. */
   private static void markListPlace(
       io.github.nickliapin.tdc.expr.Expr node, Set<io.github.nickliapin.tdc.expr.Expr> places) {
-    places.add(node);
-    if (node instanceof io.github.nickliapin.tdc.expr.Expr.Conditional ternary) {
-      markListPlace(ternary.consequent(), places);
-      markListPlace(ternary.alternate(), places);
+    io.github.nickliapin.tdc.expr.Expr rest = node;
+    while (rest instanceof io.github.nickliapin.tdc.expr.Expr.Conditional arm) {
+      places.add(arm);
+      markListPlace(arm.consequent(), places);
+      rest = arm.alternate();
     }
+    places.add(rest);
   }
 
   /**

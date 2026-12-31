@@ -13,11 +13,12 @@ three places here take TDC240's words, on every engine, before a row is drawn.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
 from ..expr import parse
-from ..expr.parse import Array, Binary, Call, Computed, Conditional, Member, Name, Node, Unary
+from ..expr.chain import each_node
+from ..expr.parse import Call, Member, Name
 from ..format.interpolate import DEFAULT_INJECT, names_in
 from . import checks, pool_reads
 
@@ -80,33 +81,15 @@ def filter_reads(expression: str, pool: str, pool_fields: Collection[str]) -> li
     except ValueError:
         return []  # Already reported as TDC100.
     found: dict[str, bool] = {}
-    for read in _names(parsed):
-        root = _root_of(read.name)
-        if root != pool and root not in pool_fields and read.name not in pool_fields:
-            found[read.name] = read.listed or found.get(read.name, False)
+    # Where a function wants a list, by identity: the same name may stand elsewhere as a value.
+    subjects: set[int] = set()
+    for node in each_node(parsed):
+        if isinstance(node, Call):
+            subjects.update(id(subject) for subject in pool_reads.list_subjects(node))
+        if not isinstance(node, (Name, Member)):
+            continue
+        name = node.value if isinstance(node, Name) else node.dotted
+        root = _root_of(name)
+        if root != pool and root not in pool_fields and name not in pool_fields:
+            found[name] = id(node) in subjects or found.get(name, False)
     return [FilterRead(name, listed) for name, listed in found.items()]
-
-
-def _names(node: Node, listed: bool = False) -> Iterator[FilterRead]:
-    inner: Sequence[Node] = ()
-    if isinstance(node, Name):
-        yield FilterRead(node.value, listed)
-    elif isinstance(node, Member):
-        yield FilterRead(node.dotted, listed)
-    elif isinstance(node, Unary):
-        inner = (node.operand,)
-    elif isinstance(node, Binary):
-        inner = (node.left, node.right)
-    elif isinstance(node, Conditional):
-        inner = (node.test, node.consequent, node.alternate)
-    elif isinstance(node, Call):
-        # The name of a function being called is not a column.
-        subjects = pool_reads.list_subjects(node)
-        for index, arg in enumerate(node.args):
-            yield from _names(arg, index < len(subjects))
-    elif isinstance(node, Array):
-        inner = node.items
-    elif isinstance(node, Computed):
-        inner = (node.obj,)
-    for part in inner:
-        yield from _names(part)

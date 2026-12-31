@@ -28858,6 +28858,76 @@
         "suggestion": "did you mean \"D.room.dept.dep_id\"?"
       }
     ],
+    "nesting.json/thirty-three-brackets-in-a-formula": [
+      {
+        "code": "TDC100",
+        "message": "invalid expr= expression \"(((((((((((((((((((((((((((((((((X)))))))))))))))))))))))))))))))))\": nests deeper than 32 levels",
+        "hint": "A real condition nests a handful of parentheses; this looks generated."
+      }
+    ],
+    "nesting.json/thirty-three-middles-of-a-ternary": [
+      {
+        "code": "TDC100",
+        "message": "invalid expr= expression \"X?X?X?X?X?X?X?X?X?X?X?X?X?X?X?X?X?X?X?X?X?X?X?X?X?X?X?X?X?X?X?X?X?1:2:2:2:2:2:2:2:2:2:2:2:2:2:2:2:2:2:2:2:2:2:2:2:2:2:2:… (13 more chars)\": nests deeper than 32 levels",
+        "hint": "A real condition nests a handful of parentheses; this looks generated."
+      }
+    ],
+    "nesting.json/a-row-of-thirty-four-signs": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!X\": nests deeper than 32 levels",
+        "hint": "A real condition nests a handful of parentheses; this looks generated."
+      }
+    ],
+    "nesting.json/signs-brackets-and-middles-together": [
+      {
+        "code": "TDC100",
+        "message": "invalid expr= expression \"(-(-(-(-(-(-(-(-(-(-X?X?X?X?X?X?X?X?X?X?X?((((((((((((X)))))))))))):0:0:0:0:0:0:0:0:0:0:0))))))))))\": nests deeper than 32 levels",
+        "hint": "A real condition nests a handful of parentheses; this looks generated."
+      }
+    ],
+    "nesting.json/no-names-are-read-past-the-ceiling": [
+      {
+        "code": "TDC100",
+        "message": "invalid if expression \"(((((((((((((((((((((((((((((((((Zz)))))))))))))))))))))))))))))))))\": nests deeper than 32 levels",
+        "hint": "A real condition nests a handful of parentheses; this looks generated."
+      }
+    ],
+    "nesting.json/an-unknown-name-ends-a-long-condition": [
+      {
+        "code": "TDC215",
+        "message": "\"Zz\" is not a declared sequence — the condition reads it as the literal text \"Zz\"",
+        "hint": "A condition that is a bare word is always true. Name a sequence declared in <env>, or compare against the word: Gender == Male.",
+        "suggestion": "did you mean \"X\"?"
+      }
+    ],
+    "nesting.json/two-subscripts-are-one-mistake": [
+      {
+        "code": "TDC103",
+        "message": "computed member access is not supported in an expr= expression",
+        "hint": "Use plain dotted access like Gender.Male or Person.FirstName."
+      }
+    ],
+    "nesting.json/prev-after-a-minus-without-sequential": [
+      {
+        "code": "TDC331",
+        "message": "prev() needs rows computed in order — add mode=\"sequential\" to <env>. Without it the engine may compute any row without the one before it."
+      }
+    ],
+    "nesting.json/thirty-three-groups-of-a-regex": [
+      {
+        "code": "TDC097",
+        "message": "invalid regex generator pattern: regex: groups nest deeper than 32 levels at offset 96",
+        "hint": "Use finite regex: bounded quantifiers such as {n} or {n,m}; unbounded *, +, and {n,} are rejected."
+      }
+    ],
+    "nesting.json/thirty-three-groups-of-an-advanced-regex": [
+      {
+        "code": "TDC130",
+        "message": "invalid advanced_regex generator pattern: advanced_regex: groups nest deeper than 32 levels at offset 256",
+        "hint": "Use finite advanced regex. Weighted choice syntax is (?%{70:A;30:B}); branch percentages must sum to 100."
+      }
+    ],
     "numbers.json/invalid-number-range": [
       {
         "code": "TDC081",

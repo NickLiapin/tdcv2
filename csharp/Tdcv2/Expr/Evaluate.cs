@@ -162,20 +162,52 @@ public static class Evaluate
         Expr.Name n => scope.Has(n.Value) ? scope.Value(n.Value) : n.Value,
         Expr.Member m => MemberOf(m.Dotted, scope),
         Expr.Unary u => UnaryOp(u.Op, Eval(u.Operand, scope)),
-        // The right side is computed only when the left has not settled the answer, so
-        // `V != 0 && 12 % V == 2` never divides by the zero it has just ruled out.
-        Expr.Binary { Op: "&&" } b => ToBoolean(Eval(b.Left, scope)) && ToBoolean(Eval(b.Right, scope)),
-        Expr.Binary { Op: "||" } b => ToBoolean(Eval(b.Left, scope)) || ToBoolean(Eval(b.Right, scope)),
-        Expr.Binary b => BinaryOp(b.Op, Eval(b.Left, scope), Eval(b.Right, scope)),
+        Expr.Binary { Left: Expr.Binary } b => EvalChain(Chain.Of(b), scope),
+        Expr.Binary b => Operate(b, Eval(b.Left, scope), scope),
         Expr.Call c => c.Callee == "prev"
             ? EvalPrev(c, scope)
             : Call(c, scope),
         Expr.Arr a => a.Items.Select(i => Eval(i, scope)).ToList(),
-        Expr.Conditional t => ToBoolean(Eval(t.Test, scope))
-            ? Eval(t.Consequent, scope)
-            : Eval(t.Alternate, scope),
-        _ => throw new InvalidOperationException($"unhandled node {node}"),
+        Expr.Conditional t => EvalTernary(t, scope),
+        _ => throw new InvalidOperationException($"unhandled node {node.GetType().Name}"),
     };
+
+    private static object? EvalChain(Chain chain, IScope scope)
+    {
+        object? value = Eval(chain.First, scope);
+        foreach (Expr.Binary next in chain.Operators)
+        {
+            value = Operate(next, value, scope);
+        }
+
+        return value;
+    }
+
+    /// <summary>One operator, its left side worked out already.</summary>
+    /// <remarks>
+    /// The right side is computed only when the left has not settled the answer, so
+    /// <c>V != 0 &amp;&amp; 12 % V == 2</c> never divides by the zero it has just ruled out.
+    /// </remarks>
+    private static object? Operate(Expr.Binary b, object? left, IScope scope) => b.Op switch
+    {
+        "&&" => ToBoolean(left) && ToBoolean(Eval(b.Right, scope)),
+        "||" => ToBoolean(left) || ToBoolean(Eval(b.Right, scope)),
+        _ => BinaryOp(b.Op, left, Eval(b.Right, scope)),
+    };
+
+    private static object? EvalTernary(Expr.Conditional first, IScope scope)
+    {
+        Expr rest = first;
+        for (; rest is Expr.Conditional arm; rest = arm.Alternate)
+        {
+            if (ToBoolean(Eval(arm.Test, scope)))
+            {
+                return Eval(arm.Consequent, scope);
+            }
+        }
+
+        return Eval(rest, scope);
+    }
 
     /// <summary>
     /// The functions that take a list. Handed a list column by name, they get its elements: the

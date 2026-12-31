@@ -581,6 +581,7 @@ already-finite result to be longer.
 | `\p{...}` / `\P{...}`  | Unicode properties aren't portable yet | `\a{name}` or an explicit class |
 | `\n` / `\r`            | Multi-line generation lives elsewhere  | Use separate `<line>`s          |
 | `\b` `\B` `\A` `\Z` `\z` `\G` | Zero-width: a generated value has nothing around it to assert | Remove it — `\bINV-\d{6}\b` is `INV-\d{6}` |
+| Groups nested more than 32 deep | No pattern a person writes goes that far | A flatter pattern |
 | Any other letter, e.g. `\q` | An unknown escape is a typo, never the letter | The letter itself, or `\xHH` / `\uHHHH` |
 
 For example, `+` is rejected immediately:

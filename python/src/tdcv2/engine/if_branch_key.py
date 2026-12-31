@@ -12,6 +12,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
+from ..expr.chain import chain_of
 from ..expr.evaluate import as_condition
 from ..expr.parse import Binary, Bool, Member, Name, Node, Null, Num, Str, Unary, parse
 from ..model.config import Branch
@@ -77,7 +78,7 @@ def if_branch_values(
                 ),
                 -1,
             )
-        except (ValueError, ArithmeticError, RecursionError):
+        except (ValueError, ArithmeticError):
             # A condition that fails on a value (`G % 0 == 1`) fails on the rows too, where the
             # error is reported.
             return None
@@ -91,7 +92,7 @@ def _condition_subject(cond: str, is_column: Callable[[str], bool]) -> str | Non
     function."""
     try:
         node = parse(cond)
-    except (ValueError, RecursionError):
+    except ValueError:
         return None
     columns: set[str] = set()
     if not _collect_columns(node, is_column, columns) or len(columns) != 1:
@@ -121,8 +122,9 @@ def _collect_columns(node: Node, is_column: Callable[[str], bool], out: set[str]
             out.add(base)
         return True
     if isinstance(node, Binary):
-        return _collect_columns(node.left, is_column, out) and _collect_columns(
-            node.right, is_column, out
+        first, operators = chain_of(node)
+        return _collect_columns(first, is_column, out) and all(
+            _collect_columns(each.right, is_column, out) for each in operators
         )
     if isinstance(node, Unary):
         return _collect_columns(node.operand, is_column, out)

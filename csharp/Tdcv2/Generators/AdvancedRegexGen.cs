@@ -946,6 +946,7 @@ public static class AdvancedRegexGen
         /// </summary>
         private readonly IReadOnlyList<string> _chars;
         private int _pos;
+        private int _openGroups;
         private int _captureCount;
         private int _closedCaptureCount;
 
@@ -1095,7 +1096,15 @@ public static class AdvancedRegexGen
                 case null:
                     return new Node.Empty();
                 case "(":
-                    return Group();
+                    if (_openGroups == RegexGen.MaxGroupNesting)
+                    {
+                        throw Error($"groups nest deeper than {RegexGen.MaxGroupNesting} levels");
+                    }
+
+                    _openGroups++;
+                    Node group = Group();
+                    _openGroups--;
+                    return group;
                 case "[":
                     return CharClass();
                 case "\\":

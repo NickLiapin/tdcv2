@@ -13,6 +13,7 @@
 //! without quoting "Male", which is how configs have always been written.
 
 pub mod can_be_blank;
+pub mod chain;
 pub mod evaluate;
 pub mod match_key;
 pub mod moment;
@@ -20,7 +21,7 @@ pub mod moment;
 use crate::engine::{invalid, EngineResult};
 use crate::format::whitespace::is_space;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug)]
 pub enum Expr {
     Num(f64),
     /// A literal written as a whole number, kept as one. Forcing it to f64 here
@@ -85,10 +86,9 @@ const OPERATORS: [&str; 21] = [
     "/", "%", "&", "|", "^",
 ];
 
-/// A hard ceiling on parenthesis nesting. The parser recurses per `(`, so a
-/// generated `((((…))))` is a stack overflow — which aborts the process — for
-/// the price of a text file. Real expressions nest a handful. The scan is
-/// linear and quote-aware; the same ceiling lives in every implementation.
+/// A hard ceiling on nesting. The parser recurses per `(`, so a generated `((((…))))` is a stack
+/// overflow — which aborts the process — for the price of a text file. Real expressions nest a
+/// handful. The scan is linear and quote-aware; the same ceiling lives in every implementation.
 const MAX_EXPR_NESTING: usize = 32;
 
 /// The character `\c` writes inside a string: a tab, a line break and the rest of the reference's
@@ -105,9 +105,15 @@ fn escaped(c: char) -> char {
     }
 }
 
-fn paren_depth(source: &str) -> usize {
+/// How deep the expression goes. A level is a bracket, the middle of `? :`, and every sign after
+/// the first in a row of them, `!!!V`. Terms side by side are not nested, however many there are,
+/// and neither is a `? :` after another one's colon.
+fn nesting_of(source: &str) -> usize {
+    // The levels each bracket and each `?` still open has added.
+    let mut open: Vec<usize> = Vec::new();
     let mut depth = 0usize;
     let mut deepest = 0usize;
+    let mut signs = 0usize;
     let mut in_string: Option<char> = None;
     let mut escaped = false;
     for ch in source.chars() {
@@ -123,21 +129,32 @@ fn paren_depth(source: &str) -> usize {
             }
             continue;
         }
+        if is_space(ch) {
+            continue;
+        }
+        if matches!(ch, '!' | '-' | '+' | '~') {
+            signs += 1;
+            deepest = deepest.max(depth + signs - 1);
+            continue;
+        }
         match ch {
             '\'' | '"' => in_string = Some(ch),
-            '(' | '[' => {
-                depth += 1;
+            '(' | '[' | '?' => {
+                let levels = signs.max(1);
+                open.push(levels);
+                depth += levels;
                 deepest = deepest.max(depth);
             }
-            ')' | ']' => depth = depth.saturating_sub(1),
+            ')' | ']' | ':' => depth -= open.pop().unwrap_or(0),
             _ => {}
         }
+        signs = 0;
     }
     deepest
 }
 
 pub fn parse(source: &str) -> EngineResult<Expr> {
-    if paren_depth(source) > MAX_EXPR_NESTING {
+    if nesting_of(source) > MAX_EXPR_NESTING {
         return invalid(&format!("nests deeper than {MAX_EXPR_NESTING} levels"));
     }
     // Nothing at all is no single expression either — the same sentence as two side by side,
@@ -225,25 +242,27 @@ impl Parser {
     /// Wrapping the binary loop rather than living inside it is what makes
     /// `x > 1 ? a : b` read as `(x > 1) ? a : b` and not `x > (1 ? a : b)`.
     fn ternary(&mut self, min_precedence: u8) -> EngineResult<Expr> {
-        let test = self.expression(min_precedence)?;
+        let mut last = self.expression(min_precedence)?;
+        // One arm after another: a ladder of `? :` is as long as its writer needs, and a call per
+        // arm would end the process on a long one.
+        let mut arms = Vec::new();
         self.skip_space();
-        if self.peek() != Some('?') {
-            return Ok(test);
+        while self.peek() == Some('?') {
+            self.pos += 1;
+            let answer = self.ternary(0)?;
+            self.skip_space();
+            if self.peek() != Some(':') {
+                // Named by what is missing and where, like every other parse failure.
+                return invalid(&format!("Expected : at character {}", self.pos));
+            }
+            self.pos += 1;
+            arms.push((last, answer));
+            last = self.expression(0)?;
+            self.skip_space();
         }
-        self.pos += 1;
-        let consequent = self.ternary(0)?;
-        self.skip_space();
-        if self.peek() != Some(':') {
-            // Named by what is missing and where, like every other parse failure.
-            return invalid(&format!("Expected : at character {}", self.pos));
-        }
-        self.pos += 1;
-        let alternate = self.ternary(0)?;
-        Ok(Expr::Conditional(
-            Box::new(test),
-            Box::new(consequent),
-            Box::new(alternate),
-        ))
+        Ok(arms.into_iter().rev().fold(last, |rest, (test, answer)| {
+            Expr::Conditional(Box::new(test), Box::new(answer), Box::new(rest))
+        }))
     }
 
     fn expression(&mut self, min_precedence: u8) -> EngineResult<Expr> {

@@ -3,6 +3,7 @@ package io.github.nickliapin.tdc.validator;
 import io.github.nickliapin.tdc.date.Calendar;
 import io.github.nickliapin.tdc.date.DateFormatter;
 import io.github.nickliapin.tdc.date.PlainDateTime;
+import io.github.nickliapin.tdc.expr.Chain;
 import io.github.nickliapin.tdc.expr.Evaluate;
 import io.github.nickliapin.tdc.expr.Expr;
 import io.github.nickliapin.tdc.expr.Moment;
@@ -204,7 +205,9 @@ final class Ordering {
       return isNumber(u.operand());
     }
     if (node instanceof Expr.Binary b) {
-      return isNumber(b.left()) && isNumber(b.right());
+      Chain chain = Chain.of(b);
+      return isNumber(chain.first())
+          && chain.operators().stream().allMatch(next -> isNumber(next.right()));
     }
     return node instanceof Expr.Num || node instanceof Expr.Int;
   }

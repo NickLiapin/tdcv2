@@ -38,6 +38,7 @@ from ..errors.diagnostic import closest_match
 from ..errors.diagnostic import did_you_mean as _did_you_mean
 from ..expr import evaluate as expr_evaluate
 from ..expr import parse as expr_parse
+from ..expr.chain import arms_of, chain_of, each_node
 from ..expr.match_key import match_key
 from ..expr.parse import (
     NOT_ONE_EXPRESSION,
@@ -863,10 +864,11 @@ class _ExprSite:
 
     def mark_list_place(self, node) -> None:
         """``node`` may be a list — and, when it is a ternary, so may either of its branches."""
-        self.list_places.add(id(node))
-        if isinstance(node, Conditional):
+        while isinstance(node, Conditional):
+            self.list_places.add(id(node))
             self.mark_list_place(node.consequent)
-            self.mark_list_place(node.alternate)
+            node = node.alternate
+        self.list_places.add(id(node))
 
 
 def _provably_not_a_list(node, lists: frozenset[str] = frozenset()) -> bool:
@@ -1000,26 +1002,13 @@ def _prev_targets(node) -> set[str]:
     return found
 
 
-def _prev_calls(node) -> list[list]:
+def _prev_calls(node) -> list[tuple]:
     """The argument lists of every ``prev()`` call in the tree."""
-    calls: list[list] = []
-
-    def walk(n) -> None:
-        args = getattr(n, "args", None)
-        if getattr(n, "name", None) == "prev" and args:
-            calls.append(list(args))
-        for attr in ("left", "right", "argument", "test", "consequent", "alternate", "object"):
-            child = getattr(n, attr, None)
-            if child is not None:
-                walk(child)
-        for attr in ("arguments", "args", "elements"):
-            children = getattr(n, attr, None)
-            if children:
-                for child in children:
-                    walk(child)
-
-    walk(node)
-    return calls
+    return [
+        each.args
+        for each in each_node(node)
+        if isinstance(each, Call) and each.name == "prev" and each.args
+    ]
 
 
 def _repeat_note(type_: str, value: str | None, measures_from: bool) -> str:
@@ -7154,11 +7143,9 @@ class _Validator:
         article = "an" if attribute[0].lower() in "aeiou" else "a"
         self._check_if_expression(source, line, column, f"{attribute}= {kind}", article)
 
-        # Past the nesting ceiling too: that is reported as TDC100, and the names inside are
-        # still the columns it reads, as the reference walks them.
         try:
-            parsed = expr_parse(source, ceiling=False)
-        except (ValueError, RecursionError):
+            parsed = expr_parse(source)
+        except ValueError:
             return  # Already reported; there is no tree to walk.
         # `prev(RR, 700)` may name THIS column, and only there. Referring to your own
         # column in an ordinary formula is meaningless — the value being computed is the
@@ -8942,11 +8929,9 @@ class _Validator:
         compound, ``Gender.Male`` asks whether Gender came out ``Male``. So the root must always
         exist, and the tail is checked only where the root is a compound.
         """
-        # Past the nesting ceiling too: the ceiling is TDC100's, and the names inside are still
-        # the names the condition reads, as the reference walks them.
         try:
-            parsed = expr_parse(expression, ceiling=False)
-        except (ValueError, RecursionError):
+            parsed = expr_parse(expression)
+        except ValueError:
             return  # Already reported as TDC100; there is no tree to walk.
         # What the place itself provides: a line's own names, `_value` in a missing_when.
         provided = self.expression_extra | (_ITEM_BUILTINS if each else frozenset())
@@ -8997,27 +8982,34 @@ class _Validator:
                     else:
                         check_read(listed, True)
             elif isinstance(node, Conditional):
-                walk(node.test, True)
-                walk(node.consequent, False)
-                walk(node.alternate, False)
+                arms, otherwise = arms_of(node)
+                for arm in arms:
+                    walk(arm.test, True)
+                    walk(arm.consequent, False)
+                walk(otherwise, False)
             elif isinstance(node, Unary):
                 walk(node.operand, as_name)
             elif isinstance(node, Binary):
                 # Each side of && or || is a condition in its own right; arithmetic on a bare word
                 # is meaningless, so both sides are names there; on a comparison the right side
                 # may be the word to match.
-                comparison = node.op in expr_reads.COMPARISONS
-                walk(node.left, True)
-                self._check_equality_value(node, site.line, site.column, each)
-                matched = expr_reads.matched_word(node)
-                if matched is not None:
-                    check_read(matched)
-                    return
-                walk(
-                    node.right,
-                    not comparison,
-                    expr_reads.compared_column(node.left) if comparison else None,
-                )
+                first, operators = chain_of(node)
+                walk(first, True)
+                for operator in operators:
+                    walk_right(operator)
+
+        def walk_right(node: Binary) -> None:
+            comparison = node.op in expr_reads.COMPARISONS
+            self._check_equality_value(node, site.line, site.column, each)
+            matched = expr_reads.matched_word(node)
+            if matched is not None:
+                check_read(matched)
+                return
+            walk(
+                node.right,
+                not comparison,
+                expr_reads.compared_column(node.left) if comparison else None,
+            )
 
         walk(parsed, True)
 
@@ -9243,6 +9235,25 @@ class _Validator:
             no_prev = None
         self._check_expr_node(parsed, _ExprSite(label, article, line, column, no_prev))
 
+    def _check_operator(self, node: Binary, site: _ExprSite) -> None:
+        """One operator on its own; what stands on its sides is checked after it."""
+        if node.op == "in":
+            site.mark_list_place(node.right)
+        if node.op not in SUPPORTED_BINARY:
+            self._error(
+                "TDC101",
+                f'unsupported operator "{node.op}" in {site.article} {site.label}',
+                f"Supported binary operators: {' '.join(SUPPORTED_BINARY)}. "
+                f"Functions: {', '.join(EXPR_FUNCTION_NAMES)}. "
+                "Anything an expression cannot say, a <compute> sequence can — it has "
+                "integer division, remainders, string surgery and checksums — and the "
+                "sequence it produces is what if= then compares.",
+                site.line,
+                site.column,
+                _did_you_mean(closest_match(node.op, list(SUPPORTED_BINARY))),
+            )
+        self._check_ordering(node, site.line, site.column)
+
     def _check_expr_node(self, node, site: _ExprSite) -> None:
         """Every operator in a parsed condition, checked against the ones the engine implements.
 
@@ -9264,35 +9275,24 @@ class _Validator:
                 self._check_expr_node(item, site)
             return
         if isinstance(node, Conditional):
-            self._check_expr_node(node.test, site)
-            self._check_expr_node(node.consequent, site)
-            self._check_expr_node(node.alternate, site)
+            arms, otherwise = arms_of(node)
+            for arm in arms:
+                self._check_expr_node(arm.test, site)
+                self._check_expr_node(arm.consequent, site)
+            self._check_expr_node(otherwise, site)
             return
         if isinstance(node, Binary):
-            if node.op == "in" and isinstance(node.right, Array):
-                # The one place a list belongs; check its items, not the list itself.
-                self._check_expr_node(node.left, site)
-                for item in node.right.items:
-                    self._check_expr_node(item, site)
-                return
-            if node.op == "in":
-                site.mark_list_place(node.right)
-            if node.op not in SUPPORTED_BINARY:
-                self._error(
-                    "TDC101",
-                    f'unsupported operator "{node.op}" in {site.article} {site.label}',
-                    f"Supported binary operators: {' '.join(SUPPORTED_BINARY)}. "
-                    f"Functions: {', '.join(EXPR_FUNCTION_NAMES)}. "
-                    "Anything an expression cannot say, a <compute> sequence can — it has "
-                    "integer division, remainders, string surgery and checksums — and the "
-                    "sequence it produces is what if= then compares.",
-                    line,
-                    column,
-                    _did_you_mean(closest_match(node.op, list(SUPPORTED_BINARY))),
-                )
-            self._check_ordering(node, line, column)
-            self._check_expr_node(node.left, site)
-            self._check_expr_node(node.right, site)
+            first, operators = chain_of(node)
+            for each in reversed(operators):
+                self._check_operator(each, site)
+            self._check_expr_node(first, site)
+            for each in operators:
+                if each.op == "in" and isinstance(each.right, Array):
+                    # The one place a list belongs; check its items, not the list itself.
+                    for item in each.right.items:
+                        self._check_expr_node(item, site)
+                else:
+                    self._check_expr_node(each.right, site)
             return
         if isinstance(node, Call):
             spec = EXPR_FUNCTIONS.get(node.name)
@@ -9362,7 +9362,6 @@ class _Validator:
                 line,
                 column,
             )
-            self._check_expr_node(node.obj, site)
             return
         if isinstance(node, Unary):
             if node.op not in SUPPORTED_UNARY:

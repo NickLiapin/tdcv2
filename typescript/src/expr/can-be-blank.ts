@@ -8,14 +8,16 @@
  * `Age > 65 ? 'senior' : ''`, and `at` and `join`, which answer so past the end of a list.
  */
 
-import jsep from 'jsep';
+import type jsep from 'jsep';
 
+import { chainOf, isBinary, isTernary } from './chain.js';
 import {
   asksAboutCell,
   LIST_TAKING,
   memberExpressionToName,
   NEEDS_AN_ELEMENT,
 } from './evaluate.js';
+import { parseExpression } from './parse.js';
 
 export interface ExpressionColumns {
   /** Can the column of this name be empty? A word that is no column cannot. */
@@ -26,12 +28,12 @@ export interface ExpressionColumns {
 
 /** Can a column that `expr` reads be empty on some row? */
 export function readsBlank(expr: string, columns: ExpressionColumns): boolean {
-  return reads(jsep(expr), columns);
+  return reads(parseExpression(expr), columns);
 }
 
 /** The same, or can the answer itself be an empty text? */
 export function expressionCanBeBlank(expr: string, columns: ExpressionColumns): boolean {
-  const node = jsep(expr);
+  const node = parseExpression(expr);
   return reads(node, columns) || answersEmpty(node);
 }
 
@@ -64,26 +66,56 @@ function reads(node: jsep.Expression, columns: ExpressionColumns): boolean {
       })
     );
   }
-  if (node.type === 'ConditionalExpression') {
-    const { test, consequent, alternate } = node as jsep.ConditionalExpression;
-    return (
-      reads(test, columns) ||
-      reads(consequent, without(columns, filledWhen(test, true))) ||
-      reads(alternate, without(columns, filledWhen(test, false)))
-    );
+  if (isTernary(node)) {
+    let rest: jsep.Expression = node;
+    let seen: readonly string[] = [];
+    for (; isTernary(rest); rest = rest.alternate) {
+      const { test, consequent } = rest;
+      if (reads(test, without(columns, seen))) return true;
+      if (reads(consequent, without(columns, joined(seen, filledWhen(test, true))))) return true;
+      seen = joined(seen, filledWhen(test, false));
+    }
+    return reads(rest, without(columns, seen));
   }
   if (isBinary(node)) {
-    const { operator, left, right } = node;
-    // The right side of these two is read only when the left has not settled the answer.
-    const known = operator === '&&' || operator === '||' ? filledWhen(left, operator === '&&') : [];
-    return reads(left, columns) || reads(right, without(columns, known));
+    const { first, operators } = chainOf(node);
+    if (reads(first, columns)) return true;
+    let known = filledBy(first);
+    for (const { operator, right } of operators) {
+      // The right side of these two is read only when the left has not settled the answer.
+      const filled = operator === '&&' ? known.held : operator === '||' ? known.failed : [];
+      if (reads(right, without(columns, filled))) return true;
+      known = filledAfter(known, operator, right);
+    }
+    return false;
   }
   return partsOf(node).some((part) => reads(part, columns));
 }
 
-/** `&&` and `||` have a node type of their own in some versions of the parser. */
-const isBinary = (node: jsep.Expression): node is jsep.BinaryExpression =>
-  node.type === 'BinaryExpression' || node.type === 'LogicalExpression';
+/** The cells that hold something on a row where a test came out true, and where it came out false. */
+interface Filled {
+  readonly held: readonly string[];
+  readonly failed: readonly string[];
+}
+
+const filledBy = (test: jsep.Expression): Filled => ({
+  held: filledWhen(test, true),
+  failed: filledWhen(test, false),
+});
+
+/** The same for `test && right` and `test || right`; no other operator says anything of a cell. */
+function filledAfter(test: Filled, operator: string, right: jsep.Expression): Filled {
+  return {
+    held: operator === '&&' ? joined(test.held, filledWhen(right, true)) : [],
+    failed: operator === '||' ? joined(test.failed, filledWhen(right, false)) : [],
+  };
+}
+
+/** Each cell once: a long expression asks about the same few columns again and again. */
+function joined(known: readonly string[], more: readonly string[]): readonly string[] {
+  const fresh = more.filter((cell) => !known.includes(cell));
+  return fresh.length === 0 ? known : [...known, ...fresh];
+}
 
 /** The cells that hold something on a row where `test` came out as `held`. */
 function filledWhen(test: jsep.Expression, held: boolean): readonly string[] {
@@ -92,9 +124,15 @@ function filledWhen(test: jsep.Expression, held: boolean): readonly string[] {
     return operator === '!' ? filledWhen(argument, !held) : [];
   }
   if (isBinary(test)) {
-    const { operator, left, right } = test;
-    if (operator !== (held ? '&&' : '||')) return [];
-    return [...filledWhen(left, held), ...filledWhen(right, held)];
+    const wanted = held ? '&&' : '||';
+    let cells: readonly string[] = [];
+    let rest: jsep.Expression = test;
+    for (; isBinary(rest); rest = rest.left) {
+      // Any other operator says nothing of the cells below it.
+      if (rest.operator !== wanted) return cells;
+      cells = joined(cells, filledWhen(rest.right, held));
+    }
+    return joined(cells, filledWhen(rest, held));
   }
   if (held || test.type !== 'CallExpression') return [];
   const { callee, arguments: args } = test as jsep.CallExpression;
@@ -113,9 +151,10 @@ function without(columns: ExpressionColumns, filled: readonly string[]): Express
 /** Is the value this expression hands back an empty text on some row? */
 function answersEmpty(node: jsep.Expression): boolean {
   if (node.type === 'Literal') return (node as jsep.Literal).value === '';
-  if (node.type === 'ConditionalExpression') {
-    const { consequent, alternate } = node as jsep.ConditionalExpression;
-    return answersEmpty(consequent) || answersEmpty(alternate);
+  if (isTernary(node)) {
+    let rest: jsep.Expression = node;
+    for (; isTernary(rest); rest = rest.alternate) if (answersEmpty(rest.consequent)) return true;
+    return answersEmpty(rest);
   }
   if (node.type !== 'CallExpression') return false;
   const call = node as jsep.CallExpression;

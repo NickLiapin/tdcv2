@@ -934,6 +934,7 @@ public final class AdvancedRegexGen {
      */
     private final List<String> chars;
     private int pos;
+    private int openGroups;
     private int captureCount;
     private int closedCaptureCount;
     int weightedChoiceCount;
@@ -1056,7 +1057,13 @@ public final class AdvancedRegexGen {
       }
       switch (ch) {
         case "(":
-          return group();
+          if (openGroups == RegexGen.MAX_GROUP_NESTING) {
+            throw error("groups nest deeper than " + RegexGen.MAX_GROUP_NESTING + " levels");
+          }
+          openGroups++;
+          Node group = group();
+          openGroups--;
+          return group;
         case "[":
           return charClass();
         case "\\":

@@ -1,15 +1,16 @@
 package io.github.nickliapin.tdc.validator;
 
 import io.github.nickliapin.tdc.format.Whitespace;
+import io.github.nickliapin.tdc.expr.Chain;
 import io.github.nickliapin.tdc.expr.Expr;
-import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.BiConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -101,46 +102,28 @@ final class ReadAbove {
       return List.of(); // Already reported as TDC100.
     }
     Map<String, Boolean> found = new LinkedHashMap<>();
-    walk(
+    // Where a function wants a list, by identity: the same name may stand elsewhere as a value.
+    Set<Expr> subjects = Collections.newSetFromMap(new IdentityHashMap<>());
+    Chain.eachNode(
         parsed,
-        false,
-        (name, listed) -> {
+        node -> {
+          if (node instanceof Expr.Call call) {
+            subjects.addAll(PoolReads.listSubjects(call));
+          }
+          String name =
+              node instanceof Expr.Name n
+                  ? n.value()
+                  : node instanceof Expr.Member m ? m.dotted() : null;
+          if (name == null) {
+            return;
+          }
           String root = rootOf(name);
           if (!root.equals(pool) && !poolFields.contains(root) && !poolFields.contains(name)) {
-            found.merge(name, listed, Boolean::logicalOr);
+            found.merge(name, subjects.contains(node), Boolean::logicalOr);
           }
         });
     return found.entrySet().stream()
         .map(read -> new FilterRead(read.getKey(), read.getValue()))
         .toList();
-  }
-
-  private static void walk(Expr node, boolean listed, BiConsumer<String, Boolean> read) {
-    List<Expr> inner = new ArrayList<>();
-    if (node instanceof Expr.Name n) {
-      read.accept(n.value(), listed);
-    } else if (node instanceof Expr.Member m) {
-      read.accept(m.dotted(), listed);
-    } else if (node instanceof Expr.Unary u) {
-      inner.add(u.operand());
-    } else if (node instanceof Expr.Binary b) {
-      inner.add(b.left());
-      inner.add(b.right());
-    } else if (node instanceof Expr.Conditional c) {
-      inner.add(c.test());
-      inner.add(c.consequent());
-      inner.add(c.alternate());
-    } else if (node instanceof Expr.Call c) {
-      // The name of a function being called is not a column.
-      int subjects = PoolReads.listSubjects(c).size();
-      for (int i = 0; i < c.args().size(); i++) {
-        walk(c.args().get(i), i < subjects, read);
-      }
-    } else if (node instanceof Expr.Arr a) {
-      inner.addAll(a.items());
-    } else if (node instanceof Expr.Computed c) {
-      inner.add(c.object());
-    }
-    inner.forEach(part -> walk(part, false, read));
   }
 }

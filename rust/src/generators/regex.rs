@@ -29,6 +29,10 @@ use crate::unicode;
 
 pub const DEFAULT_MAX_LENGTH: i32 = 32;
 
+/// How many groups may stand inside one another. The parser calls itself for each, so a pattern of
+/// brackets alone would run it out of stack. The same ceiling lives in every implementation.
+pub const MAX_GROUP_NESTING: usize = 32;
+
 pub(super) fn digits() -> &'static [char] {
     static V: OnceLock<Vec<char>> = OnceLock::new();
     V.get_or_init(|| unicode::between('0', '9'))
@@ -324,6 +328,7 @@ fn guard(value: i64) -> EngineResult<i64> {
 struct Parser {
     pattern: Vec<char>,
     pos: usize,
+    open_groups: usize,
     capture_count: usize,
     closed_capture_count: usize,
     capture_max_lengths: BTreeMap<usize, i64>,
@@ -345,6 +350,7 @@ impl Parser {
         Self {
             pattern: pattern.chars().collect(),
             pos: 0,
+            open_groups: 0,
             capture_count: 0,
             closed_capture_count: 0,
             capture_max_lengths: BTreeMap::new(),
@@ -442,7 +448,17 @@ impl Parser {
     fn atom(&mut self) -> EngineResult<Node> {
         match self.peek() {
             None => Ok(Node::Empty),
-            Some('(') => self.group(),
+            Some('(') => {
+                if self.open_groups == MAX_GROUP_NESTING {
+                    return self.error(&format!(
+                        "groups nest deeper than {MAX_GROUP_NESTING} levels"
+                    ));
+                }
+                self.open_groups += 1;
+                let group = self.group()?;
+                self.open_groups -= 1;
+                Ok(group)
+            }
             Some('[') => self.char_class(),
             Some('\\') => self.escape(),
             Some('.') => {

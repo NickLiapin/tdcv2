@@ -71,7 +71,8 @@ The rules:
 - percentages must be numbers, and they must be **non-negative**
 - the percentages must **sum to 100**
 - a branch may be empty
-- a branch is itself a full `advanced_regex` expression, so branches nest
+- a branch is itself a full `advanced_regex` expression, so branches nest, up to
+  32 groups deep
 - `;`, `}`, and `:` are the control characters — [escape them](#escaping-inside-a-weighted-choice)
   if a branch needs them literally
 

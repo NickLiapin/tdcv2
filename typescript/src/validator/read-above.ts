@@ -12,10 +12,7 @@
  * three places here take TDC240's words, on every engine, before a row is drawn.
  */
 
-import jsep from 'jsep';
-
-// Registers `in` on jsep's shared operator table, which a filter may use.
-import '../expr/operators.js';
+import type jsep from 'jsep';
 
 import { type Diagnostic, attrValueRange, nodeRange } from '../errors/index.js';
 import type {
@@ -25,6 +22,8 @@ import type {
 } from '../generated/TDCParser.js';
 import { formatCandidates } from '../errors/suggestions.js';
 
+import { eachNode, pathOf } from '../expr/chain.js';
+import { parseExpression } from '../expr/parse.js';
 import { checkRecordRead } from './expr-reads.js';
 import { BUILTIN_SEQUENCES } from './known.js';
 import { checkTableRead, listSubjects } from './pool-reads.js';
@@ -142,42 +141,25 @@ export function filterReads(
 ): readonly FilterRead[] {
   let ast: jsep.Expression;
   try {
-    ast = jsep(expr);
+    ast = parseExpression(expr);
   } catch {
     return []; // Already reported as TDC100.
   }
   const found = new Map<string, FilterRead>();
-  const chain = (node: jsep.Expression): string | undefined => {
-    if (node.type === 'Identifier') return (node as jsep.Identifier).name;
-    if (node.type !== 'MemberExpression') return undefined;
-    const m = node as jsep.MemberExpression;
-    if (m.computed || m.property.type !== 'Identifier') return undefined;
-    const head = chain(m.object);
-    return head === undefined ? undefined : `${head}.${(m.property as jsep.Identifier).name}`;
-  };
-  const walk = (node: unknown, listed = false): void => {
-    if (Array.isArray(node)) {
-      for (const child of node) walk(child);
-      return;
+  const subjects = new Set<jsep.Expression>();
+  eachNode(ast, (node) => {
+    if (node.type === 'CallExpression') {
+      for (const subject of listSubjects(node as jsep.CallExpression)) subjects.add(subject);
     }
-    if (node === null || typeof node !== 'object' || !('type' in node)) return;
-    const name = chain(node as jsep.Expression);
-    if (name !== undefined) {
-      const root = rootOf(name);
-      if (root === poolName || poolFields.includes(root) || poolFields.includes(name)) return;
-      found.set(name, { name, listed: listed || found.get(name)?.listed === true });
-      return;
+    const path = pathOf(node);
+    if (path === undefined) return false;
+    const name = path.map((part) => part.name).join('.');
+    const root = rootOf(name);
+    if (root !== poolName && !poolFields.includes(root) && !poolFields.includes(name)) {
+      found.set(name, { name, listed: subjects.has(node) || found.get(name)?.listed === true });
     }
-    if ((node as jsep.Expression).type === 'CallExpression') {
-      // The name of a function being called is not a column.
-      const call = node as jsep.CallExpression;
-      const subjects = listSubjects(call);
-      for (const arg of call.arguments) walk(arg, subjects.includes(arg));
-      return;
-    }
-    for (const child of Object.values(node)) walk(child);
-  };
-  walk(ast);
+    return true;
+  });
   return [...found.values()];
 }
 

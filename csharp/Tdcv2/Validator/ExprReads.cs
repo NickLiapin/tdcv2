@@ -101,15 +101,23 @@ internal static class ExprReads
                     return;
                 case Expr.Expr.Binary binary:
                 {
-                    bool compare = IsComparison(binary.Op);
-                    Walk(binary.Left, false, null);
-                    if (MatchedWord(binary) is { } matched)
+                    Expr.Chain chain = Expr.Chain.Of(binary);
+                    Walk(chain.First, false, null);
+                    foreach (Expr.Expr.Binary next in chain.Operators)
                     {
-                        Add(words, matched);
-                        return;
+                        bool compare = IsComparison(next.Op);
+                        if (MatchedWord(next) is { } matched)
+                        {
+                            Add(words, matched);
+                            continue;
+                        }
+
+                        // What stands on the left of an operator is a value, even where a word is
+                        // wanted.
+                        bool asWord = compare || (word && ReferenceEquals(next, binary));
+                        Walk(next.Right, asWord, compare ? ComparedColumn(next.Left) : null);
                     }
 
-                    Walk(binary.Right, compare || word, compare ? ComparedColumn(binary.Left) : null);
                     return;
                 }
 
@@ -117,10 +125,18 @@ internal static class ExprReads
                     Walk(unary.Operand, word, null);
                     return;
                 case Expr.Expr.Conditional ternary:
-                    Walk(ternary.Test, false, null);
-                    Walk(ternary.Consequent, true, null);
-                    Walk(ternary.Alternate, true, null);
+                {
+                    Expr.Expr rest = ternary;
+                    for (; rest is Expr.Expr.Conditional arm; rest = arm.Alternate)
+                    {
+                        Walk(arm.Test, false, null);
+                        Walk(arm.Consequent, true, null);
+                    }
+
+                    Walk(rest, true, null);
                     return;
+                }
+
                 case Expr.Expr.Call call:
                     foreach (Expr.Expr arg in call.Args)
                     {

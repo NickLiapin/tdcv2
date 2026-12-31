@@ -19,6 +19,7 @@ from ..lib import text as text_lib
 from ..lib.int64 import is_int64
 from ..math import tdc_math
 from ..prng import seekable
+from .chain import chain_of
 from .moment import moment_of
 from .parse import (
     Array,
@@ -172,14 +173,13 @@ def _eval(node: Node, scope: _Scope):
     if isinstance(node, Unary):
         return _unary(node.op, _eval(node.operand, scope))
     if isinstance(node, Binary):
-        left = _eval(node.left, scope)
-        # The right side is computed only when the left has not settled the answer, so
-        # `V != 0 && 12 % V == 2` never divides by the zero it has just ruled out.
-        if node.op == "&&":
-            return to_boolean(left) and to_boolean(_eval(node.right, scope))
-        if node.op == "||":
-            return to_boolean(left) or to_boolean(_eval(node.right, scope))
-        return _binary(node.op, left, _eval(node.right, scope))
+        if not isinstance(node.left, Binary):
+            return _operate(node, _eval(node.left, scope), scope)
+        first, operators = chain_of(node)
+        value = _eval(first, scope)
+        for operator in operators:
+            value = _operate(operator, value, scope)
+        return value
     if isinstance(node, Call):
         # `prev` is not an ordinary function and cannot be one: every other one here
         # receives its arguments already evaluated, so `prev(RR, 700)` would be handed
@@ -189,11 +189,25 @@ def _eval(node: Node, scope: _Scope):
     if isinstance(node, Array):
         return [_eval(item, scope) for item in node.items]
     if isinstance(node, Conditional):
-        held = to_boolean(_eval(node.test, scope))
-        return _eval(node.consequent if held else node.alternate, scope)
+        while isinstance(node, Conditional):
+            if to_boolean(_eval(node.test, scope)):
+                return _eval(node.consequent, scope)
+            node = node.alternate
+        return _eval(node, scope)
     if isinstance(node, Computed):
         raise ValueError("computed member access is not supported in if expressions")
     raise ValueError(f"unsupported expression: {type(node).__name__}")
+
+
+def _operate(node: Binary, left, scope: _Scope):
+    """One operator, its left side worked out already."""
+    # The right side is computed only when the left has not settled the answer, so
+    # `V != 0 && 12 % V == 2` never divides by the zero it has just ruled out.
+    if node.op == "&&":
+        return to_boolean(left) and to_boolean(_eval(node.right, scope))
+    if node.op == "||":
+        return to_boolean(left) or to_boolean(_eval(node.right, scope))
+    return _binary(node.op, left, _eval(node.right, scope))
 
 
 def _previous(node: Call, scope: _Scope):

@@ -74,7 +74,8 @@ Las reglas:
 - los porcentajes deben ser números y **no negativos**;
 - los porcentajes deben **sumar 100**;
 - una rama puede estar vacía;
-- una rama es en sí misma una expresión `advanced_regex` completa (así que se anidan);
+- una rama es en sí misma una expresión `advanced_regex` completa (así que se anidan,
+  hasta 32 grupos de profundidad);
 - `;`, `}` y `:` son los caracteres de control —
   [escápelos](#escapes-dentro-de-una-elección-ponderada) si una rama los necesita de
   forma literal.

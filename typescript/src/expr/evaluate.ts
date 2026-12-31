@@ -20,17 +20,16 @@
  * iteration of the main loop.
  */
 
-import jsep from 'jsep';
+import type jsep from 'jsep';
 
 import { isInt64 } from '../lib/int64.js';
 import * as TdcMath from '../math/tdc-math.js';
 import { hashUnit, noiseUnit } from '../prng/seekable.js';
 import { splitCell } from '../sequence/repeat.js';
 import { sequenceValueAt } from '../sequence/types.js';
+import { chainOf, isBinary, isTernary, pathOf } from './chain.js';
 import { compareMoments, momentOf } from './moment.js';
-// Registers `in`. jsep's operator table is module state, so both the evaluator
-// and the validator must import this before they parse anything.
-import './operators.js';
+import { parseExpression } from './parse.js';
 import type { SequenceRegistry } from '../sequence/types.js';
 
 type JsepNode = jsep.Expression;
@@ -40,7 +39,7 @@ const COMPILE_CACHE = new Map<string, JsepNode>();
 function compile(expr: string): JsepNode {
   let cached = COMPILE_CACHE.get(expr);
   if (!cached) {
-    cached = jsep(expr);
+    cached = parseExpression(expr);
     COMPILE_CACHE.set(expr, cached);
   }
   return cached;
@@ -322,17 +321,11 @@ function walk(node: JsepNode, scope: ExprScope, prev?: PrevScope): unknown {
     case 'BinaryExpression':
     case 'LogicalExpression': {
       const bin = node as jsep.BinaryExpression;
-      const left = walk(bin.left, scope, prev);
-      // The right side is computed only when the left has not settled the answer, so
-      // `V != 0 && 12 % V == 2` never divides by the zero it has just ruled out.
-      if (bin.operator === '&&') {
-        return toBoolean(left) && toBoolean(walk(bin.right, scope, prev));
-      }
-      if (bin.operator === '||') {
-        return toBoolean(left) || toBoolean(walk(bin.right, scope, prev));
-      }
-      const right = walk(bin.right, scope, prev);
-      return applyBinary(bin.operator, left, right);
+      if (!isBinary(bin.left)) return binary(bin, walk(bin.left, scope, prev), scope, prev);
+      const { first, operators } = chainOf(bin);
+      let value = walk(first, scope, prev);
+      for (const next of operators) value = binary(next, value, scope, prev);
+      return value;
     }
     case 'UnaryExpression': {
       const un = node as jsep.UnaryExpression;
@@ -396,14 +389,29 @@ function walk(node: JsepNode, scope: ExprScope, prev?: PrevScope): unknown {
       return array.elements.map((e) => (e ? walk(e, scope, prev) : undefined));
     }
     case 'ConditionalExpression': {
-      const cond = node as jsep.ConditionalExpression;
-      return toBoolean(walk(cond.test, scope, prev))
-        ? walk(cond.consequent, scope, prev)
-        : walk(cond.alternate, scope, prev);
+      let rest = node;
+      for (; isTernary(rest); rest = rest.alternate) {
+        if (toBoolean(walk(rest.test, scope, prev))) return walk(rest.consequent, scope, prev);
+      }
+      return walk(rest, scope, prev);
     }
     default:
       throw new Error(`unsupported expression node: ${node.type}`);
   }
+}
+
+/** One operator, its left side worked out already. */
+function binary(
+  { operator, right }: jsep.BinaryExpression,
+  left: unknown,
+  scope: ExprScope,
+  prev?: PrevScope,
+): unknown {
+  // The right side is computed only when the left has not settled the answer, so
+  // `V != 0 && 12 % V == 2` never divides by the zero it has just ruled out.
+  if (operator === '&&') return toBoolean(left) && toBoolean(walk(right, scope, prev));
+  if (operator === '||') return toBoolean(left) || toBoolean(walk(right, scope, prev));
+  return applyBinary(operator, left, walk(right, scope, prev));
 }
 
 /** `is_empty(N)` or `is_empty(Doctor.age)`: a question about a cell, not a use of its value. */
@@ -430,24 +438,9 @@ export function memberExpressionToName(node: jsep.MemberExpression): string {
   if (node.computed) {
     throw new Error('computed member access is not supported in if expressions');
   }
-  const parts: string[] = [];
-  let cur: jsep.Expression = node;
-  while (cur.type === 'MemberExpression') {
-    const m = cur as jsep.MemberExpression;
-    if (m.computed) {
-      throw new Error('computed member access is not supported in if expressions');
-    }
-    if (m.property.type !== 'Identifier') {
-      throw new Error(`unsupported member property type: ${m.property.type}`);
-    }
-    parts.unshift((m.property as jsep.Identifier).name);
-    cur = m.object;
-  }
-  if (cur.type !== 'Identifier') {
-    throw new Error(`unsupported member base type: ${cur.type}`);
-  }
-  parts.unshift((cur as jsep.Identifier).name);
-  return parts.join('.');
+  const path = pathOf(node);
+  if (!path) throw new Error('unsupported member access in an expression');
+  return path.map((part) => part.name).join('.');
 }
 
 /**

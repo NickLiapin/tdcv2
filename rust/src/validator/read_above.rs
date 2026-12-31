@@ -10,7 +10,10 @@
 //! `if=` answers this with TDC308 and `running`, `stat`, `formula` and `of=` with TDC240. The three
 //! places here take TDC240's words, on every engine, before a row is drawn.
 
+use std::collections::HashSet;
+
 use super::{is_row_builtin, pool_reads};
+use crate::expr::chain::each_node;
 use crate::expr::{self, Expr};
 use crate::format::interpolate::names_in;
 use crate::parser::config_builder::DEFAULT_INJECT;
@@ -77,8 +80,29 @@ pub(super) fn filter_reads(
     let Ok(parsed) = expr::parse(expression) else {
         return Vec::new();
     };
-    let mut reads = Vec::new();
-    collect(&parsed, false, &mut reads);
+    let mut reads: Vec<FilterRead> = Vec::new();
+    // Where a function wants a list, by identity: the same name may stand elsewhere as a value.
+    let mut subjects: HashSet<*const Expr> = HashSet::new();
+    for node in each_node(&parsed) {
+        match node {
+            // The name of a function being called is not a column.
+            Expr::Call(function, args) => {
+                let lists = pool_reads::list_subjects(function, args);
+                subjects.extend(lists.iter().map(std::ptr::from_ref));
+            }
+            Expr::Name(name) | Expr::Member(name) => {
+                let listed = subjects.contains(&std::ptr::from_ref(node));
+                match reads.iter_mut().find(|read| read.name == *name) {
+                    Some(seen) => seen.listed |= listed,
+                    None => reads.push(FilterRead {
+                        name: name.clone(),
+                        listed,
+                    }),
+                }
+            }
+            _ => {}
+        }
+    }
     reads.retain(|read| {
         let root = root_of(&read.name);
         root != pool
@@ -87,41 +111,4 @@ pub(super) fn filter_reads(
                 .any(|field| field == root || *field == read.name)
     });
     reads
-}
-
-fn collect(node: &Expr, listed: bool, reads: &mut Vec<FilterRead>) {
-    match node {
-        Expr::Name(name) | Expr::Member(name) => {
-            match reads.iter_mut().find(|read| read.name == *name) {
-                Some(seen) => seen.listed |= listed,
-                None => reads.push(FilterRead {
-                    name: name.clone(),
-                    listed,
-                }),
-            }
-        }
-        Expr::Unary(_, inner) | Expr::Computed(inner) => collect(inner, false, reads),
-        Expr::Binary(_, left, right) => {
-            collect(left, false, reads);
-            collect(right, false, reads);
-        }
-        Expr::Conditional(test, yes, no) => {
-            for part in [test, yes, no] {
-                collect(part, false, reads);
-            }
-        }
-        // The name of a function being called is not a column.
-        Expr::Call(name, args) => {
-            let listed = pool_reads::list_subjects(name, args).len();
-            for (index, arg) in args.iter().enumerate() {
-                collect(arg, index < listed, reads);
-            }
-        }
-        Expr::Array(items) => {
-            for item in items {
-                collect(item, false, reads);
-            }
-        }
-        Expr::Num(_) | Expr::Int(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Null => {}
-    }
 }

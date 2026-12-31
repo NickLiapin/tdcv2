@@ -121,53 +121,26 @@ internal static class ReadAbove
             }
         }
 
-        void Walk(Expr.Expr node, bool listed = false)
+        // Where a function wants a list, by identity: the same name may stand elsewhere as a value.
+        var subjects = new HashSet<Expr.Expr>(ReferenceEqualityComparer.Instance);
+        foreach (Expr.Expr node in Expr.Chain.EachNode(parsed))
         {
             switch (node)
             {
+                case Expr.Expr.Call c:
+                    subjects.UnionWith(c.Args.Take(PoolReads.ListSubjects(c)));
+                    break;
                 case Expr.Expr.Name n:
-                    Read(n.Value, listed);
+                    Read(n.Value, subjects.Contains(node));
                     break;
                 case Expr.Expr.Member m:
-                    Read(m.Dotted, listed);
-                    break;
-                case Expr.Expr.Unary u:
-                    Walk(u.Operand);
-                    break;
-                case Expr.Expr.Binary b:
-                    Walk(b.Left);
-                    Walk(b.Right);
-                    break;
-                case Expr.Expr.Conditional c:
-                    Walk(c.Test);
-                    Walk(c.Consequent);
-                    Walk(c.Alternate);
-                    break;
-                case Expr.Expr.Call c:
-                    // The name of a function being called is not a column.
-                    int subjects = PoolReads.ListSubjects(c);
-                    for (int i = 0; i < c.Args.Count; i++)
-                    {
-                        Walk(c.Args[i], i < subjects);
-                    }
-
-                    break;
-                case Expr.Expr.Arr a:
-                    foreach (Expr.Expr item in a.Items)
-                    {
-                        Walk(item);
-                    }
-
-                    break;
-                case Expr.Expr.Computed c:
-                    Walk(c.Object);
+                    Read(m.Dotted, subjects.Contains(node));
                     break;
                 default:
                     break;
             }
         }
 
-        Walk(parsed);
         return found;
     }
 }

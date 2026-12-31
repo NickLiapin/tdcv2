@@ -4,11 +4,7 @@
  * every `if`-bearing tag (<line>, <data>, conditional <gen>).
  */
 
-import jsep from 'jsep';
-
-// Registers `in` on jsep's shared operator table. Without this the validator
-// reads `Country in [US, CA]` as a syntax error while a run accepts it.
-import '../expr/operators.js';
+import type jsep from 'jsep';
 
 import {
   type Diagnostic,
@@ -23,7 +19,9 @@ import {
   PREV_NOT_IN_CONDITION,
   PREV_NOT_IN_PARAMETER,
 } from '../expr/evaluate.js';
+import { chainOf, isTernary, pathOf } from '../expr/chain.js';
 import { matchKey } from '../expr/match-key.js';
+import { isTooDeep, parseExpression, TOO_DEEP } from '../expr/parse.js';
 import {
   checkRecordRead,
   checkWordNearColumn,
@@ -59,40 +57,6 @@ function clip(value: string): string {
   if (value.length <= MESSAGE_ECHO_LIMIT) return value;
   const hidden = value.length - MESSAGE_ECHO_LIMIT;
   return `${value.slice(0, MESSAGE_ECHO_LIMIT)}… (${String(hidden)} more chars)`;
-}
-
-/**
- * A hard ceiling on parenthesis nesting inside an expression. Expression
- * parsers recurse per `(` — here and in every port — so a generated
- * `((((…))))` is a stack overflow waiting for the deepest parser to find it
- * (and two of the five abort on overflow). Real expressions nest a handful.
- * The scan is linear and quote-aware, so a paren inside a string literal does
- * not count. The same scan lives in the other four implementations.
- */
-const MAX_EXPR_NESTING = 32;
-
-function parenDepth(expr: string): number {
-  let depth = 0;
-  let deepest = 0;
-  let inString: string | undefined;
-  let escaped = false;
-  for (const ch of expr) {
-    if (escaped) {
-      escaped = false;
-      continue;
-    }
-    if (inString !== undefined) {
-      if (ch === '\\') escaped = true;
-      else if (ch === inString) inString = undefined;
-      continue;
-    }
-    if (ch === "'" || ch === '"') inString = ch;
-    else if (ch === '(' || ch === '[') {
-      depth += 1;
-      deepest = Math.max(deepest, depth);
-    } else if (ch === ')' || ch === ']') depth = Math.max(0, depth - 1);
-  }
-  return deepest;
 }
 
 /**
@@ -188,14 +152,12 @@ export function checkIfExpression(
   site: ExprSite = IF_SITE,
 ): void {
   const valRange: Range = attrValueRange(attr);
-  if (parenDepth(expr) > MAX_EXPR_NESTING) {
+  if (isTooDeep(expr)) {
     sink.diagnostics.push({
       severity: 'error',
       source: 'validator',
       ...valRange,
-      message:
-        `invalid ${site.label} "${clip(expr)}": nests deeper than ` +
-        `${String(MAX_EXPR_NESTING)} levels`,
+      message: `invalid ${site.label} "${clip(expr)}": ${TOO_DEEP}`,
       hint: 'A real condition nests a handful of parentheses; this looks generated.',
       code: 'TDC100',
     });
@@ -204,7 +166,7 @@ export function checkIfExpression(
   const entity = xmlEntity(expr);
   let ast: jsep.Expression;
   try {
-    ast = jsep(expr);
+    ast = parseExpression(expr);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     sink.diagnostics.push({
@@ -272,38 +234,42 @@ export function checkIfExpression(
   // And the places a list MADE by a function may stand — see `markListPlace`.
   const listPlaces = new Set<jsep.Expression>();
 
+  const checkOperator = (bin: jsep.BinaryExpression): void => {
+    if (bin.operator === 'in') {
+      inMembership.add(bin.right);
+      markListPlace(bin.right, listPlaces);
+    }
+    if (!SUPPORTED_BINARY_OPERATORS.includes(bin.operator)) {
+      const suggestion = closestMatch(bin.operator, SUPPORTED_BINARY_OPERATORS);
+      sink.diagnostics.push({
+        severity: 'error',
+        source: 'validator',
+        ...valRange,
+        message: `unsupported operator "${bin.operator}" in ${site.article} ${site.label}`,
+        ...(suggestion && suggestion !== bin.operator
+          ? { suggestion: `did you mean "${suggestion}"?` }
+          : {}),
+        hint:
+          `Supported binary operators: ${SUPPORTED_BINARY_OPERATORS.join(' ')}. ` +
+          `Functions: ${EXPR_FUNCTION_NAMES.join(', ')}. ` +
+          'Anything an expression cannot say, a <compute> sequence can — it has integer ' +
+          'division, remainders, string surgery and checksums — and the sequence it produces ' +
+          'is what if= then compares.',
+        code: 'TDC101',
+      });
+    }
+    checkOrdering(bin, valRange, sink);
+  };
+
   // Walk AST and collect unsupported operators.
   const walk = (node: jsep.Expression): void => {
     switch (node.type) {
       case 'BinaryExpression':
       case 'LogicalExpression': {
-        const bin = node as jsep.BinaryExpression;
-        if (bin.operator === 'in') {
-          inMembership.add(bin.right);
-          markListPlace(bin.right, listPlaces);
-        }
-        if (!SUPPORTED_BINARY_OPERATORS.includes(bin.operator)) {
-          const suggestion = closestMatch(bin.operator, SUPPORTED_BINARY_OPERATORS);
-          sink.diagnostics.push({
-            severity: 'error',
-            source: 'validator',
-            ...valRange,
-            message: `unsupported operator "${bin.operator}" in ${site.article} ${site.label}`,
-            ...(suggestion && suggestion !== bin.operator
-              ? { suggestion: `did you mean "${suggestion}"?` }
-              : {}),
-            hint:
-              `Supported binary operators: ${SUPPORTED_BINARY_OPERATORS.join(' ')}. ` +
-              `Functions: ${EXPR_FUNCTION_NAMES.join(', ')}. ` +
-              'Anything an expression cannot say, a <compute> sequence can — it has integer ' +
-              'division, remainders, string surgery and checksums — and the sequence it produces ' +
-              'is what if= then compares.',
-            code: 'TDC101',
-          });
-        }
-        checkOrdering(bin, valRange, sink);
-        walk(bin.left);
-        walk(bin.right);
+        const { first, operators } = chainOf(node as jsep.BinaryExpression);
+        for (const bin of [...operators].reverse()) checkOperator(bin);
+        walk(first);
+        for (const bin of operators) walk(bin.right);
         return;
       }
       case 'UnaryExpression': {
@@ -342,10 +308,12 @@ export function checkIfExpression(
         return;
       }
       case 'ConditionalExpression': {
-        const cond = node as jsep.ConditionalExpression;
-        walk(cond.test);
-        walk(cond.consequent);
-        walk(cond.alternate);
+        let rest = node;
+        for (; isTernary(rest); rest = rest.alternate) {
+          walk(rest.test);
+          walk(rest.consequent);
+        }
+        walk(rest);
         return;
       }
       case 'MemberExpression': {
@@ -362,9 +330,7 @@ export function checkIfExpression(
             hint: 'Use plain dotted access like Gender.Male or Person.FirstName.',
             code: 'TDC103',
           });
-          return;
         }
-        walk(m.object);
         return;
       }
       case 'CallExpression': {
@@ -464,11 +430,12 @@ const LIST_RETURNING_FUNCTIONS: readonly string[] = ['split'];
 
 /** `node` may be a list — and, when it is a ternary, so may either of its branches. */
 function markListPlace(node: jsep.Expression, places: Set<jsep.Expression>): void {
-  places.add(node);
-  if (node.type !== 'ConditionalExpression') return;
-  const { consequent, alternate } = node as jsep.ConditionalExpression;
-  markListPlace(consequent, places);
-  markListPlace(alternate, places);
+  let rest = node;
+  for (; isTernary(rest); rest = rest.alternate) {
+    places.add(rest);
+    markListPlace(rest.consequent, places);
+  }
+  places.add(rest);
 }
 
 /**
@@ -585,7 +552,7 @@ export function checkExpressionNames(
 ): void {
   let ast: jsep.Expression;
   try {
-    ast = jsep(expr);
+    ast = parseExpression(expr);
   } catch {
     return; // Already reported as TDC100; there is no tree to walk.
   }
@@ -616,18 +583,8 @@ export function checkExpressionNames(
     });
   };
 
-  /** The dotted chain under a member expression, or undefined if it is computed. */
-  const chain = (node: jsep.Expression): string[] | undefined => {
-    if (node.type === 'Identifier') return [(node as jsep.Identifier).name];
-    if (node.type !== 'MemberExpression') return undefined;
-    const m = node as jsep.MemberExpression;
-    if (m.computed || m.property.type !== 'Identifier') return undefined;
-    const head = chain(m.object);
-    return head ? [...head, (m.property as jsep.Identifier).name] : undefined;
-  };
-
   const checkName = (node: jsep.Expression): void => {
-    const parts = chain(node);
+    const parts = pathOf(node)?.map((part) => part.name);
     if (!parts || parts.length === 0) return;
     const [root, ...tail] = parts as [string, ...string[]];
     // A whole path the line itself publishes — a pool record's field or a position on an
@@ -819,6 +776,16 @@ export function checkExpressionNames(
     checkWordNearColumn(read, names, site);
   };
 
+  const walkRight = (bin: jsep.BinaryExpression): void => {
+    const comparison = COMPARISONS.includes(bin.operator);
+    checkEqualityValue(bin);
+    // Arithmetic on a bare word is meaningless, and each side of && is a condition in its own
+    // right, so both sides are names there; on a comparison the right side may be the word to match.
+    const matched = matchedWord(bin);
+    if (matched) checkRead(matched);
+    else walk(bin.right, !comparison, comparison ? comparedColumn(bin.left) : undefined);
+  };
+
   /** `asName` says whether an identifier here is a reference or a bare word. */
   const walk = (node: jsep.Expression, asName: boolean, beside?: string): void => {
     switch (node.type) {
@@ -838,32 +805,22 @@ export function checkExpressionNames(
         return;
       }
       case 'ConditionalExpression': {
-        const cond = node as jsep.ConditionalExpression;
-        walk(cond.test, true);
-        walk(cond.consequent, false);
-        walk(cond.alternate, false);
+        let rest = node;
+        for (; isTernary(rest); rest = rest.alternate) {
+          walk(rest.test, true);
+          walk(rest.consequent, false);
+        }
+        walk(rest, false);
         return;
       }
       case 'UnaryExpression':
         walk((node as jsep.UnaryExpression).argument, asName);
         return;
-      case 'LogicalExpression': {
-        // Each side of && or || is a condition in its own right.
-        const bin = node as jsep.BinaryExpression;
-        walk(bin.left, true);
-        walk(bin.right, true);
-        return;
-      }
+      case 'LogicalExpression':
       case 'BinaryExpression': {
-        const bin = node as jsep.BinaryExpression;
-        const comparison = COMPARISONS.includes(bin.operator);
-        walk(bin.left, true);
-        checkEqualityValue(bin);
-        // Arithmetic on a bare word is meaningless, so both sides are names
-        // there; on a comparison the right side may be the word to match.
-        const matched = matchedWord(bin);
-        if (matched) checkRead(matched);
-        else walk(bin.right, !comparison, comparison ? comparedColumn(bin.left) : undefined);
+        const { first, operators } = chainOf(node as jsep.BinaryExpression);
+        walk(first, true);
+        operators.forEach(walkRight);
         return;
       }
       default:

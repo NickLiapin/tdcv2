@@ -9,6 +9,7 @@
 use std::borrow::Cow;
 use std::cmp::Ordering;
 
+use super::chain::{arms_of, chain_of};
 use super::moment::moment_of;
 use super::Expr;
 use crate::engine::{invalid, EngineResult};
@@ -226,15 +227,14 @@ fn eval(node: &Expr, scope: &dyn Scope) -> EngineResult<V> {
         }
         Expr::Member(dotted) => member_of(dotted, scope),
         Expr::Unary(op, operand) => unary_op(op, &eval(operand, scope)?)?,
-        // The right side is computed only when the left has not settled the answer, so
-        // `V != 0 && 12 % V == 2` never divides by the zero it has just ruled out.
-        Expr::Binary(op, left, right) if op == "&&" => {
-            V::Bool(to_boolean(&eval(left, scope)?) && to_boolean(&eval(right, scope)?))
+        Expr::Binary(..) => {
+            let chain = chain_of(node);
+            let mut value = eval(chain.first, scope)?;
+            for next in chain.operators {
+                value = operate(next.op, &value, next.right, scope)?;
+            }
+            value
         }
-        Expr::Binary(op, left, right) if op == "||" => {
-            V::Bool(to_boolean(&eval(left, scope)?) || to_boolean(&eval(right, scope)?))
-        }
-        Expr::Binary(op, left, right) => binary_op(op, &eval(left, scope)?, &eval(right, scope)?)?,
         Expr::Call(name, args) => {
             // `prev` is not an ordinary function and cannot be one: every other one
             // here receives its arguments already evaluated, so `prev(RR, 700)` would
@@ -279,17 +279,30 @@ fn eval(node: &Expr, scope: &dyn Scope) -> EngineResult<V> {
             }
             V::Lst(values)
         }
-        Expr::Conditional(test, consequent, alternate) => {
-            let branch = if to_boolean(&eval(test, scope)?) {
-                consequent
-            } else {
-                alternate
-            };
-            eval(branch, scope)?
+        Expr::Conditional(..) => {
+            let (arms, otherwise) = arms_of(node);
+            for (test, answer) in arms {
+                if to_boolean(&eval(test, scope)?) {
+                    return eval(answer, scope);
+                }
+            }
+            eval(otherwise, scope)?
         }
         Expr::Computed(_) => {
             return invalid("computed member access is not supported in if expressions")
         }
+    })
+}
+
+/// One operator, its left side worked out already.
+///
+/// The right side is computed only when the left has not settled the answer, so
+/// `V != 0 && 12 % V == 2` never divides by the zero it has just ruled out.
+fn operate(op: &str, left: &V, right: &Expr, scope: &dyn Scope) -> EngineResult<V> {
+    Ok(match op {
+        "&&" => V::Bool(to_boolean(left) && to_boolean(&eval(right, scope)?)),
+        "||" => V::Bool(to_boolean(left) || to_boolean(&eval(right, scope)?)),
+        _ => binary_op(op, left, &eval(right, scope)?)?,
     })
 }
 

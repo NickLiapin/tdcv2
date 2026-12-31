@@ -66,18 +66,41 @@ public final class BlankExpr {
               .allMatch(arg -> isList.test(arg) && columns.blank().test(nameOf(arg)));
     }
     if (node instanceof Expr.Binary b) {
-      // The right side of these two is read only when the left has not settled the answer.
-      boolean and = "&&".equals(b.op());
-      List<String> known = and || "||".equals(b.op()) ? filledWhen(b.left(), and) : List.of();
-      return reads(b.left(), columns) || reads(b.right(), without(columns, known));
+      Chain chain = Chain.of(b);
+      if (reads(chain.first(), columns)) {
+        return true;
+      }
+      // The cells that hold something where the chain so far came out true, and where false.
+      List<String> held = filledWhen(chain.first(), true);
+      List<String> failed = filledWhen(chain.first(), false);
+      for (Expr.Binary next : chain.operators()) {
+        // The right side of these two is read only when the left has not settled the answer.
+        boolean and = "&&".equals(next.op());
+        boolean or = "||".equals(next.op());
+        if (reads(next.right(), without(columns, and ? held : or ? failed : List.of()))) {
+          return true;
+        }
+        held = and ? joined(held, filledWhen(next.right(), true)) : List.of();
+        failed = or ? joined(failed, filledWhen(next.right(), false)) : List.of();
+      }
+      return false;
     }
     if (node instanceof Expr.Unary u) {
       return reads(u.operand(), columns);
     }
     if (node instanceof Expr.Conditional t) {
-      return reads(t.test(), columns)
-          || reads(t.consequent(), without(columns, filledWhen(t.test(), true)))
-          || reads(t.alternate(), without(columns, filledWhen(t.test(), false)));
+      List<String> seen = List.of();
+      Expr rest = t;
+      while (rest instanceof Expr.Conditional arm) {
+        List<String> here = joined(seen, filledWhen(arm.test(), true));
+        if (reads(arm.test(), without(columns, seen))
+            || reads(arm.consequent(), without(columns, here))) {
+          return true;
+        }
+        seen = joined(seen, filledWhen(arm.test(), false));
+        rest = arm.alternate();
+      }
+      return reads(rest, without(columns, seen));
     }
     return node instanceof Expr.Arr a && a.items().stream().anyMatch(i -> reads(i, columns));
   }
@@ -88,14 +111,27 @@ public final class BlankExpr {
       return "!".equals(u.op()) ? filledWhen(u.operand(), !held) : List.of();
     }
     if (test instanceof Expr.Binary b) {
-      if (!b.op().equals(held ? "&&" : "||")) {
-        return List.of();
+      Chain chain = Chain.of(b);
+      List<String> cells = filledWhen(chain.first(), held);
+      for (Expr.Binary next : chain.operators()) {
+        // Any other operator says nothing of the cells below it.
+        cells =
+            next.op().equals(held ? "&&" : "||")
+                ? joined(cells, filledWhen(next.right(), held))
+                : List.of();
       }
-      return Stream.of(b.left(), b.right()).flatMap(e -> filledWhen(e, held).stream()).toList();
+      return cells;
     }
     return !held && test instanceof Expr.Call c && Evaluate.asksAboutCell(c)
         ? List.of(nameOf(c.args().get(0)))
         : List.of();
+  }
+
+  /** Each cell once: a long expression asks about the same few columns again and again. */
+  private static List<String> joined(List<String> known, List<String> more) {
+    return known.containsAll(more)
+        ? known
+        : Stream.concat(known.stream(), more.stream()).distinct().toList();
   }
 
   /** The columns as they stand where these cells hold something, and the records they are of. */
@@ -114,7 +150,14 @@ public final class BlankExpr {
       return s.value().isEmpty();
     }
     if (node instanceof Expr.Conditional t) {
-      return answersEmpty(t.consequent()) || answersEmpty(t.alternate());
+      Expr rest = t;
+      while (rest instanceof Expr.Conditional arm) {
+        if (answersEmpty(arm.consequent())) {
+          return true;
+        }
+        rest = arm.alternate();
+      }
+      return answersEmpty(rest);
     }
     if (node instanceof Expr.Call c) {
       return "prev".equals(c.callee())

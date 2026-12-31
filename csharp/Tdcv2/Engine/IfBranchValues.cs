@@ -176,8 +176,12 @@ internal static class IfBranchValues
             }
 
             case Expr.Expr.Binary binary:
-                return CollectColumns(binary.Left, isColumn, found)
-                    && CollectColumns(binary.Right, isColumn, found);
+            {
+                Expr.Chain chain = Expr.Chain.Of(binary);
+                return CollectColumns(chain.First, isColumn, found)
+                    && chain.Operators.All(next => CollectColumns(next.Right, isColumn, found));
+            }
+
             case Expr.Expr.Unary unary:
                 return CollectColumns(unary.Operand, isColumn, found);
             default:

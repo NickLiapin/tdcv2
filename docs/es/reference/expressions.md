@@ -192,6 +192,12 @@ columna de texto contra una lista de palabras numéricas sigue coincidiendo.
 <gen if="Country in [US, CA, MX]" .../>   <!-- en vez de tres == unidos por || -->
 ```
 
+Una expresión puede ser tan larga como haga falta: una suma, una fila de `||` y una escalera de
+`A ? 1 : B ? 2 : 3` no tienen límite en el número de sus partes. El anidamiento sí lo tiene, 32
+niveles, y más allá `check` responde con [TDC100](errors.md#top). Un nivel es un paréntesis o
+corchete, el centro de `A ? … : B` y cada signo después del primero cuando van seguidos, como en
+`!!A`.
+
 ## Funciones
 
 | Función                    | Toma       | Da                                                 |

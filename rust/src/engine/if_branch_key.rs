@@ -9,6 +9,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use crate::expr::chain::chain_of;
 use crate::expr::{self, evaluate, Expr};
 use crate::model::Branch;
 
@@ -133,8 +134,13 @@ fn collect_columns(
             }
             true
         }
-        Expr::Binary(_, left, right) => {
-            collect_columns(left, is_column, out) && collect_columns(right, is_column, out)
+        Expr::Binary(..) => {
+            let chain = chain_of(node);
+            collect_columns(chain.first, is_column, out)
+                && chain
+                    .operators
+                    .iter()
+                    .all(|next| collect_columns(next.right, is_column, out))
         }
         Expr::Unary(_, operand) => collect_columns(operand, is_column, out),
         Expr::Call(..) | Expr::Array(_) | Expr::Conditional(..) | Expr::Computed(_) => false,

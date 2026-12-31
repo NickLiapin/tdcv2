@@ -41,6 +41,7 @@ use crate::date::calendar;
 use crate::distribution::percent_mask;
 use crate::errors::Diagnostic;
 use crate::expr;
+use crate::expr::chain::{arms_of, chain_of, each_node, Operator};
 use crate::format::{interpolate, mask, transforms};
 use crate::generators::{
     accumulate, advanced_regex, counter, file, imperfections, number, regex, repeat, stat,
@@ -9407,33 +9408,36 @@ impl Validator {
                     }
                 }
             }
-            expr::Expr::Conditional(test, yes, no) => {
-                self.walk_expression_names(test, place, true, None);
-                self.walk_expression_names(yes, place, false, None);
-                self.walk_expression_names(no, place, false, None);
+            expr::Expr::Conditional(..) => {
+                let (arms, otherwise) = arms_of(node);
+                for (test, answer) in arms {
+                    self.walk_expression_names(test, place, true, None);
+                    self.walk_expression_names(answer, place, false, None);
+                }
+                self.walk_expression_names(otherwise, place, false, None);
             }
             expr::Expr::Unary(_, inner) => {
                 self.walk_expression_names(inner, place, as_name, None);
             }
-            expr::Expr::Binary(op, left, right) => {
-                // Each side of && or || is a condition in its own right;
-                // arithmetic on a bare word is meaningless, so both sides are
-                // names there; on a comparison the right side may be the word to
-                // match.
-                let logical = op == "&&" || op == "||";
-                let comparison = expr_reads::is_comparison(op);
-                self.walk_expression_names(left, place, true, None);
-                if !logical {
+            expr::Expr::Binary(..) => {
+                let chain = chain_of(node);
+                self.walk_expression_names(chain.first, place, true, None);
+                for Operator { op, left, right } in chain.operators {
                     self.check_equality_value(op, left, right, place.site.at, place.each);
+                    if let Some(matched) = expr_reads::matched_word(op, left, right) {
+                        self.check_read(&matched, false, place);
+                        continue;
+                    }
+                    // Each side of && or || is a condition in its own right;
+                    // arithmetic on a bare word is meaningless, so both sides are
+                    // names there; on a comparison the right side may be the word to
+                    // match.
+                    let comparison = expr_reads::is_comparison(op);
+                    let beside = comparison
+                        .then(|| expr_reads::compared_column(left))
+                        .flatten();
+                    self.walk_expression_names(right, place, !comparison, beside);
                 }
-                if let Some(matched) = expr_reads::matched_word(op, left, right) {
-                    self.check_read(&matched, false, place);
-                    return;
-                }
-                let beside = comparison
-                    .then(|| expr_reads::compared_column(left))
-                    .flatten();
-                self.walk_expression_names(right, place, logical || !comparison, beside);
             }
             _ => {}
         }
@@ -9967,53 +9971,31 @@ impl Validator {
                     self.check_expr_node(item, at, site);
                 }
             }
-            expr::Expr::Conditional(test, consequent, alternate) => {
-                self.check_expr_node(test, at, site);
-                self.check_expr_node(consequent, at, site);
-                self.check_expr_node(alternate, at, site);
+            expr::Expr::Conditional(..) => {
+                let (arms, otherwise) = arms_of(node);
+                for (test, answer) in arms {
+                    self.check_expr_node(test, at, site);
+                    self.check_expr_node(answer, at, site);
+                }
+                self.check_expr_node(otherwise, at, site);
             }
-            expr::Expr::Binary(op, left, right) => {
-                if op == "in" {
-                    if let expr::Expr::Array(items) = right.as_ref() {
+            expr::Expr::Binary(..) => {
+                let chain = chain_of(node);
+                for next in chain.operators.iter().rev() {
+                    self.check_operator(*next, at, site);
+                }
+                self.check_expr_node(chain.first, at, site);
+                for next in chain.operators {
+                    match next.right {
                         // The one place a list belongs: check its items, not it.
-                        self.check_expr_node(left, at, site);
-                        for item in items {
-                            self.check_expr_node(item, at, site);
-                        }
-                        return;
-                    }
-                    mark_list_place(right, &mut site.list_places);
-                }
-                if !tables::SUPPORTED_BINARY_OPERATORS.contains(&op.as_str()) {
-                    self.error_near(
-                        "TDC101",
-                        format!("unsupported operator \"{op}\" in {article} {label}"),
-                        &format!(
-                            "Supported binary operators: {}. Functions: {}. Anything an \
-                             expression cannot say, a <compute> sequence can — it has integer \
-                             division, remainders, string surgery and checksums — and the \
-                             sequence it produces is what if= then compares.",
-                            tables::SUPPORTED_BINARY_OPERATORS.join(" "),
-                            tables::EXPR_FUNCTION_NAMES.join(", ")
-                        ),
-                        at,
-                        &{
-                            let ops: Vec<String> = tables::SUPPORTED_BINARY_OPERATORS
-                                .iter()
-                                .map(|o| (*o).to_string())
-                                .collect();
-                            let near = crate::errors::closest_match(op, &ops);
-                            if near == *op {
-                                String::new()
-                            } else {
-                                near
+                        expr::Expr::Array(items) if next.op == "in" => {
+                            for item in items {
+                                self.check_expr_node(item, at, site);
                             }
-                        },
-                    );
+                        }
+                        right => self.check_expr_node(right, at, site),
+                    }
                 }
-                self.check_ordering(op, left, right, at);
-                self.check_expr_node(left, at, site);
-                self.check_expr_node(right, at, site);
             }
             expr::Expr::Call(name, args) => {
                 match tables::EXPR_FUNCTIONS.iter().find(|(n, _, _)| n == name) {
@@ -10105,7 +10087,7 @@ impl Validator {
                     self.check_expr_node(arg, at, site);
                 }
             }
-            expr::Expr::Computed(inner) => {
+            expr::Expr::Computed(_) => {
                 self.error(
                     "TDC103",
                     // The message is BUILT from the site, like every other complaint in this
@@ -10117,7 +10099,6 @@ impl Validator {
                     "Use plain dotted access like Gender.Male or Person.FirstName.",
                     at,
                 );
-                self.check_expr_node(inner, at, site);
             }
             expr::Expr::Unary(op, operand) => {
                 if !tables::SUPPORTED_UNARY_OPERATORS.contains(&op.as_str()) {
@@ -10135,6 +10116,42 @@ impl Validator {
             }
             _ => {}
         }
+    }
+
+    /// One operator on its own; what stands on its sides is checked after it.
+    fn check_operator<'n>(&mut self, next: Operator<'n>, at: Pos, site: &mut ExprSite<'_, 'n>) {
+        let (Operator { op, left, right }, label, article) = (next, site.label, site.article);
+        if op == "in" {
+            mark_list_place(right, &mut site.list_places);
+        }
+        if !tables::SUPPORTED_BINARY_OPERATORS.contains(&op) {
+            self.error_near(
+                "TDC101",
+                format!("unsupported operator \"{op}\" in {article} {label}"),
+                &format!(
+                    "Supported binary operators: {}. Functions: {}. Anything an \
+                     expression cannot say, a <compute> sequence can — it has integer \
+                     division, remainders, string surgery and checksums — and the \
+                     sequence it produces is what if= then compares.",
+                    tables::SUPPORTED_BINARY_OPERATORS.join(" "),
+                    tables::EXPR_FUNCTION_NAMES.join(", ")
+                ),
+                at,
+                &{
+                    let ops: Vec<String> = tables::SUPPORTED_BINARY_OPERATORS
+                        .iter()
+                        .map(|o| (*o).to_string())
+                        .collect();
+                    let near = crate::errors::closest_match(op, &ops);
+                    if near == op {
+                        String::new()
+                    } else {
+                        near
+                    }
+                },
+            );
+        }
+        self.check_ordering(op, left, right, at);
     }
 
     fn check_ordering(&mut self, op: &str, left: &expr::Expr, right: &expr::Expr, at: Pos) {
@@ -10219,11 +10236,13 @@ struct ExprSite<'s, 'n> {
 
 /// `node` may be a list — and, when it is a ternary, so may either of its branches.
 fn mark_list_place<'n>(node: &'n expr::Expr, places: &mut Vec<&'n expr::Expr>) {
-    places.push(node);
-    if let expr::Expr::Conditional(_, yes, no) = node {
+    let mut rest = node;
+    while let expr::Expr::Conditional(_, yes, no) = rest {
+        places.push(rest);
         mark_list_place(yes, places);
-        mark_list_place(no, places);
+        rest = no;
     }
+    places.push(rest);
 }
 
 /// Whether a subexpression can be shown, from the text alone, never to be a list.
@@ -10926,18 +10945,9 @@ impl Validator {
     }
 }
 
-/// Does this expression call `prev()` at all? Traverses as `collect_prev_targets` does.
-fn calls_prev(node: &expr::Expr) -> bool {
-    match node {
-        expr::Expr::Unary(_, inner) | expr::Expr::Computed(inner) => calls_prev(inner),
-        expr::Expr::Binary(_, left, right) => calls_prev(left) || calls_prev(right),
-        expr::Expr::Conditional(test, yes, no) => {
-            calls_prev(test) || calls_prev(yes) || calls_prev(no)
-        }
-        expr::Expr::Call(name, args) => name == "prev" || args.iter().any(calls_prev),
-        expr::Expr::Array(args) => args.iter().any(calls_prev),
-        _ => false,
-    }
+/// Does this expression call `prev()` at all?
+fn calls_prev(root: &expr::Expr) -> bool {
+    each_node(root).any(|node| matches!(node, expr::Expr::Call(name, _) if name == "prev"))
 }
 
 /// A `<gen>` whose whole COLUMN is read from other columns rather than drawn.
@@ -11447,36 +11457,14 @@ fn two_places(value: f64) -> String {
 ///
 /// Read off the tree rather than the text, so `prevention` and a quoted "prev(" are not
 /// mistaken for the form.
-fn collect_prev_targets(node: &expr::Expr, found: &mut std::collections::BTreeSet<String>) {
-    match node {
-        expr::Expr::Unary(_, inner) | expr::Expr::Computed(inner) => {
-            collect_prev_targets(inner, found);
+fn collect_prev_targets(root: &expr::Expr, found: &mut std::collections::BTreeSet<String>) {
+    for node in each_node(root) {
+        let expr::Expr::Call(name, args) = node else {
+            continue;
+        };
+        if let Some(expr::Expr::Name(target)) = args.first().filter(|_| name == "prev") {
+            found.insert(target.split('.').next().unwrap_or(target).to_string());
         }
-        expr::Expr::Binary(_, left, right) => {
-            collect_prev_targets(left, found);
-            collect_prev_targets(right, found);
-        }
-        expr::Expr::Conditional(test, yes, no) => {
-            collect_prev_targets(test, found);
-            collect_prev_targets(yes, found);
-            collect_prev_targets(no, found);
-        }
-        expr::Expr::Call(name, args) => {
-            if name == "prev" {
-                if let Some(expr::Expr::Name(target)) = args.first() {
-                    found.insert(target.split('.').next().unwrap_or(target).to_string());
-                }
-            }
-            for arg in args {
-                collect_prev_targets(arg, found);
-            }
-        }
-        expr::Expr::Array(args) => {
-            for arg in args {
-                collect_prev_targets(arg, found);
-            }
-        }
-        _ => {}
     }
 }
 

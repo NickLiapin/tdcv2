@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::ROW_BUILTINS;
 use crate::errors::{closest_match, closest_match_within, did_you_mean, Diagnostic};
+use crate::expr::chain::{arms_of, chain_of, Operator};
 use crate::expr::Expr;
 use crate::parser::lexer::Pos;
 
@@ -145,21 +146,31 @@ impl Reads {
                     );
                 }
             }
-            Expr::Binary(op, left, right) => {
-                let compare = is_comparison(op);
-                self.walk(left, false, None);
-                if let Some(matched) = matched_word(op, left, right) {
-                    add(&mut self.words, matched);
-                    return;
+            Expr::Binary(..) => {
+                let chain = chain_of(node);
+                self.walk(chain.first, false, None);
+                let last = chain.operators.len() - 1;
+                for (index, Operator { op, left, right }) in chain.operators.into_iter().enumerate()
+                {
+                    if let Some(matched) = matched_word(op, left, right) {
+                        add(&mut self.words, matched);
+                        continue;
+                    }
+                    let compare = is_comparison(op);
+                    let beside = compare.then(|| compared_column(left)).flatten();
+                    // What stands on the left of an operator is a value, even where a word is
+                    // wanted.
+                    self.walk(right, compare || (word && index == last), beside);
                 }
-                let beside = compare.then(|| compared_column(left)).flatten();
-                self.walk(right, compare || word, beside);
             }
             Expr::Unary(_, operand) => self.walk(operand, word, None),
-            Expr::Conditional(test, yes, no) => {
-                self.walk(test, false, None);
-                self.walk(yes, true, None);
-                self.walk(no, true, None);
+            Expr::Conditional(..) => {
+                let (arms, otherwise) = arms_of(node);
+                for (test, answer) in arms {
+                    self.walk(test, false, None);
+                    self.walk(answer, true, None);
+                }
+                self.walk(otherwise, true, None);
             }
             Expr::Call(_, args) => {
                 for arg in args {

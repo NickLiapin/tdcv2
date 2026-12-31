@@ -25,12 +25,22 @@ interface Reading {
   index: number;
   gobbleSpaces(): void;
   gobbleExpression(): jsep.Expression | false | undefined;
+  /** An expression up to the `?` of a ternary, which it leaves unread. */
+  gobbleBinaryExpression(): jsep.Expression | false | undefined;
   gobbleIdentifier(): jsep.Expression;
   gobbleArguments(close: number): jsep.Expression[];
   throwError(message: string): never;
 }
 
+/** The expression just read, which a hook may put another in the place of. */
+interface Read {
+  node?: jsep.Expression | false | undefined;
+}
+
 interface JsepClass {
+  readonly hooks: {
+    add: (name: string, hook: (this: Reading, env: Read) => void, first: boolean) => void;
+  };
   isIdentifierStart: (code: number) => boolean;
   this_str: string;
   readonly prototype: {
@@ -142,6 +152,36 @@ Jsep.prototype.gobbleTokenProperty = function (token) {
   return node;
 };
 const CLOSE_PAREN = 41;
+
+/**
+ * `x ? 1 : y ? 2 : 3`. jsep's own reader calls itself for what stands after each colon, so a
+ * ladder of a few thousand ends the process; this one takes the arms one after another. It comes
+ * first, and leaves jsep's no `?` to find.
+ */
+Jsep.hooks.add(
+  'after-expression',
+  function (env) {
+    const arms: { readonly test: jsep.Expression; readonly consequent: jsep.Expression }[] = [];
+    let last = env.node;
+    while (last && this.expr.charAt(this.index) === '?') {
+      this.index++;
+      const consequent = this.gobbleExpression();
+      if (!consequent) return this.throwError('Expected expression');
+      this.gobbleSpaces();
+      if (this.expr.charAt(this.index) !== ':') return this.throwError('Expected :');
+      this.index++;
+      arms.push({ test: last, consequent });
+      last = this.gobbleBinaryExpression();
+      if (!last) return this.throwError('Expected expression');
+      this.gobbleSpaces();
+    }
+    for (const arm of arms.reverse()) {
+      last = { type: 'ConditionalExpression', ...arm, alternate: last };
+    }
+    env.node = last;
+  },
+  true,
+);
 
 /** One value in parentheses. `(V).b` reads no field: they are around a value, not a name. */
 Jsep.prototype.gobbleGroup = function () {

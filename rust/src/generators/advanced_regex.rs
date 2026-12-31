@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
 
 use super::rand;
-use super::regex::{self, distinct, inverse, printable_ascii, SPACES};
+use super::regex::{self, distinct, inverse, printable_ascii, MAX_GROUP_NESTING, SPACES};
 use crate::distribution::deck::{self, Deck};
 use crate::engine::{invalid, EngineResult};
 use crate::memo::TextMemo;
@@ -859,6 +859,7 @@ const NO_STOP: &[char] = &[];
 struct Parser {
     pattern: Vec<char>,
     pos: usize,
+    open_groups: usize,
     capture_count: usize,
     closed_capture_count: usize,
     weighted_choice_count: usize,
@@ -887,6 +888,7 @@ impl Parser {
         Self {
             pattern: pattern.chars().collect(),
             pos: 0,
+            open_groups: 0,
             capture_count: 0,
             closed_capture_count: 0,
             group_names: BTreeMap::new(),
@@ -983,7 +985,17 @@ impl Parser {
     fn atom(&mut self) -> EngineResult<Node> {
         match self.peek() {
             None => Ok(Node::Empty),
-            Some('(') => self.group(),
+            Some('(') => {
+                if self.open_groups == MAX_GROUP_NESTING {
+                    return self.error(&format!(
+                        "groups nest deeper than {MAX_GROUP_NESTING} levels"
+                    ));
+                }
+                self.open_groups += 1;
+                let group = self.group()?;
+                self.open_groups -= 1;
+                Ok(group)
+            }
             Some('[') => self.char_class(),
             Some('\\') => self.escape(),
             Some('.') => {

@@ -35,6 +35,13 @@ public static class RegexGen
 {
     public const int DefaultMaxLength = 32;
 
+    /// <summary>How many groups may stand inside one another.</summary>
+    /// <remarks>
+    /// The parser calls itself for each, so a pattern of brackets alone would run it out of stack.
+    /// The same ceiling lives in every implementation.
+    /// </remarks>
+    internal const int MaxGroupNesting = 32;
+
     internal static readonly IReadOnlyList<string> Digits = Alphabets.Between('0', '9');
     internal static readonly IReadOnlyList<string> Lower = Alphabets.Between('a', 'z');
     internal static readonly IReadOnlyList<string> Upper = Alphabets.Between('A', 'Z');
@@ -422,6 +429,7 @@ public static class RegexGen
         /// </summary>
         private readonly IReadOnlyList<string> _chars;
         private int _pos;
+        private int _openGroups;
         private int _captureCount;
         private int _closedCaptureCount;
 
@@ -559,7 +567,15 @@ public static class RegexGen
                 case null:
                     return new Node.Empty();
                 case "(":
-                    return Group();
+                    if (_openGroups == MaxGroupNesting)
+                    {
+                        throw Error($"groups nest deeper than {MaxGroupNesting} levels");
+                    }
+
+                    _openGroups++;
+                    Node group = Group();
+                    _openGroups--;
+                    return group;
                 case "[":
                     return CharClass();
                 case "\\":

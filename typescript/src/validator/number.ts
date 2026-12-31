@@ -3,7 +3,8 @@
  */
 
 import { PercentMaskError, expandPercentMask } from '../distribution/index.js';
-import jsep from 'jsep';
+import type jsep from 'jsep';
+import { parseExpression } from '../expr/parse.js';
 
 import {
   distributionHint,
@@ -383,7 +384,7 @@ function checkParamNames(
   checkIfExpression(attr, raw, sink, exprSite(param, 'parameter'));
   let ast: jsep.Expression;
   try {
-    ast = jsep(raw);
+    ast = parseExpression(raw);
   } catch {
     return; // no expression at all, and said so just now
   }

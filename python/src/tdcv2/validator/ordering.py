@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 from ..date import formatter
 from ..date.plain import DateError, PlainDateTime, to_epoch_millis
+from ..expr.chain import chain_of
 from ..expr.moment import moment_of
 from ..expr.parse import Binary, Member, Name, Node, Num, Str, Unary
 from ..lib import numbers
@@ -155,5 +156,6 @@ def _is_number(node: Node) -> bool:
     if isinstance(node, Unary):
         return _is_number(node.operand)
     if isinstance(node, Binary):
-        return _is_number(node.left) and _is_number(node.right)
+        first, operators = chain_of(node)
+        return _is_number(first) and all(_is_number(each.right) for each in operators)
     return isinstance(node, Num)

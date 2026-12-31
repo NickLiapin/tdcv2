@@ -21,7 +21,7 @@
  * which is the failure this project keeps closing.
  */
 
-import jsep from 'jsep';
+import type jsep from 'jsep';
 
 import type { Diagnostic } from '../errors/index.js';
 import type { OpenCloseElementContext, SelfClosingElementContext } from '../generated/TDCParser.js';
@@ -29,6 +29,8 @@ import { attrValueRange, closestMatch, formatCandidates, nodeRange } from '../er
 import { extractAttrs } from '../processor/walk.js';
 import { FormulaError, formulaDecimals } from '../sequence/formula.js';
 import { BUILTIN_SEQUENCES } from './known.js';
+import { eachNode } from '../expr/chain.js';
+import { isTooDeep, parseExpression } from '../expr/parse.js';
 import { PREV_NEEDS_ORDER } from '../expr/evaluate.js';
 import { checkIfExpression, exprSite, xmlEntity } from './expr-check.js';
 import { checkRecordRead, checkWordNearColumn, readsOf, type VisibleNames } from './expr-reads.js';
@@ -94,8 +96,12 @@ export function checkGenFormula(
 
   let ast: jsep.Expression;
   try {
-    ast = jsep(expr);
+    ast = parseExpression(expr);
   } catch (e) {
+    if (exprAttr && isTooDeep(expr)) {
+      checkIfExpression(exprAttr, expr, { diagnostics }, exprSite('expr'));
+      return;
+    }
     diagnostics.push({
       severity: 'error',
       source: 'validator',
@@ -187,11 +193,11 @@ export function checkGenFormula(
  * Read off the tree rather than the text, so `prevention` and a quoted "prev("
  * inside a string are not mistaken for the form.
  */
-function prevTargets(ast: unknown): Set<string> {
+function prevTargets(ast: jsep.Expression): Set<string> {
   const found = new Set<string>();
   eachPrevCall(ast, (args) => {
-    const first = args[0] as { type?: string; name?: string } | undefined;
-    if (first?.type === 'Identifier' && first.name !== undefined) found.add(first.name);
+    const [first] = args;
+    if (first?.type === 'Identifier') found.add((first as jsep.Identifier).name);
   });
   return found;
 }
@@ -207,7 +213,7 @@ function prevTargets(ast: unknown): Set<string> {
 export function callsPrev(expr: string): boolean {
   let ast: jsep.Expression;
   try {
-    ast = jsep(expr);
+    ast = parseExpression(expr);
   } catch {
     return false;
   }
@@ -218,25 +224,15 @@ export function callsPrev(expr: string): boolean {
   return found;
 }
 
-function eachPrevCall(ast: unknown, visitCall: (args: readonly unknown[]) => void): void {
-  const visit = (node: unknown): void => {
-    if (node === null || typeof node !== 'object') return;
-    const n = node as {
-      type?: string;
-      callee?: { type?: string; name?: string };
-      arguments?: unknown[];
-    };
-    if (
-      n.type === 'CallExpression' &&
-      n.callee?.type === 'Identifier' &&
-      n.callee.name === 'prev'
-    ) {
-      visitCall(n.arguments ?? []);
-    }
-    for (const value of Object.values(node as Record<string, unknown>)) {
-      if (Array.isArray(value)) value.forEach(visit);
-      else visit(value);
-    }
-  };
-  visit(ast);
+function eachPrevCall(
+  ast: jsep.Expression,
+  visitCall: (args: readonly jsep.Expression[]) => void,
+): void {
+  eachNode(ast, (node) => {
+    if (node.type !== 'CallExpression') return false;
+    const { callee, arguments: args } = node as jsep.CallExpression;
+    if (callee.type === 'Identifier' && (callee as jsep.Identifier).name === 'prev')
+      visitCall(args);
+    return false;
+  });
 }

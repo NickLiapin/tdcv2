@@ -8,11 +8,11 @@
  * first one. Both give the same numbers; only the cost differs.
  */
 
-import jsep from 'jsep';
+import type jsep from 'jsep';
 
+import { chainOf } from '../expr/chain.js';
 import { evaluateInScope, memberExpressionToName } from '../expr/evaluate.js';
-// Registers `in`; jsep's operator table is module state.
-import '../expr/operators.js';
+import { parseExpression } from '../expr/parse.js';
 
 import type { CondBranch } from './types.js';
 
@@ -84,7 +84,7 @@ function conditionSubject(
   if (cond === undefined) return undefined;
   let node: jsep.Expression;
   try {
-    node = jsep(cond);
+    node = parseExpression(cond);
   } catch {
     return undefined;
   }
@@ -128,8 +128,10 @@ function collectColumns(
     }
     case 'BinaryExpression':
     case 'LogicalExpression': {
-      const bin = node as jsep.BinaryExpression;
-      return collectColumns(bin.left, isColumn, out) && collectColumns(bin.right, isColumn, out);
+      const { first, operators } = chainOf(node as jsep.BinaryExpression);
+      return [first, ...operators.map((bin) => bin.right)].every((part) =>
+        collectColumns(part, isColumn, out),
+      );
     }
     case 'UnaryExpression':
       return collectColumns((node as jsep.UnaryExpression).argument, isColumn, out);

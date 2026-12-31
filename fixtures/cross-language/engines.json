@@ -32470,6 +32470,82 @@
         "lines": ["abé 3 a", "ab 2 a", "ab 2 a", "😀😀ab 4 😀"]
       }
     },
+    "long-expressions/a-sum-of-four-thousand-terms": {
+      "engine2": {
+        "lines": ["7 7", "5 5", "6 6", "6 6", "7 7", "2 2"]
+      },
+      "engine3": {
+        "lines": ["7 7", "5 5", "6 6", "6 6", "7 7", "2 2"]
+      }
+    },
+    "long-expressions/a-condition-of-two-thousand-alternatives": {
+      "engine2": {
+        "lines": [
+          "7 high 7 odd",
+          "5 low 5 odd",
+          "6 high 6",
+          "6 high 6",
+          "7 high 7 odd",
+          "2 low 2"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "7 high 7 odd",
+          "5 low 5 odd",
+          "6 high 6",
+          "6 high 6",
+          "7 high 7 odd",
+          "2 low 2"
+        ]
+      }
+    },
+    "long-expressions/a-ladder-of-two-thousand-answers": {
+      "engine2": {
+        "lines": ["7 1", "5 2", "6 1", "6 1", "7 1", "2 2"]
+      },
+      "engine3": {
+        "lines": ["7 1", "5 2", "6 1", "6 1", "7 1", "2 2"]
+      }
+    },
+    "long-expressions/thirty-two-levels-of-an-expression": {
+      "engine2": {
+        "lines": [
+          "7 8 7 -7 7",
+          "5 6 5 -5 5",
+          "6 7 6 -6 6",
+          "6 7 6 -6 6",
+          "7 8 7 -7 7",
+          "2 3 2 -2 2"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "7 8 7 -7 7",
+          "5 6 5 -5 5",
+          "6 7 6 -6 6",
+          "6 7 6 -6 6",
+          "7 8 7 -7 7",
+          "2 3 2 -2 2"
+        ]
+      }
+    },
+    "long-expressions/thirty-two-groups-of-a-pattern": {
+      "engine2": {
+        "refused": "stream mode: advanced_regex weighted choice \"(?%{…})\" (\"B\") is not supported yet — use mode=\"disk\" instead (the router then picks an engine that can), or remove it."
+      },
+      "engine3": {
+        "lines": ["xf xd", "xd xf", "xf xf", "xb xd", "xd xe", "xc xa"]
+      }
+    },
+    "long-expressions/prev-after-a-minus-sign": {
+      "engine2": {
+        "refused": "engine=\"2\" contradicts mode=\"sequential\": rows must be computed in order, and only engine 1 does that. Drop one of the two."
+      },
+      "engine3": {
+        "refused": "engine=\"3\" contradicts mode=\"sequential\": rows must be computed in order, and only engine 1 does that. Drop one of the two."
+      }
+    },
     "masked-blanks/mask-leaves-a-blank-blank": {
       "engine2": {
         "lines": [

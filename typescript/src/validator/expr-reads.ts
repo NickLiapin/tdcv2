@@ -17,9 +17,10 @@
  * field used to be read as the five characters "LP.zz", and `count()` of them is one.
  */
 
-import jsep from 'jsep';
+import type jsep from 'jsep';
 
 import { type Diagnostic, closestMatch, type Range } from '../errors/index.js';
+import { chainOf, isTernary } from '../expr/chain.js';
 import { memberExpressionToName } from '../expr/evaluate.js';
 import { BUILTIN_SEQUENCES } from './known.js';
 
@@ -95,29 +96,34 @@ export function readsOf(ast: jsep.Expression): Reads {
         if (read) (word ? words : names).push(read);
         return;
       }
-      case 'BinaryExpression': {
-        const b = n as jsep.BinaryExpression;
-        const compare = COMPARISONS.includes(b.operator);
-        walk(b.left, false);
-        const matched = matchedWord(b);
-        if (matched) words.push(matched);
-        else walk(b.right, compare || word, compare ? comparedColumn(b.left) : undefined);
-        return;
-      }
+      case 'BinaryExpression':
       case 'LogicalExpression': {
-        const l = n as unknown as { left: jsep.Expression; right: jsep.Expression };
-        walk(l.left, word);
-        walk(l.right, word);
+        const { first, operators } = chainOf(n as jsep.BinaryExpression);
+        walk(first, false);
+        for (const b of operators) {
+          const compare = COMPARISONS.includes(b.operator);
+          const matched = matchedWord(b);
+          if (matched) words.push(matched);
+          // What stands on the left of an operator is a value, even where a word is wanted.
+          else
+            walk(
+              b.right,
+              compare || (word && b === n),
+              compare ? comparedColumn(b.left) : undefined,
+            );
+        }
         return;
       }
       case 'UnaryExpression':
         walk((n as jsep.UnaryExpression).argument, word);
         return;
       case 'ConditionalExpression': {
-        const c = n as jsep.ConditionalExpression;
-        walk(c.test, false);
-        walk(c.consequent, true);
-        walk(c.alternate, true);
+        let rest = n;
+        for (; isTernary(rest); rest = rest.alternate) {
+          walk(rest.test, false);
+          walk(rest.consequent, true);
+        }
+        walk(rest, true);
         return;
       }
       case 'CallExpression':
