@@ -143,7 +143,7 @@ class ExactUniqFingerprintTest {
     }
 
     @Override
-    public Integer pick(int m, int k) {
+    public Object kept(int m, int k) {
       return null;
     }
 

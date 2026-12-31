@@ -105,7 +105,7 @@ describe('fingerprints find and fix what text finds and fixes', () => {
     const cells: UniqCells = {
       at: (m, k) => columns[m]?.resolve(k) ?? '',
       free: (m, k) => m === 0 && k % 3 === 0,
-      pick: () => undefined,
+      kept: () => '',
       redraw: (_m, k, attempt) => ({
         value: `n${String((k * 7 + attempt * 13) % 90)}`,
         separator: undefined,

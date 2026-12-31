@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.nickliapin.tdc.sequence.DistinctRepair.Firmness;
+import io.github.nickliapin.tdc.sequence.DistinctRepair.Keep;
 import io.github.nickliapin.tdc.sequence.DistinctRepair.RowCell;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.stream.IntStream;
@@ -19,21 +21,22 @@ class SettleRowTest {
   private record Drawn(String value) implements DistinctRepair.HasValue {}
 
   private static RowCell<Drawn> cell(String value, Firmness firmness, String... next) {
-    return cell(value, firmness, List.of(next), List.of(next));
+    return cell(value, firmness, Keep.NOTHING, List.of(next), List.of(next));
   }
 
   /**
    * A cell that prints {@code next[attempt - 1]} when it is drawn again, and the last of them from
-   * then on; {@code free} is what it prints once it may leave its case.
+   * then on; {@code free} is what it prints once it keeps nothing.
    */
   private static RowCell<Drawn> cell(
-      String value, Firmness firmness, List<String> next, List<String> free) {
+      String value, Firmness firmness, Keep keeps, List<String> next, List<String> free) {
     return new RowCell<>(
         value,
         firmness,
         "missing"::equals,
+        keeps,
         (attempt, keep) -> {
-          List<String> from = keep ? next : free;
+          List<String> from = keep == Keep.NOTHING ? free : next;
           return new Drawn(from.isEmpty() ? value : from.get(Math.min(attempt, from.size()) - 1));
         },
         attempts -> new IllegalStateException(value + " after " + attempts));
@@ -88,7 +91,28 @@ class SettleRowTest {
         settled(
             List.of(
                 cell("a", Firmness.FIXED, "a"),
-                cell("a", Firmness.DRAWN, List.of("a"), List.of("d")))));
+                cell("a", Firmness.DRAWN, Keep.PICK, List.of("a"), List.of("d")))));
+  }
+
+  @Test
+  @DisplayName("keeps less a step at a time, and does not wait long for a text that never comes")
+  void keepsLess() {
+    List<Keep> asked = new ArrayList<>();
+    RowCell<Drawn> stuck =
+        new RowCell<>(
+            "a",
+            Firmness.DRAWN,
+            "missing"::equals,
+            Keep.DEALT,
+            (attempt, keep) -> {
+              asked.add(keep);
+              return new Drawn(keep == Keep.NOTHING ? "d" : "a");
+            },
+            attempts -> new IllegalStateException("a after " + attempts));
+    assertEquals(List.of("a", "d"), settled(List.of(cell("a", Firmness.FIXED, "a"), stuck)));
+    assertEquals(
+        List.of(Keep.DEALT, Keep.PICK, Keep.NOTHING), asked.stream().distinct().toList());
+    assertTrue(asked.size() < 200);
   }
 
   @Test

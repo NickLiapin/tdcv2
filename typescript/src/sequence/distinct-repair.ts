@@ -74,22 +74,35 @@ function caseGens(spec: CaseSpec): (GenSpec | undefined)[] {
   );
 }
 
+/** What a cell drawn again keeps of what its row was dealt. */
+export type Keep = 0 | 1 | 2;
+export const KEEP_NOTHING: Keep = 0;
+/** The case its mix dealt the row, or the length: of a number, of a list. */
+export const KEEP_PICK: Keep = 1;
+/** Every part of it but the loosest: see `dealt-parts.ts`. */
+export const KEEP_DEALT: Keep = 2;
+
 /** One member's cell on one row of a `<distinct>`. */
 export interface RowCell<T extends { readonly value: string }> {
   readonly value: string;
   /** How firmly it stands where another cell holds its text: the highest is drawn again first. */
   readonly firmness: Firmness;
   readonly missed: MissingText;
-  /**
-   * Draws the cell again, on the stream the attempt names. `keep` holds it to the case its mix
-   * dealt the row, or to the length group, so that the redraw moves no share.
-   */
-  readonly redraw: (attempt: number, keep: boolean) => T;
+  /** The most a redraw of it can keep and still print another text. */
+  readonly keeps: Keep;
+  /** Draws the cell again, on the stream the attempt names. */
+  readonly redraw: (attempt: number, keep: Keep) => T;
   readonly refuse: (attempts: number) => Error;
 }
 
 /** Redraws a drawn cell is given before the others are asked to make room for it. */
 const FIRST_TRIES = 100;
+
+/**
+ * Redraws for each text seen that bring no other one, before a cell that can keep less gives up. Two
+ * words and no third are plain after a hundred; a thousand on every such row would take minutes.
+ */
+const PATIENCE = 50;
 
 /** Do two of these texts repeat? A blank repeats nothing. */
 export function repeatsOnRow(values: readonly (string | undefined)[]): boolean {
@@ -106,7 +119,8 @@ export function repeatsOnRow(values: readonly (string | undefined)[]): boolean {
  * The firmest cell is settled first and the others make way, in the order they are declared. A cell
  * that finds nothing else to be — one value in its source, a case of plain text — is then settled
  * before all the others that can move, and they make way for it. Only when that has been tried too
- * may a redraw leave its case, and only then is the row refused.
+ * may a redraw keep less of what the row was dealt, a step at a time, and only when it keeps nothing
+ * is the row refused.
  */
 export function settleRow<T extends { readonly value: string }>(
   cells: readonly RowCell<T>[],
@@ -115,17 +129,18 @@ export function settleRow<T extends { readonly value: string }>(
   order.sort((x, y) => (cells[x]?.firmness ?? 0) - (cells[y]?.firmness ?? 0) || x - y);
   const fixed = order.filter((m) => cells[m]?.firmness === 0);
   const first = new Set<number>();
-  const free = new Set<number>();
+  const keeps = cells.map((cell) => cell.keeps);
   for (;;) {
-    const { stuck, tries, drawn } = settleInOrder(cells, order, first, free);
+    const { stuck, tries, drawn } = settleInOrder(cells, order, first, keeps);
     if (!stuck) return drawn;
     const m = cells.indexOf(stuck);
+    const keep = keeps[m] ?? KEEP_NOTHING;
     if (!first.has(m)) {
       first.add(m);
       const before = stuck.firmness === 0 ? [] : fixed;
       order = [...before, m, ...order.filter((other) => other !== m && !before.includes(other))];
-    } else if (stuck.firmness === 2 && !free.has(m)) {
-      free.add(m);
+    } else if (keep > KEEP_NOTHING) {
+      keeps[m] = keep === KEEP_DEALT ? KEEP_PICK : KEEP_NOTHING;
     } else {
       throw stuck.refuse(tries);
     }
@@ -137,7 +152,7 @@ function settleInOrder<T extends { readonly value: string }>(
   cells: readonly RowCell<T>[],
   order: readonly number[],
   first: ReadonlySet<number>,
-  free: ReadonlySet<number>,
+  keeps: readonly Keep[],
 ): { drawn: (T | undefined)[]; stuck?: RowCell<T>; tries: number } {
   const drawn = cells.map((): T | undefined => undefined);
   const seen = new Set<string>();
@@ -146,13 +161,14 @@ function settleInOrder<T extends { readonly value: string }>(
     if (!cell || cell.value === '' || cell.missed(cell.value)) continue;
     let { value } = cell;
     if (seen.has(value)) {
-      const keep = cell.firmness === 2 && !free.has(m);
+      const keep = keeps[m] ?? KEEP_NOTHING;
       const again = redrawFresh(
         (text) => seen.has(text),
         cell.missed,
         // A share can sit on a value one draw in a hundred gives, and a drawn cell has no such.
         cell.firmness === 1 || first.has(m) ? DISTINCT_FUSE : FIRST_TRIES,
         (attempt) => cell.redraw(attempt, keep),
+        keep > KEEP_NOTHING ? PATIENCE : undefined,
       );
       if (again.drawn === undefined) return { drawn, stuck: cell, tries: again.attempt };
       drawn[m] = again.drawn;
@@ -165,21 +181,29 @@ function settleInOrder<T extends { readonly value: string }>(
 
 /**
  * The first redraw that `missing=` left alone and `taken` does not know, with its attempt; none,
- * and how many were tried, when `fuse` redraws that gave a value were all taken.
+ * and how many were tried, when `fuse` redraws that gave a value were all taken — or fewer, when
+ * `patience` of them for each text they gave brought no other.
  */
 export function redrawFresh<T extends { readonly value: string }>(
   taken: (text: string) => boolean,
   missed: MissingText,
   fuse: number,
   redraw: (attempt: number) => T,
+  patience?: number,
 ): { readonly drawn: T | undefined; readonly attempt: number } {
   let tried = 0;
+  let since = 0;
+  const seen = new Set<string>();
   for (let attempt = 1; attempt <= DISTINCT_ATTEMPTS; attempt++) {
     const drawn = redraw(attempt);
     if (missed(drawn.value)) continue;
     if (!taken(drawn.value)) return { drawn, attempt };
     tried += 1;
     if (tried === fuse) return { drawn: undefined, attempt: fuse };
+    if (patience === undefined) continue;
+    since = seen.has(drawn.value) ? since + 1 : 0;
+    seen.add(drawn.value);
+    if (since === patience * seen.size) return { drawn: undefined, attempt };
   }
   return { drawn: undefined, attempt: DISTINCT_ATTEMPTS };
 }

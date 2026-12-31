@@ -1,7 +1,7 @@
 """Making records unique by drawing cells again.
 
 A list holds shares, so a ``uniq`` may only move its values between rows. A number, a date or a
-pattern holds none: any other draw is as good (``free_to_redraw`` in ``distinct_shares.py``). Moved
+pattern holds none: any other draw is as good (``DRAWN`` in ``distinct_repair.py``). Moved
 like the rest, such a column made whole groups impossible: 60 rows of ``1..40`` beside three words
 have 120 records to choose from, but a number that came up four times has only three words to stand
 beside, and the run was refused.
@@ -17,7 +17,7 @@ the record is new. No other row changes. That leaves two kinds of rows:
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -41,8 +41,9 @@ class UniqCells:
     at: Callable[[int, int], str]
     #: May this cell be drawn again?
     free: Callable[[int, int], bool]
-    #: The case or the length group the cell was dealt; a cell drawn again stays in it.
-    pick: Callable[[int, int], int | None]
+    #: What the cell was dealt and keeps when it is drawn again: its case, a length, a word beside
+    #: it.
+    kept: Callable[[int, int], Hashable]
     #: The cell of a member and a place drawn again, by the attempt; ``None`` when the draw left it
     #: blank.
     redraw: Callable[[int, int, int], Drawn | None]
@@ -176,7 +177,7 @@ def settle_records(
         reached = arranged.distinct
     blocks = cut()
     dealt, even = _deal_evenly(columns, cells, blocks)
-    if not dealt and not drawn:
+    if not tight and not dealt and not drawn:
         # Not one cell is free, so this is what was arranged above.
         return Settled(origins, settled, True, reached)
     arranged = blocks.arrange(even)
@@ -186,8 +187,8 @@ def settle_records(
 def _deal_evenly(
     columns: Sequence[list[str]], cells: UniqCells, blocks: UniqBlocks
 ) -> tuple[dict[int, list[Origin | None]], list[list[str]]]:
-    """Every free column dealt evenly over the values it can have, class by class and case by case:
-    a cell keeps what was drawn while its value is owed to a row, and takes a value still owed
+    """Every free column dealt evenly over the values it can have, among the cells that keep the
+    same: a cell keeps what was drawn while its value is owed to a row, and takes a value still owed
     after."""
     drawn: dict[int, list[Origin | None]] = {}
     out = [list(column) for column in columns]
@@ -196,10 +197,10 @@ def _deal_evenly(
         for k in block:
             block_at[k] = b
     for m, column in enumerate(out):
-        groups: dict[tuple[int, int | None], list[int]] = {}
+        groups: dict[tuple[int, Hashable], list[int]] = {}
         for k in range(len(column)):
             if cells.free(m, k):
-                name = (blocks.classes[m][block_at[k]], cells.pick(m, k))
+                name = (blocks.classes[m][block_at[k]], cells.kept(m, k))
                 groups.setdefault(name, []).append(k)
         for rows in groups.values():
             values = _values_of(m, rows, cells)

@@ -34,6 +34,7 @@ import type { SequenceBuildContext } from './context.js';
 import { ifBranchValues, type BranchValues } from './if-branch-key.js';
 import { isSolePart } from './list-items.js';
 import { layoutDeck, listedValues } from './per-row.js';
+import { lengthWeights, parseRepeat, type RepeatSpec } from './repeat.js';
 import { numberLengthChoicesOf, packKeepsShare, withLength } from './stream-weighted.js';
 import { branchOf } from './switch-branches.js';
 import type { CaseSpec, GenSpec, MixSpec, SequenceSpec } from './types.js';
@@ -449,21 +450,25 @@ interface Listed {
 function sharedList(gen: GenSpec, locale: string, build: Build): Listed | undefined {
   if (build.writtenOnly === true && gen.type !== 'text') return undefined;
   const listed = listedValues(gen, { ...build, fileRowLinks: new Map() }, locale);
-  return listed && deckShape(listed.weights).even !== null ? listed : undefined;
+  return listed && hasShares(listed) ? listed : undefined;
 }
+
+const hasShares = ({ weights }: Listed): boolean => deckShape(weights).even !== null;
 
 /**
  * How firmly a cell stands on its row when another member holds its text. The one with the highest
  * number is drawn again first.
  */
-export type Firmness = 0 | 1 | 2;
+export type Firmness = 0 | 1 | 2 | 3;
 
 /** It answers to its row, a fellow member answers to it, or there is nothing in it to draw again. */
 const FIXED: Firmness = 0;
 /** It was dealt, and a redraw would move a share. */
 const DEALT: Firmness = 1;
-/** It was drawn, and any other draw is as good. */
-const DRAWN: Firmness = 2;
+/** It holds one of many plain values, each as frequent as the next: a redraw moves two counts by one. */
+const EVEN: Firmness = 2;
+/** It was drawn, and any other draw is as good: the one kind of cell a `<uniq>` draws again. */
+export const DRAWN: Firmness = 3;
 
 /** What a row did with a member: the case its mix dealt, and the subject its switch read. */
 export interface RowChoice {
@@ -521,8 +526,8 @@ export function firmnessOf(
 export function firmnessOfGen(gen: GenSpec, locale: string, build: Build): Firmness {
   // An http answer is the service's word about its row.
   if (belongsToItsRow(gen) || gen.type === 'http') return FIXED;
-  const listed = sharedList(gen, locale, build);
-  if (listed) return severalTexts(listed) ? DEALT : FIXED;
+  const listed = listedValues(gen, { ...build, fileRowLinks: new Map() }, locale);
+  if (listed) return !severalTexts(listed) ? FIXED : hasShares(listed) ? DEALT : EVEN;
   const keepsShare =
     gen.attrs['sample'] === 'exact' ||
     (gen.type === 'advanced_regex' && advancedRegexHasWeightedChoice(gen.attrs['value'] ?? '')) ||
@@ -536,96 +541,31 @@ function severalTexts({ values, weights }: Listed): boolean {
   return values.some((value, card) => value !== values[given] && (weights[card] ?? 0) > 0);
 }
 
+/** A case with one generator at most: any other tells its parts apart (`dealt-parts.ts`). */
 function ofBody(spec: CaseSpec, locale: string, build: Build): Firmness {
   return most(
-    spec.parts.map((part) => {
-      if (part.kind === 'data') return FIXED;
-      if (part.kind === 'gen') return firmnessOfGen(part.gen, locale, build);
-      if (part.kind === 'mix') {
-        return atLeastDealt(most(part.mixSpec.cases.map((body) => ofBody(body, locale, build))));
-      }
-      const { entries, fallback } = part.switchSpec;
-      const bodies = [...entries.map((entry) => entry.value), ...(fallback ? [fallback] : [])];
-      return most(bodies.map((body) => ofBody(body, locale, build)));
-    }),
+    spec.parts.map((part) =>
+      part.kind === 'gen' ? firmnessOfGen(part.gen, locale, build) : FIXED,
+    ),
   );
 }
 
 const most = (all: readonly Firmness[]): Firmness =>
-  all.includes(DRAWN) ? DRAWN : all.includes(DEALT) ? DEALT : FIXED;
+  all.reduce<Firmness>((loosest, one) => (one > loosest ? one : loosest), FIXED);
 
-const atLeastDealt = (firmness: Firmness): Firmness => (firmness === FIXED ? DEALT : firmness);
-
-/**
- * May this member's cell be drawn again without moving a share? Row by row, for a `<uniq>`, which can
- * trade the values of the others.
- *
- * Stricter than `DRAWN`. A `<distinct>` has to change the cell of a row whatever is in it, and a
- * list of more than a hundred plain values prints each of them equally often all the same.
- */
-export function freeToRedraw(
-  spec: SequenceSpec,
-  read: boolean,
-  locale: string,
-  build: Build,
-): (choice: RowChoice) => boolean {
-  if (read) return () => false;
-  if (spec.mixSpec) {
-    const cases = spec.mixSpec.cases.map((body) => freeBody(body, locale, build) === true);
-    return ({ pick }) => pick !== undefined && cases[pick] === true;
-  }
-  if (spec.switchSpec) {
-    const { on, entries, fallback } = spec.switchSpec;
-    const bodies = [...entries.map((entry) => entry.value), ...(fallback ? [fallback] : [])];
-    const branches = bodies.map((body) => freeBody(body, locale, build) === true);
-    const branch = branchOf(spec.switchSpec);
-    return ({ subject }) => branches[branch(subject(on))] === true;
-  }
-  const free = allFree([
-    spec.gen && freeGen(spec.gen, locale, build),
-    ...(spec.conditional ?? []).map(({ gen }) => freeGen(gen, locale, build)),
-    ...(spec.items ?? []).map((item) =>
-      item.kind === 'gen' ? freeInside(item.gen, locale, build) : undefined,
-    ),
-  ]);
-  return () => free === true;
-}
-
-/** `freeToRedraw` of one generator; undefined when it prints one text whatever is drawn. */
-export function freeGen(gen: GenSpec, locale: string, build: Build): boolean | undefined {
-  if (belongsToItsRow(gen)) return false;
-  const listed = listedValues(gen, { ...build, fileRowLinks: new Map() }, locale);
-  if (listed) return severalTexts(listed) ? false : undefined;
-  return firmnessOfGen(gen, locale, build) === DRAWN;
-}
-
-/** Beside something else in a cell a number is not held to the length its row was dealt. */
-const freeInside = (gen: GenSpec, locale: string, build: Build): boolean | undefined =>
-  lengthsOf(gen) ? false : freeGen(gen, locale, build);
-
-const freeBody = (body: CaseSpec, locale: string, build: Build): boolean | undefined =>
-  allFree(
-    body.parts.map((part) => {
-      if (part.kind === 'data') return undefined;
-      if (part.kind === 'gen') return freeInside(part.gen, locale, build);
-      // Which case it takes is a share.
-      if (part.kind === 'mix') return false;
-      const { entries, fallback } = part.switchSpec;
-      const bodies = [...entries.map((entry) => entry.value), ...(fallback ? [fallback] : [])];
-      return allFree(bodies.map((inner) => freeBody(inner, locale, build)));
-    }),
-  );
-
-const allFree = (parts: readonly (boolean | undefined)[]): boolean | undefined =>
-  parts.includes(false) ? false : parts.includes(true) ? true : undefined;
+/** Which case a mix deals is a share, whatever stands in the case. */
+export const atLeastDealt = (firmness: Firmness): Firmness =>
+  firmness === FIXED ? DEALT : firmness;
 
 /** The deck a member's cell was picked by before anything in it was drawn. */
 export interface PickDeck {
   readonly streamId: string;
   readonly weights: readonly number[];
+  /** Dealt in windows even to a member of a `<uniq>` (see `layoutDeck`). */
+  readonly windowed?: boolean;
 }
 
-/** The deck that dealt this member its case, or its length group; undefined for any other shape. */
+/** The deck that dealt this member its case, or its length; undefined for any other shape. */
 export function pickDeckOf(spec: SequenceSpec): PickDeck | undefined {
   if (spec.mixSpec) {
     const { attrs, cases } = spec.mixSpec;
@@ -636,12 +576,19 @@ export function pickDeckOf(spec: SequenceSpec): PickDeck | undefined {
     };
   }
   if (spec.gen) return pickDeckOfGen(spec.gen, spec.name);
+  // One generator with text around it: a member has no more than one.
+  const part = (spec.items ?? []).find((item) => item.kind === 'gen');
+  if (part) return pickDeckOfGen(part.gen, `${spec.name}#p0`);
   const branch = spec.conditional?.[0];
   return branch && pickDeckOfGen(branch.gen, `${spec.name}#if0`);
 }
 
-/** The deck that dealt a number its length group. */
+/** The deck that dealt a number its length group, or a list its length. */
 export function pickDeckOfGen(gen: GenSpec, streamId: string): PickDeck | undefined {
+  const repeat = lengthsOfList(gen);
+  if (repeat) {
+    return { streamId: `${streamId}#replen`, weights: lengthWeights(repeat), windowed: true };
+  }
   const lengths = lengthsOf(gen);
   return (
     lengths && {
@@ -660,14 +607,29 @@ export function picksOf(
   const { seed } = ctx;
   // Without a stream of its own, or on one row alone, the column was dealt by a draw.
   if (!pick || seed === undefined || (ctx.perRow === true && count === 1)) return () => undefined;
-  const deck = layoutDeck(ctx, count, pick.weights, { seed, streamId: pick.streamId });
+  const deck =
+    pick.windowed === true
+      ? deckOf(pick.weights, permuteKey(seed, pick.streamId))
+      : layoutDeck(ctx, count, pick.weights, { seed, streamId: pick.streamId });
   return (position) => categoryAt(deck, position);
 }
 
-/** The generator held to the length group its row was dealt. */
+/** The generator held to the length its row was dealt. */
 export function keepingPick(gen: GenSpec, pick: number | undefined): GenSpec {
-  const group = pick === undefined ? undefined : lengthsOf(gen)?.[pick];
+  if (pick === undefined) return gen;
+  const repeat = lengthsOfList(gen);
+  if (repeat) {
+    const { lengths: _, ...attrs } = gen.attrs;
+    return { ...gen, attrs: { ...attrs, repeat: String(repeat.min + pick) } };
+  }
+  const group = lengthsOf(gen)?.[pick];
   return group ? withLength(gen, group) : gen;
+}
+
+/** The lengths a list may have, when there are several. */
+export function lengthsOfList(gen: GenSpec): RepeatSpec | undefined {
+  const repeat = parseRepeat(gen.attrs);
+  return repeat && repeat.max > repeat.min ? repeat : undefined;
 }
 
 function lengthsOf(gen: GenSpec): ReturnType<typeof numberLengthChoicesOf> {

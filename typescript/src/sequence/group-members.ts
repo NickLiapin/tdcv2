@@ -6,18 +6,28 @@
  */
 
 import { seekableGen } from '../prng/seekable.js';
+import { caseDataReader } from '../processor/interpolate.js';
 
 import { buildGenValues } from './build.js';
 import type { CellNotes } from './cell-notes.js';
 import { composesOwnValue } from './composed.js';
 import type { SequenceBuildContext } from './context.js';
-import { cellGens, type MissingText, missingTextOf } from './distinct-repair.js';
+import { type CellParts, keptOf, loosest, partsOfCell, tellsParts } from './dealt-parts.js';
 import {
+  cellGens,
+  type Keep,
+  KEEP_DEALT,
+  KEEP_NOTHING,
+  KEEP_PICK,
+  type MissingText,
+  missingTextOf,
+} from './distinct-repair.js';
+import {
+  atLeastDealt,
+  DRAWN,
   type Firmness,
   firmnessOf,
   firmnessOfGen,
-  freeGen,
-  freeToRedraw,
   keepingPick,
   pickDeckOfGen,
   picksOf,
@@ -66,13 +76,11 @@ export interface GroupMember {
   /** The case, or the length group, this row was dealt. */
   readonly pickAt: (row: number) => number | undefined;
   readonly firmnessAt: (row: number) => Firmness;
-  /** May a `<uniq>` draw this cell again? */
-  readonly freeAt: (row: number) => boolean;
-  /**
-   * The cell of this row drawn again, on the stream `tag` names. `keep` holds it to what the row
-   * was dealt, so that the redraw moves no share.
-   */
-  readonly redraw: (row: number, tag: string, keep: boolean) => DrawnCell;
+  readonly keepsAt: (row: number) => Keep;
+  /** What the cell keeps when a `<uniq>` draws it again: cells alike in it have the same choice. */
+  readonly keptAt: (row: number) => string;
+  /** The cell of this row drawn again, on the stream `tag` names. */
+  readonly redraw: (row: number, tag: string, keep: Keep) => DrawnCell;
 }
 
 /** How a cell of a column is drawn again. */
@@ -102,14 +110,29 @@ export function groupMembers(
     if (!spec || !column || !isScalarSpec(spec)) return [];
     const pickAt = picksOfMember(spec, column);
     const firmness = firmnessOf(spec, read.has(name), locale, ctx);
-    const free = freeToRedraw(spec, read.has(name), locale, ctx);
-    const choiceAt = (row: number): RowChoice => ({
-      pick: pickAt(row),
-      subject: (other) => {
+    const reader =
+      (row: number) =>
+      (other: string): string => {
         const subject = registry[other];
         return (subject && sequenceValueAt(subject, row)) ?? '';
-      },
-    });
+      };
+    const choiceAt = (row: number): RowChoice => ({ pick: pickAt(row), subject: reader(row) });
+    const firmnessIn = firmnessByGen(locale, ctx);
+    // The parts of the last cell asked for: a cell is drawn again many times.
+    let last: { readonly row: number; readonly cell: CellParts | undefined } | undefined;
+    const cellAt = (row: number): CellParts | undefined => {
+      if (last?.row !== row) {
+        const dealt = tellsParts(spec) ? column.dealtAt?.(row) : undefined;
+        last = { row, cell: dealt && partsOfCell(spec, dealt, reader(row)) };
+      }
+      return last.cell;
+    };
+    const firmnessAt = (row: number): Firmness => {
+      const cell = cellAt(row);
+      if (!cell || read.has(name)) return firmness(choiceAt(row));
+      const loose = loosest(cell, firmnessIn);
+      return cell.cases.length > 0 ? atLeastDealt(loose) : loose;
+    };
     return [
       {
         name,
@@ -117,13 +140,28 @@ export function groupMembers(
         column,
         missed: missingTextOf(cellGens(spec)),
         pickAt,
-        firmnessAt: (row) => firmness(choiceAt(row)),
-        freeAt: (row) => free(choiceAt(row)),
+        firmnessAt,
+        keepsAt: (row) => {
+          const cell = cellAt(row);
+          if (cell) return loosest(cell, firmnessIn) > 0 ? KEEP_DEALT : KEEP_NOTHING;
+          const literal = spec.mixSpec && !hasGen(spec.mixSpec.cases[pickAt(row) ?? -1]);
+          return pickAt(row) === undefined || literal === true ? KEEP_NOTHING : KEEP_PICK;
+        },
+        keptAt: (row) => {
+          const cell = cellAt(row);
+          return cell ? keptOf(cell, firmnessIn) : String(pickAt(row));
+        },
         redraw: (row, tag, keep) => {
           const stream = `${name}#${tag}`;
           const draw = seekableGen(seed, stream, row);
           const oneRow = redrawCtx({ ...ctx, seed }, row, stream);
-          const pick = keep ? pickAt(row) : undefined;
+          const cell = keep === KEEP_DEALT ? cellAt(row) : undefined;
+          if (cell) {
+            const loose = loosest(cell, firmnessIn);
+            const holds = (gen: GenSpec): boolean => firmnessIn(gen) < loose;
+            return redrawLoosest(cell, holds, draw, locale, now, oneRow, row);
+          }
+          const pick = keep === KEEP_NOTHING ? undefined : pickAt(row);
           return produceOneScalar(spec, draw, locale, now, oneRow, registry, row, pick);
         },
       },
@@ -131,15 +169,27 @@ export function groupMembers(
   });
 }
 
+const hasGen = (body: CaseSpec | undefined): boolean =>
+  body?.parts.some((part) => part.kind === 'gen') === true;
+
+/** `firmnessOfGen`, asked once of each generator. */
+function firmnessByGen(locale: string, ctx: SequenceBuildContext): (gen: GenSpec) => Firmness {
+  const known = new Map<GenSpec, Firmness>();
+  return (gen) => {
+    const firmness = known.get(gen) ?? firmnessOfGen(gen, locale, ctx);
+    known.set(gen, firmness);
+    return firmness;
+  };
+}
+
 /** One field of a record, on the rows the record has: how a cell of it is drawn again. */
 export interface RecordField {
   readonly name: string;
   readonly missed: MissingText;
   readonly firmness: Firmness;
-  /** May a `uniq="true"` draw its cells again? */
-  readonly free: boolean;
   /** As `GroupMember.redraw`, for the `k`-th row the record has. */
-  readonly redraw: (k: number, tag: string, keep: boolean) => DrawnCell;
+  readonly redraw: (k: number, tag: string, keep: Keep) => DrawnCell;
+  readonly keepsAt: (k: number) => Keep;
   readonly pickAt: (k: number) => number | undefined;
   readonly flagged: boolean;
 }
@@ -156,15 +206,15 @@ export function recordField(
     name,
     missed: missingTextOf([gen]),
     firmness: firmnessOfGen(gen, locale, ctx),
-    free: freeGen(gen, locale, ctx) === true,
     pickAt,
+    keepsAt: (k) => (pickAt(k) === undefined ? KEEP_NOTHING : KEEP_PICK),
     flagged: hasFlag(gen),
     redraw: (k, tag, keep) => {
       const row = rows[k] ?? k;
       const stream = `${id}#${tag}`;
       const draw = seekableGen(seed, stream, row);
       const oneRow = redrawCtx({ ...ctx, seed }, row, stream);
-      const kept = keepingPick(gen, keep ? pickAt(k) : undefined);
+      const kept = keepingPick(gen, keep === KEEP_NOTHING ? undefined : pickAt(k));
       const dates: CellInstant[] = [];
       const value = buildGenValues(kept, 1, draw, locale, now, oneRow, undefined, dates)[0];
       return { value: value ?? '', separator: listSeparator(gen), instant: dates[0] };
@@ -193,12 +243,14 @@ export function uniqCells(members: readonly GroupMember[], rows?: readonly numbe
       const member = members[m];
       const value = at(m, k);
       if (!member || value === '' || flagged[m] === true || member.missed(value)) return false;
-      return member.freeAt(rowOf(k));
+      return member.firmnessAt(rowOf(k)) === DRAWN;
     },
-    pick: (m, k) => members[m]?.pickAt(rowOf(k)),
+    kept: (m, k) => members[m]?.keptAt(rowOf(k)) ?? '',
     redraw: (m, k, attempt) => {
       const member = members[m];
-      return member && unlessBlank(member.redraw(rowOf(k), uniqTag(attempt), true), member.missed);
+      return (
+        member && unlessBlank(member.redraw(rowOf(k), uniqTag(attempt), KEEP_DEALT), member.missed)
+      );
     },
   };
 }
@@ -215,13 +267,13 @@ export function recordCells(
     free: (m, k) => {
       const field = fields[m];
       const value = at(m, k);
-      if (!field?.free || kept?.[m] === true || field.flagged) return false;
+      if (field?.firmness !== DRAWN || kept?.[m] === true || field.flagged) return false;
       return value !== '' && !field.missed(value);
     },
-    pick: (m, k) => fields[m]?.pickAt(k),
+    kept: (m, k) => String(fields[m]?.pickAt(k)),
     redraw: (m, k, attempt) => {
       const field = fields[m];
-      return field && unlessBlank(field.redraw(k, uniqTag(attempt), true), field.missed);
+      return field && unlessBlank(field.redraw(k, uniqTag(attempt), KEEP_PICK), field.missed);
     },
   };
 }
@@ -290,13 +342,42 @@ export function produceOneScalar(
   const branch = spec.conditional?.[0];
   if (branch) return alone(keepingPick(branch.gen, pick));
   const sole = soleItem(spec.items ?? []);
-  if (sole) return alone(sole);
+  if (sole) return alone(keepingPick(sole, pick));
   let text = '';
   for (const item of spec.items ?? []) {
     if (item.kind === 'text') text += item.text;
-    else if (item.kind === 'gen') text += fromGen(item.gen);
+    else if (item.kind === 'gen') text += fromGen(keepingPick(item.gen, pick));
   }
   return drawnAs([text]);
+}
+
+/** A cell with the parts that `holds` names as they were, and the others drawn again. */
+function redrawLoosest(
+  { parts }: CellParts,
+  holds: (gen: GenSpec) => boolean,
+  prng: () => number,
+  locale: string,
+  now: number,
+  ctx: SequenceBuildContext,
+  row: number,
+): DrawnCell {
+  let value = '';
+  let separator: Separator;
+  const instants: CellInstant[] = [];
+  for (const part of parts) {
+    if (part.kind === 'data') {
+      const read = caseDataReader(part.text, ctx.inject, ctx.hasColumn, ctx.valueAt);
+      value += read ? read(row) : part.text;
+    } else if (holds(part.gen)) {
+      value += part.dealt?.text ?? '';
+    } else {
+      const gen = keepingPick(part.gen, part.dealt?.pick);
+      const dates = part.sole ? instants : undefined;
+      value += buildGenValues(gen, 1, prng, locale, now, ctx, undefined, dates)[0] ?? '';
+      if (part.sole) separator = listSeparator(gen);
+    }
+  }
+  return { value, separator, instant: instants[0] };
 }
 
 /**

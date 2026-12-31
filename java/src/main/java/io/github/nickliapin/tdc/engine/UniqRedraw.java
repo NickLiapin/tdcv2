@@ -15,7 +15,7 @@ import java.util.function.Supplier;
  * Making records unique by drawing cells again.
  *
  * <p>A list holds shares, so a {@code uniq} may only move its values between rows. A number, a date
- * or a pattern holds none: any other draw is as good ({@link DistinctShares#freeToRedraw}). Moved
+ * or a pattern holds none: any other draw is as good ({@link DistinctRepair.Firmness#DRAWN}). Moved
  * like the rest, such a column made whole groups impossible: 60 rows of {@code 1..40} beside three
  * words have 120 records to choose from, but a number that came up four times has only three words
  * to stand beside, and the run was refused.
@@ -44,9 +44,10 @@ final class UniqRedraw {
     boolean free(int member, int k);
 
     /**
-     * The case or the length group the cell was dealt, or null; a cell drawn again stays in it.
+     * What the cell was dealt and keeps when it is drawn again: its case, a length, a word beside
+     * it. Compared with {@code equals}.
      */
-    Integer pick(int member, int k);
+    Object kept(int member, int k);
 
     /** The cell drawn again; null when the draw left it blank. */
     SettledCells.Drawn redraw(int member, int k, int attempt);
@@ -216,7 +217,7 @@ final class UniqRedraw {
     List<List<String>> even = new ArrayList<>();
     columns.forEach(column -> even.add(new ArrayList<>(column)));
     Map<Integer, Origin[]> dealt = dealEvenly(even, cells, blocks);
-    if (dealt.isEmpty() && again.drawn().isEmpty()) {
+    if (!again.tight() && dealt.isEmpty() && again.drawn().isEmpty()) {
       // Not one cell is free, so this is what was arranged above.
       return new Settled(origins, settled, true, reached);
     }
@@ -225,12 +226,12 @@ final class UniqRedraw {
         dealt, arranged.columns(), true, Math.max(reached, arranged.distinct()));
   }
 
-  /** The class of the row's block, and the case or the length group the row was dealt. */
-  private record Share(int ofClass, Integer pick) {}
+  /** The class of the row's block, and what the cell keeps. */
+  private record Share(int ofClass, Object kept) {}
 
   /**
-   * Every free column dealt evenly over the values it can have, class by class and case by case: a
-   * cell keeps what was drawn while its value is owed to a row, and takes a value still owed after.
+   * Every free column dealt evenly over the values it can have, among the cells that keep the same:
+   * a cell keeps what was drawn while its value is owed to a row, and takes a value still owed after.
    * Says which cells took another value, and where it was drawn.
    */
   private static Map<Integer, Origin[]> dealEvenly(
@@ -247,7 +248,7 @@ final class UniqRedraw {
       Map<Share, List<Integer>> groups = new LinkedHashMap<>();
       for (int k = 0; k < column.size(); k++) {
         if (cells.free(m, k)) {
-          Share share = new Share(cut.classes().get(m).get(blockAt[k]), cells.pick(m, k));
+          Share share = new Share(cut.classes().get(m).get(blockAt[k]), cells.kept(m, k));
           groups.computeIfAbsent(share, unused -> new ArrayList<>()).add(k);
         }
       }

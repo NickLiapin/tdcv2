@@ -286,8 +286,9 @@ uniqueness and an exact distribution can coexist. `percent="70,30"` still splits
 A [`number`](../generators/number.md#top), a [`date`](../generators/date.md#top) or a pattern holds no
 share. Where a combination repeats, the later row draws that field again until the combination is
 new, and no other row changes. A number with several lengths stays in the length its row was given,
-so the shares of `length=` stay exact too. Beside a list in the same `<case>` the number moves
-together with the list, for a new draw would change the share. An empty cell stays empty, and a number with
+so the shares of `length=` stay exact too, and a column with [`repeat="1..3"`](multiple-values.md#top)
+keeps the number of values in each row. When a list stands beside a number in one `<case>`, only the
+number is drawn again and the value from the list stays. An empty cell stays empty, and a number with
 `anomaly_flag=` is never drawn again, because the flag beside it tells about the first draw.
 
 ### `uniq` changes with `count`
@@ -343,7 +344,9 @@ the same calculation without running the config (`TDC341`).
 > **distinct** values in each field. [`text`](../generators/text.md#top) lists without `percent` are
 > dealt in equal shares and a [`number`](../generators/number.md#top) range is drawn again where it has
 > to be, so they reach that maximum. An uneven `percent` lowers it: the frequent value runs out of
-> partners first. With one, keep a comfortable margin: many more possible combinations than `count`.
+> partners first. So do lengths that are dealt, such as `repeat="1..3"` or `length="1,3"`: a third of the
+> rows may hold one value only, and short values run out first. With either, keep a comfortable margin:
+> many more possible combinations than `count`.
 >
 > Keep one for a number with a `distribution=` as well. When nearly every combination is used, each
 > number is needed about equally often, so they are dealt evenly and the curve is lost.

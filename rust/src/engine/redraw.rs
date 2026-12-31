@@ -7,6 +7,7 @@
 //! parameter, a `${{Name}}` in a case — and it is the redrawn row's cells it has to read.
 
 use super::branch_derived;
+use super::dealt_parts::{CellPart, CellParts};
 use super::distinct_shares::{keeping_pick, JointDecks};
 use super::dynamic_template;
 use super::memory::{self, Around, Beside, BesideRow, Env, Neighbours, SiblingScope, Siblings};
@@ -110,8 +111,8 @@ impl Cell<'_, '_> {
 
     /// One value of a whole sequence, whatever its shape: a generator, one with a literal glued to
     /// it, an `if=` branch, a `<mix>`, or the branch of a `<switch>` the row's subject selects — a
-    /// `<case is="p">` row comes back with another p value. `pick` is the case, or the length group,
-    /// the row was dealt, when the redraw is to stay with it.
+    /// `<case is="p">` row comes back with another p value. `pick` is the case, or the length, the
+    /// row was dealt, when the redraw is to stay with it.
     pub fn of_sequence(
         &self,
         spec: &SequenceSpec,
@@ -120,7 +121,7 @@ impl Cell<'_, '_> {
     ) -> EngineResult<Drawn> {
         let mut prng = self.generator();
         match &spec.source {
-            Source::Gen(gen) => self.of_sole_gen(&keeping_pick(gen, pick), &mut prng),
+            Source::Gen(gen) => self.of_sole_gen(&*keeping_pick(gen, pick)?, &mut prng),
             Source::Mix(mix) => match pick.and_then(|case| mix.cases.get(case)) {
                 Some(case) => self.of_case(case, &mut prng, columns),
                 None => self.of_mix(mix, &mut prng, columns),
@@ -132,18 +133,21 @@ impl Cell<'_, '_> {
             // A group takes one generator per member (TDC129), so there is one branch, and a row
             // that holds a value to redraw is a row it took.
             Source::Branches(branches, _) => match branches.first() {
-                Some(branch) => self.of_sole_gen(&keeping_pick(&branch.gen, pick), &mut prng),
+                Some(branch) => self.of_sole_gen(&*keeping_pick(&branch.gen, pick)?, &mut prng),
                 None => Ok(Drawn::default()),
             },
             Source::Items(items) => {
                 if let Some(sole) = sole_item(items) {
-                    return self.of_sole_gen(sole, &mut prng);
+                    return self.of_sole_gen(&*keeping_pick(sole, pick)?, &mut prng);
                 }
                 let mut value = String::new();
                 for item in items {
                     match item {
                         Item::Text(text) => value.push_str(text),
-                        Item::Gen(gen) => value.push_str(&self.of_gen(gen, &mut prng, None)?.0),
+                        Item::Gen(gen) => {
+                            let gen = keeping_pick(gen, pick)?;
+                            value.push_str(&self.of_gen(&gen, &mut prng, None)?.0);
+                        }
                         Item::Field(_) | Item::Constant { .. } => {}
                     }
                 }
@@ -154,6 +158,41 @@ impl Cell<'_, '_> {
             }
             Source::Fields(_) | Source::Compute(_) | Source::RowPool(_) => Ok(Drawn::default()),
         }
+    }
+
+    /// A cell with its loosest generators drawn again, and the others as they were.
+    pub fn of_loosest(&self, parts: &CellParts, columns: &dyn Beside) -> EngineResult<Drawn> {
+        let mut prng = self.generator();
+        let loose = parts.loosest();
+        let mut drawn = Drawn::default();
+        for part in &parts.parts {
+            match part {
+                CellPart::Text(literal) => {
+                    drawn.value.push_str(&self.of_text(literal, columns)?);
+                }
+                CellPart::Gen { text, firmness, .. } if *firmness < loose => {
+                    drawn.value.push_str(text);
+                }
+                CellPart::Gen {
+                    gen, pick, sole, ..
+                } => {
+                    let made = self.of_sole_gen(&*keeping_pick(gen, *pick)?, &mut prng)?;
+                    drawn.value.push_str(&made.value);
+                    if *sole {
+                        drawn.separator = made.separator;
+                        drawn.instant = made.instant;
+                    }
+                }
+            }
+        }
+        Ok(drawn)
+    }
+
+    /// A literal of a case, with the names it reads on this row.
+    fn of_text(&self, literal: &str, columns: &dyn Beside) -> EngineResult<String> {
+        let row = self.row;
+        let beside = BesideRow { columns, row };
+        interpolate::apply(literal, self.env.config.inject.as_deref(), &beside)
     }
 
     /// One value `gen` alone makes.
@@ -187,15 +226,10 @@ impl Cell<'_, '_> {
         let mut drawn = Drawn::default();
         for (p, part) in case.parts.iter().enumerate() {
             let made = match part {
-                CasePart::Text(literal) => {
-                    let row = self.row;
-                    let beside = BesideRow { columns, row };
-                    let inject = self.env.config.inject.as_deref();
-                    Drawn {
-                        value: interpolate::apply(literal, inject, &beside)?,
-                        ..Drawn::default()
-                    }
-                }
+                CasePart::Text(literal) => Drawn {
+                    value: self.of_text(literal, columns)?,
+                    ..Drawn::default()
+                },
                 CasePart::Gen(gen) => self.of_sole_gen(gen, prng)?,
                 CasePart::Mix(mix) => self.of_mix(mix, prng, columns)?,
                 CasePart::Switch(sw) => self.of_nested_switch(sw, prng, columns)?,
@@ -220,7 +254,7 @@ impl Cell<'_, '_> {
             return Ok(Drawn::default());
         };
         let one = Some(Stream::for_row(self.seed, &format!("#{id}"), self.row));
-        let mut notes = CellNotes::of(1, true, true);
+        let mut notes = CellNotes::of(1, true, true, false);
         let values = memory::case_values(
             case,
             1,

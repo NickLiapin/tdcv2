@@ -123,6 +123,11 @@ final class PerRow {
       Repeat.Deal lengths,
       Map<String, Deck> joint) {
 
+    /** What this stream shares with the others of its sequence. */
+    Keys keys() {
+      return new Keys(seed, wholeRun, oneRow, joint);
+    }
+
     private Stream(
         String seed,
         String id,

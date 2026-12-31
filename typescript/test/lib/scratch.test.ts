@@ -132,7 +132,8 @@ describe.skipIf(process.platform === 'win32')('temporary files', () => {
       while (!there()) if (Date.now() > end) throw new Error('waited a minute for it');
       run.kill('SIGTERM');
       await ended;
-      await until(() => !there());
+      // Each has a process of its own to remove it, and they do not finish together.
+      await until(() => !there() && !existsSync(join(root, 'out.csv.partial')));
       expect(readdirSync(root).sort()).toEqual(['pairs.tdc', 'temp']);
     }
   });

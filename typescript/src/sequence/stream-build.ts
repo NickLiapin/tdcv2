@@ -64,8 +64,15 @@ import { datedColumn, printsDate } from './stream-instants.js';
 import { isDynamicTemplateGen, streamDynamicTemplate } from './dynamic-template.js';
 import { instantReader, isDateOffset, lazyDateOffset } from './date-offset.js';
 import { parentRowFilter } from './assemble.js';
-import { missingTextOf, repeatsOnRow, settleRow } from './distinct-repair.js';
-import { firmnessOfGen, jointDecksOf, keepingPick } from './distinct-shares.js';
+import {
+  type Keep,
+  KEEP_NOTHING,
+  KEEP_PICK,
+  missingTextOf,
+  repeatsOnRow,
+  settleRow,
+} from './distinct-repair.js';
+import { firmnessOfGen, jointDecksOf, keepingPick, lengthsOfList } from './distinct-shares.js';
 import {
   distinctFuseError,
   distinctValues,
@@ -143,6 +150,7 @@ import { beforeTheGroup, drawnName, drawnSequence, groupsToSettle } from './draw
 import type {
   CaseSpec,
   CellInstant,
+  DealtPart,
   CondBranch,
   GenSpec,
   Sequence,
@@ -344,9 +352,12 @@ export function buildLazyRegistry(
       const fieldParents = new Map<string, ParentCapable>();
       const sole = soleItem(spec.items);
       let instantAt: Sequence['instantAt'];
+      let pickAt: Sequence['pickAt'];
       const part: BuildPart = (id, item) => {
         const built = build(id, item.gen, domain, seed, locale, now, options);
         if (item.gen === sole) instantAt = built.sequence.instantAt;
+        // A member of a `<distinct>` or a `<uniq>` has one unnamed generator.
+        if (item.kind === 'gen') ({ pickAt } = built.sequence);
         // Only a named field has a name a `<switch on=…>` can give.
         if (item.kind === 'field' && built.parentCapable) fieldParents.set(id, built.parentCapable);
         return built.sequence;
@@ -363,6 +374,7 @@ export function buildLazyRegistry(
         registry[spec.name] = {
           ...withGenItems(sole, sequence),
           ...(instantAt ? { instantAt } : {}),
+          ...(pickAt ? { pickAt } : {}),
         };
       }
       continue;
@@ -572,6 +584,7 @@ function buildSwitchSeq(
       ? { items: (i: number) => resolvers[rows.partAt(i)]?.itemsAt(i) ?? [] }
       : {}),
     instantAt: (i) => resolvers[rows.partAt(i)]?.instantAt(i),
+    dealtAt: (i) => resolvers[rows.partAt(i)]?.dealtAt(i),
   };
 }
 
@@ -622,14 +635,38 @@ export function build(
       return flag ? { ...part, flag } : part;
     };
     const built = streamDynamicTemplate(streamId, gen, domain, seed, locale, options, over);
-    return { ...built, sequence: withGenItems(gen, built.sequence) };
+    const { sequence } = built;
+    return { ...built, sequence: withListLengths(streamId, gen, domain, seed, sequence) };
   }
   const raw: { at?: RawAt } = {};
   const built = buildValueSequence(streamId, gen, domain, seed, locale, now, options, raw);
-  const result = { ...built, sequence: withGenItems(gen, built.sequence) };
+  const { sequence } = built;
+  const result = { ...built, sequence: withListLengths(streamId, gen, domain, seed, sequence) };
   if (result.flag || !raw.at) return result;
   const flag = anomalyFlagSequence(gen, seed, streamId, domain, locale, now, options, raw.at);
   return flag ? { ...result, flag } : result;
+}
+
+/** A column that repeats, with the elements of each cell and the length its row was dealt. */
+function withListLengths(
+  streamId: string,
+  gen: GenSpec,
+  domain: Domain,
+  seed: string,
+  sequence: Sequence,
+): Sequence {
+  const listed = withGenItems(gen, sequence);
+  const repeat = lengthsOfList(gen);
+  if (!repeat) return listed;
+  let deal = domain.lengths;
+  return {
+    ...listed,
+    pickAt: (i) => {
+      const r = domain.popIndexAt(i);
+      deal ??= repeatDeal(repeat, seed, streamId);
+      return r === undefined ? undefined : deal.keepAt(r) - repeat.min;
+    },
+  };
 }
 
 function buildValueSequence(
@@ -951,11 +988,12 @@ function buildValueSequence(
   };
 }
 
-/** One `<case>` over its rows: the value it gives row `i`, the elements in it, and its date. */
+/** One `<case>` over its rows: the value it gives row `i`, and what is known of it beside the text. */
 export interface CaseResolver {
   readonly valueAt: (i: number) => string;
   readonly itemsAt: (i: number) => readonly string[];
   readonly instantAt: (i: number) => CellInstant;
+  readonly dealtAt: (i: number) => readonly DealtPart[];
 }
 
 /** Assemble one `<case>`'s parts (data / gen / nested mix) into a value(i). */
@@ -970,6 +1008,7 @@ export function buildCaseResolver(
 ): CaseResolver {
   let soleItems: ((i: number) => readonly string[] | undefined) | undefined;
   let soleInstant: ((i: number) => CellInstant) | undefined;
+  const dealtParts: ((i: number) => readonly DealtPart[])[] = [];
   const partResolvers = caseSpec.parts.map((part, p): ((i: number) => string) => {
     if (part.kind === 'data') {
       // `${{Name}}` here reads the row this case is on, through the same reader
@@ -990,6 +1029,7 @@ export function buildCaseResolver(
         soleItems = (i) => resolvers[rows.partAt(i)]?.itemsAt(i);
         soleInstant = (i) => resolvers[rows.partAt(i)]?.instantAt(i);
       }
+      dealtParts.push((i) => resolvers[rows.partAt(i)]?.dealtAt(i) ?? []);
       return (i) => resolvers[rows.partAt(i)]?.valueAt(i) ?? '';
     }
     const sub =
@@ -1008,6 +1048,11 @@ export function buildCaseResolver(
             now,
             options,
           ).sequence;
+    dealtParts.push(
+      part.kind === 'mix'
+        ? (i) => sub.dealtAt?.(i) ?? []
+        : (i) => [{ pick: sub.pickAt?.(i), text: sequenceValueAt(sub, i) ?? '' }],
+    );
     if (isSolePart(caseSpec, part)) {
       soleItems = (i) => elementsAt(sub, i);
       soleInstant = sub.instantAt;
@@ -1019,6 +1064,7 @@ export function buildCaseResolver(
     valueAt,
     itemsAt: (i) => soleItems?.(i) ?? itemsOfCell(valueAt(i), undefined),
     instantAt: (i) => soleInstant?.(i),
+    dealtAt: (i) => dealtParts.flatMap((partAt) => partAt(i)),
   };
 }
 
@@ -1073,9 +1119,10 @@ function applyDistinct(
           value: values[m] ?? '',
           firmness,
           missed,
-          redraw: (attempt: number, keep: boolean): DrawnField => {
+          keeps: column.pickAt?.(i) === undefined ? KEEP_NOTHING : KEEP_PICK,
+          redraw: (attempt: number, keep: Keep): DrawnField => {
             const key = `${spec.name}.${name}#d${String(attempt)}`;
-            const kept = keepingPick(gen, keep ? column.pickAt?.(i) : undefined);
+            const kept = keepingPick(gen, keep > KEEP_NOTHING ? column.pickAt?.(i) : undefined);
             const value = resolveGenValueAt(kept, i, seed, key, locale, now, options);
             return { value, key, gen: kept };
           },
@@ -1135,8 +1182,8 @@ function applyEnvDistinct(
             value: values[m] ?? '',
             firmness: member.firmnessAt(i),
             missed: member.missed,
-            redraw: (attempt: number, keep: boolean) =>
-              member.redraw(i, `ed${String(attempt)}`, keep),
+            keeps: member.keepsAt(i),
+            redraw: (attempt: number, keep: Keep) => member.redraw(i, `ed${String(attempt)}`, keep),
             refuse: (attempts: number) => envDistinctFuseError(member.name, attempts),
           })),
         );

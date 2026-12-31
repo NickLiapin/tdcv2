@@ -166,12 +166,20 @@ pub fn without(attrs: &BTreeMap<String, String>) -> BTreeMap<String, String> {
 #[derive(Clone, Debug)]
 pub struct Deal {
     min: u64,
+    /// Is there more than one length to deal?
+    varies: bool,
     lengths: Deck,
     /// The values kept, counted down the rows: one lane, a card adding its length.
     slots: Tally,
 }
 
 impl Deal {
+    /// Which of its lengths a list of `keep` values was dealt, the shortest being 0; `None` when it
+    /// has one length only.
+    pub fn pick(&self, keep: usize) -> Option<usize> {
+        self.varies.then(|| keep - self.min as usize)
+    }
+
     /// How many values the row at population index `p` keeps. Never counts, so a column whose
     /// elements are drawn off the row's own streams pays for no slot.
     pub fn keep_at(&self, p: u64) -> usize {
@@ -249,16 +257,20 @@ impl Lengths for LengthsAt {
     }
 }
 
-/// The lengths deck of a repeat and the count of slots over it — `lengths=` read as integer
-/// weights by the decimal rule, equal weights without it.
+/// The shares of the lengths of a repeat, the shortest first, as a deck's integer weights:
+/// `lengths=` read by the decimal rule, equal ones without it.
+pub fn length_weights(spec: &Spec) -> Arc<[u64]> {
+    match &spec.lengths {
+        Some(lengths) => Arc::from(deck::decimal_weights(lengths)),
+        None => deck::equal_weights((spec.max - spec.min + 1).max(1) as usize),
+    }
+}
+
+/// The lengths deck of a repeat and the count of slots over it.
 pub fn deal(spec: &Spec, seed: &str, stream_id: &str) -> EngineResult<Deal> {
     let groups = (spec.max - spec.min + 1).max(1) as usize;
-    let weights: Arc<[u64]> = match &spec.lengths {
-        Some(lengths) => Arc::from(deck::decimal_weights(lengths)),
-        None => deck::equal_weights(groups),
-    };
     let lengths = deck::deck_with(
-        &weights,
+        &length_weights(spec),
         deck::permute_key(seed, &format!("{stream_id}#replen")),
     )?;
     let min = spec.min.max(0) as u64;
@@ -266,6 +278,7 @@ pub fn deal(spec: &Spec, seed: &str, stream_id: &str) -> EngineResult<Deal> {
     let slots = Tally::of_deck(&lengths, 1, vec![0; groups], Some(steps));
     Ok(Deal {
         min,
+        varies: groups > 1,
         lengths,
         slots,
     })

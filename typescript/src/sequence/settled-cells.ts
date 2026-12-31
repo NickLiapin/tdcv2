@@ -16,6 +16,11 @@ export interface DrawnCell {
   readonly instant: CellInstant;
 }
 
+/** What the rows of a column were dealt, for a group around this one that draws them again too. */
+export function dealtTo({ pickAt, dealtAt }: Sequence): Pick<Sequence, 'pickAt' | 'dealtAt'> {
+  return { ...(pickAt ? { pickAt } : {}), ...(dealtAt ? { dealtAt } : {}) };
+}
+
 /** Does this column keep dates beside its text? */
 export function keepsInstants(seq: Sequence | undefined): boolean {
   return seq?.instantAt !== undefined || seq?.instants !== undefined;
@@ -34,6 +39,7 @@ export function redrawnCells(
   const { items } = before;
   return {
     ...after,
+    ...dealtTo(before),
     ...(items
       ? {
           items: (row: number) => {

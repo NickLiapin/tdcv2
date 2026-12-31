@@ -2,25 +2,115 @@
 //! built in memory.
 //!
 //! Both kinds of group ask the same questions — may this cell be drawn again, on which stream, held
-//! to which case — so they are answered here, once: for the sequences of a config-level group and
-//! for the fields of one record. The streaming engines ask them of a column that answers row by row
-//! (`stream::GroupMember`), with the same streams behind the answers.
+//! to what its row was dealt — so they are answered here, once: for the sequences of a config-level
+//! group and for the fields of one record. The streaming engines ask them of a column that answers
+//! row by row (`stream::GroupMember`), with the same [`Stance`] and the same streams behind the
+//! answers.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
-use super::distinct_shares::{self, FreeToRedraw, Picks, Stands};
-use super::memory::{cell_text, Env};
+use super::dealt_parts::{parts_of_cell, CellParts, KnownFirmness};
+use super::distinct_shares::{self, Picks, Stands};
+use super::memory::{cell_text, Beside, Env};
 use super::per_row::Stream;
 use super::redraw::Cell;
 use super::EngineResult;
-use crate::model::{Field, Gen, SequenceSpec};
+use crate::model::{CasePart, Field, Gen, SequenceSpec, Source};
 use crate::sequence::composed::is_scalar;
-use crate::sequence::distinct_repair::{cell_gens, Firmness, MissingText};
+use crate::sequence::distinct_repair::{cell_gens, Firmness, Keep, MissingText};
 use crate::sequence::instants;
 use crate::sequence::settled_cells::Drawn;
-use crate::sequence::uniq_redraw::UniqCells;
+use crate::sequence::uniq_redraw::{Kept, UniqCells};
 
 type Columns = BTreeMap<String, Vec<Option<String>>>;
+
+/// One cell of a member: how it stands on its row, and what it was dealt.
+pub(super) struct Stance<'c> {
+    pub firmness: Firmness,
+    /// The most a redraw of the cell can keep.
+    pub keeps: Keep,
+    /// The case, or the length, its row was dealt.
+    pick: Option<usize>,
+    /// Its parts, when it has any to tell apart.
+    cell: Option<CellParts<'c>>,
+}
+
+impl<'c> Stance<'c> {
+    /// `subject` reads a column of the row.
+    pub fn of(
+        spec: &SequenceSpec,
+        stands: &Stands,
+        pick: Option<usize>,
+        cell: Option<CellParts<'c>>,
+        subject: impl FnOnce(&str) -> String,
+    ) -> Self {
+        let Some(parts) = &cell else {
+            return Self {
+                firmness: stands.at(pick, subject),
+                keeps: keeps_of(spec, pick),
+                pick,
+                cell,
+            };
+        };
+        let loosest = parts.loosest();
+        Self {
+            firmness: match stands {
+                // A fellow member reads it.
+                Stands::Always(firmness) => *firmness,
+                // Which case a mix deals is a share, whatever stands in the case.
+                _ if !parts.cases.is_empty() => loosest.max(Firmness::Dealt),
+                _ => loosest,
+            },
+            keeps: match loosest {
+                Firmness::Fixed => Keep::Nothing,
+                _ => Keep::Dealt,
+            },
+            pick,
+            cell,
+        }
+    }
+
+    /// What the cell keeps when a `<uniq>` draws it again.
+    pub fn kept(&self) -> Kept {
+        match &self.cell {
+            Some(cell) => cell.kept(),
+            None => Kept::pick(self.pick),
+        }
+    }
+
+    /// The cell drawn again, with as much kept.
+    pub fn redraw(
+        &self,
+        spec: &SequenceSpec,
+        cell: &Cell,
+        columns: &dyn Beside,
+        keep: Keep,
+    ) -> EngineResult<Drawn> {
+        match &self.cell {
+            Some(parts) if keep == Keep::Dealt => cell.of_loosest(parts, columns),
+            _ => cell.of_sequence(spec, columns, self.pick.filter(|_| keep > Keep::Nothing)),
+        }
+    }
+}
+
+/// The most a redraw of a cell without parts can keep: nothing when its case is plain text.
+fn keeps_of(spec: &SequenceSpec, pick: Option<usize>) -> Keep {
+    let Some(pick) = pick else {
+        return Keep::Nothing;
+    };
+    match &spec.source {
+        Source::Mix(mix) => {
+            let parts = mix.cases.get(pick).map_or(&[][..], |case| &case.parts);
+            match parts.iter().any(|part| matches!(part, CasePart::Gen(_))) {
+                true => Keep::Pick,
+                false => Keep::Nothing,
+            }
+        }
+        _ => Keep::Pick,
+    }
+}
 
 /// One sequence of a config-level group: how a cell of it is drawn again.
 pub(super) struct GroupMember<'c> {
@@ -31,8 +121,10 @@ pub(super) struct GroupMember<'c> {
     /// The number of each row among the rows the member has.
     places: Vec<Option<usize>>,
     stands: Stands,
-    free: FreeToRedraw,
+    known: KnownFirmness,
     picks: Picks,
+    /// The last cell asked for: a cell is drawn again many times.
+    last: RefCell<Option<(usize, Rc<Stance<'c>>)>>,
 }
 
 /// The members of `group` that have a column, in the order of the config.
@@ -67,37 +159,41 @@ pub(super) fn group_members<'c>(
             flagged: cell_gens(spec).into_iter().any(has_flag),
             places,
             stands: Stands::of(spec, read.contains(&spec.name), env)?,
-            free: FreeToRedraw::of(spec, read.contains(&spec.name), env)?,
+            known: KnownFirmness::default(),
             picks: Picks::of(pick, filled, &stream, &env.joint_decks.borrow())?,
+            last: RefCell::new(None),
         });
     }
     Ok(members)
 }
 
-impl GroupMember<'_> {
-    /// The case, or the length group, this row was dealt.
-    fn pick_at(&self, row: usize) -> Option<usize> {
-        self.picks.at(self.places[row]?)
-    }
-
-    pub fn firmness_at(&self, row: usize, columns: &Columns) -> Firmness {
+impl<'c> GroupMember<'c> {
+    /// The cell of one row.
+    pub fn on_row(&self, row: usize, env: &Env, columns: &Columns) -> EngineResult<Rc<Stance<'c>>> {
+        if let Some((held, stance)) = self.last.borrow().as_ref() {
+            if *held == row {
+                return Ok(stance.clone());
+            }
+        }
         let subject = |on: &str| cell_text(columns, on, row).unwrap_or_default();
-        self.stands.at(self.pick_at(row), subject)
-    }
-
-    /// May a `<uniq>` draw this cell again?
-    fn free_at(&self, row: usize, columns: &Columns) -> bool {
-        let subject = |on: &str| cell_text(columns, on, row).unwrap_or_default();
-        self.free.at(self.pick_at(row), subject)
+        let dealt = env.parts_dealt(&self.spec.name, row);
+        let cell = match dealt {
+            Some(dealt) => Some(parts_of_cell(self.spec, dealt, &subject, &self.known, env)?),
+            None => None,
+        };
+        let pick = self.places[row].and_then(|place| self.picks.at(place));
+        let stance = Rc::new(Stance::of(self.spec, &self.stands, pick, cell, subject));
+        *self.last.borrow_mut() = Some((row, stance.clone()));
+        Ok(stance)
     }
 
     /// The cell of this row drawn again, on the stream `tag` names: the one the streaming engines
-    /// redraw it on. `keep` holds it to what the row was dealt, so that the redraw moves no share.
+    /// redraw it on.
     pub fn redraw(
         &self,
         row: usize,
         tag: &str,
-        keep: bool,
+        keep: Keep,
         env: &Env,
         columns: &Columns,
     ) -> EngineResult<Drawn> {
@@ -108,7 +204,8 @@ impl GroupMember<'_> {
             env,
             siblings: env,
         };
-        cell.of_sequence(self.spec, columns, self.pick_at(row).filter(|_| keep))
+        let stance = self.on_row(row, env, columns)?;
+        stance.redraw(self.spec, &cell, columns, keep)
     }
 }
 
@@ -120,8 +217,6 @@ pub(super) struct RecordField<'f> {
     id: String,
     pub missed: MissingText,
     pub firmness: Firmness,
-    /// May a `uniq="true"` draw its cells again?
-    free: bool,
     picks: Picks,
 }
 
@@ -141,14 +236,21 @@ impl<'f> RecordField<'f> {
             stream,
             missed: MissingText::of([&field.gen])?,
             firmness: distinct_shares::firmness_of_gen(&field.gen, env)?,
-            free: distinct_shares::free_gen(&field.gen, env)? == Some(true),
             picks: Picks::of(pick, built, stream, &env.joint_decks.borrow())?,
             id,
         })
     }
 
+    /// The most a redraw of the cell of the `k`-th row can keep.
+    pub fn keeps(&self, k: usize) -> Keep {
+        match self.picks.at(k) {
+            Some(_) => Keep::Pick,
+            None => Keep::Nothing,
+        }
+    }
+
     /// As [`GroupMember::redraw`], for the `k`-th row the record has.
-    pub fn redraw(&self, k: usize, tag: &str, keep: bool, env: &Env) -> EngineResult<Drawn> {
+    pub fn redraw(&self, k: usize, tag: &str, keep: Keep, env: &Env) -> EngineResult<Drawn> {
         let cell = Cell {
             seed: &self.stream.seed,
             stream_id: &format!("{}#{tag}", self.id),
@@ -156,8 +258,8 @@ impl<'f> RecordField<'f> {
             env,
             siblings: env,
         };
-        let pick = self.picks.at(k).filter(|_| keep);
-        let gen = distinct_shares::keeping_pick(&self.field.gen, pick);
+        let pick = self.picks.at(k).filter(|_| keep > Keep::Nothing);
+        let gen = distinct_shares::keeping_pick(&self.field.gen, pick)?;
         let mut own = Vec::new();
         let (value, _) = cell.of_gen(&gen, &mut cell.generator(), Some(&mut own))?;
         Ok(Drawn {
@@ -202,16 +304,21 @@ impl UniqCells for GroupCells<'_, '_, '_> {
         let (member, row) = (&self.members[m], self.rows[k]);
         let value = self.columns[&member.spec.name][row].as_deref();
         let filled = value.is_some_and(|text| !text.is_empty() && !member.missed.is(text));
-        Ok(filled && !member.flagged && member.free_at(row, self.columns))
+        if !filled || member.flagged {
+            return Ok(false);
+        }
+        let stance = member.on_row(row, self.env, self.columns)?;
+        Ok(stance.firmness == Firmness::Drawn)
     }
 
-    fn pick(&self, m: usize, k: usize) -> EngineResult<Option<usize>> {
-        Ok(self.members[m].pick_at(self.rows[k]))
+    fn kept(&self, m: usize, k: usize) -> EngineResult<Kept> {
+        let stance = self.members[m].on_row(self.rows[k], self.env, self.columns)?;
+        Ok(stance.kept())
     }
 
     fn redraw(&self, m: usize, k: usize, attempt: usize) -> EngineResult<Option<Drawn>> {
         let (member, tag) = (&self.members[m], uniq_tag(attempt));
-        let drawn = member.redraw(self.rows[k], &tag, true, self.env, self.columns)?;
+        let drawn = member.redraw(self.rows[k], &tag, Keep::Dealt, self.env, self.columns)?;
         Ok(unless_blank(drawn, &member.missed))
     }
 }
@@ -233,19 +340,19 @@ impl UniqCells for RecordCells<'_, '_, '_> {
     fn free(&self, m: usize, k: usize) -> EngineResult<bool> {
         let (field, value) = (&self.fields[m], &self.columns[m][k]);
         Ok(!self.kept[m]
-            && field.free
+            && field.firmness == Firmness::Drawn
             && !has_flag(&field.field.gen)
             && !value.is_empty()
             && !field.missed.is(value))
     }
 
-    fn pick(&self, m: usize, k: usize) -> EngineResult<Option<usize>> {
-        Ok(self.fields[m].picks.at(k))
+    fn kept(&self, m: usize, k: usize) -> EngineResult<Kept> {
+        Ok(Kept::pick(self.fields[m].picks.at(k)))
     }
 
     fn redraw(&self, m: usize, k: usize, attempt: usize) -> EngineResult<Option<Drawn>> {
         let field = &self.fields[m];
-        let drawn = field.redraw(k, &uniq_tag(attempt), true, self.env)?;
+        let drawn = field.redraw(k, &uniq_tag(attempt), Keep::Pick, self.env)?;
         Ok(unless_blank(drawn, &field.missed))
     }
 }

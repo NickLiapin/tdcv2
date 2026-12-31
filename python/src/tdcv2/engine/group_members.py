@@ -7,7 +7,7 @@ which stream, held to which case — so they are answered here, once.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -15,10 +15,20 @@ from ..generators.date_offset import Instant
 from ..model.config import Gen, SequenceSpec
 from ..sequence import instants, list_items
 from ..sequence.composed import is_scalar_spec
-from ..sequence.distinct_repair import MissingText, cell_gens, missing_text_of
+from ..sequence.distinct_repair import (
+    DEALT,
+    DRAWN,
+    FIXED,
+    KEEP_DEALT,
+    KEEP_NOTHING,
+    KEEP_PICK,
+    MissingText,
+    cell_gens,
+    missing_text_of,
+)
 from ..sequence.settled_cells import Drawn
 from ..sequence.uniq_redraw import UniqCells
-from . import distinct_shares, memory
+from . import dealt_parts, distinct_shares, memory
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .memory import _Run
@@ -39,11 +49,12 @@ class GroupMember:
     missed: MissingText
     pick_at: Picks
     firmness_at: Callable[[int], int]
-    #: May a ``<uniq>`` draw this cell again?
-    free_at: Callable[[int], bool]
-    #: The cell of a row drawn again, on the stream the tag names. The last argument holds it to
-    #: what the row was dealt, so that the redraw moves no share.
-    redraw: Callable[[int, str, bool], Drawn]
+    #: The most a redraw of the cell can keep.
+    keeps_at: Callable[[int], int]
+    #: What the cell keeps when a ``<uniq>`` draws it again: cells alike in it have the same choice.
+    kept_at: Callable[[int], Hashable]
+    #: The cell of a row drawn again, on the stream the tag names, with as much kept.
+    redraw: Callable[[int, str, int], Drawn]
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +64,8 @@ class Drawing:
     run: _Run
     #: The run of one row alone, off the stream of this name.
     one_row: Callable[[int, str], _Run]
+    #: What the parts of a column's cells were dealt; ``None`` for a column that does not say.
+    dealt_of: Callable[[str], dealt_parts.DealtAt | None] = lambda _name: None
 
 
 def group_members(
@@ -85,33 +98,99 @@ def _member(
     picks: Picks,
 ) -> GroupMember:
     firmness = distinct_shares.firmness_of(spec, read, drawing.run)
-    free = distinct_shares.free_to_redraw(spec, read, drawing.run)
+    firmness_in = _firmness_by_gen(drawing.run)
+    dealt_at = drawing.dealt_of(name) if dealt_parts.tells_parts(spec) else None
 
-    def pick_at(row: int) -> int | None:
-        return None if column(row) is None else picks(row)
-
-    def choice_at(row: int) -> distinct_shares.RowChoice:
+    def subject_on(row: int) -> Callable[[str], str]:
         def subject(other: str) -> str:
             at = column_of(other)
             return (None if at is None else at(row)) or ""
 
-        return distinct_shares.RowChoice(pick_at(row), subject)
+        return subject
 
-    def redraw(row: int, tag: str, keep: bool) -> Drawn:
+    def pick_at(row: int) -> int | None:
+        return None if column(row) is None else picks(row)
+
+    # The parts of the last cell asked for: a cell is drawn again many times.
+    last: tuple[int, dealt_parts.CellParts | None] = (-1, None)
+
+    def cell_at(row: int) -> dealt_parts.CellParts | None:
+        nonlocal last
+        if last[0] != row:
+            dealt = None if dealt_at is None else dealt_at(row)
+            last = (
+                row,
+                None if dealt is None else dealt_parts.parts_of_cell(spec, dealt, subject_on(row)),
+            )
+        return last[1]
+
+    def firmness_at(row: int) -> int:
+        cell = cell_at(row)
+        if cell is None or read:
+            return firmness(distinct_shares.RowChoice(pick_at(row), subject_on(row)))
+        # Which case a mix deals is a share, whatever stands in the case.
+        return max(cell.loosest(firmness_in), DEALT if cell.cases else FIXED)
+
+    def keeps_at(row: int) -> int:
+        cell = cell_at(row)
+        if cell is not None:
+            return KEEP_DEALT if cell.loosest(firmness_in) > FIXED else KEEP_NOTHING
+        pick = pick_at(row)
+        if pick is None:
+            return KEEP_NOTHING
+        literal = spec.mix is not None and all(
+            part.gen is None for part in spec.mix.cases[pick].parts
+        )
+        return KEEP_NOTHING if literal else KEEP_PICK
+
+    def kept_at(row: int) -> Hashable:
+        cell = cell_at(row)
+        return pick_at(row) if cell is None else cell.kept(firmness_in)
+
+    def redraw(row: int, tag: str, keep: int) -> Drawn:
         one_row = drawing.one_row(row, f"{name}#{tag}")
-        return memory.one_scalar(spec, one_row, pick_at(row) if keep else None)
+        cell = cell_at(row) if keep == KEEP_DEALT else None
+        if cell is not None:
+            return _redraw_loosest(cell, firmness_in, one_row, row)
+        return memory.one_scalar(spec, one_row, None if keep == KEEP_NOTHING else pick_at(row))
 
     missed = missing_text_of(cell_gens(spec))
-    return GroupMember(
-        name,
-        spec,
-        column,
-        missed,
-        pick_at,
-        lambda row: firmness(choice_at(row)),
-        lambda row: free(choice_at(row)),
-        redraw,
-    )
+    return GroupMember(name, spec, column, missed, pick_at, firmness_at, keeps_at, kept_at, redraw)
+
+
+def _firmness_by_gen(run: _Run) -> Callable[[Gen], int]:
+    """``firmness_of_gen``, asked once of each generator."""
+    known: dict[int, int] = {}
+
+    def firmness(gen: Gen) -> int:
+        found = known.get(id(gen))
+        if found is None:
+            found = known[id(gen)] = distinct_shares.firmness_of_gen(gen, run)
+        return found
+
+    return firmness
+
+
+def _redraw_loosest(
+    cell: dealt_parts.CellParts, firmness_of: Callable[[Gen], int], run: _Run, row: int
+) -> Drawn:
+    """A cell with its loosest generators drawn again, and the others as they were."""
+    loose = cell.loosest(firmness_of)
+    value = ""
+    separator: str | None = None
+    made: list[Instant] = []
+    for part in cell.parts:
+        if part.gen is None:
+            read = memory.case_data_reader(part.text, run)
+            value += part.text if read is None else read(row)
+        elif firmness_of(part.gen) < loose:
+            value += part.text
+        else:
+            gen = distinct_shares.keeping_pick(part.gen, part.pick)
+            value += memory.one_value(gen, run, None, made if part.sole else None)
+            if part.sole:
+                separator = list_items.list_separator(gen)
+    return Drawn(value, separator, instants.only(made))
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,11 +200,10 @@ class RecordField:
     name: str
     missed: MissingText
     firmness: int
-    #: May a ``uniq="true"`` draw its cells again?
-    free: bool
     #: By the place among the record's rows, as in ``GroupMember``.
     pick_at: Picks
-    redraw: Callable[[int, str, bool], Drawn]
+    keeps_at: Callable[[int], int]
+    redraw: Callable[[int, str, int], Drawn]
     flagged: bool
 
 
@@ -136,8 +214,8 @@ def record_field(
     pick = distinct_shares.pick_deck_of_gen(gen, field_id)
     pick_at = distinct_shares.picks_of(pick, len(rows), drawing.run)
 
-    def redraw(k: int, tag: str, keep: bool) -> Drawn:
-        kept = distinct_shares.keeping_pick(gen, pick_at(k) if keep else None)
+    def redraw(k: int, tag: str, keep: int) -> Drawn:
+        kept = distinct_shares.keeping_pick(gen, None if keep == KEEP_NOTHING else pick_at(k))
         made: list[Instant] = []
         value = memory.one_value(kept, drawing.one_row(rows[k], f"{field_id}#{tag}"), None, made)
         return Drawn(value, list_items.list_separator(gen), instants.only(made))
@@ -146,8 +224,8 @@ def record_field(
         name,
         missing_text_of([gen]),
         distinct_shares.firmness_of_gen(gen, drawing.run),
-        distinct_shares.free_gen(gen, drawing.run) is True,
         pick_at,
+        lambda k: KEEP_NOTHING if pick_at(k) is None else KEEP_PICK,
         redraw,
         _has_flag(gen),
     )
@@ -174,13 +252,13 @@ def uniq_cells(members: Sequence[GroupMember], rows: Sequence[int] | None = None
         value = at(m, k)
         if value == "" or flagged[m] or members[m].missed(value):
             return False
-        return members[m].free_at(row_of(k))
+        return members[m].firmness_at(row_of(k)) == DRAWN
 
     def redraw(m: int, k: int, attempt: int) -> Drawn | None:
         member = members[m]
-        return _unless_blank(member.redraw(row_of(k), f"uq{attempt}", True), member.missed)
+        return _unless_blank(member.redraw(row_of(k), f"uq{attempt}", KEEP_DEALT), member.missed)
 
-    return UniqCells(at, free, lambda m, k: members[m].pick_at(row_of(k)), redraw)
+    return UniqCells(at, free, lambda m, k: members[m].kept_at(row_of(k)), redraw)
 
 
 def record_cells(
@@ -189,7 +267,7 @@ def record_cells(
     """The cells of a record under ``uniq="true"``; ``kept`` marks the fields that belong to their
     rows."""
     may_change = [
-        field.free and not field.flagged and not (kept is not None and kept[m])
+        field.firmness == DRAWN and not field.flagged and not (kept is not None and kept[m])
         for m, field in enumerate(fields)
     ]
 
@@ -198,7 +276,7 @@ def record_cells(
         return may_change[m] and value != "" and not fields[m].missed(value)
 
     def redraw(m: int, k: int, attempt: int) -> Drawn | None:
-        return _unless_blank(fields[m].redraw(k, f"uq{attempt}", True), fields[m].missed)
+        return _unless_blank(fields[m].redraw(k, f"uq{attempt}", KEEP_PICK), fields[m].missed)
 
     return UniqCells(lambda m, k: columns[m][k], free, lambda m, k: fields[m].pick_at(k), redraw)
 

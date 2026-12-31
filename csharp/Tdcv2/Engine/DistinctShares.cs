@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using Tdcv2.Distribution;
 using Tdcv2.Format;
@@ -545,7 +546,9 @@ internal static class DistinctShares
     /// as good as another.
     /// </remarks>
     private static Listed? SharedList(Gen gen, Func<Gen, Listed?> listed) =>
-        listed(gen) is { } list && Deck.ShapeOf(list.Weights).Even is not null ? list : null;
+        listed(gen) is { } list && HasShares(list) ? list : null;
+
+    private static bool HasShares(Listed list) => Deck.ShapeOf(list.Weights).Even is not null;
 
     /// <summary>
     /// The members of a group that a fellow member reads: by <c>parent=</c>, <c>if=</c>, <c>on=</c>,
@@ -610,7 +613,7 @@ internal static class DistinctShares
     }
 
     /// <summary>The less firm of the two.</summary>
-    private static Firmness Least(Firmness a, Firmness b) => a > b ? a : b;
+    internal static Firmness Least(Firmness a, Firmness b) => a > b ? a : b;
 
     private static IEnumerable<Gen> OwnGens(SequenceSpec spec) =>
         new[] { spec.Gen }
@@ -627,9 +630,11 @@ internal static class DistinctShares
             return Firmness.Fixed;
         }
 
-        if (SharedList(gen, one => MemoryEngine.ListedValues(one, ctx)) is { } list)
+        if (MemoryEngine.ListedValues(gen, ctx) is { } list)
         {
-            return SeveralTexts(list) ? Firmness.Dealt : Firmness.Fixed;
+            return !SeveralTexts(list) ? Firmness.Fixed
+                : HasShares(list) ? Firmness.Dealt
+                : Firmness.Even;
         }
 
         bool keepsShare = gen.Attr("sample") == "exact"
@@ -661,129 +666,45 @@ internal static class DistinctShares
         return false;
     }
 
+    /// <summary>
+    /// A case with one generator at most: any other tells its parts apart (<see cref="DealtParts"/>).
+    /// </summary>
     private static Firmness OfBody(Case body, MemoryEngine.Ctx ctx) =>
-        body.Parts.Select(part => OfPart(part, ctx)).Aggregate(Firmness.Fixed, Least);
-
-    private static Firmness OfPart(CasePart part, MemoryEngine.Ctx ctx)
-    {
-        if (part.Gen is not null)
-        {
-            return FirmnessOf(part.Gen, ctx);
-        }
-
-        if (part.Mix is not null)
-        {
-            return part.Mix.Cases.Select(body => OfBody(body, ctx)).Aggregate(Firmness.Dealt, Least);
-        }
-
-        return part.SwitchSpec is not { } sw
-            ? Firmness.Fixed
-            : Enumerable.Range(0, SwitchBranches.Count(sw))
-                .Select(k => OfBody(SwitchBranches.Body(sw, k), ctx))
-                .Aggregate(Firmness.Fixed, Least);
-    }
-
-    /// <summary>May the cell of one row be drawn again without moving a share?</summary>
-    /// <param name="pick">The case its mix dealt the row; null when none did.</param>
-    /// <param name="subject">Reads a column on the row.</param>
-    internal delegate bool Free(int? pick, Func<string, string> subject);
-
-    /// <summary>
-    /// May each cell of this member be drawn again without moving a share? For a
-    /// <c>&lt;uniq&gt;</c>, which can trade the values of the others.
-    /// </summary>
-    /// <remarks>
-    /// Stricter than <see cref="Firmness.Drawn"/>. A <c>&lt;distinct&gt;</c> has to change the cell
-    /// of a row whatever is in it, and a list of more than a hundred plain values prints each of them
-    /// equally often all the same.
-    /// </remarks>
-    internal static Free FreeToRedraw(SequenceSpec spec, bool read, MemoryEngine.Ctx ctx)
-    {
-        if (read)
-        {
-            return (_, _) => false;
-        }
-
-        if (spec.Mix is not null)
-        {
-            bool[] cases = spec.Mix.Cases.Select(body => FreeBody(body, ctx) == true).ToArray();
-            return (pick, _) => pick is { } dealt && cases[dealt];
-        }
-
-        if (spec.SwitchSpec is { } sw)
-        {
-            Func<string, int> branchOf = SwitchBranches.Of(sw);
-            bool[] each = Enumerable.Range(0, SwitchBranches.Count(sw))
-                .Select(k => FreeBody(SwitchBranches.Body(sw, k), ctx) == true)
-                .ToArray();
-            // A row no branch takes has no value to draw again.
-            return (_, subject) => branchOf(subject(sw.On)) is >= 0 and var branch && each[branch];
-        }
-
-        // Beside something else in a cell a number is not held to the length its row was dealt.
-        bool glued = spec.Items is not null;
-        bool free = AllFree(OwnGens(spec)
-            .Select(gen => glued ? FreeInside(gen, ctx) : FreeGen(gen, ctx))) == true;
-        return (_, _) => free;
-    }
-
-    /// <summary>
-    /// <see cref="FreeToRedraw"/> of one generator; null when it prints one text whatever is drawn.
-    /// </summary>
-    internal static bool? FreeGen(Gen gen, MemoryEngine.Ctx ctx)
-    {
-        if (BoundColumns.BelongsToItsRow(gen))
-        {
-            return false;
-        }
-
-        if (MemoryEngine.ListedValues(gen, ctx) is { } listed)
-        {
-            return SeveralTexts(listed) ? false : null;
-        }
-
-        return FirmnessOf(gen, ctx) == Firmness.Drawn;
-    }
-
-    private static bool? FreeInside(Gen gen, MemoryEngine.Ctx ctx) =>
-        LengthsOf(gen) is null ? FreeGen(gen, ctx) : false;
-
-    private static bool? FreeBody(Case body, MemoryEngine.Ctx ctx) =>
-        AllFree(body.Parts.Select(part =>
-            part.Gen is not null ? FreeInside(part.Gen, ctx)
-            // Which case it takes is a share.
-            : part.Mix is not null ? false
-            : part.SwitchSpec is { } sw
-                ? AllFree(Enumerable.Range(0, SwitchBranches.Count(sw))
-                    .Select(k => FreeBody(SwitchBranches.Body(sw, k), ctx)))
-                : null));
-
-    private static bool? AllFree(IEnumerable<bool?> parts)
-    {
-        bool?[] all = parts.ToArray();
-        return all.Contains(false) ? false : all.Contains(true) ? true : null;
-    }
+        body.Parts.Where(part => part.Gen is not null)
+            .Select(part => FirmnessOf(part.Gen!, ctx))
+            .Aggregate(Firmness.Fixed, Least);
 
     /// <summary>The deck a member's cell was picked by before anything in it was drawn.</summary>
-    internal sealed record PickDeck(string StreamId, double[] Weights);
+    /// <param name="Windowed">
+    /// Dealt in windows even to a member of a <c>&lt;uniq&gt;</c> (<see cref="PerRow.LayoutDeck"/>).
+    /// </param>
+    internal sealed record PickDeck(string StreamId, double[] Weights, bool Windowed = false);
 
     /// <summary>
-    /// The deck that dealt this member its case, or its length group; null for any other shape.
+    /// The deck that dealt this member its case, or its length; null for any other shape.
     /// </summary>
     internal static PickDeck? PickDeckOf(SequenceSpec spec) =>
         spec.Mix is { Cases.Count: > 0 } mix
             ? new PickDeck(spec.Name + "#switch", Deck.PercentWeights(mix.Percent, mix.Cases.Count))
             : spec.Gen is not null ? PickDeckOf(spec.Gen, spec.Name)
+            // One generator with text around it: a member has no more than one.
+            : spec.Items?.FirstOrDefault(i => i.Gen is not null && i.Field is null) is { } inside
+                ? PickDeckOf(inside.Gen!, spec.Name + "#p0")
             : spec.Branches is { Count: > 0 } branches
                 ? PickDeckOf(branches[0].Gen, spec.Name + "#if0")
                 : null;
 
-    /// <summary>The deck that dealt a number its length group; null for any other generator.</summary>
+    /// <summary>
+    /// The deck that dealt a number its length group, or a list its length; null for any other
+    /// generator.
+    /// </summary>
     internal static PickDeck? PickDeckOf(Gen gen, string streamId) =>
-        LengthsOf(gen) is { } lengths
-            ? new PickDeck(
-                streamId + "#lenpct", Deck.PercentWeights(gen.Attr("percent"), lengths.Count))
-            : null;
+        LengthsOfList(gen) is { } repeat
+            ? new PickDeck(streamId + "#replen", Repeat.LengthWeights(repeat), Windowed: true)
+            : LengthsOf(gen) is { } lengths
+                ? new PickDeck(
+                    streamId + "#lenpct", Deck.PercentWeights(gen.Attr("percent"), lengths.Count))
+                : null;
 
     /// <summary>
     /// The picks of a column built in memory over <paramref name="count"/> positions, by position.
@@ -796,15 +717,36 @@ internal static class DistinctShares
             return _ => null;
         }
 
-        Deck dealt = PerRow.LayoutDeck(ctx, count, pick.Weights, ctx.Config.Seed, pick.StreamId);
+        Deck dealt = pick.Windowed
+            ? Deck.Of(pick.Weights, Permute.Key(ctx.Config.Seed, pick.StreamId))
+            : PerRow.LayoutDeck(ctx, count, pick.Weights, ctx.Config.Seed, pick.StreamId);
         return position => dealt.CategoryAt(position);
     }
 
-    /// <summary>The generator held to the length group its row was dealt.</summary>
-    internal static Gen KeepingPick(Gen gen, int? pick) =>
-        pick is { } group && LengthsOf(gen) is { } lengths
+    /// <summary>The generator held to the length its row was dealt.</summary>
+    internal static Gen KeepingPick(Gen gen, int? pick)
+    {
+        if (pick is not { } group)
+        {
+            return gen;
+        }
+
+        if (LengthsOfList(gen) is { } repeat)
+        {
+            var attrs = gen.Attrs.Where(attr => attr.Key != "lengths")
+                .ToDictionary(attr => attr.Key, attr => attr.Value, StringComparer.Ordinal);
+            attrs["repeat"] = (repeat.Min + group).ToString(CultureInfo.InvariantCulture);
+            return new Gen(gen.Type, attrs);
+        }
+
+        return LengthsOf(gen) is { } lengths
             ? new Gen(gen.Type, NumberGen.WithLength(gen.Attrs, lengths[group]))
             : gen;
+    }
+
+    /// <summary>The lengths a list may have, when there are several; null otherwise.</summary>
+    internal static Repeat.Spec? LengthsOfList(Gen gen) =>
+        Repeat.Parse(gen.Attrs) is { } repeat && repeat.Max > repeat.Min ? repeat : null;
 
     private static IReadOnlyList<NumberGen.LengthChoice>? LengthsOf(Gen gen) =>
         Repeats(gen) || gen.Type != "number" ? null : NumberGen.WeightedLengthChoices(gen.Attrs);

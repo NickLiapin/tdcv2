@@ -152,6 +152,8 @@ export interface SequenceBuildContext {
    * other date column stays a plain array of strings.
    */
   readonly instantColumns?: ReadonlySet<string> | undefined;
+  /** Columns that must keep what each part of a cell was dealt: see `dealt-parts.ts`. */
+  readonly dealtColumns?: ReadonlySet<string> | undefined;
   /**
    * The instants a finished column kept, as a reader — `undefined` for a column
    * that keeps none. What a date offset inside a `<case>` or an `if=` branch

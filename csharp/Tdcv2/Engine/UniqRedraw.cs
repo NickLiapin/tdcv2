@@ -7,8 +7,8 @@ namespace Tdcv2.Engine;
 /// </summary>
 /// <param name="At">The text of the cell; empty for a blank.</param>
 /// <param name="Free">May this cell be drawn again?</param>
-/// <param name="Pick">
-/// The case or the length group the cell was dealt, or null; a cell drawn again stays in it.
+/// <param name="Kept">
+/// What the cell was dealt and keeps when it is drawn again: its case, a length, a word beside it.
 /// </param>
 /// <param name="Redraw">
 /// The cell drawn again, by the attempt after the place; null when the draw left it blank.
@@ -16,14 +16,14 @@ namespace Tdcv2.Engine;
 internal sealed record UniqCells(
     Func<int, int, string> At,
     Func<int, int, bool> Free,
-    Func<int, int, int?> Pick,
+    Func<int, int, string> Kept,
     Func<int, int, int, DrawnCell?> Redraw);
 
 /// <summary>Making records unique by drawing cells again.</summary>
 /// <remarks>
 /// <para>
 /// A list holds shares, so a <c>uniq</c> may only move its values between rows. A number, a date or a
-/// pattern holds none: any other draw is as good (<see cref="DistinctShares.FreeToRedraw"/>). Moved
+/// pattern holds none: any other draw is as good (<see cref="Firmness.Drawn"/>). Moved
 /// like the rest, such a column made whole groups impossible: 60 rows of <c>1..40</c> beside three
 /// words have 120 records to choose from, but a number that came up four times has only three words
 /// to stand beside, and the run was refused.
@@ -213,7 +213,7 @@ internal static class UniqRedraw
 
         List<List<string>> even = columns.Select(column => column.ToList()).ToList();
         Dictionary<int, Origin?[]> dealt = DealEvenly(even, cells, blocks);
-        if (dealt.Count == 0 && again.Drawn.Count == 0)
+        if (!again.Tight && dealt.Count == 0 && again.Drawn.Count == 0)
         {
             // Not one cell is free, so this is what was arranged above.
             return new Settled(origins, settled, true, reached);
@@ -225,8 +225,8 @@ internal static class UniqRedraw
     }
 
     /// <summary>
-    /// Every free column dealt evenly over the values it can have, class by class and case by case: a
-    /// cell keeps what was drawn while its value is owed to a row, and takes a value still owed after.
+    /// Every free column dealt evenly over the values it can have, among the cells that keep the same:
+    /// a cell keeps what was drawn while its value is owed to a row, and takes a value still owed after.
     /// Says which cells took another value, and where it was drawn.
     /// </summary>
     private static Dictionary<int, Origin?[]> DealEvenly(
@@ -248,7 +248,7 @@ internal static class UniqRedraw
             List<string> texts = columns[m];
             List<List<int>> shares = Enumerable.Range(0, texts.Count)
                 .Where(k => cells.Free(m, k))
-                .GroupBy(k => (cut.Classes[m][blockAt[k]], cells.Pick(m, k)))
+                .GroupBy(k => (cut.Classes[m][blockAt[k]], cells.Kept(m, k)))
                 .Select(share => share.ToList())
                 .ToList();
             foreach (List<int> rows in shares)

@@ -1,7 +1,7 @@
 //! Making records unique by drawing cells again.
 //!
 //! A list holds shares, so a `uniq` may only move its values between rows. A number, a date or a
-//! pattern holds none: any other draw is as good (`FreeToRedraw`). Moved like the rest, such a
+//! pattern holds none: any other draw is as good (`Firmness::Drawn`). Moved like the rest, such a
 //! column made whole groups impossible: 60 rows of `1..40` beside three words have 120 records to
 //! choose from, but a number that came up four times has only three words to stand beside, and the
 //! run was refused.
@@ -23,13 +23,38 @@ use super::settled_cells::Drawn;
 use super::uniq_blocks::{record_key, UniqBlocks};
 use crate::engine::EngineResult;
 
+/// One part of what a cell keeps when it is drawn again.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum KeptPart {
+    Text(String),
+    Pick(Option<usize>),
+}
+
+/// What a cell keeps when it is drawn again: cells alike in it have the same choice.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Kept {
+    pub cases: Vec<Option<usize>>,
+    pub parts: Vec<KeptPart>,
+}
+
+impl Kept {
+    /// For a cell that keeps the case, or the length, its row was dealt.
+    pub fn pick(pick: Option<usize>) -> Self {
+        Self {
+            cases: vec![pick],
+            parts: Vec::new(),
+        }
+    }
+}
+
 /// The cells of a group or of a record, by member and by place among its rows.
 pub trait UniqCells {
     fn at(&self, member: usize, k: usize) -> EngineResult<String>;
     /// May this cell be drawn again?
     fn free(&self, member: usize, k: usize) -> EngineResult<bool>;
-    /// The case or the length group the cell was dealt; a cell drawn again stays in it.
-    fn pick(&self, member: usize, k: usize) -> EngineResult<Option<usize>>;
+    /// What the cell was dealt and keeps when it is drawn again: its case, a length, a word beside
+    /// it.
+    fn kept(&self, member: usize, k: usize) -> EngineResult<Kept>;
     /// The cell drawn again; `None` when the draw left it blank.
     fn redraw(&self, member: usize, k: usize, attempt: usize) -> EngineResult<Option<Drawn>>;
 }
@@ -215,7 +240,7 @@ pub fn settle_records<B: Borrow<UniqBlocks>>(
         }
     }
     let even = deal_evenly(columns, cells, blocks)?;
-    if even.drawn.is_empty() && settled.drawn.is_empty() {
+    if !redraws.tight && even.drawn.is_empty() && settled.drawn.is_empty() {
         // Not one cell is free, so this is what was arranged above.
         settled.distinct = reached;
         return Ok(settled);
@@ -234,8 +259,9 @@ struct Dealt {
     columns: Vec<Vec<String>>,
 }
 
-/// Every free column dealt evenly over the values it can have, class by class and case by case: a
-/// cell keeps what was drawn while its value is owed to a row, and takes a value still owed after.
+/// Every free column dealt evenly over the values it can have, among the cells that keep the same:
+/// a cell keeps what was drawn while its value is owed to a row, and takes a value still owed
+/// after.
 fn deal_evenly(
     columns: &[Vec<String>],
     cells: &dyn UniqCells,
@@ -253,12 +279,12 @@ fn deal_evenly(
     }
     for (m, column) in out.columns.iter_mut().enumerate() {
         let mut groups: Vec<Vec<usize>> = Vec::new();
-        let mut group_of: HashMap<(usize, Option<usize>), usize> = HashMap::new();
+        let mut group_of: HashMap<(usize, Kept), usize> = HashMap::new();
         for (k, &block) in block_at.iter().enumerate() {
             if !cells.free(m, k)? {
                 continue;
             }
-            let name = (blocks.classes[m][block], cells.pick(m, k)?);
+            let name = (blocks.classes[m][block], cells.kept(m, k)?);
             let group = *group_of.entry(name).or_insert_with(|| {
                 groups.push(Vec::new());
                 groups.len() - 1

@@ -193,7 +193,8 @@ them twice.
 A member that holds no share, such as a number, a date, or a pattern, is **drawn again** until it
 differs. Beside a list, it is the one that gives way. A member that can print one value only, such as a
 [`<switch>`](../constructs/switch.md#top) branch with plain text, keeps it, and the others make way. You
-don't have to think about the order in which you write the members.
+don't have to think about the order in which you write the members. When one `<case>` holds a list
+beside a number, only the number is drawn again.
 
 The same goes for a member that stands on some of the rows only:
 

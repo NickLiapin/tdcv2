@@ -121,7 +121,7 @@ public class ExactUniqFingerprintTest
     private static UniqCells EveryThird(IReadOnlyList<ExactUniq.Resolver> columns) => new(
         (m, k) => columns[m](k),
         (m, k) => m == 0 && k % 3 == 0,
-        (_, _) => null,
+        (_, _) => "",
         (_, k, attempt) => new DrawnCell("n" + (((k * 7) + (attempt * 13)) % 90), null, null));
 
     private static (List<string> Rows, ExactUniq.Arrangement Arrangement) Repaired(

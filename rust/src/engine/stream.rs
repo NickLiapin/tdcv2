@@ -31,10 +31,11 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use super::distinct_shares::{self, FreeToRedraw, JointDecks, Stands};
+use super::dealt_parts::{parts_of_cell, tells_parts, KnownFirmness};
+use super::distinct_shares::{self, JointDecks, Stands};
 use super::drawn_values::{drawn_gen, drawn_name, GroupsToSettle};
 use super::dynamic_template::ByAddress;
-use super::group_members::{has_flag, uniq_tag, unless_blank};
+use super::group_members::{has_flag, uniq_tag, unless_blank, Stance};
 use super::memory::{self, Env};
 use super::pack_generator;
 use super::redraw::Cell;
@@ -71,9 +72,11 @@ use crate::parser::ast::Element;
 use crate::parser::config_builder::DEFAULT_INJECT;
 use crate::pattern::PatternGen;
 use crate::prng::seekable;
+use crate::sequence::cell_notes::DealtPart;
 use crate::sequence::composed::{composes_own_value, named_fields, uniq_fields, uniq_needs_column};
 use crate::sequence::distinct_repair::{
-    cell_gens, redraw_until_fresh_at, repeats_on_row, settle_row, Firmness, MissingText, RowCell,
+    cell_gens, redraw_until_fresh_at, repeats_on_row, settle_row, Firmness, Keep, MissingText,
+    RowCell,
 };
 use crate::sequence::instants;
 use crate::sequence::list_items::{items_of_cell, list_separator, sole_item, sole_part, Separator};
@@ -81,7 +84,7 @@ use crate::sequence::pool::{self, PoolTable};
 use crate::sequence::row_link_scope;
 use crate::sequence::settled_cells::{source_rows, Drawn};
 use crate::sequence::uniq_blocks::{Filled, GroupTies, RowKey, RowReader};
-use crate::sequence::uniq_redraw::{redrawn_cell_at, UniqCells};
+use crate::sequence::uniq_redraw::{redrawn_cell_at, Kept, UniqCells};
 use crate::stats::timeseries;
 
 // ── the pieces a column is made of ───────────────────────────────────────────
@@ -612,11 +615,12 @@ struct GroupMember {
     missed: MissingText,
     /// How firmly its cell stands when another member holds its text.
     stands: Stands,
-    /// May a `<uniq>` draw its cell again?
-    free: FreeToRedraw,
+    /// Does its cell have parts to tell apart?
+    in_parts: bool,
+    known: KnownFirmness,
     /// A named field is a sequence of its one generator here, so both kinds of group redraw a
     /// member through the same code — the in-memory engine's own.
-    spec: SequenceSpec,
+    spec: std::rc::Rc<SequenceSpec>,
 }
 
 /// One member's cell in a settled row.
@@ -668,6 +672,32 @@ struct UniqGroup {
 struct UniqRows<'a, 'e> {
     engine: &'a StreamEngine<'e>,
     members: &'a [GroupMember],
+    /// The last cell each member was asked for: a cell is drawn again many times.
+    last: RefCell<Vec<Option<LastCell<'a>>>>,
+}
+
+type LastCell<'a> = (usize, std::rc::Rc<Stance<'a>>);
+
+impl<'a, 'e> UniqRows<'a, 'e> {
+    fn of(engine: &'a StreamEngine<'e>, members: &'a [GroupMember]) -> Self {
+        Self {
+            engine,
+            members,
+            last: RefCell::new(members.iter().map(|_| None).collect()),
+        }
+    }
+
+    fn on_row(&self, m: usize, row: usize) -> EngineResult<std::rc::Rc<Stance<'a>>> {
+        if let Some((held, stance)) = &self.last.borrow()[m] {
+            if *held == row {
+                return Ok(stance.clone());
+            }
+        }
+        let stance = self.engine.stance_of(&self.members[m], row as i32)?;
+        let stance = std::rc::Rc::new(stance);
+        self.last.borrow_mut()[m] = Some((row, stance.clone()));
+        Ok(stance)
+    }
 }
 
 impl UniqCells for UniqRows<'_, '_> {
@@ -685,23 +715,18 @@ impl UniqCells for UniqRows<'_, '_> {
         {
             return Ok(false);
         }
-        let pick = self.pick(m, row)?;
-        let engine = self.engine;
-        let subject = |on: &str| engine.made(engine.value_at(on, row as i32));
-        let free = member.free.at(pick, |on| subject(on).unwrap_or_default());
-        engine.settled(Ok(free))
+        Ok(self.on_row(m, row)?.firmness == Firmness::Drawn)
     }
 
-    fn pick(&self, m: usize, row: usize) -> EngineResult<Option<usize>> {
-        let member = &self.members[m];
-        self.engine.pick_at(&member.spec, &member.base, row as i32)
+    fn kept(&self, m: usize, row: usize) -> EngineResult<Kept> {
+        Ok(self.on_row(m, row)?.kept())
     }
 
     fn redraw(&self, m: usize, row: usize, attempt: usize) -> EngineResult<Option<Drawn>> {
-        let (member, pick) = (&self.members[m], self.pick(m, row)?);
+        let (member, stance, tag) = (&self.members[m], self.on_row(m, row)?, uniq_tag(attempt));
         let drawn = self
             .engine
-            .redraw(member, &uniq_tag(attempt), pick, row as i32)?;
+            .redraw(member, &stance, &tag, Keep::Dealt, row as i32)?;
         Ok(unless_blank(drawn, &member.missed))
     }
 }
@@ -2620,10 +2645,7 @@ impl StreamEngine<'_> {
                 each: each.as_deref(),
             };
             let cut = carrier.is_some() || key.is_some();
-            let rows = UniqRows {
-                engine,
-                members: &cells,
-            };
+            let rows = UniqRows::of(engine, &cells);
             exact_uniq::repair(
                 &sources,
                 self.count,
@@ -2728,10 +2750,7 @@ impl StreamEngine<'_> {
         if !group.redrawn.contains_key(&row) {
             return Ok(None);
         }
-        let cells = UniqRows {
-            engine: self,
-            members: &group.members,
-        };
+        let cells = UniqRows::of(self, &group.members);
         self.within(Scope::Fellows(group.drawn.clone()), || {
             redrawn_cell_at(&cells, at, &group.redrawn, row)
         })
@@ -2832,16 +2851,17 @@ impl StreamEngine<'_> {
                 Ok(GroupMember {
                     base: Box::new(self.columns[&column].clone()),
                     missed: MissingText::of([&gen])?,
-                    stands: Stands::always(distinct_shares::firmness_of_gen(&gen, &self.env)?),
-                    free: FreeToRedraw::never(),
+                    stands: Stands::Always(distinct_shares::firmness_of_gen(&gen, &self.env)?),
+                    in_parts: false,
+                    known: KnownFirmness::default(),
                     name: name.clone(),
-                    spec: SequenceSpec {
+                    spec: std::rc::Rc::new(SequenceSpec {
                         name: column.clone(),
                         parent: None,
                         source: Source::Gen(gen),
                         distinct_groups: Vec::new(),
                         uniq: false,
-                    },
+                    }),
                     column,
                 })
             })
@@ -2902,8 +2922,9 @@ impl StreamEngine<'_> {
                 base: Box::new(base.clone()),
                 missed: MissingText::of(cell_gens(spec))?,
                 stands: Stands::of(spec, read.contains(&spec.name), &self.env)?,
-                free: FreeToRedraw::of(spec, read.contains(&spec.name), &self.env)?,
-                spec: spec.clone(),
+                in_parts: tells_parts(spec)?,
+                known: KnownFirmness::default(),
+                spec: std::rc::Rc::new(spec.clone()),
             });
         }
         Ok(members)
@@ -4471,25 +4492,23 @@ impl StreamEngine<'_> {
             if !repeats_on_row(&texts) {
                 continue;
             }
-            let mut picks = Vec::with_capacity(held.len());
+            let mut stances = Vec::with_capacity(held.len());
             let mut asked = Vec::with_capacity(held.len());
             for (&at, text) in held.iter().zip(texts) {
                 let member = &members[at];
-                // A row its parent filtered out has nothing to settle.
-                let pick = match text {
-                    Some(_) => self.pick_at(&member.spec, &member.base, row)?,
-                    None => None,
-                };
+                let stance = self.stance_of(member, row)?;
                 asked.push(RowCell {
+                    // A row its parent filtered out has nothing to settle.
                     value: text.unwrap_or_default(),
-                    firmness: self.firmness_at(member, pick, row)?,
+                    firmness: stance.firmness,
                     missed: &member.missed,
+                    keeps: stance.keeps,
                 });
-                picks.push(pick);
+                stances.push(stance);
             }
-            let redraw = |m: usize, attempt: usize, keep: bool| {
+            let redraw = |m: usize, attempt: usize, keep: Keep| {
                 let tag = format!("{}{attempt}", group.tag);
-                self.redraw(&members[held[m]], &tag, picks[m].filter(|_| keep), row)
+                self.redraw(&members[held[m]], &stances[m], &tag, keep, row)
             };
             let refuse = |m: usize, attempts: usize| {
                 EngineError::Invalid(format!(
@@ -4508,15 +4527,116 @@ impl StreamEngine<'_> {
         Ok(cells)
     }
 
-    /// How firmly a member's cell stands on this row, `pick` being what a deck chose for it.
-    fn firmness_at(
-        &self,
-        member: &GroupMember,
-        pick: Option<usize>,
-        row: i32,
-    ) -> EngineResult<Firmness> {
+    /// How a member's cell stands on this row, and what it was dealt.
+    fn stance_of<'m>(&self, member: &'m GroupMember, row: i32) -> EngineResult<Stance<'m>> {
+        let spec: &SequenceSpec = &member.spec;
         let subject = |on: &str| self.made(self.value_at(on, row)).unwrap_or_default();
-        self.settled(Ok(member.stands.at(pick, subject)))
+        let dealt = match member.in_parts {
+            true => self.parts_dealt(spec, &member.base, row)?,
+            false => None,
+        };
+        let cell = match dealt {
+            Some(dealt) => {
+                let cell = parts_of_cell(spec, dealt, &subject, &member.known, &self.env);
+                Some(self.settled(cell)?)
+            }
+            None => None,
+        };
+        // Which branch of a `<switch>` a row takes, its subject says and no deck does.
+        let pick = match spec.is_switch() {
+            true => None,
+            false => self.pick_at(&member.base, row)?,
+        };
+        self.settled(Ok(Stance::of(spec, &member.stands, pick, cell, subject)))
+    }
+
+    /// What each part of a cell was dealt; `None` on a row that has no cell.
+    fn parts_dealt(
+        &self,
+        spec: &SequenceSpec,
+        column: &Column,
+        row: i32,
+    ) -> EngineResult<Option<Vec<DealtPart>>> {
+        let mut dealt = Vec::new();
+        let taken = match &spec.source {
+            Source::Mix(mix) => self.dealt_by_mix(mix, column, row, &mut dealt)?,
+            Source::Switch(sw) => self.dealt_by_switch(sw, column, row, &mut dealt)?,
+            _ => false,
+        };
+        Ok(taken.then_some(dealt))
+    }
+
+    /// Whether the row takes a case at all; what that was dealt goes to `dealt`.
+    fn dealt_by_mix(
+        &self,
+        mix: &Mix,
+        column: &Column,
+        row: i32,
+        dealt: &mut Vec<DealtPart>,
+    ) -> EngineResult<bool> {
+        let Some((case, parts)) = self.body_at(column, row)? else {
+            return Ok(false);
+        };
+        dealt.push(DealtPart {
+            pick: Some(case),
+            text: String::new(),
+        });
+        self.dealt_in_body(&mix.cases[case], parts, row, dealt)?;
+        Ok(true)
+    }
+
+    fn dealt_by_switch(
+        &self,
+        sw: &Switch,
+        column: &Column,
+        row: i32,
+        dealt: &mut Vec<DealtPart>,
+    ) -> EngineResult<bool> {
+        let Some((branch, parts)) = self.body_at(column, row)? else {
+            return Ok(false);
+        };
+        if let Some((_, body)) = bodies(sw).nth(branch) {
+            self.dealt_in_body(body, parts, row, dealt)?;
+        }
+        Ok(true)
+    }
+
+    fn dealt_in_body(
+        &self,
+        body: &Case,
+        columns: &[Column],
+        row: i32,
+        dealt: &mut Vec<DealtPart>,
+    ) -> EngineResult<()> {
+        for (part, column) in body.parts.iter().zip(columns) {
+            match part {
+                CasePart::Text(_) => {}
+                CasePart::Gen(_) => dealt.push(DealtPart {
+                    pick: self.pick_at(column, row)?,
+                    text: self.value_of(column, row)?.unwrap_or_default(),
+                }),
+                CasePart::Mix(mix) => {
+                    self.dealt_by_mix(mix, column, row, dealt)?;
+                }
+                CasePart::Switch(sw) => {
+                    self.dealt_by_switch(sw, column, row, dealt)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The case, or the branch, this row takes, with the columns of its body.
+    fn body_at<'c>(
+        &self,
+        column: &'c Column,
+        row: i32,
+    ) -> EngineResult<Option<(usize, &'c [Column])>> {
+        let Column::Cases { rows, cases } = column else {
+            return Ok(None);
+        };
+        let part = self.part_at(rows, row)?;
+        Ok(part.map(|k| (k, cases[k].as_slice())))
     }
 
     /// A member's cell drawn again, on the stream `tag` names, which is the one the in-memory
@@ -4524,8 +4644,9 @@ impl StreamEngine<'_> {
     fn redraw(
         &self,
         member: &GroupMember,
+        stance: &Stance,
         tag: &str,
-        pick: Option<usize>,
+        keep: Keep,
         row: i32,
     ) -> EngineResult<Drawn> {
         let cell = Cell {
@@ -4535,30 +4656,51 @@ impl StreamEngine<'_> {
             env: &self.env,
             siblings: self,
         };
-        self.settled(cell.of_sequence(&member.spec, self, pick))
+        self.settled(stance.redraw(&member.spec, &cell, self, keep))
     }
 
     /// What a deck chose for a row before the value was drawn: the case of a `<mix>`, the length
-    /// group of a number.
-    fn pick_at(
-        &self,
-        spec: &SequenceSpec,
-        column: &Column,
-        row: i32,
-    ) -> EngineResult<Option<usize>> {
+    /// group of a number, the length of a list.
+    fn pick_at(&self, column: &Column, row: i32) -> EngineResult<Option<usize>> {
+        let length_of = |domain: &Domain, deal: &repeat::Deal| {
+            let keep = domain.keep_at(row, deal, &LiveRows { engine: self })?;
+            Ok(keep.and_then(|keep| deal.pick(keep)))
+        };
         match column {
-            Column::Cases { rows, .. } if spec.is_mix() => self.part_at(rows, row),
+            Column::Cases { rows, .. } => self.part_at(rows, row),
             // A group takes one generator per member (TDC129), so there is one branch.
             Column::Branches { branches, .. } => match branches.first() {
-                Some(branch) => self.pick_at(spec, branch, row),
+                Some(branch) => self.pick_at(branch, row),
                 None => Ok(None),
             },
+            // One generator with text around it.
+            Column::Composed { parts, .. } => {
+                let mut own = parts.iter().filter_map(|part| match part {
+                    Part::Column(column) => Some(column),
+                    Part::Text(_) => None,
+                });
+                match own.next() {
+                    Some(column) => self.pick_at(column, row),
+                    None => Ok(None),
+                }
+            }
             Column::LengthGroups { domain, deck, .. } => match self.pop_index_at(domain, row)? {
                 Some(r) => deck.card(r as u64, &LiveRows { engine: self }).map(Some),
                 None => Ok(None),
             },
+            Column::Quota(quota) => match &quota.deal {
+                Some(deal) => length_of(&quota.domain, deal),
+                None => Ok(None),
+            },
+            Column::Repeated { domain, deal, .. } | Column::RepeatedBody { domain, deal, .. } => {
+                length_of(domain, deal)
+            }
+            Column::ByAddress(by) => match self.address_at(by, row)? {
+                Some(built) => self.pick_at(&built.column, row),
+                None => Ok(None),
+            },
             // Settled by another group already.
-            Column::Distinct { group, at } => self.pick_at(spec, &group.members[*at].base, row),
+            Column::Distinct { group, at } => self.pick_at(&group.members[*at].base, row),
             _ => Ok(None),
         }
     }

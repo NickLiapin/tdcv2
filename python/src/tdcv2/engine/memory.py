@@ -49,7 +49,7 @@ from ..prng.seekable import open_unit
 from ..sequence import assertions, list_items, row_link_scope, settled_cells, uniq_simple
 from ..sequence import instants as instants_mod
 from ..sequence import pool as pool_mod
-from ..sequence.cell_notes import CellNotes, move_note, notes_like, notes_of
+from ..sequence.cell_notes import CellNotes, DealtPart, move_note, notes_like, notes_of
 from ..sequence.composed import (
     composes_own_value,
     field_gens,
@@ -74,6 +74,7 @@ from ..stats import dist_params, timeseries
 from ..stats import distribution as dist
 from . import (
     branch_derived,
+    dealt_parts,
     deck_columns,
     distinct_shares,
     dynamic_template,
@@ -213,6 +214,9 @@ class _Run:
     lengths: repeat_gen.Lengths | None = None
     #: The decks a ``<distinct>`` deals together, by stream (``distinct_shares.py``).
     joint_decks: Mapping[str, deck.Deck] = field(default_factory=dict)
+    #: What the parts of a cell were dealt, by column and row, for the columns that must keep it
+    #: (``dealt_parts.py``): each has its place here before it is built.
+    dealt_parts: dict[str, dict[int, list[DealtPart]]] = field(default_factory=dict)
 
 
 def render(config: Config, packs: DataPacks, now_millis: int, base_dir: Path | None = None) -> str:
@@ -862,6 +866,15 @@ def _build_columns(
             most_rows,
         )
 
+    grouped = {
+        name for group in [*config.env_distinct_groups, *config.env_uniq_groups] for name in group
+    }
+    run.dealt_parts = {
+        spec.name: {}
+        for spec in config.sequences
+        if spec.name in grouped and dealt_parts.tells_parts(spec)
+    }
+
     # Pools first, and off a DERIVED seed. A pool must be invisible to every column it does not
     # feed: adding one to a config leaves the ids, the ages and the names exactly where they
     # were, so an old snapshot still matches.
@@ -1209,9 +1222,16 @@ def _mix_column(
     # verbatim so a <mix> keeps the values of the <switch> it replaced. Both must spell it the
     # same way.
     mix_run = per_row.with_rows(run, f"{spec.name}#switch", rows)
-    notes = notes_of(applicable, lists=list_items.mix_holds_list(spec.mix), dates=dates.wanted)
-    produced = [] if applicable == 0 else _mix_values(spec.mix, applicable, mix_run, flags, notes)
     name = spec.name or ""
+    notes = notes_of(
+        applicable,
+        lists=list_items.mix_holds_list(spec.mix),
+        dates=dates.wanted,
+        parts=name in run.dealt_parts,
+    )
+    produced = [] if applicable == 0 else _mix_values(spec.mix, applicable, mix_run, flags, notes)
+    if notes is not None and notes.dealt is not None:
+        run.dealt_parts[name].update(zip(rows, notes.dealt, strict=True))
     columns[name] = _spread(rows, produced, count)
     if notes is not None and notes.separators is not None:
         _list_by_row(name, _spread(rows, notes.separators, count), columns, lists)
@@ -1717,6 +1737,8 @@ def _mix_values(
         values = _case_values(case, len(positions), case_run, of_case)
         for local, position in enumerate(positions):
             out[position] = values[local]
+            if notes is not None and notes.dealt is not None:
+                notes.dealt[position].append(DealtPart(c, ""))
             move_note(of_case, local, notes, position)
     return out
 
@@ -1751,7 +1773,7 @@ def _case_values(case, count: int, run: _Run, notes: CellNotes | None = None) ->
     out = [""] * count
     for p, part in enumerate(case.parts):
         part_run = run if run.stream_id is None else replace(run, stream_id=f"{run.stream_id}#p{p}")
-        of_part = notes if list_items.is_sole_part(case, part) else None
+        of_part = None if notes is None else notes.of_part(list_items.is_sole_part(case, part))
         if part.text is not None:
             values = _case_data_values(part.text, count, run)
         elif part.gen is not None:
@@ -1759,12 +1781,23 @@ def _case_values(case, count: int, run: _Run, notes: CellNotes | None = None) ->
             values = _column_values(part.gen, count, part_run, None, made)
             if of_part is not None:
                 of_part.made(part.gen, made)
+                _note_dealt(of_part, part.gen, values, part_run)
         elif part.mix is not None:
             values = _mix_values(part.mix, count, part_run, None, of_part)
         else:
             values = _nested_switch_values(part.switch, count, part_run, of_part)
         out = [out[i] + values[i] for i in range(count)]
     return out
+
+
+def _note_dealt(notes: CellNotes, gen: Gen, values: list[str], run: _Run) -> None:
+    """Note what a ``<gen>`` of a case was dealt in each of its cells."""
+    if notes.dealt is None:
+        return
+    pick = distinct_shares.pick_deck_of_gen(gen, run.stream_id or "")
+    pick_at = distinct_shares.picks_of(pick, len(values), run)
+    for i, text in enumerate(values):
+        notes.dealt[i].append(DealtPart(pick_at(i), text))
 
 
 def case_data_reader(text: str, run: _Run) -> Callable[[int], str] | None:
@@ -1844,13 +1877,21 @@ def _switch_column(
     name = spec.name or ""
     subject = columns.get(sw.on)
     out: list[str | None] = [None] * count
-    notes = notes_of(count, lists=list_items.switch_holds_list(sw), dates=dates.wanted)
+    kept = run.dealt_parts.get(name)
+    notes = notes_of(
+        count,
+        lists=list_items.switch_holds_list(sw),
+        dates=dates.wanted,
+        parts=kept is not None,
+    )
     for own, built, of_branch in _branch_values(
         sw, name, rows, lambda row: None if subject is None else subject[row], run, notes
     ):
         for local, row in enumerate(own):
             out[row] = built[local]
             move_note(of_branch, local, notes, row)
+            if kept is not None and of_branch is not None and of_branch.dealt is not None:
+                kept[row] = of_branch.dealt[local]
     columns[name] = out
     _put_notes(name, notes, columns, lists, dates)
 
@@ -1998,7 +2039,11 @@ def _drawing(run: _Run) -> group_members.Drawing:
         draw = seekable.generator(run.config.seed, stream, row)
         return per_row.redraw(run, row, stream, draw)
 
-    return group_members.Drawing(run, one_row)
+    def dealt_of(name: str) -> dealt_parts.DealtAt | None:
+        dealt = run.dealt_parts.get(name)
+        return None if dealt is None else dealt.get
+
+    return group_members.Drawing(run, one_row, dealt_of)
 
 
 def _enforce_distinct(
@@ -2044,6 +2089,7 @@ def _enforce_distinct(
                 produced[member.name][i],
                 member.firmness,
                 member.missed,
+                member.keeps_at(i),
                 lambda attempt, keep: member.redraw(i, f"d{attempt}", keep),
                 refuse,
             )
@@ -2223,6 +2269,7 @@ def _enforce_env_distinct(
             value,
             member.firmness_at(i),
             member.missed,
+            member.keeps_at(i),
             lambda attempt, keep: member.redraw(i, f"ed{attempt}", keep),
             refuse,
         )
@@ -2491,8 +2538,8 @@ def one_value(
 def one_scalar(spec: SequenceSpec, run: _Run, pick: int | None = None) -> settled_cells.Drawn:
     """One fresh value for a member of a ``<distinct>`` group, whatever its shape, and what is
     known of it beside the text. One function for both kinds of engine: the streaming one calls it
-    with the same stream and the same row. ``pick`` is the case, or the length group, the row was
-    dealt, when the redraw is to stay with it.
+    with the same stream and the same row. ``pick`` is the case, or the length, the row was dealt,
+    when the redraw is to stay with it.
 
     A switch needs the ROW, which the other shapes do not: its branch is chosen by the subject
     column's value on that row, so a redraw has to land in the branch the original did — a
@@ -2517,11 +2564,12 @@ def one_scalar(spec: SequenceSpec, run: _Run, pick: int | None = None) -> settle
     items = spec.items or []
     sole = list_items.sole_item(items)
     if sole is not None:
-        return _one_drawn(sole, run)
+        return _one_drawn(distinct_shares.keeping_pick(sole, pick), run)
     text = ""
     for item in items:
         if item.field is None and item.constant_name is None:
-            text += one_value(item.gen, run) if item.gen is not None else item.text or ""
+            gen = None if item.gen is None else distinct_shares.keeping_pick(item.gen, pick)
+            text += item.text or "" if gen is None else one_value(gen, run)
     return settled_cells.Drawn(text)
 
 

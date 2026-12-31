@@ -10,20 +10,22 @@ namespace Tdcv2.Tests;
 public class SettleRowTest
 {
     private static RowCell Cell(string value, Firmness firmness, params string[] next) =>
-        Cell(value, firmness, next, next);
+        Cell(value, firmness, Keep.Nothing, next, next);
 
     /// <summary>
     /// A cell that prints <c>next[attempt - 1]</c> when it is drawn again, and the last of them from
-    /// then on; <paramref name="free"/> is what it prints once it may leave its case.
+    /// then on; <paramref name="free"/> is what it prints once it keeps nothing.
     /// </summary>
-    private static RowCell Cell(string value, Firmness firmness, string[] next, string[] free) =>
+    private static RowCell Cell(
+        string value, Firmness firmness, Keep keeps, string[] next, string[] free) =>
         new(
             value,
             firmness,
             text => text == "missing",
+            keeps,
             (attempt, keep) =>
             {
-                string[] from = keep ? next : free;
+                string[] from = keep == Keep.Nothing ? free : next;
                 return new DrawnCell(
                     from.Length == 0 ? value : from[Math.Min(attempt, from.Length) - 1], null, null);
             },
@@ -71,7 +73,27 @@ public class SettleRowTest
             new[] { "a", "d" },
             Settled(
                 Cell("a", Firmness.Fixed, "a"),
-                Cell("a", Firmness.Drawn, new[] { "a" }, new[] { "d" })));
+                Cell("a", Firmness.Drawn, Keep.Pick, new[] { "a" }, new[] { "d" })));
+
+    [Fact]
+    public void Keeps_less_a_step_at_a_time_and_does_not_wait_long_for_a_text_that_never_comes()
+    {
+        var asked = new List<Keep>();
+        var stuck = new RowCell(
+            "a",
+            Firmness.Drawn,
+            text => text == "missing",
+            Keep.Dealt,
+            (_, keep) =>
+            {
+                asked.Add(keep);
+                return new DrawnCell(keep == Keep.Nothing ? "d" : "a", null, null);
+            },
+            attempts => new InvalidOperationException($"a after {attempts}"));
+        Assert.Equal(new[] { "a", "d" }, Settled(Cell("a", Firmness.Fixed, "a"), stuck));
+        Assert.Equal(new[] { Keep.Dealt, Keep.Pick, Keep.Nothing }, asked.Distinct());
+        Assert.True(asked.Count < 200);
+    }
 
     [Fact]
     public void Does_not_move_a_fixed_cell_for_one_that_can_be_moved()

@@ -16,24 +16,45 @@ internal enum Firmness
     /// <summary>It is a card of a deck, and its share would move.</summary>
     Dealt,
 
-    /// <summary>It holds no share, and any other draw is as good.</summary>
+    /// <summary>
+    /// One of many plain values, each as frequent as the next: a redraw moves two counts by one.
+    /// </summary>
+    Even,
+
+    /// <summary>
+    /// It holds no share, and any other draw is as good: the one kind of cell a <c>&lt;uniq&gt;</c>
+    /// draws again.
+    /// </summary>
     Drawn,
+}
+
+/// <summary>What a cell drawn again keeps of what its row was dealt.</summary>
+internal enum Keep
+{
+    Nothing,
+
+    /// <summary>The case its mix dealt the row, or the length, of a number or of a list.</summary>
+    Pick,
+
+    /// <summary>Every part of it but the loosest (<see cref="DealtParts"/>).</summary>
+    Dealt,
 }
 
 /// <summary>One member's cell on one row of a <c>&lt;distinct&gt;</c>.</summary>
 /// <param name="Value">What the row holds; empty for a blank.</param>
 /// <param name="Firmness">How firmly it stands.</param>
 /// <param name="Missed">Is this the text of <c>missing=</c>?</param>
+/// <param name="Keeps">The most a redraw of it can keep and still print another text.</param>
 /// <param name="Redraw">
-/// Draws the cell again. The attempt, 1 and up, names the stream it draws on; true holds the cell to
-/// the case its mix dealt the row, or to its length group, so that the redraw moves no share.
+/// Draws the cell again and keeps that much. The attempt, 1 and up, names the stream it draws on.
 /// </param>
 /// <param name="Refuse">The refusal after so many attempts.</param>
 internal sealed record RowCell(
     string Value,
     Firmness Firmness,
     Func<string, bool> Missed,
-    Func<int, bool, DrawnCell> Redraw,
+    Keep Keeps,
+    Func<int, Keep, DrawnCell> Redraw,
     Func<int, Exception> Refuse);
 
 /// <summary>
@@ -63,6 +84,15 @@ internal static class DistinctRepair
 
     /// <summary>Redraws a drawn cell is given before the others are asked to make room for it.</summary>
     private const int FirstTries = 100;
+
+    /// <summary>
+    /// Redraws for each text seen that bring no other one, before a cell that can keep less gives up.
+    /// </summary>
+    /// <remarks>
+    /// Two words and no third are plain after a hundred; a thousand on every such row would take
+    /// minutes.
+    /// </remarks>
+    private const int Patience = 50;
 
     /// <summary>Redraws of any kind.</summary>
     /// <remarks>
@@ -134,16 +164,17 @@ internal static class DistinctRepair
     /// The firmest cell is settled first and the others make way, in the order they are declared. A
     /// cell that finds nothing else to be — one value in its source, a case of plain text — is then
     /// settled before all the others that can move, and they make way for it. Only when that has been
-    /// tried too may a redraw leave its case, and only then is the row refused.
+    /// tried too may a redraw keep less of what the row was dealt, a step at a time, and only when it
+    /// keeps nothing is the row refused.
     /// </remarks>
     internal static DrawnCell?[] SettleRow(IReadOnlyList<RowCell> cells)
     {
         List<int> order = Enumerable.Range(0, cells.Count).OrderBy(m => cells[m].Firmness).ToList();
         var first = new HashSet<int>();
-        var free = new HashSet<int>();
+        Keep[] keeps = cells.Select(cell => cell.Keeps).ToArray();
         while (true)
         {
-            (DrawnCell?[] drawn, int stuck, int tries) = SettleInOrder(cells, order, first, free);
+            (DrawnCell?[] drawn, int stuck, int tries) = SettleInOrder(cells, order, first, keeps);
             if (stuck < 0)
             {
                 return drawn;
@@ -158,7 +189,11 @@ internal static class DistinctRepair
                     : order.TakeWhile(m => cells[m].Firmness == Firmness.Fixed).Count();
                 order.Insert(ahead, stuck);
             }
-            else if (cell.Firmness != Firmness.Drawn || !free.Add(stuck))
+            else if (keeps[stuck] > Keep.Nothing)
+            {
+                keeps[stuck]--;
+            }
+            else
             {
                 throw cell.Refuse(tries);
             }
@@ -169,7 +204,7 @@ internal static class DistinctRepair
     /// One pass over a row: what was drawn, and the cell that found nothing in so many redraws, or −1.
     /// </summary>
     private static (DrawnCell?[] Drawn, int Stuck, int Tries) SettleInOrder(
-        IReadOnlyList<RowCell> cells, List<int> order, HashSet<int> first, HashSet<int> free)
+        IReadOnlyList<RowCell> cells, List<int> order, HashSet<int> first, Keep[] keeps)
     {
         var drawn = new DrawnCell?[cells.Count];
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -184,12 +219,13 @@ internal static class DistinctRepair
 
             if (seen.Contains(value))
             {
-                bool keep = cell.Firmness == Firmness.Drawn && !free.Contains(m);
+                Keep keep = keeps[m];
                 // A share can sit on a value one draw in a hundred gives, and a drawn cell has no
                 // such.
                 int fuse = cell.Firmness == Firmness.Dealt || first.Contains(m) ? Fuse : FirstTries;
                 (DrawnCell? fresh, int attempt) = RedrawFresh(
-                    seen.Contains, cell.Missed, fuse, n => cell.Redraw(n, keep));
+                    seen.Contains, cell.Missed, fuse, n => cell.Redraw(n, keep),
+                    keep == Keep.Nothing ? null : Patience);
                 if (fresh is not { } found)
                 {
                     return (drawn, m, attempt);
@@ -211,11 +247,15 @@ internal static class DistinctRepair
     /// <summary>
     /// The first redraw that <c>missing=</c> left alone and <paramref name="taken"/> does not know,
     /// with its attempt; none, and how many were tried, when <paramref name="fuse"/> redraws that gave
-    /// a value were all taken.
+    /// a value were all taken — or fewer, when <paramref name="patience"/> of them for each text they
+    /// gave brought no other.
     /// </summary>
     internal static (DrawnCell? Drawn, int Attempt) RedrawFresh(
-        Func<string, bool> taken, Func<string, bool> missed, int fuse, Func<int, DrawnCell> redraw)
+        Func<string, bool> taken, Func<string, bool> missed, int fuse, Func<int, DrawnCell> redraw,
+        int? patience = null)
     {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        int since = 0;
         int tried = 0;
         for (int attempt = 1; attempt <= Attempts; attempt++)
         {
@@ -234,6 +274,17 @@ internal static class DistinctRepair
             if (tried == fuse)
             {
                 return (null, fuse);
+            }
+
+            if (patience is not { } wait)
+            {
+                continue;
+            }
+
+            since = seen.Add(drawn.Value) ? 0 : since + 1;
+            if (since == wait * seen.Count)
+            {
+                return (null, attempt);
             }
         }
 

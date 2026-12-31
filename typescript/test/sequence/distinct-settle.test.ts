@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import { repeatsOnRow, type RowCell, settleRow } from '../../src/sequence/distinct-repair.js';
+import {
+  type Keep,
+  KEEP_DEALT,
+  KEEP_NOTHING,
+  KEEP_PICK,
+  repeatsOnRow,
+  type RowCell,
+  settleRow,
+} from '../../src/sequence/distinct-repair.js';
 import type { Firmness } from '../../src/sequence/distinct-shares.js';
 
 /** A cell that prints `next[attempt - 1]` when it is drawn again, and the last of them from then on. */
@@ -14,8 +22,9 @@ function cell(
     value,
     firmness,
     missed: (text) => text === 'missing',
+    keeps: free === next ? KEEP_NOTHING : KEEP_PICK,
     redraw: (attempt, keep) => {
-      const from = keep ? next : free;
+      const from = keep === KEEP_NOTHING ? free : next;
       return { value: from[Math.min(attempt, from.length) - 1] ?? value };
     },
     refuse: (attempts) => new Error(`${value} after ${String(attempts)}`),
@@ -47,6 +56,21 @@ describe('a row of a <distinct> that repeats a value', () => {
   it('leaves the case of a cell only when nothing else is left', () => {
     const one = cell('a', 0, ['a']);
     expect(settled([one, cell('a', 2, ['a'], ['d'])])).toEqual(['a', 'd']);
+  });
+
+  it('keeps less a step at a time, and does not wait long for a text that never comes', () => {
+    const asked: Keep[] = [];
+    const stuck: RowCell<{ readonly value: string }> = {
+      ...cell('a', 3, ['a']),
+      keeps: KEEP_DEALT,
+      redraw: (_attempt, keep) => {
+        asked.push(keep);
+        return { value: keep === KEEP_NOTHING ? 'd' : 'a' };
+      },
+    };
+    expect(settled([cell('a', 0, ['a']), stuck])).toEqual(['a', 'd']);
+    expect([...new Set(asked)]).toEqual([KEEP_DEALT, KEEP_PICK, KEEP_NOTHING]);
+    expect(asked.length).toBeLessThan(200);
   });
 
   it('does not move a fixed cell for one that can be moved', () => {

@@ -34,10 +34,22 @@ DISTINCT_FUSE = 1000
 #: Redraws a drawn cell is given before the others are asked to make room for it.
 _FIRST_TRIES = 100
 
+#: Redraws for each text seen that bring no other one, before a cell that can keep less gives up.
+#: Two words and no third are plain after a hundred; a thousand on every such row would take
+#: minutes.
+_PATIENCE = 50
+
 #: How firmly a cell stands where another one of its row holds the same text. ``FIXED`` belongs to
 #: its row or has nothing else to be; ``DEALT`` is a card of a deck, and its share would move;
-#: ``DRAWN`` holds no share, so it is the first to be drawn again.
-FIXED, DEALT, DRAWN = 0, 1, 2
+#: ``EVEN`` is one of many plain values, each as frequent as the next, and a redraw moves two counts
+#: by one; ``DRAWN`` holds no share, so it is the first to be drawn again, and the one kind of cell
+#: a ``<uniq>`` draws again.
+FIXED, DEALT, EVEN, DRAWN = 0, 1, 2, 3
+
+#: What a cell drawn again keeps of what its row was dealt: nothing; the case its mix dealt the row,
+#: or the length, of a number or of a list; every part of it but the loosest
+#: (``engine/dealt_parts.py``).
+KEEP_NOTHING, KEEP_PICK, KEEP_DEALT = 0, 1, 2
 
 #: Redraws of any kind. Only ``missing=`` close to 1 comes near it: an attempt it blanked says
 #: nothing about whether the source has another value, so those are not counted against the fuse.
@@ -113,9 +125,10 @@ class RowCell(Generic[T]):
     #: How firmly it stands where another cell holds its text: the highest is drawn again first.
     firmness: int
     missed: MissingText
-    #: Draws the cell again, on the stream the attempt names. ``keep`` holds it to the case its
-    #: mix dealt the row, or to the length group, so that the redraw moves no share.
-    redraw: Callable[[int, bool], T]
+    #: The most a redraw of it can keep and still print another text.
+    keeps: int
+    #: Draws the cell again, on the stream the attempt names, and keeps that much.
+    redraw: Callable[[int, int], T]
     refuse: Callable[[int], Exception]
 
 
@@ -131,14 +144,15 @@ def settle_row(cells: Sequence[RowCell[T]]) -> list[T | None]:
     The firmest cell is settled first and the others make way, in the order they are declared. A
     cell that finds nothing else to be — one value in its source, a case of plain text — is then
     settled before all the others that can move, and they make way for it. Only when that has been
-    tried too may a redraw leave its case, and only then is the row refused.
+    tried too may a redraw keep less of what the row was dealt, a step at a time, and only when it
+    keeps nothing is the row refused.
     """
     order = sorted(range(len(cells)), key=lambda m: cells[m].firmness)
     fixed = [m for m in order if cells[m].firmness == FIXED]
     first: set[int] = set()
-    free: set[int] = set()
+    keeps = [cell.keeps for cell in cells]
     while True:
-        drawn, stuck, tries = _settle_in_order(cells, order, first, free)
+        drawn, stuck, tries = _settle_in_order(cells, order, first, keeps)
         if stuck is None:
             return drawn
         if stuck not in first:
@@ -146,8 +160,8 @@ def settle_row(cells: Sequence[RowCell[T]]) -> list[T | None]:
             before = [] if cells[stuck].firmness == FIXED else fixed
             rest = [m for m in order if m != stuck and m not in before]
             order = [*before, stuck, *rest]
-        elif cells[stuck].firmness == DRAWN and stuck not in free:
-            free.add(stuck)
+        elif keeps[stuck] > KEEP_NOTHING:
+            keeps[stuck] -= 1
         else:
             raise cells[stuck].refuse(tries)
 
@@ -156,7 +170,7 @@ def _settle_in_order(
     cells: Sequence[RowCell[T]],
     order: Sequence[int],
     first: Collection[int],
-    free: Collection[int],
+    keeps: Sequence[int],
 ) -> tuple[list[T | None], int | None, int]:
     """One pass over the row: what was drawn, and the cell that found nothing in so many redraws
     when there is one."""
@@ -168,14 +182,14 @@ def _settle_in_order(
         if value == "" or cell.missed(value):
             continue
         if value in seen:
-            keep = cell.firmness == DRAWN and m not in free
             # A share can sit on a value one draw in a hundred gives, and a drawn cell has no such.
             fuse = DISTINCT_FUSE if cell.firmness == DEALT or m in first else _FIRST_TRIES
             again, tries = redraw_fresh(
                 seen.__contains__,
                 cell.missed,
                 fuse,
-                lambda attempt, cell=cell, keep=keep: cell.redraw(attempt, keep),
+                lambda attempt, cell=cell, keep=keeps[m]: cell.redraw(attempt, keep),
+                _PATIENCE if keeps[m] > KEEP_NOTHING else None,
             )
             if again is None:
                 return drawn, m, tries
@@ -191,10 +205,13 @@ def redraw_fresh(
     missed: MissingText,
     fuse: int,
     redraw: Callable[[int], T],
+    patience: int | None = None,
 ) -> tuple[T | None, int]:
     """The first redraw that ``missing=`` left alone and ``taken`` does not know, with its attempt;
-    ``None``, and how many were tried, when ``fuse`` redraws that gave a value were all taken."""
-    tried = 0
+    ``None``, and how many were tried, when ``fuse`` redraws that gave a value were all taken — or
+    fewer, when ``patience`` of them for each text they gave brought no other."""
+    tried = since = 0
+    seen: set[str] = set()
     for attempt in range(1, _ATTEMPTS + 1):
         drawn = redraw(attempt)
         if missed(drawn.value):
@@ -204,6 +221,12 @@ def redraw_fresh(
         tried += 1
         if tried == fuse:
             return None, fuse
+        if patience is None:
+            continue
+        since = since + 1 if drawn.value in seen else 0
+        seen.add(drawn.value)
+        if since == patience * len(seen):
+            return None, attempt
     return None, _ATTEMPTS
 
 

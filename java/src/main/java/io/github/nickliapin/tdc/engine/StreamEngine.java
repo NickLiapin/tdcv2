@@ -55,6 +55,7 @@ import java.util.Set;
 import java.util.function.IntFunction;
 import java.util.function.LongFunction;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 
@@ -89,8 +90,9 @@ public final class StreamEngine {
    * One generator's contribution: its column, whether a child may filter on it, its flag, the
    * elements by row when the column can hold a list (null when it cannot — see {@link ListItems}),
    * the date behind each row when the column can print one (null when it cannot — see {@link
-   * Instants}), and what a deck chose for a row before its value was drawn: the case of a mix, the
-   * length group of a number (null when no deck did).
+   * Instants}), what a deck chose for a row before its value was drawn: the case of a mix, the
+   * length group of a number, the length of a list (null when no deck did), and what each part of
+   * a row's cell was dealt ({@link DealtParts}), for a mix and a switch.
    */
   record Built(
       Column column,
@@ -99,7 +101,8 @@ public final class StreamEngine {
       Column flag,
       IntFunction<List<String>> items,
       IntFunction<Long> dates,
-      IntFunction<Integer> pickAt) {
+      IntFunction<Integer> pickAt,
+      IntFunction<List<DealtParts.Dealt>> dealtAt) {
 
     Built(Column column) {
       this(column, null, null, null);
@@ -116,17 +119,28 @@ public final class StreamEngine {
         Column flag,
         IntFunction<List<String>> items,
         IntFunction<Long> dates) {
-      this(column, parent, flagName, flag, items, dates, null);
+      this(column, parent, flagName, flag, items, dates, null, null);
     }
 
     /** The same contribution, with the date each of its rows was printed from. */
     Built datedBy(IntFunction<Long> of) {
-      return new Built(column, parent, flagName, flag, items, of, pickAt);
+      return new Built(column, parent, flagName, flag, items, of, pickAt, dealtAt);
     }
 
     /** The same contribution, with what a deck chose for each row before its value was drawn. */
     Built pickedBy(IntFunction<Integer> of) {
-      return new Built(column, parent, flagName, flag, items, dates, of);
+      return new Built(column, parent, flagName, flag, items, dates, of, dealtAt);
+    }
+
+    /** The same contribution, with what each part of a row's cell was dealt. */
+    Built dealtBy(IntFunction<List<DealtParts.Dealt>> of) {
+      return new Built(column, parent, flagName, flag, items, dates, pickAt, of);
+    }
+
+    /** What a {@code <gen>} of a case was dealt on a row. */
+    List<DealtParts.Dealt> genDealtAt(int row) {
+      Integer pick = pickAt == null ? null : pickAt.apply(row);
+      return List.of(new DealtParts.Dealt(pick, nullToEmpty(column.valueAt(row))));
     }
 
     /** The same contribution, its column cut into the elements {@code separator} joined. */
@@ -135,7 +149,7 @@ public final class StreamEngine {
       Column read = rememberLastRow(column);
       return new Built(
           read, parent, flagName, flag, row -> ListItems.ofCell(read.valueAt(row), separator),
-          null, pickAt);
+          null, pickAt, dealtAt);
     }
 
     /** The elements on a row: its list, or its single value as a list of one. */
@@ -205,6 +219,8 @@ public final class StreamEngine {
   private final Map<String, IntFunction<Long>> instants = new LinkedHashMap<>();
   /** What a deck chose for a row before its value was drawn, by column ({@link Built#pickAt}). */
   private final Map<String, IntFunction<Integer>> picks = new HashMap<>();
+  /** What each part of a row's cell was dealt, by column ({@link Built#dealtAt}). */
+  private final Map<String, IntFunction<List<DealtParts.Dealt>>> dealt = new HashMap<>();
   /** The decks dealt together, by stream ({@link DistinctShares}). */
   private Map<String, Deck> joint = Map.of();
   /** The run's own columns, each as the last pass left it. */
@@ -933,6 +949,7 @@ public final class StreamEngine {
                   nullToEmpty(value),
                   member.firmnessAt().apply(row),
                   member.missed(),
+                  member.keepsAt().apply(row),
                   (attempt, keep) -> member.redraw().at(row, "ed" + attempt, keep),
                   attempts ->
                       new IllegalStateException(
@@ -971,7 +988,36 @@ public final class StreamEngine {
         config.inject(),
         lists(),
         spec -> picks.getOrDefault(spec.name(), row -> null),
-        (spec, stream, row, pick) -> drawAgain(spec, stream, row, drawing, pick));
+        new GroupMembers.Drawing() {
+          @Override
+          public SettledCells.Drawn cell(
+              Config.SequenceSpec spec, String stream, int row, Integer pick) {
+            return drawAgain(
+                () ->
+                    MemoryEngine.oneScalar(
+                        spec, packs, config, nowMillis, baseDir, drawing.siblings(),
+                        oneRow(stream, row), pick));
+          }
+
+          @Override
+          public SettledCells.Drawn parts(
+              DealtParts.Cell cell, Predicate<Config.Gen> holds, String stream, int row) {
+            return drawAgain(
+                () ->
+                    MemoryEngine.loosestAgain(
+                        cell, holds, packs, config, nowMillis, baseDir, drawing.siblings(),
+                        oneRow(stream, row)));
+          }
+
+          @Override
+          public IntFunction<List<DealtParts.Dealt>> dealtOf(String name) {
+            return dealt.get(name);
+          }
+
+          private PerRow.Stream oneRow(String stream, int row) {
+            return PerRow.Stream.oneRow(seed, stream, row).withInstants(drawing::instantsOf);
+          }
+        });
   }
 
   /** The lists this run reads. */
@@ -983,15 +1029,12 @@ public final class StreamEngine {
    * One fresh value for a member of a group, whatever its shape: the in-memory
    * engine's own redraw, on the same stream, so the two engines repair a row alike.
    */
-  private SettledCells.Drawn drawAgain(
-      Config.SequenceSpec spec, String key, int row, StreamReads from, Integer pick) {
-    PerRow.Stream stream = PerRow.Stream.oneRow(seed, key, row).withInstants(from::instantsOf);
+  private SettledCells.Drawn drawAgain(Supplier<SettledCells.Drawn> redraw) {
     // A member may call a service from inside a branch or a case, so the session is made current
     // for the draw.
     HttpColumn.Session.Scope current = http.enter();
     try {
-      return MemoryEngine.oneScalar(
-          spec, packs, config, nowMillis, baseDir, from.siblings(), stream, pick);
+      return redraw.get();
     } finally {
       current.close();
     }
@@ -1474,6 +1517,9 @@ public final class StreamEngine {
     if (built.pickAt() != null) {
       picks.put(name, built.pickAt());
     }
+    if (built.dealtAt() != null) {
+      dealt.put(name, built.dealtAt());
+    }
   }
 
   /** A column {@code gen} alone made: a list column when that generator repeats. */
@@ -1515,6 +1561,7 @@ public final class StreamEngine {
     // The one part that makes the whole of the value, when there is just one, and its dates.
     Config.Gen sole = ListItems.soleItem(spec.items());
     IntFunction<Long> dates = null;
+    IntFunction<Integer> pickAt = null;
 
     for (Config.Item item : spec.items()) {
       if (item.constantName() != null) {
@@ -1544,6 +1591,8 @@ public final class StreamEngine {
       String partId = spec.name() + "#p" + unnamed++;
       Built built = buildGen(partId, item.gen(), domain);
       parts.add(built.column());
+      // A member of a `<distinct>` or a `<uniq>` has one unnamed generator.
+      pickAt = built.pickAt();
       if (item.gen() == sole) {
         dates = built.dates();
       }
@@ -1585,7 +1634,7 @@ public final class StreamEngine {
           }
           return text.toString();
         };
-    put(spec.name(), drawnBy(sole, own).datedBy(dates));
+    put(spec.name(), drawnBy(sole, own).datedBy(dates).pickedBy(pickAt));
   }
 
   private void buildCompound(Config.SequenceSpec spec) {
@@ -1787,7 +1836,38 @@ public final class StreamEngine {
   private Built buildGen(String streamId, Config.Gen gen, Domain domain) {
     Built built = buildCells(streamId, gen, domain);
     String separator = ListItems.separator(gen);
-    return separator == null ? built : built.cutBy(separator);
+    if (separator == null) {
+      return built;
+    }
+    Built list = built.cutBy(separator);
+    Repeat.Spec repeat = DistinctShares.lengthsOfList(gen);
+    if (repeat == null) {
+      return list;
+    }
+    Supplier<Repeat.Deal> dealAt =
+        domain.lengths() != null ? domain::lengths : once(() -> Repeat.deal(repeat, seed, streamId));
+    return list.pickedBy(
+        row -> {
+          int p = domain.popIndexAt(row);
+          return p < 0 ? null : dealAt.get().keepAt(p) - repeat.min();
+        });
+  }
+
+  /** A supplier that asks {@code from} on its first use only. */
+  private static <T> Supplier<T> once(Supplier<T> from) {
+    return new Supplier<>() {
+      private volatile T made;
+
+      @Override
+      public T get() {
+        T found = made;
+        if (found == null) {
+          found = from.get();
+          made = found;
+        }
+        return found;
+      }
+    };
   }
 
   private Built buildCells(String streamId, Config.Gen gen, Domain domain) {
@@ -2734,8 +2814,19 @@ public final class StreamEngine {
           int c = dealt.partAt(row);
           return c < 0 ? null : c;
         };
+    IntFunction<List<DealtParts.Dealt>> dealtTo =
+        row -> {
+          int c = dealt.partAt(row);
+          if (c < 0) {
+            return null;
+          }
+          List<DealtParts.Dealt> parts = new ArrayList<>();
+          parts.add(new DealtParts.Dealt(c, ""));
+          parts.addAll(resolvers.get(c).dealtAt(row));
+          return parts;
+        };
     if (flagName == null) {
-      return new Built(column, null, null, null, elements, dates, caseAt);
+      return new Built(column, null, null, null, elements, dates, caseAt, dealtTo);
     }
     // The label reads the SAME deal the value does, so the two cannot disagree on any row — that
     // is the point of a ground-truth column.
@@ -2749,7 +2840,8 @@ public final class StreamEngine {
         },
         elements,
         dates,
-        caseAt);
+        caseAt,
+        dealtTo);
   }
 
   /**
@@ -2763,6 +2855,9 @@ public final class StreamEngine {
 
     /** The date behind each row, or null when the case can never print one. */
     IntFunction<Long> dates();
+
+    /** What each part of the cell was dealt. */
+    List<DealtParts.Dealt> dealtAt(int row);
   }
 
   /**
@@ -2783,6 +2878,7 @@ public final class StreamEngine {
   private CaseResolver caseResolver(Config.Case caseSpec, String streamId, Domain domain) {
     StreamReads from = reads;
     List<Column> parts = new ArrayList<>();
+    List<IntFunction<List<DealtParts.Dealt>>> dealtTo = new ArrayList<>();
     // The part that is the whole value, when one is: its elements are the case's.
     Built sole = null;
     for (int p = 0; p < caseSpec.parts().size(); p++) {
@@ -2805,6 +2901,7 @@ public final class StreamEngine {
         built = nestedSwitch(partId, part.switchSpec(), domain);
       }
       parts.add(built.column());
+      dealtTo.add(part.gen() != null ? built::genDealtAt : built.dealtAt());
       if (ListItems.isSolePart(caseSpec, part)) {
         sole = built;
       }
@@ -2828,6 +2925,18 @@ public final class StreamEngine {
       @Override
       public IntFunction<Long> dates() {
         return whole == null ? null : whole.dates();
+      }
+
+      @Override
+      public List<DealtParts.Dealt> dealtAt(int row) {
+        List<DealtParts.Dealt> all = new ArrayList<>();
+        for (IntFunction<List<DealtParts.Dealt>> at : dealtTo) {
+          List<DealtParts.Dealt> part = at.apply(row);
+          if (part != null) {
+            all.addAll(part);
+          }
+        }
+        return all;
       }
     };
   }
@@ -2990,7 +3099,12 @@ public final class StreamEngine {
               return k < 0 ? List.of() : resolvers.get(k).itemsAt(row);
             }
             : null;
-    return new Built(column, null, null, null, elements, datesOfPart(rows, resolvers));
+    return new Built(column, null, null, null, elements, datesOfPart(rows, resolvers))
+        .dealtBy(
+            row -> {
+              int k = rows.partAt(row);
+              return k < 0 ? null : resolvers.get(k).dealtAt(row);
+            });
   }
 
   // ── distinct ─────────────────────────────────────────────────────────────────────────────
@@ -3042,10 +3156,15 @@ public final class StreamEngine {
                   nullToEmpty(value),
                   firmness,
                   missed,
+                  pickAt.apply(row) == null
+                      ? DistinctRepair.Keep.NOTHING
+                      : DistinctRepair.Keep.PICK,
                   (attempt, keep) -> {
                     String key = id + "#d" + attempt;
                     Config.Gen kept =
-                        DistinctShares.keepingPick(gen, keep ? pickAt.apply(row) : null);
+                        DistinctShares.keepingPick(
+                            gen,
+                            keep == DistinctRepair.Keep.NOTHING ? null : pickAt.apply(row));
                     List<Long> date = new ArrayList<>(1);
                     String drawn =
                         first(

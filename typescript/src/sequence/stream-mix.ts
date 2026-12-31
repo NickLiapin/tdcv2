@@ -79,6 +79,10 @@ export function buildMixSeq(
       : {}),
     instantAt: (i) => caseResolvers[dealt.partAt(i)]?.instantAt(i),
     pickAt: dealt.partAt,
+    dealtAt: (i) => {
+      const c = dealt.partAt(i);
+      return c < 0 ? undefined : [{ pick: c, text: '' }, ...(caseResolvers[c]?.dealtAt(i) ?? [])];
+    },
   };
   if (flagName === undefined) return { sequence };
 

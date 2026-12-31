@@ -26,12 +26,13 @@ from ..distribution.tally import deck_tally
 from ..format.interpolate import names_in
 from ..format.transforms import gen_formatter
 from ..generators import advanced_regex, number
-from ..model.config import Case, Gen, Mix, SequenceSpec, Switch
+from ..generators import repeat as repeat_gen
+from ..model.config import Case, Gen, Item, Mix, SequenceSpec, Switch
 from ..prng import permute
 from ..sequence import list_items
 from ..sequence.bound_columns import belongs_to_its_row, ties_of
 from ..sequence.composed import field_gens
-from ..sequence.distinct_repair import DEALT, DRAWN, FIXED
+from ..sequence.distinct_repair import DEALT, DRAWN, EVEN, FIXED
 from . import per_row
 from .deck_columns import number_length_choices_of
 from .if_branch_key import BranchValues, if_branch_values
@@ -440,7 +441,11 @@ def _shared_list(gen: Gen, listed: Listed) -> tuple[Sequence[str], Sequence[int]
     list of more than a hundred values has none: it is shuffled, and any of its values is as good
     as another."""
     found = listed(gen)
-    return None if found is None or deck.deck_shape(found[1]).even is None else found
+    return None if found is None or not _has_shares(found[1]) else found
+
+
+def _has_shares(weights: Sequence[int]) -> bool:
+    return deck.deck_shape(weights).even is not None
 
 
 def lists_of(run: _Run) -> Listed:
@@ -493,9 +498,11 @@ def firmness_of_gen(gen: Gen, run: _Run) -> int:
     # An http answer is the service's word about its row.
     if belongs_to_its_row(gen) or gen.type == "http":
         return FIXED
-    shared = _shared_list(gen, lists_of(run))
-    if shared is not None:
-        return DEALT if _several_texts(*shared) else FIXED
+    listed = per_row.listed_values(gen, run)
+    if listed is not None:
+        if not _several_texts(*listed):
+            return FIXED
+        return DEALT if _has_shares(listed[1]) else EVEN
     keeps_share = (
         gen.attrs.get("sample") == "exact"
         or (
@@ -515,78 +522,9 @@ def _several_texts(values: Sequence[str], weights: Sequence[int]) -> bool:
 
 
 def _of_body(case: Case, run: _Run) -> int:
-    def of_switch(sw: Switch) -> int:
-        return max((_of_body(body, run) for _, body in branch_bodies(sw)), default=FIXED)
-
-    firmness = FIXED
-    for part in case.parts:
-        if part.gen is not None:
-            firmness = max(firmness, firmness_of_gen(part.gen, run))
-        elif part.mix is not None:
-            firmness = max(firmness, DEALT, *(_of_body(inner, run) for inner in part.mix.cases))
-        elif part.switch is not None:
-            firmness = max(firmness, of_switch(part.switch))
-    return firmness
-
-
-def free_to_redraw(spec: SequenceSpec, read: bool, run: _Run) -> Callable[[RowChoice], bool]:
-    """May this member's cell be drawn again without moving a share? Row by row, for a ``<uniq>``,
-    which can trade the values of the others.
-
-    Stricter than ``DRAWN``. A ``<distinct>`` has to change the cell of a row whatever is in it, and
-    a list of more than a hundred plain values prints each of them equally often all the same."""
-    if read:
-        return lambda _choice: False
-    if spec.mix is not None:
-        cases = [_free_body(case, run) is True for case in spec.mix.cases]
-        return lambda choice: choice.pick is not None and cases[choice.pick]
-    if spec.switch_spec is not None:
-        sw = spec.switch_spec
-        # One more for the row no branch takes: it has no value to draw again.
-        branches = [*(_free_body(body, run) is True for _, body in branch_bodies(sw)), False]
-        branch = branch_of(sw)
-        return lambda choice: branches[branch(choice.subject(sw.on))]
-    parts = [free_gen(gen, run) for gen in (spec.gen, *_branch_gens(spec)) if gen is not None]
-    items = [item.gen for item in spec.items or () if item.field is None]
-    parts += [_free_inside(gen, run) for gen in items if gen is not None]
-    free = _all_free(parts) is True
-    return lambda _choice: free
-
-
-def _branch_gens(spec: SequenceSpec) -> list[Gen]:
-    return [branch.gen for branch in spec.branches or ()]
-
-
-def free_gen(gen: Gen, run: _Run) -> bool | None:
-    """``free_to_redraw`` of one generator; None when it prints one text whatever is drawn."""
-    if belongs_to_its_row(gen):
-        return False
-    listed = per_row.listed_values(gen, run)
-    if listed is not None:
-        return False if _several_texts(*listed) else None
-    return firmness_of_gen(gen, run) == DRAWN
-
-
-def _free_inside(gen: Gen, run: _Run) -> bool | None:
-    """Beside something else in a cell a number is not held to the length its row was dealt."""
-    return free_gen(gen, run) if _lengths_of(gen) is None else False
-
-
-def _free_body(case: Case, run: _Run) -> bool | None:
-    parts: list[bool | None] = []
-    for part in case.parts:
-        if part.gen is not None:
-            parts.append(_free_inside(part.gen, run))
-        elif part.mix is not None:
-            # Which case it takes is a share.
-            parts.append(False)
-        elif part.switch is not None:
-            parts.append(_all_free([_free_body(b, run) for _, b in branch_bodies(part.switch)]))
-    return _all_free(parts)
-
-
-def _all_free(parts: Sequence[bool | None]) -> bool | None:
-    return False if False in parts else True if True in parts else None
+    """A case with one generator at most: any other tells its parts apart (``dealt_parts.py``)."""
+    gens = (part.gen for part in case.parts if part.gen is not None)
+    return max((firmness_of_gen(gen, run) for gen in gens), default=FIXED)
 
 
 @dataclass(frozen=True, slots=True)
@@ -595,10 +533,12 @@ class PickDeck:
 
     stream_id: str
     weights: Sequence[int]
+    #: Dealt in windows even to a member of a ``<uniq>`` (see ``per_row.layout_deck``).
+    windowed: bool = False
 
 
 def pick_deck_of(spec: SequenceSpec) -> PickDeck | None:
-    """The deck that dealt this member its case, or its length group; None for any other shape."""
+    """The deck that dealt this member its case, or its length; None for any other shape."""
     if spec.mix is not None:
         cases = len(spec.mix.cases)
         if cases == 0:
@@ -606,13 +546,20 @@ def pick_deck_of(spec: SequenceSpec) -> PickDeck | None:
         return PickDeck(f"{spec.name}#switch", deck.percent_weights(spec.mix.percent, cases))
     if spec.gen is not None:
         return pick_deck_of_gen(spec.gen, spec.name or "")
+    # One generator with text around it: a member has no more than one.
+    inside = next((item.gen for item in spec.items or () if _is_unnamed(item)), None)
+    if inside is not None:
+        return pick_deck_of_gen(inside, f"{spec.name}#p0")
     if spec.branches:
         return pick_deck_of_gen(spec.branches[0].gen, f"{spec.name}#if0")
     return None
 
 
 def pick_deck_of_gen(gen: Gen, stream_id: str) -> PickDeck | None:
-    """The deck that dealt a number its length group."""
+    """The deck that dealt a number its length group, or a list its length."""
+    repeat = lengths_of_list(gen)
+    if repeat is not None:
+        return PickDeck(f"{stream_id}#replen", repeat_gen.length_weights(repeat), windowed=True)
     lengths = _lengths_of(gen)
     if lengths is None:
         return None
@@ -625,16 +572,33 @@ def picks_of(pick: PickDeck | None, count: int, run: _Run) -> Callable[[int], in
     # On one row alone the column was dealt by a draw.
     if pick is None or (run.per_row and count == 1):
         return lambda _position: None
-    dealt = per_row.layout_deck(run, count, pick.weights, (run.config.seed, pick.stream_id))
+    if pick.windowed:
+        dealt = deck.deck_of(pick.weights, permute.key(run.config.seed, pick.stream_id))
+    else:
+        dealt = per_row.layout_deck(run, count, pick.weights, (run.config.seed, pick.stream_id))
     return lambda position: deck.category_at(dealt, position)
 
 
 def keeping_pick(gen: Gen, pick: int | None) -> Gen:
-    """The generator held to the length group its row was dealt."""
-    lengths = None if pick is None else _lengths_of(gen)
-    if lengths is None or pick is None:
+    """The generator held to the length its row was dealt."""
+    if pick is None:
         return gen
-    return Gen(gen.type, number.with_length(gen.attrs, lengths[pick]))
+    repeat = lengths_of_list(gen)
+    if repeat is not None:
+        attrs = {name: value for name, value in gen.attrs.items() if name != "lengths"}
+        return Gen(gen.type, {**attrs, "repeat": str(repeat.min + pick)})
+    lengths = _lengths_of(gen)
+    return gen if lengths is None else Gen(gen.type, number.with_length(gen.attrs, lengths[pick]))
+
+
+def lengths_of_list(gen: Gen) -> repeat_gen.Spec | None:
+    """The lengths a list may have, when there are several."""
+    repeat = repeat_gen.parse(gen.attrs)
+    return repeat if repeat is not None and repeat.max > repeat.min else None
+
+
+def _is_unnamed(item: Item) -> bool:
+    return item.gen is not None and item.field is None
 
 
 def _lengths_of(gen: Gen) -> list[number.LengthChoice] | None:

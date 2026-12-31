@@ -195,7 +195,8 @@ ninguna fila repite una de ellas.
 Un miembro sin cuotas, como un número, una fecha o un patrón, **se vuelve a extraer** hasta que
 difiere. Junto a una lista, es él quien cede. Un miembro que solo puede dar un valor, como una rama de
 [`<switch>`](../constructs/switch.md#top) con texto simple, lo conserva, y ceden los demás. No hace falta
-pensar en qué orden escribir los miembros.
+pensar en qué orden escribir los miembros. Si en un mismo `<case>` hay una lista junto a un número,
+solo se vuelve a extraer el número.
 
 Lo mismo vale para un miembro que está solo en algunas filas:
 

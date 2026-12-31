@@ -15,12 +15,13 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
 use super::branch_derived;
 use super::date_keeper::{DateKeeper, FieldDates};
-use super::distinct_shares::{self, JointDecks};
+use super::dealt_parts;
+use super::distinct_shares::{self, JointDecks, Picks};
 use super::drawn_values::{drawn_gen, drawn_name, is_kept_beside};
 use super::dynamic_template;
 use super::group_members::{group_members, GroupCells, RecordCells, RecordField};
@@ -54,11 +55,11 @@ use crate::parser::ast::Element;
 use crate::parser::config_builder::DEFAULT_INJECT;
 use crate::pattern;
 use crate::prng::{self, seekable, Sfc32};
-use crate::sequence::cell_notes::CellNotes;
+use crate::sequence::cell_notes::{CellNotes, DealtPart};
 use crate::sequence::composed::{
     composes_own_value, is_scalar, named_fields, uniq_fields, uniq_needs_column,
 };
-use crate::sequence::distinct_repair::{repeats_on_row, settle_row, RowCell};
+use crate::sequence::distinct_repair::{repeats_on_row, settle_row, Keep, RowCell};
 use crate::sequence::instants::{self, PoolDates};
 use crate::sequence::list_items::{
     self, branches_hold_list, list_separator, sole_item, sole_part, Cuts, Separator,
@@ -166,6 +167,9 @@ pub struct Env<'a> {
     lists: RefCell<row_pool::Lists>,
     /// The decks a `<distinct>` deals together, by stream (see [`distinct_shares`]).
     pub(super) joint_decks: RefCell<JointDecks>,
+    /// What the parts of a cell were dealt, by column and row, for the columns that must keep it
+    /// ([`dealt_parts`]): each has its place here before it is built.
+    dealt_parts: RefCell<BTreeMap<String, HashMap<usize, Vec<DealtPart>>>>,
     /// The most rows this build can ever have, for a pool built again on every row.
     pub(super) most_rows: Option<usize>,
 }
@@ -207,6 +211,7 @@ impl<'a> Env<'a> {
             ),
             lists: RefCell::new(row_pool::Lists::default()),
             joint_decks: RefCell::default(),
+            dealt_parts: RefCell::default(),
             most_rows: None,
         }
     }
@@ -230,6 +235,16 @@ impl<'a> Env<'a> {
                 measured,
             )
         }
+    }
+
+    /// What the parts of one cell were dealt; `None` for a column that does not say, or a row that
+    /// has no cell.
+    pub(super) fn parts_dealt(&self, name: &str, row: usize) -> Option<Vec<DealtPart>> {
+        self.dealt_parts.borrow().get(name)?.get(&row).cloned()
+    }
+
+    fn keeps_parts(&self, name: &str) -> bool {
+        self.dealt_parts.borrow().contains_key(name)
     }
 
     /// The instants of every column built here that keeps them.
@@ -1258,6 +1273,15 @@ pub(super) fn build_columns_into(
         env.joint_decks
             .replace(distinct_shares::joint_decks_of(specs, env)?);
     }
+    let groups = [&env.config.env_distinct_groups, &env.config.env_uniq_groups];
+    let grouped: BTreeSet<&String> = groups.into_iter().flatten().flatten().collect();
+    let mut dealt = BTreeMap::new();
+    for spec in specs {
+        if grouped.contains(&spec.name) && dealt_parts::tells_parts(spec)? {
+            dealt.insert(spec.name.clone(), HashMap::new());
+        }
+    }
+    env.dealt_parts.replace(dealt);
 
     // Pools first, and off a DERIVED seed. A pool must be invisible to every
     // column it does not feed: adding one leaves the ids, the ages and the names
@@ -1504,7 +1528,12 @@ pub(super) fn build_columns_into(
                 // spells it that way so a <mix> keeps the values of the <switch> it replaced.
                 let stream = column_stream(&format!("{}#switch", spec.name));
                 let lists = list_items::mix_holds_list(mix);
-                let mut notes = CellNotes::of(applicable, lists, env.measures(&spec.name));
+                let mut notes = CellNotes::of(
+                    applicable,
+                    lists,
+                    env.measures(&spec.name),
+                    env.keeps_parts(&spec.name),
+                );
                 let values = mix_values(
                     mix,
                     applicable,
@@ -1544,7 +1573,12 @@ pub(super) fn build_columns_into(
             Source::Switch(sw) => {
                 let mut values = vec![None; count];
                 let lists = list_items::switch_holds_list(sw);
-                let mut notes = CellNotes::of(applicable, lists, env.measures(&spec.name));
+                let mut notes = CellNotes::of(
+                    applicable,
+                    lists,
+                    env.measures(&spec.name),
+                    env.keeps_parts(&spec.name),
+                );
                 fill_branches(
                     sw,
                     &column_stream(&spec.name),
@@ -1829,6 +1863,17 @@ fn keep_notes(env: &Env, name: &str, notes: Option<CellNotes>, rows: &[usize], c
     if let Some(dates) = notes.instants {
         env.keep_instants(name, instants::over(rows, &dates, count));
     }
+    if let Some(dealt) = notes.dealt {
+        let mut kept = env.dealt_parts.borrow_mut();
+        let of_column = kept.entry(name.to_string()).or_default();
+        // A row no branch of a `<switch>` took has no cell, and one with nothing but text in it has
+        // no part to draw again.
+        let taken = rows
+            .iter()
+            .zip(dealt)
+            .filter(|(_, parts)| !parts.is_empty());
+        of_column.extend(taken.map(|(&row, parts)| (row, parts)));
+    }
 }
 
 /// Keep where the named fields that repeat are cut. A field a `<distinct>` redrew or a `uniq=`
@@ -1955,9 +2000,10 @@ fn enforce_distinct(
                     value: &produced[*slot].1[k],
                     firmness: member.firmness,
                     missed: &member.missed,
+                    keeps: member.keeps(k),
                 })
                 .collect();
-            let redraw = |m: usize, attempt: usize, keep: bool| {
+            let redraw = |m: usize, attempt: usize, keep: Keep| {
                 members[m].1.redraw(k, &format!("d{attempt}"), keep, env)
             };
             let refuse = |m: usize, attempts: usize| {
@@ -2121,17 +2167,18 @@ fn enforce_env_distinct(
         if !repeats_on_row(&texts) {
             continue;
         }
-        let cells: Vec<RowCell> = members
-            .iter()
-            .zip(&texts)
-            .map(|(member, text)| RowCell {
+        let mut cells: Vec<RowCell> = Vec::with_capacity(members.len());
+        for (member, text) in members.iter().zip(&texts) {
+            let stance = member.on_row(i, env, columns)?;
+            cells.push(RowCell {
                 // A row the member's parent filtered out holds nothing to settle.
                 value: text.unwrap_or_default(),
-                firmness: member.firmness_at(i, columns),
+                firmness: stance.firmness,
                 missed: &member.missed,
-            })
-            .collect();
-        let redraw = |m: usize, attempt: usize, keep: bool| {
+                keeps: stance.keeps,
+            });
+        }
+        let redraw = |m: usize, attempt: usize, keep: Keep| {
             members[m].redraw(i, &format!("ed{attempt}"), keep, env, columns)
         };
         let refuse = |m: usize, attempts: usize| {
@@ -4037,7 +4084,8 @@ pub(super) fn case_values(
     // different name.
     for (p, part) in case.parts.iter().enumerate() {
         let sub = stream.map(|s| s.named(&format!("{}#p{p}", s.id)));
-        let own = notes.as_deref_mut().filter(|_| sole == Some(p));
+        let own = notes.as_deref_mut();
+        let sole = sole == Some(p);
         let values: Vec<String> = match part {
             // `${{Name}}` in a case body reads the row the case is on — the same
             // seam a nested `<switch>` finds its subject through. A generator
@@ -4060,7 +4108,7 @@ pub(super) fn case_values(
             }
             CasePart::Gen(gen) => {
                 let mut dates = Vec::new();
-                let dated = own.as_ref().is_some_and(|notes| notes.instants.is_some());
+                let dated = sole && own.as_ref().is_some_and(|notes| notes.instants.is_some());
                 let values = column_values_into(
                     gen,
                     count,
@@ -4075,22 +4123,47 @@ pub(super) fn case_values(
                     }),
                 )?;
                 if let Some(own) = own {
-                    own.made(gen, dates);
+                    note_dealt(own, gen, &values, sub.as_ref(), env)?;
+                    if sole {
+                        own.made(gen, dates);
+                    }
                 }
                 values
             }
-            CasePart::Mix(mix) => {
-                mix_values(mix, count, prng, None, env, sub.as_ref(), around, own)?
-            }
-            CasePart::Switch(sw) => {
-                nested_switch_values(sw, count, prng, env, sub.as_ref(), around, own)?
-            }
+            CasePart::Mix(mix) => CellNotes::for_part(own, sole, |own| {
+                mix_values(mix, count, prng, None, env, sub.as_ref(), around, own)
+            })?,
+            CasePart::Switch(sw) => CellNotes::for_part(own, sole, |own| {
+                nested_switch_values(sw, count, prng, env, sub.as_ref(), around, own)
+            })?,
         };
         for (slot, value) in parts.iter_mut().zip(values) {
             slot.push_str(&value);
         }
     }
     Ok(parts)
+}
+
+/// Note what a `<gen>` of a case was dealt in each of its cells.
+fn note_dealt(
+    notes: &mut CellNotes,
+    gen: &Gen,
+    values: &[String],
+    stream: Option<&per_row::Stream>,
+    env: &Env,
+) -> EngineResult<()> {
+    let (Some(dealt), Some(stream)) = (&mut notes.dealt, stream) else {
+        return Ok(());
+    };
+    let pick = distinct_shares::pick_deck_of_gen(gen, &stream.id)?;
+    let picks = Picks::of(pick, values.len(), stream, &env.joint_decks.borrow())?;
+    for (i, (cell, text)) in dealt.iter_mut().zip(values).enumerate() {
+        cell.push(DealtPart {
+            pick: picks.at(i),
+            text: text.clone(),
+        });
+    }
+    Ok(())
 }
 
 /// `<mix percent="80,20">` — several ways to build one value, in exact shares.
@@ -4151,6 +4224,12 @@ fn mix_values(
         )?;
         if let (Some(notes), Some(own)) = (notes.as_deref_mut(), own) {
             for (i, &position) in positions.iter().enumerate() {
+                if let Some(dealt) = &mut notes.dealt {
+                    dealt[position].push(DealtPart {
+                        pick: Some(c),
+                        text: String::new(),
+                    });
+                }
                 notes.take(position, &own, i);
             }
         }

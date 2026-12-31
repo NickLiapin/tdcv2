@@ -105,7 +105,8 @@ import { soleItem, withGenItems } from './list-items.js';
 import { enforceRecordUniq } from './enforce-uniq.js';
 import { type Drawing, recordField } from './group-members.js';
 import { blocksOfRecord } from './uniq-blocks.js';
-import { repeatsOnRow, settleRow } from './distinct-repair.js';
+import { tellsParts } from './dealt-parts.js';
+import { type Keep, repeatsOnRow, settleRow } from './distinct-repair.js';
 import { jointDecksOf, type JointDecks } from './distinct-shares.js';
 import { enforceEnvDistinct, enforceEnvUniq } from './env-groups.js';
 import { checkEnvUniqCapacity } from './uniq-capacity.js';
@@ -418,6 +419,7 @@ export function buildSequences(
 ): SequenceRegistry {
   const total = options.runTotal ?? count;
   const uniqMembers = new Set((options.envUniqGroups ?? []).flat());
+  const grouped = new Set([...(options.envDistinctGroups ?? []).flat(), ...uniqMembers]);
   const ctx: SequenceBuildContext = {
     jointDecks: jointDecksOf(
       specs,
@@ -459,6 +461,9 @@ export function buildSequences(
       ...measuredColumns(options.siblings ?? specs),
       ...(options.measured ?? []),
     ]),
+    dealtColumns: new Set(
+      specs.flatMap((spec) => (grouped.has(spec.name) && tellsParts(spec) ? [spec.name] : [])),
+    ),
   };
 
   // Before a single row exists: can the uniq groups cover `count` at all? The
@@ -943,7 +948,8 @@ function enforceDistinct(
           value: values[k] ?? '',
           firmness: field.firmness,
           missed: field.missed,
-          redraw: (attempt: number, keep: boolean) => field.redraw(k, `d${String(attempt)}`, keep),
+          keeps: field.keepsAt(k),
+          redraw: (attempt: number, keep: Keep) => field.redraw(k, `d${String(attempt)}`, keep),
           refuse: (attempts: number) =>
             new Error(
               `<distinct> in sequence "${spec.name}": could not find a value for field ` +

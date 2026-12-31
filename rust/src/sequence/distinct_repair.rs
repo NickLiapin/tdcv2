@@ -32,6 +32,11 @@ pub(super) const FUSE: usize = 1000;
 /// Redraws a drawn cell is given before the others are asked to make room for it.
 const FIRST_TRIES: usize = 100;
 
+/// Redraws for each text seen that bring no other one, before a cell that can keep less gives up.
+/// Two words and no third are plain after a hundred; a thousand on every such row would take
+/// minutes.
+const PATIENCE: usize = 50;
+
 /// How firmly a cell stands on its row when another member holds its text: the last kind is drawn
 /// again first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -41,8 +46,33 @@ pub enum Firmness {
     Fixed,
     /// It was dealt, and a redraw would move a share.
     Dealt,
-    /// It was drawn, and any other draw is as good.
+    /// It is one of many plain values, each as frequent as the next, and a redraw moves two counts
+    /// by one.
+    Even,
+    /// It holds no share, and any other draw is as good: the one kind of cell a `<uniq>` draws
+    /// again.
     Drawn,
+}
+
+/// What a cell drawn again keeps of what its row was dealt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Keep {
+    Nothing,
+    /// The case its mix dealt the row, or the length, of a number or of a list.
+    Pick,
+    /// Every part of it but the loosest ([`dealt_parts`](crate::engine::dealt_parts)).
+    Dealt,
+}
+
+impl Keep {
+    /// One step less; `None` when there is nothing left to give up.
+    fn less(self) -> Option<Self> {
+        match self {
+            Self::Nothing => None,
+            Self::Pick => Some(Self::Nothing),
+            Self::Dealt => Some(Self::Pick),
+        }
+    }
 }
 
 /// Redraws of any kind. Only `missing=` close to 1 comes near it: an attempt it blanked says
@@ -109,6 +139,8 @@ pub struct RowCell<'a> {
     pub value: &'a str,
     pub firmness: Firmness,
     pub missed: &'a MissingText,
+    /// The most a redraw of it can keep and still print another text.
+    pub keeps: Keep,
 }
 
 /// Do two of these texts repeat? A blank repeats nothing.
@@ -124,13 +156,13 @@ pub fn repeats_on_row(values: &[Option<&str>]) -> bool {
 /// The firmest cell is settled first and the others make way, in the order they are declared. A
 /// cell that finds nothing else to be — one value in its source, a case of plain text — is then
 /// settled before all the others that can move, and they make way for it. Only when that has been
-/// tried too may a redraw leave its case, and only then is the row refused.
+/// tried too may a redraw keep less of what the row was dealt, a step at a time, and only when it
+/// keeps nothing is the row refused.
 ///
-/// `redraw` draws a cell again, on the stream the attempt names. Its last argument holds it to the
-/// case its mix dealt the row, or to the length group, so that the redraw moves no share.
+/// `redraw` draws a cell again, on the stream the attempt names, and keeps as much as it is told.
 pub fn settle_row(
     cells: &[RowCell],
-    mut redraw: impl FnMut(usize, usize, bool) -> EngineResult<Drawn>,
+    mut redraw: impl FnMut(usize, usize, Keep) -> EngineResult<Drawn>,
     refuse: impl Fn(usize, usize) -> EngineError,
 ) -> EngineResult<Vec<Option<Drawn>>> {
     let mut order: Vec<usize> = (0..cells.len()).collect();
@@ -140,7 +172,11 @@ pub fn settle_row(
         .copied()
         .filter(|&m| cells[m].firmness == Firmness::Fixed)
         .collect();
-    let mut stands = vec![Stand::default(); cells.len()];
+    let stand = |cell: &RowCell| Stand {
+        first: false,
+        keeps: cell.keeps,
+    };
+    let mut stands: Vec<Stand> = cells.iter().map(stand).collect();
     loop {
         let (m, tries) = match settle_in_order(cells, &order, &stands, &mut redraw)? {
             Pass::Settled(drawn) => return Ok(drawn),
@@ -156,8 +192,8 @@ pub fn settle_row(
             order.retain(|other| !next.contains(other));
             next.append(&mut order);
             order = next;
-        } else if cells[m].firmness == Firmness::Drawn && !stands[m].free {
-            stands[m].free = true;
+        } else if let Some(less) = stands[m].keeps.less() {
+            stands[m].keeps = less;
         } else {
             return Err(refuse(m, tries));
         }
@@ -165,12 +201,12 @@ pub fn settle_row(
 }
 
 /// What a cell that got stuck was granted.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug)]
 struct Stand {
     /// It is settled before the others that can move.
     first: bool,
-    /// Its redraw may leave the case it was dealt.
-    free: bool,
+    /// What its redraw still keeps.
+    keeps: Keep,
 }
 
 /// How one pass over a row ended.
@@ -184,7 +220,7 @@ fn settle_in_order(
     cells: &[RowCell],
     order: &[usize],
     stands: &[Stand],
-    redraw: &mut impl FnMut(usize, usize, bool) -> EngineResult<Drawn>,
+    redraw: &mut impl FnMut(usize, usize, Keep) -> EngineResult<Drawn>,
 ) -> EngineResult<Pass> {
     let mut drawn: Vec<Option<Drawn>> = vec![None; cells.len()];
     let mut seen: Vec<String> = Vec::new();
@@ -195,7 +231,7 @@ fn settle_in_order(
         }
         let mut value = cell.value.to_string();
         if seen.contains(&value) {
-            let keep = cell.firmness == Firmness::Drawn && !stands[m].free;
+            let keep = stands[m].keeps;
             // A share can sit on a value one draw in a hundred gives, and a drawn cell has no such.
             let fuse = if cell.firmness == Firmness::Dealt || stands[m].first {
                 FUSE
@@ -203,7 +239,8 @@ fn settle_in_order(
                 FIRST_TRIES
             };
             let again = |attempt: usize| redraw(m, attempt, keep);
-            match redraw_fresh(&seen, cell.missed, fuse, again)? {
+            let patience = (keep > Keep::Nothing).then_some(PATIENCE);
+            match redraw_fresh(&seen, cell.missed, fuse, patience, again)? {
                 (Some(again), _) => {
                     value.clone_from(&again.value);
                     drawn[m] = Some(again);
@@ -219,14 +256,18 @@ fn settle_in_order(
 }
 
 /// The first redraw that `missing=` left alone and `taken` does not hold, with its attempt; none,
-/// and how many were tried, when `fuse` redraws that gave a value were all taken.
+/// and how many were tried, when `fuse` redraws that gave a value were all taken — or fewer, when
+/// `patience` of them for each text they gave brought no other.
 fn redraw_fresh(
     taken: &[String],
     missed: &MissingText,
     fuse: usize,
+    patience: Option<usize>,
     mut redraw: impl FnMut(usize) -> EngineResult<Drawn>,
 ) -> EngineResult<(Option<Drawn>, usize)> {
     let mut tried = 0;
+    let mut since = 0;
+    let mut seen: BTreeSet<String> = BTreeSet::new();
     for attempt in 1..=ATTEMPTS {
         let drawn = redraw(attempt)?;
         if missed.is(&drawn.value) {
@@ -238,6 +279,16 @@ fn redraw_fresh(
         tried += 1;
         if tried == fuse {
             return Ok((None, fuse));
+        }
+        let Some(patience) = patience else {
+            continue;
+        };
+        since = match seen.insert(drawn.value) {
+            true => 0,
+            false => since + 1,
+        };
+        if since == patience * seen.len() {
+            return Ok((None, attempt));
         }
     }
     Ok((None, ATTEMPTS))
@@ -274,7 +325,7 @@ pub fn redraw_until_fresh_at(
             ..Drawn::default()
         })
     };
-    let (drawn, attempt) = redraw_fresh(seen, missed, DISTINCT_MAX_TRIES, again)?;
+    let (drawn, attempt) = redraw_fresh(seen, missed, DISTINCT_MAX_TRIES, None, again)?;
     let Some(drawn) = drawn else {
         let held = seen.iter().filter(|text| !missed.is(text)).count();
         return Err(EngineError::Invalid(format!(

@@ -10,10 +10,17 @@ import { computeParentMask, rowsIn } from './assemble.js';
 import { type CellNotes, freshNotes, moveNote } from './cell-notes.js';
 import type { SequenceBuildContext } from './context.js';
 import { type Separator, switchHoldsList, withItems } from './list-items.js';
-import { buildCaseValues } from './mix-values.js';
+import { buildCaseValues, withDealt } from './mix-values.js';
 import { absoluteRow, withRows } from './per-row.js';
 import { branchCount, branchOf } from './switch-branches.js';
-import type { CellInstant, Sequence, SequenceRegistry, SequenceSpec, SwitchSpec } from './types.js';
+import type {
+  CellInstant,
+  DealtPart,
+  Sequence,
+  SequenceRegistry,
+  SequenceSpec,
+  SwitchSpec,
+} from './types.js';
 import { sequenceValueAt } from './types.js';
 
 /**
@@ -45,6 +52,9 @@ export function materializeSwitch(
   const instants = ctx.instantColumns?.has(spec.name)
     ? new Array<CellInstant>(count).fill(undefined)
     : undefined;
+  const dealt = ctx.dealtColumns?.has(spec.name)
+    ? new Map<number, readonly DealtPart[]>()
+    : undefined;
   fillBranches(
     switchSpec,
     spec.name,
@@ -54,14 +64,15 @@ export function materializeSwitch(
     locale,
     now,
     ctx,
-    { separators: separators && [], instants: instants && [] },
+    { separators: separators && [], instants: instants && [], dealt: dealt && [] },
     (row, value, notes, i) => {
       values[row] = value;
       separators?.set(row, notes?.separators?.[i]);
       if (instants) instants[row] = notes?.instants?.[i];
+      dealt?.set(row, notes?.dealt?.[i] ?? []);
     },
   );
-  const column: Sequence = { name: spec.name, values, ...(instants ? { instants } : {}) };
+  const column = withDealt({ name: spec.name, values, ...(instants ? { instants } : {}) }, dealt);
   return separators ? withItems(column, (row) => separators.get(row)) : column;
 }
 

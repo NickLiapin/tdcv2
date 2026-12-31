@@ -56,8 +56,11 @@ from ..prng.prng import create
 from ..sequence import assertions, list_items, row_link_scope, settled_cells
 from ..sequence import instants as instants_mod
 from ..sequence import pool as pool_mod
+from ..sequence.cell_notes import DealtPart
 from ..sequence.composed import composes_own_value, field_gens, uniq_fields, uniq_needs_column
 from ..sequence.distinct_repair import (
+    KEEP_NOTHING,
+    KEEP_PICK,
     RowCell,
     missing_text_of,
     redraw_until_fresh,
@@ -83,6 +86,7 @@ from . import (
 )
 from . import group_pool as group_pool_mod
 from . import row_pool as row_pool_mod
+from .dealt_parts import DealtAt
 from .drawn_values import (
     BeforeTheGroup,
     drawn_gen,
@@ -136,8 +140,10 @@ class Built:
     items: list_items.Items | None = None
     dates: Dates | None = None
     #: What a deck chose for a row before the value was drawn: a ``<mix>``'s case, a number's
-    #: length group. A ``<distinct>`` that draws the cell again stays with it.
+    #: length group, the length of a list. A ``<distinct>`` that draws the cell again stays with it.
     pick_at: Callable[[int], int | None] | None = None
+    #: What each part of a row's cell was dealt (``dealt_parts.py``), for a mix and a switch.
+    dealt_at: DealtAt | None = None
 
     def elements(self) -> list_items.Items:
         """The elements of a row: its list, or its single value as a list of one."""
@@ -151,6 +157,22 @@ class CaseRows(NamedTuple):
     value_at: Callable[[int], str]
     items_at: list_items.Items
     dates: Dates | None
+    #: What each part of the cell was dealt.
+    dealt_at: Callable[[int], list[DealtPart]]
+
+
+def _dealt_to_gen(built: Built) -> DealtAt:
+    """What a ``<gen>`` of a case was dealt, by row."""
+    pick_at = built.pick_at
+    return lambda row: [
+        DealtPart(None if pick_at is None else pick_at(row), built.column(row) or "")
+    ]
+
+
+def _dealt_to_branch(built: Built) -> DealtAt:
+    """What the parts of a nested ``<mix>`` or ``<switch>`` were dealt, by row."""
+    assert built.dealt_at is not None
+    return built.dealt_at
 
 
 def _dates_of_part(part_at: Callable[[int], int], parts: list[Dates | None]) -> Dates | None:
@@ -245,6 +267,7 @@ class StreamEngine:
         "columns",
         "config",
         "count",
+        "dealt",
         "exact_uniq",
         "http",
         "instant_columns",
@@ -309,6 +332,8 @@ class StreamEngine:
         self.instant_columns: MutableMapping[str, Dates] = {}
         #: What a deck chose for a row before its value was drawn, by column (``Built.pick_at``).
         self.picks: dict[str, Callable[[int], int | None]] = {}
+        #: What each part of a row's cell was dealt, by column (``Built.dealt_at``).
+        self.dealt: dict[str, DealtAt] = {}
         #: The decks a ``<distinct>`` deals together, by stream (``distinct_shares.py``).
         self.joint_decks: distinct_shares.JointDecks = {}
         self._build_columns()
@@ -917,6 +942,7 @@ class StreamEngine:
         # The one part that makes the whole of the value, when there is just one, and its dates.
         sole = list_items.sole_item(spec.items)
         dates: Dates | None = None
+        pick_at: Callable[[int], int | None] | None = None
 
         for item in spec.items:
             if item.constant_name is not None:
@@ -940,6 +966,8 @@ class StreamEngine:
             built = self._build_gen(f"{spec.name}#p{unnamed}", item.gen, domain)
             unnamed += 1
             parts.append(built.column)
+            # A member of a `<distinct>` or a `<uniq>` has one unnamed generator.
+            pick_at = built.pick_at
             if item.gen is sole:
                 dates = built.dates
 
@@ -975,7 +1003,9 @@ class StreamEngine:
         # The parts above are asked again for the elements, and a repeating one keeps the row it
         # last answered, so nothing is drawn twice.
         items = list_items.gen_items(sole, column)
-        self._register_field(spec.name or "", Built(column, items=items, dates=dates))
+        self._register_field(
+            spec.name or "", Built(column, items=items, dates=dates, pick_at=pick_at)
+        )
 
     def _register_field(self, field_id: str, built: Built) -> None:
         """A column with what stands beside its text. A named field of a compound or composed
@@ -988,6 +1018,8 @@ class StreamEngine:
             self.instant_columns[field_id] = built.dates
         if built.pick_at is not None:
             self.picks[field_id] = built.pick_at
+        if built.dealt_at is not None:
+            self.dealt[field_id] = built.dealt_at
 
     def _build_compound(self, spec: SequenceSpec, domain: Domain) -> None:
         assert spec.fields is not None
@@ -1037,7 +1069,22 @@ class StreamEngine:
         # The elements are cut from the very cell the line prints, so the cell is kept: asked for
         # both on one row, it is drawn once.
         column = _remember_last_row(built.column)
-        return replace(built, column=column, items=list_items.gen_items(gen, column), dates=None)
+        listed = replace(built, column=column, items=list_items.gen_items(gen, column), dates=None)
+        repeat = distinct_shares.lengths_of_list(gen)
+        if repeat is None:
+            return listed
+        deal = domain.lengths
+
+        def length_at(row: int) -> int | None:
+            nonlocal deal
+            p = domain.pop_index_at(row)
+            if p is None:
+                return None
+            if deal is None:
+                deal = repeat_gen.RepeatDeal(repeat, self.seed, stream_id)
+            return deal.keep_at(p) - repeat.min
+
+        return replace(listed, pick_at=length_at)
 
     def _build_value(self, stream_id: str, gen: Gen, domain: Domain) -> Built:
         attrs = gen.attrs
@@ -1859,8 +1906,12 @@ class StreamEngine:
             c = part_at(row)
             return None if c < 0 else c
 
+        def dealt_at(row: int) -> list[DealtPart] | None:
+            c = part_at(row)
+            return None if c < 0 else [DealtPart(c, ""), *resolvers[c].dealt_at(row)]
+
         if flag_name is None:
-            return Built(column, items=items, dates=dates, pick_at=case_at)
+            return Built(column, items=items, dates=dates, pick_at=case_at, dealt_at=dealt_at)
 
         # The label reads the SAME deal the value does, so the two cannot disagree on any row —
         # that is the point of a ground-truth column.
@@ -1868,7 +1919,7 @@ class StreamEngine:
             c = part_at(row)
             return None if c < 0 else str(cases[c].anomaly).lower()
 
-        return Built(column, None, flag_name, flag_column, items, dates, case_at)
+        return Built(column, None, flag_name, flag_column, items, dates, case_at, dealt_at)
 
     def _case_resolver(self, case, stream_id: str, domain: Domain) -> CaseRows:
         """A case body assembled from its pieces: literal text, a generator, or a nested mix."""
@@ -1876,6 +1927,7 @@ class StreamEngine:
         # The part that is the whole of the value; ``None`` when the value is put together from
         # several, or is a literal.
         sole: Built | None = None
+        dealt: list[DealtAt] = []
         for p, part in enumerate(case.parts):
             if part.text is not None:
                 # `${{Name}}` here reads the row the case is on, through the same reader a
@@ -1895,15 +1947,19 @@ class StreamEngine:
             else:
                 built = self._nested_switch(f"{stream_id}#p{p}", part.switch, domain)
             parts.append(built.column)
+            dealt.append(_dealt_to_gen(built) if part.gen is not None else _dealt_to_branch(built))
             if list_items.is_sole_part(case, part):
                 sole = built
 
         def resolve(row: int) -> str:
             return "".join(_none_to_empty(part(row)) for part in parts)
 
+        def dealt_at(row: int) -> list[DealtPart]:
+            return [part for at in dealt for part in at(row) or ()]
+
         if sole is None:
-            return CaseRows(resolve, list_items.items_by(resolve, _no_separator), None)
-        return CaseRows(resolve, sole.elements(), sole.dates)
+            return CaseRows(resolve, list_items.items_by(resolve, _no_separator), None, dealt_at)
+        return CaseRows(resolve, sole.elements(), sole.dates, dealt_at)
 
     def _case_run(self) -> memory._Run:
         """The run a `<data>` inside a `<case>` reads its row's columns through."""
@@ -1955,10 +2011,15 @@ class StreamEngine:
             k = part_at(row)
             return [] if k < 0 else resolvers[k].items_at(row)
 
+        def dealt_at(row: int) -> list[DealtPart] | None:
+            k = part_at(row)
+            return None if k < 0 else resolvers[k].dealt_at(row)
+
         return Built(
             column,
             items=elements if list_items.switch_holds_list(sw) else None,
             dates=_dates_of_part(part_at, [r.dates for r in resolvers]),
+            dealt_at=dealt_at,
         )
 
     def _cell(self, name: str, row: int) -> str:
@@ -2077,10 +2138,12 @@ class StreamEngine:
         """The fields of one ``<distinct>``, each read through the row the group settled."""
 
         def cell(member: _DistinctField, value: str | None, row: int):
-            def redraw(attempt: int, keep: bool) -> settled_cells.Drawn:
-                pick_at = self.picks.get(member.id) if keep else None
+            pick_at = self.picks.get(member.id)
+            pick = None if pick_at is None else pick_at(row)
+
+            def redraw(attempt: int, keep: int) -> settled_cells.Drawn:
                 kept = distinct_shares.keeping_pick(
-                    member.gen, None if pick_at is None else pick_at(row)
+                    member.gen, None if keep == KEEP_NOTHING else pick
                 )
                 made: list[Instant] = []
                 text = self._draw(kept, f"{member.id}#d{attempt}", row, None, made)
@@ -2094,7 +2157,8 @@ class StreamEngine:
                     "distinct values."
                 )
 
-            return RowCell(value or "", member.firmness, member.missed, redraw, refuse)
+            keeps = KEEP_NOTHING if pick is None else KEEP_PICK
+            return RowCell(value or "", member.firmness, member.missed, keeps, redraw, refuse)
 
         def settled(row: int) -> dict[str, settled_cells.Drawn]:
             values = [member.column(row) for member in members]
@@ -2132,7 +2196,7 @@ class StreamEngine:
             group,
             by_name,
             reads.columns.get,
-            group_members.Drawing(self._case_run(), one_row),
+            group_members.Drawing(self._case_run(), one_row, self.dealt.get),
             picks_of_member,
         )
 
@@ -2157,6 +2221,7 @@ class StreamEngine:
                 value or "",
                 member.firmness_at(row),
                 member.missed,
+                member.keeps_at(row),
                 lambda attempt, keep: member.redraw(row, f"ed{attempt}", keep),
                 refuse,
             )

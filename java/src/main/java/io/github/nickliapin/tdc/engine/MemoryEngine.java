@@ -53,6 +53,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * The in-memory engine: materialize every column up front, then render row by row.
@@ -387,6 +388,12 @@ public final class MemoryEngine {
 
     /** The date each cell was printed from, for the columns somebody measures from. */
     final transient Map<String, Long[]> instants = new LinkedHashMap<>();
+
+    /**
+     * What the parts of a cell were dealt, by row, for the columns that must keep it ({@link
+     * DealtParts}): each has its place here before it is built.
+     */
+    final transient Map<String, Map<Integer, List<DealtParts.Dealt>>> dealt = new HashMap<>();
 
     /** A column one generator alone made: a list column when that generator repeats. */
     void putDrawn(String name, Config.Gen gen, String[] values) {
@@ -952,6 +959,16 @@ public final class MemoryEngine {
     Set<String> measured = Instants.measured(siblings);
     measured.addAll(measuredOutside);
 
+    // A group that draws a cell of several parts again needs to know what each of them was dealt.
+    Set<String> grouped = new HashSet<>();
+    config.envDistinctGroups().forEach(grouped::addAll);
+    config.envUniqGroups().forEach(grouped::addAll);
+    for (Config.SequenceSpec spec : config.sequences()) {
+      if (grouped.contains(spec.name()) && DealtParts.tellsParts(spec)) {
+        columns.dealt.put(spec.name(), new HashMap<>());
+      }
+    }
+
     // Row links are shared across the whole render: two sequences naming one key must land on
     // the same rows, whichever sequence reaches it first.
     Map<String, RowLinkPlan> rowLinks = new LinkedHashMap<>();
@@ -1287,7 +1304,10 @@ public final class MemoryEngine {
         boolean[] flags = new boolean[applicable];
         CellNotes notes =
             CellNotes.of(
-                applicable, ListItems.mixHoldsList(spec.mix()), measured.contains(spec.name()));
+                applicable,
+                ListItems.mixHoldsList(spec.mix()),
+                measured.contains(spec.name()),
+                columns.dealt.containsKey(spec.name()));
         List<String> produced =
             applicable == 0
                 ? List.of()
@@ -1300,6 +1320,11 @@ public final class MemoryEngine {
                         .withInstants(readerOf(instants)),
                     Siblings.of(columns),
                     notes);
+        if (notes != null && notes.dealt() != null) {
+          for (int k = 0; k < applicable; k++) {
+            columns.dealt.get(spec.name()).put(rows.get(k), notes.dealt().get(k));
+          }
+        }
         String[] mixed = spread(rows, produced, count);
         if (notes == null || notes.separators() == null) {
           columns.put(spec.name(), mixed);
@@ -1328,11 +1353,20 @@ public final class MemoryEngine {
       if (spec.isSwitch()) {
         CellNotes notes =
             CellNotes.of(
-                count, ListItems.switchHoldsList(spec.switchSpec()), measured.contains(spec.name()));
+                count,
+                ListItems.switchHoldsList(spec.switchSpec()),
+                measured.contains(spec.name()),
+                columns.dealt.containsKey(spec.name()));
         String[] chosen =
             switchValues(
                 spec.switchSpec(), count, prng, packs, config, nowMillis, baseDir, rowLinks,
                 Siblings.of(columns), spec.name(), instants, keys, notes);
+        for (int row = 0; notes != null && notes.dealt() != null && row < count; row++) {
+          // A row no branch takes has no cell.
+          if (chosen[row] != null) {
+            columns.dealt.get(spec.name()).put(row, notes.dealt().get(row));
+          }
+        }
         columns.putNoted(spec.name(), chosen, notes);
         continue;
       }
@@ -1354,7 +1388,8 @@ public final class MemoryEngine {
         // #conditional).
         CellNotes notes =
             CellNotes.of(
-                count, ListItems.branchesHoldList(spec.branches()), measured.contains(spec.name()));
+                count, ListItems.branchesHoldList(spec.branches()), measured.contains(spec.name()),
+                false);
         String[] won =
             conditional(
                     spec, count, prng, packs, config, nowMillis, baseDir, rowLinks, columns,
@@ -1579,6 +1614,7 @@ public final class MemoryEngine {
         value == null ? "" : value,
         member.firmnessAt().apply(row),
         member.missed(),
+        member.keepsAt().apply(row),
         (attempt, keep) -> member.redraw().at(row, "ed" + attempt, keep),
         attempts ->
             new IllegalStateException(
@@ -1628,11 +1664,34 @@ public final class MemoryEngine {
         },
         // Told its row, exactly as in the streaming engines, so the replacement is the same value on
         // all of them.
-        (spec, stream, row, pick) ->
-            oneScalar(
-                spec, packs, config, nowMillis, baseDir, Siblings.of(columns),
-                PerRow.Stream.oneRow(config.seed(), stream, row).withInstants(readerOf(instants)),
-                pick));
+        new GroupMembers.Drawing() {
+          @Override
+          public SettledCells.Drawn cell(
+              Config.SequenceSpec spec, String stream, int row, Integer pick) {
+            return oneScalar(
+                spec, packs, config, nowMillis, baseDir, Siblings.of(columns), oneRow(stream, row),
+                pick);
+          }
+
+          @Override
+          public SettledCells.Drawn parts(
+              DealtParts.Cell cell, Predicate<Config.Gen> holds, String stream, int row) {
+            return loosestAgain(
+                cell, holds, packs, config, nowMillis, baseDir, Siblings.of(columns),
+                oneRow(stream, row));
+          }
+
+          @Override
+          public java.util.function.IntFunction<List<DealtParts.Dealt>> dealtOf(String name) {
+            Map<Integer, List<DealtParts.Dealt>> dealt = columns.dealt.get(name);
+            return dealt == null ? null : dealt::get;
+          }
+
+          private PerRow.Stream oneRow(String stream, int row) {
+            return PerRow.Stream.oneRow(config.seed(), stream, row)
+                .withInstants(readerOf(instants));
+          }
+        });
   }
 
   /** What stands beside the cells of a member once some of them became other cells. */
@@ -1971,8 +2030,8 @@ public final class MemoryEngine {
    * column's value on that row, so a redraw has to land in the branch the original did — a
    * {@code <case is="p">} row must come back with another p value.
    *
-   * @param pick the case, or the length group, the row was dealt, when the redraw is to stay with
-   *     it; null otherwise
+   * @param pick the case, or the length, the row was dealt, when the redraw is to stay with it;
+   *     null otherwise
    */
   static SettledCells.Drawn oneScalar(
       Config.SequenceSpec spec,
@@ -1997,7 +2056,7 @@ public final class MemoryEngine {
     if (spec.gen() != null) {
       return fromGen.apply(DistinctShares.keepingPick(spec.gen(), pick));
     }
-    CellNotes notes = CellNotes.of(1, true, true);
+    CellNotes notes = CellNotes.of(1, true, true, false);
     if (spec.isMix()) {
       List<String> built =
           pick != null
@@ -2028,17 +2087,55 @@ public final class MemoryEngine {
     }
     Config.Gen sole = ListItems.soleItem(spec.items());
     if (sole != null) {
-      return fromGen.apply(sole);
+      return fromGen.apply(DistinctShares.keepingPick(sole, pick));
     }
     StringBuilder text = new StringBuilder();
     for (Config.Item item : spec.items()) {
       if (item.gen() != null) {
-        text.append(fromGen.apply(item.gen()).value());
+        text.append(fromGen.apply(DistinctShares.keepingPick(item.gen(), pick)).value());
       } else if (item.field() == null && item.constantName() == null) {
         text.append(item.text());
       }
     }
     return new SettledCells.Drawn(text.toString(), null, null);
+  }
+
+  /**
+   * A cell of several parts with the generators that {@code holds} names as they were, and the
+   * others drawn again. One method for every engine, as {@link #oneScalar}.
+   */
+  static SettledCells.Drawn loosestAgain(
+      DealtParts.Cell cell,
+      Predicate<Config.Gen> holds,
+      DataPacks packs,
+      Config config,
+      long nowMillis,
+      Path baseDir,
+      Siblings columns,
+      PerRow.Stream stream) {
+    int row = stream.rowAt(0);
+    Prng.Sfc32 prng = Seekable.generator(stream.seed(), stream.builtFor(), row);
+    StringBuilder value = new StringBuilder();
+    String separator = null;
+    List<Long> instant = new ArrayList<>(1);
+    for (DealtParts.Part part : cell.parts()) {
+      if (part.gen() == null) {
+        value.append(caseText(part.text(), config, columns, row));
+      } else if (holds.test(part.gen())) {
+        value.append(part.text());
+      } else {
+        Config.Gen gen = DistinctShares.keepingPick(part.gen(), part.pick());
+        value.append(
+            firstOf(
+                oneRowValues(
+                    gen, prng, packs, config, nowMillis, baseDir, columns, stream, null,
+                    part.sole() ? instant : null)));
+        if (part.sole()) {
+          separator = ListItems.separator(gen);
+        }
+      }
+    }
+    return new SettledCells.Drawn(value.toString(), separator, Instants.only(instant));
   }
 
   private static String firstOf(List<String> built) {
@@ -2131,6 +2228,7 @@ public final class MemoryEngine {
         value,
         field.firmness(),
         field.missed(),
+        field.keepsAt(k),
         (attempt, keep) -> field.redraw().at(k, "d" + attempt, keep),
         attempts ->
             new IllegalStateException(
@@ -2169,7 +2267,6 @@ public final class MemoryEngine {
         name,
         DistinctRepair.missingTextOf(List.of(gen)),
         DistinctShares.firmnessOf(gen, lists),
-        DistinctShares.isFree(DistinctShares.freeGen(gen, lists)),
         pickAt,
         (k, tag, keep) -> {
           String stream = id + "#" + tag;
@@ -2178,7 +2275,8 @@ public final class MemoryEngine {
           List<Long> one = new ArrayList<>(1);
           List<String> drawn =
               oneRowValues(
-                  DistinctShares.keepingPick(gen, keep ? pickAt.apply(k) : null),
+                  DistinctShares.keepingPick(
+                      gen, keep == DistinctRepair.Keep.NOTHING ? null : pickAt.apply(k)),
                   Seekable.generator(seed, stream, row), run.packs(), run.config(),
                   run.nowMillis(), run.baseDir(), run.others(),
                   PerRow.Stream.oneRow(seed, stream, row).withInstants(run.instants()), null, one);
@@ -2391,6 +2489,9 @@ public final class MemoryEngine {
               caseStream, columns, ofCase);
       for (int local = 0; local < taken.size(); local++) {
         out.set(taken.get(local), values.get(local));
+        if (notes != null && notes.dealt() != null) {
+          notes.dealt().get(taken.get(local)).add(new DealtParts.Dealt(c, ""));
+        }
         CellNotes.move(ofCase, local, notes, taken.get(local));
       }
     }
@@ -2421,7 +2522,7 @@ public final class MemoryEngine {
       Config.CasePart part = caseSpec.parts().get(p);
       PerRow.Stream sub = stream == null ? null : stream.part(p);
       // Only a part that is the whole value can make it a list, or a date.
-      CellNotes ofPart = ListItems.isSolePart(caseSpec, part) ? notes : null;
+      CellNotes ofPart = CellNotes.ofPart(notes, ListItems.isSolePart(caseSpec, part));
       List<String> values;
       if (part.text() != null) {
         // `${{Name}}` in a case body reads the row the case is on — the same seam a nested
@@ -2440,6 +2541,7 @@ public final class MemoryEngine {
                 dates, columns);
         if (ofPart != null) {
           ofPart.made(part.gen(), dates);
+          noteDealt(ofPart, part.gen(), values, sub);
         }
       } else if (part.mix() != null) {
         values =
@@ -2461,6 +2563,20 @@ public final class MemoryEngine {
       text.add(b.toString());
     }
     return text;
+  }
+
+  /** Note what a {@code <gen>} of a case was dealt in each of its cells. */
+  private static void noteDealt(
+      CellNotes notes, Config.Gen gen, List<String> values, PerRow.Stream stream) {
+    if (notes.dealt() == null) {
+      return;
+    }
+    java.util.function.IntFunction<Integer> pickAt =
+        DistinctShares.picksOf(
+            DistinctShares.pickDeckOf(gen, stream.id()), values.size(), stream.keys());
+    for (int i = 0; i < values.size(); i++) {
+      notes.dealt().get(i).add(new DealtParts.Dealt(pickAt.apply(i), values.get(i)));
+    }
   }
 
   /**

@@ -17,7 +17,15 @@ import { caseDataReader } from '../processor/interpolate.js';
 import { assembleAt, computeParentMask, rowsIn } from './assemble.js';
 import { buildGenValues } from './build.js';
 import type { SequenceBuildContext } from './context.js';
-import { type CellNotes, freshNotes, moveNote, noteSeparators, partNotes } from './cell-notes.js';
+import {
+  type CellNotes,
+  freshNotes,
+  moveNote,
+  noteDealt,
+  noteSeparators,
+  partNotes,
+} from './cell-notes.js';
+import { pickDeckOfGen, picksOf } from './distinct-shares.js';
 import { withInstants } from './instants.js';
 import { mixHoldsList, type Separator, withItems } from './list-items.js';
 
@@ -25,6 +33,8 @@ import { absoluteRow, layoutDeck, layoutDraws, withRows } from './per-row.js';
 import type {
   CaseSpec,
   CellInstant,
+  DealtPart,
+  GenSpec,
   MixSpec,
   Sequence,
   SequenceRegistry,
@@ -55,6 +65,7 @@ export function materializeMixSequence(
   const flags: boolean[] | undefined = flagName ? [] : undefined;
   const separators: Separator[] | undefined = mixHoldsList(mixSpec) ? [] : undefined;
   const instants: CellInstant[] | undefined = ctx.instantColumns?.has(spec.name) ? [] : undefined;
+  const dealt: DealtPart[][] | undefined = ctx.dealtColumns?.has(spec.name) ? [] : undefined;
 
   const produced =
     applicableCount === 0
@@ -70,12 +81,13 @@ export function materializeMixSequence(
           // `<switch>` it replaced. Both engines must spell it the same way.
           withRows(ctx, `${spec.name}#switch`, rows),
           flags,
-          { separators, instants },
+          { separators, instants, dealt },
         );
 
   const values = withInstants(assembleAt(spec.name, rows, produced, count), rows, instants);
   const separatorOf = new Map(separators && rows.map((row, i) => [row, separators[i]]));
-  const sequence = separators ? withItems(values, (row) => separatorOf.get(row)) : values;
+  const listed = separators ? withItems(values, (row) => separatorOf.get(row)) : values;
+  const sequence = withDealt(listed, dealt && new Map(rows.map((row, i) => [row, dealt[i] ?? []])));
   if (flagName === undefined || flags === undefined) return { sequence };
   return {
     sequence,
@@ -89,6 +101,28 @@ export function materializeMixSequence(
       ),
     },
   };
+}
+
+/** `seq` with what the parts of its cells were dealt, by row. */
+export function withDealt(
+  seq: Sequence,
+  dealt: ReadonlyMap<number, readonly DealtPart[]> | undefined,
+): Sequence {
+  return dealt ? { ...seq, dealtAt: (row) => dealt.get(row) } : seq;
+}
+
+/** Note what a `<gen>` of a case was dealt in each of its cells. */
+function noteDealtValues(
+  notes: CellNotes | undefined,
+  gen: GenSpec,
+  values: readonly string[],
+  ctx: SequenceBuildContext,
+): void {
+  if (!notes?.dealt) return;
+  const pickAt = picksOf(pickDeckOfGen(gen, ctx.streamId ?? ''), values.length, ctx);
+  values.forEach((text, i) => {
+    noteDealt(notes, i, { pick: pickAt(i), text });
+  });
 }
 
 /**
@@ -152,6 +186,7 @@ function buildKeyedMixValues(
     );
     positions.forEach((position, local) => {
       out[position] = values[local] ?? '';
+      noteDealt(notesOut, position, { pick: c, text: '' });
       moveNote(notes, local, notesOut, position);
     });
   });
@@ -187,6 +222,7 @@ function buildKeyedCaseValues(
       const dates = notes?.instants;
       values = buildGenValues(part.gen, size, prng, locale, now, over, undefined, dates);
       noteSeparators(notes, part.gen, size);
+      noteDealtValues(notes, part.gen, values, over);
     } else if (part.kind === 'mix') {
       values = buildKeyedMixValues(
         part.mixSpec,
@@ -270,6 +306,7 @@ export function buildMixValues(
     const caseValues = buildCaseValues(currentCase, n, prng, locale, now, ctx, notes);
     indexes.forEach((targetIndex, i) => {
       out[targetIndex] = caseValues[i] ?? '';
+      noteDealt(notesOut, targetIndex, { pick: c, text: '' });
       moveNote(notes, i, notesOut, targetIndex);
     });
   });
@@ -301,6 +338,7 @@ export function buildCaseValues(
       const dates = notes?.instants;
       values = buildGenValues(part.gen, count, prng, locale, now, partCtx, undefined, dates);
       noteSeparators(notes, part.gen, count);
+      noteDealtValues(notes, part.gen, values, partCtx);
     } else if (part.kind === 'mix') {
       const { mixSpec } = part;
       values = buildMixValues(mixSpec, count, prng, locale, now, partCtx, undefined, notes);

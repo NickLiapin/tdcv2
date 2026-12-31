@@ -289,11 +289,14 @@ export interface RepeatDeal {
   keepAt(p: number): number;
 }
 
+/** The shares of the lengths of a repeat, the shortest first, as a deck's integer weights. */
+export function lengthWeights(spec: RepeatSpec): readonly number[] {
+  return spec.lengths ? decimalWeights(spec.lengths) : equalWeights(spec.max - spec.min + 1);
+}
+
 /** The lengths deck of a repeat and the slot arithmetic over it. */
 export function repeatDeal(spec: RepeatSpec, seed: string, streamId: string): RepeatDeal {
-  const lengths = spec.max - spec.min + 1;
-  const weights = spec.lengths ? decimalWeights(spec.lengths) : equalWeights(lengths);
-  const deck = deckOf(weights, permuteKey(seed, `${streamId}#replen`));
+  const deck = deckOf(lengthWeights(spec), permuteKey(seed, `${streamId}#replen`));
   const slots = deckTally(
     deck,
     1,

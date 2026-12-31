@@ -287,6 +287,16 @@ export interface Sequence {
    * group — for a streaming column. A `<distinct>` that draws the cell again stays with it.
    */
   readonly pickAt?: (i: number) => number | undefined;
+  /** What each part of row `i`'s cell was dealt, for a member of a `<distinct>`: `dealt-parts.ts`. */
+  readonly dealtAt?: (i: number) => readonly DealtPart[] | undefined;
+}
+
+/** What one part of a cell was dealt: the case of a `<mix>`, or what a generator made there. */
+export interface DealtPart {
+  /** The case, the length group of a number or the length of a list; undefined when none was dealt. */
+  readonly pick: number | undefined;
+  /** What the generator printed; '' for a mix. */
+  readonly text: string;
 }
 
 /** Read a sequence's value for row `i` — lazy resolver if present, else array. */

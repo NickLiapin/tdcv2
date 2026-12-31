@@ -227,14 +227,16 @@ public static class Repeat
     /// <c>lengths=</c> is read as weights by the decimal rule; without it every length weighs the
     /// same.
     /// </remarks>
-    internal static Deal DealOf(Spec spec, string seed, string streamId)
-    {
-        int groups = spec.Max - spec.Min + 1;
-        double[] weights = spec.Lengths is { } lengths
+    internal static Deal DealOf(Spec spec, string seed, string streamId) =>
+        new(spec.Min, Deck.Of(LengthWeights(spec), Permute.Key(seed, $"{streamId}#replen")));
+
+    /// <summary>
+    /// The shares of the lengths of a repeat, the shortest first, as a deck's integer weights.
+    /// </summary>
+    internal static double[] LengthWeights(Spec spec) =>
+        spec.Lengths is { } lengths
             ? Deck.DecimalWeights(lengths)
-            : Deck.EqualWeights(groups);
-        return new Deal(spec.Min, Deck.Of(weights, Permute.Key(seed, $"{streamId}#replen")));
-    }
+            : Deck.EqualWeights(spec.Max - spec.Min + 1);
 
     /// <summary>
     /// A cell back into its elements — a literal split, since a separator is data.

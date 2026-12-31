@@ -170,6 +170,13 @@ public final class Repeat {
   /** How many values a row keeps, and the first value slot it reads. */
   public record Slots(int keep, long start) {}
 
+  /** The shares of the lengths of a repeat, the shortest first, as a deck's integer weights. */
+  public static long[] lengthWeights(Spec spec) {
+    return spec.lengths() != null
+        ? Deck.decimalWeights(spec.lengths())
+        : Deck.equalWeights(spec.max() - spec.min() + 1);
+  }
+
   /** The lengths deck of a repeat and the slot arithmetic over it. */
   public interface Deal {
     /** The row at population index {@code p}: how many values it keeps, and its first slot. */
@@ -196,9 +203,7 @@ public final class Repeat {
    */
   public static Deal deal(Spec spec, String seed, String streamId) {
     int lengths = spec.max() - spec.min() + 1;
-    long[] weights =
-        spec.lengths() != null ? Deck.decimalWeights(spec.lengths()) : Deck.equalWeights(lengths);
-    Deck deck = Deck.of(weights, Permute.key(seed, streamId + "#replen"));
+    Deck deck = Deck.of(lengthWeights(spec), Permute.key(seed, streamId + "#replen"));
     int[] values = new int[lengths];
     for (int j = 0; j < lengths; j++) {
       values[j] = spec.min() + j;

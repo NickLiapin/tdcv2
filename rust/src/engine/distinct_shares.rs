@@ -29,8 +29,8 @@ use crate::distribution::deck::{self, Deck};
 use crate::distribution::joint_deal::{crowd_of, deal_together, CardTexts, JointDeck, Standing};
 use crate::format::interpolate::names_in;
 use crate::format::transforms::format_cell;
-use crate::generators::{advanced_regex, number};
-use crate::model::{Branch, Case, CasePart, Config, Gen, Item, Mix, SequenceSpec, Switch};
+use crate::generators::{advanced_regex, number, repeat};
+use crate::model::{Branch, Case, CasePart, Config, Gen, Item, Mix, SequenceSpec};
 use crate::parser::config_builder::DEFAULT_INJECT;
 use crate::sequence::bound_columns::{belongs_to_its_row, ties_of};
 use crate::sequence::composed::named_fields;
@@ -694,8 +694,11 @@ fn shared_list(gen: &Gen, listed: Listed) -> EngineResult<Option<memory::Listed>
     let Some((values, weights)) = listed(gen)? else {
         return Ok(None);
     };
-    let keeps = deck::deck_with(&weights, 0)?.shape.even.is_some();
-    Ok(keeps.then_some((values, weights)))
+    Ok(has_shares(&weights)?.then_some((values, weights)))
+}
+
+fn has_shares(weights: &Arc<[u64]>) -> EngineResult<bool> {
+    Ok(deck::deck_with(weights, 0)?.shape.even.is_some())
 }
 
 /// The members of a group that a fellow member reads: by `parent=`, `if=`, `on=`, an expression.
@@ -711,183 +714,74 @@ pub(super) fn read_by_fellows(members: &[&SequenceSpec], inject: Option<&str>) -
     read
 }
 
-/// What is known of the cells of one member, by the case or the branch that made them.
+/// How firmly the cells of one member stand, by the case or the branch that made them. A cell with
+/// several parts is asked of them ([`dealt_parts`](super::dealt_parts)).
 #[derive(Clone, Debug)]
-pub(super) enum ByRow<T> {
-    Always(T),
+pub(super) enum Stands {
+    Always(Firmness),
     /// By the case its mix dealt the row.
-    ByCase(Vec<T>),
+    ByCase(Vec<Firmness>),
     /// By the branch the row's subject takes.
     ByBranch {
         on: String,
         branches: Branches,
-        each: Vec<T>,
+        each: Vec<Firmness>,
     },
 }
 
-impl<T: Copy> ByRow<T> {
-    /// `of_gens` is asked of the generators of a column without cases, and told whether there is
-    /// something else beside them in a cell.
-    fn of(
-        spec: &SequenceSpec,
-        of_gens: impl Fn(&[&Gen], bool) -> EngineResult<T>,
-        of_body: impl Fn(&Case) -> EngineResult<T>,
-    ) -> EngineResult<Self> {
-        Ok(match &spec.source {
+impl Stands {
+    /// `read` when a fellow member reads the column.
+    pub fn of(spec: &SequenceSpec, read: bool, env: &Env) -> EngineResult<Self> {
+        if read {
+            return Ok(Self::Always(Firmness::Fixed));
+        }
+        let of_gens = |gens: Vec<&Gen>| -> EngineResult<Self> {
+            let loosest = gens.into_iter().try_fold(Firmness::Fixed, |firmness, gen| {
+                EngineResult::Ok(firmness.max(firmness_of_gen(gen, env)?))
+            });
+            loosest.map(Self::Always)
+        };
+        match &spec.source {
             crate::model::Source::Mix(mix) => {
-                Self::ByCase(mix.cases.iter().map(of_body).collect::<EngineResult<_>>()?)
+                // Which case it takes is a share.
+                let of_case = |case| Ok(of_body(case, env)?.max(Firmness::Dealt));
+                let each = mix.cases.iter().map(of_case);
+                each.collect::<EngineResult<_>>().map(Self::ByCase)
             }
-            crate::model::Source::Switch(sw) => Self::ByBranch {
+            crate::model::Source::Switch(sw) => Ok(Self::ByBranch {
                 on: sw.on.clone(),
                 branches: Branches::of(sw),
                 each: bodies(sw)
-                    .map(|(_, body)| of_body(body))
+                    .map(|(_, body)| of_body(body, env))
                     .collect::<EngineResult<_>>()?,
-            },
-            crate::model::Source::Gen(gen) => Self::Always(of_gens(&[gen], false)?),
+            }),
+            crate::model::Source::Gen(gen) => of_gens(vec![gen]),
             crate::model::Source::Branches(branches, _) => {
-                let gens: Vec<&Gen> = branches.iter().map(|branch| &branch.gen).collect();
-                Self::Always(of_gens(&gens, false)?)
+                of_gens(branches.iter().map(|branch| &branch.gen).collect())
             }
             crate::model::Source::Items(items) => {
                 let own = items.iter().filter_map(|item| match item {
                     Item::Gen(gen) => Some(gen),
                     _ => None,
                 });
-                Self::Always(of_gens(&own.collect::<Vec<_>>(), true)?)
+                of_gens(own.collect())
             }
-            _ => Self::Always(of_gens(&[], false)?),
-        })
+            _ => Ok(Self::Always(Firmness::Fixed)),
+        }
     }
 
-    /// What is known on one row: `pick` is the case its mix dealt, `subject` reads a column there.
-    fn at(&self, pick: Option<usize>, subject: impl FnOnce(&str) -> String) -> Option<T> {
+    /// On one row: `pick` is the case its mix dealt, `subject` reads a column there.
+    pub fn at(&self, pick: Option<usize>, subject: impl FnOnce(&str) -> String) -> Firmness {
         match self {
-            Self::Always(known) => Some(*known),
-            Self::ByCase(cases) => pick.map(|case| cases[case]),
+            Self::Always(firmness) => *firmness,
+            Self::ByCase(cases) => pick.map_or(Firmness::Dealt, |case| cases[case]),
+            // A row no branch takes has no value to draw again.
             Self::ByBranch { on, branches, each } => {
                 let branch = usize::try_from(branches.at(&subject(on))).ok();
-                branch.map(|k| each[k])
+                branch.map_or(Firmness::Fixed, |k| each[k])
             }
         }
     }
-}
-
-/// How firmly the cells of one member stand, row by row.
-#[derive(Clone, Debug)]
-pub(super) struct Stands(ByRow<Firmness>);
-
-impl Stands {
-    /// `read` when a fellow member reads the column.
-    pub fn of(spec: &SequenceSpec, read: bool, env: &Env) -> EngineResult<Self> {
-        if read {
-            return Ok(Self::always(Firmness::Fixed));
-        }
-        let mix = matches!(spec.source, crate::model::Source::Mix(_));
-        let of_gens = |gens: &[&Gen], _| {
-            gens.iter().try_fold(Firmness::Fixed, |firmness, gen| {
-                Ok(firmness.max(firmness_of_gen(gen, env)?))
-            })
-        };
-        let of_case = |case: &Case| {
-            let least = if mix {
-                Firmness::Dealt
-            } else {
-                Firmness::Fixed
-            };
-            Ok(of_body(case, env)?.max(least))
-        };
-        Ok(Self(ByRow::of(spec, of_gens, of_case)?))
-    }
-
-    pub fn always(firmness: Firmness) -> Self {
-        Self(ByRow::Always(firmness))
-    }
-
-    pub fn at(&self, pick: Option<usize>, subject: impl FnOnce(&str) -> String) -> Firmness {
-        // A row no branch takes has no value to draw again.
-        let none = match self.0 {
-            ByRow::ByCase(_) => Firmness::Dealt,
-            _ => Firmness::Fixed,
-        };
-        self.0.at(pick, subject).unwrap_or(none)
-    }
-}
-
-/// May the cells of one member be drawn again without moving a share? Row by row, for a `<uniq>`,
-/// which can trade the values of the others.
-///
-/// Stricter than [`Firmness::Drawn`]. A `<distinct>` has to change the cell of a row whatever is in
-/// it, and a list of more than a hundred plain values prints each of them equally often all the
-/// same.
-#[derive(Clone, Debug)]
-pub(super) struct FreeToRedraw(ByRow<bool>);
-
-impl FreeToRedraw {
-    /// `read` when a fellow member reads the column.
-    pub fn of(spec: &SequenceSpec, read: bool, env: &Env) -> EngineResult<Self> {
-        if read {
-            return Ok(Self::never());
-        }
-        let of_gens = |gens: &[&Gen], glued| {
-            let parts = gens.iter().map(|gen| match glued {
-                true => free_inside(gen, env),
-                false => free_gen(gen, env),
-            });
-            Ok(all_free(parts)? == Some(true))
-        };
-        let of_case = |case: &Case| Ok(free_body(case, env)? == Some(true));
-        Ok(Self(ByRow::of(spec, of_gens, of_case)?))
-    }
-
-    pub fn never() -> Self {
-        Self(ByRow::Always(false))
-    }
-
-    pub fn at(&self, pick: Option<usize>, subject: impl FnOnce(&str) -> String) -> bool {
-        self.0.at(pick, subject).unwrap_or(false)
-    }
-}
-
-/// [`FreeToRedraw`] of one generator; `None` when it prints one text whatever is drawn.
-pub(super) fn free_gen(gen: &Gen, env: &Env) -> EngineResult<Option<bool>> {
-    if belongs_to_its_row(gen) {
-        return Ok(Some(false));
-    }
-    if let Some((values, weights)) = memory::listed_values(gen, env)? {
-        return Ok(several_texts(&values, &weights).then_some(false));
-    }
-    Ok(Some(firmness_of_gen(gen, env)? == Firmness::Drawn))
-}
-
-/// Beside something else in a cell a number is not held to the length its row was dealt.
-fn free_inside(gen: &Gen, env: &Env) -> EngineResult<Option<bool>> {
-    match lengths_of(gen) {
-        Some(_) => Ok(Some(false)),
-        None => free_gen(gen, env),
-    }
-}
-
-fn free_body(case: &Case, env: &Env) -> EngineResult<Option<bool>> {
-    all_free(case.parts.iter().map(|part| match part {
-        CasePart::Text(_) => Ok(None),
-        CasePart::Gen(gen) => free_inside(gen, env),
-        // Which case it takes is a share.
-        CasePart::Mix(_) => Ok(Some(false)),
-        CasePart::Switch(sw) => all_free(bodies(sw).map(|(_, body)| free_body(body, env))),
-    }))
-}
-
-fn all_free(parts: impl Iterator<Item = EngineResult<Option<bool>>>) -> EngineResult<Option<bool>> {
-    let mut all = None;
-    for part in parts {
-        match part? {
-            Some(false) => return Ok(Some(false)),
-            Some(true) => all = Some(true),
-            None => {}
-        }
-    }
-    Ok(all)
 }
 
 /// How firmly a cell made by this generator stands.
@@ -896,12 +790,13 @@ pub(super) fn firmness_of_gen(gen: &Gen, env: &Env) -> EngineResult<Firmness> {
     if belongs_to_its_row(gen) || gen.gen_type == "http" {
         return Ok(Firmness::Fixed);
     }
-    let listed = |gen: &Gen| memory::listed_values(gen, env);
-    if let Some((values, weights)) = shared_list(gen, &listed)? {
-        return Ok(if several_texts(&values, &weights) {
+    if let Some((values, weights)) = memory::listed_values(gen, env)? {
+        return Ok(if !several_texts(&values, &weights) {
+            Firmness::Fixed
+        } else if has_shares(&weights)? {
             Firmness::Dealt
         } else {
-            Firmness::Fixed
+            Firmness::Even
         });
     }
     let keeps_share = gen.attr("sample") == Some("exact")
@@ -922,29 +817,13 @@ fn several_texts(values: &[String], weights: &[u64]) -> bool {
     dealt.any(|(value, _)| Some(value) != first)
 }
 
+/// A case with one generator at most: any other tells its parts apart.
 fn of_body(case: &Case, env: &Env) -> EngineResult<Firmness> {
     let mut firmness = Firmness::Fixed;
     for part in &case.parts {
-        firmness = firmness.max(match part {
-            CasePart::Text(_) => Firmness::Fixed,
-            CasePart::Gen(gen) => firmness_of_gen(gen, env)?,
-            CasePart::Mix(mix) => {
-                let mut dealt = Firmness::Dealt;
-                for inner in &mix.cases {
-                    dealt = dealt.max(of_body(inner, env)?);
-                }
-                dealt
-            }
-            CasePart::Switch(sw) => of_switch(sw, env)?,
-        });
-    }
-    Ok(firmness)
-}
-
-fn of_switch(sw: &Switch, env: &Env) -> EngineResult<Firmness> {
-    let mut firmness = Firmness::Fixed;
-    for (_, body) in bodies(sw) {
-        firmness = firmness.max(of_body(body, env)?);
+        if let CasePart::Gen(gen) = part {
+            firmness = firmness.max(firmness_of_gen(gen, env)?);
+        }
     }
     Ok(firmness)
 }
@@ -953,32 +832,54 @@ fn of_switch(sw: &Switch, env: &Env) -> EngineResult<Firmness> {
 pub(super) struct PickDeck {
     stream_id: String,
     weights: Arc<[u64]>,
+    /// Dealt in windows even to a member of a `<uniq>` (see [`per_row::layout_deck`]).
+    windowed: bool,
 }
 
-/// The deck that dealt this member its case, or its length group; `None` for any other shape.
+/// The deck that dealt this member its case, or its length; `None` for any other shape.
 pub(super) fn pick_deck_of(spec: &SequenceSpec) -> EngineResult<Option<PickDeck>> {
     match &spec.source {
         crate::model::Source::Mix(mix) if !mix.cases.is_empty() => Ok(Some(PickDeck {
             stream_id: format!("{}#switch", spec.name),
             weights: deck::percent_weights(mix.percent.as_deref(), mix.cases.len())?,
+            windowed: false,
         })),
         crate::model::Source::Gen(gen) => pick_deck_of_gen(gen, &spec.name),
         crate::model::Source::Branches(branches, _) => match branches.first() {
             Some(branch) => pick_deck_of_gen(&branch.gen, &format!("{}#if0", spec.name)),
             None => Ok(None),
         },
+        // One generator with text around it: a member has no more than one.
+        crate::model::Source::Items(items) => {
+            let mut own = items.iter().filter_map(|item| match item {
+                Item::Gen(gen) => Some(gen),
+                _ => None,
+            });
+            match own.next() {
+                Some(gen) => pick_deck_of_gen(gen, &format!("{}#p0", spec.name)),
+                None => Ok(None),
+            }
+        }
         _ => Ok(None),
     }
 }
 
-/// The deck that dealt a number its length group.
+/// The deck that dealt a number its length group, or a list its length.
 pub(super) fn pick_deck_of_gen(gen: &Gen, stream_id: &str) -> EngineResult<Option<PickDeck>> {
+    if let Some(list) = lengths_of_list(gen)? {
+        return Ok(Some(PickDeck {
+            stream_id: format!("{stream_id}#replen"),
+            weights: repeat::length_weights(&list),
+            windowed: true,
+        }));
+    }
     let Some(lengths) = lengths_of(gen) else {
         return Ok(None);
     };
     Ok(Some(PickDeck {
         stream_id: format!("{stream_id}#lenpct"),
         weights: deck::percent_weights(gen.attr("percent"), lengths.len())?,
+        windowed: false,
     }))
 }
 
@@ -997,6 +898,10 @@ impl Picks {
         let Some(pick) = pick.filter(|_| !(stream.one_row && count == 1)) else {
             return Ok(Self(None));
         };
+        if pick.windowed {
+            let key = deck::permute_key(&stream.seed, &pick.stream_id);
+            return deck::deck_with(&pick.weights, key).map(|deck| Self(Some(deck)));
+        }
         let draws = per_row::Draws {
             seed: stream.seed.clone(),
             id: pick.stream_id,
@@ -1011,16 +916,30 @@ impl Picks {
     }
 }
 
-/// The generator held to the length group its row was dealt.
-pub(super) fn keeping_pick(gen: &Gen, pick: Option<usize>) -> Cow<'_, Gen> {
-    let group = pick.and_then(|pick| lengths_of(gen)?.get(pick).copied());
-    match group {
+/// The generator held to the length its row was dealt.
+pub(super) fn keeping_pick(gen: &Gen, pick: Option<usize>) -> EngineResult<Cow<'_, Gen>> {
+    let Some(pick) = pick else {
+        return Ok(Cow::Borrowed(gen));
+    };
+    if let Some(list) = lengths_of_list(gen)? {
+        let mut attrs = gen.attrs.clone();
+        attrs.remove("lengths");
+        attrs.insert("repeat".to_string(), (list.min + pick as i32).to_string());
+        return Ok(Cow::Owned(Gen::new(gen.gen_type.clone(), attrs)));
+    }
+    let group = lengths_of(gen).and_then(|lengths| lengths.get(pick).copied());
+    Ok(match group {
         None => Cow::Borrowed(gen),
         Some(group) => Cow::Owned(Gen::new(
             gen.gen_type.clone(),
             number::with_length(&gen.attrs, group),
         )),
-    }
+    })
+}
+
+/// The lengths a list may have, when there are several.
+fn lengths_of_list(gen: &Gen) -> EngineResult<Option<repeat::Spec>> {
+    Ok(repeat::parse(&gen.attrs)?.filter(|list| list.max > list.min))
 }
 
 fn lengths_of(gen: &Gen) -> Option<Vec<number::LengthChoice>> {

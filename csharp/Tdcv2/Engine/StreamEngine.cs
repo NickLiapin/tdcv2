@@ -46,13 +46,15 @@ public sealed partial class StreamEngine
     /// <summary>
     /// One generator's contribution: its column, whether a child may filter on it, its flag, what
     /// reads the elements of a row when a row of it can hold a list, what answers the date a row was
-    /// printed from when a row of it can be one (<see cref="Instants"/>), and what a deck chose for a
-    /// row before its value was drawn: the case of a mix, the length group of a number.
+    /// printed from when a row of it can be one (<see cref="Instants"/>), what a deck chose for a row
+    /// before its value was drawn: the case of a mix, the length group of a number, the length of a
+    /// list, and what each part of a row's cell was dealt, for a mix and a switch
+    /// (<see cref="DealtParts"/>).
     /// </summary>
     internal sealed record Built(
         Column Column, ParentCapable? Parent = null, string? FlagName = null, Column? Flag = null,
         Func<int, IReadOnlyList<string>>? Items = null, Func<int, long?>? Dates = null,
-        Func<int, int?>? PickAt = null);
+        Func<int, int?>? PickAt = null, Func<int, IReadOnlyList<DealtPart>?>? DealtAt = null);
 
     /// <summary>The elements of a row that holds no value.</summary>
     private static readonly IReadOnlyList<string> NoElements = Array.Empty<string>();
@@ -117,6 +119,12 @@ public sealed partial class StreamEngine
     /// (<see cref="Built.PickAt"/>).
     /// </summary>
     private readonly Dictionary<string, Func<int, int?>> _picks = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// What each part of a row's cell was dealt, by column (<see cref="Built.DealtAt"/>).
+    /// </summary>
+    private readonly Dictionary<string, Func<int, IReadOnlyList<DealtPart>?>> _dealt =
+        new(StringComparer.Ordinal);
 
     /// <summary>The decks dealt together, by stream (<see cref="DistinctShares"/>).</summary>
     private JointDecks? _joint;
@@ -1385,6 +1393,7 @@ public sealed partial class StreamEngine
                 value ?? "",
                 member.FirmnessAt(row),
                 member.Missed,
+                member.KeepsAt(row),
                 (attempt, keep) => member.Redraw(row, $"ed{attempt}", keep),
                 attempts => new InvalidOperationException(
                     "stream mode: <distinct> across sequences: could not find a value for "
@@ -1407,9 +1416,14 @@ public sealed partial class StreamEngine
             name => reads.Has(name) ? row => reads.ValueAt(name, row) : null,
             OneRowCtx(_run, 0, ""),
             spec => _picks.GetValueOrDefault(spec.Name) ?? (_ => null),
-            (spec, stream, row, pick) => MemoryEngine.OneScalar(
-                spec, Seekable.Generator(_seed, stream, row), OneRowCtx(reads, row, stream), row,
-                pick));
+            new GroupMembers.Drawing(
+                (spec, stream, row, pick) => MemoryEngine.OneScalar(
+                    spec, Seekable.Generator(_seed, stream, row), OneRowCtx(reads, row, stream), row,
+                    pick),
+                (cell, holds, stream, row) => MemoryEngine.LoosestAgain(
+                    cell, holds, Seekable.Generator(_seed, stream, row),
+                    OneRowCtx(reads, row, stream), row),
+                name => _dealt.GetValueOrDefault(name)));
     }
 
     /// <summary>
@@ -1421,6 +1435,11 @@ public sealed partial class StreamEngine
         if (built.PickAt is not null)
         {
             _picks[name] = built.PickAt;
+        }
+
+        if (built.DealtAt is not null)
+        {
+            _dealt[name] = built.DealtAt;
         }
     }
 
@@ -1460,6 +1479,7 @@ public sealed partial class StreamEngine
         // The one part that makes the whole of the value, when there is just one, and its dates.
         Gen? sole = ListItems.SoleItem(spec.Items);
         Func<int, long?>? dates = null;
+        Func<int, int?>? pickAt = null;
 
         var fields = new Dictionary<string, Column>(StringComparer.Ordinal);
 
@@ -1501,6 +1521,8 @@ public sealed partial class StreamEngine
 
             Built part = BuildGen($"{spec.Name}#p{unnamed++}", item.Gen!, domain);
             parts.Add(part.Column);
+            // A member of a `<distinct>` or a `<uniq>` has one unnamed generator.
+            pickAt = part.PickAt;
             if (ReferenceEquals(item.Gen, sole))
             {
                 dates = part.Dates;
@@ -1549,7 +1571,7 @@ public sealed partial class StreamEngine
             // those rows and is asked instead.
             return applicable is not null && applicable(row) is null ? null : text.ToString();
         };
-        Register(spec.Name, WithItems(sole, new Built(own, Dates: dates)));
+        Register(spec.Name, WithItems(sole, new Built(own, Dates: dates, PickAt: pickAt)));
     }
 
     private void BuildCompound(SequenceSpec spec)
@@ -1605,8 +1627,25 @@ public sealed partial class StreamEngine
     // ── one generator ────────────────────────────────────────────────────────────────────────
 
     /// <summary>One generator's column over its rows, with its lists' elements when it repeats.</summary>
-    private Built BuildGen(string streamId, Gen gen, Domain domain) =>
-        WithItems(gen, BuildValue(streamId, gen, domain));
+    private Built BuildGen(string streamId, Gen gen, Domain domain)
+    {
+        Built built = WithItems(gen, BuildValue(streamId, gen, domain));
+        if (DistinctShares.LengthsOfList(gen) is not { } repeat)
+        {
+            return built;
+        }
+
+        Repeat.ILengths? lengths = domain.Lengths;
+        return built with
+        {
+            PickAt = row =>
+            {
+                int p = domain.PopIndexAt(row);
+                lengths ??= Repeat.DealOf(repeat, _seed, streamId);
+                return p < 0 ? null : lengths.KeepAt(p) - repeat.Min;
+            },
+        };
+    }
 
     /// <summary>
     /// The column with its elements beside it when <paramref name="gen"/>, which makes the whole of
@@ -2576,9 +2615,18 @@ public sealed partial class StreamEngine
             return c < 0 ? null : c;
         }
 
+        IReadOnlyList<DealtPart>? DealtTo(int row)
+        {
+            int c = dealt.PartAt(row);
+            return c < 0
+                ? null
+                : resolvers[c].DealtAt(row).Prepend(new DealtPart(c, "")).ToList();
+        }
+
         if (flagName is null)
         {
-            return new Built(column, Items: items, Dates: dates, PickAt: CaseAt);
+            return new Built(
+                column, Items: items, Dates: dates, PickAt: CaseAt, DealtAt: DealtTo);
         }
 
         // The label reads the SAME deal the value does, so the two cannot disagree on any row —
@@ -2587,15 +2635,16 @@ public sealed partial class StreamEngine
         {
             int c = dealt.PartAt(row);
             return c < 0 ? null : cases[c].Anomaly ? "true" : "false";
-        }, items, dates, CaseAt);
+        }, items, dates, CaseAt, DealtTo);
     }
 
     /// <summary>
-    /// One <c>&lt;case&gt;</c> over its rows: the value it gives a row, the elements in it, and the
-    /// date it was printed from when the case can make one.
+    /// One <c>&lt;case&gt;</c> over its rows: the value it gives a row, the elements in it, the date
+    /// it was printed from when the case can make one, and what each part of it was dealt.
     /// </summary>
     private sealed record CaseCells(
-        Func<int, string> ValueAt, Func<int, IReadOnlyList<string>> ItemsAt, Func<int, long?>? DateAt);
+        Func<int, string> ValueAt, Func<int, IReadOnlyList<string>> ItemsAt, Func<int, long?>? DateAt,
+        Func<int, IEnumerable<DealtPart>> DealtAt);
 
     /// <summary>
     /// The elements of each row of a column whose rows are divided among
@@ -2630,9 +2679,13 @@ public sealed partial class StreamEngine
         // The part that makes the whole of the case's value, when there is one.
         Built? sole = null;
         var parts = new List<Column>();
+        var dealtTo = new List<Func<int, IReadOnlyList<DealtPart>?>>();
         void Add(CasePart part, Built built)
         {
             parts.Add(built.Column);
+            dealtTo.Add(part.Gen is null
+                ? built.DealtAt!
+                : row => new[] { new DealtPart(built.PickAt?.Invoke(row), built.Column(row) ?? "") });
             if (ListItems.IsSolePart(caseSpec, part))
             {
                 sole = built;
@@ -2679,7 +2732,8 @@ public sealed partial class StreamEngine
         return new CaseCells(
             ValueAt,
             row => sole?.Items?.Invoke(row) ?? ListItems.OfCell(ValueAt(row), null),
-            sole?.Dates);
+            sole?.Dates,
+            row => dealtTo.SelectMany(at => at(row) ?? Array.Empty<DealtPart>()));
     }
 
     private void BuildConditional(SequenceSpec spec)
@@ -2798,7 +2852,12 @@ public sealed partial class StreamEngine
                 return k < 0 ? null : resolvers[k].ValueAt(row);
             },
             Items: ListItems.SwitchHoldsList(sw) ? ItemsOfPart(rows, resolvers) : null,
-            Dates: DatesOfPart(rows, resolvers));
+            Dates: DatesOfPart(rows, resolvers),
+            DealtAt: row =>
+            {
+                int k = rows.PartAt(row);
+                return k < 0 ? null : resolvers[k].DealtAt(row).ToList();
+            });
     }
 
     /// <summary>One case resolver per branch of a <c>&lt;switch&gt;</c>, each over its own rows.</summary>
@@ -2899,13 +2958,16 @@ public sealed partial class StreamEngine
                 value ?? "",
                 firmness,
                 missed,
+                pickAt?.Invoke(row) is null ? Keep.Nothing : Keep.Pick,
                 (attempt, keep) =>
                 {
                     string key = id + "#d" + attempt;
                     var date = new List<long?>(1);
                     string drawn = First(
                         GenValues(
-                            reads, DistinctShares.KeepingPick(gen, keep ? pickAt?.Invoke(row) : null),
+                            reads,
+                            DistinctShares.KeepingPick(
+                                gen, keep == Keep.Nothing ? null : pickAt?.Invoke(row)),
                             Seekable.Generator(_seed, key, row), null, row, key, date));
                     return new DrawnCell(drawn, null, date.Count > 0 ? date[0] : null);
                 },

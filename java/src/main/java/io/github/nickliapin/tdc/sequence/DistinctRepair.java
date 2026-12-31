@@ -36,6 +36,13 @@ public final class DistinctRepair {
   private static final int FIRST_TRIES = 100;
 
   /**
+   * Redraws for each text seen that bring no other one, before a cell that can keep less gives up.
+   * Two words and no third are plain after a hundred; a thousand on every such row would take
+   * minutes.
+   */
+  private static final int PATIENCE = 50;
+
+  /**
    * Redraws of any kind. Only {@code missing=} close to 1 comes near it: an attempt it blanked says
    * nothing about whether the source has another value, so those are not counted against the fuse.
    */
@@ -122,7 +129,12 @@ public final class DistinctRepair {
     FIXED,
     /** It is a card of a deck, and its share would move. */
     DEALT,
-    /** It holds no share, and any other draw is as good. */
+    /** One of many plain values, each as frequent as the next: a redraw moves two counts by one. */
+    EVEN,
+    /**
+     * It holds no share, and any other draw is as good: the one kind of cell a {@code <uniq>} draws
+     * again.
+     */
     DRAWN;
 
     /** The less firm of the two. */
@@ -131,22 +143,38 @@ public final class DistinctRepair {
     }
   }
 
+  /** What a cell drawn again keeps of what its row was dealt. */
+  public enum Keep {
+    NOTHING,
+    /** The case its mix dealt the row, or the length, of a number or of a list. */
+    PICK,
+    /** Every part of it but the loosest. */
+    DEALT;
+
+    private Keep less() {
+      return this == DEALT ? PICK : NOTHING;
+    }
+  }
+
   /** Draws a cell again. */
   public interface Redraw<T extends HasValue> {
 
     /**
      * @param attempt 1 and up, names the stream it draws on
-     * @param keep holds the cell to the case its mix dealt the row, or to its length group, so that
-     *     the redraw moves no share
      */
-    T draw(int attempt, boolean keep);
+    T draw(int attempt, Keep keep);
   }
 
-  /** One member's cell on one row of a {@code <distinct>}. */
+  /**
+   * One member's cell on one row of a {@code <distinct>}.
+   *
+   * @param keeps the most a redraw of it can keep and still print another text
+   */
   public record RowCell<T extends HasValue>(
       String value,
       Firmness firmness,
       Predicate<String> missed,
+      Keep keeps,
       Redraw<T> redraw,
       IntFunction<RuntimeException> refuse) {}
 
@@ -167,7 +195,8 @@ public final class DistinctRepair {
    * <p>The firmest cell is settled first and the others make way, in the order they are declared. A
    * cell that finds nothing else to be — one value in its source, a case of plain text — is then
    * settled before all the others that can move, and they make way for it. Only when that has been
-   * tried too may a redraw leave its case, and only then is the row refused.
+   * tried too may a redraw keep less of what the row was dealt, a step at a time, and only when it
+   * keeps nothing is the row refused.
    */
   public static <T extends HasValue> List<T> settleRow(List<RowCell<T>> cells) {
     List<Integer> order = new ArrayList<>();
@@ -176,9 +205,9 @@ public final class DistinctRepair {
     }
     order.sort(Comparator.comparing(m -> cells.get(m).firmness()));
     Set<Integer> first = new HashSet<>();
-    Set<Integer> free = new HashSet<>();
+    List<Keep> keeps = new ArrayList<>(cells.stream().map(RowCell::keeps).toList());
     while (true) {
-      Pass<T> pass = settleInOrder(cells, order, first, free);
+      Pass<T> pass = settleInOrder(cells, order, first, keeps);
       if (pass.stuck() < 0) {
         return pass.drawn();
       }
@@ -193,7 +222,9 @@ public final class DistinctRepair {
           fixed++;
         }
         order.add(fixed, stuck);
-      } else if (cell.firmness() != Firmness.DRAWN || !free.add(stuck)) {
+      } else if (keeps.get(stuck) != Keep.NOTHING) {
+        keeps.set(stuck, keeps.get(stuck).less());
+      } else {
         throw cell.refuse().apply(pass.tries());
       }
     }
@@ -205,7 +236,7 @@ public final class DistinctRepair {
   private record Pass<T>(List<T> drawn, int stuck, int tries) {}
 
   private static <T extends HasValue> Pass<T> settleInOrder(
-      List<RowCell<T>> cells, List<Integer> order, Set<Integer> first, Set<Integer> free) {
+      List<RowCell<T>> cells, List<Integer> order, Set<Integer> first, List<Keep> keeps) {
     List<T> drawn = new ArrayList<>(Collections.nCopies(cells.size(), null));
     Set<String> seen = new HashSet<>();
     for (int m : order) {
@@ -215,12 +246,16 @@ public final class DistinctRepair {
         continue;
       }
       if (seen.contains(value)) {
-        boolean keep = cell.firmness() == Firmness.DRAWN && !free.contains(m);
+        Keep keep = keeps.get(m);
         // A share can sit on a value one draw in a hundred gives, and a drawn cell has no such.
         int fuse = cell.firmness() == Firmness.DEALT || first.contains(m) ? FUSE : FIRST_TRIES;
         Fresh<T> fresh =
             redrawFresh(
-                seen::contains, cell.missed(), fuse, attempt -> cell.redraw().draw(attempt, keep));
+                seen::contains,
+                cell.missed(),
+                fuse,
+                attempt -> cell.redraw().draw(attempt, keep),
+                keep == Keep.NOTHING ? 0 : PATIENCE);
         if (fresh.drawn() == null) {
           return new Pass<>(drawn, m, fresh.attempt());
         }
@@ -247,6 +282,21 @@ public final class DistinctRepair {
    */
   public static <T extends HasValue> Fresh<T> redrawFresh(
       Predicate<String> taken, Predicate<String> missed, int fuse, IntFunction<T> redraw) {
+    return redrawFresh(taken, missed, fuse, redraw, 0);
+  }
+
+  /**
+   * As above, but it also gives up when {@code patience} redraws for each text they gave brought no
+   * other; 0 for never.
+   */
+  private static <T extends HasValue> Fresh<T> redrawFresh(
+      Predicate<String> taken,
+      Predicate<String> missed,
+      int fuse,
+      IntFunction<T> redraw,
+      int patience) {
+    Set<String> seen = new HashSet<>();
+    int since = 0;
     int tried = 0;
     for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
       T drawn = redraw.apply(attempt);
@@ -259,6 +309,13 @@ public final class DistinctRepair {
       tried++;
       if (tried == fuse) {
         return new Fresh<>(null, fuse);
+      }
+      if (patience == 0) {
+        continue;
+      }
+      since = seen.add(drawn.value()) ? 0 : since + 1;
+      if (since == patience * seen.size()) {
+        return new Fresh<>(null, attempt);
       }
     }
     return new Fresh<>(null, ATTEMPTS);

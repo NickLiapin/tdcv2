@@ -96,7 +96,7 @@ def test_rows_drawn_again_and_rows_that_trade_beside_them_are_the_same_table():
     cells = UniqCells(
         at=lambda m, k: columns[m](k),
         free=lambda m, k: m == 0 and k % 3 == 0,
-        pick=lambda m, k: None,
+        kept=lambda m, k: None,
         redraw=lambda m, k, attempt: Drawn(f"n{(k * 7 + attempt * 13) % 90}"),
     )
 

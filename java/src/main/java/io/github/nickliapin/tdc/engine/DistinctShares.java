@@ -8,6 +8,7 @@ import io.github.nickliapin.tdc.format.Transforms;
 import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.generators.AdvancedRegexGen;
 import io.github.nickliapin.tdc.generators.NumberGen;
+import io.github.nickliapin.tdc.generators.Repeat;
 import io.github.nickliapin.tdc.model.Config;
 import io.github.nickliapin.tdc.packs.DataPacks;
 import io.github.nickliapin.tdc.prng.Permute;
@@ -580,7 +581,11 @@ public final class DistinctShares {
    */
   private static Listed sharedList(Config.Gen gen, Function<Config.Gen, Listed> listed) {
     Listed list = listed.apply(gen);
-    return list == null || Deck.shape(list.weights()).even() == null ? null : list;
+    return list == null || !hasShares(list) ? null : list;
+  }
+
+  private static boolean hasShares(Listed list) {
+    return Deck.shape(list.weights()).even() != null;
   }
 
   /**
@@ -662,9 +667,12 @@ public final class DistinctShares {
     if (BoundColumns.belongsToItsRow(gen) || "http".equals(gen.type())) {
       return Firmness.FIXED;
     }
-    Listed list = sharedList(gen, lists);
+    Listed list = lists.apply(gen);
     if (list != null) {
-      return severalTexts(list) ? Firmness.DEALT : Firmness.FIXED;
+      if (!severalTexts(list)) {
+        return Firmness.FIXED;
+      }
+      return hasShares(list) ? Firmness.DEALT : Firmness.EVEN;
     }
     boolean keepsShare =
         "exact".equals(gen.attrs().get("sample"))
@@ -689,131 +697,44 @@ public final class DistinctShares {
     return false;
   }
 
+  /** A case with one generator at most: any other tells its parts apart ({@link DealtParts}). */
   private static Firmness ofBody(Config.Case body, Lists lists) {
     Firmness firmness = Firmness.FIXED;
     for (Config.CasePart part : body.parts()) {
       if (part.gen() != null) {
         firmness = firmness.or(firmnessOf(part.gen(), lists));
-      } else if (part.mix() != null) {
-        firmness = firmness.or(Firmness.DEALT);
-        for (Config.Case inner : part.mix().cases()) {
-          firmness = firmness.or(ofBody(inner, lists));
-        }
-      } else if (part.switchSpec() != null) {
-        for (SwitchBranches.Branch inner : new SwitchBranches(part.switchSpec()).all()) {
-          firmness = firmness.or(ofBody(inner.body(), lists));
-        }
       }
     }
     return firmness;
   }
 
-  /** May the cells of one member be drawn again without moving a share? */
-  interface Free {
-
-    /**
-     * May the cell of one row?
-     *
-     * @param pick the case its mix dealt the row; null when none did
-     * @param subject reads a column on the row
-     */
-    boolean at(Integer pick, UnaryOperator<String> subject);
-  }
-
   /**
-   * May each cell of this member be drawn again without moving a share? For a {@code <uniq>}, which
-   * can trade the values of the others.
+   * The deck a member's cell was picked by before anything in it was drawn.
    *
-   * <p>Stricter than {@link Firmness#DRAWN}. A {@code <distinct>} has to change the cell of a row
-   * whatever is in it, and a list of more than a hundred plain values prints each of them equally
-   * often all the same.
+   * @param windowed dealt in windows even to a member of a {@code <uniq>} ({@link
+   *     PerRow#layoutDeck})
    */
-  static Free freeToRedraw(Config.SequenceSpec spec, boolean read, Lists lists) {
-    if (read) {
-      return (pick, subject) -> false;
-    }
-    if (spec.isMix()) {
-      List<Boolean> cases =
-          spec.mix().cases().stream().map(body -> isFree(freeBody(body, lists))).toList();
-      return (pick, subject) -> pick != null && cases.get(pick);
-    }
-    if (spec.isSwitch()) {
-      SwitchBranches branches = new SwitchBranches(spec.switchSpec());
-      List<Boolean> each =
-          branches.all().stream().map(branch -> isFree(freeBody(branch.body(), lists))).toList();
-      return (pick, subject) -> {
-        int branch = branches.of(subject.apply(spec.switchSpec().on()));
-        // A row no branch takes has no value to draw again.
-        return branch != SwitchBranches.NONE && each.get(branch);
-      };
-    }
-    // Beside something else in a cell a number is not held to the length its row was dealt.
-    boolean glued = spec.items() != null;
-    List<Boolean> parts = new ArrayList<>();
-    ownGens(spec)
-        .forEach(gen -> parts.add(glued ? freeInside(gen, lists) : freeGen(gen, lists)));
-    boolean free = isFree(allFree(parts));
-    return (pick, subject) -> free;
-  }
+  record PickDeck(String streamId, long[] weights, boolean windowed) {}
 
-  static boolean isFree(Boolean part) {
-    return Boolean.TRUE.equals(part);
-  }
-
-  /** {@link #freeToRedraw} of one generator; null when it prints one text whatever is drawn. */
-  static Boolean freeGen(Config.Gen gen, Lists lists) {
-    if (BoundColumns.belongsToItsRow(gen)) {
-      return false;
-    }
-    Listed listed = lists.apply(gen);
-    if (listed != null) {
-      return severalTexts(listed) ? false : null;
-    }
-    return firmnessOf(gen, lists) == Firmness.DRAWN;
-  }
-
-  private static Boolean freeInside(Config.Gen gen, Lists lists) {
-    return lengthsOf(gen) == null ? freeGen(gen, lists) : Boolean.FALSE;
-  }
-
-  private static Boolean freeBody(Config.Case body, Lists lists) {
-    List<Boolean> parts = new ArrayList<>();
-    for (Config.CasePart part : body.parts()) {
-      if (part.gen() != null) {
-        parts.add(freeInside(part.gen(), lists));
-      } else if (part.mix() != null) {
-        // Which case it takes is a share.
-        parts.add(false);
-      } else if (part.switchSpec() != null) {
-        for (SwitchBranches.Branch inner : new SwitchBranches(part.switchSpec()).all()) {
-          parts.add(freeBody(inner.body(), lists));
-        }
-      }
-    }
-    return allFree(parts);
-  }
-
-  private static Boolean allFree(List<Boolean> parts) {
-    if (parts.contains(Boolean.FALSE)) {
-      return false;
-    }
-    return parts.contains(Boolean.TRUE) ? true : null;
-  }
-
-  /** The deck a member's cell was picked by before anything in it was drawn. */
-  record PickDeck(String streamId, long[] weights) {}
-
-  /** The deck that dealt this member its case, or its length group; null for any other shape. */
+  /** The deck that dealt this member its case, or its length; null for any other shape. */
   static PickDeck pickDeckOf(Config.SequenceSpec spec) {
     if (spec.isMix()) {
       int cases = spec.mix().cases().size();
       return cases == 0
           ? null
           : new PickDeck(
-              spec.name() + "#switch", Deck.percentWeights(spec.mix().percent(), cases));
+              spec.name() + "#switch", Deck.percentWeights(spec.mix().percent(), cases), false);
     }
     if (spec.gen() != null) {
       return pickDeckOf(spec.gen(), spec.name());
+    }
+    if (spec.items() != null) {
+      // One generator with text around it: a member has no more than one.
+      for (Config.Item item : spec.items()) {
+        if (item.gen() != null && item.field() == null) {
+          return pickDeckOf(item.gen(), spec.name() + "#p0");
+        }
+      }
     }
     if (spec.isConditional() && !spec.branches().isEmpty()) {
       return pickDeckOf(spec.branches().get(0).gen(), spec.name() + "#if0");
@@ -821,14 +742,19 @@ public final class DistinctShares {
     return null;
   }
 
-  /** The deck that dealt a number its length group; null for any other generator. */
+  /** The deck that dealt a number its length group, or a list its length; null for any other. */
   static PickDeck pickDeckOf(Config.Gen gen, String streamId) {
+    Repeat.Spec repeat = lengthsOfList(gen);
+    if (repeat != null) {
+      return new PickDeck(streamId + "#replen", Repeat.lengthWeights(repeat), true);
+    }
     List<NumberGen.LengthChoice> lengths = lengthsOf(gen);
     return lengths == null
         ? null
         : new PickDeck(
             streamId + "#lenpct",
-            Deck.percentWeights(gen.attrs().get("percent"), lengths.size()));
+            Deck.percentWeights(gen.attrs().get("percent"), lengths.size()),
+            false);
   }
 
   /** The picks of a column built in memory over {@code count} positions, by position. */
@@ -838,20 +764,38 @@ public final class DistinctShares {
       return position -> null;
     }
     Deck dealt =
-        PerRow.layoutDeck(
-            keys.stream(pick.streamId(), null),
-            count,
-            pick.weights(),
-            new PerRow.Draws(keys.seed(), pick.streamId()));
+        pick.windowed()
+            ? Deck.of(pick.weights(), Permute.key(keys.seed(), pick.streamId()))
+            : PerRow.layoutDeck(
+                keys.stream(pick.streamId(), null),
+                count,
+                pick.weights(),
+                new PerRow.Draws(keys.seed(), pick.streamId()));
     return dealt::categoryAt;
   }
 
-  /** The generator held to the length group its row was dealt. */
+  /** The generator held to the length its row was dealt. */
   static Config.Gen keepingPick(Config.Gen gen, Integer pick) {
-    List<NumberGen.LengthChoice> lengths = pick == null ? null : lengthsOf(gen);
+    if (pick == null) {
+      return gen;
+    }
+    Repeat.Spec repeat = lengthsOfList(gen);
+    if (repeat != null) {
+      Map<String, String> attrs = new LinkedHashMap<>(gen.attrs());
+      attrs.remove("lengths");
+      attrs.put("repeat", String.valueOf(repeat.min() + pick));
+      return new Config.Gen(gen.type(), attrs);
+    }
+    List<NumberGen.LengthChoice> lengths = lengthsOf(gen);
     return lengths == null
         ? gen
         : new Config.Gen(gen.type(), NumberGen.withLength(gen.attrs(), lengths.get(pick)));
+  }
+
+  /** The lengths a list may have, when there are several; null otherwise. */
+  static Repeat.Spec lengthsOfList(Config.Gen gen) {
+    Repeat.Spec repeat = Repeat.parse(gen.attrs());
+    return repeat != null && repeat.max() > repeat.min() ? repeat : null;
   }
 
   private static List<NumberGen.LengthChoice> lengthsOf(Config.Gen gen) {

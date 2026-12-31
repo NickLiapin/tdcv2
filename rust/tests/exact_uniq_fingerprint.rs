@@ -19,7 +19,7 @@ use std::collections::BTreeSet;
 use tdcv2::engine::exact_uniq::{self, Overrides, Source};
 use tdcv2::engine::EngineResult;
 use tdcv2::sequence::settled_cells::Drawn;
-use tdcv2::sequence::uniq_redraw::UniqCells;
+use tdcv2::sequence::uniq_redraw::{Kept, UniqCells};
 
 /// A column that cycles through `values`, holding each for `stride` rows.
 fn column(values: Vec<String>, stride: i32) -> Source<'static> {
@@ -144,8 +144,8 @@ impl UniqCells for EveryThird<'_> {
         Ok(m == 0 && row % 3 == 0)
     }
 
-    fn pick(&self, _: usize, _: usize) -> EngineResult<Option<usize>> {
-        Ok(None)
+    fn kept(&self, _: usize, _: usize) -> EngineResult<Kept> {
+        Ok(Kept::default())
     }
 
     fn redraw(&self, _: usize, row: usize, attempt: usize) -> EngineResult<Option<Drawn>> {

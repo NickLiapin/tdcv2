@@ -21,10 +21,16 @@
  *   - a compound may not: it owns a field per gen, not one column (TDC129).
  */
 
-import { repeatsOnRow, settleRow } from './distinct-repair.js';
+import { type Keep, repeatsOnRow, settleRow } from './distinct-repair.js';
 import { pickDeckOf, picksOf } from './distinct-shares.js';
 import { type Drawing, type GroupMember, groupMembers, uniqCells } from './group-members.js';
-import { type DrawnCell, keepsInstants, movedCells, redrawnCells } from './settled-cells.js';
+import {
+  dealtTo,
+  type DrawnCell,
+  keepsInstants,
+  movedCells,
+  redrawnCells,
+} from './settled-cells.js';
 import type { Sequence, SequenceSpec } from './types.js';
 import { uniqGroupMessage } from './uniq.js';
 import { blocksBy, groupKeys, tiesOfGroup } from './uniq-blocks.js';
@@ -170,8 +176,8 @@ export function enforceEnvDistinct(
           value: values[m] ?? '',
           firmness: member.firmnessAt(i),
           missed: member.missed,
-          redraw: (attempt: number, keep: boolean) =>
-            member.redraw(i, `ed${String(attempt)}`, keep),
+          keeps: member.keepsAt(i),
+          redraw: (attempt: number, keep: Keep) => member.redraw(i, `ed${String(attempt)}`, keep),
           refuse: (attempts: number) =>
             new Error(
               `<distinct> across sequences: could not find a value for sequence ` +
@@ -189,7 +195,7 @@ export function enforceEnvDistinct(
     }
 
     members.forEach(({ name, column }, m) => {
-      const after = { name, values: columns[m] ?? [] };
+      const after = { ...dealtTo(column), name, values: columns[m] ?? [] };
       registry[name] = keepsMore(column)
         ? redrawnCells(column, after, (row) => redrawn[m]?.get(row))
         : after;

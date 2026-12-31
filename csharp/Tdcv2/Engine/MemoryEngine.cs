@@ -882,6 +882,18 @@ public static class MemoryEngine
             body?.Instants ?? ctx.Instants ?? new Dictionary<string, long?[]>(StringComparer.Ordinal);
         // An offset inside a `<case>` or an `if=` branch counts too, and so does one outside.
         HashSet<string> measured = Instants.Measured(siblings);
+        // A group that draws a cell of several parts again needs to know what each of them was dealt.
+        var grouped = config.EnvDistinctGroups.Concat(config.EnvUniqGroups)
+            .SelectMany(group => group)
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (SequenceSpec spec in config.Sequences)
+        {
+            if (grouped.Contains(spec.Name) && DealtParts.TellsParts(spec))
+            {
+                columns.Dealt[spec.Name] = new IReadOnlyList<DealtPart>?[count];
+            }
+        }
+
         measured.UnionWith(ctx.Measured ?? new HashSet<string>());
 
         // Handed to every builder below, so a nested <switch> can look its subject up. The
@@ -1160,7 +1172,8 @@ public static class MemoryEngine
             {
                 var flags = new bool[applicable];
                 CellNotes? notes = CellNotes.Of(
-                    applicable, ListItems.MixHoldsList(spec.Mix!), measured.Contains(spec.Name));
+                    applicable, ListItems.MixHoldsList(spec.Mix!), measured.Contains(spec.Name),
+                    columns.Dealt.ContainsKey(spec.Name));
                 // The '#switch' suffix is a stable historical key: the streaming engine spells
                 // it that way so a <mix> keeps the values of the <switch> it replaced.
                 columns[spec.Name] = Spread(
@@ -1169,6 +1182,7 @@ public static class MemoryEngine
                         spec.Mix!, applicable, prng, flags, ctx, Named(spec.Name + "#switch"),
                         notes),
                     count);
+                NoteDealt(columns, spec.Name, rows, notes);
                 if (notes?.Separators is { } separators)
                 {
                     string?[] byRow = OverRows(rows, separators, count);
@@ -1195,9 +1209,15 @@ public static class MemoryEngine
             if (spec.IsSwitch)
             {
                 CellNotes? notes = CellNotes.Of(
-                    count, ListItems.SwitchHoldsList(spec.SwitchSpec!), measured.Contains(spec.Name));
+                    count, ListItems.SwitchHoldsList(spec.SwitchSpec!), measured.Contains(spec.Name),
+                    columns.Dealt.ContainsKey(spec.Name));
                 columns[spec.Name] = SwitchValues(
                     spec.SwitchSpec!, count, rows, prng, columns, ctx, spec.Name, notes);
+                // A row no branch takes has no cell.
+                string?[] taken = columns[spec.Name];
+                NoteDealt(
+                    columns, spec.Name, Enumerable.Range(0, count).ToArray(), notes,
+                    row => taken[row] is not null);
                 if (notes?.Separators is { } separators)
                 {
                     columns.ListOf(spec.Name, row => separators[row]);
@@ -2090,6 +2110,7 @@ public static class MemoryEngine
             produced[field.Name][k],
             field.Firmness,
             field.Missed,
+            field.KeepsAt(k),
             (attempt, keep) => field.Redraw(k, $"d{attempt}", keep),
             attempts => new InvalidOperationException(
                 $"<distinct> in sequence \"{spec.Name}\": could not find a value "
@@ -2114,7 +2135,6 @@ public static class MemoryEngine
             field.Name,
             DistinctRepair.MissingTextOf(gen),
             DistinctShares.FirmnessOf(gen, ctx),
-            DistinctShares.FreeGen(gen, ctx) == true,
             pickAt,
             (k, tag, keep) =>
             {
@@ -2122,7 +2142,7 @@ public static class MemoryEngine
                 int row = rows[k];
                 var one = new List<long?>(1);
                 string drawn = OneRowValues(
-                    DistinctShares.KeepingPick(gen, keep ? pickAt(k) : null), row,
+                    DistinctShares.KeepingPick(gen, keep == Keep.Nothing ? null : pickAt(k)), row,
                     Seekable.Generator(ctx.Config.Seed, stream, row),
                     RedrawCtx(ctx, row, stream), null, one)[0];
                 return new DrawnCell(
@@ -2302,6 +2322,7 @@ public static class MemoryEngine
             member.At(row) ?? "",
             member.FirmnessAt(row),
             member.Missed,
+            member.KeepsAt(row),
             (attempt, keep) => member.Redraw(row, $"ed{attempt}", keep),
             attempts => new InvalidOperationException(
                 "<distinct> across sequences: could not find a value for sequence "
@@ -2333,9 +2354,35 @@ public static class MemoryEngine
             },
             // Told its row, exactly as in the streaming engines, so the replacement is the same value
             // on all of them.
-            (spec, stream, row, pick) => OneScalar(
-                spec, Seekable.Generator(ctx.Config.Seed, stream, row),
-                RedrawCtx(Own(spec), row, stream), row, pick));
+            new GroupMembers.Drawing(
+                (spec, stream, row, pick) => OneScalar(
+                    spec, Seekable.Generator(ctx.Config.Seed, stream, row),
+                    RedrawCtx(Own(spec), row, stream), row, pick),
+                (cell, holds, stream, row) => LoosestAgain(
+                    cell, holds, Seekable.Generator(ctx.Config.Seed, stream, row),
+                    RedrawCtx(ctx, row, stream), row),
+                name => columns.Dealt.TryGetValue(name, out var dealt) ? row => dealt[row] : null));
+    }
+
+    /// <summary>
+    /// Keep what the parts of each cell were dealt, for a column a group may draw again.
+    /// </summary>
+    private static void NoteDealt(
+        RunColumns columns, string name, IReadOnlyList<int> rows, CellNotes? notes,
+        Func<int, bool>? hasCell = null)
+    {
+        if (notes?.Dealt is not { } dealt)
+        {
+            return;
+        }
+
+        for (int k = 0; k < dealt.Length; k++)
+        {
+            if (hasCell is null || hasCell(rows[k]))
+            {
+                columns.Dealt[name][rows[k]] = dealt[k];
+            }
+        }
     }
 
     /// <summary>
@@ -2721,7 +2768,7 @@ public static class MemoryEngine
     /// <param name="ctx">The build the redraw reads.</param>
     /// <param name="row">The row it is drawn for.</param>
     /// <param name="pick">
-    /// The case, or the length group, the row was dealt, when the redraw is to stay with it.
+    /// The case, or the length, the row was dealt, when the redraw is to stay with it.
     /// </param>
     internal static DrawnCell OneScalar(
         SequenceSpec spec, Sfc32 prng, Ctx ctx, int row, int? pick)
@@ -2776,18 +2823,57 @@ public static class MemoryEngine
 
         if (ListItems.SoleItem(spec.Items) is { } sole)
         {
-            return FromGen(sole);
+            return FromGen(DistinctShares.KeepingPick(sole, pick));
         }
 
         string text = "";
         foreach (Item item in spec.Items ?? Array.Empty<Item>())
         {
             text += item.ConstantName is not null || item.Field is not null ? ""
-                : item.Gen is not null ? FromGen(item.Gen).Value
+                : item.Gen is not null
+                    ? FromGen(DistinctShares.KeepingPick(item.Gen, pick)).Value
                 : item.Text;
         }
 
         return new DrawnCell(text, null, null);
+    }
+
+    /// <summary>
+    /// A cell of several parts with the generators that <paramref name="holds"/> names as they were,
+    /// and the others drawn again. One method for every engine, as <see cref="OneScalar"/>.
+    /// </summary>
+    internal static DrawnCell LoosestAgain(
+        CellParts cell, Func<Gen, bool> holds, Sfc32 prng, Ctx ctx, int row)
+    {
+        var value = new System.Text.StringBuilder();
+        string? separator = null;
+        var instants = new List<long?>(1);
+        foreach (CellPart part in cell.Parts)
+        {
+            if (part.Gen is null)
+            {
+                value.Append(
+                    Interpolate.Apply(part.Text, ctx.Config.Inject, new CaseLookup(ctx, row)));
+            }
+            else if (holds(part.Gen))
+            {
+                value.Append(part.Text);
+            }
+            else
+            {
+                Gen gen = DistinctShares.KeepingPick(part.Gen, part.Pick);
+                IReadOnlyList<string> built =
+                    OneRowValues(gen, row, prng, ctx, null, part.Sole ? instants : null);
+                value.Append(built.Count == 0 ? "" : built[0]);
+                if (part.Sole)
+                {
+                    separator = ListItems.SeparatorOf(gen);
+                }
+            }
+        }
+
+        return new DrawnCell(
+            value.ToString(), separator, instants.Count == 0 ? null : instants[0]);
     }
 
     /// <summary>
@@ -3086,6 +3172,7 @@ public static class MemoryEngine
             for (int i = 0; i < taken.Count; i++)
             {
                 result[taken[i]] = drawn[i];
+                notes?.Dealt?[taken[i]].Add(new DealtPart(c, ""));
                 notes?.Take(taken[i], ofCase, i);
             }
         }
@@ -3153,6 +3240,7 @@ public static class MemoryEngine
             for (int local = 0; local < positions.Count; local++)
             {
                 result[positions[local]] = drawn[local];
+                notes?.Dealt?[positions[local]].Add(new DealtPart(c, ""));
                 notes?.Take(positions[local], ofCase, local);
             }
         }
@@ -3185,7 +3273,7 @@ public static class MemoryEngine
             CasePart part = caseSpec.Parts[p];
             PerRow.Stream? sub = stream?.Named($"{stream.Id}#p{p}");
             // Only a part that is the whole value can make it a list, or a date.
-            CellNotes? ofPart = ListItems.IsSolePart(caseSpec, part) ? notes : null;
+            CellNotes? ofPart = notes?.OfPart(ListItems.IsSolePart(caseSpec, part));
             IReadOnlyList<string> values;
             if (part.Text is not null)
             {
@@ -3206,6 +3294,15 @@ public static class MemoryEngine
                 List<long?>? dates = ofPart?.Instants is null ? null : new List<long?>(count);
                 values = ColumnValues(part.Gen, count, prng, ctx, sub, null, dates);
                 ofPart?.Made(part.Gen, dates);
+                if (ofPart?.Dealt is { } dealt)
+                {
+                    Func<int, int?> pickAt = DistinctShares.PicksOf(
+                        DistinctShares.PickDeckOf(part.Gen, sub?.Id ?? ""), count, ctx);
+                    for (int i = 0; i < count; i++)
+                    {
+                        dealt[i].Add(new DealtPart(pickAt(i), values[i]));
+                    }
+                }
             }
             else if (part.Mix is not null)
             {

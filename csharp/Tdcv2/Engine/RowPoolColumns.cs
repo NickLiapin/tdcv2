@@ -34,6 +34,13 @@ internal sealed class RunColumns : Dictionary<string, string[]>
     /// <summary>Every per-row pool of the run, by name.</summary>
     public Dictionary<string, RowPoolAccess> RowPools { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// What the parts of a cell were dealt, by row, for the columns that must keep it
+    /// (<see cref="DealtParts"/>): each has its place here before it is built.
+    /// </summary>
+    public Dictionary<string, IReadOnlyList<DealtPart>?[]> Dealt { get; } =
+        new(StringComparer.Ordinal);
+
     /// <summary>Row <paramref name="row"/>'s elements of <paramref name="name"/>, or <c>null</c> when it is not a list.</summary>
     public IReadOnlyList<string>? ListAt(string name, int row) =>
         _lists.TryGetValue(name, out Func<int, IReadOnlyList<string>>? items) ? items(row) : null;

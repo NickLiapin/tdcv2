@@ -14,6 +14,7 @@
 mod body_reads;
 pub mod branch_derived;
 mod date_keeper;
+pub(crate) mod dealt_parts;
 pub mod disk;
 pub(crate) mod distinct_shares;
 mod drawn_values;

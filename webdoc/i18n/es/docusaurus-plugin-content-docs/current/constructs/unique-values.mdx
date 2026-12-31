@@ -280,9 +280,10 @@ Un [`number`](../generators/number.mdx), una fecha ([`date`](../generators/date.
 tienen partes que conservar. Donde una combinación se repite, la fila posterior vuelve a sortear ese
 campo hasta que la combinación es nueva, y ninguna otra fila cambia. Un número con varias longitudes
 se queda en la longitud que le tocó a su fila, así que las partes de `length=` también siguen
-exactas. Si en el mismo `<case>` hay una lista junto al número, el número se mueve con ella, porque
-otro sorteo cambiaría la parte. Una celda vacía sigue vacía, y un número con `anomaly_flag=` nunca se vuelve a sortear,
-porque la marca que lleva al lado habla del primer sorteo.
+exactas, y una columna con [`repeat="1..3"`](multiple-values.mdx) conserva cuántos valores tiene cada
+fila. Si en el mismo `<case>` hay una lista junto al número, solo se vuelve a sortear el número y el
+valor de la lista se queda. Una celda vacía sigue vacía, y un número con `anomaly_flag=` nunca se
+vuelve a sortear, porque la marca que lleva al lado habla del primer sorteo.
 
 ### `uniq` cambia con `count`
 
@@ -330,8 +331,10 @@ El número máximo de combinaciones únicas está acotado por el producto de la 
 valores **distintos** de cada campo. Las listas [`text`](../generators/text.mdx) sin `percent` se
 reparten en partes iguales y un rango [`number`](../generators/number.mdx) se vuelve a sortear donde
 hace falta, así que alcanzan ese máximo. Un `percent` desigual lo baja: al valor frecuente se le
-acaban antes las parejas. Con él deje un margen cómodo: muchas más combinaciones posibles que el
-`count`.
+acaban antes las parejas. También lo bajan las longitudes que se reparten entre las filas, como
+`repeat="1..3"` o `length="1,3"`: un tercio de las filas puede llevar un solo valor, y los valores
+cortos se acaban antes. En ambos casos deje un margen cómodo: muchas más combinaciones posibles que
+el `count`.
 
 Déjelo también para un número con `distribution=`. Cuando se usan casi todas las combinaciones, cada
 número hace falta más o menos las mismas veces, así que se reparten por igual y la curva se pierde.

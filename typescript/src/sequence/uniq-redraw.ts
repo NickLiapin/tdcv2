@@ -2,7 +2,7 @@
  * Making records unique by drawing cells again.
  *
  * A list holds shares, so a `uniq` may only move its values between rows. A number, a date or a
- * pattern holds none: any other draw is as good (`freeToRedraw` in `distinct-shares.ts`). Moved like
+ * pattern holds none: any other draw is as good (`DRAWN` in `distinct-shares.ts`). Moved like
  * the rest, such a column made whole groups impossible: 60 rows of `1..40` beside three words have
  * 120 records to choose from, but a number that came up four times has only three words to stand
  * beside, and the run was refused.
@@ -25,8 +25,8 @@ export interface UniqCells {
   readonly at: (member: number, k: number) => string;
   /** May this cell be drawn again? */
   readonly free: (member: number, k: number) => boolean;
-  /** The case or the length group the cell was dealt; a cell drawn again stays in it. */
-  readonly pick: (member: number, k: number) => number | undefined;
+  /** What the cell was dealt and keeps when it is drawn again: its case, a length, a word beside it. */
+  readonly kept: (member: number, k: number) => string;
   /** The cell drawn again; undefined when the draw left it blank. */
   readonly redraw: (member: number, k: number, attempt: number) => DrawnCell | undefined;
 }
@@ -153,7 +153,7 @@ export function settleRecords(
   }
   const blocks = cut();
   const even = dealEvenly(columns, cells, blocks);
-  if (even.drawn.size === 0 && drawn.size === 0) {
+  if (!tight && even.drawn.size === 0 && drawn.size === 0) {
     // Not one cell is free, so this is what was arranged above.
     return { drawn: origins, columns: settled, moved: true, distinct: reached };
   }
@@ -163,7 +163,7 @@ export function settleRecords(
 }
 
 /**
- * Every free column dealt evenly over the values it can have, class by class and case by case: a
+ * Every free column dealt evenly over the values it can have, among the cells that keep the same: a
  * cell keeps what was drawn while its value is owed to a row, and takes a value still owed after.
  */
 function dealEvenly(
@@ -181,7 +181,7 @@ function dealEvenly(
     const groups = new Map<string, number[]>();
     for (let k = 0; k < column.length; k++) {
       if (!cells.free(m, k)) continue;
-      const name = `${String(classes[m]?.[blockAt[k] ?? 0])}/${String(cells.pick(m, k))}`;
+      const name = `${String(classes[m]?.[blockAt[k] ?? 0])}/${cells.kept(m, k)}`;
       const group = groups.get(name);
       if (group) group.push(k);
       else groups.set(name, [k]);

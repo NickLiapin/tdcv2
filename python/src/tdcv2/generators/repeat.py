@@ -199,6 +199,13 @@ class Lengths(Protocol):
         ...
 
 
+def length_weights(spec: Spec) -> Sequence[int]:
+    """The shares of the lengths of a repeat, the shortest first, as a deck's integer weights."""
+    if spec.lengths is not None:
+        return deck.decimal_weights(spec.lengths)
+    return deck.equal_weights(spec.max - spec.min + 1)
+
+
 class RepeatDeal:
     """Lengths first, then filling — the deal that makes a VARIABLE repeat keep exact shares.
 
@@ -222,17 +229,11 @@ class RepeatDeal:
     __slots__ = ("_min", "_slots")
 
     def __init__(self, spec: Spec, seed: str, stream_id: str) -> None:
-        groups = spec.max - spec.min + 1
-        weights = (
-            deck.decimal_weights(spec.lengths)
-            if spec.lengths is not None
-            else deck.equal_weights(groups)
-        )
         self._min = spec.min
         self._slots = tally.deck_tally(
-            deck.deck_of(weights, permute.key(seed, f"{stream_id}#replen")),
+            deck.deck_of(length_weights(spec), permute.key(seed, f"{stream_id}#replen")),
             1,
-            (0,) * groups,
+            (0,) * (spec.max - spec.min + 1),
             range(spec.min, spec.max + 1),
         )
 

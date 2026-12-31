@@ -71,6 +71,10 @@ page — is tracked in that implementation's own changelog:
   `length=`. The order of the members no longer matters: one that can print a single value may be written
   last, where a collision used to stop the run. **Rows of a `<distinct>` whose members can print the same
   text change once.**
+- **`<distinct>` moved the shares of a list written beside a number in one `<case>`**
+  ([#185](https://github.com/NickLiapin/tdcv2/issues/185)), as in `a7`: a repeated text was drawn again
+  whole, the word too. Only the number is drawn again now. The word stays, and so do the case of a
+  `<mix>` inside a case, the shares of `length=` and the shares of the lengths of `repeat="1..3"`.
 - **`check` warns when a `<distinct>` cannot keep its shares (TDC345):** one text is asked for on more
   rows than there are, over the whole run or on the rows of one branch, or a member stands on rows that
   only the run can tell (`if="Age > 60"`) and shares a text with a member on other rows. The values still
@@ -81,10 +85,11 @@ page — is tracked in that implementation's own changelog:
   `1..9` make 27 rows, and a run of 15 went through on some seeds only. Now the row that repeats an
   earlier one draws its number, date or pattern again until the record is new, and no other row changes.
   Lists, packs, files and the cases of a `<mix>` keep their shares and move as before, a number keeps the
-  shares of its `length=`, an empty cell stays empty, and a number with `anomaly_flag=` keeps its first
-  draw. `uniq="true"` on a sequence with several fields works the same way. When every list in the group
-  has equal shares, every `count` up to the number of combinations runs, from every seed. **Rows of such
-  groups and sequences change once, where a combination used to repeat.**
+  shares of its `length=`, a list the shares of its lengths, an empty cell stays empty, and a number with
+  `anomaly_flag=` keeps its first draw. `uniq="true"` on a sequence with several fields works the same
+  way. When every list in the group has equal shares, every `count` up to the number of combinations
+  runs, from every seed. **Rows of such groups and sequences change once, where a combination used to
+  repeat.**
 - **A `<uniq>` group over references to a pool broke their `filter=`**
   ([#184](https://github.com/NickLiapin/tdcv2/issues/184)). To part two rows with the same members the
   engine traded members between rows, and a row could get one its own filter refuses: a nurse from
