@@ -1,6 +1,6 @@
 ---
 address: mali.geo.region
-description: Regions of Mali (plus the District of Bamako)
+description: The 19 regions of Mali and the District of Bamako, as Law 2023-006 of 13 March 2023 divides the country
 locale: fr
 ---
 Kayes
@@ -11,6 +11,15 @@ Mopti
 Tombouctou
 Gao
 Kidal
-Ménaka
 Taoudénit
+Ménaka
+Nioro
+Kita
+Dioïla
+Nara
+Bougouni
+Koutiala
+San
+Douentza
+Bandiagara
 District de Bamako

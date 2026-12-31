@@ -2,4 +2,4 @@
 description: Currency of Зимбабве as Tajik names it.
 locale: tg
 ---
-доллари Зимбабве
+тиллои Зимбабве

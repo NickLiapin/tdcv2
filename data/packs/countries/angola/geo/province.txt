@@ -1,23 +1,26 @@
 ---
 address: angola.geo.province
-description: The 18 provinces of Angola (Portuguese names) — the "state" equivalent
+description: The 21 provinces of Angola (Portuguese names), as Law 14/24 of 5 September 2024 divides the country. It split Cuando Cubango into Cuando and Cubango, and took Icolo e Bengo out of Luanda and Moxico Leste out of Moxico.
 locale: pt
 ---
 Bengo
 Benguela
 Bié
 Cabinda
-Cuando Cubango
+Cuando
 Cuanza Norte
 Cuanza Sul
+Cubango
 Cunene
 Huambo
 Huíla
+Icolo e Bengo
 Luanda
 Lunda Norte
 Lunda Sul
 Malanje
 Moxico
+Moxico Leste
 Namibe
 Uíge
 Zaire

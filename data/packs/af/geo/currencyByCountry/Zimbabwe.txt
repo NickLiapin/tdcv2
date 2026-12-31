@@ -2,4 +2,4 @@
 description: Currency of Zimbabwe, in Afrikaans.
 locale: af
 ---
-Zimbabwiese dollar
+Zimbabwiese goud

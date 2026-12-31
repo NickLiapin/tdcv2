@@ -1,6 +1,6 @@
 ---
 address: denmark.holiday
-description: Public holidays and widely observed days off in Denmark (Danish names)
+description: Public holidays and widely observed days off in Denmark (Danish names). Store bededag is not among them: it has been an ordinary working day since 2024.
 locale: da
 ---
 Nytårsdag
@@ -9,7 +9,6 @@ Skærtorsdag
 Langfredag
 Påskedag
 2. påskedag
-Store bededag
 Kristi himmelfartsdag
 Pinsedag
 2. pinsedag

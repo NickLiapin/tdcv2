@@ -2,4 +2,4 @@
 description: ISO 4217 currency code for Булғористон.
 locale: tg
 ---
-BGN
+EUR

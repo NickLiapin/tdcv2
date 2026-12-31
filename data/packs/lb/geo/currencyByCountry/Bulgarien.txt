@@ -2,4 +2,4 @@
 description: The currency of Bulgarien, named in Luxembourgish.
 locale: lb
 ---
-Lew
+Euro

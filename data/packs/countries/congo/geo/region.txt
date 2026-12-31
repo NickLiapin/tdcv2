@@ -1,17 +1,20 @@
 ---
 address: congo.geo.region
-description: Departments of the Republic of the Congo
+description: The 15 departments of the Republic of the Congo. Three of them, Congo-Oubangui, Djoué-Léfini and Nkéni-Alima, were created by laws of 8 October 2024.
 locale: fr
 ---
 Bouenza
+Brazzaville
+Congo-Oubangui
 Cuvette
 Cuvette-Ouest
+Djoué-Léfini
 Kouilou
 Lékoumou
 Likouala
 Niari
+Nkéni-Alima
 Plateaux
+Pointe-Noire
 Pool
 Sangha
-Brazzaville
-Pointe-Noire

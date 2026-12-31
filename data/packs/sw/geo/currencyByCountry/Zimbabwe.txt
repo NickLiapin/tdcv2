@@ -2,4 +2,4 @@
 description: Currency of Zimbabwe (Swahili)
 locale: sw
 ---
-Dola ya Zimbabwe
+Dhahabu ya Zimbabwe

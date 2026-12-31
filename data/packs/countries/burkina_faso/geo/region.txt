@@ -1,18 +1,22 @@
 ---
 address: burkina_faso.geo.region
-description: Regions of Burkina Faso
+description: The 17 regions of Burkina Faso, with the names in national languages that the government gave them on 2 July 2025. Four regions are new: Sirba, Soum, Sourou and Tapoa. The other thirteen were renamed, so Kadiogo is the former Centre and Guiriko the former Hauts-Bassins.
 locale: fr
 ---
-Boucle du Mouhoun
-Cascades
-Centre
-Centre-Est
-Centre-Nord
-Centre-Ouest
-Centre-Sud
-Est
-Hauts-Bassins
-Nord
-Plateau-Central
-Sahel
-Sud-Ouest
+Bankui
+Djôrô
+Goulmou
+Guiriko
+Kadiogo
+Kuilsé
+Liptako
+Nakambé
+Nando
+Nazinon
+Oubri
+Sirba
+Soum
+Sourou
+Tannounyan
+Tapoa
+Yaadga

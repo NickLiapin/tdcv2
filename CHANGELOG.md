@@ -271,6 +271,12 @@ of an object`, on the in-memory engine. It prints what the other four print.
 - **The Kurdish diagnoses are in Central Kurdish** ([#179](https://github.com/NickLiapin/tdcv2/issues/179)).
   `ku.medical.diagnosis`, `diagnosisMale` and `diagnosisFemale` were in another variety of Kurdish and in
   Latin letters. All 246 are in Arabic script now, like the rest of the locale.
+- **Lists that a law or a standard changed are up to date**
+  ([#180](https://github.com/NickLiapin/tdcv2/issues/180)): the provinces of Angola (21) and Burundi (5),
+  the regions of Burkina Faso (17, most with new names) and Mali (19 and Bamako), the departments of the
+  Republic of the Congo (15), the governorates of Iraq (19), the ISO codes of the Estonian counties, and
+  the Danish holidays, without Store bededag. Bulgaria has the euro in `lb` and `tg` too, and Zimbabwe the
+  Zimbabwe Gold in every locale that names it.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

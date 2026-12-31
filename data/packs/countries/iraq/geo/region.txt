@@ -1,6 +1,6 @@
 ---
 address: iraq.geo.region
-description: Governorates of Iraq (Arabic)
+description: The 19 governorates of Iraq (Arabic), with Halabja, which parliament made a governorate in April 2025
 locale: ar
 ---
 بغداد
@@ -21,3 +21,4 @@ locale: ar
 ميسان
 ذي قار
 المثنى
+حلبجة
