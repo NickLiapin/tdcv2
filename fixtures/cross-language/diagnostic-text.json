@@ -1700,7 +1700,7 @@
     "dates-drawings-distributions.json/a-drawing-file-with-no-drawing-in-it": [
       {
         "code": "TDC285",
-        "message": "pattern: the SVG has no <path>/<polyline>/<polygon>/<line>/<rect>/<circle>/<ellipse> to read a curve from",
+        "message": "pattern: the SVG draws no <path>/<polyline>/<polygon>/<line>/<rect>/<circle>/<ellipse> to read a curve from",
         "hint": "Every drawing attribute is checked before the run, so `check` and the run agree."
       }
     ],

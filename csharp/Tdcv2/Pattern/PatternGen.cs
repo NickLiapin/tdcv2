@@ -205,7 +205,7 @@ public sealed class PatternGen
         if (Png.IsPng(bytes))
         {
             Png.Image image = Png.Decode(bytes);
-            SvgPath.Envelope traced = Png.Trace(image, InkThreshold(attrs));
+            SvgEnvelope traced = Png.Trace(image, InkThreshold(attrs));
             // The frame is the value scale: the picture's own height is what 0..max means.
             // A raster DOES carry a frame: the image is exactly as tall as it says, and a stroke
             // in its upper third means the upper third. Only a vector file has no trustworthy
@@ -215,8 +215,8 @@ public sealed class PatternGen
                 traced, target, decimals, interp, spread, new double[] { 0, image.Height - 1 }, axis);
         }
 
-        SvgPath.Envelope envelope =
-            SvgPath.GetEnvelope(System.Text.Encoding.UTF8.GetString(bytes), 600);
+        SvgEnvelope envelope =
+            SvgEnvelope.Of(System.Text.Encoding.UTF8.GetString(bytes));
         return FromEnvelope(envelope, target, decimals, interp, spread, null, axis);
     }
 
@@ -224,7 +224,7 @@ public sealed class PatternGen
     /// A traced envelope becomes a plain line when its two edges coincide, and a band otherwise.
     /// </summary>
     private static PatternGen FromEnvelope(
-        SvgPath.Envelope envelope, double[]? target, int decimals, Interp interp, double spread,
+        SvgEnvelope envelope, double[]? target, int decimals, Interp interp, double spread,
         double[]? frame, double[]? axis)
     {
         IReadOnlyList<double[]> top = envelope.Top;

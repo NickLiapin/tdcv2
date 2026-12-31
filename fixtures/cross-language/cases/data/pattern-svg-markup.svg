@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "svg11.dtd" [
+  <!ENTITY ns "x">
+]>
+<v:svg xmlns:v="http://www.w3.org/2000/svg" xmlns:other="urn:other" viewBox="0 0 100 100">
+  <v:style><![CDATA[ g > path { stroke: red } ]]></v:style>
+  <other:path d="M0 0H100"/>
+  <v:switch>
+    <v:g requiredExtensions="urn:other"><v:path d="M0 1H100"/></v:g>
+    <v:g><v:PATH D='M0,90&#10;L30&#x20;40 L50,60' id="a&amp;b"></v:PATH></v:g>
+    <v:g><v:path d="M0 2H100"/></v:g>
+  </v:switch>
+  <v:use xlink:href="#a&amp;b" xmlns:xlink="http://www.w3.org/1999/xlink" transform="translate(50, -10)"/>
+  <v:g style="fill:none; DISPLAY : None !important"><v:path d="M0 3H100"/></v:g>
+  <v:g id="loop"><v:use href="#loop"/><v:use href="#missing"/><v:use href="other.svg#x"/></v:g>
+</v:svg>

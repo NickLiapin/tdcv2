@@ -249,10 +249,10 @@
     },
     {
       "name": "primitives-are-furniture-while-anything-is-drawn",
-      "description": "A frame <rect> and a decorative <circle> around a drawn data line: in a band every shape counts, so the corridor spans the frame — the rule is stated in the docs, and this pins that all five read the primitives the same way.",
+      "description": "A frame <rect> and a decorative <circle> around a drawn data line. The line is the only thing drawn, so it is read alone and every value stands on it. The frame and the circle used to be read as the edges of a corridor.",
       "dataPath": "data",
       "config": "<tdc><env count=\"8\" seed=\"frame\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"pattern-framed.svg\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
-      "expected": ["29", "66", "73", "73", "94", "94", "58", "48"]
+      "expected": ["0", "14", "29", "43", "57", "71", "86", "100"]
     },
     {
       "name": "pattern-src-svg-path-with-a-quadratic-curve",
@@ -416,6 +416,140 @@
         "66.7 66.7 0.008",
         "33.3 33.3 0.007",
         "0.0 0.0 0.007"
+      ]
+    },
+    {
+      "name": "pattern-src-svg-frames-and-backgrounds-are-not-the-drawing",
+      "description": "A line with everything a design tool puts around it: a white background of 100%, a frame that an optimizer turned into a path, a rounded frame, a clip rectangle in <defs>, a dot on the line and a legend box outside the frame. The values are the line and nothing else.",
+      "dataPath": "data",
+      "config": "<tdc><env count=\"9\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"pattern-furniture.svg\" y_range=\"0..100\" decimals=\"3\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "0.000",
+        "25.000",
+        "50.000",
+        "75.000",
+        "100.000",
+        "75.000",
+        "50.000",
+        "25.000",
+        "0.000"
+      ]
+    },
+    {
+      "name": "pattern-src-svg-a-background-is-not-an-edge-of-a-band",
+      "description": "Two lines on a background rectangle. The band runs between the two lines; read as a shape, the rectangle made it the whole canvas.",
+      "dataPath": "data",
+      "config": "<tdc><env count=\"9\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"pattern-band-background.svg\" y_range=\"0..100\" decimals=\"3\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "49.347",
+        "48.227",
+        "11.776",
+        "39.018",
+        "39.133",
+        "25.604",
+        "85.837",
+        "64.687",
+        "85.686"
+      ]
+    },
+    {
+      "name": "pattern-src-svg-the-flags-of-an-arc-need-no-space",
+      "description": "An arc as minifiers write it: 0 01100 50. A flag is one character, so 01100 is 0, 1 and 100.",
+      "dataPath": "data",
+      "config": "<tdc><env count=\"9\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"pattern-arc-flags.svg\" y_range=\"0..100\" decimals=\"3\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "0.000",
+        "65.820",
+        "86.603",
+        "96.768",
+        "100.000",
+        "96.768",
+        "86.603",
+        "65.820",
+        "0.000"
+      ]
+    },
+    {
+      "name": "pattern-src-svg-only-what-is-shown-is-read",
+      "description": "Flat lines that a browser does not draw stand beside the real one: in a comment, in <defs>, <marker> and <symbol>, hidden by display and by visibility, and in data-d and inkscape:original-d. The path that is visible inside the hidden group is read.",
+      "dataPath": "data",
+      "config": "<tdc><env count=\"9\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"pattern-hidden.svg\" y_range=\"0..100\" decimals=\"3\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "0.000",
+        "25.000",
+        "50.000",
+        "75.000",
+        "100.000",
+        "75.000",
+        "50.000",
+        "25.000",
+        "0.000"
+      ]
+    },
+    {
+      "name": "pattern-src-svg-a-shape-is-read-where-use-draws-it",
+      "description": "A file with the svg: prefix on every element. A line from <defs> and a <symbol> with its own viewBox are read at the place, and in the size, their <use> gives them. The line has its sizes in px and in %.",
+      "dataPath": "data",
+      "config": "<tdc><env count=\"9\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"pattern-use.svg\" y_range=\"0..100\" decimals=\"3\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "0.000",
+        "0.000",
+        "0.000",
+        "0.000",
+        "10.000",
+        "57.500",
+        "95.000",
+        "47.500",
+        "0.000"
+      ]
+    },
+    {
+      "name": "pattern-src-svg-an-upright-curve-is-computed-in-one-order",
+      "description": "A curve that goes straight down beside a line. Its points stand at one x up to the last digit, so the order of the multiplications decides which of them share a position, and with it every value of the column.",
+      "dataPath": "data",
+      "config": "<tdc><env count=\"9\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"pattern-upright-curve.svg\" y_range=\"0..100\" decimals=\"3\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "expected": [
+        "76.028",
+        "96.296",
+        "96.296",
+        "96.296",
+        "96.296",
+        "96.296",
+        "96.296",
+        "96.296",
+        "96.296"
+      ]
+    },
+    {
+      "name": "pattern-src-svg-what-a-file-may-hold",
+      "description": "Five drawings, one in each column. units: lengths in in, cm, mm, Q, pt, pc, px and %. nested: an <svg> inside an <svg> and a <symbol> drawn by <use>, each with its viewBox fitted by preserveAspectRatio. markup: a DOCTYPE, CDATA, a prefix of its own for SVG, <switch>, character references, a <use> that draws itself. commands: every path command, absolute and relative, and every transform. shapes: rounded rectangles, a circle, an ellipse and a polygon as one band.",
+      "dataPath": "data",
+      "config": "<tdc><env count=\"24\" seed=\"s\" local=\"en\"><sequence name=\"units\"><gen type=\"pattern\" src=\"pattern-svg-units.svg\" y_range=\"0..100\" decimals=\"3\"/></sequence><sequence name=\"nested\"><gen type=\"pattern\" src=\"pattern-svg-nested.svg\" y_range=\"0..100\" decimals=\"3\"/></sequence><sequence name=\"markup\"><gen type=\"pattern\" src=\"pattern-svg-markup.svg\" y_range=\"0..100\" decimals=\"3\"/></sequence><sequence name=\"commands\"><gen type=\"pattern\" src=\"pattern-svg-commands.svg\" y_range=\"0..100\" decimals=\"3\"/></sequence><sequence name=\"shapes\"><gen type=\"pattern\" src=\"pattern-svg-shapes.svg\" y_range=\"0..100\" decimals=\"3\"/></sequence></env><block><line><data>${{units}} ${{nested}} ${{markup}} ${{commands}} ${{shapes}}</data></line></block></tdc>",
+      "expected": [
+        "80.429 37.042 0.000 21.912 34.701",
+        "85.666 28.990 12.077 55.018 57.076",
+        "76.400 20.937 24.155 9.970 6.518",
+        "67.133 12.884 36.232 43.765 79.618",
+        "57.866 4.832 48.309 19.709 51.103",
+        "48.599 2.913 60.386 67.450 31.167",
+        "39.333 10.194 72.464 63.495 28.889",
+        "30.066 17.476 82.609 39.105 50.538",
+        "20.799 35.281 75.362 35.107 67.355",
+        "11.533 57.649 68.116 68.025 92.378",
+        "2.266 80.018 60.870 20.193 35.012",
+        "64.692 80.297 53.623 22.117 58.623",
+        "61.605 67.132 22.705 14.966 44.591",
+        "58.518 91.591 34.783 22.032 27.716",
+        "55.431 100.000 46.860 45.374 44.418",
+        "52.344 92.742 58.937 24.368 53.388",
+        "49.257 68.858 71.014 93.263 42.236",
+        "46.170 43.056 83.092 79.962 23.894",
+        "43.083 31.963 95.169 48.274 70.325",
+        "39.996 37.085 95.652 96.098 18.142",
+        "36.909 59.079 88.406 63.879 51.218",
+        "33.822 71.182 81.159 42.732 53.657",
+        "30.734 62.794 73.913 82.161 81.948",
+        "27.647 54.406 66.667 66.551 71.429"
       ]
     }
   ]

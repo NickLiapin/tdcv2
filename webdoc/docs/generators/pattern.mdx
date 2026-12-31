@@ -72,10 +72,8 @@ outline:
   `<line>`, `<rect>` (rounded corners included), `<circle>`, `<ellipse>`. Bezier
   curves and arcs are followed as drawn, and `transform` on a shape or on any
   enclosing `<g>` is applied. Draw in Illustrator, Figma, Inkscape, or by hand —
-  export and go. One rule tells the shapes apart: when a single line is being
-  read, the primitives (`rect`, `circle`, `ellipse`) count as furniture — a
-  chart export's frame and background — and anything actually drawn outranks
-  them; in a band every shape counts, because the drawing is the region.
+  export and go. A frame, a background and hidden shapes are left out
+  ([below](#which-shapes-of-an-svg-are-read)).
 - **PNG with a transparent background** — the drawn pixels are the shape and the
   transparency is empty space. That's what a screenshot cropped to a chart, or a
   brush stroke exported from any raster editor, looks like. A PNG with a solid
@@ -84,6 +82,23 @@ outline:
 
 An SVG's `y` axis grows **downward**, the way every drawing program stores it. TDC
 flips it, so "higher on the screen" always means "a larger value".
+
+### Which shapes of an SVG are read
+
+- **A frame and a background are not part of the drawing.** That is a rectangle with
+  every other shape inside it, whether the file holds it as a `<rect>` or as a `<path>`.
+- **Beside a single line, every `<rect>`, `<circle>` and `<ellipse>` is left out.** They
+  are the dots on the line and the boxes of the legend. In a band they count, because the
+  drawing is the region.
+- **What a browser does not draw is not read:** comments, a shape that only stands in
+  `<defs>`, `<clipPath>`, `<marker>` or `<symbol>`, and a shape hidden with `display` or
+  `visibility`. A shape that `<use>` draws is read where it is drawn.
+- **How a shape looks makes no difference:** colour, opacity, line width, `clip-path`,
+  `mask` and style sheets inside the file are ignored. A white line on white is still a
+  line.
+
+A file TDC cannot read stops the run. If the data of a path is broken, a list of points is
+cut short, or a size is in a unit such as `em`, the message quotes the place.
 
 ### A whole example, end to end
 

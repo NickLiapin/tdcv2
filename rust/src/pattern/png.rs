@@ -11,7 +11,7 @@
 //! slightly different one on another would break the promise this whole project
 //! is built on.
 
-use super::svg::Envelope;
+use super::svg_envelope::Envelope;
 use crate::archive::inflate::inflate;
 use crate::engine::{invalid, EngineResult};
 

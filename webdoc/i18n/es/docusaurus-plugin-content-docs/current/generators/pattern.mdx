@@ -75,10 +75,8 @@ vectorial.
   `<ellipse>`. Las curvas de Bézier y los arcos se recorren tal como están
   dibujados, y el `transform` de una figura o de cualquier `<g>` que la contenga
   se aplica. Dibuje en Illustrator, Figma, Inkscape o a mano — exporte y listo.
-  Una sola regla distingue las figuras: al leer una línea única, los primitivos
-  (`rect`, `circle`, `ellipse`) cuentan como mobiliario — el marco y el fondo de
-  un gráfico exportado — y todo lo realmente dibujado los supera; en una banda
-  cuenta cada figura, porque el dibujo es la región.
+  El marco, el fondo y las figuras ocultas no se leen
+  ([más abajo](#qué-figuras-de-un-svg-se-leen)).
 - **PNG con fondo transparente** — los píxeles dibujados son la forma y la
   transparencia es espacio vacío. Así se ve una captura recortada a un gráfico, o un
   trazo de pincel exportado desde cualquier editor de mapa de bits. Un PNG que en
@@ -88,6 +86,23 @@ vectorial.
 En un SVG el eje `y` crece **hacia abajo**, tal como lo guarda cualquier programa de
 dibujo. TDC lo voltea, así que «más arriba en la pantalla» siempre significa «valor
 más grande».
+
+### Qué figuras de un SVG se leen
+
+- **El marco y el fondo no son parte del dibujo.** Son un rectángulo que tiene dentro todas
+  las demás figuras, y da igual si el archivo lo guarda como `<rect>` o como `<path>`.
+- **Junto a una línea única no se lee ningún `<rect>`, `<circle>` ni `<ellipse>`.** Son los
+  puntos sobre la línea y los cuadros de la leyenda. En una banda sí cuentan, porque el
+  dibujo es la región.
+- **Lo que un navegador no dibuja no se lee:** los comentarios, las figuras que solo están en
+  `<defs>`, `<clipPath>`, `<marker>` o `<symbol>`, y las ocultas con `display` o
+  `visibility`. Una figura que dibuja `<use>` se lee donde está dibujada.
+- **El aspecto de una figura no cambia nada:** el color, la opacidad, el grosor de la línea,
+  `clip-path`, `mask` y las hojas de estilo dentro del archivo se ignoran. Una línea blanca
+  sobre blanco sigue siendo una línea.
+
+Un archivo que TDC no puede leer detiene la ejecución. Si los datos de un trazado están rotos,
+una lista de puntos se corta o un tamaño está en una unidad como `em`, el mensaje muestra el lugar.
 
 ### Un ejemplo completo, de punta a punta
 

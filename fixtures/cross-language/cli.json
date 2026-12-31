@@ -5261,6 +5261,160 @@
         "uniq: group \"Lead × Second\" cannot produce 14 unique combinations",
         "allow at most 12 distinct rows"
       ]
+    },
+    {
+      "name": "a drawing whose path data is broken is refused where it breaks",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.svg\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+        "a.svg": "<svg viewBox=\"0 0 100 100\"><path d=\"M0 100 L50 0 L. 5 L100 100\"/></svg>"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "pattern: the path data of the SVG cannot be read from \". 5 L100 100\" on"
+      ]
+    },
+    {
+      "name": "a drawing with a coordinate too large for a number is refused",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.svg\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+        "a.svg": "<svg viewBox=\"0 0 100 100\"><path d=\"M0 100 L1e999 100\"/></svg>"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "pattern: the path data of the SVG cannot be read from \"1e999 100\" on"
+      ]
+    },
+    {
+      "name": "a drawing that ends too far away is refused",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.svg\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+        "a.svg": "<svg viewBox=\"0 0 100 100\"><path d=\"M-1e308 0 L1e308 5\"/></svg>"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "pattern: the SVG reaches past the largest number a coordinate can be"
+      ]
+    },
+    {
+      "name": "a drawing with a list of points cut short is refused",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.svg\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+        "a.svg": "<svg viewBox=\"0 0 100 100\"><polyline points=\"0,0 10,10 20\"/></svg>"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "pattern: the list of points of the SVG ends too early"
+      ]
+    },
+    {
+      "name": "a drawing with a transform that is not one is refused",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.svg\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+        "a.svg": "<svg viewBox=\"0 0 100 100\"><g transform=\"rotate(45deg)\"><path d=\"M0 0L9 9\"/></g></svg>"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "pattern: the transform of the SVG cannot be read from \"deg)\" on"
+      ]
+    },
+    {
+      "name": "a drawing with a size in an unknown unit is refused",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.svg\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+        "a.svg": "<svg viewBox=\"0 0 100 100\"><line x2=\"10em\"/></svg>"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "pattern: the SVG has x2=\"10em\" on a <line>, which is not a size that can be read"
+      ]
+    },
+    {
+      "name": "a drawing with nothing visible is refused",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.svg\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+        "a.svg": "<svg viewBox=\"0 0 100 100\"><defs><path d=\"M0 0L9 9\"/></defs></svg>"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "pattern: the SVG draws no <path>/<polyline>/<polygon>/<line>/<rect>/<circle>/<ellipse> to read a curve from"
+      ]
+    },
+    {
+      "name": "a drawing with a size in % of a canvas without a size is refused",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.svg\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+        "a.svg": "<svg ><line x2=\"100%\"/></svg>"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "pattern: the SVG has x2=\"100%\" on a <line>, and its <svg> has neither a viewBox nor a width and height to take it from"
+      ]
+    },
+    {
+      "name": "a drawing with a viewBox that is not four numbers is refused",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.svg\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+        "a.svg": "<svg viewBox=\"0 0 100 wide\"><line x2=\"9\"/></svg>"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "pattern: the viewBox of the SVG cannot be read from \"wide\" on"
+      ]
+    },
+    {
+      "name": "a drawing with an arc flag that is not 0 or 1 is refused",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.svg\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+        "a.svg": "<svg viewBox=\"0 0 100 100\"><path d=\"M0 0A5 5 0 2 1 9 9\"/></svg>"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "pattern: the path data of the SVG cannot be read from \"2 1 9 9\" on"
+      ]
+    },
+    {
+      "name": "a drawing whose path does not begin with a move is refused",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.svg\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+        "a.svg": "<svg viewBox=\"0 0 100 100\"><path d=\"L9 9 and a long line of text after it\"/></svg>"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "pattern: the path data of the SVG cannot be read from \"L9 9 and a long line…\" on"
+      ]
+    },
+    {
+      "name": "a drawing with nothing but an upright line is refused",
+      "files": {
+        "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.svg\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+        "a.svg": "<svg viewBox=\"0 0 100 100\"><path d=\"M5 0V9\"/></svg>"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": ["pattern: the SVG curve has no horizontal extent"]
     }
   ],
   "gaps": {

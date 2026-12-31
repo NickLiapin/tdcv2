@@ -259,7 +259,7 @@ public final class Png {
    * So one picture can be a precise curve in some columns and a widening corridor in others,
    * which is what a hand-drawn sketch naturally is.
    */
-  public static SvgPath.Envelope trace(Image img, double inkThreshold) {
+  public static SvgEnvelope trace(Image img, double inkThreshold) {
     int width = img.width();
     int height = img.height();
     byte[] rgba = img.rgba();
@@ -318,6 +318,6 @@ public final class Png {
     if (top.size() < 2) {
       throw new IllegalArgumentException("pattern: the image has too little ink to read a curve from");
     }
-    return new SvgPath.Envelope(top, bottom);
+    return new SvgEnvelope(top, bottom);
   }
 }

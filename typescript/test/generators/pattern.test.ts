@@ -17,7 +17,6 @@ import {
   parseInterp,
   parseMode,
   parsePoints,
-  parseSvgCurve,
   patternGenValue,
   signalValueAt,
   spreadFromAttrs,
@@ -52,23 +51,11 @@ describe('signalValueAt — the curve stretched over t ∈ [0,1]', () => {
   });
 });
 
-describe('parsePoints / parseSvgCurve', () => {
-  it('parses points and SVG polyline/path', () => {
+describe('parsePoints', () => {
+  it('parses points', () => {
     expect(parsePoints('0,0  50,100')).toEqual([
       [0, 0],
       [50, 100],
-    ]);
-    // SVG's y grows DOWNWARD, so y=100 is drawn BELOW y=0 — a valley, not a
-    // peak. The reader flips it so "higher on screen" means "a larger value".
-    expect(parseSvgCurve('<svg><polyline points="0,0 50,100 100,0"/></svg>')).toEqual([
-      [0, 0],
-      [50, -100],
-      [100, 0],
-    ]);
-    expect(parseSvgCurve('<svg><path d="M0 0 L50 100 L100 0"/></svg>')).toEqual([
-      [0, 0],
-      [50, -100],
-      [100, 0],
     ]);
   });
 

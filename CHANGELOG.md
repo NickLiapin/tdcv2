@@ -153,6 +153,24 @@ of an object`, on the in-memory engine. It prints what the other four print.
   ([#164](https://github.com/NickLiapin/tdcv2/issues/164)), and the output could hold rows of both.
   Each run has a file of its own now, and the output is the whole file of the run that finished
   last. With `--progress`, such a pair could also stop on the status file; it no longer does.
+- **A frame, a background or a clip rectangle in an SVG turned the line into noise**
+  ([#150](https://github.com/NickLiapin/tdcv2/issues/150)). `type="pattern"` measured every shape in
+  the file, so a line inside a `<rect>` became a band as tall as the rectangle. A rectangle with every
+  other shape inside it is left out now, and beside a single line so are the other `<rect>`, `<circle>`
+  and `<ellipse>`. **A pattern drawn from such a file prints other values.**
+- **An arc whose flags are written together was misread**
+  ([#151](https://github.com/NickLiapin/tdcv2/issues/151)). `A50 50 0 01100 50`, as minifiers write
+  it, draws the same curve as `A50 50 0 0 1 100 50` now.
+- **An SVG is read as a browser draws it** ([#152](https://github.com/NickLiapin/tdcv2/issues/152)).
+  Shapes in comments, `<defs>`, `<marker>` and `<symbol>`, and shapes hidden with `display` or
+  `visibility`, were part of the drawing; they are not now, and a shape that `<use>` draws is. `d` is
+  no longer taken from `data-d` or `inkscape:original-d`, the gap between two parts of one path is not
+  read as a line, and sizes in `px`, `mm`, `%` and the like and names such as `<svg:path>` are read.
+  Broken path data gave another curve in each language, or `NaN`; now it stops the run, and the message
+  quotes the place. **A pattern drawn from such a file prints other values.**
+- **Python printed other values than the other four languages for an SVG curve that runs straight up
+  or down.** It multiplied in another order, which moves the last digit, and on such a curve the last
+  digit decides which points share a position. **Such a config prints other rows in Python once.**
 
 ## [0.8.0] — 2026-12-29
 

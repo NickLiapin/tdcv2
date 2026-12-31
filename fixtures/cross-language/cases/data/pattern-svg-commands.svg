@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100">
+  <path d="M0 50l10-20h5v10H20V60c5 0 5-30 10-30s5 30 10 30S50 20 60 20q5 0 10 10t10 10Q90 50 95 30T110 40a10 5 30 1010 5A8 8 0 0 0 140 45m0 0 5 5 5-5M150 45z"/>
+  <path d="M150 45A0 5 0 0 1 160 30a50 20 0 11.5.5zL170 60ZM170 60L180 50"/>
+  <g transform="translate(180) scale(.5,2)"><path transform="rotate(10) skewX(5)skewY(-5), matrix(1 0 0 1 2 3)" d="M0 25C10 0 30 0 40 25"/></g>
+  <path transform="rotate(-15 230 50) scale(1)" d="M210 50L250 50"/>
+  <path transform="none" d="none"/>
+</svg>

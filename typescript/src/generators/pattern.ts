@@ -18,7 +18,6 @@
  */
 
 import { luminance } from './png.js';
-import { svgGraphPoints } from './svg-path.js';
 import { toFixedText } from '../lib/fixed.js';
 import { plainNumber, plainWhole } from '../lib/plain-number.js';
 
@@ -871,17 +870,4 @@ export function inkThresholdFromAttrs(attrs: Record<string, string | undefined>)
     throw new Error('pattern: "ink_threshold" must be a number strictly between 0 and 1');
   }
   return t;
-}
-
-/**
- * Extract the graph curve from an SVG file.
- *
- * Handles what real editors actually export: the full path grammar (Bezier
- * curves, arcs, relative commands), `<polyline>`/`<polygon>`/`<line>`, and
- * nested `<g transform>`. Among several shapes the widest one is taken as the
- * data line (axes and frames are narrower). Y is flipped, because SVG grows
- * downward while a graph grows upward. See `svg-path.ts`.
- */
-export function parseSvgCurve(svg: string): [number, number][] {
-  return svgGraphPoints(svg);
 }

@@ -20,13 +20,16 @@
 pub mod curve;
 pub mod density;
 pub mod png;
-pub mod svg;
+mod svg_document;
+pub mod svg_envelope;
+mod svg_numbers;
+mod svg_path;
 
 use std::collections::BTreeMap;
 
 use curve::{within_axis, Curve, Interp};
 use density::Density;
-use svg::Envelope;
+use svg_envelope::Envelope;
 
 use crate::engine::{invalid, EngineResult};
 use crate::numbers;
@@ -237,7 +240,7 @@ fn from_file(
     }
 
     let text = String::from_utf8_lossy(&bytes);
-    let envelope = svg::envelope(&text, 600)?;
+    let envelope = svg_envelope::envelope(&text)?;
     from_envelope(&envelope, y_range, decimals, interp, spread, None)
 }
 

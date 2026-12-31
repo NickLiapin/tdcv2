@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="4in" height="10cm">
+  <line x1="1cm" y1="20mm" x2="+.5in" y2="3pc"/>
+  <line x1=".5in" y1="48pt" x2="50%" y2="200Q"/>
+  <line x1="50%" y1="25%" x2="4in" y2="1.5e2px"/>
+</svg>

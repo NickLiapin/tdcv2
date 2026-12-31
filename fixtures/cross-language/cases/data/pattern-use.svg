@@ -1,0 +1,6 @@
+<svg:svg xmlns:svg="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 200 100">
+  <svg:defs><svg:line id="flat" x1="10px" x2="50%"/></svg:defs>
+  <svg:symbol id="peak" viewBox="0 0 10 10"><svg:path d="M0 10 L5 0 L10 10"/></svg:symbol>
+  <svg:use xlink:href="#flat" x="-10" y="100"/>
+  <svg:use href="#peak" x="90" width="100" height="100"/>
+</svg:svg>

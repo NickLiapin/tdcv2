@@ -104,13 +104,14 @@ describe('parseTransform', () => {
     near(apply(spaced, [1, 1]), [12, 22]);
   });
 
-  it('ignores a primitive it does not know rather than dropping the chain', () => {
-    // An unknown name means the identity, so the transforms around it survive.
-    near(apply(parseTransform('translate(5 5) nonsense(9) translate(1 1)'), [0, 0]), [6, 6]);
-  });
-
-  it('ignores text that is not a transform at all', () => {
-    near(parseTransform('url(#gradient)'), IDENTITY);
+  it('refuses what it cannot read, and names the place', () => {
+    // Left out, the drawing would stand somewhere else and nobody would hear of it.
+    const cannot = (raw: string): string => `cannot be read from "${raw}" on`;
+    expect(() => parseTransform('translate(5 5) nonsense(9)')).toThrow(cannot('nonsense(9)'));
+    expect(() => parseTransform('url(#gradient)')).toThrow(cannot('url(#gradient)'));
+    expect(() => parseTransform('rotate(45deg)')).toThrow(cannot('deg)'));
+    expect(() => parseTransform('rotate(1 2)')).toThrow(cannot('rotate(1 2)'));
+    near(parseTransform('none'), IDENTITY);
   });
 });
 
@@ -125,6 +126,9 @@ describe('the composition a nested <g> produces', () => {
   });
 });
 
+/** The points of a path, its sub-paths one after another. */
+const flat = (d: string): Pt[] => flattenPathD(d).flat();
+
 describe('flattenPathD', () => {
   // Flattening has to be DETERMINISTIC: the subdivision count is derived from
   // the control polygon rather than from a tolerance, so every implementation
@@ -133,13 +137,13 @@ describe('flattenPathD', () => {
   // every row of a generated column.
 
   it('walks straight segments, absolute and relative alike', () => {
-    expect(flattenPathD('M 0 0 L 10 0 L 10 10')).toEqual([
+    expect(flat('M 0 0 L 10 0 L 10 10')).toEqual([
       [0, 0],
       [10, 0],
       [10, 10],
     ]);
     // Lowercase is relative — the same shape, written as offsets.
-    expect(flattenPathD('m 0 0 l 10 0 l 0 10')).toEqual([
+    expect(flat('m 0 0 l 10 0 l 0 10')).toEqual([
       [0, 0],
       [10, 0],
       [10, 10],
@@ -147,7 +151,7 @@ describe('flattenPathD', () => {
   });
 
   it('reads H and V as the one-axis moves they are', () => {
-    expect(flattenPathD('M 5 5 H 15 V 25')).toEqual([
+    expect(flat('M 5 5 H 15 V 25')).toEqual([
       [5, 5],
       [15, 5],
       [15, 25],
@@ -155,12 +159,12 @@ describe('flattenPathD', () => {
   });
 
   it('closes a path back to where the subpath started', () => {
-    const pts = flattenPathD('M 0 0 L 10 0 L 10 10 Z');
+    const pts = flat('M 0 0 L 10 0 L 10 10 Z');
     expect(pts.at(-1)).toEqual([0, 0]);
   });
 
   it('flattens a cubic into points that start and end ON the curve', () => {
-    const pts = flattenPathD('M 0 0 C 0 10 10 10 10 0');
+    const pts = flat('M 0 0 C 0 10 10 10 10 0');
     expect(pts[0]).toEqual([0, 0]);
     expect(pts.at(-1)?.[0]).toBeCloseTo(10, 9);
     expect(pts.at(-1)?.[1]).toBeCloseTo(0, 9);
@@ -178,8 +182,8 @@ describe('flattenPathD', () => {
     // A quadratic IS a cubic with its control points raised by 2/3, and the
     // reader converts rather than implementing a second basis. The two spellings
     // therefore have to agree point for point.
-    const quad = flattenPathD('M 0 0 Q 5 10 10 0');
-    const asCubic = flattenPathD(
+    const quad = flat('M 0 0 Q 5 10 10 0');
+    const asCubic = flat(
       `M 0 0 C ${String((2 / 3) * 5)} ${String((2 / 3) * 10)} ` +
         `${String(10 - (2 / 3) * 5)} ${String((2 / 3) * 10)} 10 0`,
     );
@@ -192,15 +196,15 @@ describe('flattenPathD', () => {
 
   it('splits a longer curve into more points, and caps how many', () => {
     // The count follows the control polygon's length, between 4 and 64.
-    const short = flattenPathD('M 0 0 C 0 1 1 1 1 0');
-    const long = flattenPathD('M 0 0 C 0 300 300 300 300 0');
+    const short = flat('M 0 0 C 0 1 1 1 1 0');
+    const long = flat('M 0 0 C 0 300 300 300 300 0');
     expect(short.length).toBeGreaterThanOrEqual(5); // the move, plus at least 4
     expect(long.length).toBeGreaterThan(short.length);
     expect(long.length).toBeLessThanOrEqual(65);
   });
 
   it('flattens an arc, landing on the endpoint it was given', () => {
-    const pts = flattenPathD('M 0 0 A 10 10 0 0 1 20 0');
+    const pts = flat('M 0 0 A 10 10 0 0 1 20 0');
     expect(pts[0]).toEqual([0, 0]);
     expect(pts.at(-1)?.[0]).toBeCloseTo(20, 6);
     expect(pts.at(-1)?.[1]).toBeCloseTo(0, 6);
@@ -208,11 +212,60 @@ describe('flattenPathD', () => {
 
   it('gives the same points for the same input, every time', () => {
     const d = 'M 0 0 C 0 10 10 10 10 0 Q 15 -5 20 0 A 5 5 0 0 1 30 0';
-    expect(flattenPathD(d)).toEqual(flattenPathD(d));
+    expect(flat(d)).toEqual(flat(d));
+  });
+
+  it('lifts the pen between two sub-paths', () => {
+    const two = [
+      [
+        [0, 0],
+        [5, 5],
+      ],
+      [
+        [9, 9],
+        [9, 0],
+      ],
+    ];
+    expect(flattenPathD('M0 0L5 5M9 9V0')).toEqual(two);
+    expect(flattenPathD('m0 0 5 5m4 4v-9')).toEqual(two);
+    // After a Z the next one begins where the closed one did.
+    expect(flattenPathD('M1 2H5ZL9 9')[1]).toEqual([
+      [1, 2],
+      [9, 9],
+    ]);
+  });
+
+  it('reads numbers written without a space between them', () => {
+    expect(flat('M.5.5L10-5+3e1.25')).toEqual([
+      [0.5, 0.5],
+      [10, -5],
+      [30, 0.25],
+    ]);
+  });
+
+  it('reads the flags of an arc as one character each', () => {
+    const spaced = flat('M0 50 A50 50 0 0 1 100 50 A50 50 0 1 0 7 50');
+    expect(flat('M0 50A50 50 0 01100 50 50 50 0 107 50')).toEqual(spaced);
+    expect(flat('M0 50A50,50,0,0,1,100,50,50,50,0,1,0,7,50')).toEqual(spaced);
+  });
+
+  it.each([
+    ['M0 100 L50 0 L. 5 L100 100', 'cannot be read from ". 5 L100 100" on'],
+    ['M0 100 L1e999 100', 'cannot be read from "1e999 100" on'],
+    ['L10 10', 'cannot be read from "L10 10" on'],
+    ['M0 0 Z 5 5', 'cannot be read from "5 5" on'],
+    ['M,0 0', 'cannot be read from ",0 0" on'],
+    ['M0 0 L5,,5', 'cannot be read from ",5" on'],
+    ['M0 0 A5 5 0 2 1 9 9', 'cannot be read from "2 1 9 9" on'],
+    ['M0 0 L5 5 broken by a\n long line', 'cannot be read from "broken by a long lin…" on'],
+    ['M0 0 L5', 'ends too early'],
+    ['M0 0 L5 5,', 'ends too early'],
+  ])('refuses %j', (d, message) => {
+    expect(() => flattenPathD(d)).toThrow(`pattern: the path data of the SVG ${message}`);
   });
 
   it('returns nothing for an empty or meaningless path', () => {
-    expect(flattenPathD('')).toEqual([]);
-    expect(flattenPathD('   ')).toEqual([]);
+    expect(flat('')).toEqual([]);
+    expect(flat('   ')).toEqual([]);
   });
 });

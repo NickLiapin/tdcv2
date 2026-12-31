@@ -24,7 +24,7 @@ import {
   spreadFromAttrs,
 } from '../generators/pattern.js';
 import { decodePng, isPng } from '../generators/png.js';
-import { svgEnvelope } from '../generators/svg-path.js';
+import { svgEnvelope } from '../generators/svg-envelope.js';
 
 import type { GenSpec } from './types.js';
 

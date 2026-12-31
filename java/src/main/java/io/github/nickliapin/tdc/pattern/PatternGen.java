@@ -192,7 +192,7 @@ public final class PatternGen {
 
     if (Png.isPng(bytes)) {
       Png.Image image = Png.decode(bytes);
-      SvgPath.Envelope traced = Png.trace(image, inkThreshold(attrs));
+      SvgEnvelope traced = Png.trace(image, inkThreshold(attrs));
       // The frame is the value scale: the picture's own height is what 0..max means.
       // A raster DOES carry a frame: the image is exactly as tall as it says, and a stroke in
       // its upper third means the upper third. Only a vector file has no trustworthy frame — an
@@ -201,14 +201,14 @@ public final class PatternGen {
           traced, target, decimals, interp, spread, new double[] {0, image.height() - 1}, axis);
     }
 
-    SvgPath.Envelope envelope =
-        SvgPath.envelope(new String(bytes, java.nio.charset.StandardCharsets.UTF_8), 600);
+    SvgEnvelope envelope =
+        SvgEnvelope.of(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
     return fromEnvelope(envelope, target, decimals, interp, spread, null, axis);
   }
 
   /** A traced envelope becomes a plain line when its two edges coincide, and a band otherwise. */
   private static PatternGen fromEnvelope(
-      SvgPath.Envelope envelope,
+      SvgEnvelope envelope,
       double[] target,
       int decimals,
       Curve.Interp interp,

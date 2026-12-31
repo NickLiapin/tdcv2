@@ -19,7 +19,7 @@ from ..generators import file as file_gen
 from ..lib import numbers
 from . import curve as curves
 from . import density as densities
-from . import png, svg
+from . import png, svg_envelope
 from .png import luminance
 
 
@@ -278,7 +278,7 @@ def of(attrs: dict[str, str], base_dir=None, roots=None) -> Pattern:
                 # A vector file is measured exactly like a picture: highest and lowest point at
                 # each position. One stroke gives exact values; two strokes or a closed outline
                 # give a band, and a file may switch from one to the other.
-                top, bottom = svg.envelope(data.decode("utf-8"))
+                top, bottom = svg_envelope.envelope(data.decode("utf-8"))
                 resolved = from_envelope(top, bottom, attrs)
 
     if curves.parse_mode(attrs.get("mode")) == "density":

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" viewBox="0 0 100 100">
+  <!-- <path d="M0 0H100"/> -->
+  <defs><path d="M0 1H100"/></defs>
+  <marker id="arrow"><path d="M0 2H100"/></marker>
+  <symbol id="unused"><path d="M0 3H100"/></symbol>
+  <path display="none" d="M0 4H100"/>
+  <g style="fill: none; display: none"><path d="M0 5H100"/></g>
+  <g visibility="hidden">
+    <path d="M0 6H100"/>
+    <path visibility="visible" data-d="M0 7H100" inkscape:original-d="M0 8H100" d="M0 100 L50 0 L100 100"/>
+  </g>
+</svg>
