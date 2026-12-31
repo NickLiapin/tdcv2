@@ -13,7 +13,7 @@ three places here take TDC240's words, on every engine, before a row is drawn.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass
 
 from ..expr import parse
@@ -33,6 +33,8 @@ class Scope:
     all: Sequence[str] | None = None
     #: Of those, the ones that draw a member of another pool.
     pool_references: Collection[str] = ()
+    #: That pool, when its members read the columns of the row declared above it.
+    row_pool: str | None = None
 
 
 def _root_of(name: str) -> str:
@@ -44,12 +46,37 @@ def _reads(names: Sequence[str], name: str) -> bool:
     return name in names or _root_of(name) in names
 
 
+def columns_beside(pool: str, declared: Iterable[str]) -> list[str]:
+    """The run's columns without what the pool itself publishes: ``Lines.qty`` is no column to a
+    member."""
+    return [name for name in declared if not name.startswith(f"{pool}.")]
+
+
+def names_around(scope: Scope, declared: Sequence[str]) -> Sequence[str]:
+    """Every name to look a reading up in: one that is here and not above is declared below."""
+    if scope.all is None:
+        return declared
+    if scope.row_pool is None:
+        return scope.all
+    return [*scope.all, *columns_beside(scope.row_pool, declared)]
+
+
+def is_below_pool(name: str, scope: Scope) -> bool:
+    """Of a name declared below: whether it is a column of the run, below the whole pool."""
+    return scope.row_pool is not None and not _reads(scope.all or (), name)
+
+
+def move_above_pool(name: str) -> str:
+    """What to do about a column declared below the pool whose member reads it."""
+    return f'Move "{name}" above the <pool>: its members read the row\'s columns declared above it.'
+
+
 def declared_below(name: str, scope: Scope, declared: Sequence[str]) -> str | None:
     """Declared somewhere, but not above: the name as it should be reported, or ``None``."""
     root = _root_of(name)
     if checks.is_row_builtin(root) or _reads(scope.above, name):
         return None
-    everything = declared if scope.all is None else scope.all
+    everything = names_around(scope, declared)
     if not _reads(everything, name):
         return None
     return root if root in everything else name

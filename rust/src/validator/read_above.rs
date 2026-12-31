@@ -27,6 +27,8 @@ pub(super) struct Scope {
     /// The pool this place is in, and every name readable there; `None` at the top level, where
     /// they are the run's.
     pub pool: Option<(String, Vec<String>)>,
+    /// Whether the members of that pool read the columns of the row declared above it.
+    pub reads_row: bool,
 }
 
 /// `Doctor.dept` is readable as itself, and `Gender.Male` through its column.
@@ -38,6 +40,40 @@ fn reads(names: &[String], name: &str) -> bool {
     names.iter().any(|n| n == name || n == root_of(name))
 }
 
+/// The run's columns without what the pool itself publishes: `Lines.qty` is no column to a member.
+pub(super) fn columns_beside(pool: &str, declared: &[String]) -> Vec<String> {
+    let own = |name: &str| {
+        name.strip_prefix(pool)
+            .is_some_and(|rest| rest.starts_with('.'))
+    };
+    declared.iter().filter(|name| !own(name)).cloned().collect()
+}
+
+/// Every name to look a reading up in: one that is here and not above is declared below.
+pub(super) fn names_around(scope: &Scope, declared: &[String]) -> Vec<String> {
+    let Some((pool, names)) = &scope.pool else {
+        return declared.to_vec();
+    };
+    let mut around = names.clone();
+    if scope.reads_row {
+        around.extend(columns_beside(pool, declared));
+    }
+    around
+}
+
+/// Of a name declared below: whether it is a column of the run, below the whole pool.
+pub(super) fn is_below_pool(name: &str, scope: &Scope) -> bool {
+    let own = scope.pool.as_ref().filter(|_| scope.reads_row);
+    own.is_some_and(|(_, names)| !reads(names, name))
+}
+
+/// What to do about a column declared below the pool whose member reads it.
+pub(super) fn move_above_pool(name: &str) -> String {
+    format!(
+        "Move \"{name}\" above the <pool>: its members read the row's columns declared above it."
+    )
+}
+
 /// Declared somewhere, but not above: the name as it should be reported, or `None`. `declared` is
 /// every name of the run.
 pub(super) fn declared_below(name: &str, scope: &Scope, declared: &[String]) -> Option<String> {
@@ -45,8 +81,8 @@ pub(super) fn declared_below(name: &str, scope: &Scope, declared: &[String]) -> 
     if is_row_builtin(root) || reads(&scope.above, name) {
         return None;
     }
-    let everything = scope.pool.as_ref().map_or(declared, |(_, names)| names);
-    if !reads(everything, name) {
+    let everything = names_around(scope, declared);
+    if !reads(&everything, name) {
         return None;
     }
     let whole = everything.iter().any(|n| n == root);

@@ -863,7 +863,8 @@ public final class Validator {
       Set<String> published,
       Set<String> withheld,
       String attribute,
-      Set<String> records) {}
+      Set<String> records,
+      String rowPool) {}
 
   /**
    * The names a deferred expression may see, where they are NOT the run's.
@@ -883,6 +884,24 @@ public final class Validator {
   private Set<String> recordsInScope() {
     return exprScope == null ? null : poolRecords;
   }
+
+  /** The pools built in the row that read every column above them, and not the key of a group. */
+  private final Set<String> rowReadingPools = new java.util.HashSet<>();
+
+  /** The pool being walked, when it is one of those; null otherwise. */
+  private String rowPoolHere() {
+    String pool = walkedPool == null ? null : poolNameOf(walkedPool);
+    return rowReadingPools.contains(pool) ? pool : null;
+  }
+
+  /**
+   * The columns of the run a member of a pool built in the row cannot see, as they are declared
+   * below the pool: named so, and not as names nobody declared.
+   */
+  private Set<String> belowPool = Set.of();
+
+  /** Which of the names not built yet the expression being checked was told about: once each. */
+  private final Set<String> toldNotBuilt = new java.util.HashSet<>();
 
   /**
    * The names declared ABOVE the expression being walked, when it is a condition that decides a
@@ -943,7 +962,7 @@ public final class Validator {
     pendingExpressions.add(
         new Pending(
             diagnostics.size(), expression, line, column, false, exprScope, null, null, Set.of(),
-            Set.of(), attribute, recordsInScope()));
+            Set.of(), attribute, recordsInScope(), rowPoolHere()));
   }
 
   /**
@@ -960,7 +979,7 @@ public final class Validator {
     pendingExpressions.add(
         new Pending(
             diagnostics.size(), expression, line, column, each, exprScope, null, null, published,
-            withheld, "if", recordsInScope()));
+            withheld, "if", recordsInScope(), rowPoolHere()));
   }
 
   /**
@@ -994,7 +1013,8 @@ public final class Validator {
             Set.of(),
             Set.of(),
             attribute,
-            recordsInScope()));
+            recordsInScope(),
+            rowPoolHere()));
   }
 
   private final List<Pending> pendingExpressions = new ArrayList<>();
@@ -1170,6 +1190,10 @@ public final class Validator {
     int shift = 0;
     for (Pending item : pending) {
       int before = diagnostics.size();
+      belowPool =
+          item.rowPool() == null
+              ? Set.of()
+              : new java.util.HashSet<>(ReadAbove.columnsBeside(item.rowPool(), declaredOrder));
       if (item.scope() == null) {
         checkDeferred(item);
       } else {
@@ -1178,9 +1202,11 @@ public final class Validator {
         NameFacts run = knownNames();
         knowNames(new NameFacts(item.records(), Set.of(), Map.of(), Map.of()));
         withNames(
-            new ReadAbove.Scope(List.of(), item.scope(), Set.of()), () -> checkDeferred(item));
+            new ReadAbove.Scope(List.of(), item.scope(), Set.of(), null),
+            () -> checkDeferred(item));
         knowNames(run);
       }
+      belowPool = Set.of();
       List<Diagnostic> found = new ArrayList<>(diagnostics.subList(before, diagnostics.size()));
       diagnostics.subList(before, diagnostics.size()).clear();
       for (int i = 0; i < found.size(); i++) {
@@ -2948,6 +2974,9 @@ public final class Validator {
     checkRowPoolFieldNames(pool, poolName, rowColumns);
     checkMeasuredKey(env, pool);
     rowPoolColumns.put(Whitespace.trim(poolName), rowColumns);
+    if (groupColumn(poolAttrs) == null) {
+      rowReadingPools.add(Whitespace.trim(poolName));
+    }
     poolSees.put(pool, rowColumns);
   }
 
@@ -3492,7 +3521,7 @@ public final class Validator {
       ReadAbove.FilterRead read, ReadAbove.Scope here, Set<String> records, ExprReads.Site site) {
     String below = ReadAbove.declaredBelow(read.name(), here, declaredOrder);
     if (below != null) {
-      return notDeclaredAbove(below, "filter=", here.above(), site.line(), site.column());
+      return notDeclaredAbove(below, "filter=", here, site.line(), site.column());
     }
     ExprReads.Read word = new ExprReads.Read(read.name(), null, false);
     if (word.text().equals(word.root()) && !read.listed()) {
@@ -3524,7 +3553,8 @@ public final class Validator {
     java.util.function.Predicate<String> kept =
         name -> except == null || !(name.equals(except) || name.startsWith(except + "."));
     if (walkedPool == null) {
-      return new ReadAbove.Scope(declaredOrder.stream().filter(kept).toList(), null, List.of());
+      return new ReadAbove.Scope(
+          declaredOrder.stream().filter(kept).toList(), null, List.of(), null);
     }
     String pool = poolNameOf(walkedPool);
     List<String> row = rowPoolColumns.getOrDefault(pool, List.of());
@@ -3534,7 +3564,10 @@ public final class Validator {
     List<String> all = new ArrayList<>(row);
     all.addAll(poolFields.getOrDefault(pool, List.of()));
     return new ReadAbove.Scope(
-        above, all, memberReferences.computeIfAbsent(pool, k -> new LinkedHashSet<>()));
+        above,
+        all,
+        memberReferences.computeIfAbsent(pool, k -> new LinkedHashSet<>()),
+        rowPoolHere());
   }
 
   private static String poolNameOf(TDCParser.OpenCloseElementContext pool) {
@@ -3543,14 +3576,16 @@ public final class Validator {
 
   /** TDC240 for a name read at {@code where} before it is built. */
   private static Diagnostic notDeclaredAbove(
-      String name, String where, List<String> above, int line, int column) {
+      String name, String where, ReadAbove.Scope scope, int line, int column) {
     return Diagnostic.error(
         "TDC240",
         "\"" + name + "\" in " + where + " is not a sequence declared above this one",
-        above.isEmpty()
-            ? "It is read while this column is being built, so the column it names has to come "
-                + "first."
-            : "Declared above: " + candidates(above, 6) + ".",
+        ReadAbove.isBelowPool(name, scope)
+            ? ReadAbove.moveAbovePool(name)
+            : scope.above().isEmpty()
+                ? "It is read while this column is being built, so the column it names has to come "
+                    + "first."
+                : "Declared above: " + candidates(scope.above(), 6) + ".",
         line,
         column);
   }
@@ -3568,16 +3603,20 @@ public final class Validator {
     for (PendingData item : pendingCaseData) {
       ReadAbove.Scope scope = item.scope();
       int before = diagnostics.size();
-      withNames(scope, () -> checkInterpolationNames(item.text(), item.line(), item.column()));
+      List<String> around = ReadAbove.namesAround(scope, declaredOrder);
+      withNames(
+          new ReadAbove.Scope(
+              scope.above(), scope.all() == null ? null : around, scope.poolReferences(), null),
+          () -> checkInterpolationNames(item.text(), item.line(), item.column()));
       Set<String> names = customInject ? Set.of() : ReadAbove.addressColumns(item.text());
       for (String name : names) {
         String below =
-            (scope.all() == null ? declaredOrder : scope.all()).contains(name)
+            around.contains(name)
                 ? ReadAbove.declaredBelow(name, scope, declaredOrder)
                 : null;
         if (below != null) {
           diagnostics.add(
-              notDeclaredAbove(below, "<data>", scope.above(), item.line(), item.column()));
+              notDeclaredAbove(below, "<data>", scope, item.line(), item.column()));
         }
       }
       List<Diagnostic> tail = diagnostics.subList(before, diagnostics.size());
@@ -3670,6 +3709,12 @@ public final class Validator {
       columnValues = finiteValues.get(other);
     } else if (enclosing != null) {
       isColumn = poolFields.getOrDefault(enclosing, List.of()).contains(other);
+      if (!isColumn
+          && !quoted
+          && rowReadingPools.contains(enclosing)
+          && declaredOrder.contains(other)) {
+        return null; // declared below the pool, and TDC240 says so
+      }
       Map<String, List<String>> own = poolFieldValues.get(enclosing);
       columnValues = own == null ? null : own.get(other);
     } else {
@@ -9349,6 +9394,7 @@ public final class Validator {
     } catch (RuntimeException e) {
       return; // Already reported as TDC100; there is no tree to walk.
     }
+    toldNotBuilt.clear();
     // What the place itself provides: a line's own names, `_value` in a missing_when.
     Set<String> provided = new LinkedHashSet<>(expressionExtra);
     if (each) {
@@ -9448,6 +9494,15 @@ public final class Validator {
   private void checkConditionWord(ExprReads.Read read, boolean listed, ConditionSite place) {
     if (place.provided().contains(read.text())) {
       return;
+    }
+    // The name of a record right of `==` is the word, wherever the record stands.
+    if (!(read.matched() && valuelessNames.contains(read.root()))) {
+      String missing = notBuiltYet(read.root(), read.text(), place.each());
+      if (missing != null) {
+        sayNotBuilt(missing, listed ? null : read.text(), place.site().line(),
+            place.site().column());
+        return;
+      }
     }
     // In the order declared: the first of two equally near names is the one offered.
     Set<String> known = new LinkedHashSet<>(declaredOrder);
@@ -9579,6 +9634,47 @@ public final class Validator {
     return "distinct".equals(tag) || "uniq".equals(tag);
   }
 
+  /**
+   * A column that is not built yet when the condition is answered: declared below this one, or this
+   * very one. See {@link #declaredAbove}; null for everything read later.
+   */
+  private String notBuiltYet(String root, String path, boolean each) {
+    if (declaredAbove == null
+        || Checks.ROW_BUILTINS.contains(root)
+        || root.equals(expressionBuiltin)
+        || (each && ("_item".equals(root) || "_item_id".equals(root)))) {
+      return null;
+    }
+    for (String name : List.of(root, path)) {
+      if (declaredNames.contains(name) || belowPool.contains(name)) {
+        return declaredAbove.contains(name) ? null : name;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * TDC308, once per name, however often the condition reads it. {@code word} is the name as it is
+   * written where a word may stand too, or null.
+   */
+  private void sayNotBuilt(String name, String word, int line, int column) {
+    if (!toldNotBuilt.add(name)) {
+      return;
+    }
+    String hint =
+        !declaredNames.contains(name)
+            ? ReadAbove.moveAbovePool(name)
+            : declaredAbove.isEmpty()
+                ? "A condition decides this column while it is being built, so it can only read "
+                    + "columns already built. Move the <sequence> it names above this one."
+                : "Declared above: " + candidates(declaredAbove, 6) + ".";
+    errorNear("TDC308",
+        "\"" + name + "\" is not declared above this one, and the condition is answered "
+            + "before it exists",
+        word == null ? hint : hint + " For the word itself, write '" + word + "' in quotes.",
+        line, column, "");
+  }
+
   private void checkExpressionName(String path, int line, int column, boolean each) {
     int dot = path.indexOf('.');
     String root = dot < 0 ? path : path.substring(0, dot);
@@ -9600,16 +9696,15 @@ public final class Validator {
     boolean known = declaredNames.contains(root)
         || Checks.ROW_BUILTINS.contains(root)
         || (each && ("_item".equals(root) || "_item_id".equals(root)));
+    String missing = notBuiltYet(root, path, each);
+    if (missing != null) {
+      sayNotBuilt(missing, null, line, column);
+      return;
+    }
     // A whole dotted name the run publishes under a pool's name — a per-row or group pool's
     // `Lines._length`, `Lines.qty`, `OnDuty._renewed`. The pool itself is no sequence, so its root
-    // is not declared; the name is. Only the declared-above rule still applies.
+    // is not declared; the name is.
     if (tail != null && !known && declaredNames.contains(path)) {
-      if (declaredAbove != null && !declaredAbove.contains(path)) {
-        errorNear("TDC308",
-            "\"" + path + "\" is not declared above this one, and the condition is answered "
-                + "before it exists",
-            "Declared above: " + candidates(declaredAbove, 6) + ".", line, column, "");
-      }
       return;
     }
     if (!known) {
@@ -9629,25 +9724,6 @@ public final class Validator {
               + "text \"" + path + "\"",
           hint, line, column, Diagnostic.closestMatch(root, everything));
       return;
-    }
-
-    // Declared, but not YET — see declaredAbove. Only a condition that runs while its own column
-    // is built carries the list; everything read after the table exists passes here untouched.
-    if (declaredAbove != null) {
-      boolean provided = Checks.ROW_BUILTINS.contains(root)
-          || root.equals(expressionBuiltin)
-          || (each && ("_item".equals(root) || "_item_id".equals(root)));
-      if (!provided && !declaredAbove.contains(root)) {
-        String hint = declaredAbove.isEmpty()
-            ? "A condition decides this column while it is being built, so it can only read "
-                + "columns already built. Move the <sequence> it names above this one."
-            : "Declared above: " + candidates(declaredAbove, 6) + ".";
-        errorNear("TDC308",
-            "\"" + root + "\" is not declared above this one, and the condition is answered "
-                + "before it exists",
-            hint, line, column, "");
-        return;
-      }
     }
 
     if (tail == null) {

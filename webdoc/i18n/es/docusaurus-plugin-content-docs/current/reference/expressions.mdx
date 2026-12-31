@@ -82,6 +82,9 @@ busca erratas:
   una palabra mal escrita no se notifica.
 - Una palabra a una errata del nombre de una columna (`Pirce` junto a una columna `Price`) es una
   advertencia, [TDC330](errors.mdx). Si se quiere la palabra misma, va entre comillas: `'Pirce'`.
+- Una palabra que es el nombre de una columna es esa columna. En un `if=` o un `missing_when=` que
+  decide un valor, la columna tiene que estar declarada más arriba; si no, es un error,
+  [TDC308](errors.mdx). Entre comillas es la palabra: `Tier == 'Gold'` junto a una columna `Gold`.
 
 ## Números enteros
 

@@ -27,6 +27,7 @@ import { type PendingExpression, scopePending } from './expr-check.js';
 import { KNOWN_POOL_CHILDREN } from './known.js';
 import { reportLooseData, reportUnknownChild } from './placement.js';
 import { checkPool, checkPoolMemberRefs } from './pool.js';
+import { rowReadingPool } from './row-pool.js';
 
 /**
  * The top-level checks, passed in by the caller so this module never imports
@@ -80,10 +81,11 @@ export function checkPoolDeclaration(
   checkPool(pool, diagnostics, rowColumns);
   checkPoolMemberRefs(pool, above, diagnostics);
   const from = pending.length;
+  const attrs = extractAttrs(pool.attr());
   checkPoolMembers(pool, diagnostics, checkers, declaredSequences, rowColumns ?? [], (names) => {
-    scopePending(pending, from, names, records);
+    scopePending(pending, from, names, records, rowReadingPool(attrs, rowColumns));
   });
-  const declared = extractAttrs(pool.attr())['name'];
+  const declared = attrs['name'];
   if (!declared) return;
   if (above.includes(declared)) {
     // Two pools under one name: the second quietly replaced the first, and the

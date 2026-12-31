@@ -372,6 +372,19 @@ of an object`, on the in-memory engine. It prints what the other four print.
   `<before_`. It now reads a tag as the engine does: quotes, comments and the raw body of `<data>`
   and `<map>` hold no tags. After `</` it offers the element that is open, and no longer the tags
   that could stand inside it.
+- **A condition compared with a column declared below it, and the engines read it differently**
+  ([#192](https://github.com/NickLiapin/tdcv2/issues/192)). In `if="Tier == Kind"`, in
+  `contains(Tier, Kind)` and in `missing_when=`, memory took a `Kind` declared further down for the
+  word and disk took it for the column. A column whose condition named itself,
+  `<sequence name="Gold"><gen if="Tier == Gold" …>`, ended a disk run with a stack overflow in
+  TypeScript, Java, C# and Rust. Such a name is `TDC308` now, as it always was on the left of a
+  comparison. In quotes, `Tier == 'Gold'`, it is the word.
+- **A pool built in the row called a column below it undeclared**
+  ([#145](https://github.com/NickLiapin/tdcv2/issues/145)). When a member of a `per="row"` or
+  `renew=` pool read a column that stands after the pool, `check` said that there is no such
+  sequence, or that `filter="tier == Kind"` can never match. It now says that the column is declared
+  below (`TDC308`, and `TDC240` for a `filter=` and the `<data>` of a `<case>`) and to move it above
+  the pool.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

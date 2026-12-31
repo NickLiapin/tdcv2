@@ -3,6 +3,7 @@ package io.github.nickliapin.tdc.validator;
 import io.github.nickliapin.tdc.format.Whitespace;
 import io.github.nickliapin.tdc.expr.Chain;
 import io.github.nickliapin.tdc.expr.Expr;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -41,8 +42,43 @@ final class ReadAbove {
    * @param all every name of the pool this place is in; null at the top level, where it is the
    *     run's
    * @param poolReferences of those, the ones that draw a member of another pool
+   * @param rowPool that pool, when its members read the columns of the row declared above it;
+   *     null otherwise
    */
-  record Scope(List<String> above, List<String> all, Collection<String> poolReferences) {}
+  record Scope(
+      List<String> above, List<String> all, Collection<String> poolReferences, String rowPool) {}
+
+  /**
+   * The run's columns without what the pool itself publishes: {@code Lines.qty} is no column to a
+   * member.
+   */
+  static List<String> columnsBeside(String pool, Collection<String> declared) {
+    return declared.stream().filter(name -> !name.startsWith(pool + ".")).toList();
+  }
+
+  /** Every name to look a reading up in: one that is here and not above is declared below. */
+  static List<String> namesAround(Scope scope, List<String> declared) {
+    if (scope.all() == null) {
+      return declared;
+    }
+    if (scope.rowPool() == null) {
+      return scope.all();
+    }
+    List<String> around = new ArrayList<>(scope.all());
+    around.addAll(columnsBeside(scope.rowPool(), declared));
+    return around;
+  }
+
+  /** Of a name declared below: whether it is a column of the run, below the whole pool. */
+  static boolean isBelowPool(String name, Scope scope) {
+    return scope.rowPool() != null && !reads(scope.all(), name);
+  }
+
+  /** What to do about a column declared below the pool whose member reads it. */
+  static String moveAbovePool(String name) {
+    return "Move \"" + name
+        + "\" above the <pool>: its members read the row's columns declared above it.";
+  }
 
   /** {@code Doctor.dept} is readable as itself, and {@code Gender.Male} through its column. */
   private static String rootOf(String name) {
@@ -60,7 +96,7 @@ final class ReadAbove {
     if (Checks.isRowBuiltin(root) || reads(scope.above(), name)) {
       return null;
     }
-    List<String> all = scope.all() == null ? declared : scope.all();
+    List<String> all = namesAround(scope, declared);
     if (!reads(all, name)) {
       return null;
     }

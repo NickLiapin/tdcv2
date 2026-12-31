@@ -30,10 +30,14 @@ internal static class ReadAbove
     /// Every name of the pool this place is in; null at the top level, where it is the run's.
     /// </param>
     /// <param name="PoolReferences">Of those, the ones that draw a member of another pool.</param>
+    /// <param name="RowPool">
+    /// That pool, when its members read the columns of the row declared above it; null otherwise.
+    /// </param>
     internal sealed record Scope(
         IReadOnlyList<string> Above,
         IReadOnlyList<string>? All,
-        IReadOnlyCollection<string>? PoolReferences)
+        IReadOnlyCollection<string>? PoolReferences,
+        string? RowPool = null)
     {
         internal IEnumerable<string> References => PoolReferences ?? Array.Empty<string>();
     }
@@ -51,6 +55,29 @@ internal static class ReadAbove
         names.Contains(name, StringComparer.Ordinal)
         || names.Contains(RootOf(name), StringComparer.Ordinal);
 
+    /// <summary>
+    /// The run's columns without what the pool itself publishes: <c>Lines.qty</c> is no column to a
+    /// member.
+    /// </summary>
+    internal static IEnumerable<string> ColumnsBeside(string pool, IEnumerable<string> declared) =>
+        declared.Where(name => !name.StartsWith(pool + ".", StringComparison.Ordinal));
+
+    /// <summary>
+    /// Every name to look a reading up in: one that is here and not above is declared below.
+    /// </summary>
+    internal static IReadOnlyList<string> NamesAround(Scope scope, IReadOnlyList<string> declared) =>
+        scope.All is null ? declared
+        : scope.RowPool is null ? scope.All
+        : scope.All.Concat(ColumnsBeside(scope.RowPool, declared)).ToList();
+
+    /// <summary>Of a name declared below: whether it is a column of the run, below the whole pool.</summary>
+    internal static bool IsBelowPool(string name, Scope scope) =>
+        scope.RowPool is not null && !Reads(scope.All!, name);
+
+    /// <summary>What to do about a column declared below the pool whose member reads it.</summary>
+    internal static string MoveAbovePool(string name) =>
+        $"Move \"{name}\" above the <pool>: its members read the row's columns declared above it.";
+
     /// <summary>Declared somewhere, but not above: the name as it should be reported, or null.</summary>
     internal static string? DeclaredBelow(string name, Scope scope, IReadOnlyList<string> declared)
     {
@@ -59,7 +86,7 @@ internal static class ReadAbove
             return null;
         }
 
-        IReadOnlyList<string> all = scope.All ?? declared;
+        IReadOnlyList<string> all = NamesAround(scope, declared);
         if (!Reads(all, name))
         {
             return null;

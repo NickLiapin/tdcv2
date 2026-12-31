@@ -883,7 +883,7 @@ public sealed partial class Validator
         List<string>? Scope, string? Extra,
         (HashSet<string> Names, List<string> Listed)? DeclaredAbove,
         HashSet<string>? Published, HashSet<string>? Withheld, string Attribute,
-        HashSet<string>? Records)>
+        HashSet<string>? Records, string? RowPool)>
         _pendingExpressions = new();
 
     /// <summary>
@@ -910,6 +910,26 @@ public sealed partial class Validator
     private HashSet<string> _poolRecords = new(StringComparer.Ordinal);
 
     private HashSet<string>? RecordsInScope => _exprScope is null ? null : _poolRecords;
+
+    /// <summary>
+    /// The pools built in the row that read every column above them, and not the key of a group.
+    /// </summary>
+    private readonly HashSet<string> _rowReadingPools = new(StringComparer.Ordinal);
+
+    /// <summary>The pool being walked, when it is one of those; null otherwise.</summary>
+    private string? RowPoolHere =>
+        _walkedPoolName is { } pool && _rowReadingPools.Contains(pool) ? pool : null;
+
+    /// <summary>
+    /// The columns of the run a member of a pool built in the row cannot see, as they are declared
+    /// below the pool: named so, and not as names nobody declared.
+    /// </summary>
+    private HashSet<string> _belowPool = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Which of the names not built yet the expression being checked was told about: once each.
+    /// </summary>
+    private readonly HashSet<string> _toldNotBuilt = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The names declared ABOVE the expression being walked, when it is a condition that decides
@@ -980,7 +1000,7 @@ public sealed partial class Validator
         string expression, int line, int column, bool each, string attribute = "if") =>
         _pendingExpressions.Add(
             (_diagnostics.Count, expression, line, column, each, _exprScope, null, null, null, null,
-                attribute, RecordsInScope));
+                attribute, RecordsInScope, RowPoolHere));
 
     /// <summary>The same, for a condition on an <c>each</c> line, with the names that line publishes.</summary>
     private void DeferLineExpression(
@@ -988,7 +1008,7 @@ public sealed partial class Validator
         HashSet<string>? withheld = null) =>
         _pendingExpressions.Add(
             (_diagnostics.Count, expression, line, column, each, _exprScope, null, null, published,
-                withheld, "if", RecordsInScope));
+                withheld, "if", RecordsInScope, RowPoolHere));
 
     /// <summary>
     /// The same, for a condition that decides a column while that column is BUILT.
@@ -1006,7 +1026,7 @@ public sealed partial class Validator
             (_diagnostics.Count, expression, line, column, false, _exprScope, extra,
                 (new HashSet<string>(_declaredNames, StringComparer.Ordinal),
                     new List<string>(_declaredAboveOrder)),
-                null, null, attribute, RecordsInScope));
+                null, null, attribute, RecordsInScope, RowPoolHere));
 
     /// <summary>
     /// Every question about a <c>filter=</c> that waits for the names, and where its complaint
@@ -1158,14 +1178,14 @@ public sealed partial class Validator
             List<string>? Scope, string? Extra,
             (HashSet<string> Names, List<string> Listed)? DeclaredAbove,
             HashSet<string>? Published, HashSet<string>? Withheld, string Attribute,
-            HashSet<string>? Records)>(_pendingExpressions);
+            HashSet<string>? Records, string? RowPool)>(_pendingExpressions);
         _pendingExpressions.Clear();
         int shift = 0;
         foreach ((int at, string expression, int line, int column, bool each,
             List<string>? scope, string? extra,
             (HashSet<string> Names, List<string> Listed)? above,
             HashSet<string>? published, HashSet<string>? withheld, string attribute,
-            HashSet<string>? records) in pending)
+            HashSet<string>? records, string? rowPool) in pending)
         {
             int before = _diagnostics.Count;
             // A pool member's names are its own, and so are the records among them. What a column
@@ -1176,6 +1196,11 @@ public sealed partial class Validator
                 KnowNames(new NameFacts(records, new(), new(), new()));
             }
 
+            _belowPool = new HashSet<string>(
+                rowPool is null
+                    ? Array.Empty<string>()
+                    : ReadAbove.ColumnsBeside(rowPool, _declaredAboveOrder),
+                StringComparer.Ordinal);
             WithNames(new ReadAbove.Scope(Array.Empty<string>(), scope, null), () =>
             {
                 // `extra` carries the one name the LANGUAGE provides for this expression — today
@@ -1211,6 +1236,7 @@ public sealed partial class Validator
 
                 _expressionExtra = published ?? new HashSet<string>(StringComparer.Ordinal);
                 _expressionWithheld = withheld;
+                _toldNotBuilt.Clear();
                 CheckExpressionNames(expression, line, column, each, extra, attribute);
                 _expressionWithheld = null;
                 _expressionExtra = new HashSet<string>(StringComparer.Ordinal);
@@ -2674,6 +2700,10 @@ public sealed partial class Validator
             if (poolName.Length > 0)
             {
                 _rowPoolColumns[poolName] = rowColumns;
+                if (GroupColumn(poolAttrs) is null)
+                {
+                    _rowReadingPools.Add(poolName);
+                }
             }
 
             ReadKeyAsPrinted(poolAttrs);
@@ -3640,24 +3670,22 @@ public sealed partial class Validator
         return new ReadAbove.Scope(
             _declaredAboveOrder.Where(Kept).ToList(),
             row.Concat(_poolFields.GetValueOrDefault(pool) ?? new List<string>()).ToList(),
-            _memberReferences.GetValueOrDefault(pool));
+            _memberReferences.GetValueOrDefault(pool),
+            RowPoolHere);
     }
 
     /// <summary>TDC240 for a name read at <paramref name="where"/> before it is built.</summary>
     private static Diagnostic NotDeclaredAbove(
-        string name, string where, IReadOnlyList<string> above, int line, int column,
-        string near = "") =>
+        string name, string where, ReadAbove.Scope scope, int line, int column) =>
         Diagnostic.Error(
             "TDC240",
             $"\"{name}\" in {where} is not a sequence declared above this one",
-            above.Count == 0
+            ReadAbove.IsBelowPool(name, scope) ? ReadAbove.MoveAbovePool(name)
+            : scope.Above.Count == 0
                 ? "It is read while this column is being built, so the column it names has to come "
                     + "first."
-                : "Declared above: " + Candidates(above, 6) + ".",
-            line, column) with
-        {
-            Suggestion = Diagnostic.DidYouMean(near),
-        };
+                : "Declared above: " + Candidates(scope.Above, 6) + ".",
+            line, column);
 
     /// <summary>
     /// The <c>${{…}}</c> of every <c>&lt;data&gt;</c> inside a <c>&lt;case&gt;</c>, spliced back
@@ -3674,19 +3702,22 @@ public sealed partial class Validator
         foreach ((int at, string text, int line, int column, ReadAbove.Scope scope) in _pendingCaseData)
         {
             int before = _diagnostics.Count;
-            WithNames(scope, () => CheckInterpolationRefs(text, line, column));
+            IReadOnlyList<string> around = ReadAbove.NamesAround(scope, _declaredAboveOrder);
+            WithNames(
+                scope.All is null ? scope : scope with { All = around },
+                () => CheckInterpolationRefs(text, line, column));
             foreach (string name in _customInject
                          ? Array.Empty<string>()
                          : ReadAbove.AddressColumns(text))
             {
-                if (!(scope.All ?? _declaredAboveOrder).Contains(name, StringComparer.Ordinal))
+                if (!around.Contains(name, StringComparer.Ordinal))
                 {
                     continue;
                 }
 
                 if (ReadAbove.DeclaredBelow(name, scope, _declaredAboveOrder) is { } below)
                 {
-                    _diagnostics.Add(NotDeclaredAbove(below, "<data>", scope.Above, line, column));
+                    _diagnostics.Add(NotDeclaredAbove(below, "<data>", scope, line, column));
                 }
             }
 
@@ -3759,7 +3790,7 @@ public sealed partial class Validator
     {
         if (ReadAbove.DeclaredBelow(read.Name, here, _declaredAboveOrder) is { } below)
         {
-            return NotDeclaredAbove(below, "filter=", here.Above, line, column);
+            return NotDeclaredAbove(below, "filter=", here, line, column);
         }
 
         var word = new ExprReads.Read(read.Name, null);
@@ -3820,6 +3851,12 @@ public sealed partial class Validator
         else if (enclosing is not null)
         {
             isColumn = _poolFields.GetValueOrDefault(enclosing)?.Contains(other) ?? false;
+            if (!isColumn && !quoted && _rowReadingPools.Contains(enclosing)
+                && _declaredAboveOrder.Contains(other))
+            {
+                return null; // declared below the pool, and TDC240 says so
+            }
+
             columnValues =
                 _poolFieldValues.GetValueOrDefault(enclosing)?.GetValueOrDefault(other);
         }
@@ -11289,6 +11326,14 @@ public sealed partial class Validator
                     return;
                 }
 
+                // The name of a record right of `==` is the word, wherever the record stands.
+                if (!(read.Matched && _valuelessNames.Contains(read.Root))
+                    && NotBuiltYet(read.Root, read.Text, each) is { } missing)
+                {
+                    SayNotBuilt(missing, listed ? null : read.Text, line, column);
+                    return;
+                }
+
                 if (!ExprReads.Settled(read, visible.Value, site, out Diagnostic? complaint))
                 {
                     complaint = PoolReads.TableRead(read, listed, PoolTables, site)
@@ -11518,6 +11563,50 @@ public sealed partial class Validator
         return ordered;
     }
 
+    /// <summary>
+    /// A column that is not built yet when the condition is answered: declared below this one, or
+    /// this very one. See <see cref="_declaredAbove"/>; null for everything read later.
+    /// </summary>
+    private string? NotBuiltYet(string root, string path, bool each)
+    {
+        if (_declaredAbove is null || Checks.RowBuiltins.Contains(root)
+            || (each && (root == "_item" || root == "_item_id")))
+        {
+            return null;
+        }
+
+        string? name = new[] { root, path }.FirstOrDefault(
+            n => _declaredNames.Contains(n) || _belowPool.Contains(n));
+        return name is null || _declaredAbove.Contains(name) ? null : name;
+    }
+
+    /// <summary>
+    /// TDC308, once per name, however often the condition reads it. <paramref name="word"/> is the
+    /// name as it is written where a word may stand too, or null.
+    /// </summary>
+    private void SayNotBuilt(string name, string? word, int line, int column)
+    {
+        if (!_toldNotBuilt.Add(name))
+        {
+            return;
+        }
+
+        string hint = !_declaredNames.Contains(name)
+            ? ReadAbove.MoveAbovePool(name)
+            : _declaredAboveListed!.Count == 0
+                ? "A condition decides this column while it is being built, so it can only "
+                    + "read columns already built. Move the <sequence> it names above this one."
+                : "Declared above: " + Candidates(_declaredAboveListed!, 6) + ".";
+        ErrorNear(
+            "TDC308",
+            "\"" + name + "\" is not declared above this one, and the condition is "
+            + "answered before it exists",
+            word is null ? hint : $"{hint} For the word itself, write '{word}' in quotes.",
+            line,
+            column,
+            string.Empty);
+    }
+
     private void CheckExpressionName(string path, int line, int column, bool each)
     {
         int dot = path.IndexOf('.', StringComparison.Ordinal);
@@ -11542,23 +11631,17 @@ public sealed partial class Validator
             return;
         }
 
+        if (NotBuiltYet(root, path, each) is { } missing)
+        {
+            SayNotBuilt(missing, null, line, column);
+            return;
+        }
+
         // A whole dotted name the run publishes under a pool's name — a per-row or group pool's
         // `Lines._length`, `Lines.qty`, `OnDuty._renewed`. The pool itself is no sequence, so its
-        // root is not declared; the name is. Only the declared-above rule still applies.
+        // root is not declared; the name is.
         if (tail is not null && !_declaredNames.Contains(root) && _declaredNames.Contains(path))
         {
-            if (_declaredAbove is not null && !_declaredAbove.Contains(path))
-            {
-                ErrorNear(
-                    "TDC308",
-                    "\"" + path + "\" is not declared above this one, and the condition is "
-                    + "answered before it exists",
-                    "Declared above: " + Candidates(_declaredAboveListed!, 6) + ".",
-                    line,
-                    column,
-                    string.Empty);
-            }
-
             return;
         }
 
@@ -11584,31 +11667,6 @@ public sealed partial class Validator
                     NearCandidates(
                         each ? _expressionExtra.Append("_item").Append("_item_id") : _expressionExtra)));
             return;
-        }
-
-        // Declared, but not YET — see _declaredAbove. Only a condition that runs while its own
-        // column is built carries the list; everything read after the table exists passes here
-        // untouched.
-        if (_declaredAbove is not null)
-        {
-            bool provided = Checks.RowBuiltins.Contains(root)
-                || (each && (root == "_item" || root == "_item_id"));
-            if (!provided && !_declaredAbove.Contains(root))
-            {
-                string orderHint = _declaredAboveListed!.Count == 0
-                    ? "A condition decides this column while it is being built, so it can only "
-                        + "read columns already built. Move the <sequence> it names above this one."
-                    : "Declared above: " + Candidates(_declaredAboveListed!, 6) + ".";
-                ErrorNear(
-                    "TDC308",
-                    "\"" + root + "\" is not declared above this one, and the condition is "
-                    + "answered before it exists",
-                    orderHint,
-                    line,
-                    column,
-                    string.Empty);
-                return;
-            }
         }
 
         if (tail is null)

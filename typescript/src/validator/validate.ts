@@ -433,6 +433,9 @@ class Ctx {
   /** While a per-row pool is walked: the row's columns declared above it, which its members may read. */
   public rowColumns: readonly string[] | undefined = undefined;
 
+  /** The same pool, when those are all the columns above it — see `rowReadingPool`. */
+  public rowPool: string | undefined;
+
   /** Of those fields, the ones whose value list the config writes down — TDC225. */
   public poolFieldValues: ReadonlyMap<string, ReadonlyMap<string, readonly string[]>> = new Map();
 

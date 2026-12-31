@@ -280,6 +280,13 @@ struct Validator {
     /// condition read once the row is finished (`<data if=>`, `<line if=>`,
     /// `<assert that=>`), where any column may be named.
     declared_above: Option<DeclaredAbove>,
+    /// The columns of the run a member of a pool built in the row cannot see, as they are declared
+    /// below the pool: named so, and not as names nobody declared.
+    below_pool: Vec<String>,
+    /// Which of the names not built yet the expression being checked was told about: once each.
+    told_not_built: BTreeSet<String>,
+    /// The pools built in the row that read every column above them, and not the key of a group.
+    row_reading_pools: BTreeSet<String>,
     /// Every name declared so far, in the order the reference declares them, with the `<pool>`
     /// it belongs to (`None` for the run's own). What the TDC308 hint lists — see
     /// [`DeclaredAbove::listing`].
@@ -860,6 +867,14 @@ impl Validator {
             pending
         {
             let before = self.diagnostics.len();
+            self.told_not_built.clear();
+            self.below_pool = scope
+                .as_ref()
+                .filter(|scope| self.row_reading_pools.contains(&scope.pool))
+                .map(|scope| {
+                    read_above::columns_beside(&scope.pool, &self.declared_above_listing())
+                })
+                .unwrap_or_default();
             // `extra` is provided by the language rather than declared, so it is never "below".
             self.declared_above = above.map(|mut above| {
                 if let Some(name) = extra {
@@ -933,6 +948,7 @@ impl Validator {
                 self.name_facts = facts;
             }
             self.declared_above = None;
+            self.below_pool.clear();
             let found: Vec<Diagnostic> = self.diagnostics.split_off(before);
             let count = found.len();
             for (offset, diagnostic) in found.into_iter().enumerate() {
@@ -2004,6 +2020,9 @@ impl Validator {
     fn open_row_pool(&mut self, env: &Element, pool: &Element, declared: &[String]) {
         let pool_name = pool.attr_value("name").unwrap_or("").to_string();
         let row_columns = visible_row_columns(pool, declared);
+        if group_column(pool).is_none() {
+            self.row_reading_pools.insert(pool_name.trim().to_string());
+        }
         // A renew= condition decides which table a row gets, so it may read only what is built
         // before the pool — the rule `<gen if=>` follows, with the same code for a name below.
         // Read against the run's names: whatever scope the declaration before set is not this
@@ -2259,7 +2278,15 @@ impl Validator {
             names.extend(self.pool_fields.get(&pool).into_iter().flatten().cloned());
             (pool, names)
         });
-        read_above::Scope { above, pool }
+        let reads_row = self
+            .current_pool
+            .as_ref()
+            .is_some_and(|pool| self.row_reading_pools.contains(pool));
+        read_above::Scope {
+            above,
+            pool,
+            reads_row,
+        }
     }
 
     /// TDC240 when `name`, read in `place`, is declared but not built yet. Asked once the walk is
@@ -2272,7 +2299,9 @@ impl Validator {
         at: Pos,
     ) -> Option<Diagnostic> {
         let below = read_above::declared_below(name, scope, &self.declared_above_listing())?;
-        let hint = if scope.above.is_empty() {
+        let hint = if read_above::is_below_pool(&below, scope) {
+            read_above::move_above_pool(&below)
+        } else if scope.above.is_empty() {
             "It is read while this column is being built, so the column it names has to come first."
                 .to_string()
         } else {
@@ -2293,10 +2322,7 @@ impl Validator {
         for (at_index, text, pos, scope) in std::mem::take(&mut self.pending_case_data) {
             let before = self.diagnostics.len();
             self.check_case_data_names(&text, pos, &scope);
-            let everything = match &scope.pool {
-                Some((_, names)) => names.clone(),
-                None => self.declared_above_listing(),
-            };
+            let everything = read_above::names_around(&scope, &self.declared_above_listing());
             let names = if self.custom_inject {
                 Vec::new()
             } else {
@@ -2316,10 +2342,11 @@ impl Validator {
 
     /// The names of one such `<data>`: a pool's own, where it stands in one.
     fn check_case_data_names(&mut self, text: &str, pos: Pos, scope: &read_above::Scope) {
-        let Some((pool, names)) = &scope.pool else {
+        let Some((pool, _)) = &scope.pool else {
             self.check_interpolation_refs(text, pos);
             return;
         };
+        let names = read_above::names_around(scope, &self.declared_above_listing());
         let references = self.member_references.get(pool).cloned();
         let fields = names.iter().filter(|name| name.contains('.')).cloned();
         let run = (
@@ -2330,7 +2357,7 @@ impl Validator {
                 references.unwrap_or_default(),
             ),
         );
-        self.case_scope = Some(names.clone());
+        self.case_scope = Some(names);
         self.check_interpolation_refs(text, pos);
         self.case_scope = None;
         self.declared_names = run.0;
@@ -2442,6 +2469,13 @@ impl Validator {
                 )
             }
         };
+        // Declared below the pool, which is what TDC240 says about it.
+        let below = |own: &PoolScope| {
+            self.row_reading_pools.contains(&own.pool) && self.declared_names.contains(other)
+        };
+        if !is_column && !quoted && enclosing.as_ref().is_some_and(below) {
+            return None;
+        }
         // In quotes it is a word whatever the columns are called.
         let is_column = is_column && !quoted;
         let other_values = if is_column {
@@ -9483,6 +9517,14 @@ impl Validator {
         if place.provided.contains(&read.text) {
             return;
         }
+        // The name of a record right of `==` is the word, wherever the record stands.
+        if !(read.matched && self.name_facts.valueless_names.contains(read.root())) {
+            if let Some(missing) = self.not_built_yet(&read.text, place.each) {
+                let word = (!listed).then_some(read.text.as_str());
+                self.say_not_built(&missing, word, place.site.at);
+                return;
+            }
+        }
         let visible = VisibleNames {
             declared: &self.expression_candidates,
             records: &self.name_facts.valueless_names,
@@ -9547,6 +9589,52 @@ impl Validator {
         );
     }
 
+    /// A column that is not built yet when the condition is answered: declared below this one, or
+    /// this very one. See `declared_above`; `None` for everything read later.
+    fn not_built_yet(&self, path: &str, each: bool) -> Option<String> {
+        let above = self.declared_above.as_ref()?;
+        let root = path.split('.').next().unwrap_or(path);
+        if is_row_builtin(root) || (each && (root == "_item" || root == "_item_id")) {
+            return None;
+        }
+        let known = |name: &&str| {
+            self.declared_names.contains(*name) || self.below_pool.iter().any(|n| n == name)
+        };
+        let name = [root, path].into_iter().find(known)?;
+        (!above.names.contains(name)).then(|| name.to_string())
+    }
+
+    /// TDC308, once per name, however often the condition reads it. `word` is the name as it is
+    /// written where a word may stand too.
+    fn say_not_built(&mut self, name: &str, word: Option<&str>, at: Pos) {
+        if !self.told_not_built.insert(name.to_string()) {
+            return;
+        }
+        let listing = self.declared_above.as_ref().map(|above| &above.listing);
+        let mut hint = if !self.declared_names.contains(name) {
+            read_above::move_above_pool(name)
+        } else if let Some(listing) = listing.filter(|listing| !listing.is_empty()) {
+            Self::declared_above_note(listing)
+        } else {
+            "A condition decides this column while it is being built, so it can only read columns \
+             already built. Move the <sequence> it names above this one."
+                .to_string()
+        };
+        if let Some(word) = word {
+            hint.push_str(&format!(" For the word itself, write '{word}' in quotes."));
+        }
+        self.error_near(
+            "TDC308",
+            format!(
+                "\"{name}\" is not declared above this one, and the condition is answered before \
+                 it exists"
+            ),
+            &hint,
+            at,
+            "",
+        );
+    }
+
     fn check_expression_name(&mut self, path: &str, at: Pos, each: bool) {
         let (root, tail) = match path.split_once('.') {
             Some((root, tail)) => (root, Some(tail)),
@@ -9568,24 +9656,15 @@ impl Validator {
                 || (each && (name == "_item" || name == "_item_id"))
         };
 
+        if let Some(missing) = self.not_built_yet(path, each) {
+            self.say_not_built(&missing, None, at);
+            return;
+        }
+
         // A whole dotted name the run publishes under a pool's name — a per-row or group pool's
         // `Lines._length`, `Lines.qty`, `OnDuty._renewed`. The pool itself is no sequence, so its
-        // root is not declared; the name is. Only the declared-above rule still applies.
+        // root is not declared; the name is.
         if tail.is_some() && !known(self, root) && self.declared_names.contains(path) {
-            if let Some(above) = self.declared_above.clone() {
-                if !above.names.contains(path) {
-                    self.error_near(
-                        "TDC308",
-                        format!(
-                            "\"{path}\" is not declared above this one, and the condition is \
-                             answered before it exists"
-                        ),
-                        &Self::declared_above_note(&above.listing),
-                        at,
-                        "",
-                    );
-                }
-            }
             return;
         }
 
@@ -9609,34 +9688,6 @@ impl Validator {
                 &near,
             );
             return;
-        }
-
-        // Declared, but not YET — see `declared_above`. Only a condition that runs
-        // while its own column is built carries the list; everything read after
-        // the table exists passes here untouched.
-        if let Some(above) = self.declared_above.clone() {
-            let provided =
-                is_row_builtin(root) || (each && (root == "_item" || root == "_item_id"));
-            if !provided && !above.names.contains(root) {
-                let hint = if above.listing.is_empty() {
-                    "A condition decides this column while it is being built, so it can only \
-                     read columns already built. Move the <sequence> it names above this one."
-                        .to_string()
-                } else {
-                    Self::declared_above_note(&above.listing)
-                };
-                self.error_near(
-                    "TDC308",
-                    format!(
-                        "\"{root}\" is not declared above this one, and the condition is \
-                         answered before it exists"
-                    ),
-                    &hint,
-                    at,
-                    "",
-                );
-                return;
-            }
         }
 
         let Some(tail) = tail else { return };

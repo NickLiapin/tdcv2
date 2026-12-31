@@ -7,7 +7,7 @@
  * `color`, a number. So the pool starts from what its members can see and takes the rest with it.
  */
 
-import { readKeyAsPrinted } from './row-pool.js';
+import { readKeyAsPrinted, rowReadingPool } from './row-pool.js';
 
 type Values = Map<string, readonly string[]>;
 
@@ -20,6 +20,7 @@ interface PoolWalkContext {
   currentPool: string | undefined;
   poolNamesFrom: number | undefined;
   rowColumns: readonly string[] | undefined;
+  rowPool: string | undefined;
 }
 
 /**
@@ -47,6 +48,7 @@ export function enterPool(
   // The walk of a pool declares what its members see: the columns of its row, or nothing.
   ctx.poolNamesFrom = rowColumns?.length ?? 0;
   ctx.rowColumns = rowColumns;
+  ctx.rowPool = rowReadingPool(attrs, rowColumns);
   return () => {
     valuelessSequences.splice(0, Infinity, ...records);
     poolReferences.splice(0, Infinity, ...references);
@@ -55,6 +57,7 @@ export function enterPool(
     ctx.currentPool = undefined;
     ctx.poolNamesFrom = undefined;
     ctx.rowColumns = undefined;
+    ctx.rowPool = undefined;
   };
 }
 

@@ -35,6 +35,7 @@ import {
 
 import { checkOrdering, type DateColumns } from './ordering.js';
 import { checkTableRead, listSubjects } from './pool-reads.js';
+import { columnsBeside, moveAbovePool } from './read-above.js';
 import {
   BUILTIN_SEQUENCES,
   EXPR_FUNCTION_NAMES,
@@ -549,6 +550,7 @@ export function checkExpressionNames(
   declaredAbove?: readonly string[],
   withheld: readonly string[] = [],
   tables: readonly string[] = [],
+  belowPool: readonly string[] = [],
 ): void {
   let ast: jsep.Expression;
   try {
@@ -583,6 +585,39 @@ export function checkExpressionNames(
     });
   };
 
+  const reported = new Set<string>();
+
+  /**
+   * A column that is not built yet when the condition is answered: declared below this one, or
+   * this very one. See `PendingExpression.declaredAbove`.
+   */
+  const notBuiltYet = (root: string, whole: string): string | undefined => {
+    if (!declaredAbove || BUILTIN_SEQUENCES.includes(root) || eachBuiltins.includes(root)) {
+      return undefined;
+    }
+    const name = [root, whole].find((n) => declared(n) || belowPool.includes(n));
+    return name === undefined || declaredAbove.includes(name) ? undefined : name;
+  };
+
+  /** Once per name, however often the condition reads it. */
+  const complainNotBuilt = (name: string, word?: string): void => {
+    if (reported.has(name)) return;
+    reported.add(name);
+    const where = !declared(name)
+      ? moveAbovePool(name)
+      : declaredAbove === undefined || declaredAbove.length === 0
+        ? 'A condition decides this column while it is being built, so it can only read ' +
+          'columns already built. Move the <sequence> it names above this one.'
+        : `Declared above: ${formatCandidates([...declaredAbove])}.`;
+    complain(
+      `"${name}" is not declared above this one, and the condition is answered ` +
+        'before it exists',
+      word === undefined ? where : `${where} For the word itself, write '${word}' in quotes.`,
+      undefined,
+      'TDC308',
+    );
+  };
+
   const checkName = (node: jsep.Expression): void => {
     const parts = pathOf(node)?.map((part) => part.name);
     if (!parts || parts.length === 0) return;
@@ -602,18 +637,12 @@ export function checkExpressionNames(
     // `Lines._length`, `Lines.qty`, `OnDuty._renewed`. The pool itself is no sequence, so its
     // root is not declared; the name is. Only the declared-above rule still applies.
     const whole = parts.join('.');
-    if (tail.length > 0 && !declared(root) && declared(whole)) {
-      if (declaredAbove !== undefined && !declaredAbove.includes(whole)) {
-        complain(
-          `"${whole}" is not declared above this one, and the condition is answered ` +
-            'before it exists',
-          `Declared above: ${formatCandidates([...declaredAbove])}.`,
-          undefined,
-          'TDC308',
-        );
-      }
+    const missing = notBuiltYet(root, whole);
+    if (missing !== undefined) {
+      complainNotBuilt(missing);
       return;
     }
+    if (tail.length > 0 && !declared(root) && declared(whole)) return;
 
     if (!declared(root)) {
       const suggestion = closestMatch(root, everything);
@@ -625,25 +654,6 @@ export function checkExpressionNames(
         suggestion ? `did you mean "${suggestion}"?` : undefined,
       );
       return;
-    }
-
-    // Declared, but not YET — see `PendingExpression.declaredAbove`. Only a
-    // condition that runs while its own column is built carries the list;
-    // everything read after the table exists passes through here untouched.
-    if (declaredAbove !== undefined && !BUILTIN_SEQUENCES.includes(root)) {
-      if (!eachBuiltins.includes(root) && !declaredAbove.includes(root)) {
-        complain(
-          `"${root}" is not declared above this one, and the condition is answered ` +
-            'before it exists',
-          declaredAbove.length === 0
-            ? 'A condition decides this column while it is being built, so it can only read ' +
-                'columns already built. Move the <sequence> it names above this one.'
-            : `Declared above: ${formatCandidates([...declaredAbove])}.`,
-          undefined,
-          'TDC308',
-        );
-        return;
-      }
     }
 
     if (tail.length === 0) {
@@ -772,6 +782,13 @@ export function checkExpressionNames(
   };
   const checkRead = (read: Read | undefined, listed = false): void => {
     if (!read || eachBuiltins.includes(read.text)) return;
+    // The name of a record right of `==` is the word, wherever the record stands.
+    const word = read.matched === true && compounds.includes(read.root);
+    const missing = word ? undefined : notBuiltYet(read.root, read.text);
+    if (missing !== undefined) {
+      complainNotBuilt(missing, listed ? undefined : read.text);
+      return;
+    }
     if (checkRecordRead(read, names, site) || checkTableRead(read, listed, tables, site)) return;
     checkWordNearColumn(read, names, site);
   };
@@ -854,6 +871,8 @@ export interface PendingExpression {
   readonly scope?: readonly string[] | undefined;
   /** Of those names, the records: they leave the walk's own list with the pool. */
   readonly records?: readonly string[] | undefined;
+  /** The pool it stands in, when that pool reads the columns of the row declared above it. */
+  readonly rowPool?: string | undefined;
   /**
    * The sequences declared ABOVE this expression, when it is a condition that
    * decides a column while that column is being BUILT — `<gen if=>` and
@@ -904,8 +923,10 @@ export function scopePending(
   from: number,
   names: readonly string[],
   records: readonly string[],
+  /** The pool, when its members read the columns of the row declared above it. */
+  rowPool?: string,
 ): void {
-  const seen = { scope: [...names], records: [...records] };
+  const seen = { scope: [...names], records: [...records], rowPool };
   for (let i = from; i < pending.length; i++) {
     const item = pending[i];
     if (item && item.scope === undefined) pending[i] = { ...item, ...seen };
@@ -934,6 +955,7 @@ export function runPendingExpressions(
       item.declaredAbove,
       item.withheld,
       tables,
+      item.rowPool === undefined ? [] : columnsBeside(item.rowPool, known),
     );
     diagnostics.splice(item.at + shift, 0, ...found);
     shift += found.length;

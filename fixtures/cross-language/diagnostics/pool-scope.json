@@ -81,6 +81,55 @@
       "description": "missing_when= is answered at the same moment as an if= and keeps the same rule.",
       "config": "<tdc><env count=\"2\" seed=\"s\"><sequence name=\"Day\"><gen type=\"text\" value=\"mon,tue\"/></sequence><pool name=\"Items\" count=\"2\"><sequence name=\"Mark\"><gen type=\"text\" value=\"A\" missing=\"0.5\" missing_when=\"Kind == a\"/></sequence><sequence name=\"Kind\"><gen type=\"text\" value=\"a,b\"/></sequence></pool><sequence name=\"Item\"><gen type=\"pool\" value=\"Items\"/></sequence></env><block><line><data>${{Item.Mark}}</data></line></block></tdc>",
       "expected": ["error TDC308 1:201"]
+    },
+    {
+      "name": "a-pool-in-the-row-and-a-column-below-it",
+      "demonstrates": "TDC308",
+      "description": "The members of a pool built for each row read the columns declared above it. A column declared below is named as such, and not as one nobody declared.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"y\"><gen type=\"text\" value=\"k\"/></sequence><sequence name=\"x\"><gen if=\"Kind == a\" type=\"text\" value=\"A\"/><gen type=\"text\" value=\"o\"/></sequence></pool><sequence name=\"Kind\"><gen type=\"text\" value=\"a,b\"/></sequence></env><block><line><data>${{P.x}} ${{Kind}}</data></line></block></tdc>",
+      "expected": ["error TDC308 1:161"]
+    },
+    {
+      "name": "a-missing-when-in-a-row-pool-and-a-column-below-it",
+      "demonstrates": "TDC308",
+      "description": "missing_when= keeps the same rule.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"y\"><gen type=\"text\" value=\"k\"/></sequence><sequence name=\"x\"><gen type=\"text\" value=\"A\" missing=\"0.5\" missing_when=\"Kind.a\"/></sequence></pool><sequence name=\"Kind\"><gen type=\"text\" value=\"a,b\"/></sequence></env><block><line><data>${{P.x}} ${{Kind}}</data></line></block></tdc>",
+      "expected": ["error TDC308 1:207"]
+    },
+    {
+      "name": "a-field-of-a-later-pool-read-in-a-row-pool",
+      "demonstrates": "TDC308",
+      "description": "A field another pool of the row publishes is a column too, under its whole name.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"y\"><gen type=\"text\" value=\"k\"/></sequence><sequence name=\"x\"><gen if=\"Late.q == 1\" type=\"text\" value=\"A\"/><gen type=\"text\" value=\"o\"/></sequence></pool><sequence name=\"Kind\"><gen type=\"text\" value=\"a,b\"/></sequence><pool name=\"Late\" per=\"row\" count=\"1\"><sequence name=\"q\"><gen type=\"number\" value=\"1..2\"/></sequence></pool></env><block><line><data>${{P.x}} ${{Kind}} ${{Late.q}}</data></line></block></tdc>",
+      "expected": ["error TDC308 1:161"]
+    },
+    {
+      "name": "a-filter-in-a-row-pool-and-a-column-below-it",
+      "demonstrates": "TDC240",
+      "description": "The same column in filter= was taken for a word, and the filter for one that matches nobody.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"T\" count=\"4\"><sequence name=\"tier\"><gen type=\"text\" value=\"a,b\"/></sequence></pool><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"y\"><gen type=\"text\" value=\"k\"/></sequence><sequence name=\"w\"><gen type=\"pool\" value=\"T\" filter=\"tier == Kind\"/></sequence><sequence name=\"x\"><gen type=\"text\" value=\"v\"/></sequence></pool><sequence name=\"Kind\"><gen type=\"text\" value=\"a,b\"/></sequence></env><block><line><data>${{P.x}} ${{Kind}}</data></line></block></tdc>",
+      "expected": ["error TDC240 1:282"]
+    },
+    {
+      "name": "a-case-in-a-row-pool-and-a-column-below-it",
+      "demonstrates": "TDC240",
+      "description": "The same column in the <data> of a <case>.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"y\"><gen type=\"text\" value=\"k\"/></sequence><mix name=\"x\" percent=\"100\"><case><data>${{Kind}}</data></case></mix></pool><sequence name=\"Kind\"><gen type=\"text\" value=\"a,b\"/></sequence></env><block><line><data>${{P.x}} ${{Kind}}</data></line></block></tdc>",
+      "expected": ["error TDC240 1:167"]
+    },
+    {
+      "name": "a-pool-shared-by-a-group-reads-its-key-alone",
+      "demonstrates": "TDC215",
+      "description": "A pool built for each value of Day reads Day and no other column, so moving Kind above it would not help.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"Day\"><gen type=\"number\" value=\"1..3\"/></sequence><pool name=\"P\" per=\"Day\" count=\"1\"><sequence name=\"y\"><gen type=\"text\" value=\"k\"/></sequence><sequence name=\"x\"><gen if=\"Kind == a\" type=\"text\" value=\"A\"/><gen type=\"text\" value=\"o\"/></sequence></pool><sequence name=\"Kind\"><gen type=\"text\" value=\"a,b\"/></sequence></env><block><line><data>${{P.x}} ${{Kind}}</data></line></block></tdc>",
+      "expected": ["error TDC215 1:226"]
+    },
+    {
+      "name": "a-row-pool-does-not-read-itself-by-its-name",
+      "demonstrates": "TDC215",
+      "description": "Inside the pool its fields go by their own names; the name the row reads them by is not declared there.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><pool name=\"P\" per=\"row\" count=\"1\"><sequence name=\"y\"><gen type=\"text\" value=\"k\"/></sequence><sequence name=\"x\"><gen if=\"P.y == k\" type=\"text\" value=\"A\"/><gen type=\"text\" value=\"o\"/></sequence></pool><sequence name=\"Kind\"><gen type=\"text\" value=\"a,b\"/></sequence></env><block><line><data>${{P.x}} ${{Kind}}</data></line></block></tdc>",
+      "expected": ["error TDC215 1:161"]
     }
   ]
 }

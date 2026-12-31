@@ -10,6 +10,7 @@ import { FILTER_NAMES, isFilterName } from '../format/transforms.js';
 import {
   addressColumns,
   declaredBelow,
+  namesAround,
   notDeclaredAbove,
   type PendingCaseData,
 } from './read-above.js';
@@ -51,13 +52,13 @@ export function runPendingCaseData(
   let shift = 0;
   for (const item of pending) {
     const found: Diagnostic[] = [];
-    const names = item.scope.all ?? declared;
+    const names = namesAround(item.scope, declared);
     checkBlockDataRefs(item.text, item.node, inject, names, found, [], item.records ?? records);
     for (const ref of inject === '${{%}}' ? addressColumns(item.text) : []) {
       if (!names.includes(ref)) continue;
       const below = declaredBelow(ref, item.scope, declared);
       if (below === undefined) continue;
-      found.push(notDeclaredAbove(below, '<data>', item.scope.above, nodeRange(item.node)));
+      found.push(notDeclaredAbove(below, '<data>', item.scope, nodeRange(item.node)));
     }
     diagnostics.splice(item.at + shift, 0, ...found);
     shift += found.length;

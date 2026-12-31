@@ -105,6 +105,48 @@
       "description": "The positions count the lines the line's own if= lets through, so that if= cannot read them.",
       "config": "<tdc><env count=\"1\" seed=\"s\" local=\"en\"><pool name=\"Depts\" count=\"2\"><sequence name=\"id\"><gen type=\"increment\" value=\"1\"/></sequence><sequence name=\"name\"><gen type=\"text\" value=\"Cardiology,Neurology\"/></sequence></pool></env><block><line each=\"Depts\" if=\"Depts._first\"><data>${{Depts.name}}</data></line></block></tdc>",
       "expected": ["error TDC215 1:256"]
+    },
+    {
+      "name": "a-condition-cannot-compare-with-a-column-declared-below-it",
+      "demonstrates": "TDC308",
+      "description": "Right of a comparison the name was read as a word in memory and as the column on disk.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"Tier\"><gen type=\"text\" value=\"Gold,Tin\"/></sequence><sequence name=\"x\"><gen if=\"Tier == B\" type=\"text\" value=\"yes\"/><gen type=\"text\" value=\"no\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"Gold,Tin\"/></sequence></env><block><line><data>${{Tier}} ${{B}}</data></line></block></tdc>",
+      "expected": ["error TDC308 1:136"]
+    },
+    {
+      "name": "a-condition-cannot-give-a-function-a-column-declared-below-it",
+      "demonstrates": "TDC308",
+      "description": "The same for an argument of a function.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"Tier\"><gen type=\"text\" value=\"Gold,Tin\"/></sequence><sequence name=\"x\"><gen if=\"contains(Tier, B)\" type=\"text\" value=\"yes\"/><gen type=\"text\" value=\"no\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"Gold,Tin\"/></sequence></env><block><line><data>${{Tier}} ${{B}}</data></line></block></tdc>",
+      "expected": ["error TDC308 1:136"]
+    },
+    {
+      "name": "missing_when-cannot-compare-with-a-column-declared-below-it",
+      "demonstrates": "TDC308",
+      "description": "The same for missing_when=.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"Tier\"><gen type=\"text\" value=\"Gold,Tin\"/></sequence><sequence name=\"x\"><gen type=\"text\" value=\"yes\" missing=\"1\" missing_when=\"Tier == B\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"Gold,Tin\"/></sequence></env><block><line><data>${{Tier}} ${{B}}</data></line></block></tdc>",
+      "expected": ["error TDC308 1:182"]
+    },
+    {
+      "name": "a-condition-cannot-compare-with-its-own-column",
+      "demonstrates": "TDC308",
+      "description": "The column is not built when its own condition is answered. On disk the run asked the column for itself until the stack ran out.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"Tier\"><gen type=\"text\" value=\"Gold,Tin\"/></sequence><sequence name=\"Gold\"><gen if=\"Tier == Gold\" type=\"text\" value=\"yes\"/><gen type=\"text\" value=\"no\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"Gold,Tin\"/></sequence></env><block><line><data>${{Tier}} ${{B}}</data></line></block></tdc>",
+      "expected": ["error TDC308 1:139"]
+    },
+    {
+      "name": "the-word-in-quotes-is-no-column",
+      "demonstrates": "TDC308",
+      "description": "In quotes it is the word, whatever column has that name. A name read twice is reported once.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"Tier\"><gen type=\"text\" value=\"Gold,Tin\"/></sequence><sequence name=\"Gold\"><gen if=\"Tier == 'Gold'\" type=\"text\" value=\"yes\"/><gen type=\"text\" value=\"no\"/></sequence><sequence name=\"x\"><gen if=\"B == Tin || B == Gold\" type=\"text\" value=\"yes\"/><gen type=\"text\" value=\"no\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"Gold,Tin\"/></sequence></env><block><line><data>${{Tier}} ${{B}}</data></line></block></tdc>",
+      "expected": ["error TDC308 1:248"]
+    },
+    {
+      "name": "a-record-below-right-of-equals-is-the-word",
+      "demonstrates": "",
+      "description": "A record has no value to compare with, so right of == its name is the word, wherever it stands.",
+      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"Tier\"><gen type=\"text\" value=\"Gold,Tin\"/></sequence><sequence name=\"x\"><gen if=\"Tier == Gold\" type=\"text\" value=\"yes\"/><gen type=\"text\" value=\"no\"/></sequence><sequence name=\"B\"><gen type=\"text\" value=\"Gold,Tin\"/></sequence><sequence name=\"Gold\"><gen name=\"a\" type=\"text\" value=\"1\"/><gen name=\"b\" type=\"text\" value=\"2\"/></sequence></env><block><line><data>${{Tier}} ${{B}}</data></line></block></tdc>",
+      "expected": []
     }
   ]
 }

@@ -37,6 +37,8 @@ export interface NameScopeCtx {
   readonly poolNamesFrom?: number | undefined;
   /** While a pool with a lifetime is walked: the row's columns its members may also read. */
   readonly rowColumns?: readonly string[] | undefined;
+  /** The same pool, when those are all the columns declared above it. */
+  readonly rowPool?: string | undefined;
   readonly poolFields: ReadonlyMap<string, readonly string[]>;
 }
 
@@ -46,6 +48,20 @@ export interface NameScope {
   readonly above: readonly string[];
   /** Every name of the pool this place is in; undefined at the top level, where it is the run's. */
   readonly all?: readonly string[] | undefined;
+  /** That pool, when its members read the columns of the row declared above it. */
+  readonly rowPool?: string | undefined;
+}
+
+/** The run's columns without what the pool itself publishes: `Lines.qty` is no column to a member. */
+export function columnsBeside(pool: string, declared: readonly string[]): string[] {
+  return declared.filter((name) => !name.startsWith(`${pool}.`));
+}
+
+/** Every name to look a reading up in: one that is here and not above is declared below. */
+export function namesAround(scope: NameScope, declared: readonly string[]): readonly string[] {
+  if (scope.all === undefined) return declared;
+  if (scope.rowPool === undefined) return scope.all;
+  return [...scope.all, ...columnsBeside(scope.rowPool, declared)];
 }
 
 export function nameScope(ctx: NameScopeCtx): NameScope {
@@ -54,6 +70,7 @@ export function nameScope(ctx: NameScopeCtx): NameScope {
   return {
     above: [...row, ...ctx.declaredSequences.slice(ctx.poolNamesFrom ?? 0)],
     all: [...row, ...(ctx.poolFields.get(ctx.currentPool) ?? [])],
+    rowPool: ctx.rowPool,
   };
 }
 
@@ -74,27 +91,32 @@ export function declaredBelow(
   declared: readonly string[],
 ): string | undefined {
   if (BUILTIN_SEQUENCES.includes(rootOf(name)) || reads(scope.above, name)) return undefined;
-  const all = scope.all ?? declared;
+  const all = namesAround(scope, declared);
   if (!reads(all, name)) return undefined;
   return all.includes(rootOf(name)) ? rootOf(name) : name;
+}
+
+/** What to do about a column declared below the pool whose member reads it. */
+export function moveAbovePool(name: string): string {
+  return `Move "${name}" above the <pool>: its members read the row's columns declared above it.`;
 }
 
 /** TDC240 for a name read at `where` (`filter=`, `value=`, `<data>`) before it is built. */
 export function notDeclaredAbove(
   name: string,
   where: string,
-  above: readonly string[],
+  { above, all, rowPool }: NameScope,
   range: ReturnType<typeof nodeRange>,
-  suggestion?: string,
 ): Diagnostic {
+  const belowPool = rowPool !== undefined && !reads(all ?? [], name);
   return {
     severity: 'error',
     source: 'validator',
     ...range,
     message: `"${name}" in ${where} is not a sequence declared above this one`,
-    ...(suggestion ? { suggestion: `did you mean "${suggestion}"?` } : {}),
-    hint:
-      above.length === 0
+    hint: belowPool
+      ? moveAbovePool(name)
+      : above.length === 0
         ? 'It is read while this column is being built, so the column it names has to come first.'
         : `Declared above: ${formatCandidates([...above])}.`,
     code: 'TDC240',
@@ -173,7 +195,7 @@ export function filterReadProblem(
   const attr = item.gen.attr().find((a) => a._attrName?.text === 'filter');
   const at = attr ? attrValueRange(attr) : nodeRange(item.gen);
   const below = declaredBelow(name, item.scope, declared);
-  if (below !== undefined) return notDeclaredAbove(below, 'filter=', above, at);
+  if (below !== undefined) return notDeclaredAbove(below, 'filter=', item.scope, at);
   const read = { text: name, root: rootOf(name) };
   if (name === read.root && !listed) return undefined; // a bare word may be meant as text
   const site = { attribute: 'filter', at, diagnostics: [] as Diagnostic[] };

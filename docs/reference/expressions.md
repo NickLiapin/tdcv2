@@ -85,6 +85,9 @@ is compared as a word and matches nothing**, so `check` looks for typos:
   misspelled word is not reported.
 - A word one slip away from a column's name (`Pirce` beside a column `Price`) is a warning,
   [TDC330](errors.md#top). If the word itself is meant, put it in quotes: `'Pirce'`.
+- A word that is the name of a column is that column. In an `if=` or a `missing_when=` that
+  decides a value, the column has to be declared above it, or it is an error,
+  [TDC308](errors.md#top). In quotes it is the word: `Tier == 'Gold'` beside a column `Gold`.
 
 ## Whole numbers
 

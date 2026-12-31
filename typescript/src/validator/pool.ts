@@ -485,7 +485,13 @@ export interface PendingPoolFilter {
    * in `row`, and those have the run's values. Undefined for a filter at the top level.
    */
   readonly scope?:
-    | { readonly pool: string; readonly names: readonly string[]; readonly row: readonly string[] }
+    | {
+        readonly pool: string;
+        readonly names: readonly string[];
+        readonly row: readonly string[];
+        /** `row` is every column declared above the pool, so one below it is refused by name. */
+        readonly readsRow: boolean;
+      }
     | undefined;
 }
 
@@ -582,6 +588,10 @@ export function runPendingPoolFilters(
     // `dept_no == want` with `want` a field beside the reference was read as the
     // word "want" and refused as a filter that can never match.
     const { scope } = item;
+    // A column of the run declared below the pool: `filterReadProblem` says so.
+    if (scope?.readsRow === true && !item.quoted && !scope.names.includes(item.other)) {
+      if (declared.includes(item.other)) continue;
+    }
     const isColumn = !item.quoted && (scope ? scope.names : declared).includes(item.other);
     const columnValues =
       scope && !scope.row.includes(item.other)
@@ -814,6 +824,7 @@ export interface PoolRefContext extends NameScopeCtx {
   readonly rowPools?: ReadonlyMap<string, { readonly group: boolean }>;
   /** While a per-row pool is walked: the row's columns its members may also read. */
   readonly rowColumns?: readonly string[] | undefined;
+  readonly rowPool?: string | undefined;
   /** The names that are lists, which `at()` in a filter may read. */
   readonly listColumns?: ReadonlySet<string> | undefined;
   readonly dateColumns?: DateColumns | undefined;
@@ -894,7 +905,12 @@ export function registerPoolReference(
     const scope =
       enclosing === undefined
         ? undefined
-        : { pool: enclosing, names: [...row, ...(poolFields.get(enclosing) ?? [])], row };
+        : {
+            pool: enclosing,
+            names: [...row, ...(poolFields.get(enclosing) ?? [])],
+            row,
+            readsRow: visible.rowPool !== undefined,
+          };
     checkFilterAmbiguity(gen, fields, scope?.names ?? declaredSequences, ctx);
     for (const read of filterReads(attrs['filter'] ?? '', poolName, fields)) {
       const at = diagnostics.length;

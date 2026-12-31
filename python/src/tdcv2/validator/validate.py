@@ -1132,6 +1132,7 @@ def named_engine_refuses(document, message: str) -> Diagnostic:
 class _Validator:
     __slots__ = (
         "base_dir",
+        "below_pool",
         "count_override",
         "current_sequence",
         "custom_inject",
@@ -1179,9 +1180,11 @@ class _Validator:
         "row_link_gens",
         "row_pool_columns",
         "row_pools",
+        "row_reading_pools",
         "rows",
         "sequential",
         "template_paths",
+        "told_not_built",
         "valueless_names",
         "walked_pool",
     )
@@ -1294,6 +1297,8 @@ class _Validator:
                 tuple[str, ...] | None,
                 frozenset[str],
                 str,
+                set[str],
+                str | None,
             ]
         ] = []
         # Every `<data>` written inside a `<case>`, held back until every name is known: only then
@@ -1324,6 +1329,11 @@ class _Validator:
         # The same names as the TDC308 note lists them: in declaration order, without a pool's
         # own members or the names the language provides (`_value`), as in the reference.
         self.declared_above_listed: list[str] = []
+        # The columns of the run a member of a pool built in the row cannot see, as they are
+        # declared below the pool: named so, and not as names nobody declared.
+        self.below_pool: frozenset[str] = frozenset()
+        # Which of the names not built yet the expression being checked was told about: once each.
+        self.told_not_built: set[str] = set()
         # The pools a `<line each="Pool">` prints, read as surely as a `<gen type="pool">` reads
         # one (TDC231), and every list by the path `${{…}}` names it with, with its separator
         # (TDC312).
@@ -1347,6 +1357,8 @@ class _Validator:
         # the row's columns declared above it, which its members may read besides its fields.
         self.row_pools: dict[str, _RowPoolInfo] = {}
         self.row_pool_columns: dict[str, list[str]] = {}
+        # Of those pools, the ones that read every column above them, and not the key of a group.
+        self.row_reading_pools: set[str] = set()
         # The <sequence> members of a `<uniq>`/`<distinct>`, by node, with the group's tag: one
         # has to produce a single value (TDC129), said when the walk reaches the member.
         self.group_members: dict[int, str] = {}
@@ -1437,6 +1449,7 @@ class _Validator:
             withheld,
             attribute,
             records,
+            row_pool,
         ) in pending:
             before = len(self.diagnostics)
             outer = self.declared_names
@@ -1446,6 +1459,11 @@ class _Validator:
             self.declared_above_listed = list(above or ())
             self.expression_extra = extra
             self.expression_withheld = withheld
+            self.below_pool = (
+                frozenset()
+                if row_pool is None
+                else frozenset(read_above.columns_beside(row_pool, outer))
+            )
             # `extra` carries the names the LANGUAGE provides for one expression — today just
             # `_value` inside `missing_when`. Added rather than substituted, so a condition can
             # still read the columns beside it.
@@ -1465,6 +1483,7 @@ class _Validator:
                 self.valueless_names, self.finite_values = outer_valueless, outer_finite
                 self.declared_above = None
                 self.declared_above_listed = []
+                self.below_pool = frozenset()
                 self.expression_extra = frozenset()
                 self.expression_withheld = frozenset()
             found = self.diagnostics[before:]
@@ -2437,6 +2456,7 @@ class _Validator:
             above,
             (*self.row_pool_columns.get(pool, []), *self.pool_fields.get(pool, [])),
             self.member_references.setdefault(pool, set()),
+            self._row_pool_here(),
         )
 
     def _read_below(
@@ -2449,7 +2469,9 @@ class _Validator:
         return Diagnostic.error(
             "TDC240",
             f'"{below}" in {where} is not a sequence declared above this one',
-            f"Declared above: {_candidates(scope.above)}."
+            read_above.move_above_pool(below)
+            if read_above.is_below_pool(below, scope)
+            else f"Declared above: {_candidates(scope.above)}."
             if scope.above
             else "It is read while this column is being built, so the column it names has to come "
             "first.",
@@ -2496,7 +2518,7 @@ class _Validator:
         for at_index, text, line, column, scope in pending:
             before = len(self.diagnostics)
             self._check_case_data_names(text, line, column, scope)
-            everything = self.declared_order if scope.all is None else scope.all
+            everything = read_above.names_around(scope, self.declared_order)
             for name in [] if self.custom_inject else read_above.address_columns(text):
                 if name not in everything:
                     continue
@@ -2516,8 +2538,9 @@ class _Validator:
             self._check_interpolation_refs(text, line, column)
             return
         run = self.declared_names, self.declared_fields, self.pool_references
-        self.declared_names = dict.fromkeys(scope.all)
-        self.declared_fields = [name for name in scope.all if "." in name]
+        everything = read_above.names_around(scope, self.declared_order)
+        self.declared_names = dict.fromkeys(everything)
+        self.declared_fields = [name for name in everything if "." in name]
         self.pool_references = set(scope.pool_references)
         self._check_interpolation_refs(text, line, column)
         self.declared_names, self.declared_fields, self.pool_references = run
@@ -2572,6 +2595,13 @@ class _Validator:
             column_values = self.finite_values.get(other)
         elif enclosing is not None:
             is_column = other in self.pool_fields.get(enclosing, [])
+            if (
+                not is_column
+                and not quoted
+                and enclosing in self.row_reading_pools
+                and other in self.declared_order
+            ):
+                return None  # declared below the pool, and TDC240 says so
             column_values = self.pool_field_values.get(enclosing, {}).get(other)
         else:
             pool_only = any(other in names for names in self.pool_fields.values())
@@ -3129,6 +3159,8 @@ class _Validator:
         self._read_key_as_printed(attrs)
         self._check_pool(pool, row_columns)
         self.row_pool_columns[pool_name] = row_columns
+        if _group_column(attrs) is None:
+            self.row_reading_pools.add(pool_name)
 
     def _name_facts(self) -> tuple:
         """What the walk knows of the names so far: which are records, which values they take.
@@ -8946,8 +8978,13 @@ class _Validator:
                 # The set itself, not a copy: a pool's later members still join it, and it is
                 # put away with the pool.
                 self.valueless_names,
+                self._row_pool_here(),
             )
         )
+
+    def _row_pool_here(self) -> str | None:
+        """The pool being walked, when its members read every column of the row above it."""
+        return self.walked_pool if self.walked_pool in self.row_reading_pools else None
 
     def _check_expression_names(
         self, expression: str, each: bool, in_pool: bool, site: expr_reads.Site
@@ -8973,6 +9010,7 @@ class _Validator:
             parsed = expr_parse(expression)
         except ValueError:
             return  # Already reported as TDC100; there is no tree to walk.
+        self.told_not_built = set()
         # What the place itself provides: a line's own names, `_value` in a missing_when.
         provided = self.expression_extra | (_ITEM_BUILTINS if each else frozenset())
         visible = expr_reads.VisibleNames(
@@ -8992,6 +9030,12 @@ class _Validator:
         def check_read(word: expr_reads.Read | None, listed: bool = False) -> None:
             if word is None or word.text in provided:
                 return
+            # The name of a record right of `==` is the word, wherever the record stands.
+            if not (word.matched and word.root in self.valueless_names):
+                missing = self._not_built_yet(word.root, word.text, each)
+                if missing is not None:
+                    self._say_not_built(missing, site, None if listed else word.text)
+                    return
             settled, complaint = expr_reads.settle_record(word, visible, site)
             if not settled:
                 complaint = pool_reads.table_read(
@@ -9088,6 +9132,43 @@ class _Validator:
             _did_you_mean(closest_match(word, list(values))),
         )
 
+    def _not_built_yet(self, root: str, path: str, each: bool) -> str | None:
+        """A column that is not built yet when the condition is answered: declared below this one,
+        or this very one. See ``declared_above``; ``None`` for everything read later."""
+        if (
+            self.declared_above is None
+            or root in checks.ROW_BUILTINS
+            or (each and root in _ITEM_BUILTINS)
+        ):
+            return None
+        for name in (root, path):
+            if name in self.declared_names or name in self.below_pool:
+                return None if name in self.declared_above else name
+        return None
+
+    def _say_not_built(self, name: str, site: expr_reads.Site, word: str | None = None) -> None:
+        """TDC308, once per name, however often the condition reads it."""
+        if name in self.told_not_built:
+            return
+        self.told_not_built.add(name)
+        if name not in self.declared_names:
+            hint = read_above.move_above_pool(name)
+        elif not self.declared_above_listed:
+            hint = (
+                "A condition decides this column while it is being built, so it can only "
+                "read columns already built. Move the <sequence> it names above this one."
+            )
+        else:
+            hint = f"Declared above: {_candidates(self.declared_above_listed)}."
+        self._error(
+            "TDC308",
+            f'"{name}" is not declared above this one, and the condition is answered '
+            "before it exists",
+            hint if word is None else f"{hint} For the word itself, write '{word}' in quotes.",
+            site.line,
+            site.column,
+        )
+
     def _check_expression_name(self, path: str, line: int, column: int, each: bool) -> None:
         root, _, tail = path.partition(".")
         # A whole path the line itself publishes — a pool record's field or a position on an
@@ -9109,19 +9190,14 @@ class _Validator:
             or root in checks.ROW_BUILTINS
             or (each and root in ("_item", "_item_id"))
         )
+        missing = self._not_built_yet(root, path, each)
+        if missing is not None:
+            self._say_not_built(missing, expr_reads.Site("", line, column))
+            return
         # A whole dotted name the run publishes under a pool's name — a per-row or group pool's
         # `Lines._length`, `Lines.qty`, `OnDuty._renewed`. The pool itself is no sequence, so its
-        # root is not declared; the name is. Only the declared-above rule still applies.
+        # root is not declared; the name is.
         if tail and not known and path in self.declared_names:
-            if self.declared_above is not None and path not in self.declared_above:
-                self._error(
-                    "TDC308",
-                    f'"{path}" is not declared above this one, and the condition is answered '
-                    "before it exists",
-                    "Declared above: " + _candidates(self.declared_above_listed) + ".",
-                    line,
-                    column,
-                )
             return
         if not known:
             hint = (
@@ -9150,30 +9226,6 @@ class _Validator:
                         ],
                     )
                 ),
-            )
-            return
-
-        # Declared, but not YET — see `declared_above`. Only a condition that runs while its own
-        # column is built carries the list; everything read after the table exists passes here
-        # untouched.
-        if (
-            self.declared_above is not None
-            and root not in checks.ROW_BUILTINS
-            and not (each and root in ("_item", "_item_id"))
-            and root not in self.declared_above
-        ):
-            self._error(
-                "TDC308",
-                f'"{root}" is not declared above this one, and the condition is answered '
-                "before it exists",
-                (
-                    "A condition decides this column while it is being built, so it can only "
-                    "read columns already built. Move the <sequence> it names above this one."
-                    if not self.declared_above_listed
-                    else "Declared above: " + _candidates(self.declared_above_listed) + "."
-                ),
-                line,
-                column,
             )
             return
 

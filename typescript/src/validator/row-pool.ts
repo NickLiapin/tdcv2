@@ -135,6 +135,15 @@ export function visibleRowColumns(
   return [...declared];
 }
 
+/** The name of a pool whose members read every column of the row declared above it. */
+export function rowReadingPool(
+  attrs: Readonly<Record<string, string>>,
+  rowColumns: readonly string[] | undefined,
+): string | undefined {
+  if (rowColumns === undefined || groupColumn(attrs) !== undefined) return undefined;
+  return attrs['name']?.trim() ?? '';
+}
+
 /** The column a `per="Day"` pool shares its table by; undefined for `per="row"` and `renew=`. */
 function groupColumn(attrs: Readonly<Record<string, string>>): string | undefined {
   const per = (attrs['per'] ?? '').trim();

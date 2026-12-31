@@ -7861,6 +7861,42 @@
         "hint": "Read it in the <data> of the line, or in the if= of a <line> inside <group each=\"Depts\">."
       }
     ],
+    "expressions.json/a-condition-cannot-compare-with-a-column-declared-below-it": [
+      {
+        "code": "TDC308",
+        "message": "\"B\" is not declared above this one, and the condition is answered before it exists",
+        "hint": "Declared above: Tier. For the word itself, write 'B' in quotes."
+      }
+    ],
+    "expressions.json/a-condition-cannot-give-a-function-a-column-declared-below-it": [
+      {
+        "code": "TDC308",
+        "message": "\"B\" is not declared above this one, and the condition is answered before it exists",
+        "hint": "Declared above: Tier. For the word itself, write 'B' in quotes."
+      }
+    ],
+    "expressions.json/missing_when-cannot-compare-with-a-column-declared-below-it": [
+      {
+        "code": "TDC308",
+        "message": "\"B\" is not declared above this one, and the condition is answered before it exists",
+        "hint": "Declared above: Tier. For the word itself, write 'B' in quotes."
+      }
+    ],
+    "expressions.json/a-condition-cannot-compare-with-its-own-column": [
+      {
+        "code": "TDC308",
+        "message": "\"Gold\" is not declared above this one, and the condition is answered before it exists",
+        "hint": "Declared above: Tier. For the word itself, write 'Gold' in quotes."
+      }
+    ],
+    "expressions.json/the-word-in-quotes-is-no-column": [
+      {
+        "code": "TDC308",
+        "message": "\"B\" is not declared above this one, and the condition is answered before it exists",
+        "hint": "Declared above: Tier, Gold."
+      }
+    ],
+    "expressions.json/a-record-below-right-of-equals-is-the-word": [],
     "expressions2.json/malformed-if": [
       {
         "code": "TDC100",
@@ -14545,6 +14581,11 @@
       {
         "code": "TDC258",
         "message": "abs() takes exactly 1 argument, got 2"
+      },
+      {
+        "code": "TDC308",
+        "message": "\"N\" is not declared above this one, and the condition is answered before it exists",
+        "hint": "A condition decides this column while it is being built, so it can only read columns already built. Move the <sequence> it names above this one. For the word itself, write 'N' in quotes."
       }
     ],
     "mutations.json/expressions2--a-list-standing-on-its-own--misspell-attribute": [
@@ -26725,6 +26766,11 @@
         "message": "unknown function \"abz\" in an if expression",
         "hint": "Available: abs, acos, acosh, asin, asinh, at, atan, atan2, atanh, beta, cbrt, ceil, clamp, contains, cos, cosh, count, degrees, digamma, ends_with, erf, erfc, exp, expm1, floor, gamma, gauss, hash, hypot, is_empty, join, len, lerp, lgamma, log, log10, log1p, log2, lower, max, mean, median, min, noise, pow, prev, radians, round, sign, sin, sinh, split, sqrt, starts_with, stddev, sum, tan, tanh, trunc, upper, zeta.",
         "suggestion": "did you mean \"abs\"?"
+      },
+      {
+        "code": "TDC308",
+        "message": "\"N\" is not declared above this one, and the condition is answered before it exists",
+        "hint": "A condition decides this column while it is being built, so it can only read columns already built. Move the <sequence> it names above this one. For the word itself, write 'N' in quotes."
       }
     ],
     "mutations.json/expressions2--a-planned-function-is-not-a-typo--drop-gen--2": [
@@ -28923,7 +28969,13 @@
         "hint": "Declared above: V."
       }
     ],
-    "mutations.json/lists2--a-record-read-by-the-member-of-a-pool-built-in-the-row--move-sequence-last--2": [],
+    "mutations.json/lists2--a-record-read-by-the-member-of-a-pool-built-in-the-row--move-sequence-last--2": [
+      {
+        "code": "TDC308",
+        "message": "\"Doctor\" is not declared above this one, and the condition is answered before it exists",
+        "hint": "Move \"Doctor\" above the <pool>: its members read the row's columns declared above it."
+      }
+    ],
     "mutations.json/lists2--an-unknown-field-read-by-the-member-of-a-pool-built-in-the-row--double-sequence--2": [
       {
         "code": "TDC032",
@@ -34132,6 +34184,56 @@
         "code": "TDC308",
         "message": "\"Kind\" is not declared above this one, and the condition is answered before it exists",
         "hint": "A condition decides this column while it is being built, so it can only read columns already built. Move the <sequence> it names above this one."
+      }
+    ],
+    "pool-scope.json/a-pool-in-the-row-and-a-column-below-it": [
+      {
+        "code": "TDC308",
+        "message": "\"Kind\" is not declared above this one, and the condition is answered before it exists",
+        "hint": "Move \"Kind\" above the <pool>: its members read the row's columns declared above it."
+      }
+    ],
+    "pool-scope.json/a-missing-when-in-a-row-pool-and-a-column-below-it": [
+      {
+        "code": "TDC308",
+        "message": "\"Kind\" is not declared above this one, and the condition is answered before it exists",
+        "hint": "Move \"Kind\" above the <pool>: its members read the row's columns declared above it."
+      }
+    ],
+    "pool-scope.json/a-field-of-a-later-pool-read-in-a-row-pool": [
+      {
+        "code": "TDC308",
+        "message": "\"Late.q\" is not declared above this one, and the condition is answered before it exists",
+        "hint": "Move \"Late.q\" above the <pool>: its members read the row's columns declared above it."
+      }
+    ],
+    "pool-scope.json/a-filter-in-a-row-pool-and-a-column-below-it": [
+      {
+        "code": "TDC240",
+        "message": "\"Kind\" in filter= is not a sequence declared above this one",
+        "hint": "Move \"Kind\" above the <pool>: its members read the row's columns declared above it."
+      }
+    ],
+    "pool-scope.json/a-case-in-a-row-pool-and-a-column-below-it": [
+      {
+        "code": "TDC240",
+        "message": "\"Kind\" in <data> is not a sequence declared above this one",
+        "hint": "Move \"Kind\" above the <pool>: its members read the row's columns declared above it."
+      }
+    ],
+    "pool-scope.json/a-pool-shared-by-a-group-reads-its-key-alone": [
+      {
+        "code": "TDC215",
+        "message": "\"Kind\" is not a declared sequence — the condition reads it as the literal text \"Kind\"",
+        "hint": "A condition that is a bare word is always true. Name a sequence declared in <env>, or compare against the word: Gender == Male."
+      }
+    ],
+    "pool-scope.json/a-row-pool-does-not-read-itself-by-its-name": [
+      {
+        "code": "TDC215",
+        "message": "\"P.y\" is not a declared sequence — the condition reads it as the literal text \"P.y\"",
+        "hint": "Name a sequence declared in <env>. A word on the RIGHT of a comparison is a literal and needs no declaration.",
+        "suggestion": "did you mean \"y\"?"
       }
     ],
     "pool.json/pool-without-a-name-or-a-count": [
