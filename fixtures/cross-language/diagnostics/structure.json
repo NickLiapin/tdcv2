@@ -135,6 +135,62 @@
       "expected": ["error PARSE 1:46"]
     },
     {
+      "name": "an-attribute-written-twice",
+      "demonstrates": "",
+      "description": "The run read the last of the two and said nothing of the first.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\" value=\"100..200\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error PARSE 1:91"]
+    },
+    {
+      "name": "an-attribute-written-twice-with-one-value",
+      "demonstrates": "",
+      "description": "The same value both times is still one too many.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\" name=\"A\"><gen type=\"text\" value=\"a\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error PARSE 1:59"]
+    },
+    {
+      "name": "each-attribute-written-again-is-named",
+      "demonstrates": "",
+      "description": "Three times is two mistakes, and another name is a third.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\">\n  <gen type=\"text\" value=\"a\" value=\"b\"\n    type=\"text\" value=\"c\"/>\n</sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error PARSE 2:29", "error PARSE 3:4", "error PARSE 3:16"]
+    },
+    {
+      "name": "an-attribute-the-tag-does-not-have-written-twice",
+      "demonstrates": "",
+      "description": "Two of the five reported an unknown attribute once for each time it stood there. Now it is the repetition that is named, once.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"a\" foo=\"1\" foo=\"2\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error PARSE 1:94"]
+    },
+    {
+      "name": "an-attribute-written-twice-in-every-kind-of-tag",
+      "demonstrates": "",
+      "description": "The root, a tag with a body, a <data> and a <map>, with a body and without.",
+      "config": "<tdc v=\"1\" v=\"1\"><env count=\"2\" count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"a\"/></sequence><sequence name=\"M\"><compute><result><map name=\"t\" name=\"t\">a=1</map><map name=\"u\" name=\"u\"/></result></compute></sequence></env><block><line><data name=\"x\" name=\"y\">${{A}}</data><data name=\"z\" name=\"z\"/></line></block></tdc>",
+      "expected": [
+        "error PARSE 1:11",
+        "error PARSE 1:32",
+        "error PARSE 1:170",
+        "error PARSE 1:202",
+        "error PARSE 1:276",
+        "error PARSE 1:313"
+      ]
+    },
+    {
+      "name": "an-attribute-written-twice-before-a-wrong-closing-tag",
+      "demonstrates": "",
+      "description": "What stands before the wrong tag is still said; after it nothing is.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\" name=\"A\"><gen type=\"text\" value=\"a\"/></gen><sequence name=\"B\" name=\"B\"/></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error PARSE 1:59", "error PARSE 1:96"]
+    },
+    {
+      "name": "names-in-another-case-are-two-attributes",
+      "demonstrates": "",
+      "description": "Value= is not value=, so this is an unknown attribute and no repetition.",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"a\" Value=\"b\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error TDC015 1:93"]
+    },
+    {
       "name": "closing-tag-inside-data-is-text",
       "demonstrates": "",
       "description": "</gen> inside <data> is output, not structure — the name check must not read raw-text bodies",

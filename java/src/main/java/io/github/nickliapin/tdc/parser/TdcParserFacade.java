@@ -157,6 +157,61 @@ public final class TdcParserFacade {
     public void visitErrorNode(org.antlr.v4.runtime.tree.ErrorNode node) {}
   }
 
+  /**
+   * Says so for each attribute whose name an earlier one of the same tag has.
+   *
+   * <p>{@code <gen type="number" value="1..9" value="100..200"/>} read as the last of the two, and
+   * nothing said that the first was thrown away. A tag takes each attribute once, so the second is a
+   * mistake in the text of the file, wherever the tag stands.
+   */
+  private record RepeatedAttributeGuard(List<SyntaxProblem> problems)
+      implements org.antlr.v4.runtime.tree.ParseTreeListener {
+
+    @Override
+    public void enterEveryRule(org.antlr.v4.runtime.ParserRuleContext ctx) {}
+
+    @Override
+    public void exitEveryRule(org.antlr.v4.runtime.ParserRuleContext ctx) {
+      // Recovery can leave the name out; the parser has said what is wrong there.
+      if (!(ctx instanceof TDCParser.AttrContext attr) || attr.attrName == null) {
+        return;
+      }
+      Token name = attr.attrName;
+      for (org.antlr.v4.runtime.tree.ParseTree child : attr.getParent().children) {
+        if (child == attr) {
+          return;
+        }
+        if (child instanceof TDCParser.AttrContext earlier
+            && earlier.attrName != null
+            && earlier.attrName.getText().equals(name.getText())) {
+          problems.add(
+              new SyntaxProblem(
+                  name.getLine(),
+                  name.getCharPositionInLine(),
+                  "<" + tagName(attr.getParent()) + "> has \"" + name.getText()
+                      + "\" already, on line " + earlier.attrName.getLine()));
+          return;
+        }
+      }
+    }
+
+    @Override
+    public void visitTerminal(org.antlr.v4.runtime.tree.TerminalNode node) {}
+
+    @Override
+    public void visitErrorNode(org.antlr.v4.runtime.tree.ErrorNode node) {}
+  }
+
+  private static String tagName(RuleContext tag) {
+    if (tag instanceof TDCParser.OpenCloseElementContext open) {
+      return open.name.getText();
+    }
+    if (tag instanceof TDCParser.SelfClosingElementContext closed) {
+      return closed.name.getText();
+    }
+    return tag.getRuleIndex() == TDCParser.RULE_mapElement ? "map" : "data";
+  }
+
   /** {@code </gen>} to {@code gen}. Null for anything that is not a closing tag. */
   private static String closingName(String text) {
     if (text == null || !text.startsWith("</") || !text.endsWith(">")) {
@@ -235,6 +290,7 @@ public final class TdcParserFacade {
     parser.addParseListener(new DepthGuard());
     ClosingTagGuard closingTags = new ClosingTagGuard();
     parser.addParseListener(closingTags);
+    parser.addParseListener(new RepeatedAttributeGuard(fromAntlr));
 
     try {
       TDCParser.DocumentContext tree = parser.document();

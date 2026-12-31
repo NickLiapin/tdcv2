@@ -141,12 +141,6 @@
         "2024-01-20 2024-03-26 after",
         "2024-01-09 2024-07-12 after"
       ]
-    },
-    {
-      "name": "an-attribute-written-twice-is-read-once-the-last-one",
-      "description": "Two `if=` on one tag, two `name=`, two `percent=`: every implementation reads the last. One read the first, and wrote another file.",
-      "config": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"A\" name=\"B\"><gen type=\"text\" value=\"x,y\" order=\"sequential\"/></sequence><mix name=\"M\" percent=\"99,1\" percent=\"50,50\"><case><data>a</data></case><case><data>b</data></case></mix></env><block><line><data>${{B}} ${{M}}</data><data if=\"B == x\" if=\"B == y\"> y</data><data if=\"\" if=\"B == x\"> x</data></line></block></tdc>",
-      "expected": ["x a x", "y b y", "x a x", "y b y"]
     }
   ]
 }

@@ -3484,14 +3484,6 @@
         ]
       }
     },
-    "comparisons/an-attribute-written-twice-is-read-once-the-last-one": {
-      "engine2": {
-        "lines": ["x a x", "y b y", "x a x", "y b y"]
-      },
-      "engine3": {
-        "lines": ["x a x", "y b y", "x a x", "y b y"]
-      }
-    },
     "compound-field-subjects/a-switch-on-a-field-of-a-compound-memory": {
       "engine2": {
         "lines": [

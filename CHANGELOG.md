@@ -151,8 +151,6 @@ of an object`, on the in-memory engine. It prints what the other four print.
   empty, so `is_empty(N) ? 0 : N` never gave the `0`. The question no longer counts as reading the
   cell. A typed column over such a formula is required, not nullable.
 - **A cell of spaces emptied a formula in Java, C# and Rust.** `len()` of two spaces is 2 there too.
-- **Rust read the first of two attributes with one name** where the other four read the last:
-  `if="A == x" if="A == y"` wrote another file.
 - **A large `<uniq>` run kept its temporary files beside the config**
   ([#157](https://github.com/NickLiapin/tdcv2/issues/157)), so a config in a folder that cannot be
   written to stopped with a system error, and in some languages went to the in-memory engine
@@ -452,6 +450,11 @@ of an object`, on the in-memory engine. It prints what the other four print.
   `undefined` or `None` counts as not given; and a list is refused by the name of its argument.
 - **The advice to install a pack names a pack that exists.** Under `.locale("ru-RU")` all five
   advised `tdcv2 pack add ru-ru`. The Russian pack is called `ru`, and the advice says so now.
+- **An attribute written twice in one tag is refused**
+  ([#183](https://github.com/NickLiapin/tdcv2/issues/183)). A `<gen>` with both `value="1..9"` and
+  `value="100..200"` drew from the second, and neither `check` nor the run said that the first was
+  thrown away; Rust read the first of two `if=` instead. The message names the tag and the line where
+  the attribute stands already. It applies to every tag, and to a data pack too.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

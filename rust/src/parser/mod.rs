@@ -362,8 +362,11 @@ impl Parser<'_> {
     }
 
     /// `attr : attrName=NAME EQ attrValue=STRING ;`, repeated.
-    fn attrs(&mut self) -> Vec<Attr> {
-        let mut attrs = Vec::new();
+    ///
+    /// `tag` takes each attribute once. Two of one name read as the last of them, and nothing said
+    /// that the first was thrown away.
+    fn attrs(&mut self, tag: &str) -> Vec<Attr> {
+        let mut attrs: Vec<Attr> = Vec::new();
         while let Tok::Name(_) = self.peek() {
             let name_pos = self.pos();
             let Tok::Name(name) = self.bump() else {
@@ -380,6 +383,18 @@ impl Parser<'_> {
                 continue;
             };
             self.bump();
+            if let Some(first) = attrs.iter().find(|a| a.name == name) {
+                let message = format!(
+                    "<{tag}> has \"{name}\" already, on line {}",
+                    first.name_pos.line
+                );
+                self.flush(self.fetched.get());
+                self.problems.push(SyntaxProblem {
+                    line: name_pos.line,
+                    column: name_pos.column,
+                    message,
+                });
+            }
             attrs.push(Attr {
                 name,
                 raw,
@@ -409,7 +424,7 @@ impl Parser<'_> {
                 String::new()
             }
         };
-        let attrs = self.attrs();
+        let attrs = self.attrs(&name);
 
         if matches!(self.peek(), Tok::SlashGt) {
             self.bump();
@@ -525,7 +540,7 @@ impl Parser<'_> {
     fn raw_element(&mut self, kind: Kind, name: &str) -> Element {
         let pos = self.pos();
         self.bump(); // '<data' or '<map'
-        let attrs = self.attrs();
+        let attrs = self.attrs(name);
 
         if matches!(self.peek(), Tok::SlashGt) {
             self.bump();

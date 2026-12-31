@@ -148,4 +148,4 @@ export {
   RESERVED_PATH_NAMES,
   BATCH_ROWS,
 } from './quick/index.js';
-export type { QuickParams } from './quick/index.js';
+export type { QuickParams, QuickValue } from './quick/index.js';

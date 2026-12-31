@@ -20,7 +20,7 @@ import {
 import type { ParserDiagnostic } from './errors.js';
 
 /** The grammar rules that open a tag, and what the tag is called. */
-const TAG_RULES: Record<string, string | undefined> = {
+export const TAG_RULES: Record<string, string | undefined> = {
   openCloseElement: undefined, // read off the rule's own `name=NAME`
   dataElement: 'data',
   mapElement: 'map',
@@ -81,6 +81,11 @@ export class DiagnosticCollector extends BaseErrorListener {
       message,
       source: isParser ? 'parser' : 'lexer',
     });
+  }
+
+  /** What a guard found, in its place among the parser's own. */
+  public add(problem: ParserDiagnostic): void {
+    this.collected.push(problem);
   }
 
   public get diagnostics(): readonly ParserDiagnostic[] {

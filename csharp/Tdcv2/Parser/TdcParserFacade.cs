@@ -67,6 +67,7 @@ public static class TdcParserFacade
         parser.AddParseListener(new DepthGuard());
         var closingTags = new ClosingTagGuard();
         parser.AddParseListener(closingTags);
+        parser.AddParseListener(new RepeatedAttributeGuard(fromAntlr));
 
         try
         {
@@ -177,6 +178,65 @@ public static class TdcParserFacade
         public void VisitErrorNode(Antlr4.Runtime.Tree.IErrorNode node)
         {
         }
+    }
+
+    /// <summary>Says so for each attribute whose name an earlier one of the same tag has.</summary>
+    /// <remarks>
+    /// <c>&lt;gen type="number" value="1..9" value="100..200"/&gt;</c> read as the last of the two,
+    /// and nothing said that the first was thrown away. A tag takes each attribute once, so the
+    /// second is a mistake in the text of the file, wherever the tag stands.
+    /// </remarks>
+    private sealed class RepeatedAttributeGuard : Antlr4.Runtime.Tree.IParseTreeListener
+    {
+        private readonly List<SyntaxProblem> _problems;
+
+        internal RepeatedAttributeGuard(List<SyntaxProblem> problems) => _problems = problems;
+
+        public void EnterEveryRule(ParserRuleContext ctx)
+        {
+        }
+
+        public void ExitEveryRule(ParserRuleContext ctx)
+        {
+            // Recovery can leave the name out; the parser has said what is wrong there.
+            if (ctx is not TDCParser.AttrContext { attrName: { } name } attr)
+            {
+                return;
+            }
+
+            var tag = (ParserRuleContext)attr.Parent;
+            foreach (Antlr4.Runtime.Tree.IParseTree child in tag.children)
+            {
+                if (child == attr)
+                {
+                    return;
+                }
+
+                if (child is TDCParser.AttrContext { attrName: { } first } && first.Text == name.Text)
+                {
+                    string line = first.Line.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    _problems.Add(new SyntaxProblem(
+                        name.Line, name.Column, $"<{TagName(tag)}> has \"{name.Text}\" already, on line {line}"));
+                    return;
+                }
+            }
+        }
+
+        public void VisitTerminal(Antlr4.Runtime.Tree.ITerminalNode node)
+        {
+        }
+
+        public void VisitErrorNode(Antlr4.Runtime.Tree.IErrorNode node)
+        {
+        }
+
+        private static string TagName(ParserRuleContext tag) => tag switch
+        {
+            TDCParser.OpenCloseElementContext open => open.name.Text,
+            TDCParser.SelfClosingElementContext closed => closed.name.Text,
+            TDCParser.MapElementContext => "map",
+            _ => "data",
+        };
     }
 
     /// <summary>A tree with nothing in it, for when the source is refused mid-parse.</summary>

@@ -24,6 +24,7 @@ import { openEmptyContainers } from './empty-tags.js';
 import { DiagnosticCollector } from './error-listener.js';
 import { TdcParseError, type ParserDiagnostic } from './errors.js';
 import { preprocessPairedData } from './paired-data.js';
+import { RepeatedAttributeGuard } from './repeated-attribute.js';
 
 export interface ParseResult {
   readonly tree: DocumentContext;
@@ -50,6 +51,11 @@ export function parse(source: string): ParseResult {
   parser.addParseListener(new DepthGuard());
   const closingTags = new ClosingTagGuard();
   parser.addParseListener(closingTags);
+  parser.addParseListener(
+    new RepeatedAttributeGuard((problem) => {
+      collector.add(problem);
+    }),
+  );
 
   let tree: DocumentContext;
   let depthDiagnostic: ParserDiagnostic | undefined;

@@ -173,6 +173,42 @@ class _ClosingTagGuard(ParseTreeListener):
         )
 
 
+class _RepeatedAttributeGuard(ParseTreeListener):
+    """Says so for each attribute whose name an earlier one of the same tag has.
+
+    ``<gen type="number" value="1..9" value="100..200"/>`` read as the last of the two, and nothing
+    said that the first was thrown away. A tag takes each attribute once, so the second is a
+    mistake in the text of the file, wherever the tag stands.
+    """
+
+    def __init__(self, problems: list[SyntaxProblem]) -> None:
+        self._problems = problems
+
+    def enterEveryRule(self, ctx) -> None:  # noqa: N802 - the name is ANTLR's
+        """The name is not read until the rule exits."""
+
+    def exitEveryRule(self, ctx) -> None:  # noqa: N802 - the name is ANTLR's
+        if ctx.getRuleIndex() != TDCParser.RULE_attr:
+            return
+        name, tag = ctx.attrName, ctx.parentCtx
+        # Recovery can leave the name out; the parser has said what is wrong there.
+        if name is None or not name.text or tag is None:
+            return
+        for earlier in tag.children:
+            if earlier is ctx:
+                return
+            first = earlier.attrName if isinstance(earlier, TDCParser.AttrContext) else None
+            if first is not None and first.text == name.text:
+                message = f'<{_tag_name(tag)}> has "{name.text}" already, on line {first.line}'
+                self._problems.append(SyntaxProblem(name.line, name.column, message))
+                return
+
+
+def _tag_name(tag) -> str:
+    fixed = _TAG_RULES.get(TDCParser.ruleNames[tag.getRuleIndex()])
+    return fixed if fixed is not None else tag.name.text
+
+
 def _closing_name(text: str) -> str | None:
     """``</gen>`` to ``gen``. None for anything that is not a closing tag."""
     if not text.startswith("</") or not text.endswith(">"):
@@ -218,6 +254,7 @@ def parse(source: str) -> Result:
     parser.addParseListener(_DepthGuard())
     closing_tags = _ClosingTagGuard()
     parser.addParseListener(closing_tags)
+    parser.addParseListener(_RepeatedAttributeGuard(collector.problems))
 
     try:
         tree = parser.document()

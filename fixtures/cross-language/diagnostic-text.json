@@ -20033,6 +20033,31 @@
     "mutations.json/structure--closing-tag-names-another-element--misspell-tag": [],
     "mutations.json/structure--closing-tag-mismatch-reported-once--drop-attribute": [],
     "mutations.json/structure--stray-closing-tag-is-named-not-the-leftovers--stray-attribute": [],
+    "mutations.json/structure--an-attribute-written-twice--double-sequence": [],
+    "mutations.json/structure--an-attribute-written-twice-with-one-value--double-sequence": [],
+    "mutations.json/structure--each-attribute-written-again-is-named--double-sequence": [],
+    "mutations.json/structure--an-attribute-the-tag-does-not-have-written-twice--stray-attribute": [],
+    "mutations.json/structure--an-attribute-written-twice-in-every-kind-of-tag--move-sequence-last": [],
+    "mutations.json/structure--an-attribute-written-twice-before-a-wrong-closing-tag--misspell-attribute": [],
+    "mutations.json/structure--names-in-another-case-are-two-attributes--misspell-attribute": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"tyep\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"type\"?"
+      },
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"Value\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"value\"?"
+      },
+      {
+        "code": "TDC040",
+        "message": "<gen> is missing a required \"type\" attribute",
+        "hint": "Allowed types: text, file, template, number, regex, advanced_regex, … (11 more)."
+      }
+    ],
     "mutations.json/structure--closing-tag-inside-data-is-text--garble-value": [
       {
         "code": "TDC020",
@@ -33544,6 +33569,11 @@
     "mutations.json/structure--closing-tag-names-another-element--drop-gen--2": [],
     "mutations.json/structure--closing-tag-mismatch-reported-once--garble-value--2": [],
     "mutations.json/structure--stray-closing-tag-is-named-not-the-leftovers--misspell-attribute--2": [],
+    "mutations.json/structure--an-attribute-written-twice--misspell-attribute--2": [],
+    "mutations.json/structure--an-attribute-written-twice-with-one-value--drop-attribute--2": [],
+    "mutations.json/structure--an-attribute-the-tag-does-not-have-written-twice--double-sequence--2": [],
+    "mutations.json/structure--an-attribute-written-twice-in-every-kind-of-tag--stray-attribute--2": [],
+    "mutations.json/structure--an-attribute-written-twice-before-a-wrong-closing-tag--misspell-tag--2": [],
     "mutations.json/structure--a-name-inside-a-case-that-nobody-declared--misspell-attribute--2": [
       {
         "code": "TDC015",
@@ -37636,6 +37666,20 @@
     "structure.json/closing-tag-mismatch-at-the-root": [],
     "structure.json/closing-tag-mismatch-reported-once": [],
     "structure.json/stray-closing-tag-is-named-not-the-leftovers": [],
+    "structure.json/an-attribute-written-twice": [],
+    "structure.json/an-attribute-written-twice-with-one-value": [],
+    "structure.json/each-attribute-written-again-is-named": [],
+    "structure.json/an-attribute-the-tag-does-not-have-written-twice": [],
+    "structure.json/an-attribute-written-twice-in-every-kind-of-tag": [],
+    "structure.json/an-attribute-written-twice-before-a-wrong-closing-tag": [],
+    "structure.json/names-in-another-case-are-two-attributes": [
+      {
+        "code": "TDC015",
+        "message": "<gen> has no \"Value\" attribute",
+        "hint": "Check the spelling, or see the attributes reference for what a generator takes.",
+        "suggestion": "did you mean \"value\"?"
+      }
+    ],
     "structure.json/closing-tag-inside-data-is-text": [],
     "structure.json/a-name-inside-a-case-that-nobody-declared": [
       {

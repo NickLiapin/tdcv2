@@ -1635,6 +1635,22 @@
       "stderrContains": ["error[TDC170]", "generator \"pl.gen.broken\" ("]
     },
     {
+      "name": "a generator pack with an attribute written twice is refused where it is asked for",
+      "note": "The body is read by the same parser as a config, so the second value= is a mistake there too, and the words after the file name are the same in all five.",
+      "files": {
+        "packs/pl/gen/twice.tdc": "---\ndescription: a generator that says its range twice\ngenerator: tdc\nlocale: pl\n---\n<gen type=\"number\" value=\"1..9\"\n  value=\"100..200\"/>\n",
+        "run.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"pl\"><sequence name=\"V\"><gen type=\"template\" value=\"pl.gen.twice\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC170]",
+        "generator \"pl.gen.twice\" (",
+        "<gen> has \"value\" already, on line "
+      ]
+    },
+    {
       "name": "a pack says its table has a heading, as <gen type=\"file\"> does",
       "note": "A numbered column does not say whether the first row is data, so the pack has to. It had no way to: the key was read by nobody and the heading was drawn as a value.",
       "files": {

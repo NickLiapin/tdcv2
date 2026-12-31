@@ -7360,7 +7360,7 @@
       "demonstrates": "",
       "description": "stray-attribute applied to silent-traps.json / a-date-with-a-mask-or-under-two-names-is-left-alone",
       "config": "<tdc><env count=\"3\" seed=\"s\" local=\"en\"><pool name=\"Visits\" count=\"3\"><sequence name=\"On\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\"/></sequence></pool><sequence name=\"On\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" format=\"YYYY-MM-DD\"/></sequence><sequence name=\"M\"><gen type=\"date\" value=\"2024-01-01..2024-12-31\" format=\"DDMM\" mask=\"xx-xx\"/></sequence><sequence name=\"V\"><gen type=\"pool\" value=\"Visits\"/></sequence></env><block><line><data if=\"\" if=\"On > '2024-01-01' && M > 5\">x</data></line></block></tdc>",
-      "expected": []
+      "expected": ["error PARSE 1:457"]
     },
     {
       "name": "stat--a-statistic-that-does-not-say-what-to-summarise--misspell-attribute",
@@ -7509,6 +7509,73 @@
       "description": "stray-attribute applied to structure.json / stray-closing-tag-is-named-not-the-leftovers",
       "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"></env></block><block><line colour=\"red\"><data>x</data></line></block></tdc>",
       "expected": ["error PARSE 1:46"]
+    },
+    {
+      "name": "structure--an-attribute-written-twice--double-sequence",
+      "demonstrates": "",
+      "description": "double-sequence applied to structure.json / an-attribute-written-twice",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\" value=\"100..200\"/></sequence><sequence name=\"A\"><gen type=\"number\" value=\"1..9\" value=\"100..200\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error PARSE 1:91", "error PARSE 1:171"]
+    },
+    {
+      "name": "structure--an-attribute-written-twice-with-one-value--double-sequence",
+      "demonstrates": "",
+      "description": "double-sequence applied to structure.json / an-attribute-written-twice-with-one-value",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\" name=\"A\"><gen type=\"text\" value=\"a\"/></sequence><sequence name=\"A\" name=\"A\"><gen type=\"text\" value=\"a\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error PARSE 1:59", "error PARSE 1:126"]
+    },
+    {
+      "name": "structure--each-attribute-written-again-is-named--double-sequence",
+      "demonstrates": "",
+      "description": "double-sequence applied to structure.json / each-attribute-written-again-is-named",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\">\n  <gen type=\"text\" value=\"a\" value=\"b\"\n    type=\"text\" value=\"c\"/>\n</sequence><sequence name=\"A\">\n  <gen type=\"text\" value=\"a\" value=\"b\"\n    type=\"text\" value=\"c\"/>\n</sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": [
+        "error PARSE 2:29",
+        "error PARSE 3:4",
+        "error PARSE 3:16",
+        "error PARSE 5:29",
+        "error PARSE 6:4",
+        "error PARSE 6:16"
+      ]
+    },
+    {
+      "name": "structure--an-attribute-the-tag-does-not-have-written-twice--stray-attribute",
+      "demonstrates": "",
+      "description": "stray-attribute applied to structure.json / an-attribute-the-tag-does-not-have-written-twice",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen if=\"\" type=\"text\" value=\"a\" foo=\"1\" foo=\"2\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error PARSE 1:100"]
+    },
+    {
+      "name": "structure--an-attribute-written-twice-in-every-kind-of-tag--move-sequence-last",
+      "demonstrates": "",
+      "description": "move-sequence-last applied to structure.json / an-attribute-written-twice-in-every-kind-of-tag",
+      "config": "<tdc v=\"1\" v=\"1\"><env count=\"2\" count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"M\"><compute><result><map name=\"t\" name=\"t\">a=1</map><map name=\"u\" name=\"u\"/></result></compute></sequence><sequence name=\"A\"><gen type=\"text\" value=\"a\"/></sequence></env><block><line><data name=\"x\" name=\"y\">${{A}}</data><data name=\"z\" name=\"z\"/></line></block></tdc>",
+      "expected": [
+        "error PARSE 1:11",
+        "error PARSE 1:32",
+        "error PARSE 1:112",
+        "error PARSE 1:144",
+        "error PARSE 1:276",
+        "error PARSE 1:313"
+      ]
+    },
+    {
+      "name": "structure--an-attribute-written-twice-before-a-wrong-closing-tag--misspell-attribute",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to structure.json / an-attribute-written-twice-before-a-wrong-closing-tag",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\" name=\"A\"><gen type=\"text\" value=\"a\"/></gen><sequence name=\"B\" nmae=\"B\"/></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error PARSE 1:59", "error PARSE 1:96"]
+    },
+    {
+      "name": "structure--names-in-another-case-are-two-attributes--misspell-attribute",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to structure.json / names-in-another-case-are-two-attributes",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen tyep=\"text\" value=\"a\" Value=\"b\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": [
+        "error TDC015 1:70",
+        "error TDC015 1:93",
+        "error TDC040 1:59"
+      ]
     },
     {
       "name": "structure--closing-tag-inside-data-is-text--garble-value",
@@ -16694,6 +16761,48 @@
       "description": "misspell-attribute applied to structure.json / stray-closing-tag-is-named-not-the-leftovers",
       "config": "<tdc><env count=\"2\" seed=\"s\" lcoal=\"en\"></env></block><block><line><data>x</data></line></block></tdc>",
       "expected": ["error PARSE 1:46"]
+    },
+    {
+      "name": "structure--an-attribute-written-twice--misspell-attribute--2",
+      "demonstrates": "",
+      "description": "misspell-attribute applied to structure.json / an-attribute-written-twice",
+      "config": "<tdc><env count=\"2\" seed=\"s\" lcoal=\"en\"><sequence name=\"A\"><gen type=\"number\" value=\"1..9\" value=\"100..200\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error PARSE 1:91"]
+    },
+    {
+      "name": "structure--an-attribute-written-twice-with-one-value--drop-attribute--2",
+      "demonstrates": "",
+      "description": "drop-attribute applied to structure.json / an-attribute-written-twice-with-one-value",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\" name=\"A\"><gen type=\"text\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error PARSE 1:59"]
+    },
+    {
+      "name": "structure--an-attribute-the-tag-does-not-have-written-twice--double-sequence--2",
+      "demonstrates": "",
+      "description": "double-sequence applied to structure.json / an-attribute-the-tag-does-not-have-written-twice",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen type=\"text\" value=\"a\" foo=\"1\" foo=\"2\"/></sequence><sequence name=\"A\"><gen type=\"text\" value=\"a\" foo=\"1\" foo=\"2\"/></sequence></env><block><line><data>${{A}}</data></line></block></tdc>",
+      "expected": ["error PARSE 1:94", "error PARSE 1:168"]
+    },
+    {
+      "name": "structure--an-attribute-written-twice-in-every-kind-of-tag--stray-attribute--2",
+      "demonstrates": "",
+      "description": "stray-attribute applied to structure.json / an-attribute-written-twice-in-every-kind-of-tag",
+      "config": "<tdc v=\"1\" v=\"1\"><env count=\"2\" count=\"3\" seed=\"s\" local=\"en\"><sequence name=\"A\"><gen if=\"\" type=\"text\" value=\"a\"/></sequence><sequence name=\"M\"><compute><result><map name=\"t\" name=\"t\">a=1</map><map name=\"u\" name=\"u\"/></result></compute></sequence></env><block><line><data name=\"x\" name=\"y\">${{A}}</data><data name=\"z\" name=\"z\"/></line></block></tdc>",
+      "expected": [
+        "error PARSE 1:11",
+        "error PARSE 1:32",
+        "error PARSE 1:176",
+        "error PARSE 1:208",
+        "error PARSE 1:282",
+        "error PARSE 1:319"
+      ]
+    },
+    {
+      "name": "structure--an-attribute-written-twice-before-a-wrong-closing-tag--misspell-tag--2",
+      "demonstrates": "",
+      "description": "misspell-tag applied to structure.json / an-attribute-written-twice-before-a-wrong-closing-tag",
+      "config": "<tdc><env count=\"2\" seed=\"s\" local=\"en\"><sequence name=\"A\" name=\"A\"><gne type=\"text\" value=\"a\"/></gne><sequence name=\"B\" name=\"B\"/></env><block><line><data>x</data></line></block></tdc>",
+      "expected": ["error PARSE 1:59", "error PARSE 1:96"]
     },
     {
       "name": "structure--a-name-inside-a-case-that-nobody-declared--misspell-attribute--2",
