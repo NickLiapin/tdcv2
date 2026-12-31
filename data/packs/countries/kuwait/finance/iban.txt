@@ -1,10 +1,10 @@
 ---
 address: kuwait.finance.iban
-description: Kuwait IBAN — 30 chars: KW + 2 ISO 7064 check digits + 4-digit bank code + 22-digit account.
+description: Kuwait IBAN — 30 chars: KW + 2 ISO 7064 check digits + a 4-letter bank code (NBOK, KFHO, GULB, ...) + 22-digit account.
 generator: tdc
 locale: ar
 ---
-<sequence name="bank"><gen type="regex" value="[0-9]{4}"/></sequence>
+<sequence name="bank"><gen type="text" value="NBOK,KFHO,GULB,COMB,BRGN,ABKK,BBYN,KWIB,WRBA,BKME"/></sequence>
 <sequence name="account"><gen type="regex" value="[0-9]{22}"/></sequence>
 <sequence name="iban"><compute>
   <let name="bban"><concat><field name="bank"/><field name="account"/></concat></let>

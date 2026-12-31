@@ -1,10 +1,10 @@
 ---
 address: iraq.finance.iban
-description: Iraqi IBAN — 23 chars: IQ + 2 ISO 7064 check digits + 4-digit bank code + 15-digit account.
+description: Iraqi IBAN — 23 chars: IQ + 2 ISO 7064 check digits + a 4-letter bank code (RAFB, TRIQ, NBIQ, ...) + 15-digit account.
 generator: tdc
 locale: ar
 ---
-<sequence name="bank"><gen type="regex" value="[0-9]{4}"/></sequence>
+<sequence name="bank"><gen type="text" value="RAFB,RDBA,TRIQ,BABI,IMEB,IVBI,CBIQ,NBIQ,KIBI,GUCE"/></sequence>
 <sequence name="account"><gen type="regex" value="[0-9]{15}"/></sequence>
 <sequence name="iban"><compute>
   <let name="bban"><concat><field name="bank"/><field name="account"/></concat></let>

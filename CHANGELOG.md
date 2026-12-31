@@ -233,6 +233,10 @@ of an object`, on the in-memory engine. It prints what the other four print.
   the answers, 4 MB a column in memory and the rest in a temporary file. In Python, Java and C# such an
   object writes its file with one worker, whatever number it is given; `parallel=` on the generator is
   how many requests may be out together. The command line splits a run with `--jobs` as before.
+- **The IBANs of six countries had digits where the bank code is letters**
+  ([#155](https://github.com/NickLiapin/tdcv2/issues/155)): Bahrain, Iraq, Jordan, Kuwait, Palestine and
+  Qatar. Their check digits were right, but a validator that knows the structure refused them. They carry
+  the four letters of a real bank now, such as `NBOK` or `QNBA`.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

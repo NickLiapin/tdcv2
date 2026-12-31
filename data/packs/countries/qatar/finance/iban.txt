@@ -1,10 +1,10 @@
 ---
 address: qatar.finance.iban
-description: Qatar IBAN — 29 chars: QA + 2 ISO 7064 check digits + 4-digit bank code + 21-digit account.
+description: Qatar IBAN — 29 chars: QA + 2 ISO 7064 check digits + a 4-letter bank code (QNBA, QISB, DOHB, ...) + 21-digit account.
 generator: tdc
 locale: ar
 ---
-<sequence name="bank"><gen type="regex" value="[0-9]{4}"/></sequence>
+<sequence name="bank"><gen type="text" value="QNBA,QISB,DOHB,CBQA,QIIB,MAFR,KLJI,ABQQ,QIDB,BRWA"/></sequence>
 <sequence name="account"><gen type="regex" value="[0-9]{21}"/></sequence>
 <sequence name="iban"><compute>
   <let name="bban"><concat><field name="bank"/><field name="account"/></concat></let>

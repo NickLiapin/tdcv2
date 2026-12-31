@@ -1,10 +1,10 @@
 ---
 address: bahrain.finance.iban
-description: Bahrain IBAN — 22 chars: BH + 2 ISO 7064 check digits + 4-digit bank code + 14-digit account.
+description: Bahrain IBAN — 22 chars: BH + 2 ISO 7064 check digits + a 4-letter bank code (NBOB, BBKU, AUBB, ...) + 14-digit account.
 generator: tdc
 locale: ar
 ---
-<sequence name="bank"><gen type="regex" value="[0-9]{4}"/></sequence>
+<sequence name="bank"><gen type="text" value="NBOB,BBKU,AUBB,ALSA,BIBB,KHCB,FIBH,ABCO"/></sequence>
 <sequence name="account"><gen type="regex" value="[0-9]{14}"/></sequence>
 <sequence name="iban"><compute>
   <let name="bban"><concat><field name="bank"/><field name="account"/></concat></let>

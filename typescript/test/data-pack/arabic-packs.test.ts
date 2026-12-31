@@ -117,9 +117,9 @@ describe('gulf IBANs carry a valid ISO 7064 check', () => {
   it.each([
     ['saudi_arabia.finance.iban', /^SA\d{22}$/],
     ['uae.finance.iban', /^AE\d{21}$/],
-    ['qatar.finance.iban', /^QA\d{27}$/],
-    ['kuwait.finance.iban', /^KW\d{28}$/],
-    ['bahrain.finance.iban', /^BH\d{20}$/],
+    ['qatar.finance.iban', /^QA\d{2}[A-Z]{4}\d{21}$/],
+    ['kuwait.finance.iban', /^KW\d{2}[A-Z]{4}\d{22}$/],
+    ['bahrain.finance.iban', /^BH\d{2}[A-Z]{4}\d{14}$/],
   ] as const)('%s', (addr, re) => {
     for (const v of render(addr, 30)) {
       expect(v).toMatch(re);
@@ -130,10 +130,10 @@ describe('gulf IBANs carry a valid ISO 7064 check', () => {
 
 describe('levant IBANs carry a valid ISO 7064 check', () => {
   it.each([
-    ['jordan.finance.iban', /^JO\d{28}$/],
+    ['jordan.finance.iban', /^JO\d{2}[A-Z]{4}\d{22}$/],
     ['lebanon.finance.iban', /^LB\d{26}$/],
-    ['iraq.finance.iban', /^IQ\d{21}$/],
-    ['palestine.finance.iban', /^PS\d{27}$/],
+    ['iraq.finance.iban', /^IQ\d{2}[A-Z]{4}\d{15}$/],
+    ['palestine.finance.iban', /^PS\d{2}[A-Z]{4}\d{21}$/],
   ] as const)('%s', (addr, re) => {
     for (const v of render(addr, 30)) {
       expect(v).toMatch(re);
