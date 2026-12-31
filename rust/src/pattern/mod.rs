@@ -239,7 +239,10 @@ fn from_file(
         return from_envelope(&traced, y_range, decimals, interp, spread, Some(frame));
     }
 
-    let text = String::from_utf8_lossy(&bytes);
+    let text = match crate::format::plain_text::decode_utf8(bytes, &path) {
+        Ok(text) => text,
+        Err(why) => return invalid(&format!("pattern: {why}")),
+    };
     let envelope = svg_envelope::envelope(&text)?;
     from_envelope(&envelope, y_range, decimals, interp, spread, None)
 }

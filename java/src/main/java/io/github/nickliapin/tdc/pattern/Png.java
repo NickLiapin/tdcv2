@@ -2,6 +2,7 @@ package io.github.nickliapin.tdc.pattern;
 
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.zip.DataFormatException;
@@ -27,6 +28,9 @@ public final class Png {
   private static final Map<Integer, Integer> CHANNELS =
       Map.of(0, 1, 2, 3, 3, 1, 4, 2, 6, 4);
 
+  private static final String DAMAGED =
+      "pattern: the PNG is cut off or damaged — export or download it again";
+
   public record Image(int width, int height, byte[] rgba) {}
 
   private Png() {}
@@ -48,8 +52,8 @@ public final class Png {
       throw new IllegalArgumentException("pattern: src is not a PNG image");
     }
 
-    int width = 0;
-    int height = 0;
+    long width = 0;
+    long height = 0;
     int bitDepth = 0;
     int colorType = 0;
     int interlace = 0;
@@ -60,29 +64,35 @@ public final class Png {
 
     int pos = 8;
     while (pos + 8 <= buf.length) {
-      int len = readInt(buf, pos);
+      long len = readInt(buf, pos);
       String type = new String(buf, pos + 4, 4, java.nio.charset.StandardCharsets.US_ASCII);
       int dataStart = pos + 8;
+      byte[] data =
+          Arrays.copyOfRange(buf, dataStart, (int) Math.min(dataStart + len, buf.length));
       switch (type) {
         case "IHDR" -> {
-          width = readInt(buf, dataStart);
-          height = readInt(buf, dataStart + 4);
-          bitDepth = buf[dataStart + 8] & 0xFF;
-          colorType = buf[dataStart + 9] & 0xFF;
-          interlace = buf[dataStart + 12] & 0xFF;
+          if (data.length < 13) {
+            throw new IllegalArgumentException(DAMAGED);
+          }
+          width = readInt(data, 0);
+          height = readInt(data, 4);
+          bitDepth = data[8] & 0xFF;
+          colorType = data[9] & 0xFF;
+          interlace = data[12] & 0xFF;
           sawHeader = true;
         }
-        case "PLTE" -> palette = java.util.Arrays.copyOfRange(buf, dataStart, dataStart + len);
-        case "tRNS" -> transparency = java.util.Arrays.copyOfRange(buf, dataStart, dataStart + len);
-        case "IDAT" -> idat.write(buf, dataStart, len);
+        case "PLTE" -> palette = data;
+        case "tRNS" -> transparency = data;
+        case "IDAT" -> idat.write(data, 0, data.length);
         default -> {
           // Everything else — text, timestamps, colour profiles — says nothing about the shape.
         }
       }
-      if ("IEND".equals(type)) {
+      long next = dataStart + len + 4; // data, then the CRC
+      if ("IEND".equals(type) || next > buf.length) {
         break;
       }
-      pos = dataStart + len + 4; // data, then the CRC
+      pos = (int) next;
     }
 
     if (!sawHeader) {
@@ -99,26 +109,34 @@ public final class Png {
     boolean supportedDepth = bitDepth == 8 || (bitDepth == 16 && colorType != 3);
     if (!supportedDepth) {
       throw new IllegalArgumentException(
-          "pattern: unsupported PNG bit depth " + bitDepth + " — re-export as 8-bit");
+          "pattern: PNG bit depth " + bitDepth + " (color type " + colorType
+              + ") is unsupported — re-export as 8-bit");
     }
 
     byte[] raw = inflate(idat.toByteArray());
     int bytesPerSample = bitDepth == 16 ? 2 : 1;
     int bpp = channels * bytesPerSample;
-    int stride = width * bpp;
-    byte[] pixels = defilter(raw, height, stride, bpp);
+    long stride = width * bpp;
+    // Every row is one filter byte and its pixels. With fewer the rest of the picture would be made
+    // up. Divided, because the product may not fit.
+    if (width == 0 || height == 0 || raw.length / (stride + 1) < height) {
+      throw new IllegalArgumentException(DAMAGED);
+    }
+    int w = (int) width;
+    int h = (int) height;
+    byte[] pixels = defilter(raw, h, (int) stride, bpp);
 
-    return new Image(
-        width, height, toRgba(pixels, width, height, colorType, bitDepth, palette, transparency));
+    return new Image(w, h, toRgba(pixels, w, h, colorType, bitDepth, palette, transparency));
   }
 
-  private static int readInt(byte[] buf, int at) {
-    return ((buf[at] & 0xFF) << 24)
+  private static long readInt(byte[] buf, int at) {
+    return ((buf[at] & 0xFFL) << 24)
         | ((buf[at + 1] & 0xFF) << 16)
         | ((buf[at + 2] & 0xFF) << 8)
         | (buf[at + 3] & 0xFF);
   }
 
+  /** The pixel data that is there. Its end may be missing; what is there must be sound. */
   private static byte[] inflate(byte[] data) {
     Inflater inflater = new Inflater();
     inflater.setInput(data);
@@ -133,7 +151,7 @@ public final class Png {
         out.write(chunk, 0, n);
       }
     } catch (DataFormatException e) {
-      throw new IllegalArgumentException("pattern: PNG image data is corrupt", e);
+      throw new IllegalArgumentException(DAMAGED, e);
     } finally {
       inflater.end();
     }
@@ -185,6 +203,29 @@ public final class Png {
     return pb <= pc ? b : c;
   }
 
+  /**
+   * The colour a tRNS chunk makes transparent, as the bytes of one pixel, or null. A palette has an
+   * alpha for each entry instead, and the other two kinds of image have an alpha channel.
+   */
+  private static byte[] transparentPixel(byte[] chunk, int colorType, int bitDepth) {
+    if (chunk == null || (colorType != 0 && colorType != 2)) {
+      return null;
+    }
+    int samples = CHANNELS.get(colorType);
+    if (chunk.length < 2 * samples) {
+      return null;
+    }
+    if (bitDepth == 16) {
+      return Arrays.copyOf(chunk, 2 * samples);
+    }
+    // Two bytes a sample at every depth; an 8-bit sample is the second of them.
+    byte[] pixel = new byte[samples];
+    for (int i = 0; i < samples; i++) {
+      pixel[i] = chunk[2 * i + 1];
+    }
+    return pixel;
+  }
+
   /** Every colour type, flattened to RGBA. Sixteen-bit samples keep their high byte. */
   private static byte[] toRgba(
       byte[] pixels,
@@ -199,6 +240,7 @@ public final class Png {
     int step = bitDepth == 16 ? 2 : 1;
     int bpp = channels * step;
     int count = width * height;
+    byte[] clear = transparentPixel(transparency, colorType, bitDepth);
 
     for (int i = 0; i < count; i++) {
       int src = i * bpp;
@@ -233,6 +275,9 @@ public final class Png {
           b = at(pixels, src + 2 * step);
           a = at(pixels, src + 3 * step);
         }
+      }
+      if (clear != null && Arrays.equals(clear, 0, bpp, pixels, src, src + bpp)) {
+        a = 0;
       }
       rgba[dst] = (byte) r;
       rgba[dst + 1] = (byte) g;

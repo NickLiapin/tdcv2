@@ -6,9 +6,9 @@ decoder is here rather than in a dependency: a third-party image library would h
 agree with itself, and be installable in all three languages.
 
 What real exports actually produce is supported: 8-bit and 16-bit grayscale, RGB, gray+alpha and
-RGBA, plus 8-bit palette with tRNS. Sub-byte depths and Adam7 interlacing raise a clear
-"re-export" error instead of decoding wrongly — a picture read incorrectly would still produce
-data, and nobody would notice.
+RGBA, plus 8-bit palette, with the transparency a tRNS chunk gives. Sub-byte depths and Adam7
+interlacing raise a clear "re-export" error instead of decoding wrongly, and so does a file that is
+cut off or damaged — a picture read incorrectly would still produce data, and nobody would notice.
 """
 
 from __future__ import annotations
@@ -18,6 +18,8 @@ import zlib
 from dataclasses import dataclass
 
 SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+_DAMAGED = "pattern: the PNG is cut off or damaged — export or download it again"
 
 # Channels carried by each colour type: grayscale, RGB, palette index, gray+alpha, RGBA.
 _CHANNELS = {0: 1, 2: 3, 3: 1, 4: 2, 6: 4}
@@ -54,6 +56,8 @@ def decode(data: bytes) -> Image:
         body = data[start : start + length]
 
         if chunk_type == b"IHDR":
+            if len(body) < 13:
+                raise ValueError(_DAMAGED)
             width, height = struct.unpack_from(">II", data, start)
             bit_depth = data[start + 8]
             color_type = data[start + 9]
@@ -83,13 +87,25 @@ def decode(data: bytes) -> Image:
             "— re-export as 8-bit"
         )
 
-    raw = zlib.decompress(b"".join(idat))
+    raw = _inflate(b"".join(idat))
     bytes_per_sample = 2 if bit_depth == 16 else 1
     bpp = channels * bytes_per_sample
     stride = width * bpp
+    # Every row is one filter byte and its pixels. With fewer the rest of the picture would be made
+    # up.
+    if width == 0 or height == 0 or len(raw) < height * (stride + 1):
+        raise ValueError(_DAMAGED)
     pixels = _defilter(raw, height, stride, bpp)
     rgba = _to_rgba(pixels, width, height, color_type, bit_depth, palette, transparency)
     return Image(width, height, rgba)
+
+
+def _inflate(data: bytes) -> bytes:
+    """The pixel data that is there. Its end may be missing; what is there must be sound."""
+    try:
+        return zlib.decompressobj().decompress(data)
+    except zlib.error:
+        raise ValueError(_DAMAGED) from None
 
 
 def luminance(r: int, g: int, b: int) -> float:
@@ -136,6 +152,21 @@ def _paeth(a: int, b: int, c: int) -> int:
     return b if pb <= pc else c
 
 
+def _transparent_pixel(chunk: bytes | None, color_type: int, bit_depth: int) -> bytes | None:
+    """The colour a tRNS chunk makes transparent, as the bytes of one pixel.
+
+    A palette has an alpha for each entry instead, and the other two kinds of image have an alpha
+    channel.
+    """
+    if chunk is None or color_type not in (0, 2):
+        return None
+    length = 2 * _CHANNELS[color_type]
+    if len(chunk) < length:
+        return None
+    # Two bytes a sample at every depth; an 8-bit sample is the second of them.
+    return chunk[:length] if bit_depth == 16 else chunk[1:length:2]
+
+
 def _to_rgba(
     pixels: bytearray,
     width: int,
@@ -150,6 +181,9 @@ def _to_rgba(
     channels = _CHANNELS.get(color_type, 1)
     step = 2 if bit_depth == 16 else 1  # only the high byte of a 16-bit sample is read
     bpp = channels * step
+    clear = _transparent_pixel(transparency, color_type, bit_depth)
+    # Black for an entry the palette does not have.
+    colours = (palette or b"").ljust(256 * 3, b"\0")
 
     for i in range(width * height):
         src = i * bpp
@@ -161,9 +195,7 @@ def _to_rgba(
             r, g, b = pixels[src], pixels[src + step], pixels[src + 2 * step]
         elif color_type == 3:
             index = pixels[src]
-            r = palette[index * 3] if palette else 0
-            g = palette[index * 3 + 1] if palette else 0
-            b = palette[index * 3 + 2] if palette else 0
+            r, g, b = colours[index * 3 : index * 3 + 3]
             a = transparency[index] if transparency and index < len(transparency) else 255
         elif color_type == 4:
             r = g = b = pixels[src]
@@ -171,6 +203,8 @@ def _to_rgba(
         else:
             r, g, b = pixels[src], pixels[src + step], pixels[src + 2 * step]
             a = pixels[src + 3 * step]
+        if clear is not None and pixels[src : src + bpp] == clear:
+            a = 0
         rgba[dst] = r
         rgba[dst + 1] = g
         rgba[dst + 2] = b

@@ -22,11 +22,14 @@ internal static class PlainText
     /// Decoded anyway, a file in another encoding loses every letter outside ASCII, so it is
     /// refused by name, in the same words in all five implementations.
     /// </remarks>
-    public static string Read(string path)
+    public static string Read(string path) => Decode(File.ReadAllBytes(path), path);
+
+    /// <summary>The same for a file that has been read already.</summary>
+    public static string Decode(byte[] bytes, string path)
     {
         try
         {
-            return Of(Strict.GetString(File.ReadAllBytes(path)));
+            return Of(Strict.GetString(bytes));
         }
         catch (DecoderFallbackException e)
         {

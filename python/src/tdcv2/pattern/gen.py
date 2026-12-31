@@ -17,6 +17,7 @@ from dataclasses import dataclass
 
 from ..generators import file as file_gen
 from ..lib import numbers
+from ..lib.text import decode_utf8, plain_text
 from . import curve as curves
 from . import density as densities
 from . import png, svg_envelope
@@ -271,14 +272,19 @@ def of(attrs: dict[str, str], base_dir=None, roots=None) -> Pattern:
                 raise ValueError(
                     'sequence: <gen type="pattern"> needs "points"/"src", or "upper"[/"lower"]'
                 )
-            data = file_gen.resolve(src.strip(), base_dir, roots).read_bytes()
+            path = file_gen.resolve(src.strip(), base_dir, roots)
+            data = path.read_bytes()
             if png.is_png(data):
                 resolved = from_raster(png.decode(data), attrs)
             else:
                 # A vector file is measured exactly like a picture: highest and lowest point at
                 # each position. One stroke gives exact values; two strokes or a closed outline
                 # give a band, and a file may switch from one to the other.
-                top, bottom = svg_envelope.envelope(data.decode("utf-8"))
+                try:
+                    svg = plain_text(decode_utf8(data, path))
+                except ValueError as e:
+                    raise ValueError(f"pattern: {e}") from e
+                top, bottom = svg_envelope.envelope(svg)
                 resolved = from_envelope(top, bottom, attrs)
 
     if curves.parse_mode(attrs.get("mode")) == "density":

@@ -289,6 +289,27 @@
       ]
     },
     {
+      "name": "pattern-src-png-transparent-colour",
+      "description": "One drawing saved four ways: RGB, 8-bit grey and 16-bit grey that name their background as the transparent colour, and RGBA. The four columns are equal; in the 16-bit file the background and the line differ only in the low byte",
+      "config": "<tdc><env count=\"6\" seed=\"png\" local=\"en\"><sequence name=\"Rgb\"><gen type=\"pattern\" src=\"pattern-clear-rgb.png\" y_range=\"0..100\" decimals=\"1\"/></sequence><sequence name=\"Grey\"><gen type=\"pattern\" src=\"pattern-clear-gray.png\" y_range=\"0..100\" decimals=\"1\"/></sequence><sequence name=\"Grey16\"><gen type=\"pattern\" src=\"pattern-clear-gray16.png\" y_range=\"0..100\" decimals=\"1\"/></sequence><sequence name=\"Rgba\"><gen type=\"pattern\" src=\"pattern-clear-rgba.png\" y_range=\"0..100\" decimals=\"1\"/></sequence></env><block><line><data>${{Rgb}} ${{Grey}} ${{Grey16}} ${{Rgba}}</data></line></block></tdc>",
+      "dataPath": "data",
+      "expected": [
+        "25.0 25.0 25.0 25.0",
+        "60.0 60.0 60.0 60.0",
+        "75.0 75.0 75.0 75.0",
+        "56.7 56.7 56.7 56.7",
+        "20.0 20.0 20.0 20.0",
+        "8.3 8.3 8.3 8.3"
+      ]
+    },
+    {
+      "name": "pattern-src-png-colour-missing-from-the-palette",
+      "description": "A pixel whose colour the palette does not have is black",
+      "config": "<tdc><env count=\"6\" seed=\"png\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"pattern-short-palette.png\" y_range=\"0..100\" decimals=\"1\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",
+      "dataPath": "data",
+      "expected": ["25.0", "60.0", "75.0", "56.7", "20.0", "8.3"]
+    },
+    {
       "name": "an-svg-arc-in-a-rotated-group-agrees-to-the-last-printed-digit",
       "description": "The pattern reader flattens arcs and applies rotate/skew transforms with cos, sin, tan, acos and hypot; on the host's math the five drifted in the last bit. Through TdcMath they agree, and at this magnitude the tenth decimal would show any one that does not.",
       "dataPath": "data",

@@ -11,11 +11,14 @@
 /// name, in the same words in all five implementations.
 pub fn read_utf8(path: &str) -> Result<String, Unread> {
     let bytes = std::fs::read(path).map_err(Unread::Io)?;
-    String::from_utf8(bytes).map(plain_text).map_err(|_| {
-        Unread::NotUtf8(format!(
-            "\"{path}\" is not UTF-8 text — save it as UTF-8 and run again"
-        ))
-    })
+    decode_utf8(bytes, path).map_err(Unread::NotUtf8)
+}
+
+/// The same for a file that has been read already.
+pub fn decode_utf8(bytes: Vec<u8>, path: &str) -> Result<String, String> {
+    String::from_utf8(bytes)
+        .map(plain_text)
+        .map_err(|_| format!("\"{path}\" is not UTF-8 text — save it as UTF-8 and run again"))
 }
 
 /// Why a file could not be read as text.

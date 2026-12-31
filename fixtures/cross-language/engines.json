@@ -33126,6 +33126,36 @@
         ]
       }
     },
+    "patterns/pattern-src-png-transparent-colour": {
+      "engine2": {
+        "lines": [
+          "25.0 25.0 25.0 25.0",
+          "60.0 60.0 60.0 60.0",
+          "75.0 75.0 75.0 75.0",
+          "56.7 56.7 56.7 56.7",
+          "20.0 20.0 20.0 20.0",
+          "8.3 8.3 8.3 8.3"
+        ]
+      },
+      "engine3": {
+        "lines": [
+          "25.0 25.0 25.0 25.0",
+          "60.0 60.0 60.0 60.0",
+          "75.0 75.0 75.0 75.0",
+          "56.7 56.7 56.7 56.7",
+          "20.0 20.0 20.0 20.0",
+          "8.3 8.3 8.3 8.3"
+        ]
+      }
+    },
+    "patterns/pattern-src-png-colour-missing-from-the-palette": {
+      "engine2": {
+        "lines": ["25.0", "60.0", "75.0", "56.7", "20.0", "8.3"]
+      },
+      "engine3": {
+        "lines": ["25.0", "60.0", "75.0", "56.7", "20.0", "8.3"]
+      }
+    },
     "patterns/an-svg-arc-in-a-rotated-group-agrees-to-the-last-printed-digit": {
       "engine2": {
         "lines": [

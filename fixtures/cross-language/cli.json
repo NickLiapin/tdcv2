@@ -5406,6 +5406,98 @@
       ]
     },
     {
+      "name": "a PNG cut off in the middle of its picture is refused",
+      "note": "An interrupted download. Two of the five made values from the rows that had arrived.",
+      "files": {
+        "a.tdc": "<tdc><env count=\"3\" seed=\"png\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.png\" y_range=\"0..100\" decimals=\"1\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>"
+      },
+      "latin1": {
+        "a.png": "\u0089PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\f\u0000\u0000\u0000\r\b\u0000\u0000\u0000\u0000\u00b8B\u00d0\u009e\u0000\u0000\u0000,IDATx\u00dac\u00f8\u008f\u0004\u0018\u00f0s\u0018\u0018\u0010\u001c\u0006\u0098\u0002\u0006d\u0095\f(\u00ca"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC285]: pattern: the PNG is cut off or damaged — export or download it again",
+        "src=\"a.png\""
+      ]
+    },
+    {
+      "name": "a PNG cut off in its header is refused",
+      "files": {
+        "a.tdc": "<tdc><env count=\"3\" seed=\"png\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.png\" y_range=\"0..100\" decimals=\"1\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>"
+      },
+      "latin1": {
+        "a.png": "\u0089PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\f"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC285]: pattern: the PNG is cut off or damaged — export or download it again"
+      ]
+    },
+    {
+      "name": "a PNG whose picture data is damaged is refused",
+      "note": "One bit of the checksum. The rows may all be there, and which of them are right is not known.",
+      "files": {
+        "a.tdc": "<tdc><env count=\"3\" seed=\"png\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.png\" y_range=\"0..100\" decimals=\"1\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>"
+      },
+      "latin1": {
+        "a.png": "\u0089PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\f\u0000\u0000\u0000\r\b\u0000\u0000\u0000\u0000\u00b8B\u00d0\u009e\u0000\u0000\u0000,IDATx\u00dac\u00f8\u008f\u0004\u0018\u00f0s\u0018\u0018\u0010\u001c\u0006\u0098\u0002\u0006d\u0095\f(\u00ca\u0091\u008d`@f00`\u00b5\u0007\u00c5(\u00a0\"\u0014\u0017\u0000\u0000\u00d0m\u008fp\u008f\u00ca2Q\u0000\u0000\u0000\u0000IEND\u00aeB`\u0082"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC285]: pattern: the PNG is cut off or damaged — export or download it again"
+      ]
+    },
+    {
+      "name": "a PNG that has lost only its end is read",
+      "note": "Every row of the picture is there.",
+      "files": {
+        "a.tdc": "<tdc><env count=\"3\" seed=\"png\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.png\" y_range=\"0..100\" decimals=\"1\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>"
+      },
+      "latin1": {
+        "a.png": "\u0089PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\f\u0000\u0000\u0000\r\b\u0000\u0000\u0000\u0000\u00b8B\u00d0\u009e\u0000\u0000\u0000,IDATx\u00dac\u00f8\u008f\u0004\u0018\u00f0s\u0018\u0018\u0010\u001c\u0006\u0098\u0002\u0006d\u0095\f(\u00ca\u0091\u008d`@f00`\u00b5\u0007\u00c5(\u00a0\"\u0014\u0017\u0000\u0000"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 0,
+      "stdout": "25.0\n70.8\n8.3\n"
+    },
+    {
+      "name": "a PNG with 4 bits a channel is refused",
+      "files": {
+        "a.tdc": "<tdc><env count=\"3\" seed=\"png\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.png\" y_range=\"0..100\" decimals=\"1\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>"
+      },
+      "latin1": {
+        "a.png": "\u0089PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\f\u0000\u0000\u0000\r\u0004\u0000\u0000\u0000\u0000\u00b8B\u00d0\u009e\u0000\u0000\u0000,IDATx\u00dac\u00f8\u008f\u0004\u0018\u00f0s\u0018\u0018\u0010\u001c\u0006\u0098\u0002\u0006d\u0095\f(\u00ca\u0091\u008d`@f00`\u00b5\u0007\u00c5(\u00a0\"\u0014\u0017\u0000\u0000\u00d0m\u008fq\u008f\u00ca2Q\u0000\u0000\u0000\u0000IEND\u00aeB`\u0082"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC285]: pattern: PNG bit depth 4 (color type 0) is unsupported — re-export as 8-bit"
+      ]
+    },
+    {
+      "name": "an SVG saved in another encoding is refused by name",
+      "note": "As a list or a CSV is. Four of the five drew it.",
+      "files": {
+        "a.tdc": "<tdc><env count=\"3\" seed=\"png\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.svg\" y_range=\"0..100\" decimals=\"1\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>"
+      },
+      "latin1": {
+        "a.svg": "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><svg viewBox=\"0 0 100 100\"><title>Temp\u00e9rature</title><path d=\"M0 100L100 0\"/></svg>"
+      },
+      "argv": ["{dir}/a.tdc"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC285]: pattern: \"{dir}/a.svg\" is not UTF-8 text — save it as UTF-8 and run again"
+      ]
+    },
+    {
       "name": "a drawing with nothing but an upright line is refused",
       "files": {
         "a.tdc": "<tdc><env count=\"4\" seed=\"s\" local=\"en\"><sequence name=\"V\"><gen type=\"pattern\" src=\"a.svg\" y_range=\"0..100\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>",

@@ -80,6 +80,10 @@ outline:
   background falls back to darkness instead: dark pixels are ink, light ones are
   background, and `ink_threshold` moves the cutoff.
 
+A PNG must have 8 or 16 bits a channel and no interlacing. Any other one is refused, and the
+message says how to export it again. A PNG that is cut off or damaged is refused too, for example
+after a download that did not finish.
+
 An SVG's `y` axis grows **downward**, the way every drawing program stores it. TDC
 flips it, so "higher on the screen" always means "a larger value".
 

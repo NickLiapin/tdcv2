@@ -4,12 +4,13 @@
  * (a histogram, a curve, a filled band) and turn it into a signal/corridor.
  *
  * Supports what real image exports actually produce: 8-bit (and 16-bit,
- * high-byte) grayscale/RGB/gray+alpha/RGBA, 8-bit palette (with tRNS alpha),
- * non-interlaced. Sub-byte depths and Adam7 interlace throw a clear "re-export"
- * error rather than decoding wrong. Output is a flat RGBA byte grid.
+ * high-byte) grayscale/RGB/gray+alpha/RGBA, 8-bit palette, non-interlaced, with
+ * the transparency a tRNS chunk gives. Sub-byte depths and Adam7 interlace throw
+ * a clear "re-export" error rather than decoding wrong, and so does a file that
+ * is cut off or damaged. Output is a flat RGBA byte grid.
  */
 
-import { inflateSync } from 'node:zlib';
+import { constants, inflateSync } from 'node:zlib';
 
 const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -30,6 +31,8 @@ interface Header {
 
 /** Channels carried by each color type (grayscale, RGB, palette-index, gray+α, RGBA). */
 const CHANNELS: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
+
+const DAMAGED = 'pattern: the PNG is cut off or damaged — export or download it again';
 
 /** Decode a PNG buffer into an RGBA grid. Throws on anything it can't read exactly. */
 export function decodePng(buf: Uint8Array): DecodedImage {
@@ -52,6 +55,7 @@ export function decodePng(buf: Uint8Array): DecodedImage {
     const dataStart = pos + 8;
     const data = buf.subarray(dataStart, dataStart + len);
     if (type === 'IHDR') {
+      if (data.length < 13) throw new Error(DAMAGED);
       header = {
         width: view.getUint32(dataStart),
         height: view.getUint32(dataStart + 4),
@@ -87,10 +91,12 @@ export function decodePng(buf: Uint8Array): DecodedImage {
     );
   }
 
-  const raw = inflateSync(concat(idat));
+  const raw = inflate(concat(idat));
   const bytesPerSample = bitDepth === 16 ? 2 : 1;
   const bpp = channels * bytesPerSample; // bytes per pixel in the filtered stream
   const stride = width * bpp;
+  // Every row is one filter byte and its pixels. With fewer the rest of the picture would be made up.
+  if (width === 0 || height === 0 || raw.length < height * (stride + 1)) throw new Error(DAMAGED);
   const pixels = defilter(raw, height, stride, bpp);
 
   return {
@@ -98,6 +104,15 @@ export function decodePng(buf: Uint8Array): DecodedImage {
     height,
     rgba: toRgba(pixels, width, height, colorType, bitDepth, palette, transparency),
   };
+}
+
+/** The pixel data that is there. The end of the stream may be missing; what is there must be sound. */
+function inflate(data: Uint8Array): Uint8Array {
+  try {
+    return inflateSync(data, { finishFlush: constants.Z_SYNC_FLUSH });
+  } catch {
+    throw new Error(DAMAGED);
+  }
 }
 
 function concat(chunks: readonly Uint8Array[]): Uint8Array {
@@ -160,6 +175,22 @@ function paeth(a: number, b: number, c: number): number {
   return pb <= pc ? b : c;
 }
 
+/**
+ * The colour a tRNS chunk makes transparent, as the bytes of one pixel. A palette has an alpha for
+ * each entry instead, and the other two kinds of image have an alpha channel.
+ */
+function transparentPixel(
+  chunk: Uint8Array | undefined,
+  colorType: number,
+  bitDepth: number,
+): Uint8Array | undefined {
+  if (chunk === undefined || (colorType !== 0 && colorType !== 2)) return undefined;
+  const length = 2 * (CHANNELS[colorType] ?? 1);
+  if (chunk.length < length) return undefined;
+  // Two bytes a sample at every depth; an 8-bit sample is the second of them.
+  return chunk.subarray(0, length).filter((_, i) => bitDepth === 16 || i % 2 === 1);
+}
+
 /** Expand the defiltered samples into RGBA, resolving palette / alpha / bit depth. */
 function toRgba(
   pixels: Uint8Array,
@@ -175,6 +206,7 @@ function toRgba(
   const step = bitDepth === 16 ? 2 : 1; // read the high byte of 16-bit samples
   const bpp = channels * step;
   const count = width * height;
+  const clear = transparentPixel(transparency, colorType, bitDepth);
   for (let i = 0; i < count; i++) {
     const src = i * bpp;
     const dst = i * 4;
@@ -211,6 +243,7 @@ function toRgba(
         a = pixels[src + 3 * step] ?? 0;
         break;
     }
+    if (clear?.every((byte, k) => pixels[src + k] === byte)) a = 0;
     rgba[dst] = r;
     rgba[dst + 1] = g;
     rgba[dst + 2] = b;

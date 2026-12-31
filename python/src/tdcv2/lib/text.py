@@ -47,8 +47,13 @@ def read_utf8(path: Path) -> str:
     Decoded anyway, a file in another encoding loses every letter outside ASCII, so it is refused
     by name, in the same words in all five implementations.
     """
+    return decode_utf8(path.read_bytes(), path)
+
+
+def decode_utf8(data: bytes, path: Path) -> str:
+    """The same for a file that has been read already."""
     try:
-        return path.read_bytes().decode("utf-8")
+        return data.decode("utf-8")
     except UnicodeDecodeError as e:
         raise ValueError(f'"{path}" is not UTF-8 text — save it as UTF-8 and run again') from e
 

@@ -1,7 +1,9 @@
 package io.github.nickliapin.tdc.format;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -25,8 +27,13 @@ public final class PlainText {
    * refused by name, in the same words in all five implementations.
    */
   public static String read(Path path) throws IOException {
+    return decode(Files.readAllBytes(path), path);
+  }
+
+  /** The same for a file that has been read already. */
+  public static String decode(byte[] bytes, Path path) {
     try {
-      return of(Files.readString(path));
+      return of(StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString());
     } catch (CharacterCodingException e) {
       throw new IllegalArgumentException(
           "\"" + path + "\" is not UTF-8 text — save it as UTF-8 and run again", e);

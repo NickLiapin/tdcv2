@@ -14,41 +14,58 @@
 
 /// Why a stream could not be decompressed.
 #[derive(Clone, Debug)]
-pub struct InflateError(pub String);
+pub enum InflateError {
+    /// It is sound as far as it goes, and it ends too early.
+    CutOff(String),
+    Damaged(String),
+}
 
 impl std::fmt::Display for InflateError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
+        match self {
+            InflateError::CutOff(what) | InflateError::Damaged(what) => f.write_str(what),
+        }
     }
 }
 
 fn fail<T>(what: impl Into<String>) -> Result<T, InflateError> {
-    Err(InflateError(what.into()))
+    Err(InflateError::Damaged(what.into()))
+}
+
+fn cut_off<T>(what: &str) -> Result<T, InflateError> {
+    Err(InflateError::CutOff(what.to_string()))
 }
 
 type Inflated = Result<Vec<u8>, InflateError>;
 
 /// A raw DEFLATE stream, decompressed. `expected` is a size hint only.
 pub fn inflate(data: &[u8], expected: usize) -> Inflated {
-    let mut bits = BitReader::new(data);
     let mut out: Vec<u8> = Vec::with_capacity(expected);
+    inflate_into(data, &mut out)?;
+    Ok(out)
+}
 
+/// The same, keeping in `out` what was read before an error. Gives the number of bytes of `data`
+/// the stream takes.
+pub fn inflate_into(data: &[u8], out: &mut Vec<u8>) -> Result<usize, InflateError> {
+    let mut bits = BitReader::new(data);
     loop {
         let last = bits.bits(1)? == 1;
         match bits.bits(2)? {
-            0 => stored(&mut bits, &mut out)?,
+            0 => stored(&mut bits, out)?,
             1 => {
                 let (lit, dist) = fixed_tables();
-                block(&mut bits, &mut out, &lit, &dist)?;
+                block(&mut bits, out, &lit, &dist)?;
             }
             2 => {
                 let (lit, dist) = dynamic_tables(&mut bits)?;
-                block(&mut bits, &mut out, &lit, &dist)?;
+                block(&mut bits, out, &lit, &dist)?;
             }
             _ => return fail("deflate: reserved block type"),
         }
         if last {
-            return Ok(out);
+            bits.align();
+            return Ok(bits.at);
         }
     }
 }
@@ -139,7 +156,7 @@ struct Huffman {
 }
 
 impl Huffman {
-    fn new(lengths: &[u8]) -> Result<Huffman, InflateError> {
+    fn new(lengths: &[u8], lone: bool) -> Result<Huffman, InflateError> {
         let mut counts = [0u16; 16];
         for &length in lengths {
             if length as usize >= counts.len() {
@@ -148,6 +165,20 @@ impl Huffman {
             counts[length as usize] += 1;
         }
         counts[0] = 0;
+
+        // More codes than their lengths have room for, or fewer: no compressor writes that. One
+        // code alone of one bit is allowed, and so is none, for a block that needs no distances.
+        let mut room = 1i32;
+        for &count in &counts[1..] {
+            room = room * 2 - i32::from(count);
+            if room < 0 {
+                return fail("deflate: more codes than their lengths have room for");
+            }
+        }
+        let longest = lengths.iter().copied().max().unwrap_or(0);
+        if room > 0 && (longest > 1 || (longest == 1 && !lone)) {
+            return fail("deflate: fewer codes than their lengths have room for");
+        }
 
         let mut offsets = [0u16; 16];
         for length in 1..16 {
@@ -195,8 +226,9 @@ fn fixed_tables() -> (Huffman, Huffman) {
     }
     // Both are built from constant lengths, so neither can fail.
     (
-        Huffman::new(&lengths).expect("the fixed literal lengths are valid"),
-        Huffman::new(&[5u8; 30]).expect("the fixed distance lengths are valid"),
+        Huffman::new(&lengths, false).expect("the fixed literal lengths are valid"),
+        // Two of them stand for no distance, and are refused when met.
+        Huffman::new(&[5u8; 32], false).expect("the fixed distance lengths are valid"),
     )
 }
 
@@ -209,7 +241,7 @@ fn dynamic_tables(bits: &mut BitReader) -> Result<(Huffman, Huffman), InflateErr
     let literals = bits.bits(5)? as usize + 257;
     let distances = bits.bits(5)? as usize + 1;
     let code_lengths = bits.bits(4)? as usize + 4;
-    if literals > 288 || distances > 32 {
+    if literals > 286 || distances > 30 {
         return fail("deflate: too many codes in a dynamic block");
     }
 
@@ -219,7 +251,7 @@ fn dynamic_tables(bits: &mut BitReader) -> Result<(Huffman, Huffman), InflateErr
     for &slot in LENGTH_ORDER.iter().take(code_lengths) {
         meta[slot] = bits.bits(3)? as u8;
     }
-    let meta = Huffman::new(&meta)?;
+    let meta = Huffman::new(&meta, false)?;
 
     // And now the real lengths, themselves Huffman-coded, with three repeat
     // symbols: copy the last one, or run zeros.
@@ -261,9 +293,12 @@ fn dynamic_tables(bits: &mut BitReader) -> Result<(Huffman, Huffman), InflateErr
         }
     }
 
+    if lengths[256] == 0 {
+        return fail("deflate: a block with no code for its end");
+    }
     Ok((
-        Huffman::new(&lengths[..literals])?,
-        Huffman::new(&lengths[literals..])?,
+        Huffman::new(&lengths[..literals], true)?,
+        Huffman::new(&lengths[literals..], true)?,
     ))
 }
 
@@ -292,7 +327,7 @@ impl<'a> BitReader<'a> {
         let mut value = 0u32;
         for i in 0..count {
             let Some(&byte) = self.data.get(self.at) else {
-                return fail("deflate: the stream ends mid-symbol");
+                return cut_off("deflate: the stream ends mid-symbol");
             };
             let bit = (u32::from(byte) >> self.used) & 1;
             value |= bit << i;
@@ -315,7 +350,7 @@ impl<'a> BitReader<'a> {
 
     fn byte(&mut self) -> Result<u8, InflateError> {
         let Some(&byte) = self.data.get(self.at) else {
-            return fail("deflate: the stream ends inside a stored block");
+            return cut_off("deflate: the stream ends inside a stored block");
         };
         self.at += 1;
         Ok(byte)

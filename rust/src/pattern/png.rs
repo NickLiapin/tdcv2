@@ -12,7 +12,7 @@
 //! is built on.
 
 use super::svg_envelope::Envelope;
-use crate::archive::inflate::inflate;
+use crate::archive::inflate::{inflate_into, InflateError};
 use crate::engine::{invalid, EngineResult};
 
 const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
@@ -35,6 +35,8 @@ fn channels(color_type: u8) -> Option<usize> {
         _ => return None,
     })
 }
+
+const DAMAGED: &str = "pattern: the PNG is cut off or damaged — export or download it again";
 
 pub fn is_png(buf: &[u8]) -> bool {
     buf.len() >= SIGNATURE.len() && buf[..SIGNATURE.len()] == SIGNATURE
@@ -60,19 +62,22 @@ pub fn decode(buf: &[u8]) -> EngineResult<Image> {
         let len = read_u32(buf, pos) as usize;
         let kind = &buf[pos + 4..pos + 8];
         let start = pos + 8;
-        let end = start.saturating_add(len).min(buf.len());
+        let data = &buf[start..start.saturating_add(len).min(buf.len())];
         match kind {
             b"IHDR" => {
-                width = read_u32(buf, start) as usize;
-                height = read_u32(buf, start + 4) as usize;
-                bit_depth = at(buf, start + 8) as u8;
-                color_type = at(buf, start + 9) as u8;
-                interlace = at(buf, start + 12) as u8;
+                if data.len() < 13 {
+                    return invalid(DAMAGED);
+                }
+                width = read_u32(data, 0) as usize;
+                height = read_u32(data, 4) as usize;
+                bit_depth = data[8];
+                color_type = data[9];
+                interlace = data[12];
                 saw_header = true;
             }
-            b"PLTE" => palette = buf[start.min(end)..end].to_vec(),
-            b"tRNS" => transparency = buf[start.min(end)..end].to_vec(),
-            b"IDAT" => idat.extend_from_slice(&buf[start.min(end)..end]),
+            b"PLTE" => palette = data.to_vec(),
+            b"tRNS" => transparency = data.to_vec(),
+            b"IDAT" => idat.extend_from_slice(data),
             // Everything else — text, timestamps, colour profiles — says nothing
             // about the shape.
             _ => {}
@@ -80,7 +85,7 @@ pub fn decode(buf: &[u8]) -> EngineResult<Image> {
         if kind == b"IEND" {
             break;
         }
-        pos = start + len + 4; // data, then the CRC
+        pos = start.saturating_add(len).saturating_add(4); // data, then the CRC
     }
 
     if !saw_header {
@@ -95,18 +100,22 @@ pub fn decode(buf: &[u8]) -> EngineResult<Image> {
     let supported_depth = bit_depth == 8 || (bit_depth == 16 && color_type != 3);
     if !supported_depth {
         return invalid(&format!(
-            "pattern: unsupported PNG bit depth {bit_depth} — re-export as 8-bit"
+            "pattern: PNG bit depth {bit_depth} (color type {color_type}) is unsupported — re-export as 8-bit"
         ));
     }
 
     let bytes_per_sample = if bit_depth == 16 { 2 } else { 1 };
     let bpp = channels * bytes_per_sample;
-    let stride = width * bpp;
+    let stride = width.saturating_mul(bpp);
 
-    let raw = match inflate(zlib_body(&idat), height.saturating_mul(stride + 1)) {
-        Ok(raw) => raw,
-        Err(_) => return invalid("pattern: PNG image data is corrupt"),
+    let Some(raw) = unpack(&idat) else {
+        return invalid(DAMAGED);
     };
+    // Every row is one filter byte and its pixels. With fewer the rest of the picture would be made
+    // up. Divided, because the product may not fit.
+    if width == 0 || height == 0 || raw.len() / stride.saturating_add(1) < height {
+        return invalid(DAMAGED);
+    }
     let pixels = defilter(&raw, height, stride, bpp)?;
 
     Ok(Image {
@@ -124,24 +133,46 @@ pub fn decode(buf: &[u8]) -> EngineResult<Image> {
     })
 }
 
-/// The DEFLATE stream inside PNG's zlib wrapper.
+/// The pixel data that is there, out of PNG's zlib wrapper, or `None` when it is damaged. The end
+/// of the stream may be missing; what is there must be sound.
 ///
-/// The inflater here speaks raw DEFLATE, because that is what a zip entry holds;
-/// PNG wraps the same stream in two header bytes and a checksum. Those two bytes
-/// are dropped when they look like a zlib header, and left alone when they do
-/// not — a stream that is already raw then still reads.
-fn zlib_body(data: &[u8]) -> &[u8] {
-    if data.len() < 2 {
-        return data;
+/// The inflater here speaks raw DEFLATE, because that is what a zip entry holds; PNG wraps the same
+/// stream in two header bytes and a checksum.
+fn unpack(data: &[u8]) -> Option<Vec<u8>> {
+    let mut raw = Vec::new();
+    let [method, flags, body @ ..] = data else {
+        return Some(raw);
+    };
+    let sound = method & 0x0f == 8
+        && method >> 4 <= 7
+        && (u16::from(*method) * 256 + u16::from(*flags)) % 31 == 0
+        && flags & 0x20 == 0;
+    if !sound {
+        return None;
     }
-    let cmf = data[0];
-    let flg = data[1];
-    let looks_like_zlib = (cmf & 0x0f) == 8 && (u16::from(cmf) * 256 + u16::from(flg)) % 31 == 0;
-    if looks_like_zlib {
-        &data[2..]
-    } else {
-        data
+    match inflate_into(body, &mut raw) {
+        Err(InflateError::CutOff(_)) => Some(raw),
+        Err(InflateError::Damaged(_)) => None,
+        Ok(end) => match body.get(end..end + 4) {
+            Some(sum) if sum != adler32(&raw).to_be_bytes() => None,
+            _ => Some(raw),
+        },
     }
+}
+
+/// The checksum at the end of a zlib stream.
+fn adler32(data: &[u8]) -> u32 {
+    let (mut a, mut b) = (1u32, 0u32);
+    // As many as can be added before the sums have to be brought back into range.
+    for some in data.chunks(5552) {
+        for &byte in some {
+            a += u32::from(byte);
+            b += a;
+        }
+        a %= 65521;
+        b %= 65521;
+    }
+    b << 16 | a
 }
 
 fn read_u32(buf: &[u8], at_index: usize) -> u32 {
@@ -230,6 +261,8 @@ fn to_rgba(
     let step = if bit_depth == 16 { 2 } else { 1 };
     let bpp = channels * step;
 
+    let clear = transparent_pixel(transparency, color_type, bit_depth);
+
     for i in 0..width * height {
         let src = i * bpp;
         let dst = i * 4;
@@ -272,9 +305,25 @@ fn to_rgba(
         rgba[dst] = r;
         rgba[dst + 1] = g;
         rgba[dst + 2] = b;
-        rgba[dst + 3] = a;
+        let hidden = clear.is_some() && pixels.get(src..src + bpp) == clear.as_deref();
+        rgba[dst + 3] = if hidden { 0 } else { a };
     }
     rgba
+}
+
+/// The colour a tRNS chunk makes transparent, as the bytes of one pixel. A palette has an alpha for
+/// each entry instead, and the other two kinds of image have an alpha channel.
+fn transparent_pixel(chunk: &[u8], color_type: u8, bit_depth: u8) -> Option<Vec<u8>> {
+    if color_type != 0 && color_type != 2 {
+        return None;
+    }
+    let samples = chunk.get(..2 * channels(color_type)?)?;
+    Some(if bit_depth == 16 {
+        samples.to_vec()
+    } else {
+        // Two bytes a sample at every depth; an 8-bit sample is the second of them.
+        samples.iter().skip(1).step_by(2).copied().collect()
+    })
 }
 
 fn byte(data: &[u8], i: usize) -> u8 {

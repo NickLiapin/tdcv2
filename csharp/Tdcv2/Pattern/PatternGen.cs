@@ -215,8 +215,17 @@ public sealed class PatternGen
                 traced, target, decimals, interp, spread, new double[] { 0, image.Height - 1 }, axis);
         }
 
-        SvgEnvelope envelope =
-            SvgEnvelope.Of(System.Text.Encoding.UTF8.GetString(bytes));
+        string svg;
+        try
+        {
+            svg = Tdcv2.Format.PlainText.Decode(bytes, path);
+        }
+        catch (ArgumentException e)
+        {
+            throw new ArgumentException($"pattern: {e.Message}", e);
+        }
+
+        SvgEnvelope envelope = SvgEnvelope.Of(svg);
         return FromEnvelope(envelope, target, decimals, interp, spread, null, axis);
     }
 

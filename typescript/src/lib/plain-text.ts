@@ -8,7 +8,11 @@ import { readFileSync } from 'node:fs';
  * nothing says so, so it is refused by name.
  */
 export function readUtf8(path: string): string {
-  const bytes = readFileSync(path);
+  return decodeUtf8(readFileSync(path), path);
+}
+
+/** The same for a file that has been read already. */
+export function decodeUtf8(bytes: Buffer, path: string): string {
   if (!isUtf8(bytes)) throw new Error(notUtf8(path));
   return bytes.toString('utf8');
 }

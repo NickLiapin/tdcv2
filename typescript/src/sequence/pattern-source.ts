@@ -25,6 +25,7 @@ import {
 } from '../generators/pattern.js';
 import { decodePng, isPng } from '../generators/png.js';
 import { svgEnvelope } from '../generators/svg-envelope.js';
+import { decodeUtf8, plainText } from '../lib/plain-text.js';
 
 import type { GenSpec } from './types.js';
 
@@ -45,6 +46,14 @@ export function patternGenForGen(gen: GenSpec, dataSources: DataSourceOptions): 
   const out = parseMode(gen.attrs['mode']) === 'density' ? asDensity(pg) : pg;
   patternGenCache.set(gen, out);
   return out;
+}
+
+function svgText(bytes: Buffer, path: string): string {
+  try {
+    return decodeUtf8(bytes, path);
+  } catch (err) {
+    throw new Error(`pattern: ${(err as Error).message}`, { cause: err });
+  }
 }
 
 function readPatternGen(gen: GenSpec, dataSources: DataSourceOptions): PatternGen {
@@ -78,7 +87,7 @@ function readPatternGen(gen: GenSpec, dataSources: DataSourceOptions): PatternGe
       // A vector file is measured exactly like a picture: highest and lowest
       // point at each position. One stroke → exact values; two strokes or a
       // closed outline → a band, and a file may switch from one to the other.
-      const env = svgEnvelope(bytes.toString('utf8'));
+      const env = svgEnvelope(plainText(svgText(bytes, path)));
       return patternFromEnvelope(env.top, env.bottom, gen.attrs);
     }
     pg = {

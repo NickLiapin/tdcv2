@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Text;
 
@@ -27,6 +28,9 @@ public static class Png
     private static readonly Dictionary<int, int> Channels =
         new() { [0] = 1, [2] = 3, [3] = 1, [4] = 2, [6] = 4 };
 
+    private const string Damaged =
+        "pattern: the PNG is cut off or damaged — export or download it again";
+
     /// <summary>A decoded picture: every colour type flattened to four bytes a pixel.</summary>
     public sealed record Image(int Width, int Height, byte[] Rgba);
 
@@ -55,8 +59,8 @@ public static class Png
             throw new ArgumentException("pattern: src is not a PNG image");
         }
 
-        int width = 0;
-        int height = 0;
+        long width = 0;
+        long height = 0;
         int bitDepth = 0;
         int colorType = 0;
         int interlace = 0;
@@ -68,28 +72,33 @@ public static class Png
         int pos = Signature.Length;
         while (pos + 8 <= buf.Length)
         {
-            int len = ReadInt(buf, pos);
+            long len = ReadInt(buf, pos);
             string type = Encoding.ASCII.GetString(buf, pos + 4, 4);
             int dataStart = pos + 8;
-            int dataEnd = (int)Math.Min((long)dataStart + len, buf.Length);
+            byte[] data = buf[dataStart..(int)Math.Min(dataStart + len, buf.Length)];
             switch (type)
             {
                 case "IHDR":
-                    width = ReadInt(buf, dataStart);
-                    height = ReadInt(buf, dataStart + 4);
-                    bitDepth = At(buf, dataStart + 8);
-                    colorType = At(buf, dataStart + 9);
-                    interlace = At(buf, dataStart + 12);
+                    if (data.Length < 13)
+                    {
+                        throw new ArgumentException(Damaged);
+                    }
+
+                    width = ReadInt(data, 0);
+                    height = ReadInt(data, 4);
+                    bitDepth = data[8];
+                    colorType = data[9];
+                    interlace = data[12];
                     sawHeader = true;
                     break;
                 case "PLTE":
-                    palette = buf[Math.Min(dataStart, dataEnd)..dataEnd];
+                    palette = data;
                     break;
                 case "tRNS":
-                    transparency = buf[Math.Min(dataStart, dataEnd)..dataEnd];
+                    transparency = data;
                     break;
                 case "IDAT":
-                    idat.Write(buf, Math.Min(dataStart, dataEnd), dataEnd - Math.Min(dataStart, dataEnd));
+                    idat.Write(data, 0, data.Length);
                     break;
                 default:
                     // Everything else — text, timestamps, colour profiles — says nothing about
@@ -97,12 +106,13 @@ public static class Png
                     break;
             }
 
-            if (type == "IEND")
+            long next = dataStart + len + 4; // data, then the CRC
+            if (type == "IEND" || next > buf.Length)
             {
                 break;
             }
 
-            pos = dataStart + len + 4; // data, then the CRC
+            pos = (int)next;
         }
 
         if (!sawHeader)
@@ -125,25 +135,34 @@ public static class Png
         if (!supportedDepth)
         {
             throw new ArgumentException(
-                $"pattern: unsupported PNG bit depth {bitDepth} — re-export as 8-bit");
+                $"pattern: PNG bit depth {bitDepth} (color type {colorType}) is unsupported "
+                + "— re-export as 8-bit");
         }
 
         byte[] raw = Inflate(idat.ToArray());
         int bytesPerSample = bitDepth == 16 ? 2 : 1;
         int bpp = channels * bytesPerSample;
-        int stride = width * bpp;
-        byte[] pixels = Defilter(raw, height, stride, bpp);
+        long stride = width * bpp;
 
-        return new Image(
-            width, height, ToRgba(pixels, width, height, colorType, bitDepth, palette, transparency));
+        // Every row is one filter byte and its pixels. With fewer the rest of the picture would be
+        // made up. Divided, because the product may not fit.
+        if (width == 0 || height == 0 || raw.Length / (stride + 1) < height)
+        {
+            throw new ArgumentException(Damaged);
+        }
+
+        int w = (int)width;
+        int h = (int)height;
+        byte[] pixels = Defilter(raw, h, (int)stride, bpp);
+
+        return new Image(w, h, ToRgba(pixels, w, h, colorType, bitDepth, palette, transparency));
     }
 
-    private static int ReadInt(byte[] buf, int at) =>
-        (At(buf, at) << 24) | (At(buf, at + 1) << 16) | (At(buf, at + 2) << 8) | At(buf, at + 3);
+    private static long ReadInt(byte[] buf, int at) => BinaryPrimitives.ReadUInt32BigEndian(buf.AsSpan(at));
 
     private static int At(byte[] data, int i) => i >= 0 && i < data.Length ? data[i] : 0;
 
-    /// <summary>The image data, out of PNG's zlib wrapper.</summary>
+    /// <summary>The pixel data that is there. Its end may be missing; what is there must be sound.</summary>
     private static byte[] Inflate(byte[] data)
     {
         try
@@ -154,9 +173,9 @@ public static class Png
             zlib.CopyTo(output);
             return output.ToArray();
         }
-        catch (InvalidDataException e)
+        catch (Exception e) when (e is InvalidDataException or IOException)
         {
-            throw new ArgumentException("pattern: PNG image data is corrupt", e);
+            throw new ArgumentException(Damaged, e);
         }
     }
 
@@ -213,6 +232,28 @@ public static class Png
         return pb <= pc ? b : c;
     }
 
+    /// <summary>The colour a tRNS chunk makes transparent, as the bytes of one pixel.</summary>
+    /// <remarks>
+    /// A palette has an alpha for each entry instead, and the other two kinds of image have an alpha
+    /// channel.
+    /// </remarks>
+    private static byte[]? TransparentPixel(byte[]? chunk, int colorType, int bitDepth)
+    {
+        if (chunk is null || colorType is not (0 or 2))
+        {
+            return null;
+        }
+
+        int length = 2 * Channels[colorType];
+        if (chunk.Length < length)
+        {
+            return null;
+        }
+
+        // Two bytes a sample at every depth; an 8-bit sample is the second of them.
+        return chunk.Take(length).Where((_, i) => bitDepth == 16 || i % 2 == 1).ToArray();
+    }
+
     /// <summary>Every colour type, flattened to RGBA. Sixteen-bit samples keep their high byte.</summary>
     private static byte[] ToRgba(
         byte[] pixels, int width, int height, int colorType, int bitDepth, byte[]? palette,
@@ -223,6 +264,7 @@ public static class Png
         int step = bitDepth == 16 ? 2 : 1;
         int bpp = channels * step;
         int count = width * height;
+        byte[]? clear = TransparentPixel(transparency, colorType, bitDepth);
 
         for (int i = 0; i < count; i++)
         {
@@ -264,6 +306,11 @@ public static class Png
                     b = At(pixels, src + (2 * step));
                     a = At(pixels, src + (3 * step));
                     break;
+            }
+
+            if (clear is not null && pixels.AsSpan(src, bpp).SequenceEqual(clear))
+            {
+                a = 0;
             }
 
             rgba[dst] = (byte)r;

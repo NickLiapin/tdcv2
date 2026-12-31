@@ -168,6 +168,16 @@ of an object`, on the in-memory engine. It prints what the other four print.
   read as a line, and sizes in `px`, `mm`, `%` and the like and names such as `<svg:path>` are read.
   Broken path data gave another curve in each language, or `NaN`; now it stops the run, and the message
   quotes the place. **A pattern drawn from such a file prints other values.**
+- **A PNG with a transparent colour was read as a solid picture**
+  ([#170](https://github.com/NickLiapin/tdcv2/issues/170)). A grey or RGB file can name one colour
+  as transparent, and many tools save it that way. That colour is empty space now, as it is in the
+  same picture with an alpha channel. **A pattern drawn from such a file prints other values.**
+- **A PNG that is cut off gave values in Java and C#**
+  ([#171](https://github.com/NickLiapin/tdcv2/issues/171)), made from the rows that had arrived. All
+  five refuse it now with `TDC285` and the same message, and a damaged one with it.
+- **An SVG that is not UTF-8 is refused by name, as a CSV is**
+  ([#127](https://github.com/NickLiapin/tdcv2/issues/127)). Four of the five drew it, and Python
+  stopped with a system error.
 - **Python printed other values than the other four languages for an SVG curve that runs straight up
   or down.** It multiplied in another order, which moves the last digit, and on such a curve the last
   digit decides which points share a position. **Such a config prints other rows in Python once.**

@@ -201,8 +201,13 @@ public final class PatternGen {
           traced, target, decimals, interp, spread, new double[] {0, image.height() - 1}, axis);
     }
 
-    SvgEnvelope envelope =
-        SvgEnvelope.of(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
+    String svg;
+    try {
+      svg = io.github.nickliapin.tdc.format.PlainText.decode(bytes, path);
+    } catch (IllegalArgumentException e) {
+      throw new IllegalArgumentException("pattern: " + e.getMessage(), e);
+    }
+    SvgEnvelope envelope = SvgEnvelope.of(svg);
     return fromEnvelope(envelope, target, decimals, interp, spread, null, axis);
   }
 

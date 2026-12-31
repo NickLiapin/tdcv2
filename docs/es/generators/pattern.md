@@ -83,6 +83,10 @@ vectorial.
   cambio tiene fondo sólido cae en la regla de respaldo: los píxeles oscuros son
   tinta, los claros son fondo, y `ink_threshold` mueve el umbral.
 
+Un PNG debe tener 8 o 16 bits por canal y no estar entrelazado. Cualquier otro se rechaza, y el
+mensaje dice cómo exportarlo de nuevo. También se rechaza un PNG cortado o dañado, por ejemplo tras
+una descarga que no terminó.
+
 En un SVG el eje `y` crece **hacia abajo**, tal como lo guarda cualquier programa de
 dibujo. TDC lo voltea, así que «más arriba en la pantalla» siempre significa «valor
 más grande».
