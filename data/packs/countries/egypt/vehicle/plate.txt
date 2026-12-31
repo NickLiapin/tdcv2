@@ -1,7 +1,7 @@
 ---
 address: egypt.vehicle.plate
-description: Egyptian licence plate — three Arabic letters and up to four digits (e.g. س ب ج ١٢٣٤). Structural.
+description: Egyptian licence plate, in the form used since 2008: three letters and three digits in Cairo (س ب ج 123), two letters and four digits in Giza, three letters and four digits elsewhere. The digits run from 1 to 9. Only 17 letters are used, so that no two look alike: أ ب ج د ر س ص ط ع ف ق ل م ن هـ و ى. The three forms come out equally often.
 generator: tdc
 locale: ar
 ---
-<gen type="regex" value="[أ-ي] [أ-ي] [أ-ي] [0-9]{3,4}"/>
+<gen type="regex" value="([أبجدرسصطعفقلمنهوى] [أبجدرسصطعفقلمنهوى] [أبجدرسصطعفقلمنهوى] [1-9]{3}|[أبجدرسصطعفقلمنهوى] [أبجدرسصطعفقلمنهوى] [1-9]{4}|[أبجدرسصطعفقلمنهوى] [أبجدرسصطعفقلمنهوى] [أبجدرسصطعفقلمنهوى] [1-9]{4})"/>

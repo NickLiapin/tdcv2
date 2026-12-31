@@ -1,7 +1,7 @@
 ---
 address: oman.vehicle.plate
-description: Omani licence plate — up to five digits and a letter. Structural.
+description: Omani licence plate — one to five digits and one or two letters (12345 أ ب). The police publish no list of the letters, so the ones drawn here are the undotted and common letters that the plates of the neighbouring countries use.
 generator: tdc
 locale: ar
 ---
-<gen type="regex" value="[0-9]{1,5} [أ-ي]"/>
+<gen type="regex" value="[1-9][0-9]{0,4} ([أبدرسصطعقكلمنهوي]|[أبدرسصطعقكلمنهوي] [أبدرسصطعقكلمنهوي])"/>

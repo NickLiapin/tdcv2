@@ -260,7 +260,12 @@ of an object`, on the in-memory engine. It prints what the other four print.
   ([#177](https://github.com/NickLiapin/tdcv2/issues/177)): Poland, Finland, Croatia, Albania, Tunisia,
   Mauritania, Comoros, East Timor, Cape Verde, Angola, Mozambique and São Tomé and Príncipe. The two
   digits in front were right, but a bank in the country would have refused nine numbers in ten or more.
-  Every country with such a rule has it now.
+  That makes 29 countries with such a rule.
+- **Arabic number plates carry letters that are on real plates**
+  ([#176](https://github.com/NickLiapin/tdcv2/issues/176)). Seven packs drew from a range that also holds
+  the stretching mark and letters of other languages. Egypt and Saudi Arabia have the 17 letters each of
+  them uses, Morocco the seven series given out so far. Lebanon and Iraq write the letter in Latin script,
+  and so do their packs now. In Sudan only the letter of Khartoum could be confirmed.
 - **A counter in the quick API started again after 512 values**
   ([#136](https://github.com/NickLiapin/tdcv2/issues/136)), and so did a `timeseries` and a list, a file
   or a date with `order="sequential"`. They go on now, however many values are taken.

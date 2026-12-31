@@ -1,7 +1,10 @@
 ---
 address: morocco.vehicle.plate
-description: Moroccan licence plate — digits, an Arabic letter and a region number (e.g. 12345-أ-6). Structural.
+description: Moroccan licence plate — up to five digits, the letter of the series and the code of the prefecture or province (12345-أ-6). The series follow the order أ ب د هـ و ط ي, the last of which is the newest. The codes run from 1 to 88; the six abolished in 2003 are left out.
 generator: tdc
 locale: ar
 ---
-<gen type="regex" value="[0-9]{1,5}-[أ-ي]-[0-9]{1,2}"/>
+<sequence name="number"><gen type="regex" value="[1-9][0-9]{0,4}"/></sequence>
+<sequence name="series"><gen type="text" value="أ,ب,د,ه,و,ط,ي"/></sequence>
+<sequence name="region"><gen type="text" value="1,2,4,5,6,7,8,9,10,11,13,14,15,17,18,19,20,22,23,24,25,26,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88"/></sequence>
+<data>${{number}}-${{series}}-${{region}}</data>

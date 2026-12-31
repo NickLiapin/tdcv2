@@ -1,7 +1,7 @@
 ---
 address: sudan.vehicle.plate
-description: Sudanese licence plate — up to five digits and two letters. Structural.
+description: Sudanese licence plate in the form used since 2009 — a digit and the letter of the state, then a number of up to five digits. The letter is always خ, Khartoum State: the letters of the other states are in no source that could be found.
 generator: tdc
 locale: ar
 ---
-<gen type="regex" value="[0-9]{1,5} [أ-ي]{2}"/>
+<gen type="regex" value="[1-9]خ-[1-9][0-9]{0,4}"/>

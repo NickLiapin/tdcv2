@@ -217,3 +217,22 @@ describe('ar determinism', () => {
     );
   });
 });
+
+describe('number plates of the Arabic-speaking countries', () => {
+  // 17 letters that cannot be taken for one another, as the authority of each country lists them.
+  const egypt = '[أبجدرسصطعفقلمنهوى]';
+  const saudi = '[ابحدرسصطعقكلمنهوى]';
+  const oman = '[أبدرسصطعقكلمنهوي]';
+
+  it.each([
+    ['egypt', new RegExp(`^(${egypt} ${egypt} ${egypt} [1-9]{3,4}|${egypt} ${egypt} [1-9]{4})$`)],
+    ['saudi_arabia', new RegExp(`^${saudi} ${saudi} ${saudi} (?!0000)[0-9]{4}$`)],
+    ['sudan', /^[1-9]خ-[1-9][0-9]{0,4}$/],
+    ['lebanon', /^[ABGNOSTYZ] [1-9][0-9]{0,5}$/],
+    ['iraq', /^(1[1-9]|2[0-9]) [A-HJ-M] (?!00000)[0-9]{5}$/],
+    ['oman', new RegExp(`^[1-9][0-9]{0,4} ${oman}( ${oman})?$`)],
+    ['morocco', /^[1-9][0-9]{0,4}-[أبدهوطي]-(?!(3|12|16|21|27|28)$)([1-9]|[1-7][0-9]|8[0-8])$/],
+  ])('%s', (country, plate) => {
+    for (const v of render(`${country}.vehicle.plate`, 300)) expect(v).toMatch(plate);
+  });
+});

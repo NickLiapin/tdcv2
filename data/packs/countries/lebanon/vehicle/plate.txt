@@ -1,7 +1,7 @@
 ---
 address: lebanon.vehicle.plate
-description: Lebanese licence plate — an Arabic letter and up to six digits. Structural.
+description: Lebanese licence plate of a private car — the letter of the registration office and a number of up to six digits (B 382445). Lebanon writes the letter in Latin script: B Beirut, G Jounieh, N Nabatieh, O Ouzai, S Sidon, T Tripoli, Y Aley, Z Zahle, and A for the numbers given out before the letters came in.
 generator: tdc
 locale: ar
 ---
-<gen type="regex" value="[أ-ي]/[0-9]{1,6}"/>
+<gen type="regex" value="[ABGNOSTYZ] [1-9][0-9]{0,5}"/>

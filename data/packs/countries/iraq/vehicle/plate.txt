@@ -1,7 +1,10 @@
 ---
 address: iraq.vehicle.plate
-description: Iraqi licence plate — up to five digits and an Arabic letter. Structural.
+description: Iraqi licence plate in the form that replaced the Arabic plates, in the Kurdistan Region in 2022 and in the rest of the country in 2024 — the two-digit code of the governorate (11 Baghdad to 29 Wasit), a Latin letter and five digits (11 A 12345). The letters are those of the rule by which older numbers were carried over: A to M without I.
 generator: tdc
 locale: ar
 ---
-<gen type="regex" value="[0-9]{1,5} [أ-ي]"/>
+<sequence name="governorate"><gen type="number" value="11..29"/></sequence>
+<sequence name="letter"><gen type="regex" value="[A-HJ-M]"/></sequence>
+<sequence name="number"><gen type="number" value="1..99999" length="5" first_zero="true"/></sequence>
+<data>${{governorate}} ${{letter}} ${{number}}</data>
