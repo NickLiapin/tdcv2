@@ -362,14 +362,20 @@ function wikisource(site, title) {
     (to) => typed.has(to) && !front.includes(`${to.slice(title.length)}/`),
   );
   const pages = [...new Set(chapters)].map((to) => typed.get(to));
-  return withoutTemplates(pages.length > 0 ? pages.join("\n") : front)
+  const text = withoutTemplates(pages.length > 0 ? pages.join("\n") : front)
     .replace(/<(ref|poem)\b[^>]*>[\s\S]*?<\/\1>/g, "")
-    .replace(/^=+.*=+\s*$|^\s*\|.*$|^.*\[\[(?:\.\.\/|Категория:).*$/gmu, "")
-    .replace(/<[^>]+>/g, "")
+    .replace(/^=+.*=+\s*$|^\s*\|.*$|^.*\[\[(?:\.\.\/|Категория:).*$/gmu, "");
+  return withoutTags(text)
     .replace(/\[\[(?:[^|\]]*\|)?([^\]]*)\]\]/g, "$1")
     .replace(/'{2,}/g, "")
     .replace(/^[:*#;\s]+/gm, "")
     .replace(/\n+/g, "\n\n");
+}
+
+/** Without its tags, and without what taking one out of another put together. */
+function withoutTags(text) {
+  const shorter = text.replace(/<[^>]+>/g, "");
+  return shorter === text ? text : withoutTags(shorter);
 }
 
 /**

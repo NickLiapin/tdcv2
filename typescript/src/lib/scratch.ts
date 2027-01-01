@@ -45,16 +45,17 @@ export function hold(path: string): void {
           process.execPath,
           [
             '-e',
-            "process.stdin.on('end',()=>require('node:fs').rmSync(process.argv[1],{recursive:true,force:true,maxRetries:20,retryDelay:50})).resume()",
-            path,
+            "process.stdin.on('end',()=>require('node:fs').rmSync(process.env.TDCV2_HELD,{recursive:true,force:true,maxRetries:20,retryDelay:50})).resume()",
           ],
         ]
-      : ['/bin/sh', ['-c', 'read -r _; rm -rf -- "$1"', 'tdcv2-clean-up', path]];
+      : ['/bin/sh', ['-c', 'read -r _; rm -rf -- "$TDCV2_HELD"', 'tdcv2-clean-up']];
   // Detached: Ctrl-C goes to every process of the terminal's group, and this one has to outlive it.
   const child = spawn(command, args, {
     detached: true,
     windowsHide: true,
     stdio: ['pipe', 'ignore', 'ignore'],
+    // The path goes beside the command and not in it, so that no name can be read as part of one.
+    env: { ...process.env, TDCV2_HELD: path },
   });
   // A system that cannot start it leaves the files of a stopped run, and the run itself goes on.
   child.on('error', () => undefined);
