@@ -374,8 +374,13 @@ function wikisource(site, title) {
 
 /** Without its tags, and without what taking one out of another put together. */
 function withoutTags(text) {
-  const shorter = text.replace(/<[^>]+>/g, "");
-  return shorter === text ? text : withoutTags(shorter);
+  let kept = text;
+  let before;
+  do {
+    before = kept;
+    kept = kept.replace(/<[^>]+>/g, "");
+  } while (kept !== before);
+  return kept;
 }
 
 /**
