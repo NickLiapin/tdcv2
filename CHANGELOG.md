@@ -45,6 +45,11 @@ page — is tracked in that implementation's own changelog:
   ([#194](https://github.com/NickLiapin/tdcv2/issues/194)) in the `|mask:` filter and in the `<mask>`
   tag: a phone that `missing=` had taken away came out as `() -`. It is empty now, as it already was
   under `mask=` on a `<gen>`.
+- **A mistake in the body of a data pack is named**
+  ([#196](https://github.com/NickLiapin/tdcv2/issues/196)). A misspelt attribute there was dropped
+  without a word, and a broken range stopped the run without saying which file to open. The body is
+  held to the rules of a config now, by `check` and by the run: `TDC170`, with the pack, its file and
+  the near name. **A pack of your own with such a mistake is refused.**
 - **A `per="Day"` pool stopped on a `Day` it had printed itself**
   ([#115](https://github.com/NickLiapin/tdcv2/issues/115)). When `Day` was a template, a field of
   another pool, or `if=` branches with different formats, a member measuring a date from it stopped

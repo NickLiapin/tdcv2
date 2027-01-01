@@ -64,14 +64,15 @@ public final class DataPacks {
       String generator,
       String address,
       PackBody body,
+      String file,
       String unusable) {
 
     static Entry list(String address, List<String> values) {
-      return new Entry(List.copyOf(values), null, null, null, address, null, null);
+      return new Entry(List.copyOf(values), null, null, null, address, null, null, null);
     }
 
     static Entry broken(String address, String sentence) {
-      return new Entry(List.of(), null, null, null, address, null, sentence);
+      return new Entry(List.of(), null, null, null, address, null, null, sentence);
     }
 
     public boolean weighted() {

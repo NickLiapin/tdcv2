@@ -12,6 +12,7 @@
 
 import { templatePathKnown, BUILTIN_TEMPLATE_PATHS } from '../validator/known.js';
 
+import { bodyFault } from './body-check.js';
 import type { PackEntry } from './load.js';
 import { resolvePackAddress } from './locales.js';
 
@@ -27,6 +28,7 @@ type Packs = ReadonlyMap<string, PackEntry>;
 interface Answers {
   readonly faults: Map<string, string | undefined>;
   readonly columns: Map<string, boolean>;
+  readonly bodies: Map<string, string | undefined>;
   known?: readonly string[];
 }
 
@@ -35,7 +37,7 @@ const answers = new WeakMap<Packs, Answers>();
 function answersFor(packs: Packs): Answers {
   let found = answers.get(packs);
   if (found === undefined) {
-    found = { faults: new Map(), columns: new Map() };
+    found = { faults: new Map(), columns: new Map(), bodies: new Map() };
     answers.set(packs, found);
   }
   return found;
@@ -69,7 +71,8 @@ function faultOf(
   locale: string,
   path: readonly string[],
 ): string | undefined {
-  if (entry.unusable !== undefined) return entry.unusable;
+  const own = entry.unusable ?? faultInBody(packs, entry, locale);
+  if (own !== undefined) return own;
   const trail = [...path, entry.address];
   for (const draw of entry.draws ?? []) {
     const inside = localeOf(draw, locale);
@@ -92,6 +95,13 @@ function faultOf(
     if (fault !== undefined) return fault;
   }
   return undefined;
+}
+
+function faultInBody(packs: Packs, entry: PackEntry, locale: string): string | undefined {
+  const { bodies } = answersFor(packs);
+  const key = keyOf(entry.address, locale);
+  if (!bodies.has(key)) bodies.set(key, bodyFault(packs, entry, locale));
+  return bodies.get(key);
 }
 
 /**

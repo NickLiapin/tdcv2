@@ -14,7 +14,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use super::pack_body::Draw;
-use super::{template_paths, DataPacks, Entry};
+use super::{body_check, template_paths, DataPacks, Entry};
 
 /// What the walk looks for behind an address.
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -41,6 +41,7 @@ type Request = (String, String);
 #[derive(Default)]
 pub(super) struct Known {
     faults: RefCell<HashMap<Request, Option<String>>>,
+    bodies: RefCell<HashMap<Request, Option<String>>>,
     reached: RefCell<HashMap<(Sought, String, String), bool>>,
 }
 
@@ -67,11 +68,27 @@ fn fault_of(
     if entry.unusable.is_some() {
         return entry.unusable.clone();
     }
+    let own = fault_in_body(packs, entry, locale);
+    if own.is_some() {
+        return own;
+    }
     trail.push(entry.address.clone());
     let found = draws_of(entry)
         .iter()
         .find_map(|draw| fault_of_draw(packs, entry, draw, locale, trail));
     trail.pop();
+    found
+}
+
+fn fault_in_body(packs: &DataPacks, entry: &Entry, locale: &str) -> Option<String> {
+    let key = (entry.address.clone(), locale.to_string());
+    if let Some(known) = packs.reach.bodies.borrow().get(&key) {
+        return known.clone();
+    }
+    // Answered first: two packs that draw from each other ask about each other.
+    packs.reach.bodies.borrow_mut().insert(key.clone(), None);
+    let found = body_check::fault(packs, entry, locale);
+    packs.reach.bodies.borrow_mut().insert(key, found.clone());
     found
 }
 

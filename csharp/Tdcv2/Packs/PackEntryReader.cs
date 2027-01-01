@@ -84,6 +84,7 @@ internal static class PackEntryReader
             {
                 Address = address,
                 Body = compiled,
+                File = file,
             };
     }
 

@@ -48,6 +48,9 @@ public sealed class DataPacks
         /// <summary>The generator, read and checked. Present exactly when <c>Generator</c> is.</summary>
         internal PackBody? Body { get; init; }
 
+        /// <summary>The file of that generator, for the messages about it.</summary>
+        internal string File { get; init; } = "";
+
         /// <summary>The address the file answers to, whichever way it was asked for.</summary>
         internal string Address { get; init; } = "";
 

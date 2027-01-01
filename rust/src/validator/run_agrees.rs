@@ -124,7 +124,7 @@ fn values_per_row(attrs: &Attrs) -> Option<i64> {
     }
 }
 
-impl Validator {
+impl Validator<'_> {
     // ── words and names the run cannot use ───────────────────────────────────
 
     /// `<env count=>`, or `None` — said as TDC020 — when it is not a whole number.

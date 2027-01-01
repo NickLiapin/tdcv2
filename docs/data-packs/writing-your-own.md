@@ -208,6 +208,14 @@ A body holds `<sequence>`, `<mix>` and `<switch>` tags, one `<data>` and at most
 [`<valid>`](../compute/conditionals.md#top). Anything else at its top level is an error (`TDC170`),
 and so are a second `<data>` and two sequences with one name.
 
+Inside the tags, the rules are those of a config. An attribute that does not exist, a range that
+is not a range or a filter with a typo is a `TDC170` too, for the run and for `tdcv2 check`, and the
+message names the pack and its file:
+
+```text
+error[TDC170]: generator "user.order.code" (packs/code.txt): <gen> has no "decimls" attribute: did you mean "decimals"?
+```
+
 Names resolve to English under the default `en` locale. This example deliberately sets
 `locale: es` to show a naming convention English doesn't have: a Spanish full name made
 of two given names and two surnames. It needs the Spanish pack: `tdcv2 pack add es`.

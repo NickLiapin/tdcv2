@@ -40,6 +40,8 @@ class Entry:
     address: str = ""
     #: The generator, read and checked; present exactly when ``generator`` is.
     body: PackBody | None = None
+    #: The file of that generator, for the messages about it.
+    file: str = ""
     #: Why the file cannot be used: an empty list, a body that does not parse, a weight that is not
     #: a count, two files at one address. Kept beside the address instead of raised at the scan,
     #: because it is a complaint about the config that asks for the pack. A broken file nobody uses
@@ -109,7 +111,7 @@ def _generator(address: str, file: str, pack: PackFile) -> Entry:
         body = pack_body.read(text, pack.header.get("inject"))
     except pack_body.UnusableBodyError as fault:
         raise _UnusableError(f"{named}: {fault}") from None
-    return Entry(generator=text, address=address, body=body)
+    return Entry(generator=text, address=address, body=body, file=file)
 
 
 def _external(address: str, file: str, pack: PackFile) -> Entry:

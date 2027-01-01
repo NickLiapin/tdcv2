@@ -206,6 +206,14 @@ Un cuerpo contiene etiquetas `<sequence>`, `<mix>` y `<switch>`, un `<data>` y c
 [`<valid>`](../compute/conditionals.mdx). Cualquier otra cosa en su nivel superior es un error
 (`TDC170`), y también lo son un segundo `<data>` y dos secuencias con el mismo nombre.
 
+Dentro de las etiquetas rigen las reglas de una configuración. Un atributo que no existe, un rango
+que no es un rango o un filtro con una errata también es un `TDC170`, al ejecutar y en
+`tdcv2 check`, y el mensaje nombra el paquete y su archivo:
+
+```text
+error[TDC170]: generator "user.order.code" (packs/code.txt): <gen> has no "decimls" attribute: did you mean "decimals"?
+```
+
 Los nombres se resuelven en inglés bajo el locale `en` por omisión. Este ejemplo pone
 `locale: es` a propósito para mostrar una convención de nombres que el inglés no tiene:
 un nombre completo español de dos nombres de pila y dos apellidos. Necesita

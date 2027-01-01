@@ -78,7 +78,7 @@ final class PackEntryReader {
     PackBody.Read compiled = PackBody.read(body, read.key("inject"));
     return compiled.body() == null
         ? DataPacks.Entry.broken(address, named + ": " + compiled.error())
-        : new DataPacks.Entry(List.of(), null, null, body, address, compiled.body(), null);
+        : new DataPacks.Entry(List.of(), null, null, body, address, compiled.body(), file, null);
   }
 
   /**
@@ -103,7 +103,7 @@ final class PackEntryReader {
       attrs.put("weight", Whitespace.trim(weight));
       FileGen.Weighted weighted = FileGen.weightedValuesOf(path, attrs);
       return new DataPacks.Entry(
-          weighted.values(), weighted.percents(), weighted.weights(), null, address, null, null);
+          weighted.values(), weighted.percents(), weighted.weights(), null, address, null, null, null);
     } catch (IllegalArgumentException | UncheckedIOException e) {
       // What the reader itself says is worth passing on. What the operating system says is worded
       // by the platform, and adds nothing to "unreadable".
@@ -197,6 +197,6 @@ final class PackEntryReader {
     long[] weights =
         Deck.decimalWeights(counts.stream().mapToDouble(Double::doubleValue).toArray());
     return new DataPacks.Entry(
-        List.copyOf(values), percents, weights, null, address, null, null);
+        List.copyOf(values), percents, weights, null, address, null, null, null);
   }
 }

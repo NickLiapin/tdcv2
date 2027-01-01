@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 
 from ..lib.text import trim
 from . import template_paths
+from .body_check import body_fault
 from .pack_body import Draw
 from .pack_entry import Entry
 
@@ -25,11 +26,12 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 
 class PackReach:
-    __slots__ = ("_faults", "_packs", "_reached")
+    __slots__ = ("_bodies", "_faults", "_packs", "_reached")
 
     def __init__(self, packs: DataPacks) -> None:
         self._packs = packs
         self._faults: dict[tuple[str, str], str | None] = {}
+        self._bodies: dict[tuple[str, str], str | None] = {}
         self._reached: dict[tuple[str, str, str], bool] = {}
 
     def fault(self, address: str, locale: str) -> str | None:
@@ -44,6 +46,9 @@ class PackReach:
     def _fault_of(self, entry: Entry, locale: str, path: list[str]) -> str | None:
         if entry.unusable is not None:
             return entry.unusable
+        own = self._fault_in_body(entry, locale)
+        if own is not None:
+            return own
         trail = [*path, entry.address]
         for draw in _draws_of(entry):
             inside = _locale_of(draw, locale)
@@ -64,6 +69,14 @@ class PackReach:
                     )
                 return f'generator "{entry.address}" references unknown address "{draw.address}"'
         return None
+
+    def _fault_in_body(self, entry: Entry, locale: str) -> str | None:
+        key = (entry.address, locale)
+        if key not in self._bodies:
+            # Answered first: two packs that draw from each other ask about each other.
+            self._bodies[key] = None
+            self._bodies[key] = body_fault(self._packs, entry, locale)
+        return self._bodies[key]
 
     def needs_whole_column(self, address: str, locale: str) -> bool:
         """Whether the pack at a whole address is a generator that keeps a share, its own or that of

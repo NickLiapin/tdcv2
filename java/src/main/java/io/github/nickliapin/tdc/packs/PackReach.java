@@ -26,6 +26,7 @@ final class PackReach {
 
   private final DataPacks packs;
   private final Map<String, Optional<String>> faults = new ConcurrentHashMap<>();
+  private final Map<String, Optional<String>> bodies = new ConcurrentHashMap<>();
   private final Map<String, Boolean> reached = new ConcurrentHashMap<>();
 
   PackReach(DataPacks packs) {
@@ -47,9 +48,25 @@ final class PackReach {
     return known.orElse(null);
   }
 
+  private String faultInBody(DataPacks.Entry entry, String locale) {
+    String key = entry.address() + "|" + locale;
+    Optional<String> known = bodies.get(key);
+    if (known == null) {
+      // Answered first: two packs that draw from each other ask about each other.
+      bodies.put(key, Optional.empty());
+      known = Optional.ofNullable(BodyCheck.fault(packs, entry, locale));
+      bodies.put(key, known);
+    }
+    return known.orElse(null);
+  }
+
   private String faultOf(DataPacks.Entry entry, String locale, List<String> path) {
     if (entry.unusable() != null) {
       return entry.unusable();
+    }
+    String own = faultInBody(entry, locale);
+    if (own != null) {
+      return own;
     }
     List<String> trail = new ArrayList<>(path);
     trail.add(entry.address());

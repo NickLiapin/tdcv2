@@ -90,6 +90,7 @@ fn generator(address: &str, path: &str, read: &PackFile) -> Result<Entry, String
         .map_err(|sentence| format!("{named}: {sentence}"))?;
     Ok(Entry {
         address: address.to_string(),
+        file: path.to_string(),
         generator: Some(text),
         body: Some(body),
         ..Entry::default()

@@ -89,7 +89,7 @@ pub fn validate_in(
     packs: Option<DataPacks>,
     base_dir: Option<&str>,
 ) -> Vec<Diagnostic> {
-    walk(document, packs, base_dir, Asked::default()).0
+    walk(document, packs.as_ref(), base_dir, Asked::default())
 }
 
 /// What the caller asks of the run, over what the config says.
@@ -121,19 +121,25 @@ pub fn validate_run(
     base_dir: Option<&str>,
     asked: Asked<'_>,
 ) -> (Vec<Diagnostic>, DataPacks) {
-    let (diagnostics, packs) = walk(document, Some(packs), base_dir, asked);
-    (
-        diagnostics,
-        packs.expect("the walk gives back what it was given"),
-    )
+    let diagnostics = walk(document, Some(&packs), base_dir, asked);
+    (diagnostics, packs)
+}
+
+/// The same for the body of a pack, written out as a config: the packs are the ones it came from.
+pub(crate) fn check_body(document: &Document, packs: &DataPacks, locale: &str) -> Vec<Diagnostic> {
+    let asked = Asked {
+        locale: Some(locale),
+        ..Asked::default()
+    };
+    walk(document, Some(packs), None, asked)
 }
 
 fn walk(
     document: &Document,
-    packs: Option<DataPacks>,
+    packs: Option<&DataPacks>,
     base_dir: Option<&str>,
     asked: Asked<'_>,
-) -> (Vec<Diagnostic>, Option<DataPacks>) {
+) -> Vec<Diagnostic> {
     let locale = asked.locale.or(asked.default_locale).unwrap_or("en");
     let mut v = Validator {
         packs,
@@ -148,14 +154,14 @@ fn walk(
     v.run(document);
 
     // What is wrong with the pack folders themselves: a file the scan read and could not place.
-    if let Some(packs) = v.packs.as_ref() {
+    if let Some(packs) = v.packs {
         v.diagnostics.extend(packs.header_warnings());
     }
-    (v.diagnostics, v.packs)
+    v.diagnostics
 }
 
 #[derive(Default)]
-struct Validator {
+struct Validator<'p> {
     diagnostics: Vec<Diagnostic>,
     /// The sequences declared BEFORE the one being walked, without their fields — what the
     /// subject of a `<switch>` inside a `<case>` may name. The declaration-order rules of the
@@ -186,7 +192,7 @@ struct Validator {
     /// The packs a template address is looked up in, when the caller has them.
     /// Absent means addresses are taken on trust — a check that cannot be made
     /// is better skipped than guessed.
-    packs: Option<DataPacks>,
+    packs: Option<&'p DataPacks>,
     /// Where a relative `src=` resolves from — the config file's own folder.
     base_dir: Option<String>,
     document_max_length: i32,
@@ -659,7 +665,7 @@ const UNKNOWN_GEN_ATTR: &str =
 /// set: they are NOT attributes of the tag, they are attributes with a better complaint.
 const HAS_ITS_OWN_REFUSAL: &[&str] = &["mix:repeat", "mix:separator"];
 
-impl Validator {
+impl Validator<'_> {
     /// One invented tag, one answer — wherever it turns up.
     ///
     /// Containers used to differ twice over: five said nothing at all, and the
@@ -9820,7 +9826,7 @@ impl Validator {
             return;
         }
 
-        let known = |validator: &Validator, name: &str| -> bool {
+        let known = |validator: &Validator<'_>, name: &str| -> bool {
             validator.declared_names.contains(name)
                 || is_row_builtin(name)
                 || (each && (name == "_item" || name == "_item_id"))
@@ -11140,7 +11146,7 @@ fn gen_place(shape: Option<&str>, gen: &Element) -> &'static str {
     }
 }
 
-impl Validator {
+impl Validator<'_> {
     /// `parent=` on a column built for the whole run — `running`, `stat`, or a formula
     /// that reads `prev()` (TDC315).
     ///

@@ -23,6 +23,7 @@ internal sealed class PackReach
 {
     private readonly DataPacks _packs;
     private readonly ConcurrentDictionary<string, string> _faults = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, string?> _bodies = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, bool> _reached = new(StringComparer.Ordinal);
 
     internal PackReach(DataPacks packs) => _packs = packs;
@@ -44,11 +45,30 @@ internal sealed class PackReach
         return fault.Length == 0 ? null : fault;
     }
 
+    private string? FaultInBody(DataPacks.Entry entry, string? locale)
+    {
+        string key = entry.Address + "|" + locale;
+        if (!_bodies.TryGetValue(key, out string? fault))
+        {
+            // Answered first: two packs that draw from each other ask about each other.
+            _bodies[key] = null;
+            fault = BodyCheck.Fault(_packs, entry, locale);
+            _bodies[key] = fault;
+        }
+
+        return fault;
+    }
+
     private string? FaultOf(DataPacks.Entry entry, string? locale, IReadOnlyList<string> path)
     {
         if (entry.Unusable is not null)
         {
             return entry.Unusable;
+        }
+
+        if (FaultInBody(entry, locale) is { } own)
+        {
+            return own;
         }
 
         List<string> trail = path.Append(entry.Address).ToList();

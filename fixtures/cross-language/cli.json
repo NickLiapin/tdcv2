@@ -1651,6 +1651,99 @@
       ]
     },
     {
+      "name": "a misspelt attribute in a pack body is refused, with the file and the near name",
+      "note": "It was dropped without a word, so the pack printed something its author had not asked for.",
+      "files": {
+        "packs/pl/gen/misspelt.tdc": "---\ndescription: a pack for the test\ngenerator: tdc\nlocale: pl\n---\n<sequence name=\"a\" parrent=\"b\"><gen type=\"text\" value=\"x\"/></sequence>\n<data>${{a}}</data>\n",
+        "run.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"pl\"><sequence name=\"V\"><gen type=\"template\" value=\"pl.gen.misspelt\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC170]",
+        "generator \"pl.gen.misspelt\" (",
+        "<sequence> has no \"parrent\" attribute: did you mean \"parent\"?"
+      ]
+    },
+    {
+      "name": "a broken range in a pack body names the pack",
+      "note": "The run stopped on the range and did not say which file to open.",
+      "files": {
+        "packs/pl/gen/range.tdc": "---\ndescription: a pack for the test\ngenerator: tdc\nlocale: pl\n---\n<sequence name=\"a\"><gen type=\"number\" value=\"9..x\"/></sequence>\n<data>${{a}}</data>\n",
+        "run.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"pl\"><sequence name=\"V\"><gen type=\"template\" value=\"pl.gen.range\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC170]",
+        "generator \"pl.gen.range\" (",
+        "invalid number range \"9..x\""
+      ]
+    },
+    {
+      "name": "a pack that is one <gen> is checked like any other",
+      "note": "The body has no sequence of its own to stand in.",
+      "files": {
+        "packs/pl/gen/one.tdc": "---\ndescription: a pack for the test\ngenerator: tdc\nlocale: pl\n---\n<gen type=\"number\" value=\"1..3\" decimls=\"2\"/>\n",
+        "run.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"pl\"><sequence name=\"V\"><gen type=\"template\" value=\"pl.gen.one\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC170]",
+        "generator \"pl.gen.one\" (",
+        "<gen> has no \"decimls\" attribute: did you mean \"decimals\"?"
+      ]
+    },
+    {
+      "name": "a mistake two packs away names the pack that holds it",
+      "note": "The config asks for one pack, and the mistake is in the one behind it.",
+      "files": {
+        "packs/pl/gen/outer.tdc": "---\ndescription: a pack for the test\ngenerator: tdc\nlocale: pl\n---\n<sequence name=\"a\"><gen type=\"template\" value=\"pl.gen.inner\"/></sequence>\n<data>${{a}}</data>\n",
+        "packs/pl/gen/inner.tdc": "---\ndescription: a pack for the test\ngenerator: tdc\nlocale: pl\n---\n<sequence name=\"a\"><gen type=\"text\" value=\"x\"/></sequence>\n<data>${{a|uper}}</data>\n",
+        "run.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"pl\"><sequence name=\"V\"><gen type=\"template\" value=\"pl.gen.outer\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC170]",
+        "generator \"pl.gen.inner\" (",
+        "unknown interpolation filter \"uper\""
+      ]
+    },
+    {
+      "name": "a pack that hands another one a parameter it does not have is refused",
+      "note": "The parameter was dropped, as a misspelt attribute was.",
+      "files": {
+        "packs/pl/gen/outer.tdc": "---\ndescription: a pack for the test\ngenerator: tdc\nlocale: pl\n---\n<sequence name=\"a\"><gen type=\"template\" value=\"pl.gen.inner\" coutry=\"AB\"/></sequence>\n<data>${{a}}</data>\n",
+        "packs/pl/gen/inner.tdc": "---\ndescription: a pack for the test\ngenerator: tdc\nlocale: pl\n---\n<sequence name=\"country\"><gen type=\"text\" value=\"GB\"/></sequence>\n<data>${{country}}</data>\n",
+        "run.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"pl\"><sequence name=\"V\"><gen type=\"template\" value=\"pl.gen.outer\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 1,
+      "stdout": "",
+      "stderrContains": [
+        "error[TDC170]",
+        "generator \"pl.gen.outer\" (",
+        "\"coutry\" is not a parameter of \"pl.gen.inner\" — it would be ignored: did you mean \"country\"?"
+      ]
+    },
+    {
+      "name": "a pack with its own inject: is checked with that marker",
+      "note": "Checked with the usual one, the text that only looks like a reference would be refused.",
+      "files": {
+        "packs/pl/gen/marker.tdc": "---\ndescription: a pack for the test\ngenerator: tdc\nlocale: pl\ninject: <<%>>\n---\n<sequence name=\"a\"><gen type=\"text\" value=\"x\"/></sequence>\n<data>${{ github.sha }} <<a>></data>\n",
+        "run.tdc": "<tdc><env count=\"2\" seed=\"s\" local=\"pl\"><sequence name=\"V\"><gen type=\"template\" value=\"pl.gen.marker\"/></sequence></env><block><line><data>${{V}}</data></line></block></tdc>\n"
+      },
+      "argv": ["{dir}/run.tdc", "--data-path", "{dir}/packs"],
+      "exit": 0,
+      "stdout": "${{ github.sha }} x\n${{ github.sha }} x\n"
+    },
+    {
       "name": "a pack says its table has a heading, as <gen type=\"file\"> does",
       "note": "A numbered column does not say whether the first row is data, so the pack has to. It had no way to: the key was read by nobody and the heading was drawn as a value.",
       "files": {

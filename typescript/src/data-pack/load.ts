@@ -89,6 +89,8 @@ export interface PackEntry {
    * `generator:` header. Exactly one of `values` / `generator` is set.
    */
   readonly generator?: GeneratorBody | undefined;
+  /** That body as written, for the check in `body-check.ts`. */
+  readonly bodyText?: string | undefined;
   /** What this generator draws from — see `reach.ts` for what is behind it. */
   readonly draws?: readonly PackDraw[] | undefined;
   /** The body declares a share, so its value is only right across a whole column. */
@@ -476,6 +478,7 @@ function entryOf(address: string, file: string, parsed: ParsedPackFile): PackEnt
     percents?: readonly number[];
     weights?: readonly number[];
     generator?: GeneratorBody;
+    bodyText?: string;
     draws?: readonly PackDraw[];
     declaresShare?: boolean;
     weightedChoice?: boolean;
@@ -497,6 +500,7 @@ function entryOf(address: string, file: string, parsed: ParsedPackFile): PackEnt
       } else {
         payload = {
           generator: result.generator.body,
+          bodyText: body,
           draws: result.generator.draws,
           declaresShare: result.generator.declaresShare,
           weightedChoice: result.generator.weightedChoice,

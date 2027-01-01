@@ -6,6 +6,7 @@
 //! `percent=` uses. That is why a run of 30,000 rows from the SSA name file
 //! contains precisely as many Jameses as the census says, not approximately.
 
+mod body_check;
 pub(crate) mod body_walk;
 pub mod bundled_files;
 mod date_tables;
@@ -59,6 +60,8 @@ pub struct Entry {
     pub generator: Option<String>,
     /// The generator, read and checked; present exactly when `generator` is.
     pub body: Option<PackBody>,
+    /// The file of that generator, for the messages about it.
+    pub file: String,
     /// Why the file cannot be used: an empty list, a body that does not parse, a weight that is not a
     /// count, two files at one address. Kept beside the address instead of reported at the scan,
     /// because it is a complaint about the config that asks for the pack. A broken file nobody uses
